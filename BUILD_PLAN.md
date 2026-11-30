@@ -4,7 +4,7 @@ Static site, no build step. Engine copied from learn-sql (C:\Users\tgpra\Documen
 **COMPLETE and LIVE (2026-11-30).**
 - Live: https://pranav-sri-vasthav-tenali-gnana.github.io/learn-python/ (behind the shared hub sign-in)
 - Repo: https://github.com/Pranav-Sri-Vasthav-Tenali-Gnana/learn-python (public, Pages from main /)
-- Hub: https://pranav-sri-vasthav-tenali-gnana.github.io/ (card id 'py', first step of the suggested path)
+- Hub: https://pranav-sri-vasthav-tenali-gnana.github.io/ (card id 'py', first step of the suggested path; 72 lessons / 15 modules)
 
 ## User requirements (from the request, 2026-11-29)
 - Deep Python at ~4 years' experience level. Example given: decorators "in and out" (arguments, etc.), but EVERY concept gets equal depth.
@@ -48,6 +48,16 @@ Static site, no build step. Engine copied from learn-sql (C:\Users\tgpra\Documen
 - tools/verify-tests.js: open http://127.0.0.1:5190/tools/verify-tests.js in its OWN Chrome tab, then
   `(await import('/tools/verify-tests.js?t='+Date.now())).start(['m14'])` and poll `JSON.stringify(window.__vt)`; 20 s per-snippet timeout
 - Gotchas found: raw apostrophes inside single-quoted JS strings break files; no return/break inside except*; Pyodide worker code is not a real __main__ (pickling local functions fails); never put exponential starters in tests without a fast timed check first
+
+## Module 09 "Complete Design Patterns" (added 2026-11-30, at the user's request)
+- Course is now 15 modules / 72 lessons / 3240 questions / 47 exercises. Module ids keep their files (m01..m14); the new module is id `m15` with `f: ['m15a','m15b','m15c','m15d']` and sits 9th in MODULES (display numbers come from array order). Old modules 09-14 now display as 10-15; text cross-references ("module 10", ...) were renumbered.
+- Lessons: js/lessons/m15a.js (dp-intro + 5 creational), m15b.js (7 structural), m15c.js (chain, command, interpreter, iterator, mediator, memento), m15d.js (observer, state, strategy, template-method, visitor). Ids are `dp-*`. 12 steps each, same template: problem, intent, participants, classic, Pythonic, variants, consequences, pitfalls, compare, real uses, recap.
+- Banks: js/tests/m15a..d.js, 45 per lesson (20 m / 12 o / 10 t / 3 c). Verified in Pyodide (verify-tests start(['m15a','m15b','m15c','m15d']) → 360 checked, 0 problems) and with local CPython.
+- Exercises: js/exercises3.js (12, lv "Design Patterns"), pushed via exercises.js. All verified in Pyodide.
+- Every Build-it program runs and traces in Pyodide under the 500-step cap (flyweight is noviz).
+- Fixes made along the way: vizpy.ser never crashes on uninspectable values (dead weakref proxies); diagram notes keep code indentation (scene.js wrap + .bubble-t white-space:pre); sidebar scrolls the current lesson into view; decorator lesson corrected (outermost decorator runs first on write: Compression(Encryption(file)) = compress then encrypt).
+- Gotchas: Pyodide has no threads or subprocesses (no ThreadPoolExecutor/subprocess in banks); Git Bash heredocs collapse "\\" so patch JS files containing "
+" with the Edit tool, not python heredocs; list(obj) also calls __len__ (length hint) so do not count dunder calls with list().
 
 ## Gotcha: Pyodide + PEP 695
 A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wrapper). Use Generic[T], or define the class inside a function.
