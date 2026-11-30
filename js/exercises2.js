@@ -1,4 +1,4 @@
-// Exercises for modules 09-14 (same shape as exercises.js). Starters must fail their tests; solutions must pass.
+// Exercises for modules 10-15 (same shape as exercises.js). Starters must fail their tests; solutions must pass.
 export const EXERCISES2 = [
   { id: 'init-subclass-registry', lv: 'Metaprogramming', t: 'Self-registering handlers with __init_subclass__', lesson: 'init-subclass',
     goal: 'Make every subclass of `Handler` register itself in `Handler.registry` under the class keyword `kind=` (for example `class Csv(Handler, kind="csv")`). Reject subclasses that do not define a `handle` method with a `TypeError` at class-definition time. `Handler` itself must not be registered.',

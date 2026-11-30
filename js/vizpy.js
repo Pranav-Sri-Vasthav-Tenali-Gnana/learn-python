@@ -6,6 +6,14 @@ def __viz_run(src, max_steps=500):
     g = {'__name__': '__main__'}
     PRIM = (int, float, bool, type(None), complex)
     def ser(o, heap):
+        # Inspecting a value must never crash the trace (dead weakref proxies, broken __repr__, odd proxies).
+        try:
+            return _ser(o, heap)
+        except Exception as e:
+            key = str(id(o))
+            heap[key] = {'t': type(o).__name__, 'k': 'val', 'repr': '<cannot inspect: %s>' % type(e).__name__}
+            return {'ref': key}
+    def _ser(o, heap):
         if isinstance(o, PRIM) or (isinstance(o, str) and len(o) <= 40):
             return {'v': repr(o)}
         key = str(id(o))
@@ -50,7 +58,7 @@ def __viz_run(src, max_steps=500):
         for fr in reversed(stack):
             mod = fr.f_code.co_name == '<module>'
             loc = fr.f_globals if mod else fr.f_locals
-            vs = [[k, ser(v, heap)] for k, v in list(loc.items()) if not k.startswith('__') and not isinstance(v, types.ModuleType)]
+            vs = [[k, ser(v, heap)] for k, v in list(loc.items()) if not k.startswith('__') and type(v) is not types.ModuleType]
             frames.append({'name': 'Global frame' if mod else fr.f_code.co_qualname if hasattr(fr.f_code, 'co_qualname') else fr.f_code.co_name, 'vars': vs})
         st = {'line': frame.f_lineno, 'ev': event, 'frames': frames, 'heap': heap, 'out': out.getvalue()}
         if event == 'return':

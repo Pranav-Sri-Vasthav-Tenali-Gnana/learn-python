@@ -1,0 +1,747 @@
+import { lesson } from '../mk.js';
+// Module 09 "Complete Design Patterns", part A: introduction + the 5 creational patterns.
+export default {
+'dp-intro': lesson({
+  learn: ['Explain what a design pattern is (and is not)', 'Read any pattern through the GoF template: intent, participants, consequences', 'Apply the two GoF principles: program to an interface, favour composition', 'Map SOLID to the patterns that serve each principle', 'Read a UML class diagram', 'Choose a pattern family from the shape of the problem'],
+  met: ['Patterns', 'Families', 'Focus'],
+  boxes: [['problem', 'Problem', 'bug', 'recurring pain'], ['intent', 'Intent', 'flag', 'one sentence'], ['parts', 'Participants', 'layers', 'roles + collaborations'], ['code', 'Implementation', 'code', 'classic + Pythonic'], ['cons', 'Consequences', 'scale', 'trade-offs']],
+  steps: [
+    { tag: 'SETUP', n: 'Why patterns', h: 'A design pattern is a named, proven answer to a recurring design problem',
+      p: ['In 1994 Erich Gamma, Richard Helm, Ralph Johnson and John Vlissides (the **Gang of Four**, GoF) published *Design Patterns: Elements of Reusable Object-Oriented Software*. They did not invent the 23 patterns; they **noticed** them in good systems (Smalltalk, ET++, InterViews) and gave each one a name, a problem statement, a structure and a list of consequences. The idea came from the architect Christopher Alexander, who catalogued patterns for buildings and towns.',
+        'A pattern is **not** a library or a code snippet to paste. It is a design idea you adapt: the same Observer looks different in a GUI toolkit, a message broker and a Django signal. Its biggest value is **vocabulary**: “put a facade in front of the payment SDK and an adapter per provider” communicates a whole design in one sentence in a code review or an interview.'],
+      c: ['key', 'A pattern = name + problem + solution + consequences. Its main value is shared vocabulary for design decisions.'], on: ['problem', 'intent'], note: 'Gang of Four (1994): 23 patterns · 5 creational · 7 structural · 11 behavioural', m: ['23', '3', 'vocabulary'] },
+    { tag: 'CONCEPT', n: 'Reading a pattern', h: 'How to read any pattern: the GoF template',
+      p: ['Every GoF pattern is written in the same sections: **Intent** (one sentence), **Motivation** (a story showing the problem), **Applicability** (when to use it), **Structure** (a class diagram), **Participants** (the roles, such as Creator or Observer), **Collaborations** (how the roles talk), **Consequences** (benefits and costs), **Implementation** (pitfalls and variants), **Sample code**, **Known uses** and **Related patterns**.',
+        'When you meet a pattern, extract three things and you understand it: the **intent** (what problem it removes), the **participants** (which roles exist and who knows whom), and the **consequences** (what you pay). Every lesson in this module follows that order, then adds the Pythonic form, because Python’s first-class functions and classes often shrink the classic structure.'],
+      c: ['tip', 'Intent, participants, consequences: extract these three and you understand any pattern.'], on: ['intent', 'parts', 'cons'], f: [['problem', 'intent', 'good', 'solved by'], ['intent', 'parts', 'acc', 'structured as']], note: 'Intent · Motivation · Applicability · Structure · Participants · Collaborations · Consequences · Implementation · Sample code · Known uses · Related', m: ['23', '3', 'template'] },
+    { tag: 'CONCEPT', n: 'Three families', h: 'Creational, structural, behavioural',
+      p: ['**Creational** patterns (5) control *how objects are created*, so code depends on interfaces instead of concrete classes: Factory Method, Abstract Factory, Builder, Prototype, Singleton. **Structural** patterns (7) control *how objects are composed* into bigger structures: Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy. **Behavioural** patterns (11) control *how objects communicate and share responsibility*: Chain of Responsibility, Command, Interpreter, Iterator, Mediator, Memento, Observer, State, Strategy, Template Method, Visitor.',
+        'GoF also split them by **scope**: *class* patterns use inheritance and are fixed at definition time (Factory Method, class Adapter, Interpreter, Template Method); *object* patterns use composition and can change at run time (all the others). This is why most modern advice prefers the object versions.'],
+      c: ['key', 'Creational = creating, structural = composing, behavioural = communicating. Object patterns (composition) dominate.'], on: ['parts'], note: 'creational: create · structural: compose/wrap · behavioural: communicate/distribute work', m: ['5 · 7 · 11', '3', 'families'] },
+    { tag: 'THEORY', n: 'Two principles', h: 'Program to an interface; favour composition over inheritance',
+      p: ['The GoF book rests on two principles. **“Program to an interface, not an implementation”**: client code should depend on what an object *does* (its methods), not on its concrete class, so the class can be swapped. In Python the interface can be implicit (duck typing), nominal (an `abc.ABC` with `@abstractmethod`) or structural (`typing.Protocol`, checked by mypy without inheritance).',
+        '**“Favour object composition over class inheritance”**: inheritance is fixed at definition time, exposes the parent’s internals to the child (“white-box reuse”) and explodes into combinations (`LoggedCachedRetryingClient`). Composition (“black-box reuse”) holds another object and delegates to it, so behaviour can be combined and swapped at run time. Nearly every structural and behavioural pattern is composition plus an interface.'],
+      c: ['key', 'Depend on interfaces (duck typing, ABC or Protocol); build behaviour by holding objects, not by deep inheritance.'], on: ['code'], note: 'class Report:\n    def __init__(self, exporter: Exporter):   # composition + interface\n        self.exporter = exporter', m: ['23', '3', 'principles'] },
+    { tag: 'THEORY', n: 'SOLID', h: 'SOLID and the patterns that serve each principle',
+      p: ['**S**ingle responsibility: one reason to change (Facade, Command and Strategy pull responsibilities apart). **O**pen/closed: extend without editing (Factory registries, Decorator, Strategy, Observer, Visitor for operations). **L**iskov substitution: subtypes must honour the base contract (every pattern that swaps implementations depends on it). **I**nterface segregation: small, focused interfaces (Protocols with one or two methods, Adapter to narrow a fat SDK). **D**ependency inversion: high-level code depends on abstractions that low-level code implements (Abstract Factory, Bridge, Repository).',
+        'Patterns are how SOLID becomes concrete code. When an interviewer asks “how does this design follow open/closed?”, the answer is usually a pattern name plus the extension point it creates.'],
+      c: ['tip', 'SOLID is the goal; patterns are the concrete mechanisms that achieve it.'], on: ['cons', 'code'], table: [['Principle', 'Patterns that serve it'], ['Single responsibility', 'Facade, Command, Strategy, Visitor'], ['Open/closed', 'Factory registry, Decorator, Observer, Strategy'], ['Liskov', 'every swap-an-implementation pattern'], ['Interface segregation', 'Adapter, small Protocols'], ['Dependency inversion', 'Abstract Factory, Bridge, Strategy']], note: 'SRP · OCP · LSP · ISP · DIP', m: ['23', '3', 'SOLID'] },
+    { tag: 'CONCEPT', n: 'UML in 5 minutes', h: 'Reading the class diagrams',
+      p: ['A UML class is a box with a name, attributes and methods (italic name = abstract). Relationships: **inheritance** is a solid line with a hollow triangle at the parent; **realisation** (implements an interface) is a dashed line with a hollow triangle; **association** (“knows about”) is a plain line or arrow; **aggregation** (has, shared lifetime) has a hollow diamond at the owner; **composition** (owns, part dies with whole) has a filled diamond; **dependency** (“uses temporarily”, such as a parameter or a created object) is a dashed arrow.',
+        'In this module the diagram on the left shows each pattern’s **participants** as boxes and their collaborations as animated arrows: an arrow means “calls”, “creates”, “wraps” or “notifies”, labelled on the arrow. Read the boxes as roles, not classes: one Python class can play two roles, and a role can be a plain function.'],
+      c: ['tip', 'Triangle = inherits/implements, diamond = has/owns, dashed arrow = uses or creates. Boxes here are roles.'], on: ['parts'], f: [['parts', 'code', 'acc', 'realised by']], note: 'Parent ◁── Child · Interface ◁┄┄ Impl · Whole ◆── Part · Owner ◇── Shared · A ┄┄> B (uses)', m: ['23', '3', 'UML'] },
+    { tag: 'CONCEPT', n: 'Interfaces in Python', h: 'Three ways to declare the interface a pattern needs',
+      p: ['**Duck typing**: any object with the right methods works, with no declaration at all. Simple, but errors appear late and IDEs cannot help. **`abc.ABC`** with `@abstractmethod`: nominal typing, subclasses must inherit, and instantiating an incomplete subclass raises `TypeError` early; good when you own the hierarchy and want shared helper methods. **`typing.Protocol`**: structural typing, any class with matching methods satisfies it without inheriting, checked statically by mypy/pyright (add `@runtime_checkable` for `isinstance` checks of method names).',
+        'Rule of thumb used across this module: use a **Protocol** for the interface clients depend on (it keeps third-party classes compatible), an **ABC** when the base class also carries shared behaviour (Template Method), and plain **callables** when the interface is a single method.'],
+      c: ['tip', 'Protocol for what clients depend on, ABC when the base shares code, a plain callable for one-method interfaces.'], on: ['code'], note: 'class Exporter(Protocol):\n    def export(self, rows: list[dict]) -> str: ...', m: ['23', '3', 'interfaces'] },
+    { tag: 'TRADE-OFF', n: 'Python changes them', h: 'Patterns are smaller in Python, but still there',
+      p: ['Peter Norvig showed in 1996 that 16 of the 23 patterns become simpler or invisible in dynamic languages. In Python: functions are objects (Strategy and Command can be functions), classes are callables (factories are dicts of classes), modules are created once (Singleton), generators implement Iterator, `copy` implements Prototype, keyword arguments remove most Builders, and `@decorator` syntax covers many Decorator uses.',
+        'The patterns did not disappear: the **problem** and the **roles** are still there; only the ceremony shrank. Interviewers therefore ask both questions: “draw the classic structure” and “how would you write it in Python?”. Every lesson ends with both answers.'],
+      c: ['key', 'Python removes ceremony, not problems. Know the classic structure AND the idiomatic Python form.'], on: ['code', 'cons'], note: 'function = Strategy/Command · dict of classes = Factory · module = Singleton · generator = Iterator · copy = Prototype', m: ['16 of 23 simpler', '3', 'Pythonic'] },
+    { tag: 'TRADE-OFF', n: 'Pattern abuse', h: 'Patternitis: when patterns make code worse',
+      p: ['Applying patterns before the problem exists is called **speculative generality**: a `PaymentStrategyFactoryProvider` for the one payment method you have. Every pattern adds indirection, and indirection costs reading time, debugging steps and onboarding. YAGNI (“you aren’t gonna need it”) and the **rule of three** (refactor towards a pattern when the third variation appears) keep designs honest.',
+        'A good pattern use removes duplication or an `if/elif` chain that keeps growing, or isolates something that changes for a different reason. If you cannot name the **variation** the pattern absorbs, you probably do not need it.'],
+      c: ['warn', 'Introduce a pattern when the variation it absorbs actually exists (rule of three), not in anticipation.'], bad: ['code'], on: ['problem'], note: 'class AbstractSingletonProxyFactoryBean   # what patterns look like when applied to everything', m: ['23', '3', 'restraint'] },
+    { tag: 'CASE', n: 'Choosing', h: 'Choosing a pattern from the shape of the problem',
+      p: ['Ask what is varying. *Which class to create* varies → Factory Method; *a whole family* varies → Abstract Factory; *the construction steps* vary → Builder; *creation is expensive, copying is cheap* → Prototype. *An interface does not fit* → Adapter; *you need to add behaviour in layers* → Decorator; *access must be controlled or deferred* → Proxy; *a subsystem is too complex* → Facade; *part–whole trees* → Composite; *two dimensions of variation* → Bridge; *millions of similar objects* → Flyweight.',
+        '*The algorithm* varies → Strategy (or Template Method if only some steps vary); *behaviour depends on state* → State; *many objects must react to a change* → Observer; *requests need queuing/undo* → Command; *who handles a request* varies → Chain of Responsibility; *peers talk too much* → Mediator; *you need snapshots* → Memento; *traversal* → Iterator; *new operations over a stable hierarchy* → Visitor; *a small language* → Interpreter.'],
+      c: ['key', 'Name the thing that varies; the pattern is the one that isolates exactly that variation.'], on: ['problem', 'intent'], f: [['problem', 'intent', 'good', 'what varies?']], note: 'what varies? → isolate it behind an interface → pick the pattern built for that variation', m: ['23', '3', 'choose'] },
+    { tag: 'CASE', n: 'This module', h: 'How each pattern lesson is organised',
+      p: ['Each of the next 23 lessons has the same shape: the **problem** (code that hurts), the **intent**, the **participants** and how they collaborate (the diagram), a **classic** implementation, the **Pythonic** form, important **variants**, the **consequences** (which SOLID principles it serves, what it costs), **pitfalls**, a **comparison** with the patterns it is confused with, **real uses** in the standard library and popular frameworks, and a recap table.',
+        'Every lesson’s **Build it** tab is a complete runnable program you can open in the Playground or step through in the Visualizer. Then use **Test yourself** for 45 questions per pattern (concepts, predict-the-output, interview theory, and coding tasks graded by hidden tests), and the Playground exercises tagged “Design Patterns”.'],
+      c: ['tip', 'Read the lesson, run and visualize the Build-it code, then do the 45 Test-yourself questions.'], on: ['problem', 'intent', 'parts', 'code', 'cons'], note: 'problem → intent → participants → classic → Pythonic → variants → consequences → pitfalls → compare → real uses → recap', m: ['23', '3', 'method'] },
+    { tag: 'RECAP', n: 'The map', h: 'Recap: all 23 patterns in one table',
+      table: [['Family', 'Pattern: one-line intent'], ['Creational', 'Factory Method: subclasses/registry choose the class · Abstract Factory: matching families · Builder: step-by-step construction · Prototype: clone a configured instance · Singleton: one instance'], ['Structural', 'Adapter: convert an interface · Bridge: abstraction × implementation · Composite: part–whole trees · Decorator: stackable wrappers · Facade: simple front · Flyweight: share intrinsic state · Proxy: controlled stand-in'], ['Behavioural', 'Chain: pass along handlers · Command: request as object · Interpreter: grammar as classes · Iterator: traversal · Mediator: central hub · Memento: snapshots · Observer: notify dependents · State: behaviour per state · Strategy: swappable algorithm · Template Method: fixed skeleton · Visitor: operations over a hierarchy']],
+      c: ['tip', 'Next: Factory Method, the most used creational pattern.'], on: ['problem', 'intent', 'parts', 'code', 'cons'], note: '5 creational · 7 structural · 11 behavioural = 23', m: ['23', '3', 'map'] },
+  ],
+  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
+from typing import Protocol, runtime_checkable
+
+# 1) Duck typing: no declaration, anything with export() works
+class CsvExporter:
+    def export(self, rows):
+        return "\\n".join(",".join(str(v) for v in r.values()) for r in rows)
+
+# 2) Structural interface: a Protocol (no inheritance needed)
+@runtime_checkable
+class Exporter(Protocol):
+    def export(self, rows: list) -> str: ...
+
+# 3) Nominal interface: an ABC that also shares behaviour
+class BaseExporter(ABC):
+    @abstractmethod
+    def export(self, rows: list) -> str: ...
+    def export_count(self, rows):            # shared helper
+        return f"{len(rows)} rows: " + self.export(rows)
+
+class JsonExporter(BaseExporter):
+    def export(self, rows):
+        import json
+        return json.dumps(rows)
+
+# Composition + program to an interface
+class Report:
+    def __init__(self, exporter: Exporter):
+        self.exporter = exporter
+    def render(self, rows):
+        return self.exporter.export(rows)
+
+rows = [{"id": 1, "total": 9.5}, {"id": 2, "total": 3.0}]
+for exp in (CsvExporter(), JsonExporter()):
+    print(type(exp).__name__, isinstance(exp, Exporter), "->", Report(exp).render(rows))
+
+print(JsonExporter().export_count(rows))
+try:
+    BaseExporter()
+except TypeError as e:
+    print("ABC blocks incomplete classes:", e)` },
+  quiz: [
+    ['The most useful thing a pattern gives a team is…', ['Faster code', 'A shared vocabulary for design decisions', 'Fewer classes'], 1, 'Names compress whole designs into one word.'],
+    ['“Favour composition over inheritance” means…', ['Never inherit', 'Hold and delegate to objects so behaviour can be combined and swapped at run time', 'Use mixins everywhere'], 1, 'Composition is black-box and dynamic.'],
+    ['When should you introduce a pattern?', ['At the start, to be safe', 'When the variation it absorbs actually exists', 'Whenever a class has more than 3 methods'], 1, 'Rule of three; avoid speculative generality.'],
+  ] }),
+
+'dp-factory-method': lesson({
+  learn: ['Recognise the problem: constructors hard-coded in business logic', 'Name the participants: Product, ConcreteProduct, Creator, ConcreteCreator', 'Implement the classic Factory Method with an ABC', 'Use parameterised factories, alternative constructors and self-registering classes', 'Explain the consequences (OCP, DIP) and the parallel-hierarchy cost', 'Spot Factory Method in the standard library and frameworks'],
+  met: ['Coupling', 'Extensibility', 'Classes'],
+  boxes: [['client', 'Client', 'user', 'calls business logic'], ['creator', 'Creator', 'gear', 'factory_method()'], ['ccreator', 'ConcreteCreator', 'tool', 'overrides it'], ['product', 'Product', 'doc', 'interface'], ['cproduct', 'ConcreteProduct', 'check', 'real object']],
+  steps: [
+    { tag: 'PROBLEM', n: 'Hard-coded new', h: 'Problem: constructors welded into business logic',
+      p: ['A delivery app starts with trucks: `plan_delivery()` contains `transport = Truck()` and then calls `transport.deliver()`. Sea freight arrives, then drones. Each time you edit `plan_delivery()`, add an `if kind == "ship": Ship() elif ...` branch, and repeat that branch everywhere a transport is created. The business logic (plan, price, track) is now coupled to every concrete class.',
+        'The smell: **the code that uses an object also decides its concrete class**. Changing what is created forces edits to code that should not care, which violates open/closed and spreads `if/elif` chains across the codebase.'],
+      c: ['warn', 'When the code that USES an object also picks its concrete class, every new variant edits business logic.'], bad: ['client', 'cproduct'], f: [['client', 'cproduct', 'bad', 'Truck()']], note: 'def plan_delivery(kind):\n    t = Truck() if kind == "road" else Ship() if kind == "sea" else Drone()\n    ...', m: ['tight', 'edit every caller', '—'] },
+    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: let a subclass (or registry) decide which class to instantiate',
+      p: ['Factory Method moves the `Truck()` call into a separate method, the **factory method**, that returns the product through its **interface**. The class containing the business logic calls `self.create_transport()` and never names a concrete class. A subclass overrides the factory method to return a different product, so adding sea freight means adding `SeaLogistics` with its own `create_transport()`, without touching the planning logic.',
+        'The key insight: the Creator’s main job is **not** creating things. It holds business logic that *needs* a product; the factory method is just the hook that defers the decision of which product. This is why Factory Method is often used inside a Template Method.'],
+      c: ['key', 'Business logic calls self.create_x(); subclasses override create_x() to choose the concrete product.'], on: ['creator', 'product'], f: [['creator', 'product', 'good', 'uses via interface']], note: 'class Logistics:\n    def plan_delivery(self): t = self.create_transport(); return t.deliver()\n    def create_transport(self): raise NotImplementedError', m: ['loose', 'subclass', '+1 creator'] },
+    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
+      p: ['**Product**: the interface every created object implements (`Transport.deliver()`). **ConcreteProduct**: an implementation (`Truck`, `Ship`). **Creator**: declares the factory method returning a Product and contains the logic that uses it; it may provide a default product. **ConcreteCreator**: overrides the factory method to return a ConcreteProduct.',
+        'Collaboration: the client calls the Creator’s business method; the Creator calls its own factory method; dynamic dispatch runs the ConcreteCreator’s override, which constructs the ConcreteProduct; the Creator then uses it only through the Product interface. Only one place in the whole program names `Ship`.'],
+      c: ['tip', 'Only the ConcreteCreator names the ConcreteProduct; everything else sees the Product interface.'], on: ['client', 'creator', 'ccreator', 'product', 'cproduct'], f: [['client', 'creator', 'acc', 'plan_delivery()'], ['ccreator', 'cproduct', 'good', 'creates'], ['creator', 'product', 'good', 'uses']], note: 'Client → Creator.plan_delivery() → self.create_transport() → ConcreteCreator returns Ship() → used as Transport', m: ['loose', 'subclass', '4 roles'] },
+    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation with an ABC',
+      p: ['Declare `Transport` as an ABC with an abstract `deliver()`. `Logistics` is an ABC with an abstract `create_transport()` and a concrete `plan_delivery()` that calls it. `RoadLogistics` and `SeaLogistics` override `create_transport()` to return `Truck()` and `Ship()`. Client code is written against `Logistics`: `def run(logistics: Logistics): logistics.plan_delivery()`.',
+        'Because `create_transport` is abstract, forgetting to implement it raises `TypeError` when you instantiate the subclass, not later in production. The Build-it tab shows this full version and prints which transport each creator produces.'],
+      c: ['tip', 'Abstract factory method on the Creator; each ConcreteCreator overrides it. Missing overrides fail at instantiation.'], on: ['creator', 'ccreator', 'cproduct'], f: [['ccreator', 'cproduct', 'good', 'return Ship()']], note: 'class SeaLogistics(Logistics):\n    def create_transport(self) -> Transport:\n        return Ship()', m: ['loose', 'subclass', '2 hierarchies'] },
+    { tag: 'SOLUTION', n: 'Parameterised', h: 'Parameterised factory methods and alternative constructors',
+      p: ['A **parameterised** factory method takes a key: `create_transport(kind)` maps the key to a class. This avoids one creator subclass per product when the only difference is the product. A close relative is the **alternative constructor**: a `@classmethod` returning `cls(...)`, such as `Money.from_string("12.50 INR")`. Because it calls `cls`, subclasses automatically get instances of themselves.',
+        'The standard library is full of these: `dict.fromkeys`, `int.from_bytes`, `datetime.fromtimestamp`, `datetime.fromisoformat`, `Path.home()`, `Fraction.from_float`. They are factory methods: named creation paths that hide constructor details and can return a subclass.'],
+      c: ['tip', '@classmethod constructors (from_x) are factory methods; returning cls(...) keeps them subclass-friendly.'], on: ['creator', 'product'], note: 'class Money:\n    @classmethod\n    def from_string(cls, s): amount, cur = s.split(); return cls(Decimal(amount), cur)', m: ['loose', 'parameter', 'fewer'] },
+    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic: classes are already factories',
+      p: ['In Python a class is a callable that returns an instance, so the cheapest factory is **passing the class**: `Logistics(transport_factory=Ship)` and inside `self.transport_factory()`. Any zero-argument callable works (a class, a `functools.partial`, a lambda), which is dependency injection of a factory. Tests pass `transport_factory=FakeTransport` with no subclassing.',
+        'For extensible families, use a **registry**: `TRANSPORTS = {"road": Truck, "sea": Ship}`, or let subclasses register themselves with `__init_subclass__(cls, kind)`. Adding a drone is then adding one class with `kind="air"`; no existing file changes (open/closed in its purest form).'],
+      c: ['key', 'Pythonic Factory Method: inject a callable (class/partial) or use a self-registering registry.'], on: ['creator', 'cproduct'], f: [['creator', 'cproduct', 'good', 'factory()']], note: 'class Transport:\n    registry = {}\n    def __init_subclass__(cls, kind, **kw):\n        super().__init_subclass__(**kw); Transport.registry[kind] = cls', m: ['loose', 'register', 'minimal'] },
+    { tag: 'CONCEPT', n: 'Variants', h: 'Variants: plugins, dotted paths, default factories',
+      p: ['**Plugin factories** discover products at run time: `importlib.metadata.entry_points(group="myapp.exporters")` lets installed packages register classes, which is how pytest plugins and Flask extensions are found. **Dotted-path factories** store `"myapp.storage.S3Storage"` in configuration and import it on demand (Django’s `STORAGES`, logging’s `dictConfig` with the `"()"` key).',
+        '**Default factories** are factory methods as parameters: `collections.defaultdict(list)` calls `list()` for missing keys; `dataclasses.field(default_factory=dict)` creates a fresh dict per instance. Both are the same idea: hand over *how to create* instead of *the created thing*.'],
+      c: ['tip', 'Entry points, dotted paths and default_factory are all Factory Method in disguise.'], on: ['creator', 'ccreator'], note: 'field(default_factory=list)   ·   defaultdict(set)   ·   entry_points(group="myapp.plugins")', m: ['loose', 'config', 'zero'] },
+    { tag: 'THEORY', n: 'Consequences', h: 'Consequences: what you gain and what you pay',
+      p: ['Gains: **open/closed** (new products without editing the Creator’s logic), **single responsibility** (creation code in one place), **dependency inversion** (business logic depends on the Product interface), and easy testing (override or inject the factory to return a fake). It also gives subclasses a **hook** to extend a framework without forking it.',
+        'Costs: the classic form creates **parallel hierarchies**: every new product may need a new creator subclass, doubling classes. It also adds a level of indirection that readers must follow. The parameterised and injected forms reduce the class count; use subclass overriding when the creator subclass changes other behaviour too.'],
+      c: ['warn', 'Classic Factory Method can double your classes (creator per product). Prefer injection/registry when only the product differs.'], on: ['ccreator'], bad: [], note: 'gain: OCP, SRP, DIP, testability   ·   cost: parallel hierarchies, indirection', m: ['loose', 'high', 'can double'] },
+    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
+      p: ['**Subclassing just to change one product** (use a parameter or inject the class). **Factories that return inconsistent types**: `create("csv")` returns a writer, `create("json")` returns a string. Keep one Product interface. **Swallowed lookup errors**: `REGISTRY[kind]` raising a bare `KeyError: "xml"` deep in a stack; raise a `ValueError` that lists the known kinds.',
+        '**Calling overridable factory methods from `__init__`**: the subclass override runs before the subclass’s own `__init__` finished, so it may see missing attributes. **Registry import order**: self-registering classes only register when their module is imported; import plugin modules explicitly (or use entry points) or the registry is mysteriously empty.'],
+      c: ['warn', 'Unknown keys → helpful ValueError; beware overrides called from __init__; registries need their modules imported.'], bad: ['creator'], note: 'raise ValueError(f"unknown transport {kind!r}; known: {sorted(REGISTRY)}") from None', m: ['loose', 'high', 'careful'] },
+    { tag: 'CASE', n: 'Real uses', h: 'Factory Method in real code',
+      p: ['Standard library: `logging.getLogger(name)` (returns the right logger, creating it once), `logging.Handler` subclasses overriding `emit`, `unittest.TestCase` hooks, `socketserver.BaseServer` with `RequestHandlerClass`, `json.JSONDecoder(object_hook=...)`, `tempfile.TemporaryFile()` returning a platform-appropriate object, and every `from_x` classmethod.',
+        'Frameworks: Django’s `get_user_model()` and form `get_form_class()`, class-based views’ `get_queryset()` (overridden per view), DRF’s `get_serializer_class()`, SQLAlchemy’s `create_engine(url)` choosing a dialect from the URL, and LangChain chat-model initialisers choosing a provider class from a model string.'],
+      c: ['tip', 'get_queryset(), get_serializer_class(), getLogger(), from_x classmethods: all Factory Method.'], on: ['creator', 'ccreator', 'cproduct'], note: 'class OrderList(ListView):\n    def get_queryset(self):            # factory method hook\n        return Order.objects.filter(owner=self.request.user)', m: ['loose', 'high', 'everywhere'] },
+    { tag: 'CASE', n: 'Compare', h: 'Factory Method versus its neighbours',
+      p: ['**Simple factory**: a function or dict that maps input to a class; not a GoF pattern but the most common Python form. **Factory Method**: creation deferred to an overridable method, usually inside a class with other logic. **Abstract Factory**: an object with *several* factory methods producing a matching *family*. **Builder**: constructs one complex object step by step. **Prototype**: creates by copying an instance instead of calling a class.',
+        'They combine: an Abstract Factory is often a set of factory methods; a registry of prototypes is a factory; a Template Method frequently calls a factory method as one of its steps.'],
+      c: ['key', 'One product, chosen by subclass/registry → Factory Method. A matching family → Abstract Factory.'], on: ['creator', 'product'], table: [['Pattern', 'Creates'], ['Simple factory', 'one product chosen by input'], ['Factory Method', 'one product chosen by subclass/registry'], ['Abstract Factory', 'a family of matching products'], ['Builder', 'one complex product, step by step'], ['Prototype', 'a copy of an existing object']], note: 'one product → Factory Method · family → Abstract Factory · steps → Builder · copy → Prototype', m: ['loose', 'high', 'compare'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: Factory Method',
+      table: [['Aspect', 'Summary'], ['Intent', 'defer which class to instantiate to a subclass or registry'], ['Participants', 'Product, ConcreteProduct, Creator, ConcreteCreator'], ['Classic', 'abstract create_x() on Creator, overridden per subclass'], ['Pythonic', 'inject a class/partial, dict registry, __init_subclass__, @classmethod from_x'], ['Gains', 'OCP, SRP, DIP, testable'], ['Costs', 'parallel hierarchies, indirection'], ['Seen in', 'get_queryset, getLogger, from_x, default_factory']],
+      c: ['tip', 'Next: Abstract Factory for whole families.'], on: ['client', 'creator', 'ccreator', 'product', 'cproduct'], note: 'business logic asks; the factory method decides', m: ['loose', 'high', 'minimal'] },
+  ],
+  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
+from decimal import Decimal
+
+# ---- Product + concrete products
+class Transport(ABC):
+    @abstractmethod
+    def deliver(self, parcel: str) -> str: ...
+
+class Truck(Transport):
+    def deliver(self, parcel): return f"truck drives {parcel} by road"
+class Ship(Transport):
+    def deliver(self, parcel): return f"ship carries {parcel} by sea"
+
+# ---- Creator with business logic + factory method
+class Logistics(ABC):
+    def plan_delivery(self, parcel):
+        transport = self.create_transport()      # the factory method
+        return "planned: " + transport.deliver(parcel)
+    @abstractmethod
+    def create_transport(self) -> Transport: ...
+
+class RoadLogistics(Logistics):
+    def create_transport(self): return Truck()
+class SeaLogistics(Logistics):
+    def create_transport(self): return Ship()
+
+for creator in (RoadLogistics(), SeaLogistics()):
+    print(creator.plan_delivery("box-42"))
+
+# ---- Pythonic 1: inject the factory (any callable)
+class Shipping:
+    def __init__(self, transport_factory=Truck):
+        self.transport_factory = transport_factory
+    def send(self, parcel):
+        return self.transport_factory().deliver(parcel)
+print(Shipping(Ship).send("crate-7"))
+
+# ---- Pythonic 2: self-registering registry
+class Vehicle:
+    registry = {}
+    def __init_subclass__(cls, kind, **kw):
+        super().__init_subclass__(**kw)
+        Vehicle.registry[kind] = cls
+    @classmethod
+    def create(cls, kind):
+        try:
+            return cls.registry[kind]()
+        except KeyError:
+            raise ValueError(f"unknown {kind!r}; known: {sorted(cls.registry)}") from None
+class Drone(Vehicle, kind="air"):
+    def go(self): return "drone flies"
+class Van(Vehicle, kind="road"):
+    def go(self): return "van drives"
+print(Vehicle.create("air").go(), "|", Vehicle.create("road").go())
+try:
+    Vehicle.create("rocket")
+except ValueError as e:
+    print(e)
+
+# ---- Alternative constructor (classmethod factory)
+class Money:
+    def __init__(self, amount, currency): self.amount, self.currency = amount, currency
+    @classmethod
+    def from_string(cls, text):
+        amount, currency = text.split()
+        return cls(Decimal(amount), currency)
+    def __repr__(self): return f"{type(self).__name__}({self.amount} {self.currency})"
+class Price(Money): pass
+print(Money.from_string("12.50 INR"), Price.from_string("3 USD"))` },
+  quiz: [
+    ['In Factory Method, who decides the concrete product?', ['The client', 'A subclass override (or a registry/injected factory)', 'The product itself'], 1, 'Creation is deferred to the factory method.'],
+    ['Main cost of the classic form?', ['Slower calls', 'Parallel hierarchies: a creator subclass per product', 'No polymorphism'], 1, 'Use injection or a registry when only the product differs.'],
+    ['Which is a factory method in the stdlib?', ['list.append', 'datetime.fromisoformat', 'len'], 1, 'Alternative constructors are factory methods.'],
+  ] }),
+
+'dp-abstract-factory': lesson({
+  learn: ['Recognise the problem: products from different families getting mixed', 'Name the participants: AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client', 'Implement Abstract Factory classically and with Protocols', 'Explain the asymmetry: new families are easy, new products are hard', 'Use a fake family for tests', 'Recognise Abstract Factory in ORMs, cloud SDKs and UI kits'],
+  met: ['Consistency', 'New family', 'New product'],
+  boxes: [['client', 'Client', 'user', 'uses interfaces only'], ['af', 'AbstractFactory', 'layers', 'create_a(), create_b()'], ['cf', 'ConcreteFactory', 'gear', 'AWS / GCP / Fake'], ['pa', 'Product A', 'db', 'Storage'], ['pb', 'Product B', 'route', 'Queue']],
+  steps: [
+    { tag: 'PROBLEM', n: 'Mixed families', h: 'Problem: products that must match get mixed',
+      p: ['A service runs on AWS or GCP. It needs storage, a queue and a secrets client. The code has `if CLOUD == "aws": S3Storage() else: GcsStorage()` in one place, `SqsQueue() if ... else PubSubQueue()` in another, and someone eventually writes a path that builds S3 storage with a Pub/Sub queue. Nothing in the design prevents mixing incompatible products, and every new provider means hunting down every `if`.',
+        'The same problem appears in UI themes (dark button with a light dialog), database backends (a MySQL quoting function with PostgreSQL types), and test setups (a real database with a fake cache).'],
+      c: ['warn', 'When related products are created in scattered places, nothing stops mixing families, and every new family edits every if.'], bad: ['pa', 'pb'], f: [['client', 'pa', 'bad', 'S3()'], ['client', 'pb', 'bad', 'PubSub()']], note: 'storage = S3Storage() if aws else GcsStorage()\nqueue = SqsQueue() if aws else PubSubQueue()    # can drift apart', m: ['none', 'edit all ifs', 'edit all ifs'] },
+    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: one object creates a whole matching family',
+      p: ['Abstract Factory provides an interface for creating **families of related objects** without naming their concrete classes. The client receives one factory object, chosen once (usually at startup), and calls `factory.storage()`, `factory.queue()`, `factory.secrets()`. Because one concrete factory creates every product, the products are guaranteed to belong to the same family.',
+        'Switching the whole application from AWS to GCP becomes a **one-line change**: which factory you construct at the composition root.'],
+      c: ['key', 'One factory object per family; the client only calls its create methods, so families cannot mix.'], on: ['client', 'af'], f: [['client', 'af', 'good', 'factory.storage()']], note: 'factory = AwsFactory() if settings.cloud == "aws" else GcpFactory()   # decided once', m: ['guaranteed', 'one class', 'every factory'] },
+    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
+      p: ['**AbstractFactory**: declares one creation method per product (`storage()`, `queue()`). **ConcreteFactory**: implements them for one family (`AwsFactory`, `GcpFactory`, `InMemoryFactory`). **AbstractProduct**: the interface for each kind of product (`Storage`, `Queue`). **ConcreteProduct**: the family-specific implementation (`S3Storage`, `SqsQueue`). **Client**: uses only the abstract interfaces.',
+        'Normally a single ConcreteFactory instance exists per run (it is often created once and injected). Each create method is itself a factory method; that is why Abstract Factory is described as “a set of factory methods”.'],
+      c: ['tip', 'Abstract Factory = a family-sized set of factory methods behind one interface.'], on: ['client', 'af', 'cf', 'pa', 'pb'], f: [['client', 'af', 'acc', 'asks'], ['cf', 'pa', 'good', 'creates'], ['cf', 'pb', 'good', 'creates']], note: 'Client → AbstractFactory ◁┄ AwsFactory → S3Storage, SqsQueue', m: ['guaranteed', 'one class', 'every factory'] },
+    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
+      p: ['Define ABCs `Storage` (`put`, `get`) and `Queue` (`send`), and an ABC `CloudFactory` with abstract `storage()` and `queue()`. `AwsFactory.storage()` returns `S3Storage()`, `AwsFactory.queue()` returns `SqsQueue()`; `GcpFactory` returns `GcsStorage()` and `PubSubQueue()`. Client code: `class Uploader: def __init__(self, factory): self.store = factory.storage(); self.events = factory.queue()`.',
+        'The Build-it tab runs the same `Uploader` with both families and with an in-memory family, printing which concrete classes were used. Notice that `Uploader` never imports a provider module.'],
+      c: ['tip', 'The client receives the factory, never a concrete product class.'], on: ['af', 'cf'], f: [['cf', 'pa', 'good', 'S3Storage()'], ['cf', 'pb', 'good', 'SqsQueue()']], note: 'class AwsFactory(CloudFactory):\n    def storage(self): return S3Storage()\n    def queue(self): return SqsQueue()', m: ['guaranteed', 'one class', 'every factory'] },
+    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic: Protocols and family objects',
+      p: ['With `typing.Protocol` the factory interface needs no inheritance: any object with `storage()` and `queue()` methods is a valid factory, and mypy checks it. A family can be a small **dataclass of constructors** (`Family(storage=S3Storage, queue=SqsQueue)`) or a **module per family** exposing the same functions, selected with `importlib.import_module(f"myapp.clouds.{name}")`.',
+        'Choose the family once at the **composition root** (app startup, `main()`, or a FastAPI dependency) and inject it. Never re-decide the family deep inside business code; that recreates the original problem.'],
+      c: ['key', 'Protocol interface + one family object chosen at the composition root and injected.'], on: ['client', 'af'], note: '@dataclass(frozen=True)\nclass Family:\n    storage: Callable[[], Storage]\n    queue: Callable[[], Queue]\nAWS = Family(S3Storage, SqsQueue)', m: ['guaranteed', 'one object', 'every family'] },
+    { tag: 'THEORY', n: 'Asymmetry', h: 'The axis of change: families easy, products hard',
+      p: ['Abstract Factory makes one kind of change cheap and another expensive. **Adding a family** (Azure) is one new factory class plus its products: no existing code changes. **Adding a product** (a `cache()` method) changes the AbstractFactory interface and therefore **every** concrete factory. Design the interface around the products you are confident about.',
+        'A common workaround is a single parameterised method `factory.create("cache")`, which makes new products easy but loses static typing and the guarantee that every family supports every product. That trade-off is a real interview discussion point.'],
+      c: ['warn', 'New family: add one class. New product kind: edit every factory. Choose which axis you expect to change.'], on: ['cf'], bad: ['af'], note: 'add Azure → +1 factory (easy)   ·   add cache() → edit AwsFactory, GcpFactory, FakeFactory (hard)', m: ['guaranteed', 'easy', 'hard'] },
+    { tag: 'SOLUTION', n: 'Test family', h: 'The best use: a fake family for tests',
+      p: ['Because the client depends only on the factory interface, tests inject an **in-memory family**: `InMemoryStorage` (a dict) and `ListQueue` (a list). Tests run without network, credentials or containers, and assertions inspect the fakes directly (`assert queue.sent == [...]`). Integration tests use the real family; unit tests use the fake one.',
+        'This is the strongest practical argument for Abstract Factory in backend code: environments (prod, staging, local, test) are just different families.'],
+      c: ['tip', 'Environments are families: real cloud in production, in-memory fakes in unit tests.'], on: ['cf', 'client'], f: [['cf', 'pa', 'good', 'dict store'], ['cf', 'pb', 'good', 'list queue']], note: 'uploader = Uploader(InMemoryFactory())\nuploader.upload("a.txt", b"hi")\nassert factory.queue_instance.sent == ["stored a.txt"]', m: ['guaranteed', 'easy', 'hard'] },
+    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
+      p: ['Gains: **consistency** among products, **isolation** of concrete classes (clients never import provider SDKs), **easy family swaps**, and **dependency inversion** (business code depends on Storage/Queue abstractions that infrastructure implements). It pairs naturally with Singleton-like lifetime (one factory per run) and with Factory Method (each create method).',
+        'Costs: more interfaces and classes up front, harder addition of new product kinds, and indirection for readers. If you only ever create one product, a plain factory function is enough; Abstract Factory pays off when there are at least two products that must agree.'],
+      c: ['tip', 'Worth it when two or more products must come from the same family; overkill for one product.'], on: ['af', 'cf', 'pa', 'pb'], note: 'gain: consistency, isolation, swap, DIP   ·   cost: interfaces up front, new products touch every factory', m: ['guaranteed', 'easy', 'hard'] },
+    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
+      p: ['**Leaking concrete types**: a factory method annotated as returning `S3Storage` instead of `Storage` lets clients depend on S3-only methods. **Choosing the family repeatedly**: calling `get_factory()` that reads env vars everywhere instead of injecting one instance. **Fat factories**: one factory with 15 create methods for unrelated things; split by cohesion.',
+        '**Lowest-common-denominator interfaces**: if one provider supports a feature others do not, either model it explicitly (`supports_versioning`) or keep it out of the shared interface; do not let clients type-check against a concrete class.'],
+      c: ['warn', 'Return abstract types, decide the family once, keep factories cohesive, model optional features explicitly.'], bad: ['client'], note: 'def storage(self) -> Storage:   # not -> S3Storage', m: ['guaranteed', 'easy', 'hard'] },
+    { tag: 'CASE', n: 'Real uses', h: 'Abstract Factory in real code',
+      p: ['**Django database backends**: each `DatabaseWrapper` supplies a matching family: `ops`, `features`, `introspection`, `creation`, `schema_editor_class`, all for one database. **SQLAlchemy dialects**: a dialect provides the statement compiler, type compiler, DDL compiler and execution context for one database. **fsspec / cloud libraries**: one filesystem object per provider exposing the same `open`, `ls`, `rm` family.',
+        'GUI toolkits create widgets per platform (the GoF motivating example), and test frameworks swap entire families of doubles. In LLM apps, a provider object often bundles a chat client, an embedding client and a tokenizer that must match the same vendor.'],
+      c: ['tip', 'Django backends and SQLAlchemy dialects are textbook Abstract Factories.'], on: ['af', 'cf'], note: 'connection.ops.quote_name("user")   # ops belongs to the same backend family as connection', m: ['guaranteed', 'easy', 'hard'] },
+    { tag: 'CASE', n: 'Compare', h: 'Abstract Factory versus Factory Method and Builder',
+      p: ['**Factory Method** creates *one* product and relies on subclassing or a registry; **Abstract Factory** creates a *family* and relies on object composition (you pass a factory object). **Builder** focuses on constructing *one complex* object step by step, returning it at the end; Abstract Factory returns each product immediately.',
+        'Abstract Factory can be implemented with factory methods (one per product) or with **prototypes** (the factory holds prototype instances and clones them). Concrete factories are frequently single instances, which is why the GoF book lists Singleton as a related pattern.'],
+      c: ['key', 'Factory Method: one product via subclass. Abstract Factory: a family via an injected object.'], on: ['af'], table: [['', 'Factory Method', 'Abstract Factory'], ['Creates', 'one product', 'a family of products'], ['Mechanism', 'inheritance / registry', 'composition (factory object)'], ['Easy to add', 'products', 'families'], ['Hard to add', '—', 'new product kinds']], note: 'one product → Factory Method · family → Abstract Factory', m: ['guaranteed', 'easy', 'hard'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: Abstract Factory',
+      table: [['Aspect', 'Summary'], ['Intent', 'create families of related objects without naming concrete classes'], ['Participants', 'AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client'], ['Pythonic', 'Protocol + family object chosen once at the composition root'], ['Easy', 'new families (incl. test fakes)'], ['Hard', 'new product kinds'], ['Seen in', 'Django backends, SQLAlchemy dialects, fsspec, GUI kits']],
+      c: ['tip', 'Next: Builder.'], on: ['client', 'af', 'cf', 'pa', 'pb'], note: 'pick the family once; everything you create matches', m: ['guaranteed', 'easy', 'hard'] },
+  ],
+  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
+
+# ---- abstract products
+class Storage(ABC):
+    @abstractmethod
+    def put(self, key, data): ...
+class Queue(ABC):
+    @abstractmethod
+    def send(self, msg): ...
+
+# ---- AWS family
+class S3Storage(Storage):
+    def put(self, key, data): return f"s3://bucket/{key} ({len(data)} B)"
+class SqsQueue(Queue):
+    def send(self, msg): return f"SQS <- {msg}"
+
+# ---- GCP family
+class GcsStorage(Storage):
+    def put(self, key, data): return f"gs://bucket/{key} ({len(data)} B)"
+class PubSubQueue(Queue):
+    def send(self, msg): return f"PubSub <- {msg}"
+
+# ---- in-memory family for tests
+class MemoryStorage(Storage):
+    def __init__(self): self.items = {}
+    def put(self, key, data): self.items[key] = data; return f"mem:{key}"
+class ListQueue(Queue):
+    def __init__(self): self.sent = []
+    def send(self, msg): self.sent.append(msg); return f"list <- {msg}"
+
+# ---- abstract factory + concrete factories
+class CloudFactory(ABC):
+    @abstractmethod
+    def storage(self) -> Storage: ...
+    @abstractmethod
+    def queue(self) -> Queue: ...
+
+class AwsFactory(CloudFactory):
+    def storage(self): return S3Storage()
+    def queue(self): return SqsQueue()
+class GcpFactory(CloudFactory):
+    def storage(self): return GcsStorage()
+    def queue(self): return PubSubQueue()
+class MemoryFactory(CloudFactory):
+    def __init__(self): self.q = ListQueue()
+    def storage(self): return MemoryStorage()
+    def queue(self): return self.q
+
+# ---- client: depends on the abstract factory only
+class Uploader:
+    def __init__(self, factory: CloudFactory):
+        self.store, self.events = factory.storage(), factory.queue()
+    def upload(self, key, data):
+        where = self.store.put(key, data)
+        return where, self.events.send(f"stored {key}")
+
+for factory in (AwsFactory(), GcpFactory()):
+    print(type(factory).__name__, Uploader(factory).upload("a.txt", b"hello"))
+
+fake = MemoryFactory()
+Uploader(fake).upload("b.txt", b"hi")
+print("test double saw:", fake.q.sent)` },
+  quiz: [
+    ['What does Abstract Factory guarantee?', ['Fewer classes', 'Products created together belong to the same family', 'Thread safety'], 1, 'One concrete factory creates every product.'],
+    ['Which change is expensive with Abstract Factory?', ['Adding a family', 'Adding a new product kind', 'Swapping families'], 1, 'Every factory must implement the new method.'],
+    ['Where should the family be chosen?', ['In every function', 'Once, at the composition root, then injected', 'Inside each product'], 1, 'Decide once.'],
+  ] }),
+
+'dp-builder': lesson({
+  learn: ['Recognise telescoping constructors and half-built objects', 'Name the participants: Builder, ConcreteBuilder, Director, Product', 'Implement a classic builder with a director producing two representations', 'Write fluent and immutable (generative) builders with validation in build()', 'Know when keyword arguments and dataclasses replace a builder', 'Spot builders in SQLAlchemy, requests, argparse and test-data factories'],
+  met: ['Readability', 'Validity', 'Representations'],
+  boxes: [['client', 'Client', 'user', 'chooses builder'], ['director', 'Director', 'flag', 'knows the steps'], ['builder', 'Builder', 'tool', 'step interface'], ['cbuilder', 'ConcreteBuilder', 'gear', 'assembles parts'], ['product', 'Product', 'doc', 'finished object']],
+  steps: [
+    { tag: 'PROBLEM', n: 'Telescoping', h: 'Problem: constructors with a dozen optional parts',
+      p: ['An HTTP request object can have a method, headers, query parameters, a JSON or form body, auth, timeouts, retries and proxies. Writing `Request(url, "POST", None, {"a": 1}, None, 5, 3, None)` is unreadable (the **telescoping constructor** problem), and making every part a mutable attribute set after construction lets callers use a **half-built** object that is missing required parts.',
+        'A second problem: the **same construction process** should produce **different representations**: one report rendered as HTML, Markdown or PDF, or one query compiled for SQLite or PostgreSQL. Putting every format inside the product class bloats it.'],
+      c: ['warn', 'Long positional constructors are unreadable; setters after construction allow half-built, invalid objects.'], bad: ['product'], f: [['client', 'product', 'bad', 'Request(url, "POST", None, …)']], note: 'Request("https://x", "POST", None, {"a": 1}, None, 5, 3, None)   # which argument is which?', m: ['low', 'risky', 'one'] },
+    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: separate how an object is built from what it is',
+      p: ['Builder separates the **construction** of a complex object from its **representation**, so the same construction process can create different representations. A builder object exposes one method per construction step (`add_title`, `add_paragraph`, `add_table`), accumulates the parts, and hands out the finished product with `get_result()` / `build()` only when it is complete.',
+        'Two benefits follow: the object is **never observable half-built** (it does not exist until `build()`), and `build()` is the single place to **validate** the combination of parts.'],
+      c: ['key', 'Steps accumulate parts in the builder; build() validates once and returns a complete product.'], on: ['builder', 'product'], f: [['builder', 'product', 'good', 'build()']], note: 'b = ReportBuilder(); b.title("Q3"); b.paragraph("..."); report = b.build()', m: ['high', 'checked once', 'many'] },
+    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
+      p: ['**Builder**: the interface with one method per step. **ConcreteBuilder**: implements the steps for one representation and keeps the product under construction (`HtmlBuilder`, `MarkdownBuilder`). **Director**: knows the **order** of steps for a particular kind of product (“a monthly report is a title, a summary paragraph and a sales table”), and works with any builder. **Product**: the result.',
+        'Collaboration: the client creates a ConcreteBuilder, passes it to the Director, the Director calls the steps, and the client asks **the builder** (not the director) for the result, because only the client knows the concrete product type. The Director is optional; fluent builders let the client be the director.'],
+      c: ['tip', 'Director = the recipe (order of steps). Builder = how each step is done for one representation.'], on: ['client', 'director', 'builder', 'cbuilder', 'product'], f: [['client', 'director', 'acc', 'construct(builder)'], ['director', 'builder', 'good', 'steps'], ['cbuilder', 'product', 'good', 'get_result()']], note: 'director.monthly_report(builder)  →  builder.get_result()', m: ['high', 'checked once', 'many'] },
+    { tag: 'SOLUTION', n: 'Classic', h: 'Classic: one director, two representations',
+      p: ['`ReportBuilder` (ABC) declares `title(text)`, `paragraph(text)`, `table(rows)` and `get_result()`. `HtmlBuilder` appends `<h1>`, `<p>` and `<table>` strings; `MarkdownBuilder` appends `# `, plain lines and pipe tables. `ReportDirector.monthly(builder, data)` calls the same steps in the same order for both.',
+        'Adding a PDF representation means writing `PdfBuilder`; the Director and its knowledge of what a monthly report contains are untouched. The Build-it tab prints the same report as HTML and Markdown.'],
+      c: ['tip', 'New representation = new ConcreteBuilder; the Director’s recipe is reused unchanged.'], on: ['director', 'cbuilder'], f: [['director', 'cbuilder', 'good', 'title(), table()']], note: 'for b in (HtmlBuilder(), MarkdownBuilder()):\n    ReportDirector().monthly(b, data); print(b.get_result())', m: ['high', 'checked once', 'many'] },
+    { tag: 'SOLUTION', n: 'Fluent', h: 'Fluent builders and validation in build()',
+      p: ['A **fluent interface** returns `self` from every step so calls chain: `RequestBuilder("https://api").method("POST").header("X-Id", "7").json({"a": 1}).timeout(5).build()`. The builder keeps mutable state privately (copying dicts so builders never share them), and `build()` validates cross-field rules (a GET cannot have a body; `json` and `form` are exclusive) and returns an **immutable** product such as a frozen dataclass.',
+        'Validation in `build()` matters because individual steps cannot see the whole picture: “body requires POST/PUT/PATCH” depends on two steps that can come in any order.'],
+      c: ['key', 'Fluent steps return self; build() validates cross-field rules and returns an immutable product.'], on: ['builder', 'product'], f: [['builder', 'product', 'good', 'validate + freeze']], note: 'def build(self):\n    if self._method == "GET" and self._body is not None:\n        raise ValueError("GET cannot have a body")\n    return Request(self._url, self._method, dict(self._headers), self._body)', m: ['high', 'validated', 'one'] },
+    { tag: 'SOLUTION', n: 'Generative', h: 'Immutable (generative) builders',
+      p: ['A **generative** builder returns a **new** builder from every step instead of mutating itself. SQLAlchemy’s `select(User).where(...)` works this way: `base = select(User).where(User.active)` can be reused to derive `base.order_by(User.name)` and `base.limit(10)` without the two interfering. Implementation: each step does `new = copy.copy(self)`, updates the copy’s (copied) state, and returns it.',
+        'Generative builders are safe to share and cache, which a mutable builder is not: reusing a mutable builder after `build()` or from two places silently mixes parts.'],
+      c: ['tip', 'Generative builders return a new builder per step, so partial builders can be shared and reused safely.'], on: ['builder'], note: 'base = Query("users").where("active")\nrecent = base.order_by("created")     # base itself unchanged\npaged = base.limit(10)', m: ['high', 'validated', 'reusable'] },
+    { tag: 'TRADE-OFF', n: 'Pythonic', h: 'When Python removes the builder',
+      p: ['Most builders in Java exist because Java lacks **keyword arguments with defaults**. In Python `Request(url, method="POST", timeout=5, headers={...})` is already readable; a `@dataclass(frozen=True)` adds `__init__`, `__repr__`, `__eq__`, and `__post_init__` gives you the validation hook. `dataclasses.replace(req, timeout=10)` produces modified copies.',
+        'Keep a real builder when construction is **incremental or conditional** (adding filters in a loop, assembling a prompt from optional pieces), when there are **several representations** of one process, or when you want a **fluent** domain language (query builders, test-data builders).'],
+      c: ['key', 'Keyword args + frozen dataclass + __post_init__ replace most builders; keep builders for incremental or multi-representation construction.'], on: ['product'], dim: ['director'], note: '@dataclass(frozen=True)\nclass Request:\n    url: str\n    method: str = "GET"\n    timeout: float = 10\n    def __post_init__(self): ...validate...', m: ['high', 'validated', 'one'] },
+    { tag: 'CONCEPT', n: 'Test builders', h: 'Test-data builders',
+      p: ['Tests need many slightly different objects: “an order, but cancelled”, “a user, but without email”. A **test-data builder** starts from valid defaults and lets each test override only what matters: `OrderBuilder().cancelled().with_items(3).build()`. Libraries such as **factory_boy** and **polyfactory** generate these builders from models, including related objects and sequences.',
+        'This keeps tests readable (they state only the relevant difference) and robust (adding a required field changes one builder, not hundreds of tests).'],
+      c: ['tip', 'Test-data builders: valid defaults, override only what the test is about.'], on: ['builder', 'product'], note: 'order = OrderBuilder().cancelled().with_items(3).build()   # everything else is a valid default', m: ['high', 'validated', 'many'] },
+    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
+      p: ['**Shared mutable state**: two builders created from a class-level `headers = {}` share the same dict; create containers in `__init__` and copy them into the product. **Reuse after build**: a mutable builder that keeps its parts leaks them into the next product; either reset in `build()` or make it generative. **Exposing the product early** (`builder.product.x`) defeats the purpose.',
+        '**Ceremony without benefit**: a builder for a three-field object is noise. And a Director that just calls steps in a fixed order for one representation is usually just a function.'],
+      c: ['warn', 'No shared containers, no reuse after build(), no peeking at the product, no builder for trivial objects.'], bad: ['cbuilder'], note: 'class Bad:\n    headers = {}          # shared by EVERY builder instance!', m: ['high', 'careful', 'one'] },
+    { tag: 'CASE', n: 'Real uses', h: 'Builder in real code',
+      p: ['**SQLAlchemy Core/ORM** `select().where().order_by().limit()` (generative). **requests**: `Request(...)` then `.prepare()` produces a `PreparedRequest`: the request is a builder, the prepared request the product. **argparse**: `add_argument()` steps, then `parse_args()` builds a `Namespace`. **email.message.EmailMessage**: set headers and `add_attachment` step by step.',
+        '**io.StringIO** / `"".join(parts)` build strings incrementally (a builder for text). **Pydantic/Django** querysets chain filters generatively. In LLM apps, prompt builders assemble system text, retrieved context and history under a token budget checked in `build()`.'],
+      c: ['tip', 'select().where(), Request.prepare(), argparse, StringIO: all builders.'], on: ['builder', 'product'], note: 'parser.add_argument("--n", type=int); parser.add_argument("-v", action="store_true"); ns = parser.parse_args([...])', m: ['high', 'validated', 'many'] },
+    { tag: 'CASE', n: 'Compare', h: 'Builder versus Abstract Factory, Composite and Factory Method',
+      p: ['**Abstract Factory** returns each product of a family **immediately**; **Builder** assembles **one** complex product over several calls and returns it at the end. **Factory Method** chooses *which* class; **Builder** controls *how* an instance is assembled. Builders often **build Composites** (a document tree, a query AST).',
+        'A Director plus Builder is very close to **Template Method** turned inside out: the Director fixes the order of steps and delegates each step to an object instead of to a subclass.'],
+      c: ['key', 'Builder: one complex product, many steps, returned at the end. Abstract Factory: many products, returned immediately.'], on: ['builder', 'director'], table: [['Pattern', 'Focus'], ['Builder', 'step-by-step assembly of one complex object'], ['Abstract Factory', 'families of products, each returned at once'], ['Factory Method', 'which class to instantiate'], ['Composite', 'often the product a builder assembles']], note: 'how to assemble → Builder · which class → Factory Method · which family → Abstract Factory', m: ['high', 'validated', 'many'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: Builder',
+      table: [['Aspect', 'Summary'], ['Intent', 'separate construction from representation; build complex objects step by step'], ['Participants', 'Builder, ConcreteBuilder, Director (optional), Product'], ['Forms', 'classic + director, fluent, generative (immutable)'], ['Validation', 'once, in build(); product immutable'], ['Pythonic', 'kwargs + frozen dataclass + __post_init__ usually suffice'], ['Seen in', 'SQLAlchemy select, requests prepare, argparse, test factories']],
+      c: ['tip', 'Next: Prototype.'], on: ['client', 'director', 'builder', 'cbuilder', 'product'], note: 'steps in, complete object out', m: ['high', 'validated', 'many'] },
+  ],
+  code: { title: 'PYTHON', src: `import copy
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+
+# ---- classic: Builder + ConcreteBuilders + Director
+class ReportBuilder(ABC):
+    @abstractmethod
+    def title(self, text): ...
+    @abstractmethod
+    def paragraph(self, text): ...
+    @abstractmethod
+    def table(self, rows): ...
+    @abstractmethod
+    def get_result(self) -> str: ...
+
+class HtmlBuilder(ReportBuilder):
+    def __init__(self): self.parts = []
+    def title(self, text): self.parts.append(f"<h1>{text}</h1>")
+    def paragraph(self, text): self.parts.append(f"<p>{text}</p>")
+    def table(self, rows):
+        cells = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+        self.parts.append(f"<table>{cells}</table>")
+    def get_result(self): return "".join(self.parts)
+
+class MarkdownBuilder(ReportBuilder):
+    def __init__(self): self.lines = []
+    def title(self, text): self.lines.append("# " + text)
+    def paragraph(self, text): self.lines.append(text)
+    def table(self, rows): self.lines += ["| " + " | ".join(map(str, r)) + " |" for r in rows]
+    def get_result(self): return "\\n".join(self.lines)
+
+class ReportDirector:
+    def monthly(self, b: ReportBuilder, sales):
+        b.title("Monthly sales")
+        b.paragraph(f"{len(sales)} regions reported.")
+        b.table(sales)
+
+sales = [("north", 120), ("south", 95)]
+for b in (HtmlBuilder(), MarkdownBuilder()):
+    ReportDirector().monthly(b, sales)
+    print(type(b).__name__, "->", b.get_result())
+
+# ---- fluent builder with validation and an immutable product
+@dataclass(frozen=True)
+class Request:
+    url: str
+    method: str
+    headers: dict
+    body: object
+
+class RequestBuilder:
+    def __init__(self, url):
+        self._url, self._method, self._headers, self._body = url, "GET", {}, None
+    def method(self, m): self._method = m.upper(); return self
+    def header(self, k, v): self._headers[k] = v; return self
+    def json(self, data):
+        import json
+        self._body = json.dumps(data)
+        return self.header("Content-Type", "application/json")
+    def build(self):
+        if self._method == "GET" and self._body is not None:
+            raise ValueError("GET cannot have a body")
+        return Request(self._url, self._method, dict(self._headers), self._body)
+
+req = RequestBuilder("https://api.example.com/orders").method("post").json({"id": 7}).build()
+print(req)
+try:
+    RequestBuilder("https://x").json({"a": 1}).build()
+except ValueError as e:
+    print("invalid:", e)
+
+# ---- generative (immutable) builder: every step returns a new builder
+class Query:
+    def __init__(self, table): self.table, self.filters, self.order = table, (), None
+    def where(self, cond):
+        q = copy.copy(self); q.filters = self.filters + (cond,); return q
+    def order_by(self, col):
+        q = copy.copy(self); q.order = col; return q
+    def sql(self):
+        s = f"SELECT * FROM {self.table}"
+        if self.filters: s += " WHERE " + " AND ".join(self.filters)
+        if self.order: s += f" ORDER BY {self.order}"
+        return s
+base = Query("users").where("active = 1")
+print(base.order_by("name").sql())
+print(base.where("age > 30").sql())
+print(base.sql())   # unchanged` },
+  quiz: [
+    ['Where should cross-field validation live in a builder?', ['In each step', 'In build()', 'In the client'], 1, 'Only build() sees all parts.'],
+    ['What does the Director know?', ['How each part is rendered', 'The order of construction steps', 'The concrete product type'], 1, 'The builder knows the representation.'],
+    ['What usually replaces a simple builder in Python?', ['Keyword arguments with defaults and a frozen dataclass', 'Metaclasses', 'Singletons'], 0, 'Keep builders for incremental or multi-representation construction.'],
+  ] }),
+
+'dp-prototype': lesson({
+  learn: ['Recognise when copying beats constructing', 'Name the participants: Prototype, ConcretePrototype, Client, registry', 'Explain shallow versus deep copy and the memo dictionary', 'Customise cloning with __copy__ and __deepcopy__', 'Use dataclasses.replace and prototype registries', 'Spot Prototype in sklearn.clone, Django and config templates'],
+  met: ['Cost', 'Coupling', 'Independence'],
+  boxes: [['client', 'Client', 'user', 'asks for a copy'], ['proto', 'Prototype', 'grid', 'clone() interface'], ['cproto', 'ConcretePrototype', 'doc', 'configured instance'], ['registry', 'Registry', 'folder', 'named prototypes'], ['copy', 'copy module', 'layers', 'copy / deepcopy']],
+  steps: [
+    { tag: 'PROBLEM', n: 'Costly setup', h: 'Problem: building from scratch is expensive or impossible from outside',
+      p: ['Some objects are expensive to configure: a chart style with 40 settings, a document template, a game enemy with loaded stats, a request template with auth, retries and headers. Building each one from scratch repeats work and scatters configuration. Copying them **from outside** is also hard: you may not know the concrete class (you hold a `Shape`), and private attributes cannot be read reliably.',
+        'You want “another one like this, but with these two changes”, without the client knowing the class or its internals.'],
+      c: ['warn', 'Re-running expensive configuration, or copying objects from outside, couples clients to classes and internals.'], bad: ['client'], f: [['client', 'cproto', 'bad', 'rebuild 40 settings']], note: 'style = ChartStyle(); style.font = ...; style.palette = ...; style.grid = ...   # 40 lines, again', m: ['high', 'tight', '—'] },
+    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: create new objects by copying a prototype',
+      p: ['Prototype specifies the kinds of objects to create using a **prototypical instance**, and creates new objects by **copying** that instance. The object itself knows how to copy itself (`clone()`), so the client does not need its concrete class: `new_enemy = template.clone()`. Because the copy is made from inside, private state can be copied correctly.',
+        'Prototypes are also a way to create objects whose class is decided at run time without a class hierarchy of factories: keep a set of configured instances and clone the one you need.'],
+      c: ['key', 'Ask an object to copy itself; the client needs neither its class nor its internals.'], on: ['proto', 'cproto'], f: [['client', 'proto', 'good', 'clone()']], note: 'orc = TEMPLATES["orc"].clone(); orc.position = (3, 4)', m: ['low', 'loose', 'depends'] },
+    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
+      p: ['**Prototype**: declares the cloning operation. **ConcretePrototype**: implements cloning (deciding what to share and what to duplicate). **Client**: creates new objects by asking a prototype to clone itself, then adjusts the copy. Often a **prototype registry** (manager) stores named prototypes: `registry.clone("invoice")`.',
+        'Collaboration: the client looks up a prototype, calls `clone()`, gets an independent object of the same concrete class, and customises it. The registry combines Prototype with a simple factory.'],
+      c: ['tip', 'Registry of named prototypes + clone() = a factory that needs no subclasses.'], on: ['client', 'proto', 'cproto', 'registry'], f: [['client', 'registry', 'acc', 'get("orc")'], ['registry', 'cproto', 'good', 'clone()']], note: 'registry.register("orc", orc_template); goblin = registry.clone("goblin", hp=20)', m: ['low', 'loose', 'depends'] },
+    { tag: 'THEORY', n: 'Shallow vs deep', h: 'Theory: shallow copy versus deep copy',
+      p: ['`copy.copy(x)` creates a **shallow** copy: a new outer object whose attributes point to the **same** inner objects. If the prototype has a list of items, the copy shares that list, and appending to one changes both (module 01’s aliasing). `copy.deepcopy(x)` recursively copies everything reachable, producing a fully **independent** object graph.',
+        '`deepcopy` keeps a **memo** dictionary (id → copy) so shared references stay shared inside the copy and **cycles** do not recurse forever: if `a.peer is b` and `b.peer is a`, the deep copy has `a2.peer is b2` and `b2.peer is a2`.'],
+      c: ['key', 'Shallow copy shares inner objects; deepcopy duplicates the whole graph, preserving sharing and cycles via memo.'], on: ['copy'], note: 'p = Proto(tags=["a"]); s = copy.copy(p); s.tags.append("b")  → p.tags == ["a", "b"]   (shared!)', m: ['low', 'loose', 'deep = full'] },
+    { tag: 'SOLUTION', n: 'Classic', h: 'Classic clone() method',
+      p: ['Give the base class `clone(self, **changes)`: `new = copy.deepcopy(self)`, apply `changes` with `setattr`, return `new`. Every subclass inherits it and returns its **own** type, because `deepcopy` copies the real class. Clients holding a `Shape` call `shape.clone(color="red")` without knowing it is a `Circle`.',
+        'The Build-it tab defines `Enemy` prototypes in a registry, clones them with overrides, and proves the clones are independent (changing a clone’s inventory does not touch the template).'],
+      c: ['tip', 'clone(**changes) = deepcopy + overrides; subclasses get it for free and keep their type.'], on: ['cproto', 'client'], f: [['cproto', 'client', 'good', 'independent copy']], note: 'def clone(self, **changes):\n    new = copy.deepcopy(self)\n    for k, v in changes.items(): setattr(new, k, v)\n    return new', m: ['low', 'loose', 'full'] },
+    { tag: 'SOLUTION', n: 'Custom copy', h: 'Customising copies: __copy__ and __deepcopy__',
+      p: ['Some attributes must **not** be duplicated: locks, open files, sockets, database connections, caches, or unique ids. Implement `__deepcopy__(self, memo)`: create the new instance with `cls.__new__(cls)`, register it with `memo[id(self)] = new` (so cycles work), deep-copy the data attributes with `copy.deepcopy(value, memo)`, and set fresh values for resources (a new lock, a new id, an empty cache).',
+        '`__copy__(self)` customises shallow copies the same way. Without these hooks, `deepcopy` falls back to the pickle protocol (`__reduce_ex__`), and objects like locks raise `TypeError: cannot pickle "_thread.lock" object`.'],
+      c: ['warn', 'Never deep-copy locks, connections, files or ids blindly; implement __deepcopy__ and pass memo along.'], on: ['cproto'], bad: ['copy'], note: 'def __deepcopy__(self, memo):\n    new = type(self).__new__(type(self)); memo[id(self)] = new\n    new.data = copy.deepcopy(self.data, memo); new.lock = threading.Lock()\n    return new', m: ['low', 'loose', 'controlled'] },
+    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic: dataclasses.replace and registries',
+      p: ['For **immutable** objects (frozen dataclasses, named tuples), cloning with changes is `dataclasses.replace(proto, field=value)` or `nt._replace(field=value)`: unchanged fields are shared safely because they cannot be mutated. Python 3.13 generalises this as `copy.replace(obj, **changes)` with a `__replace__` hook.',
+        'A **prototype registry** is just a dict: `TEMPLATES = {"invoice": Invoice(...), "receipt": Invoice(...)}` and `make(kind, **changes) = replace(TEMPLATES[kind], **changes)`. Immutable prototypes plus `replace` avoid every deep-copy pitfall.'],
+      c: ['key', 'Immutable prototypes + dataclasses.replace: cheap, safe clones with changes.'], on: ['registry', 'cproto'], note: 'TEMPLATES = {"standard": Invoice(terms=30, currency="INR")}\ninv = replace(TEMPLATES["standard"], customer="Ada")', m: ['low', 'loose', 'safe'] },
+    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
+      p: ['Gains: clients create objects without knowing concrete classes; adding a new “kind” is registering a configured instance at run time (no new class or factory); expensive setup happens once; deep structures (composites) can be duplicated in one call. It also reduces subclassing: configurations become data instead of classes.',
+        'Costs: implementing correct cloning is subtle for objects with **circular references**, **resources** or **identity**; deep copies of large graphs are slow and memory-hungry; and clones can carry stale state (timestamps, cached results) unless you reset it.'],
+      c: ['tip', 'Prototype turns configurations into data, but correct cloning of resources and identity needs care.'], on: ['proto', 'registry'], note: 'gain: no class knowledge, runtime kinds, setup once   ·   cost: subtle cloning, deep-copy cost, stale state', m: ['low', 'loose', 'careful'] },
+    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
+      p: ['**Accidental sharing** with shallow copies (the most common bug). **Copying identity**: a clone that keeps the original’s `id`, primary key or `created_at` becomes two records claiming one identity; reset them in `clone()`. **Mutating the prototype** itself (a test changes `TEMPLATES["admin"]`, every later clone is wrong); keep prototypes immutable or always clone before use.',
+        '**Deep copy of shared services**: copying an object that holds a client or cache duplicates the service; share services by reference (exclude them via `__deepcopy__`). **Performance**: deep-copying large data per request can dominate latency; prefer immutable data or copy-on-write.'],
+      c: ['warn', 'Reset identity fields, never mutate prototypes, share services by reference, mind deep-copy cost.'], bad: ['registry'], note: 'clone.id = None; clone.created_at = now()   # a copy is a NEW entity', m: ['low', 'loose', 'careful'] },
+    { tag: 'CASE', n: 'Real uses', h: 'Prototype in real code',
+      p: ['**scikit-learn** `sklearn.base.clone(estimator)` creates a new unfitted estimator with the same hyperparameters; grid search and cross-validation clone the prototype for every fold. **Django**: copying a model instance by setting `pk = None` and saving; querysets clone themselves on every filter. **copy module** hooks are used by NumPy (`array.copy()`), pandas (`df.copy(deep=True)`) and the stdlib containers (`dict.copy()`, `list[:]`).',
+        'Configuration templates (base logging config, base HTTP client settings), game entity spawners, document templates and LLM request templates (model, temperature, system prompt) are all prototypes.'],
+      c: ['tip', 'sklearn.clone, df.copy, queryset cloning, request templates: Prototype everywhere.'], on: ['cproto', 'copy'], note: 'from sklearn.base import clone\nfor fold in folds: model = clone(prototype); model.fit(...)', m: ['low', 'loose', 'common'] },
+    { tag: 'CASE', n: 'Compare', h: 'Prototype versus factories',
+      p: ['**Factory Method** creates through a class chosen by subclass or registry; **Prototype** creates by copying an **instance**, so the “kinds” can be configured at run time without new classes. **Abstract Factory** can store prototypes and clone them for each product. **Builder** constructs a new object step by step; Prototype starts from a finished one and tweaks it.',
+        '**Memento** also copies state, but to restore it later, not to create a new object. **Flyweight** goes the other way: it shares one instance instead of copying.'],
+      c: ['key', 'Factory: new from a class. Prototype: new from an instance. Flyweight: share instead of copy.'], on: ['proto'], table: [['Pattern', 'Starts from'], ['Factory Method', 'a class'], ['Builder', 'nothing, step by step'], ['Prototype', 'a configured instance'], ['Memento', 'a snapshot (to restore, not create)'], ['Flyweight', 'shared instance (no copy)']], note: 'class → Factory · instance → Prototype · share → Flyweight', m: ['low', 'loose', 'compare'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: Prototype',
+      table: [['Aspect', 'Summary'], ['Intent', 'create objects by copying a configured prototype'], ['Participants', 'Prototype, ConcretePrototype, Client, (registry)'], ['Python tools', 'copy.copy, copy.deepcopy(memo), __copy__, __deepcopy__, dataclasses.replace'], ['Gains', 'no class knowledge, runtime kinds, setup once'], ['Pitfalls', 'sharing, identity, resources, cost'], ['Seen in', 'sklearn.clone, df.copy, queryset cloning, templates']],
+      c: ['tip', 'Next: Singleton.'], on: ['client', 'proto', 'cproto', 'registry', 'copy'], note: 'copy a configured instance; reset what must be unique', m: ['low', 'loose', 'full'] },
+  ],
+  code: { title: 'PYTHON', src: `import copy, itertools
+from dataclasses import dataclass, replace
+
+_ids = itertools.count(1)
+
+class Enemy:
+    def __init__(self, kind, hp, inventory):
+        self.id = next(_ids)
+        self.kind, self.hp, self.inventory = kind, hp, inventory
+        self.cache = {}                    # must not be shared or copied
+    def clone(self, **changes):
+        new = copy.deepcopy(self)
+        for k, v in changes.items():
+            setattr(new, k, v)
+        return new
+    def __deepcopy__(self, memo):
+        cls = type(self)
+        new = cls.__new__(cls)
+        memo[id(self)] = new
+        new.kind = self.kind
+        new.hp = self.hp
+        new.inventory = copy.deepcopy(self.inventory, memo)
+        new.id = next(_ids)                # a clone is a NEW entity
+        new.cache = {}                     # fresh cache
+        return new
+    def __repr__(self):
+        return f"{self.kind}#{self.id}(hp={self.hp}, inv={self.inventory})"
+
+class Registry:
+    def __init__(self): self._protos = {}
+    def register(self, name, proto): self._protos[name] = proto
+    def clone(self, name, **changes): return self._protos[name].clone(**changes)
+
+reg = Registry()
+reg.register("orc", Enemy("orc", 100, ["axe"]))
+reg.register("goblin", Enemy("goblin", 30, ["dagger"]))
+
+a = reg.clone("orc")
+b = reg.clone("orc", hp=150)
+a.inventory.append("shield")
+print(a, b, sep="\\n")
+print("template untouched:", reg._protos["orc"])
+
+# shallow vs deep
+proto = Enemy("bat", 5, ["wing"])
+shallow = copy.copy(proto)
+shallow.inventory.append("fang")
+print("shallow shares the list:", proto.inventory)
+
+# cycles survive deepcopy thanks to memo
+class Node:
+    def __init__(self, name): self.name, self.peer = name, None
+x, y = Node("x"), Node("y")
+x.peer, y.peer = y, x
+x2 = copy.deepcopy(x)
+print(x2.peer.peer is x2, x2 is not x)
+
+# immutable prototypes: replace() is the clone
+@dataclass(frozen=True)
+class Invoice:
+    template: str
+    terms_days: int = 30
+    currency: str = "INR"
+    customer: str = ""
+TEMPLATES = {"standard": Invoice("standard"), "export": Invoice("export", 60, "USD")}
+print(replace(TEMPLATES["export"], customer="Ada"))` },
+  quiz: [
+    ['What does a shallow copy share with the original?', ['Nothing', 'Its inner (nested) objects', 'Only its methods'], 1, 'Only the outer object is new.'],
+    ['Why pass memo to copy.deepcopy inside __deepcopy__?', ['Speed only', 'To preserve shared references and handle cycles', 'It is required by pickle'], 1, 'memo maps id → copy.'],
+    ['Easiest safe clone of a frozen dataclass with one change?', ['copy.deepcopy then setattr', 'dataclasses.replace(obj, field=value)', 'pickle round-trip'], 1, 'Frozen fields can be shared.'],
+  ] }),
+
+'dp-singleton': lesson({
+  learn: ['State the intent and the real problem Singleton solves', 'Implement Singleton with __new__, a metaclass, a module instance and a cached factory', 'Explain the __init__-runs-again gotcha and thread-safe lazy initialisation', 'Argue why Singleton is controversial (global state, tests, hidden dependencies)', 'Replace it with injection, and test code that uses one', 'Recognise legitimate singletons: None, sentinels, enum members, loggers'],
+  met: ['Instances', 'Testability', 'Coupling'],
+  boxes: [['client', 'Client', 'user', 'Config()'], ['single', 'Singleton', 'key', 'controls creation'], ['inst', '_instance', 'chip', 'the one object'], ['lock', 'Lock', 'lock', 'safe lazy init'], ['module', 'Module instance', 'folder', 'sys.modules cache']],
+  steps: [
+    { tag: 'PROBLEM', n: 'Exactly one', h: 'Problem: some things must exist exactly once',
+      p: ['An application has one configuration, one connection pool per database, one metrics registry, one plugin registry. If two parts of the code create their own `ConnectionPool()`, you get double the connections; two `Settings()` objects can disagree after one is reloaded. Passing the one instance to every function feels tedious, so people reach for a global variable, which anyone can overwrite.',
+        'Singleton promises both: a guarantee of **one instance** and a **global access point**. Those are two separate concerns, and mixing them is where its problems come from.'],
+      c: ['warn', 'Singleton bundles two things: “only one instance” and “global access”. The second causes most of the trouble.'], bad: ['client'], f: [['client', 'inst', 'bad', 'Pool() twice?']], note: 'pool_a = ConnectionPool(); pool_b = ConnectionPool()   # 2× the connections', m: ['many', 'n/a', '—'] },
+    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: one instance plus a global access point',
+      p: ['Singleton ensures a class has **only one instance** and provides a **global point of access** to it. Classic structure: the constructor is private, a static `get_instance()` creates the instance on first call (**lazy initialisation**) and returns the cached one afterwards.',
+        'Python has no private constructors, so implementations intercept creation instead: override `__new__`, use a metaclass `__call__`, or avoid classes entirely and rely on modules being imported once.'],
+      c: ['key', 'Python cannot hide constructors, so singletons intercept creation (__new__, metaclass) or use a module.'], on: ['single', 'inst'], f: [['client', 'single', 'acc', 'Config()'], ['single', 'inst', 'good', 'return cached']], note: 'a = Config(); b = Config(); a is b  → True', m: ['1', 'low', 'global'] },
+    { tag: 'SOLUTION', n: '__new__', h: 'Implementation 1: override __new__',
+      p: ['`__new__` creates the object; `__init__` initialises it. Override `__new__` to return a cached instance: `if cls._instance is None: cls._instance = super().__new__(cls)`, then `return cls._instance`. Every `Config()` call now returns the same object.',
+        '**Gotcha**: Python still calls `__init__` on the returned object **every time** `Config()` is called, so `__init__` resets your state. Either guard it (`if getattr(self, "_ready", False): return`) or do initialisation in `__new__`. Subclasses also share or shadow `_instance` depending on where you store it; store it per class (`cls.__dict__`) if subclasses need their own.'],
+      c: ['warn', '__init__ runs on EVERY Config() call even when __new__ returns the cached object: guard it.'], on: ['single', 'inst'], bad: [], note: 'class Config:\n    _instance = None\n    def __new__(cls):\n        if cls._instance is None: cls._instance = super().__new__(cls)\n        return cls._instance', m: ['1', 'low', 'global'] },
+    { tag: 'SOLUTION', n: 'Metaclass', h: 'Implementation 2: a metaclass',
+      p: ['`Config()` is really `type(Config).__call__(Config)`. A metaclass that overrides `__call__` can cache instances per class: `if cls not in cls._instances: cls._instances[cls] = super().__call__(*args, **kwargs)`. Because the metaclass controls the whole call, `__init__` runs only once, and every class using `metaclass=SingletonMeta` gets its own single instance.',
+        'This is the most “complete” class-based version, but it uses metaprogramming (module 10) for something a module can do, and metaclass conflicts appear if the class also needs another metaclass (for example an ABC: combine via `class Meta(SingletonMeta, ABCMeta)`).'],
+      c: ['tip', 'A metaclass __call__ caches per class and runs __init__ once; beware metaclass conflicts with ABCMeta.'], on: ['single', 'inst'], note: 'class SingletonMeta(type):\n    _instances = {}\n    def __call__(cls, *a, **kw):\n        if cls not in cls._instances: cls._instances[cls] = super().__call__(*a, **kw)\n        return cls._instances[cls]', m: ['1 per class', 'low', 'global'] },
+    { tag: 'SOLUTION', n: 'Module & cache', h: 'Implementations 3 and 4: module instance, cached factory',
+      p: ['Modules are executed once and cached in `sys.modules`; every `import settings` returns the same module object. So `settings = Settings()` at module level **is** a singleton, with no special code. It is created at import time (eager), which is fine for cheap objects.',
+        'For lazy creation and easy test overrides, use a cached factory: `@functools.cache def get_settings(): return Settings()`. Callers use `get_settings()`, tests call `get_settings.cache_clear()` or override the dependency. FastAPI documents exactly this (`lru_cache` + `Depends(get_settings)`). A related idea, **Borg/Monostate**, shares one `__dict__` among many instances: different objects, same state.'],
+      c: ['key', 'Pythonic singletons: a module-level instance, or @functools.cache on a factory function.'], on: ['module', 'inst'], f: [['client', 'module', 'good', 'import settings']], note: '@functools.cache\ndef get_settings() -> Settings:\n    return Settings()        # created on first call, cached afterwards', m: ['1', 'better', 'explicit'] },
+    { tag: 'THEORY', n: 'Thread safety', h: 'Theory: lazy initialisation is a race',
+      p: ['`if cls._instance is None: cls._instance = create()` is a **check-then-act** sequence. Two threads can both see `None` and both create an instance (the GIL does not make the two lines atomic, and in free-threaded Python there is no GIL at all). If creation has side effects (opening connections), you get duplicates.',
+        'Fix with a lock and **double-checked locking**: check without the lock (fast path), then acquire a `threading.Lock`, check again, create if still `None`. Module-level instances avoid the issue because the import system holds a per-module lock while executing a module. `functools.cache` is thread-safe for its cache but may call the function twice under a race; use a lock if creation must happen once.'],
+      c: ['warn', 'Lazy singleton creation is check-then-act: use a lock with a double check, or create at import time.'], on: ['lock'], bad: ['inst'], note: 'if cls._instance is None:\n    with cls._lock:\n        if cls._instance is None:\n            cls._instance = cls._create()', m: ['1', 'low', 'global'] },
+    { tag: 'THEORY', n: 'Why controversial', h: 'Theory: why Singleton is called an anti-pattern',
+      p: ['A singleton is **global mutable state** with a class around it. Dependencies become **hidden**: a function that calls `Config.get()` does not declare it needs configuration, so readers and tests cannot see it. Tests become **order-dependent**: one test changes the singleton’s state and the next test fails. It **violates single responsibility** (the class manages its own lifetime as well as its job) and resists **subclassing and mocking**.',
+        'It is also less “single” than it looks: each **process** has its own (multiprocessing, Gunicorn workers), `copy`/`pickle` can produce duplicates, and reloading a module creates a new one.'],
+      c: ['warn', 'Hidden dependencies, test pollution, SRP violation, hard to mock; and still one per process only.'], bad: ['single', 'client'], note: 'def charge(order):\n    rate = Config.get().tax_rate    # hidden dependency: invisible in the signature', m: ['1', 'poor', 'hidden'] },
+    { tag: 'SOLUTION', n: 'Alternatives', h: 'Alternatives: create once, inject everywhere',
+      p: ['Separate the two concerns. **“Only one”** is a lifetime decision made by the **composition root**: `main()` creates one `Settings`, one `Pool`, one `Registry` and passes them into the objects that need them (constructor injection). **“Global access”** is usually unnecessary once dependencies are injected.',
+        'Frameworks do this for you: FastAPI dependencies with `lru_cache`, Django’s `settings` object plus `override_settings` in tests, dependency-injection containers (`dependency-injector`, `punq`) with singleton scope. Tests then pass a fresh or fake instance and never fight shared state.'],
+      c: ['key', '“One instance” is a lifetime choice at the composition root; inject it instead of reaching for a global.'], on: ['client', 'inst'], dim: ['single'], f: [['inst', 'client', 'good', 'injected']], note: 'def main():\n    settings = Settings(); pool = Pool(settings.db_url)\n    app = App(OrderService(pool), settings)', m: ['1', 'high', 'explicit'] },
+    { tag: 'CASE', n: 'Legit singletons', h: 'Singletons that are perfectly fine',
+      p: ['**Immutable** singletons are harmless because they have no state to leak: `None`, `True`/`False`, `Ellipsis`, `NotImplemented`, the empty tuple in CPython, and every **enum member** (`Color.RED is Color(1)`). **Sentinels**: `_MISSING = object()` gives a unique marker for “argument not passed”, compared with `is`.',
+        'The **Multiton** (a registry with one instance per key) is common and useful: `logging.getLogger("app.db")` always returns the same logger for the same name, so configuration done once applies everywhere. The danger is not “one instance”, it is **mutable global state reached implicitly**.'],
+      c: ['tip', 'Immutable singletons (None, enum members, sentinels) and keyed multitons (getLogger) are fine.'], on: ['inst'], note: '_MISSING = object()\ndef get(key, default=_MISSING):\n    if default is _MISSING: ...', m: ['1 per key', 'fine', 'explicit'] },
+    { tag: 'CASE', n: 'Testing', h: 'Testing code that already uses a singleton',
+      p: ['When you inherit code full of singletons: add a **reset hook** used only by tests (`Config._instance = None`, or `get_settings.cache_clear()` in a fixture), or **patch** the access point with `unittest.mock.patch("app.config.get_settings", return_value=FakeSettings())`. Better, refactor gradually: add an optional parameter `settings=None` that defaults to the singleton, so new code and tests can inject.',
+        'A pytest fixture with `yield` that clears the cache before and after each test prevents state leaking between tests.'],
+      c: ['tip', 'Reset or patch the access point in fixtures; refactor towards optional injection.'], on: ['single', 'client'], note: '@pytest.fixture(autouse=True)\ndef fresh_settings():\n    get_settings.cache_clear(); yield; get_settings.cache_clear()', m: ['1', 'recoverable', 'shrinking'] },
+    { tag: 'CASE', n: 'Compare', h: 'Singleton versus module, Monostate, Flyweight and static classes',
+      p: ['**Module instance**: Pythonic, eager, no special code. **Monostate/Borg**: many instances share one state (surprising identity semantics). **Flyweight**: many shared instances, one per intrinsic state, immutable, for memory. **Multiton**: one instance per key. **A class of static methods**: no instance at all, no polymorphism, cannot be injected.',
+        'The GoF lists Singleton as related to Abstract Factory, Builder and Prototype because a concrete factory or prototype registry is often needed only once per run.'],
+      c: ['key', 'Prefer a module instance or a cached factory, injected where possible; Flyweight is about sharing, not uniqueness.'], on: ['module', 'single'], table: [['Variant', 'Trait'], ['__new__ / metaclass', 'class-enforced, lazy'], ['Module instance', 'eager, idiomatic'], ['functools.cache factory', 'lazy, resettable in tests'], ['Borg / Monostate', 'shared state, many objects'], ['Multiton', 'one per key (getLogger)']], note: 'enforce uniqueness only when duplicates are actually harmful', m: ['1', 'varies', 'compare'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: Singleton',
+      table: [['Aspect', 'Summary'], ['Intent', 'one instance + global access point'], ['Python forms', '__new__ (guard __init__), metaclass __call__, module instance, @cache factory'], ['Thread safety', 'double-checked lock or create at import'], ['Problems', 'hidden deps, test pollution, SRP, one per process'], ['Better', 'create once at the composition root and inject'], ['Fine', 'None, enum members, sentinels, getLogger multiton']],
+      c: ['tip', 'Creational patterns done. Next: Adapter, the first structural pattern.'], on: ['client', 'single', 'inst', 'lock', 'module'], note: 'one instance is a lifetime decision, not a class feature', m: ['1', 'inject', 'explicit'] },
+  ],
+  code: { title: 'PYTHON', src: `import functools, threading
+
+# 1) __new__ singleton (note the __init__ guard)
+class Config:
+    _instance = None
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+    def __init__(self):
+        if getattr(self, "_ready", False):
+            return                      # __init__ runs on every Config() call!
+        print("  Config initialised once")
+        self.values, self._ready = {"debug": False}, True
+
+a, b = Config(), Config()
+a.values["debug"] = True
+print("same object:", a is b, "| b sees change:", b.values["debug"])
+
+# 2) metaclass singleton: one instance per class, __init__ once
+class SingletonMeta(type):
+    _instances = {}
+    _lock = threading.Lock()
+    def __call__(cls, *args, **kwargs):
+        if cls not in cls._instances:            # fast path
+            with cls._lock:
+                if cls not in cls._instances:    # double check
+                    cls._instances[cls] = super().__call__(*args, **kwargs)
+        return cls._instances[cls]
+
+class Registry(metaclass=SingletonMeta):
+    def __init__(self):
+        print("  Registry created")
+        self.plugins = []
+class Metrics(metaclass=SingletonMeta):
+    def __init__(self): self.counts = {}
+
+Registry().plugins.append("csv")
+print(Registry().plugins, Registry() is Registry(), Registry() is Metrics())
+
+# 3) cached factory: lazy, and resettable in tests
+class Settings:
+    def __init__(self): print("  loading settings")
+@functools.cache
+def get_settings():
+    return Settings()
+print(get_settings() is get_settings())
+get_settings.cache_clear()          # what a test fixture would do
+print("after cache_clear, new object:", get_settings() is not None)
+
+# 4) Borg / monostate: different objects, shared state
+class Borg:
+    _shared = {}
+    def __init__(self): self.__dict__ = Borg._shared
+x, y = Borg(), Borg()
+x.mode = "fast"
+print("Borg:", x is y, y.mode)
+
+# legitimate singletons: sentinels and enum members
+_MISSING = object()
+def lookup(d, key, default=_MISSING):
+    if key in d: return d[key]
+    if default is _MISSING: raise KeyError(key)
+    return default
+print(lookup({}, "a", None), None is None)` },
+  quiz: [
+    ['With a __new__-based singleton, what happens on every Config() call?', ['Nothing', '__init__ runs again on the cached object', 'A new object is created'], 1, 'Guard __init__ or use a metaclass.'],
+    ['Most Pythonic simple singleton?', ['A metaclass', 'A module-level instance (or a cached factory)', 'A class of static methods'], 1, 'Modules are imported once.'],
+    ['Main reason singletons hurt testing?', ['They are slow', 'Shared mutable global state leaks between tests and dependencies are hidden', 'They cannot have methods'], 1, 'Inject instead.'],
+  ] }),
+};

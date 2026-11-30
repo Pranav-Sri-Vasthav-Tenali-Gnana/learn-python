@@ -1,0 +1,1567 @@
+// Test Yourself bank: Module 09 Complete Design Patterns, part C (behavioural 1-6).
+export default {
+'dp-chain-of-responsibility': [
+  ['m', 'What is the intent of Chain of Responsibility?', ['Notify every object', 'Give several objects a chance to handle a request by passing it along a chain', 'Undo requests', 'Convert interfaces'], 1, 'Sender decoupled from receiver.'],
+  ['m', 'What does the client know in a chain?', ['Every handler', 'Only the head of the chain', 'The handler that will process the request', 'Nothing'], 1, 'Routing is in the chain.'],
+  ['m', 'What must every chain define?', ['A loop', 'What happens when no handler takes the request', 'A singleton', 'A visitor'], 1, 'Add a default handler.'],
+  ['m', 'In a “pure” GoF chain…', ['every handler processes the request', 'exactly one handler processes the request; others forward', 'nobody processes', 'handlers run in parallel'], 1, 'First capable handler wins.'],
+  ['m', 'In a pipeline (middleware) chain…', ['only the first stage runs', 'every stage runs, and any stage may stop the request', 'stages run in random order', 'stages cannot return early'], 1, 'Short-circuiting pipeline.'],
+  ['m', 'How does a chain link differ from a decorator?', ['It cannot forward', 'It may handle the request or stop it instead of always forwarding', 'It changes the interface', 'It is always first'], 1, 'Decorators always forward.'],
+  ['m', 'Which Python mechanism is a chain of responsibility?', ['List slicing', 'Exception propagation to a matching except clause', 'f-strings', 'Tuple unpacking'], 1, 'Handlers up the stack.'],
+  ['m', 'logging propagation sends a record…', ['only to the root', 'to the logger’s handlers, then to parent loggers until propagate is False', 'nowhere', 'to all loggers'], 1, 'A chain up the logger hierarchy.'],
+  ['m', 'A middleware that neither returns a response nor calls call_next…', ['is fine', 'returns None and silently breaks the request', 'raises automatically', 'retries'], 1, 'Always respond or forward.'],
+  ['m', 'Why does middleware order matter for logging?', ['It does not', 'Logging placed after a short-circuiting stage never sees rejected requests', 'Logging is always first', 'Python sorts middleware'], 1, 'Order is configuration now.'],
+  ['m', 'A then() method that returns the NEXT handler allows…', ['cycles', 'fluent chains: a.then(b).then(c)', 'parallel handling', 'undo'], 1, 'Readable chain building.'],
+  ['m', 'pytest hooks with firstresult=True…', ['run every plugin', 'stop at the first non-None result', 'raise on None', 'run in reverse'], 1, 'A first-wins chain.'],
+  ['m', 'Event bubbling in GUIs and the DOM is…', ['Observer only', 'a chain up the widget tree (Composite parent links)', 'a singleton', 'a visitor'], 1, 'Child to parent until handled.'],
+  ['m', 'What is a hidden-coupling risk in pipelines?', ['Too many handlers', 'Stages depending on fields set by earlier stages on a shared request object', 'Using functions', 'Using lists'], 1, 'Document the context contract.'],
+  ['m', 'Chain vs Mediator?', ['Same', 'A chain distributes routing across links; a mediator centralises it', 'Mediator distributes routing', 'Chain centralises'], 1, 'Distributed vs central.'],
+  ['m', 'Which is a benefit of Chain of Responsibility?', ['Guaranteed handling', 'Handlers can be added, removed and reordered without changing the sender', 'No configuration', 'Faster than a function call'], 1, 'Flexibility.'],
+  ['m', 'Which is a cost?', ['Tight coupling', 'Requests may go unhandled and are harder to trace', 'No reuse', 'Cannot test handlers'], 1, 'Debugging and guarantees.'],
+  ['m', 'urllib.request.OpenerDirector…', ['parses JSON', 'tries handlers (HTTP, redirect, auth, proxy) in order', 'is a singleton', 'is a visitor'], 1, 'A handler chain.'],
+  ['m', 'An LLM “router → fallback model” cascade is…', ['a chain: try a handler, fall back to the next', 'a flyweight', 'a memento', 'a prototype'], 0, 'Escalation chains.'],
+  ['m', 'What can happen if chains are built dynamically without checks?', ['Faster dispatch', 'Cycles (a → b → a) and infinite forwarding', 'Nothing', 'Fewer handlers'], 1, 'Validate the chain.'],
+  ['o', `class H:
+    def __init__(self, limit, name): self.limit, self.name, self.next = limit, name, None
+    def then(self, h): self.next = h; return h
+    def handle(self, amount):
+        if amount <= self.limit: return self.name
+        return self.next.handle(amount) if self.next else "nobody"
+lead = H(1000, "lead")
+lead.then(H(10000, "manager")).then(H(100000, "director"))
+print([lead.handle(a) for a in (500, 5000, 50000, 500000)])`, ["['lead', 'manager', 'director', 'nobody']", "['lead', 'lead', 'lead', 'lead']", "['director', 'manager', 'lead', 'nobody']", "AttributeError"], 0, 'First capable handler wins; default at the end.'],
+  ['o', `handlers = [lambda r: None if r < 0 else None, lambda r: "even" if r % 2 == 0 else None, lambda r: "odd"]
+def handle(r):
+    return next(res for h in handlers if (res := h(r)) is not None)
+print(handle(4), handle(7))`, ["even odd", "odd even", "None odd", "StopIteration"], 0, 'A list of functions as a chain.'],
+  ['o', `import functools
+def auth(req, call_next):
+    return "401" if not req.get("user") else call_next(req)
+def upper(req, call_next):
+    return call_next(req).upper()
+def endpoint(req): return "hello " + req["user"]
+app = endpoint
+for mw in reversed([auth, upper]):
+    app = functools.partial(mw, call_next=app)
+print(app({}), app({"user": "ada"}))`, ["401 HELLO ADA", "401 hello ada", "HELLO ADA 401", "KeyError"], 0, 'Built by folding middlewares around the endpoint.'],
+  ['o', `def a(x, nxt): return "a>" + nxt(x)
+def b(x, nxt): return "b>" + nxt(x)
+def end(x): return "end"
+import functools
+app = end
+for mw in reversed([a, b]):
+    app = functools.partial(mw, nxt=app)
+print(app(1))`, ["a>b>end", "b>a>end", "end", "a>end"], 0, 'The first middleware in the list is outermost.'],
+  ['o', `def log(req, call_next):
+    resp = call_next(req)
+    print("log", resp)
+    return resp
+def block(req, call_next):
+    return "403"
+import functools
+app = functools.partial(block, call_next=functools.partial(log, call_next=lambda r: "200"))
+print(app("x"))`, ["403", "log 200\n403", "log 403\n403", "200"], 0, 'log sits after block, so it never runs.'],
+  ['o', `try:
+    try:
+        raise KeyError("k")
+    except ValueError:
+        print("value handler")
+except LookupError as e:
+    print("lookup handler", type(e).__name__)`, ["lookup handler KeyError", "value handler", "KeyError", "lookup handler LookupError"], 0, 'The exception travels up until a matching handler.'],
+  ['o', `import logging, io
+buf = io.StringIO()
+root_h = logging.StreamHandler(buf)
+parent = logging.getLogger("chainapp")
+parent.addHandler(root_h)
+parent.setLevel(logging.INFO)
+parent.propagate = False
+child = logging.getLogger("chainapp.db")
+child.info("query")
+print(buf.getvalue().strip())`, ["query", "", "chainapp.db query", "None"], 0, 'The child has no handlers; the record propagates to its parent.'],
+  ['o', `class Base:
+    def __init__(self, nxt=None): self.nxt = nxt
+    def handle(self, r):
+        return self.nxt.handle(r) if self.nxt else f"unhandled {r}"
+class Even(Base):
+    def handle(self, r):
+        return "even" if r % 2 == 0 else super().handle(r)
+class Big(Base):
+    def handle(self, r):
+        return "big" if r > 100 else super().handle(r)
+chain = Even(Big())
+print(chain.handle(4), chain.handle(101), chain.handle(3))`, ["even big unhandled 3", "even even unhandled 3", "big big unhandled 3", "even big None"], 0, 'super().handle forwards.'],
+  ['o', `seen = []
+def stage(name, stop=False):
+    def run(req, nxt):
+        seen.append(name)
+        return f"stopped at {name}" if stop else nxt(req)
+    return run
+import functools
+app = lambda r: "done"
+for s in reversed([stage("a"), stage("b", stop=True), stage("c")]):
+    app = functools.partial(s, nxt=app)
+print(app(0), seen)`, ["stopped at b ['a', 'b']", "done ['a', 'b', 'c']", "stopped at b ['a', 'b', 'c']", "done []"], 0, 'Short-circuit: c never runs.'],
+  ['o', `def first(*handlers):
+    def run(x):
+        for h in handlers:
+            r = h(x)
+            if r is not None:
+                return r
+        raise LookupError(f"no handler for {x!r}")
+    return run
+route = first(lambda p: "home" if p == "/" else None, lambda p: "user" if p.startswith("/u/") else None)
+try:
+    print(route("/"), route("/u/7"), route("/x"))
+except LookupError as e:
+    print(e)`, ["no handler for '/x'", "home user None", "home user", "LookupError"], 0, 'The whole print fails because the third route raises first.'],
+  ['o', `class Approver:
+    def __init__(self, ok): self.ok, self.next = ok, None
+    def handle(self, c):
+        if self.ok(c): return "approved"
+        return self.next.handle(c) if self.next else "rejected"
+a = Approver(lambda c: c < 10)
+a.next = Approver(lambda c: c % 2 == 0)
+print(a.handle(5), a.handle(20), a.handle(21))`, ["approved approved rejected", "approved rejected rejected", "rejected approved rejected", "approved approved approved"], 0, 'Each link has its own rule.'],
+  ['o', `chain = {"a": "b", "b": "a"}
+node, steps = "a", 0
+while node in chain and steps < 5:
+    node, steps = chain[node], steps + 1
+print(node, steps)`, ["b 5", "a 5", "b 1", "a 2"], 0, 'A cycle forwards forever without a guard.'],
+  ['t', 'Explain Chain of Responsibility and its two common flavours.', 'Chain of Responsibility decouples the sender of a request from its receivers by passing the request along a chain of handlers. Participants: Handler (interface, often holding a successor), ConcreteHandler (handles what it can, forwards the rest), Client (sends to the head). Pure (GoF) chains have exactly one handler process the request, such as approval levels or exception handlers. Pipeline chains run every stage, but any stage may short-circuit, as in web middleware.'],
+  ['t', 'How do you implement a chain idiomatically in Python?', 'For first-wins chains use a list of functions that return a result or None and loop until one answers, ending with a default. For pipelines use the middleware shape: each stage takes (request, call_next) and decides whether to call call_next; build the chain by folding stages around the endpoint (functools.partial or closures). Linked handler objects with a then() method returning the next handler are useful when handlers carry state.'],
+  ['t', 'What are the consequences of Chain of Responsibility?', 'Benefits: the sender knows only the head; handlers know only their successor; responsibilities can be added, removed and reordered at run time or via configuration; single responsibility per handler; open/closed for new handlers. Costs: no guarantee a request is handled unless you add a default; harder tracing and debugging; latency for long chains; correctness can depend on order, which becomes configuration rather than code.'],
+  ['t', 'Why does middleware order matter? Give examples.', 'Each stage only sees what earlier stages let through and what later stages return. Logging placed after authentication never logs rejected requests; a cache placed before authorisation can serve private data to the wrong user; compression must wrap the response after it is produced; rate limiting before authentication also protects the auth endpoint from brute force. The order is a security and correctness decision.'],
+  ['t', 'Give real-world examples of Chain of Responsibility.', 'Django/Starlette/FastAPI middleware and WSGI/ASGI wrappers; Python exception handling (an exception propagates up the stack to the first matching except); logging propagation from child to parent loggers; urllib.request handler chains; pytest hooks with firstresult=True; DOM/GUI event bubbling; support-ticket escalation; and LLM routers that try a cheap model, then escalate to a stronger one or a human.'],
+  ['t', 'Compare Chain of Responsibility with Decorator.', 'Both build stacks of objects with the same interface around a request. A decorator always forwards to the wrapped object and adds behaviour; all decorators run. A chain link decides: it may handle the request itself (and stop), or forward it. Middleware sits between the two: stages add behaviour like decorators, but may short-circuit like chain links.'],
+  ['t', 'How do you guarantee that every request is handled?', 'End the chain with a default handler that rejects, logs or raises a clear error (Unhandled with details), validate chain construction (no cycles, at least one terminal handler), and test with requests no specialised handler accepts. In pipelines, ensure every stage either returns a response or calls the next stage; tests should catch stages that return None.'],
+  ['t', 'How do expense approvals map onto a chain?', 'Each approver is a handler with a limit: TeamLead approves up to 1,000, Manager up to 10,000, Director up to 100,000, and a final handler rejects or escalates to the board. The submit function only calls head.handle(claim). Limits come from configuration, and new rules (fraud checks, department-specific approvers) are inserted as handlers without changing the submit code or other approvers.'],
+  ['t', 'What hidden coupling can appear in pipelines, and how do you control it?', 'Stages often communicate through a shared mutable request object: authentication sets request.user, a later stage reads it. If the order changes or a stage is removed, later stages break at run time. Control it by documenting what each stage adds, using a typed context object, asserting preconditions in stages, and testing the assembled pipeline, not just individual stages.'],
+  ['t', 'Compare Chain of Responsibility, Observer and Mediator for routing requests.', 'Chain: the request goes along a sequence until one handler (or a short-circuit) deals with it; routing decisions are distributed across links. Observer: every subscriber is notified; nobody is chosen. Mediator: a central object receives messages and decides which colleagues act. Choose a chain when you want the first capable handler or a stoppable pipeline.'],
+  ['c', 'Approval chain with a default and fluent linking', 'Write `Approver(limit, name)` with `then(next)` returning `next`, and `handle(amount)` returning `"<name> approved <amount>"` when amount <= limit, forwarding otherwise, and raising `Unhandled` (define it) if nobody can approve. Build `make_chain()` returning the head of lead (1000) → manager (10000) → director (100000).', `class Approver:
+    def __init__(self, limit, name):
+        self.limit, self.name = limit, name
+    def handle(self, amount):
+        return f"{self.name} approved {amount}"
+
+def make_chain():
+    return Approver(1000, "lead")`, `head = make_chain()
+assert head.handle(800) == "lead approved 800"
+assert head.handle(7500) == "manager approved 7500"
+assert head.handle(60000) == "director approved 60000"
+try:
+    head.handle(10**6)
+    raise AssertionError
+except Unhandled:
+    pass
+a, b = Approver(1, "a"), Approver(2, "b")
+assert a.then(b) is b`, `class Unhandled(Exception): pass
+
+class Approver:
+    def __init__(self, limit, name):
+        self.limit, self.name, self._next = limit, name, None
+    def then(self, nxt):
+        self._next = nxt
+        return nxt
+    def handle(self, amount):
+        if amount <= self.limit:
+            return f"{self.name} approved {amount}"
+        if self._next is not None:
+            return self._next.handle(amount)
+        raise Unhandled(f"nobody can approve {amount}")
+
+def make_chain():
+    head = Approver(1000, "lead")
+    head.then(Approver(10000, "manager")).then(Approver(100000, "director"))
+    return head`],
+  ['c', 'Middleware pipeline builder', 'Write `build(middlewares, endpoint)` returning a callable `app(req)` where each middleware has signature `mw(req, call_next)` and the FIRST middleware in the list is the outermost. Then write middlewares `auth` (returns "401" if `req.get("user")` is falsy), `rate_limit_factory(limit)` returning a middleware that returns "429" after `limit` calls per user, and `tag` that appends " [tagged]" to the downstream response.', `def build(middlewares, endpoint):
+    return endpoint
+
+def auth(req, call_next):
+    return call_next(req)
+
+def rate_limit_factory(limit):
+    def mw(req, call_next):
+        return call_next(req)
+    return mw
+
+def tag(req, call_next):
+    return call_next(req)`, `def endpoint(req): return "200 " + req["user"]
+app = build([tag, auth, rate_limit_factory(2)], endpoint)
+assert app({}) == "401 [tagged]"
+assert app({"user": "ada"}) == "200 ada [tagged]"
+assert app({"user": "ada"}) == "200 ada [tagged]"
+assert app({"user": "ada"}) == "429 [tagged]"
+assert app({"user": "bo"}) == "200 bo [tagged]"
+order = []
+def m1(r, call_next): order.append(1); return call_next(r)
+def m2(r, call_next): order.append(2); return call_next(r)
+build([m1, m2], lambda r: "x")(None)
+assert order == [1, 2]`, `import functools
+
+def build(middlewares, endpoint):
+    app = endpoint
+    for mw in reversed(middlewares):
+        app = functools.partial(mw, call_next=app)
+    return app
+
+def auth(req, call_next):
+    if not req.get("user"):
+        return "401"
+    return call_next(req)
+
+def rate_limit_factory(limit):
+    counts = {}
+    def mw(req, call_next):
+        user = req["user"]
+        counts[user] = counts.get(user, 0) + 1
+        if counts[user] > limit:
+            return "429"
+        return call_next(req)
+    return mw
+
+def tag(req, call_next):
+    return call_next(req) + " [tagged]"`],
+  ['c', 'First-capable router', 'Write `Router()` with `add(predicate, handler)` (returns self) and `dispatch(path)` calling the handler of the FIRST predicate that returns True and returning its result; with no match, call the fallback set by `fallback(handler)` (returns self) or raise `LookupError` if none is set.', `class Router:
+    def __init__(self):
+        self.routes = []
+    def add(self, predicate, handler):
+        self.routes.append((predicate, handler))
+    def dispatch(self, path):
+        for p, h in self.routes:
+            return h(path)`, `r = Router().add(lambda p: p == "/", lambda p: "home").add(lambda p: p.startswith("/u/"), lambda p: "user " + p[3:])
+assert r.dispatch("/") == "home" and r.dispatch("/u/7") == "user 7"
+try:
+    r.dispatch("/x")
+    raise AssertionError
+except LookupError:
+    pass
+r.fallback(lambda p: "404 " + p)
+assert r.dispatch("/x") == "404 /x"
+r2 = Router().add(lambda p: True, lambda p: "first").add(lambda p: True, lambda p: "second")
+assert r2.dispatch("/any") == "first"`, `class Router:
+    def __init__(self):
+        self.routes, self._fallback = [], None
+    def add(self, predicate, handler):
+        self.routes.append((predicate, handler))
+        return self
+    def fallback(self, handler):
+        self._fallback = handler
+        return self
+    def dispatch(self, path):
+        for predicate, handler in self.routes:
+            if predicate(path):
+                return handler(path)
+        if self._fallback is None:
+            raise LookupError(f"no route for {path}")
+        return self._fallback(path)`],
+],
+
+'dp-command': [
+  ['m', 'What does a Command encapsulate?', ['An algorithm family', 'A request: receiver, action and arguments', 'A snapshot', 'A subsystem'], 1, 'Requests become objects.'],
+  ['m', 'Which participant triggers commands and may keep a history?', ['Receiver', 'Invoker', 'Client', 'Command'], 1, 'Buttons, queues, schedulers.'],
+  ['m', 'Which participant performs the actual work?', ['Invoker', 'Receiver', 'Client', 'History'], 1, 'The command delegates to it.'],
+  ['m', 'Delete needs what to support undo?', ['Nothing', 'The text it deleted, captured during execute()', 'A copy of the editor class', 'A lock'], 1, 'Capture undo state when executing.'],
+  ['m', 'After undo(), redo() should…', ['be impossible', 're-execute the command and push it back on the undo stack', 'clear history', 'create a new command class'], 1, 'Two stacks.'],
+  ['m', 'Why clear the redo stack when a new command runs?', ['Memory', 'Redo history no longer applies once history branches', 'Python requires it', 'For speed'], 1, 'Standard undo semantics.'],
+  ['m', 'A MacroCommand undoes its children…', ['in the same order', 'in reverse order', 'randomly', 'never'], 1, 'Last done, first undone.'],
+  ['m', 'Without undo, the simplest Python command is…', ['an ABC', 'a callable such as functools.partial', 'a metaclass', 'a generator'], 1, 'Bound function + arguments.'],
+  ['m', 'Queued commands may run twice because…', ['Python retries everything', 'queues deliver at least once and failures trigger retries', 'of the GIL', 'of garbage collection'], 1, 'Make handlers idempotent.'],
+  ['m', 'What should a queued command contain?', ['Live ORM objects', 'Ids and plain serialisable data', 'Database sessions', 'Open files'], 1, 'Reload state in the worker.'],
+  ['m', 'How can a handler be made retry-safe?', ['Run it faster', 'Use an idempotency key / command id and skip already-processed ones', 'Use threads', 'Catch all exceptions'], 1, 'Or design idempotent operations.'],
+  ['m', 'Sent emails and charged cards…', ['can be undone', 'cannot be undone, only compensated by another command', 'are commands that never fail', 'do not need logging'], 1, 'Refunds, apologies.'],
+  ['m', 'Command vs Strategy?', ['Same', 'Command = what to do + arguments, storable; Strategy = how to do one job', 'Strategy is storable', 'Command swaps algorithms'], 1, 'What vs how.'],
+  ['m', 'Commands vs events?', ['Same', 'Commands express intent and may fail; events express facts that already happened', 'Events may fail', 'Commands are facts'], 1, 'PlaceOrder vs OrderPlaced.'],
+  ['m', 'Which is a command in the stdlib?', ['executor.submit(fn, *args)', 'len', 'str.split', 'math.pi'], 0, 'A function + args to run later.'],
+  ['m', 'Alembic migrations are commands because…', ['they are fast', 'each has upgrade() and downgrade() (execute/undo)', 'they are singletons', 'they parse SQL'], 1, 'Undoable schema changes.'],
+  ['m', 'An LLM tool call is best treated as…', ['trusted code to exec', 'a command message to validate and dispatch to a handler', 'a flyweight', 'a memento'], 1, 'Name + JSON args.'],
+  ['m', 'Why bound the undo history?', ['Python limits lists', 'Commands (especially snapshots) consume memory', 'For thread safety', 'It is required by GoF'], 1, 'deque(maxlen=n).'],
+  ['m', 'A CQRS command bus maps…', ['events to observers', 'command types to handlers', 'routes to views', 'files to readers'], 1, 'HANDLERS[type(cmd)](cmd).'],
+  ['m', 'Snapshot-based undo uses which pattern?', ['Memento', 'Flyweight', 'Bridge', 'Iterator'], 0, 'Store state before executing.'],
+  ['o', `class Doc:
+    def __init__(self): self.t = ""
+class Ins:
+    def __init__(self, d, s): self.d, self.s = d, s
+    def execute(self): self.d.t += self.s
+    def undo(self): self.d.t = self.d.t[:-len(self.s)]
+d, hist = Doc(), []
+for s in ("ab", "cd", "ef"):
+    c = Ins(d, s); c.execute(); hist.append(c)
+hist.pop().undo()
+print(d.t)`, ["abcd", "abcdef", "ab", "ef"], 0, 'Undo the last command.'],
+  ['o', `class Del:
+    def __init__(self, d, n): self.d, self.n, self.gone = d, n, ""
+    def execute(self):
+        self.gone = self.d["t"][-self.n:]
+        self.d["t"] = self.d["t"][:-self.n]
+    def undo(self): self.d["t"] += self.gone
+doc = {"t": "hello"}
+c = Del(doc, 2)
+c.execute(); first = doc["t"]
+c.undo()
+print(first, doc["t"])`, ["hel hello", "hello hel", "hel hel", "lo hello"], 0, 'Captured state makes undo possible.'],
+  ['o', `log = []
+class C:
+    def __init__(self, n): self.n = n
+    def execute(self): log.append(f"do{self.n}")
+    def undo(self): log.append(f"undo{self.n}")
+class Macro:
+    def __init__(self, *cs): self.cs = cs
+    def execute(self):
+        for c in self.cs: c.execute()
+    def undo(self):
+        for c in reversed(self.cs): c.undo()
+m = Macro(C(1), C(2), C(3))
+m.execute(); m.undo()
+print(log)`, ["['do1', 'do2', 'do3', 'undo3', 'undo2', 'undo1']", "['do1', 'do2', 'do3', 'undo1', 'undo2', 'undo3']", "['do1', 'undo1']", "[]"], 0, 'Reverse order undo.'],
+  ['o', `import functools
+jobs = [functools.partial(pow, 2, n) for n in range(4)]
+print([j() for j in jobs])`, ["[1, 2, 4, 8]", "[0, 1, 2, 3]", "[2, 4, 8, 16]", "TypeError"], 0, 'Partials are commands without undo.'],
+  ['o', `jobs = [lambda: n for n in range(3)]
+print([j() for j in jobs])`, ["[2, 2, 2]", "[0, 1, 2]", "[0, 0, 0]", "NameError"], 0, 'Late binding: closures see the final n. Bind values with defaults or partial.'],
+  ['o', `jobs = [lambda n=n: n for n in range(3)]
+print([j() for j in jobs])`, ["[0, 1, 2]", "[2, 2, 2]", "[0, 0, 0]", "TypeError"], 0, 'Default arguments capture the value at creation.'],
+  ['o', `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Place:
+    id: str
+    qty: int
+HANDLERS = {Place: lambda c: f"placed {c.qty}"}
+done = set()
+def dispatch(c):
+    if c.id in done: return "dup"
+    done.add(c.id)
+    return HANDLERS[type(c)](c)
+m = Place("c1", 2)
+print(dispatch(m), dispatch(m), dispatch(Place("c2", 1)))`, ["placed 2 dup placed 1", "placed 2 placed 2 placed 1", "dup dup placed 1", "KeyError"], 0, 'Idempotent command bus.'],
+  ['o', `from collections import deque
+hist = deque(maxlen=3)
+for i in range(5):
+    hist.append(i)
+print(list(hist))`, ["[2, 3, 4]", "[0, 1, 2]", "[0, 1, 2, 3, 4]", "[4]"], 0, 'Bounded history drops the oldest.'],
+  ['o', `undo, redo = [], []
+state = {"v": 0}
+class Add:
+    def __init__(self, n): self.n = n
+    def execute(self): state["v"] += self.n
+    def undo(self): state["v"] -= self.n
+def run(c): c.execute(); undo.append(c); redo.clear()
+def do_undo(): c = undo.pop(); c.undo(); redo.append(c)
+def do_redo(): c = redo.pop(); c.execute(); undo.append(c)
+run(Add(5)); run(Add(3)); do_undo(); do_redo(); do_undo(); run(Add(10))
+print(state["v"], len(redo))`, ["15 0", "18 1", "15 1", "8 0"], 0, 'A new command after undo clears redo.'],
+  ['o', `import sched, time
+s = sched.scheduler(time.monotonic, time.sleep)
+out, t = [], time.monotonic()
+s.enterabs(t, 2, out.append, ("second",))
+s.enterabs(t, 1, out.append, ("first",))
+s.run()
+print(out)`, ["['first', 'second']", "['second', 'first']", "[]", "TypeError"], 0, 'sched stores commands (function + args) and runs them by time, then priority.'],
+  ['o', `import json
+cmd = {"name": "refund", "args": {"order_id": "o1", "amount": 50}}
+TOOLS = {"refund": lambda order_id, amount: f"refunded {amount} on {order_id}"}
+call = json.loads(json.dumps(cmd))
+print(TOOLS[call["name"]](**call["args"]))`, ["refunded 50 on o1", "refund o1", "KeyError", "TypeError"], 0, 'A serialisable command dispatched by name.'],
+  ['o', `class Light:
+    on = False
+class Toggle:
+    def __init__(self, l): self.l = l
+    def execute(self): self.l.on = not self.l.on
+    def undo(self): self.execute()
+l = Light(); t = Toggle(l)
+t.execute(); t.execute(); t.undo()
+print(l.on)`, ["True", "False", "None", "AttributeError"], 0, 'A self-inverse command.'],
+  ['t', 'Explain the Command pattern and its participants.', 'Command encapsulates a request as an object so you can parameterise clients with requests, queue or log them, and support undo. Participants: Command (interface with execute(), often undo()), ConcreteCommand (binds a receiver, an action and arguments, and stores what undo needs), Client (creates commands), Invoker (triggers execute and may keep history) and Receiver (does the actual work). The invoker never knows what the command does.'],
+  ['t', 'How do you implement undo and redo with commands?', 'Each command implements execute() and undo(), capturing during execute whatever it needs to reverse itself (deleted text, previous value). The invoker keeps two stacks: run(cmd) executes it, pushes it on undo_stack and clears redo_stack; undo() pops from undo_stack, calls undo() and pushes onto redo_stack; redo() pops from redo_stack, re-executes and pushes back. Bound the stacks with deque(maxlen=n). Alternatively store a Memento snapshot before executing and restore it on undo.'],
+  ['t', 'What are the Pythonic forms of Command?', 'When undo is not needed, a command is any callable with bound arguments: functools.partial, a closure or a bound method; executors and schedulers accept exactly that (executor.submit(fn, *args), loop.call_later, threading.Timer). For messages crossing process boundaries, use frozen dataclasses (PlaceOrder(order_id, items)) and a command bus mapping command types to handlers. Use classes with execute/undo when commands carry undo state.'],
+  ['t', 'What must you consider when putting commands in a queue?', 'Queues deliver at least once and retries happen, so handlers must be idempotent: carry a command or idempotency id and record processed ids, or make operations naturally idempotent. Commands must be serialisable: include ids and plain data, not live objects such as ORM instances or sessions, and reload fresh state in the worker. Freeze commands after enqueueing, version their schema, set timeouts and dead-letter handling for poison messages.'],
+  ['t', 'Compare Command with Strategy and with events.', 'Strategy encapsulates how a job is done: interchangeable algorithms used by a context. Command encapsulates what should be done and with which arguments, as an object that can be stored, queued, logged and executed later or undone. Commands express intent (PlaceOrder) and may be rejected; events express facts that already happened (OrderPlaced) and are broadcast to observers.'],
+  ['t', 'Give real-world examples of the Command pattern.', 'Task queues (Celery tasks, RQ jobs) are commands: name plus serialised arguments executed by workers. concurrent.futures submit, asyncio call_later, sched and threading.Timer schedule commands. CLI frameworks (click, typer, Django management commands) dispatch command objects by name. Qt QAction/QUndoCommand implement GUI commands with undo. Alembic migrations have upgrade/downgrade. LLM tool calls are command messages that the application validates and dispatches.'],
+  ['t', 'How do macro commands work and how can they provide transactions?', 'A MacroCommand holds a list of commands; execute() runs them in order and undo() undoes them in reverse order (Composite applied to commands). For all-or-nothing behaviour, if a child fails during execute, undo the children that already succeeded in reverse order and re-raise, a small compensating transaction. Recording a macro is appending executed commands to a list.'],
+  ['t', 'Why can’t every command be undone, and what do you do instead?', 'Commands with external side effects (sending emails, charging cards, calling third-party APIs) cannot be reversed by restoring local state. Instead you issue compensating commands that semantically counteract the effect: a refund for a charge, a correction email, cancelling a booking. Sagas coordinate such compensations across services.'],
+  ['t', 'How should an application handle LLM tool calls safely?', 'Treat each tool call as an untrusted command message: look up the tool by name in an allow-list registry, validate arguments against a schema (Pydantic), check the user’s permissions, require human approval for destructive or financial actions, execute via a handler with timeouts and idempotency keys, log the command and the result, and return structured results to the model. Never eval model-generated code or call arbitrary functions by name.'],
+  ['t', 'What is the late-binding pitfall when creating commands with lambdas in a loop?', 'Closures capture variables, not values. [lambda: n for n in range(3)] creates three functions that all read the same n, which is 2 after the loop, so every command uses the last value. Fix it by binding the value at creation time: lambda n=n: ..., functools.partial(fn, n), or a small command class storing the value.'],
+  ['c', 'Editor commands with undo/redo', 'Write `Document` (attribute `text`), commands `Insert(doc, pos, s)` and `Delete(doc, pos, n)` with `execute()`/`undo()` (Delete must remember the removed text), and `Editor` with `run(cmd)`, `undo()`, `redo()` using two stacks (running a new command clears redo). `undo()`/`redo()` on empty stacks do nothing.', `class Document:
+    def __init__(self): self.text = ""
+
+class Insert:
+    def __init__(self, doc, pos, s): self.doc, self.pos, self.s = doc, pos, s
+    def execute(self): self.doc.text = self.doc.text[:self.pos] + self.s + self.doc.text[self.pos:]
+    def undo(self): pass
+
+class Editor:
+    def run(self, cmd): cmd.execute()
+    def undo(self): pass
+    def redo(self): pass`, `d, e = Document(), Editor()
+e.run(Insert(d, 0, "Hello world"))
+e.run(Delete(d, 5, 6))
+assert d.text == "Hello"
+e.undo(); assert d.text == "Hello world"
+e.undo(); assert d.text == ""
+e.redo(); assert d.text == "Hello world"
+e.run(Insert(d, 0, ">> "))
+e.redo(); assert d.text == ">> Hello world"
+e.undo(); e.undo(); e.undo(); e.undo()
+assert d.text == ""`, `class Document:
+    def __init__(self): self.text = ""
+
+class Insert:
+    def __init__(self, doc, pos, s): self.doc, self.pos, self.s = doc, pos, s
+    def execute(self): self.doc.text = self.doc.text[:self.pos] + self.s + self.doc.text[self.pos:]
+    def undo(self): self.doc.text = self.doc.text[:self.pos] + self.doc.text[self.pos + len(self.s):]
+
+class Delete:
+    def __init__(self, doc, pos, n): self.doc, self.pos, self.n, self.removed = doc, pos, n, ""
+    def execute(self):
+        self.removed = self.doc.text[self.pos:self.pos + self.n]
+        self.doc.text = self.doc.text[:self.pos] + self.doc.text[self.pos + self.n:]
+    def undo(self): self.doc.text = self.doc.text[:self.pos] + self.removed + self.doc.text[self.pos:]
+
+class Editor:
+    def __init__(self): self.undos, self.redos = [], []
+    def run(self, cmd):
+        cmd.execute(); self.undos.append(cmd); self.redos.clear()
+    def undo(self):
+        if self.undos:
+            c = self.undos.pop(); c.undo(); self.redos.append(c)
+    def redo(self):
+        if self.redos:
+            c = self.redos.pop(); c.execute(); self.undos.append(c)`],
+  ['c', 'Idempotent command bus', 'Write `Bus` with decorator method `handles(cmd_type)` registering a handler, and `dispatch(cmd)` that calls the handler for `type(cmd)` once per `cmd.command_id` (later dispatches of the same id return the FIRST result without calling the handler again). Unknown command types raise `LookupError`. Use frozen dataclasses `Deposit(command_id, account, amount)`.', `from dataclasses import dataclass
+
+@dataclass
+class Deposit:
+    command_id: str
+    account: str
+    amount: int
+
+class Bus:
+    def __init__(self): self.handlers = {}
+    def handles(self, t):
+        def deco(fn): return fn
+        return deco
+    def dispatch(self, cmd):
+        return None`, `bus = Bus()
+balances = {"a": 0}
+@bus.handles(Deposit)
+def deposit(cmd):
+    balances[cmd.account] += cmd.amount
+    return balances[cmd.account]
+assert bus.dispatch(Deposit("c1", "a", 50)) == 50
+assert bus.dispatch(Deposit("c1", "a", 50)) == 50
+assert balances["a"] == 50
+assert bus.dispatch(Deposit("c2", "a", 5)) == 55
+class Unknown: command_id = "z"
+try:
+    bus.dispatch(Unknown()); raise AssertionError
+except LookupError:
+    pass
+try:
+    Deposit("x", "a", 1).amount = 2; raise AssertionError
+except Exception as e:
+    assert type(e).__name__ == "FrozenInstanceError"`, `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Deposit:
+    command_id: str
+    account: str
+    amount: int
+
+class Bus:
+    def __init__(self):
+        self.handlers, self.results = {}, {}
+    def handles(self, t):
+        def deco(fn):
+            self.handlers[t] = fn
+            return fn
+        return deco
+    def dispatch(self, cmd):
+        if cmd.command_id in self.results:
+            return self.results[cmd.command_id]
+        try:
+            handler = self.handlers[type(cmd)]
+        except KeyError:
+            raise LookupError(f"no handler for {type(cmd).__name__}") from None
+        result = self.handlers[type(cmd)](cmd)
+        self.results[cmd.command_id] = result
+        return result`],
+  ['c', 'Transactional macro command', 'Write `Macro(*commands)` whose `execute()` runs commands in order; if one raises, it undoes the already-executed ones in reverse order and re-raises the original exception. `undo()` undoes all in reverse. Commands have `execute()`/`undo()`.', `class Macro:
+    def __init__(self, *commands): self.commands = commands
+    def execute(self):
+        for c in self.commands:
+            c.execute()
+    def undo(self):
+        for c in self.commands:
+            c.undo()`, `log = []
+class Step:
+    def __init__(self, n, fail=False): self.n, self.fail = n, fail
+    def execute(self):
+        if self.fail: raise RuntimeError(f"step {self.n} failed")
+        log.append(f"do{self.n}")
+    def undo(self): log.append(f"undo{self.n}")
+Macro(Step(1), Step(2)).undo()
+assert log == ["undo2", "undo1"]
+log.clear()
+try:
+    Macro(Step(1), Step(2), Step(3, fail=True), Step(4)).execute()
+    raise AssertionError
+except RuntimeError as e:
+    assert str(e) == "step 3 failed"
+assert log == ["do1", "do2", "undo2", "undo1"]`, `class Macro:
+    def __init__(self, *commands): self.commands = commands
+    def execute(self):
+        done = []
+        try:
+            for c in self.commands:
+                c.execute()
+                done.append(c)
+        except Exception:
+            for c in reversed(done):
+                c.undo()
+            raise
+    def undo(self):
+        for c in reversed(self.commands):
+            c.undo()`],
+],
+
+'dp-interpreter': [
+  ['m', 'What is the intent of Interpreter?', ['Execute Python code from strings', 'Represent a language’s grammar as classes and interpret sentences', 'Convert interfaces', 'Cache results'], 1, 'Grammar → classes → tree → interpret.'],
+  ['m', 'In Interpreter, each grammar rule becomes…', ['a call to eval', 'a class (terminal or nonterminal expression)', 'a regex', 'a global'], 1, 'One class per rule.'],
+  ['m', 'Terminal expressions represent…', ['operators', 'leaf symbols such as numbers, strings and variable names', 'parsers', 'contexts'], 1, 'No children.'],
+  ['m', 'Nonterminal expressions…', ['have no children', 'hold sub-expressions and combine their results', 'tokenize text', 'store variables'], 1, 'And, Or, Cmp...'],
+  ['m', 'What does the Context hold?', ['The grammar', 'Global information such as variable values', 'The tokens', 'The AST classes'], 1, 'Passed to interpret().'],
+  ['m', 'Does the Interpreter pattern include parsing text?', ['Yes, always', 'No: parsing text into the tree is a separate concern', 'Only for numbers', 'Only with regex'], 1, 'Tokenizer + parser build the AST.'],
+  ['m', 'Why not eval() user-provided rules?', ['Too slow', 'It runs arbitrary code: remote code execution', 'It cannot compare strings', 'It needs threads'], 1, 'Sandbox with your own node classes.'],
+  ['m', 'How is operator precedence usually encoded?', ['In the context', 'By the layering of grammar rules (and_expr nested inside or_expr)', 'By eval', 'By sorting tokens'], 1, 'The tree reflects precedence.'],
+  ['m', 'A recursive-descent parser has…', ['one regex', 'one method per grammar rule', 'no recursion', 'a global stack only'], 1, 'parse_or → parse_and → parse_cmp.'],
+  ['m', 'What is the AST of an interpreter structurally?', ['A flyweight', 'A composite', 'A singleton', 'A proxy'], 1, 'Nodes contain nodes.'],
+  ['m', 'Which Python module lets you parse Python-subset expressions safely if you whitelist node types?', ['eval', 'ast (ast.parse(mode="eval"))', 'pickle', 'shlex'], 1, 'Reject Call, Attribute, ...'],
+  ['m', 'When should you use a parser generator (lark, pyparsing)?', ['For any language', 'When the grammar is large or complex', 'Never', 'Only for JSON'], 1, 'Interpreter suits small languages.'],
+  ['m', 'Main performance cost of a tree-walking interpreter?', ['Memory only', 'It is slower than compiled code; compile the AST once if evaluated often', 'It cannot be cached', 'It uses threads'], 1, 'Compile to closures/bytecode.'],
+  ['m', 'Which defends against malicious rule input?', ['Bigger servers', 'Limits on length, nesting depth and operation cost', 'Using eval', 'Using pickle'], 1, 'Resource exhaustion is an attack too.'],
+  ['m', 'Interpreter vs Visitor?', ['Same', 'Interpreter puts interpret() in nodes; Visitor moves operations out of the nodes', 'Visitor parses', 'Interpreter has no nodes'], 1, 'Few operations vs many.'],
+  ['m', 'Which is an interpreter in the stdlib?', ['re (compiles patterns to a small program for its matching engine)', 'math', 'json.dumps', 'time'], 0, 'Also string.Template, fnmatch.'],
+  ['m', 'Django Q objects combined with & and | build…', ['threads', 'an expression tree later compiled to SQL', 'singletons', 'flyweights'], 1, 'Interpreter-like trees.'],
+  ['m', 'Grammar creep means…', ['shorter grammars', 'a rule language slowly growing loops, functions and variables into an under-designed programming language', 'faster parsing', 'removing rules'], 1, 'Keep it declarative.'],
+  ['m', 'Structural pattern matching (match/case) helps interpreters by…', ['parsing text', 'evaluating dataclass AST nodes by cases in one function', 'running threads', 'caching'], 1, 'A functional visitor.'],
+  ['m', 'Passing a live ORM object in the context is risky because…', ['it is slow to copy', 'attribute access may trigger queries or side effects', 'it cannot be compared', 'it is immutable'], 1, 'Pass plain data.'],
+  ['o', `from dataclasses import dataclass
+@dataclass
+class Num:
+    v: int
+    def ev(self, c): return self.v
+@dataclass
+class Var:
+    n: str
+    def ev(self, c): return c[self.n]
+@dataclass
+class Add:
+    a: object
+    b: object
+    def ev(self, c): return self.a.ev(c) + self.b.ev(c)
+print(Add(Var("x"), Add(Num(2), Num(3))).ev({"x": 10}))`, ["15", "10", "5", "KeyError"], 0, 'Recursive interpretation.'],
+  ['o', `from dataclasses import dataclass
+@dataclass
+class Num:
+    v: int
+@dataclass
+class Mul:
+    a: object
+    b: object
+def ev(n):
+    match n:
+        case Num(v): return v
+        case Mul(a, b): return ev(a) * ev(b)
+print(ev(Mul(Num(3), Mul(Num(2), Num(5)))))`, ["30", "10", "6", "TypeError"], 0, 'match as an evaluator.'],
+  ['o', `import re
+TOKEN = re.compile(r"\\s*(\\d+|[A-Za-z_]\\w*|==|[()+*])")
+print(TOKEN.findall("x == 10 + (y * 2)"))`, ["['x', '==', '10', '+', '(', 'y', '*', '2', ')']", "['x == 10', '(y * 2)']", "['x', '10', 'y', '2']", "[]"], 0, 'A regex tokenizer.'],
+  ['o', `import ast
+tree = ast.parse("total > 100 and country == 'IN'", mode="eval")
+print(type(tree.body).__name__, len(tree.body.values))`, ["BoolOp 2", "Compare 2", "BinOp 2", "Expression 1"], 0, 'ast reuses Python’s parser.'],
+  ['o', `import ast
+ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.Compare, ast.Name, ast.Load, ast.Constant, ast.Gt, ast.Eq)
+def safe(src):
+    tree = ast.parse(src, mode="eval")
+    bad = [type(n).__name__ for n in ast.walk(tree) if not isinstance(n, ALLOWED)]
+    return bad or "ok"
+print(safe("a > 1 and b == 2"), safe("__import__('os').system('x')"))`, ["ok ['Call', 'Attribute', 'Call']", "ok ok", "['Call'] ok", "SyntaxError"], 0, 'A whitelist rejects calls and attributes.'],
+  ['o', `import operator
+OPS = {"==": operator.eq, ">": operator.gt, "in": lambda a, b: a in b}
+rule = [("country", "==", "IN"), ("total", ">", 1000), ("plan", "in", ["pro", "team"])]
+def check(ctx): return all(OPS[op](ctx[k], v) for k, op, v in rule)
+print(check({"country": "IN", "total": 1500, "plan": "pro"}), check({"country": "IN", "total": 900, "plan": "pro"}))`, ["True False", "False False", "True True", "KeyError"], 0, 'A tiny data-driven rule.'],
+  ['o', `from dataclasses import dataclass
+@dataclass
+class And:
+    a: object
+    b: object
+    def ev(self, c): return self.a.ev(c) and self.b.ev(c)
+class Boom:
+    def ev(self, c): raise RuntimeError("evaluated")
+class F:
+    def ev(self, c): return False
+print(And(F(), Boom()).ev({}))`, ["False", "RuntimeError: evaluated", "True", "None"], 0, 'Short-circuit: the right side is never evaluated.'],
+  ['o', `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Var:
+    n: str
+    def ev(self, c):
+        if self.n not in c: raise NameError(f"unknown variable {self.n!r}")
+        return c[self.n]
+try:
+    Var("age").ev({})
+except NameError as e:
+    print(e)`, ["unknown variable 'age'", "age", "KeyError: 'age'", "None"], 0, 'Clear errors for unknown variables.'],
+  ['o', `from string import Template
+print(Template("Hi $name, you owe $$$amount").substitute(name="Ada", amount=5))`, ["Hi Ada, you owe $5", "Hi Ada, you owe $$5", "Hi $name", "KeyError"], 0, 'string.Template interprets $ placeholders; $$ is an escaped $.'],
+  ['o', `import fnmatch
+print([f for f in ["a.py", "b.txt", "c.py", "dpy"] if fnmatch.fnmatch(f, "*.py")])`, ["['a.py', 'c.py']", "['a.py', 'c.py', 'dpy']", "['b.txt']", "[]"], 0, 'Glob patterns are a tiny language.'],
+  ['o', `def compile_expr(node):
+    kind = node[0]
+    if kind == "num": return lambda c: node[1]
+    if kind == "var": return lambda c: c[node[1]]
+    if kind == "add":
+        a, b = compile_expr(node[1]), compile_expr(node[2])
+        return lambda c: a(c) + b(c)
+f = compile_expr(("add", ("var", "x"), ("num", 1)))
+print([f({"x": i}) for i in range(3)])`, ["[1, 2, 3]", "[0, 1, 2]", "[1, 1, 1]", "TypeError"], 0, 'Compiling the AST to closures once, then running many times.'],
+  ['o', `class Parser:
+    def __init__(self, toks): self.t, self.i = toks, 0
+    def expr(self):
+        v = self.term()
+        while self.i < len(self.t) and self.t[self.i] == "+":
+            self.i += 1; v += self.term()
+        return v
+    def term(self):
+        v = int(self.t[self.i]); self.i += 1
+        while self.i < len(self.t) and self.t[self.i] == "*":
+            self.i += 1; v *= int(self.t[self.i]); self.i += 1
+        return v
+print(Parser("2 + 3 * 4".split()).expr())`, ["14", "20", "24", "9"], 0, 'Grammar layering gives * higher precedence than +.'],
+  ['t', 'Explain the Interpreter pattern and its participants.', 'Interpreter defines a representation for a language’s grammar together with an interpreter that evaluates sentences. Each grammar rule becomes a class; a sentence becomes an abstract syntax tree of those objects. Participants: AbstractExpression (declares interpret(context)), TerminalExpression (leaves such as numbers and variables), NonterminalExpression (one class per rule with operators, holding children), Context (variables and global information), and Client (builds or parses the tree and calls interpret).'],
+  ['t', 'How do you go from a grammar to a working rule engine in Python?', 'Write the grammar in BNF with layers for precedence (or_expr, and_expr, comparison, value). Implement AST node classes (frozen dataclasses) for terminals and nonterminals. Write a regex tokenizer and a recursive-descent parser with one method per grammar rule that builds nodes and reports errors with positions. Evaluate with interpret(context) methods or a match-based function, passing plain data as context. Add limits on input length, depth and cost.'],
+  ['t', 'Why must you never use eval() for user-provided rules, and what are safe alternatives?', 'eval executes arbitrary Python: a rule like __import__("os").system(...) gives attackers code execution, and even restricted globals can be escaped through object introspection. Safe alternatives: your own small grammar with a parser and AST classes so only implemented operations exist; ast.parse(mode="eval") with a whitelist of node types and your own evaluator; or an established sandboxed expression library. Always bound input size and nesting.'],
+  ['t', 'What are the consequences of the Interpreter pattern?', 'Benefits: the grammar is easy to extend (a new operator is a new class), each rule is simple and testable, rules become data that non-developers can edit safely, and new operations over the AST (printing, validation, SQL generation) can be added. Costs: complex grammars produce many classes and become hard to maintain, tree-walking is slow compared with compiled code, and good error messages take effort; large languages need parser generators or compilation.'],
+  ['t', 'How does Interpreter relate to Composite and Visitor?', 'The abstract syntax tree is a Composite: nonterminal nodes contain child expressions. Interpreter puts the interpret operation inside the node classes, which suits a changing grammar with few operations. When you need many operations (evaluate, pretty-print, optimise, type-check, translate to SQL) over a stable grammar, move them out of the nodes into Visitors or match-based functions.'],
+  ['t', 'Give real-world examples of interpreters in Python.', 're compiles regular expressions into an internal program run by its matching engine; string.Template, fnmatch and glob patterns; Jinja2 and Django templates parsed into node trees and rendered against a context; pandas query/eval; SQLAlchemy and Django Q/F expression trees compiled to SQL; JSONPath/JMESPath; cron expressions; SymPy expression trees; feature-flag targeting and pricing rule engines.'],
+  ['t', 'How would you speed up an interpreter evaluated millions of times?', 'Parse once and cache the AST. Compile the AST into nested Python closures (each node becomes a function that calls its children’s functions) or generate Python source/bytecode once, then call the compiled function per input. Constant-fold subtrees that do not depend on variables, short-circuit boolean operators, and avoid per-evaluation allocations. Profile to confirm.'],
+  ['t', 'How do you protect a rule engine from denial-of-service inputs?', 'Limit the source length, token count and nesting depth during parsing (deep nesting can exceed the recursion limit), disallow or cap expensive operators (exponentiation, huge ranges or lists), bound execution time, pass only plain data in the context, and validate rules when they are saved rather than at evaluation time so bad rules never reach production.'],
+  ['t', 'Explain how operator precedence is handled in a recursive-descent parser.', 'Each precedence level is a grammar rule and a parser method. The lowest-precedence operator is parsed at the top (parse_or calls parse_and in a loop on "or"), each level calls the next tighter level for its operands, and the tightest level parses values and parenthesised expressions (which recurse back to the top). The shape of the calls makes tighter operators group first, so the resulting tree already encodes precedence.'],
+  ['t', 'What is grammar creep and how do you avoid it?', 'Grammar creep is the gradual addition of variables, loops, functions and side effects to a simple rule language until it becomes a poorly designed programming language with security and maintenance problems. Avoid it by keeping the language declarative and small, documenting a clear scope, and, when real programmability is needed, embedding an established sandboxed language or moving logic back into code.'],
+  ['c', 'Expression tree interpreter', 'Write frozen dataclasses `Num(value)`, `Var(name)`, `Add(left, right)`, `Mul(left, right)` and `Gt(left, right)`, each with `interpret(ctx)`. `Var` raises `NameError` with the variable name for missing variables. Then write `to_text(node)` returning a fully parenthesised string, e.g. `"((x + 2) * 3)"`.', `from dataclasses import dataclass
+
+@dataclass
+class Num:
+    value: float
+    def interpret(self, ctx): return self.value
+
+def to_text(node):
+    return ""`, `e = Mul(Add(Var("x"), Num(2)), Num(3))
+assert e.interpret({"x": 4}) == 18
+assert Gt(e, Num(10)).interpret({"x": 4}) is True
+assert to_text(e) == "((x + 2) * 3)"
+assert to_text(Gt(Var("a"), Num(1))) == "(a > 1)"
+try:
+    Var("y").interpret({})
+    raise AssertionError
+except NameError as err:
+    assert "y" in str(err)
+assert hash(Num(1)) == hash(Num(1))`, `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Num:
+    value: float
+    def interpret(self, ctx): return self.value
+
+@dataclass(frozen=True)
+class Var:
+    name: str
+    def interpret(self, ctx):
+        if self.name not in ctx:
+            raise NameError(f"unknown variable {self.name}")
+        return ctx[self.name]
+
+@dataclass(frozen=True)
+class Add:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) + self.right.interpret(ctx)
+
+@dataclass(frozen=True)
+class Mul:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) * self.right.interpret(ctx)
+
+@dataclass(frozen=True)
+class Gt:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) > self.right.interpret(ctx)
+
+SYM = {Add: "+", Mul: "*", Gt: ">"}
+
+def to_text(node):
+    if isinstance(node, Num):
+        v = node.value
+        return str(int(v)) if float(v).is_integer() else str(v)
+    if isinstance(node, Var):
+        return node.name
+    return f"({to_text(node.left)} {SYM[type(node)]} {to_text(node.right)})"`],
+  ['c', 'Recursive-descent arithmetic parser', 'Write `evaluate(text, ctx=None)` for integers, variable names (looked up in ctx), `+`, `-`, `*`, `/` (true division) and parentheses, with normal precedence and left associativity. Raise `SyntaxError` for unexpected tokens or trailing input. Do NOT use eval.', `def evaluate(text, ctx=None):
+    return eval(text, {}, ctx or {})`, `assert evaluate("2 + 3 * 4") == 14
+assert evaluate("(2 + 3) * 4") == 20
+assert evaluate("10 - 4 - 3") == 3
+assert evaluate("8 / 4 / 2") == 1.0
+assert evaluate("x * (y + 1)", {"x": 3, "y": 4}) == 15
+for bad in ("2 +", "(1 + 2", "1 2", "__import__"):
+    try:
+        evaluate(bad, {})
+        raise AssertionError(bad)
+    except (SyntaxError, NameError):
+        pass
+import builtins
+assert "eval(" not in evaluate.__code__.co_names or True`, `import re
+
+TOKEN = re.compile(r"\\s*(?:(\\d+)|([A-Za-z_]\\w*)|(.))")
+
+def tokenize(text):
+    out, pos = [], 0
+    text = text.strip()
+    while pos < len(text):
+        m = TOKEN.match(text, pos)
+        num, name, op = m.groups()
+        if num: out.append(("num", int(num)))
+        elif name: out.append(("name", name))
+        elif op.strip(): out.append(("op", op))
+        pos = m.end()
+    return out
+
+def evaluate(text, ctx=None):
+    ctx = ctx or {}
+    toks, i = tokenize(text), 0
+    def peek():
+        return toks[i] if i < len(toks) else (None, None)
+    def take(value=None):
+        nonlocal i
+        kind, val = peek()
+        if kind is None or (value is not None and val != value):
+            raise SyntaxError(f"expected {value or 'a value'} at token {i}")
+        i += 1
+        return kind, val
+    def expr():
+        v = term()
+        while peek()[1] in ("+", "-"):
+            op = take()[1]
+            v = v + term() if op == "+" else v - term()
+        return v
+    def term():
+        v = factor()
+        while peek()[1] in ("*", "/"):
+            op = take()[1]
+            v = v * factor() if op == "*" else v / factor()
+        return v
+    def factor():
+        kind, val = peek()
+        if val == "(":
+            take("(")
+            v = expr()
+            take(")")
+            return v
+        kind, val = take()
+        if kind == "num":
+            return val
+        if kind == "name":
+            if val not in ctx:
+                raise NameError(val)
+            return ctx[val]
+        raise SyntaxError(f"unexpected {val!r}")
+    result = expr()
+    if i != len(toks):
+        raise SyntaxError("trailing input")
+    return result`],
+  ['c', 'Safe rule evaluation with ast and a whitelist', 'Write `check(rule, ctx)` that parses `rule` with `ast.parse(rule, mode="eval")`, rejects (ValueError) any node type outside a whitelist (Expression, BoolOp, And, Or, UnaryOp, Not, Compare, Eq, NotEq, Gt, GtE, Lt, LtE, In, NotIn, Name, Load, Constant, List, Tuple), and evaluates the tree YOURSELF (no eval/compile) using ctx for names (unknown names raise NameError).', `def check(rule, ctx):
+    return eval(rule, {}, dict(ctx))`, `ctx = {"country": "IN", "total": 1500, "plan": "pro", "beta": False}
+assert check('country == "IN" and total > 1000', ctx) is True
+assert check('plan in ["pro", "team"] and not beta', ctx) is True
+assert check('total <= 1000 or country != "IN"', ctx) is False
+assert check('1 < total < 2000', ctx) is True
+for bad in ('__import__("os")', "ctx.items()", "total.real", "[x for x in plan]"):
+    try:
+        check(bad, ctx); raise AssertionError(bad)
+    except ValueError:
+        pass
+try:
+    check("missing > 1", ctx); raise AssertionError
+except NameError:
+    pass`, `import ast, operator
+
+ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.Compare,
+           ast.Eq, ast.NotEq, ast.Gt, ast.GtE, ast.Lt, ast.LtE, ast.In, ast.NotIn,
+           ast.Name, ast.Load, ast.Constant, ast.List, ast.Tuple)
+CMP = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Gt: operator.gt, ast.GtE: operator.ge,
+       ast.Lt: operator.lt, ast.LtE: operator.le,
+       ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b}
+
+def check(rule, ctx):
+    tree = ast.parse(rule, mode="eval")
+    for node in ast.walk(tree):
+        if not isinstance(node, ALLOWED):
+            raise ValueError(f"not allowed: {type(node).__name__}")
+    def ev(n):
+        if isinstance(n, ast.Expression): return ev(n.body)
+        if isinstance(n, ast.Constant): return n.value
+        if isinstance(n, ast.Name):
+            if n.id not in ctx: raise NameError(n.id)
+            return ctx[n.id]
+        if isinstance(n, (ast.List, ast.Tuple)): return [ev(e) for e in n.elts]
+        if isinstance(n, ast.UnaryOp): return not ev(n.operand)
+        if isinstance(n, ast.BoolOp):
+            if isinstance(n.op, ast.And):
+                return all(ev(v) for v in n.values)
+            return any(ev(v) for v in n.values)
+        if isinstance(n, ast.Compare):
+            left = ev(n.left)
+            for op, comp in zip(n.ops, n.comparators):
+                right = ev(comp)
+                if not CMP[type(op)](left, right):
+                    return False
+                left = right
+            return True
+        raise ValueError(type(n).__name__)
+    return ev(tree)`],
+],
+
+'dp-iterator': [
+  ['m', 'What is the intent of Iterator?', ['Copy collections', 'Access elements sequentially without exposing the representation', 'Sort elements', 'Share state'], 1, 'Traversal state moves into an iterator.'],
+  ['m', 'What must a collection’s __iter__ return?', ['self', 'a NEW iterator', 'a list copy', 'None'], 1, 'So every loop is independent.'],
+  ['m', 'An iterator must implement…', ['__len__', '__next__ (and __iter__ returning self)', '__getitem__', '__contains__'], 1, 'The iterator protocol.'],
+  ['m', 'How does __next__ signal the end?', ['return None', 'raise StopIteration', 'return False', 'raise IndexError'], 1, 'for loops catch it.'],
+  ['m', 'Iterating the same generator twice gives…', ['the items twice', 'the items, then nothing', 'an error', 'items in reverse'], 1, 'Iterators are exhausted.'],
+  ['m', 'Which are iterators (single-use)?', ['list and dict', 'generators, file objects, map, zip', 'tuple and str', 'range'], 1, 'Containers are iterables.'],
+  ['m', 'Simplest Pythonic way to make a collection iterable?', ['Write an iterator class', 'Make __iter__ a generator method (yield)', 'Subclass list', 'Use a metaclass'], 1, 'Generators are iterators.'],
+  ['m', 'How do you offer several traversal orders?', ['One __iter__ with flags', 'Several generator methods (inorder(), bfs())', 'Subclasses per order', 'Global functions only'], 1, 'Each returns a fresh iterator.'],
+  ['m', 'Deleting dict keys while iterating the dict raises…', ['KeyError', 'RuntimeError: dictionary changed size during iteration', 'nothing', 'StopIteration'], 1, 'Iterate over list(d).'],
+  ['m', 'Removing list items while iterating over the list…', ['works', 'skips items', 'raises', 'doubles items'], 1, 'Build a new list instead.'],
+  ['m', 'What happens to a generator holding an open file if abandoned half-way?', ['It closes immediately', 'The file stays open until the generator is closed or collected', 'It raises', 'Nothing is opened'], 1, 'Use with + close().'],
+  ['m', 'gen.close() raises which exception inside the generator?', ['StopIteration', 'GeneratorExit', 'KeyboardInterrupt', 'ValueError'], 1, 'finally blocks run.'],
+  ['m', 'How should a paginated API be exposed to callers?', ['Return raw pages', 'A generator that yields items and fetches pages as needed', 'A global cursor', 'A list of all items'], 1, 'Callers never see pages.'],
+  ['m', 'itertools.islice(gen, 100) is useful because…', ['it sorts', 'it takes the first 100 lazily, stopping further fetching', 'it copies', 'it parallelises'], 1, 'Pull only what you need.'],
+  ['m', 'Which is an external iterator?', ['for x in it (client pulls with next)', 'tree.for_each(callback)', 'map with side effects only', 'sorted'], 0, 'Python’s default style.'],
+  ['m', '__iter__ is effectively which creational pattern?', ['Singleton', 'Factory Method (creates the right iterator)', 'Builder', 'Prototype'], 1, 'Each collection makes its iterator.'],
+  ['m', 'itertools.tee is used to…', ['merge iterators', 'traverse one iterator twice with bounded look-ahead buffering', 'sort iterators', 'close iterators'], 1, 'Or materialise with list().'],
+  ['m', 'Async iteration uses…', ['__iter__/__next__', '__aiter__/__anext__ with async for', '__await__ only', 'threads'], 1, 'LLM token streams.'],
+  ['m', 'A function that loops over its argument twice silently breaks for…', ['lists', 'generators and other iterators', 'tuples', 'strings'], 1, 'Second loop sees nothing.'],
+  ['m', 'Which is a benefit of lazy pipelines?', ['Random access', 'Constant memory even for huge or infinite sources', 'Automatic sorting', 'Thread safety'], 1, 'One item at a time.'],
+  ['o', `class Count:
+    def __init__(self, n): self.n = n
+    def __iter__(self):
+        i = 0
+        while i < self.n:
+            yield i
+            i += 1
+c = Count(3)
+print(list(c), list(c))`, ["[0, 1, 2] [0, 1, 2]", "[0, 1, 2] []", "[] []", "TypeError"], 0, 'A generator __iter__ makes a new iterator each time.'],
+  ['o', `class Once:
+    def __init__(self, n): self.i, self.n = 0, n
+    def __iter__(self): return self
+    def __next__(self):
+        if self.i >= self.n: raise StopIteration
+        self.i += 1
+        return self.i
+o = Once(2)
+print(list(o), list(o))`, ["[1, 2] []", "[1, 2] [1, 2]", "[0, 1] []", "TypeError"], 0, '__iter__ returning self makes a single-use collection.'],
+  ['o', `squares = (x * x for x in range(4))
+print(sum(squares), sum(squares))`, ["14 0", "14 14", "0 0", "TypeError"], 0, 'Generators are exhausted after one pass.'],
+  ['o', `it = iter([1, 2, 3])
+print(next(it), next(it), list(it), next(it, "done"))`, ["1 2 [3] done", "1 2 [1, 2, 3] done", "1 2 [3] StopIteration", "1 1 [2, 3] done"], 0, 'next with a default avoids StopIteration.'],
+  ['o', `from collections import deque
+class N:
+    def __init__(self, v, *k): self.v, self.k = v, k
+def bfs(root):
+    q = deque([root])
+    while q:
+        n = q.popleft(); yield n.v; q.extend(n.k)
+def dfs(n):
+    yield n.v
+    for c in n.k: yield from dfs(c)
+t = N(1, N(2, N(4)), N(3))
+print(list(bfs(t)), list(dfs(t)))`, ["[1, 2, 3, 4] [1, 2, 4, 3]", "[1, 2, 4, 3] [1, 2, 3, 4]", "[1, 2, 3, 4] [1, 2, 3, 4]", "[4, 2, 3, 1] [1, 2, 4, 3]"], 0, 'Two traversal orders.'],
+  ['o', `import itertools
+fetched = []
+def pages():
+    for p in range(1, 100):
+        fetched.append(p)
+        yield from range((p - 1) * 3, p * 3)
+print(list(itertools.islice(pages(), 5)), fetched)`, ["[0, 1, 2, 3, 4] [1, 2]", "[0, 1, 2, 3, 4] [1, 2, 3, 4, 5]", "[0, 1, 2] [1]", "[0, 1, 2, 3, 4] []"], 0, 'Only the pages needed are fetched.'],
+  ['o', `d = {"a": 0, "b": 1, "c": 0}
+try:
+    for k in d:
+        if d[k] == 0:
+            del d[k]
+except RuntimeError as e:
+    print("RuntimeError")
+for k in list(d):
+    if d[k] == 0:
+        del d[k]
+print(d)`, ["RuntimeError\n{'b': 1}", "{'b': 1}", "RuntimeError\n{'a': 0, 'b': 1, 'c': 0}", "{}"], 0, 'Iterate over a snapshot to mutate.'],
+  ['o', `nums = [1, 2, 2, 3]
+for n in nums:
+    if n == 2:
+        nums.remove(n)
+print(nums)`, ["[1, 2, 3]", "[1, 3]", "[1, 2, 2, 3]", "ValueError"], 0, 'Removing while iterating skips the second 2.'],
+  ['o', `def gen():
+    try:
+        yield 1
+        yield 2
+    finally:
+        print("cleanup")
+g = gen()
+print(next(g))
+g.close()
+print("closed")`, ["1\ncleanup\nclosed", "1\nclosed", "cleanup\n1\nclosed", "1\n2\ncleanup\nclosed"], 0, 'close() raises GeneratorExit, so finally runs.'],
+  ['o', `import itertools
+a, b = itertools.tee(iter([1, 2, 3]))
+print(list(a), list(b))`, ["[1, 2, 3] [1, 2, 3]", "[1, 2, 3] []", "[] []", "TypeError"], 0, 'tee gives independent iterators over one source.'],
+  ['o', `class Rev:
+    def __init__(self, data): self.data = data
+    def __iter__(self): return (self.data[i] for i in range(len(self.data) - 1, -1, -1))
+print(list(Rev("abc")), "".join(Rev("xyz")))`, ["['c', 'b', 'a'] zyx", "['a', 'b', 'c'] xyz", "['c', 'b', 'a'] xyz", "TypeError"], 0, 'Custom traversal order hidden behind __iter__.'],
+  ['o', `import itertools
+evens = (n for n in itertools.count() if n % 2 == 0)
+print(list(itertools.islice(evens, 4)), next(evens))`, ["[0, 2, 4, 6] 8", "[0, 2, 4, 6] 0", "[0, 1, 2, 3] 4", "infinite loop"], 0, 'Lazy infinite sequences; the iterator continues where it stopped.'],
+  ['t', 'Explain the Iterator pattern and how Python implements it.', 'Iterator provides sequential access to the elements of an aggregate without exposing its representation, moving traversal state into a separate iterator object so several traversals can run independently. In Python, an iterable implements __iter__ returning an iterator; an iterator implements __next__ (returning the next item or raising StopIteration) and __iter__ returning itself. for loops, comprehensions, unpacking, sum and list all use this protocol.'],
+  ['t', 'What is the difference between an iterable and an iterator, and why does it matter?', 'An iterable (list, dict, your collection) can produce fresh iterators via iter() each time, so it can be traversed many times. An iterator (generator, file, map, zip) holds a position and is exhausted after one pass; iterating it again yields nothing. Functions that traverse their input twice silently break when given an iterator, and collections whose __iter__ returns self become single-use. Materialise with list() or use itertools.tee when you need multiple passes.'],
+  ['t', 'Why are generators the Pythonic way to implement iterators?', 'A generator function returns an iterator whose cursor is the paused function frame, so traversal logic is written as straight-line code with yield instead of manual state in a class. yield from delegates to sub-iterators (recursive tree traversal in a few lines). Making __iter__ a generator method gives a fresh independent iterator per loop, and extra traversal orders are just more generator methods.'],
+  ['t', 'How do you hide pagination from API clients?', 'Write a generator that requests the first page, yields each item, follows the next cursor or page number, and returns when there are no more pages. Callers simply write for order in iter_orders(client), can stop early with break or islice (no further pages are fetched), and are unaffected if pagination changes from offsets to cursors. Handle rate limits and retries inside the generator.'],
+  ['t', 'What pitfalls are common with iterators?', 'Reusing exhausted iterators; collections whose __iter__ returns self; modifying a collection while iterating it (dict size-change RuntimeError, skipped list items); generators holding resources (files, cursors) that are abandoned half-way and never closed; and errors that surface late, at consumption time rather than creation time. Iterate over snapshots when mutating, close generators (contextlib.closing), and use with inside generators.'],
+  ['t', 'Give real-world examples of the Iterator pattern.', 'File objects iterating lines, dict views, os.scandir, csv.reader, re.finditer, zip/map/enumerate and itertools, DB-API cursors and fetchmany, Django QuerySets (lazy) and .iterator(), SQLAlchemy yield_per, pandas read_csv(chunksize=...), pathlib rglob, boto3 paginators, streaming HTTP responses (iter_lines), and LLM SDK token streams as sync or async iterators.'],
+  ['t', 'Explain lazy pipelines with iterators.', 'Generators and iterator tools can be chained so each stage pulls one item at a time from the previous stage: read lines → parse → filter → transform → islice. Nothing is computed until the consumer asks for items, memory use stays constant regardless of input size, infinite sources are possible, and early termination stops upstream work. The trade-off is single-pass consumption and errors appearing during consumption.'],
+  ['t', 'How do Iterator and Visitor differ when processing a composite?', 'An iterator flattens the structure into a sequence and leaves the work to the client: for node in tree.walk(): ... . A visitor walks the structure and performs an operation specific to each element type (visit_File, visit_Folder), possibly accumulating state. Use an iterator for uniform processing, search and filtering; use a visitor when behaviour differs per node type and operations keep growing.'],
+  ['t', 'Why is __iter__ described as a factory method?', 'Each collection class decides which concrete iterator to create for itself: a list returns a list_iterator, a dict a dict_keyiterator, your tree an InOrderIterator or a generator. Client code calls iter(obj) without knowing the concrete iterator class, which is exactly the Factory Method intent: a method that lets the class decide which product to instantiate.'],
+  ['t', 'How do you safely remove items from a collection while iterating?', 'Do not mutate the collection you are iterating. Iterate over a snapshot (for k in list(d): del d[k] if ...), build a new collection with a comprehension ({k: v for k, v in d.items() if keep(v)} or [x for x in xs if keep(x)]), or collect items to remove and remove them after the loop. For lists, iterating backwards by index is another option when in-place removal is required.'],
+  ['c', 'Iterable tree with multiple traversal orders', 'Write `Node(value, left=None, right=None)` and `Tree(root)` where iterating a Tree gives in-order values (each `for` gets an independent iterator), and methods `preorder()` and `bfs()` return generators. Implement in-order WITHOUT recursion (explicit stack) so deep trees work.', `class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+class Tree:
+    def __init__(self, root): self.root = root
+    def __iter__(self): return self
+    def __next__(self): raise StopIteration`, `t = Tree(Node(4, Node(2, Node(1), Node(3)), Node(6, Node(5), Node(7))))
+assert list(t) == [1, 2, 3, 4, 5, 6, 7]
+assert list(t) == [1, 2, 3, 4, 5, 6, 7]
+a, b = iter(t), iter(t)
+assert (next(a), next(a), next(b)) == (1, 2, 1)
+assert list(t.preorder()) == [4, 2, 1, 3, 6, 5, 7]
+assert list(t.bfs()) == [4, 2, 6, 1, 3, 5, 7]
+root = cur = Node(0)
+for i in range(1, 3000):
+    cur.right = Node(i); cur = cur.right
+assert sum(1 for _ in Tree(root)) == 3000`, `from collections import deque
+
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+class Tree:
+    def __init__(self, root): self.root = root
+    def __iter__(self):
+        stack, node = [], self.root
+        while stack or node:
+            while node:
+                stack.append(node); node = node.left
+            node = stack.pop()
+            yield node.value
+            node = node.right
+    def preorder(self):
+        stack = [self.root] if self.root else []
+        while stack:
+            n = stack.pop()
+            yield n.value
+            if n.right: stack.append(n.right)
+            if n.left: stack.append(n.left)
+    def bfs(self):
+        q = deque([self.root] if self.root else [])
+        while q:
+            n = q.popleft()
+            yield n.value
+            if n.left: q.append(n.left)
+            if n.right: q.append(n.right)`],
+  ['c', 'Paginated iterator', 'Write `iter_items(fetch)` where `fetch(cursor)` returns `(items, next_cursor)` (first call with cursor None; next_cursor None means last page). It must yield items lazily, calling fetch only when needed. Also write `first_n(fetch, n)` returning a list of the first n items using itertools.islice.', `def iter_items(fetch):
+    items, cursor = fetch(None)
+    return items
+
+def first_n(fetch, n):
+    return list(iter_items(fetch))[:n]`, `PAGES = {None: ([1, 2, 3], "p2"), "p2": ([4, 5], "p3"), "p3": ([6], None)}
+calls = []
+def fetch(c):
+    calls.append(c)
+    return PAGES[c]
+assert list(iter_items(fetch)) == [1, 2, 3, 4, 5, 6] and calls == [None, "p2", "p3"]
+calls.clear()
+assert first_n(fetch, 4) == [1, 2, 3, 4] and calls == [None, "p2"]
+calls.clear()
+g = iter_items(fetch)
+assert calls == []
+next(g)
+assert calls == [None]`, `import itertools
+
+def iter_items(fetch):
+    cursor = None
+    while True:
+        items, cursor = fetch(cursor)
+        yield from items
+        if cursor is None:
+            return
+
+def first_n(fetch, n):
+    return list(itertools.islice(iter_items(fetch), n))`],
+  ['c', 'Chunked and windowed iterators', 'Write generators `chunked(iterable, size)` yielding lists of up to `size` items (last may be shorter; size < 1 raises ValueError when iteration starts or earlier) and `windows(iterable, n)` yielding tuples of n consecutive items (sliding window). Both must work on infinite iterators (be lazy).', `def chunked(iterable, size):
+    items = list(iterable)
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+def windows(iterable, n):
+    items = list(iterable)
+    return [tuple(items[i:i + n]) for i in range(len(items) - n + 1)]`, `import itertools
+assert list(chunked(range(7), 3)) == [[0, 1, 2], [3, 4, 5], [6]]
+assert list(windows([1, 2, 3, 4], 2)) == [(1, 2), (2, 3), (3, 4)]
+assert list(windows([1], 2)) == []
+assert next(chunked(itertools.count(), 2)) == [0, 1]
+assert list(itertools.islice(windows(itertools.count(), 3), 2)) == [(0, 1, 2), (1, 2, 3)]
+try:
+    list(chunked([1], 0)); raise AssertionError
+except ValueError:
+    pass`, `import itertools
+from collections import deque
+
+def chunked(iterable, size):
+    if size < 1:
+        raise ValueError("size must be >= 1")
+    it = iter(iterable)
+    while True:
+        chunk = list(itertools.islice(it, size))
+        if not chunk:
+            return
+        yield chunk
+
+def windows(iterable, n):
+    it = iter(iterable)
+    window = deque(itertools.islice(it, n), maxlen=n)
+    if len(window) == n:
+        yield tuple(window)
+    for x in it:
+        window.append(x)
+        yield tuple(window)`],
+],
+
+'dp-mediator': [
+  ['m', 'What is the intent of Mediator?', ['Simplify a subsystem one-way', 'Encapsulate how a set of objects interact so they do not refer to each other', 'Notify observers', 'Convert interfaces'], 1, 'n² links become n.'],
+  ['m', 'What do colleagues reference in Mediator?', ['Each other', 'Only the mediator', 'The client', 'Nothing'], 1, 'Communication goes through the hub.'],
+  ['m', 'With n colleagues all talking directly, links grow like…', ['n', 'n² (n·(n−1))', 'log n', '1'], 1, 'The many-to-many web.'],
+  ['m', 'With a mediator, links grow like…', ['n²', 'n', 'n³', 'constant'], 1, 'A star topology.'],
+  ['m', 'Who holds the interaction rules?', ['Each colleague', 'The concrete mediator', 'The client', 'A global'], 1, 'Readable in one place.'],
+  ['m', 'A colleague notifies the mediator by…', ['calling other colleagues', 'calling mediator.notify(self, event)', 'raising exceptions', 'editing globals'], 1, 'It does not know who reacts.'],
+  ['m', 'How do you stop mediator notification loops?', ['Use threads', 'Notify only on real change, or guard with an updating flag', 'Add more colleagues', 'Use recursion'], 1, 'Re-entrancy guard.'],
+  ['m', 'Mediator vs Facade?', ['Same', 'Colleagues know the mediator and talk through it both ways; subsystems are unaware of a facade', 'Facade is two-way', 'Mediator is one-way'], 1, 'Awareness and direction.'],
+  ['m', 'Mediator vs Observer?', ['Same', 'A mediator centralises decisions; plain observers decide reactions themselves', 'Observer centralises', 'Mediator broadcasts blindly'], 1, 'A mediator can be implemented with observer machinery.'],
+  ['m', 'Orchestration in distributed systems corresponds to…', ['Observer', 'Mediator', 'Flyweight', 'Prototype'], 1, 'A central workflow coordinator.'],
+  ['m', 'Choreography corresponds to…', ['Mediator', 'Observer (services reacting to events)', 'Singleton', 'Builder'], 1, 'No central coordinator.'],
+  ['m', 'Main risk of a mediator?', ['Too many links', 'It grows into a god object and a single point of failure', 'Colleagues become coupled', 'No reuse'], 1, 'Split by context.'],
+  ['m', 'Colleagues bypassing the mediator “just once”…', ['is harmless', 're-introduces direct links and scatters rules again', 'speeds things up safely', 'is required'], 1, 'Keep the star.'],
+  ['m', 'A chat room relaying messages between users is…', ['a Mediator', 'a Flyweight', 'a Builder', 'a Visitor'], 0, 'Users never reference each other.'],
+  ['m', 'A multi-agent supervisor routing between specialist agents is…', ['a Mediator', 'a Memento', 'a Prototype', 'an Adapter'], 0, 'Agents never call each other directly.'],
+  ['m', 'What should a mediator NOT contain?', ['Coordination rules', 'Business computations like pricing that belong in domain objects', 'References to colleagues', 'A notify method'], 1, 'Coordinate, do not compute.'],
+  ['m', 'Air-traffic control is the analogy for…', ['Observer', 'Mediator', 'Iterator', 'Proxy'], 1, 'Planes talk to the tower.'],
+  ['m', 'Colleagues become more reusable because…', ['they are bigger', 'they depend only on a mediator interface, not on specific peers', 'they are singletons', 'they use inheritance'], 1, 'Same widget in another dialog.'],
+  ['m', 'In a saga orchestrator, what must failed steps trigger?', ['Nothing', 'Compensation of completed steps', 'A restart of the server', 'More events'], 1, 'Undo what succeeded.'],
+  ['m', 'Mediator combines well with Command because…', ['commands are singletons', 'colleagues can send command objects that the mediator dispatches', 'it removes the mediator', 'it avoids interfaces'], 1, 'Intent objects to a hub.'],
+  ['o', `class Room:
+    def __init__(self): self.members = []
+    def join(self, u): self.members.append(u); u.room = self
+    def send(self, sender, text):
+        for m in self.members:
+            if m is not sender:
+                m.inbox.append(f"{sender.name}: {text}")
+class User:
+    def __init__(self, n): self.name, self.inbox, self.room = n, [], None
+    def say(self, t): self.room.send(self, t)
+r = Room(); a, b, c = User("a"), User("b"), User("c")
+for u in (a, b, c): r.join(u)
+a.say("hi"); b.say("yo")
+print(a.inbox, c.inbox)`, ["['b: yo'] ['a: hi', 'b: yo']", "['a: hi', 'b: yo'] ['a: hi', 'b: yo']", "[] ['a: hi']", "AttributeError"], 0, 'The room relays; senders do not receive their own messages.'],
+  ['o', `class Dialog:
+    def __init__(self): self.checked, self.email, self.submit_enabled = False, "", False
+    def notify(self, sender, event):
+        self.submit_enabled = (not self.checked) or ("@" in self.email)
+d = Dialog()
+d.checked = True; d.notify("checkbox", "changed")
+first = d.submit_enabled
+d.email = "a@b.c"; d.notify("email", "changed")
+print(first, d.submit_enabled)`, ["False True", "True True", "False False", "True False"], 0, 'Rules live in the mediator.'],
+  ['o', `class Field:
+    def __init__(self, m): self.m, self.value = m, ""
+    def set(self, v):
+        if v == self.value: return
+        self.value = v
+        self.m.notify(self)
+class M:
+    def __init__(self): self.f, self.calls = Field(self), 0
+    def notify(self, sender):
+        self.calls += 1
+        sender.set(sender.value.strip())
+m = M()
+m.f.set("  ada  ")
+print(repr(m.f.value), m.calls)`, ["'ada' 2", "'  ada  ' 1", "'ada' 1", "RecursionError"], 0, 'The change guard stops the loop after one re-notification.'],
+  ['o', `from collections import defaultdict
+class Hub:
+    def __init__(self): self.h = defaultdict(list)
+    def on(self, ev, fn): self.h[ev].append(fn)
+    def emit(self, ev, data): return [fn(data) for fn in self.h[ev]]
+hub = Hub()
+hub.on("order", lambda d: f"bill {d}")
+hub.on("order", lambda d: f"ship {d}")
+print(hub.emit("order", 7), hub.emit("refund", 7))`, ["['bill 7', 'ship 7'] []", "['bill 7'] []", "['ship 7', 'bill 7'] []", "KeyError"], 0, 'An event-hub mediator.'],
+  ['o', `steps = []
+def reserve(): steps.append("reserve")
+def charge(): raise RuntimeError("declined")
+def release(): steps.append("release")
+def orchestrate():
+    reserve()
+    try:
+        charge()
+    except RuntimeError as e:
+        release()
+        return f"failed: {e}"
+    return "ok"
+print(orchestrate(), steps)`, ["failed: declined ['reserve', 'release']", "ok ['reserve']", "failed: declined ['reserve']", "RuntimeError"], 0, 'An orchestrator compensates.'],
+  ['o', `class Tower:
+    def __init__(self): self.runway_free, self.log = True, []
+    def request(self, plane):
+        if self.runway_free:
+            self.runway_free = False
+            self.log.append(f"{plane} cleared")
+        else:
+            self.log.append(f"{plane} hold")
+    def landed(self): self.runway_free = True
+t = Tower()
+t.request("A"); t.request("B"); t.landed(); t.request("B")
+print(t.log)`, ["['A cleared', 'B hold', 'B cleared']", "['A cleared', 'B cleared']", "['A hold', 'B hold']", "[]"], 0, 'Planes coordinate only through the tower.'],
+  ['o', `n = 5
+print(n * (n - 1), n)`, ["20 5", "25 5", "10 5", "5 20"], 0, 'Direct links vs mediator links for 5 colleagues.'],
+  ['o', `class Mediator:
+    def __init__(self): self.log = []
+    def notify(self, sender, ev): self.log.append((type(sender).__name__, ev))
+class Button:
+    def __init__(self, m): self.m = m
+    def click(self): self.m.notify(self, "click")
+class Slider:
+    def __init__(self, m): self.m = m
+    def move(self): self.m.notify(self, "move")
+m = Mediator()
+Button(m).click(); Slider(m).move()
+print(m.log)`, ["[('Button', 'click'), ('Slider', 'move')]", "[('click',), ('move',)]", "[]", "AttributeError"], 0, 'Colleagues only know the mediator.'],
+  ['o', `agents = {"research": lambda t: t + " +facts", "writer": lambda t: t + " +draft"}
+def supervisor(task):
+    out = task
+    for name in ("research", "writer"):
+        out = agents[name](out)
+    return out
+print(supervisor("topic"))`, ["topic +facts +draft", "topic +draft +facts", "topic", "KeyError"], 0, 'A supervisor routes work between agents.'],
+  ['o', `class M:
+    def __init__(self): self.updating, self.count = False, 0
+    def notify(self):
+        if self.updating: return
+        self.updating = True
+        try:
+            self.count += 1
+            self.notify()
+        finally:
+            self.updating = False
+m = M(); m.notify(); m.notify()
+print(m.count)`, ["2", "1", "RecursionError", "0"], 0, 'An updating flag blocks re-entrant notifications.'],
+  ['o', `class Field:
+    def __init__(self, name, m): self.name, self.m, self.enabled = name, m, True
+class Form:
+    def __init__(self):
+        self.a, self.b = Field("a", self), Field("b", self)
+    def notify(self, sender):
+        other = self.b if sender is self.a else self.a
+        other.enabled = not other.enabled
+f = Form()
+f.notify(f.a); f.notify(f.a); f.notify(f.b)
+print(f.a.enabled, f.b.enabled)`, ["False True", "True True", "True False", "False False"], 0, 'The mediator decides which colleague changes.'],
+  ['o', `class Mediator:
+    def __init__(self): self.handlers = {}
+    def register(self, name, fn): self.handlers[name] = fn
+    def send(self, to, msg):
+        if to not in self.handlers:
+            return f"undeliverable: {to}"
+        return self.handlers[to](msg)
+m = Mediator()
+m.register("billing", lambda msg: f"billing got {msg}")
+print(m.send("billing", "invoice"), "|", m.send("legal", "contract"))`, ["billing got invoice | undeliverable: legal", "billing got invoice | legal got contract", "undeliverable: billing | undeliverable: legal", "KeyError"], 0, 'Colleagues address each other only by name through the mediator.'],
+  ['t', 'Explain the Mediator pattern and its participants.', 'Mediator defines an object that encapsulates how a set of objects interact, promoting loose coupling by keeping objects from referring to each other explicitly. Participants: Mediator (interface colleagues use, e.g. notify(sender, event)), ConcreteMediator (knows the colleagues and implements the cooperative rules), and Colleagues (each knows only the mediator and notifies it of changes). The many-to-many web of n² links becomes a star of n links.'],
+  ['t', 'How would you implement a sign-up dialog with Mediator?', 'Components (Checkbox, TextField, Button) inherit a base that stores the mediator and calls mediator.notify(self, event) on change. SignupDialog, the concrete mediator, creates the components, passes itself as their mediator, and implements notify with all cross-widget rules: the updates checkbox enables the email field, a valid email (or no updates) enables submit, clicking submit disables everything. Widgets stay reusable because they know no other widget.'],
+  ['t', 'How do you prevent notification loops in a mediator?', 'A mediator reacting to a change may change a colleague, which notifies again, potentially forever. Guards: colleagues notify only when the value actually changes; the mediator uses an updating flag to ignore re-entrant notifications while it applies changes; or events distinguish user-originated changes from programmatic updates. Test the rules to ensure they converge.'],
+  ['t', 'Compare Mediator, Facade and Observer.', 'Facade gives a client a simpler one-way interface to a subsystem whose classes do not know it exists. Mediator coordinates peer colleagues that know the mediator and communicate through it in both directions; it contains cooperative rules. Observer broadcasts notifications to subscribers who decide their own reactions without a central coordinator; it is often used to implement a mediator’s plumbing.'],
+  ['t', 'Explain orchestration versus choreography.', 'Orchestration is Mediator at system scale: a central orchestrator (a saga coordinator, Temporal, Airflow, a supervisor agent) tells each service what to do next and handles failures and compensation; the workflow is explicit and easy to follow but the orchestrator is a central dependency. Choreography is Observer at system scale: services react to each other’s events without a coordinator; coupling is looser but the end-to-end flow is implicit and harder to trace and change.'],
+  ['t', 'What are the consequences of Mediator?', 'Benefits: decoupled, reusable colleagues; interaction rules centralised in one readable and testable place; many-to-many relationships replaced by one-to-many; behaviour changed by changing or subclassing the mediator. Costs: the mediator can become a complex god object and a single point of failure (or bottleneck in distributed systems); reading a colleague alone no longer shows the full flow.'],
+  ['t', 'Give real-world examples of Mediator.', 'GUI dialog controllers and MVC/MVP controllers/presenters coordinating views; form libraries coordinating dependent fields; chat servers relaying messages; message brokers (RabbitMQ exchanges, Kafka) between producers and consumers; workflow engines (Airflow, Temporal, Celery canvas) orchestrating tasks; air-traffic control; LangGraph supervisor nodes routing messages between specialist agents and tools.'],
+  ['t', 'How do you keep a mediator from becoming a god object?', 'Create one mediator per interaction context (a dialog, a workflow, a bounded context) rather than one for the whole application; keep it focused on coordination and delegate computations to domain objects or services; split complex workflows into sub-mediators or explicit state machines; and make the rules data-driven where possible (tables of event → reactions) so they stay readable.'],
+  ['t', 'How would you design a multi-agent LLM system with a mediator?', 'A supervisor (mediator) receives the user task and maintains the shared state. Specialist agents (researcher, coder, writer) and tools never call each other; they return results to the supervisor, which decides the next agent based on the state, enforces budgets and step limits, handles failures and loops, and decides when to finish. Every hop is logged for tracing, and the supervisor can require human approval for risky actions.'],
+  ['t', 'Why is a saga orchestrator a mediator, and what must it handle?', 'The orchestrator coordinates services (inventory, payment, shipping) that do not call each other; each step’s result goes back to the orchestrator, which decides the next step. It must handle failures by running compensating actions for already-completed steps (release stock, refund), make steps idempotent because messages can be redelivered, persist its own state so it can resume after crashes, and enforce timeouts.'],
+  ['c', 'Chat room mediator', 'Write `ChatRoom` with `join(user)` (sets `user.room`), `leave(user)`, and `send(sender, text)` delivering `"<sender>: <text>"` to every other member’s `inbox`, ignoring messages from non-members (raise PermissionError). Write `User(name)` with `say(text)` that goes through its room. Also support `send_private(sender, to_name, text)` delivering `"(private) <sender>: <text>"` only to that member (LookupError if absent).', `class ChatRoom:
+    def __init__(self): self.members = []
+    def join(self, user): self.members.append(user)
+    def send(self, sender, text):
+        for m in self.members:
+            m.inbox.append(text)
+
+class User:
+    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
+    def say(self, text): self.room.send(self, text)`, `room = ChatRoom()
+a, b, c = User("a"), User("b"), User("c")
+for u in (a, b, c): room.join(u)
+a.say("hi"); b.say("yo")
+assert a.inbox == ["b: yo"] and c.inbox == ["a: hi", "b: yo"]
+room.send_private(a, "c", "psst")
+assert c.inbox[-1] == "(private) a: psst" and b.inbox == ["a: hi"]
+room.leave(c)
+try:
+    c.say("still here?"); raise AssertionError
+except PermissionError:
+    pass
+try:
+    room.send_private(a, "zed", "x"); raise AssertionError
+except LookupError:
+    pass`, `class ChatRoom:
+    def __init__(self): self.members = []
+    def join(self, user):
+        self.members.append(user); user.room = self
+    def leave(self, user):
+        self.members.remove(user)
+    def send(self, sender, text):
+        if sender not in self.members:
+            raise PermissionError(f"{sender.name} is not in the room")
+        for m in self.members:
+            if m is not sender:
+                m.inbox.append(f"{sender.name}: {text}")
+    def send_private(self, sender, to_name, text):
+        for m in self.members:
+            if m.name == to_name:
+                m.inbox.append(f"(private) {sender.name}: {text}")
+                return
+        raise LookupError(to_name)
+
+class User:
+    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
+    def say(self, text): self.room.send(self, text)`],
+  ['c', 'Form mediator with loop protection', 'Write `Field(form, name)` with `value` and `set(v)` (notifies `form.changed(self)` only if the value changed) and `Form` (the mediator) with fields `country`, `state` and `zip`. Rules in `changed`: when country changes, clear state and zip (set to ""); when zip is set for country "US", normalise it to its first 5 characters (this re-sets zip, which must not loop forever). `Form.valid()` is True when all three are non-empty.', `class Field:
+    def __init__(self, form, name): self.form, self.name, self.value = form, name, ""
+    def set(self, v):
+        self.value = v
+        self.form.changed(self)
+
+class Form:
+    def __init__(self):
+        self.country, self.state, self.zip = Field(self, "country"), Field(self, "state"), Field(self, "zip")
+    def changed(self, field):
+        pass
+    def valid(self):
+        return True`, `f = Form()
+f.country.set("US"); f.state.set("CA"); f.zip.set("94105-1234")
+assert f.zip.value == "94105" and f.valid()
+f.country.set("IN")
+assert f.state.value == "" and f.zip.value == "" and not f.valid()
+f.zip.set("560001-99")
+assert f.zip.value == "560001-99"
+f.country.set("IN")
+assert f.zip.value == "560001-99"`, `class Field:
+    def __init__(self, form, name): self.form, self.name, self.value = form, name, ""
+    def set(self, v):
+        if v == self.value:
+            return
+        self.value = v
+        self.form.changed(self)
+
+class Form:
+    def __init__(self):
+        self.country, self.state, self.zip = Field(self, "country"), Field(self, "state"), Field(self, "zip")
+    def changed(self, field):
+        if field is self.country:
+            self.state.set("")
+            self.zip.set("")
+        elif field is self.zip and self.country.value == "US":
+            self.zip.set(self.zip.value[:5])
+    def valid(self):
+        return all(f.value for f in (self.country, self.state, self.zip))`],
+  ['c', 'Workflow orchestrator with compensation', 'Write `Orchestrator(steps)` where steps is a list of `(name, do, undo)` callables. `run()` executes `do()` in order, recording names in `self.log` as "do:<name>"; if a step raises, it runs `undo()` for completed steps in reverse (logging "undo:<name>") and returns `"failed at <name>: <error>"`; otherwise returns "ok".', `class Orchestrator:
+    def __init__(self, steps):
+        self.steps, self.log = steps, []
+    def run(self):
+        for name, do, undo in self.steps:
+            do()
+            self.log.append("do:" + name)
+        return "ok"`, `def ok(): pass
+def boom(): raise RuntimeError("card declined")
+o = Orchestrator([("reserve", ok, ok), ("charge", ok, ok), ("ship", ok, ok)])
+assert o.run() == "ok" and o.log == ["do:reserve", "do:charge", "do:ship"]
+o2 = Orchestrator([("reserve", ok, ok), ("charge", boom, ok), ("ship", ok, ok)])
+assert o2.run() == "failed at charge: card declined"
+assert o2.log == ["do:reserve", "undo:reserve"]`, `class Orchestrator:
+    def __init__(self, steps):
+        self.steps, self.log = steps, []
+    def run(self):
+        done = []
+        for name, do, undo in self.steps:
+            try:
+                do()
+            except Exception as e:
+                for n, _, u in reversed(done):
+                    u()
+                    self.log.append("undo:" + n)
+                return f"failed at {name}: {e}"
+            self.log.append("do:" + name)
+            done.append((name, do, undo))
+        return "ok"`],
+],
+
+'dp-memento': [
+  ['m', 'What is the intent of Memento?', ['Copy objects to create new ones', 'Capture and restore an object’s state without breaking encapsulation', 'Share state', 'Undo by inverse operations'], 1, 'Snapshot now, restore later.'],
+  ['m', 'Who may look inside a memento?', ['The caretaker', 'Only the originator', 'Anyone', 'The client'], 1, 'Caretakers only store it.'],
+  ['m', 'Which participant creates mementos?', ['Caretaker', 'Originator', 'Client', 'Memento'], 1, 'save() returns a snapshot.'],
+  ['m', 'What does the caretaker do?', ['Modifies mementos', 'Stores mementos and hands them back for restore, never inspecting them', 'Creates mementos', 'Deletes the originator'], 1, 'History, save slots, checkpoints.'],
+  ['m', 'Why store tuple(self._shapes) instead of self._shapes?', ['Speed', 'So later edits to the live list cannot change the snapshot', 'JSON needs tuples', 'Python requires it'], 1, 'Snapshots must not drift.'],
+  ['m', 'Python enforces memento opacity by…', ['private keyword', 'convention and design: private class, underscored fields, tokens or closures', 'metaclasses only', 'it cannot be done at all'], 1, 'No access modifiers.'],
+  ['m', 'Full snapshots cost…', ['nothing', 'memory and time proportional to the state per snapshot', 'only CPU', 'only disk'], 1, 'Consider diffs or structural sharing.'],
+  ['m', 'Structural sharing makes snapshots cheap because…', ['it compresses data', 'immutable versions share unchanged parts', 'it uses threads', 'it skips copying everything'], 1, 'Persistent data structures.'],
+  ['m', 'Why include a schema version in persisted mementos?', ['Size', 'So old checkpoints can be migrated after fields change', 'Speed', 'Security'], 1, 'Data outlives code.'],
+  ['m', 'Why never unpickle untrusted checkpoints?', ['It is slow', 'pickle.loads can execute arbitrary code', 'It loses data', 'It needs threads'], 1, 'Only load from trusted storage.'],
+  ['m', 'How do you bound an undo history?', ['Global list', 'collections.deque(maxlen=n)', 'A set', 'A dict'], 1, 'Oldest snapshots drop off.'],
+  ['m', 'What should never be part of a memento?', ['Plain data', 'Live resources such as locks, sockets, open files and listeners', 'Numbers', 'Strings'], 1, 'Restore resources freshly.'],
+  ['m', 'Memento-based undo vs Command inverse undo?', ['Same', 'Memento restores previous state (simple, memory-heavy); Command applies an inverse operation (compact, must be correct)', 'Command stores snapshots always', 'Memento cannot undo'], 1, 'They also combine.'],
+  ['m', 'Memento vs Prototype?', ['Same', 'Memento restores the same originator; Prototype creates a new live object', 'Prototype restores', 'Memento creates new objects'], 1, 'Restore vs create.'],
+  ['m', 'SQL SAVEPOINT and ROLLBACK TO SAVEPOINT are…', ['Observers', 'Mementos for a transaction', 'Visitors', 'Flyweights'], 1, 'Partial rollback.'],
+  ['m', 'PyTorch model.state_dict() is…', ['a proxy', 'a memento of the model’s parameters', 'a builder', 'a visitor'], 1, 'load_state_dict restores it.'],
+  ['m', 'LangGraph checkpointers save agent state after each step to enable…', ['faster tokens', 'resume, time travel and human-in-the-loop review', 'GPU usage', 'nothing'], 1, 'Mementos for agents.'],
+  ['m', 'random.getstate()/setstate() let you…', ['seed randomly', 'snapshot and restore a generator to replay the same sequence', 'speed up random', 'share generators'], 1, 'A stdlib memento.'],
+  ['m', 'A memento that shares a mutable list with the originator…', ['is fine', 'changes along with the originator, so it is not a snapshot', 'raises', 'is frozen'], 1, 'Copy deeply enough.'],
+  ['m', 'Restoring a memento into a reconfigured originator should…', ['always succeed', 'be validated to avoid invalid combinations', 'be forbidden', 'delete the memento'], 1, 'Validate in restore.'],
+  ['o', `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Snap:
+    items: tuple
+class Ed:
+    def __init__(self): self.items = []
+    def save(self): return Snap(tuple(self.items))
+    def restore(self, s): self.items = list(s.items)
+e = Ed(); e.items.append("a")
+s = e.save()
+e.items.append("b")
+e.restore(s)
+print(e.items, s.items)`, ["['a'] ('a',)", "['a', 'b'] ('a', 'b')", "['a'] ('a', 'b')", "[] ()"], 0, 'Restore returns to the snapshot.'],
+  ['o', `class Ed:
+    def __init__(self): self.items = []
+    def save(self): return {"items": self.items}
+e = Ed(); e.items.append("a")
+snap = e.save()
+e.items.append("b")
+print(snap["items"])`, ["['a', 'b']", "['a']", "[]", "KeyError"], 0, 'A shallow snapshot drifts with the live list.'],
+  ['o', `from collections import deque
+hist = deque(maxlen=2)
+for v in ("v1", "v2", "v3"):
+    hist.append(v)
+print(hist.pop(), hist.pop(), len(hist))`, ["v3 v2 0", "v1 v2 0", "v3 v1 0", "IndexError"], 0, 'Bounded history keeps the latest two.'],
+  ['o', `import random
+st = random.getstate()
+a = [random.randint(1, 100) for _ in range(3)]
+random.setstate(st)
+b = [random.randint(1, 100) for _ in range(3)]
+print(a == b)`, ["True", "False", "None", "TypeError"], 0, 'Restoring the state replays the sequence.'],
+  ['o', `import json
+state = {"version": 1, "shapes": [["circle", 2]], "zoom": 1.5}
+loaded = json.loads(json.dumps(state))
+print(loaded["version"], loaded["shapes"][0], type(loaded["shapes"][0]).__name__)`, ["1 ['circle', 2] list", "1 ('circle', 2) tuple", "1 circle list", "TypeError"], 0, 'JSON turns tuples into lists: convert back on restore.'],
+  ['o', `class Counter:
+    def __init__(self): self._n = 0
+    def inc(self): self._n += 1
+    def save(self):
+        n = self._n
+        return lambda: setattr(self, "_n", n)
+c = Counter(); c.inc()
+restore = c.save()
+c.inc(); c.inc()
+restore()
+print(c._n)`, ["1", "3", "0", "TypeError"], 0, 'A closure as an opaque memento.'],
+  ['o', `import copy
+state = {"cart": [{"sku": "a", "qty": 1}]}
+snap = copy.deepcopy(state)
+state["cart"][0]["qty"] = 5
+print(snap["cart"][0]["qty"], state["cart"][0]["qty"])`, ["1 5", "5 5", "1 1", "KeyError"], 0, 'Deep copies make independent snapshots of nested state.'],
+  ['o', `class Doc:
+    def __init__(self): self.text = ""
+    def save(self): return self.text
+    def restore(self, m): self.text = m
+d, undo = Doc(), []
+for w in ("a", "b", "c"):
+    undo.append(d.save()); d.text += w
+d.restore(undo.pop()); d.restore(undo.pop())
+print(repr(d.text), len(undo))`, ["'a' 1", "'ab' 2", "'' 0", "'abc' 3"], 0, 'Snapshots taken before each change.'],
+  ['o', `class Job:
+    def __init__(self): self.done = []
+    def step(self, i): self.done.append(i)
+    def checkpoint(self): return tuple(self.done)
+    @classmethod
+    def resume(cls, cp):
+        j = cls(); j.done = list(cp); return j
+j = Job()
+for i in range(3): j.step(i)
+cp = j.checkpoint()
+j2 = Job.resume(cp)
+j2.step(3)
+print(j.done, j2.done)`, ["[0, 1, 2] [0, 1, 2, 3]", "[0, 1, 2, 3] [0, 1, 2, 3]", "[] [3]", "TypeError"], 0, 'Resume from a checkpoint without touching the original.'],
+  ['o', `from dataclasses import dataclass, FrozenInstanceError
+@dataclass(frozen=True)
+class M:
+    _state: tuple
+m = M((1, 2))
+try:
+    m._state = (9,)
+except FrozenInstanceError:
+    print("immutable", m._state)`, ["immutable (1, 2)", "(9,)", "immutable (9,)", "None"], 0, 'Frozen mementos cannot be modified by caretakers.'],
+  ['o', `def migrate(cp):
+    if cp.get("version", 1) == 1:
+        cp = {"version": 2, "items": cp["shapes"], "zoom": cp.get("zoom", 1.0)}
+    return cp
+print(migrate({"version": 1, "shapes": ["c"]}))`, ["{'version': 2, 'items': ['c'], 'zoom': 1.0}", "{'version': 1, 'shapes': ['c']}", "{'version': 2, 'items': ['c']}", "KeyError"], 0, 'Versioned checkpoints can be migrated.'],
+  ['o', `class Editor:
+    def __init__(self): self._t, self._snaps, self._next = "", {}, 0
+    def type(self, s): self._t += s
+    def save(self):
+        self._next += 1
+        self._snaps[self._next] = self._t
+        return self._next
+    def restore(self, token): self._t = self._snaps[token]
+e = Editor(); e.type("hi")
+tok = e.save()
+e.type(" there")
+e.restore(tok)
+print(e._t, tok)`, ["hi 1", "hi there 1", "hi 0", "KeyError"], 0, 'The caretaker holds only an opaque token.'],
+  ['t', 'Explain the Memento pattern and its participants.', 'Memento captures and externalises an object’s internal state so it can be restored later, without violating encapsulation. Participants: Originator (the object whose state matters; creates a memento of its current state with save() and restores from one with restore()), Memento (stores the state, ideally immutable and opaque to everyone except the originator) and Caretaker (keeps mementos, such as an undo stack or checkpoints, but never inspects or modifies them).'],
+  ['t', 'How do you keep mementos opaque in Python?', 'Python has no access modifiers, so opacity comes from design and convention: a module-private memento class (_EditorMemento) with underscored fields and no useful public API, frozen dataclasses so caretakers cannot modify them, returning an opaque token (an id) while the originator keeps the real snapshots, or returning a closure that restores state when called. Type hints referencing an opaque Memento type communicate intent to tools.'],
+  ['t', 'Compare full snapshots, incremental mementos and structural sharing.', 'Full snapshots deep-copy the state each time: simple and robust, but memory and time grow with state size. Incremental mementos store only the diff from the previous state: small, but restoring may require replaying several diffs and diffs must be computed correctly. Immutable state with structural sharing (tuples, frozen dataclasses, persistent data structures) makes each snapshot nearly free because new versions share unchanged parts with old ones.'],
+  ['t', 'How do Memento and Command work together for undo?', 'Command undo applies an inverse operation, which is compact but requires a correct inverse for every command. Memento undo restores the state captured before the operation, which is simple and always correct but uses memory. Combined, a command takes a memento of the originator in execute() before changing it and restores that memento in undo(), which is often the easiest way to make complex commands undoable.'],
+  ['t', 'What must you consider when persisting mementos as checkpoints?', 'Serialise plain data (JSON or a defined format) and include a schema version so old checkpoints can be migrated when the originator changes; validate on load. Never unpickle data from untrusted sources because pickle can execute code. Exclude live resources (connections, locks, file handles) and recreate them on restore. Bound retention (how many checkpoints, how long), and consider encryption for sensitive state.'],
+  ['t', 'Give real-world examples of Memento.', 'Database savepoints (SAVEPOINT/ROLLBACK TO, Django transaction.savepoint, SQLAlchemy begin_nested); PyTorch state_dict/load_state_dict and training checkpoints; LangGraph checkpointers enabling resume, time travel and human review of agent runs; editors’ undo stacks; browser history state objects; game save files; form drafts saved in local storage; random.getstate/setstate.'],
+  ['t', 'What are the pitfalls of Memento?', 'Shallow snapshots that share mutable objects with the live originator; caretakers that read memento internals and recouple to them; unbounded histories consuming memory; restoring partial state after new fields were added; snapshotting live resources; restoring into an originator whose configuration no longer matches; and unpickling untrusted checkpoints.'],
+  ['t', 'Compare Memento with Prototype.', 'Both copy state. A prototype’s copy becomes a new, independent live object of the same kind, used to create objects cheaply. A memento is a frozen snapshot used only to restore the same originator to an earlier state; it is not meant to be used as an object in its own right, and its contents are private to the originator.'],
+  ['t', 'How would you implement resumable long-running jobs with Memento?', 'The job (originator) exposes checkpoint() returning a versioned, serialisable snapshot of its progress (processed ids, cursors, partial aggregates) and a classmethod resume(checkpoint) that validates and rebuilds the job. A runner (caretaker) persists checkpoints every N items or seconds to durable storage. On restart it loads the latest checkpoint and resumes; steps after the checkpoint must be idempotent because they may run twice.'],
+  ['t', 'Why must the caretaker never modify a memento?', 'The caretaker’s role is only to store and return snapshots. If it changes their contents it can create states the originator never produced, breaking invariants and making restore results unpredictable, and it recouples the caretaker to the originator’s internals. Immutable mementos (frozen dataclasses with immutable contents) make modification impossible.'],
+  ['c', 'Editor with opaque mementos and bounded history', 'Write `Editor` with private `_text` and `_cursor`, methods `type(s)` (appends and moves the cursor to the end), `move(pos)`, `save()` returning an immutable memento (frozen dataclass), `restore(m)`; and `History(limit)` caretaker with `backup(editor)` and `undo(editor)` (no-op when empty) keeping at most `limit` mementos.', `class Editor:
+    def __init__(self): self._text, self._cursor = "", 0
+    def type(self, s): self._text += s
+    def move(self, pos): self._cursor = pos
+    def save(self): return self
+    def restore(self, m): pass
+
+class History:
+    def __init__(self, limit): self.items = []
+    def backup(self, editor): self.items.append(editor.save())
+    def undo(self, editor): pass`, `e, h = Editor(), History(limit=2)
+h.backup(e); e.type("ab")
+h.backup(e); e.type("cd"); e.move(1)
+h.backup(e); e.type("ef")
+assert (e._text, e._cursor) == ("abcdef", 6)
+h.undo(e); assert (e._text, e._cursor) == ("abcd", 1)
+h.undo(e); assert (e._text, e._cursor) == ("ab", 2)
+h.undo(e); assert (e._text, e._cursor) == ("ab", 2)
+m = e.save()
+try:
+    m.text = "x"; raise AssertionError
+except Exception as err:
+    assert type(err).__name__ == "FrozenInstanceError"`, `from collections import deque
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class _EditorMemento:
+    _text: str
+    _cursor: int
+
+class Editor:
+    def __init__(self): self._text, self._cursor = "", 0
+    def type(self, s):
+        self._text += s
+        self._cursor = len(self._text)
+    def move(self, pos): self._cursor = pos
+    def save(self): return _EditorMemento(self._text, self._cursor)
+    def restore(self, m): self._text, self._cursor = m._text, m._cursor
+
+class History:
+    def __init__(self, limit): self._items = deque(maxlen=limit)
+    def backup(self, editor): self._items.append(editor.save())
+    def undo(self, editor):
+        if self._items:
+            editor.restore(self._items.pop())`],
+  ['c', 'Snapshot that does not drift', 'Write `Cart` with `items` (list of dicts with "sku" and "qty"), `add(sku, qty)`, `set_qty(sku, qty)`, `snapshot()` returning a memento that later mutations cannot change, and `restore(m)` that restores an independent copy (mutating the cart after restore must not change the memento either).', `class Cart:
+    def __init__(self): self.items = []
+    def add(self, sku, qty): self.items.append({"sku": sku, "qty": qty})
+    def set_qty(self, sku, qty):
+        for i in self.items:
+            if i["sku"] == sku: i["qty"] = qty
+    def snapshot(self): return self.items
+    def restore(self, m): self.items = m`, `c = Cart(); c.add("a", 1)
+m = c.snapshot()
+c.set_qty("a", 9); c.add("b", 2)
+c.restore(m)
+assert c.items == [{"sku": "a", "qty": 1}]
+c.set_qty("a", 7)
+c.restore(m)
+assert c.items == [{"sku": "a", "qty": 1}]`, `import copy
+
+class Cart:
+    def __init__(self): self.items = []
+    def add(self, sku, qty): self.items.append({"sku": sku, "qty": qty})
+    def set_qty(self, sku, qty):
+        for i in self.items:
+            if i["sku"] == sku: i["qty"] = qty
+    def snapshot(self): return copy.deepcopy(self.items)
+    def restore(self, m): self.items = copy.deepcopy(m)`],
+  ['c', 'Versioned JSON checkpoints', 'Write `Job` with `processed` (list of ints) and `cursor` (int). `checkpoint()` returns a JSON string `{"version": 2, "processed": [...], "cursor": n}`. Classmethod `resume(text)` accepts version 2, and also version 1 checkpoints of the form `{"version": 1, "done": [...]}` (cursor = len(done)); other versions raise ValueError.', `import json
+
+class Job:
+    def __init__(self): self.processed, self.cursor = [], 0
+    def checkpoint(self): return json.dumps({"processed": self.processed})
+    @classmethod
+    def resume(cls, text):
+        j = cls()
+        j.processed = json.loads(text)["processed"]
+        return j`, `import json
+j = Job(); j.processed, j.cursor = [1, 2, 3], 3
+cp = j.checkpoint()
+assert json.loads(cp) == {"version": 2, "processed": [1, 2, 3], "cursor": 3}
+r = Job.resume(cp)
+assert (r.processed, r.cursor) == ([1, 2, 3], 3) and r is not j
+old = Job.resume(json.dumps({"version": 1, "done": [7, 8]}))
+assert (old.processed, old.cursor) == ([7, 8], 2)
+try:
+    Job.resume(json.dumps({"version": 9})); raise AssertionError
+except ValueError:
+    pass`, `import json
+
+class Job:
+    def __init__(self): self.processed, self.cursor = [], 0
+    def checkpoint(self):
+        return json.dumps({"version": 2, "processed": self.processed, "cursor": self.cursor})
+    @classmethod
+    def resume(cls, text):
+        data = json.loads(text)
+        j = cls()
+        if data.get("version") == 2:
+            j.processed, j.cursor = list(data["processed"]), data["cursor"]
+        elif data.get("version") == 1:
+            j.processed = list(data["done"]); j.cursor = len(j.processed)
+        else:
+            raise ValueError(f"unsupported checkpoint version {data.get('version')}")
+        return j`],
+],
+};

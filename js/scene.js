@@ -52,11 +52,12 @@ const txt = (parent, x, y, s, cls, anchor = 'middle') => { const t = el('text', 
 function wrap(s, max) {
   const out = [];
   for (const para of String(s).split('\n')) {
+    const indent = para.match(/^ */)[0];        // keep code indentation (rendered with white-space: pre)
     let line = '';
-    for (const w of para.split(' ')) {
-      if ((line + ' ' + w).trim().length > max) { if (line) out.push(line); line = w; } else line = (line + ' ' + w).trim();
+    for (const w of para.trim().split(' ')) {
+      if ((line + ' ' + w).trim().length + indent.length > max) { if (line) out.push(indent + line); line = w; } else line = (line + ' ' + w).trim();
     }
-    out.push(line);
+    out.push(indent + line);
   }
   return out;
 }

@@ -1,6 +1,7 @@
 // Playground examples and auto-tested exercises. Tests are plain Python asserts run after your code,
 // in the same namespace. Each exercise: id, lv, t (title), lesson, goal, start, tryit, tests, sol.
 import { EXERCISES2 } from './exercises2.js';
+import { EXERCISES3 } from './exercises3.js';
 export const EXAMPLES = [
   ['Hello', `import sys\nprint("Python", sys.version.split()[0])\nprint([x * x for x in range(10) if x % 2])`],
   ['Identity vs equality', `a = [1, 2, 3]\nb = a\nc = list(a)\nprint(a is b, a is c, a == c)\nb.append(4)\nprint(a, c)`],
@@ -154,4 +155,4 @@ export const EXERCISES = [
     tests: `import asyncio\npeak = 0\nres = await fetch_all(list("abcdefgh"), 3)\nassert res == list("ABCDEFGH")\nassert peak <= 3, f"peak was {peak}"`,
     sol: `import asyncio\n\nactive = 0\npeak = 0\n\nasync def fake_fetch(url):\n    global active, peak\n    active += 1; peak = max(peak, active)\n    await asyncio.sleep(0.05)\n    active -= 1\n    return url.upper()\n\nasync def fetch_all(urls, limit):\n    sem = asyncio.Semaphore(limit)\n    async def one(u):\n        async with sem:\n            return await fake_fetch(u)\n    return await asyncio.gather(*(one(u) for u in urls))` },
 ];
-EXERCISES.push(...EXERCISES2);
+EXERCISES.push(...EXERCISES2, ...EXERCISES3);

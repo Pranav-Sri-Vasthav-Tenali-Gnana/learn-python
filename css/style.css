@@ -189,7 +189,7 @@ main{overflow:auto;min-width:0}
 .chip{stroke-width:1.2}
 .chip-t{font-size:11.5px}
 .bubble{fill:var(--panel2);stroke:var(--line2)}
-.bubble-t{font-size:11.5px}
+.bubble-t{font-size:11.5px;white-space:pre}
 .plot-bg{fill:var(--panel2);stroke:var(--line2)}
 .pt{transition:cx .7s,cy .7s,r .3s}
 .pt-l{font-size:10px;fill:var(--muted)!important}

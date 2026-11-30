@@ -66,6 +66,12 @@ function renderSide(curId) {
     localStorage.setItem('dunder:open', JSON.stringify([...openMods]));
   });
   side.querySelectorAll('a').forEach(a => a.addEventListener('click', () => side.classList.remove('open')));
+  // Keep the current lesson visible in the sidebar (long modules push it far below the fold).
+  const on = side.querySelector('a.on');
+  if (on) {
+    const s = side.getBoundingClientRect(), r = on.getBoundingClientRect();
+    if (r.top < s.top || r.bottom > s.bottom) side.scrollTop += r.top - s.top - s.height / 3;
+  }
 }
 
 /* ---------- step state (inherits from previous steps) ---------- */
@@ -224,7 +230,7 @@ function showHome() {
   view.innerHTML = `<div class="page">
     <div class="hero"><div><div class="crumb">INTERACTIVE COURSE · ${MODULES.length} MODULES · ${LESSONS.length} LESSONS</div>
       <h1>Python in depth<br><em>one dunder at a time.</em></h1>
-      <p>Python at the level a four-year engineer is expected to know it: the data model, functions and closures, decorators inside out, generators, context managers, descriptors and metaclasses, the GIL and asyncio, CPython internals, typing, packaging and testing. Every lesson is an animated step-by-step story with real code you can run in the in-browser Python playground.</p>
+      <p>Python at the level a four-year engineer is expected to know it: the data model, functions and closures, decorators inside out, generators, context managers, OOP and all 23 GoF design patterns, descriptors and metaclasses, the GIL and asyncio, CPython internals, typing, packaging and testing. Every lesson is an animated step-by-step story with real code you can run in the in-browser Python playground.</p>
       <div class="cta"><a class="btn primary" href="#/${nextL.id}/1">${done ? 'Continue' : 'Start learning'}: ${esc(nextL.t)} →</a><a class="btn" href="#/cheatsheets">Cheatsheets</a></div></div>
       <div class="stats"><div><b>${LESSONS.length}</b><small>lessons</small></div><div><b>${done}</b><small>completed</small></div><div><b>${MODULES.length}</b><small>modules</small></div></div></div>
     ${[...new Set(MODULES.map(m => m.g))].map(g => `<div class="section-title">${esc(g.toUpperCase())}</div>
