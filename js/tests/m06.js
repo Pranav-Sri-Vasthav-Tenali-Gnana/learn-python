@@ -1,0 +1,844 @@
+export default {
+'classes-instances': [
+  ['m', 'What is `self` in a method?', ['A keyword', 'The instance the method was called on, passed automatically as the first argument', 'The class', 'A global'], 1, 'Just a naming convention for the first parameter.'],
+  ['m', 'Where are class attributes stored?', ['On each instance', 'In the class __dict__, shared by all instances', 'In the module', 'In __slots__'], 1, 'Instances see them via lookup.'],
+  ['m', 'What does `__init__` do?', ['Creates the object', 'Initialises an already-created instance', 'Destroys it', 'Defines the class'], 1, '__new__ creates; __init__ initialises.'],
+  ['m', 'What does a @classmethod receive as its first argument?', ['The instance', 'The class (cls), even when called on an instance or subclass', 'Nothing', 'The module'], 1, 'Ideal for alternative constructors.'],
+  ['m', 'What does a @staticmethod receive?', ['self', 'cls', 'Nothing implicit', 'The module'], 2, 'A plain function namespaced in the class.'],
+  ['m', 'Best use of @classmethod?', ['Accessing instance data', 'Alternative constructors like from_json that respect subclasses', 'Private helpers', 'Properties'], 1, 'cls(...) builds the right subclass.'],
+  ['m', 'Mutable class attribute `items = []` shared by instances leads to…', ['each instance having its own list', 'all instances sharing one list', 'an error', 'copy-on-write'], 1, 'Initialise per-instance state in __init__.'],
+  ['m', 'What does `__repr__` aim to return?', ['A user-friendly message', 'An unambiguous developer representation, ideally valid code to recreate the object', 'The class name only', 'JSON'], 1, '__str__ is for users; repr falls back for str.'],
+  ['m', 'If only `__repr__` is defined, what does `str(obj)` use?', ['object.__str__ address', '__repr__', 'An error', 'The class name'], 1, 'object.__str__ calls __repr__.'],
+  ['m', 'What does `__new__` return?', ['None', 'The new instance (or any object)', 'The class', 'A bool'], 1, 'If it returns an instance of cls, __init__ is called.'],
+  ['m', 'When is overriding `__new__` typically needed?', ['Always', 'Immutable subclasses (int, str, tuple), instance caching, singletons, factories', 'For properties', 'For methods'], 1, 'Immutable values must be set at creation.'],
+  ['m', 'What does `type(self).__name__` give inside a method of a subclass instance?', ['The base class name', 'The actual subclass name', 'object', 'type'], 1, 'Use it for reprs that work for subclasses.'],
+  ['m', 'What is `obj.__class__`?', ['A copy of the class', 'The object’s class (same as type(obj))', 'The metaclass', 'A string'], 1, 'Usually identical to type(obj).'],
+  ['m', 'Which is the Pythonic way to define a simple data-holding class?', ['A class with getters/setters', '@dataclass', 'A dict always', 'A metaclass'], 1, 'Generated __init__/__repr__/__eq__.'],
+  ['m', 'What does calling `ClassName.method(instance)` do?', ['Error', 'Calls the method with instance as self explicitly', 'Creates a new instance', 'Calls a static method'], 1, 'Same as instance.method().'],
+  ['m', 'Can you add attributes to an instance after creation?', ['No', 'Yes, unless the class uses __slots__ (or prevents it)', 'Only in __init__', 'Only class attributes'], 1, 'Instances have a __dict__ by default.'],
+  ['m', 'Is `__init__` required?', ['Yes', 'No; object.__init__ is inherited', 'Only for subclasses', 'Only with dataclass'], 1, 'Classes without state can skip it.'],
+  ['m', 'What does `isinstance(x, (int, float))` check?', ['x is both', 'x is an instance of int or float (including subclasses)', 'x is a tuple', 'Exact type'], 1, 'Tuples of types are allowed.'],
+  ['m', 'Why prefer isinstance over `type(x) == C`?', ['Faster', 'It respects inheritance and ABCs', 'It is required', 'No reason'], 1, 'Liskov substitution.'],
+  ['m', 'What is an instance method’s `__self__` attribute (on the bound method)?', ['The class', 'The instance it is bound to', 'None', 'The function'], 1, '__func__ is the function.'],
+  ['o', `class Dog:
+    species = "canis"
+    def __init__(self, name):
+        self.name = name
+a, b = Dog("a"), Dog("b")
+Dog.species = "lupus"
+b.species = "own"
+print(a.species, b.species, Dog.species)`, ["lupus own lupus", "canis own lupus", "lupus lupus lupus", "canis canis canis"], 0, 'a reads the class attribute; b has its own.'],
+  ['o', `class Bag:
+    items = []
+    def add(self, x):
+        self.items.append(x)
+a, b = Bag(), Bag()
+a.add(1); b.add(2)
+print(a.items, Bag.items is b.items)`, ["[1, 2] True", "[1] False", "[1] True", "[2] True"], 0, 'Shared mutable class attribute.'],
+  ['o', `class P:
+    def __init__(self, x): self.x = x
+    @classmethod
+    def origin(cls): return cls(0)
+class Q(P): pass
+print(type(Q.origin()).__name__, P.origin().x)`, ["Q 0", "P 0", "Q None", "TypeError"], 0, 'cls is the class it was called on.'],
+  ['o', `class M:
+    @staticmethod
+    def add(a, b): return a + b
+print(M.add(1, 2), M().add(3, 4))`, ["3 7", "TypeError", "3 TypeError", "None None"], 0, 'Static methods ignore the instance.'],
+  ['o', `class A:
+    def __repr__(self): return "A()"
+print(str(A()), repr(A()), [A()])`, ["A() A() [A()]", "<A object> A() [A()]", "A() A() [<A>]", "None"], 0, 'str falls back to repr; containers use repr.'],
+  ['o', `class A:
+    def __str__(self): return "friendly"
+    def __repr__(self): return "A()"
+a = A()
+print(a, [a], f"{a!r}")`, ["friendly [A()] A()", "A() [A()] A()", "friendly [friendly] friendly", "friendly [A()] friendly"], 0, 'print uses str; lists use repr.'],
+  ['o', `class Up(str):
+    def __new__(cls, value):
+        return super().__new__(cls, value.upper())
+u = Up("hi")
+print(u, isinstance(u, str), type(u).__name__)`, ["HI True Up", "hi True Up", "HI True str", "TypeError"], 0, 'Immutable subclass customised in __new__.'],
+  ['o', `class C:
+    def __new__(cls):
+        print("new")
+        return super().__new__(cls)
+    def __init__(self):
+        print("init")
+C()`, ["new\ninit", "init\nnew", "init", "new"], 0, '__new__ then __init__.'],
+  ['o', `class C:
+    def __new__(cls):
+        return 42
+    def __init__(self):
+        print("init")
+print(C())`, ["42", "init\n42", "init", "TypeError"], 0, '__init__ skipped when __new__ returns a non-instance.'],
+  ['o', `class Counter:
+    count = 0
+    def __init__(self):
+        Counter.count += 1
+for _ in range(3): Counter()
+print(Counter.count)`, ["3", "0", "1", "AttributeError"], 0, 'Writing to the class explicitly.'],
+  ['o', `class A:
+    def hello(self): return "A"
+a = A()
+m = a.hello
+print(m(), m.__self__ is a, A.hello(a))`, ["A True A", "A False A", "TypeError", "A True TypeError"], 0, 'Bound method keeps the instance.'],
+  ['o', `class Temp:
+    def __init__(self, c): self.c = c
+    @classmethod
+    def from_f(cls, f): return cls((f - 32) * 5 / 9)
+print(round(Temp.from_f(212).c), round(Temp.from_f(32).c))`, ["100 0", "212 32", "0 100", "TypeError"], 0, 'Alternative constructor.'],
+  ['t', 'Explain the difference between class attributes and instance attributes, including the mutable class attribute trap.', 'Class attributes live in the class `__dict__` and are shared by all instances; instance attributes live in each instance’s `__dict__`. Reading `obj.x` checks the instance first (for non-descriptors), then the class. Assigning `obj.x = v` always writes to the instance, shadowing the class attribute for that instance only.\nThe trap: a mutable class attribute such as `items = []` is shared; `self.items.append(x)` mutates the single shared list, so every instance sees every item. Per-instance state must be created in `__init__` (`self.items = []`). Class attributes are right for constants, defaults and shared counters (updated through the class).'],
+  ['t', 'Compare instance methods, classmethods and staticmethods with use cases.', 'Instance methods take `self` and operate on instance state; they are the default. Classmethods take `cls` and are used for alternative constructors (`from_json`, `from_row`) that must build the correct subclass, and for operations on class-level state (registries, counters). Staticmethods take neither: a function grouped in the class namespace because it belongs conceptually (validation helpers, pure utilities).\nIf a staticmethod does not need the class at all, consider a module-level function; if it needs the class, make it a classmethod.'],
+  ['t', 'What is the difference between __new__ and __init__?', '`__new__(cls, ...)` is a static method that creates and returns the instance (calling `super().__new__(cls)`); `__init__(self, ...)` initialises the already-created instance and must return None. `Cls(...)` calls `type(Cls).__call__`, which runs `__new__` then, if the result is an instance of Cls, `__init__` with the same arguments.\nOverride `__new__` for immutable types (subclasses of int, str, tuple must set their value at creation), instance caching or interning, singletons, and factories returning subclasses. For everything else use `__init__`.'],
+  ['t', 'What makes a good __repr__ and how is it different from __str__?', '`__repr__` is for developers: unambiguous, ideally `ClassName(field=value, ...)` that could recreate the object, used in the REPL, logs, debuggers and inside containers. `__str__` is for end users (print, f-strings) and defaults to `__repr__`.\nUse `type(self).__name__` so subclasses show their own name, repr nested values with `!r`, keep it cheap and side-effect free, and avoid leaking secrets (passwords, tokens) since reprs end up in logs. Dataclasses generate a good repr automatically.'],
+  ['t', 'How does Python create an instance when you call a class?', 'Calling `Cls(args)` invokes the metaclass `__call__` (type.__call__ by default), which calls `Cls.__new__(Cls, args)` to allocate the object, then, if the returned object is an instance of Cls, calls `obj.__init__(args)`, and finally returns the object.\nThis is why `__init__` cannot return a value, why returning a different type from `__new__` skips `__init__`, and why metaclasses can intercept instantiation (singletons, validation after init) by overriding `__call__`.'],
+  ['t', 'When should you use a class versus functions and data structures?', 'Use a class when data and the behaviour that maintains its invariants belong together (an Account whose balance cannot go negative), when you need multiple instances with independent state, polymorphism through a common interface, or lifecycle management (connections). Use plain functions for stateless transformations and dicts/dataclasses/NamedTuples for simple records.\nA class with only `__init__` and one method is often a function in disguise; a module of functions operating on the same dict is often a class in disguise.'],
+  ['t', 'Explain alternative constructors and why they should be classmethods.', 'Alternative constructors build instances from other representations: `Date.fromisoformat(s)`, `dict.fromkeys(keys)`, `User.from_row(row)`. As classmethods they receive `cls`, so `cls(...)` constructs whichever class they were called on, letting subclasses inherit them correctly (`AdminUser.from_row(row)` returns an AdminUser). A staticmethod hard-coding the class name would always return the base class.\nKeep `__init__` simple and canonical, and put parsing/conversion logic in named classmethods.'],
+  ['t', 'What is the role of `self` and why is it explicit in Python?', '`self` is the instance passed as the first argument to methods; method binding (function.__get__) inserts it automatically when you call `obj.method()`. Python makes it explicit (“explicit is better than implicit”): attribute access on the instance is always visibly `self.x`, distinguishing instance attributes from locals and globals, and methods are ordinary functions that can be called as `Cls.method(obj)`, passed around, or decorated.\nThe name self is a convention, not a keyword.'],
+  ['t', 'How do you count instances of a class correctly (including subclasses)?', 'Increment a counter on the class explicitly, not via self: `type(self).created += 1` counts per concrete class (initialise `created = 0` per subclass, e.g. in `__init_subclass__`), while `Base.created += 1` counts all instances in one counter. `self.created += 1` would create an instance attribute and never update the class.\nFor thread safety guard with a lock; to count only live instances, use a WeakSet of instances instead of an integer.'],
+  ['t', 'What problems do getters and setters cause in Python, and what is the alternative?', 'Java-style `get_x()/set_x()` methods add boilerplate and make call sites noisy, with no benefit in Python because attribute access can be intercepted later: start with a plain public attribute, and if you later need validation or computation, convert it to a `@property` without changing any caller code (`obj.x` stays `obj.x`).\nThis keeps APIs simple and preserves the option to add logic. Use explicit methods when an operation is expensive or has side effects, so it does not masquerade as cheap attribute access.'],
+  ['c', 'A well-behaved Money class', 'Write `Money(amount, currency)` storing `amount` as `Decimal`, with `__repr__` `Money("10.50", "INR")` style output (use the subclass name via type(self)), `__eq__` by value (other types → NotImplemented), `__hash__` consistent with eq, and a classmethod `parse("10.50 INR")`.', `from decimal import Decimal
+
+class Money:
+    def __init__(self, amount, currency):
+        self.amount = amount
+        self.currency = currency`, `from decimal import Decimal
+m = Money("10.50", "INR")
+assert m.amount == Decimal("10.50") and repr(m) == "Money('10.50', 'INR')", repr(m)
+assert Money.parse("10.50 INR") == m and len({m, Money("10.5", "INR")}) == 1
+assert m != Money("10.50", "USD") and (m == "x") is False
+class Price(Money): pass
+assert repr(Price.parse("1 USD")) == "Price('1', 'USD')" and type(Price.parse("1 USD")) is Price`, `from decimal import Decimal
+
+class Money:
+    def __init__(self, amount, currency):
+        self.amount = Decimal(str(amount))
+        self.currency = currency
+    @classmethod
+    def parse(cls, text):
+        amount, currency = text.split()
+        return cls(amount, currency)
+    def __repr__(self):
+        return f"{type(self).__name__}({str(self.amount)!r}, {self.currency!r})"
+    def __eq__(self, other):
+        if not isinstance(other, Money):
+            return NotImplemented
+        return (self.amount, self.currency) == (other.amount, other.currency)
+    def __hash__(self):
+        return hash((self.amount, self.currency))`],
+  ['c', 'Per-instance state', 'Fix `Playlist` so each playlist has its own songs, `add` returns self (for chaining), `len(p)` works, and `Playlist.created` counts how many playlists were made.', `class Playlist:
+    songs = []
+    created = 0
+    def __init__(self, name):
+        self.name = name
+        self.created += 1
+    def add(self, song):
+        self.songs.append(song)`, `Playlist.created = 0
+a, b = Playlist("a"), Playlist("b")
+a.add("x").add("y"); b.add("z")
+assert a.songs == ["x", "y"] and b.songs == ["z"]
+assert len(a) == 2 and Playlist.created == 2`, `class Playlist:
+    created = 0
+    def __init__(self, name):
+        self.name = name
+        self.songs = []
+        type(self).created += 1
+    def add(self, song):
+        self.songs.append(song)
+        return self
+    def __len__(self):
+        return len(self.songs)`],
+  ['c', 'Interned instances with __new__', 'Write class `Color` whose instances are interned by lower-cased name: `Color("Red") is Color("red")`. Store `name` lower-cased. `__init__` must not reset anything on repeated construction.', `class Color:
+    def __init__(self, name):
+        self.name = name.lower()`, `a, b = Color("Red"), Color("red")
+assert a is b and a.name == "red"
+assert Color("blue") is not a
+a.extra = 1
+assert Color("RED").extra == 1`, `class Color:
+    _cache = {}
+    def __new__(cls, name):
+        key = name.lower()
+        obj = cls._cache.get(key)
+        if obj is None:
+            obj = super().__new__(cls)
+            obj.name = key
+            cls._cache[key] = obj
+        return obj`],
+],
+'encapsulation-properties': [
+  ['m', 'What does a single leading underscore `_x` mean?', ['Private, enforced', 'Internal by convention; not part of the public API', 'Protected by the interpreter', 'Constant'], 1, 'Also excluded from `from m import *`.'],
+  ['m', 'What does `__x` (two leading underscores) do inside a class?', ['Makes it truly private', 'Triggers name mangling to _ClassName__x to avoid subclass clashes', 'Makes it a dunder', 'Nothing'], 1, 'Not a security feature.'],
+  ['m', 'Can you still access a mangled attribute from outside?', ['No', 'Yes, as obj._ClassName__x', 'Only with reflection', 'Only in debug mode'], 1, 'Mangling is about name clashes.'],
+  ['m', 'What does `@property` give you?', ['A static field', 'Attribute-style access backed by a method (getter), with optional setter/deleter', 'A cache', 'A classmethod'], 1, 'Keeps the public API simple.'],
+  ['m', 'How do you add a setter to a property `x`?', ['@x.setter on a method named x', '@setter(x)', 'def set_x', '@property.setter'], 0, 'Same name, decorated with @x.setter.'],
+  ['m', 'Assigning to a property without a setter raises…', ['Nothing', 'AttributeError', 'TypeError', 'ValueError'], 1, 'Read-only property.'],
+  ['m', 'Why should properties stay cheap?', ['Python rule', 'Callers assume attribute access is fast and side-effect free', 'They cannot call functions', 'They are cached'], 1, 'Use methods for expensive work.'],
+  ['m', 'Where is the value behind a property usually stored?', ['In the property', 'In a “private” instance attribute like self._x', 'In the class', 'Globally'], 1, 'Storing to self.x inside the setter would recurse.'],
+  ['m', 'Inside the setter, writing `self.x = value` (same name as the property) causes…', ['Normal storage', 'Infinite recursion', 'AttributeError', 'Nothing'], 1, 'It calls the setter again.'],
+  ['m', 'What is a computed attribute?', ['A cached value', 'A property derived from other state (e.g. area from width and height)', 'A class attribute', 'A constant'], 1, 'Always consistent with its inputs.'],
+  ['m', 'Validation in a property setter ensures…', ['Faster code', 'Invariants hold on every assignment, including after construction', 'Thread safety', 'Immutability'], 1, 'Call the setter in __init__ too.'],
+  ['m', 'What is the Pythonic stance on encapsulation?', ['Everything private', '“We are all consenting adults”: conventions plus properties when needed', 'No encapsulation', 'Use getters/setters'], 1, 'Public by default, protect invariants.'],
+  ['m', 'How do you make an attribute read-only after creation?', ['Name it _x', 'Expose it via a property without a setter (or a frozen dataclass)', 'Use __x', 'Use a constant'], 1, 'Underscores alone do not prevent writes.'],
+  ['m', 'Which is true about `@functools.cached_property` vs `@property`?', ['Same', 'cached_property computes once per instance and stores the result; property runs every access', 'property caches', 'cached_property has setters'], 1, 'cached_property can be invalidated with del.'],
+  ['m', 'What does `__all__` in a module control?', ['Private names', 'What `from module import *` exports (documents the public API)', 'Imports', 'Name mangling'], 1, 'Underscore names are excluded by default.'],
+  ['m', 'Where does name mangling NOT apply?', ['Inside class bodies', 'Names with two leading AND two trailing underscores (dunders)', 'Methods', 'Attributes'], 1, '__init__ is not mangled.'],
+  ['m', 'A property with a deleter is triggered by…', ['obj.x = None', 'del obj.x', 'obj.x()', 'gc'], 1, '@x.deleter.'],
+  ['m', 'Can properties be defined on the class level for class attributes?', ['Yes, @property works on classes directly', 'Not with @property; it works on instances (use a metaclass property for classes)', 'Only static', 'Only with slots'], 1, 'Class-level properties need a metaclass (classmethod chaining was removed).'],
+  ['m', 'What is the risk of exposing a mutable internal list via a property getter?', ['None', 'Callers can mutate the internal state, bypassing invariants', 'Slower access', 'Recursion'], 1, 'Return a copy or tuple.'],
+  ['m', 'What is a good reason to use name mangling (__x)?', ['Security', 'Avoiding accidental attribute clashes in classes designed for subclassing (mixins)', 'Speed', 'Always'], 1, 'Rarely needed otherwise.'],
+  ['o', `class C:
+    def __init__(self):
+        self.__secret = 1
+        self._internal = 2
+c = C()
+print(c._internal, c._C__secret, hasattr(c, "__secret"))`, ["2 1 False", "2 1 True", "AttributeError", "2 AttributeError False"], 0, 'Name mangling renames __secret.'],
+  ['o', `class Temp:
+    def __init__(self, c): self.celsius = c
+    @property
+    def celsius(self): return self._c
+    @celsius.setter
+    def celsius(self, v):
+        if v < -273.15: raise ValueError("too cold")
+        self._c = v
+t = Temp(20)
+t.celsius = 25
+try:
+    Temp(-300)
+except ValueError as e:
+    print(t.celsius, e)`, ["25 too cold", "20 too cold", "25", "ValueError"], 0, '__init__ uses the setter, so validation applies.'],
+  ['o', `class Rect:
+    def __init__(self, w, h): self.w, self.h = w, h
+    @property
+    def area(self): return self.w * self.h
+r = Rect(2, 3)
+r.w = 10
+print(r.area)
+try:
+    r.area = 5
+except AttributeError:
+    print("read-only")`, ["30\nread-only", "6\nread-only", "30", "5"], 0, 'Computed and read-only.'],
+  ['o', `class A:
+    def __init__(self): self.__x = "A"
+    def a_x(self): return self.__x
+class B(A):
+    def __init__(self):
+        super().__init__()
+        self.__x = "B"
+    def b_x(self): return self.__x
+b = B()
+print(b.a_x(), b.b_x(), sorted(k for k in vars(b)))`, ["A B ['_A__x', '_B__x']", "B B ['__x']", "A A ['_A__x']", "B B ['_B__x']"], 0, 'Mangling keeps both attributes separate.'],
+  ['o', `from functools import cached_property
+class Report:
+    runs = 0
+    @cached_property
+    def data(self):
+        Report.runs += 1
+        return [1, 2]
+r = Report()
+r.data; r.data
+del r.data
+r.data
+print(Report.runs)`, ["2", "1", "3", "AttributeError"], 0, 'del invalidates the cache.'],
+  ['o', `class Team:
+    def __init__(self): self._members = ["a"]
+    @property
+    def members(self): return tuple(self._members)
+t = Team()
+m = t.members
+try:
+    m.append("x")
+except AttributeError:
+    print("immutable view", t.members)`, ["immutable view ('a',)", "['a', 'x']", "immutable view ['a']", "AttributeError"], 0, 'Returning a tuple protects internal state.'],
+  ['o', `class Loop:
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self.x = v
+try:
+    Loop().x = 1
+except RecursionError:
+    print("RecursionError")`, ["RecursionError", "1", "AttributeError", "None"], 0, 'The setter calls itself.'],
+  ['o', `class P:
+    def __init__(self): self._n = 0
+    n = property(lambda self: self._n)
+p = P()
+print(p.n, type(P.__dict__["n"]).__name__)`, ["0 property", "0 function", "None property", "TypeError"], 0, 'property() can be built without decorators.'],
+  ['o', `class Account:
+    def __init__(self): self._balance = 0
+    @property
+    def balance(self): return self._balance
+    def deposit(self, amt):
+        if amt <= 0: raise ValueError
+        self._balance += amt
+a = Account()
+a.deposit(50)
+a._balance = -999
+print(a.balance)`, ["-999", "50", "ValueError", "0"], 0, 'Conventions do not prevent determined access.'],
+  ['o', `class C:
+    @property
+    def v(self):
+        print("computing")
+        return 1
+c = C()
+print(hasattr(c, "v"))`, ["computing\nTrue", "True", "False", "computing\nFalse"], 0, 'hasattr executes the property.'],
+  ['o', `class C:
+    def __init__(self): self._x = 1
+    @property
+    def x(self): return self._x
+    @x.deleter
+    def x(self):
+        print("deleting")
+        del self._x
+c = C()
+del c.x
+print(hasattr(c, "_x"))`, ["deleting\nFalse", "False", "deleting\nTrue", "AttributeError"], 0, 'Deleter.'],
+  ['o', `class Celsius:
+    def __init__(self, c): self.c = c
+    @property
+    def f(self): return self.c * 9 / 5 + 32
+    @f.setter
+    def f(self, value): self.c = (value - 32) * 5 / 9
+t = Celsius(100)
+t.f = 32
+print(t.c, t.f)`, ["0.0 32.0", "100 212.0", "32 32", "TypeError"], 0, 'A property setter updating the underlying field.'],
+  ['t', 'Explain Python’s approach to encapsulation compared with Java’s private/protected.', 'Python has no enforced access control. Conventions communicate intent: a single underscore marks internal API (users may touch it at their own risk), double underscores trigger name mangling to avoid accidental clashes in subclasses, and `__all__` documents a module’s public names. The philosophy is “we are all consenting adults”.\nInvariants are protected by design rather than by keywords: properties with validation, read-only properties, immutable value objects, returning copies of internal collections, and clear public methods for state changes. Linters and code review enforce the conventions.'],
+  ['t', 'When should a plain attribute become a property?', 'Start with a plain public attribute. Convert it to a property when you need validation on assignment (non-negative balance), derived values that must stay consistent (area from width and height), lazy computation, backward compatibility after renaming or changing storage, or read-only exposure. Because the access syntax is unchanged, callers do not need to change.\nKeep properties fast and side-effect free; if the operation is expensive, performs I/O or can fail in surprising ways, use an explicit method.'],
+  ['t', 'What is name mangling, how does it work, and when is it useful?', 'Inside a class body, any identifier of the form `__name` (at least two leading underscores, at most one trailing) is rewritten by the compiler to `_ClassName__name`. This happens for attribute access via self and for names defined in the class.\nIts purpose is avoiding accidental name collisions between a base class and its subclasses (especially mixins designed to be combined with unknown classes), not security: the mangled attribute is still accessible. It also complicates debugging, pickling expectations and testing, so use it sparingly.'],
+  ['t', 'How do you protect invariants of a class that exposes collections?', 'Never hand out the internal mutable collection directly. Expose read-only views (`tuple(self._items)`, `types.MappingProxyType(self._data)`, frozensets), or iteration methods, and provide explicit mutating methods that validate changes (`add_member` checks capacity and duplicates). Copy collections passed into the constructor so callers cannot mutate them afterwards.\nAlternatively design the object to be immutable (frozen dataclass with tuple fields) and create new instances for changes.'],
+  ['t', 'Compare property, cached_property and a regular method for derived data.', '`property` recomputes on every access: always fresh, best for cheap derivations from mutable state. `cached_property` computes once per instance and stores the value in the instance dict: best for expensive derivations of effectively immutable objects; invalidate with `del obj.attr`; not compatible with `__slots__` without a dict, and it no longer locks in 3.12 (concurrent first access may compute twice).\nA regular method signals cost or parameters (`report.render(format="pdf")`) and is clearer when computation is expensive or may fail.'],
+  ['t', 'Why should validation run in __init__ through the property setter?', 'If `__init__` assigns to the private attribute directly (`self._age = age`), invalid values can enter at construction time and the invariant enforced by the setter only holds for later assignments. Assigning via the property (`self.age = age`) reuses the same validation for both paths, keeping one source of truth.\nAlternatively use a dataclass with `__post_init__` validation or a validated descriptor shared by many classes.'],
+  ['t', 'How do frozen dataclasses provide encapsulation?', '`@dataclass(frozen=True)` generates `__setattr__` and `__delattr__` that raise FrozenInstanceError, so fields cannot be reassigned after construction, and it provides value-based equality and hashing. Validation in `__post_init__` (using `object.__setattr__` for normalisation) guarantees invariants hold for the object’s entire life.\nCombined with tuple/frozenset fields, the object is deeply immutable, safe to share between threads and use as dict keys, and modifications produce new objects via `dataclasses.replace`.'],
+  ['t', 'What is the “uniform access principle” and how does Python support it?', 'The principle says clients should not be able to tell whether a value is stored or computed: both are accessed with the same syntax. Python supports it with properties (and descriptors in general): `obj.total` can be a stored attribute today and a computed property tomorrow, with no change for callers.\nThis is why Python discourages getter/setter methods: attribute syntax plus properties gives flexibility without boilerplate.'],
+  ['t', 'What pitfalls exist with hasattr, getattr and properties?', 'hasattr and getattr execute properties, so checking existence can trigger expensive computation, I/O or side effects. Since Python 3.2 hasattr only swallows AttributeError; other exceptions inside the property propagate. And if a property raises AttributeError internally (a bug accessing a missing inner attribute), hasattr returns False and `__getattr__` fallbacks may run, hiding the real error.\nAvoid raising AttributeError accidentally inside properties and do not use hasattr for control flow around expensive properties.'],
+  ['t', 'Design a class for a bank account with proper encapsulation.', 'Keep the balance in a “private” attribute (`_balance`, using Decimal), expose it via a read-only `balance` property, and change it only through methods that enforce business rules: `deposit(amount)` requires amount > 0; `withdraw(amount)` requires amount > 0 and sufficient funds (raising a domain exception like InsufficientFunds); `transfer_to(other, amount)` composes them atomically. Record transactions in an internal list exposed as a tuple.\nAdd a clear `__repr__` without sensitive data, and consider thread safety (a lock around balance changes) if shared.'],
+  ['c', 'Validated temperature', 'Write class `Thermostat(target)` with a `target` property validated to be a number between 5 and 30 (inclusive), raising `ValueError` otherwise (also in `__init__`), a read-only computed property `target_f` (Fahrenheit), and a `history` property returning a tuple of all accepted targets.', `class Thermostat:
+    def __init__(self, target):
+        self.target = target`, `t = Thermostat(20)
+t.target = 22.5
+assert t.target == 22.5 and t.history == (20, 22.5)
+assert t.target_f == 72.5
+for bad in (4, 31, "20"):
+    try:
+        t.target = bad; raise AssertionError("must reject " + repr(bad))
+    except ValueError:
+        pass
+try:
+    Thermostat(100); raise AssertionError
+except ValueError:
+    pass
+try:
+    t.target_f = 1; raise AssertionError
+except AttributeError:
+    pass
+assert t.history == (20, 22.5)`, `class Thermostat:
+    def __init__(self, target):
+        self._history = []
+        self.target = target
+    @property
+    def target(self):
+        return self._target
+    @target.setter
+    def target(self, value):
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not 5 <= value <= 30:
+            raise ValueError("target must be a number between 5 and 30")
+        self._target = value
+        self._history.append(value)
+    @property
+    def target_f(self):
+        return self._target * 9 / 5 + 32
+    @property
+    def history(self):
+        return tuple(self._history)`],
+  ['c', 'Protect a collection', 'Write `Team(name, capacity)` with `add(member)` (raise ValueError on duplicates or when full), `remove(member)`, a `members` property returning a tuple, and `len(team)`. Callers must not be able to bypass `add` through `members`.', `class Team:
+    def __init__(self, name, capacity):
+        self.name, self.capacity = name, capacity
+        self.members = []
+    def add(self, m):
+        self.members.append(m)`, `t = Team("x", 2)
+t.add("a"); t.add("b")
+assert t.members == ("a", "b") and len(t) == 2
+for call in (lambda: t.add("c"), lambda: Team("y", 3).add("a") or Team("y", 3)):
+    pass
+try:
+    t.add("c"); raise AssertionError("full")
+except ValueError:
+    pass
+t.remove("a")
+try:
+    t.add("b"); raise AssertionError("duplicate")
+except ValueError:
+    pass
+try:
+    t.members.append("z"); raise AssertionError("members must be immutable")
+except AttributeError:
+    pass`, `class Team:
+    def __init__(self, name, capacity):
+        self.name, self.capacity = name, capacity
+        self._members = []
+    @property
+    def members(self):
+        return tuple(self._members)
+    def add(self, m):
+        if m in self._members:
+            raise ValueError("duplicate member " + repr(m))
+        if len(self._members) >= self.capacity:
+            raise ValueError("team is full")
+        self._members.append(m)
+    def remove(self, m):
+        self._members.remove(m)
+    def __len__(self):
+        return len(self._members)`],
+  ['c', 'Lazy, invalidatable statistics', 'Write `Series(values)` with methods `append(x)` and a `stats` property returning `{"mean", "max"}` computed lazily and cached until the next `append`. Track how many times stats were computed in `Series.computations`.', `class Series:
+    computations = 0
+    def __init__(self, values):
+        self.values = list(values)
+    def append(self, x):
+        self.values.append(x)
+    @property
+    def stats(self):
+        Series.computations += 1
+        return {"mean": sum(self.values) / len(self.values), "max": max(self.values)}`, `Series.computations = 0
+s = Series([1, 2, 3])
+assert s.stats == {"mean": 2.0, "max": 3}
+s.stats; s.stats
+assert Series.computations == 1, Series.computations
+s.append(10)
+assert s.stats == {"mean": 4.0, "max": 10} and Series.computations == 2`, `class Series:
+    computations = 0
+    def __init__(self, values):
+        self._values = list(values)
+        self._stats = None
+    def append(self, x):
+        self._values.append(x)
+        self._stats = None
+    @property
+    def stats(self):
+        if self._stats is None:
+            Series.computations += 1
+            v = self._values
+            self._stats = {"mean": sum(v) / len(v), "max": max(v)}
+        return dict(self._stats)`],
+],
+'inheritance-mro': [
+  ['m', 'What does inheritance model?', ['has-a', 'is-a (a subtype usable wherever the base is expected)', 'uses-a', 'creates-a'], 1, 'Liskov substitution.'],
+  ['m', 'What does `super()` return?', ['The parent class', 'A proxy that resolves attributes starting after the current class in the instance’s MRO', 'The instance', 'The metaclass'], 1, 'Not simply the parent.'],
+  ['m', 'Which algorithm computes the MRO?', ['DFS', 'BFS', 'C3 linearisation', 'Alphabetical'], 2, 'Preserves local precedence and monotonicity.'],
+  ['m', 'For `class D(B, C)` with B and C both inheriting A, the MRO is…', ['D, B, A, C, object', 'D, B, C, A, object', 'D, C, B, A, object', 'D, A, B, C, object'], 1, 'A comes after both B and C.'],
+  ['m', 'What is cooperative multiple inheritance?', ['Each class calls the parent by name', 'Each method calls super() so every class in the MRO runs once', 'Using composition', 'Avoiding __init__'], 1, 'Requires consistent signatures (**kwargs).'],
+  ['m', 'Why call `super().__init__(**kwargs)` in mixins?', ['Style', 'So remaining keyword arguments reach the next class in the MRO', 'Speed', 'Required by Python'], 1, 'Each class consumes its own kwargs.'],
+  ['m', 'What happens if a class in a cooperative chain does not call super()?', ['Nothing', 'Classes after it in the MRO are skipped', 'Error', 'Infinite loop'], 1, 'Breaks the chain.'],
+  ['m', 'What is a mixin?', ['A base class representing an entity', 'A small class providing one reusable capability, combined via multiple inheritance', 'A metaclass', 'A decorator'], 1, 'E.g. JSONMixin, ReprMixin.'],
+  ['m', 'Where do mixins usually appear in the base list?', ['Last', 'Before the main base class (left), so their methods take precedence', 'Anywhere', 'Only once'], 1, 'class View(LoginRequiredMixin, TemplateView).'],
+  ['m', 'What does `issubclass(D, A)` check?', ['Instance relation', 'Whether D inherits from A (or is A, or is registered as a virtual subclass)', 'MRO equality', 'Metaclass'], 1, 'Respects ABC registration.'],
+  ['m', 'What error appears when C3 cannot linearise the bases?', ['RecursionError', 'TypeError: Cannot create a consistent method resolution order', 'ValueError', 'AttributeError'], 1, 'Conflicting base orders.'],
+  ['m', 'Zero-argument `super()` works because…', ['Magic globals', 'The compiler provides __class__ (a cell) and the first argument', 'It inspects the stack', 'It reads self.__class__'], 1, 'Using self.__class__ would break with subclasses.'],
+  ['m', 'Why is `super(self.__class__, self)` a bug?', ['Slower', 'In a subclass it points back to the same class, causing infinite recursion', 'Deprecated syntax', 'Not a bug'], 1, 'Use super() or super(ThisClass, self).'],
+  ['m', 'Overriding a method means…', ['Changing the base class', 'A subclass defines a method with the same name, which wins in lookup', 'Deleting the base method', 'Calling super'], 1, 'Polymorphism.'],
+  ['m', 'Liskov substitution principle says…', ['Subclasses must add methods', 'Code using a base type must work with any subtype without surprises', 'Subclasses must be smaller', 'No inheritance'], 1, 'Do not strengthen preconditions or weaken postconditions.'],
+  ['m', 'A classic LSP violation:', ['Square subclass of Rectangle whose set_width also changes height', 'A Dog subclass of Animal', 'A mixin', 'An ABC'], 0, 'Breaks expectations of Rectangle users.'],
+  ['m', 'What does `Cls.__bases__` contain?', ['The MRO', 'The direct base classes', 'Subclasses', 'Metaclasses'], 1, '__mro__ is the full linearisation.'],
+  ['m', '`Cls.__subclasses__()` returns…', ['All descendants', 'Direct subclasses currently alive', 'Bases', 'Mixins'], 1, 'Weak references; only direct ones.'],
+  ['m', 'Deep inheritance hierarchies tend to cause…', ['Speed', 'Fragile base class problems and hard-to-follow behaviour', 'Better reuse always', 'Less code'], 1, 'Prefer composition for reuse.'],
+  ['m', 'Can you inherit from built-ins like dict?', ['No', 'Yes, but overridden methods are not used by other built-in methods (use collections.UserDict for consistent overriding)', 'Only list', 'Only with __slots__'], 1, 'dict.update does not call your __setitem__.'],
+  ['o', `class A:
+    def hi(self): return "A"
+class B(A):
+    def hi(self): return "B>" + super().hi()
+class C(A):
+    def hi(self): return "C>" + super().hi()
+class D(B, C):
+    def hi(self): return "D>" + super().hi()
+print(D().hi())`, ["D>B>C>A", "D>B>A", "D>C>B>A", "D>B>A>C>A"], 0, 'super follows the MRO.'],
+  ['o', `class A: pass
+class B(A): pass
+class C(A): pass
+class D(B, C): pass
+print([k.__name__ for k in D.__mro__])`, ["['D', 'B', 'C', 'A', 'object']", "['D', 'B', 'A', 'C', 'object']", "['D', 'C', 'B', 'A', 'object']", "['D', 'A', 'B', 'C', 'object']"], 0, 'C3.'],
+  ['o', `class Base:
+    def __init__(self, **kw):
+        print("Base", kw)
+class Named(Base):
+    def __init__(self, name, **kw):
+        print("Named", name)
+        super().__init__(**kw)
+class Aged(Base):
+    def __init__(self, age, **kw):
+        print("Aged", age)
+        super().__init__(**kw)
+class Person(Named, Aged): pass
+Person(name="ada", age=36)`, ["Named ada\nAged 36\nBase {}", "Named ada\nBase {}", "Aged 36\nNamed ada\nBase {}", "TypeError"], 0, 'Each consumes its keyword.'],
+  ['o', `class A:
+    def __init__(self): print("A")
+class B(A):
+    def __init__(self): print("B")
+B()`, ["B", "A\nB", "B\nA", "A"], 0, 'No super call: A.__init__ does not run.'],
+  ['o', `class X: pass
+class Y: pass
+class A(X, Y): pass
+class B(Y, X): pass
+try:
+    class C(A, B): pass
+except TypeError:
+    print("inconsistent MRO")`, ["inconsistent MRO", "", "C", "AttributeError"], 0, 'Conflicting local orders.'],
+  ['o', `class Animal:
+    def speak(self): return "..."
+    def intro(self): return "I say " + self.speak()
+class Dog(Animal):
+    def speak(self): return "woof"
+print(Dog().intro(), Animal().intro())`, ["I say woof I say ...", "I say ... I say ...", "I say woof I say woof", "TypeError"], 0, 'Dynamic dispatch through self.'],
+  ['o', `class Mine(dict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v * 10)
+d = Mine()
+d["a"] = 1
+d.update(b=2)
+print(d)`, ["{'a': 10, 'b': 2}", "{'a': 10, 'b': 20}", "{'a': 1, 'b': 2}", "TypeError"], 0, 'dict.update bypasses the override.'],
+  ['o', `from collections import UserDict
+class Mine(UserDict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v * 10)
+d = Mine()
+d["a"] = 1
+d.update(b=2)
+print(d.data)`, ["{'a': 10, 'b': 20}", "{'a': 10, 'b': 2}", "{'a': 1, 'b': 2}", "TypeError"], 0, 'UserDict routes through __setitem__.'],
+  ['o', `class JsonMixin:
+    def to_json(self):
+        import json
+        return json.dumps(vars(self), sort_keys=True)
+class Point(JsonMixin):
+    def __init__(self, x, y): self.x, self.y = x, y
+print(Point(1, 2).to_json())`, ['{"x": 1, "y": 2}', "{'x': 1, 'y': 2}", "Point(1, 2)", "TypeError"], 0, 'Mixin adds a capability.'],
+  ['o', `class A:
+    def who(self): return "A"
+class B(A):
+    def who(self): return "B"
+b = B()
+print(b.who(), A.who(b), super(B, b).who())`, ["B A A", "B B B", "A A A", "B A B"], 0, 'Explicitly calling the base implementation.'],
+  ['o', `class A: pass
+class B(A): pass
+class C(B): pass
+print(issubclass(C, A), isinstance(C(), A), A.__subclasses__())`, ["True True [<class '__main__.B'>]", "True True [<class '__main__.B'>, <class '__main__.C'>]", "False True []", "True False [<class '__main__.B'>]"], 0, 'Only direct subclasses listed.'],
+  ['o', `class Shape:
+    def area(self): raise NotImplementedError
+class Sq(Shape):
+    def __init__(self, s): self.s = s
+    def area(self): return self.s ** 2
+shapes = [Sq(2), Sq(3)]
+print(sum(s.area() for s in shapes))
+try:
+    Shape().area()
+except NotImplementedError:
+    print("abstract")`, ["13\nabstract", "13", "abstract", "5\nabstract"], 0, 'Polymorphism.'],
+  ['t', 'Explain how super() works in multiple inheritance and why it is not “call my parent”.', '`super()` returns a proxy that looks up attributes in `type(self).__mro__`, starting after the class in which the method was defined. Which class comes next depends on the concrete class of the instance, not on the class where super() is written. In a diamond `D(B, C)`, `B.method` calling `super().method()` reaches `C.method` (not A) when self is a D.\nThis enables cooperative multiple inheritance: if every class calls super(), each implementation in the MRO runs exactly once, in MRO order. Zero-argument super uses the compiler-provided `__class__` cell and the first argument.'],
+  ['t', 'What is C3 linearisation and what guarantees does it provide?', 'C3 computes a class’s MRO by merging the MROs of its bases and the list of bases, choosing at each step the first head that does not appear in the tail of any other list. The result guarantees: a class precedes its bases; the order of bases in each class statement is preserved (local precedence); and the order is monotonic (a class’s MRO is consistent with its bases’ MROs).\nIf these constraints conflict (two classes listing the same bases in opposite orders), no linearisation exists and class creation fails with TypeError.'],
+  ['t', 'How do you write cooperative __init__ methods for mixins?', 'Each class’s `__init__` accepts its own parameters as keyword arguments plus `**kwargs`, uses its parameters, and calls `super().__init__(**kwargs)` to pass the rest along; the final class before object receives an empty kwargs. Callers construct with keywords only.\nThis lets classes be combined in any order the MRO allows. Pitfalls: positional arguments break the scheme, forgetting to call super stops the chain, and object.__init__ rejects leftover keywords (which helps catch typos).'],
+  ['t', 'What is the Liskov substitution principle, and give a Python example of violating it.', 'LSP: objects of a subtype must be usable wherever the base type is expected without breaking correctness: subtypes may not require more (strengthen preconditions), promise less (weaken postconditions), or violate base invariants.\nViolation: `class ReadOnlyList(list)` that raises on append breaks code expecting a list; `Square(Rectangle)` where setting width changes height breaks code that sets width then height; a subclass method that raises NotImplementedError for an inherited operation. Fix by redesigning the hierarchy (separate abstractions) or using composition.'],
+  ['t', 'Why is subclassing built-ins like dict or list tricky?', 'Built-in types are implemented in C and their methods often call each other internally without going through the Python-level overrides: overriding `__setitem__` on a dict subclass does not affect `update`, `setdefault` or the constructor; overriding `__getitem__` does not affect `get`. The result is inconsistent behaviour.\n`collections.UserDict`, `UserList` and `UserString` are pure-Python wrappers whose methods route through the overridable dunders, and `collections.abc.MutableMapping` lets you implement a small set of methods and get the rest consistently.'],
+  ['t', 'When are mixins a good idea and what are their risks?', 'Mixins package one orthogonal capability (serialisation, comparison, logging, permission checks) for reuse across unrelated classes, without a common “is-a” base: Django’s LoginRequiredMixin, socketserver’s ThreadingMixIn.\nRisks: hidden dependencies on attributes of the host class, name collisions between mixins, MRO surprises when combining many, and readers having to reconstruct behaviour from several files. Keep mixins small, stateless or cooperative (super calls), document requirements, and prefer composition when the capability needs its own state.'],
+  ['t', 'What is the fragile base class problem?', 'Subclasses depend on implementation details of their base class (which methods call which, internal state), so seemingly safe changes to the base break subclasses: a base method that starts calling an overridable method, a renamed internal attribute, a changed call order. Deep hierarchies amplify this coupling.\nMitigations: favour composition, keep inheritance shallow, document which methods are designed for overriding (template method hooks), mark internals with underscores, and test subclasses against base changes.'],
+  ['t', 'How do you call a specific ancestor’s implementation, and when is that appropriate?', 'Call it explicitly: `Base.method(self, args)`. This bypasses the MRO and runs exactly that class’s version. It is appropriate in single inheritance when you deliberately want a particular implementation, or in non-cooperative hierarchies you do not control.\nIn cooperative multiple inheritance it is usually wrong: explicitly calling a parent skips other classes in the MRO or calls a class twice (diamond problem). Prefer super() and design all classes to cooperate.'],
+  ['t', 'Explain polymorphism in Python and how duck typing relates to inheritance.', 'Polymorphism means code calls the same operation on different types and each type supplies its own behaviour (`shape.area()` for circles and squares). In Python it does not require a common base class: duck typing means any object with the right methods works (“if it walks like a duck…”), and Protocols formalise that for type checkers.\nInheritance adds shared implementation and explicit is-a relationships (useful for ABCs enforcing interfaces), but polymorphism alone only needs a consistent interface.'],
+  ['t', 'How would you refactor a deep inheritance hierarchy?', 'Identify behaviour that varies independently (storage, formatting, notification) and extract it into separate collaborator objects injected into a slimmer class (composition, strategy pattern). Replace inheritance used only for code reuse with helper functions or mixins with clear contracts. Keep inheritance where there is a true is-a relationship with substitutability, typically one or two levels deep with abstract bases defining interfaces.\nDo it incrementally behind tests, and use Protocols to keep type checking during the transition.'],
+  ['c', 'Cooperative mixins', 'Make `Timestamped` and `Tagged` cooperative mixins for `Model(**kw)`: `Timestamped` takes `created` (default 0), `Tagged` takes `tags` (default empty tuple), `Model` takes `id`. `class Doc(Timestamped, Tagged, Model)` must accept all keywords; each class must call super. Unknown keywords must raise TypeError.', `class Model:
+    def __init__(self, id):
+        self.id = id
+class Timestamped:
+    def __init__(self, created=0):
+        self.created = created
+class Tagged:
+    def __init__(self, tags=()):
+        self.tags = tags
+class Doc(Timestamped, Tagged, Model):
+    pass`, `d = Doc(id=1, created=5, tags=("a",))
+assert (d.id, d.created, d.tags) == (1, 5, ("a",))
+e = Doc(id=2)
+assert (e.created, e.tags) == (0, ())
+try:
+    Doc(id=3, colour="red"); raise AssertionError("unknown keyword must raise")
+except TypeError:
+    pass`, `class Model:
+    def __init__(self, *, id, **kw):
+        super().__init__(**kw)
+        self.id = id
+class Timestamped:
+    def __init__(self, *, created=0, **kw):
+        super().__init__(**kw)
+        self.created = created
+class Tagged:
+    def __init__(self, *, tags=(), **kw):
+        super().__init__(**kw)
+        self.tags = tuple(tags)
+class Doc(Timestamped, Tagged, Model):
+    pass`],
+  ['c', 'A dict subclass that really lowercases keys', 'Write `LowerDict` that stores all string keys lower-cased for every way of setting and getting (`d[k]`, `get`, `in`, `update`, constructor kwargs and mappings). Hint: subclass `collections.UserDict` or `MutableMapping`.', `class LowerDict(dict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k.lower(), v)`, `d = LowerDict({"A": 1}, B=2)
+d["C"] = 3
+d.update({"D": 4})
+assert dict(d) == {"a": 1, "b": 2, "c": 3, "d": 4}, dict(d)
+assert d["A"] == 1 and d.get("B") == 2 and "C" in d and "x" not in d`, `from collections import UserDict
+
+class LowerDict(UserDict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k.lower() if isinstance(k, str) else k, v)
+    def __getitem__(self, k):
+        return super().__getitem__(k.lower() if isinstance(k, str) else k)
+    def __contains__(self, k):
+        return super().__contains__(k.lower() if isinstance(k, str) else k)
+    def __delitem__(self, k):
+        super().__delitem__(k.lower() if isinstance(k, str) else k)`],
+  ['c', 'Template method with hooks', 'Write base `Exporter.export(rows)` that returns `header() + "\\n".join(format_row(r) for r in rows) + footer()` where `header`/`footer` default to empty strings and `format_row` must be implemented by subclasses (raise NotImplementedError in the base). Implement `CsvExporter` (header "id,name\\n", rows "1,ada") and `HtmlExporter` (header "<ul>\\n", rows "<li>ada</li>", footer "\\n</ul>").', `class Exporter:
+    def export(self, rows):
+        return ""
+class CsvExporter(Exporter): pass
+class HtmlExporter(Exporter): pass`, `rows = [{"id": 1, "name": "ada"}, {"id": 2, "name": "bo"}]
+assert CsvExporter().export(rows) == "id,name\\n1,ada\\n2,bo"
+assert HtmlExporter().export(rows) == "<ul>\\n<li>ada</li>\\n<li>bo</li>\\n</ul>"
+try:
+    Exporter().export(rows); raise AssertionError
+except NotImplementedError:
+    pass`, `class Exporter:
+    def header(self): return ""
+    def footer(self): return ""
+    def format_row(self, row): raise NotImplementedError
+    def export(self, rows):
+        return self.header() + "\\n".join(self.format_row(r) for r in rows) + self.footer()
+
+class CsvExporter(Exporter):
+    def header(self): return "id,name\\n"
+    def format_row(self, row): return f"{row['id']},{row['name']}"
+
+class HtmlExporter(Exporter):
+    def header(self): return "<ul>\\n"
+    def footer(self): return "\\n</ul>"
+    def format_row(self, row): return f"<li>{row['name']}</li>"`],
+],
+'composition-solid': [
+  ['m', 'What does “favour composition over inheritance” mean?', ['Never inherit', 'Build behaviour by holding and delegating to collaborator objects rather than subclassing for reuse', 'Use mixins', 'Use globals'], 1, 'has-a over is-a.'],
+  ['m', 'Single Responsibility Principle says a class should…', ['have one method', 'have one reason to change', 'be small', 'be static'], 1, 'One axis of change.'],
+  ['m', 'Open/Closed Principle means…', ['Classes cannot change', 'Open for extension, closed for modification (add behaviour without editing existing code)', 'Public attributes', 'Final classes'], 1, 'Plugins, strategies, registries.'],
+  ['m', 'Liskov Substitution Principle concerns…', ['Imports', 'Subtypes being usable wherever their base type is expected', 'Speed', 'Naming'], 1, 'Behavioural compatibility.'],
+  ['m', 'Interface Segregation Principle in Python suggests…', ['One huge interface', 'Small focused protocols so clients depend only on methods they use', 'No interfaces', 'Abstract classes only'], 1, 'Protocol per capability.'],
+  ['m', 'Dependency Inversion Principle means…', ['Import everything', 'High-level code depends on abstractions; concrete details are injected', 'Low-level calls high-level', 'Use globals'], 1, 'Enables testing with fakes.'],
+  ['m', 'Which is composition?', ['class Car(Engine)', 'class Car: def __init__(self, engine): self.engine = engine', 'class Car(Vehicle)', 'class Car(metaclass=Engine)'], 1, 'Car has an Engine.'],
+  ['m', 'Delegation means…', ['Inheriting methods', 'Forwarding calls to a contained object', 'Using super()', 'Copying code'], 1, 'Explicit methods or __getattr__.'],
+  ['m', 'Why is dependency injection good for tests?', ['It is faster', 'Tests can pass fakes instead of real databases or services', 'It removes code', 'It hides bugs'], 1, 'No monkeypatching needed.'],
+  ['m', 'A “God class” violates mostly…', ['LSP', 'SRP', 'ISP', 'DIP'], 1, 'Too many responsibilities.'],
+  ['m', 'Adding a new payment method requires editing an if/elif chain in PaymentService. Which principle is violated?', ['SRP', 'OCP', 'LSP', 'ISP'], 1, 'Use a strategy/registry.'],
+  ['m', 'In Python, abstractions for DIP are commonly expressed with…', ['Global functions', 'Protocols or ABCs (or plain callables)', 'Metaclasses', 'Enums'], 1, 'Structural typing fits well.'],
+  ['m', 'Which composition benefit is hardest to get with inheritance?', ['Code reuse', 'Swapping behaviour at runtime (replace the collaborator)', 'Polymorphism', 'Readability'], 1, 'Behaviour is chosen per instance.'],
+  ['m', 'What is a downside of composition?', ['None', 'More explicit forwarding code and objects to wire', 'Slower always', 'No polymorphism'], 1, 'Wiring is explicit.'],
+  ['m', 'SOLID principles in Python should be applied…', ['Rigidly everywhere', 'Pragmatically; functions and duck typing often satisfy them with less code', 'Never', 'Only in Java'], 1, 'Avoid ceremony.'],
+  ['m', 'Which is an example of ISP violation?', ['A Repository Protocol with 25 methods that every fake must implement', 'A small Reader protocol', 'A dataclass', 'A pure function'], 0, 'Split into focused protocols.'],
+  ['m', 'What is the “has-a” relationship between Order and LineItem?', ['Inheritance', 'Composition/aggregation: an Order contains LineItems', 'Mixin', 'Metaclass'], 1, 'Aggregation vs composition differs in ownership.'],
+  ['m', 'A function parameter typed as `Callable[[Order], float]` is an example of…', ['Inheritance', 'Strategy via dependency injection', 'Singleton', 'Visitor'], 1, 'Functions are lightweight strategies.'],
+  ['m', 'Where should objects be wired together in a DI-style app?', ['Everywhere', 'In a composition root (main/app factory) that builds and connects dependencies', 'In each class constructor with imports', 'In globals'], 1, 'Keeps classes unaware of construction.'],
+  ['m', 'Coupling and cohesion: good design aims for…', ['High coupling, low cohesion', 'Low coupling, high cohesion', 'High both', 'Low both'], 1, 'Related things together, few dependencies between modules.'],
+  ['o', `class Engine:
+    def start(self): return "vroom"
+class Car:
+    def __init__(self, engine): self.engine = engine
+    def start(self): return "car: " + self.engine.start()
+class Electric:
+    def start(self): return "hum"
+print(Car(Engine()).start(), Car(Electric()).start())`, ["car: vroom car: hum", "car: vroom car: vroom", "vroom hum", "TypeError"], 0, 'Swap the collaborator.'],
+  ['o', `class Logger:
+    def __init__(self): self.lines = []
+    def log(self, m): self.lines.append(m)
+class Service:
+    def __init__(self, logger): self.logger = logger
+    def run(self): self.logger.log("ran"); return "ok"
+lg = Logger()
+print(Service(lg).run(), lg.lines)`, ["ok ['ran']", "ok []", "ran ['ok']", "TypeError"], 0, 'Injected dependency is observable.'],
+  ['o', `def total(items, discount=lambda t: t):
+    return discount(sum(items))
+festive = lambda t: t * 0.9
+print(total([100, 100]), total([100, 100], festive))`, ["200 180.0", "200 200", "180.0 180.0", "TypeError"], 0, 'Strategy as a function.'],
+  ['o', `class Wrapper:
+    def __init__(self, inner): self._inner = inner
+    def __getattr__(self, name): return getattr(self._inner, name)
+    def append(self, x): self._inner.append(x * 2)
+w = Wrapper([])
+w.append(1); w.append(2)
+print(w._inner, w.count(4), len(w._inner))`, ["[2, 4] 1 2", "[1, 2] 0 2", "[2, 4] 0 2", "TypeError"], 0, 'Override one method, delegate the rest.'],
+  ['o', `PAY = {}
+def method(name):
+    def deco(fn): PAY[name] = fn; return fn
+    return deco
+@method("card")
+def card(a): return f"card {a}"
+@method("upi")
+def upi(a): return f"upi {a}"
+def pay(kind, amount): return PAY[kind](amount)
+print(pay("upi", 5), sorted(PAY))`, ["upi 5 ['card', 'upi']", "card 5 ['card', 'upi']", "upi 5 ['upi']", "KeyError"], 0, 'Open/closed via a registry.'],
+  ['o', `from typing import Protocol
+class Sender(Protocol):
+    def send(self, to: str, body: str) -> None: ...
+class FakeSender:
+    def __init__(self): self.sent = []
+    def send(self, to, body): self.sent.append((to, body))
+def notify(sender: Sender, user): sender.send(user, "hello")
+f = FakeSender()
+notify(f, "ada")
+print(f.sent, isinstance(f, object))`, ["[('ada', 'hello')] True", "[] True", "TypeError", "[('hello', 'ada')] True"], 0, 'Structural typing; no inheritance needed.'],
+  ['o', `class Stack:
+    def __init__(self): self._items = []
+    def push(self, x): self._items.append(x); return self
+    def pop(self): return self._items.pop()
+    def __len__(self): return len(self._items)
+s = Stack().push(1).push(2)
+print(s.pop(), len(s), hasattr(s, "insert"))`, ["2 1 False", "2 1 True", "1 1 False", "TypeError"], 0, 'Composition exposes only the intended API (unlike subclassing list).'],
+  ['o', `class Stack(list):
+    def push(self, x): self.append(x)
+s = Stack()
+s.push(1); s.insert(0, 99)
+print(s)`, ["[99, 1]", "[1]", "[1, 99]", "AttributeError"], 0, 'Inheritance leaks the whole list API.'],
+  ['o', `class Report:
+    def __init__(self, data, formatter, writer):
+        self.data, self.formatter, self.writer = data, formatter, writer
+    def run(self): return self.writer(self.formatter(self.data))
+out = []
+Report([1, 2], lambda d: ",".join(map(str, d)), out.append).run()
+print(out)`, ["['1,2']", "[[1, 2]]", "['1', '2']", "None"], 0, 'Separate responsibilities injected as callables.'],
+  ['o', `class Cache:
+    def __init__(self, backend): self.backend = backend
+    def get(self, k, compute):
+        if k not in self.backend:
+            self.backend[k] = compute()
+        return self.backend[k]
+calls = []
+c = Cache({})
+print(c.get("a", lambda: calls.append(1) or "A"), c.get("a", lambda: "B"), len(calls))`, ["A A 1", "A B 1", "A A 2", "None A 1"], 0, 'Backend injected (a dict here).'],
+  ['o', `class Bird:
+    def fly(self): return "flying"
+class Penguin(Bird):
+    def fly(self): raise NotImplementedError("can't fly")
+def migrate(birds):
+    try:
+        return [b.fly() for b in birds]
+    except NotImplementedError:
+        return "LSP broken"
+print(migrate([Bird(), Penguin()]))`, ["LSP broken", "['flying', 'flying']", "['flying']", "TypeError"], 0, 'A subtype that cannot do what the base promises.'],
+  ['o', `class Order:
+    def __init__(self): self.items = []
+    def add(self, name, price, qty=1): self.items.append((name, price, qty))
+    def total(self): return sum(p * q for _, p, q in self.items)
+o = Order()
+o.add("pen", 10, 3); o.add("book", 100)
+print(o.total(), len(o.items))`, ["130 2", "110 2", "130 4", "TypeError"], 0, 'Order composed of line items.'],
+  ['t', 'Explain “composition over inheritance” with a concrete Python example.', 'Inheritance reuses code by making a subclass a kind of its base; composition reuses code by giving an object collaborators it delegates to. Example: instead of `class CachedUserRepo(UserRepo)` overriding methods to add caching, write `class CachedRepo: def __init__(self, inner, cache)` that implements the same interface and delegates to `inner` on cache misses. It works for any repo implementation, can be stacked with other wrappers (logging, metrics) and configured at runtime.\nComposition avoids fragile base classes, keeps classes small and lets behaviour vary independently. Inheritance remains right for genuine is-a relationships and frameworks designed for subclassing.'],
+  ['t', 'State the five SOLID principles with a one-line Pythonic example each.', 'SRP: split a `ReportManager` that queries, formats and emails into a query function, a formatter and a sender. OCP: add new export formats by registering a function in a dict instead of editing an if/elif chain. LSP: a `ReadOnlyStore` should not subclass `Store` and raise on `save`; give both a common read protocol instead. ISP: depend on a small `Readable` Protocol (just `read()`), not a 20-method FileSystem class. DIP: `OrderService(repo: OrderRepo, mailer: Mailer)` receives abstractions via its constructor; main wires concrete implementations.\nIn Python, functions, Protocols and duck typing often satisfy these with far less ceremony than in Java.'],
+  ['t', 'How does dependency injection work in Python without a framework?', 'Pass dependencies in explicitly: constructor parameters (`Service(repo, clock, mailer)`), function parameters with production defaults (`def send(msg, *, transport=default_transport)`), or factory functions. A composition root (the `main()` or app factory) creates concrete objects and wires them; tests construct the same classes with fakes.\nFrameworks (FastAPI Depends, dependency-injector) add automatic resolution, scoping and overrides, but plain constructor injection covers most needs and keeps code explicit and type-checkable.'],
+  ['t', 'What is the difference between aggregation and composition, and does it matter in Python?', 'Both are has-a relationships. In composition the whole owns the parts and controls their lifetime (an Order creates and owns its LineItems; deleting the order deletes them). In aggregation the parts exist independently and may be shared (a Team references Players who also belong to other teams).\nIn Python, garbage collection blurs lifetime management, but the distinction still matters for design: who creates and destroys the parts, whether copying the whole should copy the parts (deep vs shallow copy), whether parts may be shared, and transaction boundaries when persisting.'],
+  ['t', 'When is inheritance still the right choice?', 'When there is a genuine is-a relationship with substitutability (an `HTTPError` is an `IOError`), when a framework is designed for extension by subclassing (Django class-based views, unittest.TestCase, Exception hierarchies), for abstract base classes defining interfaces with some shared implementation, and for small hierarchies of value types.\nKeep hierarchies shallow, document overridable hooks, and avoid inheriting just to reuse a couple of helper methods.'],
+  ['t', 'How do Protocols support the Interface Segregation and Dependency Inversion principles?', 'A `typing.Protocol` declares the methods a consumer needs, structurally: any object with matching methods satisfies it without inheriting. Consumers can declare tiny, focused protocols (`class Clock(Protocol): def now(self) -> datetime`) instead of depending on large concrete classes (ISP), and high-level code depends on these abstractions while concrete implementations are injected (DIP).\nFakes in tests satisfy the protocol automatically, and type checkers verify compatibility statically.'],
+  ['t', 'How would you refactor a 2000-line “manager” class?', 'Map its responsibilities (parsing, validation, persistence, notification, reporting) and their data. Write characterisation tests around current behaviour. Extract cohesive groups into separate classes or modules with clear interfaces, one at a time, delegating from the old class so callers keep working (strangler approach). Inject the new collaborators via the constructor.\nFinally move callers to the new components and delete the shell. Each step is small, reviewed and tested; metrics like file size and dependencies show progress.'],
+  ['t', 'What are the costs of over-applying SOLID in Python?', 'Excessive abstraction: interfaces with a single implementation, factories for trivial objects, deep indirection that makes code hard to navigate, and boilerplate that Python’s dynamic features make unnecessary. It can slow development and obscure simple logic.\nApply principles where change is likely or testing needs seams. Prefer functions and modules over classes when there is no state, add abstractions when the second implementation appears (rule of three), and keep the code readable for the next developer.'],
+  ['t', 'Explain delegation via __getattr__ and its trade-offs compared with explicit forwarding methods.', '`__getattr__` forwarding (`return getattr(self._inner, name)`) delegates every unknown attribute automatically: little code, the wrapper adapts to the inner API. Downsides: special methods are not forwarded (len, iteration, operators), IDEs and type checkers cannot see the forwarded API, errors mention the wrapper, and accidental exposure of the whole inner interface defeats encapsulation.\nExplicit forwarding methods are verbose but precise and type-checkable. Use __getattr__ for transparent proxies and adapters of large APIs; use explicit methods for a deliberately narrow interface.'],
+  ['t', 'How do SOLID principles improve testability?', 'SRP produces small units with one behaviour to test; OCP lets you add behaviour without changing tested code; LSP guarantees that tests written against a base contract apply to all implementations (contract tests); ISP keeps fakes small (implement only the protocol a consumer uses); DIP makes dependencies injectable so tests replace databases, clocks and networks with fakes instead of patching imports.\nTogether they turn testing from integration-heavy and slow into fast, focused unit tests plus a few integration tests at the edges.'],
+  ['c', 'Composition instead of subclassing list', 'Write `BoundedStack(limit)` using composition (hold a list internally, do NOT subclass list) with `push` (raise `OverflowError` when full), `pop` (raise `IndexError("empty")` when empty), `peek`, `__len__`, `__iter__` (top to bottom). It must not expose list methods like insert.', `class BoundedStack(list):
+    def __init__(self, limit):
+        super().__init__()
+        self.limit = limit
+    def push(self, x):
+        self.append(x)`, `s = BoundedStack(2)
+s.push(1); s.push(2)
+assert len(s) == 2 and s.peek() == 2 and list(s) == [2, 1]
+try:
+    s.push(3); raise AssertionError
+except OverflowError:
+    pass
+assert s.pop() == 2 and s.pop() == 1
+try:
+    s.pop(); raise AssertionError
+except IndexError as e:
+    assert "empty" in str(e)
+assert not hasattr(s, "insert") and not isinstance(s, list)`, `class BoundedStack:
+    def __init__(self, limit):
+        self.limit = limit
+        self._items = []
+    def push(self, x):
+        if len(self._items) >= self.limit:
+            raise OverflowError("stack is full")
+        self._items.append(x)
+    def pop(self):
+        if not self._items:
+            raise IndexError("pop from empty stack")
+        return self._items.pop()
+    def peek(self):
+        if not self._items:
+            raise IndexError("peek at empty stack")
+        return self._items[-1]
+    def __len__(self):
+        return len(self._items)
+    def __iter__(self):
+        return reversed(self._items)`],
+  ['c', 'Open/closed pricing', 'Replace the if/elif in `price(order)` with a registry so new customer tiers can be added without editing `price`. Implement `register_tier(name)` (decorator) and tiers "regular" (no discount), "gold" (10% off), "staff" (30% off). Unknown tiers raise `KeyError`.', `def price(order):
+    t = order["tier"]
+    if t == "regular":
+        return order["total"]
+    elif t == "gold":
+        return order["total"] * 0.9
+    return order["total"]`, `assert price({"tier": "gold", "total": 100}) == 90
+assert price({"tier": "staff", "total": 100}) == 70
+@register_tier("vip")
+def vip(total): return total - 50
+assert price({"tier": "vip", "total": 100}) == 50
+try:
+    price({"tier": "nope", "total": 1}); raise AssertionError
+except KeyError:
+    pass`, `TIERS = {}
+
+def register_tier(name):
+    def deco(fn):
+        TIERS[name] = fn
+        return fn
+    return deco
+
+@register_tier("regular")
+def regular(total): return total
+
+@register_tier("gold")
+def gold(total): return total * 0.9
+
+@register_tier("staff")
+def staff(total): return total * 0.7
+
+def price(order):
+    return TIERS[order["tier"]](order["total"])`],
+  ['c', 'Inject dependencies', 'Refactor `signup(email)` (which hard-codes a global DB dict, the real time and print-based email) into `class SignupService(repo, mailer, clock)` with `signup(email)` that rejects duplicates (ValueError), stores `{"email", "at"}` via `repo.add`, sends a welcome via `mailer.send(email, "welcome")`, and returns the record.', `import time
+DB = {}
+def signup(email):
+    DB[email] = {"email": email, "at": time.time()}
+    print("send welcome to", email)
+    return DB[email]
+
+class SignupService:
+    pass`, `class Repo:
+    def __init__(self): self.rows = {}
+    def add(self, row): self.rows[row["email"]] = row
+    def exists(self, email): return email in self.rows
+class Mailer:
+    def __init__(self): self.sent = []
+    def send(self, to, body): self.sent.append((to, body))
+repo, mailer = Repo(), Mailer()
+svc = SignupService(repo, mailer, clock=lambda: 123.0)
+rec = svc.signup("a@x.io")
+assert rec == {"email": "a@x.io", "at": 123.0} and repo.rows["a@x.io"] == rec
+assert mailer.sent == [("a@x.io", "welcome")]
+try:
+    svc.signup("a@x.io"); raise AssertionError
+except ValueError:
+    pass
+assert len(mailer.sent) == 1`, `class SignupService:
+    def __init__(self, repo, mailer, clock):
+        self.repo, self.mailer, self.clock = repo, mailer, clock
+    def signup(self, email):
+        if self.repo.exists(email):
+            raise ValueError("already registered: " + email)
+        record = {"email": email, "at": self.clock()}
+        self.repo.add(record)
+        self.mailer.send(email, "welcome")
+        return record`],
+],
+};

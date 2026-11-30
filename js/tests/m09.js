@@ -1,0 +1,630 @@
+export default {
+'metaclasses': [
+  ['m', 'What is a metaclass?', ['A parent class', 'The class of a class: what is called to create class objects', 'A decorator', 'A module'], 1, 'type is the default metaclass.'],
+  ['m', 'What does `type(name, bases, ns)` do?', ['Returns a type name', 'Creates a new class', 'Checks types', 'Casts objects'], 1, 'Three-argument form.'],
+  ['m', 'Which runs first when a class statement executes?', ['metaclass __init__', 'metaclass __prepare__', 'class __init__', '__init_subclass__'], 1, 'Namespace before the body runs.'],
+  ['m', 'Override metaclass `__new__` when you need to…', ['inspect a finished class', 'change what gets built (namespace, bases)', 'create instances', 'nothing'], 1, '__init__ for inspection/registration.'],
+  ['m', 'Metaclass `__call__` controls…', ['class creation', 'instance creation of classes using that metaclass', 'imports', 'pickling'], 1, 'Cls(...) → type(Cls).__call__.'],
+  ['m', 'Metaclass conflict occurs when…', ['Two classes share a name', 'Bases have unrelated metaclasses', 'A class has no metaclass', 'Using ABCs'], 1, 'Create a combined metaclass.'],
+  ['m', 'Methods defined on a metaclass are available…', ['on instances', 'on the class objects (not their instances)', 'nowhere', 'on both'], 1, 'list(Color) via EnumType.__iter__.'],
+  ['m', 'Which standard library classes use metaclasses?', ['list, dict', 'ABCMeta, EnumType', 'int, str', 'tuple'], 1, 'Also typing internals historically.'],
+  ['m', 'What does `__prepare__` return?', ['The class', 'The mapping used as the class body namespace', 'A bool', 'The MRO'], 1, 'A classmethod on the metaclass.'],
+  ['m', 'Why do most metaclasses skip the base class (if not bases)?', ['Speed', 'The abstract root also goes through the metaclass and should not be registered/validated', 'Required', 'Pickling'], 1, 'Guard the root.'],
+  ['m', 'What is `type(type)`?', ['object', 'type', 'metaclass', 'None'], 1, 'type is its own metaclass.'],
+  ['m', 'What is `type.__bases__`?', ['()', '(object,)', '(type,)', 'None'], 1, 'type inherits from object; object is an instance of type.'],
+  ['m', 'Preferred modern alternative to most metaclasses?', ['eval', '__init_subclass__ and class decorators', 'global registries only', 'monkeypatching'], 1, 'Since 3.6.'],
+  ['m', 'Class keyword arguments `class A(Base, flag=True)` are passed to…', ['__init__ of instances', 'metaclass __new__/__init__ and __init_subclass__', 'nothing', '__call__'], 1, 'Forward **kwargs.'],
+  ['m', 'Enum forbids reusing a member name via…', ['__slots__', 'a custom __prepare__ namespace (_EnumDict)', 'a decorator', 'eval'], 1, 'TypeError at class creation.'],
+  ['m', 'Attribute lookup on a class (`A.x`) checks the metaclass…', ['first always', 'after the class MRO (data descriptors on the metaclass win)', 'never', 'only for dunders'], 1, 'Mirrors instance lookup rules one level up.'],
+  ['m', 'Can a metaclass change a class’s bases?', ['No', 'Yes, in __new__ before calling type.__new__', 'Only in __init__', 'Only via __prepare__'], 1, 'Rarely a good idea.'],
+  ['m', 'What happens if metaclass `__new__` forgets `**kwargs`?', ['Nothing', 'Classes using class keywords fail with TypeError', 'Silent loss', 'Speedup'], 1, 'Always forward.'],
+  ['m', 'Why are metaclasses hard to debug?', ['Slow', 'They run at import time, far from the code being edited, and compose poorly', 'No tracebacks', 'They are private'], 1, 'Prefer simpler hooks.'],
+  ['m', 'Which is a justified metaclass use?', ['Registering subclasses', 'Making the class object itself iterable/subscriptable or customising isinstance', 'Adding a method', 'Validation of attributes'], 1, 'Class-level behaviour.'],
+  ['o', `Point = type("Point", (), {"x": 1, "show": lambda self: "x=" + str(self.x)})
+p = Point()
+print(Point.__name__, p.show(), type(Point).__name__)`, ["Point x=1 type", "type x=1 Point", "Point x=1 Point", "TypeError"], 0, 'Dynamic class creation.'],
+  ['o', `print(type(int), type(type), isinstance(type, object), issubclass(type, object))`, ["<class 'type'> <class 'type'> True True", "<class 'int'> <class 'type'> True True", "<class 'type'> <class 'object'> True False", "TypeError"], 0, 'The type/object knot.'],
+  ['o', `class Meta(type):
+    def __new__(mcls, name, bases, ns):
+        print("creating", name)
+        return super().__new__(mcls, name, bases, ns)
+class A(metaclass=Meta): pass
+class B(A): pass
+print(type(B).__name__)`, ["creating A\ncreating B\nMeta", "creating A\nMeta", "creating B\ncreating A\ntype", "Meta"], 0, 'Metaclasses are inherited.'],
+  ['o', `class Upper(type):
+    def __new__(mcls, name, bases, ns):
+        ns = {k if k.startswith("__") else k.upper(): v for k, v in ns.items()}
+        return super().__new__(mcls, name, bases, ns)
+class C(metaclass=Upper):
+    greeting = "hi"
+print(hasattr(C, "greeting"), C.GREETING)`, ["False hi", "True hi", "AttributeError", "False HI"], 0, 'Rewriting the namespace.'],
+  ['o', `class Counted(type):
+    def __call__(cls, *a, **k):
+        cls.instances = getattr(cls, "instances", 0) + 1
+        return super().__call__(*a, **k)
+class W(metaclass=Counted): pass
+W(); W(); W()
+print(W.instances)`, ["3", "0", "1", "AttributeError"], 0, 'Every instantiation passes through __call__.'],
+  ['o', `class Order(type):
+    @classmethod
+    def __prepare__(mcls, name, bases):
+        print("prepare", name)
+        return {}
+    def __new__(mcls, name, bases, ns):
+        print("new", list(k for k in ns if not k.startswith("__")))
+        return super().__new__(mcls, name, bases, ns)
+class C(metaclass=Order):
+    b = 1
+    a = 2`, ["prepare C\nnew ['b', 'a']", "new ['a', 'b']\nprepare C", "prepare C\nnew ['a', 'b']", "TypeError"], 0, 'prepare before body; definition order kept.'],
+  ['o', `class M1(type): pass
+class M2(type): pass
+class A(metaclass=M1): pass
+class B(metaclass=M2): pass
+try:
+    class C(A, B): pass
+except TypeError:
+    print("metaclass conflict")
+class M12(M1, M2): pass
+class D(A, B, metaclass=M12): pass
+print(type(D).__name__)`, ["metaclass conflict\nM12", "M12", "metaclass conflict", "TypeError"], 0, 'Combine the metaclasses.'],
+  ['o', `class M(type):
+    tag = "meta"
+    def hello(cls): return "hello from " + cls.__name__
+class A(metaclass=M): pass
+print(A.tag, A.hello(), hasattr(A(), "hello"))`, ["meta hello from A False", "meta hello from A True", "AttributeError", "None None False"], 0, 'Metaclass attributes are for the class only.'],
+  ['o', `from enum import Enum
+try:
+    class Color(Enum):
+        RED = 1
+        RED = 2
+except TypeError:
+    print("duplicate member")
+class C(Enum):
+    A = 1
+    B = 2
+print(list(C), len(C), C["B"].value)`, ["duplicate member\n[<C.A: 1>, <C.B: 2>] 2 2", "[<C.A: 1>, <C.B: 2>] 2 2", "duplicate member", "TypeError"], 0, 'Enum’s metaclass at work.'],
+  ['o', `class Strict(type):
+    def __init__(cls, name, bases, ns):
+        super().__init__(name, bases, ns)
+        if bases and "run" not in ns:
+            raise TypeError(name + " missing run")
+class Job(metaclass=Strict): pass
+class Ok(Job):
+    def run(self): return 1
+try:
+    class Bad(Job): pass
+except TypeError as e:
+    print(e)
+print(Ok().run())`, ["Bad missing run\n1", "1", "Job missing run", "TypeError"], 0, 'Validation at class creation, root skipped.'],
+  ['o', `class Single(type):
+    _i = {}
+    def __call__(cls, *a):
+        return cls._i.setdefault(cls, super().__call__(*a))
+class Cfg(metaclass=Single):
+    def __init__(self, v): self.v = v
+a = Cfg(1); b = Cfg(2)
+print(a is b, a.v)`, ["True 1", "False 2", "True 2", "TypeError"], 0, 'setdefault keeps the first instance (note: the second object is still constructed).'],
+  ['o', `ns = {}
+exec("class K:\\n    x = 5", ns)
+K = ns["K"]
+print(K.x, type(K).__name__, K.__module__)`, ["5 type builtins", "5 type __main__", "5 K builtins", "NameError"], 0, 'exec with a fresh globals dict: __name__ there is builtins.'],
+  ['t', 'Walk through exactly what happens when Python executes a class statement with a metaclass.', '(1) Determine the metaclass: explicit `metaclass=` or the most derived metaclass of the bases. (2) Call `M.__prepare__(name, bases, **kw)` to get the namespace mapping. (3) Execute the class body with that mapping as locals, collecting attributes and functions. (4) Call `M(name, bases, ns, **kw)`: `type.__call__` runs `M.__new__` (which calls `type.__new__` to build the class, invoking `__set_name__` on descriptors and the parent’s `__init_subclass__`) then `M.__init__`. (5) Apply class decorators bottom-up. (6) Bind the name.\nKnowing this order explains where each hook can see what.'],
+  ['t', 'When is a metaclass genuinely the right tool?', 'When behaviour must belong to the class object itself or to class creation in ways other hooks cannot provide: making classes iterable, subscriptable or comparable (Enum), customising isinstance/issubclass (ABCMeta’s __instancecheck__), providing a custom body namespace via `__prepare__` (detecting duplicates, auto-numbering, DSLs), controlling instantiation for an entire hierarchy via `__call__`, or modifying the class before it is built (bases, slots).\nRegistration, validation, configuration and adding methods are better done with `__init_subclass__`, `__set_name__` or class decorators.'],
+  ['t', 'Explain the metaclass conflict error and how to resolve it.', 'A class’s metaclass must be a (non-strict) subclass of the metaclasses of all its bases. If base A uses MetaA and base B uses MetaB and neither metaclass inherits from the other, Python cannot pick one and raises “metaclass conflict”. It commonly occurs when combining framework classes (an ORM model with an ABC, a Qt object with a custom metaclass).\nResolve by defining `class MetaAB(MetaA, MetaB): pass` (both must be cooperative, calling super) and using it explicitly, or by redesigning to avoid one of the metaclasses (e.g. replace ABC with a Protocol).'],
+  ['t', 'Compare metaclass __new__, __init__ and __call__.', '`__new__(mcls, name, bases, ns, **kw)` runs before the class exists and returns it: use it to change the namespace, bases or the returned object. `__init__(cls, name, bases, ns, **kw)` runs after the class is created: use it to inspect, validate or register. `__call__(cls, *args, **kwargs)` runs when instances of the class are created (Cls(...)): use it to cache instances, enforce post-init checks or count instantiations.\nAll should delegate to super() and forward keyword arguments to stay cooperative.'],
+  ['t', 'How do Enum and ABCMeta use metaclass features?', 'EnumType (EnumMeta) uses `__prepare__` to return a special dict that records member definitions and rejects duplicates, `__new__` to convert class attributes into member instances, and defines `__iter__`, `__len__`, `__contains__`, `__getitem__` and `__call__` on the metaclass so `list(Color)`, `Color["RED"]` and `Color(1)` work on the class.\nABCMeta computes `__abstractmethods__` at class creation and implements `__instancecheck__`/`__subclasscheck__` plus `register()` to support virtual subclasses and structural checks via `__subclasshook__`.'],
+  ['t', 'Why does attribute lookup on classes involve the metaclass, and what surprises does it cause?', 'A class is an instance of its metaclass, so `Cls.attr` follows the same descriptor rules one level up: data descriptors on the metaclass take precedence, then the class MRO dicts, then non-data descriptors/attributes on the metaclass. Methods defined on the metaclass become bound methods of the class.\nSurprises: a metaclass attribute is visible as `Cls.attr` but not as `instance.attr`; a metaclass property can shadow a class attribute; and special methods looked up implicitly for classes (len(Cls), iter(Cls)) come from the metaclass, not from the class body.'],
+  ['t', 'How can you create classes dynamically without the class statement, and when is it useful?', 'Use `type(name, bases, ns)` for simple cases, `types.new_class(name, bases, kwds, exec_body)` to respect metaclasses and `__prepare__`, or higher-level factories: `collections.namedtuple`, `dataclasses.make_dataclass`, `enum.Enum("Name", "A B")`, `typing.NamedTuple`.\nUseful for generating model classes from schemas (database tables, JSON Schema, protobuf), parametrised test classes, exception classes per error code, or adapters per API version. Set `__module__` and `__qualname__` so pickling, logging and documentation work.'],
+  ['t', 'What are the risks of overriding metaclass __call__ for singletons?', 'The constraint is hidden in the metaclass, surprising readers; `__init__` may run again or not depending on implementation, causing re-initialisation bugs; subclasses share or do not share instances unexpectedly; tests cannot easily create fresh instances (state leaks between tests); metaclass conflicts appear when combining with other frameworks; and thread safety needs a lock to avoid creating two instances.\nA module-level instance or dependency injection is simpler and more testable.'],
+  ['t', 'How would you debug a problem caused by a third-party metaclass?', 'Check `type(cls)` and `type(cls).__mro__` to see which metaclass built the class; print or log in a subclass metaclass’s `__new__`/`__init__` to observe the namespace and kwargs; inspect `cls.__dict__` for injected attributes; check the order of `__init_subclass__` and decorators; and read the library source for its metaclass hooks.\nCommon culprits: missing `**kwargs` forwarding, metaclass conflicts, attributes moved or renamed by the metaclass (ORMs move fields into `_meta`), and import-time side effects.'],
+  ['t', 'Explain __prepare__ with a practical use case.', '`__prepare__(name, bases, **kw)` is a classmethod on the metaclass returning the mapping in which the class body executes. Custom mappings can observe every assignment: reject duplicate method names (catching accidental redefinitions), record definition order with extra metadata, auto-number bare names (like Enum’s `auto()`), or inject helper names available in the body (DSL keywords).\nThe mapping must support item assignment and lookup; `type.__new__` copies it into a real dict for the class.'],
+  ['c', 'Interface-enforcing metaclass', 'Write metaclass `Interface` so that any class using it (except the root, which declares `required = (...)` names) must define every name listed in its root’s `required` tuple; otherwise raise `TypeError` naming the missing methods at class definition. Also register implementations in `Interface.implementations[name] = cls`.', `class Interface(type):
+    implementations = {}
+
+class Storage(metaclass=Interface):
+    required = ("get", "put")
+
+class Mem(Storage):
+    def get(self, k): return 1
+    def put(self, k, v): pass`, `try:
+    class Broken(Storage):
+        def get(self, k): pass
+    raise AssertionError("missing put must fail")
+except TypeError as e:
+    assert "put" in str(e)
+assert Interface.implementations.get("Mem") is Mem and "Storage" not in Interface.implementations
+class Disk(Storage):
+    def get(self, k): pass
+    def put(self, k, v): pass
+assert "Disk" in Interface.implementations`, `class Interface(type):
+    implementations = {}
+    def __new__(mcls, name, bases, ns, **kw):
+        cls = super().__new__(mcls, name, bases, ns, **kw)
+        if bases:
+            required = getattr(cls, "required", ())
+            missing = [m for m in required if not callable(getattr(cls, m, None))]
+            if missing:
+                raise TypeError(f"{name} must define: {', '.join(missing)}")
+            Interface.implementations[name] = cls
+        return cls
+
+class Storage(metaclass=Interface):
+    required = ("get", "put")
+
+class Mem(Storage):
+    def get(self, k): return 1
+    def put(self, k, v): pass`],
+  ['c', 'No-duplicates namespace', 'Write metaclass `NoDupes` whose `__prepare__` returns a dict subclass that raises `TypeError("duplicate definition: name")` when a non-dunder name is assigned twice in a class body.', `class NoDupes(type):
+    pass`, `class Ok(metaclass=NoDupes):
+    def a(self): return 1
+    def b(self): return 2
+assert Ok().b() == 2
+try:
+    class Bad(metaclass=NoDupes):
+        def run(self): return 1
+        def run(self): return 2
+    raise AssertionError("duplicate must fail")
+except TypeError as e:
+    assert "run" in str(e)`, `class _Ns(dict):
+    def __setitem__(self, key, value):
+        if key in self and not (key.startswith("__") and key.endswith("__")):
+            raise TypeError("duplicate definition: " + key)
+        super().__setitem__(key, value)
+
+class NoDupes(type):
+    @classmethod
+    def __prepare__(mcls, name, bases, **kw):
+        return _Ns()
+    def __new__(mcls, name, bases, ns, **kw):
+        return super().__new__(mcls, name, bases, dict(ns), **kw)`],
+  ['c', 'Classes from a schema', 'Write `make_model(name, fields)` where fields maps attribute name → type. Return a new class (built with `type`) whose `__init__(**kwargs)` requires exactly those fields, converts each value with its type, and whose `__repr__` is `Name(a=1, b="x")` style (values shown with repr). Set `__module__` to `"models"`.', `def make_model(name, fields):
+    return type(name, (), {})`, `User = make_model("User", {"id": int, "name": str})
+u = User(id="7", name="ada")
+assert u.id == 7 and repr(u) == "User(id=7, name='ada')" and User.__name__ == "User" and User.__module__ == "models"
+for bad in (dict(id=1), dict(id=1, name="a", age=3)):
+    try:
+        User(**bad); raise AssertionError
+    except TypeError:
+        pass`, `def make_model(name, fields):
+    def __init__(self, **kwargs):
+        if set(kwargs) != set(fields):
+            raise TypeError(f"{name} expects fields {sorted(fields)}, got {sorted(kwargs)}")
+        for key, kind in fields.items():
+            setattr(self, key, kind(kwargs[key]))
+    def __repr__(self):
+        inner = ", ".join(f"{k}={getattr(self, k)!r}" for k in fields)
+        return f"{name}({inner})"
+    return type(name, (), {"__init__": __init__, "__repr__": __repr__, "__module__": "models", "_fields": dict(fields)})`],
+],
+'init-subclass': [
+  ['m', 'When is `__init_subclass__` called?', ['On instance creation', 'When a subclass is defined', 'At import of the base', 'Never for direct subclasses'], 1, 'Definition time.'],
+  ['m', 'Is `__init_subclass__` called for the base class itself?', ['Yes', 'No', 'Only with metaclass', 'Only once'], 1, 'Only for subclasses.'],
+  ['m', 'What kind of method is `__init_subclass__`?', ['Instance method', 'Implicit classmethod receiving the new subclass', 'Staticmethod', 'Property'], 1, 'No decorator needed.'],
+  ['m', 'How are class keyword arguments delivered?', ['As class attributes', 'As keyword arguments to __init_subclass__', 'Ignored', 'To __init__'], 1, 'class X(Base, flag=True).'],
+  ['m', 'Why call `super().__init_subclass__(**kw)`?', ['Required syntax', 'So other bases in a multiple-inheritance chain also run their hooks', 'Speed', 'Pickling'], 1, 'Cooperation.'],
+  ['m', 'What does `__set_name__(owner, name)` receive?', ['The instance', 'The owning class and the attribute name', 'The value', 'The module'], 1, 'Called during class creation.'],
+  ['m', 'Order during class creation?', ['__init_subclass__ then __set_name__', '__set_name__ on descriptors, then parent __init_subclass__, then decorators', 'decorators first', 'random'], 1, 'Know the order.'],
+  ['m', 'What does `__class_getitem__` support?', ['Instance indexing', 'Cls[x] subscription on the class (generics)', 'Slicing', 'Iteration'], 1, 'list[int] uses it.'],
+  ['m', 'Does `__init_subclass__` run for grandchildren?', ['No', 'Yes, for every descendant (unless an intermediate class overrides without super)', 'Only once', 'Only with metaclass'], 1, 'Every subclass definition.'],
+  ['m', 'Validation in `__init_subclass__` fails…', ['at instantiation', 'at import/definition time', 'never', 'at call time'], 1, 'Earlier than abstractmethod.'],
+  ['m', 'What is the risk of relying on implicit registration via subclassing?', ['Speed', 'Subclasses in modules never imported are never registered', 'Memory', 'None'], 1, 'Discovery requires imports.'],
+  ['m', '`cls.count += 1` inside __init_subclass__ where count is inherited…', ['updates the base', 'creates an attribute on the subclass', 'raises', 'is ignored'], 1, 'Reads inherited, writes on cls.'],
+  ['m', 'Which hook replaced most metaclass-based registries?', ['__new__', '__init_subclass__ (PEP 487)', '__del__', '__getattr__'], 1, 'Python 3.6.'],
+  ['m', 'If a subclass passes an unexpected class keyword…', ['ignored', 'TypeError from object.__init_subclass__', 'stored', 'warning'], 1, 'Catches typos.'],
+  ['m', 'A decorator like @dataclass applied to a subclass runs…', ['before __init_subclass__', 'after __init_subclass__', 'never', 'at instantiation'], 1, 'Generated methods are not visible to the hook.'],
+  ['m', 'To give each sub-hierarchy its own registry you can…', ['share one dict', 'create cls.registry = {} for direct children in the hook', 'use globals', 'not possible'], 1, 'Decide per design.'],
+  ['m', 'Is __set_name__ called when assigning a descriptor after class creation?', ['Yes', 'No: call it manually', 'Only for properties', 'Only with slots'], 1, 'Only during type.__new__.'],
+  ['m', 'Which built-in uses __set_name__?', ['property', 'functools.cached_property', 'staticmethod', 'list'], 1, 'Learns its attribute name.'],
+  ['m', 'A metaclass `__getitem__` vs `__class_getitem__`: which wins for Cls[x]?', ['__class_getitem__', 'The metaclass __getitem__', 'Neither', 'Random'], 1, 'Enum uses metaclass __getitem__.'],
+  ['m', 'Explicit registration with a decorator is often preferred because…', ['it is faster', 'registration is visible and greppable at the definition site', 'it is required', 'it avoids imports'], 1, 'Explicit over implicit.'],
+  ['o', `class Plugin:
+    registry = {}
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        Plugin.registry[cls.__name__] = cls
+class A(Plugin): pass
+class B(A): pass
+print(sorted(Plugin.registry))`, ["['A', 'B']", "['A']", "['A', 'B', 'Plugin']", "[]"], 0, 'Descendants register; base does not.'],
+  ['o', `class Ser:
+    def __init_subclass__(cls, /, fmt, **kw):
+        super().__init_subclass__(**kw)
+        cls.fmt = fmt
+class Json(Ser, fmt="json"): pass
+try:
+    class Bad(Ser): pass
+except TypeError:
+    print("fmt required")
+print(Json.fmt)`, ["fmt required\njson", "json", "fmt required", "TypeError"], 0, 'Required class keyword.'],
+  ['o', `class Field:
+    def __set_name__(self, owner, name):
+        print("set_name", name)
+class Base:
+    def __init_subclass__(cls, **kw):
+        print("init_subclass", cls.__name__)
+def deco(cls):
+    print("decorator", cls.__name__)
+    return cls
+@deco
+class M(Base):
+    f = Field()`, ["set_name f\ninit_subclass M\ndecorator M", "init_subclass M\nset_name f\ndecorator M", "decorator M\nset_name f\ninit_subclass M", "set_name f\ndecorator M"], 0, 'Hook order.'],
+  ['o', `class Base:
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        if "save" in vars(cls):
+            raise TypeError(cls.__name__ + ": override _save")
+    def save(self): return self._save()
+    def _save(self): return "saved"
+class Ok(Base):
+    def _save(self): return "custom"
+try:
+    class Bad(Base):
+        def save(self): return "x"
+except TypeError as e:
+    print(e)
+print(Ok().save())`, ["Bad: override _save\ncustom", "custom", "Bad: override _save", "saved"], 0, 'A lightweight final method.'],
+  ['o', `class A:
+    def __init_subclass__(cls, **kw):
+        print("A hook", cls.__name__)
+        super().__init_subclass__(**kw)
+class B:
+    def __init_subclass__(cls, **kw):
+        print("B hook", cls.__name__)
+        super().__init_subclass__(**kw)
+class C(A, B): pass`, ["A hook C\nB hook C", "A hook C", "B hook C\nA hook C", ""], 0, 'Cooperative hooks run along the MRO.'],
+  ['o', `class A:
+    def __init_subclass__(cls, **kw):
+        print("A hook", cls.__name__)
+class B:
+    def __init_subclass__(cls, **kw):
+        print("B hook", cls.__name__)
+class C(A, B): pass`, ["A hook C", "A hook C\nB hook C", "B hook C", ""], 0, 'Without super, B’s hook never runs.'],
+  ['o', `class Vec:
+    def __class_getitem__(cls, n):
+        return type(f"Vec{n}", (cls,), {"dim": n})
+V3 = Vec[3]
+print(V3.__name__, V3.dim, issubclass(V3, Vec))`, ["Vec3 3 True", "Vec 3 True", "TypeError", "Vec3 3 False"], 0, 'Class subscription.'],
+  ['o', `class Counted:
+    count = 0
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.count = 0
+    def __init__(self):
+        type(self).count += 1
+class X(Counted): pass
+class Y(Counted): pass
+X(); X(); Y()
+print(Counted.count, X.count, Y.count)`, ["0 2 1", "3 2 1", "0 3 3", "AttributeError"], 0, 'Per-subclass counters.'],
+  ['o', `class Model:
+    def __init_subclass__(cls, table=None, **kw):
+        super().__init_subclass__(**kw)
+        cls.table = table or cls.__name__.lower() + "s"
+class User(Model): pass
+class Person(Model, table="people"): pass
+print(User.table, Person.table)`, ["users people", "user people", "users persons", "None people"], 0, 'Defaults from the class name.'],
+  ['o', `from functools import cached_property
+c = cached_property(lambda self: 1)
+class A:
+    x = c
+try:
+    class B:
+        y = c
+except (TypeError, RuntimeError) as e:
+    print(type(e).__name__)`, ["TypeError", "RuntimeError", "", "AttributeError"], 0, 'cached_property refuses being assigned to two names (TypeError in 3.12).'],
+  ['o', `class Desc:
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, t=None): return self.name
+class C: pass
+d = Desc()
+C.late = d
+try:
+    print(C().late)
+except AttributeError:
+    print("no name")
+d.__set_name__(C, "late")
+print(C().late)`, ["no name\nlate", "late\nlate", "no name\nno name", "TypeError"], 0, '__set_name__ not called automatically after creation.'],
+  ['o', `class Handler:
+    handlers = {}
+    def __init_subclass__(cls, /, event, **kw):
+        super().__init_subclass__(**kw)
+        Handler.handlers.setdefault(event, []).append(cls.__name__)
+class Email(Handler, event="signup"): pass
+class Welcome(Handler, event="signup"): pass
+class Audit(Handler, event="login"): pass
+print(Handler.handlers)`, ["{'signup': ['Email', 'Welcome'], 'login': ['Audit']}", "{'signup': ['Welcome'], 'login': ['Audit']}", "{}", "TypeError"], 0, 'Grouped registration.'],
+  ['t', 'Explain __init_subclass__ and give three practical uses.', '`__init_subclass__(cls, **kwargs)` is an implicit classmethod defined on a base class that Python calls whenever a subclass is created, with `cls` set to the new subclass and keyword arguments from the class statement. It replaces most metaclass uses since 3.6 and composes through super().\nUses: (1) registries of plugins/handlers keyed by name or class keyword; (2) validation of subclass contracts at import time (required attributes or methods, forbidden overrides); (3) per-subclass configuration from class keywords (`class JsonExporter(Exporter, format="json")`), including computing derived class attributes (table names, field maps).'],
+  ['t', 'What is __set_name__ and why was it added?', 'When a class is created, `type.__new__` calls `value.__set_name__(owner, name)` for every object in the class namespace that defines it. Descriptors can thus learn the attribute name they were assigned to and their owner class, removing the old duplication `age = Positive("age")` and enabling better error messages and storage keys.\nIt runs before `__init_subclass__`, only during class creation (not for later setattr), and powers cached_property, dataclass-like field descriptors and ORM fields.'],
+  ['t', 'Compare __init_subclass__ with metaclasses and class decorators.', '`__init_subclass__` runs for every subclass of a base, receives class keywords, composes via super with mixins, and never causes metaclass conflicts: ideal for hierarchy-wide registration and validation. Class decorators apply explicitly to one class at a time and can replace or transform it; not inherited. Metaclasses can do everything (custom namespaces, class-level operators, instantiation control) but compose poorly and add complexity.\nOrder: `__set_name__`, then `__init_subclass__` (inside type.__new__), then decorators after the class exists.'],
+  ['t', 'What pitfalls exist with __init_subclass__ in multiple inheritance?', 'If any class in the MRO defines `__init_subclass__` without calling `super().__init_subclass__(**kwargs)`, hooks of classes later in the MRO never run. Keyword arguments must be consumed by the class that understands them and the rest forwarded; leftover keywords reaching `object.__init_subclass__` raise TypeError.\nAlso watch shared mutable state on the base (one registry for every branch) and attribute writes that create subclass attributes instead of updating the base.'],
+  ['t', 'How does implicit registration interact with imports, and how do you make discovery reliable?', 'A subclass registers itself only when its module is imported, because the class statement must execute. If nothing imports `plugins/csv.py`, the CSV exporter silently does not exist. Reliability options: an explicit import list (`from . import csv, json` in the package __init__), importing all modules in a package with `pkgutil.iter_modules` and `importlib.import_module`, or entry points declared by installed packages (`importlib.metadata.entry_points`).\nLog which plugins were registered at start-up and fail fast on duplicates or missing required plugins.'],
+  ['t', 'How do you write a mini-ORM with __init_subclass__ and __set_name__?', 'Fields are descriptors with `__set_name__` storing their name and validation in `__set__`. The Model base’s `__init_subclass__` collects fields from the class and its bases (walking the MRO) into `cls._fields`, reads a `table=` keyword (default derived from the class name) and registers the model. `__init__(**values)` checks keys against `_fields` and assigns through the descriptors; `to_row()`/`from_row()` convert in field order.\nThis mirrors how Django, SQLAlchemy and Pydantic structure models, without a metaclass.'],
+  ['t', 'What is __class_getitem__ for, and how does it differ from __getitem__?', '`Cls[x]` on a class object calls `type(Cls).__getitem__` if the metaclass defines it, otherwise `Cls.__class_getitem__(x)` (an implicit classmethod). It exists to support generic aliases (`list[int]`, `MyGeneric[T]`) returning `types.GenericAlias`-like objects for type hints. `__getitem__` defined in the class body handles `instance[x]`.\nUsing `__class_getitem__` for runtime behaviour (creating specialised classes) works but surprises readers and type checkers; prefer explicit factories.'],
+  ['t', 'How would you prevent subclasses from overriding a method?', 'At runtime: check in `__init_subclass__` whether the subclass’s own namespace (`vars(cls)`) defines the protected name and raise TypeError at definition time. Statically: decorate with `typing.final` (`@final def save(self)`), which type checkers enforce but the runtime ignores.\nOften the better design is the template method: make the public method non-overridable by convention and provide a protected hook (`_save`) for customisation.'],
+  ['t', 'Why might a framework use class keywords instead of class attributes for configuration?', 'Class keywords (`class JsonExporter(Exporter, format="json")`) are delivered to `__init_subclass__` as real parameters: they can be required (missing → TypeError at definition), validated, and misspellings are rejected because unknown keywords reach `object.__init_subclass__`. Class attributes can be forgotten, misspelled silently (`fromat = "json"`), or inherited unintentionally from a parent.\nKeywords also make configuration visually distinct from regular attributes.'],
+  ['t', 'Describe how dataclasses interact with __init_subclass__ hooks.', 'A `@dataclass` decorator runs after the class is created, so a base class’s `__init_subclass__` sees the subclass before dataclass adds `__init__`, `__repr__` and field metadata (`__dataclass_fields__`). Hooks relying on those generated attributes will not find them.\nOptions: make the hook lazy (validate on first use), apply the dataclass transformation inside the hook itself (call `dataclasses.dataclass(cls)` there, as some libraries do, though it may return a new class with slots=True), or use `typing.dataclass_transform` (PEP 681) to tell type checkers that your base behaves like a dataclass.'],
+  ['c', 'Command registry with aliases', 'Write base `Command` whose subclasses register via `class Hello(Command, name="hello", aliases=("hi",))`. `Command.get(name)` returns the class by name or alias; duplicate names/aliases raise `TypeError` at definition; subclasses must define `run(self, *args)` (TypeError otherwise).', `class Command:
+    @classmethod
+    def get(cls, name):
+        return None`, `class Hello(Command, name="hello", aliases=("hi", "hey")):
+    def run(self, who): return "hello " + who
+assert Command.get("hi") is Hello and Command.get("hello")().run("ada") == "hello ada"
+try:
+    class Dup(Command, name="hey"):
+        def run(self): pass
+    raise AssertionError("duplicate")
+except TypeError:
+    pass
+try:
+    class NoRun(Command, name="norun"): pass
+    raise AssertionError("missing run")
+except TypeError:
+    pass
+try:
+    Command.get("nope"); raise AssertionError
+except KeyError:
+    pass`, `class Command:
+    _registry = {}
+    def __init_subclass__(cls, /, name, aliases=(), **kw):
+        super().__init_subclass__(**kw)
+        if not callable(getattr(cls, "run", None)):
+            raise TypeError(cls.__name__ + " must define run()")
+        keys = (name, *aliases)
+        clash = [k for k in keys if k in Command._registry]
+        if clash:
+            raise TypeError("duplicate command names: " + ", ".join(clash))
+        for k in keys:
+            Command._registry[k] = cls
+    @classmethod
+    def get(cls, name):
+        return Command._registry[name]`],
+  ['c', 'Mini ORM fields', 'Write descriptor `Field(kind, default=None)` using `__set_name__`, converting values with `kind` on set, and base `Model` whose `__init_subclass__` collects fields (including inherited ones, in definition order) into `cls._fields`. `Model(**kw)` must reject unknown keys (TypeError) and `to_dict()` returns fields in order with defaults applied.', `class Field:
+    def __init__(self, kind, default=None):
+        self.kind, self.default = kind, default
+
+class Model:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)`, `class Base(Model):
+    id = Field(int)
+class User(Base):
+    name = Field(str, "anon")
+    age = Field(int, 0)
+u = User(id="5", age="30")
+assert u.to_dict() == {"id": 5, "name": "anon", "age": 30} and list(User._fields) == ["id", "name", "age"]
+try:
+    User(colour="red"); raise AssertionError
+except TypeError:
+    pass`, `class Field:
+    def __init__(self, kind, default=None):
+        self.kind, self.default = kind, default
+    def __set_name__(self, owner, name):
+        self.name = name
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        return obj.__dict__.get(self.name, self.default)
+    def __set__(self, obj, value):
+        obj.__dict__[self.name] = self.kind(value)
+
+class Model:
+    _fields = {}
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        fields = {}
+        for klass in reversed(cls.__mro__):
+            for k, v in vars(klass).items():
+                if isinstance(v, Field):
+                    fields[k] = v
+        cls._fields = fields
+    def __init__(self, **kw):
+        unknown = set(kw) - set(self._fields)
+        if unknown:
+            raise TypeError("unknown fields: " + ", ".join(sorted(unknown)))
+        for k, v in kw.items():
+            setattr(self, k, v)
+    def to_dict(self):
+        return {k: getattr(self, k) for k in self._fields}`],
+  ['c', 'Per-branch registries', 'Write `Node` so each **direct** subclass of Node (a “kind”, e.g. `Shape`) gets its own `registry` dict, and every deeper subclass registers itself (by lower-cased class name) in its kind’s registry only.', `class Node:
+    registry = {}
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.registry[cls.__name__.lower()] = cls`, `class Shape(Node): pass
+class Circle(Shape): pass
+class Square(Shape): pass
+class Event(Node): pass
+class Click(Event): pass
+assert Shape.registry == {"circle": Circle, "square": Square}
+assert Event.registry == {"click": Click}
+assert "shape" not in Shape.registry and Circle.registry is Shape.registry`, `class Node:
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        if Node in cls.__bases__:
+            cls.registry = {}
+        else:
+            cls.registry[cls.__name__.lower()] = cls`],
+],
+'introspection': [
+  ['m', 'What does `vars(obj)` return?', ['All attributes including inherited', 'obj.__dict__ (own attributes)', 'Methods only', 'A sorted list'], 1, 'TypeError for objects without __dict__.'],
+  ['m', 'What does `dir(obj)` return?', ['obj.__dict__', 'A sorted list of names including inherited ones (customisable by __dir__)', 'Only methods', 'Only public names'], 1, 'For exploration, not contracts.'],
+  ['m', '`getattr(obj, "x", default)` returns default when…', ['x is None', 'AttributeError is raised', 'x is private', 'always'], 1, 'Other exceptions propagate.'],
+  ['m', 'What does `inspect.signature(fn).bind(*a, **k)` do?', ['Calls fn', 'Maps arguments to parameters like a real call, raising TypeError if invalid', 'Returns source', 'Caches'], 1, 'apply_defaults() fills defaults.'],
+  ['m', 'Which Parameter kinds exist?', ['POSITIONAL, KEYWORD', 'POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD', 'ARG, KWARG', 'REQUIRED, OPTIONAL'], 1, 'Matches Python’s syntax.'],
+  ['m', '`inspect.getsource(fn)` fails when…', ['fn has a docstring', 'the source is not available on disk (REPL, exec, C functions)', 'fn is long', 'never'], 1, 'Reads the file.'],
+  ['m', 'Why is `inspect.stack()` expensive?', ['It forks', 'It builds frame info for every frame and may read source files', 'It locks the GIL', 'It is not'], 1, 'Avoid on hot paths.'],
+  ['m', 'Why delete frame references (`del frame`) after use?', ['Style', 'Frames reference locals and can create reference cycles that delay freeing memory', 'Required', 'Speed'], 1, 'Documented advice in inspect.'],
+  ['m', 'What does `warnings.warn(msg, DeprecationWarning, stacklevel=2)` do?', ['Logs twice', 'Attributes the warning to the caller’s line', 'Raises', 'Silences'], 1, 'Points users at their code.'],
+  ['m', 'Is `eval(s, {"__builtins__": {}})` safe for untrusted input?', ['Yes', 'No: attribute walks can reach dangerous objects', 'Only for numbers', 'Only in 3.12'], 1, 'Not a sandbox.'],
+  ['m', 'What does `ast.literal_eval` allow?', ['Any expression', 'Only Python literals (strings, numbers, tuples, lists, dicts, sets, booleans, None)', 'Function calls', 'Imports'], 1, 'Safe for data.'],
+  ['m', 'How do you call a method chosen by a string safely?', ['eval', 'getattr with a prefix/whitelist (e.g. "on_" + name) and a default', 'exec', 'globals()[name]'], 1, 'Never call arbitrary names from input.'],
+  ['m', '`typing.get_type_hints(fn)` vs `fn.__annotations__`?', ['Same', 'get_type_hints resolves string annotations and forward references', 'annotations are resolved', 'get_type_hints only for classes'], 1, 'Postponed evaluation.'],
+  ['m', 'What does `inspect.getmembers(obj, inspect.ismethod)` return?', ['Names only', 'Sorted (name, value) pairs of bound methods', 'A dict', 'Source'], 1, 'Predicates filter.'],
+  ['m', 'Which creates a class from field specs?', ['dataclasses.make_dataclass', 'dataclasses.asdict', 'inspect.getmembers', 'types.SimpleNamespace'], 0, 'Also namedtuple, Enum functional API.'],
+  ['m', 'Signature-based dependency injection (pytest fixtures) relies on…', ['type()', 'reading parameter names via inspect.signature', 'eval', 'globals'], 1, 'Names drive injection.'],
+  ['m', 'Main cost of heavy reflection in application code?', ['None', 'Harder to read, grep, type-check and refactor', 'Memory only', 'Slower imports only'], 1, 'Use deliberately.'],
+  ['m', '`callable(x)` returns True for…', ['only functions', 'functions, classes, methods and objects with __call__', 'strings', 'modules'], 1, 'Classes are callable.'],
+  ['m', 'How can you list the parameters a function needs (excluding defaults)?', ['fn.__defaults__', 'Parameters in inspect.signature(fn) whose default is Parameter.empty and kind is not VAR_*', 'fn.__code__.co_argcount only', 'dir(fn)'], 1, 'Signature introspection.'],
+  ['m', 'What does `inspect.unwrap(fn)` follow?', ['__func__', 'the __wrapped__ chain', '__self__', '__code__'], 1, 'Set by functools.wraps.'],
+  ['o', `class Bot:
+    def on_greet(self, who): return "hi " + who
+    def on_unknown(self, *a): return "?"
+    def dispatch(self, kind, *a):
+        return getattr(self, "on_" + kind, self.on_unknown)(*a)
+b = Bot()
+print(b.dispatch("greet", "ada"), b.dispatch("delete_all"))`, ["hi ada ?", "hi ada AttributeError", "? ?", "TypeError"], 0, 'Prefixed dispatch with a default.'],
+  ['o', `class P:
+    k = 1
+    def __init__(self): self.x = 2
+    def m(self): pass
+p = P()
+print(vars(p), "m" in dir(p), "k" in vars(p), "k" in dir(p))`, ["{'x': 2} True False True", "{'x': 2, 'k': 1} True True True", "{'x': 2} False False False", "TypeError"], 0, 'vars is own dict; dir includes class names.'],
+  ['o', `import inspect
+def f(a, b=2, *args, c, d=4, **kw): pass
+print([(p.name, p.kind.name) for p in inspect.signature(f).parameters.values()][:3])`, ["[('a', 'POSITIONAL_OR_KEYWORD'), ('b', 'POSITIONAL_OR_KEYWORD'), ('args', 'VAR_POSITIONAL')]", "[('a', 'POSITIONAL_ONLY'), ('b', 'KEYWORD_ONLY'), ('args', 'VAR_POSITIONAL')]", "['a', 'b', 'args']", "TypeError"], 0, 'Parameter kinds.'],
+  ['o', `import inspect
+def transfer(src, dst, /, amount, *, currency="INR"): pass
+b = inspect.signature(transfer).bind("a", "b", 10)
+b.apply_defaults()
+print(dict(b.arguments))
+try:
+    inspect.signature(transfer).bind("a", dst="b", amount=1)
+except TypeError:
+    print("TypeError")`, ["{'src': 'a', 'dst': 'b', 'amount': 10, 'currency': 'INR'}\nTypeError", "{'src': 'a', 'dst': 'b', 'amount': 10}\nTypeError", "{'src': 'a', 'dst': 'b', 'amount': 10, 'currency': 'INR'}", "TypeError"], 0, 'Binding follows real rules.'],
+  ['o', `import ast
+print(ast.literal_eval("[1, 2, {'a': (3, None)}]"))
+try:
+    ast.literal_eval("__import__('os')")
+except ValueError:
+    print("rejected")`, ["[1, 2, {'a': (3, None)}]\nrejected", "rejected", "[1, 2, {'a': (3, None)}]", "NameError"], 0, 'Literals only.'],
+  ['o', `x = 10
+print(eval("x * 2"), eval("x * 2", {"x": 3}), eval("y", {}, {"y": 5}))`, ["20 6 5", "20 20 5", "6 6 5", "NameError"], 0, 'eval with explicit namespaces.'],
+  ['o', `code = "def double(n):\\n    return n * 2"
+ns = {}
+exec(code, ns)
+print(ns["double"](21), "double" in globals())`, ["42 False", "42 True", "NameError", "None False"], 0, 'exec into a separate namespace.'],
+  ['o', `from dataclasses import make_dataclass
+Pt = make_dataclass("Pt", [("x", int), ("y", int, 0)], frozen=True)
+print(Pt(1), Pt(1) == Pt(1, 0), hash(Pt(1)) == hash(Pt(1, 0)))`, ["Pt(x=1, y=0) True True", "Pt(1) True True", "Pt(x=1, y=0) True False", "TypeError"], 0, 'Dynamic dataclass.'],
+  ['o', `import inspect
+def caller_name():
+    return inspect.stack()[1].function
+def outer():
+    return caller_name()
+print(outer())`, ["outer", "caller_name", "<module>", "None"], 0, 'Frame 1 is the caller.'],
+  ['o', `import inspect, functools
+def deco(fn):
+    @functools.wraps(fn)
+    def w(*a, **k): return fn(*a, **k)
+    return w
+@deco
+@deco
+def target(x: int) -> int: return x
+print(inspect.unwrap(target) is target, inspect.unwrap(target).__name__, inspect.signature(target))`, ["False target (x: int) -> int", "True target (x: int) -> int", "False w (*a, **k)", "TypeError"], 0, 'Unwrap follows __wrapped__.'],
+  ['o', `import inspect
+class A:
+    def a(self): pass
+    @staticmethod
+    def s(): pass
+    @classmethod
+    def c(cls): pass
+names = [n for n, _ in inspect.getmembers(A(), inspect.ismethod)]
+print(names)`, ["['a', 'c']", "['a', 'c', 's']", "['a']", "['s']"], 0, 'Static methods are plain functions.'],
+  ['o', `import ast, operator
+OPS = {ast.Add: operator.add, ast.Mult: operator.mul}
+def ev(n, env):
+    if isinstance(n, ast.Constant): return n.value
+    if isinstance(n, ast.Name): return env[n.id]
+    if isinstance(n, ast.BinOp) and type(n.op) in OPS:
+        return OPS[type(n.op)](ev(n.left, env), ev(n.right, env))
+    raise ValueError(type(n).__name__)
+tree = ast.parse("a * 2 + b", mode="eval").body
+print(ev(tree, {"a": 5, "b": 1}))
+try:
+    ev(ast.parse("f(1)", mode="eval").body, {})
+except ValueError as e:
+    print("blocked", e)`, ["11\nblocked Call", "11", "blocked Call", "TypeError"], 0, 'Whitelisted AST evaluation.'],
+  ['t', 'Compare type(), isinstance(), vars(), dir() and getattr().', '`type(x)` gives the exact class (use for exact-type checks or diagnostics); `isinstance(x, C)` respects inheritance and ABC virtual subclasses (use for type checks). `vars(x)` returns the instance’s own `__dict__` (fails for slot-only objects); `dir(x)` returns a sorted list of names including inherited and metaclass attributes, meant for interactive exploration and customisable by `__dir__`. `getattr(x, name, default)` performs real attribute access by name (descriptors, properties, __getattr__), returning the default on AttributeError.\nKnowing the differences avoids bugs like checking `"method" in vars(obj)` (False) or relying on dir() output as an API.'],
+  ['t', 'How do frameworks use inspect.signature, and what are the pitfalls?', 'pytest reads test function parameter names to inject fixtures; FastAPI reads parameters and annotations to parse request bodies, query parameters and dependencies; Click/Typer build CLI options; dependency-injection containers resolve constructor parameters; decorators use `bind` to validate or log arguments by name.\nPitfalls: decorators without functools.wraps hide the real signature; renaming a parameter changes behaviour; `from __future__ import annotations` makes annotations strings (use get_type_hints); signature introspection of C functions may fail; and heavy introspection at call time is slow (compute signatures once).'],
+  ['t', 'Why is eval/exec on user input dangerous, and what are safe alternatives?', '`eval` and `exec` run arbitrary Python with the process’s permissions: file access, network, subprocesses, reading secrets. Restricting globals (`{"__builtins__": {}}`) is not a sandbox because object attribute traversal (`().__class__.__base__.__subclasses__()`) reaches powerful objects from any literal; CPython offers no safe in-process sandbox.\nAlternatives: `json.loads`/`tomllib`/`ast.literal_eval` for data, parsing with `ast.parse` and evaluating a whitelisted subset of node types for formulas, dispatch dictionaries for commands, and OS-level isolation (separate process, container, WebAssembly) if untrusted code must run.'],
+  ['t', 'When is exec legitimately used in Python libraries?', 'Code generation where the library controls the source: dataclasses and attrs generate `__init__`/`__repr__`/`__eq__` source from field definitions and compile it with exec for speed (equivalent to hand-written code); namedtuple historically did the same; template engines compile templates to Python code; REPLs, notebooks and debuggers execute user-typed code by design; plugin loaders run trusted files.\nEven then, pass an explicit namespace, keep generated source available for debugging, and never interpolate untrusted strings into the generated code.'],
+  ['t', 'What can you learn from frames and how should stack inspection be used?', 'Frames (`inspect.currentframe()`, `inspect.stack()`, `sys._getframe(n)`) expose the code object (function name, file, line), local and global variables, and the caller chain (`f_back`). Uses: logging “called from”, warnings with stacklevel, debugging tools, tracing and profilers, test helpers that report the caller’s line.\nUse sparingly: stack inspection is slow, depends on CPython details, and holding frame references creates reference cycles (delete them in finally). Prefer explicit parameters (pass a context object) over inspecting the caller.'],
+  ['t', 'How would you implement a safe calculator for user formulas?', 'Parse the formula with `ast.parse(expr, mode="eval")` (SyntaxError → user error), then evaluate recursively with a whitelist: `Constant` (int/float only), `Name` (look up in an allowed variables dict), `BinOp` with an operator table (Add, Sub, Mult, Div, Pow with limits), `UnaryOp` (USub), maybe `Call` restricted to a dict of allowed functions (min, max, round). Reject anything else with a clear error.\nAdd limits: maximum expression length, depth, exponent size (to prevent 9**9**9), and timeouts if formulas are evaluated at scale.'],
+  ['t', 'Explain getattr-based dispatch and how to keep it safe.', 'Dispatching by name (`getattr(self, "handle_" + event_type, self.handle_unknown)(event)`) maps strings to methods without a long if/elif. It is used in cmd.Cmd, ast.NodeVisitor, HTTP method handlers (do_GET) and state machines.\nSafety: always prefix the name so only intended methods are reachable, validate the input against an allowed set, provide a default handler, and never call `getattr(obj, user_input)()` unprefixed (it could reach `delete_all` or dunder methods). An explicit dict of handlers is safer and greppable when the set is small.'],
+  ['t', 'How do you build classes dynamically while keeping them debuggable and picklable?', 'Give them meaningful `__name__` and `__qualname__`, set `__module__` to the module where they will be reachable, and register them as module attributes under that name if they must be pickled (pickle locates classes by module and qualified name). Prefer `types.new_class` (respects metaclasses), `dataclasses.make_dataclass` or `enum.Enum` functional APIs over raw `type()` for complex cases.\nKeep generated classes small, document how they are generated, and expose the schema they came from for debugging.'],
+  ['t', 'What is the difference between reading annotations with __annotations__ and typing.get_type_hints?', '`fn.__annotations__` returns the raw annotation objects as stored; with `from __future__ import annotations` (or string annotations, or 3.14’s deferred evaluation) they may be strings or unevaluated forms. `typing.get_type_hints(obj)` evaluates string annotations in the right namespace, resolves forward references, handles `Optional` defaults historically, and merges class hierarchies; `inspect.get_annotations(obj, eval_str=True)` is the lower-level modern API.\nFrameworks should use get_type_hints/get_annotations to work regardless of how annotations were written.'],
+  ['t', 'When should you avoid introspection and reflection?', 'When explicit code is short and clear: a dict mapping names to handlers is better than getattr over module names; explicit registration beats scanning globals; explicit parameters beat inspecting the caller’s frame. Reflection hides dependencies from IDEs, type checkers and code search, makes refactoring risky (rename a method → silent behaviour change) and can be slow.\nUse it to remove large-scale boilerplate (frameworks, plugins, serialisation, testing tools) and encapsulate it in one well-tested place.'],
+  ['c', 'Signature-driven injection', 'Write `inject(fn, providers)` that calls `fn`, supplying each parameter whose name is in `providers` by calling the provider (zero-argument callable); parameters with defaults that are not provided keep their defaults; a required parameter with no provider raises `TypeError("missing provider for <name>")`. Extra keyword arguments passed to `inject(fn, providers, **overrides)` take precedence over providers.', `def inject(fn, providers, **overrides):
+    return fn()`, `def handler(db, clock, limit=10): return (db, clock, limit)
+providers = {"db": lambda: "DB", "clock": lambda: 123}
+assert inject(handler, providers) == ("DB", 123, 10)
+assert inject(handler, providers, limit=5, db="fake") == ("fake", 123, 5)
+def needs_user(user): return user
+try:
+    inject(needs_user, providers); raise AssertionError
+except TypeError as e:
+    assert "user" in str(e)`, `import inspect
+
+def inject(fn, providers, **overrides):
+    kwargs = {}
+    for name, param in inspect.signature(fn).parameters.items():
+        if name in overrides:
+            kwargs[name] = overrides[name]
+        elif name in providers:
+            kwargs[name] = providers[name]()
+        elif param.default is inspect.Parameter.empty and param.kind not in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            raise TypeError("missing provider for " + name)
+    return fn(**kwargs)`],
+  ['c', 'Object diff by introspection', 'Write `diff(a, b)` for two objects of the same class returning a dict `{attr: (old, new)}` for attributes in `vars()` whose values differ, including attributes present in only one (missing side shown as `None`). Raise TypeError if the classes differ.', `def diff(a, b):
+    return {}`, `class U:
+    def __init__(self, **kw): self.__dict__.update(kw)
+assert diff(U(name="a", age=1), U(name="b", age=1)) == {"name": ("a", "b")}
+assert diff(U(x=1), U(x=1, y=2)) == {"y": (None, 2)}
+assert diff(U(), U()) == {}
+class V: pass
+try:
+    diff(U(), V()); raise AssertionError
+except TypeError:
+    pass`, `def diff(a, b):
+    if type(a) is not type(b):
+        raise TypeError("cannot diff different types")
+    va, vb = vars(a), vars(b)
+    out = {}
+    for key in sorted(set(va) | set(vb)):
+        old, new = va.get(key), vb.get(key)
+        if old != new:
+            out[key] = (old, new)
+    return out`],
+  ['c', 'Safe config parser', 'Write `parse_config(text)` for lines `key = value` (blank lines and `#` comments ignored) where values are Python literals parsed with `ast.literal_eval`; bare words that are not valid literals become strings. Reject keys that are not identifiers (ValueError) and never execute code: `x = __import__("os")` must become the string `__import__("os")`, not run.', `def parse_config(text):
+    out = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            out[k.strip()] = eval(v)
+    return out`, `cfg = parse_config("""
+# comment
+port = 8080
+debug = True
+hosts = ["a", "b"]
+name = service-a
+evil = __import__("os")
+""")
+assert cfg == {"port": 8080, "debug": True, "hosts": ["a", "b"], "name": "service-a", "evil": '__import__("os")'}, cfg
+try:
+    parse_config("bad key = 1"); raise AssertionError
+except ValueError:
+    pass`, `import ast
+
+def parse_config(text):
+    out = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _, raw = line.partition("=")
+        key, raw = key.strip(), raw.strip()
+        if not key.isidentifier():
+            raise ValueError("invalid key: " + key)
+        try:
+            out[key] = ast.literal_eval(raw)
+        except (ValueError, SyntaxError):
+            out[key] = raw
+    return out`],
+],
+};

@@ -1,0 +1,436 @@
+import { lesson } from '../mk.js';
+export default {
+'tricky-outputs': lesson({
+  learn: ['Predict outputs involving mutable defaults, late binding and aliasing', 'Explain identity vs equality surprises (is, interning, NaN)', 'Reason about scope: UnboundLocalError, class scope and comprehensions', 'Predict finally/return, generator and exception-chaining behaviour', 'Explain operator surprises: chained comparisons, +=, *, and/or', 'Explain each answer with the underlying rule, not memorisation'],
+  met: ['Trick', 'Rule', 'Lesson'],
+  boxes: [['q', 'Snippet', 'code', 'predict the output'], ['guess', 'First guess', 'brain', 'intuition'], ['rule', 'Underlying rule', 'key', 'data model'], ['out', 'Actual output', 'check', 'run it'], ['why', 'Explanation', 'doc', 'interview answer']],
+  extra: { list: { k: 'chips', x: 500, y: 330, w: 860, l: 'THE 20 CLASSICS', c: ['defaults', 'late binding', '[[]]*3', 'is vs ==', 'NaN', 'UnboundLocal', 'class scope', 'finally/return', '+= on tuples', 'chained compare', 'and/or values', 'generator exhaustion', 'dict order/keys', 'bool is int', 'round()', 'except as', 'super/MRO', '__eq__/__hash__', 'mutating while iterating', 'string *'] } },
+  steps: [
+    { tag: 'SETUP', n: 'Method', h: 'How to answer "what does this print?"',
+      p: ['Trick questions are not about memorising trivia; each one tests a **rule** of the data model you have already studied. The method: (1) read slowly and spot the suspicious construct (a default argument, a lambda in a loop, `is`, a `finally`); (2) recall the rule that governs it; (3) evaluate step by step, tracking names and objects like the Visualizer does; (4) state the output and **explain the rule**. Interviewers care more about step 4 than the answer itself.',
+        'This lesson walks through twenty classics in ten steps, two per step. The code tab prints every one with labels: guess first, then run it in the Playground or step through it in the Visualizer to check.'],
+      c: ['key', 'Spot the construct → recall the rule → evaluate step by step → explain. The rule matters more than the answer.'], on: ['q', 'guess'], o: { list: { hl: [] } }, note: 'Never answer from memory alone: trace names → objects.', m: ['method', '—', '—'] },
+    { tag: 'CASE', n: 'Defaults & closures', h: '1-2: mutable defaults and late-binding closures',
+      p: ['**1.** `def f(x, acc=[]): acc.append(x); return acc`, then `f(1); print(f(2))` prints `[1, 2]`. The default list is created **once**, when `def` executes, and stored in `f.__defaults__`; every call without `acc` mutates the same list. Fix: `acc=None` and create the list inside.',
+        '**2.** `fs = [lambda: i for i in range(3)]; print([f() for f in fs])` prints `[2, 2, 2]`. Closures capture **variables**, not values; all three lambdas look up `i` when **called**, after the loop ended with `i == 2`. Fix: `lambda i=i: i` (bind now as a default) or `functools.partial`.'],
+      c: ['warn', 'Defaults are evaluated once at def time. Closures look variables up at call time.'], on: ['rule', 'out'], o: { list: { hl: [0, 1] } }, note: 'f(1); f(2) → [1, 2]      ·      [f() for f in fs] → [2, 2, 2]', m: ['1-2', 'def time / call time', 'None default, i=i'] },
+    { tag: 'CASE', n: 'Aliasing', h: '3-4: list multiplication and identity',
+      p: ['**3.** `grid = [[0] * 2] * 3; grid[0][0] = 9; print(grid)` prints `[[9, 0], [9, 0], [9, 0]]`. `* 3` repeats the **reference** to one inner list three times. `[0] * 2` is fine because ints are immutable. Fix: `[[0] * 2 for _ in range(3)]`.',
+        '**4.** `a = 256; b = 256; print(a is b)` → `True`, but `int("257") is int("257")` → `False`. Small ints (-5..256) are cached; others are separate objects (literal constants in one code object may still be shared, which is why the answer can vary in a REPL vs a file). The lesson: `is` checks **identity**; use `==` for values and keep `is` for `None` and sentinels.'],
+      c: ['warn', '[x] * n repeats references. is compares identity; small-int caching is an implementation detail.'], on: ['rule', 'out'], o: { list: { hl: [2, 3] } }, note: '[[0]*2]*3 → one inner list, three references\nint("257") is int("257") → False', m: ['3-4', 'references, identity', 'comprehension, =='] },
+    { tag: 'CASE', n: 'NaN & bool', h: '5-6: NaN and bool being an int',
+      p: ['**5.** `x = float("nan"); print(x == x, x in [x], [x].count(x))` prints `False True 1`. NaN is not equal to itself (IEEE 754), but container membership checks **identity first** (`is`, then `==`), so the same NaN object is "in" the list. Different NaN objects would not be found. This bites people deduplicating floats with sets and dicts.',
+        '**6.** `print(True + True, isinstance(True, int), {1: "a", True: "b"})` prints `2 True {1: \'b\'}`. `bool` is a subclass of `int`; `True == 1` and `hash(True) == hash(1)`, so they are the **same dict key**: the key stays `1` (first inserted) and the value is overwritten with `"b"`. Same for `1.0`.'],
+      c: ['tip', 'Containers check identity before equality (NaN). bool subclasses int: True and 1 collide as dict keys.'], on: ['rule', 'out'], o: { list: { hl: [4, 13] } }, note: 'nan == nan → False, nan in [nan] → True\n{1: "a", True: "b"} → {1: "b"}', m: ['5-6', 'IEEE 754, bool ⊂ int', 'math.isnan, explicit keys'] },
+    { tag: 'CASE', n: 'Scope', h: '7-8: UnboundLocalError and class scope',
+      p: ['**7.** `x = 1; def f(): print(x); x = 2` then `f()` raises **UnboundLocalError**. The assignment anywhere in the body makes `x` local for the **whole** function (decided at compile time, `co_varnames`), so the print reads an empty local slot. Fix: `global x`/`nonlocal x`, or rename.',
+        '**8.** `class A: n = 3; xs = [n * i for i in range(2)]` raises **NameError: name n is not defined**. Names defined in a class body do **not** form an enclosing scope for functions or comprehensions defined inside it; only the outermost iterable (`range(2)`) is evaluated in the class scope. PEP 709 (3.12) inlined comprehensions but deliberately kept this rule. Fix: compute in a helper function, use a plain `for` loop in the class body, or reference `A.n` after the class exists.'],
+      c: ['warn', 'Assignment anywhere makes a name local everywhere in the function. Class bodies are not enclosing scopes for comprehensions or methods.'], on: ['rule', 'out'], o: { list: { hl: [5, 6] } }, note: 'class A:\n    n = 3\n    xs = [n * i for i in range(2)]   # NameError: name "n" is not defined', m: ['7-8', 'compile-time scope', 'global/nonlocal, functions'] },
+    { tag: 'CASE', n: 'finally & except', h: '9-10: return in finally and the vanishing except name',
+      p: ['**9.** `def f(): try: return "try" finally: return "finally"` returns `"finally"`. A `return` (or `break`/`continue`) in `finally` **overrides** the pending return and even **swallows exceptions** raised in `try`. Python 3.14 emits a SyntaxWarning for it (PEP 765); never return from `finally`.',
+        '**10.** `e = 1; try: 1/0 except ZeroDivisionError as e: pass; print(e)` raises **NameError** (UnboundLocalError inside a function), even though `e` existed before. At the end of the `except` block Python deletes the name (`del e`) to break the reference cycle frame → traceback → exception → frame. If you need the exception afterwards, assign it to another name inside the block.'],
+      c: ['warn', 'return in finally overrides returns and swallows exceptions. except ... as e deletes e after the block.'], on: ['rule', 'out'], o: { list: { hl: [7, 15] } }, note: 'try: return 1\nfinally: return 2     → 2\nexcept E as e: ...    → e is deleted afterwards', m: ['9-10', 'finally semantics', 'no return in finally'] },
+    { tag: 'CASE', n: 'Operators', h: '11-12: += on a tuple element and chained comparisons',
+      p: ['**11.** `t = ([1],); t[0] += [2]` raises **TypeError: \'tuple\' object does not support item assignment**, yet afterwards `t == ([1, 2],)`. `t[0] += [2]` means `t[0] = t[0].__iadd__([2])`: the list is extended **in place first**, then the assignment into the tuple fails. Both halves happen; the error comes after the mutation.',
+        '**12.** `print(1 < 2 < 3, 3 > 2 > 1 == 1, (1 < 2) < 3, False == False in [False])` prints `True True True True`. The last one is the surprise: it means `(False == False) and (False in [False])`. Chained comparisons mean `a < b and b < c` with `b` evaluated once; `in`, `is` and `==` chain too, which makes `x == y in z` read surprisingly. Add parentheses when mixing kinds.'],
+      c: ['tip', 'x += y is x = x.__iadd__(y): mutation, then assignment. a op b op c means (a op b) and (b op c).'], on: ['rule', 'out'], o: { list: { hl: [8, 9] } }, note: 't = ([1],); t[0] += [2]   → TypeError, but t == ([1, 2],)\nFalse == False in [False] → True', m: ['11-12', '__iadd__, chaining', 'parentheses'] },
+    { tag: 'CASE', n: 'Values', h: '13-14: and/or return operands; generators run once',
+      p: ['**13.** `print(0 or [] or "x", 1 and 2, None and 1/0, "" or None)` prints `x 2 None None`. `and`/`or` return one of their **operands**, not booleans, and short-circuit (`1/0` never runs). `x = value or default` is idiomatic but treats `0`, `""` and `[]` as missing; use `value if value is not None else default` when falsy values are valid.',
+        '**14.** `g = (x * x for x in range(3)); print(sum(g), sum(g))` prints `5 0`. A generator is an **iterator**: consumed once, then empty forever. The same applies to `map`, `filter`, `zip`, file objects and `dict.items()` iterators (but not the view itself). Materialise with `list()` if you need two passes, or recreate the generator.'],
+      c: ['tip', 'and/or return operands and short-circuit. Iterators (generators, map, zip, files) are single-pass.'], on: ['rule', 'out'], o: { list: { hl: [10, 11] } }, note: '0 or [] or "x" → "x"   ·   sum(g), sum(g) → 5, 0', m: ['13-14', 'operands, iterators', 'is not None, list()'] },
+    { tag: 'CASE', n: 'Mutation & hashing', h: '15-16: mutating while iterating; __eq__ without __hash__',
+      p: ['**15.** `xs = [2, 4, 6, 8]; for x in xs: xs.remove(x)` leaves `[4, 8]`, not `[]`: removing an item shifts the later items left while the loop’s internal index moves on, so every second element is skipped (with `[1, 2, 3, 4]` and removing evens it happens to give the right answer, which is why the bug survives code review). For dicts, changing size during iteration raises `RuntimeError: dictionary changed size during iteration`. Iterate over a copy (`xs[:]`) or build a new list (`[x for x in xs if x % 2]`).',
+        '**16.** `class P: def __init__(s, x): s.x = x; def __eq__(s, o): return s.x == o.x` then `{P(1)}` raises **TypeError: unhashable type**. Defining `__eq__` sets `__hash__ = None` so equal objects cannot end up with different hashes. Define `__hash__` consistently (hash the same fields, and keep them immutable) or use `@dataclass(frozen=True)`.'],
+      c: ['warn', 'Never mutate a collection while iterating it. Defining __eq__ removes __hash__ unless you define both consistently.'], on: ['rule', 'out'], o: { list: { hl: [17, 18] } }, note: 'xs = [2, 4, 6, 8]; for x in xs: xs.remove(x) → [4, 8]\n{P(1)} → TypeError: unhashable type: "P"', m: ['15-16', 'iteration, hash contract', 'copy, frozen dataclass'] },
+    { tag: 'CASE', n: 'Numbers & MRO', h: '17-18: round() and super() with multiple inheritance',
+      p: ['**17.** `print(round(0.5), round(1.5), round(2.5), round(2.675, 2))` prints `0 2 2 2.67`. Python rounds half to **even** (banker’s rounding) to avoid bias, and `2.675` is stored as `2.67499999...` in binary floating point. For money use `decimal.Decimal("2.675").quantize(Decimal("0.01"), ROUND_HALF_UP)`.',
+        '**18.** With `class A: def hi(s): return "A"`, `class B(A): def hi(s): return "B" + super().hi()`, `class C(A): def hi(s): return "C" + super().hi()`, `class D(B, C): pass`, `D().hi()` returns `"BCA"`, not `"BA"`. `super()` means "next class in the **instance’s** MRO" (`D, B, C, A, object`), not "my parent". That cooperative chain is what makes mixins work.'],
+      c: ['tip', 'round() is half-to-even and floats are binary; use Decimal for money. super() follows the instance’s MRO, not the parent.'], on: ['rule', 'out'], o: { list: { hl: [14, 16] } }, note: 'round(2.5) → 2   ·   D.__mro__ → D, B, C, A, object   ·   D().hi() → "BCA"', m: ['17-18', 'half-even, C3 MRO', 'Decimal, cooperative super'] },
+    { tag: 'CASE', n: 'Strings & dicts', h: '19-20: string surprises and dict key rules',
+      p: ['**19.** `print("a" * 0, "ab" * -1, "%s" % (1,), "%s" % ((1, 2),), "abc"[10:], "abc"[::-1])` prints two empty strings, then `1`, `(1, 2)`, another empty string and `cba`: multiplying by zero or negatives gives empty strings, `%` with a tuple **unpacks** it (so formatting a tuple needs wrapping), and slicing never raises IndexError (indexing does).',
+        '**20.** `d = {}; d[1] = "int"; d[1.0] = "float"; d[True] = "bool"; print(d)` prints `{1: \'bool\'}`: equal keys with equal hashes are the same key; the first key object is kept and the value is replaced. And `d = dict.fromkeys(["a", "b"], [])` shares **one** list between both keys, the same aliasing as #3. These rules come straight from the hash/eq contract (module 01).'],
+      c: ['tip', 'Slicing never raises; % unpacks tuples; equal-and-same-hash keys merge (1, 1.0, True); fromkeys shares the default object.'], on: ['rule', 'out', 'why'], o: { list: { hl: [12, 19] } }, note: '{1: "int", 1.0: "float", True: "bool"} → {1: "bool"}\ndict.fromkeys("ab", []) → both keys share one list', m: ['19-20', 'hash/eq, slicing', 'explicit loops'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: the rules behind the tricks',
+      table: [['Trick', 'Rule'], ['defaults, closures', 'def-time evaluation; call-time lookup'], ['[[ ]]*n, fromkeys', 'repeated references'], ['is, NaN', 'identity vs equality'], ['scope errors', 'compile-time local decision; class scope'], ['finally, except as', 'finally overrides; except name deleted'], ['+=, chaining, and/or', '__iadd__ then assign; pairwise and; operands returned'], ['hash/eq, MRO, round', 'contract; C3 linearisation; half-even']],
+      c: ['tip', 'Next: build an LRU cache and a rate limiter from scratch.'], on: ['q', 'guess', 'rule', 'out', 'why'], o: { list: { hl: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] } }, note: 'Every trick is a data-model rule in disguise.', m: ['20/20', 'data model', 'explain'] },
+  ],
+  code: { title: 'PYTHON', src: `def show(n, label, fn):
+    try:
+        print(str(n).rjust(2), label.ljust(26), repr(fn()))
+    except Exception as e:
+        print(str(n).rjust(2), label.ljust(26), type(e).__name__ + ":", e)
+
+def f(x, acc=[]):
+    acc.append(x)
+    return acc
+f(1)
+show(1, "mutable default", lambda: f(2))
+show(2, "late binding", lambda: [g() for g in [lambda: i for i in range(3)]])
+def grid():
+    g = [[0] * 2] * 3
+    g[0][0] = 9
+    return g
+show(3, "[[0]*2]*3", grid)
+show(4, "257 is 257", lambda: int("257") is int("257"))
+nan = float("nan")
+show(5, "nan == nan, nan in [nan]", lambda: (nan == nan, nan in [nan]))
+show(6, "{1:'a', True:'b'}", lambda: {1: "a", True: "b"})
+x = 1
+def scope():
+    print(x)
+    x = 2
+show(7, "UnboundLocalError", scope)
+def cls_scope():
+    class A:
+        n = 3
+        xs = [n * i for i in range(2)]
+    return A.xs
+show(8, "class scope", cls_scope)
+def fin():
+    try:
+        return "try"
+    finally:
+        return "finally"
+show(9, "return in finally", fin)
+def gone():
+    e = 1
+    try:
+        1 / 0
+    except ZeroDivisionError as e:
+        pass
+    return e
+show(10, "except as e", gone)
+t = ([1],)
+def tuple_iadd():
+    t[0] += [2]
+show(11, "t[0] += [2]", tuple_iadd)
+show(11, "...and t is now", lambda: t)
+show(12, "False == False in [False]", lambda: False == False in [False])
+show(13, "0 or [] or 'x'", lambda: (0 or [] or "x", 1 and 2, None and 1 / 0))
+def twice():
+    g = (v * v for v in range(3))
+    return sum(g), sum(g)
+show(14, "generator twice", twice)
+def remove_evens():
+    xs = [2, 4, 6, 8]
+    for v in xs:
+        xs.remove(v)
+    return xs
+show(15, "remove while iterating", remove_evens)
+class P:
+    def __init__(s, v): s.v = v
+    def __eq__(s, o): return s.v == o.v
+show(16, "__eq__ without __hash__", lambda: {P(1)})
+show(17, "round", lambda: (round(0.5), round(1.5), round(2.5), round(2.675, 2)))
+class A:
+    def hi(s): return "A"
+class B(A):
+    def hi(s): return "B" + super().hi()
+class C(A):
+    def hi(s): return "C" + super().hi()
+class D(B, C):
+    pass
+show(18, "super() in diamond", lambda: D().hi())
+show(19, "strings", lambda: ("ab" * -1, "%s" % ((1, 2),), "abc"[10:], "abc"[::-1]))
+def keys():
+    d = {}
+    d[1] = "int"; d[1.0] = "float"; d[True] = "bool"
+    shared = dict.fromkeys("ab", [])
+    shared["a"].append(1)
+    return d, shared
+show(20, "dict keys, fromkeys", keys)` },
+  quiz: [
+    ['[lambda: i for i in range(3)] called later returns…', ['0, 1, 2', '2, 2, 2', 'an error'], 1, 'Closures look up i at call time.'],
+    ['t = ([1],); t[0] += [2] →', ['works', 'TypeError, and the list is still extended', 'TypeError, nothing changes'], 1, '__iadd__ mutates, then the tuple assignment fails.'],
+    ['round(2.5) in Python 3 is…', ['3', '2', '2.5'], 1, 'Banker’s rounding (half to even).'],
+  ] }),
+
+'build-lru-cache': lesson({
+  learn: ['Design an O(1) LRU cache with a hash map and a doubly linked list', 'Implement it with sentinels, then with OrderedDict, and compare', 'Make it thread-safe and add TTL expiry and statistics', 'Write it as a decorator compatible with functools.lru_cache’s API', 'Design token-bucket and sliding-window rate limiters', 'Analyse complexity, memory and concurrency trade-offs and test them'],
+  met: ['Get', 'Put', 'Evict'],
+  boxes: [['map', 'Hash map', 'key', 'key → node'], ['dll', 'Doubly linked list', 'route', 'MRU ↔ LRU'], ['head', 'Head sentinel', 'flag', 'most recent'], ['tail', 'Tail sentinel', 'flag', 'least recent'], ['rl', 'Rate limiter', 'clock', 'token bucket']],
+  extra: { ops: { k: 'chips', x: 500, y: 330, w: 860, l: 'OPERATIONS (ALL O(1))', c: ['get: map lookup → move node to front', 'put: insert at front', 'over capacity: drop node before tail', 'delete: unlink via prev/next'] } },
+  steps: [
+    { tag: 'SETUP', n: 'The task', h: 'The task: a fixed-size cache that evicts the least recently used',
+      p: ['"Design an LRU cache with `get(key)` and `put(key, value)`, both O(1), with a fixed capacity; when full, evict the least recently used entry." It is one of the most common senior interview questions because it combines data-structure design, edge cases, and follow-ups about concurrency, TTLs and real-world use (`functools.lru_cache`, CPU caches, CDN and database buffer pools all use LRU or variants).',
+        'Clarify first, as you would in an interview: does `get` count as a use (yes), does `put` on an existing key update and refresh it (yes), what does `get` return on a miss (None or raise), is capacity ≥ 1, do we need thread safety, are values large (memory), do entries expire. Then state the target: hash map for O(1) lookup, plus an ordering structure with O(1) move-to-front and remove-oldest.'],
+      c: ['key', 'Clarify semantics first; then O(1) get/put needs a hash map plus an O(1)-reorderable list.'], on: ['map', 'dll'], note: 'cache = LRU(2); put(a); put(b); get(a); put(c)  → evicts b', m: ['spec', 'spec', 'spec'] },
+    { tag: 'CONCEPT', n: 'Why two structures', h: 'Why a dict alone or a list alone fails',
+      p: ['A **dict** gives O(1) lookup but no notion of recency we can update cheaply (insertion order is kept, but moving an item to the end means delete + reinsert, which is actually fine in CPython… and is exactly how the OrderedDict-free solution works; in a language-agnostic interview you show the linked list). A **list** of keys ordered by recency makes "move to front" O(n) because you must find and remove the key. A **heap** of timestamps gives O(log n) and stale entries.',
+        'The classic solution: a **doubly linked list** of nodes ordered from most to least recently used (O(1) unlink and insert given a node), and a **hash map from key to node** (O(1) to find the node to move). Each node stores key and value; the key is needed during eviction to delete the map entry.'],
+      c: ['key', 'map: key → node for O(1) find; doubly linked list for O(1) unlink/insert; nodes store the key for eviction.'], on: ['map', 'dll'], f: [['map', 'dll', 'good', 'points to']], note: 'map = {key: Node(key, value, prev, next)}\nhead ⇄ [mru] ⇄ ... ⇄ [lru] ⇄ tail', m: ['O(1)', 'O(1)', 'O(1)'] },
+    { tag: 'SOLUTION', n: 'Sentinels', h: 'Implementation with sentinel nodes',
+      p: ['Use two **sentinel** nodes, `head` and `tail`, that are always present: `head.next` is the most recent real node and `tail.prev` the least recent. Sentinels remove all the "is the list empty / is this the first node" special cases. Helpers: `_unlink(node)`: `node.prev.next = node.next; node.next.prev = node.prev`; `_push_front(node)`: insert between `head` and `head.next`.',
+        '`get(key)`: `node = self.map.get(key)`; on miss return the default; otherwise `_unlink(node); _push_front(node); return node.value`. `put(key, value)`: if present, update value and move to front; else create a node, add to map and front; if `len(map) > capacity`, take `lru = tail.prev`, unlink it, and `del map[lru.key]`. Use `__slots__` on the node class for memory (millions of nodes).'],
+      c: ['tip', 'Sentinels eliminate empty/first/last special cases; _unlink and _push_front are the only list operations needed.'], on: ['head', 'tail', 'dll', 'map'], o: { ops: { hl: [0, 1, 2, 3] } }, f: [['head', 'dll', 'good', 'next'], ['dll', 'tail', 'good', 'prev']], note: 'def _unlink(n): n.prev.next, n.next.prev = n.next, n.prev\ndef _push_front(n): n.prev, n.next = head, head.next; head.next.prev = n; head.next = n', m: ['O(1)', 'O(1)', 'tail.prev'] },
+    { tag: 'SOLUTION', n: 'OrderedDict', h: 'The Pythonic version: OrderedDict',
+      p: ['`collections.OrderedDict` is itself a dict plus a doubly linked list (in C), and it exposes exactly the operations we need: `move_to_end(key)` (O(1)) and `popitem(last=False)` (pop the oldest, O(1)). The whole cache: `get`: `if key not in self.d: return default; self.d.move_to_end(key); return self.d[key]`. `put`: `self.d[key] = value; self.d.move_to_end(key); if len(self.d) > self.cap: self.d.popitem(last=False)`.',
+        'In an interview, write the linked-list version if asked to "implement from scratch", then mention OrderedDict as what you would ship, and `functools.lru_cache` for memoising functions. Since 3.7 a plain dict could also work (`pop` + reinsert moves a key to the end, and `next(iter(d))` gives the oldest), but OrderedDict states the intent and has the dedicated methods.'],
+      c: ['tip', 'Ship OrderedDict (move_to_end + popitem(last=False)); explain the linked list when asked to build from scratch.'], on: ['map', 'dll'], note: 'self.d.move_to_end(key)          # mark as most recent\nself.d.popitem(last=False)         # evict least recent', m: ['O(1)', 'O(1)', 'popitem'] },
+    { tag: 'CONCEPT', n: 'Thread safety', h: 'Follow-up: thread safety',
+      p: ['Under concurrency, `get` is a read-modify-write (lookup, then reorder): two threads interleaving `_unlink`/`_push_front` corrupt the pointers, producing lost nodes or infinite loops. Wrap `get` and `put` in one `threading.Lock` (`with self._lock:`). Keep the critical section tiny: compute values **outside** the lock, which raises the "thundering herd" question: if ten threads miss the same key at once, all ten compute it.',
+        'Solutions: per-key locks or a "pending computation" map of futures (the first thread computes; others wait on its future), which is how robust memoisation libraries behave. `functools.lru_cache` is thread-safe for its internal structure but may call the function multiple times concurrently for the same key; document that, or add single-flight logic.'],
+      c: ['warn', 'One lock around get/put; compute outside the lock; add single-flight (futures per key) to avoid duplicate work on misses.'], on: ['map', 'dll'], bad: ['head'], note: 'with self._lock:\n    node = self.map.get(key)\n    if node: self._unlink(node); self._push_front(node)', m: ['O(1)+lock', 'O(1)+lock', 'safe'] },
+    { tag: 'CONCEPT', n: 'TTL & stats', h: 'Follow-up: TTL expiry, stats and the decorator API',
+      p: ['TTL: store `expires_at = clock() + ttl` in each node; in `get`, if expired, remove the node and treat it as a miss (**lazy expiry**). Optionally run a periodic sweep from the tail, or keep a heap of expiry times for proactive cleanup. Inject the clock (`time.monotonic` by default) so tests can advance time without sleeping. Track `hits`, `misses`, `evictions` and expose `cache_info()` like `functools.lru_cache`.',
+        'As a decorator: `def lru(maxsize=128, ttl=None): def deco(fn): cache = LRU(maxsize, ttl); @wraps(fn) def wrapper(*args, **kwargs): key = (args, tuple(sorted(kwargs.items()))) ...`. Mention the subtle points: keys must be hashable (lists as arguments fail), keyword order should not matter, a sentinel object distinguishes "cached None" from "missing", and `wrapper.cache_clear()` is part of the API.'],
+      c: ['tip', 'Lazy TTL checks on get + optional sweeps; inject the clock; sentinel for cached None; cache_info/cache_clear like lru_cache.'], on: ['map'], note: '_MISSING = object()\nvalue = cache.get(key, _MISSING)\nif value is _MISSING: value = fn(*args, **kwargs); cache.put(key, value)', m: ['O(1)', 'O(1)', 'LRU + TTL'] },
+    { tag: 'SETUP', n: 'Rate limiter', h: 'Second build: a rate limiter',
+      p: ['"Limit each user to N requests per period." Common algorithms: **fixed window** (count per calendar minute; simple but allows 2N bursts at window edges), **sliding window log** (store timestamps of each request; exact but O(N) memory per user), **sliding window counter** (weighted blend of current and previous window counts; cheap and close), and **token bucket** (tokens refill at rate r up to capacity b; each request takes one; allows bursts up to b while enforcing the average rate). Leaky bucket is the queue-shaped cousin.',
+        'Token bucket is the usual answer: O(1) time and memory per key, intuitive parameters (rate and burst), used by AWS API Gateway, Stripe and NGINX. Implement it **lazily**: no background refill thread; on each request compute tokens added since the last request.'],
+      c: ['key', 'Token bucket: O(1) per key, rate + burst, lazy refill on each request. Fixed windows allow edge bursts.'], on: ['rl'], note: 'tokens = min(capacity, tokens + (now - last) * rate)\nif tokens >= 1: tokens -= 1; allow  else: reject (retry after (1 - tokens) / rate)', m: ['—', '—', 'tokens'] },
+    { tag: 'SOLUTION', n: 'Token bucket', h: 'Implementing the token bucket',
+      p: ['`class TokenBucket: def __init__(self, rate, capacity, clock=time.monotonic)`: state `tokens = capacity`, `last = clock()`. `def allow(self, cost=1) -> bool`: `now = clock(); self.tokens = min(capacity, self.tokens + (now - self.last) * rate); self.last = now; if self.tokens >= cost: self.tokens -= cost; return True; return False`. Add `retry_after()` returning `(cost - tokens) / rate` for HTTP `Retry-After` headers. Use `time.monotonic` (never wall time, which can jump).',
+        'Per-user limits: a dict `user → TokenBucket`, which itself needs **eviction** (an LRU of buckets, or dropping buckets that are full and idle) or it grows forever: the two builds of this lesson combine. Across multiple servers, state must be shared: Redis with an atomic Lua script implementing the same arithmetic, or a gateway that does it for you.'],
+      c: ['tip', 'Lazy refill with a monotonic clock; per-key buckets in an LRU; Redis + Lua for multi-server limits.'], on: ['rl', 'map'], f: [['map', 'rl', 'good', 'per user']], note: 'limits = LRU(100_000)   # user_id → TokenBucket, idle users evicted', m: ['O(1)', 'O(1)', 'bounded'] },
+    { tag: 'CASE', n: 'Testing', h: 'Testing the builds',
+      p: ['LRU tests: capacity 1 and 2 edge cases; `get` refreshes recency (put a, put b, get a, put c → b evicted); `put` on an existing key updates and refreshes without eviction; cached `None` is distinguished from a miss; TTL expiry with a fake clock; stats counts; and a **randomised differential test**: run thousands of random operations against your LRU and a simple reference model (an OrderedDict implementation) and assert identical results. That last test catches pointer bugs instantly.',
+        'Rate limiter tests: a fake clock that you advance manually; burst up to capacity allowed then rejected; after advancing `1/rate` seconds exactly one more request passes; tokens never exceed capacity after long idle; fractional costs. Concurrency: hammer `allow()` from several threads and assert the total allowed never exceeds capacity + elapsed × rate.'],
+      c: ['key', 'Differential testing against a simple model + fake clocks make these builds trustworthy.'], on: ['map', 'dll', 'rl'], note: 'for _ in range(10_000): op = random.choice(ops); assert mine(op) == reference(op)', m: ['tested', 'tested', 'tested'] },
+    { tag: 'TRADE-OFF', n: 'Variants', h: 'Trade-off: LRU vs alternatives',
+      p: ['LRU is simple and good for recency-heavy workloads, but a single large scan (reading every row once) **flushes** the cache of useful items. Alternatives: **LFU** (evict least frequently used; resists scans, adapts slowly), **2Q/ARC/SLRU** (segment new vs proven entries), **W-TinyLFU** (used by Caffeine in Java; excellent hit rates), and **random eviction** (surprisingly decent, no bookkeeping). Redis offers `allkeys-lru`, `allkeys-lfu` and approximations based on sampling.',
+        'Also discuss memory: each Python node costs ~100+ bytes with slots, plus the dict entry; for millions of small entries, a size-bounded cache by **bytes** (track `sys.getsizeof` or value lengths) may be more appropriate than by count. Knowing these variants is what turns a correct answer into a senior one.'],
+      c: ['key', 'LRU is scan-sensitive; LFU/ARC/TinyLFU handle scans better. Bound by bytes when value sizes vary.'], on: ['map', 'dll'], note: 'scan of 1M cold keys through LRU(10k) → every hot key evicted', m: ['variants', 'variants', 'policy'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: LRU cache and rate limiter',
+      table: [['Piece', 'Design'], ['LRU structure', 'dict key → node + doubly linked list with sentinels'], ['Python version', 'OrderedDict.move_to_end / popitem(last=False)'], ['Concurrency', 'one lock; compute outside; single-flight'], ['TTL', 'lazy expiry with injected monotonic clock'], ['Rate limiting', 'token bucket, lazy refill, Retry-After'], ['Scale-out', 'Redis + Lua; bucket map bounded by LRU'], ['Testing', 'differential tests, fake clocks']],
+      c: ['tip', 'Next: build an event-driven plugin system.'], on: ['map', 'dll', 'head', 'tail', 'rl'], note: 'Correct, O(1), bounded, tested.', m: ['O(1)', 'O(1)', 'O(1)'] },
+  ],
+  code: { title: 'PYTHON', src: `import random, time
+from collections import OrderedDict
+
+class Node:
+    __slots__ = ("key", "value", "prev", "next")
+    def __init__(self, key=None, value=None):
+        self.key, self.value, self.prev, self.next = key, value, None, None
+
+class LRU:
+    def __init__(self, capacity):
+        assert capacity >= 1
+        self.cap, self.map = capacity, {}
+        self.head, self.tail = Node(), Node()
+        self.head.next, self.tail.prev = self.tail, self.head
+        self.hits = self.misses = self.evictions = 0
+    def _unlink(self, n):
+        n.prev.next, n.next.prev = n.next, n.prev
+    def _push_front(self, n):
+        n.prev, n.next = self.head, self.head.next
+        self.head.next.prev = n
+        self.head.next = n
+    def get(self, key, default=None):
+        n = self.map.get(key)
+        if n is None:
+            self.misses += 1
+            return default
+        self.hits += 1
+        self._unlink(n); self._push_front(n)
+        return n.value
+    def put(self, key, value):
+        n = self.map.get(key)
+        if n:
+            n.value = value
+            self._unlink(n); self._push_front(n)
+            return
+        n = self.map[key] = Node(key, value)
+        self._push_front(n)
+        if len(self.map) > self.cap:
+            lru = self.tail.prev
+            self._unlink(lru)
+            del self.map[lru.key]
+            self.evictions += 1
+    def keys(self):
+        out, n = [], self.head.next
+        while n is not self.tail:
+            out.append(n.key); n = n.next
+        return out
+
+class RefLRU:                                  # reference model for differential testing
+    def __init__(self, cap): self.cap, self.d = cap, OrderedDict()
+    def get(self, k, default=None):
+        if k not in self.d: return default
+        self.d.move_to_end(k); return self.d[k]
+    def put(self, k, v):
+        self.d[k] = v; self.d.move_to_end(k)
+        if len(self.d) > self.cap: self.d.popitem(last=False)
+
+c = LRU(2)
+c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3)
+print("order MRU→LRU:", c.keys(), "b evicted:", c.get("b") is None)
+
+random.seed(1)
+mine, ref = LRU(3), RefLRU(3)
+for _ in range(6):                     # use 10_000 locally; kept small for the visualizer
+    k = random.choice("abcde")
+    if random.random() < 0.5:
+        assert mine.get(k) == ref.get(k)
+    else:
+        v = random.randint(0, 9); mine.put(k, v); ref.put(k, v)
+print("differential test passed; hits/misses/evictions:", mine.hits, mine.misses, mine.evictions)
+
+class TokenBucket:
+    def __init__(self, rate, capacity, clock=time.monotonic):
+        self.rate, self.cap, self.clock = rate, capacity, clock
+        self.tokens, self.last = capacity, clock()
+    def allow(self, cost=1):
+        now = self.clock()
+        self.tokens = min(self.cap, self.tokens + (now - self.last) * self.rate)
+        self.last = now
+        if self.tokens >= cost:
+            self.tokens -= cost
+            return True
+        return False
+    def retry_after(self, cost=1):
+        return max(0.0, (cost - self.tokens) / self.rate)
+
+now = [0.0]
+tb = TokenBucket(rate=2, capacity=3, clock=lambda: now[0])
+print("burst:", [tb.allow() for _ in range(4)], "retry after %.2fs" % tb.retry_after())
+now[0] += 0.5
+print("after 0.5s:", tb.allow(), tb.allow())` },
+  quiz: [
+    ['Why does the LRU node store its key?', ['For hashing', 'To delete the map entry when the node is evicted', 'For printing'], 1, 'Eviction starts from the list, so it needs the key.'],
+    ['OrderedDict operations that make LRU trivial?', ['sort() and pop()', 'move_to_end() and popitem(last=False)', 'insert() and remove()'], 1, 'Both are O(1).'],
+    ['Token bucket refill is best done…', ['by a background thread every ms', 'lazily on each request from elapsed time', 'once per minute'], 1, 'O(1), no threads, exact.'],
+  ] }),
+
+'build-plugin-system': lesson({
+  learn: ['Design an event-driven plugin architecture with clear contracts', 'Define plugin interfaces with Protocol and typed events', 'Register plugins via decorators, __init_subclass__ and entry points', 'Dispatch events with priorities, filtering and error isolation', 'Support sync and async handlers, and plugin lifecycle hooks', 'Test plugins in isolation and reason about versioning and security'],
+  met: ['Plugins', 'Events', 'Isolation'],
+  boxes: [['host', 'Host app', 'server', 'publishes events'], ['bus', 'Event bus', 'route', 'typed dispatch'], ['reg', 'Registry', 'folder', 'discovered plugins'], ['plug', 'Plugins', 'grid', 'handlers'], ['ep', 'Entry points', 'globe', 'installed packages']],
+  extra: { parts: { k: 'chips', x: 500, y: 330, w: 860, l: 'BUILDING BLOCKS FROM EARLIER MODULES', c: ['Protocol (07)', 'decorators (03)', '__init_subclass__ (09)', 'entry points (13)', 'generics/ParamSpec (12)', 'TaskGroup (10)', 'observer/registry patterns (08)'] } },
+  steps: [
+    { tag: 'SETUP', n: 'The brief', h: 'The brief: extensible without editing the core',
+      p: ['"Design a system where third parties can add behaviour (exporters, notifications, validators) without modifying the core application." This is how pytest, Sphinx, Flask extensions, Airflow providers and editor extensions work. The core **publishes events** ("order placed", "file saved") and **exposes extension points**; plugins **register handlers** and are discovered at start-up. The core never imports a specific plugin.',
+        'Requirements to clarify: how are plugins discovered (same repo, installed packages, a folder), are handlers synchronous or async, does order matter, can a handler veto or modify an event, what happens when a plugin raises, can plugins be enabled per tenant, and how are versions of the plugin API managed. This capstone uses everything from the course: protocols, decorators, class hooks, entry points, typing and async.'],
+      c: ['key', 'Core publishes events and defines contracts; plugins register handlers; discovery wires them; the core never imports a specific plugin.'], on: ['host', 'bus', 'plug'], o: { parts: { hl: [0, 1, 2, 3, 4, 5, 6] } }, note: 'core → bus.publish(OrderPlaced(...)) → [email plugin, analytics plugin, fraud plugin]', m: ['0', '—', '—'] },
+    { tag: 'CONCEPT', n: 'Contracts', h: 'Contracts: typed events and a plugin Protocol',
+      p: ['Events are **immutable data**: `@dataclass(frozen=True, slots=True) class OrderPlaced(Event): order_id: int; total: Decimal`. Freezing prevents one handler from mutating what the next handler sees (if modification is a feature, make it explicit: handlers return a new event, as in a pipeline). The plugin contract is a `Protocol`: `class Plugin(Protocol): name: str; api_version: int; def setup(self, ctx: Context) -> None: ...; def teardown(self) -> None: ...`.',
+        'A Protocol (structural typing) means plugin authors do not have to inherit from your classes, only match the shape; `@runtime_checkable` allows an `isinstance` check at load time to fail fast with a clear error. Version the contract explicitly (`api_version = 2`) so the host can refuse or adapt incompatible plugins rather than crashing on a missing method.'],
+      c: ['key', 'Frozen dataclass events + a runtime-checkable Protocol + an explicit api_version = a stable, checkable contract.'], on: ['bus', 'plug'], note: '@runtime_checkable\nclass Plugin(Protocol):\n    name: str\n    api_version: int\n    def setup(self, ctx: "Context") -> None: ...', m: ['0', 'typed', 'contract'] },
+    { tag: 'CONCEPT', n: 'Registration', h: 'Registration: decorators that subscribe handlers',
+      p: ['Inside a plugin, handlers subscribe with a decorator: `@bus.on(OrderPlaced, priority=10) def send_receipt(e: OrderPlaced) -> None: ...`. The decorator records `(event_type, priority, handler)` and **returns the function unchanged** (registration decorator, module 03), so handlers stay plain, testable functions. Typed with generics: `def on[E: Event](self, kind: type[E], priority: int = 0) -> Callable[[Handler[E]], Handler[E]]` so the checker verifies the handler accepts that event type.',
+        'Alternatively plugins subclass a base that registers them via `__init_subclass__` (with class keywords for metadata: `class Csv(Exporter, format="csv")`), which suits "one class per plugin" designs. Both are explicit at the definition site, which beats magic name conventions.'],
+      c: ['tip', 'Registration decorators return the original function; generics tie each handler to its event type.'], on: ['bus', 'reg'], f: [['plug', 'bus', 'good', '@on']], note: '@bus.on(OrderPlaced, priority=10)\ndef send_receipt(e: OrderPlaced) -> None: ...', m: ['N', 'subscribed', '—'] },
+    { tag: 'CONCEPT', n: 'Discovery', h: 'Discovery: entry points and explicit lists',
+      p: ['Installed plugins advertise themselves with an entry point group in their `pyproject.toml`: `[project.entry-points."shop.plugins"] email = "shop_email:EmailPlugin"`. At start-up the host runs `for ep in importlib.metadata.entry_points(group="shop.plugins"): cls = ep.load()`, checks the Protocol and `api_version`, instantiates and calls `setup(ctx)`. For plugins inside the same repository, an explicit list in configuration (`PLUGINS = ["shop.plugins.analytics"]` imported with `importlib.import_module`) is clearer than scanning folders.',
+        'Make discovery **deterministic and observable**: sort plugins by name or configured order, log what was loaded with versions, allow disabling by configuration (`disabled = ["fraud"]`), and fail fast (or quarantine the plugin) if one cannot load, with a clear message naming the plugin and the error.'],
+      c: ['key', 'Entry points for installed plugins, explicit config lists for in-repo ones; deterministic order, logged, configurable, fail-fast.'], on: ['ep', 'reg'], f: [['ep', 'reg', 'good', 'load()']], note: 'for ep in sorted(entry_points(group="shop.plugins"), key=lambda e: e.name):\n    plugin = ep.load()()\n    if not isinstance(plugin, Plugin): raise TypeError(ep.name)', m: ['N loaded', '—', 'checked'] },
+    { tag: 'CONCEPT', n: 'Dispatch', h: 'Dispatch: priorities, inheritance and filters',
+      p: ['`publish(event)` finds handlers for the event’s class **and its base classes** (walk `type(event).__mro__`), so a handler on `Event` sees everything (logging, auditing) and a handler on `OrderPlaced` sees only orders. Sort by priority (higher first) with a stable tie-break by registration order. Optional filters (`@bus.on(OrderPlaced, when=lambda e: e.total > 10_000)`) keep handlers focused.',
+        'Decide the semantics deliberately: **fire-and-forget** notifications (all handlers run, return values ignored), a **pipeline** (each handler transforms the event, order matters), or a **veto** chain (`BeforeDelete` handlers can cancel, chain of responsibility from module 08). Many systems have both kinds of extension points, named clearly (`before_save` can veto, `after_save` cannot).'],
+      c: ['tip', 'Walk the MRO for inheritance-aware dispatch; sort by priority with stable ties; name before_/after_ hooks by their semantics.'], on: ['bus', 'plug'], f: [['host', 'bus', 'good', 'publish'], ['bus', 'plug', 'good', 'dispatch']], note: 'for cls in type(event).__mro__:\n    handlers.extend(self._subs.get(cls, []))\nhandlers.sort(key=lambda h: -h.priority)', m: ['N', 'dispatched', '—'] },
+    { tag: 'PROBLEM', n: 'Failures', h: 'Problem: one bad plugin must not break the host',
+      p: ['If handlers run in a loop and one raises, naive code stops dispatch: later plugins never run, and the core operation (placing an order) fails because an analytics plugin had a bug. Similarly, a slow plugin blocks everything, and a plugin that mutates shared state can corrupt the host. Plugins are code you do not control, so the host must **isolate** them.',
+        'Isolation policy: catch exceptions **per handler**, log them with the plugin name and event, count failures in metrics, continue with the next handler, and optionally **circuit-break** a plugin after repeated failures (disable it until restart). Aggregate failures into an `ExceptionGroup` if the caller needs to know. Apply timeouts to handlers (easier with async), and never let a plugin swallow `KeyboardInterrupt`/`CancelledError` (catch `Exception`, not `BaseException`).'],
+      c: ['warn', 'Catch per handler, log with plugin name, continue, circuit-break repeat offenders, time-limit handlers; never catch BaseException.'], bad: ['plug'], f: [['plug', 'bus', 'bad', 'raises']], note: 'for h in handlers:\n    try: h(event)\n    except Exception: log.exception("plugin %s failed on %s", h.plugin, type(event).__name__)', m: ['N', 'dispatched', 'isolated'] },
+    { tag: 'SOLUTION', n: 'Async handlers', h: 'Supporting async handlers',
+      p: ['Detect coroutine functions at registration (`inspect.iscoroutinefunction(fn)`) and provide `async def publish_async(event)`: sync handlers are called directly (or offloaded with `asyncio.to_thread` if they may block), async handlers are run **concurrently** in a `TaskGroup`, each wrapped in `asyncio.timeout(handler_timeout)` and its own try/except so one failure does not cancel the others (a TaskGroup cancels siblings on error, so catch inside each task).',
+        'Keep one public API per mode: a sync host calls `publish`, an async host calls `publish_async`; mixing them (`asyncio.run` inside a sync publish) creates nested-loop problems. Document whether handlers may run concurrently, since plugins sharing state then need locks.'],
+      c: ['tip', 'Async dispatch: TaskGroup + per-handler timeout + per-handler try/except so failures do not cancel siblings.'], on: ['bus', 'plug'], note: 'async with asyncio.TaskGroup() as tg:\n    for h in handlers: tg.create_task(self._safe(h, event))   # _safe catches + times out', m: ['N', 'concurrent', 'isolated'] },
+    { tag: 'CONCEPT', n: 'Lifecycle & context', h: 'Lifecycle, context and dependency injection',
+      p: ['Plugins need resources from the host (config, a logger, an HTTP client, a database) but must not reach into globals. Pass a **Context** object to `setup(ctx)` exposing a deliberately small API (`ctx.config_for(plugin_name)`, `ctx.logger`, `ctx.bus`, `ctx.http`): the host controls what plugins can touch, and tests pass a fake context. Lifecycle hooks: `setup` at load, `teardown` at shutdown (close connections), maybe `on_config_change`.',
+        'Load order and dependencies between plugins ("analytics requires storage") can be declared (`requires = ["storage"]`) and resolved with a topological sort, failing clearly on cycles. Teardown runs in **reverse** order of setup, like `ExitStack` (module 05), which is a neat way to implement it: `stack.callback(plugin.teardown)` after each successful setup.'],
+      c: ['key', 'Small Context API injected into setup(); teardown in reverse order via ExitStack; declare and topologically sort plugin dependencies.'], on: ['host', 'reg', 'plug'], note: 'with ExitStack() as stack:\n    for p in ordered(plugins):\n        p.setup(ctx); stack.callback(p.teardown)\n    run_app()', m: ['N', 'managed', 'contained'] },
+    { tag: 'CASE', n: 'Testing & security', h: 'Case: testing plugins and trusting them',
+      p: ['Test plugins in isolation: construct the plugin, call `setup(FakeContext())`, publish events to a **fresh bus** and assert outcomes (an email recorded by a fake mailer). Test the host with fake plugins: one that raises, one that is slow, one with the wrong `api_version`, one that registers for a base event. A **contract test suite** that every plugin must pass (shipped by the host as a pytest plugin) keeps third parties honest.',
+        'Security: a plugin is arbitrary code running with the host’s permissions. Only load plugins from trusted sources (pinned dependencies, allow-lists of entry point names), never from user uploads; if untrusted extensions are a requirement, run them out of process (subprocess with limited permissions, WebAssembly, or a separate service called over an API) rather than trying to sandbox Python in-process (module 09).'],
+      c: ['warn', 'In-process plugins are fully trusted code. Untrusted extensions belong out of process. Ship a contract test suite.'], on: ['plug', 'host'], note: 'def test_email_plugin():\n    ctx = FakeContext(); p = EmailPlugin(); p.setup(ctx)\n    ctx.bus.publish(OrderPlaced(1, Decimal(10)))\n    assert ctx.mailer.sent', m: ['N', 'tested', 'trusted only'] },
+    { tag: 'TRADE-OFF', n: 'Design choices', h: 'Trade-off: how much plugin machinery to build',
+      p: ['A plugin system is a **public API**: once third parties depend on event names and fields, changing them is a breaking change requiring deprecation cycles. Start with few, well-named extension points and immutable events; add more when real needs appear. In-repo extensibility (strategy objects, a registry dict) is often enough; full entry-point discovery is worth it only when others really ship plugins separately.',
+        'Alternatives to compare in an interview: **pluggy** (pytest’s plugin manager: hook specifications, implementations, call ordering with `tryfirst`/`trylast`, hookwrappers), **blinker** signals (Flask), simple **Observer** objects, or message brokers (Kafka, RabbitMQ) when extensions run as separate services. Choosing the lightest tool that meets the requirement is the senior move.'],
+      c: ['key', 'Plugin APIs are public APIs: few stable extension points, versioned. Consider pluggy/blinker before building your own.'], on: ['bus', 'reg', 'ep'], note: 'registry dict < observer < event bus + entry points < pluggy < message broker', m: ['N', 'stable API', 'chosen'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: event-driven plugin system',
+      table: [['Concern', 'Design'], ['Contract', 'frozen dataclass events, runtime-checkable Protocol, api_version'], ['Registration', '@bus.on(Event, priority) returning the function'], ['Discovery', 'entry points / config list, sorted, logged'], ['Dispatch', 'MRO-aware, priorities, filters, veto vs notify'], ['Isolation', 'per-handler try/except, timeouts, circuit breaker'], ['Async', 'TaskGroup with per-handler safety'], ['Lifecycle', 'Context injection, ExitStack teardown, dependency order']],
+      c: ['tip', 'Course complete: try the Test Yourself tab for every lesson.'], on: ['host', 'bus', 'reg', 'plug', 'ep'], o: { parts: { hl: [0, 1, 2, 3, 4, 5, 6] } }, note: 'Everything in the course, working together.', m: ['N', 'typed', 'isolated'] },
+  ],
+  code: { title: 'PYTHON', src: `import inspect, logging, importlib.metadata as md
+from contextlib import ExitStack
+from dataclasses import dataclass
+from typing import Callable, Protocol, runtime_checkable
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+log = logging.getLogger("host")
+
+@dataclass(frozen=True)
+class Event: pass
+@dataclass(frozen=True)
+class OrderPlaced(Event):
+    order_id: int
+    total: float
+
+class Bus:
+    def __init__(self):
+        self._subs = {}
+        self.failures = {}
+    def on(self, kind, priority=0, plugin="core"):
+        def deco(fn):
+            fn.priority, fn.plugin = priority, plugin
+            self._subs.setdefault(kind, []).append(fn)
+            return fn                                   # registration decorator
+        return deco
+    def publish(self, event):
+        handlers = []
+        for cls in type(event).__mro__:                 # inheritance-aware
+            handlers += self._subs.get(cls, [])
+        handlers.sort(key=lambda h: -h.priority)
+        for h in handlers:
+            if self.failures.get(h.plugin, 0) >= 3:
+                continue                                # circuit open
+            try:
+                h(event)
+            except Exception as e:
+                self.failures[h.plugin] = self.failures.get(h.plugin, 0) + 1
+                log.warning("plugin %s failed: %r", h.plugin, e)
+
+@runtime_checkable
+class Plugin(Protocol):
+    name: str
+    api_version: int
+    def setup(self, bus: Bus) -> None: ...
+    def teardown(self) -> None: ...
+
+class EmailPlugin:
+    name, api_version = "email", 1
+    def __init__(self): self.sent = []
+    def setup(self, bus):
+        @bus.on(OrderPlaced, priority=10, plugin=self.name)
+        def receipt(e): self.sent.append("receipt #%d" % e.order_id)
+    def teardown(self): log.info("email: teardown")
+
+class AuditPlugin:
+    name, api_version = "audit", 1
+    def setup(self, bus):
+        bus.on(Event, priority=99, plugin=self.name)(lambda e: log.info("audit: %s", type(e).__name__))
+    def teardown(self): log.info("audit: teardown")
+
+class FlakyPlugin:
+    name, api_version = "flaky", 1
+    def setup(self, bus):
+        bus.on(OrderPlaced, plugin=self.name)(lambda e: 1 / 0)
+    def teardown(self): pass
+
+class OldPlugin:
+    name, api_version = "old", 0
+    def setup(self, bus): pass
+    def teardown(self): pass
+
+bus, loaded = Bus(), []
+with ExitStack() as stack:
+    for p in [AuditPlugin(), EmailPlugin(), FlakyPlugin(), OldPlugin()]:
+        if not isinstance(p, Plugin) or p.api_version != 1:
+            log.error("refusing plugin %s (api %s)", p.name, p.api_version)
+            continue
+        p.setup(bus)
+        stack.callback(p.teardown)                      # reverse-order teardown
+        loaded.append(p)
+    for oid in range(1, 5):
+        bus.publish(OrderPlaced(oid, 99.0))
+    print("loaded:", [p.name for p in loaded])
+    print("email sent:", loaded[1].sent)
+    print("failures:", bus.failures, "(flaky disabled after 3)")
+print("entry point groups available:", len(md.entry_points().groups) >= 0)` },
+  quiz: [
+    ['Why make events frozen dataclasses?', ['Speed only', 'So one handler cannot mutate what the next sees', 'Pickling'], 1, 'Make modification explicit if needed.'],
+    ['A plugin handler raises. The host should…', ['Stop dispatching and fail the operation', 'Log with the plugin name, continue, maybe circuit-break', 'Retry forever'], 1, 'Isolate third-party code.'],
+    ['Standard way for installed packages to register plugins?', ['Monkeypatching the host', 'Entry points in pyproject.toml', 'Environment variables'], 1, 'Discovered via importlib.metadata.entry_points.'],
+  ] }),
+};

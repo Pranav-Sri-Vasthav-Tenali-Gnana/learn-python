@@ -1,0 +1,786 @@
+export default {
+'gil-deep': [
+  ['m', 'What does the GIL guarantee?', ['Thread-safe user code', 'Only one thread executes Python bytecode at a time per interpreter', 'No race conditions', 'Parallel CPU execution'], 1, 'It protects interpreter internals.'],
+  ['m', 'Why does CPython have a GIL?', ['Historical accident only', 'To make reference counting and interpreter internals safe and cheap, and C extensions simple', 'For security', 'For async'], 1, 'Single-threaded speed and simplicity.'],
+  ['m', 'Threads speed up which workloads in standard CPython?', ['Pure-Python CPU loops', 'I/O-bound work and C code that releases the GIL', 'All workloads', 'None'], 1, 'Waiting overlaps.'],
+  ['m', 'Default switch interval (sys.getswitchinterval())?', ['1 ms', '5 ms', '100 ms', '1 s'], 1, '0.005 seconds.'],
+  ['m', 'Which releases the GIL?', ['A tight for loop', 'Blocking socket reads, time.sleep, many NumPy operations', 'List comprehensions', 'Dict lookups'], 1, 'I/O and GIL-aware C extensions.'],
+  ['m', 'Is `counter += 1` atomic under the GIL?', ['Yes', 'No: it is several bytecodes and a switch can happen between them', 'Only for ints', 'Only on Linux'], 1, 'Use a Lock.'],
+  ['m', 'How do you get CPU parallelism for Python code?', ['More threads', 'Multiple processes, native extensions releasing the GIL, or free-threaded builds', 'asyncio', 'Bigger switch interval'], 1, 'ProcessPoolExecutor is the usual answer.'],
+  ['m', 'What did PEP 684 (3.12) introduce?', ['No-GIL build', 'A per-interpreter GIL for sub-interpreters', 'asyncio TaskGroup', 'JIT'], 1, 'Isolated interpreters in one process.'],
+  ['m', 'What did PEP 703 (3.13) introduce?', ['Removal of the GIL for everyone', 'An optional free-threaded CPython build', 'Green threads', 'Async generators'], 1, 'python3.13t.'],
+  ['m', 'How can you check at runtime whether the GIL is enabled (3.13+)?', ['sys.gil', 'sys._is_gil_enabled()', 'threading.gil()', 'os.gil'], 1, 'Private API in 3.13.'],
+  ['m', 'Free-threaded CPython uses which technique for refcounts?', ['Global lock', 'Biased reference counting plus immortal objects', 'No refcounts', 'Tracing GC only'], 1, 'Owner thread uses non-atomic ops.'],
+  ['m', 'What are immortal objects (PEP 683)?', ['Objects never created', 'Objects like None and small ints whose refcount never changes', 'Cached modules', 'Singletons you define'], 1, 'Avoids cache-line contention.'],
+  ['m', 'Does the free-threaded build make your races go away?', ['Yes', 'No: shared mutable state still needs synchronisation', 'Only for lists', 'Only for asyncio'], 1, 'Races remain races.'],
+  ['m', 'A CPU-bound job runs on 4 threads with one core pinned at 100%. Likely cause?', ['Disk', 'The GIL serialising bytecode', 'Network', 'GC'], 1, 'Classic symptom.'],
+  ['m', 'Which tool can show threads waiting on the GIL?', ['pip', 'py-spy (with --gil)', 'black', 'mypy'], 1, 'Sampling profiler.'],
+  ['m', 'Do Jython and IronPython have a GIL?', ['Yes', 'No', 'Only Jython', 'Only IronPython'], 1, 'PyPy does have one.'],
+  ['m', 'Why can mixing CPU-heavy and latency-sensitive threads hurt latency?', ['Memory', 'CPU threads hold the GIL; I/O threads wait to reacquire it (convoy effect)', 'Disk', 'They cannot mix'], 1, 'Separate them into processes.'],
+  ['m', 'Which is NOT a cost of processes vs threads?', ['Higher memory', 'Pickling data between processes', 'Start-up time', 'The GIL serialising them'], 3, 'Each process has its own GIL.'],
+  ['m', 'NumPy matrix multiplication in threads can run in parallel because…', ['NumPy is pure Python', 'It releases the GIL inside optimised C/BLAS code', 'The GIL is disabled', 'Threads are processes'], 1, 'Native code without Python objects.'],
+  ['m', 'Best summary of the GIL for an interview?', ['Python cannot do threads', 'Real OS threads, but bytecode runs one at a time per interpreter; use processes/native code for CPU, threads/asyncio for I/O', 'GIL makes Python safe', 'GIL is removed in 3.12'], 1, 'Workload-dependent answer.'],
+  ['o', `import sys
+print(sys.getswitchinterval())`, ["0.005", "0.001", "5", "0.1"], 0, 'Default switch interval.'],
+  ['o', `import dis
+def inc():
+    global n
+    n += 1
+ops = [i.opname for i in dis.get_instructions(inc) if i.opname not in ("RESUME", "RETURN_CONST", "RETURN_VALUE", "LOAD_CONST")]
+print(ops)`, ["['LOAD_GLOBAL', 'BINARY_OP', 'STORE_GLOBAL']", "['INPLACE_ADD']", "['LOAD_GLOBAL', 'STORE_GLOBAL']", "[]"], 0, 'Load, add and store are separate steps.'],
+  ['o', `import threading
+lock = threading.Lock()
+count = 0
+def add(n):
+    global count
+    for _ in range(n):
+        with lock:
+            count += 1
+add(1000)
+print(count, lock.locked())`, ["1000 False", "1000 True", "0 False", "RuntimeError"], 0, 'with releases the lock.'],
+  ['o', `import sys
+print(getattr(sys, "_is_gil_enabled", lambda: True)())`, ["True", "False", "None", "AttributeError"], 0, 'Standard builds have the GIL.'],
+  ['o', `import time
+def cpu(n): return sum(map(abs, range(n)))
+t = time.perf_counter()
+r = [cpu(100_000) for _ in range(3)]
+print(len(r), r[0])`, ["3 4999950000", "3 5000050000", "1 4999950000", "3 0"], 0, 'Sum of 0..99999.'],
+  ['o', `import threading
+rl = threading.RLock()
+def outer():
+    with rl:
+        return inner()
+def inner():
+    with rl:
+        return "reentrant ok"
+print(outer())`, ["reentrant ok", "deadlock", "RuntimeError", "None"], 0, 'RLock can be re-acquired by the same thread.'],
+  ['o', `import threading
+l = threading.Lock()
+l.acquire()
+print(l.acquire(blocking=False), l.acquire(timeout=0.01))
+l.release()`, ["False False", "True True", "True False", "RuntimeError"], 0, 'A plain Lock is not re-entrant.'],
+  ['o', `import sys
+x = None
+print(sys.getrefcount(None) > 1_000_000 or sys.getrefcount(None) > 100)`, ["True", "False", "TypeError", "None"], 0, 'None is shared everywhere (immortal in 3.12: huge refcount).'],
+  ['o', `def classify(task):
+    io = {"http", "db", "disk"}
+    return "threads/asyncio" if task in io else "processes"
+print([classify(t) for t in ["http", "resize_images", "db"]])`, ["['threads/asyncio', 'processes', 'threads/asyncio']", "['processes', 'processes', 'processes']", "['threads/asyncio']", "TypeError"], 0, 'Match the tool to the workload.'],
+  ['o', `import queue
+q = queue.Queue()
+for i in range(3): q.put(i)
+out = []
+while not q.empty(): out.append(q.get())
+print(out, q.qsize())`, ["[0, 1, 2] 0", "[2, 1, 0] 0", "[0, 1, 2] 3", "Empty"], 0, 'FIFO queue.'],
+  ['o', `import threading
+e = threading.Event()
+print(e.is_set(), e.wait(0.01))
+e.set()
+print(e.is_set(), e.wait(0.01))`, ["False False\nTrue True", "False True\nTrue True", "True True\nTrue True", "RuntimeError"], 0, 'Event flag semantics.'],
+  ['o', `def chunks(n, workers):
+    size = -(-n // workers)
+    return [(i, min(i + size, n)) for i in range(0, n, size)]
+print(chunks(10, 4))`, ["[(0, 3), (3, 6), (6, 9), (9, 10)]", "[(0, 2), (2, 4), (4, 6), (6, 10)]", "[(0, 10)]", "[(0, 3), (3, 6), (6, 10)]"], 0, 'Ceil-divided chunks for a process pool.'],
+  ['t', 'Explain the GIL precisely and its consequences for threads.', 'The Global Interpreter Lock is a mutex in CPython that a thread must hold to execute Python bytecode or touch most interpreter state, so only one thread runs Python code at a time per interpreter. Threads are real OS threads; they release the GIL when blocking on I/O, when sleeping, when C extensions explicitly release it, and periodically (every 5 ms) so others can run.\nConsequences: I/O-bound programs benefit from threads (waits overlap); CPU-bound pure-Python code does not get faster with threads (and may slow down due to contention); C extensions like NumPy can run in parallel while they hold no Python objects. The GIL does not make compound operations thread-safe.'],
+  ['t', 'Why does the GIL not make your code thread-safe?', 'The GIL makes individual bytecode instructions atomic relative to other threads, but your logical operations span many instructions: `counter += 1` is load, add, store; `if key not in d: d[key] = compute()` is a check and a separate write. A thread switch between them causes lost updates or duplicated work. Invariants across multiple objects (transfer between accounts) are never protected by the GIL.\nUse locks around critical sections, queues to pass data between threads, immutable data, or thread confinement. Free-threaded builds make reliance on accidental atomicity even riskier.'],
+  ['t', 'How would you speed up a CPU-bound Python pipeline on an 8-core machine?', 'First profile to find the hot spot and see if an algorithmic or data-structure change removes the cost. Then vectorise with NumPy/pandas/Polars if the work is numeric (C loops that release the GIL). For custom logic use a ProcessPoolExecutor sized to the number of physical cores, splitting input into chunks large enough to amortise process start-up and pickling, sending small inputs (file paths, ids) rather than large objects, and combining results at the end.\nAlternatives: Cython/Rust extensions with nogil sections, Numba for numeric loops, PyPy for long-running pure-Python code, or the free-threaded build if dependencies support it.'],
+  ['t', 'What changed with sub-interpreters (3.12) and free-threading (3.13)?', 'PEP 684 (3.12) gave each sub-interpreter its own GIL by moving global state into per-interpreter structures, so multiple interpreters in one process can execute Python in parallel with isolated objects (sharing data via copying or special channels); a Python-level API arrived later (PEP 734, concurrent.interpreters in 3.14).\nPEP 703 (3.13) added an optional free-threaded build without a GIL, using biased reference counting, immortal objects, per-object locks for built-in containers and mimalloc. It is opt-in, extensions must declare support (else the GIL is re-enabled), and single-thread performance costs dropped substantially in 3.14 when it became officially supported.'],
+  ['t', 'Compare threads, processes and asyncio for different workloads.', 'Threads: good for blocking I/O with sync libraries and moderate concurrency, shared memory (needs locks), limited by the GIL for CPU work. Processes: true CPU parallelism and fault isolation, but higher memory, start-up cost and pickling overhead. asyncio: a single thread handling thousands of concurrent I/O operations with explicit await points; requires async libraries and suffers badly from any blocking call.\nRule of thumb: CPU-bound → processes or native code; many network connections with async libraries → asyncio; a few dozen blocking calls → a thread pool; mixed → asyncio with run_in_executor for blocking or CPU tasks.'],
+  ['t', 'Why does reference counting make removing the GIL hard?', 'Every object’s reference count is modified constantly (assignments, function calls, container operations). Without the GIL, concurrent updates would need atomic instructions or locks on every increment and decrement, which are much slower and cause cache-line contention between cores, hurting single-threaded performance. The ecosystem of C extensions also assumes the GIL protects their internal state.\nPEP 703 addresses this with biased reference counting (cheap local updates for the owning thread), immortal objects for shared constants, deferred reference counting for some objects, and per-object locks for containers, plus an extension opt-in mechanism.'],
+  ['t', 'How would you diagnose a GIL bottleneck in production?', 'Symptoms: CPU usage stuck around 100% of one core despite many threads, latency spikes under CPU load, throughput not improving with more threads. Tools: `py-spy top/dump/record` to see what threads are executing (and `--gil` to show GIL holders), CPU profiles, and metrics comparing per-process CPU vs number of workers.\nFixes depend on the hot spot: move CPU work to processes or native code, reduce Python-level work per request, or scale with more processes (gunicorn workers) instead of threads.'],
+  ['t', 'What is the convoy effect with the GIL?', 'When a CPU-bound thread and an I/O-bound thread share the GIL, the I/O thread wakes up (data arrived) but must wait to reacquire the GIL, which the CPU thread holds until the switch interval expires; after a short burst the I/O thread blocks again and the cycle repeats. Latency for I/O operations increases dramatically.\nThe new GIL (3.2+) reduced but did not eliminate this. Mitigate by isolating CPU-heavy work in separate processes or native code that releases the GIL.'],
+  ['t', 'Is list.append thread-safe? How should you answer?', 'In current CPython, `list.append` executes as a single C function call while holding the GIL (and under a per-object lock in free-threaded builds), so concurrent appends will not corrupt the list. But this is an implementation detail, and real code usually combines operations (check length then append, append then read), which are not atomic together.\nThe senior answer: do not rely on it for correctness; use queue.Queue for producer/consumer, collections.deque for thread-safe appends/pops at the ends (documented), or explicit locks for compound operations.'],
+  ['t', 'Why does multiprocessing require pickling, and what are the implications?', 'Separate processes have separate memory, so arguments, results and the function to call must be serialised and sent over pipes. Python uses pickle: functions are pickled by reference (module and qualified name), so lambdas and nested functions cannot be sent; large objects cost time and memory to copy; unpicklable objects (locks, sockets, open files, generators) fail.\nImplications: use top-level functions, send small inputs (paths, ids, offsets) and have workers load data themselves, batch work with chunksize, use shared memory (`multiprocessing.shared_memory`, NumPy memmap) for large arrays, and guard entry points with `if __name__ == "__main__"` under spawn.'],
+  ['c', 'Thread-safe counter', 'Write class `SafeCounter` with `increment(n=1)`, `value` property and `snapshot_and_reset()` (returns the value and sets it to 0 atomically), protected by a `threading.Lock`. It must expose the lock as `_lock` (a Lock instance).', `class SafeCounter:
+    def __init__(self):
+        self.count = 0
+    def increment(self, n=1):
+        self.count += n`, `import threading
+c = SafeCounter()
+for _ in range(100): c.increment()
+c.increment(5)
+assert c.value == 105
+assert c.snapshot_and_reset() == 105 and c.value == 0
+assert isinstance(c._lock, type(threading.Lock())) and not c._lock.locked()`, `import threading
+
+class SafeCounter:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._value = 0
+    def increment(self, n=1):
+        with self._lock:
+            self._value += n
+    @property
+    def value(self):
+        with self._lock:
+            return self._value
+    def snapshot_and_reset(self):
+        with self._lock:
+            v, self._value = self._value, 0
+            return v`],
+  ['c', 'Chunk work for a process pool', 'Write `split_work(items, workers, min_chunk=1)` returning a list of lists that partition `items` (preserving order) into at most `workers` chunks of nearly equal size (sizes differ by at most 1), never creating chunks smaller than `min_chunk` unless there are fewer items than that. Empty input returns [].', `def split_work(items, workers, min_chunk=1):
+    return [items]`, `assert split_work(list(range(10)), 3) == [[0, 1, 2, 3], [4, 5, 6], [7, 8, 9]]
+assert split_work(list(range(4)), 8) == [[0], [1], [2], [3]]
+assert split_work(list(range(10)), 4, min_chunk=4) == [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]
+assert split_work([], 4) == []
+assert split_work([1, 2], 4, min_chunk=5) == [[1, 2]]`, `def split_work(items, workers, min_chunk=1):
+    n = len(items)
+    if n == 0:
+        return []
+    k = max(1, min(workers, n // min_chunk if n >= min_chunk else 1))
+    base, extra = divmod(n, k)
+    out, start = [], 0
+    for i in range(k):
+        size = base + (1 if i < extra else 0)
+        out.append(items[start:start + size])
+        start += size
+    return out`],
+  ['c', 'Workload planner', 'Write `plan(tasks, cores)` where each task is a dict with `kind` ("io" or "cpu") and `name`. Return a dict `{"threads": [...names of io tasks], "processes": [...names of cpu tasks], "pool_size": {"threads": min(32, 4 * cores, number of io tasks), "processes": min(cores, number of cpu tasks)}}`. Unknown kinds raise ValueError.', `def plan(tasks, cores):
+    return {"threads": [t["name"] for t in tasks], "processes": [], "pool_size": {}}`, `tasks = [{"kind": "io", "name": "fetch"}, {"kind": "cpu", "name": "resize"}, {"kind": "io", "name": "db"}]
+assert plan(tasks, 8) == {"threads": ["fetch", "db"], "processes": ["resize"], "pool_size": {"threads": 2, "processes": 1}}
+many = [{"kind": "io", "name": str(i)} for i in range(100)]
+assert plan(many, 4)["pool_size"]["threads"] == 16
+try:
+    plan([{"kind": "gpu", "name": "x"}], 4); raise AssertionError
+except ValueError:
+    pass`, `def plan(tasks, cores):
+    io, cpu = [], []
+    for t in tasks:
+        if t["kind"] == "io":
+            io.append(t["name"])
+        elif t["kind"] == "cpu":
+            cpu.append(t["name"])
+        else:
+            raise ValueError("unknown kind " + t["kind"])
+    return {"threads": io, "processes": cpu,
+            "pool_size": {"threads": min(32, 4 * cores, len(io)), "processes": min(cores, len(cpu))}}`],
+],
+'threads-processes': [
+  ['m', 'What happens to an exception raised in a Thread’s target?', ['Re-raised at join()', 'Goes to threading.excepthook (printed); the caller is not notified', 'Crashes the process', 'Ignored silently always'], 1, 'Use futures to propagate.'],
+  ['m', 'What does `t.join(timeout)` do?', ['Kills the thread', 'Waits for it to finish (up to timeout)', 'Starts it', 'Pauses it'], 1, 'Check t.is_alive() after a timeout.'],
+  ['m', 'Daemon threads…', ['keep the process alive', 'are killed abruptly at interpreter exit without cleanup', 'run with higher priority', 'cannot use locks'], 1, 'Never for must-complete work.'],
+  ['m', 'How do you stop a thread from outside?', ['t.kill()', 'Cooperatively: set an Event the thread checks', 't.stop()', 'del t'], 1, 'No safe forced kill.'],
+  ['m', 'What does `queue.Queue(maxsize=10).put()` do when full?', ['Raises', 'Blocks until space is available (backpressure)', 'Drops the item', 'Grows'], 1, 'put_nowait raises Full.'],
+  ['m', 'What does `q.join()` wait for?', ['The queue to be empty', 'task_done() to be called for every put item', 'Threads to exit', 'Nothing'], 1, 'Unfinished task counter.'],
+  ['m', 'RLock vs Lock?', ['Same', 'RLock can be acquired again by the thread holding it', 'Lock is faster always and reentrant', 'RLock is for processes'], 1, 'Re-entrant.'],
+  ['m', 'A Semaphore(5) is used to…', ['protect one variable', 'limit concurrent access to 5', 'signal events', 'join threads'], 1, 'Connection limits.'],
+  ['m', 'What does `future.result()` do if the task raised?', ['Returns None', 'Re-raises the exception', 'Returns the exception', 'Hangs'], 1, 'Errors are not lost.'],
+  ['m', '`executor.map(fn, items)` yields results…', ['as they finish', 'in input order', 'randomly', 'only on success'], 1, 'as_completed yields by finish order.'],
+  ['m', 'Default max_workers for ThreadPoolExecutor (3.8+)?', ['cpu_count', 'min(32, cpu_count + 4)', '10', 'unlimited'], 1, 'Tuned for I/O.'],
+  ['m', 'Why must ProcessPoolExecutor targets be top-level functions?', ['Speed', 'They are pickled by reference (module + name)', 'Style', 'GIL'], 1, 'Lambdas fail.'],
+  ['m', 'What does the `spawn` start method do?', ['Copies the parent memory', 'Starts a fresh interpreter that re-imports the main module', 'Uses threads', 'Uses fork'], 1, 'Default on macOS/Windows.'],
+  ['m', 'Why is fork unsafe with threads?', ['Slow', 'The child inherits locks held by other parent threads which never release in the child (deadlocks)', 'Memory', 'It is safe'], 1, 'Prefer spawn/forkserver.'],
+  ['m', 'Deadlock with two locks is prevented by…', ['more locks', 'acquiring locks in a consistent global order (or using timeouts)', 'sleeping', 'daemon threads'], 1, 'Lock ordering.'],
+  ['m', 'What is `threading.local()` for?', ['Global data', 'Per-thread storage (e.g. a non-thread-safe client per thread)', 'Locks', 'Processes'], 1, 'Each thread sees its own attributes.'],
+  ['m', 'cancel_futures=True in executor.shutdown (3.9) does…', ['kills running tasks', 'cancels pending (not started) futures', 'nothing', 'restarts'], 1, 'Running tasks continue.'],
+  ['m', 'Which is the safest way to share results between threads?', ['Global lists without locks', 'Return values via futures or pass messages through queues', 'Shared dicts', 'Environment variables'], 1, 'Avoid shared mutable state.'],
+  ['m', 'A Condition variable is used to…', ['limit concurrency', 'wait until a predicate becomes true, with notify from other threads', 'kill threads', 'sleep'], 1, 'Queue is built on it.'],
+  ['m', 'Submitting tasks from inside a pool worker and waiting on them can…', ['speed up', 'deadlock when all workers wait for tasks that cannot be scheduled', 'nothing', 'crash Python'], 1, 'Pool starvation.'],
+  ['o', `import queue
+q = queue.Queue(maxsize=2)
+q.put("a"); q.put("b")
+try:
+    q.put_nowait("c")
+except queue.Full:
+    print("full", q.qsize())`, ["full 2", "full 3", "c", "Empty"], 0, 'Bounded queue.'],
+  ['o', `import queue
+q = queue.Queue()
+for x in ["a", "b", None]: q.put(x)
+handled = []
+while (item := q.get()) is not None:
+    handled.append(item)
+    q.task_done()
+q.task_done()
+q.join()
+print(handled)`, ["['a', 'b']", "['a', 'b', None]", "[]", "deadlock"], 0, 'Sentinel stops the consumer; join returns.'],
+  ['o', `import queue
+pq = queue.PriorityQueue()
+for prio, job in [(3, "low"), (1, "urgent"), (2, "normal")]:
+    pq.put((prio, job))
+print([pq.get()[1] for _ in range(3)])`, ["['urgent', 'normal', 'low']", "['low', 'urgent', 'normal']", "['low', 'normal', 'urgent']", "TypeError"], 0, 'Smallest priority first.'],
+  ['o', `from concurrent.futures import Future
+f = Future()
+f.set_exception(ValueError("boom"))
+try:
+    f.result()
+except ValueError as e:
+    print("re-raised", e, f.done())`, ["re-raised boom True", "boom False", "None", "TimeoutError"], 0, 'Futures carry exceptions.'],
+  ['o', `from concurrent.futures import Future
+f = Future()
+seen = []
+f.add_done_callback(lambda fut: seen.append(fut.result()))
+f.set_result(42)
+print(seen, f.cancel())`, ["[42] False", "[] True", "[42] True", "TypeError"], 0, 'Done futures cannot be cancelled.'],
+  ['o', `import threading
+sem = threading.Semaphore(2)
+print(sem.acquire(blocking=False), sem.acquire(blocking=False), sem.acquire(blocking=False))
+sem.release(); sem.release()`, ["True True False", "True False False", "True True True", "False False False"], 0, 'Two permits.'],
+  ['o', `import threading
+b = threading.BoundedSemaphore(1)
+b.acquire(); b.release()
+try:
+    b.release()
+except ValueError:
+    print("released too many times")`, ["released too many times", "", "RuntimeError", "None"], 0, 'BoundedSemaphore catches bugs.'],
+  ['o', `import threading
+local = threading.local()
+local.x = 1
+def read():
+    return getattr(local, "x", "unset")
+print(read())`, ["1", "unset", "AttributeError", "None"], 0, 'Same thread sees its own value.'],
+  ['o', `import threading
+cond = threading.Condition()
+items = ["job"]
+with cond:
+    ok = cond.wait_for(lambda: len(items) > 0, timeout=0.01)
+print(ok)`, ["True", "False", "None", "RuntimeError"], 0, 'Predicate already true.'],
+  ['o', `import pickle, operator
+print(len(pickle.dumps(operator.mul)) > 0)   # importable by module + name
+try:
+    pickle.dumps(lambda x: x)
+except (pickle.PicklingError, AttributeError) as e:
+    print("lambda not picklable")`, ["True\nlambda not picklable", "True", "lambda not picklable", "False"], 0, 'Functions pickle by reference (module + qualified name); lambdas have no importable name.'],
+  ['o', `import threading
+a, b = threading.Lock(), threading.Lock()
+order = sorted([a, b], key=id)
+with order[0]:
+    with order[1]:
+        print("both acquired in a fixed order")`, ["both acquired in a fixed order", "deadlock", "RuntimeError", ""], 0, 'Consistent ordering avoids deadlock.'],
+  ['o', `from concurrent.futures import Future, as_completed
+fs = [Future() for _ in range(3)]
+fs[2].set_result("c"); fs[0].set_result("a"); fs[1].set_result("b")
+print(sorted(f.result() for f in as_completed(fs)))`, ["['a', 'b', 'c']", "['c', 'a', 'b']", "[]", "TimeoutError"], 0, 'as_completed over finished futures.'],
+  ['t', 'Describe three strategies for dealing with shared state between threads, in order of preference.', '(1) Do not share: give each thread its own data (thread confinement) and combine results at the end, e.g. via futures returned from an executor. (2) Communicate: pass messages through a thread-safe `queue.Queue`, so only the queue is shared and each object is owned by one thread at a time. (3) Synchronise: protect shared mutable state with locks around minimal critical sections, use RLock for re-entrant cases, and Conditions/Events for coordination.\nImmutable data can be shared freely. The further down the list you go, the more care and testing you need.'],
+  ['t', 'Explain producer/consumer with queue.Queue, including shutdown.', 'Producers `put` work items into a bounded `Queue(maxsize)`; consumers loop on `get()`, process, and call `task_done()`. A bounded queue gives backpressure: fast producers block when consumers fall behind. The main thread can `q.join()` to wait until every item is processed.\nShutdown: after producers finish, put one sentinel (`None`) per consumer so each loop exits (or use `q.shutdown()` in 3.13), then join the consumer threads. Handle exceptions inside consumers per item (log and continue) so one bad item does not kill a worker, and always call task_done in a finally.'],
+  ['t', 'What are futures and why are executors preferable to raw threads?', 'A Future represents a pending result: `submit(fn, *args)` returns one immediately; `result(timeout)` waits and returns the value or re-raises the worker’s exception; callbacks can be attached; `cancel` works before start. Executors manage a reusable pool of workers, bound concurrency, queue tasks, propagate exceptions, and shut down cleanly with a context manager.\nRaw threads lose exceptions (only printed), require manual result passing and joins, cannot be pooled, and make concurrency limits ad hoc.'],
+  ['t', 'Explain how deadlocks happen and how to prevent them.', 'A deadlock occurs when threads wait for each other in a cycle: thread A holds lock 1 and waits for lock 2 while thread B holds lock 2 and waits for lock 1. Other forms: a non-reentrant lock acquired twice by the same thread, a pool worker waiting on tasks that cannot run because all workers are blocked, or forked children inheriting held locks.\nPrevention: acquire multiple locks in a global consistent order, keep critical sections small and never call unknown code (callbacks, I/O) while holding a lock, use `acquire(timeout=...)` and back off, use RLock where re-entry is legitimate, prefer queues over locks, and avoid fork with threads.'],
+  ['t', 'Compare fork, spawn and forkserver start methods.', '`fork` (Unix) duplicates the parent process: very fast start, children inherit memory (copy-on-write), but unsafe when the parent has threads or holds locks (children can deadlock), and inherited resources (sockets, DB connections) can be shared accidentally. `spawn` starts a fresh interpreter that imports the main module and receives pickled arguments: slower and requires `if __name__ == "__main__"` guards, but safe and the default on macOS and Windows (and on Linux from 3.14). `forkserver` forks children from a clean single-threaded server process: safer than fork with lower overhead than spawn.\nChoose spawn or forkserver for robustness; be explicit with `multiprocessing.get_context(...)`.'],
+  ['t', 'How do you share large data with worker processes efficiently?', 'Avoid pickling large objects for every task. Options: have workers load data themselves from files or databases given small identifiers; use `multiprocessing.shared_memory.SharedMemory` or NumPy arrays backed by shared memory or memmapped files; initialise each worker once with `initializer=`/`initargs=` to load read-only data; with fork, global read-only data is shared copy-on-write (but refcount updates touch pages; gc.freeze can help).\nAlso batch tasks (chunksize) to reduce per-task overhead.'],
+  ['t', 'What are the pitfalls of thread pools in web servers?', 'Blocking calls without timeouts hold workers forever and exhaust the pool; unbounded queues of pending tasks hide overload until memory runs out; non-thread-safe clients shared across threads cause corruption; CPU-heavy tasks in the pool hit the GIL and starve I/O; thread-local state leaks between requests if not reset; and exceptions in fire-and-forget tasks are lost.\nMitigate with timeouts everywhere, bounded queues and load shedding, per-thread clients or thread-safe sessions, process pools for CPU work, explicit context propagation (contextvars), and collecting futures’ errors.'],
+  ['t', 'How do you implement cooperative cancellation for threads?', 'Threads cannot be forcibly stopped safely, so the thread must check for a stop request. Pass a `threading.Event` to the worker; the loop checks `stop.is_set()` between units of work and uses `stop.wait(timeout)` instead of `time.sleep` so it wakes immediately when stopped. Blocking calls should use timeouts so the check happens regularly. For queue consumers, a sentinel item works too.\nOn shutdown: set the event, join threads with a timeout, and log any thread that did not exit.'],
+  ['t', 'When would you use threading.local or contextvars?', '`threading.local()` gives each thread its own attribute namespace: useful for non-thread-safe resources reused within a thread (a database connection, a requests.Session) in thread-pool servers. `contextvars.ContextVar` stores values per execution context: per thread and per asyncio task (tasks copy the context at creation), propagated by `asyncio.to_thread` and `contextvars.copy_context().run`.\nUse ContextVar for request-scoped data (request id, user, tracing span) in code that may be async; use threading.local for per-thread resources in purely threaded code.'],
+  ['t', 'How would you design a parallel file processor that is robust to failures?', 'List input files; process them with a ProcessPoolExecutor (CPU-bound parsing) or ThreadPoolExecutor (I/O-bound uploads) using `submit` and `as_completed`. Each task takes a path and returns a small result or raises; the main thread collects results and errors per file (with the exception and traceback), shows progress, and continues on failures. Write outputs atomically (write to temp then rename) so partial results are never visible; make tasks idempotent so a re-run skips completed files.\nAdd a global timeout or cancellation via Event, bound memory by streaming within each task, and report a summary at the end.'],
+  ['c', 'Bounded producer/consumer (single-threaded protocol)', 'Write `drain(q, handler)` that consumes items from a `queue.Queue` until it gets the sentinel `None`, calls `handler(item)` for each, records failures as `(item, exception_type_name)` in a returned list without stopping, and calls `task_done()` for every item including the sentinel (so `q.join()` returns).', `def drain(q, handler):
+    while True:
+        handler(q.get())`, `import queue
+q = queue.Queue()
+for x in [1, 0, 2, "a", None]:
+    q.put(x)
+seen = []
+errors = drain(q, lambda x: seen.append(10 // x))
+q.join()
+assert seen == [10, 5] and errors == [(0, "ZeroDivisionError"), ("a", "TypeError")], (seen, errors)`, `def drain(q, handler):
+    errors = []
+    while True:
+        item = q.get()
+        try:
+            if item is None:
+                return errors
+            try:
+                handler(item)
+            except Exception as e:
+                errors.append((item, type(e).__name__))
+        finally:
+            q.task_done()`],
+  ['c', 'Collect futures robustly', 'Write `collect(futures_by_key)` that takes a dict key → Future and returns `(results, errors)` where results maps key → result for successful futures and errors maps key → exception type name, handling cancelled futures as `"cancelled"`. Use only the Future API.', `def collect(futures_by_key):
+    return {k: f.result() for k, f in futures_by_key.items()}, {}`, `from concurrent.futures import Future
+a, b, c = Future(), Future(), Future()
+a.set_result(1); b.set_exception(KeyError("x")); c.cancel()
+res, err = collect({"a": a, "b": b, "c": c})
+assert res == {"a": 1} and err == {"b": "KeyError", "c": "cancelled"}, (res, err)`, `def collect(futures_by_key):
+    results, errors = {}, {}
+    for key, fut in futures_by_key.items():
+        if fut.cancelled():
+            errors[key] = "cancelled"
+            continue
+        exc = fut.exception()
+        if exc is not None:
+            errors[key] = type(exc).__name__
+        else:
+            results[key] = fut.result()
+    return results, errors`],
+  ['c', 'Lazy thread-safe singleton factory', 'Write `make_once(factory)` returning `get()` that calls `factory()` only once (double-checked locking with a `threading.Lock`) and returns the same object afterwards; `get.reset()` clears it. Works even if `factory` returns None (use a sentinel).', `def make_once(factory):
+    def get():
+        return factory()
+    return get`, `calls = []
+get = make_once(lambda: calls.append(1))
+assert get() is None and get() is None and len(calls) == 1
+obj = make_once(object)
+assert obj() is obj()
+get.reset(); get()
+assert len(calls) == 2`, `import threading
+
+def make_once(factory):
+    lock = threading.Lock()
+    missing = object()
+    state = {"value": missing}
+    def get():
+        if state["value"] is missing:
+            with lock:
+                if state["value"] is missing:
+                    state["value"] = factory()
+        return state["value"]
+    def reset():
+        with lock:
+            state["value"] = missing
+    get.reset = reset
+    return get`],
+],
+'asyncio-internals': [
+  ['m', 'What does calling an `async def` function return?', ['Its result', 'A coroutine object; the body has not started', 'A Task', 'A Future'], 1, 'Await or schedule it.'],
+  ['m', 'What does `asyncio.create_task(coro)` do?', ['Runs coro to completion now', 'Schedules it to run concurrently and returns a Task', 'Creates a thread', 'Nothing'], 1, 'Concurrency starts here.'],
+  ['m', 'What is a Task?', ['A thread', 'A Future subclass that drives a coroutine', 'A process', 'A generator'], 1, 'Steps the coroutine with send().'],
+  ['m', 'When does the event loop switch between tasks?', ['Every 5 ms', 'Only when the running task awaits something that is not ready', 'Randomly', 'On every line'], 1, 'Cooperative multitasking.'],
+  ['m', 'What happens if you call `time.sleep(1)` inside a coroutine?', ['Other tasks run', 'The entire event loop blocks for 1 second', 'It becomes async', 'It raises'], 1, 'Use await asyncio.sleep.'],
+  ['m', 'What does `await asyncio.sleep(0)` do?', ['Nothing', 'Yields control once so other ready tasks can run', 'Blocks', 'Cancels'], 1, 'A manual yield point.'],
+  ['m', '`asyncio.gather(*aws)` returns results…', ['in completion order', 'in argument order', 'as a set', 'as a generator'], 1, 'Ordered.'],
+  ['m', 'If one task in `gather` (default) fails…', ['all others are cancelled', 'the exception propagates and the others keep running', 'it is ignored', 'all are retried'], 1, 'Use TaskGroup to cancel siblings.'],
+  ['m', 'TaskGroup on failure…', ['ignores errors', 'cancels remaining tasks and raises an ExceptionGroup', 'retries', 'returns partial results'], 1, 'Structured concurrency (3.11).'],
+  ['m', 'What does `task.cancel()` cause?', ['Immediate kill', 'CancelledError raised at the task’s current await', 'Nothing', 'A warning'], 1, 'Cooperative.'],
+  ['m', 'CancelledError derives from…', ['Exception', 'BaseException (since 3.8)', 'RuntimeError', 'TimeoutError'], 1, 'Not caught by except Exception.'],
+  ['m', 'Correct handling of CancelledError?', ['Swallow it', 'Clean up and re-raise', 'Log and ignore', 'Convert to ValueError'], 1, 'Re-raise.'],
+  ['m', 'Why keep references to created tasks?', ['Speed', 'The loop holds only weak references; unreferenced tasks may be garbage-collected', 'Required syntax', 'Pickling'], 1, 'Store in a set or use TaskGroup.'],
+  ['m', 'What does `asyncio.shield(aw)` do?', ['Prevents errors', 'Protects the inner operation from cancellation of the outer await', 'Retries', 'Times out'], 1, 'Outer still cancelled.'],
+  ['m', 'Which loop component waits for socket readiness?', ['The GIL', 'The selector (epoll/kqueue/IOCP)', 'A thread pool', 'The GC'], 1, 'Polled each iteration.'],
+  ['m', 'Running `asyncio.run()` inside an already-running loop…', ['works', 'raises RuntimeError', 'nests loops', 'blocks'], 1, 'Jupyter/Pyodide already run a loop.'],
+  ['m', 'Are asyncio objects (Queue, Lock) thread-safe?', ['Yes', 'No; use call_soon_threadsafe or run_coroutine_threadsafe from other threads', 'Only Queue', 'Only on Linux'], 1, 'Single-thread design.'],
+  ['m', 'Can race conditions happen in asyncio?', ['No', 'Yes, between await points (read, await, write)', 'Only with threads', 'Only in 3.12'], 1, 'asyncio.Lock exists for this.'],
+  ['m', 'How do you enable asyncio debug mode?', ['asyncio.debug()', 'asyncio.run(main(), debug=True) or PYTHONASYNCIODEBUG=1', 'sys.debug', 'logging only'], 1, 'Flags slow callbacks.'],
+  ['m', 'What is a Future in asyncio?', ['A thread result', 'A low-level awaitable placeholder resolved via set_result/set_exception', 'A coroutine', 'A task group'], 1, 'Tasks are Futures.'],
+  ['o', `import asyncio
+async def hello():
+    print("body runs")
+    return 1
+c = hello()
+print("created", type(c).__name__)
+print(await c)`, ["created coroutine\nbody runs\n1", "body runs\ncreated coroutine\n1", "created coroutine\n1", "TypeError"], 0, 'Nothing runs until awaited.'],
+  ['o', `import asyncio, time
+async def job(d):
+    await asyncio.sleep(d)
+    return d
+t = time.perf_counter()
+r = [await job(0.05), await job(0.05)]
+seq = time.perf_counter() - t
+t = time.perf_counter()
+r2 = await asyncio.gather(job(0.05), job(0.05))
+par = time.perf_counter() - t
+print(r == r2, seq > 0.09, par < 0.09)`, ["True True True", "True False True", "False True True", "True True False"], 0, 'Sequential awaits vs gather.'],
+  ['o', `import asyncio
+order = []
+async def worker(name, d):
+    order.append(name + " start")
+    await asyncio.sleep(d)
+    order.append(name + " end")
+async with asyncio.TaskGroup() as tg:
+    tg.create_task(worker("a", 0.02))
+    tg.create_task(worker("b", 0.01))
+print(order)`, ["['a start', 'b start', 'b end', 'a end']", "['a start', 'a end', 'b start', 'b end']", "['b start', 'a start', 'a end', 'b end']", "[]"], 0, 'Interleaving at awaits.'],
+  ['o', `import asyncio
+async def slow():
+    try:
+        await asyncio.sleep(10)
+    except asyncio.CancelledError:
+        print("cleanup")
+        raise
+t = asyncio.create_task(slow())
+await asyncio.sleep(0.01)
+t.cancel()
+try:
+    await t
+except asyncio.CancelledError:
+    print("cancelled:", t.cancelled())`, ["cleanup\ncancelled: True", "cancelled: True", "cleanup", "TimeoutError"], 0, 'Clean up and re-raise.'],
+  ['o', `import asyncio
+async def ok(): return "ok"
+async def bad(): raise ValueError("bad")
+r = await asyncio.gather(ok(), bad(), return_exceptions=True)
+print(r[0], type(r[1]).__name__)`, ["ok ValueError", "ok bad", "ValueError", "ok None"], 0, 'Exceptions as values.'],
+  ['o', `import asyncio
+log = []
+async def a():
+    log.append("a1"); await asyncio.sleep(0); log.append("a2")
+async def b():
+    log.append("b1"); await asyncio.sleep(0); log.append("b2")
+await asyncio.gather(a(), b())
+print(log)`, ["['a1', 'b1', 'a2', 'b2']", "['a1', 'a2', 'b1', 'b2']", "['b1', 'b2', 'a1', 'a2']", "['a1', 'b1', 'b2', 'a2']"], 0, 'sleep(0) yields to the other task.'],
+  ['o', `import asyncio
+loop = asyncio.get_running_loop()
+fut = loop.create_future()
+loop.call_later(0.01, fut.set_result, "resolved")
+print(fut.done(), await fut, fut.done())`, ["False resolved True", "True resolved True", "False None False", "TypeError"], 0, 'A timer resolves the future.'],
+  ['o', `import asyncio
+async def f():
+    async with asyncio.timeout(0.02):
+        await asyncio.sleep(1)
+try:
+    await f()
+except TimeoutError:
+    print("timed out")`, ["timed out", "", "CancelledError", "None"], 0, 'timeout converts cancellation to TimeoutError.'],
+  ['o', `import asyncio
+balance = 100
+async def withdraw(x):
+    global balance
+    b = balance
+    await asyncio.sleep(0)
+    balance = b - x
+await asyncio.gather(withdraw(30), withdraw(50))
+print(balance)`, ["50", "20", "70", "100"], 0, 'Race between awaits: the second write wins.'],
+  ['o', `import asyncio
+balance = 100
+lock = asyncio.Lock()
+async def withdraw(x):
+    global balance
+    async with lock:
+        b = balance
+        await asyncio.sleep(0)
+        balance = b - x
+await asyncio.gather(withdraw(30), withdraw(50))
+print(balance)`, ["20", "50", "70", "100"], 0, 'Lock fixes the race.'],
+  ['o', `import asyncio
+async def inner():
+    await asyncio.sleep(0.05)
+    return "inner done"
+async def outer():
+    return await asyncio.shield(inner_task)
+inner_task = asyncio.create_task(inner())
+o = asyncio.create_task(outer())
+await asyncio.sleep(0.01)
+o.cancel()
+try:
+    await o
+except asyncio.CancelledError:
+    print("outer cancelled")
+print(await inner_task)`, ["outer cancelled\ninner done", "inner done", "outer cancelled", "CancelledError"], 0, 'shield keeps inner running.'],
+  ['o', `import asyncio
+def toy(tasks):
+    from collections import deque
+    ready, out = deque(tasks), []
+    while ready:
+        t = ready.popleft()
+        try:
+            out.append(next(t)); ready.append(t)
+        except StopIteration:
+            pass
+    return out
+def gen(name, n):
+    for i in range(n): yield f"{name}{i}"
+print(toy([gen("a", 2), gen("b", 3)]))`, ["['a0', 'b0', 'a1', 'b1', 'b2']", "['a0', 'a1', 'b0', 'b1', 'b2']", "['b0', 'a0', 'b1', 'a1', 'b2']", "[]"], 0, 'Round-robin scheduler of generators.'],
+  ['t', 'Explain what happens, step by step, when a coroutine awaits a network read in asyncio.', 'The coroutine calls a stream/transport read that returns a Future (or awaits one internally). `await` delegates down the chain to that pending Future, which yields up to the Task driving the coroutine. The Task registers a done-callback on the Future and returns control to the event loop. The loop runs other ready callbacks, then calls the selector (epoll/kqueue) with a timeout; when the socket becomes readable, the protocol reads the data and calls `future.set_result(data)`. The Future’s callbacks schedule the Task’s next step, which resumes the coroutine with the data as the value of the await.\nThroughout, one thread did everything; concurrency came from interleaving at await points.'],
+  ['t', 'Compare coroutines, Tasks and Futures.', 'A coroutine object is a suspended `async def` call; it does nothing until something drives it (await it inline, or wrap it in a Task). A Future is a low-level placeholder for a result produced later by a callback (transports, executors, timers), with `set_result`/`set_exception` and done-callbacks. A Task is a Future subclass that owns a coroutine and steps it each time an awaited future completes; creating a Task schedules the coroutine to run concurrently.\nApplication code mostly uses coroutines and tasks (create_task, TaskGroup); Futures appear in integrations and libraries.'],
+  ['t', 'Why is “await in a for loop” a common performance bug, and how do you fix it?', '`for u in urls: result = await fetch(u)` awaits each request to completion before starting the next, so total time is the sum of latencies: the code is asynchronous but not concurrent. Concurrency requires multiple tasks to exist at the same time.\nFix by creating tasks first and waiting for all: `await asyncio.gather(*(fetch(u) for u in urls))` or a TaskGroup, while bounding concurrency for large inputs with a Semaphore or a worker pool on an asyncio.Queue. Keep sequential awaits only when each step depends on the previous result.'],
+  ['t', 'How does cancellation work in asyncio and what are the rules for handling it?', '`task.cancel()` marks the task; the next time it is resumed, CancelledError is raised at the await where it is suspended (or at the next await). It propagates up the coroutine stack, running finally blocks and async context manager exits, and the task ends in the cancelled state. Timeouts (asyncio.timeout, wait_for) and TaskGroup failure handling are implemented with cancellation.\nRules: never swallow CancelledError (catch only to clean up, then re-raise); use try/finally or async with for cleanup; use shield for operations that must complete (commit) and accept that the outer await is still cancelled; avoid long synchronous sections, since cancellation can only be delivered at await points.'],
+  ['t', 'Explain gather vs TaskGroup vs wait.', '`gather(*aws)` runs awaitables concurrently and returns results in input order; on the first exception it propagates while other tasks continue (unless gather itself is cancelled); `return_exceptions=True` collects errors as values. `TaskGroup` (3.11) scopes tasks to an async with block, waits for all, cancels the rest on the first failure, and raises an ExceptionGroup with all errors. `asyncio.wait(tasks, return_when=FIRST_COMPLETED/ALL_COMPLETED/FIRST_EXCEPTION, timeout=...)` returns (done, pending) sets for fine-grained control (e.g. racing replicas, processing as they finish).\nDefault to TaskGroup for structured concurrency, gather(return_exceptions=True) for independent best-effort calls, wait for custom control.'],
+  ['t', 'What does the event loop do in each iteration?', 'It runs all callbacks currently in the ready queue (task steps scheduled by resolved futures, call_soon callbacks), then computes a timeout (zero if more callbacks are ready, otherwise until the earliest scheduled timer), calls the I/O selector with that timeout to find ready file descriptors, converts ready I/O events and expired timers into new ready callbacks, and repeats.\nThis explains why a long synchronous callback delays every timer and I/O event, why sleep(0) gives others a turn, and why debug mode measures callback duration.'],
+  ['t', 'Can race conditions occur in single-threaded asyncio code? Give an example and fix.', 'Yes: any read-modify-write that spans an await can interleave with other tasks. Example: `bal = await db.get_balance(acct); await db.set_balance(acct, bal - x)` run concurrently for two withdrawals: both read 100, both write their own result, and one withdrawal is lost. Check-then-act on caches (`if key not in cache: cache[key] = await fetch(key)`) causes duplicate fetches.\nFixes: hold an `asyncio.Lock` (per resource) across the read-modify-write; use atomic operations in the backing store (SQL UPDATE ... SET balance = balance - x, Redis INCRBY); or store in-flight futures in the cache so concurrent callers await the same fetch.'],
+  ['t', 'How would you build a toy event loop to explain asyncio?', 'Represent tasks as generators that yield instructions such as `("sleep", seconds)` or `("wait_read", sock)`. Keep a deque of ready tasks, a heap of timers `(wake_time, seq, task)`, and a selector for I/O. Loop: run each ready task with next() until it yields; handle the yielded instruction by scheduling a timer or registering with the selector; when nothing is ready, sleep until the next timer or I/O event (select with timeout); move woken tasks back to ready; finish when no tasks remain.\nReal asyncio replaces generators with coroutines and Futures, but the scheduling structure is the same.'],
+  ['t', 'How do you safely call asyncio code from another thread and vice versa?', 'From a non-loop thread, schedule a coroutine on a running loop with `fut = asyncio.run_coroutine_threadsafe(coro, loop)` and wait with `fut.result(timeout)`; schedule a plain callback with `loop.call_soon_threadsafe(cb, *args)`. Never call asyncio APIs (Queue, Event, create_task) directly from another thread.\nFrom async code, run blocking functions in a thread with `await asyncio.to_thread(fn, *args)` or `loop.run_in_executor(pool, fn, *args)`, which returns a Future the coroutine can await without blocking the loop.'],
+  ['t', 'What are the most common asyncio bugs in code review?', 'Sequential awaits in loops; blocking calls (requests, time.sleep, sync DB drivers, heavy CPU) inside coroutines; fire-and-forget create_task without keeping references or handling exceptions; swallowing CancelledError (`except Exception` is fine, `except BaseException` or bare except is not); missing timeouts on network calls; unbounded gather over user-controlled input; creating clients (aiohttp sessions) at import time or per request instead of per application; using asyncio objects across threads; and forgetting to await a coroutine (RuntimeWarning: never awaited).'],
+  ['c', 'Concurrent fetch with ordering', 'Write `async def fetch_all(urls, fetch)` that runs `fetch(url)` for all urls concurrently using a `TaskGroup` and returns results in input order. It must finish in roughly the time of the slowest call, not the sum.', `async def fetch_all(urls, fetch):
+    return [await fetch(u) for u in urls]`, `import asyncio, time
+async def fetch(u):
+    await asyncio.sleep(0.05)
+    return u.upper()
+t = time.perf_counter()
+assert await fetch_all(["a", "b", "c", "d"], fetch) == ["A", "B", "C", "D"]
+assert time.perf_counter() - t < 0.15, "not concurrent"
+assert await fetch_all([], fetch) == []`, `import asyncio
+
+async def fetch_all(urls, fetch):
+    async with asyncio.TaskGroup() as tg:
+        tasks = [tg.create_task(fetch(u)) for u in urls]
+    return [t.result() for t in tasks]`],
+  ['c', 'De-duplicating async cache', 'Write class `AsyncCache(fetch)` with `async get(key)` so concurrent callers for the same key share ONE in-flight fetch (store futures/tasks), results are cached afterwards, and a failed fetch is not cached (next call retries).', `class AsyncCache:
+    def __init__(self, fetch):
+        self.fetch, self.data = fetch, {}
+    async def get(self, key):
+        if key not in self.data:
+            self.data[key] = await self.fetch(key)
+        return self.data[key]`, `import asyncio
+calls = []
+async def fetch(k):
+    calls.append(k)
+    await asyncio.sleep(0.02)
+    if k == "bad" and calls.count("bad") == 1:
+        raise ValueError
+    return k * 2
+c = AsyncCache(fetch)
+r = await asyncio.gather(c.get("a"), c.get("a"), c.get("a"))
+assert r == ["aa", "aa", "aa"] and calls == ["a"], calls
+assert await c.get("a") == "aa" and calls == ["a"]
+try:
+    await c.get("bad")
+except ValueError:
+    pass
+assert await c.get("bad") == "badbad" and calls.count("bad") == 2`, `import asyncio
+
+class AsyncCache:
+    def __init__(self, fetch):
+        self.fetch = fetch
+        self._tasks = {}
+    async def get(self, key):
+        task = self._tasks.get(key)
+        if task is None:
+            task = self._tasks[key] = asyncio.ensure_future(self.fetch(key))
+        try:
+            return await asyncio.shield(task)
+        except Exception:
+            if self._tasks.get(key) is task:
+                del self._tasks[key]
+            raise`],
+  ['c', 'First successful replica', 'Write `async def first_success(coros_factories)` that starts all given zero-argument coroutine factories concurrently and returns the result of the first one to **succeed**, cancelling the rest. If all fail, raise the last exception. Use `asyncio.wait(..., return_when=FIRST_COMPLETED)` in a loop.', `import asyncio
+
+async def first_success(factories):
+    return await factories[0]()`, `import asyncio, time
+async def replica(delay, fail=False, name=""):
+    await asyncio.sleep(delay)
+    if fail: raise ConnectionError(name)
+    return name
+t = time.perf_counter()
+r = await first_success([lambda: replica(0.1, name="slow"), lambda: replica(0.01, fail=True, name="broken"), lambda: replica(0.03, name="fast")])
+assert r == "fast" and time.perf_counter() - t < 0.09
+try:
+    await first_success([lambda: replica(0.01, True, "x"), lambda: replica(0.02, True, "y")])
+    raise AssertionError
+except ConnectionError:
+    pass`, `import asyncio
+
+async def first_success(factories):
+    pending = {asyncio.create_task(f()) for f in factories}
+    last_exc = None
+    try:
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                if t.exception() is None:
+                    return t.result()
+                last_exc = t.exception()
+        raise last_exc
+    finally:
+        for t in pending:
+            t.cancel()`],
+],
+'async-patterns': [
+  ['m', 'How do you cap the number of concurrent requests in asyncio?', ['time.sleep', 'asyncio.Semaphore around the call', 'threading.Lock', 'More tasks'], 1, 'async with sem:'],
+  ['m', 'Which pattern keeps memory flat for unbounded input?', ['gather everything', 'asyncio.Queue(maxsize) + N worker tasks', 'One task per item', 'Threads'], 1, 'Backpressure.'],
+  ['m', 'What does `asyncio.timeout(2)` do on expiry?', ['Raises immediately everywhere', 'Cancels the block and raises TimeoutError at the boundary', 'Logs', 'Retries'], 1, '3.11 API.'],
+  ['m', 'How should a coroutine call a blocking library function?', ['Directly', 'await asyncio.to_thread(fn, ...)', 'asyncio.run(fn)', 'Wrap in async def'], 1, 'Keeps the loop responsive.'],
+  ['m', 'How do you consume an async generator?', ['for x in agen', 'async for x in agen', 'list(agen)', 'next(agen)'], 1, 'Or anext().'],
+  ['m', 'Why wrap an async generator in `contextlib.aclosing` when breaking early?', ['Speed', 'To run its cleanup (finally) deterministically instead of at GC time', 'Required syntax', 'Typing'], 1, 'aclosing calls aclose().'],
+  ['m', 'Semaphore limits…', ['rate (requests per second)', 'concurrency (requests in flight)', 'memory', 'CPU'], 1, 'Rate limiting needs a token bucket.'],
+  ['m', 'Where should retries with backoff happen?', ['Everywhere', 'Around idempotent calls to transient-failing dependencies, in one layer', 'In the UI', 'Nowhere'], 1, 'Avoid retry storms.'],
+  ['m', 'What does `asyncio.Queue.join()` wait for?', ['Empty queue', 'task_done() for every item put', 'Workers to exit', 'Nothing'], 1, 'Same semantics as queue.Queue.'],
+  ['m', 'Is `asyncio.Queue` thread-safe?', ['Yes', 'No', 'Only put', 'Only on Linux'], 1, 'Use janus or call_soon_threadsafe.'],
+  ['m', 'Creating an aiohttp ClientSession at import time causes…', ['speed', '“attached to a different loop” or unclosed session problems', 'nothing', 'deadlock always'], 1, 'Create sessions inside the running loop.'],
+  ['m', '“Task exception was never retrieved” means…', ['a task succeeded', 'a task failed and nobody awaited it or read its exception', 'a timeout', 'a deadlock'], 1, 'Fire-and-forget errors.'],
+  ['m', 'Best practice for fire-and-forget background tasks?', ['create_task and forget', 'Keep references, add a done-callback that logs exceptions, cancel on shutdown', 'Use threads', 'Never use them'], 1, 'Owner for every task.'],
+  ['m', 'Total-deadline pattern means…', ['each call gets its own timeout', 'one asyncio.timeout block covering all calls for a request', 'no timeouts', 'retries only'], 1, 'Per-request budget.'],
+  ['m', 'Which is a sync → async bridge at a program entry point?', ['await main()', 'asyncio.run(main())', 'loop.run_forever()', 'threading'], 1, 'Creates and closes the loop.'],
+  ['m', 'Which call schedules a coroutine on a loop running in another thread?', ['asyncio.run', 'asyncio.run_coroutine_threadsafe', 'create_task', 'to_thread'], 1, 'Returns a concurrent.futures.Future.'],
+  ['m', 'What is jitter in retry backoff?', ['A bug', 'Randomising delays so many clients do not retry in sync', 'A timeout', 'A queue'], 1, 'Prevents thundering herds.'],
+  ['m', 'Async comprehension syntax?', ['[await x for x in it]', '[x async for x in agen]', 'async [x for x]', 'not possible'], 1, 'Also await inside comprehensions.'],
+  ['m', 'What does `asyncio.as_completed(aws)` yield?', ['results in order', 'awaitables as they complete', 'tasks in input order', 'exceptions only'], 1, 'Progress reporting.'],
+  ['m', 'Graceful shutdown of a worker pool should…', ['kill the process', 'stop accepting work, drain or cancel workers, await them, close resources', 'ignore pending items', 'sleep'], 1, 'Signal handlers + cancellation.'],
+  ['o', `import asyncio
+active = peak = 0
+sem = asyncio.Semaphore(2)
+async def job():
+    global active, peak
+    async with sem:
+        active += 1; peak = max(peak, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+await asyncio.gather(*(job() for _ in range(6)))
+print(peak)`, ["2", "6", "1", "3"], 0, 'At most two in flight.'],
+  ['o', `import asyncio
+q = asyncio.Queue(maxsize=2)
+results = []
+async def worker():
+    while True:
+        x = await q.get()
+        results.append(x * 10)
+        q.task_done()
+w = [asyncio.create_task(worker()) for _ in range(2)]
+for i in range(5):
+    await q.put(i)
+await q.join()
+for t in w: t.cancel()
+print(sorted(results))`, ["[0, 10, 20, 30, 40]", "[0, 10]", "[]", "[0, 10, 20]"], 0, 'Bounded worker pool.'],
+  ['o', `import asyncio
+async def pages(n):
+    for i in range(n):
+        await asyncio.sleep(0)
+        yield i
+print([p async for p in pages(4)])`, ["[0, 1, 2, 3]", "[]", "<async_generator>", "TypeError"], 0, 'Async comprehension.'],
+  ['o', `import asyncio
+from contextlib import aclosing
+log = []
+async def stream():
+    try:
+        for i in range(10):
+            yield i
+    finally:
+        log.append("closed")
+async with aclosing(stream()) as s:
+    async for x in s:
+        if x == 2: break
+print(log)`, ["['closed']", "[]", "['closed', 'closed']", "RuntimeError"], 0, 'Deterministic cleanup.'],
+  ['o', `import asyncio, time
+def blocking():
+    time.sleep(0.05)
+    return "done"
+r = await asyncio.to_thread(blocking)
+print(r)`, ["done", "None", "RuntimeError", "coroutine"], 0, 'Offloaded blocking call.'],
+  ['o', `import asyncio
+async def call(attempts_log):
+    attempts_log.append(1)
+    if len(attempts_log) < 3: raise ConnectionError
+    return "ok"
+async def retry(fn, n):
+    log = []
+    for i in range(n):
+        try:
+            return await fn(log), len(log)
+        except ConnectionError:
+            await asyncio.sleep(0.001 * 2 ** i)
+    return "failed", len(log)
+print(await retry(call, 5), await retry(call, 2))`, ["('ok', 3) ('failed', 2)", "('ok', 3) ('ok', 2)", "('failed', 3) ('failed', 2)", "ConnectionError"], 0, 'Backoff retries.'],
+  ['o', `import asyncio
+async def get_user(): await asyncio.sleep(0.02); return "user"
+async def get_orders(): await asyncio.sleep(0.05); return "orders"
+async def page():
+    async with asyncio.timeout(0.04):
+        u = await get_user()
+        o = await get_orders()
+        return u, o
+try:
+    print(await page())
+except TimeoutError:
+    print("deadline exceeded")`, ["deadline exceeded", "('user', 'orders')", "user", "CancelledError"], 0, 'Shared deadline across both calls.'],
+  ['o', `import asyncio
+done = []
+async def job(d):
+    await asyncio.sleep(d)
+    return d
+for coro in asyncio.as_completed([job(0.03), job(0.01), job(0.02)]):
+    done.append(await coro)
+print(done)`, ["[0.01, 0.02, 0.03]", "[0.03, 0.01, 0.02]", "[]", "TypeError"], 0, 'Completion order.'],
+  ['o', `import asyncio
+background = set()
+async def work(n): await asyncio.sleep(0.01); return n
+for i in range(3):
+    t = asyncio.create_task(work(i))
+    background.add(t)
+    t.add_done_callback(background.discard)
+await asyncio.sleep(0.05)
+print(len(background))`, ["0", "3", "1", "TypeError"], 0, 'References dropped when done.'],
+  ['o', `import asyncio
+async def agen():
+    yield 1
+    yield 2
+g = agen()
+print(await anext(g), await anext(g), await anext(g, "end"))`, ["1 2 end", "1 2 StopAsyncIteration", "1 1 end", "TypeError"], 0, 'anext with default.'],
+  ['o', `import asyncio
+async def fetch(u):
+    await asyncio.sleep(0.01)
+    if u == "bad": raise ValueError(u)
+    return u
+async def safe(u):
+    try:
+        return await fetch(u)
+    except ValueError:
+        return None
+print(await asyncio.gather(*(safe(u) for u in ["a", "bad", "c"])))`, ["['a', None, 'c']", "ValueError", "['a', 'c']", "[None, None, None]"], 0, 'Per-call error handling.'],
+  ['o', `import asyncio
+import contextvars
+request_id = contextvars.ContextVar("rid", default="-")
+async def handler(rid):
+    request_id.set(rid)
+    await asyncio.sleep(0.01)
+    return request_id.get()
+print(await asyncio.gather(handler("r1"), handler("r2")))`, ["['r1', 'r2']", "['r2', 'r2']", "['-', '-']", "LookupError"], 0, 'Each task has its own context copy.'],
+  ['t', 'Compare Semaphore-bounded gather with a Queue-based worker pool.', 'With a Semaphore, you create a coroutine (and task, in gather) for every item and each acquires the semaphore before doing work: simple and good for moderately sized inputs, but all pending coroutines exist in memory at once and there is no backpressure on the producer. A worker pool creates N tasks that pull items from an `asyncio.Queue(maxsize)`: only N items are in flight, memory stays flat, producers block on put when consumers fall behind, and it works for unbounded streams (message queues, crawlers).\nChoose the semaphore for a known list of a few thousand items, the worker pool for large or streaming workloads.'],
+  ['t', 'How should timeouts be applied in async services?', 'Every network call needs a timeout, ideally both in the client library (connect/read timeouts) and an overall deadline per request: `async with asyncio.timeout(budget)` around the whole handler (or `timeout_at` with a deadline propagated from the caller), so the sum of downstream calls cannot exceed the user-facing latency budget. Timeouts work by cancellation, so code must not swallow CancelledError.\nCombine with retries only within the remaining budget, and return meaningful errors (504) when deadlines are exceeded.'],
+  ['t', 'How do you handle blocking or CPU-heavy work in an asyncio application?', 'Blocking I/O from sync libraries: `await asyncio.to_thread(fn, *args)` (default thread pool, copies contextvars) or a dedicated ThreadPoolExecutor via `loop.run_in_executor` sized for the dependency. CPU-heavy work: `run_in_executor` with a ProcessPoolExecutor, or chunk the work and `await asyncio.sleep(0)` between chunks if it must stay in-process. Prefer native async libraries (httpx/aiohttp, asyncpg, aiofiles) when available.\nDetect hidden blocking with debug mode (slow callback warnings) or py-spy.'],
+  ['t', 'What are async generators and async context managers used for?', 'Async generators (`async def` with `yield`) produce values lazily while awaiting between them: paginated API results, database cursors, websocket or SSE streams, reading lines from a socket. Consume with `async for` or async comprehensions; close deterministically with `aclosing` if you may stop early.\nAsync context managers (`async with`) manage resources whose setup/teardown awaits: HTTP sessions, DB connections and transactions, asyncio.Lock/Semaphore, TaskGroups, timeouts. Build them with `__aenter__/__aexit__` or `@asynccontextmanager`, and combine many with `AsyncExitStack`.'],
+  ['t', 'Design a polite, robust async web crawler.', 'Components: a URL frontier as an `asyncio.Queue` with a seen-set to avoid duplicates; N worker tasks in a TaskGroup; a per-host Semaphore (and optionally a token-bucket rate limiter) to respect sites; robots.txt checks; per-request timeouts plus a global deadline; retries with exponential backoff and jitter for timeouts and 5xx, never for 4xx; a parser that yields links to enqueue (respecting depth limits); a single shared HTTP client session; structured logging and metrics (fetched, failed, queued).\nShutdown: on deadline or signal, cancel the TaskGroup, drain, and persist the frontier so the crawl can resume.'],
+  ['t', 'How do you bridge sync and async code safely?', 'At the top level of a sync program, start async code with `asyncio.run(main())` once; do not call it repeatedly or from inside a running loop. Sync code running in a worker thread that needs to call into a running loop uses `asyncio.run_coroutine_threadsafe(coro, loop).result(timeout)`. Async code calling sync blocking code uses `to_thread`/`run_in_executor`.\nAvoid nested event loops (nest_asyncio) in production; in frameworks that already run a loop (Jupyter, FastAPI), just await. Libraries should ideally offer both sync and async APIs rather than wrapping one in the other.'],
+  ['t', 'What are “fire-and-forget” tasks and how do you make them safe?', 'Tasks started with create_task whose result nobody awaits (sending analytics, warming caches). Risks: the loop keeps only weak references, so unreferenced tasks may be garbage-collected mid-run; exceptions are only logged as “Task exception was never retrieved”; they are not cancelled on shutdown and may be cut off.\nMake them safe: keep references in a set and discard on completion, attach a done-callback that logs exceptions with context, apply timeouts, and on shutdown cancel and await them. Prefer a TaskGroup owned by a long-lived component, or a durable queue for work that must not be lost.'],
+  ['t', 'Explain exponential backoff with jitter and why both parts matter.', 'Exponential backoff waits longer after each failure (`base * 2**attempt`, capped), giving the failing dependency time to recover instead of hammering it. Jitter randomises the delay (full jitter: uniform between 0 and the computed delay, or ±50%), so many clients that failed at the same moment do not retry in synchronised waves (thundering herd) that cause repeated overload.\nAlso cap total attempts and total time (deadline), honour Retry-After headers, and only retry idempotent operations on transient errors.'],
+  ['t', 'How do contextvars behave with asyncio tasks?', 'Each Task runs in a copy of the context that was current when the task was created. Setting a ContextVar inside a task affects only that task (and tasks it creates afterwards), not concurrently running tasks or the parent. `asyncio.to_thread` and `loop.run_in_executor` with `contextvars.copy_context().run` propagate context into threads.\nThis makes ContextVar the right tool for request-scoped data (request id, user, locale, tracing span) in async servers, unlike globals or threading.local which would leak between concurrent requests on the same thread.'],
+  ['t', 'How would you implement graceful shutdown for an asyncio service?', 'Install signal handlers (`loop.add_signal_handler(SIGTERM, stop_event.set)`) that set an Event. The main coroutine stops accepting new work (close the server, stop consuming from the queue), waits for in-flight requests/tasks to finish up to a grace period (`asyncio.wait_for(drain(), timeout)`), then cancels remaining tasks and awaits them, closes client sessions and DB pools, and flushes logs/metrics.\nFrameworks (uvicorn, aiohttp) provide lifespan hooks; make background tasks part of a TaskGroup or tracked set so they are included in shutdown.'],
+  ['c', 'Bounded concurrent map', 'Write `async def bounded_map(fn, items, limit)` returning results in input order, running at most `limit` calls of `fn(item)` concurrently (use a Semaphore), and propagating the first exception after letting already-started calls finish.', `import asyncio
+
+async def bounded_map(fn, items, limit):
+    return await asyncio.gather(*(fn(x) for x in items))`, `import asyncio
+active = peak = 0
+async def work(x):
+    global active, peak
+    active += 1; peak = max(peak, active)
+    await asyncio.sleep(0.01)
+    active -= 1
+    return x * x
+assert await bounded_map(work, list(range(7)), 3) == [0, 1, 4, 9, 16, 25, 36]
+assert peak <= 3, peak
+peak = 0
+assert await bounded_map(work, [], 2) == []`, `import asyncio
+
+async def bounded_map(fn, items, limit):
+    sem = asyncio.Semaphore(limit)
+    async def run(x):
+        async with sem:
+            return await fn(x)
+    return await asyncio.gather(*(run(x) for x in items))`],
+  ['c', 'Async token-bucket limiter', 'Write class `AsyncRateLimiter(rate, burst, clock, sleep)` with `async acquire()` that waits (by awaiting the injected `sleep(seconds)`) until a token is available, refilling `rate` tokens per second up to `burst`. Use the injected clock so tests are deterministic.', `class AsyncRateLimiter:
+    def __init__(self, rate, burst, clock, sleep):
+        self.rate = rate
+    async def acquire(self):
+        return None`, `now = [0.0]
+slept = []
+async def fake_sleep(s):
+    slept.append(round(s, 3)); now[0] += s
+lim = AsyncRateLimiter(rate=2, burst=2, clock=lambda: now[0], sleep=fake_sleep)
+for _ in range(4):
+    await lim.acquire()
+assert slept == [0.5, 0.5], slept
+now[0] += 10
+await lim.acquire(); await lim.acquire()
+assert slept == [0.5, 0.5]`, `class AsyncRateLimiter:
+    def __init__(self, rate, burst, clock, sleep):
+        self.rate, self.burst, self.clock, self.sleep = rate, burst, clock, sleep
+        self.tokens, self.last = float(burst), clock()
+    def _refill(self):
+        now = self.clock()
+        self.tokens = min(self.burst, self.tokens + (now - self.last) * self.rate)
+        self.last = now
+    async def acquire(self):
+        self._refill()
+        while self.tokens < 1:
+            await self.sleep((1 - self.tokens) / self.rate)
+            self._refill()
+        self.tokens -= 1`],
+  ['c', 'Paginated async stream', 'Write async generator `iterate_pages(fetch_page, limit=None)` where `await fetch_page(cursor)` returns `{"items": [...], "next": cursor_or_None}` (start with cursor None). Yield items one by one, stop after `limit` items if given, and never fetch a page you do not need.', `async def iterate_pages(fetch_page, limit=None):
+    page = await fetch_page(None)
+    for item in page["items"]:
+        yield item`, `pages = {None: {"items": [1, 2], "next": "p2"}, "p2": {"items": [3, 4], "next": "p3"}, "p3": {"items": [5], "next": None}}
+fetched = []
+async def fetch_page(cursor):
+    fetched.append(cursor)
+    return pages[cursor]
+assert [x async for x in iterate_pages(fetch_page)] == [1, 2, 3, 4, 5]
+fetched.clear()
+assert [x async for x in iterate_pages(fetch_page, limit=3)] == [1, 2, 3]
+assert fetched == [None, "p2"], fetched`, `async def iterate_pages(fetch_page, limit=None):
+    cursor, count = None, 0
+    while True:
+        if limit is not None and count >= limit:
+            return
+        page = await fetch_page(cursor)
+        for item in page["items"]:
+            if limit is not None and count >= limit:
+                return
+            yield item
+            count += 1
+        cursor = page["next"]
+        if cursor is None:
+            return`],
+],
+};

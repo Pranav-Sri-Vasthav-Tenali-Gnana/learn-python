@@ -1,0 +1,50 @@
+// Browser-side verifier for the Test Yourself banks (run from the course page on the local server):
+//   const v = await import('/tools/verify-tests.js'); v.start(['m01', 'm02']);  then read window.__vt
+// Checks: every 'o' snippet prints exactly its marked option; every 'c' starter fails and solution passes.
+// Each run has a time limit; a hung snippet is reported and the Python worker is restarted.
+const LIMIT_MS = 20000;
+async function worker() {
+  const w = new Worker('/js/pyworker.js'); let seq = 0; const pend = new Map();
+  await new Promise(r => w.onmessage = e => { if (e.data.type === 'ready') r(); else if (e.data.type === 'done') { pend.get(e.data.id)?.(e.data); pend.delete(e.data.id); } });
+  return {
+    send: m => new Promise(r => {
+      const id = ++seq; pend.set(id, r); w.postMessage({ id, ...m });
+      setTimeout(() => { if (pend.has(id)) { pend.delete(id); r({ ok: false, timeout: true, error: 'TIMEOUT after ' + LIMIT_MS + ' ms' }); } }, LIMIT_MS);
+    }),
+    close: () => w.terminate(),
+  };
+}
+const norm = s => String(s ?? '').replace(/\s+$/gm, '').trim();
+export function start(files) {
+  window.__vt = { status: 'running', checked: 0, problems: [] };
+  (async () => {
+    let W = await worker();
+    const run = async msg => { const r = await W.send(msg); if (r.timeout) { W.close(); W = await worker(); } return r; };
+    for (const f of files) {
+      const bank = (await import(`/js/tests/${f}.js?t=${Date.now()}`)).default;
+      for (const [id, qs] of Object.entries(bank)) {
+        for (const [i, q] of qs.entries()) {
+          const where = `${id} Q${i + 1}`;
+          if (q[0] === 'o') {
+            const r = await run({ code: q[1] });
+            const got = norm(r.ok ? r.out : (r.out ? r.out + '\n' : '') + String(r.error).split('\n').pop());
+            window.__vt.checked++;
+            if (got !== norm(q[2][q[3]])) {
+              const other = q[2].findIndex(o => norm(o) === got);
+              window.__vt.problems.push(`${where}: expected option ${q[3]} ${JSON.stringify(q[2][q[3]])} but printed ${JSON.stringify(got.slice(0, 160))}${other >= 0 ? ' (= option ' + other + ')' : ''}`);
+            }
+          } else if (q[0] === 'c') {
+            const s = await run({ code: q[3], tests: q[4] });
+            const g = await run({ code: q[5], tests: q[4] });
+            window.__vt.checked++;
+            if (s.ok && s.test?.passed) window.__vt.problems.push(`${where} (${q[1]}): starter PASSES`);
+            if (!(g.ok && g.test?.passed)) window.__vt.problems.push(`${where} (${q[1]}): solution FAILS ${String(g.error || g.test?.error || '').slice(-200)}`);
+          }
+        }
+      }
+    }
+    W.close();
+    window.__vt.status = 'done';
+  })().catch(e => { window.__vt.status = 'error ' + e; });
+  return 'started';
+}

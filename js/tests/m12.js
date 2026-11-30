@@ -1,0 +1,654 @@
+export default {
+'typing-basics': [
+  ['m', 'Does Python enforce type hints at runtime?', ['Yes always', 'No; checkers and some libraries use them, the interpreter ignores them', 'Only for ints', 'Only in 3.12'], 1, 'Stored in __annotations__.'],
+  ['m', 'What does `int | None` mean?', ['int or a missing parameter', 'A value that may be an int or None', 'Optional parameter with default', 'Any'], 1, 'Same as Optional[int].'],
+  ['m', 'Which parameter type is best for a function that only iterates?', ['list[str]', 'Iterable[str]', 'Any', 'tuple'], 1, 'Accept abstract, return concrete.'],
+  ['m', 'What is `Literal["r", "w"]` for?', ['Strings in general', 'Restricting a value to specific constants', 'Regex', 'Enums only'], 1, 'Mode flags.'],
+  ['m', 'TypedDict describes…', ['a class', 'the shape of a dict with specific keys and value types', 'a dataclass', 'an Enum'], 1, 'Still a plain dict at runtime.'],
+  ['m', 'NewType("UserId", int) gives…', ['a subclass at runtime', 'a distinct type for the checker with zero runtime cost', 'validation', 'an Enum'], 1, 'UserId(5) returns 5.'],
+  ['m', 'Why prefer `object` over `Any` for unknown values?', ['Speed', 'The checker forces you to narrow before use; Any disables checking', 'No difference', 'object is faster'], 1, 'Any spreads.'],
+  ['m', 'What does `Final` mean?', ['Cannot be subclassed', 'A name that must not be reassigned (checker-enforced)', 'Immutable value', 'Constant at runtime'], 1, 'Not enforced at runtime.'],
+  ['m', 'Which construct narrows `x: int | str`?', ['cast', 'isinstance(x, int) in an if', 'type hints', 'assert False'], 1, 'Flow-sensitive typing.'],
+  ['m', 'What does `assert_never(x)` in a final match case achieve?', ['Runtime speed', 'Checker error if a union/enum case is not handled (exhaustiveness)', 'Logging', 'Nothing'], 1, '3.11 typing.'],
+  ['m', 'What is a TypeGuard / TypeIs function?', ['A decorator', 'A user-defined predicate that narrows types for the checker', 'A runtime validator', 'A metaclass'], 1, 'TypeIs (3.13) narrows both branches.'],
+  ['m', 'Why annotate `-> None` on a function?', ['Required', 'Otherwise mypy treats unannotated functions as untyped and skips checking their bodies', 'Speed', 'Docs only'], 1, 'Or use --check-untyped-defs.'],
+  ['m', '`dict[str, int]` is accepted where `Mapping[str, float]` is expected because…', ['dicts are floats', 'Mapping is read-only (covariant in values) and int is compatible with float', 'No reason', 'It is not'], 1, 'dict[str, float] would reject it (invariant).'],
+  ['m', 'Where are third-party types for untyped libraries found?', ['In the library always', 'Stub packages like types-requests (typeshed)', 'PEP 8', 'Nowhere'], 1, 'Or py.typed packages.'],
+  ['m', 'What does `reveal_type(x)` do?', ['Prints at runtime always', 'Asks the checker to report the inferred type', 'Casts', 'Raises'], 1, 'Debugging types (also typing.reveal_type at runtime in 3.11).'],
+  ['m', 'What does `# type: ignore[arg-type]` do?', ['Fixes the bug', 'Suppresses one specific checker error on that line', 'Disables mypy', 'Nothing'], 1, 'Always give the code.'],
+  ['m', 'What does `from __future__ import annotations` change?', ['Adds types', 'Stores annotations as strings (postponed evaluation)', 'Enables runtime checks', 'Removes annotations'], 1, 'Helps forward refs and import cycles.'],
+  ['m', 'Is `isinstance(x, list[int])` valid?', ['Yes', 'No: parameterised generics are not runtime-checkable (TypeError)', 'Only in 3.12', 'Returns False'], 1, 'Check list then elements.'],
+  ['m', 'What does `cast(int, x)` do at runtime?', ['Converts x', 'Returns x unchanged; it only informs the checker', 'Validates', 'Raises if wrong'], 1, 'A promise you must keep.'],
+  ['m', 'Gradual typing means…', ['Types are mandatory', 'Unannotated code is treated as Any and typing can be adopted incrementally', 'Types slowly appear at runtime', 'Only new code is checked by Python'], 1, 'Module by module.'],
+  ['o', `def greet(name: str, times: int = 1) -> str:
+    return name * times
+print(greet("ab", 2), greet(3, 2), greet.__annotations__["return"].__name__)`, ["abab 6 str", "abab TypeError str", "ab 6 str", "TypeError"], 0, 'Runtime ignores hints.'],
+  ['o', `from typing import TypedDict, NotRequired
+class Movie(TypedDict):
+    title: str
+    year: NotRequired[int]
+m: Movie = {"title": "Up"}
+print(type(m).__name__, m, Movie.__required_keys__)`, ["dict {'title': 'Up'} frozenset({'title'})", "Movie {'title': 'Up'} {'title'}", "dict {'title': 'Up'} frozenset({'title', 'year'})", "TypeError"], 0, 'Plain dict at runtime; metadata on the class.'],
+  ['o', `from typing import NewType
+UserId = NewType("UserId", int)
+u = UserId(42)
+print(u, type(u).__name__, UserId.__supertype__.__name__)`, ["42 int int", "42 UserId int", "UserId(42) int int", "TypeError"], 0, 'Zero runtime cost.'],
+  ['o', `from typing import get_type_hints, Optional
+def f(a: int, b: Optional[str] = None) -> list[int]: ...
+h = get_type_hints(f)
+print(h["a"].__name__, h["b"], h["return"])`, ["int typing.Optional[str] list[int]", "int str list[int]", "int Optional[str] list", "TypeError"], 0, 'Optional[str] repr.'],
+  ['o', `from typing import get_origin, get_args
+print(get_origin(dict[str, list[int]]).__name__, get_args(dict[str, list[int]]))`, ["dict (<class 'str'>, list[int])", "dict (str, list)", "Dict (<class 'str'>, list[int])", "None ()"], 0, 'Taking generics apart.'],
+  ['o', `try:
+    isinstance([1], list[int])
+except TypeError:
+    print("not runtime-checkable")`, ["not runtime-checkable", "True", "False", "None"], 0, 'Parameterised generics.'],
+  ['o', `from typing import cast
+x = cast(int, "not an int")
+print(x, type(x).__name__)`, ["not an int str", "0 int", "TypeError", "not an int int"], 0, 'cast does nothing at runtime.'],
+  ['o', `from typing import Literal, get_args
+Mode = Literal["r", "w", "a"]
+def check(m: str) -> bool: return m in get_args(Mode)
+print(check("w"), check("x"), get_args(Mode))`, ["True False ('r', 'w', 'a')", "True True ('r', 'w', 'a')", "False False ()", "TypeError"], 0, 'Literal values accessible at runtime.'],
+  ['o', `from typing import assert_never
+def area(kind: str) -> int:
+    match kind:
+        case "sq": return 4
+        case "tri": return 3
+        case _:
+            assert_never(kind)
+print(area("sq"))
+try:
+    area("hex")
+except AssertionError:
+    print("unhandled case")`, ["4\nunhandled case", "4", "unhandled case", "None"], 0, 'assert_never raises at runtime too.'],
+  ['o', `from __future__ import annotations
+def f(x: UndefinedName) -> int: return 1
+print(f.__annotations__, f(0))`, ["{'x': 'UndefinedName', 'return': 'int'} 1", "NameError", "{'x': UndefinedName} 1", "{} 1"], 0, 'Annotations stored as strings, never evaluated.'],
+  ['o', `from typing import TypeGuard
+def all_str(xs: list[object]) -> TypeGuard[list[str]]:
+    return all(isinstance(x, str) for x in xs)
+items: list[object] = ["a", "b"]
+if all_str(items):
+    print(" ".join(items).upper())`, ["A B", "a b", "TypeError", ""], 0, 'Custom narrowing (runtime is a normal bool).'],
+  ['o', `from collections.abc import Iterable
+def total(xs: Iterable[int]) -> int: return sum(xs)
+print(total([1, 2]), total((3,)), total(x for x in range(3)), total({4: "a"}))`, ["3 3 3 4", "3 3 3 TypeError", "3 TypeError 3 4", "TypeError"], 0, 'Any iterable of ints works.'],
+  ['t', 'What are type hints for, and how should a team adopt them?', 'Type hints document interfaces, let static checkers (mypy, pyright) find bugs before running code (None handling, wrong argument types, typos in attributes, wrong return types), power IDE completion and safe refactoring, and feed runtime libraries (dataclasses, Pydantic, FastAPI). The interpreter itself ignores them.\nAdoption: add a checker to CI with permissive settings, annotate public functions and data models first, enable stricter options per package as modules are cleaned up, install stub packages, forbid new untyped code in strict packages, and use `reveal_type` to learn. Typing is gradual, so it can be adopted incrementally.'],
+  ['t', 'Explain Optional, unions and None handling with an API design perspective.', '`X | None` (Optional[X]) means the value may be None; the checker forces every caller to handle None before using it (narrowing with `if x is not None`, early returns). It is the most valuable annotation because None errors are so common. Note it says nothing about whether a parameter has a default.\nDesign choice: returning `User | None` for lookups is reasonable when absence is normal; raising an exception keeps the return type clean when absence is exceptional. Avoid functions returning many unrelated types; use separate functions or a result object.'],
+  ['t', 'Why is Any dangerous and how do you contain it?', 'Any is compatible with everything in both directions, so operations on an Any value are not checked and Any propagates: values derived from it are also Any. JSON parsing, untyped libraries, missing annotations and `# type: ignore` all introduce it, so a codebase can look typed while checking little.\nContain it by validating external data into typed objects at the boundary (TypedDict + validation, dataclasses, Pydantic), using `object` when you mean “unknown”, installing stubs, avoiding casts, and enabling options like `--disallow-any-generics`, `--warn-return-any`, or pyright strict mode in mature packages.'],
+  ['t', 'How do checkers narrow types, and how do you write your own narrowing functions?', 'Checkers follow control flow: after `if x is None: return`, x is non-optional; inside `if isinstance(x, str)` it is str; `match` cases narrow by pattern; truthiness, `in` with Literal values, `callable()`, and comparisons with Enum members narrow too. Assignments and early exits update the narrowed type.\nFor custom checks, return `TypeGuard[T]` (narrows the positive branch) or `TypeIs[T]` (3.13, narrows both branches) from a boolean function. For exhaustiveness, call `assert_never(x)` in the final branch so adding a new variant produces a type error where it is unhandled.'],
+  ['t', 'Explain variance as it applies to list vs Sequence parameters.', '`list[T]` is invariant: a `list[int]` is not a `list[float]` because a function accepting `list[float]` could append a float to a list that callers think contains only ints. `Sequence[T]` is read-only and covariant: a `Sequence[int]` can be used where `Sequence[float]` is expected, since the function can only read numbers.\nSo annotate parameters with the least capable abstract type you need (`Iterable`, `Sequence`, `Mapping`), which makes your functions accept more callers’ types without errors, and annotate return values concretely.'],
+  ['t', 'What are TypedDict, NamedTuple and dataclasses each good for?', 'TypedDict types existing dict-shaped data (JSON payloads, kwargs) without changing runtime representation; good at boundaries after validation or for compatibility with code expecting dicts; no runtime checks. NamedTuple is an immutable, tuple-compatible record with names; good for lightweight return values. Dataclasses define real classes with defaults, methods, optional immutability and validation hooks; the default for domain objects.\nChoose by runtime needs: keep dicts (TypedDict), need tuple behaviour (NamedTuple), or need a class (dataclass).'],
+  ['t', 'How do you type code that interacts with untyped third-party libraries?', 'Look for stub packages (types-*) or libraries shipping py.typed. If none exist, wrap the library in a thin typed adapter module (your functions have precise signatures; the Any stays inside), or write local stub files (`.pyi`) for the parts you use, configured via mypy_path/stubPath. Use `# type: ignore[import-untyped]` with a code only where necessary.\nThe adapter approach also isolates the library for testing and replacement.'],
+  ['t', 'What does `from __future__ import annotations` do and what are its trade-offs?', 'It makes all annotations in the module stored as strings (PEP 563) instead of evaluated at definition time. Benefits: forward references without quotes, no import cycles caused by annotation-only imports (combine with TYPE_CHECKING), slightly faster imports. Trade-offs: runtime consumers must evaluate strings (get_type_hints), which fails if names are only imported under TYPE_CHECKING or defined in local scopes, affecting libraries like Pydantic or FastAPI in some patterns.\nPython 3.14 introduces deferred evaluation (PEP 649/749) as the default, which evaluates annotations lazily when accessed.'],
+  ['t', 'Describe mypy/pyright configuration for a growing codebase.', 'Configure in pyproject.toml: a baseline (`python_version`, `warn_unused_ignores`, `warn_redundant_casts`, `check_untyped_defs`), then per-module overrides that enable `strict = true` for well-typed packages and relax rules (`ignore_errors`) for legacy ones. Run the checker in CI and pre-commit; fail on new errors. Pyright can run in “basic” for most code and “strict” per file with comments.\nTrack progress (percentage of strict modules), require annotations for new public functions, and review `# type: ignore` usage in code review.'],
+  ['t', 'What are common typing mistakes you would flag in code review?', 'Using `list`/`dict` parameter types where `Iterable`/`Mapping` would do; `Optional` misunderstood as optional parameter; `Any` used to silence errors; bare `# type: ignore`; overly wide unions as return types; mutable default arguments with type hints that look fine; `cast` to paper over wrong types; annotating with concrete classes where a Protocol would allow fakes; missing return annotations on public functions; and type hints that contradict runtime behaviour (function sometimes returns None).\nEach reduces the value of the checker or misleads readers.'],
+  ['c', 'Runtime type check for simple hints', 'Write `check_call(fn, *args, **kwargs)` that binds arguments to `fn`’s signature and verifies them against `typing.get_type_hints(fn)` supporting plain classes, `X | None`/`Optional[X]`, and `list[X]` (check every element). Raise `TypeError` naming the parameter on mismatch; otherwise return `fn(*args, **kwargs)`.', `def check_call(fn, *args, **kwargs):
+    return fn(*args, **kwargs)`, `from typing import Optional
+def f(name: str, tags: list[str], limit: Optional[int] = None) -> str:
+    return name + str(len(tags)) + str(limit)
+assert check_call(f, "a", ["x", "y"]) == "a2None" and check_call(f, "a", [], limit=3) == "a03"
+for bad, param in [((1, []), "name"), (("a", ["x", 2]), "tags"), (("a", [], "3"), "limit")]:
+    try:
+        check_call(f, *bad); raise AssertionError("should fail " + param)
+    except TypeError as e:
+        assert param in str(e), e`, `import inspect, typing, types
+
+def _ok(value, hint):
+    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if hint is type(None):
+        return value is None
+    if origin in (typing.Union, types.UnionType):
+        return any(_ok(value, a) for a in args)
+    if origin is list:
+        return isinstance(value, list) and all(_ok(v, args[0]) for v in value) if args else isinstance(value, list)
+    if isinstance(hint, type):
+        return isinstance(value, hint)
+    return True
+
+def check_call(fn, *args, **kwargs):
+    hints = typing.get_type_hints(fn)
+    bound = inspect.signature(fn).bind(*args, **kwargs)
+    bound.apply_defaults()
+    for name, value in bound.arguments.items():
+        if name in hints and not _ok(value, hints[name]):
+            raise TypeError(f"{name}: expected {hints[name]}, got {value!r}")
+    return fn(*args, **kwargs)`],
+  ['c', 'Validate a TypedDict at runtime', 'Write `validate_typed_dict(td_class, data)` that checks a dict against a TypedDict class: all `__required_keys__` present, no unknown keys, and each present value is an instance of its annotated class (plain classes only). Return the data on success; raise ValueError listing problems otherwise.', `def validate_typed_dict(td_class, data):
+    return data`, `from typing import TypedDict, NotRequired
+class Movie(TypedDict):
+    title: str
+    year: NotRequired[int]
+assert validate_typed_dict(Movie, {"title": "Up"}) == {"title": "Up"}
+assert validate_typed_dict(Movie, {"title": "Up", "year": 2009})["year"] == 2009
+for bad in [{}, {"title": 1}, {"title": "x", "year": "2009"}, {"title": "x", "rating": 5}]:
+    try:
+        validate_typed_dict(Movie, bad); raise AssertionError(bad)
+    except ValueError:
+        pass`, `import typing
+
+def validate_typed_dict(td_class, data):
+    hints = typing.get_type_hints(td_class)
+    problems = []
+    for key in td_class.__required_keys__:
+        if key not in data:
+            problems.append("missing " + key)
+    for key, value in data.items():
+        if key not in hints:
+            problems.append("unknown key " + key)
+        elif isinstance(hints[key], type) and not isinstance(value, hints[key]):
+            problems.append(f"{key} should be {hints[key].__name__}")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return data`],
+  ['c', 'Exhaustive event handling', 'Given `Literal["created", "paid", "shipped"]` event kinds, write `describe(kind)` using `match` with one case per kind ("Order created", "Payment received", "On its way") and `assert_never` in the default case; also write `KINDS` as the tuple of allowed kinds derived with `typing.get_args`.', `from typing import Literal
+
+Kind = Literal["created", "paid", "shipped"]
+
+def describe(kind):
+    return "?"`, `assert describe("created") == "Order created" and describe("paid") == "Payment received" and describe("shipped") == "On its way"
+assert KINDS == ("created", "paid", "shipped")
+try:
+    describe("refunded"); raise AssertionError
+except AssertionError as e:
+    assert "refunded" in str(e) or "Expected code to be unreachable" in str(e)`, `from typing import Literal, assert_never, get_args
+
+Kind = Literal["created", "paid", "shipped"]
+KINDS = get_args(Kind)
+
+def describe(kind: Kind) -> str:
+    match kind:
+        case "created":
+            return "Order created"
+        case "paid":
+            return "Payment received"
+        case "shipped":
+            return "On its way"
+        case _:
+            assert_never(kind)`],
+],
+'generics': [
+  ['m', 'Why use a TypeVar instead of Any in `def first(xs)`?', ['Speed', 'To link input and output types: str in → str out', 'Runtime checks', 'Required syntax'], 1, 'Any erases information.'],
+  ['m', 'Python 3.12 generic function syntax?', ['def f<T>(x: T)', 'def f[T](x: T) -> T', 'def f(x: T) with T global only', 'generic def'], 1, 'PEP 695.'],
+  ['m', 'What does `T: Sized` (bound) mean?', ['T must be exactly Sized', 'T can be any subtype of Sized, and the precise type is preserved', 'T is Sized at runtime', 'Nothing'], 1, 'Bounded TypeVar.'],
+  ['m', 'What do constraints `S: (str, bytes)` mean?', ['Either type, mixing allowed', 'S is exactly str or exactly bytes, consistently within a call', 'A union', 'A tuple type'], 1, 'Like AnyStr.'],
+  ['m', 'Which is covariant?', ['list[T]', 'Sequence[T]', 'dict[K, V] in V', 'set[T]'], 1, 'Read-only containers.'],
+  ['m', 'Callable parameter types are…', ['covariant', 'contravariant', 'invariant', 'bivariant'], 1, 'A handler of Animal can be used where a handler of Cat is expected.'],
+  ['m', 'What does ParamSpec capture?', ['Return type', 'A callable’s entire parameter list', 'Keyword names only', 'Defaults'], 1, 'For typing decorators.'],
+  ['m', 'How are wrapper parameters annotated with ParamSpec P?', ['*args: Any', '*args: P.args, **kwargs: P.kwargs', '*args: P', 'args: list'], 1, 'Preserves the signature.'],
+  ['m', 'What does Concatenate do?', ['Joins strings', 'Describes adding/removing leading parameters (e.g. injected session)', 'Merges classes', 'Combines TypeVars'], 1, 'Callable[Concatenate[Session, P], R].'],
+  ['m', 'What does `-> Self` give a fluent method?', ['The base class type always', 'The subclass type when called on a subclass', 'Any', 'None'], 1, '3.11 typing.Self.'],
+  ['m', 'When is @overload appropriate?', ['Always', 'When the return type depends on argument types/values', 'For speed', 'For runtime dispatch'], 1, 'Static only; one real implementation.'],
+  ['m', 'Do instances remember their type parameter (`Box[int]()`)?', ['Yes, fully', 'No: type erasure; isinstance(x, Box[int]) is not allowed', 'Only with slots', 'Only in 3.12'], 1, '__orig_class__ is set but not for checks.'],
+  ['m', 'Generic class syntax in 3.12?', ['class Box(Generic): ...', 'class Box[T]: ...', 'class Box<T>: ...', 'generic class Box'], 1, 'Variance inferred.'],
+  ['m', 'How does the 3.12 syntax handle variance?', ['Must declare covariant=True', 'Inferred from usage by the checker', 'Always invariant', 'Not supported'], 1, 'Infer-variance.'],
+  ['m', 'What is `type Pair[T] = tuple[T, T]`?', ['A runtime tuple', 'A generic type alias (PEP 695, lazily evaluated)', 'A class', 'A TypeVar'], 1, '3.12 type statement.'],
+  ['m', 'Typing a decorator with `Callable[..., Any]` causes…', ['nothing', 'decorated functions lose their signatures for the checker', 'runtime errors', 'speedups'], 1, 'Use ParamSpec.'],
+  ['m', 'Which is a generic Protocol?', ['class P(Protocol): ...', 'class SupportsRead[T](Protocol): def read(self) -> T: ...', 'TypeVar', 'NewType'], 1, 'Structural + generic.'],
+  ['m', 'A TypeVar used only once in a signature is…', ['required', 'pointless; equivalent to object/upper bound', 'covariant', 'an error at runtime'], 1, 'Link at least two positions.'],
+  ['m', '`type[E]` as a parameter means…', ['an instance of E', 'the class E itself (or a subclass)', 'a string', 'a Protocol'], 1, 'E.g. subscribe(OrderPlaced, handler).'],
+  ['m', 'Best way to name a complex Callable type?', ['Repeat it everywhere', 'A type alias (type Handler[E] = Callable[[E], None])', 'Any', 'Comments'], 1, 'Readability.'],
+  ['o', `from typing import TypeVar, Sequence
+T = TypeVar("T")
+def first(xs: Sequence[T]) -> T: return xs[0]
+print(first([3, 1]), first("hey"), first((None,)))`, ["3 h None", "3 hey None", "[3] h None", "TypeError"], 0, 'Runtime just indexes.'],
+  ['o', `from typing import Generic, TypeVar
+T = TypeVar("T")
+class Box(Generic[T]):
+    def __init__(self, v: T): self.v = v
+b = Box[int](5)
+print(b.v, type(b).__name__, b.__orig_class__)`, ["5 Box __main__.Box[int]", "5 Box[int] int", "5 Box Box", "TypeError"], 0, '__orig_class__ records the alias used.'],
+  ['o', `from typing import TypeVar
+T = TypeVar("T", bound=int)
+S = TypeVar("S", str, bytes)
+print(T.__bound__.__name__, S.__constraints__)`, ["int (<class 'str'>, <class 'bytes'>)", "int ()", "None (str, bytes)", "TypeError"], 0, 'Introspecting TypeVars.'],
+  ['o', `def first[T](xs: list[T]) -> T:
+    return xs[0]
+print(first.__type_params__, first([9]))`, ["(T,) 9", "() 9", "[T] 9", "SyntaxError"], 0, 'PEP 695 functions expose __type_params__.'],
+  ['o', `from typing import Generic, TypeVar
+T = TypeVar("T")
+class Stack(Generic[T]):
+    def __init__(self) -> None:
+        self.items: list[T] = []
+    def push(self, x: T) -> "Stack[T]":
+        self.items.append(x)
+        return self
+print(Stack.__parameters__, Stack[int]().push(1).push(2).items)`, ["(~T,) [1, 2]", "() [1, 2]", "TypeError", "(~T,) []"], 0, 'A classic Generic[T] class records its TypeVars in __parameters__ (printed as ~T); Stack[int] is only a runtime alias, so the instance works normally. The 3.12 form `class Stack[T]:` is equivalent and exposes __type_params__ instead.'],
+  ['o', `type Pair[T] = tuple[T, T]
+print(Pair.__name__, Pair.__value__, Pair[int])`, ["Pair tuple[T, T] Pair[int]", "Pair tuple Pair", "tuple tuple[T, T] tuple[int, int]", "SyntaxError"], 0, 'Lazy type alias.'],
+  ['o', `import functools, inspect
+from typing import Callable, ParamSpec, TypeVar
+P = ParamSpec("P"); R = TypeVar("R")
+def logged(fn: Callable[P, R]) -> Callable[P, R]:
+    @functools.wraps(fn)
+    def w(*args: P.args, **kwargs: P.kwargs) -> R:
+        return fn(*args, **kwargs)
+    return w
+@logged
+def area(w: float, h: float = 1.0) -> float: return w * h
+print(area(2, h=3), inspect.signature(area))`, ["6 (w: float, h: float = 1.0) -> float", "6 (*args, **kwargs)", "6.0 (w, h)", "TypeError"], 0, 'Signature preserved at runtime by wraps; statically by ParamSpec.'],
+  ['o', `from typing import overload, Literal
+@overload
+def parse(s: str, as_int: Literal[True]) -> int: ...
+@overload
+def parse(s: str, as_int: Literal[False] = ...) -> str: ...
+def parse(s, as_int=False):
+    return int(s) if as_int else s.strip()
+print(parse(" 7 ", True), repr(parse(" 7 ")))`, ["7 '7'", "7 ' 7 '", "TypeError", "' 7 ' '7'"], 0, 'Only the last definition exists at runtime.'],
+  ['o', `from typing import Self
+class Builder:
+    def __init__(self): self.parts = []
+    def add(self, p) -> Self:
+        self.parts.append(p); return self
+class HtmlBuilder(Builder):
+    def bold(self, t) -> Self:
+        return self.add("<b>" + t + "</b>")
+print(HtmlBuilder().add("x").bold("y").parts)`, ["['x', '<b>y</b>']", "['x']", "AttributeError", "['<b>y</b>']"], 0, 'Self keeps the subclass type.'],
+  ['o', `from typing import Protocol, TypeVar
+T = TypeVar("T", covariant=True)
+class Source(Protocol[T]):
+    def read(self) -> T: ...
+class Num:
+    def read(self) -> int: return 7
+def take(src: Source[int]) -> int: return src.read() * 2
+print(take(Num()))`, ["14", "7", "TypeError", "None"], 0, 'Structural generic protocol.'],
+  ['o', `from typing import Callable, TypeVar
+E = TypeVar("E")
+handlers: dict[type, list[Callable]] = {}
+def subscribe(kind: type[E], h: Callable[[E], None]) -> None:
+    handlers.setdefault(kind, []).append(h)
+class Paid:
+    def __init__(self, amt): self.amt = amt
+got = []
+subscribe(Paid, lambda e: got.append(e.amt))
+for h in handlers[Paid]: h(Paid(5))
+print(got)`, ["[5]", "[]", "TypeError", "[Paid]"], 0, 'type[E] ties handlers to classes.'],
+  ['o', `from typing import TypeVar
+T = TypeVar("T")
+def longest(a: T, b: T) -> T:
+    return a if len(a) >= len(b) else b
+print(longest([1, 2], [3]), longest("ab", "abc"))`, ["[1, 2] abc", "[3] ab", "TypeError", "[1, 2] ab"], 0, 'Generic runtime behaviour.'],
+  ['t', 'Explain generics in Python typing and when to use them.', 'Generics let a function or class work with many types while preserving the relationship between them for the type checker: `def first[T](xs: Sequence[T]) -> T` means the result type equals the element type; `class Repository[M: Model]` means `get()` returns the specific model type. Type variables are solved at each call site.\nUse generics for containers, utilities that pass values through (identity, retry, caching), repositories/services parameterised by entity type, and typed event systems. Avoid them when a concrete type or a Protocol suffices; one-off TypeVars add noise.'],
+  ['t', 'Explain covariance, contravariance and invariance with Python examples.', 'Invariant: `list[Cat]` is not a `list[Animal]` (or vice versa) because lists are read-write: a function accepting list[Animal] could insert a Dog. Covariant: read-only producers like `Sequence[Cat]`, `tuple[Cat, ...]`, `Iterator[Cat]`, `frozenset[Cat]` are usable as `Sequence[Animal]` since you can only get animals out. Contravariant: consumers like `Callable[[Animal], None]` are usable where `Callable[[Cat], None]` is expected, since a function handling any animal can handle cats.\nPractical rule: accept abstract read-only types in parameters; declare variance for classic TypeVars (covariant=True for producers), or let 3.12 syntax infer it.'],
+  ['t', 'How do you type a decorator properly?', 'Use ParamSpec and TypeVar: `def deco[**P, R](fn: Callable[P, R]) -> Callable[P, R]` with `def wrapper(*args: P.args, **kwargs: P.kwargs) -> R`. For decorators with arguments, the factory returns `Callable[[Callable[P, R]], Callable[P, R]]`. If the decorator changes the return type (e.g. may return None), reflect it (`Callable[P, R | None]`); for async functions use `Callable[P, Awaitable[R]]`/`Coroutine`. If it injects a leading parameter, use `Concatenate[Session, P]` in the input type and `P` in the output.\nAt runtime keep functools.wraps so introspection matches.'],
+  ['t', 'What is the difference between bounds and constraints on TypeVars?', 'A bound (`T: Sized` or `bound=Sized`) allows any subtype of the bound and keeps the precise type: `longest(list_a, list_b)` returns a list type. Constraints (`S: (str, bytes)`) restrict the variable to exactly one of the listed types per call (no mixing), and the result is that listed type, not a subtype.\nUse bounds for “anything with this capability”; use constraints for a small closed set of unrelated types that must not be mixed, like AnyStr.'],
+  ['t', 'What did PEP 695 (Python 3.12) change for generics?', 'It added inline type parameter syntax for functions (`def f[T](x: T) -> T`), classes (`class Box[T]:`), and type aliases (`type Pair[T] = tuple[T, T]`), scoping type parameters to the definition instead of module-level TypeVar objects. Variance of class type parameters is inferred; bounds and constraints use `T: Bound` and `T: (A, B)`; ParamSpec and TypeVarTuple use `**P` and `*Ts`. Type aliases are lazily evaluated, allowing forward and recursive references.\nIt reduces boilerplate and errors (reusing TypeVars across unrelated functions).'],
+  ['t', 'When would you use @overload, and what are its pitfalls?', 'Use overloads when a function’s return type depends on the argument types or literal values: `open()` returns text or binary file types depending on mode, `get(key, default)` returns `V | None` without a default and `V` with one, `parse(s, as_int=True)` returns int. The checker selects the first matching overload.\nPitfalls: overloads are verbose, must be consistent with the implementation (checkers verify partially), ordering matters, and many overloads signal an API that should be split into separate functions. At runtime only the final undecorated implementation exists.'],
+  ['t', 'Explain Self and why it is better than returning the class name.', 'Annotating `-> "Builder"` in a fluent method makes chains on subclasses lose their type: `HtmlBuilder().add(x)` would be typed as Builder, so subclass-only methods cannot follow. `-> Self` (3.11) means “the type of the receiver”, so subclasses keep their precise type through chains, alternative constructors (`@classmethod def create(cls) -> Self`), and copy/replace methods.\nBefore Self, the pattern was a TypeVar bound to the class annotating `self: T` and returning T, which is noisier.'],
+  ['t', 'How do generic Protocols differ from generic ABCs?', 'A generic Protocol (`class SupportsRead[T](Protocol): def read(self) -> T`) describes a structural interface: any class with a matching `read` method returning the right type satisfies `SupportsRead[int]`, no inheritance needed; typeshed uses this heavily for stdlib APIs. A generic ABC (`class Repository(ABC, Generic[T])`) requires implementations to subclass it and can share implementation and enforce abstract methods at runtime.\nUse Protocols for consumer-side requirements and third-party compatibility, ABCs for framework base classes.'],
+  ['t', 'Why is type erasure relevant at runtime, and how do libraries work around it?', 'Type arguments exist for the checker; at runtime `Box[int]()` creates a plain Box instance (it stores `__orig_class__` as a convenience but `isinstance(x, Box[int])` raises TypeError). Code cannot branch on the element type of a generic container without inspecting values.\nLibraries like Pydantic, FastAPI and cattrs read annotations (`typing.get_type_hints`, `get_origin`, `get_args`) from class definitions or function signatures, not from instances, to build validators and serializers. If you need runtime type information, pass the type explicitly (`load(data, as_type=list[User])`).'],
+  ['t', 'How would you keep generic signatures readable?', 'Name complex types with aliases (`type Handler[E] = Callable[[E], None]`), prefer Protocols with named methods over long Callable types (especially with keyword arguments), limit the number of type parameters, avoid stacking many overloads, put type parameters close to usage (3.12 syntax), and document intent in docstrings. If a signature is hard to read, the API might be doing too much: split it.\nRemember the audience: application code needs clarity more than maximal precision.'],
+  ['c', 'A typed generic LRU wrapper', 'Write a generic `class Cache[K, V]` (3.12 syntax) with `get(key: K) -> V | None`, `put(key: K, value: V) -> None` and LRU eviction at `capacity`. Also expose `__type_params__` (automatic with the syntax). Runtime behaviour is tested.', `class Cache:
+    def __init__(self, capacity):
+        self.data = {}
+    def get(self, key):
+        return self.data.get(key)
+    def put(self, key, value):
+        self.data[key] = value`, `c = Cache[str, int](2)
+c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3)
+assert c.get("b") is None and c.get("a") == 1 and c.get("c") == 3
+assert len(Cache.__type_params__) == 2`, `from collections import OrderedDict
+
+class Cache[K, V]:
+    def __init__(self, capacity: int) -> None:
+        self.capacity = capacity
+        self._data: OrderedDict[K, V] = OrderedDict()
+    def get(self, key: K) -> V | None:
+        if key not in self._data:
+            return None
+        self._data.move_to_end(key)
+        return self._data[key]
+    def put(self, key: K, value: V) -> None:
+        self._data[key] = value
+        self._data.move_to_end(key)
+        if len(self._data) > self.capacity:
+            self._data.popitem(last=False)`],
+  ['c', 'ParamSpec-typed retry decorator', 'Write `retry[**P, R](times: int) -> Callable[[Callable[P, R]], Callable[P, R]]` (3.12 syntax or ParamSpec) retrying on `ConnectionError`, re-raising after the last attempt, preserving the signature with functools.wraps, and annotating the wrapper with `P.args`/`P.kwargs`.', `def retry(times):
+    def deco(fn):
+        return fn
+    return deco`, `import inspect, typing
+n = {"c": 0}
+@retry(3)
+def fetch(url: str, timeout: float = 1.0) -> str:
+    n["c"] += 1
+    if n["c"] < 3: raise ConnectionError
+    return url
+assert fetch("x") == "x" and n["c"] == 3
+assert str(inspect.signature(fetch)) == "(url: str, timeout: float = 1.0) -> str"
+@retry(2)
+def down() -> None: raise ConnectionError("down")
+try:
+    down(); raise AssertionError
+except ConnectionError:
+    pass
+w = inspect.unwrap(fetch)
+assert w is not fetch`, `import functools
+from typing import Callable
+
+def retry[**P, R](times: int) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    def deco(fn: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(fn)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            for attempt in range(times):
+                try:
+                    return fn(*args, **kwargs)
+                except ConnectionError:
+                    if attempt == times - 1:
+                        raise
+            raise AssertionError("unreachable")
+        return wrapper
+    return deco`],
+  ['c', 'Typed event bus', 'Write a `Bus` with `subscribe[E](self, kind: type[E], handler: Callable[[E], None])` and `publish(event: object) -> int` that calls handlers registered for the event’s class **and its base classes** (walk the MRO) and returns how many handlers ran.', `class Bus:
+    def __init__(self):
+        self.handlers = {}
+    def subscribe(self, kind, handler):
+        self.handlers[kind] = handler
+    def publish(self, event):
+        return 0`, `class Event: pass
+class OrderPlaced(Event):
+    def __init__(self, oid): self.oid = oid
+seen = []
+bus = Bus()
+bus.subscribe(OrderPlaced, lambda e: seen.append(("order", e.oid)))
+bus.subscribe(Event, lambda e: seen.append(("any", type(e).__name__)))
+assert bus.publish(OrderPlaced(7)) == 2 and seen == [("order", 7), ("any", "OrderPlaced")]
+assert bus.publish(Event()) == 1 and bus.publish("str") == 0`, `from typing import Callable
+
+class Bus:
+    def __init__(self) -> None:
+        self._handlers: dict[type, list[Callable]] = {}
+    def subscribe[E](self, kind: type[E], handler: Callable[[E], None]) -> None:
+        self._handlers.setdefault(kind, []).append(handler)
+    def publish(self, event: object) -> int:
+        count = 0
+        for cls in type(event).__mro__:
+            for h in self._handlers.get(cls, []):
+                h(event)
+                count += 1
+        return count`],
+],
+'runtime-validation': [
+  ['m', 'Why is runtime validation needed if you use mypy?', ['It is not', 'Static checks cover your code, not untrusted data arriving at runtime (JSON, env, user input)', 'mypy is slow', 'For speed'], 1, 'Validate at boundaries.'],
+  ['m', '“Parse, don’t validate” means…', ['Use regex', 'Convert raw input into types that cannot represent invalid states, once, at the edge', 'Skip validation', 'Validate twice'], 1, 'Typed objects inside.'],
+  ['m', 'Does a dataclass check that `x: int` receives an int?', ['Yes', 'No; add checks in __post_init__ or use a validation library', 'Only frozen', 'Only with slots'], 1, 'Annotations are metadata.'],
+  ['m', 'What does Pydantic do with `"3"` for an int field in default (lax) mode?', ['Raises', 'Coerces it to 3', 'Keeps a string', 'Returns None'], 1, 'strict=True disables coercion.'],
+  ['m', 'Pydantic ValidationError contains…', ['only the first error', 'all errors with locations (field paths), messages and types', 'a stack trace only', 'nothing structured'], 1, 'e.errors().'],
+  ['m', 'Pydantic v2 method to parse a dict?', ['parse_obj', 'model_validate', 'from_dict', 'load'], 1, 'model_dump for output.'],
+  ['m', 'How do you reject unknown fields in Pydantic?', ['Nothing to do', "model_config = ConfigDict(extra='forbid')", 'strict=True', 'frozen=True'], 1, 'Catches client typos.'],
+  ['m', 'In Pydantic v2, `x: int | None` without a default is…', ['optional', 'required (must be present, may be null)', 'invalid', 'defaulted to 0'], 1, 'Add = None for optional.'],
+  ['m', 'Cross-field validation in Pydantic uses…', ['field_validator', 'model_validator(mode="after")', '__init__', 'Config'], 1, 'end >= start rules.'],
+  ['m', 'Which is NOT a good place for a database existence check?', ['Service layer', 'Inside a Pydantic validator', 'A repository call', 'A use-case function'], 1, 'Keep validators pure.'],
+  ['m', 'Where should Pydantic models typically live in a layered app?', ['Deep in the domain core', 'At the boundaries (API requests/responses, settings, messages)', 'In templates', 'Nowhere'], 1, 'Map to domain objects.'],
+  ['m', 'What does `model_construct()` do?', ['Validates', 'Builds a model WITHOUT validation (fast, dangerous)', 'Serialises', 'Copies'], 1, 'Only for trusted data.'],
+  ['m', 'Validation errors should map to which HTTP status family?', ['5xx', '4xx (400/422) with details', '2xx', '3xx'], 1, 'Client error.'],
+  ['m', 'pydantic-settings is used for…', ['HTTP', 'typed configuration from environment variables and files', 'testing', 'ORM'], 1, 'Fail fast at start-up.'],
+  ['m', 'Which library is optimised for very fast typed decoding?', ['marshmallow', 'msgspec', 'json', 'pickle'], 1, 'Also orjson for raw speed.'],
+  ['m', 'attrs differs from dataclasses by offering…', ['nothing', 'validators and converters per field, slots by default', 'JSON schema', 'async support'], 1, 'Mature third-party library.'],
+  ['m', 'Should you collect all validation errors or stop at the first?', ['First only', 'Collect all so clients can fix everything in one round', 'Neither', 'Log only'], 1, 'Better UX.'],
+  ['m', 'Defaults in Pydantic are validated…', ['always', 'not by default (validate_default=True to enable)', 'never possible', 'only for strings'], 1, 'Know the config.'],
+  ['m', 'Assignments after construction are validated in Pydantic when…', ['always', 'validate_assignment=True', 'frozen=True', 'never'], 1, 'Off by default.'],
+  ['m', 'A frozen dataclass normalising an email in __post_init__ uses…', ['self.email = ...', 'object.__setattr__(self, "email", ...)', 'replace()', 'impossible'], 1, 'Bypass FrozenInstanceError.'],
+  ['o', `from dataclasses import dataclass
+@dataclass
+class P:
+    qty: int
+p = P("three")
+print(p.qty, type(p.qty).__name__)`, ["three str", "TypeError", "3 int", "None NoneType"], 0, 'No runtime validation.'],
+  ['o', `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Email:
+    value: str
+    def __post_init__(self):
+        v = self.value.strip().lower()
+        if "@" not in v: raise ValueError("bad email")
+        object.__setattr__(self, "value", v)
+print(Email("  Ada@X.io ").value)
+try:
+    Email("nope")
+except ValueError as e:
+    print(e)`, ["ada@x.io\nbad email", "  Ada@X.io \nbad email", "ada@x.io", "FrozenInstanceError"], 0, 'Normalise + validate.'],
+  ['o', `def parse_port(raw):
+    try:
+        p = int(raw)
+    except ValueError:
+        raise ValueError(f"port must be an integer, got {raw!r}") from None
+    if not 1 <= p <= 65535:
+        raise ValueError(f"port out of range: {p}")
+    return p
+out = []
+for r in ["8080", "x", "70000"]:
+    try: out.append(parse_port(r))
+    except ValueError as e: out.append(str(e))
+print(out)`, ["[8080, \"port must be an integer, got 'x'\", 'port out of range: 70000']", "[8080, 'x', 70000]", "[8080]", "ValueError"], 0, 'Clear, specific messages.'],
+  ['o', `import json
+raw = '{"id": "7", "tags": ["a"], "extra": 1}'
+data = json.loads(raw)
+allowed = {"id", "tags"}
+errors = [f"unknown field {k}" for k in data if k not in allowed]
+clean = {"id": int(data["id"]), "tags": list(data["tags"])}
+print(clean, errors)`, ["{'id': 7, 'tags': ['a']} ['unknown field extra']", "{'id': '7', 'tags': ['a']} []", "{'id': 7} ['extra']", "KeyError"], 0, 'Parse into a clean structure.'],
+  ['o', `errors = []
+data = {"qty": 0, "email": "x"}
+if data.get("qty", 0) < 1: errors.append(("qty", "must be >= 1"))
+if "@" not in data.get("email", ""): errors.append(("email", "invalid"))
+if "id" not in data: errors.append(("id", "required"))
+print(len(errors), [e[0] for e in errors])`, ["3 ['qty', 'email', 'id']", "1 ['qty']", "2 ['qty', 'email']", "0 []"], 0, 'Collect all errors.'],
+  ['o', `from typing import TypedDict
+class Row(TypedDict):
+    id: int
+r: Row = {"id": "not an int"}
+print(r["id"], type(r).__name__)`, ["not an int dict", "TypeError", "0 Row", "not an int Row"], 0, 'TypedDict does nothing at runtime.'],
+  ['o', `from dataclasses import dataclass, field, asdict
+@dataclass
+class Item:
+    sku: str
+    qty: int = 1
+    tags: list = field(default_factory=list)
+items = [Item(**d) for d in [{"sku": "a"}, {"sku": "b", "qty": 3}]]
+print([asdict(i) for i in items])`, ["[{'sku': 'a', 'qty': 1, 'tags': []}, {'sku': 'b', 'qty': 3, 'tags': []}]", "[Item(sku='a'), Item(sku='b')]", "TypeError", "[{'sku': 'a'}, {'sku': 'b', 'qty': 3}]"], 0, 'Defaults applied.'],
+  ['o', `from dataclasses import dataclass
+try:
+    @dataclass
+    class Bad:
+        a: int = 1
+        b: int
+except TypeError:
+    print("non-default after default")`, ["non-default after default", "", "Bad", "SyntaxError"], 0, 'Field ordering rule.'],
+  ['o', `from datetime import date
+def parse_range(start, end):
+    s, e = date.fromisoformat(start), date.fromisoformat(end)
+    if e < s: raise ValueError("end before start")
+    return (e - s).days
+print(parse_range("2026-01-01", "2026-01-31"))
+try:
+    parse_range("2026-02-01", "2026-01-01")
+except ValueError as err:
+    print(err)`, ["30\nend before start", "31\nend before start", "30", "ValueError"], 0, 'Convert, then cross-field check.'],
+  ['o', `BOOL = {"true": True, "1": True, "yes": True, "false": False, "0": False, "no": False}
+def env_bool(v):
+    try:
+        return BOOL[v.strip().lower()]
+    except KeyError:
+        raise ValueError(f"not a boolean: {v!r}") from None
+print([env_bool(x) for x in ["Yes", " 0 ", "TRUE"]])`, ["[True, False, True]", "[True, True, True]", "ValueError", "['Yes', ' 0 ', 'TRUE']"], 0, 'Explicit boolean parsing (bool("0") would be True).'],
+  ['o', `print(bool("False"), bool(""), bool("0"))`, ["True False True", "False False False", "True True True", "False False True"], 0, 'Why env flags need explicit parsing.'],
+  ['o', `from decimal import Decimal, InvalidOperation
+def money(raw):
+    try:
+        d = Decimal(raw)
+    except InvalidOperation:
+        raise ValueError("not a number") from None
+    if d.as_tuple().exponent < -2: raise ValueError("too many decimals")
+    return d
+print(money("10.50"), money("3"))
+try:
+    money("1.005")
+except ValueError as e:
+    print(e)`, ["10.50 3\ntoo many decimals", "10.5 3\ntoo many decimals", "10.50 3", "ValueError"], 0, 'Decimal validation for money.'],
+  ['t', 'Where should validation happen in a system, and why?', 'At every trust boundary: incoming HTTP requests, message consumers, CLI arguments, configuration and environment variables, file imports, responses from external APIs. Validate once there and convert raw data into well-typed domain objects (parse, don’t validate), so the core can rely on invariants without re-checking.\nInside the core, enforce domain invariants in constructors of value objects and entities. Do not scatter ad hoc checks of the same rules throughout the code, and do not pass raw dicts beyond the boundary.'],
+  ['t', 'Compare dataclasses, attrs, Pydantic and msgspec for validation.', 'Dataclasses: standard library, no validation unless you write __post_init__ checks; great for internal value objects. attrs: validators and converters per field, slots by default, mature; still not a full parsing framework. Pydantic: parsing and validation of untrusted data with coercion modes, nested models, all-errors reporting, JSON Schema, serialisation; v2 is fast (Rust core); integrates with FastAPI and settings. msgspec: extremely fast decoding/encoding of typed structs for high-throughput services, stricter by default.\nTypical stack: Pydantic or msgspec at the edges, dataclasses/attrs in the core, explicit mapping between them.'],
+  ['t', 'Explain lax vs strict modes and coercion pitfalls in Pydantic.', 'In lax mode (default) Pydantic coerces compatible inputs: numeric strings to numbers, "true"/"1" to bool, ISO strings to datetimes, floats with zero fraction to ints. This is convenient for query parameters and form data but can accept surprising values (1.0 → 1, "false" handled carefully) and hide client bugs. Strict mode (per field or model) requires exact types.\nAlso note: unions are resolved in “smart mode”; required-but-nullable vs optional semantics changed in v2; defaults are not validated unless configured; assignment is not validated unless validate_assignment=True. Write tests for edge inputs.'],
+  ['t', 'How should validation errors be reported to API clients?', 'Collect all errors rather than stopping at the first; return a 400/422 response with a structured body listing each problem with a machine-readable location (field path like items[2].qty), a human-readable message, and an error code/type; never include stack traces or internals; avoid echoing sensitive input values. Keep the format consistent across endpoints (RFC 9457 Problem Details is a good standard).\nLog validation failures at a low level but count them in metrics, since spikes signal client regressions.'],
+  ['t', 'How do you validate configuration safely at application start-up?', 'Define a typed settings object (pydantic-settings BaseSettings, or a frozen dataclass with a from_env classmethod), read all environment variables and config files once at start-up, convert types explicitly (ints, booleans from an allow-list of strings, URLs, durations), validate ranges and required values, and fail fast with a single error listing every problem.\nInject the settings object into the app (no scattered os.environ reads), keep secrets out of logs and reprs (SecretStr), and provide test settings via constructor overrides.'],
+  ['t', 'Explain “parse, don’t validate” with a before/after example.', 'Before: a handler receives a dict, calls `validate_order(d)` that checks fields and returns True, then passes the same dict around; every function re-checks or assumes things like `d["qty"]` being a positive int, and nothing in the types enforces it. After: `order = Order.parse(d)` returns an Order whose constructor guarantees qty is an int ≥ 1, email is normalised and valid, dates are date objects; functions accept Order, not dict.\nThe guarantee lives in the type, invalid states are unrepresentable, and the checker helps ensure raw data never leaks past the boundary.'],
+  ['t', 'What belongs in a validator and what belongs in the service layer?', 'Validators should be pure, fast and context-free: types, formats, ranges, required fields, cross-field consistency (end ≥ start), normalisation. Checks that require I/O or business context (does this user exist, is this SKU in stock, does the caller have permission, is this coupon still valid) belong in the service layer, after parsing, where dependencies are available and failures can be handled appropriately.\nMixing them makes validation slow, hard to test and dependent on infrastructure.'],
+  ['t', 'How can validation be both strict and user-friendly?', 'Be strict about types and invariants internally, but friendly at the edge: accept reasonable input variations explicitly (trim whitespace, case-insensitive enums, ISO dates), normalise them, and give precise, actionable error messages (which field, what was expected, an example). Report all problems at once. Document the accepted formats (JSON Schema/OpenAPI).\nAvoid silent coercions that change meaning (rounding money, truncating strings); reject them with a clear message instead.'],
+  ['t', 'What are the risks of passing Pydantic request models deep into the domain?', 'The domain becomes coupled to transport concerns: field names and shapes chosen for the API (camelCase aliases, optional fields for partial updates, versioning artefacts) leak into business logic; changing the API forces domain changes; domain tests need Pydantic; and validation semantics (coercion) influence business rules.\nMap request models to domain objects (dataclasses/entities) in the API layer, and map domain results to response models. The extra mapping code buys independence between layers.'],
+  ['t', 'How would you test validation logic?', 'Parametrised tests covering valid inputs (including boundary values), each invalid case (wrong type, missing field, out of range, malformed format, unknown fields), combinations producing multiple errors (assert all are reported with correct locations), normalisation results (trimmed, lower-cased), and round-trips (parse → dump → parse). Property-based tests (Hypothesis) generate edge inputs and check invariants (parsed values always satisfy constraints).\nAlso test error response formatting at the API level.'],
+  ['c', 'Order parser with all errors', 'Write `parse_order(raw: dict) -> Order` (frozen dataclass with `id: int`, `qty: int`, `email: str`, `coupon: str | None = None`). Coerce numeric strings for id/qty, require qty >= 1, normalise email (strip, lower) and require "@", reject unknown keys. Collect ALL problems into one `ValueError` whose `.errors` attribute is a list of `(field, message)` tuples.', `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Order:
+    id: int
+    qty: int
+    email: str
+    coupon: str | None = None
+
+def parse_order(raw):
+    return Order(**raw)`, `o = parse_order({"id": "7", "qty": "2", "email": " Ada@X.io "})
+assert o == Order(7, 2, "ada@x.io") and o.coupon is None
+try:
+    parse_order({"id": "x", "qty": 0, "email": "nope", "colour": "red"})
+    raise AssertionError
+except ValueError as e:
+    fields = sorted(f for f, _ in e.errors)
+    assert fields == ["colour", "email", "id", "qty"], e.errors
+try:
+    parse_order({}); raise AssertionError
+except ValueError as e:
+    assert sorted(f for f, _ in e.errors) == ["email", "id", "qty"]`, `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Order:
+    id: int
+    qty: int
+    email: str
+    coupon: str | None = None
+
+def parse_order(raw):
+    errors, values = [], {}
+    known = {"id", "qty", "email", "coupon"}
+    for key in raw:
+        if key not in known:
+            errors.append((key, "unknown field"))
+    for name in ("id", "qty"):
+        if name not in raw:
+            errors.append((name, "required"))
+            continue
+        try:
+            values[name] = int(raw[name])
+        except (TypeError, ValueError):
+            errors.append((name, "must be an integer"))
+    if "qty" in values and values["qty"] < 1:
+        errors.append(("qty", "must be >= 1")); values.pop("qty")
+    email = raw.get("email")
+    if email is None:
+        errors.append(("email", "required"))
+    else:
+        email = str(email).strip().lower()
+        if "@" not in email:
+            errors.append(("email", "invalid"))
+        values["email"] = email
+    if errors:
+        err = ValueError("; ".join(f"{f}: {m}" for f, m in errors))
+        err.errors = errors
+        raise err
+    return Order(coupon=raw.get("coupon"), **values)`],
+  ['c', 'Typed settings from the environment', 'Write frozen dataclass `Settings` (`api_url: str` required and must start with "https://", `timeout: float = 5.0` > 0, `debug: bool = False` from "true/false/1/0/yes/no", `workers: int = 2` 1..32) and classmethod `from_env(env, prefix="APP_")` reading upper-case prefixed keys, collecting all errors into one ValueError (message lists field names).', `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Settings:
+    api_url: str
+    timeout: float = 5.0
+    debug: bool = False
+    workers: int = 2
+
+    @classmethod
+    def from_env(cls, env, prefix="APP_"):
+        return cls(env[prefix + "API_URL"])`, `s = Settings.from_env({"APP_API_URL": "https://x", "APP_DEBUG": "Yes", "APP_WORKERS": "8", "APP_TIMEOUT": "2.5"})
+assert s == Settings("https://x", 2.5, True, 8)
+assert Settings.from_env({"APP_API_URL": "https://y"}) == Settings("https://y")
+try:
+    Settings.from_env({"APP_API_URL": "http://insecure", "APP_TIMEOUT": "-1", "APP_DEBUG": "maybe", "APP_WORKERS": "99"})
+    raise AssertionError
+except ValueError as e:
+    for f in ("api_url", "timeout", "debug", "workers"):
+        assert f in str(e), (f, str(e))`, `from dataclasses import dataclass
+
+BOOLS = {"true": True, "1": True, "yes": True, "false": False, "0": False, "no": False}
+
+@dataclass(frozen=True)
+class Settings:
+    api_url: str
+    timeout: float = 5.0
+    debug: bool = False
+    workers: int = 2
+
+    @classmethod
+    def from_env(cls, env, prefix="APP_"):
+        get = lambda k: env.get(prefix + k.upper())
+        errors, vals = [], {}
+        url = get("api_url")
+        if not url or not url.startswith("https://"):
+            errors.append("api_url: required https URL")
+        else:
+            vals["api_url"] = url
+        if get("timeout") is not None:
+            try:
+                t = float(get("timeout"))
+                if t <= 0: raise ValueError
+                vals["timeout"] = t
+            except ValueError:
+                errors.append("timeout: positive number")
+        if get("debug") is not None:
+            key = get("debug").strip().lower()
+            if key in BOOLS: vals["debug"] = BOOLS[key]
+            else: errors.append("debug: boolean")
+        if get("workers") is not None:
+            try:
+                w = int(get("workers"))
+                if not 1 <= w <= 32: raise ValueError
+                vals["workers"] = w
+            except ValueError:
+                errors.append("workers: integer 1-32")
+        if errors:
+            raise ValueError("; ".join(errors))
+        return cls(**vals)`],
+  ['c', 'Mini schema validator', 'Write `validate(schema, data, path="")` where schema is a dict mapping field → type, nested dict schema, or a one-element list `[type_or_schema]` for lists. Return a list of error strings like `"items[1].qty: expected int"` and `"name: missing"`; return [] if valid. Extra fields are errors (`"x: unexpected"`).', `def validate(schema, data, path=""):
+    return []`, `schema = {"name": str, "items": [{"sku": str, "qty": int}], "meta": {"source": str}}
+ok = {"name": "a", "items": [{"sku": "x", "qty": 1}], "meta": {"source": "web"}}
+assert validate(schema, ok) == []
+bad = {"items": [{"sku": "x", "qty": 1}, {"sku": 2, "qty": "3"}], "meta": {}, "x": 1}
+assert sorted(validate(schema, bad)) == sorted(["name: missing", "items[1].sku: expected str", "items[1].qty: expected int", "meta.source: missing", "x: unexpected"]), validate(schema, bad)`, `def validate(schema, data, path=""):
+    errors = []
+    def where(key):
+        return f"{path}.{key}" if path else key
+    if not isinstance(data, dict):
+        return [f"{path or '<root>'}: expected object"]
+    for key, rule in schema.items():
+        loc = where(key)
+        if key not in data:
+            errors.append(f"{loc}: missing")
+            continue
+        errors.extend(_check(rule, data[key], loc))
+    for key in data:
+        if key not in schema:
+            errors.append(f"{where(key)}: unexpected")
+    return errors
+
+def _check(rule, value, loc):
+    if isinstance(rule, dict):
+        return validate(rule, value, loc)
+    if isinstance(rule, list):
+        if not isinstance(value, list):
+            return [f"{loc}: expected list"]
+        out = []
+        for i, item in enumerate(value):
+            out.extend(_check(rule[0], item, f"{loc}[{i}]"))
+        return out
+    if not isinstance(value, rule) or (rule is int and isinstance(value, bool)):
+        return [f"{loc}: expected {rule.__name__}"]
+    return []`],
+],
+};

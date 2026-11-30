@@ -1,0 +1,294 @@
+import { lesson } from '../mk.js';
+export default {
+'import-system': lesson({
+  learn: ['Explain what import does: finders, loaders, module objects and sys.modules', 'Know how sys.path is built and why scripts and -m behave differently', 'Use packages, __init__.py, namespace packages and relative imports correctly', 'Diagnose and fix circular imports', 'Use importlib for dynamic imports, reloads and lazy loading', 'Avoid import-time side effects and shadowing'],
+  met: ['Phase', 'Lookup', 'Result'],
+  boxes: [['stmt', 'import x', 'code', 'statement'], ['cache', 'sys.modules', 'folder', 'cache: name → module'], ['find', 'Finders', 'search', 'sys.meta_path / sys.path'], ['load', 'Loader', 'gear', 'exec module code'], ['mod', 'Module object', 'layers', 'namespace']],
+  extra: { steps: { k: 'chips', x: 500, y: 330, w: 860, l: 'import pkg.mod  DOES', c: ['1 check sys.modules', '2 import parent pkg first', '3 finders → ModuleSpec', '4 create module, add to sys.modules', '5 exec code in module.__dict__', '6 bind name'] } },
+  steps: [
+    { tag: 'SETUP', n: 'What import does', h: 'import is a function call with a cache',
+      p: ['`import json` looks simple but runs a precise algorithm (`importlib._bootstrap`): (1) look in **`sys.modules`**, the cache of already-imported modules; if found, just bind the name; (2) otherwise, for a dotted name, import the **parent package** first; (3) ask each **finder** on `sys.meta_path` for a **ModuleSpec** (where the module is and which loader can load it); (4) create the module object, **insert it into `sys.modules` before running it**; (5) the loader **executes the module’s code** in the module’s `__dict__`; (6) bind the name in the importing namespace.',
+        'Two consequences matter every day. A module’s top-level code runs **once per process**, on first import; later imports are cheap dictionary lookups. And because the module is in `sys.modules` before its code finishes, a circular import sees a **partially initialised** module, which is the root of most circular-import errors.'],
+      c: ['key', 'import: sys.modules cache → parent package → finder → spec → module in sys.modules → exec code → bind name. Runs once per process.'], on: ['stmt', 'cache', 'find', 'load', 'mod'], o: { steps: { hl: [0, 1, 2, 3, 4, 5] } }, f: [['stmt', 'cache', 'good', 'cached?'], ['find', 'load', 'good', 'spec'], ['load', 'mod', 'good', 'exec']], note: 'import json   # 2nd time: sys.modules["json"] → bind, no code runs', m: ['import', 'sys.modules', 'module'] },
+    { tag: 'CONCEPT', n: 'sys.path', h: 'sys.path: where modules are searched',
+      p: ['The path-based finder walks `sys.path` in order: first the **directory of the script** being run (or the current directory for `-m`, `-c` and the REPL), then `PYTHONPATH` entries, then the standard library, then `site-packages` of the active environment (with `.pth` files adding more). The first match wins, which is why a file named `random.py` or `json.py` in your project **shadows** the standard library module and produces baffling errors like "module random has no attribute randint".',
+        '`python path/to/script.py` puts `path/to` on sys.path; `python -m package.module` puts the **current directory** on sys.path and runs the module with its package context, so relative imports work. That is the reason "it works with -m but not when I run the file" is such a common complaint. Print `sys.path` and `module.__file__` (or `importlib.util.find_spec("x").origin`) whenever imports surprise you.'],
+      c: ['warn', 'Never name files after stdlib modules (random.py, json.py, test.py): sys.path order makes them shadow the real ones.'], on: ['find'], note: 'python app/main.py     → sys.path[0] = "app/"\npython -m app.main     → sys.path[0] = cwd, __package__ = "app"', m: ['search', 'sys.path order', 'first match'] },
+    { tag: 'CONCEPT', n: 'Packages', h: 'Packages, __init__.py and namespace packages',
+      p: ['A **package** is a module that can contain submodules; it has a `__path__` attribute listing where to find them. A **regular package** is a directory with `__init__.py`, which runs when the package is imported (keep it small: version, a few re-exports for a public API, `__all__`). A **namespace package** (PEP 420) has **no** `__init__.py` and can be spread across several directories (used by large organisations to split `company.*` across distributions), but it is slower to scan and easy to create by accident.',
+        'Importing `pkg.sub.mod` imports `pkg`, then `pkg.sub`, then `pkg.sub.mod`, running each `__init__.py` on the way, and sets `mod` as an attribute of `pkg.sub`. Re-exporting in `__init__.py` (`from .client import Client`) gives users a stable short import path while you keep freedom to reorganise internal modules; `__all__` defines what `from pkg import *` exports and documents the public API.'],
+      c: ['tip', 'Regular package = dir + __init__.py (keep it light, re-export public API). Namespace package = no __init__.py, spans directories.'], on: ['mod', 'load'], note: 'mylib/__init__.py:  from .client import Client\n                    __all__ = ["Client"]\nuser code:          from mylib import Client', m: ['packages', '__path__', 'submodules'] },
+    { tag: 'CONCEPT', n: 'Relative imports', h: 'Absolute vs relative imports',
+      p: ['Absolute: `from mylib.utils import slugify` (always clear, works anywhere). Relative: `from .utils import slugify`, `from ..core import Engine`, resolved against the importing module’s `__package__`. Relative imports only work inside a package that was imported as a package; running the file directly as a script (`python mylib/utils.py`) gives "attempted relative import with no known parent package" because `__package__` is empty.',
+        'PEP 8 prefers absolute imports for clarity, with explicit relative imports acceptable within a package to avoid repeating long package names. Implicit relative imports (Python 2’s `import utils` meaning a sibling) no longer exist: in Python 3 `import utils` is always absolute. Run package code with `python -m mylib.utils` or through tests and entry points, never by path.'],
+      c: ['warn', 'Relative imports need a package context: run with python -m pkg.module, not python pkg/module.py.'], on: ['stmt'], note: 'python mylib/utils.py   → ImportError: attempted relative import with no known parent package\npython -m mylib.utils   ✓', m: ['relative', '__package__', 'resolved'] },
+    { tag: 'PROBLEM', n: 'Circular imports', h: 'Problem: circular imports',
+      p: ['`a.py` does `from b import helper`; `b.py` does `from a import Config`. Importing `a` starts running it, registers `a` in `sys.modules`, hits `from b import helper`, starts running `b`, which does `from a import Config`: `a` is in `sys.modules` but **only partially executed**, `Config` is not defined yet, and you get `ImportError: cannot import name Config from partially initialized module a (most likely due to a circular import)`.',
+        'Note that `import a` (module import) followed by `a.Config` at **call time** often works, because by the time the function runs both modules are complete; `from a import Config` fails because it needs the attribute **during** import. Type-only imports cause many cycles in typed code (models referencing services and vice versa).'],
+      c: ['warn', 'from X import name during a cycle sees a half-initialised module → ImportError. import X + X.name at call time is more forgiving.'], bad: ['cache', 'mod'], f: [['mod', 'cache', 'bad', 'partial']], note: 'a.py: from b import helper     b.py: from a import Config\nImportError: cannot import name "Config" from partially initialized module "a"', m: ['cycle', 'partial module', 'ImportError'] },
+    { tag: 'SOLUTION', n: 'Fixing cycles', h: 'Solution: breaking import cycles',
+      p: ['Best fix: **restructure**. A cycle usually means two modules share something that belongs in a third (move `Config` into `config.py` that both import) or that layers are mixed (domain importing from the web layer). Dependency direction should flow one way: `api → services → domain → utils`. Second: import the **module** instead of names (`import a` and use `a.Config` inside functions). Third: move the import **inside the function** that needs it (a local import runs at call time; acceptable for rarely used heavy or cyclic dependencies).',
+        'For type annotations only, use `from typing import TYPE_CHECKING` and `if TYPE_CHECKING: from a import Config`, with `from __future__ import annotations` (or quoted annotations) so the name is never needed at runtime. Tools like `pydeps` or `import-linter` visualise and enforce layer rules in CI so cycles do not creep back.'],
+      c: ['key', 'Fix cycles by extracting shared code and enforcing one-way layers; otherwise module imports, local imports, or TYPE_CHECKING blocks.'], on: ['cache', 'mod'], note: 'from __future__ import annotations\nfrom typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.services import OrderService   # never imported at runtime', m: ['fixed', 'layered', 'clean'] },
+    { tag: 'CONCEPT', n: 'importlib', h: 'importlib: dynamic imports, reload and specs',
+      p: ['`importlib.import_module("plugins." + name)` imports by string (plugin loaders, settings like Django’s `INSTALLED_APPS`). `importlib.util.find_spec(name)` checks whether a module exists without importing it (optional dependencies). `importlib.util.spec_from_file_location(name, path)` + `module_from_spec` + `spec.loader.exec_module(module)` load a file from an arbitrary path. `importlib.reload(mod)` re-executes a module’s code in the **same** module object.',
+        'Reload is weaker than it looks: objects created from the old code (instances, functions imported elsewhere with `from mod import f`) keep pointing at the old definitions, so it is fine in a REPL and dangerous in an application. `importlib.metadata` reads installed distribution info: versions and **entry points**, the standard plugin-discovery mechanism (next lesson).'],
+      c: ['tip', 'import_module for names from config, find_spec for optional deps, spec_from_file_location for files; reload only in REPLs.'], on: ['find', 'load'], note: 'mod = importlib.import_module(f"plugins.{name}")\nif importlib.util.find_spec("orjson"): import orjson as json', m: ['dynamic', 'importlib', 'module'] },
+    { tag: 'CONCEPT', n: 'Lazy loading', h: 'Import-time cost and lazy loading',
+      p: ['Module top-level code runs at import, so heavy imports (pandas, torch, cloud SDKs) slow CLI start-up and serverless cold starts. Measure with `python -X importtime -c "import app" 2> times.txt` and sort by cumulative time. Fix with **local imports** inside rarely used functions, **module `__getattr__`** (PEP 562) to load attributes on first access, or `importlib.util.LazyLoader`.',
+        'Also avoid **side effects** at import: opening database connections, reading config files, starting threads, network calls, or printing. They make imports slow, order-dependent and hard to test (just importing a module in a test connects to production?). Put such work in explicit functions (`create_app()`, `main()`) called by the entry point, and keep module level to definitions and constants.'],
+      c: ['warn', 'No connections, threads or network calls at import time; measure import cost with -X importtime; lazy-load heavy deps.'], on: ['load'], bad: ['mod'], note: 'def __getattr__(name):           # in mylib/__init__.py (PEP 562)\n    if name == "heavy":\n        from . import heavy; return heavy\n    raise AttributeError(name)', m: ['import cost', '-X importtime', 'lazy'] },
+    { tag: 'CASE', n: 'Hooks', h: 'Case: import hooks and meta path finders',
+      p: ['`sys.meta_path` is a list of finder objects; adding your own lets you import from anywhere: zip files (zipimport is built in), encrypted bundles, databases, URLs (dangerous), or generated code. A finder implements `find_spec(fullname, path, target)` returning a `ModuleSpec` with a loader whose `exec_module(module)` fills the module. Pytest uses an import hook to **rewrite assert statements** in test files so failures show detailed diffs.',
+        'Other real uses: `six.moves`-style aliasing, lazy module proxies, coverage tools, frozen applications (PyInstaller bundles a custom importer), and the editable-install mechanism of modern build backends. You will rarely write one, but knowing they exist explains pytest’s magic asserts and how tools intercept imports.'],
+      c: ['tip', 'Finders on sys.meta_path return ModuleSpecs; pytest’s assert rewriting is an import hook.'], on: ['find', 'load'], note: 'class Finder:\n    def find_spec(self, name, path, target=None):\n        if name == "virtual": return importlib.util.spec_from_loader(name, MyLoader())', m: ['hooks', 'meta_path', 'custom'] },
+    { tag: 'CASE', n: 'Interview angle', h: 'Case: import questions in interviews',
+      p: ['"What happens when you import a module twice?" The second import hits `sys.modules`; code runs once. "What is `if __name__ == "__main__":` for?" The module’s `__name__` is `"__main__"` when run as a script and the module name when imported; the guard keeps script-only code (and multiprocessing spawn children) from running on import. "How do you fix a circular import?"',
+        '"Why does mocking `module.func` sometimes not work?" Because the code under test did `from module import func` and holds its own reference (the testing lesson). "What is `__all__`?" The list of public names exported by `import *` and a documentation of the API. "Absolute or relative imports?" Absolute by default; relative within a package when it improves readability.'],
+      c: ['tip', 'Imports run once (sys.modules); __name__ == "__main__" guards script code; from-imports copy references.'], on: ['stmt', 'cache'], note: 'if __name__ == "__main__":\n    main()', m: ['interview', '—', '—'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: the import system',
+      table: [['Concept', 'Detail'], ['sys.modules', 'cache; code runs once per process'], ['sys.path', 'script dir/cwd, PYTHONPATH, stdlib, site-packages'], ['Package', '__init__.py runs on import; __path__'], ['Relative import', 'needs package context (-m)'], ['Cycles', 'partial module; extract shared code, TYPE_CHECKING'], ['importlib', 'import_module, find_spec, reload, metadata'], ['Import time', 'no side effects; -X importtime; lazy loading']],
+      c: ['tip', 'Next: packaging and environments.'], on: ['stmt', 'cache', 'find', 'load', 'mod'], note: 'Know where Python looks and what runs when.', m: ['done', 'predictable', 'module'] },
+  ],
+  code: { title: 'PYTHON', src: `import importlib, importlib.util, os, sys, tempfile
+
+root = tempfile.mkdtemp()
+pkg = os.path.join(root, "shop")
+os.makedirs(pkg)
+files = {
+    "__init__.py": "print('  running shop/__init__.py')\\nfrom .money import fmt\\n__all__ = ['fmt']\\n",
+    "money.py": "print('  running shop/money.py')\\ndef fmt(x): return f'Rs {x:,.2f}'\\n",
+    "a.py": "from shop.b import helper\\nCONFIG = 1\\n",
+    "b.py": "from shop.a import CONFIG\\ndef helper(): return CONFIG\\n",
+    "lazy.py": "def __getattr__(name):\\n    if name == 'answer':\\n        print('  computing answer lazily')\\n        return 42\\n    raise AttributeError(name)\\n",
+}
+for name, src in files.items():
+    with open(os.path.join(pkg, name), "w") as f:
+        f.write(src)
+sys.path.insert(0, root)
+
+print("first import:")
+import shop
+print("second import (cached, nothing runs):")
+import shop
+print(shop.fmt(1234.5), "shop" in sys.modules, shop.__path__[0].endswith("shop"))
+
+try:
+    import shop.a
+except ImportError as e:
+    print("circular:", str(e)[:80])
+
+lazy = importlib.import_module("shop.lazy")
+print("lazy attr:", lazy.answer)
+print("find_spec json:", importlib.util.find_spec("json") is not None,
+      " find_spec nope:", importlib.util.find_spec("no_such_module"))
+print("__name__ here:", __name__)` },
+  quiz: [
+    ['What makes a second import of the same module cheap?', ['.pyc files', 'The sys.modules cache', 'The GIL'], 1, 'Module code runs once per process.'],
+    ['python pkg/mod.py fails on "from .x import y" because…', ['x is missing', 'there is no package context (__package__ empty)', 'the GIL'], 1, 'Run it with python -m pkg.mod.'],
+    ['Cleanest way to import a class only for type hints in a cycle?', ['import inside every function', 'if TYPE_CHECKING: from a import X', 'importlib.reload'], 1, 'The import never runs at runtime.'],
+  ] }),
+
+'packaging': lesson({
+  learn: ['Create and use virtual environments and explain what they isolate', 'Write a pyproject.toml with metadata, dependencies and optional extras', 'Pick a build backend and understand sdists vs wheels', 'Pin dependencies with lock files (uv, Poetry, pip-tools) and know why', 'Expose console scripts and plugin entry points', 'Publish to PyPI safely and version with SemVer'],
+  met: ['Stage', 'Artifact', 'Reproducible'],
+  boxes: [['venv', 'Virtual env', 'folder', 'isolated site-packages'], ['proj', 'pyproject.toml', 'doc', 'metadata + deps'], ['lock', 'Lock file', 'lock', 'exact versions'], ['build', 'Build backend', 'gear', 'wheel + sdist'], ['pypi', 'PyPI / index', 'globe', 'pip / uv install']],
+  extra: { flow: { k: 'chips', x: 500, y: 330, w: 860, l: 'PROJECT LIFECYCLE', c: ['uv venv / python -m venv', 'pyproject.toml', 'uv lock / poetry lock', 'python -m build', 'twine / uv publish', 'pip install name'] } },
+  steps: [
+    { tag: 'SETUP', n: 'Environments', h: 'Virtual environments: one project, one environment',
+      p: ['Installing packages globally mixes every project’s dependencies and eventually breaks something (project A needs Django 4, project B Django 5; the OS uses Python for its own tools). A **virtual environment** (`python -m venv .venv`, or `uv venv`) is a directory with its own `site-packages` and a `python` that uses it, linked to a base interpreter. Activating it just puts its `bin/` (Scripts on Windows) first on PATH; running `.venv/bin/python` directly works without activation.',
+        'Inside a venv, `sys.prefix` points to the venv while `sys.base_prefix` points to the base installation (that comparison is how tools detect a venv). Venvs are **disposable**: never commit them; recreate from the lock file. Modern distributions mark the system Python as "externally managed" (PEP 668), so `pip install` outside a venv is refused: use venvs, `pipx` for CLI tools, or `uv tool`.'],
+      c: ['key', 'One venv per project; never install into the system Python; venvs are disposable and rebuilt from lock files.'], on: ['venv'], o: { flow: { hl: [0] } }, note: 'python -m venv .venv && .venv/bin/pip install -e ".[dev]"\nsys.prefix != sys.base_prefix  → inside a venv', m: ['isolate', '.venv', 'per project'] },
+    { tag: 'CONCEPT', n: 'pyproject.toml', h: 'pyproject.toml: one file for metadata and tools',
+      p: ['PEP 518/621 made `pyproject.toml` the standard project file. `[build-system]` names the **build backend** (`hatchling`, `setuptools`, `flit-core`, `poetry-core`, `uv_build`, `maturin` for Rust). `[project]` holds metadata: `name`, `version` (or `dynamic = ["version"]`), `requires-python = ">=3.11"`, `dependencies = ["httpx>=0.27", "pydantic>=2,<3"]`, `[project.optional-dependencies]` extras (`dev = ["pytest", "mypy"]`), `[project.scripts]` and `[project.entry-points]`. Tools configure themselves in `[tool.*]` tables (ruff, mypy, pytest).',
+        'Dependency specifiers in `[project]` should be **ranges** that express compatibility (`>=2,<3`), not exact pins: a library pinned to exact versions cannot be installed alongside anything else. Exact pins belong in the **lock file** of an application. Use the `src/` layout (`src/mypkg/`) so tests run against the installed package rather than accidentally importing from the working directory.'],
+      c: ['key', 'pyproject: build-system + [project] metadata with compatible ranges + [tool.*] config. Use the src/ layout.'], on: ['proj'], o: { flow: { hl: [1] } }, note: '[project]\nname = "shopkit"\nrequires-python = ">=3.11"\ndependencies = ["httpx>=0.27", "pydantic>=2,<3"]\n[project.optional-dependencies]\ndev = ["pytest>=8", "mypy"]', m: ['describe', 'pyproject.toml', 'ranges'] },
+    { tag: 'CONCEPT', n: 'Lock files', h: 'Lock files: reproducible installs for applications',
+      p: ['Ranges in pyproject allow new versions to appear between today’s install and next week’s deploy: a transitive dependency releases a breaking change and production differs from CI. A **lock file** records the **exact** version (and hash) of every package in the resolved dependency tree, for every platform: `uv.lock` (uv), `poetry.lock` (Poetry), `pdm.lock`, or `requirements.txt` compiled by `pip-tools` (`pip-compile --generate-hashes`). Installs from the lock are reproducible and verifiable.',
+        'Rule of thumb: **applications** commit a lock file and deploy from it; **libraries** publish ranges and test against a range of versions (including the latest) in CI. Update locks deliberately (`uv lock --upgrade-package httpx`), with automated PRs from Dependabot or Renovate, and run the test suite on every update.'],
+      c: ['key', 'Apps: commit a lock file (exact versions + hashes) and deploy from it. Libraries: publish ranges. Update locks deliberately.'], on: ['lock', 'proj'], o: { flow: { hl: [2] } }, f: [['proj', 'lock', 'good', 'resolve']], note: 'uv lock            # resolve ranges → exact pins (uv.lock)\nuv sync --frozen   # install exactly the lock, fail if out of date', m: ['pin', 'uv.lock', 'yes'] },
+    { tag: 'CONCEPT', n: 'Tools', h: 'pip, uv, Poetry, pipx: what each is for',
+      p: ['**pip** installs packages into the current environment (`pip install -e .` for an editable dev install). **uv** (Astral, written in Rust) is a fast all-in-one tool: Python version management (`uv python install 3.12`), venvs, dependency resolution and lock files (`uv add httpx`, `uv lock`, `uv sync`), running scripts with inline dependencies (`uv run script.py`), and tools (`uvx ruff`). **Poetry** offers a similar project workflow with its own lock format; **pip-tools** adds compile-to-requirements locking on top of pip; **pipx** installs CLI apps in isolated venvs.',
+        'In 2025-26 uv has become the default choice for new projects because of speed (10-100x faster resolves and installs) and a single binary covering everything. Whatever you choose, the underlying standards (pyproject.toml, wheels, PEP 440 versions, PEP 508 specifiers) are the same, so switching tools is cheap.'],
+      c: ['tip', 'uv: fast all-in-one (Python versions, venvs, lock, run). Poetry/pip-tools: alternatives. pipx/uv tool: CLI apps.'], on: ['venv', 'lock'], note: 'uv init shopkit && cd shopkit\nuv add httpx pydantic && uv add --dev pytest\nuv run pytest', m: ['tooling', 'uv', 'yes'] },
+    { tag: 'CONCEPT', n: 'Wheels & sdists', h: 'Building: wheels and sdists',
+      p: ['`python -m build` (or `uv build`) asks the backend to produce two artifacts. An **sdist** (`.tar.gz`) is the source plus metadata; installing it requires running the build backend (and a compiler for C extensions). A **wheel** (`.whl`) is a pre-built zip that installers just unpack: fast and no build step. Its filename encodes compatibility tags: `shopkit-1.2.0-py3-none-any.whl` is pure Python for any platform; `orjson-3.10-cp312-cp312-manylinux_2_17_x86_64.whl` is compiled for CPython 3.12 on Linux x86-64.',
+        'Packages with native code ship many wheels (one per Python version, OS and CPU), usually built in CI with `cibuildwheel`; `abi3` wheels (stable ABI) can cover several Python versions with one build. When pip cannot find a matching wheel it falls back to the sdist and tries to compile, which is the source of many "error: Microsoft Visual C++ 14.0 is required" failures.'],
+      c: ['tip', 'Wheel = prebuilt, fast install, tags encode compatibility; sdist = source, needs building. Ship wheels.'], on: ['build'], o: { flow: { hl: [3] } }, f: [['proj', 'build', 'good', 'build']], note: 'shopkit-1.2.0-py3-none-any.whl\norjson-3.10.7-cp312-cp312-manylinux_2_17_x86_64.whl', m: ['build', '.whl + .tar.gz', 'yes'] },
+    { tag: 'CONCEPT', n: 'Entry points', h: 'Entry points: console scripts and plugins',
+      p: ['`[project.scripts] shop = "shopkit.cli:main"` makes the installer create a `shop` executable that imports `shopkit.cli` and calls `main()`. More generally, `[project.entry-points."shopkit.plugins"] csv = "shopkit_csv:CsvExporter"` registers a named object in a **group**; any installed distribution can add to the group. At runtime `importlib.metadata.entry_points(group="shopkit.plugins")` lists them and `ep.load()` imports the object.',
+        'This is the standard, decoupled plugin mechanism: pytest plugins (`pytest11` group), Flask CLI commands, Sphinx extensions, setuptools commands, and `console_scripts` all use it. A third party extends your tool just by `pip install`ing their package, without editing your configuration, which is exactly what the capstone plugin-system lesson builds on.'],
+      c: ['key', '[project.scripts] creates CLI commands; entry-point groups let installed packages register plugins discovered via importlib.metadata.'], on: ['proj', 'pypi'], note: '[project.entry-points."shopkit.plugins"]\ncsv = "shopkit_csv:CsvExporter"\n# runtime: for ep in entry_points(group="shopkit.plugins"): ep.load()', m: ['entry points', 'metadata', 'discoverable'] },
+    { tag: 'CONCEPT', n: 'Versioning', h: 'Versions: PEP 440 and semantic versioning',
+      p: ['Python versions follow **PEP 440**: `1.4.2`, pre-releases `2.0.0rc1`/`b2`/`a1`, post-releases `1.0.post1`, dev releases `1.1.dev3`, local versions `1.0+cuda12`. Comparison is semantic (`1.10 > 1.9`), and pre-releases are skipped by installers unless requested. Most libraries use **SemVer** meaning: MAJOR for breaking changes, MINOR for features, PATCH for fixes; some (pip, many apps) use **CalVer** (`2025.3`).',
+        'Specifiers: `~=1.4` means `>=1.4,<2.0` (compatible release), `==1.4.*`, `!=1.4.1` to skip a broken release, and markers like `tomli>=2; python_version < "3.11"` for conditional dependencies. Single-source the version (`dynamic = ["version"]` from a VCS tag via `hatch-vcs`/`setuptools-scm`, or `__version__` read by the backend) and expose it at runtime with `importlib.metadata.version("shopkit")`.'],
+      c: ['tip', 'PEP 440 versions, SemVer meaning, ~= compatible releases, environment markers; read the version via importlib.metadata.'], on: ['proj'], note: 'dependencies = ["tomli>=2; python_version < \'3.11\'", "httpx~=0.27"]\nimportlib.metadata.version("httpx") → "0.27.2"', m: ['versions', 'PEP 440', 'semantic'] },
+    { tag: 'CONCEPT', n: 'Publishing', h: 'Publishing to PyPI safely',
+      p: ['Build, check (`twine check dist/*`), then upload (`twine upload` or `uv publish`). Publish to **TestPyPI** first. Prefer **Trusted Publishing**: PyPI trusts your GitHub Actions workflow via OpenID Connect, so no long-lived API token exists to leak; otherwise use project-scoped tokens stored as CI secrets. Enable 2FA on the account. Releases are immutable: you cannot re-upload the same version, only yank it and publish a new one.',
+        'Supply-chain hygiene matters on both sides: **typosquatting** packages (`reqeusts`) steal credentials, so double-check names; pin with hashes in deploys; review new dependencies (maintenance, popularity, install scripts); use `pip-audit` or `uv`’s audit integrations to flag known vulnerabilities. Internal packages go to a private index (Artifactory, CodeArtifact, GitLab) with care to avoid dependency confusion (a public package with the same name as your internal one).'],
+      c: ['warn', 'Use Trusted Publishing or scoped tokens, TestPyPI first; watch typosquatting and dependency confusion; audit dependencies.'], on: ['pypi', 'build'], o: { flow: { hl: [4, 5] } }, f: [['build', 'pypi', 'good', 'upload']], note: 'python -m build && twine check dist/* && twine upload --repository testpypi dist/*', m: ['publish', 'PyPI', 'yes'] },
+    { tag: 'CASE', n: 'Docker & deploy', h: 'Case: deploying a Python application',
+      p: ['A solid Docker build: a slim base image with the exact Python version; copy **only** `pyproject.toml` and the lock file first, install dependencies (cached layer that only rebuilds when dependencies change), then copy the source; run as a non-root user; set `PYTHONDONTWRITEBYTECODE=1` and `PYTHONUNBUFFERED=1` (logs appear immediately); optionally precompile with `python -m compileall`. Multi-stage builds keep compilers out of the final image.',
+        'Without containers, the same principles apply: install from the lock file into a fresh venv on deploy, never `pip install --upgrade` on a server, and keep the interpreter version pinned (`.python-version`, `requires-python`). Reproducibility is the goal: what CI tested is exactly what runs in production.'],
+      c: ['tip', 'Copy lock file before source for layer caching, install --frozen, non-root, unbuffered logs, pinned Python.'], on: ['venv', 'lock', 'build'], note: 'COPY pyproject.toml uv.lock ./\nRUN uv sync --frozen --no-dev\nCOPY src/ ./src/', m: ['deploy', 'image', 'yes'] },
+    { tag: 'TRADE-OFF', n: 'Choices', h: 'Trade-off: monorepo, src layout and tool choice',
+      p: ['**src layout** prevents accidentally testing the working directory instead of the installed package and catches missing files in the build; the flat layout is simpler for small scripts. **Monorepos** with several packages benefit from uv workspaces or Poetry/pdm workspace features (one lock, many packages). **Single-file scripts** can declare dependencies inline (PEP 723 `# /// script` block) and run with `uv run`, no project needed.',
+        'Do not over-engineer: a small internal service needs a pyproject, a lock file, a venv and a Dockerfile. A published library additionally needs wheels for supported platforms, a CHANGELOG, CI testing a matrix of Python versions, and a deprecation policy. Pick the minimum that keeps installs reproducible.'],
+      c: ['key', 'src layout for packages, workspaces for monorepos, PEP 723 for scripts; reproducibility is the non-negotiable part.'], on: ['proj', 'lock'], note: '# /// script\n# dependencies = ["httpx"]\n# ///\nimport httpx   # uv run fetch.py installs it on the fly', m: ['choose', 'minimum', 'yes'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: packaging and environments',
+      table: [['Concept', 'Detail'], ['venv', 'per-project site-packages; disposable'], ['pyproject.toml', 'build-system, [project], [tool.*]'], ['Ranges vs pins', 'libraries ranges; apps lock files'], ['Wheel vs sdist', 'prebuilt (tags) vs source'], ['Entry points', 'console scripts and plugin groups'], ['Versions', 'PEP 440, SemVer, ~=, markers'], ['Publishing', 'TestPyPI, Trusted Publishing, audit deps']],
+      c: ['tip', 'Next: testing with pytest.'], on: ['venv', 'proj', 'lock', 'build', 'pypi'], note: 'Reproducible from a clean machine, every time.', m: ['done', 'all', 'yes'] },
+  ],
+  code: { title: 'PYTHON', src: `import sys, tomllib, importlib.metadata as md, re
+
+print("in a venv:", sys.prefix != sys.base_prefix, "| python", sys.version.split()[0])
+
+pyproject = """
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "shopkit"
+version = "1.2.0"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27", "pydantic>=2,<3", "tomli>=2; python_version < '3.11'"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "mypy"]
+
+[project.scripts]
+shop = "shopkit.cli:main"
+
+[project.entry-points."shopkit.plugins"]
+csv = "csv:DictWriter"
+"""
+cfg = tomllib.loads(pyproject)
+proj = cfg["project"]
+print(proj["name"], proj["version"], "needs Python", proj["requires-python"])
+for dep in proj["dependencies"]:
+    name = re.match(r"[A-Za-z0-9_.-]+", dep).group()
+    print("  dep", name.ljust(9), "spec", dep[len(name):])
+
+# Entry points are just "module:attr" strings that importlib.metadata loads
+ep = md.EntryPoint(name="csv", value=proj["entry-points"]["shopkit.plugins"]["csv"], group="shopkit.plugins")
+print("plugin loads to:", ep.load())
+
+def parse(v):
+    return tuple(int(x) for x in v.split("."))
+print("1.10 > 1.9 semantically:", parse("1.10") > parse("1.9"), "| as strings:", "1.10" > "1.9")
+print("installed sample:", sorted(d.metadata["Name"] for d in md.distributions())[:5])` },
+  quiz: [
+    ['Where should exact version pins for an application live?', ['In [project] dependencies', 'In a committed lock file', 'Nowhere'], 1, 'Libraries publish ranges; apps lock.'],
+    ['What does a py3-none-any wheel mean?', ['Needs compiling', 'Pure Python, any platform', 'Windows only'], 1, 'Tags encode Python, ABI and platform.'],
+    ['How do installed packages register plugins for your tool?', ['Editing your config', 'Entry points in their pyproject', 'Copying files into site-packages'], 1, 'Discover with importlib.metadata.entry_points(group=...).'],
+  ] }),
+
+'testing-deep': lesson({
+  learn: ['Write clear pytest tests with plain asserts and good structure', 'Use fixtures with scopes, yield-teardown and composition', 'Parametrize tests and generate edge cases', 'Mock where the name is looked up, with autospec, and prefer fakes', 'Test exceptions, logs, time and async code', 'Design a test suite: pyramid, coverage, speed and flakiness'],
+  met: ['Layer', 'Isolation', 'Confidence'],
+  boxes: [['test', 'Test function', 'check', 'arrange-act-assert'], ['fix', 'Fixtures', 'gear', 'setup + teardown'], ['par', 'parametrize', 'grid', 'many cases'], ['mock', 'Mocks / fakes', 'shield', 'replace dependencies'], ['sut', 'Code under test', 'code', 'the unit']],
+  extra: { pyr: { k: 'chips', x: 500, y: 330, w: 860, l: 'TEST PYRAMID', c: ['many fast unit tests', 'some integration tests (real DB in a container)', 'few end-to-end tests', 'contract tests at service boundaries'] } },
+  steps: [
+    { tag: 'SETUP', n: 'Why pytest', h: 'Why pytest: plain asserts and discovery',
+      p: ['pytest discovers files named `test_*.py`, functions named `test_*` and classes named `Test*`, and runs them. Tests are plain functions with plain `assert`: `assert total([1, 2]) == 3`. Thanks to **assertion rewriting** (an import hook), a failing assert shows both sides and a diff of lists, dicts and strings, so you never need `assertEqual` helpers. It also runs `unittest` tests unchanged, which eases migrations.',
+        'Structure each test as **Arrange, Act, Assert**: set up inputs, call the code once, check outcomes. One behaviour per test, a descriptive name (`test_discount_not_applied_below_minimum`), and no logic (loops, ifs) in the test body: if you need variations, parametrize. Run with `pytest -q`, `-x` (stop at first failure), `-k pattern` (select by name), `--lf` (last failed), `-vv` for full diffs.'],
+      c: ['key', 'pytest: discovery by name, plain assert with rich diffs (assertion rewriting), Arrange-Act-Assert, one behaviour per test.'], on: ['test', 'sut'], f: [['test', 'sut', 'good', 'calls']], note: 'def test_total_sums_prices():\n    cart = Cart([Item(10), Item(5)])     # arrange\n    result = cart.total()                 # act\n    assert result == 15                    # assert', m: ['unit', 'none', 'basic'] },
+    { tag: 'CONCEPT', n: 'Fixtures', h: 'Fixtures: dependency injection for tests',
+      p: ['A **fixture** is a function decorated with `@pytest.fixture` that provides a value; tests request it by **parameter name** (introspection from module 09). Fixtures can use other fixtures, so setup composes: `db` → `repo(db)` → `service(repo, clock)`. With `yield`, the code after the yield is **teardown**, run even if the test fails: `conn = connect(); yield conn; conn.close()`. Put shared fixtures in `conftest.py`, which pytest loads automatically for its directory and below.',
+        '**Scopes** control reuse: `function` (default, fresh per test), `class`, `module`, `package`, `session` (once per run, for expensive things like starting a database container). Wider scope is faster but risks shared state between tests; combine a session-scoped database with a function-scoped transaction that rolls back after each test. Built-in fixtures include `tmp_path`, `monkeypatch`, `capsys`, `caplog`, and `request`.'],
+      c: ['key', 'Fixtures = injected setup by parameter name; yield for teardown; scopes trade speed for isolation; conftest.py shares them.'], on: ['fix', 'test'], f: [['fix', 'test', 'good', 'injects']], note: '@pytest.fixture\ndef repo(tmp_path):\n    r = Repo(tmp_path / "db.sqlite")\n    yield r\n    r.close()', m: ['unit', 'fresh per test', 'reliable'] },
+    { tag: 'CONCEPT', n: 'parametrize', h: 'parametrize: one test, many cases',
+      p: ['`@pytest.mark.parametrize("raw, expected", [("10", 10), (" 7 ", 7), ("-3", -3)])` runs the test once per tuple, each reported separately (`test_parse[10-10]`). Use `pytest.param(..., id="negative")` for readable ids and `marks=pytest.mark.xfail` for known bugs. Stacking two parametrize decorators gives the cartesian product. Fixtures can be parametrized too (`params=["sqlite", "postgres"]`), running every dependent test against each backend.',
+        'Good parameter tables cover **boundaries and equivalence classes**: empty input, one element, the maximum, just over the maximum, negative, unicode, None. For wide input spaces, **property-based testing** with Hypothesis generates hundreds of inputs from strategies (`@given(st.lists(st.integers()))`) and shrinks failures to minimal examples; invariants like `decode(encode(x)) == x` or "sorting is idempotent" catch bugs nobody thought to write a case for.'],
+      c: ['tip', 'parametrize tables for boundaries and classes; Hypothesis for invariants over generated inputs.'], on: ['par', 'test'], f: [['par', 'test', 'good', 'N cases']], note: '@pytest.mark.parametrize("qty, ok", [(0, False), (1, True), (100, True), (101, False)])\ndef test_qty_limits(qty, ok): assert valid_qty(qty) is ok', m: ['unit', 'fresh', 'broad'] },
+    { tag: 'PROBLEM', n: 'Patching the wrong place', h: 'Problem: mocking where it is defined, not where it is used',
+      p: ['`services.py` does `from payments import charge` and calls `charge(...)`. A test patches `payments.charge` and the real function still runs. Why? `from payments import charge` copied a **reference** into the `services` module namespace at import time; `services.charge` still points at the original function, and patching `payments.charge` only rebinds the name in `payments`. This is the single most common mocking bug.',
+        'The rule: **patch where the name is looked up**, i.e. `mock.patch("services.charge")`. If `services` did `import payments` and called `payments.charge(...)`, then patching `payments.charge` works, because the lookup happens through the `payments` module at call time. Understanding the import system (previous lessons) makes this obvious.'],
+      c: ['warn', 'Patch where the name is looked up: from X import f in module M → patch "M.f", not "X.f".'], bad: ['mock'], note: '# services.py: from payments import charge\nmock.patch("payments.charge")    ✗ services.charge still the real one\nmock.patch("services.charge")    ✓', m: ['mocked', 'leaky', 'false'] },
+    { tag: 'SOLUTION', n: 'Mocking well', h: 'Solution: autospec, monkeypatch and fakes',
+      p: ['Use `mock.patch("services.charge", autospec=True)` (or `create_autospec`): the mock copies the real signature, so calling it with wrong arguments fails, and asserting non-existent methods (`assert_called_onse`) raises instead of passing silently. Check interactions with `m.assert_called_once_with(amount=100)` and `call_args`. pytest’s `monkeypatch.setattr(services, "charge", fake)` and `monkeypatch.setenv` undo automatically after the test.',
+        'Prefer **fakes** (small working in-memory implementations: `InMemoryRepo`, `FakeClock`, `FakeEmailSender` collecting sent messages) over deep mocks for your own abstractions: tests assert on **outcomes** ("an email to ada was recorded") instead of call sequences, and they do not break on refactors. Mock at the **edges** you do not own (HTTP via `respx`/`responses`, time via `freezegun`/`time-machine`), and design code with injectable dependencies so fakes are easy to pass in.'],
+      c: ['key', 'autospec=True catches wrong calls; monkeypatch auto-undoes; prefer fakes for your own interfaces, mocks at external edges.'], on: ['mock', 'sut'], f: [['mock', 'sut', 'good', 'replaces']], note: 'def test_checkout_sends_receipt():\n    mail = FakeMailer()\n    checkout(cart, mailer=mail)\n    assert mail.sent == [("ada@x.io", "Receipt")]', m: ['unit', 'isolated', 'meaningful'] },
+    { tag: 'CONCEPT', n: 'Exceptions & logs', h: 'Testing exceptions, warnings, logs and output',
+      p: ['`with pytest.raises(ValueError, match="must be positive"):` asserts an exception and checks its message with a regex; the context manager returns `excinfo` for further checks (`excinfo.value.code`). `pytest.raises(ExceptionGroup)` plus `excinfo.group_contains(...)` handles groups; `pytest.warns(DeprecationWarning)` checks warnings. `caplog` captures log records (`assert "retrying" in caplog.text`, or inspect `caplog.records` levels), `capsys` captures stdout/stderr.',
+        'Test the **unhappy paths** as carefully as the happy ones: invalid input, timeouts, partial failures, retries exhausted. Many production incidents live in error-handling code that never ran in tests. Also assert that logs contain the context you will need at 3 a.m. (ids, attempt numbers), not just that "something was logged".'],
+      c: ['tip', 'pytest.raises(match=...), pytest.warns, caplog, capsys: test the unhappy paths and the logs you will rely on.'], on: ['test'], note: 'with pytest.raises(ValueError, match="qty must be >= 1"):\n    Order(qty=0)\nassert "attempt 3/3" in caplog.text', m: ['unit', 'isolated', 'failure paths'] },
+    { tag: 'CONCEPT', n: 'Time & async', h: 'Testing time, randomness and async code',
+      p: ['Code that calls `datetime.now()` or `time.time()` directly is hard to test; inject a clock (`now: Callable[[], datetime] = datetime.now`) or freeze time with `time-machine`/`freezegun`. Same for randomness: inject a `random.Random(seed)`. For async code, `pytest-asyncio` (`@pytest.mark.asyncio` or `asyncio_mode = "auto"`) or `anyio`’s plugin run coroutine tests in a loop; async fixtures work the same way. Never use real `sleep` to "wait for" something; await the event or use fake timers.',
+        'Determinism is the goal: a test that depends on the wall clock, network, ordering of dict iteration across processes, or thread timing will eventually flake. Flaky tests destroy trust in the suite; quarantine and fix them quickly rather than adding retries.'],
+      c: ['warn', 'Inject clocks and RNGs; use pytest-asyncio/anyio for coroutines; never sleep to wait. Flaky tests destroy trust.'], on: ['test', 'fix'], note: 'def test_expiry(time_machine):\n    time_machine.move_to("2026-01-01")\n    assert token.expired() is False', m: ['unit', 'deterministic', 'stable'] },
+    { tag: 'CONCEPT', n: 'Suite design', h: 'Designing the suite: pyramid, integration and coverage',
+      p: ['The **test pyramid**: many fast unit tests (pure logic, fakes), fewer integration tests that use **real** infrastructure (a real Postgres in Docker via testcontainers, not SQLite pretending to be Postgres), and a handful of end-to-end tests of critical user journeys. Integration tests catch what mocks hide: SQL mistakes, migrations, serialisation, transaction behaviour.',
+        '**Coverage** (`pytest --cov=mypkg --cov-branch`) shows untested lines and branches; use it to find gaps, not as a target to game (100% coverage with weak asserts proves nothing). Keep the suite fast (parallelise with `pytest-xdist -n auto`), mark slow tests (`@pytest.mark.slow`) and run them in a separate CI stage. Mutation testing (mutmut) measures whether tests actually detect changes.'],
+      c: ['key', 'Many unit tests, real-infrastructure integration tests, few E2E; coverage finds gaps, it is not the goal; keep it fast with xdist.'], on: ['test', 'sut'], o: { pyr: { hl: [0, 1, 2, 3] } }, note: 'pytest -n auto --cov=shopkit --cov-branch -m "not slow"', m: ['suite', 'layered', 'high'] },
+    { tag: 'CASE', n: 'Testable design', h: 'Case: designing code to be testable',
+      p: ['Hard-to-test code is usually badly designed code: a function that reads config, opens a connection, calls an API, computes a price and writes a file has five reasons to change and needs five mocks. Split it: a **pure core** (compute the price from data) tested with plain asserts and parametrize, and a thin **shell** that does I/O, tested with a few integration tests ("functional core, imperative shell"). Pass dependencies in (constructor or parameters) instead of importing them inside.',
+        'The code tab shows this: a `PriceService` taking a rates provider and a clock, a fake for each, tests written as plain functions with a tiny runner (and the same tests executed by pytest if it is available), plus the classic patch-where-used demonstration with `unittest.mock`.'],
+      c: ['tip', 'Pure core + thin I/O shell + injected dependencies = tests with no patching at all.'], on: ['sut', 'mock', 'fix'], note: 'class PriceService:\n    def __init__(self, rates: RateProvider, clock: Callable[[], datetime]): ...', m: ['design', 'injected', 'high'] },
+    { tag: 'CASE', n: 'Interview angle', h: 'Case: testing questions in interviews',
+      p: ['"Mock vs stub vs fake?" A stub returns canned answers, a mock also records and verifies interactions, a fake is a lightweight working implementation. "Why did my patch not apply?" Patched where defined instead of where looked up. "How do you test code that calls an external API?" Inject the client and use a fake, or intercept HTTP with respx/responses; add a contract or integration test against a sandbox.',
+        '"What makes a good unit test?" Fast, deterministic, independent of order, tests behaviour not implementation, one reason to fail, readable as documentation. "How do you handle a flaky test?" Reproduce (run in a loop, random order with pytest-randomly), find the shared state or timing dependency, fix it; do not paper over with retries.'],
+      c: ['tip', 'Stub = canned, mock = verified interactions, fake = working light implementation. Good tests are fast, deterministic, behavioural.'], on: ['test', 'mock'], note: 'pytest -p randomly --count 50 tests/test_flaky.py   # shake out order and timing bugs', m: ['interview', '—', '—'] },
+    { tag: 'RECAP', n: 'Recap', h: 'Recap: testing with pytest',
+      table: [['Tool', 'Use'], ['assert + rewriting', 'plain checks with rich diffs'], ['fixtures (yield, scope, conftest)', 'composable setup/teardown'], ['parametrize / Hypothesis', 'tables of cases / generated inputs'], ['mock.patch where looked up + autospec', 'isolate external edges'], ['fakes', 'outcome-based tests of your own interfaces'], ['raises / caplog / capsys', 'errors, logs and output'], ['pyramid + coverage + xdist', 'suite design']],
+      c: ['tip', 'Next module: interview capstones.'], on: ['test', 'fix', 'par', 'mock', 'sut'], note: 'Fast, deterministic, behavioural tests.', m: ['done', 'isolated', 'high'] },
+  ],
+  code: { title: 'PYTHON', src: `import sys, types
+from unittest import mock
+from datetime import datetime
+
+# Two tiny "modules" built in memory to show patching where names are looked up
+payments = types.ModuleType("payments")
+exec("def charge(amount):\\n    return 'REAL charge ' + str(amount)", payments.__dict__)
+sys.modules["payments"] = payments
+services = types.ModuleType("services")
+exec("from payments import charge\\ndef checkout(amount):\\n    return charge(amount)", services.__dict__)
+sys.modules["services"] = services
+
+with mock.patch("payments.charge", return_value="fake"):
+    print("patch payments.charge ->", services.checkout(5))      # still REAL
+with mock.patch("services.charge", autospec=True, return_value="fake") as m:
+    print("patch services.charge ->", services.checkout(5))      # fake
+    m.assert_called_once_with(5)
+
+# Testable design: dependencies injected, fakes instead of mocks
+class PriceService:
+    def __init__(self, rates, clock):
+        self.rates, self.clock = rates, clock
+    def price(self, amount, currency):
+        rate = self.rates.get(currency)
+        if rate is None:
+            raise ValueError("unknown currency " + currency)
+        discount = 0.9 if self.clock().weekday() == 6 else 1.0   # Sunday sale
+        return round(amount * rate * discount, 2)
+
+class FakeRates(dict):
+    pass
+
+def make(day):
+    return PriceService(FakeRates(INR=1.0, USD=83.0), clock=lambda: datetime(2026, 3, day))
+
+CASES = [(100, "INR", 2, 100.0), (2, "USD", 2, 166.0), (100, "INR", 1, 90.0)]   # 2026-03-01 is a Sunday
+
+def test_prices():
+    for amount, cur, day, expected in CASES:
+        assert make(day).price(amount, cur) == expected, (amount, cur, day)
+
+def test_unknown_currency():
+    try:
+        make(2).price(1, "XYZ")
+    except ValueError as e:
+        assert "XYZ" in str(e)
+    else:
+        raise AssertionError("expected ValueError")
+
+for t in (test_prices, test_unknown_currency):
+    t()
+    print("PASS", t.__name__)` },
+  quiz: [
+    ['services.py does from payments import charge. What should the test patch?', ['payments.charge', 'services.charge', 'builtins.charge'], 1, 'Patch where the name is looked up.'],
+    ['What does code after yield in a fixture do?', ['Nothing', 'Teardown, even if the test fails', 'Runs before the test'], 1, 'yield fixtures give setup + teardown.'],
+    ['Why prefer a fake repository over a deep mock?', ['Faster to write once and tests assert outcomes, not call sequences', 'Mocks are deprecated', 'Fakes need no code'], 0, 'Refactors do not break outcome-based tests.'],
+  ] }),
+};
