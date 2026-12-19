@@ -429,3 +429,8 @@ body.vz-open{overflow:hidden}
 .tq-mod{padding:14px 16px}.tq-mod h3{margin:6px 0 10px}.tq-mod .hd{display:flex;justify-content:space-between}.tq-mod .num{font:600 11px 'IBM Plex Mono';color:var(--muted)}
 .tq-row{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;padding:8px 0;border-top:1px solid var(--line);color:var(--text);text-decoration:none;align-items:center}
 .tq-row:hover span:first-child{color:var(--acc)}.tq-row small{color:var(--muted);font-size:12px}.tq-row .bar{grid-column:1/-1}
+.hub-btn{display:inline-flex;align-items:center;gap:8px;flex:none;height:34px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font-weight:600;font-size:13px;text-decoration:none}
+.hub-btn:hover,.hub-btn:focus-visible{border-color:var(--acc)}
+.hub-btn+.brand{min-width:120px}
+@media (max-width:1280px){.hub-btn{padding:0 8px}.hub-btn span{display:none}}
+@media (max-width:860px){.top{gap:10px}.hub-btn+.brand{min-width:0}}
