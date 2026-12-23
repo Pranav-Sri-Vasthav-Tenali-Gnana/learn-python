@@ -1,5 +1,5 @@
 import { lesson } from '../mk.js';
-// Module 09 "Complete Design Patterns", part D: behavioural patterns 7-11.
+// Module “Complete Design Patterns” "Complete Design Patterns", part D: behavioural patterns 7-11.
 export default {
 'dp-observer': lesson({
   learn: ['Recognise hard-wired notifications and polling', 'Name the participants: Subject, Observer, ConcreteSubject, ConcreteObserver', 'Implement attach/detach/notify with push and pull models', 'Write Pythonic observers: callables, event buses, weak references', 'Handle failures, ordering, re-entrancy and slow observers', 'Recognise Observer in signals, callbacks, logging and pub/sub systems'],

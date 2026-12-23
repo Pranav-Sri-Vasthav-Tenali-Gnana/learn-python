@@ -3,13 +3,14 @@
 //   ['o', code, options, answerIndex, explanation]            predict the output (code is real, verified Python)
 //   ['t', question, modelAnswer]                              theory: reveal + self-grade
 //   ['c', title, goal, starterCode, hiddenTests, solution]    deep coding task, graded in the browser
-import { MODULES, byId, files } from './course.js';
+import { MODULES as ALL, READY, byId, files } from './course.js';
 import { pyhl } from './pyhl.js';
 import { colorEditor } from './editor.js';
 import { boot, run, onStatus } from './pyrun.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const KEY = 'dunder:test';
+const MODULES = ALL.filter(m => READY.has(m.id));   // only written modules have question banks
 const load = () => JSON.parse(localStorage.getItem(KEY) || '{}');
 const save = s => localStorage.setItem(KEY, JSON.stringify(s));
 const KIND = { m: 'Multiple choice', o: 'Predict the output', t: 'Theory', c: 'Coding' };
@@ -118,7 +119,7 @@ async function overview(view) {
       const pct = sc.answered ? Math.round(sc.right / sc.answered * 100) : null;
       return `<a class="tq-row" href="#/test/${id}"><span>${esc(t)}</span><small>${sc.total} questions</small><small>${sc.answered ? `${sc.answered} done · ${pct}%` : 'not started'}</small><span class="bar"><i style="width:${sc.total ? sc.answered / sc.total * 100 : 0}%"></i></span></a>`;
     }).join('');
-    return `<div class="card tq-mod"><div class="hd"><span class="num">MODULE ${String(mi + 1).padStart(2, '0')}</span><span class="badge" style="border-color:${m.c};color:${m.c}">${m.lv}</span></div><h3>${esc(m.t)}</h3>${lis}</div>`;
+    return `<div class="card tq-mod"><div class="hd"><span class="num">MODULE ${String(ALL.indexOf(m) + 1).padStart(2, '0')}</span><span class="badge" style="border-color:${m.c};color:${m.c}">${m.lv}</span></div><h3>${esc(m.t)}</h3>${lis}</div>`;
   }).join('');
   view.innerHTML = `<div class="page wide"><h1 style="font-size:30px">Test yourself</h1>
     <p class="note">${total} questions across every lesson: multiple choice, predict-the-output (every snippet is real Python, verified), open theory questions with model answers, and deep coding tasks graded by hidden tests right here in the browser. Your answers are saved on this device.</p>

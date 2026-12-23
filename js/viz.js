@@ -80,7 +80,8 @@ export function renderViz(view) {
     arrows();
   };
   const arrows = () => {
-    const st = $('#stage'), svg = $('#arrows'), box = st.getBoundingClientRect();
+    const st = $('#stage'), svg = $('#arrows'); if (!st || !svg) return;   // a resize after leaving the page
+    const box = st.getBoundingClientRect();
     svg.setAttribute('width', 0); svg.setAttribute('height', 0);
     svg.setAttribute('width', st.scrollWidth); svg.setAttribute('height', st.scrollHeight);
     let paths = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10z" fill="var(--acc)"/></marker></defs>';

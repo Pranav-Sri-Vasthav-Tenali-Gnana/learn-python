@@ -1,4 +1,4 @@
-// Test Yourself bank: Module 09 Complete Design Patterns, part B (structural).
+// Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
 'dp-adapter': [
   ['m', 'What is the intent of Adapter?', ['Add behaviour to an object', 'Convert an interface into another interface clients expect', 'Simplify a subsystem', 'Control access'], 1, 'Make it fit.'],

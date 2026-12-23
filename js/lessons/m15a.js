@@ -1,5 +1,5 @@
 import { lesson } from '../mk.js';
-// Module 09 "Complete Design Patterns", part A: introduction + the 5 creational patterns.
+// Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
 'dp-intro': lesson({
   learn: ['Explain what a design pattern is (and is not)', 'Read any pattern through the GoF template: intent, participants, consequences', 'Apply the two GoF principles: program to an interface, favour composition', 'Map SOLID to the patterns that serve each principle', 'Read a UML class diagram', 'Choose a pattern family from the shape of the problem'],
@@ -514,7 +514,7 @@ print(base.sql())   # unchanged` },
         'Collaboration: the client looks up a prototype, calls `clone()`, gets an independent object of the same concrete class, and customises it. The registry combines Prototype with a simple factory.'],
       c: ['tip', 'Registry of named prototypes + clone() = a factory that needs no subclasses.'], on: ['client', 'proto', 'cproto', 'registry'], f: [['client', 'registry', 'acc', 'get("orc")'], ['registry', 'cproto', 'good', 'clone()']], note: 'registry.register("orc", orc_template); goblin = registry.clone("goblin", hp=20)', m: ['low', 'loose', 'depends'] },
     { tag: 'THEORY', n: 'Shallow vs deep', h: 'Theory: shallow copy versus deep copy',
-      p: ['`copy.copy(x)` creates a **shallow** copy: a new outer object whose attributes point to the **same** inner objects. If the prototype has a list of items, the copy shares that list, and appending to one changes both (module 01’s aliasing). `copy.deepcopy(x)` recursively copies everything reachable, producing a fully **independent** object graph.',
+      p: ['`copy.copy(x)` creates a **shallow** copy: a new outer object whose attributes point to the **same** inner objects. If the prototype has a list of items, the copy shares that list, and appending to one changes both (module “Objects & the Data Model”’s aliasing). `copy.deepcopy(x)` recursively copies everything reachable, producing a fully **independent** object graph.',
         '`deepcopy` keeps a **memo** dictionary (id → copy) so shared references stay shared inside the copy and **cycles** do not recurse forever: if `a.peer is b` and `b.peer is a`, the deep copy has `a2.peer is b2` and `b2.peer is a2`.'],
       c: ['key', 'Shallow copy shares inner objects; deepcopy duplicates the whole graph, preserving sharing and cycles via memo.'], on: ['copy'], note: 'p = Proto(tags=["a"]); s = copy.copy(p); s.tags.append("b")  → p.tags == ["a", "b"]   (shared!)', m: ['low', 'loose', 'deep = full'] },
     { tag: 'SOLUTION', n: 'Classic', h: 'Classic clone() method',
@@ -640,7 +640,7 @@ print(replace(TEMPLATES["export"], customer="Ada"))` },
       c: ['warn', '__init__ runs on EVERY Config() call even when __new__ returns the cached object: guard it.'], on: ['single', 'inst'], bad: [], note: 'class Config:\n    _instance = None\n    def __new__(cls):\n        if cls._instance is None: cls._instance = super().__new__(cls)\n        return cls._instance', m: ['1', 'low', 'global'] },
     { tag: 'SOLUTION', n: 'Metaclass', h: 'Implementation 2: a metaclass',
       p: ['`Config()` is really `type(Config).__call__(Config)`. A metaclass that overrides `__call__` can cache instances per class: `if cls not in cls._instances: cls._instances[cls] = super().__call__(*args, **kwargs)`. Because the metaclass controls the whole call, `__init__` runs only once, and every class using `metaclass=SingletonMeta` gets its own single instance.',
-        'This is the most “complete” class-based version, but it uses metaprogramming (module 10) for something a module can do, and metaclass conflicts appear if the class also needs another metaclass (for example an ABC: combine via `class Meta(SingletonMeta, ABCMeta)`).'],
+        'This is the most “complete” class-based version, but it uses metaprogramming (module “Metaprogramming”) for something a module can do, and metaclass conflicts appear if the class also needs another metaclass (for example an ABC: combine via `class Meta(SingletonMeta, ABCMeta)`).'],
       c: ['tip', 'A metaclass __call__ caches per class and runs __init__ once; beware metaclass conflicts with ABCMeta.'], on: ['single', 'inst'], note: 'class SingletonMeta(type):\n    _instances = {}\n    def __call__(cls, *a, **kw):\n        if cls not in cls._instances: cls._instances[cls] = super().__call__(*a, **kw)\n        return cls._instances[cls]', m: ['1 per class', 'low', 'global'] },
     { tag: 'SOLUTION', n: 'Module & cache', h: 'Implementations 3 and 4: module instance, cached factory',
       p: ['Modules are executed once and cached in `sys.modules`; every `import settings` returns the same module object. So `settings = Settings()` at module level **is** a singleton, with no special code. It is created at import time (eager), which is fine for cheap objects.',

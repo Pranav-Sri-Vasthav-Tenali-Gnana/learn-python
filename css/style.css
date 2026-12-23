@@ -434,3 +434,14 @@ body.vz-open{overflow:hidden}
 .hub-btn+.brand{min-width:120px}
 @media (max-width:1280px){.hub-btn{padding:0 8px}.hub-btn span{display:none}}
 @media (max-width:860px){.top{gap:10px}.hub-btn+.brand{min-width:0}}
+
+/* version tags, hub links, “coming soon” (as in learn-java) */
+.jdkb{font:600 10.5px 'IBM Plex Mono';letter-spacing:.02em;padding:2px 8px;border-radius:999px;border:1px solid}
+.jdkb.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent);background:var(--good-bg)}
+.jdkb.far{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent);background:var(--warn-bg)}
+.badge.ver,.tag.ver{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent);background:var(--warn-bg)}
+.hublinks{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.hublinks small{font:600 10.5px 'IBM Plex Mono';letter-spacing:.06em;color:var(--muted)}
+.hublinks a{color:var(--acc);text-decoration:none;font-size:13.5px}
+.hublinks a i{color:var(--muted);font-style:normal;font-size:12px;margin-left:4px}
+.soon{font:600 10px 'IBM Plex Mono';color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:1px 7px;vertical-align:middle;margin-left:6px}

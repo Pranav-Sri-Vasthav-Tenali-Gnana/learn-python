@@ -60,7 +60,7 @@ print(depth(0))`, ["depth", "<module>", "None", "RecursionError"], 0, 'The calle
     yield x * 2
 g = gen()
 next(g)
-print(g.gi_frame.f_locals, g.send(5))`, ["{} 10", "{'x': 5} 10", "{'x': None} 10", "TypeError"], 0, 'Frame locals before send: x not yet assigned.'],
+print(dict(g.gi_frame.f_locals), g.send(5))`, ["{} 10", "{'x': 5} 10", "{'x': None} 10", "TypeError"], 0, 'Frame locals before send: x not yet assigned.'],
   ['o', `import ast
 tree = ast.parse("a = b + 1")
 print(type(tree.body[0]).__name__, type(tree.body[0].value).__name__, tree.body[0].targets[0].id)`, ["Assign BinOp a", "Expr BinOp a", "Assign Add b", "Module BinOp a"], 0, 'AST node types.'],

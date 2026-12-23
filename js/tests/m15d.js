@@ -1,4 +1,4 @@
-// Test Yourself bank: Module 09 Complete Design Patterns, part D (behavioural 7-11).
+// Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part D (behavioural 7-11).
 export default {
 'dp-observer': [
   ['m', 'What is the intent of Observer?', ['Undo requests', 'Define a one-to-many dependency so dependents are notified when one object changes', 'Swap algorithms', 'Share state'], 1, 'Broadcast change notifications.'],

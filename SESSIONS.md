@@ -1,0 +1,60 @@
+# Session queue: Dunder (Python course)
+
+**How to run a session.** Open a **new** session with the working folder `C:\Users\tgpra\Documents\learn-python` and paste this
+one line. It is always the same line:
+
+> Python course: read BUILD_PLAN.md and do the next unticked session in SESSIONS.md.
+
+The session reads only BUILD_PLAN.md, this file, STYLE.md and the syllabus lines for its modules. It does the work, verifies,
+commits and pushes, then ticks its line here. Run sessions **in order**, one at a time. A session may stop early and leave a
+`⏸ partial: <what remains>` note on its line. The next run of the same line finishes it before moving on.
+
+Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is the number of lessons.
+
+## Setup
+- [x] **S00** · Structure: SYLLABUS.md, course index with “coming soon”, hub links, checking tools, plan files · done 2026-12-24
+- [ ] **S01** · O · Engine: Pyodide 0.26.4 (3.12) → 314.x (3.14) with all banks re-verified in the browser; code tabs (`codes`), verified output,
+  version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end
+
+## Tier 1: what interviews and daily work test
+- [ ] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18)
+- [ ] **S03** · S · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15)
+- [ ] **S04** · S · m16 The Python Platform & Toolchain + m22 Python Version by Version (15)
+- [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13)
+- [ ] **S06** · O · m27 Processes & Parallelism + m29 CPython from the Inside (12)
+- [ ] **S07** · S · m32 Advanced Typing + m33 Testing in Depth (15)
+- [ ] **S08** · S · m35 Data Structures & Algorithms: Foundations + m37 Classic Python Coding Questions (17)
+- [ ] **S09** · S · m38 Databases from Python + m39 SQLAlchemy 2 & Alembic (17)
+- [ ] **S10** · S · m43a Django: Core (9)
+- [ ] **S11** · S · m43b Django: APIs, Security & Operation + m44 FastAPI from the Inside (15)
+- [ ] **S12** · S · m41 WSGI, ASGI & Servers + m45 Authentication & Web Security in Python (12)
+- [ ] **S13** · S · m47 Background Jobs & Messaging + m46 Architecture & Microservices in Python (13)
+- [ ] **S14** · S · m61 Low-Level Design in Python: Foundations + m65 Python Interview Mastery (13)
+
+## Tier 2: everything else
+- [ ] **S15** · S · m21 Clean Code & Refactoring + m34 Packaging, Dependencies & Release (14)
+- [ ] **S16** · S · m36 Data Structures & Algorithms: Advanced + m24 Serialization & Data Formats (16)
+- [ ] **S17** · S · m23 Files, Processes & the Operating System + m25 Networking & HTTP Clients (13)
+- [ ] **S18** · O · m30 Native Extensions + m31 Profiling & Troubleshooting (11)
+- [ ] **S19** · S · m42 Flask + m40 NoSQL, Cache & Search from Python (13)
+- [ ] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17)
+- [ ] **S21** · S · m49 Observability + m50 Containers & Kubernetes for Python + m51 CI/CD & Release Engineering (12)
+- [ ] **S22** · S · m52 AWS for Python Developers + m53 Performance & Reliability Engineering + m54 Security Engineering in Python (14)
+- [ ] **S23** · S · m55 NumPy + m56 pandas (12)
+- [ ] **S24** · S · m57 Polars, Arrow & Visualisation + m58 Data Engineering (10)
+- [ ] **S25** · S · m59 Machine Learning for Backend Developers + m60 LLM Applications in Python (13)
+- [ ] **S26** · S · m63 High-Level Design for Python Engineers + m64 Automation, CLIs & Desktop (12)
+
+## Deepen the 72 existing lessons
+Each goes from 10–12 to 13–15 steps, gets a verified `out` on every code block, a second code tab where it helps, version tags and
+hub links, and new facts up to Python 3.15. Lesson ids stay. Add the module ids to `DEEP` in js/course.js.
+- [ ] **S27** · O · Deepen m01 Objects & the Data Model, m02 Functions & Closures, m03 Decorators Inside Out, m04 Iteration & Generators (13)
+- [ ] **S28** · O · Deepen m05 Context Managers & Exceptions, m06 OOP Foundations, m07 Advanced OOP, m08 Design Patterns in Python (16)
+- [ ] **S29** · O · Deepen m15 Complete Design Patterns (24)
+- [ ] **S30** · O · Deepen m09 Metaprogramming, m10 Concurrency & asyncio, m11 CPython Internals & Performance, m12 Typing, m13 Modules, Packaging & Testing, m14 Interview Capstones (19)
+
+## Guided projects & finish
+- [ ] **S31** · O · Projects engine (copy from learn-java if it has one by then, else learn-system-design) + P1 Expense tracker CLI + P2 Task API with FastAPI
+- [ ] **S32** · O · P3 Django shop + P4 Asynchronous crawler and job queue
+- [ ] **S33** · O · P5 Data pipeline and dashboard + P6 RAG assistant with an MCP server
+- [ ] **S34** · O · P7 Capstone: multi-tenant platform + examiner pass in Chrome (every Part), hub counts, hub-index refresh in the sibling courses

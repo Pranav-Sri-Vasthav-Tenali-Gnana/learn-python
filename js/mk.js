@@ -1,7 +1,9 @@
 // Compact lesson authoring.
 // boxes: [[key, label, icon, sub], ...] laid out automatically (one or two rows).
 // extra: hand-placed nodes, e.g. { vals: { k: 'chips', x: 500, y: 330, w: 600, l: 'OBJECTS', c: ['[1, 2]'] } }
-// steps: { tag, n, h, p, c, on, bad, dim, note, o, show, add, hide, f, m, table, d }
+// steps: { tag, n, h, p, c, on, bad, dim, note, o, show, add, hide, f, m, table, d, v, hub }
+//   v: version tag of the step ('Python 3.12'); hub: [[course, lessonId], ...] links into the learning hub
+// code / codes[]: { title: 'PYTHON', name?, src, out, py?: '3.14', local?, norun?, noviz? } (see STYLE.md)
 //   on/bad/dim set box states (others reset to normal); o merges raw node overrides (for extra nodes too).
 export function lesson(L) {
   const nodes = {}, keys = L.boxes.map(b => b[0]);
@@ -19,8 +21,8 @@ export function lesson(L) {
     if (s.note) o.note = { t: s.note, s: s.bad?.length ? 'bad' : s.on?.length ? 'good' : '' };
     for (const [k, v] of Object.entries(s.o || {})) o[k] = { ...(o[k] || {}), ...v };
     const out = { tag: s.tag, n: s.n, h: s.h, p: s.p, o };
-    for (const k of ['c', 'm', 'table', 'd', 'f', 'notes', 'show', 'add', 'hide']) if (s[k]) out[k] = s[k];
+    for (const k of ['c', 'm', 'table', 'd', 'f', 'notes', 'show', 'add', 'hide', 'v', 'hub']) if (s[k]) out[k] = s[k];
     return out;
   });
-  return { min: L.min || 20, learn: L.learn, met: L.met, nodes, steps, code: L.code, quiz: L.quiz, cheat: L.cheat };
+  return { min: L.min || 20, learn: L.learn, met: L.met, nodes, steps, code: L.code, codes: L.codes, v: L.v, quiz: L.quiz, cheat: L.cheat };
 }

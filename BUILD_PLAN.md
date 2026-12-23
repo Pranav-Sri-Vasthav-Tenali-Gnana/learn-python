@@ -1,4 +1,38 @@
-# Build plan & resume notes: Dunder (Python in depth)
+# Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
+
+Status 2026-12-24: **deep structure created (S00)**, modelled on learn-java. 17 parts, 66 modules, 413 lessons: 72 written and live
+(15 modules, `READY`), 341 planned (“coming soon”). Work queue: `SESSIONS.md` (S01–S34, run in order).
+
+## Session routine (every session follows this)
+1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
+2. **Do the first unticked session** in SESSIONS.md (a `⏸ partial` line first).
+3. **Write straight to files**, one lesson at a time: lesson (13–15 steps) → its 45-question bank → run its code. Never echo lesson text into chat.
+4. **Verify**: `node tools/check.mjs <ids>`, `node tools/checktests.mjs <ids>`, `node tools/verify-python.mjs <ids>`: all 0 problems.
+   One quick browser check per module (Claude in Chrome, own tab, read text, not screenshots; `node tools/serve.mjs 5190`).
+5. **Stop at a module boundary** when the context feels heavy: mark the line `⏸ partial: <remaining lessons>`.
+6. **Finish**: `node tools/balance.mjs` for each new bank, add module ids to `READY` (or `DEEP`) in js/course.js, bump the hub card (`lessons`/`modules` of
+   `id:'py'` in ../pranav-sri-vasthav-tenali-gnana.github.io/index.html counts READY lessons only; commit + push there too), commit and push with Git Bash,
+   tick the line in SESSIONS.md, add new gotchas below (one line each). Report in 3–5 lines: what was built, checks passed, the next session.
+
+## Decisions (2026-12-24)
+- `SYLLABUS.md` is the single source for titles, order and descriptions; `tools/gen-course.mjs` writes js/course.js and keeps `READY` and `DEEP`.
+- Module and lesson ids are permanent (saved progress uses them). Displayed module numbers come from the order, so texts name modules by title.
+- Progress, “next lesson”, cheatsheets and Test Yourself count only READY modules.
+- Verification runs on real CPython (`tools/verify-python.mjs`, newest version of `py -0p`); the browser check with `tools/verify-tests.js` stays for Pyodide.
+- Facts checked 2026-12-24: Python 3.15.0 came out in October 2026 (3.15.3 current); Pyodide 314.0.8 runs Python 3.14; Django 6.1 (August 2026), 6.2 LTS planned April 2027.
+- Installed here: Python 3.13 and 3.11. Python 3.14 and 3.15 are still to be installed (S01; ask the user first).
+- Never commit the hub repo’s gate.json.
+
+## Gotchas
+- Frame `f_locals` is a live view since 3.13 (a snapshot in 3.12): copy it with `dict()` in questions. No `/dev/null`: use `io.StringIO()`.
+- Local preview: use port 5181 if the browser is already signed in there (`node tools/serve.mjs 5181`); the sign-in is remembered per port.
+- Full `verify-python` of the 72 old lessons takes about 5 minutes: run it in the background.
+- Pyodide has no threads or subprocesses; top-level `class X[T]:` fails in Pyodide 0.26 (define it inside a function). S01 re-checks this on 314.x.
+- Raw apostrophes inside single-quoted JS strings break files; code is a template literal (`\\n` inside Python strings, no backticks, no `${`).
+
+---
+
+# History (the first build, 2026-11-29 to 2026-11-30)
 
 Static site, no build step. Engine copied from learn-sql (C:\Users\tgpra\Documents\learn-sql), localStorage prefix `dunder:`.
 **COMPLETE and LIVE (2026-11-30).**

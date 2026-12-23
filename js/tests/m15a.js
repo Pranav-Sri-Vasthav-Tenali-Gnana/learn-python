@@ -1,4 +1,4 @@
-// Test Yourself bank: Module 09 Complete Design Patterns, part A (intro + creational).
+// Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
 'dp-intro': [
   ['m', 'Who wrote the 1994 book that catalogued the 23 classic design patterns?', ['Martin Fowler and Kent Beck', 'Gamma, Helm, Johnson and Vlissides (the Gang of Four)', 'Guido van Rossum', 'Robert C. Martin'], 1, 'The “Gang of Four” (GoF) book, Design Patterns: Elements of Reusable Object-Oriented Software.'],

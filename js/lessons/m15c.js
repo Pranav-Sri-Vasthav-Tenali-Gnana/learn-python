@@ -1,5 +1,5 @@
 import { lesson } from '../mk.js';
-// Module 09 "Complete Design Patterns", part C: behavioural patterns 1-6.
+// Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
 'dp-chain-of-responsibility': lesson({
   learn: ['Recognise senders hard-wired to the receiver that handles their request', 'Name the participants: Handler, ConcreteHandler, Client', 'Implement “first capable handler wins” chains and “every link may stop” pipelines', 'Write Pythonic chains with lists of functions and call_next middleware', 'Handle unprocessed requests, ordering and cycles', 'Recognise chains in middleware, logging propagation and exception handling'],
@@ -474,7 +474,7 @@ print(type(rule).__name__, "root;", rule.right)
         'This explicit class is worth knowing for interviews and for iterators that need extra methods (`peek()`, `reset()`, `remaining`), but most Python iterators are written as generators.'],
       c: ['tip', 'An explicit iterator class holds the cursor (here a stack) and is useful when you need peek/reset.'], on: ['iterator', 'cursor'], note: 'def __next__(self):\n    if not self.stack: raise StopIteration\n    node = self.stack.pop(); self._push_left(node.right); return node.value', m: ['encapsulated', 'O(height)', 'universal'] },
     { tag: 'SOLUTION', n: 'Generators', h: 'Generators: the Pythonic iterator',
-      p: ['A function containing `yield` returns a **generator**, which is an iterator whose cursor is the function’s paused frame (module 04). The in-order traversal becomes four lines: `def inorder(n): if n: yield from inorder(n.left); yield n.value; yield from inorder(n.right)`. Make `__iter__` itself a generator method and the collection is iterable with no iterator class at all.',
+      p: ['A function containing `yield` returns a **generator**, which is an iterator whose cursor is the function’s paused frame (module “Iteration & Generators”). The in-order traversal becomes four lines: `def inorder(n): if n: yield from inorder(n.left); yield n.value; yield from inorder(n.right)`. Make `__iter__` itself a generator method and the collection is iterable with no iterator class at all.',
         'Several traversal orders are just several generator methods: `tree.inorder()`, `tree.preorder()`, `tree.bfs()`. Each call returns a new independent iterator.'],
       c: ['key', 'Write __iter__ (and extra traversal orders) as generator methods; no iterator class needed.'], on: ['gen', 'aggregate'], f: [['aggregate', 'gen', 'good', 'yield']], note: 'def __iter__(self):\n    yield from self._inorder(self.root)\ndef bfs(self):\n    q = deque([self.root]) ...', m: ['encapsulated', 'lazy', 'universal'] },
     { tag: 'THEORY', n: 'Iterable vs iterator', h: 'Theory: iterables are reusable, iterators are single-use',

@@ -1,4 +1,5 @@
-import { MODULES, LESSONS, byId, files } from './course.js';
+import { MODULES, LESSONS, byId, files, READY } from './course.js';
+import { HUB } from './hub.js';
 import { Scene } from './scene.js';
 import { renderPlayground } from './playground.js';
 import { renderViz } from './viz.js';
@@ -17,6 +18,7 @@ const KEY = 'dunder:v1';
 const store = JSON.parse(localStorage.getItem(KEY) || '{"done":{}}');
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
 const isDone = id => !!store.done[id];
+const OPEN = LESSONS.filter(l => READY.has(l.m.id));   // lessons that are written; progress and “next” count only these
 
 /* ---------- content loading ---------- */
 const cache = {};
@@ -50,7 +52,7 @@ let openMods = new Set(JSON.parse(localStorage.getItem('dunder:open') || '["m01"
 function renderSide(curId) {
   const cur = byId[curId];
   if (cur) openMods.add(cur.m.id);
-  const total = LESSONS.length, done = LESSONS.filter(l => isDone(l.id)).length;
+  const total = OPEN.length, done = OPEN.filter(l => isDone(l.id)).length;
   side.innerHTML = `<div class="side-head">Course <small>${total} lessons</small></div>` +
     MODULES.map((m, i) => {
       const d = m.ls.filter(([id]) => isDone(id)).length;
@@ -156,17 +158,18 @@ function renderStep(instantPrev = false) {
   const items = $('#learnList').children, n = items.length;
   [...items].forEach((li, k) => li.classList.toggle('ok', i >= Math.ceil((k + 1) * (L.steps.length - 1) / n)));
   // panel
-  const next = L.steps[i + 1], nextLesson = LESSONS[LESSONS.findIndex(x => x.id === L.id) + 1];
+  const next = L.steps[i + 1], nextLesson = OPEN[OPEN.findIndex(x => x.id === L.id) + 1];
   const callIco = { key: '✦', warn: '!', tip: '✓' }, callName = { key: 'KEY IDEA', warn: 'WATCH OUT', tip: 'GOOD TO KNOW' };
   const ch = (s.d || []).map(x => { const t = x[0], cls = t === '+' ? 'p' : t === '-' ? 'm' : 'c'; return `<li class="${cls}"><i>${t === '-' ? '−' : t}</i><span>${md(x.slice(1).trim())}</span></li>`; }).join('');
   $('#stepPanel').innerHTML = `
-    <div class="step-top"><span>STEP ${i + 1} / ${L.steps.length}</span><span class="tag ${s.tag}">${s.tag}</span></div>
+    <div class="step-top"><span>STEP ${i + 1} / ${L.steps.length}</span><span>${s.v ? `<span class="tag ver">${esc(s.v)}</span> ` : ''}<span class="tag ${s.tag}">${s.tag}</span></span></div>
     <h2>${md(s.h)}</h2>
     ${(s.p || []).filter(Boolean).map(p => `<p>${md(p)}</p>`).join('')}
     ${s.table ? `<table class="rtable"><tr>${s.table[0].map(h => `<th>${md(h)}</th>`).join('')}</tr>${s.table.slice(1).map(r => `<tr>${r.map(c => `<td>${md(c)}</td>`).join('')}</tr>`).join('')}</table>` : ''}
     ${s.notes ? `<div class="foot">${s.notes.map(md).join('<br>')}</div>` : ''}
     ${s.c ? `<div class="callout ${s.c[0]}"><span class="ci">${callIco[s.c[0]]}</span><div><small>${callName[s.c[0]]}</small>${md(s.c[1])}</div></div>` : ''}
     ${ch ? `<div class="changed"><small>WHAT CHANGED</small><ul>${ch}</ul></div>` : ''}
+    ${s.hub ? `<div class="hublinks"><small>GO DEEPER IN THE LEARNING HUB</small>${s.hub.map(([c, id]) => { const h = HUB[c]; return h ? `<a href="${h.url}#/${id}/1" target="_blank" rel="noopener">${esc(h.ls[id] || id)} <i>${esc(h.name)}</i> ↗</a>` : ''; }).join('')}</div>` : ''}
     <div class="step-nav"><button class="btn" id="backBtn" ${i === 0 ? 'disabled' : ''}>← Back</button>
       <button class="btn primary" id="nextBtn">${next ? `Next: ${esc(next.n)}` : nextLesson ? `Next lesson: ${esc(nextLesson.t)}` : 'Finish course'} <span>→</span></button></div>
     <div class="hint">← → step · R replay · Space pause</div>`;
@@ -184,7 +187,7 @@ function go(i) {
 function renderStub(L) {
   view.innerHTML = `<div class="page"><div class="crumb">${String(L.mi + 1).padStart(2, '0')}. ${esc(L.m.t)} / Lesson ${L.li + 1}</div>
     <h1 style="font-size:30px;margin:6px 0">${esc(L.t)}</h1><p class="note">${esc(L.sub)}</p>
-    <div class="card" style="padding:18px;margin-top:16px"><b>This lesson's interactive walkthrough is being written.</b><p class="note">Every lesson in the course gets the same step-by-step treatment. Meanwhile, continue with the other lessons in this module.</p>
+    <div class="card" style="padding:18px;margin-top:16px"><b>Coming soon: this lesson is planned and not written yet.</b><p class="note">Every lesson in the course gets the same step-by-step treatment. Meanwhile, continue with the other lessons in this module.</p>
     <p>${L.m.ls.map(([id, t]) => `<a class="btn" style="margin:3px" href="#/${id}/1">${esc(t)}</a>`).join('')}</p></div></div>`;
 }
 
@@ -225,17 +228,17 @@ function togglePause() {
 /* ---------- home ---------- */
 function showHome() {
   curL = null; renderSide(null);
-  const done = LESSONS.filter(l => isDone(l.id)).length;
-  const nextL = LESSONS.find(l => !isDone(l.id)) || LESSONS[0];
+  const done = OPEN.filter(l => isDone(l.id)).length;
+  const nextL = OPEN.find(l => !isDone(l.id)) || OPEN[0];
   view.innerHTML = `<div class="page">
-    <div class="hero"><div><div class="crumb">INTERACTIVE COURSE · ${MODULES.length} MODULES · ${LESSONS.length} LESSONS</div>
+    <div class="hero"><div><div class="crumb">INTERACTIVE COURSE · ${MODULES.length} MODULES · ${LESSONS.length} LESSONS · ${OPEN.length} READY</div>
       <h1>Python in depth<br><em>one dunder at a time.</em></h1>
       <p>Python at the level a four-year engineer is expected to know it: the data model, functions and closures, decorators inside out, generators, context managers, OOP and all 23 GoF design patterns, descriptors and metaclasses, the GIL and asyncio, CPython internals, typing, packaging and testing. Every lesson is an animated step-by-step story with real code you can run in the in-browser Python playground.</p>
       <div class="cta"><a class="btn primary" href="#/${nextL.id}/1">${done ? 'Continue' : 'Start learning'}: ${esc(nextL.t)} →</a><a class="btn" href="#/cheatsheets">Cheatsheets</a></div></div>
-      <div class="stats"><div><b>${LESSONS.length}</b><small>lessons</small></div><div><b>${done}</b><small>completed</small></div><div><b>${MODULES.length}</b><small>modules</small></div></div></div>
+      <div class="stats"><div><b>${OPEN.length}<small> / ${LESSONS.length}</small></b><small>lessons ready</small></div><div><b>${done}</b><small>completed</small></div><div><b>${MODULES.length}</b><small>modules</small></div></div></div>
     ${[...new Set(MODULES.map(m => m.g))].map(g => `<div class="section-title">${esc(g.toUpperCase())}</div>
     <div class="grid">${MODULES.map((m, i) => m.g !== g ? '' : `<div class="card mcard"><div class="hd"><span class="num">MODULE ${String(i + 1).padStart(2, '0')}</span><span class="badge" style="border-color:${m.c};color:${m.c}">${m.lv}</span></div>
-      <h3>${esc(m.t)}</h3><p>${esc(m.d)}</p><ol>${m.ls.map(([id, t]) => `<li class="${isDone(id) ? 'done' : ''}"><a href="#/${id}/1">${esc(t)}</a></li>`).join('')}</ol></div>`).join('')}</div>`).join('')}</div>`;
+      <h3>${esc(m.t)}${READY.has(m.id) ? '' : ' <span class="soon">coming soon</span>'}</h3><p>${esc(m.d)}</p><ol>${m.ls.map(([id, t]) => `<li class="${isDone(id) ? 'done' : ''}"><a href="#/${id}/1">${esc(t)}</a></li>`).join('')}</ol></div>`).join('')}</div>`).join('')}</div>`;
 }
 
 /* ---------- cheatsheets (built from lesson content) ---------- */
@@ -258,9 +261,9 @@ const GUIDES = {
 async function showCheats(mid) {
   curL = null; renderSide(null);
   const g = GUIDES[mid];
-  const m = g ? null : MODULES.find(x => x.id === mid) || MODULES[0];
+  const m = g ? null : MODULES.find(x => x.id === mid) || MODULES.find(x => READY.has(x.id));
   const content = g ? {} : await loadModule(m);
-  const chips = `<div class="chips">${MODULES.map(x => `<a href="#/cheatsheets/${x.id}" class="${m && x.id === m.id ? 'on' : ''}">${esc(x.t)}</a>`).join('')}<span class="sep"></span>${Object.entries(GUIDES).map(([k, [t]]) => `<a href="#/cheatsheets/${k}" class="guide ${k === mid ? 'on' : ''}">${esc(t)}</a>`).join('')}</div>`;
+  const chips = `<div class="chips">${MODULES.filter(x => READY.has(x.id)).map(x => `<a href="#/cheatsheets/${x.id}" class="${m && x.id === m.id ? 'on' : ''}">${esc(x.t)}</a>`).join('')}<span class="sep"></span>${Object.entries(GUIDES).map(([k, [t]]) => `<a href="#/cheatsheets/${k}" class="guide ${k === mid ? 'on' : ''}">${esc(t)}</a>`).join('')}</div>`;
   if (g) {
     view.innerHTML = `<div class="page"><h1 style="font-size:30px">Cheatsheets</h1><p class="note">One page per module, plus how-to guides for the interactive tools.</p>${chips}
       <div class="card cheat guide-card"><h2>${esc(g[0])}</h2>${g[1]}</div></div>`;

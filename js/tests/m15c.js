@@ -1,4 +1,4 @@
-// Test Yourself bank: Module 09 Complete Design Patterns, part C (behavioural 1-6).
+// Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part C (behavioural 1-6).
 export default {
 'dp-chain-of-responsibility': [
   ['m', 'What is the intent of Chain of Responsibility?', ['Notify every object', 'Give several objects a chance to handle a request by passing it along a chain', 'Undo requests', 'Convert interfaces'], 1, 'Sender decoupled from receiver.'],

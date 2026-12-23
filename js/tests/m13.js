@@ -432,11 +432,11 @@ print(r1, r2)`, ["False True", "True True", "False False", "TypeError"], 0, 'Inj
   ['o', `import itertools
 def cases(): return list(itertools.product([0, 1, 100], ["INR", "USD"]))
 print(len(cases()), cases()[1])`, ["6 (0, 'USD')", "5 (0, 'INR')", "6 (1, 'INR')", "3 (0, 'USD')"], 0, 'Stacked parametrize = cartesian product.'],
-  ['o', `import unittest
+  ['o', `import io, unittest
 class T(unittest.TestCase):
     def test_ok(self): self.assertEqual(1 + 1, 2)
     def test_bad(self): self.assertIn("x", "abc")
-r = unittest.TextTestRunner(stream=open("/dev/null", "w")).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
+r = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
 print(r.testsRun, len(r.failures), r.wasSuccessful())`, ["2 1 False", "2 0 True", "1 1 False", "2 2 False"], 0, 'unittest runner results.'],
   ['t', 'What makes a good unit test?', 'It tests one behaviour through the public interface, is fast (milliseconds), deterministic (no real time, randomness, network or shared state), independent of other tests and execution order, has a descriptive name, follows Arrange-Act-Assert with a clear assertion of the outcome, and fails for exactly one reason. It reads as documentation of the expected behaviour.\nIt avoids asserting implementation details (private calls, internal state), which make tests break on harmless refactors, and it avoids logic in the test body (loops/ifs) in favour of parametrisation.'],
   ['t', 'Explain pytest fixtures: injection, scopes, teardown and conftest.', 'Fixtures are functions decorated with @pytest.fixture; tests (and other fixtures) request them by naming them as parameters, and pytest builds the dependency graph and injects values. A fixture with `yield` provides setup before and teardown after, which runs even if the test fails. Scopes (function, class, module, package, session) control how often a fixture is created; wider scopes are faster but share state. Fixtures defined in conftest.py are available to all tests in that directory and below; autouse=True applies them automatically.\nBuilt-ins include tmp_path, monkeypatch, capsys, caplog and request (for parametrised fixtures and finalizers).'],
