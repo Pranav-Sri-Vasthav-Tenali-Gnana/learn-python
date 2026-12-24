@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-24: **engine upgraded (S01)**, modelled on learn-java. 17 parts, 66 modules, 413 lessons: 72 in ready modules
-(15 modules, `READY`), 1 verified preview (`list-internals`), 340 unwritten. Work queue: `SESSIONS.md` (S02–S34, run in order).
+Status 2026-12-24 — S01 and S02 complete. The course has 17 parts, 66 modules and 413 lessons.
+90 lessons in 17 modules are ready and 323 remain. Continue with S03 in `SESSIONS.md`.
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -15,6 +15,7 @@ Status 2026-12-24: **engine upgraded (S01)**, modelled on learn-java. 17 parts, 
    tick the line in SESSIONS.md, add new gotchas below (one line each). Report in 3–5 lines: what was built, checks passed, the next session.
 
 ## Decisions (2026-12-24)
+- S01 and S02 animation coverage extends to future sessions. Run `node tools/checkflows.mjs` and check the moving example in each module, including Pause, frame navigation and Replay.
 - `SYLLABUS.md` is the single source for titles, order and descriptions; `tools/gen-course.mjs` writes js/course.js and keeps `READY` and `DEEP`.
 - Module and lesson ids are permanent (saved progress uses them). Displayed module numbers come from the order, so texts name modules by title.
 - Progress, “next lesson”, cheatsheets and Test Yourself count only READY modules.
@@ -24,11 +25,13 @@ Status 2026-12-24: **engine upgraded (S01)**, modelled on learn-java. 17 parts, 
 - Never commit the hub repo’s gate.json.
 
 ## Gotchas
+- On Windows the sandbox can hide installed interpreters from `py -0p`. Run the verifier with the normal user’s launcher before considering an install.
+- Keep the operator `~` intact in complement examples. Check both the rendered diagram and the runnable source.
 - Frame `f_locals` is a live view since 3.13 (a snapshot in 3.12): copy it with `dict()` in questions. No `/dev/null`: use `io.StringIO()`.
 - Local preview: use port 5181 if the browser is already signed in there (`node tools/serve.mjs 5181`); the sign-in is remembered per port.
 - Full `verify-python` of the 72 old lessons takes about 5 minutes: run it in the background.
 - Pyodide 314.0.8 requires module workers. Top-level `class X[T]:` works. Keep thread and subprocess examples local.
-- After sign-in, open `http://localhost:5181/?verify=m19` to check all READY banks plus the preview. S02 should keep the verified first lesson and bank.
+- After sign-in, open `http://localhost:5181/?verify=m18` to check all READY banks plus the next preview.
 - Python 3.14 warns about return in finally. CPython 3.15 caches more integers and can retain unused constants. Avoid version-sensitive identity and bytecode assumptions.
 - Raw apostrophes inside single-quoted JS strings break files; code is a template literal (`\\n` inside Python strings, no backticks, no `${`).
 

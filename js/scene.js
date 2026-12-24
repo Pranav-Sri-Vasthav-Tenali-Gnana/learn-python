@@ -111,6 +111,7 @@ export class Scene {
         this.nodes[id] = g;
       }
       const vis = shown.has(id);
+      g.style.opacity = '';
       const key = JSON.stringify(d);
       if (g._key !== key) { this.drawNode(g, d); g._key = key; }
       g.setAttribute('class', `n-g ${d.s || ''} ${vis ? '' : 'hid'}`);
@@ -127,6 +128,123 @@ export class Scene {
       if (!A || !B || !shown.has(a) || !shown.has(b)) continue;
       this.drawEdge(A, B, kind, label);
     }
+  }
+
+  // Reuse the step's nodes. Expand the two current roles and leave room for
+  // the value in transit. The lower memory picture and code remain in place.
+  trace(frames, step, paused, counter, lessonId) {
+    cancelAnimationFrame(this.raf);
+    this.tracePaused = paused;
+    if (!frames?.length) return;
+    const boxes = Object.entries(this.nodes).filter(([,g]) => !g._d.k);
+    const active = boxes.filter(([k]) => ['good', 'bad'].includes(step.o[k]?.s));
+    const pair = active.length ? active : boxes;
+    let index = 0, elapsed = 0, last = performance.now();
+    const render = () => {
+      const [from, value, to, a, b] = frames[index];
+      const inspect = !step.flow && !['iterator-protocol','names-objects','list-internals','tuples-namedtuples','slicing'].includes(lessonId);
+      const left = boxes[a] || pair.find(([,g]) => g._d.l === from) || pair[0];
+      const right = boxes[b] || pair.find(x => x !== left) || boxes.find(x => x !== left);
+      counter.textContent = step.n + '  ·  ' + (index + 1) + ' / ' + frames.length;
+      this.edgeLayer.replaceChildren();
+      for (const [,g] of boxes) {
+        g._key = null;
+        g.style.opacity = '';
+        g.style.transition = 'none';
+        g.setAttribute('class', 'n-g hid');
+      }
+      const roles = [
+        [left, 194, from, inspect ? 'SOURCE' : 'INPUT'],
+        [right, 806, to, inspect ? 'OBSERVATION' : 'RESULT']
+      ];
+      const failed = /Error\b|failure|timeout/.test(to) || value === 'raises';
+      for (const [[,g], x, content, label] of roles) {
+        const target = x > 500;
+        // A self transition uses a before/after view of the same role.
+        const group = target && left === right ? el('g', {}, this.edgeLayer) : g;
+        group.replaceChildren();
+        group.setAttribute('class', 'n-g ' + (target ? (failed ? 'bad' : 'good') : 'acc2'));
+        group.style.transform = 'translate(' + x + 'px,120px)';
+        const lines = wrap(content, 29).flatMap(t => t.match(/.{1,30}/gu) || ['']);
+        const height = Math.max(96, Math.min(180, lines.length * 20 + 52));
+        el('rect', {x:-170, y:-height/2, width:340, height, rx:15, class:'n-box'}, group);
+        const title = a !== undefined ? g._d.l : label;
+        txt(group, 0, -height/2 + 25, title, 'trace-label');
+        const font = Math.min(17, (height-42) / lines.length - 1);
+        lines.forEach((line,j) => {
+          const t = txt(group, 0, 20 + (j-(lines.length-1)/2)*(font+2), line, 'trace-text');
+          t.style.fontSize = font + 'px';
+        });
+      }
+      const col = failed ? 'var(--bad)' : 'var(--acc)';
+      const layer = this.edgeLayer;
+      // Retain intermediate values so the current change has visible context.
+      if (step.flow && this.nodes.mem && step.tag !== 'RECAP') {
+        const mem = this.nodes.mem;
+        mem._key = null;
+        this.drawNode(mem, { ...mem._d, l: step.n,
+          c: frames.map(([,,result], i) => (i + 1) + '  ' + (i <= index ? result : '·')),
+          hl: [index], dim: frames.map((_, i) => i).slice(index + 1) });
+      }
+      // Use the memory area for the cursor and visited slots, not a second panel.
+      const reverse = lessonId === 'slicing' && ['Missing frames','Backward defaults','Stride direction'].includes(step.n);
+      const loop = lessonId === 'iterator-protocol' && ['One protocol','for, expanded'].includes(step.n);
+      if (reverse || loop) {
+        const row = loop ? ['1','2'] : Array.from('ABCDE');
+        const visits = loop ? [0,1].slice(0,index) :
+          step.n === 'Missing frames' ? [] :
+          step.n === 'Stride direction' ? [4,2].slice(0,index+1) : [4,3,2,1,0].slice(0,index+1);
+        const current = loop && index === 3 ? -1 : visits.at(-1);
+        const blocked = step.n === 'Missing frames' || (step.n === 'Stride direction' && index === 2);
+        row.forEach((item,j) => {
+          const x = 500 + (j-(row.length-1)/2)*102;
+          const stop = blocked && j === (step.n === 'Missing frames' ? 4 : 0);
+          const color = stop ? 'var(--bad)' : visits.includes(j) ? 'var(--acc)' : 'var(--line2)';
+          el('rect',{x:x-40,y:206,width:80,height:42,rx:8,fill:visits.includes(j)?'var(--acc-bg)':'var(--node)',stroke:color,'stroke-width':2},layer);
+          txt(layer,x,233,item,'trace-text');
+          txt(layer,x,269,stop ? 'STOP' : j===current && !blocked ? '▲ '+j : j,'trace-label');
+        });
+      }
+      el('path', {d:'M364 120H634 M624 113L634 120L624 127',stroke:col,'stroke-width':3,fill:'none'}, layer);
+      const packet = el('g', {}, layer);
+      const width = Math.min(240, Math.max(44, value.length * 10 + 24));
+      el('rect', {x:-width/2,y:-18,width,height:36,rx:18,fill:col},packet);
+      const t = txt(packet,0,6,value,'trace-payload');
+      if (value.length > 21) t.style.fontSize = Math.max(8, 350/value.length) + 'px';
+      const dest = left === right ? layer.firstChild : right[1];
+      const lane = 264 - width;
+      const track = progress => {
+        const t = Math.min(1, Math.max(0, (progress-.08)/.62));
+        const x = 367 + width/2 + lane * t*t*(3-2*t);
+        packet.setAttribute('transform','translate(' + x + ',120)');
+        dest.style.opacity = this.tracePaused || progress > .63 ? '1' : '.36';
+      };
+      track(0);
+      return track;
+    };
+    let track = render();
+    this.advance = delta => {
+      index = (index + delta + frames.length) % frames.length;
+      elapsed = 0;
+      track = render();
+    };
+    const tick = now => {
+      if (!this.svg.isConnected) return;
+      // Keep wall-clock pacing on low-refresh displays, including remote desktops.
+      elapsed += Math.max(0, now-last);
+      last = now;
+      if (elapsed >= 3300) this.advance(1);
+      track(elapsed / 3300);
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.pauseTrace = value => {
+      cancelAnimationFrame(this.raf);
+      this.tracePaused = value;
+      last = performance.now();
+      track(elapsed / 3300);
+      if (!value) this.raf = requestAnimationFrame(tick);
+    };
+    this.pauseTrace(paused);
   }
 
   drawEdge(A, B, kind, label) {

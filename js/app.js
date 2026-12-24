@@ -2,6 +2,7 @@ import { needsLocal } from './pyrun.js';
 import { MODULES, LESSONS, byId, files, READY } from './course.js';
 import { HUB } from './hub.js';
 import { Scene } from './scene.js';
+import { flowFor } from './flows.js';
 import { renderPlayground } from './playground.js';
 import { renderViz } from './viz.js';
 import { pyhl } from './pyhl.js';
@@ -158,7 +159,7 @@ function lessonShell(L) {
         <div class="stage-top"><div class="metrics" id="metrics"></div>
           <div class="stage-ctl">${(L.code || L.codes?.length) ? '<button class="btn" id="codeBtn">&lt;/&gt; Build it</button>' : ''}<button class="btn" id="replayBtn">↻ Replay</button><button class="btn" id="pauseBtn">❚❚ Pause</button></div></div>
         <div class="svgwrap"><svg id="svg"></svg></div>
-        <div class="legend"><span><i style="background:var(--acc)"></i>data flow</span><span><i style="background:var(--warn)"></i>busy</span><span><i style="background:var(--bad)"></i>failure</span><span><i style="background:var(--acc2)"></i>request</span></div>
+        <div class="trace-ctl"><button class="btn" id="prevFrame" aria-label="Previous frame">‹</button><span id="frameCount"></span><button class="btn" id="nextFrame" aria-label="Next frame">›</button></div>
         ${(L.code || L.codes?.length) ? `<div class="codeview"></div>` : ''}
       </div>
       <div class="card timeline"><div class="tl-head"><span>IN THIS LESSON</span><span id="tlCount"></span></div><div class="tl" id="tl">
@@ -195,7 +196,8 @@ function renderStep(instantPrev = false) {
   const L = curL, i = curIdx, s = L.steps[i];
   const st = stateAt(L, i);
   if (instantPrev && i > 0) scene.render(L.nodes, stateAt(L, i - 1), true);
-  requestAnimationFrame(() => scene.render(L.nodes, st));
+  scene.render(L.nodes, st);
+  scene.trace(flowFor(L, s), s, paused, $('#frameCount'), L.id);
   // metrics
   const mEl = $('#metrics'), old = mEl.dataset.vals ? JSON.parse(mEl.dataset.vals) : [];
   mEl.innerHTML = (L.met || []).map((lab, k) => {
@@ -250,15 +252,18 @@ async function showLesson(id, step) {
   if (!L) return showHome();
   renderSide(id);
   if (L.stub || !L.steps) return renderStub(L);
-  curL = L; curIdx = Math.min(Math.max(0, step - 1), L.steps.length - 1); paused = false;
+  curL = L; curIdx = Math.min(Math.max(0, step - 1), L.steps.length - 1); paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
   view.innerHTML = lessonShell(L);
   view.scrollTop = 0;
   scene = new Scene($('#svg'));
+  $('#prevFrame').onclick = () => scene.advance(-1);
+  $('#nextFrame').onclick = () => scene.advance(1);
   scene.render(L.nodes, stateAt(L, Math.max(0, curIdx - 1)), true);
   renderStep();
   $('#tl').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.i); };
   $('#replayBtn').onclick = replay;
   $('#pauseBtn').onclick = togglePause;
+  if (paused) setPaused(true);
   if (L.code || L.codes?.length) buildExamples(L);
   const cb = $('#codeBtn'); if (cb) cb.onclick = () => { $('#stage').classList.toggle('code'); cb.classList.toggle('on'); };
   const quiz = $('#quiz');
@@ -270,9 +275,17 @@ async function showLesson(id, step) {
     q.querySelector('.why').hidden = false;
   };
 }
-function replay() { if (curL) renderStep(true); }
+function replay() {
+  if (!curL) return;
+  scene.svg.setCurrentTime(0);
+  renderStep(true);
+}
 function togglePause() {
-  if (!scene) return; paused = !paused;
+  if (scene) setPaused(!paused);
+}
+function setPaused(value) {
+  paused = value;
+  scene.pauseTrace?.(paused);
   paused ? scene.svg.pauseAnimations() : scene.svg.unpauseAnimations();
   $('#pauseBtn').innerHTML = paused ? '▶ Play' : '❚❚ Pause';
 }
@@ -359,7 +372,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') go(curIdx + 1);
   else if (e.key === 'ArrowLeft') go(curIdx - 1);
   else if (e.key.toLowerCase() === 'r') replay();
-  else if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  else if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); togglePause(); }
 });
 
 /* ---------- router ---------- */

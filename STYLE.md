@@ -7,6 +7,8 @@
 - Module complete: add its id to `READY` in js/course.js. Existing module raised to this standard: add it to `DEEP`.
 
 ## Lesson shape
+- Design each diagram for the selected step. A learner should see what changed and why without reading the paragraphs. Reuse and resize the original SVG nodes. Show concrete values moving between their roles, the resulting state, and any stop or error. Never add a second diagram above the original.
+- Give every new step its own `flow`, for example `flow: [['items', 'iter()', 'iterator'], ['next(it)', '1', 'x = 1'], ['next(it)', 'StopIteration', 'exit loop']]`. Each hop shows the source, moving value or operation and destination. Optionally append source and target box indices (zero-based). Include intermediate state, branches and termination where relevant. Keep labels short. Never invent output. The fallback in `js/flows.js` is for older lessons.
 - `min`, `learn` (5–6 outcomes), `met` (3 metric labels), `boxes` (4–5: [key, label, icon, sub]), `extra.mem` chips node for state pictures,
   `steps` (**13–15**), `code` (+ optional `codes` tabs), `quiz` (3), `cheat` (5–8 lines).
 - Icons: only those in js/scene.js (server user doc db llm tool search gear shield chart bolt graph code chat clock lock globe layers filter check x …).

@@ -17,7 +17,9 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
   version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end · done 2026-12-24
 
 ## Tier 1: what interviews and daily work test
-- [ ] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18) ⏸ partial: tuples-namedtuples, dict-internals, dict-techniques, sets-frozensets, collections-module, sorting-timsort, heapq-bisect, immutable-collections, integers, floats, decimal-fractions, bit-operations, string-methods, string-formatting, unicode-encodings, bytes-memoryview
+
+**Every content session, including upgrades** — animate the data in every lesson. Follow STYLE.md, run `node tools/checkflows.mjs <module>` and verify motion, pause, frame controls and replay in the browser before ticking the line.
+- [x] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18) · done 2026-12-24 · step animations across S01 and S02
 - [ ] **S03** · S · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15)
 - [ ] **S04** · S · m16 The Python Platform & Toolchain + m22 Python Version by Version (15)
 - [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13)
