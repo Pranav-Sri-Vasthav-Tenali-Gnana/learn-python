@@ -101,4 +101,71 @@ assert source == [["open", "resolved"], ["open", "resolved"], []], "preserve sou
 assert archive([]) == [], "empty input"`, `def archive(rows):
     return [row.copy() for row in rows]`],
 ],
+'slicing': [
+    ['m', 'Which pair partitions a list at cut k?', ["a[:k] and a[k:]","a[:k] and a[k+1:]","a[:k+1] and a[k:]","a[k:] and a[:k-1]"], 0, 'The right clip starts exactly where the left stops.'],
+    ['m', 'What does slice(7) specify?', ["A start","A stop","A stride","Seven copies"], 1, 'The one-argument form supplies only the upper bound.'],
+    ['m', 'Which stored field distinguishes a[::-1] from a[:-1:-1]?', ["start","step","stop","length"], 2, 'The omitted stop stays None in the first key.'],
+    ['m', 'What happens when a built-in list slice starts beyond the end with positive step?', ["IndexError","Wraparound","Last item","Empty list"], 3, 'The start clips to the length and no later slot exists.'],
+    ['m', 'Which request fails for an empty list a?', ["a[0]","a[:1]","a[::-1]","a[-9:]"], 0, 'A scalar lookup requires an existing slot.'],
+    ['m', 'When does a zero stride first fail in s = slice(1, 4, 0) followed by a[s] for a list?', ["During construction","During lookup","During parsing","Never"], 1, 'A slice stores zero but list normalization rejects it.'],
+    ['m', 'What is the continuation condition for a normalized negative stride?', ["i >= stop","i < stop","i > stop","i != start"], 2, 'The cursor moves downward and excludes the boundary.'],
+    ['m', 'How can you count selected slots without building the clip for a list of length n?', ["len(s.indices(n))","len(s)","s.stop - s.start","len(range(*s.indices(n)))"], 3, 'The range accounts for clipping, direction and stride.'],
+    ['m', 'Why can rebuilding a reverse slice from indices lose frames?', ["Negative bounds get interpreted again","The tuple drops the step","range includes its stop","indices mutates the source"], 0, 'The normalized sentinel becomes an explicit relative index.'],
+    ['m', 'What is shared after b = a[:] for a list of dictionaries?', ["List length field","Dictionary objects","Outer slots","List identity"], 1, 'A fresh list stores references to the same dictionaries.'],
+    ['m', 'What dominates repeated a = a[1:] until empty?', ["Constant work","Logarithmic lookup","Quadratic copying","Linear total copying"], 2, 'The sizes of copied tails sum to n times n minus one divided by two.'],
+    ['m', 'Which edit keeps observers attached to a refreshed list?', ["a = fresh","a = fresh.copy()","a = list(fresh)","a[:] = fresh"], 3, 'Slice assignment changes the existing object.'],
+    ['m', 'How do you splice one string label into a list before i?', ["a[i:i] = [label]","a[i] = label","a[:i] = [label]","a[i:i] = list(label)"], 0, 'The empty interval inserts and the wrapper keeps the label whole.'],
+    ['m', 'Which explicit step allows a replacement of different length?', ["-1","1","2","-2"], 1, 'Unit forward stride permits changing the interval size.'],
+    ['m', 'Which error signals too few replacements for an extended list slice?', ["IndexError","KeyError","ValueError","StopIteration"], 2, 'The iterable is valid but its size violates the assignment rule.'],
+    ['m', 'How do you discard alternate positions starting at zero for any list?', ["a[::2] = []","a = a[::2]","del a[1::2]","del a[::2]"], 3, 'Deletion removes the even positions in the original layout.'],
+    ['m', 'Which hook receives obj[2:] = values?', ["__setitem__","__getitem__","__setslice__","__setattr__"], 0, 'Subscription assignment sends the key and value to the write hook.'],
+    ['m', 'What key reaches a custom receiver for obj[:, 1]?', ["A single slice","A tuple","Two separate arguments","A list"], 1, 'The comma groups the slice and integer together.'],
+    ['m', 'Which operation gives an independent outer list in reverse order?', ["a.reverse()","reversed(a)","a[::-1]","a[::-1] = a"], 2, 'The slice reads references into a new list while reversed returns an iterator.'],
+    ['m', 'How can a wrapper support integer-like keys with __index__ and normal list slices?', ["Convert every key with int","Require type(key) is int","Turn every key into a range","Forward the key to its backing list"], 3, 'Delegation preserves the indexing protocol of the underlying list.'],
+    ['o', `print("ABCDE"[-20:3])`, ["ABC","AB","ABCDE","IndexError"], 0, 'The low bound clips to zero.'],
+    ['o', `print("ABCDE"[::-2])`, ["DB","ECA","ACE","EC"], 1, 'The omitted start selects E and the stride reaches A.'],
+    ['o', `print(list(range(*slice(None, -1, -1).indices(3))))`, ["[2, 1, 0]","[2]","[]","[0, 1]"], 2, 'The explicit stop resolves to the starting position.'],
+    ['o', `print(slice(4).start)`, ["0","4","1","None"], 3, 'The constructor leaves the start unspecified.'],
+    ['o', `print(slice(-2, 99).indices(6))`, ["(4, 6, 1)","(-2, 99, None)","(4, 5, 1)","(4, 99, 1)"], 0, 'The negative start is relative and the stop clips to six.'],
+    ['o', `a = [1, 2]; a[1:1] = "xy"; print(a)`, ["[1, 'xy', 2]","[1, 'x', 'y', 2]","[1, 'x', 'y']","[1, 2]"], 1, 'The iterable supplies two separate characters at the cut.'],
+    ['o', `a = list("abcd"); a[::-2] = "XY"; print("".join(a))`, ["aXcY","XbYd","aYcX","YbXd"], 2, 'Positions three and one receive X and Y respectively.'],
+    ['o', `a = list(range(6)); del a[4:0:-2]; print(a)`, ["[1, 3, 5]","[0, 2, 4]","[0, 1, 2, 3]","[0, 1, 3, 5]"], 3, 'Only four and two lie in the selected progression.'],
+    ['o', `a = [[]]; b = a[:]; b[0].append(3); b.clear(); print(a)`, ["[[3]]","[]","[[]]","[3]"], 0, 'Clearing the copy leaves the shared inner edit visible.'],
+    ['o', `a = [1, 2, 3]; a[1:] = a[:-1]; print(a)`, ["[1, 1, 1]","[1, 1, 2]","[1, 2]","[2, 3]"], 1, 'The right slice captures both original values before assignment.'],
+    ['o', `a = [3, 4]; b = a; a[:] = (i*i for i in range(3)); print(b)`, ["[3, 4]","[0, 1]","[0, 1, 4]","[1, 4, 9]"], 2, 'The generator fills the same list observed by b.'],
+    ['o', `class Log:
+    def __getitem__(self, key):
+        return key.step
+print(Log()[2:5])`, ["1","2","5","None"], 3, 'The hook sees the raw step before normalization.'],
+    ['t','Why can a replay starting on the last frame end immediately with stop -1?','The stop you wrote names the last frame. On a buffer of length five, Python translates that boundary to position four. Your first candidate already sits on the excluded boundary, so the replay ends immediately. Try `frames[4::-1]` instead. Leaving the stop blank gives Python a way to express a boundary before the first frame. Keep that distinction in mind as we build the index sequence.'],
+    ['t','How would you prove two adjacent clips cover a recording exactly once?','A video editor can split the buffer at any valid cut `k` using `frames[:k]` and `frames[k:]`. Concatenating those clips restores the original sequence of frames. Check both endpoints by hand. At zero the left clip is empty. At the length the right clip is empty. Neither case needs a special branch, and the seam never duplicates a frame during playback.'],
+    ['t','How would you reuse one selection across synchronized streams?','Two cameras record synchronized streams. You need the same alternating positions from each one, starting at position one. Bind `clip = slice(1, None, 2)` once and use `left[clip]` and `right[clip]`. Each receiver gets a single key with attributes named `start`, `stop` and `step`. You can inspect those fields before any receiver has seen the request or supplied a length. Both lists can therefore use one key.'],
+    ['t','Why might a packet reader accept a truncated recording?','Clipping can hide a truncated upload. If the protocol promises exactly ten frames per packet, check the length of the extracted packet before decoding it. A successful slice only tells you that Python could evaluate the request. For a tail preview where fewer frames are welcome, `frames[-10:]` already handles a short recording because the excessively negative start clips to the beginning.'],
+    ['t','How do you distinguish an empty stride from an invalid stride?','The sign also controls which requests are empty. With a positive step, `frames[4:1]` cannot reach the requested region. Python makes no attempt to infer a new direction from the order of the endpoints. A step of zero is a separate error. You can construct `slice(None, None, 0)`, but applying it to a list raises `ValueError` because the cursor would never advance.'],
+    ['t','Why is the normalized tuple unsuitable for reconstructing a slice?','Rebuilding a slice from those three numbers creates a subtle bug. The effective stopping boundary becomes an explicit negative index and gets translated again. For a five-frame reverse replay, `frames[slice(*clip.indices(5))]` returns nothing. Keep the original request for indexing and the normalized triple for arithmetic. To count visits without copying any frames, evaluate `len(range(*clip.indices(len(frames))))` once the buffer length is known. This count also works on an empty list.'],
+    ['t','Which changes to a sliced recording leak into the original?','Imagine each frame is a dictionary with a mutable caption. After `clip = frames[:]`, assigning a fresh dictionary to `clip[0]` leaves the source slot alone. Editing `clip[1]["caption"]` changes the dictionary visible through both lists. The slice allocated a new outer list and populated it with references to the selected objects. No dictionary received a request to copy its contents. Only the outer slots belong to the clip.'],
+    ['t','How do you insert a multi-character label without splitting it?','Bring the cuts together and the same operation becomes insertion. With the original five frames, `frames[2:2] = ["X", "Y"]` puts two cards before C. The right side may be an iterable such as a generator. Assigning a string supplies its characters individually, so wrap a multi-character frame label in a one-element list when you intend to insert a single card.'],
+    ['t','Why can repeated removal by index discard the wrong frames?','A recorder accidentally kept every duplicate exposure. You want to discard positions one and three from the original five frames. Calling `pop(1)` first shifts the old position three to two. A subsequent `pop(3)` discards E. With `del frames[1::2]`, Python interprets the entire selection against the starting layout, leaving A, C and E in their original relative order. No manual adjustment of later indices is needed.'],
+    ['t','How would you log slice reads while retaining list behavior?','Wrap the recording in a class that logs every read. The expression `player[1::2]` calls the indexing hook with a single slice object. Inside `__getitem__(self, key)`, test `isinstance(key, slice)` when you need special logging. Forwarding `self.frames[key]` to a list handles integer keys and slices together. The receiver chooses the return type, so document whether a clip is another player or a plain list.'],
+    ['c', 'Source positions', 'Return a list of indices visited by slice s on a sequence of length n in positions(n, s).', `def positions(n, s):
+    return []`, `assert positions(5, slice(None, None, -2)) == [4, 2, 0], "reverse stride"
+assert positions(3, slice(-9, 12)) == [0, 1, 2], "clip"
+assert positions(0, slice(2)) == [], "empty"`, `def positions(n, s):
+    return list(range(*s.indices(n)))`],
+    ['c', 'Insert a title', 'Write title(frames, i, label) to insert one label before cut i in place using list slice bounds. Return None.', `def title(frames, i, label):
+    pass`, `a = ["A", "B"]
+assert title(a, -1, "Intro") is None, "return None"
+assert a == ["A", "Intro", "B"], "one label"
+title(a, 99, "End")
+assert a[-1] == "End", "clip"`, `def title(frames, i, label):
+    frames[i:i] = [label]`],
+    ['c', 'Clean duplicate exposures', 'Write clean(frames) to return a new list retaining only even positions in original order. Preserve the input.', `def clean(frames):
+    return frames`, `a = list("ABCDE")
+assert clean(a) == list("ACE"), "keep the final even slot"
+assert a == list("ABCDE"), "preserve input"
+assert clean([1, 2]) == [1], "pair"
+b = []
+assert clean(b) == [] and clean(b) is not b, "fresh list"`, `def clean(frames):
+    return frames[::2]`],
+],
 };
