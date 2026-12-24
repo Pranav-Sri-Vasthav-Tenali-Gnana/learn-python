@@ -10,7 +10,7 @@ const markSolved = id => { const s = solved(); s[id] = Date.now(); try { localSt
 
 export function renderPlayground(view) {
   view.innerHTML = `<div class="page wide"><h1 style="font-size:30px">Playground</h1>
-    <p class="note">Real CPython 3.12 in your browser (Pyodide, WebAssembly). Code runs in a background worker: <b>Stop</b> kills runaway loops. For async code write <code>await main()</code> at the top level instead of <code>asyncio.run(main())</code>. New here? Read <a href="#/cheatsheets/guide-playground" style="color:var(--acc)">How to use the Playground</a>.</p>
+    <p class="note">Real CPython 3.14 in your browser (Pyodide, WebAssembly). Code runs in a background worker: <b>Stop</b> kills runaway loops. For async code write <code>await main()</code> at the top level instead of <code>asyncio.run(main())</code>. New here? Read <a href="#/cheatsheets/guide-playground" style="color:var(--acc)">How to use the Playground</a>.</p>
     <div class="tool three"><div class="card ctl">
       <label>EXAMPLES</label><div id="ex" style="display:flex;flex-wrap:wrap;gap:6px">${EXAMPLES.map(([t], i) => `<button class="btn" data-i="${i}">${esc(t)}</button>`).join('')}</div>
       <label>STATUS</label><div id="status" class="note">Loading Python (≈10 MB, cached after the first visit)…</div></div>

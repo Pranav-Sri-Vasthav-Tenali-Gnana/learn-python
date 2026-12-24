@@ -291,8 +291,11 @@ f()`, ["body 0\nfin 0\nfin 1\nbody 2\nfin 2", "body 0\nfin 0\nbody 2\nfin 2", "b
     try:
         raise ValueError("lost")
     finally:
-        return "finally wins"
-print(f())`, ["finally wins", "ValueError: lost", "None", "lost"], 0, 'return in finally swallows the exception.'],
+        raise RuntimeError("finally wins")
+try:
+    f()
+except RuntimeError as exc:
+    print(exc)`, ["finally wins", "ValueError: lost", "None", "lost"], 0, 'The new exception propagates with the original ValueError as its context.'],
   ['o', `try:
     raise ValueError("base")
 except ValueError as e:

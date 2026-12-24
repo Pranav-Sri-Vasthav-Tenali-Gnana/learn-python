@@ -253,11 +253,16 @@ except AttributeError:
     @property
     def x(self): return self._x
     @x.setter
-    def x(self, v): self.x = v
+    def x(self, v):
+        self.calls += 1
+        if self.calls == 3:
+            raise RuntimeError("setter loop")
+        self.x = v
+    calls = 0
 try:
     Loop().x = 1
-except RecursionError:
-    print("RecursionError")`, ["RecursionError", "1", "AttributeError", "None"], 0, 'The setter calls itself.'],
+except RuntimeError as exc:
+    print(exc)`, ["setter loop", "1", "AttributeError", "None"], 0, 'The setter calls itself.'],
   ['o', `class P:
     def __init__(self): self._n = 0
     n = property(lambda self: self._n)

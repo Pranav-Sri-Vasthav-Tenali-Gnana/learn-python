@@ -6,7 +6,7 @@
 import { MODULES as ALL, READY, byId, files } from './course.js';
 import { pyhl } from './pyhl.js';
 import { colorEditor } from './editor.js';
-import { boot, run, onStatus } from './pyrun.js';
+import { boot, run, onStatus, needsLocal } from './pyrun.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const KEY = 'dunder:test';
@@ -40,7 +40,10 @@ export async function renderTest(view, id, { md, renderSide }) {
   const idx = L.m.ls.findIndex(([x]) => x === id), prev = L.m.ls[idx - 1], next = L.m.ls[idx + 1];
 
   const card = (q, i) => {
-    const k = q[0], done = st[id][i], badge = `<span class="tq-kind k-${k}">${KIND[k]}</span>`;
+    const k = q[0], done = st[id][i];
+    const opt = (k === 'o' ? q[5] : k === 'c' ? q[6] : null) || {};
+    const offline = needsLocal(opt);
+    const badge = `<span class="tq-kind k-${k}">${KIND[k]}</span>` + (opt.py || offline ? `<span class="tag ver">${offline ? "Run locally" : "Python"} ${esc(opt.py)} ${esc(opt.local || opt.lib)}</span>` : "");
     const state = done === 1 ? 'ok' : done === 0 ? 'miss' : '';
     if (k === 'm' || k === 'o') {
       const body = k === 'm' ? `<p class="tq-q">${md(q[1])}</p>` : `<p class="tq-q">What does this print?</p><pre class="tq-code">${pyhl(q[1])}</pre>`;
@@ -54,7 +57,7 @@ export async function renderTest(view, id, { md, renderSide }) {
           <div class="tq-self">How did you do? <button class="btn" data-g="1">✓ I had it</button><button class="btn" data-g="0">✗ Missed parts</button></div></div></div>`;
     return `<div class="card tq tq-c ${state}" data-i="${i}"><div class="tq-top"><b>Q${i + 1}</b>${badge}<span class="tq-title">${esc(q[1])}</span></div><p class="tq-q">${md(q[2])}</p>
         <textarea class="tq-ed" spellcheck="false">${esc(q[3])}</textarea>
-        <div class="tq-acts"><button class="btn primary" data-act="run">▶ Run tests</button><button class="btn" data-act="reset">Reset code</button><button class="btn" data-act="sol">Show solution</button><span class="note tq-stat"></span></div>
+        <div class="tq-acts">${offline ? `<details><summary>Local tests</summary><pre>${esc(q[4])}</pre></details>` : '<button class="btn primary" data-act="run">▶ Run tests</button>'}<button class="btn" data-act="reset">Reset code</button><button class="btn" data-act="sol">Show solution</button><span class="note tq-stat"></span></div>
         <pre class="pyout tq-out" hidden></pre><pre class="tq-code tq-sol" hidden>${pyhl(q[5])}</pre></div>`;
   };
 

@@ -36,7 +36,7 @@ print(u, type(u).__name__, UserId.__supertype__.__name__)`, ["42 int int", "42 U
   ['o', `from typing import get_type_hints, Optional
 def f(a: int, b: Optional[str] = None) -> list[int]: ...
 h = get_type_hints(f)
-print(h["a"].__name__, h["b"], h["return"])`, ["int typing.Optional[str] list[int]", "int str list[int]", "int Optional[str] list", "TypeError"], 0, 'Optional[str] repr.'],
+print(h["a"].__name__, h["b"] == (str | None), h["return"])`, ["int True list[int]", "int False list[int]", "int Optional[str] list", "TypeError"], 0, 'Optional[str] represents the union of str and None.'],
   ['o', `from typing import get_origin, get_args
 print(get_origin(dict[str, list[int]]).__name__, get_args(dict[str, list[int]]))`, ["dict (<class 'str'>, list[int])", "dict (str, list)", "Dict (<class 'str'>, list[int])", "None ()"], 0, 'Taking generics apart.'],
   ['o', `try:
@@ -216,7 +216,7 @@ class Stack(Generic[T]):
         return self
 print(Stack.__parameters__, Stack[int]().push(1).push(2).items)`, ["(~T,) [1, 2]", "() [1, 2]", "TypeError", "(~T,) []"], 0, 'A classic Generic[T] class records its TypeVars in __parameters__ (printed as ~T); Stack[int] is only a runtime alias, so the instance works normally. The 3.12 form `class Stack[T]:` is equivalent and exposes __type_params__ instead.'],
   ['o', `type Pair[T] = tuple[T, T]
-print(Pair.__name__, Pair.__value__, Pair[int])`, ["Pair tuple[T, T] Pair[int]", "Pair tuple Pair", "tuple tuple[T, T] tuple[int, int]", "SyntaxError"], 0, 'Lazy type alias.'],
+print(Pair.__name__, Pair.__value__, Pair[int].__args__[0].__name__)`, ["Pair tuple[T, T] int", "Pair tuple Pair", "tuple tuple[T, T] tuple[int, int]", "SyntaxError"], 0, 'Lazy type alias.'],
   ['o', `import functools, inspect
 from typing import Callable, ParamSpec, TypeVar
 P = ParamSpec("P"); R = TypeVar("R")

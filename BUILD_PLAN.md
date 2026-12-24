@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-24: **deep structure created (S00)**, modelled on learn-java. 17 parts, 66 modules, 413 lessons: 72 written and live
-(15 modules, `READY`), 341 planned (“coming soon”). Work queue: `SESSIONS.md` (S01–S34, run in order).
+Status 2026-12-24: **engine upgraded (S01)**, modelled on learn-java. 17 parts, 66 modules, 413 lessons: 72 in ready modules
+(15 modules, `READY`), 1 verified preview (`list-internals`), 340 unwritten. Work queue: `SESSIONS.md` (S02–S34, run in order).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -20,14 +20,16 @@ Status 2026-12-24: **deep structure created (S00)**, modelled on learn-java. 17 
 - Progress, “next lesson”, cheatsheets and Test Yourself count only READY modules.
 - Verification runs on real CPython (`tools/verify-python.mjs`, newest version of `py -0p`); the browser check with `tools/verify-tests.js` stays for Pyodide.
 - Facts checked 2026-12-24: Python 3.15.0 came out in October 2026 (3.15.3 current); Pyodide 314.0.8 runs Python 3.14; Django 6.1 (August 2026), 6.2 LTS planned April 2027.
-- Installed here: Python 3.13 and 3.11. Python 3.14 and 3.15 are still to be installed (S01; ask the user first).
+- Installed here: Python 3.11, 3.13, 3.14 and 3.15. Use `node tools/verify-python.mjs --python=3.14 list-internals` to select an interpreter.
 - Never commit the hub repo’s gate.json.
 
 ## Gotchas
 - Frame `f_locals` is a live view since 3.13 (a snapshot in 3.12): copy it with `dict()` in questions. No `/dev/null`: use `io.StringIO()`.
 - Local preview: use port 5181 if the browser is already signed in there (`node tools/serve.mjs 5181`); the sign-in is remembered per port.
 - Full `verify-python` of the 72 old lessons takes about 5 minutes: run it in the background.
-- Pyodide has no threads or subprocesses; top-level `class X[T]:` fails in Pyodide 0.26 (define it inside a function). S01 re-checks this on 314.x.
+- Pyodide 314.0.8 requires module workers. Top-level `class X[T]:` works. Keep thread and subprocess examples local.
+- After sign-in, open `http://localhost:5181/?verify=m19` to check all READY banks plus the preview. S02 should keep the verified first lesson and bank.
+- Python 3.14 warns about return in finally. CPython 3.15 caches more integers and can retain unused constants. Avoid version-sensitive identity and bytecode assumptions.
 - Raw apostrophes inside single-quoted JS strings break files; code is a template literal (`\\n` inside Python strings, no backticks, no `${`).
 
 ---

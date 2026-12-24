@@ -1,0 +1,98 @@
+import { lesson } from '../mk.js';
+
+export default {
+'list-internals': lesson({
+  min: 26,
+  learn: ['Draw the reference array', 'Distinguish capacity from length', 'Explain amortized append', 'Count shifted slots', 'Choose a snapshot depth'],
+  met: ['Scale', 'Mechanism', 'Result'],
+  boxes: [['names', 'Queue', 'doc', 'names'], ['slots', 'List', 'layers', 'occupied slots'], ['storage', 'Array', 'db', 'capacity'], ['items', 'Tickets', 'chat', 'message histories']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'QUEUE', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Ticket history', h: 'Why did yesterday’s ticket change?',
+      p: ['A help desk records a ticket as a list of messages. At closing time you save the queue with `saved = tickets`. The next morning an agent appends a new ticket. Yesterday’s queue suddenly contains it too. Before choosing a fix, draw two names and ask how many list objects the assignment created. Try predicting the result of `saved is tickets` before you inspect either value.',
+          'Now give the agent a different task. Instead of adding a ticket, they append a reply to the first conversation. Would saving `tickets.copy()` have protected yesterday’s report against both changes? Keep these two edits separate throughout the lesson. The first changes which tickets belong to a queue. The second changes an object that might still be reachable from several queues at once.'],
+      c: ['key', 'Assignment gives an existing object another name.'], on: ['names'], o: { mem: { l: 'Ticket history', c: ['tickets', 'saved', 'one list'], hl: [0] } },
+      f: [['names', 'mem', 'good', '1 list']], note: 'saved = tickets', m: ['2 names', '1 list', 'shared'] },
+    { tag: 'THEORY', n: 'Reference slots', h: 'What does an index locate?',
+      p: ['Imagine two conversations with very different histories. Ticket A has a single line and ticket B contains a thousand messages. In CPython the outer list needs one fixed-width slot for each reference. The histories themselves can occupy different amounts of space elsewhere. To read `tickets[1]`, the interpreter can compute a position from the array base and slot width without scanning A.',
+          'This explains why fetching the last conversation takes constant time even when earlier conversations grow. A negative index such as `-1` is adjusted using the stored length, then checked against the bounds. Printing the conversation is a separate operation. If an interviewer asks how long `print(tickets[-1])` takes, explain the lookup first and account for formatting the selected history as a separate cost.'],
+      c: ['key', 'CPython stores a contiguous array of object references.'], on: ['slots'], o: { mem: { l: 'Reference slots', c: ['0 → A', '1 → B'], hl: [1] } },
+      f: [['slots', 'mem', 'good', '1 lookup']], note: 'tickets[1]', m: ['2 slots', '1 lookup', 'O(1)'] },
+    { tag: 'THEORY', n: 'Spare capacity', h: 'Why can length grow without a new array?',
+      p: ['Suppose the current array has room for four references and only two positions are occupied. Calling `tickets.append(C)` places a reference in the next position and increases the logical length to three. One position remains available for later growth. The capacity in this particular queue drawing is illustrative. Python code cannot depend on a particular number of spare positions after an operation.',
+          'Try reading `tickets[3]` at this point. The bounds check uses the length, so Python raises `IndexError` even though the underlying allocation could hold another ticket. Writing directly to that index also fails. Use `append` to grow the sequence. Constructing `[None] * 4` has a different meaning because it creates four actual entries that a loop over the list will visit and count.'],
+      c: ['key', 'Only occupied slots participate in indexing.'], on: ['slots'], o: { mem: { l: 'Spare capacity', c: ['A', 'B', 'C', 'spare'], hl: [0] } },
+      f: [['slots', 'mem', 'good', '4 capacity']], note: 'tickets.append(C)', m: ['3 live', '4 capacity', 'O(1)'] },
+    { tag: 'CONCEPT', n: 'Growth events', h: 'A resize can move the reference array',
+      p: ['After the next ticket D fills the final spare position, adding E requires more room. CPython asks for a larger allocation and typically reserves some extra slots for future appends. The allocator may be able to grow storage in place. If it must move the array, transferring the existing references can take time proportional to the number of entries already present.',
+          'What would an observer holding `saved = tickets` see after the move? The list object still owns the current array, so both names see E. Even the large conversation B stays the same object. A reference transfer does not traverse its messages. This distinction matters when debugging performance because tracking the identity of the list cannot tell you whether its storage moved.'],
+      c: ['key', 'A list can keep its identity while its storage moves.'], on: ['storage'], o: { mem: { l: 'Growth events', c: ['A B C D', 'E', 'free space'], hl: [1] } },
+      f: [['storage', 'mem', 'good', 'possible move']], note: 'tickets.append(E)', m: ['5 live', 'possible move', 'O(n) worst'] },
+    { tag: 'THEORY', n: 'Aggregate cost', h: 'How can append be constant time overall?',
+      p: ['Start with an empty queue and append one ticket at a time. Each arrival requires one new reference write. To budget for growth, imagine a simplified implementation that doubles capacity. The transfers at earlier boundaries cost roughly `1 + 2 + 4 + 8` for a run reaching sixteen slots. That sum stays below sixteen even when every expansion has to move storage.',
+          'CPython uses a smaller growth factor for repeated single appends. The geometric sum still gives linear total work for building a list of length `n`. Dividing by the number of appends yields amortized constant time. This argument needs no assumptions about random arrivals. If the question concerns one request with a strict latency limit, mention the possible linear resize on that request.'],
+      c: ['key', 'Amortized cost describes a sequence of operations.'], on: ['storage'], o: { mem: { l: 'Aggregate cost', c: ['writes', 'growth copies', 'total work'], hl: [0] } },
+      f: [['storage', 'mem', 'good', 'O(n) total']], note: 'for t in arrivals: tickets.append(t)', m: ['n arrivals', 'O(n) total', 'O(1) amortized'] },
+    { tag: 'CASE', n: 'Priority arrival', h: 'Count the suffix that must move',
+      p: ['The current queue contains A, B and C. A supervisor wants X handled immediately after A. Even with spare capacity, `tickets.insert(1, X)` must make a gap by moving B and C one position to the right. A stays put. The references change positions while the conversations remain intact. Count the two shifted slots separately from the write that installs X.',
+          'For a valid insertion position `i` between zero and `n`, the suffix contains `n - i` entries. Inserting at the front shifts all of them. Inserting at the end shifts none, although storage may still grow. If a caller asks to put a whole batch first, consider a single slice insertion at position zero so the existing suffix moves only once.'],
+      c: ['key', 'Insertion shifts the entries at and after the insertion point.'], on: ['slots'], o: { mem: { l: 'Priority arrival', c: ['A', 'X', 'B →', 'C →'], hl: [1] } },
+      f: [['slots', 'mem', 'good', '2 shifts']], note: 'tickets.insert(1, X)', m: ['3 before', '2 shifts', 'O(n)'] },
+    { tag: 'CASE', n: 'Closing tickets', h: 'Which pop leaves a gap?',
+      p: ['A support agent finishes ticket A and wants its conversation for the archive. Calling `tickets.pop(0)` returns A and moves B and C left to close the gap. With `tickets.pop()` the agent would receive C instead. That version leaves all surviving positions unchanged. These expressions implement different service orders, so replacing one with the other can change which customer waits longest.',
+          'For a valid normalized index `i`, removal shifts `n - i - 1` survivors. The last position makes that count zero. CPython can occasionally shrink the allocation, so describe the tail operation as amortized constant time. Both forms raise `IndexError` on an empty queue of any ticket type. If you only need to inspect the next ticket, indexing avoids removal entirely.'],
+      c: ['key', 'Removing the tail avoids shifting survivors.'], on: ['slots'], o: { mem: { l: 'Closing tickets', c: ['A removed', 'B ←', 'C ←'], hl: [0] } },
+      f: [['slots', 'mem', 'good', '2 shifts']], note: 'closed = tickets.pop(0)', m: ['3 before', '2 shifts', 'O(n)'] },
+    { tag: 'TRADE-OFF', n: 'Queue discipline', h: 'Repeated front removal adds up',
+      p: ['Drain a four-ticket list from the front. The first removal shifts three references, the next shifts two, then one, then zero. Across a backlog of size `n` that becomes `n * (n - 1) // 2` shifts. A perfectly efficient handler still inherits quadratic bookkeeping. For a fixed batch that you can retain, a simple forward loop visits each ticket once.',
+          'When new tickets arrive during service and completed ones must leave immediately, use `collections.deque`. Append on the right and call `popleft()` on the left. Both endpoint operations take approximately constant time. A deque trades away fast arbitrary access near the middle. For an undo history where the newest change comes off first, a list already provides the two efficient operations you need.'],
+      c: ['key', 'Choose the container after fixing the service order.'], on: ['names'], o: { mem: { l: 'Queue discipline', c: ['A out', 'B next', 'C waiting'], hl: [1] } },
+      f: [['names', 'mem', 'good', 'O(n) deque']], note: 'queue.popleft()', m: ['n removals', 'O(n) deque', 'O(n²) list'] },
+    { tag: 'CONCEPT', n: 'Outer snapshots', h: 'What does a shallow copy protect?',
+      p: ['Return to yesterday’s report. Save a snapshot with `saved = tickets.copy()` while the queue contains A and B. The new list allocates its own slots and fills them with references to those same conversations. Adding C to the live queue changes its length alone. Replacing the first live slot with another conversation also leaves the saved slot pointing to the original A.',
+          'Check the boundary with two identity tests. Immediately after copying a nonempty list, `saved is tickets` is false and `saved[0] is tickets[0]` is true. A full slice `tickets[:]` gives the same shallow behavior for ordinary lists. Copying a slice of length `k` takes time and space proportional to `k`, even if one of the selected conversations holds a million messages.'],
+      c: ['key', 'A shallow copy duplicates the outer slots.'], on: ['slots'], o: { mem: { l: 'Outer snapshots', c: ['saved → A B', 'live → A B C'], hl: [0] } },
+      f: [['slots', 'mem', 'good', 'shared A']], note: 'saved = tickets.copy()', m: ['2 lists', 'shared A', 'O(n)'] },
+    { tag: 'PROBLEM', n: 'Shared replies', h: 'A reply crosses the copy boundary',
+      p: ['A help desk agent calls `tickets[0].append("fixed")`. Evaluate the expression up to the final dot. The receiver is A, the conversation shared with the snapshot. Its contents change through both paths even though neither outer list gained a slot. Replacing the entire entry with `tickets[0] = tickets[0] + ["fixed"]` would instead build a fresh conversation and redirect only the live slot.',
+          'There is a second way to create the same bug before taking any snapshot. With `rows = [[]] * 3`, Python evaluates the inner list once and repeats its reference three times. Adding a reply through any row changes every displayed row. Test with `rows[0] is rows[1]`. Equal empty rows alone cannot tell you whether two tickets will share future edits.'],
+      c: ['warn', 'Follow the receiver of the mutating method.'], on: ['items'], bad: ['slots'], o: { mem: { l: 'Shared replies', c: ['live[0] → A', 'saved[0] → A', 'A gains reply'], hl: [1] } },
+      f: [['items', 'mem', 'bad', '1 history']], note: 'tickets[0].append("fixed")', m: ['2 paths', '1 history', 'shared edit'] },
+    { tag: 'SOLUTION', n: 'Independent histories', h: 'Copy exactly the layers that change',
+      p: ['For conversations containing immutable message strings, copy each conversation using `[row.copy() for row in tickets]`. The comprehension creates a fresh outer list. Each call creates a fresh history that can accept replies independently. The strings can safely remain shared. With `n` tickets and `r` total message references, this snapshot takes linear time in `n + r` and allocates space on that scale.',
+          'If messages are dictionaries with editable fields, a row copy still shares each dictionary. Decide whether the report needs those fields frozen too. For nested plain containers, `copy.deepcopy` can copy recursively and uses a memo to preserve repeated references within the copy. If two slots deliberately represent independent tickets, construct separate rows from the beginning with `[[] for _ in range(3)]`.'],
+      c: ['key', 'Build one fresh row for every independently editable history.'], on: ['items'], o: { mem: { l: 'Independent histories', c: ['live → A', 'saved → A′', 'same strings'], hl: [0] } },
+      f: [['items', 'mem', 'good', 'new rows']], note: 'saved = [row.copy() for row in tickets]', m: ['2 layers', 'new rows', 'O(n + r)'] },
+    { tag: 'CODE', n: 'Test ownership', h: 'Predict the two example runs',
+      p: ['Open Build it and read the first file before running it. The original queue starts with one conversation. Saving its outer list protects membership when a second ticket arrives. A reply then goes into the original conversation. Predict the two lengths and the saved row contents separately. Compare your prediction with the verified output and explain which operation each line detects.',
+          'Switch to the second file. It builds fresh rows and checks identity before adding a reply. Try replacing the comprehension with a full slice in the playground. The printed identity and saved conversation should both change. As an extra experiment, replace the reply operation with assignment of a new row. Explain why even the shallow snapshot now retains the original message.'],
+      c: ['key', 'Test membership and nested edits separately.'], on: ['items'], o: { mem: { l: 'Test ownership', c: ['membership', 'replies', 'identity'], hl: [1] } },
+      f: [['items', 'mem', 'good', '2 edits']], note: 'print(saved[0] is tickets[0])', m: ['2 scripts', '2 edits', '1 check'] },
+    { tag: 'RECAP', n: 'Interview rules', h: 'Name the operation and the owner',
+      p: ['Imagine reviewing a service that prepends every arrival and periodically saves the queue with a full slice. Ask which ticket must leave first and whether previous reports should reflect future replies. The first answer determines the appropriate endpoint operations. The second determines the depth of copying. A change to the container alone cannot repair an accidental shared conversation between two reports.',
+          'For a concise interview answer, start with the array of references. Explain why an index has a directly computable position, count the suffix for a middle edit, and separate occasional growth from the amortized cost. Finish with one concrete identity check on a nested object. The table assumes ordinary CPython lists and counts container work separately from any user code run by element methods.'],
+      c: ['key', 'Count moved slots for cost and follow shared references for correctness.'], on: ['names'], o: { mem: { l: 'Interview rules', c: ['lookup', 'shift', 'copy'], hl: [0] } },
+      f: [['names', 'mem', 'good', 'O(n) front']], note: 'tickets.append(t)  →  tickets.pop()', m: ['O(1) lookup', 'O(n) front', 'O(k) slice'],
+      table: [['Operation', 'Container work'], ['Index', 'O(1)'], ['Append or tail pop', 'Amortized O(1)'], ['Front insert or pop', 'O(n)'], ['Slice of k entries', 'O(k), shallow'], ['Assignment', 'Bind another name']] },
+  ],
+  code: { title: 'PYTHON', name: 'queue.py', src: `tickets = [["open"]]
+saved = tickets.copy()
+tickets.append(["new"])
+tickets[0].append("fixed")
+print(len(tickets), len(saved))
+print(saved[0])`, out: `2 1
+['open', 'fixed']` },
+  codes: [{ title: 'PYTHON', name: 'snapshot.py', py: '3.8', src: `tickets = [["open"]]
+saved = [row.copy() for row in tickets]
+print(saved[0] is tickets[0])
+tickets[0].append("fixed")
+print(saved[0])`, out: `False
+['open']` }],
+  quiz: [
+    ['Which operation shifts every existing entry?', ['Append', 'Insert at zero', 'Tail pop'], 1, 'A new first entry displaces every occupied slot.'],
+    ['Which count controls indexing?', ['Length', 'Capacity', 'Total messages'], 0, 'Spare slots are outside the sequence.'],
+    ['What does a shallow copy share?', ['Its outer array', 'Its length field', 'The referenced objects'], 2, 'The new slots refer to existing objects.'],
+  ],
+  cheat: ['Length counts occupied slots.', 'Indexing takes O(1).', 'Append and tail pop take amortized O(1).', 'Middle edits shift the following references.', 'Use `deque.popleft()` for FIFO service.', 'A slice copies references.', 'Copy each mutable layer that needs isolation.'],
+}),
+};

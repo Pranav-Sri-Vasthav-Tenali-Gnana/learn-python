@@ -13,8 +13,8 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 
 ## Setup
 - [x] **S00** · Structure: SYLLABUS.md, course index with “coming soon”, hub links, checking tools, plan files · done 2026-12-24
-- [ ] **S01** · O · Engine: Pyodide 0.26.4 (3.12) → 314.x (3.14) with all banks re-verified in the browser; code tabs (`codes`), verified output,
-  version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end
+- [x] **S01** · O · Engine: Pyodide 0.26.4 (3.12) → 314.x (3.14) with all banks re-verified in the browser; code tabs (`codes`), verified output,
+  version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end · done 2026-12-24
 
 ## Tier 1: what interviews and daily work test
 - [ ] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18)

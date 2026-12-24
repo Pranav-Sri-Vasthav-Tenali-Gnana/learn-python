@@ -445,3 +445,10 @@ body.vz-open{overflow:hidden}
 .hublinks a{color:var(--acc);text-decoration:none;font-size:13.5px}
 .hublinks a i{color:var(--muted);font-style:normal;font-size:12px;margin-left:4px}
 .soon{font:600 10px 'IBM Plex Mono';color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:1px 7px;vertical-align:middle;margin-left:6px}
+
+.examples{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
+.examples button[aria-pressed=true]{color:var(--acc);border-color:currentColor}
+.codeview details{margin:14px 0;border-block:1px solid var(--line);padding:10px 0}
+.codeview summary{cursor:pointer;color:var(--acc)}
+.codeview textarea{display:block;width:100%;margin:6px 0;padding:8px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:13px monospace}
+.codeview output,.codeview label{font-size:13px}

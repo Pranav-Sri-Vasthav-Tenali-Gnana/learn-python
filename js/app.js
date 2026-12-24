@@ -1,3 +1,4 @@
+import { needsLocal } from './pyrun.js';
 import { MODULES, LESSONS, byId, files, READY } from './course.js';
 import { HUB } from './hub.js';
 import { Scene } from './scene.js';
@@ -94,6 +95,59 @@ function stateAt(L, idx) {
 /* ---------- lesson view ---------- */
 let scene = null, curL = null, curIdx = 0, paused = false;
 
+function buildExamples(L) {
+  const blocks = [L.code, ...(L.codes || [])].filter(Boolean);
+  const panel = $('.codeview');
+  panel.innerHTML = '<div class="examples"></div>';
+  const bar = $('.examples', panel);
+  blocks.forEach((block, index) => {
+    const { name, title = 'PYTHON', src, out, py, local, lib, norun, noviz } = block;
+    const python = /^python$/i.test(title);
+    const runnable = python && !norun && !needsLocal(block);
+    const button = document.createElement('button');
+    button.className = 'btn';
+    button.textContent = name || title + (blocks.length > 1 ? ' ' + (index + 1) : '');
+    bar.append(button);
+    const pane = document.createElement('section');
+    panel.append(pane);
+    pane.hidden = index !== 0;
+    button.setAttribute('aria-pressed', String(!pane.hidden));
+    button.onclick = () => {
+      [...bar.children].forEach((b, i) => {
+        panel.children[i + 1].hidden = i !== index;
+        b.setAttribute('aria-pressed', String(i === index));
+      });
+    };
+    const version = py;
+    pane.innerHTML = `<div class="examples">
+      ${python && !norun && (version || !runnable) ? `<span class="tag ver">${runnable ? 'Python' : version ? 'Run on Python' : 'Run locally'} ${esc(version)}</span>` : ''}
+      ${runnable ? `<button class="btn primary" data-go="playground">▶ Run in playground</button>
+        ${noviz || /^await /m.test(src) ? '' : '<button class="btn" data-go="visualize">Visualize</button><button class="btn" data-go="visualize" data-max title="Visualize full screen">⛶</button>'}` : ''}
+      </div>
+      ${local || lib || norun ? `<p class="note">${esc([local, lib, norun === true ? 'Illustration only' : norun].filter(Boolean).join(' · '))}</p>` : ''}
+      <pre>${hl(src, title)}</pre>
+      ${out === undefined || norun ? '' : `<details><summary>Verified output</summary><pre>${esc(out || '(no output)')}</pre></details>
+        <label>Paste your output<textarea spellcheck="false" rows="3"></textarea></label>
+        <button class="btn compare">Compare</button> <output aria-live="polite"></output>`}`;
+    for (const b of pane.querySelectorAll('[data-go]')) b.onclick = () => {
+      if (b.hasAttribute('data-max')) localStorage.setItem('dunder:vizmax', '1');
+      sessionStorage.setItem(b.dataset.go === 'playground' ? 'dunder:py' : 'dunder:viz', src);
+      location.hash = '#/' + b.dataset.go;
+    };
+    const field = $('textarea', pane);
+    if (field) {
+      const result = $('output', pane);
+      const lines = text => text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+      field.oninput = () => { result.textContent = ''; };
+      $('.compare', pane).onclick = () => {
+        const expected = lines(out), actual = lines(field.value);
+        const at = expected.findIndex((line, i) => line !== actual[i]);
+        result.textContent = at >= 0 ? 'Check line ' + (at + 1) : actual.length > expected.length ? 'Extra output after line ' + expected.length : 'Output matches.';
+      };
+    }
+  });
+}
+
 function lessonShell(L) {
   const crumb = `${String(L.mi + 1).padStart(2, '0')}. ${esc(L.m.t)} / Lesson ${L.li + 1} of ${L.m.ls.length}`;
   return `<div class="lesson">
@@ -102,10 +156,10 @@ function lessonShell(L) {
         <div class="badges"><span class="badge">⏱ ${L.min || 10} min</span><span class="badge lv">${esc(L.lv || L.m.lv)}</span><span class="badge st">${L.steps.length} steps</span></div></div>
       <div class="card stage" id="stage">
         <div class="stage-top"><div class="metrics" id="metrics"></div>
-          <div class="stage-ctl">${L.code ? '<button class="btn" id="codeBtn">&lt;/&gt; Build it</button>' : ''}<button class="btn" id="replayBtn">↻ Replay</button><button class="btn" id="pauseBtn">❚❚ Pause</button></div></div>
+          <div class="stage-ctl">${(L.code || L.codes?.length) ? '<button class="btn" id="codeBtn">&lt;/&gt; Build it</button>' : ''}<button class="btn" id="replayBtn">↻ Replay</button><button class="btn" id="pauseBtn">❚❚ Pause</button></div></div>
         <div class="svgwrap"><svg id="svg"></svg></div>
         <div class="legend"><span><i style="background:var(--acc)"></i>data flow</span><span><i style="background:var(--warn)"></i>busy</span><span><i style="background:var(--bad)"></i>failure</span><span><i style="background:var(--acc2)"></i>request</span></div>
-        ${L.code ? `<div class="codeview"><h4 style="display:flex;justify-content:space-between;align-items:center">BUILD IT · ${esc(L.code.title || 'PYTHON')}${/PYTHON/i.test(L.code.title || 'PYTHON') ? `<span style="display:flex;gap:6px">${/^await /m.test(L.code.src) || L.code.noviz ? '' : '<button class="btn" id="vizPg">👁 Visualize</button><button class="btn" id="vizMax" title="Visualize full screen (editable code + diagram)">⛶</button>'}<button class="btn primary" id="runPg">▶ Run in playground</button></span>` : ''}</h4><pre>${hl(L.code.src, L.code.title)}</pre></div>` : ''}
+        ${(L.code || L.codes?.length) ? `<div class="codeview"></div>` : ''}
       </div>
       <div class="card timeline"><div class="tl-head"><span>IN THIS LESSON</span><span id="tlCount"></span></div><div class="tl" id="tl">
         ${L.steps.map((s, i) => `<button data-i="${i}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}</span></button>`).join('')}</div></div>
@@ -158,7 +212,7 @@ function renderStep(instantPrev = false) {
   const items = $('#learnList').children, n = items.length;
   [...items].forEach((li, k) => li.classList.toggle('ok', i >= Math.ceil((k + 1) * (L.steps.length - 1) / n)));
   // panel
-  const next = L.steps[i + 1], nextLesson = OPEN[OPEN.findIndex(x => x.id === L.id) + 1];
+  const next = L.steps[i + 1], nextLesson = READY.has(L.m.id) && OPEN[OPEN.findIndex(x => x.id === L.id) + 1];
   const callIco = { key: '✦', warn: '!', tip: '✓' }, callName = { key: 'KEY IDEA', warn: 'WATCH OUT', tip: 'GOOD TO KNOW' };
   const ch = (s.d || []).map(x => { const t = x[0], cls = t === '+' ? 'p' : t === '-' ? 'm' : 'c'; return `<li class="${cls}"><i>${t === '-' ? '−' : t}</i><span>${md(x.slice(1).trim())}</span></li>`; }).join('');
   $('#stepPanel').innerHTML = `
@@ -175,7 +229,7 @@ function renderStep(instantPrev = false) {
     <div class="hint">← → step · R replay · Space pause</div>`;
   $('#backBtn').onclick = () => go(i - 1);
   $('#nextBtn').onclick = () => next ? go(i + 1) : (location.hash = nextLesson ? `#/${nextLesson.id}/1` : '#/');
-  if (i === L.steps.length - 1 && !isDone(L.id)) { store.done[L.id] = Date.now(); save(); renderSide(L.id); }
+  if (READY.has(L.m.id) && i === L.steps.length - 1 && !isDone(L.id)) { store.done[L.id] = Date.now(); save(); renderSide(L.id); }
 }
 
 function go(i) {
@@ -205,9 +259,7 @@ async function showLesson(id, step) {
   $('#tl').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.i); };
   $('#replayBtn').onclick = replay;
   $('#pauseBtn').onclick = togglePause;
-  const vz = $('#vizPg'); if (vz) vz.onclick = () => { sessionStorage.setItem('dunder:viz', L.code.src); location.hash = '#/visualize'; };
-  const vzm = $('#vizMax'); if (vzm) vzm.onclick = () => { localStorage.setItem('dunder:vizmax', '1'); sessionStorage.setItem('dunder:viz', L.code.src); location.hash = '#/visualize'; };
-  const rp = $('#runPg'); if (rp) rp.onclick = () => { sessionStorage.setItem('dunder:py', L.code.src); location.hash = '#/playground'; };
+  if (L.code || L.codes?.length) buildExamples(L);
   const cb = $('#codeBtn'); if (cb) cb.onclick = () => { $('#stage').classList.toggle('code'); cb.classList.toggle('on'); };
   const quiz = $('#quiz');
   if (quiz) quiz.onclick = e => {
@@ -244,7 +296,7 @@ function showHome() {
 /* ---------- cheatsheets (built from lesson content) ---------- */
 const GUIDES = {
   'guide-playground': ['How to use the Playground', `
-    <p>The Playground runs <b>real CPython 3.12</b> in your browser, compiled to WebAssembly (Pyodide). Nothing is installed and nothing leaves your machine. The first load downloads about 10 MB, then it is cached.</p>
+    <p>The Playground runs <b>real CPython 3.14</b> in your browser, compiled to WebAssembly (Pyodide). Nothing is installed and nothing leaves your machine. The first load downloads about 10 MB, then it is cached.</p>
     <h3>The three columns</h3>
     <ol><li><b>Left: examples.</b> Click one to load it into the editor.</li>
       <li><b>Middle: the editor.</b> Write Python, press <b>Run</b> or <code>Ctrl/⌘ + Enter</code>. Output and tracebacks appear below. Code runs in a background worker, so <b>Stop</b> can kill an infinite loop at any time.</li>
@@ -328,3 +380,15 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 route();
+
+if (location.hostname === 'localhost' && location.search.startsWith('?verify')) {
+  const report = document.createElement('pre');
+  view.prepend(report);
+  const { start } = await import('../tools/verify-tests.js');
+  const preview = new URLSearchParams(location.search).get('verify');
+  start(MODULES.filter(m => READY.has(m.id) || m.id === preview).flatMap(files));
+  const timer = setInterval(() => {
+    report.textContent = JSON.stringify(window.__vt, null, 2);
+    if (window.__vt.status !== 'running') clearInterval(timer);
+  }, 500);
+}

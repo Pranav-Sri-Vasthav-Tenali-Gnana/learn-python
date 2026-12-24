@@ -5,7 +5,7 @@ const pending = new Map();
 export function onStatus(fn) { statusFn = fn; if (version) fn(`Python ${version} ready`); }
 export function boot() {
   if (worker) return readyP;
-  worker = new Worker(new URL('./pyworker.js', import.meta.url));
+  worker = new Worker(new URL('./pyworker.js', import.meta.url), { type: 'module' });
   statusFn('Loading Python (≈10 MB, cached after the first visit)…');
   readyP = new Promise((res, rej) => {
     worker.onmessage = e => {
@@ -24,4 +24,9 @@ export function stop() {
   worker?.terminate(); worker = null; version = '';
   pending.forEach(res => res({ ok: false, out: '', error: 'Stopped. (The Python worker was restarted.)', ms: 0 })); pending.clear();
   statusFn('Restarting Python…'); return boot();
+}
+
+export function needsLocal({ py = '3.14', local, lib } = {}) {
+  const [major, minor] = py.split('.').map(Number);
+  return !!(local || lib || major > 3 || (major === 3 && minor > 14));
 }

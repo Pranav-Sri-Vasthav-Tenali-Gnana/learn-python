@@ -38,7 +38,7 @@
 `{ title: 'PYTHON', name: 'cache.py', src, out, py?, local?, lib?, norun?, noviz? }`
 - `src` is a template literal: escape backticks and `${`; write `\\n` for a `\n` inside a Python string.
 - `out` is required: run `node tools/verify-python.mjs <id> --print` and paste. Deterministic only: no ids, timings, set order, dates, paths.
-- `py: '3.15'`: needs at least that version (S01 adds the badge). `local: 'reason'`: runs on CPython, not in the browser (threads,
+- `py: '3.15'`: needs at least that version (shown on the code tab). `local: 'reason'`: runs on CPython, not in the browser (threads,
   subprocess, sockets). `lib: 'Django 6.1'`: needs packages; S09 (databases) extends verify-python with a venv for them. `norun`: illustration only.
 - `noviz: true` when the program needs more than 500 traced steps, uses top-level await, randomness or timing.
 - In the browser write `await main()` instead of `asyncio.run(main())`; verify-python accepts it as well.
@@ -55,7 +55,7 @@ print(a)`, ['[1]', '[1, 2]', '[2]', 'TypeError'], 1, '+= changes the shared list
 ['c', 'Title', 'Goal: exact names and signatures.', `starter that runs but fails`, `assert f(2) == 4, "why"`, `solution`],   // optional 7th { py, local }
 ```
 - `o` that raises: the option is the last traceback line (`ValueError: …`). Distractors are the real mistakes.
-- The browser has no threads or subprocesses: mark such tasks `local`. Define PEP 695 classes inside a function until S01 is done.
+- The browser has no threads or subprocesses: mark such tasks `local`. Top-level PEP 695 classes work on Pyodide 314.0.8.
 - Last step: `node tools/balance.mjs js/tests/<module>.js` (spreads answer positions).
 
 ## Verify (print only failures)
