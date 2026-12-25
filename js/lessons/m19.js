@@ -712,4 +712,583 @@ True
   ],
   cheat: ['`set()` starts empty. `{}` makes a dictionary.', '`&` keeps shared names. `|` includes everyone.', '`a - b` removes members of b from a. `^` keeps names on exactly one side.', '`<=` permits equality. `<` requires a proper subset.', 'Methods accept iterables such as scan logs.', '`discard` tolerates missing names. `remove` raises `KeyError`.', 'Sort for display and use `dict.fromkeys` for first visits.', 'A frozen party can be a key or a set member.'],
 }),
+'sorting-timsort': lesson({
+  min: 28,
+  learn: ['Rank tied runners by name', 'Keep the original upload', 'Combine stable passes', 'Handle missing readings', 'Estimate run and merge costs', 'Select a podium from a stream'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['rows', 'Upload', 'doc', 'name, time, bib'], ['clock', 'Timing', 'clock', 'elapsed seconds'], ['keys', 'Sort keys', 'layers', 'comparison fields'], ['board', 'Standings', 'chart', 'finish order']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'RESULTS', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Finish order', h: 'Who goes first when the clock shows a tie?',
+      p: ['The timing desk receives four results. Zoe ran in 64 seconds, Ada in 64, Kai in 59 and another Ada in 64. The race director wants the fastest runner at the top of the board. Within a time, names should appear alphabetically. Each row also carries a bib number so the volunteers can tell the two Adas apart when handing out certificates.',
+          'The computer stores each result as `(name, seconds, bib)`. Sorting those rows directly would put both Adas ahead of Kai because the name comes first in storage. It would even use the bib to decide between the Adas. The race director wants their original arrival order preserved. The board needs a rule that gives time priority and knows when to stop comparing fields.'],
+      c: ['key', 'The order of fields on the timing sheet differs from their importance on the board.'], on: ['rows'], o: { mem: { l: 'Finish order', c: ['Zoe 64', 'Ada 64', 'Kai 59', 'Ada 64'], hl: [2] } },
+      f: [['rows', 'mem', 'good', 'rank']], note: 'rows[0]', m: ['4 runners', 'rank', 'Kai first'] },
+    { tag: 'CONCEPT', n: 'Two lists', h: 'Can the judges keep the original timing sheet?',
+      p: ['The judges need the original upload to investigate disputed times. With `ranked = sorted(rows, key=by_time)`, Python collects the rows into a new list and sorts that list. The upload still starts with Zoe while the ranking starts with Kai. The new list holds references to the same records. If a record contained editable notes, changing those notes could still affect both displays.',
+          'If only the final ranking matters, `rows.sort(key=by_time)` rearranges the existing list. A second name for that list sees the new order immediately. Assigning `rows = rows.sort(key=by_time)` loses the local reference because the method returns `None`. A timing feed may instead be an iterator. Pass it to `sorted` to consume it into a list, and save that result if the judges need a second pass.'],
+      c: ['tip', 'Use `sorted` to keep the upload order available for the judges.'], on: ['board'], o: { mem: { l: 'Two lists', c: ['upload: Zoe first', 'ranked: Kai first'], hl: [0, 1] } },
+      f: [['board', 'mem', 'good', 'copy and sort']], note: 'ranked = sorted(rows, key=by_time)', m: ['upload', 'copy and sort', 'new list'] },
+    { tag: 'CONCEPT', n: 'Key extraction', h: 'How often does Python read each runner’s time?',
+      p: ['For a simple time ranking, the volunteer writes a function that accepts one row and returns its elapsed seconds. A successful sort calls the `key` function once for each input position and reuses the extracted keys for comparisons. In `results.py` the key also includes the runner’s name and logs each bib as it runs. Four rows produce four calls even though three runners have the same time and two share a name.',
+          'For a timing sheet that stores seconds at index one, `operator.itemgetter(1)` supplies the extraction function. If the scanner sends times as strings, convert the time field to an integer in the key. Otherwise `"100"` sorts before `"59"` because the first character decides the comparison. The board can keep each original string for display while comparing the corresponding numeric times throughout the sort.'],
+      c: ['key', 'One key extraction per row lets the timing desk parse each time once per sort.'], on: ['keys'], o: { mem: { l: 'Key extraction', c: ['bib 8', 'bib 7', 'bib 3', 'bib 2'], hl: [0, 1, 2, 3] } },
+      f: [['keys', 'mem', 'good', 'extract']], note: 'by_time = itemgetter(1)', m: ['4 rows', 'extract', '4 keys'] },
+    { tag: 'CONCEPT', n: 'Tuple ranking', h: 'When does a runner’s name decide the order?',
+      p: ['Give each runner the key `(seconds, name)`. Python compares tuples from left to right. Kai’s key starts with 59 and Zoe’s starts with 64, so their names never enter the decision. Ada and Zoe both start with 64. The comparison reaches the next position and puts Ada first because the letter A precedes Z. This rule works even though the stored row begins with the name.',
+          'Both Adas now have the key `(64, "Ada")`. A developer might add the bib as a third component to make every key unique. That would put bib 2 ahead of bib 7, changing the race director’s rule. Leave the bib in the original row so volunteers can identify each runner without affecting the result. The ranking should treat both Adas as tied.'],
+      c: ['tip', 'End the tuple key at the last field that should break a tie.'], on: ['keys'], o: { mem: { l: 'Tuple ranking', c: ['59, Kai', '64, Ada', '64, Zoe'], hl: [1, 2] } },
+      f: [['keys', 'mem', 'good', 'compare names']], note: 'return seconds, name', m: ['same time', 'compare names', 'Ada first'] },
+    { tag: 'THEORY', n: 'Stable ties', h: 'Why does bib 7 stay ahead of bib 2?',
+      p: ['The upload records bib 7 before bib 2. Both runners are named Ada and both finished in 64 seconds. Python guarantees a **stable** sort, so records with equal keys leave the sort in their original relative order. Other runners can move past them. Kai passes both Adas on time, but the two Adas still appear in the sequence 7 then 2.',
+          'A test that inspects only the times and names cannot detect a swap between the Adas. Read the bibs from the sorted records and check for `[3, 7, 2, 8]`. Keep those identifiers out of the key. If the timing desk first combines uploads in an unpredictable order, stability preserves whatever order it receives. It cannot reconstruct which scanner recorded a runner first.'],
+      c: ['key', 'Track distinct bibs to test the order of runners with identical keys.'], on: ['board'], o: { mem: { l: 'Stable ties', c: ['bib 7', 'bib 2', 'both 64, Ada'], hl: [0, 1] } },
+      f: [['board', 'mem', 'good', 'keep ties']], note: '[row[2] for row in ranked]', m: ['2 Adas', 'keep ties', '7 before 2'] },
+    { tag: 'SOLUTION', n: 'Stable passes', h: 'Why sort names before times?',
+      p: ['Two volunteers already maintain separate functions for alphabetical order and elapsed time. To use both, sort the rows by name first. This puts the Adas together ahead of Kai and Zoe. Then sort the same list by time. The second pass moves Kai to the front and keeps the order established by the first pass within the group of runners who finished in 64 seconds.',
+          'The **least important field goes first** because the last pass decides which groups appear on top. Reversing the passes would leave names in charge of the entire board. Kai would lose first place to a slower Ada. In `results.py`, comparing the final list with the single tuple-key ranking checks that both ways of arranging this race produce exactly the same bib sequence.'],
+      c: ['key', 'The time pass preserves the alphabetical work inside each group of equal times.'], on: ['board'], o: { mem: { l: 'Stable passes', c: ['name first', 'time last', 'same bib order'], hl: [1] } },
+      f: [['board', 'mem', 'good', 'sort by time']], note: 'rows.sort(key=by_time)', m: ['name order', 'sort by time', 'race order'] },
+    { tag: 'CONCEPT', n: 'Mixed directions', h: 'Can the slowest runners come first without reversing names?',
+      p: ['A coach wants to meet the slowest runners first and call names alphabetically within each time. For numeric seconds, `(-seconds, name)` gives that order in a single ascending sort. The value `-64` sorts ahead of `-59`, while the unchanged name still puts Ada before Zoe for a shared time. Applying `reverse=True` to the whole key `(seconds, name)` would also put Zoe ahead of Ada at 64 seconds.',
+          'For a descending text field, separate passes avoid inventing a way to negate a name. Each pass can set its own direction. The coach can sort names ascending, then sort times with `reverse=True`. Python preserves ties even on a descending pass. Reversing the entire finished list by hand would also reverse the two Adas, so bib 2 would move ahead of bib 7.'],
+      c: ['warn', 'A descending stable sort and a final list reversal treat tied runners differently.'], on: ['keys'], o: { mem: { l: 'Mixed directions', c: ['64 Ada', '64 Zoe', '59 Kai'], hl: [0, 1] } },
+      f: [['keys', 'mem', 'good', 'time down']], note: 'rows.sort(key=by_time, reverse=True)', m: ['name order', 'time down', 'ties intact'] },
+    { tag: 'PROBLEM', n: 'Missing times', h: 'Where should Liv appear without a finish time?',
+      p: ['The timing chip for Liv has no reading. Her time field contains `None`. An ascending sort on that field alone can ask whether `None` is less than 64 and raise `TypeError`. A tempting repair is `seconds or float("inf")`. It also moves a valid zero to the end, which would misplace a runner with a zero penalty if the same rule were used for penalties.',
+          'In `podium.py` the key begins with `seconds is None`. Every measured time gets `False`, which sorts before `True`. Python reaches the seconds field only inside one group. Among finishers it compares numbers. Among runners without times the two `None` fields compare equal, so the name can break the tie. Liv now appears below every timed runner without needing a made-up finish time.'],
+      c: ['warn', 'Separate missing readings before comparing the numeric times.'], bad: ['clock'], o: { mem: { l: 'Missing times', c: ['False, 59', 'False, 64', 'True, None'], hl: [2] } },
+      f: [['clock', 'mem', 'bad', 'flag missing']], note: 'return seconds is None, seconds, name', m: ['no reading', 'flag missing', 'Liv last'] },
+    { tag: 'THEORY', n: 'Existing runs', h: 'What if each heat is already sorted?',
+      p: ['Two heats send their results in time order. The first sends times 59, 64 and 70. The second sends 60, 62 and 68. The fall from 70 to 60 marks a break in the ascending sequence. CPython’s adaptive sorting algorithm, Timsort, looks for ordered stretches called **runs**. It can also turn descending stretches into ascending runs and extend short runs using insertion sort.',
+          'Picture the two heats as separate runs long enough to merge. Compare their leading times and take 59 from the first heat. The next comparison puts 60 ahead of 64, then 62 ahead of 64. Once a run empties, the remainder of the other run is already ordered. For six rows CPython may extend a short run instead. The heat boundaries themselves carry no instructions for the sorter.'],
+      c: ['key', 'A run follows the selected keys, so a heat sorted by bib may offer little help for time order.'], on: ['clock'], o: { mem: { l: 'Existing runs', c: ['59, 64, 70', '60, 62, 68', '59, 60, 62'], hl: [0, 1] } },
+      f: [['clock', 'mem', 'good', 'merge']], note: 'sorted(heat_a + heat_b)', m: ['2 heats', 'merge', '1 ranking'] },
+    { tag: 'THEORY', n: 'Sorting cost', h: 'What should the race director budget for a full sort?',
+      p: ['For `n` runners, budget `O(n log n)` comparisons in the worst case for CPython’s sort. An upload that is already ordered by the race key can need only a linear scan to recognize one run. A few long runs can also keep work near linear. Check which key the timing desk used to order each heat. A sheet ordered by time can still have many name inversions within large tied groups.',
+          'An in-place sort keeps the list object, but CPython can use temporary storage proportional to the number of runners for extracted keys and merge work. Calling `sorted` also allocates the result list. If the desk ranks a million runners by normalized names, include the space for those new strings and the time spent building them. Counting comparisons alone misses that part of the cost.'],
+      c: ['tip', 'Budget linear extra space even when the race list is sorted in place.'], on: ['board'], o: { mem: { l: 'Sorting cost', c: ['one run: O(n)', 'worst: O(n log n)', 'extra: O(n)'], hl: [2] } },
+      f: [['board', 'mem', 'good', 'merge']], note: 'rows.sort(key=race_key)', m: ['n rows', 'merge', 'O(n) space'] },
+    { tag: 'CONCEPT', n: 'Pairwise rules', h: 'How can the desk reuse a two-runner comparison?',
+      p: ['An older timing library exposes `compare(a, b)`. It returns a negative number when runner a belongs first, zero for a tie and a positive number when b belongs first. Passing that function directly as `key` fails because Python supplies one runner at a time. The adapter `functools.cmp_to_key(compare)` gives each runner a wrapper whose comparisons call the old rule with both records.',
+          'The wrapper in `podium.py` lets the desk check the old rule against the new ranking. Each runner gets one wrapper, but the comparator can run many times for the same runner. Parsing a chip reading inside it would repeat work. Prefer the ordinary key when each runner has an independent ranking value. Either approach needs consistent comparisons. A circular rule where each of three runners beats the next cannot define a reliable board.'],
+      c: ['tip', 'Use `cmp_to_key` to adapt an existing comparison and keep expensive parsing out of repeated comparisons.'], on: ['keys'], o: { mem: { l: 'Pairwise rules', c: ['negative: a first', 'zero: tie', 'positive: b first'], hl: [1] } },
+      f: [['keys', 'mem', 'good', 'compare']], note: 'sorted(rows, key=cmp_to_key(compare))', m: ['2 runners', 'compare', 'one decision'] },
+    { tag: 'INTERVIEW', n: 'Three medals', h: 'Would you sort a million results for three medals?',
+      p: ['For a podium alone, filter out runners without times and call `heapq.nsmallest(3, finishers, key=race_key)`. Fast runners have small elapsed times. With a large stream and a small limit `k`, the heap keeps only the best candidates seen so far. The worst retained time and name set the cutoff. A runner who cannot improve that group needs no place in a full ranking.',
+          'Tracking `k` candidates costs `O(k)` extra space and takes `O(n log k)` time for a large field with `k` at least two. With three medals the scan is linear in the number of runners. If the director also needs every finishing place, sort once and take the first three eligible rows. Selecting three separately would make the desk examine the same field twice.'],
+      c: ['key', 'A small heap fits the podium request when the rest of the standings can wait.'], on: ['board'], o: { mem: { l: 'Three medals', c: ['1 million results', '3 candidates', '3 medals'], hl: [1] } },
+      f: [['board', 'mem', 'good', 'select']], note: 'nsmallest(3, finishers, key=race_key)', m: ['finishers', 'select', 'top 3'] },
+    { tag: 'RECAP', n: 'Board checks', h: 'Which errors could pass a check of the winning time?',
+      p: ['Kai can win in 59 seconds even if the rest of the board is wrong. Check that Ada precedes Zoe within the 64-second group and that the two Adas keep bib 7 before bib 2. The winning time alone would reveal neither a swapped name nor a swapped bib. Comparing names in reverse order changes Zoe’s place. Adding a bib to the ranking key silently changes the order of the Adas.',
+          'Run a separate check with Liv’s missing reading and fewer than three measured finishes. The public board should include Liv at the bottom, while the medal list should stop after the last eligible runner. Sorting missing times last alone could still award Liv a medal in that small field. Keep the eligibility filter separate from the rule that determines how the public board displays missing results.'],
+      c: ['key', 'A display rule for missing times cannot decide medal eligibility.'], on: ['board'], o: { mem: { l: 'Board checks', c: ['time', 'name', 'upload order', 'eligibility'], hl: [3] } },
+      f: [['board', 'mem', 'good', 'filter']], note: 'finishers = (r for r in rows if r[1] is not None)', m: ['short field', 'filter', 'no false medal'],
+      table: [['Race requirement', 'Rule'], ['Keep the upload', '`sorted` produces a fresh list.'], ['Edit the shared board', '`list.sort` returns `None`.'], ['Break time ties', 'Use `(seconds, name)` and keep bibs out of the key.'], ['Mix directions', 'Sort the least important field first. Each pass preserves ties.'], ['Show missing times last', 'Lead with `seconds is None`.'], ['Budget a full sort', 'Allow O(n log n) comparisons and O(n) extra space.'], ['Award three medals', 'Filter finishers before `nsmallest`.']] },
+  ],
+  code: { title: 'PYTHON', name: 'results.py', src: `from operator import itemgetter
+
+rows = [("Zoe", 64, 8), ("Ada", 64, 7),
+        ("Kai", 59, 3), ("Ada", 64, 2)]
+calls = []
+
+def race_key(row):
+    name, seconds, bib = row
+    calls.append(bib)
+    return seconds, name
+
+ranked = sorted(rows, key=race_key)
+print(len(calls))
+print([bib for name, seconds, bib in ranked])
+print(rows[0])
+
+by_name = itemgetter(0)
+by_time = itemgetter(1)
+rows.sort(key=by_name)
+result = rows.sort(key=by_time)
+print(result)
+print(rows == ranked)
+print([r[2] for r in sorted(rows, key=by_time, reverse=True)])`, out: `4
+[3, 7, 2, 8]
+('Zoe', 64, 8)
+None
+True
+[7, 2, 8, 3]
+` },
+  codes: [{ title: 'PYTHON', name: 'podium.py', src: `from functools import cmp_to_key
+from heapq import nsmallest
+
+rows = [("Zoe", 64), ("Ada", 64), ("Kai", 59),
+        ("Liv", None), ("Ben", 70)]
+
+def race_key(row):
+    name, seconds = row
+    return seconds is None, seconds, name
+
+def compare(a, b):
+    left = race_key(a)
+    right = race_key(b)
+    return (left > right) - (left < right)
+
+board = sorted(rows, key=race_key)
+print(board)
+print(sorted(rows, key=cmp_to_key(compare)) == board)
+
+finishers = (r for r in rows if r[1] is not None)
+print(nsmallest(3, finishers, key=race_key))`, out: `[('Kai', 59), ('Ada', 64), ('Zoe', 64), ('Ben', 70), ('Liv', None)]
+True
+[('Kai', 59), ('Ada', 64), ('Zoe', 64)]
+` }],
+  quiz: [
+    ['Why is bib 7 ahead of bib 2 for the two Adas?', ['Larger bib wins', 'The upload lists 7 first', 'Names sort descending'], 1, 'Their complete keys tie, so the original order survives.'],
+    ['Which key gives the coach slowest first and names ascending?', ['`(-seconds, name)`', '`(name, seconds)`', '`(seconds, name)`'], 0, 'Negation reverses only the numeric field.'],
+    ['Two runners have times and Liv has none. How can the desk avoid giving Liv a medal?', ['Use a stable sort', 'Move missing readings last', 'Filter out missing readings before selection'], 2, 'A last-place row still enters the top three when there are only three rows.'],
+  ],
+  cheat: ['`sorted` consumes an iterable. `list.sort` edits the list and returns `None`.', 'One successful sort extracts each key once per input position.', 'Tuple keys compare left to right.', 'A stable pass preserves ties even with `reverse=True`.', 'Apply the least important key first in multiple passes.', 'CPython can exploit runs and use linear temporary space.', 'Adapt legacy comparisons with `cmp_to_key`.', 'Use `nsmallest` for a small podium.'],
+}),
+'heapq-bisect': lesson({
+  min: 28,
+  learn: ['Trace a heap repair', 'Keep tied patients in arrival order', 'Retain the longest waits', 'Use the public max-heap functions', 'Locate both price boundaries', 'Estimate insertion and storage costs'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['queue', 'Waiting room', 'user', 'priority and arrival'], ['report', 'Wait report', 'clock', 'longest waits'], ['prices', 'Prices', 'chart', 'offers and bands'], ['storage', 'Array', 'layers', 'unsigned bytes']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'QUEUES', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Next patient', h: 'How can the desk call the next patient as arrivals continue?',
+      p: ['An emergency room desk receives a priority number for every patient from the clinical team. In this example a smaller number goes first. Ari and Bea arrive with priority 2, then Cam arrives with priority 1 before the next room opens. A queue that always calls the earliest arrival would choose Ari. The desk needs to call Cam while keeping Ari ahead of Bea.',
+          'The desk asks repeatedly for just the smallest waiting priority. A **min-heap** keeps that choice at the front while allowing new arrivals between calls. Sorting the entire waiting list after every check-in would also order patients the desk has no room to call yet. Give the heap an arrival number as well as a priority so patients with equal numbers from the clinical team keep their places.'],
+      c: ['key', 'The desk needs a current minimum after every check-in and every call.'], on: ['queue'], o: { mem: { l: 'Next patient', c: ['Ari 2', 'Bea 2', 'Cam 1'], hl: [2] } },
+      f: [['queue', 'mem', 'good', 'peek']], note: 'queue[0]', m: ['3 patients', 'peek', 'Cam'] },
+    { tag: 'THEORY', n: 'Heap layout', h: 'How does a flat list represent the waiting room?',
+      p: ['A Python min-heap is a list with a rule for each parent and its children. The value at index `i` is at most the values at `2*i + 1` and `2*i + 2` when those positions exist. Starting at index zero, every path down the tree therefore keeps or increases the priority number. The root holds a minimum, which the desk can inspect in constant time.',
+          'For example, `[2, 5, 3, 8, 6]` satisfies the rule. The root 2 precedes children 5 and 3, and 5 precedes children 8 and 6. Siblings have no ordering requirement. Reading the first two list elements would call priorities 2 and 5, skipping 3. The desk must remove the root and restore the heap before trusting the next position at the front.'],
+      c: ['key', 'The parent rule puts a minimum at index zero while leaving siblings unordered.'], on: ['queue'], o: { mem: { l: 'Heap layout', c: ['root 2', 'left 5', 'right 3'], hl: [0] } },
+      f: [['queue', 'mem', 'good', 'inspect']], note: 'queue = [2, 5, 3, 8, 6]', m: ['5 priorities', 'inspect', 'minimum 2'] },
+    { tag: 'CONCEPT', n: 'Sift up', h: 'How does a new priority 1 reach the front?',
+      p: ['Start with `[2, 5, 3, 8, 6]` and push priority 1. The new item starts at index 5, the next free position. Its parent is at `(5 - 1) // 2`, which gives index 2. The parent holds 3. Moving 3 down makes room for 1 to continue up toward the parent at index zero, where 2 also needs to move down.',
+          'After `heappush(queue, 1)`, the list reads `[1, 5, 2, 8, 6, 3]`. Only ancestors of the new leaf needed checking. Each move cuts the remaining index roughly in half, so a push uses at most `O(log n)` comparisons for `n` waiting entries. A plain `append` would leave 1 at the end and the desk would still see priority 2 at the front.'],
+      c: ['tip', 'For a nonroot entry at `i`, the next parent to check is at `(i - 1) // 2`.'], on: ['queue'], o: { mem: { l: 'Sift up', c: ['index 5', 'index 2', 'index 0'], hl: [0, 1, 2] } },
+      f: [['queue', 'mem', 'good', 'sift up']], note: 'heappush(queue, 1)', m: ['priority 1', 'sift up', 'root 1'] },
+    { tag: 'CONCEPT', n: 'Sift down', h: 'Who moves up after priority 1 leaves?',
+      p: ['Call `heappop` on `[1, 5, 2, 8, 6, 3]`. The desk gets 1 and the heap needs to fill the hole at the root. Take the final entry, 3, as the replacement. The root has children 5 and 2. Moving 2 up gives the root a value no greater than either remaining branch. Choosing 5 would immediately break the rule above 2.',
+          'The replacement 3 fits at index 2, giving `[2, 5, 3, 8, 6]` again. The desk now sees priority 2 at the root. Repairing the path takes at most `O(log n)` comparisons for `n` waiting patients. Calling the list’s own `pop()` would have returned the final 3 without serving priority 1. A heap with no patients has no minimum, so `heappop([])` raises `IndexError`.'],
+      c: ['key', 'Removing the root uses the last entry to repair one path through the heap.'], on: ['queue'], o: { mem: { l: 'Sift down', c: ['remove 1', 'promote 2', 'place 3'], hl: [1] } },
+      f: [['queue', 'mem', 'good', 'sift down']], note: 'priority = heappop(queue)', m: ['root 1', 'sift down', 'root 2'] },
+    { tag: 'CONCEPT', n: 'Bulk arrivals', h: 'Why can a shift handover build a heap in linear time?',
+      p: ['At shift change the desk receives a whole list of waiting priorities. `heapify(queue)` rearranges that list in place and returns `None`. The last half of the positions are leaves, so they already satisfy the parent rule. Starting at `len(queue) // 2 - 1`, the algorithm repairs each remaining subtree in turn, working back toward the root after its children are ready.',
+          'In a full tree with fifteen patients, eight leaves need no repair. Four parents can move down at most one level, two can move down two levels and the root can move down three. The many short paths keep the total work linear in the number of patients. Charging every position the root’s full height would overestimate the cost of this bottom-up construction.'],
+      c: ['tip', 'Use `heapify` once for the handover list and `heappush` for later arrivals.'], on: ['queue'], o: { mem: { l: 'Bulk arrivals', c: ['8 leaves', '7 parents', 'root last'], hl: [1, 2] } },
+      f: [['queue', 'mem', 'good', 'build']], note: 'heapify(queue)', m: ['n patients', 'build', 'O(n)'] },
+    { tag: 'PROBLEM', n: 'Tied priorities', h: 'Why does Bea’s check-in raise TypeError?',
+      p: ['The desk starts storing `(priority, record)` pairs. Each record is a dictionary with a patient name. Ari and Bea both have priority 2. Tuple comparison reaches the second field because the priorities tie. The two different dictionaries have no less-than ordering, so a heap comparison raises `TypeError`. A test with distinct priorities would never ask Python to compare the records and could miss the bug.',
+          'In `waiting.py`, `itertools.count()` supplies a fresh number on every check-in. Push `(priority, next(sequence), record)` so Ari gets sequence 0 and Bea gets 1. Cam’s smaller priority still wins. Between Ari and Bea the counter decides the order before Python reaches the dictionaries. Keep one counter for the queue’s lifetime. Restarting it while patients are waiting can create two identical prefixes and expose the records to comparison again.'],
+      c: ['warn', 'The arrival number must distinguish every pair of waiting records with equal priority.'], bad: ['queue'], o: { mem: { l: 'Tied priorities', c: ['Ari: 2, 0', 'Bea: 2, 1', 'Cam: 1, 2'], hl: [0, 1] } },
+      f: [['queue', 'mem', 'bad', 'compare count']], note: 'entry = (priority, next(sequence), record)', m: ['equal priority', 'compare count', 'Ari first'] },
+    { tag: 'CASE', n: 'Longest waits', h: 'Why keep the largest waits in a min-heap?',
+      p: ['The shift report needs the three longest waits. Fill a min-heap with the first three measurements, 12, 7 and 18 minutes. Its root is the smallest wait still worth reporting. For each later measurement, `heappushpop` returns the smaller of the candidate and the current minimum. A wait of 5 comes straight back out. A wait of 21 displaces 7 and raises the cutoff to 12.',
+          'The next 18 replaces 12, leaving 21, 18 and 18 for the report. For a limit `k`, fill the first `k` places before using `heappushpop`. On an empty heap it returns the incoming value and leaves the heap empty. The related function `heapreplace` requires an existing root and always evicts it, even for a worse candidate. For a single report, `nlargest` returns the winners in descending order and `nsmallest` returns the shortest waits in ascending order.'],
+      c: ['key', 'The minimum among the retained waits is the cutoff for the next measurement.'], on: ['report'], o: { mem: { l: 'Longest waits', c: ['12, 7, 18', 'reject 5', 'keep 21'], hl: [1, 2] } },
+      f: [['report', 'mem', 'good', 'compare']], note: 'heappushpop(longest, minutes)', m: ['3 places', 'compare', 'keep top 3'] },
+    { tag: 'VERSION', n: 'Maximum first', h: 'How can a price desk take the highest offer first?',
+      p: ['At a price desk, new offers arrive between sales and the highest current offer must leave first. Python 3.14 adds public max-heap functions to `heapq`. Call `heapify_max(offers)` to put a maximum at the root, then use `heappush_max` and `heappop_max` for arrivals and removals. In `prices.py` adding 40 to a heap whose highest price was 30 makes 40 the next offer out. The original prices keep their signs.',
+          'The combined operations also reverse which extreme leaves. With 30 back at the top, `heappushpop_max(offers, 50)` returns 50 and leaves 30 in place. Next `heapreplace_max(offers, 15)` removes 30 and admits 15. The new maximum is 20. Keep using the max variants for that list. A regular `heappush` assumes a minimum at the top and can break the order of the remaining offers.'],
+      c: ['key', 'A max-heap serves the largest offer directly through the public `_max` functions.'], on: ['prices'], o: { mem: { l: 'Maximum first', c: ['push 40', 'pop 40', 'maximum 30'], hl: [1, 2] } },
+      f: [['prices', 'mem', 'good', 'pop max']], note: 'h.heappop_max(offers)', m: ['offers', 'pop max', '40'], v: 'Python 3.14' },
+    { tag: 'CONCEPT', n: 'Equal prices', h: 'Where does the block of tens begin and end?',
+      p: ['A different price list stays fully sorted as `[5, 10, 10, 20, 30]`. To find the left boundary of 10, `bisect_left` starts with the half-open interval from 0 to 5. Index 2 holds 10, so the upper bound becomes 2. Index 1 also holds 10, so the upper bound becomes 1. Index 0 holds 5, moving the lower bound to 1. The bounds meet there.',
+          'The right search starts over at index 2. Equality now moves the lower bound to 3. Index 4 holds 30, moving the upper bound to 4. Index 3 holds 20, bringing that bound to 3. Thus `bisect_right` returns 3 and the equal block occupies `prices[1:3]`. Subtracting the two boundaries counts both tens. A price absent from the list gives equal boundaries and a count of zero.'],
+      c: ['key', 'Left stops before equal prices and right stops just after them.'], on: ['prices'], o: { mem: { l: 'Equal prices', c: ['5', '10', '10', '20', '30'], hl: [1, 2] } },
+      f: [['prices', 'mem', 'good', 'find bounds']], note: 'bisect_right(prices, 10) - bisect_left(prices, 10)', m: ['price 10', 'find bounds', '2 matches'] },
+    { tag: 'CASE', n: 'Price bands', h: 'Which band owns a price exactly on the threshold?',
+      p: ['The desk sets thresholds at 10 and 20. Prices below 10 are low, prices from 10 up to 20 are middle, and 20 itself starts the high band. The name `bisect` is an alias for `bisect_right`. With `bisect([10, 20], 10)`, the first threshold counts as crossed and the result is 1. Using the left boundary would charge a price of 10 at the low rate.',
+          'For rows like `("B", 10)`, the desk needs to search the price field. Keep the rows sorted by price and call `bisect_left(rows, 10, key=price)` with `price = itemgetter(1)`. The search extracts prices from stored rows. The probe is already a price, so passing a whole row as the probe could make Python compare an integer with a tuple. The correct search finds row B at index 1.'],
+      c: ['tip', 'Pass the search value in the same form that the key function extracts from stored rows.'], on: ['prices'], o: { mem: { l: 'Price bands', c: ['below 10', '10 to below 20', '20 and above'], hl: [1] } },
+      f: [['prices', 'mem', 'good', 'bisect right']], note: 'bands[bisect([10, 20], 10)]', m: ['price 10', 'bisect right', 'middle'], v: 'Python 3.10' },
+    { tag: 'PROBLEM', n: 'Insertion cost', h: 'Why can a fast price search lead to a slow edit?',
+      p: ['The desk adds product D at price 10 to rows A, B and C priced at 5, 10 and 20. With `insort(rows, ("D", 10), key=price)`, the search applies `price` to the incoming row as well as the stored rows. The right boundary puts D after B. The insertion stores the whole incoming row and moves C one position to the right.',
+          'Binary search takes `O(log n)` comparisons, but inserting near the front of a Python list can shift almost all `n` references. That makes `insort` linear in the worst case even with cheap prices and spare list capacity. Repeated early insertions can make a batch quadratic. For a large catalog update, append the batch and sort once if no customer needs the intermediate price lists.'],
+      c: ['warn', 'Logarithmic search cannot remove the cost of shifting later products.'], bad: ['prices'], o: { mem: { l: 'Insertion cost', c: ['B at 10', 'insert D at 10', 'move C'], hl: [1, 2] } },
+      f: [['prices', 'mem', 'bad', 'insert']], note: 'insort(rows, ("D", 10), key=price)', m: ['product D', 'insert', 'C shifts'] },
+    { tag: 'CONCEPT', n: 'Compact prices', h: 'What if the price list stores only small integers?',
+      p: ['Suppose the desk stores whole price units from zero through 255. The standard library’s `array("B", prices)` packs each value as an unsigned byte. A Python list would hold references to integer objects. In `prices.py`, `itemsize` is one and the five values occupy five bytes of element storage. The array object itself has overhead beyond those five bytes. A value of 256 raises `OverflowError` for this type code.',
+          'The sorted array still supports indexed reads, so the same two bisections locate both tens. Its `tobytes()` method exports the stored representation. For the five prices the hexadecimal form is `050a0a141e`. Check the type code, item size and byte order when exchanging wider values with another system. A compact numeric array cannot also store the product names from the earlier rows.'],
+      c: ['key', 'Choose a type code that covers every price the desk can accept.'], on: ['storage'], o: { mem: { l: 'Compact prices', c: ['5 values', '1 byte each', '5 data bytes'], hl: [1] } },
+      f: [['storage', 'mem', 'good', 'pack']], note: 'prices = array("B", [5, 10, 10, 20, 30])', m: ['5 prices', 'pack', '5 bytes'] },
+    { tag: 'RECAP', n: 'Two orderings', h: 'Which questions require a fully sorted list?',
+      p: ['The next patient can be chosen from the root of a heap. The desk never has to know the final order of the entire waiting room, since a new patient could arrive before the next call. Verify that Cam leaves first and Ari precedes Bea on the tie. Testing whether the underlying list is sorted would reject perfectly valid waiting queues.',
+          'The price desk needs both ends of a block of equal offers. That requires sorted input to the bisection functions. A heap might have its smallest offer first while scattering the tens across unrelated branches. Keep a sorted list or numeric array for range queries, and budget for shifts on insertion. Use a separate bounded heap for the longest waits when the rest of the measurements can be discarded.'],
+      c: ['key', 'Use a heap for the next extreme and sorted positions for a price range.'], on: ['prices'], o: { mem: { l: 'Two orderings', c: ['next patient', 'longest waits', 'equal prices'], hl: [2] } },
+      f: [['prices', 'mem', 'good', 'slice']], note: 'prices[lo:hi]', m: ['bounds', 'slice', 'two tens'],
+      table: [['Request', 'Rule'], ['Call the next patient', 'Peek at index zero. Pop to repair the heap.'], ['Start with a full queue', '`heapify` builds in place in O(n).'], ['Keep arrival order', 'Use a unique counter before the payload.'], ['Keep the k largest', 'Fill a min-heap then use `heappushpop`.'], ['Count a price', 'Subtract the left boundary from the right.'], ['Insert a row', '`insort` can shift a linear number of slots.'], ['Pack small integers', '`array("B")` stores unsigned bytes.']] },
+  ],
+  code: { title: 'PYTHON', name: 'waiting.py', src: `from heapq import heapify, heappop, heappush, heappushpop
+from itertools import count
+
+sequence = count()
+queue = []
+
+def check_in(priority, name):
+    record = {"name": name}
+    heappush(queue, (priority, next(sequence), record))
+
+check_in(2, "Ari")
+check_in(2, "Bea")
+check_in(1, "Cam")
+while queue:
+    priority, _, record = heappop(queue)
+    print(priority, record["name"])
+
+waits = [12, 7, 18, 5, 21, 18]
+longest = waits[:3]
+heapify(longest)
+for minutes in waits[3:]:
+    print("Dropped", heappushpop(longest, minutes))
+print(sorted(longest, reverse=True))`, out: `1 Cam
+2 Ari
+2 Bea
+Dropped 5
+Dropped 7
+Dropped 12
+[21, 18, 18]
+` },
+  codes: [{ title: 'PYTHON', name: 'prices.py', py: '3.14', src: `from array import array
+from bisect import bisect, bisect_left, bisect_right, insort
+from operator import itemgetter
+import heapq as h
+
+prices = array("B", [5, 10, 10, 20, 30])
+lo = bisect_left(prices, 10)
+hi = bisect_right(prices, 10)
+print(lo, hi, hi - lo)
+print(prices.itemsize, prices.tobytes().hex())
+
+bands = ["low", "middle", "high"]
+print(bands[bisect([10, 20], 10)])
+rows = [("A", 5), ("B", 10), ("C", 20)]
+price = itemgetter(1)
+print(bisect_left(rows, 10, key=price))
+insort(rows, ("D", 10), key=price)
+print(rows)
+
+offers = list(prices)
+h.heapify_max(offers)
+h.heappush_max(offers, 40)
+print(h.heappop_max(offers))
+print(h.heappushpop_max(offers, 50))
+print(h.heapreplace_max(offers, 15))
+print(offers[0])`, out: `1 3 2
+1 050a0a141e
+middle
+1
+[('A', 5), ('B', 10), ('D', 10), ('C', 20)]
+40
+50
+30
+20
+` }],
+  quiz: [
+    ['Which list could be a valid min-heap?', ['`[2, 5, 3]`', '`[3, 2, 5]`', '`[5, 3, 2]`'], 0, 'Both children must be at least as large as the root.'],
+    ['A full heap keeps waits of 7, 12 and 18. Which call rejects 5 without losing 7?', ['`heapreplace(h, 5)`', '`heappushpop(h, 5)`', '`heappush(h, 5)`'], 1, 'The push and pop return the smallest of all four candidates.'],
+    ['Where should D go after all other products priced at 10?', ['Index zero', 'The left boundary', 'The right boundary'], 2, 'The right boundary follows every equal price.'],
+  ],
+  cheat: ['A heap orders parents and children. Siblings may appear in either order.', 'Push and pop need O(log n) comparisons at worst.', 'Build a whole heap in linear time with `heapify`.', 'Keep a unique counter ahead of unorderable records.', 'Fill a bounded min-heap before using `heappushpop`.', '`bisect` means `bisect_right`. Search sorted data.', '`insort` searches by key and stores the original row.', 'A numeric array uses one type code for all elements.'],
+}),
+'collections-module': lesson({
+  min: 28,
+  learn: ['Bound a listening history', 'Explain play-count ties', 'Keep signed corrections', 'Trace session overrides', 'Evict the least recently used cover', 'Validate bulk profile updates'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['history', 'Recent songs', 'clock', 'last ten plays'], ['counts', 'Chart', 'chart', 'track counts'], ['settings', 'Settings', 'gear', 'volume layers'], ['cache', 'Cover cache', 'layers', 'recent access']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'PLAYER', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Player state', h: 'Why does the chart leader appear only once in history?',
+      p: ['A music player shows the last ten songs, keeps lifetime play counts and lets a listener mute the current session. In `history.py` the listener starts with B, A, B and A, then plays seven different tracks from C through I. The history has room for just one of the two plays of B. Should the chart still credit B with both plays?',
+          'The history records individual events and must drop the oldest one when full. The chart needs one running total per track, including plays that have fallen off the screen. The volume control needs to find the listener’s saved preference unless a temporary setting overrides it. Rebuilding the chart from the visible history would erase a play of B. Saving a temporary mute to the profile would silence the next session too.'],
+      c: ['key', 'Give recent plays, lifetime counts and temporary settings separate storage.'], on: ['history'], o: { mem: { l: 'Player state', c: ['10 recent', '11 total', 'session volume'], hl: [0, 1] } },
+      f: [['history', 'mem', 'good', 'retain']], note: 'len(history)', m: ['11 plays', 'retain', '10 visible'] },
+    { tag: 'THEORY', n: 'Deque blocks', h: 'Why can the player edit either end cheaply?',
+      p: ['The player uses a `collections.deque` for songs waiting to play. In CPython a deque links blocks of reference slots. Each end has a current block and a position inside it. Calling `popleft()` to start the next song advances the left end. It does not shift every remaining track. When an end crosses a block boundary, the deque can switch blocks while leaving the middle tracks in place.',
+          'An editor can add a request with `append` or put an urgent announcement first with `appendleft`. Both ends support approximately constant-time additions and removals. Access near the middle can require following many blocks from the nearer end and take linear time. For a playlist editor that repeatedly jumps to arbitrary track numbers, a list gives direct indexed access even when the playlist grows long.'],
+      c: ['key', 'A deque suits the player’s next-song queue because most edits happen at the ends.'], on: ['history'], o: { mem: { l: 'Deque blocks', c: ['left: play next', 'middle blocks', 'right: requests'], hl: [0, 2] } },
+      f: [['history', 'mem', 'good', 'take left']], note: 'track = queue.popleft()', m: ['queue', 'take left', 'next song'] },
+    { tag: 'CONCEPT', n: 'Ten songs', h: 'What happens to the eleventh play?',
+      p: ['Create `history = deque(maxlen=10)` and append each completed track on the right. After the first ten plays the leftmost entry is B. Appending I fills the latest position and automatically discards that first B from the opposite end. The second B remains in the history because each entry stands for one play. The screen now starts with A and ends with I.',
+          'If the display keeps the newest song on the left, `appendleft` on a full history drops the rightmost song instead. A positional `insert` into that same full deque raises `IndexError` because the insertion would exceed the limit. A listener who disables recent history can use a bound of zero. The deque then retains no songs even as the separate lifetime counter continues to advance.'],
+      c: ['tip', 'A full bounded deque evicts from the opposite end on an append.'], on: ['history'], o: { mem: { l: 'Ten songs', c: ['oldest B leaves', 'A becomes first', 'I enters'], hl: [0, 2] } },
+      f: [['history', 'mem', 'good', 'append']], note: 'history.append("I")', m: ['10 plays', 'append', '10 retained'] },
+    { tag: 'CONCEPT', n: 'Queue rotation', h: 'Why did the second request play first?',
+      p: ['The player already has songs C and D waiting in that order. A listener wants A and B to play before them and the player calls `queue.extendleft("AB")`. This method processes A first, putting it before C. It then puts B before A. The queue reads B, A, C, D. To put the requests at the front in their original order, feed `reversed(requests)` to `extendleft`.',
+          'Starting from B, A, C, D, the call `queue.rotate(1)` moves the rightmost D to the left end. The next song is now D and the queue reads D, B, A, C. A negative rotation by one moves D back to the right. Rotation keeps every queued entry. Using it in place of `popleft` after playback would eventually bring the finished song around again.'],
+      c: ['warn', 'Repeated left insertion reverses the incoming requests before the old queue.'], on: ['history'], o: { mem: { l: 'Queue rotation', c: ['CD', 'extendleft: BACD', 'rotate: DBAC'], hl: [1, 2] } },
+      f: [['history', 'mem', 'good', 'rotate right']], note: 'queue.rotate(1)', m: ['BACD', 'rotate right', 'DBAC'] },
+    { tag: 'CONCEPT', n: 'Play counts', h: 'Does reading a zero put J on the chart?',
+      p: ['The player starts with `plays = Counter()` and runs `plays[track] += 1` whenever a song finishes. A missing subscription returns zero, so the first completion of B adds one to zero and writes the result under B. The second adds one to the stored count. When the history evicts the first B, no operation touches the counter. B still has two completed plays.',
+          'Track J has never played. Reading `plays["J"]` gives zero without creating an entry, so `"J" in plays` stays false. The inherited `get` method follows ordinary dictionary rules and returns `None` for that missing key unless given a fallback. A display that adds one to `plays.get("J")` would fail. Use subscription for arithmetic and membership when the library needs to know whether an entry actually exists.'],
+      c: ['key', 'A missing Counter subscription supplies zero without adding the track.'], on: ['counts'], o: { mem: { l: 'Play counts', c: ['B: 2', 'J: absent', 'read J: 0'], hl: [1, 2] } },
+      f: [['counts', 'mem', 'good', 'read']], note: 'plays["J"]', m: ['unplayed', 'read', '0'] },
+    { tag: 'CONCEPT', n: 'Chart ties', h: 'Why does B lead A with two plays each?',
+      p: ['To rank tracks by lifetime plays, the chart calls `plays.most_common(2)`. The result is a list of track and count pairs ordered by decreasing count. Both B and A have two plays. B entered the counter first, so it takes the first position and A takes the second. The order in which they reached two plays would make no difference to this tie once their keys were present.',
+          'If the home screen requests only one song, `most_common(1)` returns B alone. A listener might expect alphabetical order or every song tied for first. For an alphabetical tie rule, sort the items by `(-count, track)`. For a shared award, find the leading count on a nonempty chart and keep every track with that count. Asking for one pair cannot return both winners.'],
+      c: ['tip', 'The first encounter breaks a tie in `most_common`, even at the chart cutoff.'], on: ['counts'], o: { mem: { l: 'Chart ties', c: ['B: 2', 'A: 2', 'B first'], hl: [0, 1] } },
+      f: [['counts', 'mem', 'good', 'rank']], note: 'plays.most_common(2)', m: ['equal plays', 'rank', 'B then A'] },
+    { tag: 'CONCEPT', n: 'Device totals', h: 'Should two devices add or compare their counts?',
+      p: ['A phone reports two plays of B and one of A. A laptop reports two plays of A and one of C. For independent sessions, `phone + laptop` credits A with three plays. If the device reports overlap, `phone | laptop` takes the larger count for each track and gives A two. That maximum is useful for a comparison chart, but cannot determine which individual plays were duplicates.',
+          'The intersection `phone & laptop` takes the smaller count per track, leaving just one play of A. The difference `phone - laptop` keeps the two extra plays of B. A and C would each have a balance of minus one, so both disappear. All four operators create new counters containing only strictly positive results. A reconciliation report that needs to explain a deficit must preserve those negative balances separately.'],
+      c: ['key', 'Counter arithmetic filters out zero and negative results after combining the counts.'], on: ['counts'], o: { mem: { l: 'Device totals', c: ['A sum 3', 'A max 2', 'A min 1'], hl: [0, 1, 2] } },
+      f: [['counts', 'mem', 'good', 'maximum']], note: 'phone | laptop', m: ['two reports', 'maximum', 'A has 2'] },
+    { tag: 'PROBLEM', n: 'Signed corrections', h: 'Where did the negative play counts go?',
+      p: ['The sync service receives a correction removing one B, two As and one C from the phone log. Starting from `Counter("BBA")`, call `phone.subtract("BAAC")`. This method changes the existing counts and keeps the signs. B has one play left, A has minus one and C also has minus one. The correction for C is visible even though the phone had no entry for C before the adjustment.',
+          'If a later correction calls `phone.subtract("B")`, the counter still contains B with a stored zero. Use `del phone["B"]` if the audit should forget the key entirely. To display positive counts while retaining the signed audit, make a new counter with `+phone`. For integer counts, `phone.elements()` yields each track as many times as its positive count and skips both zero and negative entries.'],
+      c: ['warn', 'Use `subtract` to keep deficits and delete a zero entry only when its presence no longer matters.'], bad: ['counts'], o: { mem: { l: 'Signed corrections', c: ['B: 1', 'A: -1', 'C: -1'], hl: [1, 2] } },
+      f: [['counts', 'mem', 'bad', 'correct']], note: 'phone.subtract("BAAC")', m: ['phone log', 'correct', '2 deficits'] },
+    { tag: 'CONCEPT', n: 'Layered settings', h: 'Which volume reaches the headphones?',
+      p: ['The player has a default volume of 60 and a profile volume of 40. Put an empty session dictionary first in `ChainMap(session, profile, defaults)`. A lookup for `"volume"` checks the session, finds no entry and continues to the profile. It returns 40 without consulting the default. A session volume of zero would stop the search just as effectively as any other stored value.',
+          'The chain holds references to its source mappings. With no session override, changing the profile volume to 35 changes the next lookup immediately. For a playback report, `dict(settings)` captures the currently visible settings in a plain dictionary. That snapshot loses the information about which layer supplied 35. It also shares any mutable values, so an equalizer list edited later could still change the report.'],
+      c: ['key', 'The first layer containing the option wins even when its value is zero.'], on: ['settings'], o: { mem: { l: 'Layered settings', c: ['session empty', 'profile 40', 'default 60'], hl: [1] } },
+      f: [['settings', 'mem', 'good', 'lookup']], note: 'settings["volume"]', m: ['3 layers', 'lookup', '40'] },
+    { tag: 'PROBLEM', n: 'Temporary mute', h: 'Why did the volume change disappear after restart?',
+      p: ['The player reads volume 40 from the profile, then assigns `settings["volume"] = 25`. A normal `ChainMap` writes only to the first mapping, so the session now hides the saved 40. Ending the session exposes 40 again. A save button must target the profile explicitly. Deletion also acts only on the first mapping and can raise `KeyError` for an option visible only in a lower layer.',
+          'For a temporary headphone preview, `settings.new_child()` creates a new chain with an empty mapping ahead of the existing ones. Muting that child leaves the session audible. In `settings.py` the preview stays at zero while the session changes to 25 underneath it. Removing the child’s volume reveals 25. The `parents` view skips the front mapping and lets the player inspect that underlying volume before ending the preview.'],
+      c: ['warn', 'Writing through a ChainMap can hide a profile setting without saving any change to it.'], bad: ['settings'], o: { mem: { l: 'Temporary mute', c: ['preview 0', 'session 25', 'profile 40'], hl: [0, 1] } },
+      f: [['settings', 'mem', 'bad', 'override']], note: 'preview["volume"] = 0', m: ['preview', 'override', 'muted'] },
+    { tag: 'THEORY', n: 'Cover cache', h: 'Why keep OrderedDict when a dict remembers insertion order?',
+      p: ['The player keeps a small least recently used (LRU) cache with space for two album covers. A arrives before B, then the listener opens A again. Reading A from a regular dictionary leaves it first. With an `OrderedDict`, the cache can call `covers.move_to_end("A")` on that hit. Now B is the least recently used cover. After inserting C, `covers.popitem(last=False)` evicts B and leaves A available for the listener.',
+          'The cache must also move an existing cover on a refresh if updates count as use. To move a key to the oldest end explicitly, pass `last=False` to `move_to_end`. Two `OrderedDict` instances compare their item order as well as their contents. Comparing one with an ordinary dictionary checks only the associations. A test against a plain dictionary could miss a bug that evicts C before the older cover A.'],
+      c: ['key', 'An LRU cache records every hit by moving its key to the most recent end.'], on: ['cache'], o: { mem: { l: 'Cover cache', c: ['A, B', 'hit A: B, A', 'add C: A, C'], hl: [1, 2] } },
+      f: [['cache', 'mem', 'good', 'refresh']], note: 'covers.move_to_end("A")', m: ['cover A', 'refresh', 'B oldest'] },
+    { tag: 'CONCEPT', n: 'Volume validation', h: 'Can a bulk settings import bypass a volume check?',
+      p: ['The player accepts volume levels from zero through 100. A developer subclasses `dict` and overrides `__setitem__` to reject values outside that range. Direct assignment exercises the check, but CPython’s built-in `dict.update` can write entries without calling that override. A test that sets one headphone level directly can pass even though importing a saved profile lets an invalid level through the same class.',
+          'In `settings.py`, `Volumes` inherits from `UserDict`. Its mapping methods operate through a Python wrapper around the ordinary dictionary in `data`. The inherited `update` sends incoming entries through the custom `__setitem__`, so a level of 135 would raise `ValueError`. The method forwards accepted levels with `super().__setitem__`. Writing directly to `levels.data` would bypass the wrapper, so use the public mapping methods for profile imports.'],
+      c: ['tip', 'Test a direct assignment and a bulk update when one validation rule must cover both.'], on: ['settings'], o: { mem: { l: 'Volume validation', c: ['update', 'check 0 to 100', 'store 35'], hl: [1] } },
+      f: [['settings', 'mem', 'good', 'validate']], note: 'levels.update({"headphones": 35})', m: ['profile', 'validate', '35 stored'] },
+    { tag: 'RECAP', n: 'Playback audit', h: 'What survives the eleventh song and a temporary mute?',
+      p: ['After track I ends, the history should begin with A while the lifetime chart still ranks B first. Together these checks distinguish the recent history from the lifetime chart. If the chart now favors A, the player may have rebuilt its counts from the ten visible tracks. If the display still begins with B, check which end receives completed songs and whether the history actually has its ten-entry limit.',
+          'Mute a headphone preview, play an already cached album and close the preview. The underlying session volume should return while the album stays at the recent end of the cover cache. The preview owns the mute setting while the cache tracks access across sessions. Throwing away the preview layer should remove its volume override without erasing a cover access or undoing the song that just entered the play counter.'],
+      c: ['key', 'Keep the temporary volume layer separate from the player’s lasting history and cache updates.'], on: ['cache'], o: { mem: { l: 'Playback audit', c: ['preview closes', 'volume returns', 'cache hit remains'], hl: [1, 2] } },
+      f: [['cache', 'mem', 'good', 'read parent']], note: 'preview.parents["volume"]', m: ['preview', 'read parent', 'session volume'],
+      table: [['Player task', 'Rule'], ['Last ten plays', '`deque(maxlen=10)` evicts at the opposite end.'], ['Prepend requests', '`extendleft` reverses the incoming order.'], ['Rank tracks', '`most_common` keeps first encounters on ties.'], ['Audit deficits', '`subtract` keeps signed counts. Unary `+` copies positive counts.'], ['Resolve volume', 'Read the first matching layer and write to the front.'], ['Cache covers', 'Move hits to the end and evict from the front.'], ['Validate settings', '`UserDict` routes ordinary updates through item assignment.']] },
+  ],
+  code: { title: 'PYTHON', name: 'history.py', src: `from collections import Counter, deque
+
+history = deque(maxlen=10)
+plays = Counter()
+for track in "BABACDEFGHI":
+    history.append(track)
+    plays[track] += 1
+
+print("".join(history))
+print(plays.most_common(2))
+print(plays["J"], "J" in plays, plays.get("J"))
+
+queue = deque("CD")
+queue.extendleft("AB")
+print("".join(queue))
+queue.rotate(1)
+print("".join(queue))
+
+phone = Counter("BBA")
+laptop = Counter("AAC")
+print(dict(phone + laptop))
+print(dict(phone - laptop))
+print(dict(phone & laptop))
+print(dict(phone | laptop))
+phone.subtract("BAAC")
+print(dict(phone))
+print(list(phone.elements()))
+print(dict(+phone))`, out: `ABACDEFGHI
+[('B', 2), ('A', 2)]
+0 False None
+BACD
+DBAC
+{'B': 2, 'A': 3, 'C': 1}
+{'B': 2}
+{'A': 1}
+{'B': 2, 'A': 2, 'C': 1}
+{'B': 1, 'A': -1, 'C': -1}
+['B']
+{'B': 1}
+` },
+  codes: [{ title: 'PYTHON', name: 'settings.py', src: `from collections import ChainMap, OrderedDict, UserDict
+
+defaults = {"volume": 60, "repeat": False}
+profile = {"volume": 40}
+settings = ChainMap({}, profile, defaults)
+preview = settings.new_child()
+preview["volume"] = 0
+print(preview["volume"], preview.parents["volume"])
+settings["volume"] = 25
+print(profile["volume"], settings["volume"])
+del preview["volume"]
+print(preview["volume"])
+
+covers = OrderedDict([("A", 10), ("B", 20)])
+covers.move_to_end("A")
+covers["C"] = 30
+if len(covers) > 2:
+    print(covers.popitem(last=False))
+print(list(covers))
+
+class Volumes(UserDict):
+    def __setitem__(self, name, level):
+        if not 0 <= level <= 100:
+            raise ValueError("volume outside range")
+        super().__setitem__(name, level)
+
+levels = Volumes()
+levels.update({"headphones": 35})
+print(levels.data)`, out: `0 40
+40 25
+25
+('B', 20)
+['A', 'C']
+{'headphones': 35}
+` }],
+  quiz: [
+    ['With C and D queued, what plays first after `extendleft("AB")`?', ['A', 'B', 'D'], 1, 'B is the last request inserted on the left.'],
+    ['Which operation keeps a negative balance for an overcorrected play?', ['`plays.subtract(fixes)`', '`plays - fixes`', '`+plays`'], 0, 'The method preserves signed counts in place.'],
+    ['After a cache hit on A in a full cache ordered A then B, which cover should leave when C arrives?', ['A', 'C', 'B'], 2, 'Moving A to the end makes B the oldest remaining access.'],
+  ],
+  cheat: ['Use a bounded deque for recent plays.', 'Positive rotation moves the right end to the left.', 'Missing Counter subscriptions return zero.', 'Counter operators keep only positive results.', '`subtract` retains zero and negative counts.', 'ChainMap writes to the first layer.', 'Move LRU hits to the recent end of an OrderedDict.', 'UserDict exposes the underlying dictionary as `data`.'],
+}),
+'immutable-collections': lesson({
+  min: 28,
+  learn: ['Trace a shared default', 'Choose a live view or snapshot', 'Build a hashable configuration', 'Protect nested routing tags', 'Keep old requests on their own version', 'Batch and publish changes'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['owner', 'Loader', 'gear', 'source settings'], ['view', 'Status page', 'doc', 'live view'], ['frozen', 'Request', 'lock', 'saved version'], ['cache', 'Plan cache', 'db', 'settings key']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'SETTINGS', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Shared defaults', h: 'Why did one request change the next request’s timeout?',
+      p: ['A web service starts with `DEFAULTS = {"timeout": 5}`. Most requests can wait five seconds for a response. A report needs longer, so its handler sets `options = DEFAULTS` and changes the timeout in `options` to 30. The report finishes. The next ordinary request also waits up to 30 seconds, even though its caller supplied no options. Where did that extra time come from?',
+          'Assignment gave the report handler another name for the service’s dictionary. A write through either name reaches the same entry. Check `options is DEFAULTS` before the handler changes the timeout. For a request that needs its own top-level edits, `options = DEFAULTS.copy()` gives it a separate dictionary. That fixes the five-second default, but a shared list of request tags would still need attention.'],
+      c: ['warn', 'A request that edits an alias of the defaults can affect every later caller.'], bad: ['owner'], o: { mem: { l: 'Shared defaults', c: ['default 5', 'report sets 30', 'next request 30'], hl: [1, 2] } },
+      f: [['owner', 'mem', 'bad', 'alias']], note: 'options = DEFAULTS', m: ['one dict', 'alias', 'shared write'] },
+    { tag: 'CONCEPT', n: 'Three promises', h: 'What does calling a setting constant actually promise?',
+      p: ['An uppercase name such as `DEFAULTS` tells readers that the service intends to keep a constant. Python still permits rebinding that name. A `Final` annotation from `typing` lets a type checker flag reassignment, but it leaves item assignment on a dictionary available. A handler can keep the exact same dictionary bound to `DEFAULTS` while changing the timeout that every request reads.',
+          'A read-only view makes a different promise. The handler cannot replace entries through that view, but the owner may still edit the source dictionary. An immutable mapping fixes its own key and value associations for its lifetime. If the service must reproduce the timeout used yesterday, it needs a retained version with stable values. A name that looks permanent gives the audit no such history.'],
+      c: ['key', 'Separate the binding of the name from write access and the lifetime of the associations.'], on: ['owner'], o: { mem: { l: 'Three promises', c: ['constant name', 'restricted access', 'fixed entries'], hl: [0, 1, 2] } },
+      f: [['owner', 'mem', 'good', 'type check']], note: 'DEFAULTS: Final = {"timeout": 5}', m: ['Final', 'type check', 'binding only'] },
+    { tag: 'CONCEPT', n: 'Live settings', h: 'How can a status page follow changes without editing them?',
+      p: ['The service keeps an ordinary dictionary named `owner` and hands the status page `live = MappingProxyType(owner)` from `types`. The proxy forwards lookups to the source mapping. When an operator changes the timeout from five seconds to nine, the next read through `live` reports nine. The status page has no local copy to refresh because the proxy still consults the operator’s dictionary on every lookup.',
+          'An attempt to assign `live["timeout"] = 2` raises `TypeError`. A function that only reads settings can accept `collections.abc.Mapping` so it works with the proxy and with ordinary dictionaries. That interface describes the operations the function needs. It cannot prevent the caller from changing an ordinary dictionary through another reference. Give the page the proxy itself when it should have no direct item assignment.'],
+      c: ['tip', 'Use a mapping proxy for a status page that should report current settings.'], on: ['view'], o: { mem: { l: 'Live settings', c: ['owner 5', 'owner 9', 'page reads 9'], hl: [2] } },
+      f: [['view', 'mem', 'good', 'read']], note: 'live = MappingProxyType(owner)', m: ['source edit', 'read', '9 seconds'] },
+    { tag: 'PROBLEM', n: 'Moving timeout', h: 'Why did the timeout change halfway through a retry?',
+      p: ['A request records five seconds in its start log. Before the handler retries, an operator raises the service timeout to nine. Both reads use the same live proxy, so the retry now waits nine seconds. Blocking writes by the handler did nothing to keep those two reads consistent. The status page benefits from the change, but the retry policy requires the original timeout.',
+          'At the start of the request, build `snapshot = MappingProxyType(owner.copy())`. The proxy now wraps a separate dictionary with the associations present at that moment. The operator can replace the timeout in `owner` without affecting the copy. In `views.py` the live proxy reports nine while the snapshot reports five. A tag list still belongs to both dictionaries because the copy duplicated only the outer entries.'],
+      c: ['key', 'Copy before wrapping when a retry must retain the original top-level settings.'], on: ['view'], o: { mem: { l: 'Moving timeout', c: ['live 9', 'snapshot 5', 'shared tags'], hl: [0, 1] } },
+      f: [['view', 'mem', 'good', 'copy']], note: 'snapshot = MappingProxyType(owner.copy())', m: ['5 seconds', 'copy', 'retry uses 5'] },
+    { tag: 'VERSION', n: 'Frozen mapping', h: 'What does Python 3.15 add for configuration versions?',
+      p: ['Python 3.15 introduces the built-in `frozendict`. Construct `active = frozendict(source)` while the timeout is five. The frozen mapping keeps the current associations. Replacing the timeout in `source` with nine leaves `active["timeout"]` at five. Trying to assign a new value directly to an item of `active` raises `TypeError`. A handler holding this version can keep reading its original timeout through the entire request.',
+          'The new type supports mapping reads, including `get` and iteration over keys in insertion order. It satisfies `collections.abc.Mapping` but is a separate type from `dict`. A loader that insists on `isinstance(active, dict)` would reject a valid frozen configuration. If the loader only inspects options, accept a mapping. If it needs to fill in missing settings, `dict(active)` supplies an editable outer dictionary.'],
+      c: ['key', 'A frozen mapping keeps its own associations after the source dictionary changes.'], on: ['frozen'], o: { mem: { l: 'Frozen mapping', c: ['source 9', 'active 5', 'item write fails'], hl: [1] } },
+      f: [['frozen', 'mem', 'good', 'freeze']], note: 'active = frozendict(source)', m: ['source', 'freeze', 'fixed keys'], v: 'Python 3.15' },
+    { tag: 'CONCEPT', n: 'Equal versions', h: 'Can two configurations agree but print in different orders?',
+      p: ['The service reads timeout first and tags second from one file. Another file lists those entries in the opposite order. Each `frozendict` iterates in the order it received, so comparing `list(active)` with `list(same)` detects the different key sequences. Mapping equality ignores that sequence. If every key has the same value in both versions, `active == same` succeeds despite the difference in the files.',
+          'Equal hashable versions must also have equal hashes. A `frozendict` can be hashed when all its keys and values are hashable. The service’s integer timeout and tuple of string tags meet that requirement. Replacing the tuple with a plain list still allows construction and equality checks, but `hash` on that configuration raises `TypeError`. Freezing only the outside cannot supply a hash for an unhashable value.'],
+      c: ['key', 'Check key order separately when the configuration format cares about presentation.'], on: ['frozen'], o: { mem: { l: 'Equal versions', c: ['timeout first', 'tags first', 'equal hashes'], hl: [2] } },
+      f: [['frozen', 'mem', 'good', 'compare']], note: 'hash(active) == hash(same)', m: ['2 orders', 'compare', 'equal mappings'], v: 'Python 3.15' },
+    { tag: 'CASE', n: 'Plan cache', h: 'When can the service reuse a compiled request plan?',
+      p: ['The service compiles a request plan from its timeout and ordered routing tags. Save the plan under `cache[active]` where `active` is a hashable `frozendict`. A reload that supplies the same associations in a different insertion order can retrieve that plan with `cache[same]`. This works because lookup uses the key’s hash and equality. It does not require the loader to reuse the original configuration object.',
+          'The plan tries routes in tag order, so convert the input with `tuple(tags)` before constructing the key. A frozen set would erase the difference between trying the local route first and trying the backup first. Include every setting that changes the plan. If timeout is missing from the cache key, a request allowed eight seconds could inherit a plan compiled for a five-second limit.'],
+      c: ['tip', 'Preserve tag order inside the cache key when the order changes routing.'], on: ['cache'], o: { mem: { l: 'Plan cache', c: ['same settings', 'different key order', 'plan A'], hl: [2] } },
+      f: [['cache', 'mem', 'good', 'lookup']], note: 'cache = {active: "plan A"}', m: ['frozendict', 'lookup', 'cached plan'], v: 'Python 3.15' },
+    { tag: 'PROBLEM', n: 'Mutable tags', h: 'How did a frozen configuration gain a beta route?',
+      p: ['A deployment starts with `bad = frozendict(tags=["api"])`. A handler calls `bad["tags"].append("beta")` and the next request sees the beta route. Reading the tags entry returns the original list, and the handler’s call to `append` edits that list directly. No assignment targets a key of the frozen mapping. A mapping proxy exposes the same problem because reading a value through it also returns the original object.',
+          'In `views.py`, even the proxy over a copied dictionary sees the appended tag. Both dictionaries point to one list. For string tags, store a tuple built from the input before publishing the configuration. The input list can then be cleared without erasing the saved tags. If each route carries its own editable dictionary, converting the sequence alone still leaves those route dictionaries shared.'],
+      c: ['warn', 'A frozen entry can keep pointing to a list whose contents change between requests.'], bad: ['frozen'], o: { mem: { l: 'Mutable tags', c: ['tags: api', 'append beta', 'both readers see beta'], hl: [2] } },
+      f: [['frozen', 'mem', 'bad', 'edit list']], note: 'bad["tags"].append("beta")', m: ['frozen entry', 'edit list', 'route added'], v: 'Python 3.15' },
+    { tag: 'CONCEPT', n: 'New version', h: 'How can a rollout preserve the old timeout?',
+      p: ['The operator wants new requests to wait eight seconds and existing requests to finish with five. Starting from the current `frozendict`, build `revised = active | {"timeout": 8}`. The right side supplies the new value for the conflicting key. The result is another frozen mapping. A request that still holds `active` can continue using five while the rollout tests the eight-second version.',
+          'This is a **persistent update** because the earlier version remains usable. Keeping both timeouts available does not imply that the two mapping objects share their internal storage or that producing a hundred revisions is cheap. Union also keeps references to untouched values. If the old configuration contains a mutable list of routes, appending to that list through `revised` changes what readers of `active` see as well.'],
+      c: ['key', 'Union creates a revised frozen mapping while the previous timeout remains available.'], on: ['frozen'], o: { mem: { l: 'New version', c: ['active 5', 'patch 8', 'revised 8'], hl: [0, 2] } },
+      f: [['frozen', 'mem', 'good', 'union']], note: 'revised = active | {"timeout": 8}', m: ['version 5', 'union', 'version 8'], v: 'Python 3.15' },
+    { tag: 'PROBLEM', n: 'Old aliases', h: 'Why does an existing worker miss the augmented update?',
+      p: ['A worker captures the configuration with `old = active`. The loader then runs `active |= {"timeout": 8}`. With a `frozendict` bound to a simple name, Python forms a new frozen result and binds the name `active` to it. The name `old` still refers to the version with a five-second timeout. A worker that saved the old reference will keep that setting until it fetches another version.',
+          'In `versions.py`, the check reads both timeouts and tests `old is active`. The result shows five, eight and `False`. With an ordinary dictionary the same augmented union would update the object shared by both names. A test that checks only the loader’s latest timeout would pass in either case. Read through the worker’s original reference to verify that an in-flight request still gets five.'],
+      c: ['warn', 'Augmented union rebinds a name holding a frozen mapping and leaves existing aliases behind.'], bad: ['owner'], o: { mem: { l: 'Old aliases', c: ['old: 5', 'active: 8', 'same object: False'], hl: [0, 1] } },
+      f: [['owner', 'mem', 'bad', 'rebind']], note: 'active |= {"timeout": 8}', m: ['old alias', 'rebind', 'two versions'], v: 'Python 3.15' },
+    { tag: 'CASE', n: 'Batch rollout', h: 'How should a loader publish a hundred edits?',
+      p: ['A deployment changes the timeout, the retry count and dozens of routing options. Repeated unions can rebuild a large `frozendict` for every small patch. Instead, start with `draft = dict(active)`, apply the changes to this working dictionary and validate the complete result. In `versions.py` the draft sets a timeout of twelve seconds and two retries. Normalize any new lists before freezing the finished configuration once.',
+          'Keep the draft private until validation succeeds. Publish the new version by replacing the service’s current reference, and have each request capture that reference once at startup. Reading the current reference again halfway through a retry could mix two versions. If multiple loaders can publish concurrently, coordinate them with a lock or an atomic version check so one loader cannot overwrite another loader’s edits from a stale draft.'],
+      c: ['tip', 'Build and validate one complete version before handing it to new requests.'], on: ['owner'], o: { mem: { l: 'Batch rollout', c: ['private draft', 'validate', 'publish once'], hl: [2] } },
+      f: [['owner', 'mem', 'good', 'freeze once']], note: 'active = frozendict(draft)', m: ['many edits', 'freeze once', 'one version'], v: 'Python 3.15' },
+    { tag: 'TRADE-OFF', n: 'Configuration types', h: 'Does the reader need live changes or fixed values?',
+      p: ['The status page should show a new timeout as soon as the operator changes the source, so a mapping proxy fits that reader. A request plan needs a stable set of named options that can differ across services. A `frozendict` fits that job when the nested values are stable too. For a fixed schema with named fields and validation, a frozen dataclass can reject a negative timeout in a custom `__post_init__` method.',
+          'Routing priorities and enabled features need different rules for comparing configurations. A tuple preserves the sequence of fallback routes, including repeated attempts. A `frozenset` fits enabled features because checking a feature depends only on membership. Two configurations that differ only in the order of those features can then share a cached plan. Applying the same conversion to the fallback sequence could silently change which server the request contacts first.'],
+      c: ['key', 'Choose each nested collection according to which differences should count as a configuration change.'], on: ['cache'], o: { mem: { l: 'Configuration types', c: ['ordered routes', 'feature membership', 'named options'], hl: [0, 1] } },
+      f: [['cache', 'mem', 'good', 'freeze']], note: 'features = frozenset(enabled)', m: ['features', 'freeze', 'membership'], v: 'Python 3.15',
+      table: [['Representation', 'Service use', 'Important limit'], ['`tuple`', 'Ordered fallback routes', 'Elements may still be mutable.'], ['`frozenset`', 'Enabled features', 'Loses order and repeats.'], ['`frozendict`', 'Named options for a plan', 'Hashing needs hashable values.'], ['`MappingProxyType`', 'Live status page', 'Follows edits to its source.'], ['Frozen dataclass', 'Validated fields in a fixed schema', 'Nested objects can still change.']] },
+    { tag: 'RECAP', n: 'Reload checks', h: 'What should a request see during a reload?',
+      p: ['Start one request with a five-second timeout. Publish a `frozendict` with an eight-second timeout and begin a second request. The first request should still use five on its next retry, and the second should use eight immediately. A status page backed by a proxy needs a separate check. If its owner replaced the entire source dictionary, the old proxy still follows the dictionary it originally wrapped.',
+          'For a cache test, rebuild the same eight-second configuration with the keys in a different order. The existing plan should be found. Then reverse two routing tags and require a different plan. Finally, clear the input list used to build the tags. If that edit changes either saved configuration, the loader has kept a mutable reference somewhere inside a supposedly fixed version.'],
+      c: ['key', 'Check the old request, the new request and the cache after the same rollout.'], on: ['frozen'], o: { mem: { l: 'Reload checks', c: ['old request 5', 'new request 8', 'cache by content'], hl: [0, 1] } },
+      f: [['frozen', 'mem', 'good', 'read both']], note: 'old["timeout"], active["timeout"]', m: ['reload', 'read both', '5 and 8'], v: 'Python 3.15',
+      table: [['Check', 'Rule'], ['Shared defaults', 'Assignment creates another reference.'], ['Live status', 'A proxy follows the original mapping.'], ['Detached top level', 'Wrap a copy or build a `frozendict`.'], ['Cache identity', 'Hashable values must preserve all meaningful differences.'], ['Nested edits', 'Convert mutable inputs before publishing.'], ['Frozen union', '`|` produces a new version. `|=` rebinds the name.'], ['Batch reload', 'Edit privately, validate, freeze and publish once.']] },
+  ],
+  code: { title: 'PYTHON', name: 'views.py', src: `from types import MappingProxyType
+
+owner = {"timeout": 5, "tags": ["api"]}
+live = MappingProxyType(owner)
+snapshot = MappingProxyType(owner.copy())
+owner["timeout"] = 9
+print(live["timeout"], snapshot["timeout"])
+
+try:
+    live["timeout"] = 2
+except TypeError as error:
+    print(type(error).__name__)
+
+live["tags"].append("beta")
+print(owner["tags"])
+print(snapshot["tags"])
+print(snapshot["tags"] is owner["tags"])`, out: `9 5
+TypeError
+['api', 'beta']
+['api', 'beta']
+True
+` },
+  codes: [{ title: 'PYTHON', name: 'versions.py', py: '3.15', src: `from collections.abc import Mapping
+
+source = {"timeout": 5, "tags": ("api",)}
+active = frozendict(source)
+source["timeout"] = 9
+print(active["timeout"], source["timeout"])
+print(isinstance(active, Mapping), isinstance(active, dict))
+
+same = frozendict(tags=("api",), timeout=5)
+print(active == same, list(active) == list(same))
+print(hash(active) == hash(same))
+cache = {active: "plan A"}
+print(cache[same])
+
+old = active
+active |= {"timeout": 8}
+print(old["timeout"], active["timeout"], old is active)
+print(type(active | {"timeout": 6}).__name__)
+
+draft = dict(active)
+draft.update(timeout=12, retries=2)
+active = frozendict(draft)
+print(active["timeout"], active["retries"])
+
+bad = frozendict(tags=["api"])
+bad["tags"].append("beta")
+try:
+    hash(bad)
+except TypeError as error:
+    print(bad["tags"], type(error).__name__)`, out: `5 9
+True False
+True False
+True
+plan A
+5 8 False
+frozendict
+12 2
+['api', 'beta'] TypeError
+` }],
+  quiz: [
+    ['The owner replaces its timeout with nine. Which view immediately reports nine?', ['A proxy over the original dict', 'A proxy over a prior copy', 'A previously frozen mapping'], 0, 'The live proxy reads from the owner’s dictionary.'],
+    ['Which tags preserve route order in a hashable configuration?', ['A list of strings', 'A tuple of strings', 'A frozen set of strings'], 1, 'The tuple keeps order and can be hashed because its strings are hashable.'],
+    ['After `active |= patch` on a frozen mapping, which reference keeps the original timeout?', ['The rebound name', 'Both names always change', 'An alias saved before the update'], 2, 'Augmented union makes a new frozen result and leaves the old alias intact.'],
+  ],
+  cheat: ['`Final` describes a binding for type checkers.', '`MappingProxyType` follows edits in the wrapped mapping.', 'A proxy over a copy detaches top-level entries.', 'Python 3.15 adds built-in `frozendict`.', 'Equal frozen mappings can iterate in different orders.', 'Freeze nested values before using the configuration as a key.', 'Frozen `|=` rebinds the target name.', 'Batch edits in a private dictionary and freeze once.'],
+}),
 };
