@@ -7,12 +7,16 @@
 // Lesson text:  #META {json: id, min, learn[], boxes[[key, label, icon, sub]…]}
 //   #STEP TAG | short name | title question | box key (!key = red) | version (optional, “Python 3.12”)
 //   two paragraph lines, then  K: key point  or  W: warning,  M: input | operation | result,  N: code note,  T: table | row (first row = head)
-//   #CODE name.py [3.15]   program      #QUIZ [json]      #CHEAT  one line each
+//   #CODE name.py [3.15] [local: why]   program      #QUIZ [json]      #CHEAT  one line each
 // Bank text:  %bank <id>, then blocks  =m  =o [3.15]  (question or code, four lines “- wrong” / “* right”, “! why”),  =t (question, “! answer” ≥ 200 characters),
 //   =c Title  (goal, starter, tests, solution, separated by lines with ---)
+// `local: why` (needs subprocess, threads, a terminal: not in the browser) also works after =o, =o 3.15 and at the end of a =c title.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 const [cmd, mod, file, sid, names] = process.argv.slice(2), rd = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const J = JSON.stringify, tl = s => '`' + s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${') + '`';
+// '3.15 local: starts a process' -> ['', { py, local }]; for a title the text before `local:` stays
+const opts = h => { const [a, w] = h.split(/\s*\blocal:\s*/), py = a.match(/^\d\.\d+$/)?.[0]; return [py ? '' : a.trim(), { ...(py ? { py } : {}), ...(w ? { local: w.trim() } : {}) }]; };
+const tail = o => Object.keys(o).length ? ', ' + J(o) : '';
 const url = f => 'file:///' + path.resolve(f).replace(/\\/g, '/') + '?' + Date.now();
 // put `'id': …,` into a file `export default { … };`, replacing an old entry
 const put = (F, id, body, head = '') => {
@@ -29,9 +33,9 @@ if (cmd === 'bank') {
     if (k === 'm' || k === 'o') {
       const i = L.findIndex(x => /^[-*] /.test(x)), q = L.slice(0, i).join('\n').trimEnd(), o = L.slice(i).filter(x => /^[-*] /.test(x)), w = L.find(x => x.startsWith('! '));
       if (o.length !== 4 || !w || o.filter(x => x[0] === '*').length !== 1) throw 'bad question: ' + q;
-      out.push(`  [${J(k)}, ${k === 'o' ? tl(q) : J(q)}, ${J(o.map(x => x.slice(2)))}, ${o.findIndex(x => x[0] === '*')}, ${J(w.slice(2))}${head ? `, { py: ${J(head)} }` : ''}],`);
+      out.push(`  [${J(k)}, ${k === 'o' ? tl(q) : J(q)}, ${J(o.map(x => x.slice(2)))}, ${o.findIndex(x => x[0] === '*')}, ${J(w.slice(2))}${tail(opts(head)[1])}],`);
     } else if (k === 't') { const i = L.findIndex(x => x.startsWith('! ')); if (i < 1) throw 't ' + L[0]; const a = L[i].slice(2); if (a.length < 200) console.log('short answer:', L[0], a.length); out.push(`  ["t", ${J(L[0])}, ${J(a)}],`); }
-    else { const p = L.join('\n').split(/^---$\n?/m).map(x => x.trimEnd()); if (p.length !== 4) throw 'c ' + head; out.push(`  ["c", ${J(head)}, ${J(p[0])}, ${tl(p[1])}, ${tl(p[2])}, ${tl(p[3])}],`); }
+    else { const p = L.join('\n').split(/^---$\n?/m).map(x => x.trimEnd()); if (p.length !== 4) throw 'c ' + head; const [t, o] = opts(head); out.push(`  ["c", ${J(t)}, ${J(p[0])}, ${tl(p[1])}, ${tl(p[2])}, ${tl(p[3])}${tail(o)}],`); }
   }
   put(`js/tests/${mod}.js`, id, `[\n${out.join('\n')}\n]`); console.log(id, 'questions', out.length);
 } else if (cmd === 'lesson') {
@@ -45,9 +49,9 @@ if (cmd === 'bank') {
       p.forEach((x, i) => { const w = x.split(/\s+/).length; if (w < 55 || w > 112) console.log('words:', n, i + 1, w); });
       steps.push(`    { tag: ${J(tag)}, n: ${J(n)}, h: ${J(title)}, ${v ? `v: ${J(v)}, ` : ''}\n      p: [${J(p[0])},\n          ${J(p[1])}],\n      c: ${J(c)}, ${bad ? 'bad' : 'on'}: ${J([key])}, o: ${J({ mem: { l: n, c: m, hl: [2] } })},\n      f: ${J([[key, 'mem', bad ? 'bad' : 'good', m[1]]])}, note: ${J(g('N'))}, m: ${J(m)}${t.length ? `,\n      table: ${J(t)}` : ''} },`);
     } else if (h.startsWith('CODE')) {
-      const [name, py] = h.slice(5).trim().split(' '), f = path.join(os.tmpdir(), '_author_run.py'); fs.writeFileSync(f, b);
+      const [, name, more] = h.slice(5).trim().match(/^(\S+)\s*(.*)$/), { py, local } = opts(more)[1], f = path.join(os.tmpdir(), '_author_run.py'); fs.writeFileSync(f, b);
       const r = spawnSync('py', ['-' + (py || '3.14'), '-X', 'utf8', f], { encoding: 'utf8' }); if (r.status) console.log(name, 'EXIT', r.status, r.stderr); else if (r.stderr) console.log(name, 'STDERR', r.stderr);
-      const o = r.stdout.replace(/\r\n/g, '\n'); console.log(`--- ${name}, ${b.split('\n').length} lines\n${o}`); codes.push(`{ title: 'PYTHON', name: ${J(name)}, ${py ? `py: ${J(py)}, ` : ''}src: ${tl(b)}, out: ${tl(o)} }`);
+      const o = r.stdout.replace(/\r\n/g, '\n'); console.log(`--- ${name}, ${b.split('\n').length} lines\n${o}`); codes.push(`{ title: 'PYTHON', name: ${J(name)}, ${py ? `py: ${J(py)}, ` : ''}${local ? `local: ${J(local)}, ` : ''}src: ${tl(b)}, out: ${tl(o)} }`);
     } else if (h.startsWith('QUIZ')) quiz = JSON.parse(b); else cheat = b.split('\n');
   }
   put(`js/lessons/${mod}.js`, M.id, `lesson({\n  min: ${M.min || 30},\n  learn: ${J(M.learn)},\n  met: ["Input", "Operation", "Result"],\n  boxes: ${J(M.boxes)},\n  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},\n  steps: [\n${steps.join('\n')}\n  ],\n  code: ${codes[0]},\n  codes: [${codes.slice(1).join(', ')}],\n  quiz: ${J(quiz)},\n  cheat: ${J(cheat)},\n})`, `import { lesson } from '../mk.js';\n\n`);

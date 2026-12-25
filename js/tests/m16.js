@@ -325,4 +325,160 @@ assert first_difference([1.0], [1]) is None, "1.0 == 1"`, `def first_difference(
     return None if len(a) == len(b) else min(len(a), len(b))`],
 ],
 /* == end python-implementations == */
+/* == how-python-runs == */
+'how-python-runs': [
+  ["m", "A script prints a greeting in line 1 and has a missing bracket in line 90. What does the user see?", ["The greeting, then a SyntaxError","Only a SyntaxError","The greeting and no error at all","Only a NameError for line 90"], 1, "The whole file is translated before the first instruction runs, so line 1 never gets its turn."],
+  ["m", "In which order does CPython work on a source file?", ["Tree, tokens, bytecode, loop","Bytecode, tokens, tree, loop","Tokens, tree, bytecode, loop","Tokens, bytecode, tree, loop"], 2, "Characters become words, words become a tree, the tree becomes instructions, and the loop carries them out."],
+  ["m", "What does the tokenizer do with the indentation of a block?", ["It turns it into INDENT and DEDENT tokens","It removes it, because spaces never matter","It leaves it to the evaluation loop","It replaces it with curly braces in the text"], 0, "Spaces inside a line are dropped. At the beginning of a line they decide what belongs together."],
+  ["m", "Which information is no longer in the abstract syntax tree?", ["The names of the variables","The order of the statements","The number in `price * 3`","The comments"], 3, "Comments are thrown away on the way to the tree. A tool that must keep them, such as a formatter, needs the tokens as well."],
+  ["m", "Why is `3 + 5` in `price * (3 + 5)` calculated first?", ["The loop searches the bytecode for brackets","It lies deeper in the tree than the multiplication","Additions are always done before multiplications","The tokenizer replaces it with 8 in the text"], 1, "The brackets shape the tree and are then forgotten. What lies deeper is calculated earlier."],
+  ["m", "A function reads `count` in its first line and assigns `count = 0` in its last. `count` also exists outside. What happens on a call?", ["The outer value is read, then a local one is made","The outer `count` is set to 0","UnboundLocalError in the first line","SyntaxError when the file is loaded"], 2, "The assignment makes the name local in the whole function, and at the first line it has no value yet."],
+  ["m", "When is it decided whether a name in a function is local?", ["While translating the function","When the first line that uses it runs","At the first call, depending on the arguments","When the module is imported a second time"], 0, "The compiler looks for assignments in the function body. The values play no part in it."],
+  ["m", "What does `dis.dis(f)` show?", ["The machine code of the processor","The source text of `f` without comments","The time that each line needed","The bytecode instructions of `f`"], 3, "They are instructions for Python’s own loop. Names and number of the instructions change between versions."],
+  ["m", "The compiler stores 3600 for `60 * 60`. Why does it not calculate `price * 60` in the same way?", ["Multiplications with names are not allowed in constants","It does not know the value or type of `price`","It would take too long at the start","It does, but only for imported modules"], 1, "Only parts made of constants can be calculated in advance. A name can mean something else at each run."],
+  ["m", "The loop has the values 60 and 5 on its pile and reads “add”. What is on the pile afterwards?", ["60, 5 and 65","60 and 65","Only 65","Nothing, since the result goes to a name"], 2, "An operator takes both values away and puts one result back. Storing under a name is a separate instruction."],
+  ["m", "Why is `sum(prices)` faster than a `for` loop that adds the prices?", ["Its loop runs in C and needs no bytecode per element","It uses several processor cores at the same time","It reads only every second element of the list","It is calculated by the compiler in advance"], 0, "Most of the time in a Python loop goes into reading and carrying out instructions, not into the addition."],
+  ["m", "A recursive function is called three times inside each other. How many frames and how many bytecodes of it exist?", ["One frame, three bytecodes","Three frames, three bytecodes","One frame, one bytecode","Three frames, one bytecode"], 3, "The bytecode belongs to the function. Each call gets its own frame with its own local names."],
+  ["m", "After `python shop.py` there is `prices.cpython-314.pyc` but no `shop.cpython-314.pyc`. Why?", ["`shop.py` contains an error","`shop.py` is too small to be worth saving","Only imported modules are saved, not the started script","The file appears after the second start"], 2, "The script is translated anew at every start. That is why large programs keep only a few lines in it."],
+  ["m", "What gets faster because of a .pyc file?", ["The calculations inside the module","The first import in each new process","Every call of a function in the module","The search for syntax errors in the script"], 1, "It saves the translation. Afterwards the loop executes exactly the same instructions."],
+  ["m", "How does Python normally find out that a .pyc is outdated?", ["It compares time and size of the source file","It compares the text of both files","It asks Git for the last commit","It translates again once per day"], 0, "Time and size are stored in the .pyc. A tool that sets the same time for changed files can fool this check."],
+  ["m", "A build system gives all files the date 1 January 1980. Which .pyc files are safe there?", ["Those with the time stamp of the build machine","Those written with `-O`","Those stored in another folder","Those checked by a hash of the source"], 3, "`compileall --invalidation-mode checked-hash` stores a hash of the content, which does not depend on dates."],
+  ["m", "What does the specializing interpreter since 3.11 do?", ["It removes unused functions from the module","It asks for type hints and uses them","It replaces hot instructions by versions for the types seen","It saves faster bytecode in the .pyc"], 2, "A small check stays in front. If another type arrives, the general way is used again. Type hints play no part."],
+  ["m", "A function was called a thousand times with whole numbers and now gets a float. What happens?", ["A TypeError, because the instruction is fixed now","The result is right; the instruction adapts again","The float is rounded to a whole number","The function must be imported again"], 1, "The check notices the other type. Specialization changes only the speed, never the meaning."],
+  ["m", "Which sentence describes CPython best?", ["It interprets the source text line by line","It compiles the source to machine code before the start","It translates the source to C and runs that","It compiles to bytecode and interprets the bytecode"], 3, "There is a compiler and an interpreter. Only the experimental JIT produces machine code, and only for hot parts."],
+  ["m", "A company ships only .pyc files to keep its code secret. How good is that?", ["Weak: bytecode can be turned back into readable code","Good: bytecode is encrypted with the version number","Good: names and texts are removed from it","Weak: .pyc files run only on the machine that wrote them"], 0, "Names and texts are in it unchanged. In addition a .pyc fits only one Python version, which makes delivery harder."],
+  ["o", `import io, tokenize
+text = "a=b+1  # sum"
+t = [x.string for x in tokenize.generate_tokens(io.StringIO(text).readline)]
+print(t[:6])`, ["['a=b+1', '# sum']","['a', '=', 'b', '+', '1', 'sum']","['a', '=', 'b', '+', '1', '# sum']","['a', '=', 'b+1', '#', 'sum', '']"], 2, "The tokenizer still delivers the comment as one token. Only the tree does not contain it any more."],
+  ["o", `import ast
+t = ast.parse("2 + 3 * 4", mode="eval").body
+print(type(t.op).__name__, type(t.right).__name__)`, ["Add BinOp","Mult BinOp","Add Constant","Mult Constant"], 0, "The plus is on top. Its right branch is the whole multiplication, which is a BinOp itself."],
+  ["o", `import ast
+a = ast.dump(ast.parse("x = (1 + 2)"))
+b = ast.dump(ast.parse("x=1+2  # three"))
+print(a == b)`, ["False","True","None","SyntaxError"], 1, "Brackets that change nothing, spaces and comments leave no trace in the tree."],
+  ["o", `total = 10
+def show():
+    try:
+        print(total, end=" ")
+    except UnboundLocalError:
+        print("unknown", end=" ")
+    total = 5
+show()
+print(total)`, ["10 10","10 5","unknown 5","unknown 10"], 3, "The assignment makes `total` local in the whole function. The outer one is neither read nor changed."],
+  ["o", `def f(a, b=2):
+    c = a + b
+    return c
+print(f.__code__.co_varnames, f.__code__.co_argcount)`, ["('a', 'b') 2","('a', 'b', 'c') 2","('a', 'b', 'c') 3","('a',) 1"], 1, "All local names are known after translating, although `f` was never called. Two of them are parameters."],
+  ["o", `try:
+    exec("print('one', end=' ')\\nprint('two'")
+except SyntaxError:
+    print("broken")`, ["one broken","one two","broken","one two broken"], 2, "`exec` translates the whole text first. The missing bracket stops it before anything is printed."],
+  ["o", `try:
+    exec("print('one', end=' ')\\npirnt('two')")
+except NameError:
+    print("wrong name")`, ["one wrong name","wrong name","one two","one"], 0, "The grammar is fine, so the text is translated. The wrong name is noticed only when its line runs."],
+  ["o", `code = compile("n * n", "x", "eval")
+print([eval(code, {"n": v}) for v in (2, 3, 1.5)])`, ["[4, 9, 2]","[4, 6, 3.0]","TypeError","[4, 9, 2.25]"], 3, "The code is translated once and carried out three times. Each run looks up `n` anew, whatever its type is."],
+  ["o", `def outer():
+    def inner():
+        return 1
+    return inner
+a, b = outer(), outer()
+print(a is b, a.__code__ is b.__code__)`, ["True True","False True","False False","True False"], 1, "Each run of `def` makes a new function object. The bytecode was made once, while translating."],
+  ["o", `def count(n):
+    if n == 0:
+        return 0
+    x = n
+    count(n - 1)
+    return x
+print(count(3))`, ["0","1","3","6"], 2, "Every call has its own frame with its own `x`. The deeper calls cannot change the outer one."],
+  ["o", `import types
+code = compile("def f(): return 7", "x", "exec")
+box = {}
+print("f" in box, end=" ")
+exec(code, box)
+print("f" in box, box["f"]())`, ["False True 7","True True 7","False False 7","False True None"], 0, "Translating a `def` does not create the function. Only the running instruction does it and binds the name."],
+  ["o", `pile = []
+for step in ["7", "2", "-", "3", "*"]:
+    if step.isdigit():
+        pile.append(int(step))
+    else:
+        b, a = pile.pop(), pile.pop()
+        pile.append(a - b if step == "-" else a * b)
+print(pile)`, ["[1]","[15]","[-15]","[7, 6]"], 1, "7 and 2 become 5, then 5 and 3 become 15. The value taken first is the right one, which matters for minus."],
+  ["t", "Describe what happens after you type `python shop.py`.", "The interpreter starts, reads the file and cuts it into tokens. The parser builds a tree from them and reports syntax errors. The compiler decides which names are local and writes bytecode. Then the evaluation loop carries it out in a frame for the module. For every `import` the same happens with the other file, except that its bytecode is saved in `__pycache__` and reused next time."],
+  ["t", "Is Python compiled or interpreted? Give a careful answer.", "That is a question about the implementation. CPython does both: it compiles the source to bytecode, automatically and without checking types, and then a loop interprets this bytecode. PyPy also compiles hot loops to machine code at run time. The consequences matter more than the label: syntax errors appear before the start, type errors only when the line runs, and pure loops are slow."],
+  ["t", "Why is a loop in pure Python slow compared with C?", "For each step the loop must read an instruction, jump to its code, look at the types of the values, find the right operation and usually create a new object for the result. In C the types are known in advance, and one addition is often a single instruction of the processor. Since 3.11 specialized instructions save a part of this. It helps more to move the loop into a function written in C, such as `sum` or NumPy."],
+  ["t", "A colleague gets an UnboundLocalError for a name that clearly exists at module level. How do you explain it?", "Somewhere in the function the name gets a value: with `=`, `+=`, `for`, `import`, `with ... as` or `except ... as`. The compiler therefore treats it as local in the whole function, also in the lines before. When it is read too early, it has no value. I would pass the value as a parameter and return the new one. `global` works too, but it makes the function depend on hidden state."],
+  ["t", "What exactly is saved in `__pycache__`, and may I delete it?", "It contains the bytecode of imported modules, one file per module and Python version, with the time and size of the source file. It only saves the translation at the next start. I may delete it at any time, because Python writes it again. It belongs in `.gitignore`. In containers one often sets `PYTHONDONTWRITEBYTECODE=1`, or translates once while building so that the start is faster."],
+  ["t", "After a deployment the old behaviour is still there, although the new file is on the server. Could a .pyc be the reason?", "It is possible but rare. Python compares the time and size stored in the .pyc with the source. If the build gives all files the same date and the size is unchanged, the old bytecode looks valid. I would look at `module.__file__` and at `module.__cached__` or the folder, delete `__pycache__` and restart. More often, though, the process was simply not restarted, or another copy of the module is imported."],
+  ["t", "What does the adaptive interpreter do, and does it change how you should write code?", "It watches which types an instruction sees and replaces it by a fast version, for example for two whole numbers. A check in front keeps the result right if another type comes. The meaning never changes. I do not write strange code for it. But it is one more reason for functions that always get the same types, and for measuring again after an upgrade instead of keeping old speed tricks."],
+  ["t", "How do tools such as linters and pytest use the abstract syntax tree?", "A linter walks through the tree and looks for patterns, for example a comparison `is` with a number or a name that is never used. It does not have to run the program. Pytest changes the tree of test modules: it extends each `assert` so that both values are shown on failure. Because the tree contains no comments and no formatting, a formatter such as Ruff also needs the exact tokens of the source."],
+  ["t", "Where are intermediate results kept while `price * 3 + 5` is calculated?", "In the frame of the running call there is a small pile, the value stack. Loading puts a value on top. An operator takes the two upper values and puts its result back. After the last instruction one value is left, which is stored or returned. This keeps the instructions simple, because they need not say where their inputs are. The local names lie in the same frame, but in their own fixed slots."],
+  ["t", "You want to know which of two spellings is faster. Why is comparing the bytecode not enough?", "The number of instructions says little about time. One `CALL` can run for seconds, while ten loads take next to nothing. The instructions also change with each version, and hot ones are replaced while the program runs. So I use `timeit` with realistic data, several repetitions and the Python version of the server. The bytecode is useful afterwards, to understand why one of them is faster."],
+  ["c", "A little calculator", "Write `run(program)`. `program` is a list of steps: a number is put on the pile, one of the texts `\"+\"`, `\"-\"`, `\"*\"` takes two values and puts the result back. Return the last value. Raise `ValueError` if a value is missing or more than one is left.", `def run(program):
+    pile = []
+    for step in program:
+        if step == "+":
+            pile.append(pile.pop() + pile.pop())
+        elif step == "-":
+            pile.append(pile.pop() - pile.pop())
+        else:
+            pile.append(step)
+    return pile[-1]`, `assert run([20, 3, "*", 5, "+"]) == 65
+assert run([7, 2, "-"]) == 5, "the first value is on the left"
+assert run([4]) == 4
+for wrong in ([1, "+"], [1, 2], []):
+    try:
+        run(wrong)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"{wrong} must raise ValueError")`, `def run(program):
+    pile = []
+    for step in program:
+        if step in ("+", "-", "*"):
+            if len(pile) < 2:
+                raise ValueError("a value is missing")
+            right, left = pile.pop(), pile.pop()
+            pile.append(left + right if step == "+" else left - right if step == "-" else left * right)
+        else:
+            pile.append(step)
+    if len(pile) != 1:
+        raise ValueError("exactly one value must be left")
+    return pile[0]`],
+  ["c", "Which names are read?", "Write `names_read(source)`: a sorted list of all names that are read in the source text, each once. Names that only get a value do not count. Use the module `ast` and do not run the text.", `def names_read(source):
+    words = source.replace("=", " ").replace("*", " ").split()
+    return sorted(w for w in words if w.isidentifier())`, `assert names_read("total = price * 3 + 5") == ["price"]
+assert names_read("a = b + b") == ["b"], "each name once"
+assert names_read("x = 1\\nprint(x)") == ["print", "x"]
+assert names_read("text = 'price * 2'") == [], "a text is not a name"
+assert names_read("") == []`, `import ast
+
+def names_read(source):
+    tree = ast.parse(source)
+    return sorted({n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)})`],
+  ["c", "Check before running", "Write `check(source)`. It returns `\"ok\"` if the text can be translated, otherwise `\"line N\"` with the line of the syntax error. The text must never be executed.", `def check(source):
+    try:
+        exec(source)
+    except SyntaxError as error:
+        return f"line {error.lineno}"
+    return "ok"`, `ran = []
+import builtins
+builtins._ran = ran
+assert check("_ran.append(1)") == "ok"
+assert ran == [], "the text must not run"
+del builtins._ran
+assert check("a = 1\\nb = = 2") == "line 2"
+assert check("unknown_name + 1") == "ok", "a wrong name is not a syntax error"
+assert check("") == "ok"`, `def check(source):
+    try:
+        compile(source, "<check>", "exec")
+    except SyntaxError as error:
+        return f"line {error.lineno}"
+    return "ok"`],
+],
+/* == end how-python-runs == */
 };

@@ -282,4 +282,166 @@ True False
   cheat: ["The language is a set of promises; CPython is one program that keeps them.","“CPython implementation detail” in the documentation means: may change.","PyPy: JIT, good for long pure Python loops, weak with C extensions.","GraalPy: Python in the Java machine. MicroPython: for microcontrollers.","Pyodide is CPython in the browser, without threads and processes.","Close with `with`, compare with `==`, keep `is` for None.","Small shared numbers: up to 256 until 3.14, up to 1024 in 3.15. A habit, no rule.","Slow? Measure first, change the interpreter last."],
 }),
 /* == end python-implementations == */
+/* == how-python-runs == */
+'how-python-runs': lesson({
+  min: 30,
+  learn: ["Follow one line from text to result: tokens, tree, bytecode, loop","Say why a syntax error stops even the first line","Read the output of dis for a small expression","Explain what a .pyc file saves and when it is thrown away","Answer “compiled or interpreted?” without a slogan"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["text","shop.py","doc","characters"],["comp","Compiler","gear","text to bytecode"],["pyc","__pycache__","db","saved bytecode"],["loop","Evaluation loop","bolt","does the work"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One line of a shop", h: "What happens between Enter and the result?", 
+      p: ["A small shop has a file `shop.py`. One line calculates an order: `total = price * 3 + 5`, three cups and 5 for the delivery. With a price of 20 the result is 65. For the processor this line means nothing. The file contains only characters, first a `t`, then an `o`, and so on. Something has to find out what is meant, and something has to do it.",
+          "Python works in two halves. The first half translates: characters become words, words become a tree, the tree becomes a list of small instructions. The second half is a loop that carries out these instructions one after the other. Nearly every surprise in this lesson belongs clearly to one half. A forgotten bracket is found while translating. A missing name is found only when the instruction runs."],
+      c: ["key","First the whole file is translated, then the result is carried out."], on: ["text"], o: {"mem":{"l":"One line of a shop","c":["total = price * 3 + 5","translate, then run","65"],"hl":[2]}},
+      f: [["text","mem","good","translate, then run"]], note: "python shop.py", m: ["total = price * 3 + 5","translate, then run","65"] },
+    { tag: "THEORY", n: "Cut into words", h: "How does Python see the words in a line?", 
+      p: ["The first part is the tokenizer. It walks through the characters and cuts them into the smallest pieces with a meaning, the tokens. From `total = price * 3 + 5` it makes seven of them: a name, an operator, a name, an operator, a number, an operator, a number. Spaces between them are gone afterwards. It does not matter to Python whether you write `price*3` or `price * 3`.",
+          "Spaces at the beginning of a line are different. When a line starts further right than the one before, the tokenizer produces a token called INDENT, and when it goes back, a DEDENT. For the next part these two are what curly braces are in other languages. This is why mixed tabs and spaces are found so early: the tokenizer can no longer say which lines belong together, and it stops with a `TabError`."],
+      c: ["key","Tokens are the words of the program. Indentation becomes a token as well."], on: ["comp"], o: {"mem":{"l":"Cut into words","c":["total = price * 3 + 5","tokenizer","7 tokens"],"hl":[2]}},
+      f: [["comp","mem","good","tokenizer"]], note: "python -m tokenize shop.py", m: ["total = price * 3 + 5","tokenizer","7 tokens"] },
+    { tag: "THEORY", n: "Words become a tree", h: "Who knows that `*` comes before `+`?", 
+      p: ["Seven words in a row do not say what belongs together. The parser compares them with the grammar of Python and builds a tree, the abstract syntax tree or AST. For our line the top is an assignment to `total`. Below it is a plus with two branches: on the left a whole multiplication, on the right the 5. So the multiplication lies deeper, and what lies deeper is calculated first.",
+          "Brackets change the shape of the tree and are then forgotten. `price * (3 + 5)` has the multiplication on top, but there is no node for the bracket itself. Comments do not appear either. Tools use this tree all the time: a linter searches it for suspicious patterns, and pytest rewrites every `assert` in it to show you the values. With the module `ast` you can look at it yourself."],
+      c: ["key","The tree stores the meaning of the line: who belongs to whom."], on: ["comp"], o: {"mem":{"l":"Words become a tree","c":["price * 3 + 5","parser","+ on top, * below"],"hl":[2]}},
+      f: [["comp","mem","good","parser"]], note: "ast.dump(ast.parse(\"price * 3 + 5\"))", m: ["price * 3 + 5","parser","+ on top, * below"] },
+    { tag: "PROBLEM", n: "The last line is broken", h: "Why does the first line not run?", 
+      p: ["The first line of `shop.py` is `print(\"open\")`. In line 40 someone forgot to close a bracket. When you start the file, “open” does not appear. You see only a `SyntaxError` for line 40. Beginners look for the mistake at the top, because nothing at all has happened. But Python was still translating. The whole file has to be turned into a tree before the first instruction can run.",
+          "A misspelled name behaves the other way round. `prnt(\"closed\")` in line 40 is perfectly good grammar, so the file is translated and the first 39 lines do their work, perhaps with orders already written to the database. Only then does a `NameError` come. So a successful start proves only that the grammar is right. For the rest you need tests, and a linter that notices unknown names before you start."],
+      c: ["warn","A syntax error stops everything. A wrong name stops only when its line is reached."], bad: ["comp"], o: {"mem":{"l":"The last line is broken","c":["bracket missing in line 40","translate the whole file","nothing runs"],"hl":[2]}},
+      f: [["comp","mem","bad","translate the whole file"]], note: "SyntaxError: '(' was never closed", m: ["bracket missing in line 40","translate the whole file","nothing runs"] },
+    { tag: "PROBLEM", n: "Whose name is it?", h: "Why is `total` suddenly unknown inside a function?", 
+      p: ["The shop counts its income. Outside stands `total = 0`, and in the function `add(price)` there are two lines: `print(total)` and `total = total + price`. The call fails at the `print` with an `UnboundLocalError`, although `total` exists outside. Without the second line the same `print` would work. How can a line that has not run yet break the line before it?",
+          "Because the decision was made while translating. Before Python writes instructions, it looks through each function for names that get a value there. Such a name is local, in the whole function, from its first line to its last. So `print` gets the instruction “load the local total”, and there is nothing in it yet. The repair is to say what you mean: take the total as a parameter and return the new one, or write `global total`."],
+      c: ["warn","One assignment anywhere in a function makes the name local everywhere in it."], bad: ["comp"], o: {"mem":{"l":"Whose name is it?","c":["print(total), then total = …","total is local","UnboundLocalError"],"hl":[2]}},
+      f: [["comp","mem","bad","total is local"]], note: "add.__code__.co_varnames   # ('price', 'total')", m: ["print(total), then total = …","total is local","UnboundLocalError"] },
+    { tag: "CONCEPT", n: "Small instructions", h: "What does bytecode look like?", 
+      p: ["Now the compiler walks through the tree, the deepest branch first, and writes down instructions. For `price * 3 + 5` there are five: load `price`, load 3, multiply, load 5, add. This list is the bytecode. It belongs to no real processor. It is written for a machine that exists only as a program, namely for Python’s own loop. The module `dis` prints it in readable form.",
+          "The compiler does a little tidying on the way. `60 * 60` is calculated once and stored as 3600, so there is no reason to write 3600 by hand. But it does not dare much. It does not know what `price` will be, so it cannot check whether the multiplication makes sense. The names of the instructions change nearly every year. Read them to understand something, but never write a program that depends on them."],
+      c: ["key","Bytecode is a list of small steps for Python’s own machine."], on: ["comp"], o: {"mem":{"l":"Small instructions","c":["price * 3 + 5","compile","5 instructions"],"hl":[2]}},
+      f: [["comp","mem","good","compile"]], note: "dis.dis(\"price * 3 + 5\")", m: ["price * 3 + 5","compile","5 instructions"] },
+    { tag: "THEORY", n: "A pile of values", h: "How does the loop calculate 65?", 
+      p: ["The loop reads the first instruction, does it, and takes the next. For its intermediate results it uses a small pile, the value stack. `price` puts 20 on the pile. The next instruction puts 3 on top. “Multiply” takes both away and puts back 60. Then 5 comes on top, and “add” takes 60 and 5 and puts back 65. Now one value is left, and that is the result.",
+          "Every instruction means some work besides the calculation itself: read it, jump to the right piece of C code, look at the types of the two values, find the multiplication for whole numbers, create an object for the result. The multiplication alone would take the processor a tiny part of that time. So a loop in Python is slow because of everything around the calculation. `sum(prices)` avoids most of it, since its loop is written in C."],
+      c: ["key","Load puts values on the pile. An operator takes two and puts one back."], on: ["loop"], o: {"mem":{"l":"A pile of values","c":["20, 3, *, 5, +","the pile: 20 3 → 60 5","65"],"hl":[2]}},
+      f: [["loop","mem","good","the pile: 20 3 → 60 5"]], note: "while True: instruction = next one; do it", m: ["20, 3, *, 5, +","the pile: 20 3 → 60 5","65"] },
+    { tag: "CONCEPT", n: "A call gets a frame", h: "Where does Python remember where it was?", 
+      p: ["The line is now in a function `order(price)`, and `day()` calls it twice. For every call Python creates a frame. It contains the local names, the pile of values and the position in the bytecode. While `order(20)` runs, the frame of `day` waits underneath with its position. When `order` returns 65, its frame disappears, the 65 lands on the pile of `day`, and `day` goes on exactly where it stopped.",
+          "Both calls use the same bytecode, but each has its own frame. This is why the two prices never get mixed up, and why a function can call itself. A traceback is nothing but these waiting frames, printed from the outside to the inside. If a function calls itself without an end, the frames pile up until Python stops at about 1000 with a `RecursionError`. A generator is a frame that is put aside at `yield` and not thrown away."],
+      c: ["key","The bytecode exists once per function, the frame once per call."], on: ["loop"], o: {"mem":{"l":"A call gets a frame","c":["day() calls order(20)","new frame on top","65 goes back to day"],"hl":[2]}},
+      f: [["loop","mem","good","new frame on top"]], note: "sys._getframe().f_code.co_name", m: ["day() calls order(20)","new frame on top","65 goes back to day"] },
+    { tag: "CONCEPT", n: "Saved for next time", h: "Where does the folder __pycache__ come from?", 
+      p: ["`shop.py` imports `prices.py`. After the first start there is a new folder `__pycache__`, and in it `prices.cpython-314.pyc`. This is the finished bytecode of the module. At the next start Python skips the tokens, the tree and the compiler and loads the instructions directly. The number in the name belongs to the version, so 3.14 and 3.15 can work in the same folder without disturbing each other.",
+          "There is no such file for `shop.py` itself. The script you start is translated anew every time, only imported modules are saved. And the saved file makes the start faster, not the program: the loop executes the same instructions in both cases. If the folder cannot be written, everything still works, only the start takes longer. You can delete `__pycache__` at any time, and it does not belong in Git."],
+      c: ["key","A .pyc file saves the translation. The program itself does not run faster."], on: ["pyc"], o: {"mem":{"l":"Saved for next time","c":["import prices","translate once, save","prices.cpython-314.pyc"],"hl":[2]}},
+      f: [["pyc","mem","good","translate once, save"]], note: "__pycache__/prices.cpython-314.pyc", m: ["import prices","translate once, save","prices.cpython-314.pyc"] },
+    { tag: "CASE", n: "The old price", h: "Can Python run an outdated .pyc?", 
+      p: ["Someone changes `cup = 20` to `cup = 25` in `prices.py`. How does Python notice? The .pyc contains the time of the last change and the size of the source file. At the import both are compared with the real file. If one of them is different, the module is translated again. That takes next to no time, and in daily work it is always right.",
+          "It goes wrong when a tool sets the times itself. A build that gives every file the same fixed date, to get identical packages, can deliver a new `prices.py` with the old time. 20 and 25 also have the same length, so time and size match, and the shop goes on selling for 20. For such builds there are .pyc files with a hash of the content: `python -m compileall --invalidation-mode checked-hash`. Or the old `__pycache__` is simply not copied along."],
+      c: ["warn","By default Python compares time and size of the source, not its content."], bad: ["pyc"], o: {"mem":{"l":"The old price","c":["cup = 25, old time, same size","the .pyc looks current","still 20"],"hl":[2]}},
+      f: [["pyc","mem","bad","the .pyc looks current"]], note: "python -m compileall --invalidation-mode checked-hash .", m: ["cup = 25, old time, same size","the .pyc looks current","still 20"] },
+    { tag: "VERSION", n: "The loop learns", h: "Why did Python 3.11 become faster?", v: "Python 3.11", 
+      p: ["`price * 3` could be anything: numbers, a text, an array. So the general instruction has to look at the types each time. But in a real program the same line nearly always sees the same types. Since 3.11 the loop uses this. When a function has run a few times, a general “multiply” is replaced by “multiply two whole numbers”. A short check remains in front. If a different type comes along, the general way is used again.",
+          "You do not have to do anything for it, and the bytecode in the .pyc stays general; the change happens only in memory. Since 3.13 there is a second stage, a JIT compiler that turns hot parts into machine code. It is still experimental and switched off. In the official Windows and macOS packages from 3.14 on you can try it with `PYTHON_JIT=1`. For 3.15 the team measured 7 to 12 per cent on average."],
+      c: ["key","Frequently used instructions adapt to the types they see."], on: ["loop"], o: {"mem":{"l":"The loop learns","c":["price * 3, always int","replaced while running","BINARY_OP_MULTIPLY_INT"],"hl":[2]}},
+      f: [["loop","mem","good","replaced while running"]], note: "dis.dis(order, adaptive=True)", m: ["price * 3, always int","replaced while running","BINARY_OP_MULTIPLY_INT"] },
+    { tag: "INTERVIEW", n: "Compiled or interpreted?", h: "“Is Python a compiled or an interpreted language?”", 
+      p: ["“Both words describe an implementation and not the language. CPython compiles the source into bytecode first, automatically and in memory. Then a loop interprets this bytecode. So there is a compiler, but it produces no machine code, and it does not check types. PyPy goes further and compiles hot loops to machine code while the program runs.” With these four sentences the question is answered, and the interviewer can choose where to go deeper.",
+          "Typical next questions are easy with the picture of the two halves. When is a syntax error found? While translating, before anything runs. Why is Java faster in a loop, although it has bytecode too? Its types are fixed, and its JIT turns hot code into machine code. Does a .pyc protect my source? No, bytecode can be turned back into readable Python quite well, and names and texts are in it unchanged."],
+      c: ["key","CPython compiles to bytecode and then interprets it. Both words are half right."], on: ["loop"], o: {"mem":{"l":"Compiled or interpreted?","c":["shop.py","compile, then interpret","no machine code"],"hl":[2]}},
+      f: [["loop","mem","good","compile, then interpret"]], note: "compile(source, \"shop.py\", \"exec\")", m: ["shop.py","compile, then interpret","no machine code"] },
+    { tag: "RECAP", n: "The whole way", h: "Which part is responsible?", 
+      p: ["The line `total = price * 3 + 5` has passed all stations: seven tokens, a tree with the plus on top, a handful of instructions, a pile on which 20 and 3 become 60 and then 65. For an imported module the instructions are saved, so the first three stations are skipped next time. In long-running code the loop replaces general instructions by special ones.",
+          "This map helps when something goes wrong. If nothing at all runs, the translation has failed. If the error comes in the middle, an instruction met a value it cannot use. If a name is strangely unknown, the compiler has made it local. And if the program is slow, ask how many instructions run and whether a function written in C could do the work. The part “CPython from the Inside” goes through each station in detail."],
+      c: ["key","Find the station first. Then you know which kind of error you are looking for."], on: ["loop"], o: {"mem":{"l":"The whole way","c":["total = price * 3 + 5","tokens, tree, bytecode, loop","65"],"hl":[2]}},
+      f: [["loop","mem","good","tokens, tree, bytecode, loop"]], note: "text → tokens → tree → bytecode → loop", m: ["total = price * 3 + 5","tokens, tree, bytecode, loop","65"],
+      table: [["Station","Makes","Typical error"],["Tokenizer","words","TabError"],["Parser","tree","SyntaxError"],["Compiler","bytecode, local names","cause of UnboundLocalError"],["Import",".pyc file","outdated file"],["Loop","results","NameError, TypeError"]] },
+  ],
+  code: { title: 'PYTHON', name: "stations.py", src: `import ast
+import io
+import tokenize
+
+line = "total = price * 3 + 5"
+
+words = [t.string for t in tokenize.generate_tokens(io.StringIO(line).readline)]
+words = [w for w in words if w.strip()]
+print(len(words), "tokens:", words)
+
+top = ast.parse(line).body[0]
+print(type(top).__name__, "to", top.targets[0].id)
+print("on top:", type(top.value.op).__name__, "| below:", type(top.value.left.op).__name__)
+
+code = compile(line, "shop.py", "exec")
+print("names:", code.co_names)
+box = {"price": 20}
+exec(code, box)
+print("total:", box["total"])
+
+broken = 'print("open")\\nprint("closed"'
+try:
+    exec(broken)                     # is translated as a whole first
+except SyntaxError as e:
+    print("line", e.lineno, "-", e.msg)
+
+try:
+    exec('print("open")\\nprnt("closed")')   # good grammar, wrong name
+except NameError as e:
+    print(e)`, out: `7 tokens: ['total', '=', 'price', '*', '3', '+', '5']
+Assign to total
+on top: Add | below: Mult
+names: ('price', 'total')
+total: 65
+line 2 - '(' was never closed
+open
+name 'prnt' is not defined
+` },
+  codes: [{ title: 'PYTHON', name: "tiny_loop.py", src: `import ast
+
+NAMES = {ast.Add: "ADD", ast.Sub: "SUB", ast.Mult: "MUL"}
+
+def translate(node):
+    """Tree -> instructions, the deepest branch first."""
+    if isinstance(node, ast.Constant):
+        return [("LOAD", node.value)]
+    if isinstance(node, ast.Name):
+        return [("NAME", node.id)]
+    return translate(node.left) + translate(node.right) + [(NAMES[type(node.op)], None)]
+
+DO = {"ADD": lambda a, b: a + b, "SUB": lambda a, b: a - b, "MUL": lambda a, b: a * b}
+
+def run(program, names):
+    pile = []
+    for what, arg in program:            # this is the evaluation loop
+        if what == "LOAD":
+            pile.append(arg)
+        elif what == "NAME":
+            pile.append(names[arg])
+        else:
+            right, left = pile.pop(), pile.pop()
+            pile.append(DO[what](left, right))
+        print(f"{what:5}{arg if arg is not None else '':<6} {pile}")
+    return pile.pop()
+
+for text in ("price * 3 + 5", "price * (3 + 5)"):
+    print(text)
+    program = translate(ast.parse(text, mode="eval").body)
+    print("  =", run(program, {"price": 20}))`, out: `price * 3 + 5
+NAME price  [20]
+LOAD 3      [20, 3]
+MUL         [60]
+LOAD 5      [60, 5]
+ADD         [65]
+  = 65
+price * (3 + 5)
+NAME price  [20]
+LOAD 3      [20, 3]
+LOAD 5      [20, 3, 5]
+ADD         [20, 8]
+MUL         [160]
+  = 160
+` }],
+  quiz: [["The last line of a script has an unclosed bracket. What is printed before the error?",["Everything up to the last line","Nothing, because the whole file is translated first","Only the output of imported modules"],1,"Without a complete tree there is no bytecode, so not even the first line can run."],["What does a .pyc file make faster?",["Loading a module","Every loop in the module","The script you start directly"],0,"It saves the translation. The same instructions run afterwards, and the started script is not saved."],["Why does `print(total)` fail when `total = 1` follows later in the same function?",["Python runs assignments first","Outer names can never be read in functions","The compiler made total local for the whole function"],2,"The decision is made while translating and holds from the first line of the function."]],
+  cheat: ["Text → tokens → tree (AST) → bytecode → evaluation loop.","A SyntaxError stops the whole file, a NameError only its line.","An assignment anywhere in a function makes the name local in all of it.","`dis.dis(f)` shows the bytecode; it changes with every version.","Bytecode once per function, a frame once per call.",".pyc: only for imported modules, saves the start, checked by time and size.","Since 3.11 hot instructions adapt to the types they see. The JIT is still experimental.","CPython: compiled to bytecode, then interpreted."],
+}),
+/* == end how-python-runs == */
 };
