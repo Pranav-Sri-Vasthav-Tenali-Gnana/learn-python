@@ -308,4 +308,222 @@ def run(read, order, *, dry=False):
     return decisions`],
 ],
 /* == end function-design == */
+/* == code-smells == */
+'code-smells': [
+  ["m", "What is a code smell?", ["A program error that only sometimes occurs","A visible sign that the code may be expensive to change","A warning of the interpreter","Code without type annotations"], 1, "The code runs. The sign tells you where to ask about the cost."],
+  ["m", "Why is `price(parcel, True)` a smell?", ["bool is slower than int","True cannot be a positional argument","The call explains nothing, and the function contains two behaviours","The function cannot be tested"], 2, "Name the flag, or make two functions of it."],
+  ["m", "A function has three boolean flags. How many behaviours does its signature allow?", ["3","6","9","8"], 3, "Two to the power of three. Hardly anybody tests all of them."],
+  ["m", "What does “stringly typed” mean?", ["Texts stand for things that have a fixed set of values or a structure","All variables are annotated with str","Strings are compared with `is`","The code uses many f-strings"], 0, "A typing error in such a text is found by nobody."],
+  ["m", "What is the gain of `Status.SENT` over `\"sent\"`?", ["Less memory","A misspelt name raises an AttributeError at once, and tools know all values","It is sorted automatically","It can be translated"], 1, "`\"snet\"` would simply never be equal."],
+  ["m", "Why `StrEnum` rather than a plain `Enum` for a status in JSON?", ["Enum cannot be compared","StrEnum is immutable, Enum is not","StrEnum allows new values at run time","Its members are also strings, so they work with JSON and databases"], 3, "Available since 3.11."],
+  ["m", "What is a guard clause?", ["A check at the top that deals with a special case and leaves the function","An `else` at the end of a loop","A lock around shared data","A type check in the annotation"], 0, "After it the main path stands at the left edge."],
+  ["m", "An `elif` chain with ten branches only maps a size to a price. What is it in truth?", ["A state machine","A god class","Data, so a dict","A recursion"], 2, "A table can be read, tested and extended without touching logic."],
+  ["m", "Why do tests with a mutable global pass alone and fail together?", ["Because globals are slower","Because one test leaves its change behind for the next","Because pytest deletes globals","Because each test has its own module"], 1, "The order of the tests then decides about the result."],
+  ["m", "What does `MappingProxyType(d)` give you?", ["A deep copy of d","A dict that is safe for threads","A dict with typed values","A read-only view: writing through it raises a TypeError"], 3, "The original can still be changed by whoever holds it."],
+  ["m", "How do you find the classes hidden in a god class?", ["See which methods use the same attributes","Split it after every ten methods","Sort the methods by name","Make one class for each method"], 0, "Groups in the table “method × attribute” belong together."],
+  ["m", "What does “feature envy” mean?", ["A class wants to inherit from two others","A team copies features of another product","A method works mostly with the data of another object","A function has too many options"], 2, "Move the work to where the data is."],
+  ["m", "One new status forces changes in eleven files. What is this smell called?", ["Divergent change","Shotgun surgery","Lazy class","Speculative generality"], 1, "The knowledge about the status has no home."],
+  ["m", "Two functions have the same five lines, but for different business reasons. What do you do?", ["Always extract them (DRY)","Delete one of them","Merge them with a flag","Leave them separate, until it is clear that the knowledge is the same"], 3, "DRY is about knowledge. A common function would soon get a flag."],
+  ["m", "Which comment is worth keeping?", ["`# 31.5 kg: limit in the contract with the carrier`","`# add one to i`","`# loop over the parcels`","`# old_price(x)`"], 0, "It explains the why, which no name can say."],
+  ["m", "What do you do with commented-out code?", ["Move it to the end of the file","Add a date to it","Delete it, version control still has it","Put it into a docstring"], 2, "Otherwise every reader asks whether it was switched off by mistake."],
+  ["m", "A dict with fixed keys travels through ten functions. What is it?", ["An efficient solution, dicts are fast","An undeclared class; a dataclass would name fields and types","A mutable global","A cache"], 1, "The keys are written down nowhere, and a typing error shows up late."],
+  ["m", "Which code should be cleaned first?", ["The ugliest","The oldest","The longest","What is hard to understand and changed often"], 3, "Code that nobody touches costs nothing."],
+  ["m", "Why should clean-up and new feature be in separate changes?", ["The reviewer can see that one keeps the behaviour and the other changes it","Git does not allow both","The tests can run only one of them","To get more commits"], 0, "In a mixture nobody sees what was meant."],
+  ["m", "What do `from x import *` and passing on `**kwargs` through five levels have in common?", ["Both are syntax errors in functions","Both are slow","Nobody can see any more which names exist and where they come from","Both are recommended by PEP 8"], 2, "Explicit names help the reader and the tools."],
+  ["o", `from enum import StrEnum
+class Status(StrEnum):
+    NEW = "new"
+    SENT = "sent"
+print(Status("sent") is Status.SENT, Status.NEW == "new", f"{Status.NEW}")`, ["True False Status.NEW","False True new","True True new","True True Status.NEW"], 2, "The members are strings too, and formatting gives the value."],
+  ["o", `from enum import Enum
+class Status(Enum):
+    SENT = "sent"
+Status("snet")`, ["None","ValueError: 'snet' is not a valid Status","AttributeError: snet","KeyError: 'snet'"], 1, "Converting at the edge reports a wrong text at once."],
+  ["o", `from types import MappingProxyType
+base = {"small": 4}
+view = MappingProxyType(base)
+base["small"] = 5
+try:
+    view["small"] = 3
+except TypeError:
+    print("TypeError", view["small"])`, ["TypeError 5","TypeError 4","TypeError 3","3"], 0, "Writing through the view is refused, but it shows changes of the original."],
+  ["o", `def ship(p):
+    if not p.get("to"):
+        return "no address"
+    if p["kg"] > 30:
+        return "too heavy"
+    return "ok"
+print(ship({}), ship({"to": "Kiel", "kg": 31}), ship({"to": "Bonn", "kg": 3}), sep=", ")`, ["KeyError: 'kg'","no address, ok, ok","no address, too heavy, too heavy","no address, too heavy, ok"], 3, "After the first guard the function has already been left, so `kg` is not read."],
+  ["o", `RATE = {"small": 4}
+def campaign(rate=RATE):
+    rate["small"] -= 1
+    return rate["small"]
+campaign()
+print(campaign(), RATE)`, ["2 {'small': 2}","3 {'small': 4}","2 {'small': 4}","3 {'small': 3}"], 0, "The function changes the global dict through its parameter, twice."],
+  ["o", `status = "deliverd"
+for s in ("new", "delivered"):
+    if s == status:
+        print("found")
+        break
+else:
+    print("nothing")`, ["found","nothing","SyntaxError","found nothing"], 1, "The misspelt text is valid Python, it is only never equal."],
+  ["o", `import functools
+@functools.singledispatch
+def weigh(x): return "?"
+@weigh.register
+def _(x: int): return "int"
+@weigh.register
+def _(x: str): return "str"
+print(weigh(3), weigh("a"), weigh(2.5), weigh(True))`, ["int str int int","int str ? ?","int str TypeError int","int str ? int"], 3, "It replaces an isinstance chain. bool is a subclass of int."],
+  ["o", `class P:
+    def __init__(self): self.kg = 3
+    def pack(self): self.box = "M"
+p = P()
+try:
+    print(p.kg, end=" ")
+    print(p.box)
+except AttributeError as e:
+    print(e)`, ["3 M","3 None","3 'P' object has no attribute 'box'","'P' object has no attribute 'box'"], 2, "The field exists only after `pack()`. Set all fields in `__init__`."],
+  ["o", `def f(size, **kw):
+    return g(size, **kw)
+def g(size, express=False, **kw):
+    return size, express, sorted(kw)
+print(f("S", exprss=True))`, ["('S', True, [])","('S', False, ['exprss'])","TypeError: f() got an unexpected keyword argument 'exprss'","('S', False, [])"], 1, "The typing error is swallowed by `**kw`, and nobody hears of it."],
+  ["o", `PRICE = {"small": 4, "large": 9}
+def price(size):
+    try:
+        return PRICE[size]
+    except Exception:
+        pass
+print(price("large"), price("lagre"))`, ["9 None","9 0","9 KeyError","KeyError: 'lagre'"], 0, "The swallowed error becomes a None that hurts somewhere else."],
+  ["o", `total = 0
+def add(n):
+    total += n
+    return total
+try:
+    print(add(2))
+except UnboundLocalError:
+    print("local", total)`, ["2","2 0","local 2","local 0"], 3, "The assignment makes `total` local. The reflex `global total` cures the message and keeps the smell."],
+  ["o", `rules = [(30, "heavy"), (10, "medium"), (0, "light")]
+def kind(kg):
+    return next(name for low, name in rules if kg >= low)
+print(kind(30), kind(9.9), kind(12))`, ["heavy medium medium","medium light medium","heavy light medium","heavy light light"], 2, "A sorted table replaces an elif chain. The first row that fits counts."],
+  ["t", "What is a code smell, and how do you deal with one?", "A smell is a visible sign that code may be expensive to understand or to change: long functions, flags, texts instead of types, global state, duplicates. It is not a bug and not a verdict. I ask what it costs at the next change, and how often the place is changed. If the cost is real, I take the smallest known step that removes it, secured by tests and separate from new features. If nobody has touched the code for years, I leave it alone, because cleaning it brings only risk."],
+  ["t", "Why are boolean parameters often a problem? What are the alternatives?", "At the call `price(p, True)` says nothing, and inside, the flag switches between two behaviours that merely share some lines. With every further flag the number of combinations doubles, and most are neither tested nor meaningful. The first step is to make it keyword-only. If it switches the whole behaviour, I write two functions with a common helper. If more kinds may come, an Enum. A boolean that is only data, such as insured on a record, is fine."],
+  ["t", "What does “stringly typed” code cost, and how do you get rid of it?", "Texts such as \"sent\" or \"12.50 EUR\" have rules that nobody checks. A misspelt status is simply never equal, each place parses the text anew, and nobody can list the valid values. I introduce a type: StrEnum for fixed sets, Decimal, date or a small frozen dataclass for structured values. The conversion happens at the edge, where the text comes in, and raises a clear error there. Inside the program there are only valid objects, and the editor and the type checker help."],
+  ["t", "How do you reduce deep nesting?", "I turn the conditions round and leave early: guard clauses at the top deal with the special cases by `return` or `raise`, so the main path stands at the left edge. In loops `continue` or filtering in advance does the same. A deep block gets a name as a function; its `return` also replaces flags for leaving two loops. An `elif` chain that maps values to values becomes a dict, one that chooses behaviour a dict of functions, `match` or polymorphism."],
+  ["t", "Why is mutable global state so harmful?", "It is an invisible parameter and an invisible result of every function that touches it. The signature does not show it, so nobody knows who changes it and when. Tests influence each other and depend on their order, threads need locks, and a second instance with other settings is impossible. Constants at module level are fine, best protected by MappingProxyType or a frozen dataclass. State gets an owner, an object created at the start of the program and passed to those who need it."],
+  ["t", "How would you take a class with 40 methods apart?", "I look at which methods use which attributes. Mostly there are groups: some work with weight and size, others with the address, others with the database. Each group is a class that wants to come out. I begin with the smallest one with the fewest connections, move its data and methods into a new class and let the old methods pass the call on, so callers do not change. Then the callers are moved one by one, and the forwarding methods disappear. After each step the tests run."],
+  ["t", "Explain DRY, and when a duplicate is acceptable.", "DRY says that every piece of knowledge should have one place, for example the formula for the volume weight. If it stands twice, one day only one copy gets corrected. But lines that look alike by chance are not the same knowledge: if they change for different reasons, a common function soon needs flags for the differences. So I often wait for the third occurrence, when it is clear what is really common. A wrong abstraction is dearer than a copy, and I may also copy it back."],
+  ["t", "When are comments a smell?", "When they explain what the code does, although a better name or a small function would say it. Such comments are not executed, so they become wrong unnoticed. Commented-out code is a smell as well, since version control keeps it and readers wonder whether it is missing. Good comments give the reason: a limit from a contract, a bug in a library with a link, why the obvious solution did not work. No name can say that, and it saves the next person from repeating the mistake."],
+  ["t", "How do you decide which smells to fix?", "By cost, not by beauty. I combine two questions: how often is this place changed, and how much does the smell hinder there? The history helps: `git log` shows the files with the most changes and those that are always changed together. What is often changed and hard to understand comes first. Small things I do on the way when I am working there anyway. Code that is stable and that nobody touches stays as it is. And clean-ups go into changes of their own."],
+  ["t", "Name three smells that are typical of Python, with their cure.", "First a dict used as a record that passes through many functions; its keys are written nowhere, so I make a dataclass or a TypedDict of it. Second `except Exception: pass`, which hides every other mistake; I catch the narrow class that I expect, or let it through. Third `**kwargs` handed through several levels, where a misspelt option is silently swallowed; I name the parameters. A linter such as Ruff reports several of these, for example blind excepts and mutable defaults."],
+  ["c", "From texts to types", "Write a `StrEnum` `Size` (SMALL \"small\", LARGE \"large\") and `price(size, *, express=False)`: small 4, large 9, express doubles. `size` may be a Size or its text, also with spaces and capital letters (`\" Large \"`). Anything else, also None or 5, raises a ValueError.", `def price(size, express):
+    r = 0
+    if size == "small":
+        r = 4
+    if size == "large":
+        r = 9
+    return r * 2 if express else r`, `assert price("small") == 4 and price("large", express=True) == 18
+assert price(Size.LARGE) == 9 and Size.SMALL == "small"
+assert price(" Large ") == 9
+for bad in ("lagre", "", None, 5):
+    try:
+        price(bad)
+    except ValueError:
+        continue
+    raise AssertionError(f"{bad!r} must raise ValueError")
+try:
+    price("small", True)
+except TypeError:
+    pass
+else:
+    raise AssertionError("express only by name")`, `from enum import StrEnum
+class Size(StrEnum):
+    SMALL = "small"
+    LARGE = "large"
+
+BASE = {Size.SMALL: 4, Size.LARGE: 9}
+
+def price(size, *, express=False):
+    size = Size(str(size).strip().lower())
+    return BASE[size] * (2 if express else 1)`],
+  ["c", "Flatten it", "Rewrite `check(parcels)` without changing its results: for each parcel in order a text. `None` → nothing at all; no \"to\" → `\"no address\"`; heavier than 30 → `\"too heavy\"`; \"size\" not small or large → `\"unknown size\"`; otherwise `\"ok: <to>\"`. The first problem counts. The nesting of `if`, `for`, `while`, `try`, `with` may be at most 2 deep in each function (a test measures it with `depth`, given `SOURCE`, so put your code into the text `SOURCE` as in the starter).", `SOURCE = '''
+def check(parcels):
+    out = []
+    for p in parcels:
+        if p is not None:
+            if p.get("to"):
+                if p["kg"] <= 30:
+                    if p["size"] in ("small", "large"):
+                        out.append("ok: " + p["to"])
+                    else:
+                        out.append("unknown size")
+                else:
+                    out.append("too heavy")
+            else:
+                out.append("no address")
+    return out
+'''
+exec(SOURCE)`, `import ast
+ns = {}
+exec(SOURCE, ns)
+ps = [None, {"kg": 50, "size": "x"}, {"to": "Bonn", "kg": 31, "size": "x"}, {"to": "Kiel", "kg": 30, "size": "x"}, {"to": "Ulm", "kg": 2, "size": "small"}]
+assert ns["check"](ps) == ["no address", "too heavy", "unknown size", "ok: Ulm"]
+assert ns["check"]([]) == []
+def depth(n, d=0):
+    d += isinstance(n, (ast.If, ast.For, ast.While, ast.Try, ast.With))
+    return max([d] + [depth(c, d) for c in ast.iter_child_nodes(n)])
+assert depth(ast.parse(SOURCE)) <= 2, "still too deep"`, `SOURCE = '''
+def verdict(p):
+    if not p.get("to"):
+        return "no address"
+    if p["kg"] > 30:
+        return "too heavy"
+    if p["size"] not in ("small", "large"):
+        return "unknown size"
+    return "ok: " + p["to"]
+
+def check(parcels):
+    return [verdict(p) for p in parcels if p is not None]
+'''
+exec(SOURCE)`],
+  ["c", "An owner for the state", "The starter keeps the tariff in a changeable global. Write a class `Tariff(prices)`: it takes a copy of the dict; `price(size)` returns the price (KeyError if unknown); `with_discount(percent)` returns a new Tariff with all prices reduced, rounded to 2 places, and leaves the old one unchanged; `sizes` is a sorted tuple. Two tariffs never influence each other.", `PRICES = {}
+class Tariff:
+    def __init__(self, prices):
+        PRICES.update(prices)
+    def price(self, size):
+        return PRICES[size]
+    def with_discount(self, percent):
+        for k in PRICES:
+            PRICES[k] *= 1 - percent / 100
+        return self
+    @property
+    def sizes(self):
+        return tuple(PRICES)`, `src = {"small": 4, "large": 9.99}
+a = Tariff(src)
+src["small"] = 100
+assert a.price("small") == 4, "take a copy"
+b = a.with_discount(10)
+assert b.price("small") == 3.6 and b.price("large") == 8.99
+assert a.price("small") == 4, "the old tariff stays"
+c = Tariff({"huge": 1})
+assert c.sizes == ("huge",) and a.sizes == ("large", "small")
+try:
+    c.price("small")
+except KeyError:
+    pass
+else:
+    raise AssertionError("unknown size")`, `class Tariff:
+    def __init__(self, prices):
+        self._prices = dict(prices)
+    def price(self, size):
+        return self._prices[size]
+    def with_discount(self, percent):
+        return Tariff({k: round(v * (100 - percent) / 100, 2) for k, v in self._prices.items()})
+    @property
+    def sizes(self):
+        return tuple(sorted(self._prices))`],
+],
+/* == end code-smells == */
 };

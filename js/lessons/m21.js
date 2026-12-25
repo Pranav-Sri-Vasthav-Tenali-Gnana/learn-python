@@ -331,4 +331,183 @@ TypeError: book() takes 1 positional argument but 4 were given
   cheat: ["One task, one level of detail, a name without “and”.","Options keyword-only: `def book(m, *, minutes, seats=1)`; four things that travel together become a dataclass.","Default: `None`, a number, a string, a tuple; never `[]`, `{}` or `now()`.","Pure: same input, same result, nothing changed; pass in clock, randomness and environment.","Read → decide → act: the core returns decisions, the shell carries them out.","Question (`total`, `find`) changes nothing; command (`save`, `remove`) says so.","Services as parameters: the test passes `sent.append`.","Modules by subject, no work on import, arrows point to the core."],
 }),
 /* == end function-design == */
+/* == code-smells == */
+'code-smells': lesson({
+  min: 30,
+  learn: ["Say what a smell is: a hint to a cost, not an error","Remove boolean flags and replace texts by an Enum","Flatten deep nesting with guard clauses and tables","Tame mutable globals","Take a god class apart along its data","Decide which smell deserves work and which may stay"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["code","The code","code","it runs"],["smell","Smell","search","a visible sign"],["cost","Cost","chart","what it makes expensive"],["cure","Cure","shield","a small known step"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The parcel service", h: "It works, so what is wrong?", 
+      p: ["A parcel service has a class `Shipment` that has grown for six years. Everything runs. But the last change, a new status “returned”, took three days instead of one hour, since the text \"returned\" had to be added in eleven places, and the twelfth was found by a customer. Nobody can name one single mistake. There are only signs that everybody notices when reading: long functions, texts instead of types, flags, a global dictionary.",
+          "Such signs are called code smells. The word comes from Kent Beck, and Martin Fowler made it known in his book “Refactoring”. A smell is no bug, and no linter rule that you obey. It is a hint: look here, something may be expensive. So for each smell we ask two questions. What does it cost, at the next change or in finding errors? And what is the smallest step that takes this cost away?"],
+      c: ["key","A smell is a question to the code: what will the next change cost here?"], on: ["smell"], o: {"mem":{"l":"The parcel service","c":["status \"returned\" in 12 places","what does it cost?","three days, and one place forgotten"],"hl":[2]}},
+      f: [["smell","mem","good","what does it cost?"]], note: "if shipment.status == \"returned\": ...   # the twelfth of its kind", m: ["status \"returned\" in 12 places","what does it cost?","three days, and one place forgotten"] },
+    { tag: "PROBLEM", n: "The boolean flag", h: "What does True mean here?", 
+      p: ["`price(parcel, True)`. The reader has to open the function to learn that True means “express”. Inside it stands `if express:` at the beginning, in the middle and at the end. In truth these are two functions that share a few lines. With a second flag there are four combinations, with a third one eight, and hardly any of them is tested. Often one combination makes no sense at all, but the signature allows it.",
+          "First aid is a keyword-only parameter: `price(parcel, express=True)`. If the flag switches the whole behaviour, make two functions with names, `express_price` and `standard_price`, that share a helper. If there is a third kind on the horizon, an Enum is better: `price(parcel, Service.EXPRESS)`. A flag that is simply data, such as `insured=True` on a record, is no smell. It becomes one when it decides which code runs."],
+      c: ["warn","Three flags are eight programs in one function. Which of them have you tested?"], bad: ["code"], o: {"mem":{"l":"The boolean flag","c":["price(parcel, True)","two behaviours behind one name","express_price(parcel), standard_price(parcel)"],"hl":[2]}},
+      f: [["code","mem","bad","two behaviours behind one name"]], note: "def price(parcel, *, service: Service) -> int: ...", m: ["price(parcel, True)","two behaviours behind one name","express_price(parcel), standard_price(parcel)"] },
+    { tag: "PROBLEM", n: "Everything is a string", h: "What happens with \"deliverd\"?", 
+      p: ["`if s.status == \"deliverd\":` is valid Python. The condition is simply never true, and no tool complains. This is stringly typed code: texts stand for things that have a fixed set of values, or a structure of their own. \"2026-03-01\", \"12.50 EUR\", \"DE-10115\" are further examples. Each place that uses them has to take the text apart anew, and each does it a little differently.",
+          "For a fixed set take an Enum: `Status.DELIVERD` is an AttributeError at once, the editor completes the names, and a loop over `Status` shows them all. With `StrEnum` (3.11) the value still counts as a text, for JSON and databases. Amounts, dates and addresses become types of their own: `Decimal`, `date`, a small dataclass. Convert at the edge, when the text comes in. Inside, there is then no text that has to be checked again."],
+      c: ["key","A text with rules is a type without a name."], bad: ["code"], o: {"mem":{"l":"Everything is a string","c":["status == \"deliverd\"","a typing error in a text","never true, never reported"],"hl":[2]}},
+      f: [["code","mem","bad","a typing error in a text"]], note: "class Status(StrEnum): NEW = \"new\"; SENT = \"sent\"; DELIVERED = \"delivered\"", m: ["status == \"deliverd\"","a typing error in a text","never true, never reported"] },
+    { tag: "SOLUTION", n: "Deep nesting", h: "How do you get out of the fifth level?", 
+      p: ["`if parcel:` `if parcel.address:` `if parcel.weight < 30:` `for …` `if …`. At the fifth level the reader has to keep four conditions in mind, and the `else` branches stand far below, far from their `if`. Turn the conditions round: `if not parcel.address: raise ValueError(\"no address\")`, and the case is done. These guard clauses stand at the top. The main path then stands at the left edge and reads from top to bottom.",
+          "In loops `continue` does the same: `if s.done: continue`. A block that is still deep gets a name and becomes a function, and the `return` in it is a clean way out of two loops. A chain of ten `elif` that only maps a value to another is no logic but data: `PRICES = {\"small\": 4, \"large\": 9}`. Ruff can report such places, with C901 for complexity and PLR0912 for too many branches. It counts, the judgement is yours."],
+      c: ["key","Deal with the special case and leave. The main path belongs at the left edge."], on: ["cure"], o: {"mem":{"l":"Deep nesting","c":["four ifs inside each other","turn round, return early","guards at the top, one flat main path"],"hl":[2]}},
+      f: [["cure","mem","good","turn round, return early"]], note: "if not parcel.address: raise ValueError(\"no address\")", m: ["four ifs inside each other","turn round, return early","guards at the top, one flat main path"],
+      table: [["Nesting by","Cure"],["checks before the work","guard clauses with `return` or `raise`"],["a condition in a loop","`continue`, or filter first"],["two loops and a break","a function with `return`"],["value → value","a dict"],["kind → behaviour","a dict of functions, `match`, or classes"]] },
+    { tag: "PROBLEM", n: "The mutable global", h: "Who changed the tariff?", 
+      p: ["`TARIFF = {\"small\": 4}` stands at the top of the module, and somewhere a function writes `TARIFF[\"small\"] = 3` for a campaign. From then on every caller has another price, also the invoice that is calculated an hour later. The tests pass alone and fail together, depending on their order, since one leaves its change behind. With threads it gets worse. The function’s signature says nothing about all this: hidden input, hidden output.",
+          "Constants are fine at the module level, if they really are constant. Put a `MappingProxyType` around the dict or use a frozen dataclass, and an attempt to write raises a TypeError. What changes is state, and state needs an owner: an object that is created in `main` and passed on. `global` in a function is nearly always the sign that this owner is missing. A cache with `functools.cache` is the tolerable exception, as long as the function is pure."],
+      c: ["warn","Changeable state at module level is an invisible parameter of every function."], bad: ["cost"], o: {"mem":{"l":"The mutable global","c":["TARIFF[\"small\"] = 3 in one function","everybody shares the dict","another function calculates wrong prices"],"hl":[2]}},
+      f: [["cost","mem","bad","everybody shares the dict"]], note: "TARIFF = MappingProxyType({\"small\": 4, \"large\": 9})", m: ["TARIFF[\"small\"] = 3 in one function","everybody shares the dict","another function calculates wrong prices"] },
+    { tag: "CASE", n: "The god class", h: "Why does everybody edit Shipment?", 
+      p: ["`Shipment` has 40 methods: price, label as PDF, saving in the database, mails to the customer, customs. Each team changes this file, so there are merge conflicts every week. To test the price you have to build an object that wants a database connection. Draw a small table: which methods use which attributes? Mostly you see groups. `weight` and `size` are used by five methods for the price, `street` and `city` by three others for the label.",
+          "These groups are the classes that want to come out. `Parcel` with weight and size, `Address` with its own checks, a function `label_pdf(address)`, a `ShipmentStore` for the database. `Shipment` remains and holds them together. Do it one group at a time, the smallest first, and let the old method pass the call on for the moment: `def price(self): return self.parcel.price()`. The number of lines is not the problem. The number of reasons to change is."],
+      c: ["key","Which methods use which attributes? The groups in the table are the missing classes."], on: ["code"], o: {"mem":{"l":"The god class","c":["40 methods, 25 attributes","group by the attributes used","Parcel, Address, ShipmentStore"],"hl":[2]}},
+      f: [["code","mem","good","group by the attributes used"]], note: "class Shipment: parcel: Parcel; to: Address; status: Status", m: ["40 methods, 25 attributes","group by the attributes used","Parcel, Address, ShipmentStore"] },
+    { tag: "CONCEPT", n: "Envy and shotgun", h: "What do changes tell you?", 
+      p: ["Some smells are not visible in one place. If the function `label()` reads `customer.address.street`, `customer.address.zip` and `customer.address.city`, but nothing of its own object, it envies another class: “feature envy”. Move the work to where the data is, `customer.address.as_lines()`. The long chain with dots is a sign of its own: `label` knows the inside of three classes and breaks when any of them changes.",
+          "“Shotgun surgery” means: one change, many files. The new status in eleven places was exactly this. The opposite is the “divergent change”: one file that is touched for every reason, the god class. The version control shows both without any reading. `git log --name-only` tells which files are changed often and which always together. There a clean-up pays. An ugly file that nobody has touched for four years costs nothing. Leave it alone."],
+      c: ["key","Ask the history: what is changed often, and what is always changed together?"], on: ["cost"], o: {"mem":{"l":"Envy and shotgun","c":["one new status","11 files changed","the knowledge has no home"],"hl":[2]}},
+      f: [["cost","mem","good","11 files changed"]], note: "git log --since=1.year --format= --name-only | sort | uniq -c | sort -rn", m: ["one new status","11 files changed","the knowledge has no home"] },
+    { tag: "CONCEPT", n: "Duplicates", h: "Is every repetition bad?", 
+      p: ["Twice the same formula for the volume weight is a real danger: one day only one of them gets corrected. What is duplicated there is knowledge, and this is what the rule DRY means, “don’t repeat yourself”. But two blocks that look alike by chance are something else. The check of a parcel and the check of a letter have the same five lines today. Next month the letters get a rule of their own, and the common function gets a flag. There it is again, the flag.",
+          "A practical rule is the rule of three: write it once, copy it once with a bad conscience, and only at the third time extract it, since then you see what is really common. Sandi Metz has put it sharply: duplication is far cheaper than the wrong abstraction. If a common function has got more and more parameters, take the courage to copy it back to the callers, simplify each, and see what is left."],
+      c: ["key","Do not repeat knowledge. Lines that only look alike may stay two."], on: ["smell"], o: {"mem":{"l":"Duplicates","c":["two checks with the same five lines","same reason to change?","if not: leave them separate"],"hl":[2]}},
+      f: [["smell","mem","good","same reason to change?"]], note: "def volume_weight(l, w, h): return l * w * h / 5000   # knowledge: once", m: ["two checks with the same five lines","same reason to change?","if not: leave them separate"] },
+    { tag: "PROBLEM", n: "Comments and dead code", h: "When is a comment a smell?", 
+      p: ["`# check whether the parcel is too heavy` above `if p.w > 31.5:` explains what the code could say itself: `if parcel.weight > MAX_WEIGHT:`. If you need a comment for the what, a name is missing. And comments do not run, so nobody notices when they become wrong. Comments for the why are worth gold: `# 31.5 kg: limit of the carrier for one person, contract 2024`. No name can say that.",
+          "Commented-out code “just in case” raises questions: is it still needed, was it switched off by mistake? Delete it, Git has it. The same with functions that nobody calls. In Python they are not easy to find, since `getattr` and frameworks call by name. Tools such as vulture give hints with a probability, Ruff finds unused imports and variables (F401, F841) and commented-out code (ERA001). Before you delete, search the project for the name as a text too."],
+      c: ["warn","A comment that explains what a line does is mostly a missing name."], bad: ["code"], o: {"mem":{"l":"Comments and dead code","c":["# too heavy?  if p.w > 31.5","give both a name","if parcel.weight > MAX_WEIGHT"],"hl":[2]}},
+      f: [["code","mem","bad","give both a name"]], note: "MAX_WEIGHT = 31.5   # kg, limit of the carrier for one person", m: ["# too heavy?  if p.w > 31.5","give both a name","if parcel.weight > MAX_WEIGHT"] },
+    { tag: "CONCEPT", n: "Smells of Python itself", h: "Which ones exist only here?", 
+      p: ["Some smells hardly exist in other languages. A dict that is passed through ten functions, `data[\"cust\"][\"adr\"]`, with keys that are written nowhere: this is an undeclared class, make a dataclass of it. `except Exception: pass` makes errors disappear. `isinstance` chains over your own classes mean that a method or `functools.singledispatch` is missing. `**kwargs` passed on through five levels hides which options exist at all, and a typing error in a name is found only at the bottom, or never.",
+          "Others: `from x import *`, so that nobody knows where a name comes from. Work at import time. A wildly patched class at run time. `if type(x) == str`. Inheritance only to get at a few helper functions. And attributes that are created outside `__init__`, so that an object has different fields depending on what was called before. For most of them there is a Ruff rule: F403, E721, BLE001, B006. Switch them on, and the review has time for the others."],
+      c: ["key","A dict that travels through ten functions is a class that nobody has written down."], on: ["smell"], o: {"mem":{"l":"Smells of Python itself","c":["data[\"cust\"][\"adr\"][\"zip\"]","keys known only by heart","a dataclass with names and types"],"hl":[2]}},
+      f: [["smell","mem","good","keys known only by heart"]], note: "ruff check --select B,BLE,C901,E721,ERA,F,PLR", m: ["data[\"cust\"][\"adr\"][\"zip\"]","keys known only by heart","a dataclass with names and types"],
+      table: [["Smell","Cure"],["a dict as a record","`@dataclass`, `TypedDict`"],["`except Exception: pass`","a narrow class, or let it through"],["`isinstance` chain","a method, `singledispatch`, `match`"],["`**kwargs` through many levels","named parameters"],["fields born outside `__init__`","set them all in `__init__`"]] },
+    { tag: "TRADE-OFF", n: "Which one first?", h: "Must everything smell good?", 
+      p: ["No. Cleaning costs time and carries a risk, and a review that finds twenty smells helps nobody. Two axes sort them: how often is this place changed, and how much does the smell hurt there? Often changed and hard to understand: now. Often changed and a bit ugly: on the way, when you work there anyway. This is the “boy scout rule”: leave the place a little cleaner than you found it. Never changed: leave it.",
+          "And keep the two kinds of work apart. A clean-up does not change the behaviour, a new feature does. If both are in one pull request, nobody can see any more what is meant. So first a small change that makes room, then the feature, which is now easy. Kent Beck says it like this: make the change easy, then make the easy change. How you do that safely in code without tests is the subject of the next lesson."],
+      c: ["key","Pay for a clean-up where the code is changed often. Elsewhere it is a hobby."], on: ["cost"], o: {"mem":{"l":"Which one first?","c":["20 smells found","how often changed × how much it hurts","two now, five on the way, the rest never"],"hl":[2]}},
+      f: [["cost","mem","good","how often changed × how much it hurts"]], note: "“Make the change easy, then make the easy change.”", m: ["20 smells found","how often changed × how much it hurts","two now, five on the way, the rest never"] },
+    { tag: "INTERVIEW", n: "Show me a smell", h: "“What do you notice in this code?”", 
+      p: ["You are shown 40 lines. The weak answer lists: “too long, bad names, a flag”. The good answer connects each sign with a cost: “The status is a text. A typing error is never reported, and a new status has to be added in every place. I would make a StrEnum of it, and at the edge convert the text.” Smell, cost, cure, in one breath. Two or three of this kind are better than ten without a reason.",
+          "Then set an order. “First I would secure the behaviour with a test, then the Enum, since the feature needs it. I would leave the long function for now, it is clear.” That you leave something shows judgement. If asked for the worst smell, there is no right answer, but good ones: mutable global state, since it makes every other function unpredictable, or swallowed exceptions, since they hide all the other mistakes."],
+      c: ["key","Smell, cost, cure. And say what you would leave alone."], on: ["cost"], o: {"mem":{"l":"Show me a smell","c":["“too many flags”","add the cost and the step","“8 combinations, 2 tested; I would split it”"],"hl":[2]}},
+      f: [["cost","mem","good","add the cost and the step"]], note: "“This costs us … at the next change, so I would …”", m: ["“too many flags”","add the cost and the step","“8 combinations, 2 tested; I would split it”"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A smell is a sign, not a verdict. Ask what it costs. Flags that switch behaviour become functions or an Enum. Texts with rules become types. Nesting gets flat with guard clauses and tables. State gets an owner instead of a place at the top of the module. A class with many reasons to change is split along the attributes that its methods use together.",
+          "Repeat no knowledge, but let things that only look alike remain two. Comments explain the why, names the what. Let the linter find the countable things, and let the history of the repository tell you where cleaning pays. In the next lesson we do the work itself: changing old code that has no tests, step by step, without breaking what others rely on."],
+      c: ["key","Sign, cost, smallest step. In that order."], on: ["cure"], o: {"mem":{"l":"The rules","c":["code that smells","cost at the next change?","a small cure now, or leave it"],"hl":[2]}},
+      f: [["cure","mem","good","cost at the next change?"]], note: "smell → cost → cure", m: ["code that smells","cost at the next change?","a small cure now, or leave it"],
+      table: [["Smell","Smallest step"],["boolean flag","keyword-only, then two functions"],["text with fixed values","`StrEnum`"],["deep nesting","guard clauses"],["mutable global","`MappingProxyType`, or an owner that is passed on"],["god class","move out one group of attributes"],["copied knowledge","one function"]] },
+  ],
+  code: { title: 'PYTHON', name: "shipment.py", src: `from dataclasses import dataclass
+from enum import StrEnum
+from types import MappingProxyType
+
+# ---------- before: flag, texts, nesting ----------
+def price_old(p, x):
+    if p is not None:
+        if p.get("size"):
+            if p["size"] == "small":
+                r = 4
+            elif p["size"] == "large":
+                r = 9
+            else:
+                r = 0                       # a typing error costs nothing
+            if x:
+                r = r * 2
+            return r
+    return 0
+
+print(price_old({"size": "large"}, True), price_old({"size": "lagre"}, True))
+
+# ---------- after ----------
+class Size(StrEnum):
+    SMALL = "small"
+    LARGE = "large"
+
+class Service(StrEnum):
+    STANDARD = "standard"
+    EXPRESS = "express"
+
+@dataclass(frozen=True)
+class Parcel:
+    size: Size
+    weight: float
+
+MAX_WEIGHT = 31.5                           # kg, limit of the carrier for one person
+BASE = MappingProxyType({Size.SMALL: 4, Size.LARGE: 9})
+FACTOR = MappingProxyType({Service.STANDARD: 1, Service.EXPRESS: 2})
+
+def price(parcel: Parcel, *, service: Service) -> int:
+    if parcel.weight > MAX_WEIGHT:
+        raise ValueError(f"too heavy: {parcel.weight} kg, at most {MAX_WEIGHT}")
+    return BASE[parcel.size] * FACTOR[service]
+
+print(price(Parcel(Size.LARGE, 12), service=Service.EXPRESS))
+for wrong in (lambda: Size("lagre"), lambda: Size.LAGRE, lambda: price(Parcel(Size.SMALL, 40), service=Service.STANDARD)):
+    try:
+        wrong()
+    except (ValueError, AttributeError) as e:
+        print(type(e).__name__ + ":", e)
+try:
+    BASE[Size.SMALL] = 3
+except TypeError as e:
+    print("TypeError:", e)`, out: `18 0
+18
+ValueError: 'lagre' is not a valid Size
+AttributeError: type object 'Size' has no attribute 'LAGRE'
+ValueError: too heavy: 40 kg, at most 31.5
+TypeError: 'mappingproxy' object does not support item assignment
+` },
+  codes: [{ title: 'PYTHON', name: "groups.py", src: `# Which methods use which attributes? The groups are the classes that want to come out.
+import ast
+
+source = '''
+class Shipment:
+    def price(self): return self.weight * self.rate
+    def volume(self): return self.size ** 3
+    def too_big(self): return self.size > 60 or self.weight > 31
+    def label(self): return f"{self.street} {self.city}"
+    def country(self): return self.city.split("-")[0]
+    def remind(self): self.mailer.send(self.email)
+'''
+cls = ast.parse(source).body[0]
+uses = {f.name: {n.attr for n in ast.walk(f) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "self"}
+        for f in cls.body}
+
+groups = []                                 # methods that share an attribute belong together
+for name, attrs in uses.items():
+    names, attrs = [name], set(attrs)
+    for g in [g for g in groups if g[1] & attrs]:
+        groups.remove(g)
+        names, attrs = g[0] + names, attrs | g[1]
+    groups.append((names, attrs))
+
+for names, attrs in groups:
+    print(", ".join(names), "→", ", ".join(sorted(attrs)))
+
+def depth(node, d=0):                       # how deep is the nesting?
+    inner = d + isinstance(node, (ast.If, ast.For, ast.While, ast.With, ast.Try))
+    return max([inner] + [depth(c, inner) for c in ast.iter_child_nodes(node)])
+
+nested = "if a:\\n  if b:\\n    for x in y:\\n      if x:\\n        go(x)"
+flat = "if not a:\\n  stop()\\nif not b:\\n  stop()\\nfor x in filter(None, y):\\n  go(x)"
+print("depth:", depth(ast.parse(nested)), depth(ast.parse(flat)))`, out: `volume, price, too_big → rate, size, weight
+label, country → city, street
+remind → email, mailer
+depth: 4 1
+` }],
+  quiz: [["What is a code smell?",["A bug","A sign that something may be expensive to change","A violation of PEP 8"],1,"The code runs. The smell asks what the next change will cost."],["`if s.status == \"deliverd\":` What does Python do?",["The condition is simply never true","It raises a NameError","It warns about the typing error"],0,"With an Enum the wrong name would be an AttributeError at once."],["Which ugly code do you leave alone?",["Code in the core of the program","Code that is changed every week","Code that has not been changed for years and works"],2,"It costs nothing. Clean where you often work."]],
+  cheat: ["Smell → what does it cost at the next change? → smallest cure.","Flag that switches behaviour: keyword-only, then two functions or an Enum.","Fixed set of texts: `StrEnum` (3.11); amounts, dates, addresses: own types, converted at the edge.","Nesting: guard clauses, `continue`, a function with `return`, a dict instead of `elif`.","Module level: only constants; `MappingProxyType` protects a dict; state gets an owner.","God class: table “method × attribute”, move out one group at a time.","DRY is about knowledge; the wrong abstraction is dearer than a copy.","Clean where `git log` shows many changes; never mix clean-up and feature."],
+}),
+/* == end code-smells == */
 };
