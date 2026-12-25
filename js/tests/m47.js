@@ -441,4 +441,185 @@ assert alarms([("x", 0)], 4000, {}, {"x"}) == ["x: oldest 4000s > 3600s"]`, `def
     return sorted(found)`],
 ],
 /* == end celery-basics == */
+/* == celery-workflows == */
+'celery-workflows': [
+  ["m", "What is a signature such as `resize.s(7, 800)`?", ["A description of a call that can be sent later","A digital signature of the message","The result of the task","A call that runs at once"], 0, "Task, arguments and options as data, similar to functools.partial."],
+  ["m", "The previous task returned \"a.jpg\". How is `resize.s(800)` called next in a chain?", ["`resize(800, \"a.jpg\")`","`resize(\"a.jpg\", 800)`","`resize(800)`","`resize([\"a.jpg\"], 800)`"], 1, "The previous result comes to the front."],
+  ["m", "“notify() takes 1 positional argument but 2 were given” in a chain. What is the usual cause?", ["Two workers are running","The backend is missing","`.s()` was used instead of `.si()`","The chain is too long"], 2, "The immutable form ignores the previous result."],
+  ["m", "Where is the rest of a chain while its first task is running?", ["In the memory of the web app","In a table of Celery","In Beat","In the message of the running task"], 3, "When it is finished, the worker sends the next one."],
+  ["m", "What is a chord?", ["A group whose results are passed to a final task","Two chains one after the other","A task that waits","A group with a time limit"], 0, "`group(…) | save.s()` becomes a chord by itself."],
+  ["m", "What does a chord need in any case?", ["RabbitMQ","A result backend, and parts that do not ignore their results","Beat","Two workers"], 1, "The finished parts are counted there."],
+  ["m", "In which order does `group(…).get()` give the results?", ["In the order of finishing","Sorted by value","In the order of the group","At random"], 2, "Like `asyncio.gather`."],
+  ["m", "One part of a chain fails for good. What is the state of the following tasks?", ["FAILURE","REVOKED","SUCCESS","PENDING, since they were never sent"], 3, "It looks as if they would still come. So use on_error."],
+  ["m", "100,000 mails are to be sent. What is the best division?", ["Tasks for pages of about 500 addresses","One task for all","100,000 tasks in one group from the web request","One chain of 100,000 tasks"], 0, "Quickly sent, and a failed page is repeated by itself."],
+  ["m", "What does Celery Beat do?", ["It runs the regular tasks","It sends tasks into the broker when they are due","It restarts workers","It measures the load"], 1, "A clock and nothing else. Workers do the work."],
+  ["m", "Beat runs in a deployment with two copies. What happens?", ["They share the work","The second one waits","Every regular job is sent twice","Only odd jobs run"], 2, "One copy, and a business key as a safety net."],
+  ["m", "`crontab(hour=6)` is set. What else does this mean than intended?", ["It runs every six hours","It runs only on day 6","Nothing, it is right","Every minute from 6:00 to 6:59, since minute is `*` by default"], 3, "Always write `crontab(hour=6, minute=0)`."],
+  ["m", "Which number says best how long customers wait?", ["Age of the oldest message in the queue","Number of messages","CPU of the workers","Number of workers"], 0, "10,000 short tasks can be done in seconds."],
+  ["m", "A nightly job has not run for three days, and nobody noticed. What helps?", ["More logging in the job","An alarm when the report of success is missing","A shorter time limit","A second beat"], 1, "A job that does not run writes no log. Dead man’s switch."],
+  ["m", "A job runs every five minutes and sometimes needs seven. What prevents overlapping?", ["`acks_late`","A second queue","A lock with an expiry time that is longer than the job","`ignore_result=True`"], 2, "Without an expiry time a crash would block it for ever."],
+  ["m", "Where do you open connection pools in a prefork worker?", ["When the module is imported","In Beat","In the web app","In the signal `worker_process_init`, after the fork"], 3, "Children must not share a socket."],
+  ["m", "“Where is order 17 right now?” Your workflow is a chain of ten tasks. What do you change?", ["Keep the state in your own table and let tasks set it","Use a longer chain","Ask the broker","Print more"], 0, "A chain exists only as messages."],
+  ["m", "Which workflow suits Temporal better than Celery?", ["Resize three pictures","Approval by a person after days, with undoing of earlier steps","Send a mail","A report every morning"], 1, "State, waiting and compensation are its subject."],
+  ["m", "What is passed on best from task to task?", ["The picture as bytes","A database connection","An id or a path","The whole HTML page"], 2, "Everything travels through the broker as a message."],
+  ["m", "Which pagination is good for one million rows?", ["`OFFSET 900000 LIMIT 1000`","All ids into one message","`ORDER BY random()`","`WHERE id > :last ORDER BY id LIMIT 1000`"], 3, "The database jumps to the place directly, and changes in between do no harm."],
+  ["o", `def s(f, *args): return lambda prev: f(prev, *args)
+def si(f, *args): return lambda prev: f(*args)
+
+def chain(*steps):
+    result = None
+    for step in steps: result = step(result)
+    return result
+
+print(chain(si(lambda x: x + 1, 1), s(lambda r, y: r * y, 10), si(lambda x: x, "end")))`, ["end","20","21","TypeError: <lambda>() takes 1 positional argument"], 0, "The last one is immutable and ignores the 20."],
+  ["o", `def notify(photo): return f"seen {photo}"
+previous = "3 files"
+try:
+    print(notify(previous, 7))
+except TypeError as e:
+    print("2 were given" in str(e))`, ["seen 7","True","False","seen 3 files"], 1, "That is `.s(7)` where `.si(7)` was meant."],
+  ["o", `def run_chain(steps):
+    states = ["PENDING"] * len(steps)
+    for i, ok in enumerate(steps):
+        states[i] = "SUCCESS" if ok else "FAILURE"
+        if not ok: break
+    return states
+
+print(run_chain([True, False, True]))`, ["['SUCCESS', 'FAILURE', 'SUCCESS']","['SUCCESS', 'FAILURE', 'FAILURE']","['SUCCESS', 'FAILURE', 'PENDING']","['FAILURE', 'FAILURE', 'PENDING']"], 2, "The third one was never sent. Nobody finds out from its state."],
+  ["o", `parts, total, started = [1, 2, 3], 3, []
+count = 0
+for p in parts:
+    count += 1
+    if count == total:
+        started.append(sum(parts))
+print(started)`, ["[1, 3, 6]","[]","[3]","[6]"], 3, "Whoever raises the counter to the full number starts the end, exactly once."],
+  ["o", `def chord(parts, body):
+    results = [p() for p in parts]
+    errors = [r for r in results if isinstance(r, Exception)]
+    return "ChordError" if errors else body(results)
+
+ok = lambda: 1
+bad = lambda: ValueError("x")
+print(chord([ok, ok], sum), chord([ok, bad], sum))`, ["2 ChordError","2 1","2 2","[1, 1] ChordError"], 0, "One failure and the end is not started."],
+  ["o", `results = [{"w": 200}, {"w": 800, "error": "too small"}, {"w": 1600}]
+good = [r["w"] for r in results if "error" not in r]
+print("ready" if len(good) == 3 else "partly" if good else "failed", good)`, ["ready [200, 800, 1600]","partly [200, 1600]","failed []","partly [200, 800, 1600]"], 1, "Errors as values: the end always runs and can decide."],
+  ["o", `from itertools import islice
+def batched(items, n):
+    it = iter(items)
+    while batch := list(islice(it, n)):
+        yield batch
+
+pages = list(batched(range(1050), 500))
+print(len(pages), [len(p) for p in pages])`, ["2 [500, 500]","3 [500, 500, 500]","3 [500, 500, 50]","3 [350, 350, 350]"], 2, "Three messages in place of 1,050. `itertools.batched` exists since Python 3.12."],
+  ["o", `def due(minute, hour, spec_minute, spec_hour):
+    return (spec_minute == "*" or minute == spec_minute) and hour == spec_hour
+
+day = [(h, m) for h in range(24) for m in range(60)]
+print(sum(due(m, h, "*", 6) for h, m in day), sum(due(m, h, 0, 6) for h, m in day))`, ["1 1","24 1","1440 24","60 1"], 3, "`crontab(hour=6)` runs sixty times. The minute is part of it."],
+  ["o", `import json
+state = {"lock": None}
+def acquire(now, ttl=600):
+    if state["lock"] is None or state["lock"] <= now:
+        state["lock"] = now + ttl
+        return True
+    return False
+
+print(acquire(0), acquire(300), acquire(600))`, ["True False True","True True True","True False False","False False True"], 0, "The second start at 300 stops. After the expiry time it is free again, even after a crash."],
+  ["o", `last_success = {"report": 100, "sync": 995}
+every = {"report": 600, "sync": 300}
+now = 1000
+print([job for job, t in last_success.items() if now - t > every[job] * 1.2])`, ["[]","['report']","['sync']","['report', 'sync']"], 1, "900 seconds without a success, although it should come every 600. A job that is missing reports nothing by itself."],
+  ["o", `queue_a = {"messages": 10000, "seconds_each": 0.01, "children": 10}
+queue_b = {"messages": 20, "seconds_each": 600, "children": 2}
+wait = lambda q: q["messages"] * q["seconds_each"] / q["children"]
+print(wait(queue_a), wait(queue_b))`, ["100.0 6000.0","1000.0 6000.0","10.0 6000.0","10.0 12000.0"], 2, "Ten seconds with 10,000 messages, 100 minutes with 20. The length deceives."],
+  ["o", `sent = set()
+def newsletter(day, customer):
+    key = f"newsletter:{day}:{customer}"
+    if key in sent: return 0
+    sent.add(key)
+    return 1
+
+print(sum(newsletter(d, c) for d in ("26", "26", "27") for c in (1, 2)))`, ["6","2","3","4"], 3, "Two clocks on the 26th, and still only one letter per day and customer."],
+  ["t", "Explain chain, group and chord with an example.", "For a product photo: checking must be finished before anything else, so a chain joins it with the rest, and its result, the path, becomes the first argument of the following task. The three sizes are independent, so they are a group that is sent at once and runs in parallel as far as children are free. Saving needs all three results: a group followed by a task is a chord, whose end starts when the last part has finished. The notification needs no result and is attached as an immutable signature. Nobody waits in a process for any of this."],
+  ["t", "How does a chord know that all parts are finished, and what follows from it?", "Each part that has finished raises a counter in the result backend, and whoever reaches the full number sends the final task with the list of results. The counter must be atomic, or else two parts could overwrite each other and the end would never start, or start twice. It follows that a chord needs a backend, that the parts must not ignore their results, and that the results must not expire before the end. Redis does this well. With backends that cannot count, a helper task asks regularly, which costs load and time."],
+  ["t", "What happens if a part of a workflow fails, and how do you plan for it?", "In a chain the following tasks are not sent; their state remains PENDING, so nobody notices. In a group the others go on. In a chord the final task is not run. So I attach an error task with `on_error` that sets the status in my table to failed and informs somebody. If a part may fail without the whole being worthless, it catches its errors and returns them as a value; then the end always runs and decides. Retries belong inside the single tasks. In addition a regular job looks for things that have been “in work” for too long."],
+  ["t", "How do you process a million records with a task queue?", "I divide them into pages of about a thousand. A starting task goes through the ids by key, `WHERE id > last ORDER BY id LIMIT 1000`, and sends a task per page. Each is idempotent and can be repeated by itself. The progress is in a table with page, state and attempts, so I see where it stands and can go on after a crash. The tasks go into their own queue with a limited number of workers, so that neither the database nor the urgent tasks suffer. When all pages are finished, an atomic counter or a query starts the final step."],
+  ["t", "How do you run regular jobs safely?", "Beat runs exactly once, in its own deployment that is stopped before the new one starts. The time zone is set explicitly. The job does not rely on the clock but asks which work is still open, so a missed or a double start does no harm. Against overlapping I take a lock with an expiry time. The results have a business key per day, for example for the newsletter. And I watch the last success: if it is missing for longer than expected, an alarm comes, since a job that does not run cannot report its own absence."],
+  ["t", "Which metrics do you collect for workers and queues?", "Per queue the age of the oldest message, because it is the waiting time for users, and in addition the length. Per task name the number of successes, errors and retries, and the duration, looking at the high percentiles. The number of living workers and how many children are busy. For regular jobs the time of the last success. For the database the open connections, since many children need many. The alarms follow the promise per queue: a password reset may wait for one minute, a report for an hour. For looking at single tasks I use Flower and traces."],
+  ["t", "How do you follow a request through web app and tasks?", "The request gets an id, which goes into every log line. When a task is sent, I pass it on in the headers, and the worker puts it into its logging context at the beginning, in the signal `task_prerun`. In addition I log the task name, id, attempt and the business key such as the order. So one search shows the way from the click to the mail. With OpenTelemetry the instrumentation does this and shows a common trace with times, also the time in the queue. I take care that no personal data is in the arguments, which is easy if I only send ids."],
+  ["t", "When is Celery Canvas no longer the right tool?", "As soon as the state of the whole matters. A chain exists only as messages: I cannot ask where an order is, cannot change it while running, and cannot wait for days for a person. With many steps, conditions and undoing it becomes confusing. The next stage is a state column in my own table, and each task sets it and starts the next one; that can be queried and repaired. If long waiting times, deadlines and compensation are added, a workflow engine such as Temporal is worth it. For daily data pipelines I would take Airflow, Dagster or Prefect."],
+  ["t", "Why are `.s()` and `.si()` different, and which mistake is typical?", "Both describe a call without making it. With `.s()` the result of the previous task is put in front of the own arguments, which is what you want when passing something on: `resize.s(800)` becomes `resize(path, 800)`. With `.si()` the signature is immutable and gets nothing. The typical mistake is a notification at the end of a chain with `.s(17)`; it then receives two arguments and fails with a TypeError, and this only in the worker. I use `.si()` as the default for everything that does not need the previous result."],
+  ["t", "A regular job was started twice at the same time. Which causes and which protections do you know?", "Causes: two copies of beat, for example by scaling or during a release; workers with `--beat` in several copies; a job that takes longer than its interval; or the broker has delivered a message twice, since the visibility timeout was too short. Protections: exactly one beat with the strategy of stopping first; `expires` for the message, so that old ones do not pile up; a lock with an expiry time; and as the last net a unique key in the database per matter and day. Only the last one protects against all causes, therefore I never leave it out."],
+  ["c", "Chain, group and chord", "Write `run(flow, value=None)`. `flow` is a list of steps. A step is a function (it gets the previous result as its only argument) or a tuple of functions: a group; each gets the previous result, and the result is the list in this order. An empty tuple gives []. If a function raises, stop and return `(\"failed\", index of the step, exception)`; the other functions of the same group are still called. Otherwise return `(\"ok\", result)`.", `def run(flow, value=None):
+    for step in flow:
+        value = step(value)
+    return ("ok", value)`, `calls = []
+def note(name, result):
+    def f(x):
+        calls.append(name)
+        if isinstance(result, Exception): raise result
+        return result(x) if callable(result) else result
+    return f
+assert run([lambda x: x + 1, (lambda x: x * 2, lambda x: x * 3), sum], 1) == ("ok", 10)
+assert run([]) == ("ok", None) and run([()], 5) == ("ok", []) and run([lambda x: x], 5) == ("ok", 5)
+err = ValueError("no")
+got = run([note("a", 1), (note("b", err), note("c", 2)), note("d", 3)])
+assert got == ("failed", 1, err), got
+assert calls == ["a", "b", "c"], calls
+assert run([note("x", err)])[1] == 0`, `def run(flow, value=None):
+    for index, step in enumerate(flow):
+        group = isinstance(step, tuple)
+        results, error = [], None
+        for func in step if group else (step,):
+            try:
+                results.append(func(value))
+            except Exception as e:
+                error = error or e
+        if error:
+            return ("failed", index, error)
+        value = results if group else results[0]
+    return ("ok", value)`],
+  ["c", "Which jobs are due?", "Write `due(schedule, last_run, now)`. `schedule` maps names to an interval in seconds. `last_run` maps names to the time of the last start (missing: never). Return the sorted list of due jobs (never started, or at least the interval ago), and enter `now` in `last_run` for them. A job that has missed several intervals is started only once. If `now` lies before the last run (the clock was set back), the job is due.", `def due(schedule, last_run, now):
+    return sorted(schedule)`, `S, last = {"sync": 300, "report": 3600}, {}
+assert due(S, last, 1000) == ["report", "sync"] and last == {"sync": 1000, "report": 1000}
+assert due(S, last, 1299) == [] and due(S, last, 1300) == ["sync"]
+assert last == {"sync": 1300, "report": 1000}
+assert due(S, last, 9999) == ["report", "sync"] and due(S, last, 10000) == []
+assert due(S, last, 500) == ["report", "sync"] and last["sync"] == 500
+assert due({}, last, 1) == []`, `def due(schedule, last_run, now):
+    jobs = []
+    for name, interval in schedule.items():
+        last = last_run.get(name)
+        if last is None or now < last or now - last >= interval:
+            last_run[name] = now
+            jobs.append(name)
+    return sorted(jobs)`],
+  ["c", "Work in pages", "Write `pages(fetch, size)`, a generator. `fetch(after, limit)` returns at most `limit` rows (dictionaries with \"id\") with an id greater than `after`, sorted by id. Yield lists of ids, page by page, until everything has been read. Begin with `after=0`. If a page is not full, no further query may follow. Do not read ahead: a page is queried only when it is asked for.", `def pages(fetch, size):
+    yield [row["id"] for row in fetch(0, size)]`, `def table(ids):
+    asked = []
+    def fetch(after, limit):
+        asked.append(after)
+        return [{"id": i} for i in ids if i > after][:limit]
+    return fetch, asked
+fetch, asked = table([2, 3, 5, 8, 13])
+assert list(pages(fetch, 2)) == [[2, 3], [5, 8], [13]] and asked == [0, 3, 8], asked
+fetch, asked = table([1, 2])
+assert list(pages(fetch, 2)) == [[1, 2]] and asked == [0, 2]
+fetch, asked = table([])
+assert list(pages(fetch, 2)) == [] and asked == [0]
+fetch, asked = table(range(1, 100))
+g = pages(fetch, 10); next(g)
+assert asked == [0], "do not read ahead"`, `def pages(fetch, size):
+    after = 0
+    while True:
+        ids = [row["id"] for row in fetch(after, size)]
+        if ids:
+            yield ids
+            after = ids[-1]
+        if len(ids) < size:
+            return`],
+],
+/* == end celery-workflows == */
 };

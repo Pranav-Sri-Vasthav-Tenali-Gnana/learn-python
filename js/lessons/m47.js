@@ -391,4 +391,225 @@ def checkout(cart):
   cheat: ["Producer writes a message, broker keeps it, worker runs the function, backend stores the result (optional).","`f(17)` here and now; `f.delay(17)` sends; `f.apply_async((17,), countdown=60, expires=300, queue=\"mail\")`.","Messages are JSON: tuples become lists, keys become texts. Send ids, no objects, no pickle.","Send after the commit: `transaction.on_commit(lambda: f.delay(obj.id))`.","Pools: prefork for computing, threads or gevent for waiting, solo for debugging and Windows.","Long tasks: `worker_prefetch_multiplier = 1`. Limits: `task_time_limit`, `task_soft_time_limit`.","Urgent and slow in different queues (`task_routes`, `-Q`). Watch the age of the oldest message.","Never `.get()` within a task. State for users belongs in your own table."],
 }),
 /* == end celery-basics == */
+/* == celery-workflows == */
+'celery-workflows': lesson({
+  min: 30,
+  learn: ["Join tasks with chain, group and chord","Know what is passed on, and stop it with immutable signatures","Say what happens if one part fails","Plan regular jobs with Beat, without starting them twice","Watch workers and queues, and know which numbers matter","See when Celery workflows are no longer the right tool"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["parts","Tasks","code","resize, upload, notify"],["flow","Workflow","branch","chain, group, chord"],["beat","Beat","clock","every day at six"],["watch","Monitoring","chart","age, errors, duration"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One product photo", h: "How do four steps become one job?", 
+      p: ["A seller uploads a product photo. It must be checked, then cut into three sizes, then the sizes must be written into the database, and at the end the seller gets a message. The first step decides about all others. The three sizes are independent and may run at the same time. The database entry needs all three. The message comes last. As one large task this works, but if the last step fails, everything runs again.",
+          "As four small tasks, each can be repeated and measured by itself. But who starts the next one? If each calls the following with `.delay()`, the order is hidden in four functions, and “when all three are ready” cannot be expressed at all. Celery calls the solution **Canvas**: you describe the order from outside, with chain, group and chord. The tasks know nothing of each other. In this lesson you build this photo, and then the clock that starts things by itself."],
+      c: ["key","Small tasks, and the order is described from outside: chain, group, chord."], on: ["flow"], o: {"mem":{"l":"One product photo","c":["check → 3 sizes at once → save → notify","as one task or as four","four can be repeated one by one"],"hl":[2]}},
+      f: [["flow","mem","good","as one task or as four"]], note: "check.s(7) | group(resize.s(w) for w in (200, 800, 1600)) | save.s(7) | notify.si(7)", m: ["check → 3 sizes at once → save → notify","as one task or as four","four can be repeated one by one"] },
+    { tag: "CONCEPT", n: "Signatures", h: "How do I describe a call without making it?", 
+      p: ["`resize.s(7, 800)` is a **signature**: the task, its arguments and options, ready to be sent later. It is like `functools.partial`, but as data. It can be put into JSON, passed to another task, and joined. `resize.s(800)` with too few arguments is also allowed: the missing ones are filled in later **from the front**. If the previous task returns the path, `resize` is called as `resize(path, 800)`.",
+          "Often you do not want this. The notification at the end needs no result, only the id. For that there is the immutable form: `notify.si(7)`, with *i* for immutable. It ignores what comes from the front. The most frequent error message with workflows is “notify() takes 1 positional argument but 2 were given”, and it means: `s` written instead of `si`. Options can be set as well: `resize.s(800).set(queue=\"images\", countdown=5)`."],
+      c: ["key","`.s()` takes the previous result as its first argument. `.si()` does not take anything."], on: ["parts"], o: {"mem":{"l":"Signatures","c":["previous result \"a.jpg\"","resize.s(800)","resize(\"a.jpg\", 800)"],"hl":[2]}},
+      f: [["parts","mem","good","resize.s(800)"]], note: "notify.si(7)   # “takes 1 positional argument but 2 were given” → si is missing", m: ["previous result \"a.jpg\"","resize.s(800)","resize(\"a.jpg\", 800)"],
+      table: [["Written","Called after a task that returns R"],["`f.s()`","`f(R)`"],["`f.s(1)`","`f(R, 1)`"],["`f.si(1)`","`f(1)`"]] },
+    { tag: "CONCEPT", n: "Chain", h: "One after the other: who starts the next one?", 
+      p: ["`chain(check.s(7), resize.s(800), save.s())` or shorter with the pipe `check.s(7) | resize.s(800) | save.s()`. Only the first task is sent. In its message lies the **rest of the chain**. When the worker has finished it, it sends the next one with the result as first argument. No process waits, no central place knows the state. That is why a chain survives the restart of a worker, as long as its messages are not lost.",
+          "Two things follow. The results travel through the broker, so pass on ids and paths, not pictures. And the message of a long chain is large, because the rest is always inside. `result = flow.delay()` gives you the result of the **last** task; the previous ones are reached through `result.parent`. If a task fails, the chain stops there. The following ones are never sent, and their state remains PENDING, which looks as if they were still to come."],
+      c: ["key","The rest of the chain lies in the message. Each worker sends the next task by itself."], on: ["flow"], o: {"mem":{"l":"Chain","c":["check.s(7)","resize.s(800)","save.s()"],"hl":[2]}},
+      f: [["flow","mem","good","resize.s(800)"]], note: "chain(check.s(7), resize.s(800), save.s()).delay()", m: ["check.s(7)","resize.s(800)","save.s()"] },
+    { tag: "CONCEPT", n: "Group", h: "How do I run a hundred at the same time?", 
+      p: ["`group(resize.s(7, w) for w in (200, 800, 1600))` sends all at once. How many really run together is decided by the number of free children, not by you. The result is a `GroupResult`: `ready()`, `completed_count()`, and `get()` with the list **in the order of the group**, not in the order of finishing. For a progress bar, “37 of 100”, `completed_count()` is enough.",
+          "With large quantities, think of the size. A hundred thousand customers as a hundred thousand tasks in one group: the web process builds and sends them for minutes, the backend is flooded, and with a crash in between nobody knows how far it got. `task.chunks(items, 500)` puts 500 calls into one message. Or better: a starting task reads the ids in pages and sends one task per page. Then each page can be repeated by itself, and the sending no longer sits in the request."],
+      c: ["key","All at once, results in the order of the group. Large quantities in pages, not singly."], on: ["flow"], o: {"mem":{"l":"Group","c":["100,000 newsletters","200 tasks of 500 addresses each","quickly sent, each page can be repeated"],"hl":[2]}},
+      f: [["flow","mem","good","200 tasks of 500 addresses each"]], note: "group(send_page.s(ids) for ids in batched(all_ids, 500)).delay()", m: ["100,000 newsletters","200 tasks of 500 addresses each","quickly sent, each page can be repeated"] },
+    { tag: "SOLUTION", n: "Chord", h: "Who continues when all are finished?", 
+      p: ["A **chord** is a group with an end: `chord([resize.s(7, 200), resize.s(7, 800)], save.s(7))`. When the last part is finished, `save` gets the list of all results as its first argument. In a chain it arises by itself: `group(…) | save.s(7)` becomes a chord. This is the answer to “do not wait in a task”: there is no waiting. The parts count.",
+          "How? Each finished part increases a counter in the result backend, and whoever raises it to the full number sends the end. So a chord needs a **backend**, and none of its parts may have `ignore_result=True`, as otherwise nothing can be counted and passed on. With Redis the counter is atomic and fast. With the database or RPC as backend a helper task looks again every second. The second program below builds the counter. It also shows why it has to be atomic."],
+      c: ["key","The parts count in the backend; the last one starts the end. No backend, no chord."], on: ["flow"], o: {"mem":{"l":"Chord","c":["3 sizes, counter 1, 2, 3","the third reaches the full number","save([a, b, c], 7) is sent"],"hl":[2]}},
+      f: [["flow","mem","good","the third reaches the full number"]], note: "chord((resize.s(7, w) for w in SIZES), save.s(7)).delay()", m: ["3 sizes, counter 1, 2, 3","the third reaches the full number","save([a, b, c], 7) is sent"] },
+    { tag: "PROBLEM", n: "A part fails", h: "What happens to the rest?", 
+      p: ["In a chain it stops at the fault. In a group the others go on, only `get()` raises the exception. In a chord the end is **not** started if one part fails for good: the body gets the state FAILURE with a `ChordError`. The other two sizes exist, nobody writes them into the database, and the seller waits. In all cases you must say yourself what shall happen.",
+          "For this there is `link_error`: `flow.on_error(photo_failed.si(7))` calls a task in case of a fault, which sets the status to “failed”. For a chord there is a second way that is often better: let the parts **not fail**. They catch what is expected and return a value such as `{\"width\": 800, \"error\": \"too small\"}`. The end always runs, looks at the list and decides: good enough, or not? Retries within a part are unproblematic, since only the final result counts."],
+      c: ["warn","One failed part and the end of the chord never comes. Set an error task, or let the parts return their errors."], bad: ["flow"], o: {"mem":{"l":"A part fails","c":["1 of 3 sizes fails","ChordError, save does not run","photo stays “in work” for ever"],"hl":[2]}},
+      f: [["flow","mem","bad","ChordError, save does not run"]], note: "flow.on_error(photo_failed.si(7)).delay()", m: ["1 of 3 sizes fails","ChordError, save does not run","photo stays “in work” for ever"],
+      table: [["Form","One part fails"],["chain","the following ones are never sent"],["group","the others run on, `get()` raises"],["chord","the end does not run, `ChordError`"]] },
+    { tag: "CONCEPT", n: "Beat", h: "Who starts something every day at six?", 
+      p: ["`celery -A shop beat` is a clock and nothing else. It runs no tasks, it only **sends** them when they are due. The plan stands in the configuration: `beat_schedule = {\"daily-report\": {\"task\": \"report.daily\", \"schedule\": crontab(hour=6, minute=0)}}`. Instead of `crontab` a number of seconds is possible too. Set `timezone = \"Europe/Berlin\"`, since the default is UTC, and “at six” would otherwise be at seven or eight.",
+          "It remembers the last run in a small file, `celerybeat-schedule`. In a container this file is gone after each restart, so an interval begins anew; and a job of 6:00 is left out if beat was just not running at 6:00. If users are to change the plan, `django-celery-beat` keeps it in the database. For important jobs, do not rely on the time: at each run ask “what has not been done yet?” Then a missed run does not matter, since the next one catches up."],
+      c: ["key","Beat only sends. Set the time zone, and let the job ask what is still open."], on: ["beat"], o: {"mem":{"l":"Beat","c":["crontab(hour=6, minute=0)","beat sends report.daily","some worker runs it"],"hl":[2]}},
+      f: [["beat","mem","good","beat sends report.daily"]], note: "timezone = \"Europe/Berlin\"", m: ["crontab(hour=6, minute=0)","beat sends report.daily","some worker runs it"] },
+    { tag: "PROBLEM", n: "Twice at six", h: "Why did all customers get two newsletters?", 
+      p: ["Somebody scaled the deployment to two copies, and beat was in it. Two clocks, two messages, two newsletters. **Beat must run exactly once.** So it needs a deployment of its own with one copy, and with the strategy “first stop the old one, then start the new one”, since otherwise two run during a release. Never start workers with `--beat` in production, as every copy then has a clock of its own.",
+          "The second kind of double: a job runs every five minutes and sometimes needs seven. Then two overlap and process the same rows. A lock helps, such as `SET lock:sync NX EX 600` in Redis: whoever does not get it stops. The time limit of the lock must be longer than the job, but not infinite, or else a crash blocks it for ever. The best protection is again the key from the last lesson: `newsletter:2026-12-26:customer-17` in a unique column. Then two clocks do no harm."],
+      c: ["warn","Two beats send everything twice. One copy only, a lock against overlapping, and a key per day and customer."], bad: ["beat"], o: {"mem":{"l":"Twice at six","c":["replicas: 2, beat inside","6:00 and 6:00","each customer has two newsletters"],"hl":[2]}},
+      f: [["beat","mem","bad","6:00 and 6:00"]], note: "redis.set(\"lock:sync\", token, nx=True, ex=600)", m: ["replicas: 2, beat inside","6:00 and 6:00","each customer has two newsletters"] },
+    { tag: "CONCEPT", n: "What must I watch?", h: "How do I notice that something is wrong?", 
+      p: ["Four numbers are enough for the beginning. **Age of the oldest message** per queue, since it says how long customers wait; the length says less, because 10,000 short tasks can be a matter of seconds. **Error rate** and number of retries per task name. **Duration** per task name, the slowest percent and not the mean value. And **does anything run at all**: number of workers, and the time of the last success of each regular job.",
+          "The last one is the most important alarm for scheduled jobs. A job that does not run creates no error. So turn it round: each success reports itself to an external service, and if the report is missing, it raises the alarm. This is called a dead man’s switch. For looking there is Flower, a web page with workers and tasks. For numbers over time use Prometheus or OpenTelemetry, whose instrumentation also connects the request with the task it sent, in one trace."],
+      c: ["key","Age of the oldest message, errors, duration, last success. A job that does not run reports no error."], on: ["watch"], o: {"mem":{"l":"What must I watch?","c":["report.daily did not run","no error in any log","the missing “success” raises the alarm"],"hl":[2]}},
+      f: [["watch","mem","good","no error in any log"]], note: "celery -A shop inspect active;  celery -A shop flower", m: ["report.daily did not run","no error in any log","the missing “success” raises the alarm"] },
+    { tag: "CONCEPT", n: "Finding one task", h: "How do I follow order 17 through everything?", 
+      p: ["Give the task a trace. Log at the beginning and end with name, id, attempt and business key: `order=17`. In the web request there is a request id; send it along as a header, `apply_async(headers={\"request_id\": …})`, and put it into each log line of the worker. Then one search shows the whole way from the click to the mail. With OpenTelemetry this happens automatically through signals.",
+          "Celery’s **signals** are the place for such things: `task_prerun`, `task_postrun`, `task_failure`, `task_retry`, `worker_process_init`. The last one is also important for connections: whatever was opened before the fork must not be shared by the children, so open connection pools there. For errors use a collector such as Sentry; it groups the same ones and shows the arguments. Take care that there is no personal data in the arguments. Another reason to send ids only."],
+      c: ["key","One id from the click to the mail, in each log line. Signals are the place for it."], on: ["watch"], o: {"mem":{"l":"Finding one task","c":["request_id=ab12","as header into the task, from there into each log line","one search shows the whole way"],"hl":[2]}},
+      f: [["watch","mem","good","as header into the task, from there into each log line"]], note: "@worker_process_init.connect   # open connections here, after the fork", m: ["request_id=ab12","as header into the task, from there into each log line","one search shows the whole way"] },
+    { tag: "TRADE-OFF", n: "Where Canvas ends", h: "When is a workflow too large for Celery?", 
+      p: ["Three steps in a chain are pleasant. With twelve steps, conditions, waiting for a person and undoing when something fails, it becomes hard. The state of the whole exists nowhere, only messages. “Where is order 17?” cannot be answered. You cannot change a running workflow, and a chain that waits for three days for a signature is not possible. Then you begin to write status columns, and rebuild a workflow engine without noticing.",
+          "Before this point: keep the **state in your own table** and let each task decide the next step, `if order.state == \"checked\": resize.delay(…)`. That is a simple state machine, easy to query and to repair. It suits most shops. If it becomes more, with waiting for days and undoing, look at Temporal, which comes at the end of this module. For data pipelines with dependencies between daily jobs there are Airflow, Dagster and Prefect."],
+      c: ["key","Up to a handful of steps: Canvas. With state and conditions: own table. Days and undoing: Temporal."], on: ["flow"], o: {"mem":{"l":"Where Canvas ends","c":["“Where is order 17 right now?”","Canvas has no answer","a table with a state has one"],"hl":[2]}},
+      f: [["flow","mem","good","Canvas has no answer"]], note: "if photo.state == \"checked\": resize_all.delay(photo.id)", m: ["“Where is order 17 right now?”","Canvas has no answer","a table with a state has one"],
+      table: [["Need","Tool"],["2 to 5 steps, no waiting","chain, chord"],["state that people ask for","own table, one step per task"],["days, persons, undoing","Temporal"],["daily data pipelines","Airflow, Dagster, Prefect"]] },
+    { tag: "INTERVIEW", n: "“Process 1 million rows”", h: "How do you divide it?", 
+      p: ["“I would not make a million tasks and not one. A starting task reads the ids in pages of a thousand by the key, not by OFFSET, and sends one task per page. Each page is idempotent and can be repeated. The progress stands in a table: page, state, attempts. When the last page is finished, an atomic counter starts the end, that is a chord or my own query.” In addition: a queue of its own, so that the mails do not wait, and a limit for the load on the database.",
+          "Further questions: “What happens in a chord if a part fails?” The end does not run; `on_error`, or errors as values. “How does the chord know that all are ready?” An atomic counter in the backend. “Beat twice?” One copy, a lock, a key per day. “How do you notice that a nightly job has not run?” Dead man’s switch. “Where does Canvas end?” State, waiting, undoing. With this you have shown the operation and not just the syntax."],
+      c: ["key","Pages rather than single rows, progress in a table, one atomic counter for the end."], on: ["flow"], o: {"mem":{"l":"“Process 1 million rows”","c":["1,000,000 rows","1,000 pages of 1,000","one page fails: repeat one page"],"hl":[2]}},
+      f: [["flow","mem","good","1,000 pages of 1,000"]], note: "WHERE id > :last ORDER BY id LIMIT 1000", m: ["1,000,000 rows","1,000 pages of 1,000","one page fails: repeat one page"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Describe the order from outside. A chain passes the result to the front of the next one, `si` prevents that. A group runs at once, a chord continues when all are ready, and needs a backend. Think about the failure for each form: who sets the status to “failed”? Pass on ids and paths, and divide large quantities into pages.",
+          "Beat is a clock that may exist only once, with a time zone and with jobs that catch up on what is open. Watch the age of the oldest message, errors, duration and the last success. And notice when a workflow grows out of its shoes: as soon as somebody asks “where is it right now?”, the state belongs in a table. Celery is large, and often a smaller tool would be enough. The next lesson compares them: RQ, Dramatiq, ARQ and Taskiq."],
+      c: ["key","chain, group, chord for a few steps. Beat once. State in the table as soon as somebody asks for it."], on: ["flow"], o: {"mem":{"l":"The rules","c":["photo: check → sizes → save → notify","chain with a chord in it, on_error","each step can be repeated by itself"],"hl":[2]}},
+      f: [["flow","mem","good","chain with a chord in it, on_error"]], note: "check.si(7) | group(…) | save.s(7) | notify.si(7)", m: ["photo: check → sizes → save → notify","chain with a chord in it, on_error","each step can be repeated by itself"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_canvas.py", src: `from dataclasses import dataclass
+
+TASKS, LOG = {}, []
+
+@dataclass(frozen=True)
+class Sig:
+    """A call as data: which task, which arguments, and whether it takes the previous result."""
+    name: str
+    args: tuple = ()
+    fixed: bool = False
+
+def task(func):
+    TASKS[func.__name__] = func
+    func.s = lambda *args: Sig(func.__name__, args)
+    func.si = lambda *args: Sig(func.__name__, args, fixed=True)
+    return func
+
+def call(sig, previous=None, first=False):
+    args = sig.args if sig.fixed or first else (previous, *sig.args)
+    LOG.append(f"{sig.name}{args if len(args) != 1 else f'({args[0]!r})'}")
+    return TASKS[sig.name](*args)
+
+def run(flow, on_error=None):
+    """A list is a chain. A tuple inside it is a group, and what follows a group gets all results: a chord."""
+    result = None
+    for i, step in enumerate(flow):
+        try:
+            result = ([call(s, result, i == 0) for s in step] if isinstance(step, tuple)
+                      else call(step, result, i == 0))
+        except Exception as error:
+            LOG.append(f"stopped: {type(error).__name__}: {error}")
+            return call(on_error, first=True) if on_error else None
+    return result
+
+@task
+def check(photo): return f"{photo}.jpg"
+@task
+def resize(path, width):
+    if width > 2000: raise ValueError(f"{width} is too large")
+    return f"{path}@{width}"
+@task
+def save(files, photo): return f"{len(files)} files for {photo}"
+@task
+def notify(photo): return f"seller of {photo} informed"
+@task
+def failed(photo): return f"{photo}: failed"
+
+def flow(sizes):
+    return [check.s(7), tuple(resize.s(w) for w in sizes), save.s(7), notify.si(7)]
+
+for title, steps in ("good", flow((200, 800))), ("one part fails", flow((200, 9999))), ("s instead of si", [check.s(7), notify.s(7)]):
+    LOG.clear()
+    result = run(steps, on_error=failed.si(7))
+    print(f"--- {title}", *LOG, f"= {result}", sep="\\n  ")`, out: `--- good
+  check(7)
+  resize('7.jpg', 200)
+  resize('7.jpg', 800)
+  save(['7.jpg@200', '7.jpg@800'], 7)
+  notify(7)
+  = seller of 7 informed
+--- one part fails
+  check(7)
+  resize('7.jpg', 200)
+  resize('7.jpg', 9999)
+  stopped: ValueError: 9999 is too large
+  failed(7)
+  = 7: failed
+--- s instead of si
+  check(7)
+  notify('7.jpg', 7)
+  stopped: TypeError: notify() takes 1 positional argument but 2 were given
+  failed(7)
+  = 7: failed
+` },
+  codes: [{ title: 'PYTHON', name: "chord_counter.py", src: `import random
+
+class Backend:
+    """Counts finished parts. incr is one step, as in Redis; get and set are two."""
+    def __init__(self): self.count, self.results = 0, {}
+    def incr(self):
+        self.count += 1
+        return self.count
+
+def part_atomic(backend, total, i, started):
+    yield                                                # the work; other workers go on here
+    backend.results[i] = f"part {i}"
+    if backend.incr() == total:
+        started.append([backend.results[k] for k in range(total)])
+
+def part_naive(backend, total, i, started):
+    yield
+    backend.results[i] = f"part {i}"
+    seen = backend.count                                 # read …
+    yield                                                # … somebody else gets in between …
+    backend.count = seen + 1                             # … and write
+    if backend.count == total:
+        started.append(True)
+
+def race(part, total=3, seed=0):
+    rng, backend, started = random.Random(seed), Backend(), []
+    running = [part(backend, total, i, started) for i in range(total)]
+    while running:
+        worker = rng.choice(running)
+        if next(worker, "end") == "end":
+            running.remove(worker)
+    return len(started)
+
+for name, part in ("atomic counter", part_atomic), ("read and write", part_naive):
+    ends = [race(part, seed=s) for s in range(1000)]
+    print(f"{name}: end started once in {ends.count(1)}, never in {ends.count(0)} of 1000 runs")`, out: `atomic counter: end started once in 1000, never in 0 of 1000 runs
+read and write: end started once in 256, never in 744 of 1000 runs
+` }, { title: 'PYTHON', name: "photos.py", norun: true, src: `from celery import Celery, chord, group
+from celery.schedules import crontab
+
+app = Celery("shop", broker="redis://localhost:6379/0", backend="redis://localhost:6379/1")
+app.conf.timezone = "Europe/Berlin"
+app.conf.beat_schedule = {
+    "daily-report": {"task": "report.daily", "schedule": crontab(hour=6, minute=0)},
+    "open-photos": {"task": "photo.catch_up", "schedule": 300.0, "options": {"expires": 240}},
+}
+
+SIZES = (200, 800, 1600)
+
+def process(photo_id: int):
+    flow = (
+        check.si(photo_id)                                   # returns the path
+        | group(resize.s(width) for width in SIZES)          # resize(path, width)
+        | save.s(photo_id)                                   # save([files], photo_id): this makes it a chord
+        | notify.si(photo_id)
+    )
+    return flow.on_error(photo_failed.si(photo_id)).delay()
+
+@app.task(name="photo.catch_up")
+def catch_up():
+    """Does not rely on the clock: asks what is still open."""
+    for photo_id in photos_without_sizes(older_than="10 minutes", limit=500):
+        process(photo_id)
+
+# celery -A photos worker --concurrency=4
+# celery -A photos beat                                      # exactly one copy` }],
+  quiz: [["What does the task after `resize.s(800)` in a chain get?",["Nothing","The result of resize as its first argument","The arguments of resize"],1,"With `.si()` it would get only its own arguments."],["One of three parts of a chord fails for good. What about the end?",["It runs with two results","It waits for a repetition","It does not run, and the chord has the state FAILURE"],2,"Use on_error, or let the parts return their errors as values."],["Why must beat run only once?",["Every copy sends all jobs, so they run twice","It needs much memory","The broker allows only one"],0,"Beat has no knowledge of other copies."]],
+  cheat: ["`f.s(1)`: called as `f(result, 1)`. `f.si(1)`: called as `f(1)`. Options: `.set(queue=…, countdown=…)`.","Chain `a.s() | b.s()`: one after the other. Group: all at once, results in the order of the group.","Chord: group plus end; counts in the result backend, so no `ignore_result` for its parts.","Failure: chain stops, chord end does not run. `flow.on_error(f.si(id))`, or errors as return values.","Pass on ids and paths. Large quantities in pages (`chunks`, `itertools.batched`).","Beat: one copy, `timezone`, lock against overlapping, job asks “what is still open?”.","Watch: age of the oldest message, error rate, duration, last success (dead man’s switch).","“Where is it right now?” → state in your own table. Days, persons, undoing → Temporal."],
+}),
+/* == end celery-workflows == */
 };
