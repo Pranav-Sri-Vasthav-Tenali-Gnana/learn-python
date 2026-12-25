@@ -1,287 +1,4 @@
 export default {
-/* == structured-concurrency == */
-'structured-concurrency': [
-  ["m", "When does the block of `async with asyncio.TaskGroup() as tg:` end?", ["As soon as the last line inside has run","When all tasks of the group have ended","When the first task has a result","When you call `tg.wait()`"], 1, "The group waits for its children, also for those that were started by other children."],
-  ["m", "One task of a group raises ValueError. What does the group do first?", ["It raises the error at once","It waits until the others finish normally","It cancels the tasks that are still running","It starts the failed task again"], 2, "Cancel, then wait for the end of all tasks, then raise the parcel."],
-  ["m", "What type of exception comes out of a TaskGroup when a single task raises KeyError?", ["ExceptionGroup with one KeyError inside","KeyError","CancelledError","RuntimeError"], 0, "The type does not depend on the number of errors. So `except KeyError` around the block never matches."],
-  ["m", "Why should you keep the return value of `asyncio.create_task(...)`?", ["Without it the task never starts","Otherwise the task runs in another thread","Because a task has to be started with `.start()`","The loop holds only a weak reference, so the task may be collected before its end"], 3, "The documentation asks for a strong reference, for example a variable, a set or a TaskGroup."],
-  ["m", "`await asyncio.gather(a(), b())`: `a` fails after one second, `b` needs three. What happens to `b`?", ["It is cancelled","It goes on running, but nobody waits for it","It starts only after `a`","Its result is added to the exception"], 1, "`gather` passes on the first error and leaves the siblings alone. That is the main difference to a TaskGroup."],
-  ["m", "What does `gather(..., return_exceptions=True)` return when one of three jobs fails?", ["Only the two good results","An ExceptionGroup","A list of three elements, one of them the exception object","None for the failed one"], 2, "Errors become ordinary values in the list. You have to look for them, for example with `isinstance(x, Exception)`."],
-  ["m", "The weather on a page is optional. Where do you catch its ConnectionError?", ["Inside the task of the weather","Around the TaskGroup with `except*`","In the handler of the event loop","Nowhere, the group ignores it"], 0, "Outside it would be too late: the group has already cancelled the flight and the hotel."],
-  ["m", "How many tasks may run in one TaskGroup at the same time?", ["As many as the computer has cores","100 by default","1,000, then `create_task` waits","As many as you like, there is no limit"], 3, "A limit is your job: a Semaphore, or a fixed number of workers with a queue."],
-  ["m", "When can you read `t.result()` of a task of the group safely?", ["Directly after `tg.create_task`","After the block","Only in a callback","Only after `await tg`"], 1, "Inside the block the task may still be running, and `result()` raises InvalidStateError. After the block all are done and successful."],
-  ["m", "A child of a group is cancelled with `child.cancel()`. What does the group do?", ["It raises an ExceptionGroup with a CancelledError","It cancels all other children","It goes on with the others and raises nothing","It starts the child again"], 2, "A cancelled child is no error for the group. Only other exceptions bring it down."],
-  ["m", "What does Python 3.15 add to TaskGroup?", ["`tg.cancel()`, which ends the block early without an exception","A parameter for the largest number of tasks","`tg.results()`, a list of all results","Automatic retries"], 0, "Before, people used a task that raises a private exception, or cancelled the tasks one by one."],
-  ["m", "What does “structured” mean in structured concurrency?", ["The tasks run in the order of their creation","Every task has a name","Tasks may only call functions with type hints","The lifetime of a task is bound to a block in the code"], 3, "One entrance and one exit, as with `if` or a function call. Behind the block nothing of it runs any more."],
-  ["m", "What can `except* OSError as eg:` do that `except OSError` cannot?", ["Catch errors of other threads","Take the matching errors out of an ExceptionGroup and let the rest travel on","Catch CancelledError as well","Try the block again"], 1, "`eg` is itself a group; the single errors are in `eg.exceptions`."],
-  ["m", "A mail is sent after the request has been answered. Which parent does its task get?", ["The TaskGroup of the request","None, background tasks need none","A group that lives as long as the application","The garbage collector"], 2, "With the group of the request the customer would have to wait for the mail."],
-  ["m", "A background task in the group of the application raises an error that nobody catches. What is the consequence?", ["The group cancels all its other tasks","Only this task ends","The error is logged and forgotten","The task is started again"], 0, "So long-lived tasks catch and log their own errors."],
-  ["m", "Which tool gives you each result as soon as it is there?", ["`asyncio.gather`","`TaskGroup`","`asyncio.sleep(0)`","`asyncio.as_completed`"], 3, "Since 3.13 it also works with `async for`, and then it gives you the original task objects."],
-  ["m", "A child of the group catches CancelledError and goes on with its loop. What follows?", ["The group kills it after five seconds","The group waits for it, perhaps for ever","The group raises a RuntimeError","The child gets a second loop"], 1, "The group really waits for its children. Nobody can end a task by force, it has to cooperate."],
-  ["m", "The code inside the `async with` block itself waits with `await asyncio.sleep(60)`. A child fails after one second. What happens to the sleep?", ["It runs to its end","It is moved into a thread","It is cancelled, and the block ends","It raises the error of the child directly"], 2, "The parent is cancelled too, so that the group can react at once. The CancelledError is swallowed by the group and replaced by the ExceptionGroup."],
-  ["m", "5,000 addresses are to be fetched, at most twenty at a time and with little memory. What is best?", ["Twenty workers in a group that take addresses from a queue","5,000 tasks with `gather`","5,000 threads","One task that awaits one address after the other"], 0, "A Semaphore also keeps the limit, but all 5,000 tasks exist from the start."],
-  ["m", "Does a TaskGroup make calculations faster?", ["Yes, it spreads them over the cores","Yes, from Python 3.14 on","Only with `asyncio.run(debug=False)`","No, all its tasks run in one thread"], 3, "Only waiting overlaps. Calculations belong in processes or in the free-threaded build."],
-  ["o", `import asyncio
-async def f(x):
-    await asyncio.sleep(0.01 * x)
-    return x * 10
-async def main():
-    async with asyncio.TaskGroup() as tg:
-        ts = [tg.create_task(f(x)) for x in (3, 1, 2)]
-    print([t.result() for t in ts])
-await main()`, ["[10, 20, 30]","[30, 10, 20]","[None, None, None]","asyncio.exceptions.InvalidStateError: Result is not set."], 1, "The list has the order in which the tasks were created, whichever ended first."],
-  ["o", `import asyncio
-async def bad():
-    raise ValueError("x")
-async def main():
-    try:
-        async with asyncio.TaskGroup() as tg:
-            tg.create_task(bad())
-    except ValueError:
-        print("A")
-    except ExceptionGroup as eg:
-        print("B", len(eg.exceptions))
-await main()`, ["A","A 1","B 1","ValueError: x"], 2, "The parcel is not a ValueError, even if it holds only one."],
-  ["o", `import asyncio
-log = []
-async def slow():
-    try:
-        await asyncio.sleep(5)
-        log.append("slept")
-    finally:
-        log.append("cleanup")
-async def bad():
-    await asyncio.sleep(0.01)
-    raise OSError("disk")
-async def main():
-    try:
-        async with asyncio.TaskGroup() as tg:
-            tg.create_task(slow()); tg.create_task(bad())
-    except* OSError:
-        log.append("caught")
-await main()
-print(log)`, ["['cleanup', 'caught']","['caught', 'cleanup']","['slept', 'cleanup', 'caught']","['caught']"], 0, "The group waits for the cleanup of the cancelled sibling before it raises."],
-  ["o", `import asyncio
-async def job(n):
-    if n == 2:
-        raise ValueError(n)
-    return n
-async def main():
-    r = await asyncio.gather(job(1), job(2), job(3), return_exceptions=True)
-    print([x if isinstance(x, int) else type(x).__name__ for x in r])
-await main()`, ["[1, 3]","['ValueError']","[1, None, 3]","[1, 'ValueError', 3]"], 3, "The error sits at its own place in the list, and nothing is raised."],
-  ["o", `import asyncio
-done = []
-async def ok():
-    await asyncio.sleep(0.03)
-    done.append("ok")
-async def bad():
-    raise ValueError
-async def main():
-    try:
-        await asyncio.gather(ok(), bad())
-    except ValueError:
-        print(done, end=" ")
-    await asyncio.sleep(0.08)
-    print(done)
-await main()`, ["[] []","[] ['ok']","['ok'] ['ok']","ValueError"], 1, "`gather` raises at once, but `ok` goes on in the background."],
-  ["o", `import asyncio
-async def forever():
-    await asyncio.sleep(100)
-async def main():
-    async with asyncio.TaskGroup() as tg:
-        t = tg.create_task(forever())
-        await asyncio.sleep(0)
-        t.cancel()
-    print(t.cancelled(), "after")
-await main()`, ["False after","asyncio.exceptions.CancelledError","True after","ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)"], 2, "A child that was cancelled on purpose is no error for the group."],
-  ["o", `import asyncio
-async def fail(e):
-    raise e
-async def main():
-    try:
-        async with asyncio.TaskGroup() as tg:
-            tg.create_task(fail(ValueError("v")))
-            tg.create_task(fail(KeyError("k")))
-    except* ValueError:
-        print("V", end=" ")
-    except* KeyError:
-        print("K", end=" ")
-    print("end")
-await main()`, ["V K end","V end","K end","V K"], 0, "Both tasks had already begun, so both errors are in the parcel, and both branches run."],
-  ["o", `import asyncio
-async def child(tg, n):
-    print(n, end=" ")
-    if n < 3:
-        tg.create_task(child(tg, n + 1))
-async def main():
-    async with asyncio.TaskGroup() as tg:
-        tg.create_task(child(tg, 1))
-    print("end")
-await main()`, ["1 end","1 end 2 3","RuntimeError: TaskGroup is finished","1 2 3 end"], 3, "A child may start further tasks. The group waits for the grandchildren as well."],
-  ["o", `import asyncio
-async def main():
-    async with asyncio.TaskGroup() as tg:
-        pass
-    c = asyncio.sleep(0)
-    try:
-        tg.create_task(c)
-    except RuntimeError:
-        print("closed")
-    c.close()
-await main()`, ["nothing is printed","closed","end","AttributeError"], 1, "After its block a group takes no more tasks. That is the promise that nothing gets out."],
-  ["o", `import asyncio
-async def f(name, s):
-    await asyncio.sleep(s)
-    return name
-async def main():
-    out = []
-    for c in asyncio.as_completed([f("a", 0.09), f("b", 0.01), f("c", 0.05)]):
-        out.append(await c)
-    print(out)
-await main()`, ["['a', 'b', 'c']","['c', 'b', 'a']","['b', 'c', 'a']","['b', 'a', 'c']"], 2, "The order is that of finishing, not that of the arguments."],
-  ["o", `import asyncio
-async def opt():
-    try:
-        raise ConnectionError
-    except ConnectionError:
-        return None
-async def must():
-    await asyncio.sleep(0.01)
-    return "hotel"
-async def main():
-    async with asyncio.TaskGroup() as tg:
-        a, b = tg.create_task(opt()), tg.create_task(must())
-    print(a.result(), b.result())
-await main()`, ["None hotel","None None","ConnectionError","hotel"], 0, "The error is caught inside the task, so the group sees a task that ended normally."],
-  ["o", `import asyncio
-async def first(tg, name, s, out):
-    await asyncio.sleep(s)
-    out.append(name)
-    tg.cancel()
-async def main():
-    out = []
-    async with asyncio.TaskGroup() as tg:
-        tg.create_task(first(tg, "slow", 0.5, out))
-        tg.create_task(first(tg, "fast", 0.01, out))
-    print(out, "no error")
-await main()`, ["['fast', 'slow'] no error","asyncio.exceptions.CancelledError","[] no error","['fast'] no error"], 3, "`cancel()` ends all tasks of the group, and the block is left without an exception.", {"py":"3.15"}],
-  ["t", "What is structured concurrency, and what does it promise?", "The lifetime of tasks is bound to a block of code: what is started inside has ended when the block is left. Three promises follow. No task is lost, because the block waits for all. No error is lost, because it comes out of the block. And cancelling the parent reaches all children, so nothing goes on running unseen. In Python this is `asyncio.TaskGroup` since 3.11. The idea was made popular by the nurseries of Trio; Kotlin and Java have similar scopes."],
-  ["t", "Compare `TaskGroup` and `gather` in the error case.", "When one task fails, `gather` passes the first error on at once, and the others go on running without anybody waiting for them. Their later errors and results are lost, and they may still hold connections. A TaskGroup cancels the siblings, waits until they have cleaned up, and then raises an ExceptionGroup with all errors. For independent jobs where each may fail I use `gather(..., return_exceptions=True)`, which waits for all and gives me the errors as values. For work that belongs together I use the group."],
-  ["t", "Why is “fire and forget” with `create_task` dangerous?", "For two reasons. The event loop holds only a weak reference to the task, so without a variable it can be collected by the garbage collector in the middle of its work. And its exception is stored in the task and reaches nobody; at best the log says much later “Task exception was never retrieved”. In addition nobody waits for the task at shutdown, so it is cut off. I give the task a parent: a long-lived TaskGroup, or a set with `add_done_callback(tasks.discard)`, and the task logs its own errors."],
-  ["t", "A page needs three services. Two are required, one is optional. How do you build it?", "One TaskGroup with three tasks. The optional service is wrapped in a small coroutine that catches its expected errors, for example ConnectionError and TimeoutError, and returns None, so for the group it ends normally. The required ones do not catch anything: if one fails, the group cancels the others and raises. Around it I open the parcel with `except*` and turn it into one clear answer for the user. I also give the whole block a time limit with `asyncio.timeout`, so that a slow service does not hold the page for ever."],
-  ["t", "Why does a TaskGroup raise an ExceptionGroup and not simply the first error?", "Several tasks can fail at nearly the same time, and a sibling may fail while it cleans up after being cancelled. If only the first error came out, the others would disappear, and one of them might be the real cause. A fixed type is also easier to handle than one that changes with the number of errors. The price is that a plain `except ValueError` does not match; you need `except*`. At the border of a module I often turn the parcel into one exception of my own, so that callers need not know that there were tasks inside."],
-  ["t", "How do you limit the number of tasks that work at the same time?", "The TaskGroup has no parameter for it. The short way is a Semaphore: each task does `async with sem:` around the expensive part. All tasks exist from the beginning, though, which costs memory with very long lists. The other way is a fixed number of workers in the group that read from an `asyncio.Queue`; only as many tasks exist as there are workers, and with a `maxsize` the producer is slowed down too. In both cases each job catches its own expected errors, because otherwise a single failure cancels the whole run."],
-  ["t", "Where do you start background work that has to outlive a request?", "In a group that lives as long as the application: it is opened when the server starts and closed at shutdown, for example in the lifespan function of the framework. Request handlers start tasks in it. Since one error would cancel all the others, each background task catches and logs everything itself. At shutdown the group waits, or cancels its tasks after a time limit. If the work must survive a crash, for example an invoice, a task in memory is not enough, and I put it into a database table or a message queue."],
-  ["t", "A TaskGroup block does not end although one task has failed long ago. What do you look for?", "The group has cancelled the siblings and now waits for them. One of them does not end. Either it catches CancelledError and goes on, often through a bare `except:` or `except BaseException` in a loop, or it does long work in its `finally`, for example closes a connection to a server that no longer answers, or it blocks in synchronous code. I print the tasks with `asyncio.all_tasks()` and `task.print_stack()`, or use `python -m asyncio ps PID` from 3.14. The repair is to pass CancelledError on and to put a time limit on the cleanup."],
-  ["t", "How do you end a TaskGroup early when you already have what you need?", "In Python 3.15 I call `tg.cancel()`: all tasks of the group are cancelled, and the block ends without an exception. In older versions I cancel the children one by one with `task.cancel()`, which the group accepts silently, or I use the documented trick: a task raises a private exception, and `except*` around the block swallows it. For the simple race “first answer wins” `asyncio.wait` with `FIRST_COMPLETED` also works, but then I have to cancel the rest and wait for it myself."],
-  ["t", "What does the comparison with `goto` say about `create_task`?", "With `goto` the program could jump anywhere, so you could not understand a part without reading the whole. A bare `create_task` is similar: the function returns, but something of it goes on running, and the caller cannot see this. Questions like “is the file closed now?” have no local answer. With a TaskGroup a function that starts tasks also waits for them, so from outside it looks like an ordinary call: when it returns, it is finished. If it wants to leave something running, it has to ask for a group from its caller, and then the signature shows it."],
-  ["c", "Fetch all or nothing", "Write `async def fetch_all(fetch, names)`. It calls `await fetch(name)` for all names at the same time and returns a dict name → result in the order of `names`. If one call fails, the others are cancelled and have ended before `fetch_all` raises; the first error comes out as itself, not as an ExceptionGroup.", `import asyncio
-async def fetch_all(fetch, names):
-    results = await asyncio.gather(*(fetch(n) for n in names))
-    return dict(zip(names, results))`, `import asyncio
-log, active = [], []
-async def fetch(n):
-    active.append(n)
-    try:
-        await asyncio.sleep(0.02 if n != "slow" else 0.2)
-        if n == "bad":
-            raise KeyError("bad")
-        return n.upper()
-    except asyncio.CancelledError:
-        log.append(n)
-        raise
-    finally:
-        active.remove(n)
-r = await fetch_all(fetch, ["b", "a"])
-assert list(r.items()) == [("b", "B"), ("a", "A")]
-try:
-    await fetch_all(fetch, ["slow", "bad"])
-except KeyError as e:
-    assert e.args == ("bad",)
-else:
-    raise AssertionError("the KeyError must come out")
-assert log == ["slow"], "the slow one must be cancelled"
-assert not active, "nothing may run on"
-assert await fetch_all(fetch, []) == {}`, `import asyncio
-async def fetch_all(fetch, names):
-    try:
-        async with asyncio.TaskGroup() as tg:
-            tasks = {n: tg.create_task(fetch(n)) for n in names}
-    except ExceptionGroup as eg:
-        raise eg.exceptions[0] from None
-    return {n: t.result() for n, t in tasks.items()}`],
-  ["c", "At most n at a time", "Write `async def run_limited(jobs, limit)`. `jobs` is a list of functions without parameters that return a coroutine. At most `limit` of them run at the same time. Return a list in the order of `jobs`; a job that fails with an Exception leaves its exception object at its place and does not disturb the others.", `import asyncio
-async def run_limited(jobs, limit):
-    return await asyncio.gather(*(j() for j in jobs))`, `import asyncio
-now = top = 0
-def make(i):
-    async def job():
-        global now, top
-        now += 1; top = max(top, now)
-        try:
-            await asyncio.sleep(0.01)
-            if i == 3:
-                raise ValueError(i)
-            return i * i
-        finally:
-            now -= 1
-    return job
-r = await run_limited([make(i) for i in range(8)], 3)
-assert top == 3, f"{top} at the same time"
-assert isinstance(r[3], ValueError)
-assert [x for i, x in enumerate(r) if i != 3] == [0, 1, 4, 16, 25, 36, 49]
-assert await run_limited([], 2) == []`, `import asyncio
-async def run_limited(jobs, limit):
-    sem = asyncio.Semaphore(limit)
-    async def one(job):
-        async with sem:
-            try:
-                return await job()
-            except Exception as e:
-                return e
-    async with asyncio.TaskGroup() as tg:
-        tasks = [tg.create_task(one(j)) for j in jobs]
-    return [t.result() for t in tasks]`],
-  ["c", "A home for background tasks", "Write `class Background`, an async context manager. `bg.start(coro)` starts a task and returns at once. A failing task disturbs nobody; its exception is added to the list `bg.errors`. When the block is left, all started tasks have ended.", `import asyncio
-class Background:
-    def __init__(self):
-        self.errors = []
-    async def __aenter__(self):
-        return self
-    async def __aexit__(self, *exc):
-        pass
-    def start(self, coro):
-        asyncio.create_task(coro)`, `import asyncio
-done = []
-async def ok(n):
-    await asyncio.sleep(0.02 * n)
-    done.append(n)
-async def bad():
-    raise RuntimeError("mail server")
-async with Background() as bg:
-    bg.start(ok(2)); bg.start(bad()); bg.start(ok(1))
-    assert done == [], "start must not wait"
-assert done == [1, 2], "the block must wait for all"
-assert [str(e) for e in bg.errors] == ["mail server"]`, `import asyncio
-class Background:
-    def __init__(self):
-        self.errors = []
-        self._tg = asyncio.TaskGroup()
-    async def __aenter__(self):
-        await self._tg.__aenter__()
-        return self
-    async def __aexit__(self, *exc):
-        return await self._tg.__aexit__(*exc)
-    def start(self, coro):
-        self._tg.create_task(self._guard(coro))
-    async def _guard(self, coro):
-        try:
-            await coro
-        except Exception as e:
-            self.errors.append(e)`],
-],
-/* == end structured-concurrency == */
 /* == cancellation-timeouts == */
 'cancellation-timeouts': [
   ["m", "What does `task.cancel()` do at the moment of the call?", ["It stops the task and frees its memory","It waits until the task has ended","It notes a request; the task gets a CancelledError at its next turn","It raises CancelledError in the calling code"], 2, "The task is still alive when `cancel()` returns. It ends later, and only if it cooperates."],
@@ -562,4 +279,609 @@ async def finish(coro):
         raise`],
 ],
 /* == end cancellation-timeouts == */
+/* == structured-concurrency == */
+'structured-concurrency': [
+  ["m", "When does the block of `async with asyncio.TaskGroup() as tg:` end?", ["As soon as the last line inside has run","When all tasks of the group have ended","When the first task has a result","When you call `tg.wait()`"], 1, "The group waits for its children, also for those that were started by other children."],
+  ["m", "One task of a group raises ValueError. What does the group do first?", ["It raises the error at once","It waits until the others finish normally","It cancels the tasks that are still running","It starts the failed task again"], 2, "Cancel, then wait for the end of all tasks, then raise the parcel."],
+  ["m", "What type of exception comes out of a TaskGroup when a single task raises KeyError?", ["ExceptionGroup with one KeyError inside","KeyError","CancelledError","RuntimeError"], 0, "The type does not depend on the number of errors. So `except KeyError` around the block never matches."],
+  ["m", "Why should you keep the return value of `asyncio.create_task(...)`?", ["Without it the task never starts","Otherwise the task runs in another thread","Because a task has to be started with `.start()`","The loop holds only a weak reference, so the task may be collected before its end"], 3, "The documentation asks for a strong reference, for example a variable, a set or a TaskGroup."],
+  ["m", "`await asyncio.gather(a(), b())`: `a` fails after one second, `b` needs three. What happens to `b`?", ["It is cancelled","It goes on running, but nobody waits for it","It starts only after `a`","Its result is added to the exception"], 1, "`gather` passes on the first error and leaves the siblings alone. That is the main difference to a TaskGroup."],
+  ["m", "What does `gather(..., return_exceptions=True)` return when one of three jobs fails?", ["Only the two good results","An ExceptionGroup","A list of three elements, one of them the exception object","None for the failed one"], 2, "Errors become ordinary values in the list. You have to look for them, for example with `isinstance(x, Exception)`."],
+  ["m", "The weather on a page is optional. Where do you catch its ConnectionError?", ["Inside the task of the weather","Around the TaskGroup with `except*`","In the handler of the event loop","Nowhere, the group ignores it"], 0, "Outside it would be too late: the group has already cancelled the flight and the hotel."],
+  ["m", "How many tasks may run in one TaskGroup at the same time?", ["As many as the computer has cores","100 by default","1,000, then `create_task` waits","As many as you like, there is no limit"], 3, "A limit is your job: a Semaphore, or a fixed number of workers with a queue."],
+  ["m", "When can you read `t.result()` of a task of the group safely?", ["Directly after `tg.create_task`","After the block","Only in a callback","Only after `await tg`"], 1, "Inside the block the task may still be running, and `result()` raises InvalidStateError. After the block all are done and successful."],
+  ["m", "A child of a group is cancelled with `child.cancel()`. What does the group do?", ["It raises an ExceptionGroup with a CancelledError","It cancels all other children","It goes on with the others and raises nothing","It starts the child again"], 2, "A cancelled child is no error for the group. Only other exceptions bring it down."],
+  ["m", "What does Python 3.15 add to TaskGroup?", ["`tg.cancel()`, which ends the block early without an exception","A parameter for the largest number of tasks","`tg.results()`, a list of all results","Automatic retries"], 0, "Before, people used a task that raises a private exception, or cancelled the tasks one by one."],
+  ["m", "What does “structured” mean in structured concurrency?", ["The tasks run in the order of their creation","Every task has a name","Tasks may only call functions with type hints","The lifetime of a task is bound to a block in the code"], 3, "One entrance and one exit, as with `if` or a function call. Behind the block nothing of it runs any more."],
+  ["m", "What can `except* OSError as eg:` do that `except OSError` cannot?", ["Catch errors of other threads","Take the matching errors out of an ExceptionGroup and let the rest travel on","Catch CancelledError as well","Try the block again"], 1, "`eg` is itself a group; the single errors are in `eg.exceptions`."],
+  ["m", "A mail is sent after the request has been answered. Which parent does its task get?", ["The TaskGroup of the request","None, background tasks need none","A group that lives as long as the application","The garbage collector"], 2, "With the group of the request the customer would have to wait for the mail."],
+  ["m", "A background task in the group of the application raises an error that nobody catches. What is the consequence?", ["The group cancels all its other tasks","Only this task ends","The error is logged and forgotten","The task is started again"], 0, "So long-lived tasks catch and log their own errors."],
+  ["m", "Which tool gives you each result as soon as it is there?", ["`asyncio.gather`","`TaskGroup`","`asyncio.sleep(0)`","`asyncio.as_completed`"], 3, "Since 3.13 it also works with `async for`, and then it gives you the original task objects."],
+  ["m", "A child of the group catches CancelledError and goes on with its loop. What follows?", ["The group kills it after five seconds","The group waits for it, perhaps for ever","The group raises a RuntimeError","The child gets a second loop"], 1, "The group really waits for its children. Nobody can end a task by force, it has to cooperate."],
+  ["m", "The code inside the `async with` block itself waits with `await asyncio.sleep(60)`. A child fails after one second. What happens to the sleep?", ["It runs to its end","It is moved into a thread","It is cancelled, and the block ends","It raises the error of the child directly"], 2, "The parent is cancelled too, so that the group can react at once. The CancelledError is swallowed by the group and replaced by the ExceptionGroup."],
+  ["m", "5,000 addresses are to be fetched, at most twenty at a time and with little memory. What is best?", ["Twenty workers in a group that take addresses from a queue","5,000 tasks with `gather`","5,000 threads","One task that awaits one address after the other"], 0, "A Semaphore also keeps the limit, but all 5,000 tasks exist from the start."],
+  ["m", "Does a TaskGroup make calculations faster?", ["Yes, it spreads them over the cores","Yes, from Python 3.14 on","Only with `asyncio.run(debug=False)`","No, all its tasks run in one thread"], 3, "Only waiting overlaps. Calculations belong in processes or in the free-threaded build."],
+  ["o", `import asyncio
+async def f(x):
+    await asyncio.sleep(0.01 * x)
+    return x * 10
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        ts = [tg.create_task(f(x)) for x in (3, 1, 2)]
+    print([t.result() for t in ts])
+await main()`, ["[10, 20, 30]","[30, 10, 20]","[None, None, None]","asyncio.exceptions.InvalidStateError: Result is not set."], 1, "The list has the order in which the tasks were created, whichever ended first."],
+  ["o", `import asyncio
+async def bad():
+    raise ValueError("x")
+async def main():
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(bad())
+    except ValueError:
+        print("A")
+    except ExceptionGroup as eg:
+        print("B", len(eg.exceptions))
+await main()`, ["A","A 1","B 1","ValueError: x"], 2, "The parcel is not a ValueError, even if it holds only one."],
+  ["o", `import asyncio
+log = []
+async def slow():
+    try:
+        await asyncio.sleep(5)
+        log.append("slept")
+    finally:
+        log.append("cleanup")
+async def bad():
+    await asyncio.sleep(0.01)
+    raise OSError("disk")
+async def main():
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(slow()); tg.create_task(bad())
+    except* OSError:
+        log.append("caught")
+await main()
+print(log)`, ["['cleanup', 'caught']","['caught', 'cleanup']","['slept', 'cleanup', 'caught']","['caught']"], 0, "The group waits for the cleanup of the cancelled sibling before it raises."],
+  ["o", `import asyncio
+async def job(n):
+    if n == 2:
+        raise ValueError(n)
+    return n
+async def main():
+    r = await asyncio.gather(job(1), job(2), job(3), return_exceptions=True)
+    print([x if isinstance(x, int) else type(x).__name__ for x in r])
+await main()`, ["[1, 3]","['ValueError']","[1, None, 3]","[1, 'ValueError', 3]"], 3, "The error sits at its own place in the list, and nothing is raised."],
+  ["o", `import asyncio
+done = []
+async def ok():
+    await asyncio.sleep(0.03)
+    done.append("ok")
+async def bad():
+    raise ValueError
+async def main():
+    try:
+        await asyncio.gather(ok(), bad())
+    except ValueError:
+        print(done, end=" ")
+    await asyncio.sleep(0.08)
+    print(done)
+await main()`, ["[] []","[] ['ok']","['ok'] ['ok']","ValueError"], 1, "`gather` raises at once, but `ok` goes on in the background."],
+  ["o", `import asyncio
+async def forever():
+    await asyncio.sleep(100)
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        t = tg.create_task(forever())
+        await asyncio.sleep(0)
+        t.cancel()
+    print(t.cancelled(), "after")
+await main()`, ["False after","asyncio.exceptions.CancelledError","True after","ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)"], 2, "A child that was cancelled on purpose is no error for the group."],
+  ["o", `import asyncio
+async def fail(e):
+    raise e
+async def main():
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(fail(ValueError("v")))
+            tg.create_task(fail(KeyError("k")))
+    except* ValueError:
+        print("V", end=" ")
+    except* KeyError:
+        print("K", end=" ")
+    print("end")
+await main()`, ["V K end","V end","K end","V K"], 0, "Both tasks had already begun, so both errors are in the parcel, and both branches run."],
+  ["o", `import asyncio
+async def child(tg, n):
+    print(n, end=" ")
+    if n < 3:
+        tg.create_task(child(tg, n + 1))
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        tg.create_task(child(tg, 1))
+    print("end")
+await main()`, ["1 end","1 end 2 3","RuntimeError: TaskGroup is finished","1 2 3 end"], 3, "A child may start further tasks. The group waits for the grandchildren as well."],
+  ["o", `import asyncio
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        pass
+    c = asyncio.sleep(0)
+    try:
+        tg.create_task(c)
+    except RuntimeError:
+        print("closed")
+    c.close()
+await main()`, ["nothing is printed","closed","end","AttributeError"], 1, "After its block a group takes no more tasks. That is the promise that nothing gets out."],
+  ["o", `import asyncio
+async def f(name, s):
+    await asyncio.sleep(s)
+    return name
+async def main():
+    out = []
+    for c in asyncio.as_completed([f("a", 0.4), f("b", 0.01), f("c", 0.2)]):
+        out.append(await c)
+    print(out)
+await main()`, ["['a', 'b', 'c']","['c', 'b', 'a']","['b', 'c', 'a']","['b', 'a', 'c']"], 2, "The order is that of finishing, not that of the arguments."],
+  ["o", `import asyncio
+async def opt():
+    try:
+        raise ConnectionError
+    except ConnectionError:
+        return None
+async def must():
+    await asyncio.sleep(0.01)
+    return "hotel"
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        a, b = tg.create_task(opt()), tg.create_task(must())
+    print(a.result(), b.result())
+await main()`, ["None hotel","None None","ConnectionError","hotel"], 0, "The error is caught inside the task, so the group sees a task that ended normally."],
+  ["o", `import asyncio
+async def first(tg, name, s, out):
+    await asyncio.sleep(s)
+    out.append(name)
+    tg.cancel()
+async def main():
+    out = []
+    async with asyncio.TaskGroup() as tg:
+        tg.create_task(first(tg, "slow", 0.5, out))
+        tg.create_task(first(tg, "fast", 0.01, out))
+    print(out, "no error")
+await main()`, ["['fast', 'slow'] no error","asyncio.exceptions.CancelledError","[] no error","['fast'] no error"], 3, "`cancel()` ends all tasks of the group, and the block is left without an exception.", {"py":"3.15"}],
+  ["t", "What is structured concurrency, and what does it promise?", "The lifetime of tasks is bound to a block of code: what is started inside has ended when the block is left. Three promises follow. No task is lost, because the block waits for all. No error is lost, because it comes out of the block. And cancelling the parent reaches all children, so nothing goes on running unseen. In Python this is `asyncio.TaskGroup` since 3.11. The idea was made popular by the nurseries of Trio; Kotlin and Java have similar scopes."],
+  ["t", "Compare `TaskGroup` and `gather` in the error case.", "When one task fails, `gather` passes the first error on at once, and the others go on running without anybody waiting for them. Their later errors and results are lost, and they may still hold connections. A TaskGroup cancels the siblings, waits until they have cleaned up, and then raises an ExceptionGroup with all errors. For independent jobs where each may fail I use `gather(..., return_exceptions=True)`, which waits for all and gives me the errors as values. For work that belongs together I use the group."],
+  ["t", "Why is “fire and forget” with `create_task` dangerous?", "For two reasons. The event loop holds only a weak reference to the task, so without a variable it can be collected by the garbage collector in the middle of its work. And its exception is stored in the task and reaches nobody; at best the log says much later “Task exception was never retrieved”. In addition nobody waits for the task at shutdown, so it is cut off. I give the task a parent: a long-lived TaskGroup, or a set with `add_done_callback(tasks.discard)`, and the task logs its own errors."],
+  ["t", "A page needs three services. Two are required, one is optional. How do you build it?", "One TaskGroup with three tasks. The optional service is wrapped in a small coroutine that catches its expected errors, for example ConnectionError and TimeoutError, and returns None, so for the group it ends normally. The required ones do not catch anything: if one fails, the group cancels the others and raises. Around it I open the parcel with `except*` and turn it into one clear answer for the user. I also give the whole block a time limit with `asyncio.timeout`, so that a slow service does not hold the page for ever."],
+  ["t", "Why does a TaskGroup raise an ExceptionGroup and not simply the first error?", "Several tasks can fail at nearly the same time, and a sibling may fail while it cleans up after being cancelled. If only the first error came out, the others would disappear, and one of them might be the real cause. A fixed type is also easier to handle than one that changes with the number of errors. The price is that a plain `except ValueError` does not match; you need `except*`. At the border of a module I often turn the parcel into one exception of my own, so that callers need not know that there were tasks inside."],
+  ["t", "How do you limit the number of tasks that work at the same time?", "The TaskGroup has no parameter for it. The short way is a Semaphore: each task does `async with sem:` around the expensive part. All tasks exist from the beginning, though, which costs memory with very long lists. The other way is a fixed number of workers in the group that read from an `asyncio.Queue`; only as many tasks exist as there are workers, and with a `maxsize` the producer is slowed down too. In both cases each job catches its own expected errors, because otherwise a single failure cancels the whole run."],
+  ["t", "Where do you start background work that has to outlive a request?", "In a group that lives as long as the application: it is opened when the server starts and closed at shutdown, for example in the lifespan function of the framework. Request handlers start tasks in it. Since one error would cancel all the others, each background task catches and logs everything itself. At shutdown the group waits, or cancels its tasks after a time limit. If the work must survive a crash, for example an invoice, a task in memory is not enough, and I put it into a database table or a message queue."],
+  ["t", "A TaskGroup block does not end although one task has failed long ago. What do you look for?", "The group has cancelled the siblings and now waits for them. One of them does not end. Either it catches CancelledError and goes on, often through a bare `except:` or `except BaseException` in a loop, or it does long work in its `finally`, for example closes a connection to a server that no longer answers, or it blocks in synchronous code. I print the tasks with `asyncio.all_tasks()` and `task.print_stack()`, or use `python -m asyncio ps PID` from 3.14. The repair is to pass CancelledError on and to put a time limit on the cleanup."],
+  ["t", "How do you end a TaskGroup early when you already have what you need?", "In Python 3.15 I call `tg.cancel()`: all tasks of the group are cancelled, and the block ends without an exception. In older versions I cancel the children one by one with `task.cancel()`, which the group accepts silently, or I use the documented trick: a task raises a private exception, and `except*` around the block swallows it. For the simple race “first answer wins” `asyncio.wait` with `FIRST_COMPLETED` also works, but then I have to cancel the rest and wait for it myself."],
+  ["t", "What does the comparison with `goto` say about `create_task`?", "With `goto` the program could jump anywhere, so you could not understand a part without reading the whole. A bare `create_task` is similar: the function returns, but something of it goes on running, and the caller cannot see this. Questions like “is the file closed now?” have no local answer. With a TaskGroup a function that starts tasks also waits for them, so from outside it looks like an ordinary call: when it returns, it is finished. If it wants to leave something running, it has to ask for a group from its caller, and then the signature shows it."],
+  ["c", "Fetch all or nothing", "Write `async def fetch_all(fetch, names)`. It calls `await fetch(name)` for all names at the same time and returns a dict name → result in the order of `names`. If one call fails, the others are cancelled and have ended before `fetch_all` raises; the first error comes out as itself, not as an ExceptionGroup.", `import asyncio
+async def fetch_all(fetch, names):
+    results = await asyncio.gather(*(fetch(n) for n in names))
+    return dict(zip(names, results))`, `import asyncio
+log, active = [], []
+async def fetch(n):
+    active.append(n)
+    try:
+        await asyncio.sleep(0.02 if n != "slow" else 0.2)
+        if n == "bad":
+            raise KeyError("bad")
+        return n.upper()
+    except asyncio.CancelledError:
+        log.append(n)
+        raise
+    finally:
+        active.remove(n)
+r = await fetch_all(fetch, ["b", "a"])
+assert list(r.items()) == [("b", "B"), ("a", "A")]
+try:
+    await fetch_all(fetch, ["slow", "bad"])
+except KeyError as e:
+    assert e.args == ("bad",)
+else:
+    raise AssertionError("the KeyError must come out")
+assert log == ["slow"], "the slow one must be cancelled"
+assert not active, "nothing may run on"
+assert await fetch_all(fetch, []) == {}`, `import asyncio
+async def fetch_all(fetch, names):
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tasks = {n: tg.create_task(fetch(n)) for n in names}
+    except ExceptionGroup as eg:
+        raise eg.exceptions[0] from None
+    return {n: t.result() for n, t in tasks.items()}`],
+  ["c", "At most n at a time", "Write `async def run_limited(jobs, limit)`. `jobs` is a list of functions without parameters that return a coroutine. At most `limit` of them run at the same time. Return a list in the order of `jobs`; a job that fails with an Exception leaves its exception object at its place and does not disturb the others.", `import asyncio
+async def run_limited(jobs, limit):
+    return await asyncio.gather(*(j() for j in jobs))`, `import asyncio
+now = top = 0
+def make(i):
+    async def job():
+        global now, top
+        now += 1; top = max(top, now)
+        try:
+            await asyncio.sleep(0.01)
+            if i == 3:
+                raise ValueError(i)
+            return i * i
+        finally:
+            now -= 1
+    return job
+r = await run_limited([make(i) for i in range(8)], 3)
+assert top == 3, f"{top} at the same time"
+assert isinstance(r[3], ValueError)
+assert [x for i, x in enumerate(r) if i != 3] == [0, 1, 4, 16, 25, 36, 49]
+assert await run_limited([], 2) == []`, `import asyncio
+async def run_limited(jobs, limit):
+    sem = asyncio.Semaphore(limit)
+    async def one(job):
+        async with sem:
+            try:
+                return await job()
+            except Exception as e:
+                return e
+    async with asyncio.TaskGroup() as tg:
+        tasks = [tg.create_task(one(j)) for j in jobs]
+    return [t.result() for t in tasks]`],
+  ["c", "A home for background tasks", "Write `class Background`, an async context manager. `bg.start(coro)` starts a task and returns at once. A failing task disturbs nobody; its exception is added to the list `bg.errors`. When the block is left, all started tasks have ended.", `import asyncio
+class Background:
+    def __init__(self):
+        self.errors = []
+    async def __aenter__(self):
+        return self
+    async def __aexit__(self, *exc):
+        pass
+    def start(self, coro):
+        asyncio.create_task(coro)`, `import asyncio
+done = []
+async def ok(n):
+    await asyncio.sleep(0.02 * n)
+    done.append(n)
+async def bad():
+    raise RuntimeError("mail server")
+async with Background() as bg:
+    bg.start(ok(2)); bg.start(bad()); bg.start(ok(1))
+    assert done == [], "start must not wait"
+assert done == [1, 2], "the block must wait for all"
+assert [str(e) for e in bg.errors] == ["mail server"]`, `import asyncio
+class Background:
+    def __init__(self):
+        self.errors = []
+        self._tg = asyncio.TaskGroup()
+    async def __aenter__(self):
+        await self._tg.__aenter__()
+        return self
+    async def __aexit__(self, *exc):
+        return await self._tg.__aexit__(*exc)
+    def start(self, coro):
+        self._tg.create_task(self._guard(coro))
+    async def _guard(self, coro):
+        try:
+            await coro
+        except Exception as e:
+            self.errors.append(e)`],
+],
+/* == end structured-concurrency == */
+/* == async-sync-primitives == */
+'async-sync-primitives': [
+  ["m", "Where can a second asyncio task change shared data while the first one is in the middle of a function?", ["Anywhere, as with threads","Only at the end of the function","Only at an `await` (or `async for`, `async with`) that really waits","Nowhere, there is only one thread"], 2, "Between two such places the task cannot be interrupted. That is why you can read the gaps off the code."],
+  ["m", "Two tasks run `count += 1` on a shared int in a loop without any `await`. What do you need?", ["Nothing, the line cannot be interrupted by another task","An `asyncio.Lock`","A `threading.Lock`","An `asyncio.Semaphore(2)`"], 0, "No `await`, no switch. With threads the answer would be another one."],
+  ["m", "Fifty tasks run `if token is None: token = await login()`. How many logins may happen?", ["One","Two","None","Fifty"], 3, "While the first one waits for its login, all the others look too and find None."],
+  ["m", "Why do you look a second time after `async with lock:`?", ["Because the lock might be broken","Because the task that was in before may already have done the work","Because `async with` can return without the lock","To bind the lock to the loop"], 1, "Without the second look all fifty would still log in, only one after the other."],
+  ["m", "What is the single flight pattern?", ["Only one request per second","A queue with one place","All tasks await one shared Task that does the work once","A lock that is never released"], 2, "The first caller creates the task and stores it without an `await` before. The others find it and wait for the same result."],
+  ["m", "What happens when a task that holds an `asyncio.Lock` tries to take it again?", ["It waits for itself for ever","It works, the lock counts","RuntimeError: already acquired","The lock is released"], 0, "The lock is not reentrant, and asyncio has no RLock."],
+  ["m", "A coroutine holds a `threading.Lock` and awaits a request. Another task wants the lock with `with lock:`. What follows?", ["The second task waits, the loop goes on","RuntimeError","The lock passes to the second task","The whole thread stops, and the first task can never release it"], 3, "The thread lock puts the thread to sleep, and the holder needs just this thread."],
+  ["m", "In which order do waiting tasks get an `asyncio.Lock`?", ["By chance","In the order in which they began to wait","The youngest first","By the name of the task"], 1, "The asyncio lock is fair. The locks of `threading` promise nothing of the kind."],
+  ["m", "What does `asyncio.Semaphore(5)` limit?", ["The number of requests per second","The number of tasks that may exist","The number of tasks that are inside its block at the same time","The waiting time to five seconds"], 2, "Fast requests may still add up to hundreds per second. For a rate you need a clock."],
+  ["m", "A function contains `limit = asyncio.Semaphore(5)` as its first line and then `async with limit:`. It is started 100 times. How many run at once?", ["100","5","20","1"], 0, "Each call has a semaphore of its own. The limit must be one common object."],
+  ["m", "What does `await q.put(x)` do on a queue with `maxsize=100` that is full?", ["It raises QueueFull","It throws away the oldest entry","It enlarges the queue","It waits until a place is free"], 3, "That is the back pressure: the producer is slowed down to the speed of the consumers."],
+  ["m", "A producer runs `for x in big: await q.put(x)` on a queue without `maxsize`. What is the danger?", ["The entries come out in the wrong order","`put` never waits, so the producer holds the loop and fills the memory","`put` raises QueueFull after 1,000 entries","The consumers get each entry twice"], 1, "An `await` that has nothing to wait for does not give the turn away."],
+  ["m", "What happens after `q.shutdown()` (Python 3.13)?", ["All entries are thrown away","`get` returns None for ever","`put` raises QueueShutDown, `get` first hands out the rest","The workers are cancelled"], 2, "With `immediate=True` the rest is thrown away and waiting getters wake up at once."],
+  ["m", "`await q.join()` never returns, although the queue is empty. What is the likely reason?", ["An entry was taken, but `task_done()` was not called for it","The queue has no `maxsize`","`join` waits for `shutdown`","A producer uses `put_nowait`"], 0, "`join` counts `put` against `task_done()`. A worker that died in between leaves the counter above zero."],
+  ["m", "Who may call `event.set()` of an `asyncio.Event`?", ["Any thread","Only the task that created it","Only the waiting task","Code in the thread of the loop; other threads use `loop.call_soon_threadsafe(event.set)`"], 3, "The objects of asyncio are not safe for threads."],
+  ["m", "What does `event.set()` do with the tasks that wait for it?", ["It runs them at once, before the next line","It marks them as ready; they run when the present task waits","It cancels them","It wakes only the first one"], 1, "Like everything in asyncio: a switch only at an `await`."],
+  ["m", "A service allows ten requests per second. Which tool fits?", ["`asyncio.Semaphore(10)`","`asyncio.Barrier(10)`","A token bucket that is filled by the clock","`asyncio.Queue(maxsize=10)`"], 2, "A semaphore gives the place back when the request ends, however fast this is."],
+  ["m", "Four server processes each use an `asyncio.Lock` around the refresh of a token. How many refreshes happen at worst?", ["Four, each process has its own lock","One","None","One per task"], 0, "For a common lock the processes need a common place, for example the database or Redis."],
+  ["m", "Which primitive lets a group of tasks go on only when all of them have arrived?", ["Event","Semaphore","Condition","Barrier (3.11)"], 3, "`await barrier.wait()` returns when the number given at its creation has been reached."],
+  ["m", "A worker thread wants to run a coroutine on the loop of the main thread and get its result. What does it use?", ["`await coro`","`asyncio.run(coro)`","`asyncio.run_coroutine_threadsafe(coro, loop).result()`","`loop.create_task(coro)`"], 2, "It hands the coroutine over safely and gives back a `concurrent.futures.Future`. `create_task` may only be called in the thread of the loop."],
+  ["o", `import asyncio
+n = 0
+async def add():
+    global n
+    x = n
+    await asyncio.sleep(0)
+    n = x + 1
+async def main():
+    await asyncio.gather(*(add() for _ in range(10)))
+    print(n)
+await main()`, ["10","0","1","9"], 2, "All ten read 0 before the first one writes. The `await` lies between reading and writing."],
+  ["o", `import asyncio
+n = 0
+lock = asyncio.Lock()
+async def add():
+    global n
+    async with lock:
+        x = n
+        await asyncio.sleep(0)
+        n = x + 1
+async def main():
+    await asyncio.gather(*(add() for _ in range(10)))
+    print(n, lock.locked())
+await main()`, ["10 False","1 False","10 True","1 True"], 0, "The lock makes reading and writing one step for all who use it."],
+  ["o", `import asyncio
+loads = 0
+async def load():
+    global loads
+    loads += 1
+    await asyncio.sleep(0.01)
+    return "v"
+cache = None
+lock = asyncio.Lock()
+async def get():
+    global cache
+    async with lock:
+        cache = await load()
+    return cache
+async def main():
+    await asyncio.gather(get(), get(), get())
+    print(loads)
+await main()`, ["1","0","2","3"], 3, "The second look is missing. The lock only makes them load one after the other."],
+  ["o", `import asyncio
+order = []
+lock = asyncio.Lock()
+async def t(name):
+    async with lock:
+        order.append(name)
+        await asyncio.sleep(0)
+async def main():
+    await lock.acquire()
+    ts = [asyncio.create_task(t(c)) for c in "CAB"]
+    await asyncio.sleep(0)
+    lock.release()
+    await asyncio.wait(ts)
+    print("".join(order))
+await main()`, ["ABC","CAB","BAC","CBA"], 1, "First come, first served, in the order in which they began to wait."],
+  ["o", `import asyncio
+async def main():
+    q = asyncio.Queue(maxsize=2)
+    q.put_nowait(1); q.put_nowait(2)
+    try:
+        q.put_nowait(3)
+    except asyncio.QueueFull:
+        print("full", q.qsize(), end=" ")
+    print(await q.get(), q.full())
+await main()`, ["full 2 1 False","full 3 1 True","1 False","full 2 2 False"], 0, "`put_nowait` does not wait but raises QueueFull. After one `get` there is a place again."],
+  ["o", `import asyncio
+async def main():
+    q = asyncio.Queue()
+    q.put_nowait("a"); q.put_nowait("b")
+    q.shutdown()
+    out = []
+    try:
+        while True:
+            out.append(await q.get())
+    except asyncio.QueueShutDown:
+        print(out, "closed")
+await main()`, ["[] closed","['a'] closed","['a', 'b'] closed","asyncio.queues.QueueShutDown"], 2, "What is inside still comes out. Only then `get` raises."],
+  ["o", `import asyncio
+async def main():
+    q = asyncio.Queue()
+    q.put_nowait("a"); q.put_nowait("b")
+    q.shutdown(immediate=True)
+    try:
+        print(await q.get())
+    except asyncio.QueueShutDown:
+        print("closed", q.qsize())
+await main()`, ["a","closed 2","b","closed 0"], 3, "The emergency exit empties the queue and raises at once."],
+  ["o", `import asyncio
+top = now = 0
+sem = asyncio.Semaphore(2)
+async def job():
+    global top, now
+    async with sem:
+        now += 1; top = max(top, now)
+        await asyncio.sleep(0.005)
+        now -= 1
+async def main():
+    await asyncio.gather(*(job() for _ in range(7)))
+    print(top, now, sem.locked())
+await main()`, ["7 0 False","2 0 False","2 0 True","1 0 False"], 1, "Never more than two are inside, and at the end all places are free again."],
+  ["o", `import asyncio
+log = []
+async def waiter(e, n):
+    await e.wait()
+    log.append(n)
+async def main():
+    e = asyncio.Event()
+    ts = [asyncio.create_task(waiter(e, i)) for i in range(2)]
+    await asyncio.sleep(0)
+    e.set()
+    log.append("set")
+    e.clear()
+    await asyncio.wait(ts)
+    print(log)
+await main()`, ["['set', 0, 1]","[0, 1, 'set']","['set']","['set', 0]"], 0, "`set` only marks the two as ready. They run later, and the `clear` no longer matters to them."],
+  ["o", `import asyncio
+async def producer(q):
+    for i in range(3):
+        await q.put(i)
+        print(f"p{i}", end=" ")
+async def consumer(q):
+    for _ in range(3):
+        x = await q.get()
+        print(f"c{x}", end=" ")
+async def main():
+    q = asyncio.Queue()
+    await asyncio.gather(producer(q), consumer(q))
+await main()`, ["p0 c0 p1 c1 p2 c2","c0 c1 c2 p0 p1 p2","p0 p1 p2 c0 c1 c2","p0 p1 c0 c1 p2 c2"], 2, "On a queue without a limit `put` never waits, so the producer runs to its end first."],
+  ["o", `import asyncio
+async def main():
+    s = asyncio.BoundedSemaphore(1)
+    async with s:
+        print(s.locked(), end=" ")
+    try:
+        s.release()
+    except ValueError:
+        print("too often")
+await main()`, ["False too often","True too often","True","ValueError: BoundedSemaphore released too many times"], 1, "The bounded kind notices a release for which there was no acquire. A plain Semaphore would silently get two places."],
+  ["o", `import asyncio
+async def main():
+    lock = asyncio.Lock()
+    async with lock:
+        try:
+            async with asyncio.timeout(0.02):
+                async with lock:
+                    print("in")
+        except TimeoutError:
+            print("stuck", lock.locked())
+await main()`, ["in","stuck False","RuntimeError","stuck True"], 3, "The lock is not reentrant. Without the time limit the task would wait for itself for ever."],
+  ["t", "asyncio runs in one thread. Why can there still be races?", "A task gives its turn away at each `await` that really waits. If it has read shared data before and acts on it afterwards, another task may have changed the data in between. The classic case is `if cache is None: cache = await load()`: fifty tasks look before the first one has finished, and all load. What cannot happen is a switch in the middle of a line without `await`, so `count += 1` is safe. I search the code for shared state on both sides of an `await`, and only there I use a lock or a shared task."],
+  ["t", "Compare `asyncio.Lock` and `threading.Lock`.", "`threading.Lock` puts a thread to sleep, `asyncio.Lock` suspends a task while the thread goes on with others. The asyncio lock is a plain Python object: fair, not reentrant, bound to one loop, and not safe for threads. A thread lock around an `await` leads to a hang: the second task puts the thread to sleep in which the first one would have to release the lock. In coroutines I take the asyncio lock, and a thread lock only for tiny blocks without `await` that are shared with real threads. An asyncio lock has no timeout parameter; I put `asyncio.timeout` around it."],
+  ["t", "What is a cache stampede, and how do you prevent it in asyncio?", "An entry expires, and all requests that need it in this moment find it missing and load it at the same time. The slow source gets a hundred equal queries. Inside one process I use a lock per key with a second look, or single flight: the first request stores the running task under the key, the others await the same task. If it fails, the entry is removed, so that the next one tries again. Between several processes this is not enough; there I use a lock in Redis, serve the old value while one refreshes it, or let the lifetimes differ by a random amount."],
+  ["t", "What does `maxsize` of an `asyncio.Queue` do for the whole program?", "It gives back pressure. When the queue is full, `put` waits, and so the producer runs only as fast as the consumers. The memory stays small and the waiting time of an entry stays limited. Without `maxsize`, `put` never waits; a fast producer fills the memory, and since it never gives its turn away, the consumers may not even begin. For the size I take a small multiple of the number of workers. If waiting is not allowed, for example with measurements that come from outside, I use `put_nowait` and decide on QueueFull what is thrown away."],
+  ["t", "How do you end a group of workers that read from a queue?", "From 3.13 the producer calls `q.shutdown()` when it is done. `get` hands out the rest and then raises QueueShutDown, which each worker catches around its loop in order to return. Workers and producer are in one TaskGroup, so the block ends when all are done, and an error comes out. In older versions I put one sentinel per worker into the queue, or I wait for `q.join()` and cancel the workers. For `join`, `task_done()` has to be in a `finally`, otherwise a single failure makes it wait for ever. For an emergency there is `shutdown(immediate=True)`."],
+  ["t", "Semaphore or worker pool with a queue: how do you decide?", "A semaphore is the smallest change: the tasks exist already, and only one step, for example a request to a certain service, has to be limited. But each task exists from the start, so a million addresses mean a million tasks. A queue with n workers creates only n tasks, takes the work bit by bit and slows the producer down. So for long lists, for files and for endless streams I take the queue, for a few hundred jobs or for a limit across different parts of the program the semaphore. Both can be combined: twenty workers, but only five connections to one host."],
+  ["t", "Explain a token bucket and how you would write it for asyncio.", "The bucket holds at most `size` tokens and is refilled with `rate` tokens per second. Each request takes one. So short bursts up to `size` are allowed, and in the long run it is `rate` per second. I store the number and the time of the last look, and calculate on each call what has been added; no background task is needed. If less than one token is there, the task sleeps for the missing time. An `asyncio.Lock` around it keeps the order and prevents that all wake up for the same token. It counts for one process; for several I would keep the bucket in Redis."],
+  ["t", "A crawler hangs after a few hours. All workers were started with `create_task`, the main function waits in `q.join()`. What do you suspect?", "One or more workers have died with an exception, and because of the bare `create_task` nobody saw it. The entry they held was never marked with `task_done()`, so `join()` waits for ever. I would look at the tasks with `python -m asyncio ps` or `asyncio.all_tasks()` and count the workers. The repair: start the workers in a TaskGroup, so that an unexpected error becomes visible; `task_done()` in a `finally`; expected errors of one address caught in the loop; a time limit around each request, because a worker that waits for ever looks the same from outside."],
+  ["t", "How do threads and an event loop work together safely?", "The objects of asyncio belong to the thread of their loop. Another thread may touch them only through two doors: `loop.call_soon_threadsafe(f, *args)` for a plain function, for example `event.set` or `q.put_nowait`, and `asyncio.run_coroutine_threadsafe(coro, loop)`, which returns a `concurrent.futures.Future` with the result. In the other direction the loop hands blocking work to a thread with `asyncio.to_thread`. A direct `q.put_nowait` from a thread may look fine for a long time, but the loop does not wake up from its sleep, and the data can be damaged."],
+  ["t", "When do you not need a lock in async code, although data is shared?", "If there is no `await` between reading and writing. `stats[key] += 1`, adding to a list, swapping two attributes: in one thread with one loop nobody can come in between. The same holds if only one task writes and the others read complete values. A lock there costs little, but it misleads the reader, who looks for a danger that does not exist. What I do is keep such steps in a small synchronous method, since a function without `async` cannot contain an `await`. So the protection stays when somebody changes the code later."],
+  ["c", "Load once", "Write `class Cache` with `Cache(load)` and `async def get(key)`. `load(key)` is a coroutine function. Tasks that ask for the same key at the same time share one call; different keys load side by side. A finished value is kept. If a load fails, all who wait get the error, and the next `get` tries again.", `import asyncio
+class Cache:
+    def __init__(self, load):
+        self.load, self.data = load, {}
+    async def get(self, key):
+        if key not in self.data:
+            self.data[key] = await self.load(key)
+        return self.data[key]`, `import asyncio
+calls, now, top, broken = [], 0, 0, True
+async def load(k):
+    global now, top
+    calls.append(k); now += 1; top = max(top, now)
+    await asyncio.sleep(0.02)
+    now -= 1
+    if k == "bad" and broken:
+        raise ConnectionError(k)
+    return k.upper()
+c = Cache(load)
+assert await asyncio.gather(*(c.get("a") for _ in range(20))) == ["A"] * 20
+assert calls == ["a"], f"{len(calls)} loads"
+assert await c.get("a") == "A" and calls == ["a"]
+await asyncio.gather(c.get("x"), c.get("y"))
+assert top == 2, "different keys must load side by side"
+r = await asyncio.gather(c.get("bad"), c.get("bad"), return_exceptions=True)
+assert [type(e) for e in r] == [ConnectionError] * 2 and calls.count("bad") == 1
+broken = False
+assert await c.get("bad") == "BAD", "an error must not be kept"`, `import asyncio
+class Cache:
+    def __init__(self, load):
+        self._load, self._tasks = load, {}
+    async def get(self, key):
+        task = self._tasks.get(key)
+        if task is None:
+            task = self._tasks[key] = asyncio.create_task(self._load(key))
+        try:
+            return await asyncio.shield(task)
+        except Exception:
+            if self._tasks.get(key) is task:
+                del self._tasks[key]
+            raise`],
+  ["c", "Workers with an end", "Write `async def crawl(urls, fetch, workers)`. `workers` tasks take the addresses from a queue with `maxsize=workers` and call `await fetch(url)`. Return `(results, errors)`: two dicts, url → value and url → exception. An Exception costs only its address. When it returns, no worker is left. `urls` may be a long generator: never read more than about 2 × `workers` + 2 addresses ahead.", `import asyncio
+async def crawl(urls, fetch, workers):
+    results = {}
+    for u in urls:
+        results[u] = await fetch(u)
+    return results, {}`, `import asyncio
+now = top = done = read = ahead = 0
+async def fetch(u):
+    global now, top, done
+    now += 1; top = max(top, now)
+    await asyncio.sleep(0.002)
+    now -= 1; done += 1
+    if u % 10 == 3:
+        raise ValueError(u)
+    return u * 2
+def urls():
+    global read, ahead
+    for i in range(60):
+        read += 1; ahead = max(ahead, read - done)
+        yield i
+before = len(asyncio.all_tasks())
+res, err = await asyncio.wait_for(crawl(urls(), fetch, 4), 15)
+assert top == 4, f"{top} at once"
+assert sorted(err) == [3, 13, 23, 33, 43, 53] and isinstance(err[3], ValueError)
+assert len(res) == 54 and res[59] == 118
+assert ahead <= 10, f"{ahead} addresses read ahead"
+assert len(asyncio.all_tasks()) == before, "a worker is left"
+assert await asyncio.wait_for(crawl([], fetch, 3), 2) == ({}, {})`, `import asyncio
+async def crawl(urls, fetch, workers):
+    q, results, errors = asyncio.Queue(maxsize=workers), {}, {}
+    async def worker():
+        while True:
+            try:
+                url = await q.get()
+            except asyncio.QueueShutDown:
+                return
+            try:
+                results[url] = await fetch(url)
+            except Exception as e:
+                errors[url] = e
+    async with asyncio.TaskGroup() as tg:
+        for _ in range(workers):
+            tg.create_task(worker())
+        for url in urls:
+            await q.put(url)
+        q.shutdown()
+    return results, errors`],
+  ["c", "A lock for each key", "Write `class KeyLock` so that `async with locks.hold(key):` lets only one task in per key, while different keys do not disturb each other. When nobody holds or waits for a key any more, nothing of it may stay in memory: `len(locks)` returns the number of keys in use.", `import asyncio
+from contextlib import asynccontextmanager
+class KeyLock:
+    def __init__(self):
+        self.lock = asyncio.Lock()
+    @asynccontextmanager
+    async def hold(self, key):
+        async with self.lock:
+            yield
+    def __len__(self):
+        return 0`, `import asyncio
+locks, now, top, both = KeyLock(), {}, {}, 0
+async def job(k):
+    global both
+    async with locks.hold(k):
+        now[k] = now.get(k, 0) + 1
+        top[k] = max(top.get(k, 0), now[k])
+        both = max(both, sum(now.values()))
+        await asyncio.sleep(0.005)
+        now[k] -= 1
+ts = [asyncio.create_task(job(k)) for k in "aabbab"]
+await asyncio.sleep(0)
+assert len(locks) == 2, f"{len(locks)} keys in use"
+await asyncio.wait_for(asyncio.gather(*ts), 5)
+assert top == {"a": 1, "b": 1}, "one at a time per key"
+assert both == 2, "different keys must run side by side"
+assert len(locks) == 0, "free keys must disappear"
+try:
+    async with locks.hold("e"):
+        raise ValueError
+except ValueError:
+    pass
+assert len(locks) == 0`, `import asyncio
+from contextlib import asynccontextmanager
+class KeyLock:
+    def __init__(self):
+        self._locks = {}                 # key -> [lock, users]
+    @asynccontextmanager
+    async def hold(self, key):
+        entry = self._locks.setdefault(key, [asyncio.Lock(), 0])
+        entry[1] += 1
+        try:
+            async with entry[0]:
+                yield
+        finally:
+            entry[1] -= 1
+            if not entry[1]:
+                del self._locks[key]
+    def __len__(self):
+        return len(self._locks)`],
+],
+/* == end async-sync-primitives == */
 };
