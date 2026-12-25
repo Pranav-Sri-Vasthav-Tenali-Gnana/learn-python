@@ -464,4 +464,533 @@ def best_size(jobs, workers, per_worker=10):
     return max(1, -(-jobs // (workers * per_worker)))`],
 ],
 /* == end process-pools == */
+/* == shared-memory == */
+'shared-memory': [
+  ["m", "A table of 800 MB is passed as an argument to eight pool jobs. What is expensive?", ["The creation of the Futures","Pickling, moving and rebuilding the table for each job","The search for the function name","The GIL of the main program"], 1, "Each worker gets its own copy. Shared memory or a file avoids that."],
+  ["m", "What can lie in a `SharedMemory` block?", ["Any Python objects","Only strings","Only bytes, for example C numbers one after the other","Everything that can be pickled, as objects"], 2, "Objects contain addresses and reference counts, which make sense only in one process. Pickled bytes would fit, but then they are bytes."],
+  ["m", "What do you send to a worker so that it can use the block?", ["The name of the block, and shape and type of the data","The `buf` of the block","The address of the first byte","The whole block with pickle"], 0, "With the name the worker attaches to the same memory. Nothing is copied."],
+  ["m", "Why should you not take the number of your values from `shm.size`?", ["`size` counts in bits","`size` changes while the program runs","`size` exists only on Windows","The block may be rounded up to whole pages"], 3, "Send the length along and cut the buffer: `shm.buf[:n * 8]`."],
+  ["m", "What is the difference between `close()` and `unlink()`?", ["None, both free the memory","`close()`: this process lets go. `unlink()`: the block itself is to disappear","`close()` is for readers, `unlink()` for writers","`unlink()` is called by every worker"], 1, "`close()` in each process, `unlink()` once by the owner."],
+  ["m", "A program on Linux creates a block and is killed with SIGKILL, together with its helper processes. What happens to the block?", ["It disappears with the program","It is written to disk","It stays in `/dev/shm` and uses memory until somebody removes it","The next program gets it by chance"], 2, "Normally the resource tracker cleans up. If it is killed too, the block stays."],
+  ["m", "On Windows a worker cannot find the block, although the name is right. What is the likely reason?", ["The creator had already closed it, and nobody else had it open","Names must begin with a slash","`unlink()` was not called","Windows has no shared memory"], 0, "There the block disappears with its last user. So keep it open until all workers are done."],
+  ["m", "`shm.close()` raises `BufferError: cannot close exported pointers exist`. What do you do?", ["Call `close()` again","Call `unlink()` first","Ignore it, the memory is free","Release all views of `shm.buf` first"], 3, "A `memoryview` or a slice still looks at the block. Use `with` or `release()`."],
+  ["m", "`a` is a NumPy array on a block. Which line can other processes see?", ["`a = a + 1`","`a[:] = a + 1`","`b = a + 1`","`a = np.add(a, 1)`"], 1, "The others bind a name to a new private array. Only assigning into the array or in-place operators write into the block."],
+  ["m", "Is writing to shared memory protected?", ["Yes, by the GIL","Yes, `buf` has a lock","No, you need own regions or a `multiprocessing.Lock`","Only for numbers of 8 bytes"], 2, "Each process has its own GIL. They really write at the same time."],
+  ["m", "Which plan needs no lock?", ["Each worker writes only into its own region, and nobody reads it until the worker is done","All workers add to one sum","One writes and all read at the same time","Each worker reads and writes the first cell"], 0, "Clear regions are the usual design of fast programs."],
+  ["m", "What is `track=False` (3.13) for?", ["It switches off the lock","It makes the block faster","It hides the block from other users","A separate program that only visits a block does not remove it at its end"], 3, "Otherwise the resource tracker of this program would take care of it, and take it away from the owner."],
+  ["m", "What does a `Manager` do?", ["It shares memory between processes","It keeps objects in an extra process, and all others use them through proxies","It starts and stops workers","It copies a dict to all processes after each change"], 1, "Each access is a message and an answer. Comfortable, but slow."],
+  ["m", "`d = manager.dict(a=[1])`, then `d[\"a\"].append(2)`. Why is there no effect?", ["Managed dicts are read-only","`append` needs a lock","`d[\"a\"]` gives a copy of the list, and only the copy is changed","The change arrives later"], 2, "Assign the list again, or put a `manager.list()` inside."],
+  ["m", "Two processes execute `d[\"n\"] += 1` on a managed dict many times. What is true?", ["Counts can be lost, since reading and writing are two messages","It is safe, because the manager has one GIL","It raises a RuntimeError","Each process has its own counter"], 0, "Take a `manager.Lock()` around the line, or let the main program add up."],
+  ["m", "A loop reads a managed list a million times. How do you make it quicker?", ["With more workers","With `list.sort()`","With a larger manager","Fetch it once as a normal list, `local = shared[:]`, and work on that"], 3, "One large message instead of a million small ones."],
+  ["m", "A large `.npy` file is only read by all workers. What is the simplest good way?", ["A `Manager().list()`","`np.load(path, mmap_mode=\"r\")` in each worker","Send the array as an argument","One worker reads it to the others"], 1, "The system loads each page once and shows it to all. No name and no `unlink` are needed."],
+  ["m", "A video program moves pictures of 6 MB between processes. What travels through the queue in a good design?", ["The picture, compressed","The path of a temporary file for each picture","The number of the place in a shared ring","A lock for each picture"], 2, "The data stays in the block. Who has the number may use the place."],
+  ["m", "Why may a NumPy array on a block not live longer than its `SharedMemory` object?", ["When the object is collected, the block is closed, and the next access can crash the process","NumPy would copy it","The array would change its type","`unlink` would be called twice"], 0, "Keep both together in one object, or return a copy."],
+  ["m", "What is the special quality of `multiprocessing.Array(\"d\", 10)` compared with SharedMemory?", ["It can grow","It can hold strings of any length","It is visible to programs of other languages by its name","It brings a lock along and knows its element type"], 3, "Good for a few numbers. It is given to the children when they are started."],
+  ["o", `from multiprocessing.shared_memory import SharedMemory
+shm = SharedMemory(create=True, size=8)
+shm.buf[0] = 65
+print(bytes(shm.buf[:2]))
+shm.close(); shm.unlink()`, ["b'65'","b'AA'","b'A\\x00'","b'A'"], 2, "A new block is filled with zeros. 65 is the letter A."],
+  ["o", `from multiprocessing.shared_memory import SharedMemory
+a = SharedMemory(create=True, size=8)
+b = SharedMemory(name=a.name)
+b.buf[1] = 7
+print(a.buf[1], a.buf is b.buf)
+b.close(); a.close(); a.unlink()`, ["7 False","0 False","7 True","FileNotFoundError"], 0, "Two objects, two views, one memory.", {"local":"needs shared memory of the system"}],
+  ["o", `from multiprocessing.shared_memory import SharedMemory
+shm = SharedMemory(create=True, size=16)
+view = shm.buf[:8]
+try:
+    shm.close()
+    print("closed")
+except BufferError:
+    print("still in use")
+view.release()
+shm.close(); shm.unlink()`, ["closed","still in use","nothing is printed","FileNotFoundError"], 1, "A slice of a memoryview is a view of its own.", {"local":"needs shared memory of the system"}],
+  ["o", `from multiprocessing.shared_memory import SharedMemory
+shm = SharedMemory(create=True, size=16)
+with shm.buf[:16].cast("d") as v:
+    v[1] = 2.5
+    print(len(v), v.tolist())
+shm.close(); shm.unlink()`, ["16 [0.0, 2.5]","2 [2.5, 0.0]","8 [0, 2]","2 [0.0, 2.5]"], 3, "16 bytes are two C doubles of 8 bytes.", {"local":"needs shared memory of the system"}],
+  ["o", `from multiprocessing.shared_memory import SharedMemory
+shm = SharedMemory(create=True, size=8)
+name = shm.name
+shm.close(); shm.unlink()
+try:
+    SharedMemory(name=name)
+except FileNotFoundError:
+    print("gone")`, ["nothing is printed","PermissionError","gone","a new empty block"], 2, "Without `create=True` the block has to exist already.", {"local":"needs shared memory of the system"}],
+  ["o", `from multiprocessing.shared_memory import ShareableList
+s = ShareableList(["ab", 1, None])
+s[1] = 5
+print(list(s), hasattr(s, "append"))
+s.shm.close(); s.shm.unlink()`, ["['ab', 5, None] False","['ab', 1, None] False","['ab', 5, None] True","['ab', 5] False"], 0, "A ShareableList has a fixed length. It holds only simple values such as numbers, str, bytes, bool and None.", {"local":"needs shared memory of the system"}],
+  ["o", `import multiprocessing as mp
+if __name__ == "__main__":
+    with mp.Manager() as m:
+        d = m.dict(a=[1])
+        d["a"].append(2)
+        x = d["a"]
+        x.append(3)
+        d["a"] = x
+        print(d["a"])`, ["[1, 2, 3]","[1, 3]","[1]","[1, 2]"], 1, "The 2 went into a copy that was thrown away. The 3 was assigned back.", {"local":"starts processes"}],
+  ["o", `import multiprocessing as mp
+if __name__ == "__main__":
+    with mp.Manager() as m:
+        d = m.dict(a=m.list([1]))
+        d["a"].append(2)
+        print(list(d["a"]), isinstance(d, dict))`, ["[1] False","[1, 2] True","[1] True","[1, 2] False"], 3, "The inner proxy sends `append` to the manager. A proxy is no dict, it only behaves like one.", {"local":"starts processes"}],
+  ["o", `import multiprocessing as mp
+from multiprocessing.shared_memory import SharedMemory
+def work(name, i):
+    shm = SharedMemory(name=name)
+    shm.buf[i] = i * 10
+    shm.close()
+if __name__ == "__main__":
+    shm = SharedMemory(create=True, size=4)
+    ps = [mp.Process(target=work, args=(shm.name, i)) for i in (1, 3)]
+    for p in ps: p.start()
+    for p in ps: p.join()
+    print(list(shm.buf[:4]))
+    shm.close(); shm.unlink()`, ["[0, 0, 0, 0]","[10, 0, 30, 0]","[0, 10, 0, 30]","the result is not defined"], 2, "Each child writes its own cell of the same memory, so the order does not matter.", {"local":"starts processes"}],
+  ["o", `from multiprocessing.shared_memory import SharedMemory
+shm = SharedMemory(create=True, size=4)
+try:
+    shm.buf[0] = 300
+except ValueError:
+    print("too large", shm.buf[0])
+shm.close(); shm.unlink()`, ["too large 0","too large 44","nothing is printed","too large 255"], 0, "`buf` holds single bytes from 0 to 255. For larger numbers use `cast`.", {"local":"needs shared memory of the system"}],
+  ["o", `import multiprocessing as mp
+def work(a):
+    with a.get_lock():
+        a[0] += 1.5
+if __name__ == "__main__":
+    a = mp.Array("d", 2)
+    ps = [mp.Process(target=work, args=(a,)) for _ in range(2)]
+    for p in ps: p.start()
+    for p in ps: p.join()
+    print(a[:], len(a))`, ["[1.5, 0.0] 2","[0.0, 0.0] 2","[3.0] 1","[3.0, 0.0] 2"], 3, "The array lies in shared memory, and the lock covers reading and writing.", {"local":"starts processes"}],
+  ["o", `buf = memoryview(bytearray(24))
+v = buf.cast("d")
+part = v[1:3]
+part[0] = 9.0
+print(v.tolist(), len(buf))`, ["[9.0, 0.0, 0.0] 24","[0.0, 9.0, 0.0] 24","[0.0, 0.0, 0.0] 24","[0.0, 9.0, 0.0] 3"], 1, "Slices of a memoryview look at the same memory. This is how regions of a block work, too."],
+  ["t", "How do you give a large NumPy array to eight processes?", "First I ask whether a file is enough: `np.load(path, mmap_mode=\"r\")` in each worker shares the pages without extra work. If the data is made in memory or is written by many, I create a `SharedMemory` block, build an array on `shm.buf`, copy the data in once, and send name, shape and dtype. Each worker attaches, works on its own region, drops its array and closes. The owner calls `unlink()` once in a `finally`."],
+  ["t", "Why can you not simply share a Python list between processes?", "A list holds addresses of objects, and these addresses are valid only in one process. Each object also has a reference count and a type pointer, and the interpreter changes the count all the time. Two interpreters with two GILs would do this at the same moment and damage it. So only flat bytes can be shared. For real objects there is the Manager, which keeps them in one process and lets the others send messages."],
+  ["t", "Describe the life of a shared memory block and typical mistakes.", "The owner creates it, sends the name, the workers attach, everybody closes, and the owner unlinks once. Mistakes: no `unlink`, then on Linux the block stays in /dev/shm until the tracker cleans up. Closing too early, then on Windows the block is gone before the worker comes. Closing while a view still exists, that is a BufferError. An array that lives longer than the block, that can crash the process. A `try`/`finally` around the whole use avoids most of it."],
+  ["t", "What is the resource tracker, and what has changed in 3.13?", "On Linux and macOS it is a helper process that writes down shared memory blocks and named semaphores. When the program ends and something is left, it removes it and warns about leaked objects. Processes started by multiprocessing share one tracker. A separate program that only attached had its own tracker, which removed the block of the owner at its end. Since 3.13 such a visitor passes `track=False`. On Windows the system itself counts the users."],
+  ["t", "How do you keep several processes from damaging shared data?", "By a plan without conflicts: each process writes only its own region, and the main program reads after all are done. Or a place changes hands through a queue: only who holds its number may touch it. If several must change the same cell, I use a `multiprocessing.Lock` around reading, calculating and writing. The lock is given to the pool through the initializer. The GIL does not help, since each process has its own."],
+  ["t", "When is a Manager a good choice and when not?", "It is good for small mixed state that changes seldom: which jobs are done, a common configuration, a list of errors. It works with a pool, since proxies can be pickled, and even over the network. It is bad for large data and for loops, because each access is a message to another process, perhaps a thousand times slower than a normal dict. There are also traps: inner lists are copies, and `+=` is not atomic. Often return values of the workers are simpler."],
+  ["t", "What does a ring of shared places look like, and why is it quick?", "At the start one block is created with, say, 16 places of equal size. Two queues hold numbers of places: free and ready. The producer takes a free number, writes the picture into this place, and puts the number into ready. The consumer takes it, works in the place, and puts it back into free. Only a small number travels, the picture is never copied, no block is created during the run, and an empty free queue slows down the producer by itself."],
+  ["t", "What is memory mapping, and how does it compare with SharedMemory?", "The system shows a file as if it were memory and loads a page only when somebody touches it. Several processes that map the same file use the same pages. For data that is only read this is ideal: there is a file already, no name has to be sent, nobody must unlink, and data larger than the memory works, too. SharedMemory is better when the data has no file, when results are written by many processes, or when the disk should not be involved."],
+  ["t", "A worker changes `arr = arr / arr.max()` on a shared array, and nothing arrives. Explain and repair.", "The right side creates a new private array, and `arr = …` binds the local name to it. The shared block was only read. To write into the block one needs `arr[:] = arr / arr.max()` or `arr /= arr.max()`, or a function with `out=arr`. In-place division needs a float array, on integers it is a TypeError. In review I look for every plain assignment to the name of a shared array, since there is no error message, only old values in the other process."],
+  ["t", "Would threads be better than shared memory for calculations on one large array?", "Often yes. NumPy releases the GIL in many long operations, so a ThreadPoolExecutor with one slice per thread already uses several cores, without names, copies and unlink. In the free-threaded build this also works for pure Python code. Processes with shared memory are better if the work is mostly Python code in the normal build, if a library is not safe for threads, or if a crash must not take the whole program with it. I would measure threads first."],
+  ["c", "A block that cleans up after itself", "Write a context manager `shared(size)` that creates a block of at least `size` bytes and gives the `SharedMemory` object. At the end of the `with`, also after an exception, the block is closed and removed. Write also `visit(name)`, which attaches to a block and only closes it at the end. Neither hides exceptions.", `from contextlib import contextmanager
+from multiprocessing.shared_memory import SharedMemory
+
+@contextmanager
+def shared(size):
+    yield SharedMemory(create=True, size=size)
+
+@contextmanager
+def visit(name):
+    yield SharedMemory(name=name)`, `def exists(name):
+    try:
+        SharedMemory(name=name).close()
+        return True
+    except FileNotFoundError:
+        return False
+with shared(10) as shm:
+    name = shm.name
+    shm.buf[3] = 9
+    with visit(name) as other:
+        assert other.buf[3] == 9
+        other.buf[4] = 8
+    assert shm.buf[4] == 8 and exists(name), "a visitor must not remove the block"
+    assert other.buf is None, "the visitor must close"
+assert not exists(name), "the block is still there"
+try:
+    with shared(4) as shm:
+        name = shm.name
+        raise KeyError("x")
+except KeyError:
+    pass
+else:
+    raise AssertionError("the exception was hidden")
+assert not exists(name), "also after an exception"`, `from contextlib import contextmanager
+from multiprocessing.shared_memory import SharedMemory
+
+@contextmanager
+def shared(size):
+    shm = SharedMemory(create=True, size=size)
+    try:
+        yield shm
+    finally:
+        shm.close()
+        shm.unlink()
+
+@contextmanager
+def visit(name):
+    shm = SharedMemory(name=name)
+    try:
+        yield shm
+    finally:
+        shm.close()`, {"local":"needs shared memory of the system"}],
+  ["c", "Doubles in a block", "Write `class Doubles` around any writable buffer: `Doubles(buf, n)`. It behaves like an array of `n` floats that lie at the beginning of the buffer: `len(a)`, `a[i]` and `a[i] = x` (negative indices too), iteration, and `a.region(start, stop)` returns a new `Doubles` that writes into the same memory. If the buffer is too small, raise a `ValueError`. `a.release()` lets go of the buffer.", `class Doubles:
+    def __init__(self, buf, n):
+        self.data = [0.0] * n
+    def __len__(self):
+        return len(self.data)`, `raw = bytearray(50)                     # like a block that is larger than needed
+a = Doubles(raw, 4)
+assert len(a) == 4 and list(a) == [0.0] * 4
+a[0] = 1.5; a[-1] = 4
+assert list(a) == [1.5, 0.0, 0.0, 4.0]
+b = a.region(1, 3)
+assert len(b) == 2
+b[0] = 7
+assert a[1] == 7.0, "a region must use the same memory"
+import struct
+assert struct.unpack_from("4d", raw) == (1.5, 7.0, 0.0, 4.0)
+try:
+    a[4]
+except IndexError:
+    pass
+else:
+    raise AssertionError("index out of range")
+try:
+    Doubles(bytearray(15), 2)
+except ValueError:
+    pass
+else:
+    raise AssertionError("buffer too small")
+b.release(); a.release()
+raw.append(1)                           # only possible when nobody looks at it any more`, `class Doubles:
+    def __init__(self, buf, n):
+        if len(memoryview(buf).cast("B")) < n * 8:
+            raise ValueError("buffer too small")
+        with memoryview(buf).cast("B") as whole, whole[:n * 8] as part:
+            self._v = part.cast("d")
+    @classmethod
+    def _of(cls, view):
+        self = cls.__new__(cls)
+        self._v = view
+        return self
+    def __len__(self):
+        return len(self._v)
+    def __getitem__(self, i):
+        return self._v[i]
+    def __setitem__(self, i, x):
+        self._v[i] = x
+    def __iter__(self):
+        return iter(self._v)
+    def region(self, start, stop):
+        return self._of(self._v[start:stop])
+    def release(self):
+        self._v.release()`],
+  ["c", "Fill it together", "Write `fill(f, n, workers=2)`: returns the list `[f(0), …, f(n-1)]` as floats. The values are calculated by `workers` processes that write directly into one shared block of doubles, each only into its own region. No results go through a queue or a pool. For `n == 0` return an empty list. The block must be removed at the end.", `def fill(f, n, workers=2):
+    return [float(f(i)) for i in range(n)]`, `import os
+from multiprocessing import shared_memory as _sm, active_children
+def half(i): return i / 2
+def pid(i): return os.getpid()
+if __name__ == "__main__":
+    made, real = [], _sm.SharedMemory.__init__
+    def spy(self, *a, **k):
+        real(self, *a, **k); made.append(self.name)
+    _sm.SharedMemory.__init__ = spy
+    assert fill(half, 7, 3) == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0]
+    assert made, "use a SharedMemory block"
+    pids = fill(pid, 6, 2)
+    assert os.getpid() not in pids and len(set(pids)) == 2, "two children, one region each"
+    assert fill(half, 0) == [] and fill(half, 1, 4) == [0.0]
+    assert active_children() == []
+    for name in set(made):
+        try:
+            _sm.SharedMemory(name=name)
+        except FileNotFoundError:
+            continue
+        raise AssertionError("the block is still there")`, `import multiprocessing as mp
+from multiprocessing.shared_memory import SharedMemory
+
+def _part(f, name, start, stop):
+    shm = SharedMemory(name=name)
+    try:
+        with shm.buf[start * 8:stop * 8].cast("d") as region:
+            for i in range(start, stop):
+                region[i - start] = f(i)
+    finally:
+        shm.close()
+
+def fill(f, n, workers=2):
+    if n == 0:
+        return []
+    workers = min(workers, n)
+    cuts = [n * k // workers for k in range(workers + 1)]
+    shm = SharedMemory(create=True, size=n * 8)
+    try:
+        team = [mp.Process(target=_part, args=(f, shm.name, a, b)) for a, b in zip(cuts, cuts[1:])]
+        for p in team:
+            p.start()
+        for p in team:
+            p.join()
+        with shm.buf[:n * 8].cast("d") as values:
+            return values.tolist()
+    finally:
+        shm.close()
+        shm.unlink()`, {"local":"starts processes"}],
+],
+/* == end shared-memory == */
+/* == subinterpreters == */
+'subinterpreters': [
+  ["m", "What does a subinterpreter have of its own?", ["A process number and open files","Modules, their global variables and, since 3.12, a GIL","Only its own stack","Its own working directory"], 1, "What belongs to the operating system is common to the whole process."],
+  ["m", "Since which version can subinterpreters execute Python in parallel?", ["3.8, with `concurrent.interpreters`","3.10","3.12, when each got its own GIL (PEP 684)","Never, the GIL belongs to the process"], 2, "The module for normal users, `concurrent.interpreters`, came in 3.14 (PEP 734)."],
+  ["m", "In which thread does `interp.call(f)` run?", ["In the thread that calls it, which waits","In a new thread","In the main thread","In a new process"], 0, "An interpreter is a place, not a worker. For parallel work use `call_in_thread` or the pool."],
+  ["m", "What is an `InterpreterPoolExecutor`?", ["A pool of processes with a quick start","A pool of threads that share one interpreter","A pool for asyncio tasks","A pool of threads, each with an interpreter of its own"], 3, "It has the same interface as the other executors, so you can simply exchange the class."],
+  ["m", "Why may two interpreters not share a normal list, although the memory is the same?", ["The addresses are different","Both would change its reference count under different GILs at the same time","Lists are always stored on disk","The operating system forbids it"], 1, "Counts would be lost, and objects would be freed too early. So a copy is made."],
+  ["m", "How does a dict reach another interpreter?", ["By its address","It cannot be sent","As a copy, by pickle","As a proxy"], 2, "Simple values such as int and str take a quicker way, but they are not common objects either."],
+  ["m", "What do both interpreters really see in common?", ["The bytes behind a `memoryview`","A dict given to `call`","All global variables","The modules in `sys.modules`"], 0, "And the queue from `create_queue()`. For the bytes you must take care of regions yourself."],
+  ["m", "`interp.call(f)` fails with a ValueError inside. What do you have to catch?", ["`ValueError`","`RuntimeError`","Nothing, it returns None","`interpreters.ExecutionFailed`"], 3, "The original exception object stays over there. `e.excinfo` describes it."],
+  ["m", "And what does `future.result()` of an InterpreterPoolExecutor raise in this case?", ["`ExecutionFailed`","`ValueError`, with `ExecutionFailed` as its cause","`BrokenExecutor`","`CancelledError`"], 1, "The worker pickles the exception and sends it back."],
+  ["m", "An import works in the main interpreter and raises an ImportError in a subinterpreter. Why?", ["`sys.path` is always empty there","The GIL is locked","The C extension keeps static data and does not declare support for subinterpreters","Imports are forbidden there"], 2, "Test each library before you decide for interpreters. Pure Python modules always work."],
+  ["m", "A C extension crashes in a subinterpreter. What happens to the others?", ["The whole process ends","Only this interpreter ends","The pool starts a new interpreter","The main program gets an ExecutionFailed"], 0, "It is one process. If jobs may crash, processes are the right choice."],
+  ["m", "Is a subinterpreter a safe place for code from strangers?", ["Yes, it cannot see any of your objects","Yes, since 3.14","Only with `daemon=True`","No, it is the same process and the same memory"], 3, "The documentation warns of this use. For separation you need at least a process with few rights."],
+  ["m", "`os.chdir(\"/tmp\")` is executed in a subinterpreter. What is the effect?", ["None in the main program","The working directory changes for the whole process","A RuntimeError","Only new interpreters are affected"], 1, "The working directory belongs to the operating system’s process."],
+  ["m", "What is the main advantage over a process pool?", ["Lists are shared without a copy","Every library works","Quicker start, less memory, and bytes can be shared directly","Jobs can be ended from outside"], 2, "The speed of the calculation itself is the same."],
+  ["m", "Your main file defines `class Price`. A function returns a `Price` from the subinterpreter, and you get a `NotShareableError`. What helps?", ["Move the class into a module that both sides import","Make the class a dataclass","Use `call_in_thread`","Give the class `__slots__`"], 0, "In the other interpreter the main file has an artificial name, which your side cannot find."],
+  ["m", "What is missing in the queue from `interpreters.create_queue()`?", ["`put` with a timeout","`maxsize`","`qsize`","`task_done`, `join` and `shutdown`"], 3, "End a helper with a special value such as None."],
+  ["m", "What is an actor in this context?", ["A thread that shares all objects","An interpreter with its own state that talks to others only by messages","A class with a lock","The main interpreter"], 1, "No common state means no races on it. What remains is the order of the messages."],
+  ["m", "Which of these raises a `NotShareableError` as an argument of `interp.call`?", ["A dict of lists","A tuple of strings","A `threading.Lock`","A bytes object"], 2, "It can neither be handed over directly nor be pickled."],
+  ["m", "How does the free-threaded build differ in its idea?", ["Threads share all objects there and need locks, interpreters share almost nothing","It starts more processes","It works only with subinterpreters","It copies all objects between threads"], 0, "Two answers to the same question. Both exist side by side."],
+  ["m", "Four jobs wait for a web server most of the time. Which pool is right?", ["InterpreterPoolExecutor, since it is the newest","ProcessPoolExecutor","None, it cannot be done in parallel","ThreadPoolExecutor or asyncio"], 3, "While waiting, a thread releases the GIL. More interpreters would only cost memory."],
+  ["o", `from concurrent import interpreters
+n = 0
+def count():
+    global n
+    n += 1
+    return n
+if __name__ == "__main__":
+    i = interpreters.create()
+    i.call(count)
+    print(i.call(count), n)
+    i.close()`, ["2 2","2 0","1 0","1 1"], 1, "The state stays in the subinterpreter between the calls. The main program has its own `n`.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `from concurrent import interpreters
+def change(items):
+    items.append(3)
+    return items
+if __name__ == "__main__":
+    items = [1]
+    i = interpreters.create()
+    print(i.call(change, items), items)
+    i.close()`, ["[1, 3] [1, 3]","[1] [1]","[1, 3] [1]","NotShareableError"], 2, "A copy goes there, a copy comes back.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `from concurrent import interpreters
+data = bytearray(3)
+i = interpreters.create()
+i.prepare_main(buf=memoryview(data))
+i.exec("buf[1] = 5")
+print(list(data))
+i.close()`, ["[0, 5, 0]","[0, 0, 0]","[5, 0, 0]","BufferError"], 0, "The bytes behind a memoryview are really common.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `from concurrent import interpreters
+i = interpreters.create()
+i.prepare_main(a=1, b="x")
+i.exec("a += 2")
+i.exec("print(b * a)")
+i.close()`, ["x","NameError","xx","xxx"], 3, "`prepare_main` sets globals in `__main__` over there, and they stay from one `exec` to the next.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `from concurrent import interpreters
+def f():
+    return 1 / 0
+if __name__ == "__main__":
+    i = interpreters.create()
+    try:
+        i.call(f)
+    except ZeroDivisionError:
+        print("A")
+    except interpreters.ExecutionFailed as e:
+        print("B", e.excinfo.type.__name__)
+    i.close()`, ["A","B ExecutionFailed","B ZeroDivisionError","ZeroDivisionError: division by zero"], 2, "The exception does not cross the border itself. Only a description does.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `from concurrent.futures import InterpreterPoolExecutor
+def f(x):
+    return 10 // x
+if __name__ == "__main__":
+    with InterpreterPoolExecutor(1) as pool:
+        try:
+            pool.submit(f, 0).result()
+        except ZeroDivisionError as e:
+            print("caught", type(e.__cause__).__name__)`, ["caught ExecutionFailed","caught NoneType","caught ZeroDivisionError","nothing is printed"], 0, "The pool gives you the original type, unlike `interp.call`.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `from concurrent import interpreters
+print([interpreters.is_shareable(x) for x in (1, "a", (1, "a"), [1], None)])`, ["[True, True, True, True, True]","[True, True, True, False, True]","[True, True, False, False, True]","[True, True, True, False, False]"], 1, "False does not mean impossible. A list is sent with pickle.", {"py":"3.14"}],
+  ["o", `import json
+from concurrent import interpreters
+i = interpreters.create()
+i.exec("import json; json.mark = 1")
+print(hasattr(json, "mark"))
+i.close()`, ["True","ImportError","AttributeError","False"], 3, "Each interpreter loads its own copy of a module.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `import os
+from concurrent.futures import InterpreterPoolExecutor
+def where():
+    return os.getpid()
+if __name__ == "__main__":
+    with InterpreterPoolExecutor(2) as pool:
+        print(pool.submit(where).result() == os.getpid())`, ["True","False","None","NotShareableError"], 0, "All interpreters live in one process.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `from concurrent import interpreters
+i = interpreters.create()
+i.close()
+try:
+    i.exec("print(1)")
+except interpreters.InterpreterError as e:
+    print(type(e).__name__)`, ["1","ExecutionFailed","InterpreterNotFoundError","nothing is printed"], 2, "It is a subclass of InterpreterError.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `import queue
+from concurrent import interpreters
+q = interpreters.create_queue(maxsize=1)
+q.put([1])
+try:
+    q.put([2], timeout=0.01)
+except queue.Full:
+    print("full", q.get())`, ["full [2]","[1]","it waits for ever","full [1]"], 3, "`QueueFull` is a subclass of `queue.Full`. The first entry is still there.", {"py":"3.14","local":"starts other interpreters"}],
+  ["o", `import threading
+from concurrent import interpreters
+def f(lock):
+    return "ok"
+if __name__ == "__main__":
+    i = interpreters.create()
+    try:
+        print(i.call(f, threading.Lock()))
+    except TypeError as e:
+        print(type(e).__name__)
+    i.close()`, ["ok","NotShareableError","PicklingError","TypeError"], 1, "`NotShareableError` is a subclass of TypeError. A lock cannot be pickled.", {"py":"3.14","local":"starts other interpreters"}],
+  ["t", "What is a subinterpreter, and what is it good for?", "It is a second Python interpreter in the same process, with its own modules, globals, builtins and, since 3.12, its own GIL. If several threads each go into an interpreter of their own, they execute Python in parallel. That is good for calculations in pure Python, with a quicker start and less memory than processes. It is also good for helpers with a state of their own that talk by messages. In 3.14 it came into the standard library with `concurrent.interpreters` and `InterpreterPoolExecutor`."],
+  ["t", "Compare the three executors.", "All have the same interface. ThreadPoolExecutor: one interpreter, common objects, no parallel Python in the normal build, right for waiting. InterpreterPoolExecutor: one process, an interpreter per thread, parallel, objects are copied, C libraries must allow it, a crash hits everything. ProcessPoolExecutor: separate processes, parallel, objects are pickled, every library works, a dead worker is reported and can be ended from outside. Start and memory grow from the first to the last."],
+  ["t", "Why are objects copied between interpreters although they live in the same memory?", "Each use of an object changes its reference count, and this is only safe while one GIL protects it. Two interpreters have two GILs, so two threads could change the count at once, and the object would be freed too early or never. Type objects and modules also differ on both sides. Therefore each object belongs to exactly one interpreter. Simple immutable values are copied by a quick way, others with pickle, and only raw bytes and the special queue are common."],
+  ["t", "How do errors come back from a subinterpreter?", "With `interp.call` and `exec` an `ExecutionFailed` is raised. It contains the original traceback as text, and `excinfo` with the name of the type and the message, but not the exception object. So `except ValueError` does not catch it. The InterpreterPoolExecutor is more comfortable: its worker pickles the exception, and `result()` raises the original type with ExecutionFailed as its cause. With `call_in_thread` nobody gets the error, it is only printed."],
+  ["t", "Which libraries work in subinterpreters, and how do you find out?", "Pure Python modules and the usual C modules of the standard library work. A C extension has to keep its data per interpreter and to declare this; otherwise the import raises an ImportError that it does not support loading in subinterpreters. Large packages such as NumPy needed a long time for this. I test it with `interp.exec(\"import name\")` for each dependency, in the versions that we really use, and put this test into CI. Libraries that start daemon threads fail as well."],
+  ["t", "How would you move an existing ProcessPoolExecutor to interpreters?", "First check that all libraries can be imported in a subinterpreter. Then exchange the class and run the tests. Functions already stand at module level, and data can be pickled, so little changes. I look for things that belong to the process: working directory, environment, signals, `max_tasks_per_child`, killing workers. Classes from the main file go into a module. Then I measure start, memory and time. The process pool stays as a setting, so that we can go back."],
+  ["t", "What is the actor model, and how do you build it with interpreters?", "An actor has a state that only it can touch, a mailbox, and a loop that handles one message after the other. With interpreters: create one, create two queues, and start `call_in_thread(serve, questions, answers)`. The function keeps its state in local variables and ends at a None. No lock is needed, since nothing is common. The messages are copied, so they should be small. Dangers: a full or empty queue on which both wait, and errors in the loop that nobody sees."],
+  ["t", "Is it possible to share large data between interpreters without copying?", "Yes, as raw bytes. I put a `bytearray` or another object with a buffer into a `memoryview` and give it to the other interpreter with `prepare_main` or as an argument. Both see the same memory, without a system block with a name as with processes. With `cast(\"d\")` the bytes become numbers. There is no protection: each interpreter writes only its own region, or a queue says whose turn it is. Lists and dicts cannot be shared like this."],
+  ["t", "When would you still choose processes?", "When a library does not load in subinterpreters. When jobs may crash, use much memory or run for ever: a process can be killed and limited, an interpreter cannot. When the code should be separated for reasons of safety. When the Python version is older than 3.14. And when the work may later be spread over several machines, since the step from processes is smaller. The slower start hardly counts if a pool lives as long as the program."],
+  ["t", "An interviewer asks: “Free threading or subinterpreters, which one will win?” What do you answer?", "They solve different problems. Free threading lets normal threads run in parallel on common objects; this is comfortable for large common data, but needs locks and libraries built for it. Subinterpreters share nothing, so there are no races on objects, but data has to be copied or be bytes. I expect both to stay. In practice the libraries decide: I look at which of them support which way, measure, and keep the code behind the executor interface, so that a change is cheap."],
+  ["c", "A safe call", "Write `call_apart(f, *args)`. It runs `f(*args)` in a fresh interpreter and returns a pair `(\"ok\", result)`, or `(\"error\", name)` with the name of the exception type if `f` raises. If an argument cannot be sent, let the `NotShareableError` through. In every case the interpreter must be closed at the end.", `def call_apart(f, *args):
+    try:
+        return "ok", f(*args)
+    except Exception as e:
+        return "error", type(e).__name__`, `import threading
+from concurrent import interpreters
+n = 0
+def add(a, b):
+    global n
+    n += 1
+    return a + b + n
+def bad(): raise LookupError("x")
+if __name__ == "__main__":
+    before = len(interpreters.list_all())
+    assert call_apart(add, 1, 2) == ("ok", 4)
+    assert call_apart(add, 1, 2) == ("ok", 4), "a fresh interpreter each time"
+    assert n == 0, "it must not run in the main interpreter"
+    assert call_apart(bad) == ("error", "LookupError")
+    try:
+        call_apart(add, threading.Lock(), 1)
+    except interpreters.NotShareableError:
+        pass
+    else:
+        raise AssertionError("NotShareableError expected")
+    assert len(interpreters.list_all()) == before, "interpreters are left"`, `from concurrent import interpreters
+
+def call_apart(f, *args):
+    interp = interpreters.create()
+    try:
+        return "ok", interp.call(f, *args)
+    except interpreters.ExecutionFailed as e:
+        return "error", e.excinfo.type.__name__
+    finally:
+        interp.close()`, {"local":"starts other interpreters"}],
+  ["c", "An actor that counts", "Write `class Counter`. It runs in an interpreter of its own, with a thread and two queues. `c.add(word)` sends a word and does not wait for an answer. `c.get(word)` returns how often the word has been added. `c.close()` ends the loop, waits for the thread and closes the interpreter; a second `close()` does nothing. The counts must be kept in the other interpreter.", `class Counter:
+    def __init__(self):
+        self.seen = {}
+    def add(self, word):
+        self.seen[word] = self.seen.get(word, 0) + 1
+    def get(self, word):
+        return self.seen.get(word, 0)
+    def close(self):
+        pass`, `from concurrent import interpreters as _ip
+import threading as _th
+if __name__ == "__main__":
+    before, threads = len(_ip.list_all()), _th.active_count()
+    c, d = Counter(), Counter()
+    assert len(_ip.list_all()) == before + 2, "each counter has its own interpreter"
+    for w in "to be or not to be to".split():
+        c.add(w)
+    d.add("be")
+    assert [c.get(w) for w in ("to", "be", "or", "lamp")] == [3, 2, 1, 0]
+    assert d.get("be") == 1 and d.get("to") == 0
+    c.close(); c.close(); d.close()
+    assert len(_ip.list_all()) == before and _th.active_count() == threads`, `from concurrent import interpreters
+
+def _serve(questions, answers):
+    seen = {}
+    while (message := questions.get()) is not None:
+        kind, word = message
+        if kind == "add":
+            seen[word] = seen.get(word, 0) + 1
+        else:
+            answers.put(seen.get(word, 0))
+
+class Counter:
+    def __init__(self):
+        self._q, self._a = interpreters.create_queue(), interpreters.create_queue()
+        self._interp = interpreters.create()
+        self._thread = self._interp.call_in_thread(_serve, self._q, self._a)
+    def add(self, word):
+        self._q.put(("add", word))
+    def get(self, word):
+        self._q.put(("get", word))
+        return self._a.get(timeout=10)
+    def close(self):
+        if self._interp is None:
+            return
+        self._q.put(None)
+        self._thread.join()
+        self._interp.close()
+        self._interp = None`, {"local":"starts other interpreters"}],
+  ["c", "Choose the pool", "Write `best_pool(modules)`. It returns the class `InterpreterPoolExecutor` if every module name in the list can be imported in one fresh subinterpreter, otherwise `ProcessPoolExecutor`. A module that does not exist at all in the main program is a mistake of the caller: raise `ModuleNotFoundError`, without importing anything into the main program. Close the interpreter.", `from concurrent.futures import InterpreterPoolExecutor, ProcessPoolExecutor
+
+def best_pool(modules):
+    return InterpreterPoolExecutor`, `import os, sys, tempfile
+from concurrent import interpreters
+from concurrent.futures import InterpreterPoolExecutor, ProcessPoolExecutor
+folder = tempfile.mkdtemp()
+with open(os.path.join(folder, "only_main_xyz.py"), "w") as f:      # refuses to load elsewhere, like an old C extension
+    f.write("from concurrent import interpreters as i\\nif i.get_current() != i.get_main(): raise ImportError('does not support loading in subinterpreters')\\n")
+sys.path.insert(0, folder)
+os.environ["PYTHONPATH"] = folder
+if __name__ == "__main__":
+    before = len(interpreters.list_all())
+    assert best_pool(["json", "decimal"]) is InterpreterPoolExecutor
+    assert best_pool([]) is InterpreterPoolExecutor
+    assert best_pool(["json", "only_main_xyz"]) is ProcessPoolExecutor
+    assert "only_main_xyz" not in sys.modules, "nothing may be imported here"
+    try:
+        best_pool(["no_such_module_xyz"])
+    except ModuleNotFoundError:
+        pass
+    else:
+        raise AssertionError("ModuleNotFoundError expected")
+    assert len(interpreters.list_all()) == before, "close the interpreter"`, `import sys
+from concurrent import interpreters
+from concurrent.futures import InterpreterPoolExecutor, ProcessPoolExecutor
+from importlib.util import find_spec
+
+def best_pool(modules):
+    for name in modules:
+        if find_spec(name) is None:
+            raise ModuleNotFoundError(f"No module named {name!r}")
+    interp = interpreters.create()
+    try:
+        interp.exec(f"import sys; sys.path[:] = {sys.path!r}")
+        for name in modules:
+            interp.exec(f"import {name}")
+        return InterpreterPoolExecutor
+    except interpreters.ExecutionFailed:
+        return ProcessPoolExecutor
+    finally:
+        interp.close()`, {"local":"starts other interpreters"}],
+],
+/* == end subinterpreters == */
 };
