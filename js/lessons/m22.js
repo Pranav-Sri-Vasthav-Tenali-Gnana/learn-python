@@ -1254,4 +1254,182 @@ MISSING True False
   cheat: ["`lazy import x` / `lazy from x import y`: only at module level; loads at the first use.","`__lazy_modules__ = [\"x\"]`: the same for code that must also run on older versions.","`python -X lazy_imports=all`: everything lazy, for experiments.","`frozendict(a=1)`: cannot be changed, hashable if its values are; `d | {…}` gives a new one.","`MISSING = sentinel(\"MISSING\")`, compare with `is`.","`[*x for x in xs]`, `{**d for d in ds}`.","Text files: UTF-8 is the default; `encoding=\"locale\"` for the one of the system.","`python -m profiling.sampling run | attach PID | dump PID`, `--flamegraph -o out.html`, `--mode cpu`.","Broken: `%d` without a year, `sqlite3.connect(path, 5)`, `sre_parse`, `CGIHTTPRequestHandler`."],
 }),
 /* == end python-315 == */
+/* == upgrading-python == */
+'upgrading-python': lesson({
+  min: 31,
+  learn: ["Choose the target version with a reason","Make every hidden DeprecationWarning visible","Find out which package stops the upgrade","Let a tool modernise the code, and know what it cannot see","Roll a new Python out step by step, with a way back","Read Python 2 and name the lines that silently mean something else"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["app","Invoice program","code","40,000 lines, Python 3.9"],["warn","Warnings","warn","what will break, announced"],["pkgs","Packages","db","each needs files for 3.14"],["roll","Servers","globe","one first, then the others"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The invoice program", h: "Why touch something that works?", 
+      p: ["A program writes the invoices of a company every night. It has 40,000 lines, 60 packages and runs on Python 3.9. It works, so nobody wants to touch it. But 3.9 has had no security fixes since October 2025. New versions of the packages no longer support it: for 3.9 the newest NumPy that can be installed is 2.0.2, while 3.14 gets 2.5.5. Each month the distance grows, and with it the price of the change.",
+          "An upgrade is not one big jump but a series of small steps, most of which can be done long before the change. Each of them can be undone. This lesson goes through them in order: choose the target, make warnings visible, check the packages, test on both versions, modernise the code, switch one server over. At the end there is a second story, a file from 2008 that is still written in Python 2."],
+      c: ["key","Upgrade in small steps, most of them while the old version is still running."], on: ["app"], o: {"mem":{"l":"The invoice program","c":["Python 3.9","no security fixes since 10/2025","packages stop at old versions"],"hl":[2]}},
+      f: [["app","mem","good","no security fixes since 10/2025"]], note: "python -VV", m: ["Python 3.9","no security fixes since 10/2025","packages stop at old versions"] },
+    { tag: "CONCEPT", n: "Choose the target", h: "Why 3.14 and not 3.15?", 
+      p: ["In December 2026 there are three candidates. 3.13 gets only security fixes by now. 3.15 is two months old, and some of the 60 packages have no files for it yet. 3.14 is a year old, nearly everything supports it, it gets bugfixes until October 2027 and security fixes until October 2030. So the target is 3.14. A simple rule: take the newest version that is about a year old, and repeat this every year or every second year.",
+          "May you skip versions? Yes. You need not install 3.10, 3.11, 3.12 and 3.13 in between. But you must read what was removed in each of them, since it adds up: `distutils` in 3.12, 19 modules in 3.13, `asyncio.get_event_loop()` without a loop in 3.14. The page What's New has a section “Porting to Python 3.x” for each version. These five sections are the best hour of the whole project."],
+      c: ["key","Take the newest version that is about a year old. Skipping is allowed, not reading is not."], on: ["app"], o: {"mem":{"l":"Choose the target","c":["December 2026","3.13 old, 3.15 very new","target: 3.14 until 10/2030"],"hl":[2]}},
+      f: [["app","mem","good","3.13 old, 3.15 very new"]], note: "https://docs.python.org/3/whatsnew/", m: ["December 2026","3.13 old, 3.15 very new","target: 3.14 until 10/2030"] },
+    { tag: "THEORY", n: "Everything was announced", h: "Where do the warnings go?", 
+      p: ["Python does not remove things from one day to the next. First the function gives a DeprecationWarning, for at least two versions, and only then it goes. So the list of what will break is already in your program. You only do not see it. By default these warnings are shown only if the call is directly in the started script, in `__main__`. If it is in the module `billing`, the warning is thrown away, so that users are not disturbed.",
+          "So switch them on. `python -W default app.py` shows each place once, `python -W error::DeprecationWarning` turns each into an error with a traceback. pytest shows them at the end of the run by itself. With `filterwarnings = [\"error::DeprecationWarning\"]` in its settings a test fails as soon as something old is used. If a package causes it and you cannot change it, add an exception for this one package, with a note why."],
+      c: ["key","The warnings are there, but hidden. `-W error::DeprecationWarning` makes them visible."], on: ["warn"], o: {"mem":{"l":"Everything was announced","c":["billing.py: utcnow()","warning is ignored outside __main__","-W error shows it"],"hl":[2]}},
+      f: [["warn","mem","good","warning is ignored outside __main__"]], note: "python -W error::DeprecationWarning -m pytest", m: ["billing.py: utcnow()","warning is ignored outside __main__","-W error shows it"] },
+    { tag: "PROBLEM", n: "What the tests do not run", h: "Which warnings do you never see?", 
+      p: ["A warning appears only if the line is executed. The tests of the invoice program run 70 per cent of the code. In the other 30 there is the import `import cgi`, inside a function that is needed only for complaints. No warning, green tests, and in March a ModuleNotFoundError at a customer's. So the running of tests is not enough. You also have to look at the text of the program.",
+          "For modules this is easy, since the list of the removed ones is known. A search with `grep`, or a small script with `ast` that goes through all imports, finds them in seconds, also in functions that nobody calls. The first program below does exactly this. A type checker helps with the rest: set to `python_version = \"3.14\"` it reports modules and functions that no longer exist there. And look into the log of the real servers after switching the warnings on for one day."],
+      c: ["warn","Tests show only what they run. Search the source text for removed modules as well."], bad: ["warn"], o: {"mem":{"l":"What the tests do not run","c":["import cgi in a rare function","no test runs it","search with ast finds it"],"hl":[2]}},
+      f: [["warn","mem","bad","no test runs it"]], note: "python scan.py src/", m: ["import cgi in a rare function","no test runs it","search with ast finds it"] },
+    { tag: "CONCEPT", n: "The packages first", h: "Which of the 60 stops us?", 
+      p: ["Your own code is rarely the problem. A package with C code needs a file, a wheel, for each version of Python. If there is none for 3.14, pip tries to compile it, and this fails on most computers. You can ask without installing anything: `uv pip compile requirements.in --python-version 3.14 --only-binary :all:`. It works out the versions as if you had 3.14 and allows only finished files.",
+          "For this program the answer was: no solution, because of the line `numpy<2`. The last NumPy before 2 is 1.26.4, and it has no files for 3.14. So the way is clear: first go from NumPy 1 to 2, still on Python 3.9, as a step of its own. The line `numpy>=2` gives 2.0.2 there, and on 3.14 later 2.5.5. Update the packages one after the other on the old Python before you change Python itself. Then you know at each error where it comes from. For a package that nobody maintains any more you need a replacement, and this is the longest part."],
+      c: ["key","Change the packages first, on the old Python. Only then Python itself."], on: ["pkgs"], o: {"mem":{"l":"The packages first","c":["numpy<2","no wheel for cp314","first NumPy 2.0.2, still on 3.9"],"hl":[2]}},
+      f: [["pkgs","mem","good","no wheel for cp314"]], note: "uv pip compile requirements.in --python-version 3.14 --only-binary :all:", m: ["numpy<2","no wheel for cp314","first NumPy 2.0.2, still on 3.9"] },
+    { tag: "CONCEPT", n: "Two versions side by side", h: "How do you test without breaking anything?", 
+      p: ["Nobody replaces the Python on their computer for this. Each version gets its own environment: `uv venv --python 3.14 .venv314`, and the old one stays. In the pipeline the tests run with a list of versions, `[\"3.9\", \"3.14\"]`. At the beginning the second may fail without stopping anybody. So the whole team sees how the number of errors goes down, week by week, while the daily work goes on.",
+          "When 3.14 is green for the first time, turn this around: from now on it must stay green. Otherwise new problems come in faster than old ones go. During this time the code must run on both, so the syntax of the older version is the limit: no `match`, no `except*`. The time with two versions costs effort. Keep it short, some weeks and not a year, and write down the day on which 3.9 is thrown out."],
+      c: ["key","Both versions in the pipeline: first the new one may fail, then it must not."], on: ["app"], o: {"mem":{"l":"Two versions side by side","c":["pipeline: 3.9 and 3.14","3.14 fails, allowed","green: from now on required"],"hl":[2]}},
+      f: [["app","mem","good","3.14 fails, allowed"]], note: "python-version: [\"3.9\", \"3.14\"]", m: ["pipeline: 3.9 and 3.14","3.14 fails, allowed","green: from now on required"] },
+    { tag: "THEORY", n: "For the bridge", h: "How does code run on both versions?", 
+      p: ["Sometimes a thing has a different name on the two versions. There are two ways. With the version: `if sys.version_info >= (3, 11):` and in it `import tomllib`, otherwise `import tomli as tomllib`. Type checkers understand this. Compare with a tuple, never with text: `\"3.9\" > \"3.14\"` is True, because the 9 is larger than the 1. The other way is `try: import tomllib except ModuleNotFoundError:`. It asks for the ability and not for the number.",
+          "Put all such places into one single file, `compat.py`, and import from there everywhere else. Then on the last day you delete one file and not forty branches. New hints for old versions come from the package `typing_extensions`. One thing cannot be bridged: new syntax. A file with `match` is a SyntaxError on 3.9 as a whole, also if the line is behind an `if` that never becomes true, since the file is compiled before the first line runs."],
+      c: ["key","All differences in one `compat.py`. Compare `sys.version_info` with a tuple."], on: ["app"], o: {"mem":{"l":"For the bridge","c":["\"3.9\" > \"3.14\"","compared as text","True, and wrong"],"hl":[2]}},
+      f: [["app","mem","good","compared as text"]], note: "if sys.version_info >= (3, 11): import tomllib", m: ["\"3.9\" > \"3.14\"","compared as text","True, and wrong"] },
+    { tag: "CONCEPT", n: "Let the tool do it", h: "Who changes 40,000 lines?", 
+      p: ["In the code there is `Optional[str]`, `class Bill(object)`, `super(Bill, self)`, `\"%s\" % name`. All of it still works on 3.14, so it is no reason to wait. But new code next to it looks different. Ruff can rewrite it: `ruff check --select UP --fix`. The rules UP come from the older tool pyupgrade. Which ones apply is decided by `requires-python` or `target-version`: with 3.9 it writes `list[str]`, but `str | None` only from 3.10 on.",
+          "So first throw out the old version, then raise the number, then let the tool run. Make one commit with only these changes and write its number into the file `.git-blame-ignore-revs`. Otherwise in a year `git blame` shows the tool for every line. Do not mix it with corrections by hand, for nobody can check 3,000 changed lines if one real change is hidden among them. And look at the fixes marked as unsafe before you accept them."],
+      c: ["key","Ruff with the rules `UP` modernises. One commit for it, and nothing else in it."], on: ["app"], o: {"mem":{"l":"Let the tool do it","c":["List[str], super(Bill, self)","ruff check --select UP --fix","list[str], super()"],"hl":[2]}},
+      f: [["app","mem","good","ruff check --select UP --fix"]], note: "ruff check --select UP --fix", m: ["List[str], super(Bill, self)","ruff check --select UP --fix","list[str], super()"] },
+    { tag: "PROBLEM", n: "What no tool sees", h: "Which changes come without an error?", 
+      p: ["The worst changes are those where everything runs and the result is different. From 3.12 to 3.14 there are some of these: `exec` in a function no longer changes its variables, processes on Linux no longer inherit yours, a mistyped hint no longer stops the import. With 3.15 files without an encoding are read as UTF-8. No tool that looks at the text of the program finds them for sure. The warnings do not either, since nothing is forbidden.",
+          "Against this only a comparison helps. Take the invoices of last month, let both versions calculate them, and compare the files byte by byte. This is called a characterisation test: it does not ask whether the result is right but whether it is the same. With 12,000 invoices one was different. The reason was a text sorted by the order of a set, which changes from run to run anyway. The mistake was old, and only now somebody saw it."],
+      c: ["warn","Compare the results of old and new with real data. Green tests alone are not enough."], bad: ["app"], o: {"mem":{"l":"What no tool sees","c":["12,000 invoices of last month","3.9 and 3.14 calculate both","1 is different: look why"],"hl":[2]}},
+      f: [["app","mem","bad","3.9 and 3.14 calculate both"]], note: "diff -r out-39 out-314", m: ["12,000 invoices of last month","3.9 and 3.14 calculate both","1 is different: look why"] },
+    { tag: "CONCEPT", n: "One server first", h: "How does it get into production?", 
+      p: ["Everything is green, and still nobody switches ten servers at once. First one gets the new version, with a small part of the work. For a day or a week you compare it with the others: errors, response times, memory. The new image has its own name, and the old one stays there. Going back then means: change one line, wait two minutes. Whoever has no way back will hesitate for months, and rightly so.",
+          "During this time old and new work next to each other and share data. So look at what one writes and the other reads. With `pickle` the newer Python can write in a protocol that the older does not know; 3.14 writes protocol 5 by default, 3.7 can only read up to 4. JSON has no such trouble. Change nothing else in this week, no new features and no new database. If something goes wrong, there should be only one possible reason."],
+      c: ["key","One server, compare, then the others. The old image stays ready."], on: ["roll"], o: {"mem":{"l":"One server first","c":["10 servers","1 with 3.14, compare for a week","then the other 9"],"hl":[2]}},
+      f: [["roll","mem","good","1 with 3.14, compare for a week"]], note: "FROM python:3.14-slim", m: ["10 servers","1 with 3.14, compare for a week","then the other 9"] },
+    { tag: "PROBLEM", n: "A file from 2008", h: "Can you read Python 2?", 
+      p: ["In a corner there is `report.py`, written for Python 2, which ended in 2020. `print \"Total\"` without brackets is the first sign. Others are `xrange`, `raw_input`, `unicode`, `d.has_key(k)`, `d.iteritems()`, `raise ValueError, \"text\"`, `0777` and `10L`. Most of them are a SyntaxError or a NameError today, so you find them at once. The tool `2to3` converted them, but it was removed in 3.13; you still get it with an older Python.",
+          "One line is nasty. `except ValueError, e:` meant: catch a ValueError and call it e. In 3.0 to 3.13 it was a SyntaxError. Since 3.14 it is allowed again and means: catch ValueError or whatever `e` is. The file is compiled without a word. Only when an error comes does Python look for the name `e` and stops with a NameError in the middle of the handling. So when you convert such a file, look for commas after `except` first."],
+      c: ["warn","`except ValueError, e:` compiles again since 3.14, but means something different."], bad: ["app"], o: {"mem":{"l":"A file from 2008","c":["except ValueError, e:","3.14 reads two types","NameError: 'e' is not defined"],"hl":[2]}},
+      f: [["app","mem","bad","3.14 reads two types"]], note: "except ValueError as e:", m: ["except ValueError, e:","3.14 reads two types","NameError: 'e' is not defined"] },
+    { tag: "CASE", n: "The quiet differences", h: "Why is the total different?", 
+      p: ["After the conversion the report runs, but the numbers are not the same. In Python 2 `7 / 2` was 3, today it is 3.5. Where a whole number was meant, it must be `7 // 2`. `round(2.5)` was 3.0, today it is 2, because in the middle it rounds to the even number. `map`, `filter` and `zip` gave lists, today they give iterators that are empty after one pass. And `sorted([3, None])` worked, today it is a TypeError.",
+          "The deepest difference is text. In Python 2 `\"Köln\"` was a sequence of bytes and `u\"Köln\"` was text, and both could be mixed as long as only ASCII occurred. Today `str` is always text, `bytes` always bytes, and nothing is mixed. So when converting, ask for each file and each connection: where do bytes become text, and in which encoding? Do it at the edge of the program. In between there is only `str`. Money, by the way, belongs in `Decimal`, in every version."],
+      c: ["key","`/` gives a fraction, `round` goes to the even number, `map` is lazy, bytes and text are separate."], on: ["app"], o: {"mem":{"l":"The quiet differences","c":["7 / 2 in Python 2: 3","the same line today","3.5: use //"],"hl":[2]}},
+      f: [["app","mem","good","the same line today"]], note: "total // 2", m: ["7 / 2 in Python 2: 3","the same line today","3.5: use //"] },
+    { tag: "RECAP", n: "The way in one picture", h: "In which order?", 
+      p: ["The invoice program needed six weeks, next to the daily work. The target was 3.14. The warnings became errors in the tests, a script found `import cgi`. NumPy went to 2.0.2 while Python was still 3.9. Then the pipeline ran on both versions until the new one was green. All invoices of a month were compared. One server changed for a week, then the others. At the end 3.9 was thrown out, and Ruff modernised the code in one commit.",
+          "Next year it will be two weeks, because the tests, the pipeline and the comparison are there. That is the real gain: whoever upgrades each year has small steps. If you are asked in an interview how you would do an upgrade, do not begin with tools. Begin with the order and the way back: read what was removed, make warnings visible, packages before Python, both versions in the pipeline, compare results, one server first."],
+      c: ["key","Read, warn, packages, both versions, compare, one server, clean up."], on: ["roll"], o: {"mem":{"l":"The way in one picture","c":["6 weeks for the first time","every year again","2 weeks, small steps"],"hl":[2]}},
+      f: [["roll","mem","good","every year again"]], note: "requires-python = \">=3.14\"", m: ["6 weeks for the first time","every year again","2 weeks, small steps"],
+      table: [["Step","What you do","How you see that it is done"],["read","Porting sections of all versions in between","list of what concerns you"],["warnings","-W error::DeprecationWarning, scan the imports","tests green, scan empty"],["packages","update on the old Python","uv finds a solution for 3.14"],["both versions","pipeline with 3.9 and 3.14","3.14 is required and green"],["compare","real data through both","no difference without a reason"],["roll out","one server, a week, old image ready","errors, times and memory are the same"],["clean up","requires-python up, ruff UP, compat.py away","one commit, nothing by hand in it"]] },
+  ],
+  code: { title: 'PYTHON', name: "scan.py", src: `import ast
+import sys
+import types
+import warnings
+
+GONE = {"imp": "3.12", "distutils": "3.12", "cgi": "3.13", "crypt": "3.13", "imghdr": "3.13",
+        "telnetlib": "3.13", "pipes": "3.13", "lib2to3": "3.13", "sre_parse": "3.15"}
+
+def scan(source, target):
+    """Lines with modules that no longer exist in the target version."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            names = [node.module]
+        else:
+            continue
+        for name in names:
+            since = GONE.get(name.split(".")[0])
+            if since and tuple(map(int, since.split("."))) <= target:
+                yield node.lineno, name, since
+
+source = """
+import json, cgi
+from distutils.version import LooseVersion
+
+def complaint(path):
+    import imghdr
+    return imghdr.what(path)
+"""
+for target in ((3, 12), (3, 14)):
+    print(target, sorted(scan(source, target)))
+
+# Why nobody saw the warnings: outside of __main__ they are ignored
+billing = types.ModuleType("billing")
+exec("import warnings\\ndef total():\\n    warnings.warn('old way', DeprecationWarning)", vars(billing))
+
+def seen(*extra):
+    with warnings.catch_warnings(record=True) as found:
+        warnings.resetwarnings()
+        warnings.filterwarnings("ignore", category=DeprecationWarning)             # as Python sets it
+        warnings.filterwarnings("default", category=DeprecationWarning, module="__main__")
+        for action in extra:                                                       # as -W default
+            warnings.simplefilter(action, DeprecationWarning)
+        billing.total()
+        return len(found)
+
+print("shown:", seen(), "| with -W default:", seen("default"))
+print("3.9" > "3.14", (3, 9) > (3, 14), sys.version_info >= (3, 14))`, out: `(3, 12) [(3, 'distutils.version', '3.12')]
+(3, 14) [(2, 'cgi', '3.13'), (3, 'distutils.version', '3.12'), (6, 'imghdr', '3.13')]
+shown: 0 | with -W default: 1
+True False True
+` },
+  codes: [{ title: 'PYTHON', name: "old_report.py", src: `import traceback
+from decimal import ROUND_HALF_UP, Decimal
+
+for line in ('print "Total"', "mode = 0777", "size = 10L", 'exec "x = 1"'):
+    try:
+        compile(line, "report.py", "exec")
+    except SyntaxError as e:
+        print(f"{line:16}", e.msg)
+
+old = """
+def read(text):
+    try:
+        return int(text)
+    except ValueError, e:
+        return 0
+"""
+space = {}
+exec(old, space)                                 # no complaint since 3.14
+print(space["read"]("12"))
+try:
+    space["read"]("twelve")
+except NameError as e:
+    print(e, "| while handling:", type(e.__context__).__name__)
+
+print(7 / 2, 7 // 2, -7 // 2)                    # Python 2: 3 3 -4
+print(round(2.5), round(3.5))                    # Python 2: 3.0 4.0
+print(Decimal("2.5").quantize(Decimal("1"), ROUND_HALF_UP))
+prices = map(int, ["3", "4"])
+print(sum(prices), sum(prices))                  # Python 2: 7 7
+for action in (lambda: sorted([3, None]), lambda: "Total: " + b"7"):
+    try:
+        action()
+    except TypeError as e:
+        print(e)`, out: `print "Total"    Missing parentheses in call to 'print'. Did you mean print(...)?
+mode = 0777      leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers
+size = 10L       invalid decimal literal
+exec "x = 1"     Missing parentheses in call to 'exec'. Did you mean exec(...)?
+12
+name 'e' is not defined | while handling: ValueError
+3.5 3 -4
+2 4
+3
+7 0
+'<' not supported between instances of 'NoneType' and 'int'
+can only concatenate str (not "bytes") to str
+` }],
+  quiz: [["Your tests on 3.9 show no DeprecationWarning. Is everything ready for 3.14?",["Yes","No: warnings may be hidden, and code that is not tested gives none"],1,"Switch them on with -W error::DeprecationWarning, and search the source for removed modules."],["In which order do you change?",["First Python, then the packages","First the packages on the old Python, then Python","Everything on one evening"],1,"Then you know at every error where it comes from."],["What does `except ValueError, e:` mean on Python 3.14?",["The error is stored in e","SyntaxError","Two types: ValueError and whatever e is"],2,"The commas are allowed since 3.14. If an error comes, looking up e raises a NameError."]],
+  cheat: ["Target: the newest version that is about a year old. Read “Porting to Python 3.x” of every version in between.","`python -W error::DeprecationWarning -m pytest`; outside of `__main__` these warnings are hidden by default.","`uv pip compile requirements.in --python-version 3.14 --only-binary :all:`: which package has no file?","Packages first, on the old Python. Then both versions in the pipeline.","Differences in one `compat.py`; `sys.version_info >= (3, 11)`, never compare text.","`ruff check --select UP --fix` after raising `requires-python`, in a commit of its own.","Compare real results, one server first, keep the old image.","Python 2: `print \"x\"`, `7 / 2 == 3`, `round(2.5) == 3.0`, lists from `map`, `except X, e:`."],
+}),
+/* == end upgrading-python == */
 };

@@ -1243,4 +1243,179 @@ assert read_text("a\\r\\nö".encode("cp1252"))[0] == "a\\nö"`, `def read_text(d
     return text.replace("\\r\\n", "\\n"), encoding`],
 ],
 /* == end python-315 == */
+/* == upgrading-python == */
+'upgrading-python': [
+  ["m", "It is December 2026, and a server program is to leave 3.9. Which target do you choose as a rule?", ["3.10, the next one","3.15, always the newest","3.14, about a year old and supported by most packages","3.13, because it gets the most bugfixes"], 2, "3.10 has ended in October 2026, 3.13 gets only security fixes, and for 3.15 some packages are still missing."],
+  ["m", "You go from 3.9 straight to 3.14. What must you read?", ["The porting sections of 3.10, 3.11, 3.12, 3.13 and 3.14","Only the one of 3.14","Only the changelog of your packages","Nothing if the tests are green"], 0, "What was removed adds up. `distutils` went in 3.12, and the page of 3.14 no longer mentions it."],
+  ["m", "Where does Python show a DeprecationWarning by default?", ["Everywhere","Nowhere","In all of your own modules","Only if the call is directly in `__main__`"], 3, "In imported modules it is ignored, so that users are not disturbed. Test tools such as pytest show it."],
+  ["m", "What does `-W error::DeprecationWarning` do?", ["It writes the warnings into a file","Each such warning becomes an exception","It hides them","It removes old functions from Python"], 1, "So nobody can overlook them, and the traceback shows the place."],
+  ["m", "Why is a green test run without warnings not enough?", ["pytest ignores warnings always","Warnings are only for syntax","Code that no test runs gives no warning","DeprecationWarnings come only on Windows"], 2, "Search the source for removed modules as well, for example with `ast` or grep."],
+  ["m", "How do you find out, without installing, whether all packages have finished files for 3.14?", ["`uv pip compile requirements.in --python-version 3.14 --only-binary :all:`","`pip freeze`","`python -m compileall .`","`ruff check --select UP`"], 0, "It works out the versions for 3.14 and refuses packages that would have to be compiled."],
+  ["m", "The answer is: no solution because of `numpy<2`. What is the best next step?", ["Compile NumPy 1.26 yourself for 3.14","Give up the upgrade","Change NumPy and Python on the same day","Go to NumPy 2 first, still on the old Python"], 3, "So there are two small steps, and each error has only one possible cause."],
+  ["m", "What happens in the pipeline when 3.14 has become green for the first time?", ["3.9 is removed on the same day","3.14 becomes required, so that nothing new breaks it","The tests for 3.14 are switched off again","Nothing changes"], 1, "Before, it was allowed to fail. If you leave it like that, new errors come in unnoticed."],
+  ["m", "Which comparison of the version is right?", ["`sys.version > \"3.11\"`","`platform.python_version() >= \"3.11\"`","`sys.version_info >= (3, 11)`","`sys.version_info[1] >= 11.0 or sys.version == 3`"], 2, "Texts are compared letter by letter, and \"3.9\" is larger than \"3.14\". Tuples compare number by number."],
+  ["m", "A file must run on 3.9 and 3.14. Can you write `match` behind `if sys.version_info >= (3, 10):`?", ["No, the whole file is a SyntaxError on 3.9","Yes, 3.9 skips the line","Yes, but only in functions","Only with `from __future__ import match`"], 0, "The file is compiled completely before the first line runs. Put the new syntax into a separate file."],
+  ["m", "What do the rules `UP` of Ruff do?", ["They update the installed packages","They check whether modules were removed","They measure the speed","They rewrite old forms into those of your minimum version"], 3, "For example `List[str]` to `list[str]` and `super(Bill, self)` to `super()`. They come from pyupgrade."],
+  ["m", "Why does the modernisation by the tool belong in a commit of its own?", ["Git cannot store mixed commits","So that corrections by hand do not get lost among thousands of lines","Ruff demands it","It makes the program faster"], 1, "With `.git-blame-ignore-revs` `git blame` can also leave out this commit."],
+  ["m", "Which change from 3.9 to 3.14 comes without any error or warning?", ["`import cgi`","`import distutils`","On Linux new processes no longer inherit variables set at run time","`asyncio.get_event_loop()` without a loop"], 2, "The others end with an exception. Such quiet changes are found by comparing results with real data."],
+  ["m", "What does a characterisation test ask?", ["Whether the new version gives the same as the old","Whether the result is right","Whether the code is well written","Whether all lines are executed"], 0, "It is the fastest protection for old code whose rules nobody knows any more."],
+  ["m", "One server of ten gets the new Python. What do you do in the same week?", ["Add the new features as well","Change the database","Delete the old image","Nothing else, only compare errors, times and memory"], 3, "If something goes wrong, there should be only one possible cause, and a quick way back."],
+  ["m", "Which line of Python 2 is compiled by 3.14 without complaint and means something else?", ["`print \"a\"`","`except ValueError, e:`","`mode = 0777`","`raise ValueError, \"a\"`"], 1, "Since 3.14 several types may stand there without brackets. So e is now looked up as a type."],
+  ["m", "A report from Python 2 contains `half = total / 2` with whole numbers. What do you write today to get the same result?", ["`total / 2`","`round(total / 2)`","`total // 2`","`int(total) / int(2)`"], 2, "In Python 2 the division of whole numbers rounded down, as `//` does, also with negative numbers."],
+  ["m", "Where should bytes become text in a program?", ["At the edge, when reading and writing, with a stated encoding","As late as possible, just before printing","Nowhere, Python 3 does it by itself","In each function that gets text"], 0, "In between there is only str. In Python 2 both were mixed, and errors came with the first ö."],
+  ["m", "What do you do with `compat.py` when the old version is thrown out?", ["Keep it for the next time","Rename it","Extend it by the new version","Delete it and import directly"], 3, "That is why all differences are collected there. Ruff's rule UP036 finds old version branches as well."],
+  ["m", "A colleague says: “We upgrade only when we have to.” What is the best answer?", ["Right, never touch what works","Upgrade on the first day of each new version","Small steps every year are cheaper than one big one after five","An upgrade is only worthwhile for speed"], 2, "Tests, pipeline and comparison are there from the last time, and only few things were removed in one year."],
+  ["o", `print("3.9" > "3.14", (3, 9) > (3, 14))`, ["True False","False False","True True","False True"], 0, "As text the 9 is compared with the 1. As tuples 9 is compared with 14."],
+  ["o", `import warnings
+def old():
+    warnings.warn("old", DeprecationWarning)
+    return 1
+with warnings.catch_warnings():
+    warnings.simplefilter("error", DeprecationWarning)
+    try:
+        print(old())
+    except DeprecationWarning as e:
+        print("error:", e)`, ["1","error: old","old","error: old 1"], 1, "The filter turns the warning into an exception. The function does not reach its return."],
+  ["o", `import warnings
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("ignore")
+    warnings.simplefilter("always", DeprecationWarning)
+    warnings.warn("a", DeprecationWarning)
+    warnings.warn("b", UserWarning)
+    warnings.warn("c", DeprecationWarning)
+print([str(x.message) for x in w])`, ["['a', 'b', 'c']","['b']","['a', 'c']","[]"], 2, "The filter added last is asked first. b does not match it and is ignored."],
+  ["o", `import ast
+tree = ast.parse("import json, cgi\\ndef f():\\n    from pipes import quote")
+print([n.lineno for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))])`, ["[1]","[3]","[1, 1, 3]","[1, 3]"], 3, "`import json, cgi` is one node with two names. The import in the function is found too, without calling it."],
+  ["o", `try:
+    compile("if a <> b: pass", "old.py", "exec")
+except SyntaxError as e:
+    print(type(e).__name__, e.lineno, e.filename)`, ["SyntaxError 1 old.py","SyntaxError 1 <string>","NameError 1 old.py","SyntaxError None old.py"], 0, "compile checks the whole text without running it. This is how you find old files quickly."],
+  ["o", `def read(text):
+    try:
+        return int(text)
+    except ValueError, e:
+        return 0
+try:
+    print(read("5"), end=" ")
+    print(read("x"))
+except NameError:
+    print("NameError")`, ["5 0","5 NameError","SyntaxError","NameError"], 1, "As long as nothing goes wrong, nobody looks for e. The error comes only with the first wrong text."],
+  ["o", `print(7 // 2, -7 // 2, int(-7 / 2), 7 / 2)`, ["3 -3 -3 3","3 -4 -4 3.5","3 -4 -3 3.5","3 -3 -4 3.5"], 2, "`//` rounds down, int cuts off towards zero. Python 2 did the first for `/` with whole numbers."],
+  ["o", `print(round(0.5), round(1.5), round(2.5))`, ["1 2 3","0 1 2","1 2 2","0 2 2"], 3, "In the middle Python 3 rounds to the even number. Python 2 gave 1.0, 2.0 and 3.0."],
+  ["o", `m = map(str, [1, 2, 3])
+print(len(list(m)), list(m))`, ["3 []","3 ['1', '2', '3']","3 [1, 2, 3]","TypeError"], 0, "Since Python 3 map is an iterator. After one pass it is empty."],
+  ["o", `d = {"b": 1, "a": 2}
+keys = d.keys()
+d["c"] = 3
+print(list(keys), hasattr(d, "has_key"))`, ["['b', 'a'] False","['b', 'a', 'c'] False","['a', 'b', 'c'] False","['b', 'a', 'c'] True"], 1, "keys is a view and shows later changes. In Python 2 it was a finished list."],
+  ["o", `try:
+    "Total: " + b"7"
+except TypeError:
+    print("no", end=" ")
+print("7" == b"7", b"7".decode() == "7")`, ["no True True","Total: 7 False True","no False True","no False False"], 2, "Text and bytes are never equal and cannot be added. Only decode makes text of bytes."],
+  ["o", `import sys
+new = sys.version_info >= (3, 12)
+name = "tomllib" if new else "tomli"
+print(name, sys.version_info[0], sys.version_info.major == 3)`, ["tomli 3 True","tomllib 3.14 True","tomllib 3 False","tomllib 3 True"], 3, "version_info is a named tuple: it can be compared as a tuple and has names for the parts."],
+  ["t", "Plan the upgrade of a program from 3.9 to 3.14. Name the steps in the right order with reasons.", "First I read the porting sections of all five versions and write a list. Then, still on 3.9, I turn DeprecationWarnings into errors in the tests and search the source for removed modules. Next the packages: uv shows which has no file for 3.14, and I update them one by one on the old Python. Then the pipeline runs both versions until the new one is green and required. I compare real results, switch one server, and later the rest. Finally I raise requires-python and modernise the code."],
+  ["t", "Why does Python hide DeprecationWarnings, and how do you deal with it in a team?", "The warnings are meant for developers. A user of a finished program can do nothing about them, so they are shown only for code in `__main__`. But thereby we do not see them in our own modules either. In the team I set `error::DeprecationWarning` in the settings of pytest, so a test fails as soon as somebody uses old things. For warnings from packages there are single exceptions with a note and a ticket. On a real server I log them for a day, to see code that no test reaches."],
+  ["t", "A package you need has no file for 3.14, and the last release was three years ago. What are your options?", "First I look whether there is a follow-up project or a fork; the issue list usually names one. Second: is it pure Python? Then it may simply work, and only an upper limit in its data prevents it. Third: do I use only a small part, which I can write myself? Fourth: compile and maintain it myself, which costs time with each version. Until then the program can stay on a still supported version such as 3.13. In any case the package is a risk, also without an upgrade."],
+  ["t", "How do you support two versions at the same time without filling the code with branches?", "I keep all differences in one file, for example `compat.py`, and import only from there. Inside I compare `sys.version_info` with a tuple, which type checkers also understand, or I try the import. New type hints come from `typing_extensions`. New syntax cannot be used, since the whole file must be compiled by the old version. The time with two versions is limited, with a date. On this day I delete the file, and the rule UP036 of Ruff finds forgotten branches."],
+  ["t", "Which changes are more dangerous than a removed module, and how do you find them?", "A removed module gives a clear error. Dangerous are changes where everything runs and something else comes out: other start of processes on Linux, `exec` in functions, another default encoding, another rounding in a package. I find them by comparing: the same real data goes through the old and the new version, and the results are compared byte by byte. Each difference needs an explanation. In addition I watch one server for a week, with errors, times and memory next to the others."],
+  ["t", "Why does the first server get the new version alone, and what must be possible at any time?", "So that an error hits only a small part of the work, and so that I can compare: nine old ones and one new one with the same load. Going back must be possible at any time, in minutes and without thinking: the old image is still there, and the data written by the new version can be read by the old one. So no change of the database in the same week, and care with pickle, since a newer Python may write a protocol unknown to the older one."],
+  ["t", "What does Ruff with the rules UP do, and what must you not expect of it?", "It rewrites old forms into those of the minimum version of the project: `List[str]` to `list[str]`, `super(Bill, self)` to `super()`, `%` formatting to f-strings, superfluous version branches away. That makes the code uniform. It does not find removed modules in a reliable way, does not update packages and does not see changed behaviour. I run it after the old version was thrown out, in a commit of its own, look at unsafe fixes by hand and run the tests afterwards."],
+  ["t", "You get a Python 2 file with 500 lines. How do you proceed?", "First I look for what it does and save examples of input and output as a comparison, if possible from the old system. Then I let Python 3 compile it and repair the SyntaxErrors: print, old numbers, raise. I check each `except X, e` by hand, since it compiles since 3.14. Then the quiet ones: `/` with whole numbers, `round`, lists from map and keys, sorting of mixed values. I decide where bytes become text. Finally I compare the outputs. `2to3` from Python 3.12 can do the first part."],
+  ["t", "What was the difference between text and bytes in Python 2, and why did Python 3 break it?", "In Python 2 `str` was a sequence of bytes and `unicode` was text. Both could be mixed, and Python converted silently with ASCII. As long as all was in English it worked; with the first ö came a UnicodeDecodeError, far away from the cause. Python 3 separates them: str is text, bytes are bytes, and mixing is a TypeError at once. That broke much old code, but since then errors show up at the place where they arise, at the edge, and an encoding must be named."],
+  ["t", "Convince your boss in a few sentences to give time for an upgrade every year.", "Without security fixes a known hole stays open, and customers and auditors ask about it. The packages stop supporting old versions, so we lose their repairs as well. If we wait five years, everything comes at once, and the project takes months with a high risk. If we do it every year, it takes about two weeks, because tests, pipeline and comparison are already there. In addition the program becomes faster and errors easier to find, without any work of our own. The way back stays open the whole time."],
+  ["c", "Which modules are gone?", "Write `gone(source, target)`. `source` is Python source text, `target` a version as text such as `\"3.13\"`. Return a sorted list of pairs `(line, module)` for all imports of modules that no longer exist in this version. Use the table `REMOVED` (module → version of the removal). Relative imports (`from .cgi import x`) do not count, `import distutils.util` counts as `distutils`, and `\"3.9\"` is older than `\"3.12\"`.", `REMOVED = {"formatter": "3.10", "distutils": "3.12", "imp": "3.12", "cgi": "3.13", "pipes": "3.13"}
+
+def gone(source, target):
+    found = []
+    for number, line in enumerate(source.splitlines(), 1):
+        for name, version in REMOVED.items():
+            if "import " + name in line and version <= target:
+                found.append((number, name))
+    return found`, `src = '''import json, cgi
+from distutils.util import strtobool
+from .cgi import helper
+import cgitools
+def rare():
+    import os, pipes as p, imp
+text = "import imp"
+'''
+assert gone(src, "3.13") == [(1, "cgi"), (2, "distutils"), (6, "imp"), (6, "pipes")]
+assert gone(src, "3.12") == [(2, "distutils"), (6, "imp")]
+assert gone(src, "3.9") == []
+assert gone("import distutils.util", "3.14") == [(1, "distutils")]
+assert gone("", "3.14") == []
+assert gone("from . import cgi", "3.14") == []`, `import ast
+
+REMOVED = {"formatter": "3.10", "distutils": "3.12", "imp": "3.12", "cgi": "3.13", "pipes": "3.13"}
+
+def number(version):
+    return tuple(int(part) for part in version.split("."))
+
+def gone(source, target):
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            names = [node.module]
+        else:
+            continue
+        for name in names:
+            top = name.split(".")[0]
+            if top in REMOVED and number(REMOVED[top]) <= number(target):
+                found.add((node.lineno, top))
+    return sorted(found)`],
+  ["c", "Same result as before?", "Write `compare(old, new, inputs)`. Both functions are called with each input. Return a list of the differences as tuples `(input, old result, new result)`. An exception counts as a result, namely as the text of its type, for example `\"ValueError\"`; if both raise the same type, it is no difference. `1` and `1.0` ARE a difference, since the output would look different.", `def compare(old, new, inputs):
+    return [(x, old(x), new(x)) for x in inputs if old(x) != new(x)]`, `def half2(n):
+    return n // 2
+def half3(n):
+    return n / 2
+assert compare(half2, half2, [1, 2, 3]) == []
+r = compare(half2, half3, [3, 4])
+assert r == [(3, 1, 1.5), (4, 2, 2.0)] and isinstance(r[1][2], float), "2 and 2.0 look different"
+assert compare(int, int, ["1", "x"]) == []
+assert compare(int, float, ["x", "1.5"]) == [("1.5", "ValueError", 1.5)]
+assert compare(lambda k: {"a": 1}[k], lambda k: {"a": 1}.get(k), ["a", "b"]) == [("b", "KeyError", None)]
+calls = []
+compare(calls.append, lambda x: None, [1, 2])
+assert calls == [1, 2], "call each function only once for each input"`, `def attempt(function, value):
+    try:
+        return function(value)
+    except Exception as e:
+        return type(e).__name__
+
+def compare(old, new, inputs):
+    found = []
+    for value in inputs:
+        a, b = attempt(old, value), attempt(new, value)
+        if type(a) is not type(b) or a != b:
+            found.append((value, a, b))
+    return found`],
+  ["c", "Count as in Python 2", "An old report must give the same numbers as in Python 2. Write `div(a, b)`: with two whole numbers it rounds down, otherwise it is an ordinary division. Write `round2(x)`: rounds to a whole number as a float, and in the middle away from zero (2.5 → 3.0, -2.5 → -3.0). `True` and `False` count as whole numbers.", `def div(a, b):
+    return int(a / b)
+
+def round2(x):
+    return round(x)`, `assert div(7, 2) == 3 and isinstance(div(7, 2), int)
+assert div(-7, 2) == -4, "Python 2 rounded down, not towards zero"
+assert div(7.0, 2) == 3.5 and div(7, 2.0) == 3.5
+assert div(10**20 + 1, 2) == 5 * 10**19, "no detour through float"
+assert div(True, 2) == 0
+for x, y in ((2.5, 3.0), (3.5, 4.0), (-2.5, -3.0), (2.4, 2.0), (-0.5, -1.0), (0.49999999999999994, 0.0)):
+    assert round2(x) == y, (x, round2(x))
+assert isinstance(round2(2.5), float)`, `from decimal import ROUND_HALF_UP, Decimal
+
+def div(a, b):
+    if isinstance(a, int) and isinstance(b, int):
+        return a // b
+    return a / b
+
+def round2(x):
+    return float(Decimal(x).quantize(Decimal(1), ROUND_HALF_UP))`],
+],
+/* == end upgrading-python == */
 };

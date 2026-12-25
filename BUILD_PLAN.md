@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S03 done, S04 partial. 17 parts, 66 modules, 413 lessons: 112 written, all in `READY` (20 modules; m16 complete and committed, its push needs the owner’s OK).
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; m22 comes next (`python-38-39` first).
+Status 2026-12-25: S00 to S04 done. 17 parts, 66 modules, 413 lessons: 120 written, all in `READY` (21 modules; m22 complete and committed, its push needs the owner’s OK). Not finished: the browser check of all question banks (`verify-tests.js`) was skipped on the owner’s wish; m22 passed on its own. Run it again later; give it file names (`files(m)`), because m15 is split over several files.
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S05 comes next (m26, then m28; add both to PLAYS in js/course.js).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -111,6 +111,9 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `tools/author.mjs` turns plain text files into lessons, banks and scenes (format in its first comment); keep the sources in `drafts/src/` (not committed) and run it again after every change:
   `lesson m16 drafts/src/<id>.txt`, `bank m16 drafts/src/bank-<id>.txt`, `scenes m16 drafts/src/scenes-<id>.js <id> name1,…,name13`. The lessons of m17–m20 were made before it: edit those files by hand.
   A program the browser cannot run gets `local: why` (`#CODE name.py local: subprocess`, after `=o`, at the end of a `=c` title). Every option of an `=o` question is ONE line: print with `end=" "` instead of several lines.
+- `bash drafts/bin/build.sh <module> <lesson> <13 scene names>` puts bank and scenes into the module and runs all Node and CPython checks at once (local helper, not committed).
+- Scene names must be unique in the whole module file. `r.del(id)` removes a picture (there is no `r.hide`); a tag is always one line.
+- The browser runs Python 3.14.2, older than the installed 3.14: the text of some errors differs. Run the lesson programs there too (`code` and `codes`), not only the questions. “Did you mean …” comes from `traceback.format_exception_only`, not from `str(e)`.
 - Check facts about versions at the source first (devguide.python.org/versions, What’s New, PEPs, project pages). They change: PyPy follows 3.12, GraalPy 3.13; `optparse` is no longer soft deprecated, `re.match` is since 3.15.
 - CPython shares small ints up to 256 until 3.14 and up to 1024 in 3.15: tests of “not the same object” need numbers above 1024.
 - Two programs of one lesson share the interpreter in the playground: each must clean up global state (loggers, locale, warnings filters).

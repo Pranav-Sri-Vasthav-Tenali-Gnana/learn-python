@@ -20,7 +20,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 ## Tier 1: what interviews and daily work test
 - [x] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18): 18 lessons, 234 hand-made scenes; text and open questions by ChatGPT, reviewed · done 2026-12-25
 - [x] **S03** · O · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15): 195 hand-made scenes; the last three lessons (logging, argparse, statistics) written by Claude · done 2026-12-25
-- [ ] **S04** · O · m16 The Python Platform & Toolchain + m22 Python Version by Version (15) ⏸ partial: m16 is complete (7 lessons, 91 hand-made scenes) and in READY; left: all 8 of m22 (`python-38-39` first; add m22 to PLAYS in js/course.js)
+- [x] **S04** · O · m16 The Python Platform & Toolchain + m22 Python Version by Version (15): 15 lessons, 195 hand-made scenes, everything written by Claude · done 2026-12-25
 - [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13)
 - [ ] **S06** · O · m27 Processes & Parallelism + m29 CPython from the Inside (12)
 - [ ] **S07** · S · m32 Advanced Typing + m33 Testing in Depth (15)
