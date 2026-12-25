@@ -853,4 +853,161 @@ assert source("httpx", (0,), I, {}) == ("company", (0, 1))`, `def source(name, v
     return None`],
 ],
 /* == end publishing-versioning == */
+/* == monorepo-workspaces == */
+'monorepo-workspaces': [
+  ["m", "When does it make sense to put several packages into one repository?", ["When they nearly always change together and belong to the same people","When they have different owners","When they need contradictory versions of libraries","Always, as soon as there are two"], 0, "Then a change across packages is one commit instead of several releases."],
+  ["m", "How many `uv.lock` files are there in a workspace with five members?", ["Five","One","Six","None"], 1, "All are resolved together, so each library exists in one version."],
+  ["m", "What does `render = { workspace = true }` under `[tool.uv.sources]` say?", ["render is published","render is optional","render is copied","render comes from the neighbour in the workspace and not from an index"], 3, "In `dependencies` it still stands like any other package."],
+  ["m", "You change a line in `libs/render`. When does the api see it?", ["At its next start, since members are installed as editable","After a release of render","After `uv lock`","After building a wheel"], 0, "That is one of the main advantages while developing."],
+  ["m", "Which `requires-python` applies to the workspace?", ["That of the root alone","The lowest of all members","The intersection of all members","It is ignored"], 2, "So the strictest member decides for everybody."],
+  ["m", "`render` imports `redis`, but only `worker` declares it. Why are the tests green?", ["redis is part of Python","All members share one environment, in which redis is installed","uv installs what is missing","Tests ignore imports"], 1, "Delivered without worker, it fails."],
+  ["m", "How do you find such undeclared imports?", ["With `uv lock --check`","With mypy","By reading the README","By testing each member in an environment of its own, or with a tool such as deptry"], 3, "deptry compares the imports with the declared dependencies."],
+  ["m", "What does a layer contract in import-linter say?", ["Each layer has its own lock","Lower layers may import higher ones","All layers know each other","Higher layers may import lower ones, never the other way round"], 3, "Indirect imports are checked as well."],
+  ["m", "What does `\"api | worker\"` mean in one layer?", ["One of the two is optional","api is above worker","Both are on the same level and must not import each other","They are the same package"], 2, "The vertical bar makes siblings independent."],
+  ["m", "`models` changes. Which members does CI have to test?", ["Only models","models and all that depend on it directly or indirectly","Only the applications","None, it is a library"], 1, "Follow the arrows backwards."],
+  ["m", "Which change concerns all members?", ["One in the README of `api`","One in `uv.lock`","One in `apps/worker`","One in the documentation"], 1, "Another version of a library may affect everybody."],
+  ["m", "Why does everything still run once a night?", ["As a safety net, if the calculation of what is affected misses something","Because CI is cheaper at night","To renew the lock","To publish all packages"], 0, "For example effects through data or configuration that no import shows."],
+  ["m", "Two applications need Django 4 and Django 6. What fits?", ["A workspace with two locks","An override for both","Separate projects with path dependencies on the common library","Install Django twice"], 2, "A workspace has one lock and therefore one version."],
+  ["m", "How do you add `redis` only to the member `worker`?", ["`uv add --package worker redis`","`uv add redis` in the root","`uv pip install redis`","By editing `uv.lock`"], 0, "The wish goes into `apps/worker/pyproject.toml`, the choice into the common lock."],
+  ["m", "Why does the image of the api use `--no-editable`?", ["To make it smaller","Because editable is slower","Because Docker forbids links","So that the members are really in the environment and not signposts to source folders"], 3, "The source folder is not taken over into the final image."],
+  ["m", "What is the difference between a monorepo and a monolith?", ["None","A monorepo is always larger","The first says where the code lies, the second how it is delivered","A monolith has no tests"], 2, "Several services can live in one repository and be deployed separately."],
+  ["m", "Two libraries need the same function. Where does it go?", ["Into both, copied","Into the application","Into a third, lower package with a clear purpose","Into `common`, together with everything else"], 2, "A collection for everything soon depends on everything."],
+  ["m", "import-linter finds 40 offences in an old project. How do you begin?", ["Repair all before switching it on","List the known ones as exceptions, and let the list only become shorter","Delete the contract","Run it only on Fridays"], 1, "So the structure does not get worse from today on."],
+  ["m", "One application with 5,000 lines is to be tidied. What is mostly enough?", ["Eight packages in a workspace","Four repositories","A build system such as Bazel","Modules with clear boundaries, checked by import-linter"], 3, "Packages pay off when something is really used twice."],
+  ["m", "What should you take along when merging repositories?", ["The history, for example with `git subtree` or `git filter-repo`","Only the newest files","All old lock files","The virtual environments"], 0, "Then `git blame` still explains why a line is there."],
+  ["o", `needs = {"api": {"render"}, "worker": {"render"}, "render": {"models"}, "models": set()}
+print(sorted(n for n, d in needs.items() if "render" in d))`, ["['api', 'worker']","['models']","['api', 'render', 'worker']","['render']"], 0, "The arrows backwards: who needs render?"],
+  ["o", `needs = {"api": {"render"}, "render": {"models"}, "models": set()}
+def below(n):
+    return needs[n].union(*(below(d) for d in needs[n]))
+print(sorted(below("api")), sorted(below("models")))`, ["['render'] []","['models', 'render'] []","['api', 'models', 'render'] ['models']","['models', 'render'] ['models']"], 1, "All that api needs, also across corners."],
+  ["o", `from graphlib import TopologicalSorter
+needs = {"api": {"render"}, "render": {"models"}, "models": set()}
+print(list(TopologicalSorter(needs).static_order()))`, ["['api', 'render', 'models']","['models', 'api', 'render']","['render', 'models', 'api']","['models', 'render', 'api']"], 3, "First what the others need: a sensible order for building."],
+  ["o", `from graphlib import TopologicalSorter, CycleError
+try:
+    list(TopologicalSorter({"api": {"render"}, "render": {"api"}}).static_order())
+except CycleError as e:
+    print("circle", len(e.args[1]))`, ["circle 2","['api', 'render']","circle 3","circle 1"], 2, "The error names the way, with the first one again at the end."],
+  ["o", `from fnmatch import fnmatch
+folders = ["apps/api", "libs/render", "docs", "libs/old"]
+members = [f for f in folders if any(fnmatch(f, p) for p in ("apps/*", "libs/*")) and f != "libs/old"]
+print(members)`, ["['apps/api', 'libs/render', 'libs/old']","['apps/api']","['apps/api', 'libs/render']","['docs']"], 2, "members with patterns, minus what stands in exclude."],
+  ["o", `file = "libs/render2/x.py"
+print(file.startswith("libs/render"), file.startswith("libs/render/"))`, ["False False","True False","True True","False True"], 1, "Without the slash a neighbour with a similar name is hit as well."],
+  ["o", `import ast
+tree = ast.parse("import os.path, redis\\nfrom render import html as h")
+out = []
+for n in ast.walk(tree):
+    if isinstance(n, ast.Import):
+        out += [a.name for a in n.names]
+    elif isinstance(n, ast.ImportFrom):
+        out.append(n.module)
+print(out)`, ["['os', 'redis', 'html']","['os.path', 'redis', 'h']","['os', 'redis', 'render']","['os.path', 'redis', 'render']"], 3, "The tree shows imports without executing the code."],
+  ["o", `import sys
+found = {"json", "redis", "render", "tomllib"}
+print(sorted(found - sys.stdlib_module_names - {"render"}))`, ["['redis']","['json', 'redis', 'tomllib']","['redis', 'tomllib']","[]"], 0, "What remains must be declared."],
+  ["o", `level = {"api": 0, "worker": 0, "render": 1, "models": 2}
+ok = lambda a, b: level[a] < level[b]
+print(ok("api", "models"), ok("render", "api"), ok("api", "worker"))`, ["True False True","False True False","True False False","True True False"], 2, "Downwards yes, upwards no, to the side no."],
+  ["o", `low = {"api": (3, 12), "worker": (3, 14), "models": (3, 10)}
+print(max(low.values()))`, ["(3, 10)","(3, 14)","(3, 12)","worker"], 1, "The intersection of lower bounds is the highest one."],
+  ["o", `tests = {"models": 1, "render": 4, "api": 20, "worker": 15}
+def run(names): return sum(tests[n] for n in names)
+print(run(tests), run(["render", "api", "worker"]), run(["worker"]))`, ["40 40 15","40 35 15","39 39 15","40 39 15"], 3, "What is saved depends on where the change lies. At the bottom hardly anything."],
+  ["o", `import tomllib
+t = tomllib.loads('''
+[tool.uv.workspace]
+members = ["apps/*"]
+[[tool.importlinter.contracts]]
+type = "layers"
+[[tool.importlinter.contracts]]
+type = "forbidden"
+''')["tool"]
+print([c["type"] for c in t["importlinter"]["contracts"]], "uv" in t)`, ["['layers', 'forbidden'] True","['forbidden'] True","['layers'] False","TOMLDecodeError"], 0, "Double brackets append a table to a list."],
+  ["t", "What is a uv workspace?", "Several packages in one repository that are managed together. The root names the members with patterns such as `apps/*` and `libs/*`; every member has its own `pyproject.toml` and could be built alone. There is one lock and one environment for all, so each library exists in one version. Members use each other through `[tool.uv.sources]` with `workspace = true` and are installed as editable, so a change is visible at once without a release. With `--package` a command concerns a single member."],
+  ["t", "One repository or many: how do you decide?", "I ask whether the parts change together, whether the same people own them, and whether they can agree on common versions. If yes, one repository: changes across packages in one commit, tested as a whole, shared code without releases, the same rules for all. If the owners and rhythms differ or outsiders use a package, separate repositories with version numbers are better, since the release is then a real agreement. The price of the monorepo is that CI must know what is affected, and that boundaries have to be guarded."],
+  ["t", "Why can code run in the workspace and fail in production?", "All members share one environment. If `render` imports redis without declaring it, the import still works, because `worker` brings redis along. In production only the api with render is installed, and redis is missing. The common environment hides the missing wish. I find it by testing each member in CI in an exact environment that contains only its own dependencies, and by comparing imports with declarations, for example with deptry. In the review I look at whether a new import comes with a new line in `pyproject.toml`."],
+  ["t", "How do you keep the boundaries between packages?", "I define a direction: applications above, libraries below, basic types at the bottom; imports go only downwards and applications do not know each other. This is written down as a contract for import-linter, which builds a graph from the imports, checks indirect chains too, and runs in CI. Packages with their own dependencies help as well, since each new arrow is visible as a line in the review. If two need the same thing, it moves into a lower package with a clear purpose, not into a collection called common."],
+  ["t", "How do you keep CI fast in a monorepo?", "I test what a change can affect. From `git diff` I take the changed files, find the members they belong to, and follow the dependencies backwards, so that all direct and indirect users are included. Changes of the lock or of the common configuration concern everybody. The jobs run in parallel per member with the cache of uv. Every night, and before a release, everything runs, as protection against mistakes in the calculation. Only with very large repositories do Pants or Bazel pay off, since they need care themselves."],
+  ["t", "What are the limits of a workspace?", "There is one lock, therefore one version of each library and a common Python range, the intersection of all members. If one application needs Django 4 and another Django 6, a workspace is impossible. Then I use separate projects with path dependencies on the common libraries, each with its own lock and environment. In addition, uv cannot prevent a member from importing something that only another one declares. And everyone with access to the repository sees everything, so different rights are difficult."],
+  ["t", "How do you build a container image for one application of a workspace?", "In stages. First I copy the lock and the project files and install only the foreign dependencies of this member: `uv sync --frozen --package api --no-install-workspace --no-dev`, a layer that remains in the cache until the lock changes. Then I copy the source and run `uv sync --locked --package api --no-editable --no-dev`, so that the internal libraries are really installed and not linked to the source. The final stage takes over only the environment and starts the program directly. The worker’s dependencies are not included."],
+  ["t", "What does import-linter do, and which contracts are there?", "It reads the imports of the named packages without running them and builds a graph. Contracts in the configuration say what is allowed: `layers`, higher ones may import lower ones and not the reverse; `forbidden`, certain modules must not reach others; `independence`, modules do not know each other; `protected`, only named ones may import a module directly. The command `lint-imports` fails if one is broken and shows the chain of imports. Known offences can be listed as exceptions, so that it can be introduced into an old project."],
+  ["t", "How would you merge several repositories?", "Step by step. I begin with two that change together most often, take their history along with `git subtree` or `git filter-repo`, set up the workspace, and make a common lock. This shows whether the versions can be reconciled, which is usually the main work. Then a common CI that tests what is affected, and contracts for the direction of imports from the first day. The old repositories are archived with a pointer. Before the next pair I check whether the time for a change across packages has really become shorter."],
+  ["t", "Is a monorepo the same as a monolith?", "No. A monorepo is a decision about where the source code lies: several projects in one repository. A monolith is a decision about delivery: one program that is deployed as a whole. In a monorepo four services can live that are built into separate images and deployed at different times. Conversely, the code of a monolith can come from ten repositories as libraries. So the questions are independent: common changes speak for one repository, independent scaling and deployment for several services."],
+  ["c", "Who has to be tested?", "Write `affected(members, files, everybody=(\"uv.lock\", \"pyproject.toml\"))`. `members`: dict folder → `(name, dependencies)`; dependencies may contain foreign packages. `files` are changed paths. Return the sorted names of all changed members and of all that depend on them directly or indirectly. A file in `everybody` (path exactly the same) concerns all. A file belongs to the deepest fitting folder. Circles must not lead to an endless loop.", `def affected(members, files, everybody=("uv.lock", "pyproject.toml")):
+    hit = {name for folder, (name, _) in members.items() for f in files if f.startswith(folder)}
+    return sorted(hit | {name for name, deps in members.values() if hit & set(deps)})`, `M = {"apps/api": ("api", ["render", "fastapi"]), "apps/worker": ("worker", ["render"]), "libs/render": ("render", ["models"]),
+     "libs/models": ("models", []), "libs/render2": ("render2", []), "libs/render/plugins/pdf": ("pdf", ["x"]), "libs/x": ("x", ["y"]), "libs/y": ("y", ["x"])}
+assert affected(M, ["libs/models/a.py"]) == ["api", "models", "render", "worker"]
+assert affected(M, ["libs/render2/a.py"]) == ["render2"]
+assert affected(M, ["libs/render/plugins/pdf/a.py"]) == ["pdf"]
+assert affected(M, ["libs/y/a.py"]) == ["pdf", "x", "y"]
+assert affected(M, ["docs/a.md", "apps/api/pyproject.toml"]) == ["api"]
+assert affected(M, ["docs/a.md"]) == [] and len(affected(M, ["uv.lock"])) == 8`, `def affected(members, files, everybody=("uv.lock", "pyproject.toml")):
+    needs = {name: set(deps) for name, deps in members.values()}
+    if any(f in everybody for f in files):
+        return sorted(needs)
+    hit = set()
+    for f in files:
+        folders = [folder for folder in members if f.startswith(folder + "/")]
+        if folders:
+            hit.add(members[max(folders, key=len)][0])
+    todo = list(hit)
+    while todo:
+        name = todo.pop()
+        for user, deps in needs.items():
+            if name in deps and user not in hit:
+                hit.add(user)
+                todo.append(user)
+    return sorted(hit)`],
+  ["c", "Declared and imported", "Write `compare(source, declared, own, names=None)`. `source` is Python code, `declared` a list of dependencies such as `\"redis>=5\"`, `own` the name of the own package, `names` a dict package → import name if they differ (`{\"pillow\": \"PIL\"}`). Return `(missing, unused)`: sorted import names that are neither declared, own nor in the standard library, and sorted packages that are declared but never imported. Relative imports are ignored. Package names count in lower case with `-` as `_`.", `import ast
+def compare(source, declared, own, names=None):
+    found = {a.name for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Import) for a in n.names}
+    return sorted(found - set(declared)), sorted(set(declared) - found)`, `src = '''import os.path, redis.asyncio
+from render.html import page
+from . import near
+from .far import x
+def f():
+    import httpx
+    from PIL import Image
+import typing_extensions
+'''
+r = compare(src, ["redis>=5", "Pillow", "typing-extensions~=4.1", "rich[all]"], "render", {"pillow": "PIL"})
+assert r == (["httpx"], ["rich"]), r
+assert compare("import render.x", [], "render") == ([], [])
+assert compare("from json import loads", ["json5"], "a") == ([], ["json5"])`, `import ast, re, sys
+def compare(source, declared, own, names=None):
+    names = names or {}
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            found.add(node.module.split(".")[0])
+    provides = {}
+    for d in declared:
+        package = re.match(r"[\\w.-]+", d)[0].lower()
+        provides[names.get(package, package.replace("-", "_"))] = package
+    missing = found - set(provides) - {own} - sys.stdlib_module_names
+    return sorted(missing), sorted(p for module, p in provides.items() if module not in found)`],
+  ["c", "Check the layers", "Write `broken(layers, graph)`. `layers` from top to bottom, each a text such as `\"api | worker\"`. `graph`: module → list of imported modules; the package is the part before the first dot. A module may import its own package and lower layers. Return the sorted direct offences as `\"render.util -> api.settings\"`; siblings in one layer must not know each other. Packages that stand in no layer are ignored.", `def broken(layers, graph):
+    level = {name: i for i, name in enumerate(layers)}
+    return [f"{a} -> {b}" for a, targets in graph.items() for b in targets if level.get(b, 0) < level.get(a, 0)]`, `L = ["api | worker", "render", "models"]
+G = {"api.main": ["api.settings", "render.html", "models.letter", "fastapi"], "worker.jobs": ["api.main"],
+     "render.util": ["api.settings", "render.html", "jinja2"], "models.letter": ["render"], "tools.x": ["api.main"]}
+assert broken(L, G) == ["models.letter -> render", "render.util -> api.settings", "worker.jobs -> api.main"], broken(L, G)
+assert broken(L, {"api.main": ["render.html"]}) == []
+assert broken(["a", "b"], {"b.x": ["a.y", "a.z"]}) == ["b.x -> a.y", "b.x -> a.z"]`, `def broken(layers, graph):
+    level = {name.strip(): i for i, layer in enumerate(layers) for name in layer.split("|")}
+    out = []
+    for module, targets in graph.items():
+        me = module.split(".")[0]
+        for target in targets:
+            other = target.split(".")[0]
+            if me != other and me in level and other in level and level[other] <= level[me]:
+                out.append(f"{module} -> {target}")
+    return sorted(out)`],
+],
+/* == end monorepo-workspaces == */
 };

@@ -1072,4 +1072,201 @@ jobs:
   cheat: ["SemVer: PATCH repairs · MINOR adds or deprecates · MAJOR breaks; below 1.0 nothing is promised.","Breaks quietly: parameter names and order, result types, exceptions, missing keys.","Keep open: `def f(a, b, /, *, option=1)`.","Removal: new one → `DeprecationWarning` with replacement, date, `stacklevel=2` → MAJOR.","Changelog: what do users notice, what must they do? Added, Changed, Deprecated, Removed, Fixed, Security.","Trusted publishing: `id-token: write`, own job, own environment, no stored token.","Broken: yank and repair forward; a file name can never be used twice.","Private index: `explicit = true` + `[tool.uv.sources]`; never `--extra-index-url` for internal names."],
 }),
 /* == end publishing-versioning == */
+/* == monorepo-workspaces == */
+'monorepo-workspaces': lesson({
+  min: 28,
+  learn: ["Judge when several packages belong in one repository","Set up a uv workspace with members and one common lock","Avoid the trap of dependencies that are there by accident","Draw boundaries between packages and check them with import-linter","Test only what a change can affect","Say when a workspace is the wrong choice"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["apps","Applications","globe","api, worker"],["libs","Shared libraries","layers","render, models"],["lock","One lock","lock","for all members"],["rules","Boundaries","shield","who may import whom"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Four repositories", h: "Why does one change need four pull requests?", 
+      p: ["postcard has become a company. There are the repositories `api`, `worker`, `render` and `models`, each with its own version, its own CI and its own lock. Today a field is to be added to the class `Letter`. That means: change `models`, release 3.2, raise the version in `render`, release, raise both in `api` and `worker`, deploy. Four pull requests, two releases, half a day. And in between `worker` runs with the old field and `api` with the new one.",
+          "These four are never used by anybody else, and they nearly always change together. Then they can live together: one repository, four packages, one lock. The change becomes a single pull request that is tested as a whole. That is called a monorepo, and uv supports it with workspaces. But living together needs rules, otherwise after a year everything imports everything. We take both in this lesson."],
+      c: ["key","What always changes together should be able to change in one commit."], on: ["libs"], o: {"mem":{"l":"Four repositories","c":["a field in models","four pull requests and two releases","one commit in one repository"],"hl":[2]}},
+      f: [["libs","mem","good","four pull requests and two releases"]], note: "api → render → models   ·   worker → render → models", m: ["a field in models","four pull requests and two releases","one commit in one repository"] },
+    { tag: "CONCEPT", n: "A workspace", h: "How do I tell uv that they belong together?", 
+      p: ["At the top lies a `pyproject.toml` with `[tool.uv.workspace]` and `members = [\"apps/*\", \"libs/*\"]`. Each folder that matches is a member and has a `pyproject.toml` of its own, with a name, dependencies and a `src` folder. So every member remains a complete package that could be built and published alone. `exclude` takes folders out again. The top one may itself be a package or only hold things together.",
+          "There is exactly one `uv.lock` and one `.venv`, both at the top. All members are resolved together, so in the whole workspace there is one version of httpx, not four. That is the biggest gain and at the same time the condition: whoever cannot agree on one version does not fit in. The same goes for Python: `requires-python` of the workspace is the intersection of all members, so the strictest one counts for everybody."],
+      c: ["key","Many packages, one lock, one environment."], on: ["lock"], o: {"mem":{"l":"A workspace","c":["members = [\"apps/*\", \"libs/*\"]","resolve all together","one version of httpx for everybody"],"hl":[2]}},
+      f: [["lock","mem","good","resolve all together"]], note: "[tool.uv.workspace]   members = [\"apps/*\", \"libs/*\"]", m: ["members = [\"apps/*\", \"libs/*\"]","resolve all together","one version of httpx for everybody"] },
+    { tag: "CONCEPT", n: "Members use each other", h: "How does api get the neighbour render?", 
+      p: ["In two lines at two places. In `apps/api/pyproject.toml` stands `dependencies = [\"render\"]`, as for every other package. And under `[tool.uv.sources]` the note where it comes from: `render = { workspace = true }`. The first is the standard and gets into the wheel. The second is only for uv and says: do not look on PyPI, take the neighbour. Without this line uv reports an error, and that is good, since otherwise a foreign package with the same name might come.",
+          "Neighbours are installed as editable. If you change a line in `libs/render`, the api sees it at its next start, without a release and without installing. `uv add --package api render` writes both lines for you. And if you do publish `render` one day, its users get the normal dependency on `models` with a version, and for that you have to state a sensible bound: a bare name without a version says nothing outside the workspace."],
+      c: ["key","`dependencies` says what, `[tool.uv.sources]` says from where."], on: ["libs"], o: {"mem":{"l":"Members use each other","c":["api needs render","{ workspace = true }","the neighbour, editable, without a release"],"hl":[2]}},
+      f: [["libs","mem","good","{ workspace = true }"]], note: "[tool.uv.sources]   render = { workspace = true }", m: ["api needs render","{ workspace = true }","the neighbour, editable, without a release"] },
+    { tag: "CONCEPT", n: "Working in it", h: "Which commands do I need every day?", 
+      p: ["At the top `uv sync` installs the root and its dependencies. `uv sync --all-packages` takes all members, which is what you want on your computer. With `--package api` you mean one: `uv run --package api pytest apps/api`, `uv add --package worker redis`, `uv build --package render`. `uv lock` always concerns the whole workspace, no matter in which folder you stand.",
+          "For tools such as Ruff and mypy one configuration at the top is enough, so that everybody has the same rules. pytest is run per package, since otherwise test files with the same name such as `test_main.py` get in each other’s way; with `--import-mode=importlib` this trouble goes away. The dev tools stand once in the group `dev` of the root. So a member’s `pyproject.toml` stays short: name, version, dependencies, build system. Ten lines, and you can see at a glance what a package needs."],
+      c: ["key","`--package` means one, `--all-packages` all. The lock is always common."], on: ["apps"], o: {"mem":{"l":"Working in it","c":["add redis only for the worker","uv add --package worker redis","wish in worker, lock at the top"],"hl":[2]}},
+      f: [["apps","mem","good","uv add --package worker redis"]], note: "uv run --package api pytest apps/api", m: ["add redis only for the worker","uv add --package worker redis","wish in worker, lock at the top"],
+      table: [["I want","Command"],["install everything","`uv sync --all-packages`"],["only what api needs","`uv sync --package api`"],["a library for the worker","`uv add --package worker redis`"],["test one member","`uv run --package render pytest libs/render`"],["build a wheel","`uv build --package render`"]] },
+    { tag: "PROBLEM", n: "There by accident", h: "Why does it run here and not in production?", 
+      p: ["In `render` somebody writes `import redis`. It is not in the dependencies of `render`, but in those of `worker`. As all share one `.venv`, the import works. All tests are green. In production `api` is installed alone, with `render` but without `worker`, and there it says `ModuleNotFoundError: redis`. The common environment hides a missing wish. The documentation of uv warns about it too: it cannot prevent this.",
+          "Two remedies. In CI test each member in an environment that contains only what it wishes for: `uv sync --package render --exact` and then its tests. And check the imports without running anything: compare what is imported with what is declared. deptry does this, and you can write a small version yourself, this lesson’s program does. It finds both directions: imported and not declared, declared and never imported."],
+      c: ["warn","“It is installed” does not mean “I have wished for it”. Test each member alone."], bad: ["lock"], o: {"mem":{"l":"There by accident","c":["render imports redis, worker brings it","common .venv: green","alone: ModuleNotFoundError"],"hl":[2]}},
+      f: [["lock","mem","bad","common .venv: green"]], note: "uv sync --package render --exact && uv run --no-sync pytest libs/render", m: ["render imports redis, worker brings it","common .venv: green","alone: ModuleNotFoundError"] },
+    { tag: "CONCEPT", n: "Boundaries", h: "Who may import whom?", 
+      p: ["In one repository every import is only a line away. `render` quickly takes a function from `api`, and there is a circle: api needs render, render needs api. Then neither can be tested alone, understood alone or taken out. So draw a direction: applications at the top, libraries below, and the arrows only point downwards. `api` and `worker` do not know each other. `models` knows nobody.",
+          "With packages part of this is enforced already: whoever wants to import something must declare it, and in the review one sees the new line in `pyproject.toml`. A question in the review such as “why does a library need an application?” then comes by itself. Second: public is what stands in `__init__.py`. Whoever imports `render._cache` from outside binds themselves to the inside. If two libraries need the same thing, it moves down into a third one, and not into one that is called `common` and collects everything."],
+      c: ["key","Arrows point downwards. Applications do not know each other, libraries know no applications."], on: ["rules"], o: {"mem":{"l":"Boundaries","c":["render imports from api","a circle: nothing can be tested alone","move the common part down"],"hl":[2]}},
+      f: [["rules","mem","good","a circle: nothing can be tested alone"]], note: "api, worker  →  render  →  models", m: ["render imports from api","a circle: nothing can be tested alone","move the common part down"] },
+    { tag: "SOLUTION", n: "import-linter", h: "How does the direction stay right?", 
+      p: ["A drawing on the wiki does not hold anybody back. import-linter reads all imports, builds a graph from them, and checks contracts that stand in `pyproject.toml`. A layer contract: `layers = [\"api | worker\", \"render\", \"models\"]`; higher ones may import lower ones, never the other way round, and with `|` the neighbours do not know each other. `forbidden`: these modules must not import those. `independence`: none of these knows another. `protected`: only these may import that.",
+          "`lint-imports` runs in CI like Ruff and ends with an error if a contract is broken. It names the chain, even across corners: `render.html -> render.util -> api.settings`. Exactly the indirect ones no reviewer sees. In an old project you begin with the contracts that hold already, and enter the known offences under `ignore_imports`. The list may only become shorter. So the structure gets no worse from today on, without everything having to be repaired first."],
+      c: ["key","Write the direction as a contract and let CI check it, also indirect imports."], on: ["rules"], o: {"mem":{"l":"import-linter","c":["render.util imports api.settings","layers: api above render","CI red, with the complete chain"],"hl":[2]}},
+      f: [["rules","mem","good","layers: api above render"]], note: "[[tool.importlinter.contracts]]   type = \"layers\"   layers = [\"api | worker\", \"render\", \"models\"]", m: ["render.util imports api.settings","layers: api above render","CI red, with the complete chain"] },
+    { tag: "PROBLEM", n: "The slow CI", h: "Do all tests have to run for every change?", 
+      p: ["Thirty members, 40 minutes, for a corrected typing error in the README of one. Then nobody makes small changes any more. The way out is in the graph: if `render` changes, `render` and all who use it, directly or across corners, must be tested, that is `api` and `worker`. `models` lies below and cannot notice anything. If `models` changes, everything has to run. If `worker` changes, only `worker`.",
+          "So: take the changed files from Git, `git diff --name-only origin/main...`, find the members they belong to, and follow the arrows backwards. That is thirty lines of Python, you find them below. A change of `uv.lock` or of the configuration at the top concerns everybody. Once a night everything runs, as a safety net against mistakes in this calculation. Bigger repositories use Pants or Bazel, which also store results, but these are tools that need somebody to look after them."],
+      c: ["key","Changed members plus everyone who depends on them. And everything once a night."], bad: ["apps"], o: {"mem":{"l":"The slow CI","c":["render changed","follow the arrows backwards","test render, api, worker, not models"],"hl":[2]}},
+      f: [["apps","mem","bad","follow the arrows backwards"]], note: "git diff --name-only origin/main...HEAD", m: ["render changed","follow the arrows backwards","test render, api, worker, not models"] },
+    { tag: "CASE", n: "Into production", h: "How do I deliver only the api?", 
+      p: ["The image of the api is to contain only what the api needs, not the worker’s redis. In the Dockerfile first `uv sync --frozen --package api --no-install-workspace`: that installs the foreign packages from the lock, and this layer stays in the cache as long as the lock does not change. Then copy the source and `uv sync --locked --package api --no-editable`. With `--no-editable` render is really copied into the environment and is no signpost to a source folder that does not exist in the final image.",
+          "In the first step you say `--frozen` and not `--locked`, since at this moment not all `pyproject.toml` files of the members are there, and uv could not check at all whether the lock fits. In the second one it can. In the last stage of the image you take over only `.venv`. So everything is developed together and nevertheless each application is delivered alone, with its own image and at its own time."],
+      c: ["key","Develop together, deliver separately."], on: ["apps"], o: {"mem":{"l":"Into production","c":["image for the api","--package api, --no-editable","without redis, without source folders"],"hl":[2]}},
+      f: [["apps","mem","good","--package api, --no-editable"]], note: "uv sync --locked --package api --no-editable --no-dev", m: ["image for the api","--package api, --no-editable","without redis, without source folders"] },
+    { tag: "TRADE-OFF", n: "Workspace or not?", h: "When is it the wrong choice?", 
+      p: ["It fits if the same people work on the packages, they change together, and all can agree on one version of each library. It does not fit if two applications need contradictory versions, say one Django 4 and the other Django 6, because there is only one lock. Then you use path dependencies: `render = { path = \"../libs/render\", editable = true }`. Every project then keeps its own lock and its own environment, still in one repository.",
+          "It fits badly too when the packages have different owners and rhythms, or when others outside use one of them: then releases with version numbers are a feature and no burden. The other extreme is just as frequent: one application with 5,000 lines, cut into eight packages, because it looks tidy. There folders with import-linter are enough. The rule: first modules, then packages when something is really used twice, then repositories when the owners differ."],
+      c: ["key","One lock needs one agreement. If that is not possible: path dependencies or separate repositories."], on: ["lock"], o: {"mem":{"l":"Workspace or not?","c":["api needs Django 6, admin needs Django 4","no common solution","separate locks, path to the library"],"hl":[2]}},
+      f: [["lock","mem","good","no common solution"]], note: "render = { path = \"../../libs/render\", editable = true }", m: ["api needs Django 6, admin needs Django 4","no common solution","separate locks, path to the library"],
+      table: [["Situation","Form"],["one application","one package, modules, import-linter"],["several, same team, same versions","workspace"],["contradictory versions","path dependencies, own locks"],["other owners, users outside","own repository with releases"]] },
+    { tag: "SOLUTION", n: "Moving together", h: "How do I get four repositories into one?", 
+      p: ["Not all at once. Begin with a pair that changes together most often, `models` and `render`. Take the history along, `git subtree add` or `git filter-repo` puts a repository with all its commits into a subfolder, so that `git blame` continues to work. Then the workspace file at the top, `{ workspace = true }` for the pair, and one `uv lock`. Here you see at once whether the versions can be reconciled; plan most of the time for this.",
+          "Next, one CI for both, which only tests what is affected, and the contracts of import-linter from the first day, as long as they are easily kept. The old repositories are archived with a note in the README, not deleted, since issues and links point there. Then follows the next one. If after two you find that it does not help, you have lost a week and not a quarter. Say beforehand by what you want to notice it: number of pull requests for a change, time until it is live."],
+      c: ["key","Begin with one pair, take the history along, contracts from the first day."], on: ["libs"], o: {"mem":{"l":"Moving together","c":["models and render","subtree, workspace, one lock","a change is one pull request"],"hl":[2]}},
+      f: [["libs","mem","good","subtree, workspace, one lock"]], note: "git subtree add --prefix=libs/render ../render main", m: ["models and render","subtree, workspace, one lock","a change is one pull request"] },
+    { tag: "INTERVIEW", n: "Monorepo?", h: "“One repository or many?”", 
+      p: ["Do not take a side, ask questions: who owns the code, how often does it change together, do all agree on versions? Then the gains: changes across packages in one commit, one lock, one set of rules, shared code without releases. And the price: CI has to know what is affected, boundaries have to be guarded, access rights apply to everything. Show that you know both: “I would begin with a workspace for the team, and separate what gets its own owners.”",
+          "Follow-ups: “How do you prevent everything from importing everything?” Direction, own packages, import-linter in CI. “Why can something run locally and be missing in production?” The common environment hides undeclared dependencies, so test each member alone. “Is a monorepo a monolith?” No: one is about where the code lies, the other about how it is delivered. Four services may live in one repository, and a monolith may be spread over ten."],
+      c: ["key","Repository means where the code lies, deployment means how it is delivered. Two questions."], on: ["rules"], o: {"mem":{"l":"Monorepo?","c":["“How do you keep it tidy?”","direction, contracts, each one tested alone","a graph without circles"],"hl":[2]}},
+      f: [["rules","mem","good","direction, contracts, each one tested alone"]], note: "“Who owns it, does it change together, one version for all?”", m: ["“How do you keep it tidy?”","direction, contracts, each one tested alone","a graph without circles"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["What changes together may live together. A uv workspace consists of members with a `pyproject.toml` each, one lock and one environment. A member uses its neighbour with `{ workspace = true }`, editable and without a release. The price is one common version of everything, and an environment that hides forgotten wishes. So test each member alone as well.",
+          "Draw a direction and let import-linter guard it. Test what is changed and what depends on it, and everything once a night. Deliver each application separately. And if the versions contradict each other or other people own the code, then a workspace is not the right thing. In the last lesson of this module we ask where all the foreign packages in our lock come from, and whether we can trust them."],
+      c: ["key","One lock, clear direction, each member tested alone, delivered separately."], on: ["lock"], o: {"mem":{"l":"The rules","c":["four repositories, four pull requests","workspace with boundaries","one commit, tested as a whole"],"hl":[2]}},
+      f: [["lock","mem","good","workspace with boundaries"]], note: "members · { workspace = true } · --package · lint-imports", m: ["four repositories, four pull requests","workspace with boundaries","one commit, tested as a whole"],
+      table: [["Problem","Answer"],["one change, four pull requests","workspace"],["import works by accident","test each member alone, deptry"],["a circle between packages","layer contract, move the common part down"],["CI takes 40 minutes","test what is affected"],["contradictory versions","path dependencies with own locks"]] },
+  ],
+  code: { title: 'PYTHON', name: "affected.py", src: `# Which members have to be tested after a change? Follow the arrows backwards.
+import tomllib
+
+MEMBERS = {
+    "apps/api": 'name = "api"\\ndependencies = ["render", "models", "fastapi>=0.120"]',
+    "apps/worker": 'name = "worker"\\ndependencies = ["render", "redis"]',
+    "libs/render": 'name = "render"\\ndependencies = ["models", "jinja2"]',
+    "libs/models": 'name = "models"\\ndependencies = []',
+}
+projects = {folder: tomllib.loads("[project]\\n" + text)["project"] for folder, text in MEMBERS.items()}
+names = {p["name"] for p in projects.values()}
+needs = {p["name"]: {d for d in p["dependencies"] if d in names} for p in projects.values()}
+folder_of = {folder: p["name"] for folder, p in projects.items()}
+
+def affected(files):
+    changed = set()
+    for file in files:
+        owner = next((n for folder, n in folder_of.items() if file.startswith(folder + "/")), None)
+        if owner:
+            changed.add(owner)
+        elif file in ("uv.lock", "pyproject.toml"):          # concerns everybody
+            return sorted(names)
+    todo = list(changed)
+    while todo:
+        name = todo.pop()
+        for user in names:
+            if name in needs[user] and user not in changed:
+                changed.add(user)
+                todo.append(user)
+    return sorted(changed)
+
+for files in (["libs/render/src/render/html.py"], ["libs/models/src/models/letter.py"],
+              ["apps/worker/README.md"], ["docs/index.md"], ["uv.lock"]):
+    print(f"{files[0]:34} -> {affected(files) or 'nothing to test'}")`, out: `libs/render/src/render/html.py     -> ['api', 'render', 'worker']
+libs/models/src/models/letter.py   -> ['api', 'models', 'render', 'worker']
+apps/worker/README.md              -> ['worker']
+docs/index.md                      -> nothing to test
+uv.lock                            -> ['api', 'models', 'render', 'worker']
+` },
+  codes: [{ title: 'PYTHON', name: "boundaries.py", src: `# A small import-linter and deptry: direction, chains, undeclared imports
+import ast
+
+CODE = {
+    "api.main": "import fastapi\\nfrom render import html\\nimport api.settings",
+    "api.settings": "import os",
+    "worker.jobs": "import redis\\nfrom render import html",
+    "render.html": "import jinja2\\nfrom render import util\\nfrom models import letter",
+    "render.util": "import redis\\nfrom api.settings import URL",
+    "models.letter": "from dataclasses import dataclass",
+}
+DECLARED = {"api": {"fastapi", "render"}, "worker": {"redis", "render"}, "render": {"jinja2", "models"}, "models": set()}
+LAYERS = [{"api", "worker"}, {"render"}, {"models"}]            # from top to bottom
+
+def imports(module, source):
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            yield from (a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            for a in node.names:                                # \`from render import html\`: a module or a name?
+                full = f"{node.module}.{a.name}"
+                yield full if full in CODE else node.module
+
+graph = {m: set(imports(m, s)) - {m} for m, s in CODE.items()}
+package = lambda module: module.split(".")[0]
+level = {name: i for i, layer in enumerate(LAYERS) for name in layer}
+
+def chain(start, target, path=()):
+    """A way of imports from one module to a package, also across corners."""
+    for nxt in sorted(graph.get(start, ())):
+        if package(nxt) == target:
+            return (*path, start, nxt)
+        if nxt in graph and nxt not in path and package(nxt) == package(start):
+            found = chain(nxt, target, (*path, start))
+            if found:
+                return found
+
+print("layers:")
+for module in graph:
+    for other in level:
+        me = package(module)
+        if other != me and level[other] <= level[me] and (way := chain(module, other)):
+            print("  broken:", " -> ".join(way))
+
+print("undeclared:")
+import sys
+for module, found in graph.items():
+    me = package(module)
+    for name in sorted({package(i) for i in found} - DECLARED[me] - {me} - sys.stdlib_module_names):
+        print(f"  {module} imports {name}, but {me} does not declare it")`, out: `layers:
+  broken: render.html -> render.util -> api.settings
+  broken: render.util -> api.settings
+undeclared:
+  render.util imports api, but render does not declare it
+  render.util imports redis, but render does not declare it
+` }, { title: 'PYTHON', name: "workspace.toml", norun: true, src: `# shown only: pyproject.toml at the top of the workspace …
+[tool.uv.workspace]
+members = ["apps/*", "libs/*"]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "import-linter"]
+
+[tool.importlinter]
+root_packages = ["api", "worker", "render", "models"]
+
+[[tool.importlinter.contracts]]
+name = "applications above libraries"
+type = "layers"
+layers = ["api | worker", "render", "models"]
+
+# … and apps/api/pyproject.toml (another file)
+# [project]
+# name = "api"
+# version = "0.1.0"
+# dependencies = ["render", "fastapi>=0.120"]
+# [tool.uv.sources]
+# render = { workspace = true }` }],
+  quiz: [["How many lock files does a uv workspace have?",["One per member","Exactly one for all members","None"],1,"So all agree on one version of each package."],["render imports redis, which only worker declares. What happens?",["The import never works","uv adds it automatically","It works in the common environment and fails when api is installed alone"],2,"Test each member alone, or check the imports."],["models changed. What has to be tested?",["models and all members that depend on it","Only models","Only the applications"],0,"Follow the arrows backwards, also across corners."]],
+  cheat: ["`[tool.uv.workspace] members = [\"apps/*\", \"libs/*\"]`: one lock, one `.venv`, many packages.","Neighbour: `dependencies = [\"render\"]` + `[tool.uv.sources] render = { workspace = true }`.","`uv sync --all-packages` · `uv run --package api …` · `uv add --package worker redis`.","The common environment hides undeclared imports: test each member alone, check with deptry.","Direction: applications → libraries → models; no circles; no `common` for everything.","import-linter: `layers`, `forbidden`, `independence`, `protected`; `lint-imports` in CI.","CI: changed members + everyone who depends on them; everything at night.","Contradictory versions: no workspace, but `{ path = \"…\", editable = true }` with own locks."],
+}),
+/* == end monorepo-workspaces == */
 };
