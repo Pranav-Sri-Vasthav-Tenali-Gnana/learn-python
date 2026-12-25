@@ -1209,4 +1209,227 @@ a before; b before; f; b after; a after; result 2
   cheat: ["`@d` means `f = d(f)`; `@d(x)` means `f = d(x)(f)`; always `@wraps(func)` and `return`.","Applied from below, run from above; decorator code runs once at import.","Retry: `return` in `try`; last attempt `raise`; only certain exceptions; pause × 2 plus chance.","Memoize: `if key in cache`; pure function, hashable arguments, limited size.","State: one level outside the wrapper, with `nonlocal`.","Chunked: `it = iter(items)`; `while chunk := list(islice(it, n)): yield chunk`.","Endless: `while True: yield`; cut with `islice`, `takewhile`, never with `if`.","Chains of generators: constant memory, one pass, errors appear late."],
 }),
 /* == end coding-decorators-generators == */
+/* == coding-concurrency == */
+'coding-concurrency': lesson({
+  min: 34,
+  learn: ["Make threads run in a fixed order with `Event` and `Semaphore`","Let two threads take turns with a `Condition`","Build a bounded queue by hand and explain the `while`","Write a crawler with a fixed number of workers and a rate limit","Do the same with asyncio","Test concurrent code without hoping for luck"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["thr","Threads","layers","any order"],["sig","Signal","bolt","Event, Condition"],["lock","Lock","lock","one at a time"],["out","Result","check","the same each time"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three threads, one order", h: "What is asked in the concurrency round?", 
+      p: ["Three threads each print one word: “first”, “second”, “third”. They start in any order, but the output must always be right. Two threads print the numbers from 1 to 10 in turn, one the odd, the other the even. A crawler loads many pages, but at most four at the same time and three per second. These are the standard questions. They need little code, but every line of it must be justified.",
+          "Interviewers do not look for speed here, but for three things. Do you know which tool says what: `Lock` for “one at a time”, `Event` for “it has happened”, `Semaphore` for “n places”, `Condition` for “wait until this is true”? Do you see where a wrong order can happen? And can you show that your solution is right, instead of saying “it worked on my machine”? A `sleep` as the solution loses at once, because it only makes the error rarer."],
+      c: ["key","Name the tool by what it says: Lock, Event, Semaphore, Condition. Never put things in order with `sleep`."], on: ["thr"], o: {"mem":{"l":"Three threads, one order","c":["threads start in any order","wait for a signal, not for time","the output is always the same"],"hl":[2]}},
+      f: [["thr","mem","good","wait for a signal, not for time"]], note: "time.sleep(0.1)      # no solution, it only hides the error", m: ["threads start in any order","wait for a signal, not for time","the output is always the same"] },
+    { tag: "SOLUTION", n: "Print in order", h: "How does “second” wait for “first”?", 
+      p: ["Two events: `first_done` and `second_done`. The first thread prints and then calls `first_done.set()`. The second begins with `first_done.wait()`, prints and sets the second event. The third waits for that. It does not matter who starts first: whoever comes too early waits, and whoever comes too late finds the event already set, for an `Event` stays set. That is the difference from a `Condition`, whose `notify` is lost if nobody is waiting at that moment.",
+          "The follow-up is “for n threads”. Then a list of events, thread i waits for event i and sets event i + 1. Or a counter with a condition: `cond.wait_for(lambda: turn == i)`. And the honest question back is: “If everything runs in order, why threads?” In this case nothing is gained. In real programs only one part must be in order, for example writing the results, while loading them runs at the same time. If you say this, you have understood the task better than it was asked."],
+      c: ["key","One `Event` for each “has happened”. It stays set, so the order of starting does not matter."], on: ["sig"], o: {"mem":{"l":"Print in order","c":["started as third, second, first","each waits for its event","first second third"],"hl":[2]}},
+      f: [["sig","mem","good","each waits for its event"]], note: "first_done.wait(); print(\"second\"); second_done.set()", m: ["started as third, second, first","each waits for its event","first second third"] },
+    { tag: "SOLUTION", n: "Odd and even", h: "How do two threads take turns?", 
+      p: ["Each thread must wait until it is its turn, print, and give the turn to the other. With two semaphores this is the shortest: `odd = Semaphore(1)`, `even = Semaphore(0)`. The odd thread calls `odd.acquire()`, prints, and then `even.release()`. The even thread does it the other way round. The numbers 1 and 0 say who begins. The permission passes back and forth like a ball, there is only one of it, so never do both run at the same time.",
+          "The end is where it goes wrong. If the odd one stops after 9 and the even one still waits for a 10, it hangs for ever. So count before: each thread has its own `range(1, n + 1, 2)` and `range(2, n + 1, 2)`, and waits exactly as often as the other releases. Test with an odd and an even n, and with n = 1, where the second thread has nothing to do at all. With more than two threads take n semaphores in a circle, the last one releases the first."],
+      c: ["key","One permission that passes back and forth. Start values 1 and 0 decide who begins."], on: ["sig"], o: {"mem":{"l":"Odd and even","c":["odd 1, even 0","odd prints 1, releases even","1 2 3 4 5 …"],"hl":[2]}},
+      f: [["sig","mem","good","odd prints 1, releases even"]], note: "odd.acquire(); print(i); even.release()", m: ["odd 1, even 0","odd prints 1, releases even","1 2 3 4 5 …"] },
+    { tag: "CONCEPT", n: "Condition", h: "Why while and not if?", 
+      p: ["A `Condition` is a lock with a waiting room. `with cond:` takes the lock. `cond.wait()` gives the lock back, sleeps, and takes it again before going on. `notify()` wakes one, `notify_all()` wakes everybody. The point is the check: `while not ready: cond.wait()`. With `if` it would be wrong, for between waking up and getting the lock another thread may have come and taken what you wanted. So check again after waking up. `cond.wait_for(lambda: ready)` does the loop for you.",
+          "The odd/even task with a condition: a shared variable `turn`, both wait until it is their turn, print, change `turn` and call `notify_all()`. This is longer than two semaphores but works for any rule, for example three threads or “twice you, once me”. And why `notify_all`? With a single `notify` you might wake somebody whose turn it is not. He goes back to sleep, nobody wakes the right one, and everything stands still."],
+      c: ["warn","`if` in place of `while` before `wait()`: somebody else may be faster after waking up. Always check again."], on: ["lock"], o: {"mem":{"l":"Condition","c":["two are woken, one element is there","the first takes it, the second checks again","waits on"],"hl":[2]}},
+      f: [["lock","mem","good","the first takes it, the second checks again"]], note: "with cond: cond.wait_for(lambda: turn == me); ...; cond.notify_all()", m: ["two are woken, one element is there","the first takes it, the second checks again","waits on"] },
+    { tag: "SOLUTION", n: "A bounded queue", h: "How do you write put and get by hand?", 
+      p: ["“Write a queue with a maximum size. `put` waits if it is full, `get` waits if it is empty.” Inside a `deque`, a lock, and two conditions over the same lock: `not_full` and `not_empty`. `put`: with the lock wait until there is space, append, `not_empty.notify()`. `get`: wait until something is there, take it, `not_full.notify()`. Two conditions make sure that a signal reaches the right side, so a single `notify` is enough here.",
+          "In real code `queue.Queue(maxsize=n)` does this, with `timeout` and `task_done`. By hand you show that you understand it. Follow-ups: “What if the consumers are to stop?” One sentinel per consumer, or `queue.shutdown()` since 3.13. “What if the producer is faster?” Then it waits in `put`, and that is the sense of the limit: the memory does not grow, and the brake acts backwards. This is called backpressure, and the word is worth a point."],
+      c: ["key","One lock, two conditions: `not_full` and `not_empty`. A full queue slows the producer down."], on: ["lock"], o: {"mem":{"l":"A bounded queue","c":["maxsize 2, third put","waits on not_full until a get comes","never more than 2 in it"],"hl":[2]}},
+      f: [["lock","mem","good","waits on not_full until a get comes"]], note: "not_full = Condition(lock); not_empty = Condition(lock)", m: ["maxsize 2, third put","waits on not_full until a get comes","never more than 2 in it"] },
+    { tag: "PROBLEM", n: "The lost update", h: "Where can the threads get into each other’s way?", 
+      p: ["`count += 1` consists of reading, adding and writing. Between reading and writing another thread can get its turn, and one update is lost. The GIL does not prevent this, it only makes sure that one bytecode instruction runs at a time. In newer versions a simple loop often gives the right result by luck, since the change happens only at certain places. “I tried it, it was right” is therefore no argument, and in the free-threaded build it fails quickly.",
+          "The same pattern is hidden in `if key not in cache: cache[key] = load(key)`: two threads both see nothing and both load. And in `if queue: queue.pop()`. The name is check-then-act: the check is out of date when acting. The cure is always a lock around *both* together. But do not load inside this lock, or everybody waits for one slow page. For a crawler mark the address as seen under the lock, then load outside."],
+      c: ["warn","Checking and acting belong under the same lock. “It was right when I tried” proves nothing."], bad: ["lock"], o: {"mem":{"l":"The lost update","c":["two threads: url not in seen?","both say no, both load","twice, unless the lock surrounds both"],"hl":[2]}},
+      f: [["lock","mem","bad","both say no, both load"]], note: "with lock: new = url not in seen; seen.add(url)", m: ["two threads: url not in seen?","both say no, both load","twice, unless the lock surrounds both"] },
+    { tag: "SOLUTION", n: "The crawler with workers", h: "How do you load many pages, four at a time?", 
+      p: ["Begin with the finished tool: `with ThreadPoolExecutor(max_workers=4) as pool: results = pool.map(load, urls)`. Four threads, the results come in the order of the input, and the `with` waits for the end. For loading pages threads are right, because they mostly wait, and while waiting the GIL is free. If single pages may fail, take `submit` and `as_completed`, and call `future.result()` in a `try`. Otherwise one error stops the whole loop.",
+          "A crawler also finds new addresses while working. Then the main thread keeps the set of seen ones and hands out the work: as long as futures are running, `wait(running, return_when=FIRST_COMPLETED)`, for each finished one look at its links and submit what is new. Since only the main thread touches `seen`, it needs no lock at all. That is the most elegant answer to the last step: do not share, so nothing has to be protected. Do not forget the limits, depth and number of pages."],
+      c: ["key","`ThreadPoolExecutor`: `map` keeps the order. If only the main thread knows `seen`, no lock is needed."], on: ["thr"], o: {"mem":{"l":"The crawler with workers","c":["6 pages, 4 workers","wait(FIRST_COMPLETED), submit new links","each page once"],"hl":[2]}},
+      f: [["thr","mem","good","wait(FIRST_COMPLETED), submit new links"]], note: "done, running = wait(running, return_when=FIRST_COMPLETED)", m: ["6 pages, 4 workers","wait(FIRST_COMPLETED), submit new links","each page once"] },
+    { tag: "SOLUTION", n: "The rate limit", h: "Four at once, but only three per second?", 
+      p: ["Those are two different limits, and many mix them up. “At most four at the same time” is a semaphore or the size of the pool: it limits how many are running. “At most three per second” is about starting: if each page takes 0.1 seconds, four workers would do 40 a second. For this you need the brake from the last lesson, with a lock. Whoever wants to start fetches the next free time under the lock and then waits *outside* of it.",
+          "The simplest form is even spacing: `slot = max(now, next_free); next_free = slot + 1 / rate`, then `sleep(slot - now)`. Two lines under the lock, each caller gets a time of its own, and nobody blocks the others while sleeping. A token bucket allows short bursts as well: tokens grow with time up to a maximum, each call takes one. And mention that a real crawler limits per host, reads robots.txt, and slows down with a 429 response."],
+      c: ["key","At the same time: semaphore. Per second: hand out start times under the lock, sleep outside."], on: ["lock"], o: {"mem":{"l":"The rate limit","c":["rate 10 per second, three callers at once","slots 0.0, 0.1, 0.2","spread evenly"],"hl":[2]}},
+      f: [["lock","mem","good","slots 0.0, 0.1, 0.2"]], note: "with lock: slot = max(now, next_free); next_free = slot + 1 / rate", m: ["rate 10 per second, three callers at once","slots 0.0, 0.1, 0.2","spread evenly"] },
+    { tag: "SOLUTION", n: "With asyncio", h: "What does it look like without threads?", 
+      p: ["In asyncio one thread does everything, and each `await` is a place where another task may take over. `async with semaphore:` limits how many run at the same time, `asyncio.gather(*tasks)` collects the results in the order of the input. For 5,000 connections this is the better choice, since a task costs a few kilobytes and a thread much more. `asyncio.TaskGroup` (3.11) also makes sure that if one fails, the others are cancelled, and nobody is forgotten.",
+          "Between two `await` nobody can interrupt. So `count += 1` is safe here, and `if url not in seen: seen.add(url)` too. But as soon as an `await` stands between check and act, the old problem is back. And one blocking call, `time.sleep` or `requests.get`, stops all tasks, for there is only one thread. Print in order works in the same way as with threads, with `asyncio.Event`. Say which one you would take: many connections and async libraries: asyncio, otherwise the pool."],
+      c: ["key","Only at `await` can somebody else take over. A blocking call stops everybody."], on: ["thr"], o: {"mem":{"l":"With asyncio","c":["6 pages, Semaphore(2)","gather","the order of the input, at most 2 at once"],"hl":[2]}},
+      f: [["thr","mem","good","gather"]], note: "async with limit: return await load(url)", m: ["6 pages, Semaphore(2)","gather","the order of the input, at most 2 at once"] },
+    { tag: "CASE", n: "Deadlock on the whiteboard", h: "Why does nothing move any more?", 
+      p: ["“Five philosophers sit round a table, between each two lies one fork, and each needs two.” If all take the left one first, all wait for the right one for ever. A deadlock needs four things at once: exclusive use, holding while waiting, nobody can take anything away, and a circle. Break one of them. The simplest is the circle: number the forks, everybody takes the smaller number first. Then the last one reaches for fork 0 first, and the circle is broken.",
+          "Other ways: at most four at the table, a `Semaphore(4)`, or try with `acquire(timeout=1)` and put everything back if it does not work. In programs the forks are two accounts, two tables, two files. A second classic is the lock that you take twice in the same thread: a method that holds the lock calls another one that wants it as well. A `Lock` hangs there, an `RLock` allows it. Better are inner methods without a lock and outer ones with it."],
+      c: ["key","Always take several locks in the same order. That breaks the circle."], on: ["lock"], o: {"mem":{"l":"Deadlock on the whiteboard","c":["philosopher 4 needs forks 4 and 0","takes 0 first","somebody always gets both"],"hl":[2]}},
+      f: [["lock","mem","good","takes 0 first"]], note: "first, second = sorted((left, right)); with forks[first], forks[second]: eat()", m: ["philosopher 4 needs forks 4 and 0","takes 0 first","somebody always gets both"] },
+    { tag: "TRADE-OFF", n: "Threads, processes or asyncio?", h: "Which one do you choose, and why?", 
+      p: ["Ask what the program waits for. For the network or the disk: threads or asyncio, since the GIL is free while waiting. For the processor: threads bring nothing in the normal build, there you need `ProcessPoolExecutor`, or NumPy, which releases the GIL itself. The free-threaded build (officially supported since 3.14, but a build of its own) lets threads calculate at the same time. Then every place where a lock was missing shows itself.",
+          "Between threads and asyncio the libraries decide. If the client is synchronous, take threads, up to perhaps a hundred. For thousands of connections with an async client asyncio. Mixed: `await asyncio.to_thread(f)` for single blocking calls. And the first question remains whether you need any of it. A loop that is finished in two seconds needs no pool. Measure first, and count the errors that concurrency brings with it as part of the price."],
+      c: ["key","Waiting: threads or asyncio. Calculating: processes. Thousands of connections: asyncio."], on: ["thr"], o: {"mem":{"l":"Threads, processes or asyncio?","c":["200 pages, synchronous client","mostly waiting","ThreadPoolExecutor"],"hl":[2]}},
+      f: [["thr","mem","good","mostly waiting"]], note: "ProcessPoolExecutor()      # for calculating: one process per core", m: ["200 pages, synchronous client","mostly waiting","ThreadPoolExecutor"],
+      table: [["Task","Tool","Why"],["50 web pages, synchronous client","thread pool","waits, simple"],["5,000 connections","asyncio","a task is cheap"],["resize 1,000 pictures","process pool","uses all cores"],["write one log file","`queue.Queue` + one thread","one owner, no lock"]] },
+    { tag: "INTERVIEW", n: "Prove it", h: "How do you show that it is right?", 
+      p: ["Not by trying, but with an argument: “This variable is changed only under this lock. The second thread cannot print before the event is set, and it is set only after the first has printed.” Then the end: “Does everybody get woken? Who releases the last one?” Go through three orders by hand: normal, the second starts first, and the change takes place in the worst position, between check and act. Whoever finds the worst position himself has won.",
+          "For tests force the bad order instead of hoping for it. Start the threads in the wrong order. Use a `Barrier` so that all arrive at the critical place at the same time. Give each `join` a timeout and check afterwards that nobody is alive, or a deadlock hangs the test for ever. Collect the output in a list in place of printing. And repeat the test, since a single green run says little. Such a test is short, and hardly any candidate writes it."],
+      c: ["key","Argue who may change what and when. In tests force the worst order with `Barrier`, `join(timeout)`."], on: ["out"], o: {"mem":{"l":"Prove it","c":["start third, second, first","join(timeout=5), is_alive() is False","result compared with the list"],"hl":[2]}},
+      f: [["out","mem","good","join(timeout=5), is_alive() is False"]], note: "t.join(timeout=5); assert not t.is_alive()", m: ["start third, second, first","join(timeout=5), is_alive() is False","result compared with the list"] },
+    { tag: "RECAP", n: "Four tools", h: "What do you keep?", 
+      p: ["`Event`: something has happened, and it stays so. `Semaphore`: n places, or a permission that is passed on. `Condition`: wait until a sentence is true, checked with `while`. `Lock`: check and act without anybody in between. With these four you can solve print in order, odd and even, the bounded queue and the crawler. In real code there are `ThreadPoolExecutor`, `queue.Queue` and `asyncio`, which contain all of this already.",
+          "The best answer is often to share less: one owner of the data, the others send messages. A queue in front of a single thread that writes needs no lock, a main thread that alone knows the seen addresses does not either. After this the module has one lesson left, and it goes back to one thread: log files, the most frequent words, a file larger than the memory, and a report as CSV."],
+      c: ["key","Signal, place, condition, lock. And better still: do not share."], on: ["out"], o: {"mem":{"l":"Four tools","c":["a new task","what must wait for what?","then the tool names itself"],"hl":[2]}},
+      f: [["out","mem","good","what must wait for what?"]], note: "Event, Semaphore, Condition, Lock, queue.Queue", m: ["a new task","what must wait for what?","then the tool names itself"],
+      table: [["Task","Tool","Trap"],["print in order","`Event`","`sleep` in place of a signal"],["taking turns","two semaphores","the last one waits for ever"],["bounded queue","two conditions","`if` in place of `while`"],["n at the same time","pool, `Semaphore`","mixed up with a rate"],["n per second","time slots under a lock","sleeping inside the lock"],["two locks","fixed order","the circle"]] },
+  ],
+  code: { title: 'PYTHON', name: "in_order.py", local: "starts threads", src: `from collections import deque
+from threading import Condition, Event, Lock, Semaphore, Thread
+
+def run(*jobs):
+    threads = [Thread(target=job, daemon=True) for job in jobs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=5)
+    assert not any(t.is_alive() for t in threads), "deadlock"
+
+out, first_done, second_done = [], Event(), Event()
+
+def first():
+    out.append("first")
+    first_done.set()
+
+def second():
+    first_done.wait()
+    out.append("second")
+    second_done.set()
+
+def third():
+    second_done.wait()
+    out.append("third")
+
+run(third, second, first)                       # started in the wrong order
+print(*out)
+
+def odd_even(n):
+    out, odd, even = [], Semaphore(1), Semaphore(0)
+    def worker(numbers, mine, other):
+        for i in numbers:
+            mine.acquire()
+            out.append(i)
+            other.release()
+    run(lambda: worker(range(2, n + 1, 2), even, odd), lambda: worker(range(1, n + 1, 2), odd, even))
+    return out
+
+print(odd_even(10), odd_even(3), odd_even(1))
+
+class BoundedQueue:
+    def __init__(self, size):
+        self._items, self._size, lock = deque(), size, Lock()
+        self._not_full, self._not_empty = Condition(lock), Condition(lock)
+        self.largest = 0
+
+    def put(self, x):
+        with self._not_full:
+            while len(self._items) >= self._size:    # while, not if
+                self._not_full.wait()
+            self._items.append(x)
+            self.largest = max(self.largest, len(self._items))
+            self._not_empty.notify()
+
+    def get(self):
+        with self._not_empty:
+            while not self._items:
+                self._not_empty.wait()
+            x = self._items.popleft()
+            self._not_full.notify()
+            return x
+
+q, got = BoundedQueue(2), []
+
+def producer():
+    for i in range(50):
+        q.put(i)
+    q.put(None)                                 # sentinel: the end
+
+def consumer():
+    while (x := q.get()) is not None:
+        got.append(x)
+
+run(consumer, producer)
+print(got == list(range(50)), "never more than", q.largest, "of 2")`, out: `first second third
+[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] [1, 2, 3] [1]
+True never more than 2 of 2
+` },
+  codes: [{ title: 'PYTHON', name: "crawler.py", local: "starts threads", src: `import asyncio
+import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from threading import Lock
+
+LINKS = {"/": ["/a", "/b"], "/a": ["/b", "/c"], "/b": ["/"], "/c": ["/d", "/a"], "/d": []}
+
+class Rate:
+    """Hands out start times. Only this is under the lock, not the waiting."""
+    def __init__(self, per_second):
+        self._gap, self._next, self._lock = 1 / per_second, 0.0, Lock()
+
+    def wait(self):
+        with self._lock:
+            now = time.monotonic()
+            slot = max(now, self._next)
+            self._next = slot + self._gap
+        time.sleep(slot - now)
+
+def crawl(start, load, workers=4):
+    seen, order = {start}, []                   # only the main thread uses them: no lock
+    with ThreadPoolExecutor(workers) as pool:
+        running = {pool.submit(load, start): start}
+        while running:
+            done, _ = wait(running, return_when=FIRST_COMPLETED)
+            for future in done:
+                order.append(running.pop(future))
+                for url in future.result():
+                    if url not in seen:
+                        seen.add(url)
+                        running[pool.submit(load, url)] = url
+    return order
+
+rate, starts = Rate(per_second=50), []
+
+def load(url):
+    rate.wait()
+    starts.append(time.monotonic())
+    return LINKS[url]
+
+pages = crawl("/", load)
+print(sorted(pages), "each page once:", len(pages) == len(set(pages)))
+starts.sort()
+print("spread over at least 0.07 s:", starts[-1] - starts[0] > 0.07)
+
+active = most = 0
+
+async def load_async(url, limit):
+    global active, most
+    async with limit:
+        active += 1                             # safe: no await in between
+        most = max(most, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return url.upper()
+
+async def main():
+    limit = asyncio.Semaphore(2)
+    return await asyncio.gather(*(load_async(u, limit) for u in ["a", "b", "c", "d", "e"]))
+
+print(asyncio.run(main()), "at most", most, "at once")`, out: `['/', '/a', '/b', '/c', '/d'] each page once: True
+spread over at least 0.07 s: True
+['A', 'B', 'C', 'D', 'E'] at most 2 at once
+` }],
+  quiz: [["Which tool says “it has happened, and that stays so”?",["Lock","Event","Condition"],1,"A late thread finds the event already set. The notify of a condition would be lost."],["Why `while not ready: cond.wait()` and not `if`?",["while is faster","if is not allowed with a lock","After waking up another thread may have been quicker"],2,"So the condition has to be checked again. wait_for does it for you."],["“At most 3 requests per second”: what does a Semaphore(3) do?",["Something else: it limits how many run at the same time","Exactly this","Nothing at all"],0,"If each request takes 0.1 s, 30 per second would be started. A rate needs start times."]],
+  cheat: ["`Event`: has happened, stays set. `Semaphore(n)`: n places. `Condition`: wait until true. `Lock`: one at a time.","Print in order: one event per step; never `sleep`.","Odd/even: `Semaphore(1)` and `Semaphore(0)`, each releases the other.","`with cond: while not ok: cond.wait()`, or `cond.wait_for(…)`.","Bounded queue: one lock, `not_full`, `not_empty`; real code: `queue.Queue(maxsize)`.","Check and act under the same lock; slow work outside.","At the same time: pool or semaphore. Per second: start times under a lock, sleep outside.","Test: wrong starting order, `Barrier`, `join(timeout)`, `is_alive()`."],
+}),
+/* == end coding-concurrency == */
 };

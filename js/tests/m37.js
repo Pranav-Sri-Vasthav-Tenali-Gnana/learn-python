@@ -1173,4 +1173,252 @@ def interleave(*iterables):
         iterators = alive`],
 ],
 /* == end coding-decorators-generators == */
+/* == coding-concurrency == */
+'coding-concurrency': [
+  ["m", "Three threads must print in a fixed order. Which solution is wrong?", ["One Event per step","Semaphores with start value 0","`time.sleep(0.1)` and `time.sleep(0.2)` in the later threads","A Condition with a counter"], 2, "Sleeping makes the wrong order rarer, not impossible."],
+  ["m", "What distinguishes an Event from a `Condition.notify()`?", ["The event stays set, also for threads that come later","An event wakes only one thread","An event needs a lock from outside","There is no difference"], 0, "A notify that nobody is waiting for is lost."],
+  ["m", "Odd and even in turn with two semaphores. Which start values, if 1 is printed first?", ["odd 0, even 0","odd 1, even 1","odd 1, even 0","odd 0, even 1"], 2, "There must be exactly one permission in total, at first with the odd one."],
+  ["m", "What does `cond.wait()` do with the lock of the condition?", ["It keeps it while waiting","It deletes it","It passes it to the thread that calls notify","It releases it while waiting and takes it again before going on"], 3, "Otherwise nobody else could change the condition."],
+  ["m", "Why does `cond.wait()` stand in a `while`?", ["The condition may be false again after waking up","So that several threads can wait","wait returns after one second","Because of the GIL"], 0, "Another thread may have taken the element in the meantime."],
+  ["m", "What does backpressure mean for a bounded queue?", ["The consumer goes backwards","A full queue makes the producer wait","Old elements are thrown away","Errors are passed back"], 1, "So memory does not grow without a limit."],
+  ["m", "`count += 1` in several threads without a lock. What is right?", ["Safe because of the GIL","A RuntimeError comes","Updates can be lost, even if tests often do not show it","Only wrong with processes"], 2, "Reading, adding, writing: a switch can happen in between."],
+  ["m", "What is “check-then-act”?", ["A test style","A way to avoid locks","Another name for try/except","A check whose result may be out of date when acting"], 3, "`if url not in seen: seen.add(url)` needs a lock around both."],
+  ["m", "Loading 100 web pages with a synchronous client. What fits best?", ["`ThreadPoolExecutor`","`ProcessPoolExecutor`","100 processes","One loop, since threads never help in Python"], 0, "While waiting for the network the GIL is free."],
+  ["m", "In which order does `pool.map(load, urls)` give the results?", ["In the order in which they finish","In the order of urls","At random","Sorted"], 1, "For the order of finishing there is `as_completed`."],
+  ["m", "A `Semaphore(3)` around each request. What does it limit?", ["Three requests per second","Three requests in total","Three requests at the same time","Three threads in the program"], 2, "A rate per second needs start times or tokens."],
+  ["m", "A rate limiter sleeps while it holds its lock. What is the consequence?", ["A deadlock","Nothing","Too many requests","All others wait for the lock, even if they only want to ask for a time"], 3, "Hand out the time under the lock, sleep outside."],
+  ["m", "How do you prevent a deadlock with two locks?", ["All take them in the same fixed order","With shorter names","With `notify_all`","With more threads"], 0, "Then no circle of waiting can arise."],
+  ["m", "A method holds a `Lock` and calls another method that takes the same lock. What happens?", ["Nothing, it is the same thread","The thread waits for itself for ever","RuntimeError","The lock is released"], 1, "An RLock allows it. Better: inner methods without a lock."],
+  ["m", "Where can another task take over in asyncio?", ["At any line","After every 5 ms","Only at an `await` (also `async with`, `async for`)","Never"], 2, "So `count += 1` is safe there, as long as no await stands in between."],
+  ["m", "`time.sleep(1)` in a coroutine. What is the consequence?", ["Only this task waits","SyntaxError","The task is cancelled","All tasks stand still for one second"], 3, "There is only one thread. Use `await asyncio.sleep(1)`."],
+  ["m", "A crawler: which design needs no lock for the set of seen addresses?", ["Only the main thread looks at it and hands out the work","Each worker has its own set","A set is always safe","Checking twice"], 0, "What is not shared does not have to be protected."],
+  ["m", "How do you end three consumers that read from a queue?", ["With one `None`","With three sentinels, one for each","By deleting the queue","With `sys.exit()` in the producer"], 1, "Each consumer takes exactly one and stops. Since 3.13 also `queue.shutdown()`."],
+  ["m", "What belongs in a test for threads so that a deadlock does not hang the test run?", ["A longer sleep","`print` in every line","`join(timeout=…)` and then a check of `is_alive()`","More threads"], 2, "And daemon threads, so the program can end."],
+  ["m", "Calculating with pure Python on four cores, normal build. What helps?", ["Four threads","asyncio","A semaphore","`ProcessPoolExecutor`"], 3, "Because of the GIL only one thread calculates at a time in the normal build."],
+  ["o", `from threading import Event, Thread
+out, e = [], Event()
+def late():
+    e.wait(); out.append("b")
+t = Thread(target=late); t.start()
+out.append("a"); e.set(); t.join()
+print(out, e.is_set())`, ["['a', 'b'] True","['b', 'a'] True","['a', 'b'] False","['b', 'a'] False"], 0, "b can only come after set, and a stands in front of it. The event stays set.", {"local":"starts threads"}],
+  ["o", `from threading import Semaphore, Thread
+out, a, b = [], Semaphore(0), Semaphore(1)
+def f(name, mine, other):
+    for _ in range(2):
+        mine.acquire(); out.append(name); other.release()
+ts = [Thread(target=f, args=x) for x in (("x", a, b), ("y", b, a))]
+[t.start() for t in ts]; [t.join() for t in ts]
+print("".join(out))`, ["xyxy","xxyy","yxyx","yyxx"], 2, "b has the start value 1, so y begins although x was started first.", {"local":"starts threads"}],
+  ["o", `from concurrent.futures import ThreadPoolExecutor
+import time
+def f(x):
+    time.sleep(0.05 * (3 - x))
+    return x * 10
+with ThreadPoolExecutor(3) as pool:
+    print(list(pool.map(f, [0, 1, 2])))`, ["[20, 10, 0]","[0, 10, 20]","[0, 1, 2]","[10, 20, 0]"], 1, "2 finishes first, but map keeps the order of the input.", {"local":"starts threads"}],
+  ["o", `from threading import Lock
+lock = Lock()
+with lock:
+    print(lock.acquire(blocking=False), lock.locked(), end=" ")
+print(lock.locked())`, ["True True False","False False False","True True True","False True False"], 3, "A second acquire fails, also in the same thread. After the with it is free."],
+  ["o", `from threading import RLock
+lock = RLock()
+with lock:
+    with lock:
+        print("in", end=" ")
+print("out")`, ["hangs","in","in out","RuntimeError"], 2, "An RLock may be taken several times by the same thread."],
+  ["o", `from queue import Queue
+from threading import Thread
+q, out = Queue(maxsize=1), []
+def work():
+    while (x := q.get()) is not None:
+        out.append(x * x)
+t = Thread(target=work); t.start()
+for i in (1, 2, 3, None): q.put(i)
+t.join()
+print(out, q.empty())`, ["[1, 4, 9] True","[1, 4, 9, None] True","[1, 4, 9] False","[1] True"], 0, "One consumer keeps the order. The None ends it and is not written down.", {"local":"starts threads"}],
+  ["o", `import asyncio
+async def f(x, wait):
+    await asyncio.sleep(wait)
+    out.append(x)
+    return x
+async def main():
+    return await asyncio.gather(f("a", 0.06), f("b", 0.01))
+out = []
+print(asyncio.run(main()), out)`, ["['b', 'a'] ['b', 'a']","['a', 'b'] ['a', 'b']","['b', 'a'] ['a', 'b']","['a', 'b'] ['b', 'a']"], 3, "gather sorts by input, the list shows the order of finishing.", {"local":"needs its own event loop"}],
+  ["o", `from concurrent.futures import ThreadPoolExecutor
+def f(x):
+    return 10 // x
+with ThreadPoolExecutor(2) as pool:
+    futures = [pool.submit(f, x) for x in (5, 0, 2)]
+print([type(x.exception()).__name__ if x.exception() else x.result() for x in futures])`, ["[2, 5]","[2, 'ZeroDivisionError', 5]","ZeroDivisionError","[2, None, 5]"], 1, "The error waits in the future and comes only with result() or exception().", {"local":"starts threads"}],
+  ["o", `from threading import Thread, Barrier
+b, out = Barrier(2), []
+def f(x):
+    n = value[0]
+    b.wait()
+    value[0] = n + x
+value = [0]
+ts = [Thread(target=f, args=(1,)) for _ in range(2)]
+[t.start() for t in ts]; [t.join() for t in ts]
+print(value)`, ["[1]","[2]","[0]","BrokenBarrierError"], 0, "The barrier forces the worst order: both read 0, then both write 1.", {"local":"starts threads"}],
+  ["o", `from threading import Thread
+import time
+t = Thread(target=time.sleep, args=(0.4,), daemon=True)
+t.start()
+t.join(timeout=0.05)
+print(t.is_alive(), t.daemon)`, ["False True","TimeoutError","True True","True False"], 2, "join with a timeout raises no error. You have to ask is_alive.", {"local":"starts threads"}],
+  ["o", `from threading import Thread, local
+data = local()
+data.x = 1
+out = []
+def f():
+    out.append(hasattr(data, "x"))
+    data.x = 2
+t = Thread(target=f); t.start(); t.join()
+print(out, data.x)`, ["[True] 2","[True] 1","[False] 2","[False] 1"], 3, "Each thread has its own attributes in a `local` object.", {"local":"starts threads"}],
+  ["o", `slots, next_free = [], 0.0
+for now in (0.0, 0.0, 0.05, 1.0):
+    slot = max(now, next_free)
+    next_free = slot + 0.1
+    slots.append(round(slot, 2))
+print(slots)`, ["[0.0, 0.0, 0.05, 1.0]","[0.0, 0.1, 0.2, 1.0]","[0.1, 0.2, 0.3, 1.1]","[0.0, 0.1, 0.15, 1.0]"], 1, "Each start at least 0.1 after the last one. After a pause it begins at once."],
+  ["t", "Three threads are to print “first”, “second”, “third”. Explain a solution and why it is right.", "I take two events. The first thread prints and sets the first event. The second waits for the first event, prints and sets the second. The third waits for the second. It is right because “second” can only be printed after the first event is set, and it is set only after “first” has been printed; likewise for the third. If a thread starts late, the event is already set and it does not wait. A sleep would be no solution, because nobody promises how long the others need."],
+  ["t", "How do two threads print the numbers 1 to n in turn? What has to be watched at the end?", "Two semaphores, odd with 1 and even with 0. The odd thread takes its own, writes, and releases the other’s, the even one the other way round. There is always only one permission in the system, so they take turns strictly. At the end nobody may wait for a release that never comes. So each thread goes through its own range of numbers and waits exactly as often as the other releases. I test with even and odd n and with n = 1. With a condition and a variable turn it works too, and for more rules."],
+  ["t", "Why does `Condition.wait()` stand in a loop?", "After waking up the thread first has to get the lock back. Between notify and that moment another thread can have come, taken the element, and the condition is false again. With if it would go on and take from an empty queue. In addition notify_all wakes several although there is only something for one. So the condition is checked again after each waking up, and waits on if it does not hold. cond.wait_for with a function contains exactly this loop and is the clearer form."],
+  ["t", "Describe a bounded queue with `put` and `get` for several threads.", "Inside there are a deque, a lock, and two conditions over the same lock, not_full and not_empty. put takes the lock, waits in a loop while the queue is full, appends and wakes one that is waiting on not_empty. get waits while it is empty, takes the first element and wakes one on not_full. Because each condition has only one kind of waiting thread, notify is enough. A full queue slows the producer down. In the project I use queue.Queue with maxsize, which also offers timeouts."],
+  ["t", "How would you build a crawler that loads at most four pages at a time and three per second?", "A ThreadPoolExecutor with four workers limits what runs at the same time. The rate is a second thing: a small object gives each request its start time under a lock, at least a third of a second after the previous one, and the waiting takes place outside the lock. The main thread keeps the set of seen addresses, waits for finished futures and submits new links, so the set needs no lock. Errors are caught per page. In addition a limit for depth and pages, a timeout per request, limits per host and robots.txt."],
+  ["t", "What is a race condition? Give an example and the cure.", "The result depends on which thread gets its turn when. Example: two threads check whether an address has been seen, both find no, both load it. Or count += 1, where both read the same old value. The check and the action belong together, but somebody can get in between. The cure is a lock around both steps, a single atomic operation, or an owner to whom all send messages. The GIL does not help, since it protects single instructions and not sequences of them."],
+  ["t", "What is a deadlock, and how do you prevent it?", "Several threads wait for each other in a circle, each holds something that the next one needs. It takes exclusive use, holding while waiting, no taking away and a circle. I break the circle by always taking several locks in the same order, for example by number. Further ways: take only one lock at a time, acquire with a timeout and give everything back, or do no foreign calls while holding a lock. In tests a join with a timeout finds the deadlock, and faulthandler shows where the threads are standing."],
+  ["t", "Threads, processes or asyncio: how do you decide?", "I ask what the program waits for. If it calculates, I need processes, because in the normal build only one thread runs Python code at a time. If it waits for network or disk, threads or asyncio are right. With a synchronous library and up to about a hundred parallel requests I take a thread pool, since the code hardly changes. For thousands of connections asyncio is better, if there are async libraries. Single blocking calls I put into asyncio.to_thread. And before all that I measure whether it is worth it."],
+  ["t", "How do you test concurrent code reliably?", "I do not hope for the bad moment, I force it. I start the threads in the wrong order, and with a Barrier I bring them to the critical place at the same time. The results go into a list, which I compare. Each join gets a timeout, and then I check is_alive, so a deadlock becomes a failed test and does not hang. I repeat the test several times and under load. In addition I argue in words which variable is protected by which lock, because no number of green runs is a proof."],
+  ["t", "What is safe in asyncio without a lock, and what is not?", "All tasks run in one thread, and a change happens only at await. So everything between two awaits is not interrupted: count += 1 or checking and adding to a set. As soon as an await stands between check and action, for example loading a page, another task can do the same check in the meantime. Then I need an asyncio.Lock, or I mark the address before the await. A blocking call is a different problem: it stops all tasks, so it belongs in to_thread."],
+  ["c", "n threads in order", "Write `run_in_order(jobs)`: starts one thread per function in `jobs`, in **reverse** order, and makes sure that the functions run one after the other in the order of the list. It returns the list of results. Each function must run in a thread of its own.", `from threading import Thread
+
+def run_in_order(jobs):
+    results = []
+    threads = [Thread(target=lambda job=job: results.append(job())) for job in reversed(jobs)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return results`, `from threading import current_thread, main_thread
+log, who = [], set()
+def job(i):
+    def f():
+        who.add(current_thread().name)
+        assert current_thread() is not main_thread()
+        log.append(i)
+        return i * i
+    return f
+for _ in range(20):
+    log.clear(); who.clear()
+    assert run_in_order([job(i) for i in range(8)]) == [i * i for i in range(8)]
+    assert log == list(range(8)) and len(who) == 8, "one thread per function"
+assert run_in_order([]) == []`, `from threading import Event, Thread
+
+def run_in_order(jobs):
+    turns = [Event() for _ in range(len(jobs) + 1)]
+    results = [None] * len(jobs)
+
+    def worker(i):
+        turns[i].wait()
+        try:
+            results[i] = jobs[i]()
+        finally:
+            turns[i + 1].set()
+
+    threads = [Thread(target=worker, args=(i,), daemon=True) for i in reversed(range(len(jobs)))]
+    for t in threads:
+        t.start()
+    turns[0].set()
+    for t in threads:
+        t.join(timeout=10)
+    return results`, {"local":"starts threads"}],
+  ["c", "A cache that loads once", "Write `class OnceCache(load)` with `get(key)`: calls `load(key)` for each key only **once**, even if many threads ask at the same time; all get the same result. Different keys must be able to load at the same time.", `class OnceCache:
+    def __init__(self, load):
+        self.load, self.data = load, {}
+    def get(self, key):
+        if key not in self.data:
+            self.data[key] = self.load(key)
+        return self.data[key]`, `from threading import Barrier, Thread
+import time
+calls = []
+def slow(key):
+    calls.append(key)
+    time.sleep(0.05)
+    return [key]
+c, start, got = OnceCache(slow), Barrier(8), []
+def ask():
+    start.wait()
+    got.append(c.get("a"))
+ts = [Thread(target=ask, daemon=True) for _ in range(8)]
+[t.start() for t in ts]; [t.join(10) for t in ts]
+assert calls == ["a"], f"loaded {len(calls)} times"
+assert len(got) == 8 and all(x is got[0] for x in got)
+meet = Barrier(2)
+def together(key):
+    meet.wait(timeout=5)          # works only if both load at the same time
+    return key
+c2, res = OnceCache(together), []
+ts = [Thread(target=lambda k=k: res.append(c2.get(k)), daemon=True) for k in "xy"]
+[t.start() for t in ts]; [t.join(10) for t in ts]
+assert sorted(res) == ["x", "y"], "different keys must load at the same time"`, `from threading import Lock
+
+class OnceCache:
+    def __init__(self, load):
+        self._load, self._data, self._locks, self._lock = load, {}, {}, Lock()
+
+    def get(self, key):
+        with self._lock:                                  # short: only find the lock of the key
+            key_lock = self._locks.setdefault(key, Lock())
+        with key_lock:
+            if key not in self._data:
+                self._data[key] = self._load(key)
+            return self._data[key]`, {"local":"starts threads"}],
+  ["c", "Crawl with a limit", "Write `async def crawl(start, load, limit)`: `await load(url)` returns the links of a page. Load all reachable pages, each only once, at most `limit` at the same time, and return the set of all addresses. A page whose loading raises an exception counts as visited, without links.", `import asyncio
+
+async def crawl(start, load, limit):
+    seen, todo = set(), [start]
+    while todo:
+        url = todo.pop()
+        seen.add(url)
+        todo += await load(url)
+    return seen`, `import asyncio
+web = {"/": ["/1", "/2", "/3", "/4"], "/1": ["/", "/5"], "/2": ["/5", "/bad"], "/3": ["/6"], "/4": [], "/5": ["/1"], "/6": ["/6"]}
+active = most = 0
+loaded = []
+async def load(url):
+    global active, most
+    loaded.append(url)
+    active += 1
+    most = max(most, active)
+    await asyncio.sleep(0.01)
+    active -= 1
+    return web[url]
+async def check():
+    r = await asyncio.wait_for(crawl("/", load, 3), 10)
+    assert r == set(web) | {"/bad"}, r
+    assert sorted(loaded) == sorted(r), "each page once"
+    assert most == 3, f"{most} at the same time"
+asyncio.run(check())`, `import asyncio
+
+async def crawl(start, load, limit):
+    places, seen = asyncio.Semaphore(limit), {start}
+
+    async def visit(url):
+        try:
+            async with places:
+                links = await load(url)
+        except Exception:
+            return
+        new = [x for x in dict.fromkeys(links) if x not in seen]
+        seen.update(new)                                  # no await in between: safe
+        await asyncio.gather(*(visit(x) for x in new))
+
+    await visit(start)
+    return seen`, {"local":"needs its own event loop"}],
+],
+/* == end coding-concurrency == */
 };
