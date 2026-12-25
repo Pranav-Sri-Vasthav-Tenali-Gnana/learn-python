@@ -434,4 +434,216 @@ strict = true` }],
   cheat: ["`[build-system]`: requires + build-backend; builds run in an empty environment.","`[project]`: name, version compulsory; names are compared normalised (`Post_Card` = `post-card`).","`requires-python = \">=3.12\"`: lower bound yes, upper bound no.","`dependencies` every user · `optional-dependencies` whoever asks · `dependency-groups` only developers.","Groups: `{include-group = \"test\"}`; `uv sync --only-group docs`; `pip install --group test`.","`[project.scripts] name = \"module:function\"`; plug-ins: `[project.entry-points.\"group\"]`.","`src/` layout: tests see the installed package; in CI test the finished wheel once.","One source for the version; in the code `importlib.metadata.version(\"postcard\")`."],
 }),
 /* == end pyproject-deep == */
+/* == dependency-resolution == */
+'dependency-resolution': lesson({
+  min: 32,
+  learn: ["Read every version specifier, also `~=`, `!=` and pre-releases","Put versions in the right order","Follow a resolver step by step, including going back","Read an error message about a conflict and solve it","Say what a lock file and `pylock.toml` guarantee","Judge upper bounds: when they help and when they harm"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["wishes","Wishes","doc","ranges from everybody"],["index","Index","globe","which versions exist"],["solver","Resolver","gear","looks for a common choice"],["lock","Lock","lock","keeps the result"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two libraries, one wish", h: "Why can the resolver not simply take the newest?", 
+      p: ["postcard needs `mailer` and `reports`. Both of them need `render`, the library for templates. Today someone adds `reports` and gets an error message of eight lines: “Because mailer 3.0 depends on render>=2 and reports 1.4 depends on render<2, … we can conclude that your requirements are unsatisfiable.” Yesterday everything worked. Nobody has changed render. What does the machine want to tell us?",
+          "In a Python environment there is exactly one version of each package, for `import render` can only find one. In JavaScript two versions can lie side by side in different folders, in Python they cannot. So somebody has to find one version for each package that suits all who need it. That is the job of the resolver. In this lesson you read its input, the version specifiers, then you watch it work, and in the end you know how to get out of a conflict."],
+      c: ["key","One environment, one version per package. So all wishes have to agree."], on: ["wishes"], o: {"mem":{"l":"Two libraries, one wish","c":["mailer wants render>=2, reports wants render<2","no version fits both","a conflict, not a bug"],"hl":[2]}},
+      f: [["wishes","mem","good","no version fits both"]], note: "import render   # which one? There can be only one", m: ["mailer wants render>=2, reports wants render<2","no version fits both","a conflict, not a bug"] },
+    { tag: "CONCEPT", n: "The specifiers", h: "What does ~= mean?", 
+      p: ["A wish is a name and conditions, separated by commas, and all of them must hold: `render>=2.1,<3,!=2.3.0`. `>=` and `<` are clear. `!=` leaves out one broken release. `==2.4.1` allows exactly one, `==2.4.*` everything that begins with 2.4. The most confusing one is `~=`, “compatible with”: `~=2.4` means `>=2.4` and `==2.*`, so below 3. But `~=2.4.1` means `>=2.4.1` and `==2.4.*`, so below 2.5. The last number given may grow, and nothing before it.",
+          "One digit more makes the wish much narrower, and this is often not intended. Many teams therefore write `>=2.4,<3`, longer but without a riddle. If you come from npm or Poetry, you know `^2.4`. The standard does not have this sign; it stands for `>=2.4,<3`. Behind a semicolon a condition for the environment may follow: `colorama>=0.4; sys_platform == \"win32\"`. Elsewhere the wish does not exist."],
+      c: ["key","`~=2.4` allows 2.9, `~=2.4.1` does not. The last number may grow."], on: ["wishes"], o: {"mem":{"l":"The specifiers","c":["~=2.4.1",">=2.4.1 and ==2.4.*","2.4.9 yes, 2.5 no"],"hl":[2]}},
+      f: [["wishes","mem","good",">=2.4.1 and ==2.4.*"]], note: "\"render>=2.4,<3,!=2.6.0\"", m: ["~=2.4.1",">=2.4.1 and ==2.4.*","2.4.9 yes, 2.5 no"],
+      table: [["Wish","Allows","Not"],["`>=2.4`","2.4, 2.9, 3.0","2.3"],["`~=2.4`","2.4, 2.9","3.0"],["`~=2.4.1`","2.4.1, 2.4.9","2.5"],["`==2.4.*`","2.4, 2.4.7","2.5"],["`!=2.6.0`","everything else","2.6.0"]] },
+    { tag: "CONCEPT", n: "The order", h: "Is 1.10 newer than 1.9?", 
+      p: ["Yes, for versions are not decimal numbers. `1.10` is one and ten. They are compared number by number, missing ones count as zero, so `1.0` and `1.0.0` are equal. Then come the additions, and their order is laid down: `1.0.dev1`, `1.0a1`, `1.0b2`, `1.0rc1`, then `1.0` itself, then `1.0.post1`. So a release candidate is before the release, and a post-release, for example with corrected metadata, after it.",
+          "Pre-releases are skipped by installers, unless you ask for one, for instance with `>=2.0rc1`, or nothing else fits. An epoch, `1!1.0`, is a way out for projects that change from years to small numbers: everything with `1!` is newer than everything without. You will hardly ever see it. And never compare versions as text in your code, because `\"1.10\" < \"1.9\"` is true. For this there is `packaging.version.Version`, the library that pip itself uses."],
+      c: ["key","dev, a, b, rc, the release, post. And number by number, not as text."], on: ["index"], o: {"mem":{"l":"The order","c":["\"1.10\" < \"1.9\" as text","compare number by number","1.10 is newer"],"hl":[2]}},
+      f: [["index","mem","good","compare number by number"]], note: "1.0.dev1 < 1.0a1 < 1.0b2 < 1.0rc1 < 1.0 < 1.0.post1 < 1.1", m: ["\"1.10\" < \"1.9\" as text","compare number by number","1.10 is newer"] },
+    { tag: "THEORY", n: "The search", h: "How does the resolver find a solution?", 
+      p: ["It takes a wish, looks which versions fit, and tries the newest first. This version brings wishes of its own, which join the others. Then the next package. If at some point nothing fits any more, it was wrong before: it goes back, takes the next older version there and tries again. That is called backtracking. In the worst case the number of combinations explodes; the problem belongs to the difficult ones of computer science, it is NP-complete. In everyday life it is mostly solved in milliseconds.",
+          "uv uses an algorithm called PubGrub. It remembers why something did not work: “mailer 3 and reports 1.4 never go together”. This sentence saves it from trying all combinations that contain both, and out of these sentences comes the error message. pip goes back too, but learns less from it. If it writes “This is taking longer than usual”, it loads one old version after the other to look at their metadata."],
+      c: ["key","Try the newest, collect wishes, go back at a contradiction, and remember the reason."], on: ["solver"], o: {"mem":{"l":"The search","c":["mailer 3 brings render>=2","contradiction with reports, go back","mailer 2.9 brings render>=1"],"hl":[2]}},
+      f: [["solver","mem","good","contradiction with reports, go back"]], note: "choose → collect wishes → conflict → learn → go back", m: ["mailer 3 brings render>=2","contradiction with reports, go back","mailer 2.9 brings render>=1"] },
+    { tag: "CASE", n: "Step by step", h: "What happens with our two libraries?", 
+      p: ["Wishes: `mailer>=2` and `reports`. First round: mailer 3.0, the newest. It wants `render>=2`. Then reports 1.4, it wants `render<2`. For render there would have to be a version that is at least 2 and below 2. None. So back. Is there another reports? 1.3 also wants `render<2`. 1.0 has no limit at all, since nobody thought about it at the time. The resolver could take that: an ancient version, only because it promises nothing.",
+          "The other way: an older mailer. 2.9 wants `render>=1.5`, which fits with reports 1.4, and render becomes 1.9. Which solution comes out depends on which package is tried first; both are valid. That is why a result can surprise you: a very old version of something in the lock is nearly always a hint at a hidden conflict. The remedy is a lower bound: `reports>=1.4`. Then the ancient version is out of the question."],
+      c: ["key","A strangely old version in the lock is a conflict that solved itself silently."], on: ["solver"], o: {"mem":{"l":"Step by step","c":["reports 1.0 promises nothing","the resolver takes it","wish reports>=1.4, then mailer 2.9"],"hl":[2]}},
+      f: [["solver","mem","good","the resolver takes it"]], note: "uv tree --invert --package render", m: ["reports 1.0 promises nothing","the resolver takes it","wish reports>=1.4, then mailer 2.9"] },
+    { tag: "PROBLEM", n: "Read the conflict", h: "What does the long message say?", 
+      p: ["“Because mailer>=3.0 depends on render>=2 and reports>=1.3 depends on render<2, mailer>=3.0 and reports>=1.3 are incompatible. And because your project depends on mailer>=3.0 and reports>=1.3, your requirements are unsatisfiable.” Read it from the end: your project wants two things. From the beginning: both meet at a third one, render. Almost every conflict has this form, a triangle: two of yours, and one below them, over which they argue.",
+          "Now you have an order of ways out. First: is there a newer version of the one that brakes, here reports? Second: can you loosen your own wish, does it have to be mailer 3? Third: is the limit in reports only caution? Then you may override it: `override-dependencies = [\"render>=2\"]` under `[tool.uv]`. With that you say: I know better, and you need a test for it. Fourth: replace one of them, or run it as a program of its own."],
+      c: ["warn","An override silences the resolver, not the error. Test what you have forced."], bad: ["solver"], o: {"mem":{"l":"Read the conflict","c":["mailer 3 and reports 1.4 argue over render","newer reports? older mailer? override?","the cheapest way that you can test"],"hl":[2]}},
+      f: [["solver","mem","bad","newer reports? older mailer? override?"]], note: "[tool.uv]   override-dependencies = [\"render>=2\"]", m: ["mailer 3 and reports 1.4 argue over render","newer reports? older mailer? override?","the cheapest way that you can test"],
+      table: [["Way out","When"],["renew the one that brakes","always look first"],["loosen your own wish","the newest is not needed"],["override","the limit is only caution, and tests exist"],["replace or separate","nobody maintains it any more"]] },
+    { tag: "TRADE-OFF", n: "Upper bounds", h: "Shall I write <3?", 
+      p: ["render 3 may break my code, so `render>=2,<3`. Sounds careful. In an application it does no harm, there the lock decides anyway, and the limit only prevents that an upgrade jumps over a big release unnoticed. In a library it is different. Your limit applies to everybody who uses you. When render 3 comes, and it does not concern you at all, nobody can take postcard and render 3 together until you make a release. Our triangle came about in precisely this way.",
+          "And you cannot take a limit back afterwards: old releases keep theirs. Whereas if a limit is missing, users can add it themselves in their project. So for libraries: a lower bound, honest and tested, and an upper one only when you know that it breaks, for instance because the new version is announced with this change, or after you have seen it. For packages that break often, below 1.0 for example, a limit can be right even so. It is a judgement, not a religion."],
+      c: ["key","Applications may limit. Libraries limit only what they know to be broken."], on: ["wishes"], o: {"mem":{"l":"Upper bounds","c":["library with render<3, render 3 appears","every user is stuck","wait for your release"],"hl":[2]}},
+      f: [["wishes","mem","good","every user is stuck"]], note: "application: render>=2,<3   ·   library: render>=2", m: ["library with render<3, render 3 appears","every user is stuck","wait for your release"] },
+    { tag: "CONCEPT", n: "The lower bound", h: "Is >=2.0 true?", 
+      p: ["You develop with the newest version, since uv takes it. In your file stands `render>=2.0`, for that is what you started with a year ago. Meanwhile you use a function that exists only since 2.4. Nobody notices it in your project. But a user who has another package that wants `render<2.4` gets 2.3 and an `AttributeError`. Your lower bound was a promise that nobody has checked.",
+          "It can be checked: `uv run --resolution lowest-direct pytest` takes for your direct dependencies the lowest version allowed and runs the tests with it. If that fails, raise the bound. In the CI of a library this is a job beside the one with the newest versions, so both ends of the range are tested. `uv add` helps too: it writes the version current today as the lower bound. For an application that is right. In a library lower it on purpose if older ones work as well."],
+      c: ["key","A lower bound is a promise. Test it with `lowest-direct`."], on: ["wishes"], o: {"mem":{"l":"The lower bound","c":[">=2.0, but render.stream() came with 2.4","tests with the lowest versions","red, so >=2.4"],"hl":[2]}},
+      f: [["wishes","mem","good","tests with the lowest versions"]], note: "uv run --resolution lowest-direct pytest", m: [">=2.0, but render.stream() came with 2.4","tests with the lowest versions","red, so >=2.4"] },
+    { tag: "CONCEPT", n: "The lock", h: "What exactly does a lock guarantee?", 
+      p: ["The resolver depends on the day: tomorrow there is a new version, and the result is another one. A lock keeps the result: for each package the version, the source, and a SHA-256 hash of each file. Whoever installs from it does not resolve at all. They load exactly these files, and if a single byte is different, the installation stops. This gives you repeatability, and in addition protection if somebody exchanges a file on the way.",
+          "What it does not guarantee: that the versions are good, that they are free of known weaknesses, or that the program behaves the same on another system, for the wheel for Linux contains other machine code than the one for Windows. And system libraries such as OpenSSL do not stand in it, nor does Python itself, only the allowed range. For these you need a container image. But within Python it is the strongest tool there is against “it works on my computer”."],
+      c: ["key","The lock turns a search into a list. Same files, checked by hash."], on: ["lock"], o: {"mem":{"l":"The lock","c":["resolved on Monday, installed on Friday","the lock names file and hash","no search, no surprise"],"hl":[2]}},
+      f: [["lock","mem","good","the lock names file and hash"]], note: "{ url = \"…/render-2.6-py3-none-any.whl\", hash = \"sha256:9f2c…\" }", m: ["resolved on Monday, installed on Friday","the lock names file and hash","no search, no surprise"] },
+    { tag: "CONCEPT", n: "pylock.toml", h: "Why one more format?", v: "PEP 751", 
+      p: ["Every tool had its own lock: `poetry.lock`, `pdm.lock`, `uv.lock`, `Pipfile.lock`, and `requirements.txt` with hashes. A platform that only wants to install had to know them all. PEP 751 has defined a common one since 2025: `pylock.toml`, or `pylock.name.toml` if there are several. It contains packages with versions, markers, files, sizes and hashes, and is made so that an installer can work through it from top to bottom without resolving.",
+          "uv writes it with `uv export --format pylock.toml` and installs from it with `uv pip sync pylock.toml`. In pip `pip lock` writes one, and since version 26.1 `pip install -r pylock.toml` reads it; both are still marked as experimental at the end of 2026. uv continues to use `uv.lock` in the project, because it can do more, for example one lock for several workspace members with contradicting extras. So: your tool’s own lock for working, `pylock.toml` for handing over."],
+      c: ["key","`uv.lock` for working in the project, `pylock.toml` for handing over to other tools."], on: ["lock"], o: {"mem":{"l":"pylock.toml","c":["a hosting service that does not know uv","uv export --format pylock.toml","any tool can install it"],"hl":[2]}},
+      f: [["lock","mem","good","uv export --format pylock.toml"]], note: "uv export --format pylock.toml -o pylock.toml", m: ["a hosting service that does not know uv","uv export --format pylock.toml","any tool can install it"] },
+    { tag: "PROBLEM", n: "Old habits", h: "What is wrong with pip install after pip install?", 
+      p: ["`pip install mailer`, and a week later `pip install reports`. The second call sees what is there, but only satisfies the new wish. It may lower render to 1.9 although mailer needs 2. pip prints a red line about it, “incompatible”, and nevertheless ends with 0. In the log of the CI nobody reads it. The program breaks later, at a place that has nothing to do with reports. `pip check` finds such a state, and it belongs in every build without a lock.",
+          "Similar: a `requirements.txt` made with `pip freeze`. You can no longer tell what was wished and what came along. Two years later nobody dares to throw out anything. If you have such a file, take the direct wishes out of it by hand, usually it is ten of eighty lines, put them into `pyproject.toml`, let uv resolve, and compare the result with the old file. What differs, you test. It is an afternoon, and it pays off for years."],
+      c: ["warn","Always resolve all wishes together. One after the other gives broken environments."], bad: ["lock"], o: {"mem":{"l":"Old habits","c":["pip install mailer, later pip install reports","render is lowered, only a warning","pip check, or better a lock"],"hl":[2]}},
+      f: [["lock","mem","bad","render is lowered, only a warning"]], note: "pip check   # mailer 3.0 has requirement render>=2, but you have render 1.9", m: ["pip install mailer, later pip install reports","render is lowered, only a warning","pip check, or better a lock"] },
+    { tag: "INTERVIEW", n: "The conflict", h: "“Two packages want different versions. What do you do?”", 
+      p: ["First explain why it is a problem at all: one environment, one version per package. Then go through the ways in order: who brings the wish, `uv tree --invert --package render`. Is there a newer version of the one that brakes? Can we loosen our own wish? Is the limit technical, or just caution? In that case an override with a test, and a pull request to the project. And if all that fails, separate it into a process of its own. Say that you would write down why the override is there, and when it can go.",
+          "Follow-ups: “Should a library pin its versions?” No, ranges, and the lock is for developing. “What does `~=1.4.2` allow?” From 1.4.2 to below 1.5. “Why is resolving difficult?” Every choice brings new wishes, and one has to be able to go back; the general problem is NP-complete. “Is the newest version always chosen?” The newest that fits everything, and what is already in the lock takes precedence."],
+      c: ["key","Who wants it, why, and what is the cheapest way out that can be tested?"], on: ["solver"], o: {"mem":{"l":"The conflict","c":["“mailer wants 2, reports wants below 2”","find, renew, loosen, override, separate","an order instead of trying around"],"hl":[2]}},
+      f: [["solver","mem","good","find, renew, loosen, override, separate"]], note: "uv tree --invert --package render", m: ["“mailer wants 2, reports wants below 2”","find, renew, loosen, override, separate","an order instead of trying around"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A wish is a range, and versions are compared number by number, with pre-releases before and post-releases after. The resolver takes the newest that fits, collects the wishes it brings along, and goes back at contradictions. A conflict is mostly a triangle, and the message names its three corners. A strangely old version is a silent conflict.",
+          "Libraries give honest lower bounds and few upper ones, applications may limit, and the exact versions always stand in the lock, with hashes. `pylock.toml` is the common format for handing over. If you force something with an override, you write down why, and test it. In the next lesson we open the files that are installed in the end: wheels."],
+      c: ["key","Ranges in the wish, exact versions in the lock, and a reason beside every exception."], on: ["lock"], o: {"mem":{"l":"The rules","c":["wishes of all packages","one common choice","kept in the lock with hashes"],"hl":[2]}},
+      f: [["lock","mem","good","one common choice"]], note: "wish → resolve → lock → install", m: ["wishes of all packages","one common choice","kept in the lock with hashes"],
+      table: [["Case","Do"],["library","`render>=2.4`, tested with the lowest"],["application","`render>=2.4,<3` and a lock"],["one broken release","`!=2.6.0`"],["conflict","renew, loosen, override with a test"],["very old version in the lock","set a lower bound, look for the conflict"],["installed without a lock","`pip check`"]] },
+  ],
+  code: { title: 'PYTHON', name: "versions.py", src: `# Order and conditions of versions, written after the specification (use \`packaging\` in real code)
+import re
+
+FORM = re.compile(r"(?:(\\d+)!)?(\\d+(?:\\.\\d+)*)(?:(a|b|rc)(\\d+))?(?:\\.post(\\d+))?(?:\\.dev(\\d+))?")
+LOW, HIGH = (-1,), (9,)
+
+def key(text):
+    epoch, release, phase, n, post, dev = FORM.fullmatch(text).groups()
+    numbers = [int(x) for x in release.split(".")]
+    while numbers and numbers[-1] == 0:                       # 1.0 == 1.0.0
+        numbers.pop()
+    if phase:
+        pre = ("a b rc".split().index(phase), int(n))
+    else:
+        pre = LOW if dev and not post else HIGH               # 1.0.dev1 comes before 1.0a1
+    return int(epoch or 0), tuple(numbers), pre, int(post) if post else -1, int(dev) if dev else 10**9
+
+def is_pre(v):
+    return bool(re.search(r"a|b|rc|dev", v))
+
+def fits(version, wish):
+    for part in wish.split(","):
+        op, limit = re.fullmatch(r"\\s*(~=|==|!=|>=|<=|<|>)\\s*(\\S+)\\s*", part).groups()
+        v = key(version)
+        if op == "~=":
+            head = limit.split(".")[:-1]
+            ok = v >= key(limit) and version.split(".")[:len(head)] == head
+        elif limit.endswith(".*"):
+            head = limit[:-2].split(".")
+            ok = (version.split(".")[:len(head)] == head) == (op == "==")
+        else:
+            k = key(limit)
+            ok = {"==": v == k, "!=": v != k, ">=": v >= k, "<=": v <= k, "<": v < k, ">": v > k}[op]
+        if not ok:
+            return False
+    return not is_pre(version) or is_pre(wish)
+
+mixed = ["1.10", "1.0.post1", "1.0rc1", "1.9", "1.0", "1.0.dev1", "1!0.1", "1.0b2", "1.0a1"]
+print("order:", " < ".join(sorted(mixed, key=key)))
+print("as text:", sorted(["1.10", "1.9"]), "| 1.0 == 1.0.0:", key("1.0") == key("1.0.0"))
+have = ["2.3", "2.4", "2.4.1", "2.4.9", "2.6.0", "2.9", "3.0rc1", "3.0"]
+for wish in (">=2.4", "~=2.4", "~=2.4.1", "==2.4.*", ">=2.4,<3,!=2.6.0", ">=3.0rc1"):
+    print(f"{wish:18}", [v for v in have if fits(v, wish)])`, out: `order: 1.0.dev1 < 1.0a1 < 1.0b2 < 1.0rc1 < 1.0 < 1.0.post1 < 1.9 < 1.10 < 1!0.1
+as text: ['1.10', '1.9'] | 1.0 == 1.0.0: True
+>=2.4              ['2.4', '2.4.1', '2.4.9', '2.6.0', '2.9', '3.0']
+~=2.4              ['2.4', '2.4.1', '2.4.9', '2.6.0', '2.9']
+~=2.4.1            ['2.4.1', '2.4.9']
+==2.4.*            ['2.4', '2.4.1', '2.4.9']
+>=2.4,<3,!=2.6.0   ['2.4', '2.4.1', '2.4.9', '2.9']
+>=3.0rc1           ['3.0rc1', '3.0']
+` },
+  codes: [{ title: 'PYTHON', name: "resolver.py", src: `# A small resolver: newest first, collect wishes, go back at a contradiction
+INDEX = {                                   # name: {version: wishes}, a wish is (name, from, below)
+    "mailer": {30: [("render", 20, 99)], 29: [("render", 15, 99)]},
+    "reports": {14: [("render", 0, 20)], 13: [("render", 0, 20)], 10: [("render", 0, 99)]},
+    "render": {n: [] for n in (15, 19, 20, 26)},
+}
+
+def resolve(wishes, *, trace=False):
+    tried = 0
+    def solve(todo, chosen, depth):
+        nonlocal tried
+        if not todo:
+            return chosen
+        (name, low, below), *rest = todo
+        if name in chosen:
+            return solve(rest, chosen, depth) if low <= chosen[name] < below else None
+        for version in sorted(INDEX[name], reverse=True):
+            if low <= version < below:
+                tried += 1
+                if trace:
+                    print("  " * depth + f"try {name} {version / 10}")
+                found = solve(rest + INDEX[name][version], chosen | {name: version}, depth + 1)
+                if found:
+                    return found
+        if trace:
+            print("  " * depth + f"no {name} fits, back")
+        return None
+    return solve(wishes, {}, 0), tried
+
+def show(result):
+    chosen, tried = result
+    print("=>", {n: v / 10 for n, v in chosen.items()} if chosen else "unsatisfiable", f"({tried} tries)\\n")
+
+ANY = (0, 99)
+print("mailer, reports:")
+show(resolve([("mailer", *ANY), ("reports", *ANY)], trace=True))       # finds the ancient reports 1.0
+print("with reports>=1.4:")
+show(resolve([("mailer", *ANY), ("reports", 14, 99)], trace=True))
+print("with mailer>=3 as well:")
+show(resolve([("mailer", 30, 99), ("reports", 14, 99)]))
+
+# why? look for the packages that both of our wishes bring along
+wants = {}
+for name, version in (("mailer", 30), ("reports", 14)):
+    for dep, low, below in INDEX[name][version]:
+        wants.setdefault(dep, []).append(f"{name} {version / 10} wants {dep} >={low / 10},<{below / 10}")
+print("\\n".join(wants["render"]))`, out: `mailer, reports:
+try mailer 3.0
+  try reports 1.4
+    try render 2.6
+    try render 2.0
+    no render fits, back
+  try reports 1.3
+    try render 2.6
+    try render 2.0
+    no render fits, back
+  try reports 1.0
+    try render 2.6
+=> {'mailer': 3.0, 'reports': 1.0, 'render': 2.6} (9 tries)
+
+with reports>=1.4:
+try mailer 3.0
+  try reports 1.4
+    try render 2.6
+    try render 2.0
+    no render fits, back
+  no reports fits, back
+try mailer 2.9
+  try reports 1.4
+    try render 2.6
+    try render 2.0
+    try render 1.9
+=> {'mailer': 2.9, 'reports': 1.4, 'render': 1.9} (9 tries)
+
+with mailer>=3 as well:
+=> unsatisfiable (4 tries)
+
+mailer 3.0 wants render >=2.0,<9.9
+reports 1.4 wants render >=0.0,<2.0
+` }],
+  quiz: [["What does `~=2.4.1` allow?",["Everything from 2.4.1 to below 3","Everything from 2.4.1 to below 2.5","Only 2.4.1"],1,"The last number given may grow, nothing before it."],["Why is `render<3` in a library a problem?",["The syntax is not allowed","It makes resolving slow","All users are held back, even if render 3 works"],2,"And old releases keep the limit for ever."],["A very old version of a package suddenly stands in the lock. What does it suggest?",["A hidden conflict that the resolver has got around","The index is broken","The lock was not renewed"],0,"Old releases often have no limits. Set a lower bound and look for the conflict."]],
+  cheat: ["Order: `1.0.dev1 < 1.0a1 < 1.0b2 < 1.0rc1 < 1.0 < 1.0.post1 < 1.1`; `1.9 < 1.10`; `1.0 == 1.0.0`.","`~=2.4` = `>=2.4,==2.*` · `~=2.4.1` = `>=2.4.1,==2.4.*` · `!=2.6.0` leaves one out.","Marker: `colorama; sys_platform == \"win32\"`. Compare in code with `packaging.version.Version`.","Resolver: newest first, collect wishes, at a contradiction back; one version per package.","Conflict: `uv tree --invert --package x`; renew, loosen, `override-dependencies` + test, separate.","Library: honest lower bound (`--resolution lowest-direct`), upper bound only for known breaks.","Lock: exact versions, sources, hashes; `pylock.toml` (PEP 751) for handing over.","Without a lock: install all wishes in one call, then `pip check`."],
+}),
+/* == end dependency-resolution == */
 };

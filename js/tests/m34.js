@@ -366,4 +366,151 @@ def load(value):
         raise LookupError(f"cannot load {value!r}") from e`],
 ],
 /* == end pyproject-deep == */
+/* == dependency-resolution == */
+'dependency-resolution': [
+  ["m", "Why must all packages in an environment agree on one version of `render`?", ["`import render` can find only one, so an environment holds one version per package","PyPI delivers only one version per day","Two versions would need too much space","pip forbids it for safety"], 0, "Other languages can nest versions, Python cannot."],
+  ["m", "Which versions does `~=2.4` allow?", ["Only 2.4","2.4 and later, but below 3","2.4 to below 2.5","2.4 and everything later"], 1, "The last number given may grow: `>=2.4, ==2.*`."],
+  ["m", "Which versions does `~=2.4.1` allow?", ["From 2.4.1 to below 3","Only 2.4.1","Everything except 2.4.1","From 2.4.1 to below 2.5"], 3, "One digit more makes the wish much narrower."],
+  ["m", "What does `render>=2.1,!=2.3.0` say?", ["At least 2.1, and not 2.3.0","At least 2.1 or not 2.3.0","From 2.1 to 2.3.0","2.3.0 is preferred"], 0, "The comma means “and”. `!=` leaves out one broken release."],
+  ["m", "What is the right order?", ["1.0, 1.0rc1, 1.0.post1","1.0rc1, 1.0.post1, 1.0","1.0rc1, 1.0, 1.0.post1","1.0.post1, 1.0rc1, 1.0"], 2, "Release candidates come before, post-releases after the release."],
+  ["m", "When does an installer take a pre-release?", ["Always, if it is the newest","If you ask for one, or nothing else fits","Never","On Mondays"], 1, "For instance with `>=2.0rc1`."],
+  ["m", "What does a resolver do when no version fits any more?", ["It takes the newest anyway","It deletes the wish","It installs two versions","It goes back and tries another version of an earlier choice"], 3, "Backtracking. Only when all is exhausted does it report a conflict."],
+  ["m", "What does PubGrub do better than plain trying?", ["It downloads all wheels first","It ignores upper bounds","It always takes the oldest version","It remembers why a combination failed and avoids it afterwards"], 3, "From the same reasons it makes the readable error message."],
+  ["m", "A lock suddenly contains a version of `reports` from five years ago. What is the likely reason?", ["The index has deleted the newer ones","The hash was wrong","The newer ones conflict with something, and the old one had no limits","uv prefers old versions"], 2, "Set a lower bound, then the real conflict appears."],
+  ["m", "Two of your packages argue over a third one. What do you try first?", ["An override","A newer version of the one that brakes","Copying the package into your project","Deleting the lock"], 1, "Often the limit has long been lifted there."],
+  ["m", "What does `override-dependencies` do in uv?", ["It narrows the allowed versions further","It replaces the wishes of others for this package with yours","It renews all packages","It repairs the package"], 1, "Useful against overcautious limits, but you have to test it yourself."],
+  ["m", "Why should a library avoid upper bounds without a reason?", ["They apply to all its users, and old releases keep them for ever","They are forbidden on PyPI","They make the wheel larger","pip ignores them"], 0, "A missing limit can be added by the users, a superfluous one cannot be removed."],
+  ["m", "In what kind of project does an upper bound do little harm?", ["In a library with many users","In a pytest plug-in","In an application with a lock","In a framework"], 2, "Nobody depends on it, and the lock decides anyway."],
+  ["m", "How do you check that the lower bounds are true?", ["Run the tests with `--resolution lowest-direct`","`pip check`","Read the changelog","`uv lock --upgrade`"], 0, "Then the direct dependencies are installed in their lowest allowed version."],
+  ["m", "What does a lock file guarantee?", ["That there are no security holes","That the newest versions are installed","That the program is the same on all systems","That exactly the same files are installed, checked by hash"], 3, "Whether they are good is another question."],
+  ["m", "What is `pylock.toml`?", ["The configuration of pylint","The lock of Poetry","A common lock format for all tools, PEP 751","A replacement for `pyproject.toml`"], 2, "uv can export it, pip reads it experimentally."],
+  ["m", "What can go wrong with `pip install a` and, a week later, `pip install b`?", ["Nothing","b is not installed","The second call may change a common dependency so that a no longer fits","a is removed"], 2, "pip only warns. `pip check` finds such environments."],
+  ["m", "Why does the resolver find another solution on Friday than on Monday, without a lock?", ["The computer is faster","New releases have appeared in between","Hashes change every day","pip chooses at random"], 1, "It takes the newest that fits. The lock freezes the result."],
+  ["m", "What does `colorama>=0.4; sys_platform == \"win32\"` mean?", ["colorama is tested only on Windows","Two packages are wished for","The rest is a comment","The wish applies only on Windows"], 3, "Behind the semicolon stands a marker for the environment."],
+  ["m", "Which command shows who needs `render`?", ["`uv tree --invert --package render`","`uv lock --check`","`uv sync --frozen`","`uv python list`"], 0, "The tree upside down: from the package up to your wishes."],
+  ["o", `print("1.10" < "1.9", (1, 10) < (1, 9))`, ["True False","False False","True True","False True"], 0, "As text “1” comes before “9”. Compare numbers."],
+  ["o", `key = lambda v: tuple(int(x) for x in v.split("."))
+print(key("1.0") == key("1.0.0"), key("1.0") < key("1.0.0"))`, ["True False","False True","False False","True True"], 1, "In the specification they are equal. A simple tuple needs trailing zeros removed."],
+  ["o", `def compatible(version, limit):
+    v, l = version.split("."), limit.split(".")
+    return [int(x) for x in v] >= [int(x) for x in l] and v[:len(l) - 1] == l[:-1]
+print([compatible(v, "2.4.1") for v in ("2.4.9", "2.5", "2.4")])`, ["[True, True, False]","[True, False, True]","[False, False, False]","[True, False, False]"], 3, "`~=2.4.1`: at least 2.4.1, and the beginning 2.4 stays."],
+  ["o", `versions = ["1.0", "1.0rc1", "1.0.post1"]
+print(sorted(versions))`, ["['1.0rc1', '1.0', '1.0.post1']","['1.0', '1.0rc1', '1.0.post1']","['1.0', '1.0.post1', '1.0rc1']","['1.0.post1', '1.0rc1', '1.0']"], 2, "As text “.” comes before “r”. So the release candidate would look newest, which is wrong."],
+  ["o", `wants = {"mailer": range(20, 99), "reports": range(0, 20)}
+print([v for v in (15, 19, 20, 26) if all(v in r for r in wants.values())])`, ["[19, 20]","[15, 19]","[]","[20]"], 2, "No version is at least 20 and below 20: a conflict."],
+  ["o", `def pick(versions, low, below):
+    return max((v for v in versions if low <= v < below), default=None)
+print(pick([15, 19, 20], 0, 20), pick([15, 19], 20, 99))`, ["20 None","19 None","19 ValueError","15 19"], 1, "The newest that fits, or None. Without `default`, max would raise."],
+  ["o", `tries = []
+def solve(names, chosen):
+    if not names:
+        return chosen
+    for v in (2, 1):
+        tries.append(names[0] + str(v))
+        if v + sum(chosen) <= 3:
+            r = solve(names[1:], chosen + [v])
+            if r:
+                return r
+print(solve(["a", "b"], []), tries)`, ["[2, 2] ['a2', 'b2']","[1, 2] ['a2', 'b2', 'a1', 'b2']","[2, 1] ['a2', 'b1']","[2, 1] ['a2', 'b2', 'b1']"], 3, "b2 does not fit with a2, so b1 is tried. Going back to a is not necessary."],
+  ["o", `import hashlib
+locked = hashlib.sha256(b"wheel").hexdigest()
+for data in (b"wheel", b"wheel "):
+    print(hashlib.sha256(data).hexdigest() == locked, end=" ")`, ["True False","True True","False False","False True"], 0, "One more byte, another hash. The installation would stop."],
+  ["o", `have = {"mailer": 30, "render": 19}
+needs = {"mailer": ("render", 20), "render": ("mailer", 1)}
+print([f"{n} needs {d}>={low}" for n, (d, low) in needs.items() if have.get(d, 0) < low])`, ["[]","['mailer needs render>=20']","['render needs mailer>=1']","['mailer needs render>=20', 'render needs mailer>=1']"], 1, "That is what `pip check` does with an installed environment."],
+  ["o", `import re
+print(re.split(r"\\s*;\\s*", 'colorama>=0.4 ; sys_platform == "win32"'))`, ["['colorama>=0.4 ', ' sys_platform == \"win32\"']","['colorama', '0.4', 'win32']","['colorama>=0.4', 'sys_platform == \"win32\"']","['colorama>=0.4 ; sys_platform == \"win32\"']"], 2, "The wish on the left, the marker on the right."],
+  ["o", `a, b = ">=1.2,<2".split(","), ">=1.5".split(",")
+low = max(tuple(map(int, c[2:].split("."))) for c in a + b if c.startswith(">="))
+print(low)`, ["(1, 2)","(1, 5)","(2,)","1.5"], 1, "Together the highest of the lower bounds counts."],
+  ["o", `releases = {"1.0": "none", "1.1": "<2", "1.2": "<2"}
+usable = [v for v, limit in releases.items() if limit == "none"]
+print(max(usable), len(releases) - len(usable))`, ["1.2 2","1.1 1","1.0 3","1.0 2"], 3, "If the newer ones exclude render 2, only the ancient release without a limit remains."],
+  ["t", "Why can dependency conflicts happen in Python at all?", "In an environment each package exists once, since `import render` finds one folder on the path. If two of my dependencies need different versions of a third one, no choice satisfies both. In npm nested folders allow several versions side by side; Python does not have this, and it would lead to other problems, for example two classes with the same name whose objects do not fit together. So the resolver has to find one version for each package that all wishes accept, or report that there is none."],
+  ["t", "Explain how a resolver works.", "It takes one open wish after the other, looks at the versions in the index that fit all known conditions, and tries the newest first. The chosen version brings its own dependencies, which are added. If a package has no fitting version left, the resolver goes back to an earlier choice and tries another one. PubGrub, used by uv, also remembers the reason for each failure, so that it does not try hopeless combinations again and can explain a conflict. The general problem is NP-complete, but in practice it is mostly solved very quickly."],
+  ["t", "Your build reports an unsatisfiable requirement. How do you proceed?", "I read the message: mostly two of my packages argue over a third one. With `uv tree --invert` I see who brings the wishes. Then I try in this order: is there a newer version of the package with the limit? Can I loosen my own wish? Is the limit only caution? Then I override it, test the combination, write a comment with the reason, and open an issue at the project. If nothing helps, I replace one package or run it as a separate process with its own environment."],
+  ["t", "Upper bounds for dependencies: yes or no?", "It depends on who inherits them. In an application they hardly do harm: the lock decides, and the limit prevents an upgrade from jumping over a major release unnoticed. In a library each limit applies to all users. When the new version appears, nobody can use both together until I release, even if everything would work, and old releases keep the limit for ever. So in libraries I limit only what I know to be broken, or packages that break regularly, and test early with pre-releases of important dependencies."],
+  ["t", "What is the difference between `>=`, `~=` and `==`?", "`>=2.4` gives a lower bound and leaves everything above open. `~=` allows later releases in which only the last number given grows: `~=2.4` means from 2.4 to below 3, while `~=2.4.1` means from 2.4.1 to below 2.5, a difference that is easily overlooked; therefore I prefer to write both bounds. `==2.4.1` allows exactly one release and does not belong into a library, since two such libraries can hardly be combined. `==2.4.*` allows a whole series. Exact versions stand in the lock."],
+  ["t", "What does a lock file give you, and what not?", "It keeps the result of one resolution: every direct and indirect package with exact version, source and hashes. An installation from it does not search, it loads exactly these files and stops if a hash is wrong. So all developers, CI and production have the same packages, on whatever day. It does not say that these versions are good or free of vulnerabilities, therefore they must be renewed regularly and scanned. And it does not cover Python itself or system libraries; for these I use a container image."],
+  ["t", "Why does PEP 751 define another lock format?", "Each tool had its own: Poetry, PDM, Pipenv, uv, besides requirements files with hashes. Services and installers that only want to install had to understand all of them. `pylock.toml` is a common, readable format that contains files, hashes and markers so that an installer can work through it without resolving. uv exports it and can install from it, pip reads it since 26.1 as an experimental feature. In the project uv keeps `uv.lock`, since it stores more than the common format can express. So it is a format for handing over."],
+  ["t", "How do you keep the lower bounds of a library honest?", "I develop with the newest versions, so a bound such as `>=2.0` can become wrong without anyone noticing as soon as I use something newer. Therefore CI has an additional job which resolves with `--resolution lowest-direct` and runs the tests with the lowest allowed versions of the direct dependencies. If it fails, I raise the bound, which is a normal change mentioned in the changelog. The second job uses the newest versions, so both ends of the range are tested. I do not raise bounds without need, since that costs the users freedom."],
+  ["t", "How are versions ordered according to the specification?", "First the epoch, which is nearly always zero, then the numbers of the release one by one, with missing ones as zero, so 1.9 is before 1.10, and 1.0 equals 1.0.0. Within the same release the order is dev, alpha, beta, release candidate, the release, post-releases. Installers skip pre-releases unless they are asked for. As text or as decimal numbers versions give wrong results; in code I use `packaging.version.Version`. In TOML and YAML versions belong in quotes, otherwise 1.10 becomes 1.1."],
+  ["t", "You take over a project with an 80-line `requirements.txt` from `pip freeze`. What do you do?", "The file mixes wishes and consequences. I look at the imports and find the direct dependencies, mostly about ten, and write them into `pyproject.toml` with sensible lower bounds, development tools into a group. Then I resolve, compare the result with the old list, and at first keep versions close to the old ones, for example by using the file as constraints, so that the change of the tool is not mixed with forty updates. Tests run, I commit the lock, and afterwards I renew in small steps. The old file goes, or is generated by an export."],
+  ["c", "Order the versions", "Write `newest(versions, pre=False)`: return the newest version of a list of texts, or None. Form: numbers separated by dots, then optionally `aN`, `bN` or `rcN`, then optionally `.postN`. Trailing zeros do not count (`1.0` equals `1.0.0`; of equal ones the first in the list counts). Pre-releases are considered only with `pre=True` or if there is nothing else.", `def newest(versions, pre=False):
+    return max(versions, default=None)`, `assert newest(["1.9", "1.10", "1.2"]) == "1.10"
+assert newest(["1.0", "2.0rc1"]) == "1.0"
+assert newest(["1.0", "2.0rc1"], pre=True) == "2.0rc1"
+assert newest(["2.0a2", "2.0b1", "2.0rc1", "2.0a10"]) == "2.0rc1"
+assert newest(["2.0rc1", "2.0", "2.0.post1"], pre=True) == "2.0.post1"
+assert newest(["1.0", "1.0.0"]) == "1.0"
+assert newest(["1.0.1", "1.0.0.post3"]) == "1.0.1"
+assert newest([]) is None`, `import re
+def key(v):
+    release, phase, n, post = re.fullmatch(r"(\\d+(?:\\.\\d+)*)(?:(a|b|rc)(\\d+))?(?:\\.post(\\d+))?", v).groups()
+    numbers = [int(x) for x in release.split(".")]
+    while numbers and numbers[-1] == 0:
+        numbers.pop()
+    rank = ("a", "b", "rc").index(phase) if phase else 3
+    return numbers, rank, int(n or 0), int(post) if post else -1
+
+def newest(versions, pre=False):
+    final = [v for v in versions if key(v)[1] == 3]
+    return max(versions if pre or not final else final, key=key, default=None)`],
+  ["c", "Check the environment", "Write your own `pip check`: `check(installed)` receives a dict name → `(version, wishes)`; versions are tuples such as `(2, 1)`, wishes a list of `(name, low, below)`, where `low` and `below` may be None. Return a sorted list of texts: `\"mailer: render missing\"` or `\"mailer: render 1.9 does not fit\"`.", `def check(installed):
+    out = []
+    for name, (version, wishes) in installed.items():
+        for dep, low, below in wishes:
+            if installed[dep][0] < low:
+                out.append(f"{name}: {dep} does not fit")
+    return out`, `env = {"reports": ((1, 4), [("render", None, (2,)), ("fonts", None, None)]),
+       "mailer": ((3, 0), [("render", (2,), None)]),
+       "render": ((1, 9), []), "ok": ((1,), [("render", (1, 9), (1, 10))])}
+assert check(env) == ["mailer: render 1.9 does not fit", "reports: fonts missing"], check(env)
+env["render"] = ((2, 0), [])
+assert check(env) == ["ok: render 2.0 does not fit", "reports: fonts missing", "reports: render 2.0 does not fit"]
+assert check({}) == []`, `def check(installed):
+    out = []
+    for name, (_, wishes) in installed.items():
+        for dep, low, below in wishes:
+            if dep not in installed:
+                out.append(f"{name}: {dep} missing")
+                continue
+            have = installed[dep][0]
+            if (low is not None and have < low) or (below is not None and have >= below):
+                out.append(f"{name}: {dep} {'.'.join(map(str, have))} does not fit")
+    return sorted(out)`],
+  ["c", "A resolver", "Write `resolve(index, wishes)`. `index`: name → {version (int): list of wishes}; a wish is `(name, low, below)` with `low <= version < below`. Return a dict name → version, newest first as in depth-first search over the wishes in order (new wishes are added at the end), or None if there is no solution. Circles between packages are allowed.", `def resolve(index, wishes):
+    chosen, todo = {}, list(wishes)
+    while todo:
+        name, low, below = todo.pop(0)
+        chosen[name] = max(v for v in index[name] if low <= v < below)
+        todo += index[name][chosen[name]]
+    return chosen`, `index = {"mailer": {30: [("render", 20, 99)], 29: [("render", 15, 99)]},
+         "reports": {14: [("render", 0, 20)], 10: []},
+         "render": {15: [], 19: [], 26: []},
+         "x": {1: [("y", 0, 99)]}, "y": {1: [("x", 0, 99)], 2: [("x", 5, 99)]}}
+assert resolve(index, [("mailer", 0, 99)]) == {"mailer": 30, "render": 26}
+assert resolve(index, [("mailer", 0, 99), ("reports", 14, 99)]) == {"mailer": 29, "reports": 14, "render": 19}
+assert resolve(index, [("mailer", 0, 99), ("reports", 0, 99)]) == {"mailer": 30, "reports": 10, "render": 26}
+assert resolve(index, [("mailer", 30, 99), ("reports", 14, 99)]) is None
+assert resolve(index, [("x", 0, 99)]) == {"x": 1, "y": 1}
+assert resolve(index, [("render", 0, 99), ("render", 0, 20)]) == {"render": 19}
+assert resolve(index, [("nope", 0, 99)]) is None and resolve(index, []) == {}`, `def resolve(index, wishes):
+    def solve(todo, chosen):
+        if not todo:
+            return chosen
+        (name, low, below), rest = todo[0], todo[1:]
+        if name in chosen:
+            return solve(rest, chosen) if low <= chosen[name] < below else None
+        for version in sorted(index.get(name, ()), reverse=True):
+            if low <= version < below:
+                found = solve(rest + list(index[name][version]), {**chosen, name: version})
+                if found is not None:
+                    return found
+        return None
+    return solve(list(wishes), {})`],
+],
+/* == end dependency-resolution == */
 };
