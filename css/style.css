@@ -126,7 +126,9 @@ main{overflow:auto;min-width:0}
 .step h2{font-size:21px;line-height:1.25}
 .step p{margin:0;color:color-mix(in srgb,var(--text) 86%,var(--muted))}
 .step p b{color:var(--text)}
-.step code,.callout code{font:12.5px 'IBM Plex Mono';background:var(--chip);padding:1px 5px;border-radius:4px}
+.step code,.callout code{font:12.5px 'IBM Plex Mono';background:var(--chip);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.step .rtable code{overflow-wrap:normal}
+.rwrap{overflow-x:auto}
 .callout{display:flex;gap:10px;border-radius:9px;padding:10px 12px;border:1px solid}
 .callout .ci{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;flex:none;font-size:14px}
 .callout small{display:block;font:600 10px 'IBM Plex Mono';letter-spacing:.09em;margin-bottom:2px}
@@ -145,7 +147,7 @@ main{overflow:auto;min-width:0}
 .rtable td:first-child{color:var(--muted);font-size:12px}
 .foot{font-size:11.5px;color:var(--muted)}
 .step-nav{margin-top:auto;display:flex;gap:8px}
-.step-nav .btn.primary{flex:1;justify-content:space-between}
+.step-nav .btn.primary{flex:1;justify-content:space-between;min-width:0;white-space:normal;text-align:left}
 .hint{text-align:center;font:11px 'IBM Plex Mono';color:var(--faint)}
 .learn{padding:14px 16px}
 .learn h3{font:600 12px 'IBM Plex Mono';letter-spacing:.08em;margin-bottom:8px}
@@ -167,7 +169,6 @@ main{overflow:auto;min-width:0}
 /* SVG scene */
 .scene text{font-family:'IBM Plex Mono',monospace;fill:var(--text)}
 .n-g{transition:transform .7s cubic-bezier(.4,.1,.2,1),opacity .5s}
-.n-g.hid{opacity:0;pointer-events:none}
 .n-box{fill:var(--node);stroke:var(--line2);stroke-width:1.5;transition:stroke .3s,fill .3s}
 .n-top{fill:var(--node-top)}
 .n-g.hot .n-box{stroke:var(--warn)} .n-g.bad .n-box{stroke:var(--bad);fill:color-mix(in srgb,var(--bad) 14%,var(--node))}
@@ -182,7 +183,7 @@ main{overflow:auto;min-width:0}
 .meter-bg{fill:var(--chip)} .meter{transition:width .6s,fill .3s}
 .edge{fill:none;stroke:var(--line2);stroke-width:1.6;transition:opacity .4s}
 .edge.good{stroke:color-mix(in srgb,var(--acc) 60%,transparent)} .edge.bad{stroke:color-mix(in srgb,var(--bad) 60%,transparent);stroke-dasharray:5 5}
-.edge.dim{stroke-dasharray:3 6;opacity:.5} .edge.acc2{stroke:color-mix(in srgb,var(--acc2) 60%,transparent)}
+.edge.dim{stroke-dasharray:4 5;opacity:.85} .edge.acc2{stroke:color-mix(in srgb,var(--acc2) 60%,transparent)}
 .dotp{fill:var(--warn)} .dotp.good{fill:var(--acc)} .dotp.bad{fill:var(--bad)} .dotp.acc2{fill:var(--acc2)}
 .e-label{font-size:10.5px;fill:var(--muted)!important}
 .e-label-bg{fill:var(--panel)}
@@ -445,3 +446,52 @@ body.vz-open{overflow:hidden}
 .hublinks a{color:var(--acc);text-decoration:none;font-size:13.5px}
 .hublinks a i{color:var(--muted);font-style:normal;font-size:12px;margin-left:4px}
 .soon{font:600 10px 'IBM Plex Mono';color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:1px 7px;vertical-align:middle;margin-left:6px}
+
+/* code panes, version badges, verified output (as in learn-java) */
+.codeview .cpane h4{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.codeview .cacts{margin-left:auto;display:flex;gap:6px}
+.ctabs{display:flex;gap:4px;margin:0 0 10px;flex-wrap:wrap}
+.ctabs button{font:600 11.5px 'IBM Plex Mono';padding:4px 10px;border-radius:6px;border:1px solid var(--line2);background:none;color:var(--muted);cursor:pointer}
+.ctabs button.on{color:var(--acc);border-color:var(--acc);background:var(--acc-bg)}
+.pyb{font:600 10.5px 'IBM Plex Mono';letter-spacing:.02em;padding:2px 8px;border-radius:999px;border:1px solid}
+.pyb.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent);background:var(--good-bg)}
+.pyb.far{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent);background:var(--warn-bg)}
+.vout,.runout,.paste{margin-top:12px;border-top:1px dashed var(--line2);padding-top:10px}
+.vout small,.runout small,.paste small{display:block;font:600 10.5px 'IBM Plex Mono';letter-spacing:.06em;color:var(--muted);margin-bottom:6px}
+.vout pre,.runout pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;white-space:pre-wrap!important}
+.paste textarea{min-height:80px}
+.paste-acts{display:flex;gap:10px;align-items:center;margin-top:6px}
+.good{color:var(--good)} .warnc{color:var(--warn)}
+
+.arrow{fill:var(--line2)} .arrow.good{fill:color-mix(in srgb,var(--acc) 75%,transparent)} .arrow.bad{fill:color-mix(in srgb,var(--bad) 75%,transparent)}
+.arrow.acc2{fill:color-mix(in srgb,var(--acc2) 75%,transparent)} .arrow.dim{fill:var(--line2)} .arrow.warn{fill:color-mix(in srgb,var(--warn) 75%,transparent)}
+.edge.warn{stroke:color-mix(in srgb,var(--warn) 60%,transparent)}
+.n-g.hid{opacity:0;pointer-events:none}
+
+/* animated lesson steps (js/play.js, js/plays) */
+.playbar{display:grid;grid-template-columns:auto auto 1fr auto;gap:6px 8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.stage.code .playbar{display:none}
+.pcap{min-height:42px;display:flex;align-items:center;font-size:14.5px;line-height:1.4;font-weight:500}
+.psegs{grid-column:1/-1;display:flex;gap:3px}
+.psegs i{flex:1;height:12px;cursor:pointer;display:block;position:relative}
+.psegs i::before{content:'';position:absolute;left:0;right:0;top:4px;height:4px;border-radius:9px;background:var(--chip)}
+.psegs i.on::before{background:color-mix(in srgb,var(--acc) 55%,transparent)} .psegs i.cur::before{background:var(--acc)}
+.tk rect{fill:var(--acc);stroke:var(--panel);stroke-width:2} .tk.bad rect{fill:var(--bad)} .tk.acc2 rect{fill:var(--acc2)} .tk.warn rect{fill:var(--warn)}
+.scene .tk-t{fill:#06131a;font-size:12px;font-weight:600}
+.tk-path{fill:none;stroke:var(--acc);stroke-width:1.4;stroke-dasharray:2 5;opacity:.6} .tk-path.bad{stroke:var(--bad)} .tk-path.acc2{stroke:var(--acc2)} .tk-path.warn{stroke:var(--warn)}
+.cbar{fill:color-mix(in srgb,var(--acc) 24%,transparent);transition:transform .35s ease,opacity .3s,fill .3s} .cbar.bad{fill:color-mix(in srgb,var(--bad) 30%,transparent)} .cbar.hot{fill:color-mix(in srgb,var(--warn) 28%,transparent)}
+.c-ln{font-size:12px;white-space:pre} .scene .c-no{font-size:10px;fill:var(--faint)}
+.pv{font-size:15px;font-weight:600} .p-l{font-size:12.5px;font-weight:600} .p-tag{font-size:12px;font-weight:500}
+.p-row{fill:transparent} .p-row.bad{fill:color-mix(in srgb,var(--bad) 22%,transparent)} .p-row.good{fill:color-mix(in srgb,var(--good) 18%,transparent)}
+.p-out{fill:var(--bg);stroke:var(--line2)}
+/* step-end: Chrome blends color-mix() fills through wrong colours */
+.scene .fresh{animation:svgfresh .9s step-end} @keyframes svgfresh{0%{fill:color-mix(in srgb,var(--warn) 55%,var(--node))}}
+.n-g.hit{filter:drop-shadow(0 0 7px var(--acc))}
+.chip-cur rect{stroke-width:3;filter:drop-shadow(0 0 5px var(--warn))}
+tr.fresh td,.vobj.fresh{animation:htmlfresh .7s step-end} @keyframes htmlfresh{0%{background:var(--warn-bg);box-shadow:inset 0 0 0 1px var(--warn)}}
+.jsrc .vhits{display:inline-block;width:32px;font-size:11px;font-weight:600;color:var(--warn)}
+@media (prefers-reduced-motion:reduce){.n-g,.cbar{transition:none}.scene .fresh,tr.fresh td,.vobj.fresh{animation:none}}
+.edge.line{stroke:var(--faint);stroke-width:1.8} .edge.ref{stroke:var(--acc);stroke-width:2} .edge.hot{stroke:var(--warn);stroke-width:3.2} .edge.ok{stroke:var(--good);stroke-width:3.2} .edge.cut{stroke:var(--bad);stroke-width:2;stroke-dasharray:4 5}
+.arrow.line{fill:var(--faint)} .arrow.ref{fill:var(--acc)} .arrow.hot{fill:var(--warn)} .arrow.ok{fill:var(--good)} .arrow.cut{fill:var(--bad)}
+.p-bar{fill:color-mix(in srgb,var(--acc) 55%,var(--node));transition:fill .3s} .p-sub{font-size:12px;font-weight:600;fill:var(--warn)!important}
+.scene .rb-red{fill:#dc2626;stroke:#fca5a5} .scene .rb-black{fill:#111827;stroke:#94a3b8}

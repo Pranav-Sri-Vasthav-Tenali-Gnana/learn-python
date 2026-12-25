@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-24: **deep structure created (S00)**, modelled on learn-java. 17 parts, 66 modules, 413 lessons: 72 written and live
-(15 modules, `READY`), 341 planned (“coming soon”). Work queue: `SESSIONS.md` (S01–S34, run in order).
+Status 2026-12-25: S00 and S01 done, S02 partial. 17 parts, 66 modules, 413 lessons: 72 live (15 modules, `READY`) plus `list-internals` and `slicing`
+(m19, not `READY` yet). Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S02 comes next.
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -15,19 +15,21 @@ Status 2026-12-24: **deep structure created (S00)**, modelled on learn-java. 17 
    tick the line in SESSIONS.md, add new gotchas below (one line each). Report in 3–5 lines: what was built, checks passed, the next session.
 
 ## Decisions (2026-12-24)
+- 2026-12-25: rolled back the ChatGPT commits of 24 December (all kept on the local branch backup/chatgpt-2026-12-24). Kept: `list-internals`, `slicing`, the banks of m17 and m19,
+  the 3.14 fixes in older banks. Dropped: its animations and 16 lesson texts made from a template. Animations now use the learn-java engine (js/play.js, js/plays).
 - `SYLLABUS.md` is the single source for titles, order and descriptions; `tools/gen-course.mjs` writes js/course.js and keeps `READY` and `DEEP`.
 - Module and lesson ids are permanent (saved progress uses them). Displayed module numbers come from the order, so texts name modules by title.
 - Progress, “next lesson”, cheatsheets and Test Yourself count only READY modules.
 - Verification runs on real CPython (`tools/verify-python.mjs`, newest version of `py -0p`); the browser check with `tools/verify-tests.js` stays for Pyodide.
 - Facts checked 2026-12-24: Python 3.15.0 came out in October 2026 (3.15.3 current); Pyodide 314.0.8 runs Python 3.14; Django 6.1 (August 2026), 6.2 LTS planned April 2027.
-- Installed here: Python 3.13 and 3.11. Python 3.14 and 3.15 are still to be installed (S01; ask the user first).
+- Installed here: Python 3.11, 3.13, 3.14 and 3.15. `node tools/verify-python.mjs --python=3.14 <ids>` picks one.
 - Never commit the hub repo’s gate.json.
 
 ## Gotchas
 - Frame `f_locals` is a live view since 3.13 (a snapshot in 3.12): copy it with `dict()` in questions. No `/dev/null`: use `io.StringIO()`.
 - Local preview: use port 5181 if the browser is already signed in there (`node tools/serve.mjs 5181`); the sign-in is remembered per port.
 - Full `verify-python` of the 72 old lessons takes about 5 minutes: run it in the background.
-- Pyodide has no threads or subprocesses; top-level `class X[T]:` fails in Pyodide 0.26 (define it inside a function). S01 re-checks this on 314.x.
+- Pyodide has no threads or subprocesses; Pyodide 314 needs a module worker (js/pyworker.js).
 - Raw apostrophes inside single-quoted JS strings break files; code is a template literal (`\\n` inside Python strings, no backticks, no `${`).
 
 ---

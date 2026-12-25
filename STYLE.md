@@ -28,17 +28,29 @@
   note: 'grid[0][0] = 9 → every row starts with 9', m: ['same row?', 'one object', 'three names'] },
 ```
 
+## Animated scenes (js/plays/<module>.js; model: js/plays/m19.js) — every step of a new lesson gets one
+- Somebody who reads only the picture and its caption understands the step. Show the thing itself (arrows from slots to objects, a pointer moving along a list,
+  frames piling up, two threads meeting), never named boxes with a value sliding between them.
+- `export default { '<lesson-id>': { '<step n>': play(r => { … }) } }`; add the module id to `PLAYS` in js/course.js. A step without a scene gets `autoPlay()` (js/play.js).
+- Building blocks: js/plays/rec.js (code, arr, ptr, stack, queue, map, tree, graph, list, out, var, tag; `hot()` lasts one beat, `mark()` and `set()` stay), js/plays/lib.js
+  (cell, obj, box, bars, pipe, lanes, seq, choose, results, rows, flow), js/plays/kit.js. Never colour a `box` with `hot()`: it is filled solid.
+- Usual layout: code top left (its marker shows the running line), picture on the right, console for output. Canvas 1000 × 520.
+- 4–10 beats, one change per beat, caption ≤ 125 characters in plain words. Values travel with `r.go(from, to, label)`. End on the point of the step.
+- Green = works, amber = look here, red = the bug, violet = the second party, grey = not involved. Values, order and error messages as in real Python.
+
 ## Writing rules
 - Strings are single-quoted JS: use ’ (never a raw ') and “ ” for quotes. Bold with `**`, code with backticks.
 - Explain the mechanism, then the consequence, then the interview angle. Contrast with the wrong mental model.
 - Refer to modules by title (module “Typing”), never by number: numbers change when the syllabus grows.
 - Precise numbers and versions; if unsure of a fact, check docs.python.org. No filler.
+- Never build paragraphs from a template or from the question bank (“Try choosing between A, B, C, D”, “Compare that result with the other predictions”), and
+  never squeeze a program into one line with →. Every paragraph is written for its own step.
 
 ## Code blocks
 `{ title: 'PYTHON', name: 'cache.py', src, out, py?, local?, lib?, norun?, noviz? }`
 - `src` is a template literal: escape backticks and `${`; write `\\n` for a `\n` inside a Python string.
 - `out` is required: run `node tools/verify-python.mjs <id> --print` and paste. Deterministic only: no ids, timings, set order, dates, paths.
-- `py: '3.15'`: needs at least that version (S01 adds the badge). `local: 'reason'`: runs on CPython, not in the browser (threads,
+- `py: '3.15'`: needs at least that version (shown as a badge; the browser has 3.14, newer code gets a paste-your-output box). `local: 'reason'`: runs on CPython, not in the browser (threads,
   subprocess, sockets). `lib: 'Django 6.1'`: needs packages; S09 (databases) extends verify-python with a venv for them. `norun`: illustration only.
 - `noviz: true` when the program needs more than 500 traced steps, uses top-level await, randomness or timing.
 - In the browser write `await main()` instead of `asyncio.run(main())`; verify-python accepts it as well.
@@ -55,7 +67,7 @@ print(a)`, ['[1]', '[1, 2]', '[2]', 'TypeError'], 1, '+= changes the shared list
 ['c', 'Title', 'Goal: exact names and signatures.', `starter that runs but fails`, `assert f(2) == 4, "why"`, `solution`],   // optional 7th { py, local }
 ```
 - `o` that raises: the option is the last traceback line (`ValueError: …`). Distractors are the real mistakes.
-- The browser has no threads or subprocesses: mark such tasks `local`. Define PEP 695 classes inside a function until S01 is done.
+- The browser has no threads or subprocesses: mark such tasks `local`.
 - Last step: `node tools/balance.mjs js/tests/<module>.js` (spreads answer positions).
 
 ## Verify (print only failures)
@@ -64,5 +76,7 @@ node tools/gen-course.mjs             # syllabus → index; checks ids, numberin
 node tools/check.mjs <ids>            # steps, nodes, tags, hub links, outputs present
 node tools/checktests.mjs <ids>       # 45 = 20/12/10/3, options, explanations, answer spread
 node tools/verify-python.mjs <ids>    # runs lesson code, o answers, c starter and solution on CPython
-node tools/serve.mjs 5190             # local preview
+node tools/checkplays.mjs <modules>   # scenes: step names, captions, overlaps, text width
+node tools/serve.mjs 5181             # local preview
+#   browser console: (await import('/tools/walkplays.js')).walk(['m19']) draws every beat with the real fonts; no ids = all
 ```

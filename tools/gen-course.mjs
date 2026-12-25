@@ -39,6 +39,8 @@ ${m.ls.map(l => `    [${l.map(q).join(', ')}]`).join(',\n')} ] },`).join('\n')}
 export const READY = new Set(${keep('READY', all15)});
 // DEEP: older modules already raised to the 13–15 step standard. New modules always follow it.
 export const DEEP = new Set(${keep('DEEP', '[]')});
+// PLAYS: modules with hand-made animated scenes in js/plays/<module>.js. Every other step gets autoPlay() from js/play.js.
+export const PLAYS = new Set(${keep('PLAYS', '[]')});
 export const LEGACY = new Set(${all15});
 export const LESSONS = [];
 MODULES.forEach((m, mi) => m.ls.forEach(([id, t, sub], li) => LESSONS.push({ id, t, sub, m, mi, li })));

@@ -1,6 +1,8 @@
-import { MODULES, LESSONS, byId, files, READY } from './course.js';
+import { MODULES, LESSONS, byId, files, READY, PLAYS } from './course.js';
 import { HUB } from './hub.js';
 import { Scene } from './scene.js';
+import { Player, autoPlay } from './play.js';
+import { run as runPy, needsLocal, norm } from './pyrun.js';
 import { renderPlayground } from './playground.js';
 import { renderViz } from './viz.js';
 import { pyhl } from './pyhl.js';
@@ -34,8 +36,8 @@ async function loadModule(m) {
 }
 async function loadLesson(id) {
   const meta = byId[id]; if (!meta) return null;
-  const mod = await loadModule(meta.m);
-  return mod[id] ? { ...meta, ...mod[id] } : { ...meta, stub: true };
+  const [mod, plays] = await Promise.all([loadModule(meta.m), PLAYS.has(meta.m.id) ? import(`./plays/${meta.m.id}.js`).then(x => x.default, () => ({})) : {}]);
+  return mod[id] ? { ...meta, ...mod[id], plays: plays[id] || {} } : { ...meta, stub: true };
 }
 
 /* ---------- theme ---------- */
@@ -91,8 +93,49 @@ function stateAt(L, idx) {
   return st;
 }
 
+/* ---------- code blocks: tabs, run here, or run on your own Python and paste the output ---------- */
+const codesOf = L => [...(L.code ? [L.code] : []), ...(L.codes || [])];
+const isPy = c => /^(PYTHON)?$/i.test(c.title || '');
+const codeView = L => { const cs = codesOf(L); return `<div class="codeview">${cs.length > 1 ? `<div class="ctabs">${cs.map((c, k) => `<button class="${k ? '' : 'on'}" data-k="${k}">${esc(c.name || c.title || 'PYTHON')}</button>`).join('')}</div>` : ''}${cs.map(codePane).join('')}</div>`; };
+function codePane(c, k) {
+  const py = isPy(c), here = py && !c.norun && !needsLocal(c), what = c.lib ? `Needs ${esc(c.lib)}` : c.local ? 'Run on your own Python' : `Run on Python ${esc(c.py)}+`;
+  const mark = !py || c.norun ? '' : here ? `<span class="pyb ok">${c.py ? `Python ${esc(c.py)}+ · ` : ''}runs here</span>` : `<span class="pyb far"${c.local ? ` title="${esc(c.local)}"` : ''}>${what}</span>`;
+  const viz = here && !c.noviz && !/^await /m.test(c.src) ? '<button class="btn" data-act="viz">👁 Visualize</button><button class="btn" data-act="vizmax" title="Visualize full screen (editable code + diagram)">⛶</button>' : '';
+  const btns = !py || c.norun ? '' : here ? viz + '<button class="btn primary" data-act="here">▶ Run here</button><button class="btn" data-act="pg">Open in playground</button>' : '<button class="btn" data-act="copy">⧉ Copy code</button>';
+  const verified = c.out === undefined ? '' : `<div class="vout"><small>VERIFIED OUTPUT · CPython</small><pre>${esc(c.out) || '<i>(no output)</i>'}</pre></div>`;
+  const paste = py && !here && !c.norun && c.out !== undefined ? `<div class="paste"><small>YOUR OUTPUT</small><p class="note">${c.local ? esc(c.local) + '. ' : ''}Run it with ${c.lib ? esc(c.lib) + ' installed' : c.py ? `Python ${esc(c.py)} or newer` : 'your own Python'} and paste what it printed. It is compared line by line with the verified output.</p>
+      <textarea class="sqlbox" rows="4" spellcheck="false" placeholder="Paste your program’s output here"></textarea><div class="paste-acts"><button class="btn primary" data-act="cmp">Compare</button><span class="note paste-res"></span></div></div>` : '';
+  return `<div class="cpane" data-k="${k}" ${k ? 'hidden' : ''}><h4>BUILD IT · ${esc(c.title || 'PYTHON')}${mark}<span class="cacts">${btns}</span></h4><pre>${hl(c.src, c.title)}</pre>${verified}<div class="runout" hidden><small>OUTPUT IN YOUR BROWSER</small><pre></pre><span class="note cmpres"></span></div>${paste}</div>`;
+}
+function firstDiff(want, got) {
+  const a = norm(want).split('\n'), b = norm(got).split('\n');
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return { line: i + 1, want: a[i] ?? '(nothing)', got: b[i] ?? '(nothing)' };
+  return null;
+}
+const verdict = (c, got) => { const d = firstDiff(c.out, got); return !d ? '<span class="good">✓ Same as the verified output.</span>' : `<span class="warnc">First difference at line ${d.line}: expected <code>${esc(d.want)}</code>, got <code>${esc(d.got)}</code>.</span>`; };
+function wireCode(L) {
+  const cv = view.querySelector('.codeview'), cs = codesOf(L); if (!cv) return;
+  cv.onclick = async e => {
+    const tab = e.target.closest('.ctabs button');
+    if (tab) { cv.querySelectorAll('.ctabs button').forEach(b => b.classList.toggle('on', b === tab)); cv.querySelectorAll('.cpane').forEach(p => p.hidden = p.dataset.k !== tab.dataset.k); return; }
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const pane = b.closest('.cpane'), c = cs[+pane.dataset.k], act = b.dataset.act;
+    if (act === 'pg') { sessionStorage.setItem('dunder:py', c.src); location.hash = '#/playground'; }
+    else if (act === 'viz' || act === 'vizmax') { if (act === 'vizmax') localStorage.setItem('dunder:vizmax', '1'); sessionStorage.setItem('dunder:viz', c.src); location.hash = '#/visualize'; }
+    else if (act === 'copy') { navigator.clipboard?.writeText(c.src); b.textContent = '✓ Copied'; setTimeout(() => b.textContent = '⧉ Copy code', 1500); }
+    else if (act === 'cmp') { const t = pane.querySelector('.paste textarea').value; pane.querySelector('.paste-res').innerHTML = t.trim() ? verdict(c, t) : 'Paste your output first.'; }
+    else if (act === 'here') {
+      const box = pane.querySelector('.runout'), pre = box.querySelector('pre'), res = box.querySelector('.cmpres');
+      box.hidden = false; pre.textContent = ''; res.textContent = 'Running (the first run downloads Python, about 10 MB)…'; b.disabled = true;
+      try { const r = await runPy(c.src); pre.textContent = r.out + (r.ok ? '' : (r.out ? '\n' : '') + r.error); res.innerHTML = c.out === undefined ? '' : verdict(c, r.out); }
+      catch (err) { res.textContent = 'Could not load Python: ' + err.message; }
+      b.disabled = false;
+    }
+  };
+}
+
 /* ---------- lesson view ---------- */
-let scene = null, curL = null, curIdx = 0, paused = false;
+let scene = null, player = null, curL = null, curIdx = 0, paused = false;
 
 function lessonShell(L) {
   const crumb = `${String(L.mi + 1).padStart(2, '0')}. ${esc(L.m.t)} / Lesson ${L.li + 1} of ${L.m.ls.length}`;
@@ -104,8 +147,9 @@ function lessonShell(L) {
         <div class="stage-top"><div class="metrics" id="metrics"></div>
           <div class="stage-ctl">${L.code ? '<button class="btn" id="codeBtn">&lt;/&gt; Build it</button>' : ''}<button class="btn" id="replayBtn">↻ Replay</button><button class="btn" id="pauseBtn">❚❚ Pause</button></div></div>
         <div class="svgwrap"><svg id="svg"></svg></div>
+        <div class="playbar"><button class="btn" id="pfPrev" title="Previous beat" aria-label="Previous beat">‹</button><button class="btn" id="pfNext" title="Next beat" aria-label="Next beat">›</button><div class="pcap" id="pcap"></div><button class="btn" id="pfSpeed" title="Animation speed"></button><div class="psegs" id="psegs"></div></div>
         <div class="legend"><span><i style="background:var(--acc)"></i>data flow</span><span><i style="background:var(--warn)"></i>busy</span><span><i style="background:var(--bad)"></i>failure</span><span><i style="background:var(--acc2)"></i>request</span></div>
-        ${L.code ? `<div class="codeview"><h4 style="display:flex;justify-content:space-between;align-items:center">BUILD IT · ${esc(L.code.title || 'PYTHON')}${/PYTHON/i.test(L.code.title || 'PYTHON') ? `<span style="display:flex;gap:6px">${/^await /m.test(L.code.src) || L.code.noviz ? '' : '<button class="btn" id="vizPg">👁 Visualize</button><button class="btn" id="vizMax" title="Visualize full screen (editable code + diagram)">⛶</button>'}<button class="btn primary" id="runPg">▶ Run in playground</button></span>` : ''}</h4><pre>${hl(L.code.src, L.code.title)}</pre></div>` : ''}
+        ${L.code ? codeView(L) : ''}
       </div>
       <div class="card timeline"><div class="tl-head"><span>IN THIS LESSON</span><span id="tlCount"></span></div><div class="tl" id="tl">
         ${L.steps.map((s, i) => `<button data-i="${i}"><span class="n">${i + 1}</span><span class="t">${esc(s.n)}</span></button>`).join('')}</div></div>
@@ -137,11 +181,14 @@ function hl(src, title = '') {
   }).join('\n');
 }
 
-function renderStep(instantPrev = false) {
+function renderStep() {
   const L = curL, i = curIdx, s = L.steps[i];
   const st = stateAt(L, i);
-  if (instantPrev && i > 0) scene.render(L.nodes, stateAt(L, i - 1), true);
-  requestAnimationFrame(() => scene.render(L.nodes, st));
+  const sc = scene, own = L.plays?.[s.n];
+  player?.stop();
+  const pl = player = new Player(sc, own ? own.nodes : L.nodes, own ? { n: {}, f: [], show: Object.keys(own.nodes) } : st, own ? own.frames : autoPlay(L, s, st), { cap: $('#pcap'), segs: $('#psegs') });
+  showPaused();
+  requestAnimationFrame(() => { if (sc === scene && pl === player) pl.start(paused); }); // not into the next lesson’s scene
   // metrics
   const mEl = $('#metrics'), old = mEl.dataset.vals ? JSON.parse(mEl.dataset.vals) : [];
   mEl.innerHTML = (L.met || []).map((lab, k) => {
@@ -196,18 +243,20 @@ async function showLesson(id, step) {
   if (!L) return showHome();
   renderSide(id);
   if (L.stub || !L.steps) return renderStub(L);
-  curL = L; curIdx = Math.min(Math.max(0, step - 1), L.steps.length - 1); paused = false;
+  curL = L; curIdx = Math.min(Math.max(0, step - 1), L.steps.length - 1); paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
   view.innerHTML = lessonShell(L);
   view.scrollTop = 0;
-  scene = new Scene($('#svg'));
+  scene = new Scene($('#svg'), { arrows: true });
   scene.render(L.nodes, stateAt(L, Math.max(0, curIdx - 1)), true);
   renderStep();
   $('#tl').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.i); };
   $('#replayBtn').onclick = replay;
   $('#pauseBtn').onclick = togglePause;
-  const vz = $('#vizPg'); if (vz) vz.onclick = () => { sessionStorage.setItem('dunder:viz', L.code.src); location.hash = '#/visualize'; };
-  const vzm = $('#vizMax'); if (vzm) vzm.onclick = () => { localStorage.setItem('dunder:vizmax', '1'); sessionStorage.setItem('dunder:viz', L.code.src); location.hash = '#/visualize'; };
-  const rp = $('#runPg'); if (rp) rp.onclick = () => { sessionStorage.setItem('dunder:py', L.code.src); location.hash = '#/playground'; };
+  $('#pfPrev').onclick = () => beat(-1); $('#pfNext').onclick = () => beat(1);
+  $('#psegs').onclick = e => { const k = [...$('#psegs').children].indexOf(e.target.closest('i')); if (k >= 0) { setPaused(true); player.seek(k); } };
+  const sp = $('#pfSpeed'), showSpeed = () => sp.textContent = Player.speed + '×';
+  showSpeed(); sp.onclick = () => { Player.speed = { 1: 1.5, 1.5: 2, 2: .5, .5: 1 }[Player.speed] || 1; localStorage.setItem('dunder:speed', Player.speed); showSpeed(); };
+  wireCode(L);
   const cb = $('#codeBtn'); if (cb) cb.onclick = () => { $('#stage').classList.toggle('code'); cb.classList.toggle('on'); };
   const quiz = $('#quiz');
   if (quiz) quiz.onclick = e => {
@@ -218,12 +267,15 @@ async function showLesson(id, step) {
     q.querySelector('.why').hidden = false;
   };
 }
-function replay() { if (curL) renderStep(true); }
-function togglePause() {
-  if (!scene) return; paused = !paused;
-  paused ? scene.svg.pauseAnimations() : scene.svg.unpauseAnimations();
-  $('#pauseBtn').innerHTML = paused ? '▶ Play' : '❚❚ Pause';
+function replay() { if (curL) { setPaused(false); player.seek(0); } }
+function showPaused() { $('#pauseBtn').innerHTML = paused ? '▶ Play' : '❚❚ Pause'; }
+function setPaused(p) {
+  if (!scene) return; paused = p; player?.pause(p);
+  p ? scene.svg.pauseAnimations() : scene.svg.unpauseAnimations();
+  showPaused();
 }
+function togglePause() { setPaused(!paused); }
+function beat(d) { setPaused(true); player.seek(player.k + d); } // step through the animation by hand
 
 /* ---------- home ---------- */
 function showHome() {
@@ -244,7 +296,7 @@ function showHome() {
 /* ---------- cheatsheets (built from lesson content) ---------- */
 const GUIDES = {
   'guide-playground': ['How to use the Playground', `
-    <p>The Playground runs <b>real CPython 3.12</b> in your browser, compiled to WebAssembly (Pyodide). Nothing is installed and nothing leaves your machine. The first load downloads about 10 MB, then it is cached.</p>
+    <p>The Playground runs <b>real CPython 3.14</b> in your browser, compiled to WebAssembly (Pyodide). Nothing is installed and nothing leaves your machine. The first load downloads about 10 MB, then it is cached.</p>
     <h3>The three columns</h3>
     <ol><li><b>Left: examples.</b> Click one to load it into the editor.</li>
       <li><b>Middle: the editor.</b> Write Python, press <b>Run</b> or <code>Ctrl/⌘ + Enter</code>. Output and tracebacks appear below. Code runs in a background worker, so <b>Stop</b> can kill an infinite loop at any time.</li>

@@ -2,10 +2,28 @@
 //   const v = await import('/tools/verify-tests.js'); v.start(['m01', 'm02']);  then read window.__vt
 // Checks: every 'o' snippet prints exactly its marked option; every 'c' starter fails and solution passes.
 // Each run has a time limit; a hung snippet is reported and the Python worker is restarted.
+import { needsLocal } from '/js/pyrun.js';
 const LIMIT_MS = 20000;
 async function worker() {
-  const w = new Worker('/js/pyworker.js'); let seq = 0; const pend = new Map();
-  await new Promise(r => w.onmessage = e => { if (e.data.type === 'ready') r(); else if (e.data.type === 'done') { pend.get(e.data.id)?.(e.data); pend.delete(e.data.id); } });
+  const w = new Worker('/js/pyworker.js', { type: 'module' }); let seq = 0; const pend = new Map();
+  await new Promise((resolve, reject) => {
+    const fail = reason => { w.terminate(); reject(new Error(reason)); };
+    const timer = setTimeout(() => fail('Python startup timed out'), 90000);
+    w.onerror = e => { clearTimeout(timer); fail(e.message); };
+    w.onmessage = ({ data }) => {
+      if (data.type === 'ready') {
+        clearTimeout(timer);
+        window.__vt.version = data.version;
+        resolve();
+      } else if (data.type === 'fatal') {
+        clearTimeout(timer);
+        fail(data.error);
+      } else if (data.type === 'done') {
+        pend.get(data.id)?.(data);
+        pend.delete(data.id);
+      }
+    };
+  });
   return {
     send: m => new Promise(r => {
       const id = ++seq; pend.set(id, r); w.postMessage({ id, ...m });
@@ -18,12 +36,16 @@ const norm = s => String(s ?? '').replace(/\s+$/gm, '').trim();
 export function start(files) {
   window.__vt = { status: 'running', checked: 0, problems: [] };
   (async () => {
-    let W = await worker();
+    let W;
     const run = async msg => { const r = await W.send(msg); if (r.timeout) { W.close(); W = await worker(); } return r; };
     for (const f of files) {
+      W?.close();
+      window.__vt.file = f;
+      W = await worker();
       const bank = (await import(`/js/tests/${f}.js?t=${Date.now()}`)).default;
       for (const [id, qs] of Object.entries(bank)) {
         for (const [i, q] of qs.entries()) {
+          if (needsLocal((q[0] === 'o' ? q[5] : q[6]) || {})) continue; // newer Python, threads, packages: checked by verify-python.mjs
           const where = `${id} Q${i + 1}`;
           if (q[0] === 'o') {
             const r = await run({ code: q[1] });

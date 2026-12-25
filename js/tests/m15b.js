@@ -1283,8 +1283,8 @@ except Exception as e:
     print(type(e).__name__)`, ["FrozenInstanceError", "AttributeError", "TypeError", "None"], 0, 'Frozen dataclasses protect shared state.'],
   ['o', `a = 256
 b = int("256")
-c = 1000
-d = int("1000")
+c = 100000
+d = int("100000")
 print(a is b, c is d, c == d)`, ["True False True", "True True True", "False False True", "True False False"], 0, 'Small ints are cached; large ones are not.'],
   ['o', `import sys
 x = "".join(["user", "_id"])

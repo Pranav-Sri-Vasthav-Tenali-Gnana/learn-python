@@ -41,9 +41,9 @@ except UnboundLocalError:
   ['o', `def f():
     try:
         raise ValueError
-    finally:
+    except ValueError:
         return "swallowed"
-print(f())`, ["swallowed", "ValueError", "None", "swallowed ValueError"], 0, 'finally return wins.'],
+print(f())`, ["swallowed", "ValueError", "None", "swallowed ValueError"], 0, 'The matching handler returns a value and consumes the exception.'],
   ['o', `t = ([1],)
 try:
     t[0] += [2]

@@ -5,7 +5,7 @@ const pending = new Map();
 export function onStatus(fn) { statusFn = fn; if (version) fn(`Python ${version} ready`); }
 export function boot() {
   if (worker) return readyP;
-  worker = new Worker(new URL('./pyworker.js', import.meta.url));
+  worker = new Worker(new URL('./pyworker.js', import.meta.url), { type: 'module' });
   statusFn('Loading Python (≈10 MB, cached after the first visit)…');
   readyP = new Promise((res, rej) => {
     worker.onmessage = e => {
@@ -25,3 +25,6 @@ export function stop() {
   pending.forEach(res => res({ ok: false, out: '', error: 'Stopped. (The Python worker was restarted.)', ms: 0 })); pending.clear();
   statusFn('Restarting Python…'); return boot();
 }
+// Code that the browser cannot run: a newer Python than Pyodide’s 3.14, extra packages, threads or files.
+export const needsLocal = ({ py, local, lib } = {}) => !!(local || lib || (py && +py.split('.')[1] > 14));
+export const norm = s => String(s ?? '').replace(/\r/g, '').replace(/[ \t]+$/gm, '').trim();

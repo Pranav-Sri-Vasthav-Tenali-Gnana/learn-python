@@ -13,11 +13,14 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 
 ## Setup
 - [x] **S00** · Structure: SYLLABUS.md, course index with “coming soon”, hub links, checking tools, plan files · done 2026-12-24
-- [ ] **S01** · O · Engine: Pyodide 0.26.4 (3.12) → 314.x (3.14) with all banks re-verified in the browser; code tabs (`codes`), verified output,
-  version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end
+- [x] **S01** · O · Engine: Pyodide 0.26.4 (3.12) → 314.x (3.14) with all banks re-verified in the browser; code tabs (`codes`), verified output,
+  version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end;
+  animation player, scene shapes and recorder ported from learn-java · done 2026-12-25
 
 ## Tier 1: what interviews and daily work test
-- [ ] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18)
+- [ ] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18) · ⏸ partial: `list-internals` and `slicing` are complete with scenes.
+  All 18 question banks are written and verified. Still to write, lesson text **and** scenes: m19 tuples-namedtuples, dict-internals, dict-techniques, sets-frozensets,
+  collections-module, sorting-timsort, heapq-bisect, immutable-collections; m17 all 8. Then add m19 and m17 to `READY`
 - [ ] **S03** · S · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15)
 - [ ] **S04** · S · m16 The Python Platform & Toolchain + m22 Python Version by Version (15)
 - [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13)
@@ -30,6 +33,8 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [ ] **S12** · S · m41 WSGI, ASGI & Servers + m45 Authentication & Web Security in Python (12)
 - [ ] **S13** · S · m47 Background Jobs & Messaging + m46 Architecture & Microservices in Python (13)
 - [ ] **S14** · S · m61 Low-Level Design in Python: Foundations + m65 Python Interview Mastery (13)
+
+- [ ] **S14b** · O · Hand-made scenes for the 72 older lessons (they play automatic animations until then); S27–S30 may do them together with the deepening
 
 ## Tier 2: everything else
 - [ ] **S15** · S · m21 Clean Code & Refactoring + m34 Packaging, Dependencies & Release (14)

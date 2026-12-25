@@ -1,8 +1,8 @@
-// Runs Python (CPython 3.12 compiled to WebAssembly by Pyodide) off the main thread, so the page stays
+// Runs Python (CPython 3.14 compiled to WebAssembly by Pyodide) off the main thread, so the page stays
 // responsive and the playground can terminate this worker to stop runaway code.
-importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');
-importScripts('./vizpy.js');   // defines self.VIZ_PY, the tracer used by the visualizer
-const ready = loadPyodide().then(async py => { await py.runPythonAsync(self.VIZ_PY); return py; });
+import './vizpy.js';   // defines self.VIZ_PY, the tracer used by the visualizer
+const CDN = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const ready = import(CDN + 'pyodide.mjs').then(m => m.loadPyodide({ indexURL: CDN })).then(async py => { await py.runPythonAsync(self.VIZ_PY); return py; });
 ready.then(py => postMessage({ type: 'ready', version: py.runPython('import sys; sys.version.split()[0]') }))
   .catch(e => postMessage({ type: 'fatal', error: String(e) }));
 
@@ -16,7 +16,7 @@ const clean = msg => {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
-onmessage = async e => {
+self.onmessage = async e => {
   const { id, code, tests, kind } = e.data;
   const py = await ready;
   if (kind === 'trace') {
@@ -27,7 +27,7 @@ onmessage = async e => {
   const out = [];
   py.setStdout({ batched: s => out.push(s) });
   py.setStderr({ batched: s => out.push(s) });
-  const ns = py.globals.get('dict')();
+  const ns = py.runPython('dict()');
   ns.set('__name__', '__main__');
   const t0 = performance.now();
   try {
