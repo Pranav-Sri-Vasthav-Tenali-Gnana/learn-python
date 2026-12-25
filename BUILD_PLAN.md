@@ -151,3 +151,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Since Python 3.12 `sum()` of floats is compensated; for a question about rounding errors use a loop with `+=`.
 - pytest inside a program: `["-s", "-p", "no:terminal", "-p", "no:cacheprovider"]` and a small plugin that prints the reports, so the output is the same everywhere.
 - Several sessions in one checkout: rules in drafts/PARALLEL.md; `drafts/bin/one.sh` allows three builds at a time. Commit only your own paths by name.
+
+## Gotchas from S12 (m41, m45)
+- A helper called with wrong arguments can leave a scene with no beats, and neither checkplays nor walkplays reports it. Check that every scene in js/plays has at least two frames.
+- `r.edge(a, b, kind, label, bend)`: bend counts in units of about 35 px (1 or 2, not 30). `r.go` has no bend.
+- Build the lessons of one module one after another: two `one.sh` for the same module write the same three files.
+- Programs about waiting: decide by order (`Event`, `task.done()`), not by the clock; under load `sleep` limits fail. `again.sh` finds them.
+- `wsgiref.validate` only warns about a short status; wake and join an accept loop before closing its socket.
+- The Werkzeug test client sends `Secure` cookies over plain HTTP too, so it proves nothing about `Secure`.
+- `argon2-cffi` 21.3 is in anaconda3 as well (`lib: argon2-cffi`).

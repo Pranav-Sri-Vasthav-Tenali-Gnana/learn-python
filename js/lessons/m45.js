@@ -1,6 +1,242 @@
 import { lesson } from '../mk.js';
 
 export default {
+/* == jwt-python == */
+'jwt-python': lesson({
+  min: 32,
+  learn: ["Take a JWT apart and check its signature by hand","Use PyJWT so that none of the well-known mistakes are possible","Choose between HS256, RS256, ES256 and EdDSA","Check `exp`, `aud`, `iss` and say what each prevents","Change keys without an outage, with `kid` and a JWKS","Revoke tokens although they are made not to be asked about"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["login","Login service","key","signs with the private key"],["cli","Client","user","carries the token"],["api","API","server","checks with the public key"],["evil","Attacker","bug","changes, replays, steals"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A ticket instead of a question", h: "Why do services pass signed tokens around?", 
+      p: ["A shop has grown: orders, stock, invoices, each with its own service. If each of them had to ask the login service for each request “who is this?”, this one would be the bottleneck, and its failure would be the failure of all. A JSON Web Token turns it round. The login service writes down who somebody is and until when, signs it, and gives it to the client. Every service can check the signature alone, without a question over the network.",
+          "It is like a concert ticket: at the door they look at the stamp and the date, and do not telephone the box office. This also shows the weakness. A lost ticket is valid for whoever has it, and you cannot make it invalid from afar. JWTs have a bad name, but nearly all known attacks come from checking too little. In this lesson you build a token by hand, attack it, and then set up PyJWT so that it holds."],
+      c: ["key","A JWT is a signed statement with a date. Checking needs a key, but no question to anybody."], on: ["login"], o: {"mem":{"l":"A ticket instead of a question","c":["login service signs","the client carries it to three services","each checks alone"],"hl":[2]}},
+      f: [["login","mem","good","the client carries it to three services"]], note: "Authorization: Bearer eyJhbGciOi…", m: ["login service signs","the client carries it to three services","each checks alone"] },
+    { tag: "CONCEPT", n: "Three parts", h: "What does a token consist of?", 
+      p: ["Three pieces, joined by dots: header, payload and signature. The header says which method was used, `{\"alg\": \"HS256\", \"typ\": \"JWT\"}`. The payload contains the statements, called claims: `sub` for the person, `exp` for the end, `aud` for the receiver, and what you add yourself. Both are JSON, then Base64 in the variant for addresses, without `=` at the end. The signature is calculated over the first two pieces together with the dot.",
+          "Base64 is no protection. Whoever has the token can read it, on jwt.io or with two lines of Python. So no secrets, no address, no internal notes belong in it, and as little as possible in general, for the token goes along with each request. Never paste a real token of a production system into a website; decode it locally. A token of 4 KB is a sign that somebody uses it as a database."],
+      c: ["key","Header.Payload.Signature: readable for everybody, changeable for nobody who lacks the key."], on: ["cli"], o: {"mem":{"l":"Three parts","c":["{\"sub\": \"7\", \"exp\": 1700000000}","Base64 + signature","eyJhbGciOi….eyJzdWIiOi….dQw4w9…"],"hl":[2]}},
+      f: [["cli","mem","good","Base64 + signature"]], note: "header, payload, signature = token.split(\".\")", m: ["{\"sub\": \"7\", \"exp\": 1700000000}","Base64 + signature","eyJhbGciOi….eyJzdWIiOi….dQw4w9…"],
+      table: [["Claim","Meaning","Prevents"],["`exp`","valid until","eternal tokens"],["`aud`","for whom","use at another service"],["`iss`","issued by whom","tokens of a foreign login"],["`sub`","about whom","—"],["`jti`","number of the token","a second use, if you store it"]] },
+    { tag: "SOLUTION", n: "PyJWT", h: "What does safe checking look like?", 
+      p: ["`jwt.encode({\"sub\": \"7\", \"exp\": …}, key, algorithm=\"HS256\")` creates, and `jwt.decode(token, key, algorithms=[\"HS256\"], audience=\"orders\", issuer=\"https://login.example\")` checks and returns the payload. Everything that is not right raises an exception: `ExpiredSignatureError`, `InvalidAudienceError`, `InvalidSignatureError`, all of them children of `InvalidTokenError`. Catch this one class and answer 401. Which one it was belongs in the log and not in the answer.",
+          "Two more options should always be there. `options={\"require\": [\"exp\", \"sub\", \"aud\"]}`: by default an expiry is checked only if it is there, so a token without `exp` would be valid for ever. And `leeway=10` allows ten seconds of difference between the clocks of two servers. Since version 2.10 `sub` has to be a str, so write `str(user.id)`. Put all this in one function, used by all, and forbid `jwt.decode` everywhere else."],
+      c: ["key","One function for the whole project: fixed algorithms, audience, issuer, required claims."], on: ["api"], o: {"mem":{"l":"PyJWT","c":["jwt.decode(token, key, algorithms=[…])","signature, exp, aud, iss","payload or InvalidTokenError"],"hl":[2]}},
+      f: [["api","mem","good","signature, exp, aud, iss"]], note: "jwt.decode(token, KEY, algorithms=[\"ES256\"], audience=\"orders\", issuer=ISS, options={\"require\": [\"exp\", \"sub\", \"aud\", \"iss\"]})", m: ["jwt.decode(token, key, algorithms=[…])","signature, exp, aud, iss","payload or InvalidTokenError"] },
+    { tag: "PROBLEM", n: "The token chooses the method", h: "What is wrong with believing the header?", 
+      p: ["The header comes from the token, so from the attacker. Early libraries read `alg` from it and did what it said. The first attack: `\"alg\": \"none\"`, which exists in the standard and means “not signed”. The attacker writes a payload of their choice, leaves the signature empty, and the library says: correct, nothing to check. Whole systems were open because of this.",
+          "The second is more subtle. The service uses RS256: signed with a private key, checked with the public one, which everybody may know. The attacker sets `alg` to HS256 and calculates an HMAC, with the text of the public key as the secret. A naive library now takes the same key, which is meant for checking RSA, as the HMAC secret, and it fits. Therefore `algorithms=[…]` is mandatory in PyJWT, and it refuses a public key as an HMAC secret. The rule: the server decides the method, never the token."],
+      c: ["warn","Never take `alg` from the token. The list of allowed methods stands in your code and contains one family only."], bad: ["evil"], o: {"mem":{"l":"The token chooses the method","c":["header {\"alg\": \"none\"}","a library that obeys the header","everybody is an administrator"],"hl":[2]}},
+      f: [["evil","mem","bad","a library that obeys the header"]], note: "algorithms=[\"RS256\", \"HS256\"]      # never mix the two families", m: ["header {\"alg\": \"none\"}","a library that obeys the header","everybody is an administrator"] },
+    { tag: "CONCEPT", n: "Which algorithm?", h: "HS256, RS256, ES256 or EdDSA?", 
+      p: ["HS256 is an HMAC: the same secret signs and checks. This is fine as long as one application does both. As soon as three services check, all three have the secret, and each could also issue tokens; one gap in the smallest service, and everybody can be an administrator. In addition the secret must be long: a short word can be guessed offline from a single token. Take 32 random bytes; PyJWT warns about less.",
+          "With the others there is a pair of keys. Only the login service has the private one, and all others have the public one, which can check but not sign. RS256 is supported everywhere, with keys of at least 2,048 bits and signatures of 256 bytes. ES256 and EdDSA (Ed25519) have small keys and signatures of 64 bytes, and sign faster. For new systems take one of these two, or RS256 if an older partner has to join in."],
+      c: ["key","One application: HS256 with 32 random bytes. Several services: a key pair, so that only one can sign."], on: ["login"], o: {"mem":{"l":"Which algorithm?","c":["three services check","HS256: three can forge; ES256: nobody can","only the login service signs"],"hl":[2]}},
+      f: [["login","mem","good","HS256: three can forge; ES256: nobody can"]], note: "jwt.encode(claims, private_key, algorithm=\"ES256\", headers={\"kid\": \"2026-01\"})", m: ["three services check","HS256: three can forge; ES256: nobody can","only the login service signs"],
+      table: [["Method","Key","Signature","For"],["HS256","one shared secret","32 bytes","one application"],["RS256","pair, 2,048+ bits","256 bytes","greatest compatibility"],["ES256","pair, P-256","64 bytes","new systems"],["EdDSA","pair, Ed25519","64 bytes","new systems, simplest rules"]] },
+    { tag: "PROBLEM", n: "The right token at the wrong door", h: "What are aud and iss for?", 
+      p: ["A company runs several applications with one login. Somebody gets a token for the harmless canteen menu, and sends it to the payroll service. The signature is right, since it comes from the same login; it has not expired; so the payroll service lets them in. Or worse: a foreign application to which you once logged in “with Google” keeps your token and shows it to another application that also trusts Google. It was genuine, but it was not meant for this door.",
+          "So each token says for whom it is: `aud` contains the name of the service, and each service accepts only its own. PyJWT helps: if the token has an `aud` and you give no `audience`, it raises an error instead of being silent. `iss` says who has issued it, and must be compared with your own login service. The kind of the token belongs here as well: a refresh token or an ID token must not open an API."],
+      c: ["warn","A right signature proves only the origin. Check also: for me, from this issuer, of this kind?"], bad: ["api"], o: {"mem":{"l":"The right token at the wrong door","c":["aud = \"canteen\"","the payroll service compares","InvalidAudienceError → 401"],"hl":[2]}},
+      f: [["api","mem","bad","the payroll service compares"]], note: "jwt.decode(token, key, algorithms=[\"ES256\"], audience=\"payroll\", issuer=\"https://login.example\")", m: ["aud = \"canteen\"","the payroll service compares","InvalidAudienceError → 401"] },
+    { tag: "CONCEPT", n: "Short and long", h: "Why are there two tokens?", 
+      p: ["A stolen token is valid until its `exp`, so `exp` has to be near: 5 to 15 minutes. But nobody wants to log in every ten minutes. Therefore the login service gives two: the access token, short, for the APIs, checked without a question. And the refresh token, long, 30 days perhaps, which goes only to the login service, and there it is looked up in a table. With it the client gets a new access token without any action by the user.",
+          "This refresh token can be a plain random number, since it is looked up anyway. It is exchanged at each use: the old one becomes invalid, a new one goes back. If an old one turns up a second time, two parties have it, the client and a thief, and the whole family is revoked. So the theft is noticed. In a browser it belongs in an `HttpOnly` cookie with the path of the renewal address, never in `localStorage`."],
+      c: ["key","Access: minutes, checked without a question. Refresh: weeks, looked up and exchanged at each use."], on: ["cli"], o: {"mem":{"l":"Short and long","c":["refresh token used twice","client and thief both have it","revoke the whole family"],"hl":[2]}},
+      f: [["cli","mem","good","client and thief both have it"]], note: "access 10 min · refresh 30 days, one use each", m: ["refresh token used twice","client and thief both have it","revoke the whole family"] },
+    { tag: "CASE", n: "Changing keys", h: "How do you replace a key without an outage?", 
+      p: ["Keys have to be changed: once in some months by plan, and at once after a theft. For a while two exist, so each one gets a name. The header contains it, `\"kid\": \"2026-01\"`, and the login service publishes all public keys as a JSON list, the JWKS, at an address such as `/.well-known/jwks.json`. The API looks up the `kid` there and keeps the list in memory. In PyJWT `PyJWKClient(url)` does this, with a cache.",
+          "The order is important. First publish the new key and wait until all caches have it. Then sign with it. Only when the last token of the old key has expired, remove the old one. In an emergency you do it in one step, and everybody has to log in again. Two traps: an unknown `kid` must not trigger a query each time, or an attacker lets you hammer your own login service. And never fetch keys from an address that stands in the token, `jku` or `x5u`."],
+      c: ["key","Publish, wait, sign, wait, remove. The `kid` chooses only among your own keys."], on: ["login"], o: {"mem":{"l":"Changing keys","c":["kid = \"2026-02\"","JWKS in the cache","the fitting public key"],"hl":[2]}},
+      f: [["login","mem","good","JWKS in the cache"]], note: "key = PyJWKClient(\"https://login.example/.well-known/jwks.json\").get_signing_key_from_jwt(token)", m: ["kid = \"2026-02\"","JWKS in the cache","the fitting public key"] },
+    { tag: "PROBLEM", n: "Calling back", h: "How do you revoke something nobody asks about?", 
+      p: ["An employee is dismissed at 10:00. Their token is valid until 10:12, and each API lets them in, because the signature and the date are right. This is no mistake in the implementation but the price of the idea. There are four answers. Short lifetimes: twelve minutes are acceptable in many cases, and the refresh token is blocked at once. A blocklist: the `jti` of revoked tokens lies in Redis until their `exp`, and each API asks there.",
+          "A version number: the token contains `ver: 3`, and the user has 3; if you raise it to 4, all tokens are void. Or an event: the login service reports “user 7 blocked” to all services, which keep it in memory for a quarter of an hour. Look at it honestly: as soon as each request asks somewhere, you have a session with a longer cookie. This is no disgrace, but then a plain random number would have been simpler."],
+      c: ["key","Revoking needs state. Keep it small: only the exceptions, and only until their `exp`."], bad: ["api"], o: {"mem":{"l":"Calling back","c":["jti on the blocklist until exp","each check looks there","dismissed at 10:00, out at 10:00"],"hl":[2]}},
+      f: [["api","mem","bad","each check looks there"]], note: "redis.set(f\"revoked:{jti}\", 1, ex=exp - now)", m: ["jti on the blocklist until exp","each check looks there","dismissed at 10:00, out at 10:00"] },
+    { tag: "THEORY", n: "Service to service", h: "What does a service send when it calls another one?", 
+      p: ["The order service gets Ann’s token and has to ask the stock service. The convenient way is to pass the token on. But its `aud` says “orders”, so the stock service must refuse it. If you write all services into `aud` to avoid this, each of them can use a received token at all the others, and one broken service acts as every user everywhere. This is the canteen problem again, only within your own house.",
+          "Two ways are clean. For work without a user, such as a nightly report, the service logs in as itself and gets a token with its own `sub`, for example `svc:report` (in OAuth: client credentials). For work on behalf of Ann it exchanges her token at the login service for one with `aud: stock`, in which both stand: Ann as `sub` and the order service as `act`, the acting party. So the log later says who did what for whom, and each token opens exactly one door."],
+      c: ["key","One token, one receiver. For the next service get a new one instead of passing on the old one."], on: ["api"], o: {"mem":{"l":"Service to service","c":["Ann’s token for “orders”","exchange at the login service","a token for “stock”, sub: Ann, act: orders"],"hl":[2]}},
+      f: [["api","mem","good","exchange at the login service"]], note: "{\"sub\": \"ann\", \"aud\": \"stock\", \"act\": {\"sub\": \"svc:orders\"}, \"exp\": …}", m: ["Ann’s token for “orders”","exchange at the login service","a token for “stock”, sub: Ann, act: orders"] },
+    { tag: "TRADE-OFF", n: "Do you need a JWT at all?", h: "When is a session better?", 
+      p: ["For a normal web application with one server and one database: no. A random number in an `HttpOnly` cookie is shorter, can be ended at once, betrays nothing, and there is nothing that could be configured wrongly. “We take JWT because it scales” rarely holds, since the user is usually loaded from the database at each request anyway. A lookup in Redis costs less than checking an RSA signature together with the network time of a longer token.",
+          "JWTs are right where the checker has no access to the state: between services, for partners, with login by a third party (OpenID Connect prescribes them), for machines, or for a link that is valid for an hour. If you want something without the freedom of choice of JWT, look at PASETO: there each version has exactly one method. For small things within one application `itsdangerous` is enough."],
+      c: ["key","One application: session. Several independent checkers: JWT."], on: ["cli"], o: {"mem":{"l":"Do you need a JWT at all?","c":["one shop, one database","session number in a cookie","shorter, can be ended, no keys"],"hl":[2]}},
+      f: [["cli","mem","good","session number in a cookie"]], note: "\"stateless\" stays true only until the first request to revoke something", m: ["one shop, one database","session number in a cookie","shorter, can be ended, no keys"] },
+    { tag: "INTERVIEW", n: "“What do you check in a JWT?”", h: "What does a complete answer contain?", 
+      p: ["“The signature, with a method that stands in my code and not in the token. Then `exp` and perhaps `nbf` with a small tolerance, `aud`, so that it is meant for me, `iss`, so that it is from our login, and that these claims exist at all. After that the authorisation: a valid token says who it is, not that they may see this order. The key comes by `kid` from a cached JWKS.” Whoever adds the difference between authentication and authorisation stands out.",
+          "Typical follow-ups: “How do you log out?” The refresh token is deleted, the access token runs out, or a blocklist. “Where does the token lie in the browser?” In an `HttpOnly` cookie, or better in a small backend. “HS256 or RS256?” Several checkers: a key pair. “Is the payload encrypted?” No; that would be JWE, and it is rarely needed. “Why 401 and not 403?” 401: I do not know who you are. 403: I know, but you may not."],
+      c: ["key","Signature with a fixed method, exp, aud, iss, required claims, and then the authorisation."], on: ["api"], o: {"mem":{"l":"“What do you check in a JWT?”","c":["valid token of customer 7","GET /orders/99 belongs to 8","403 or 404, in spite of the right signature"],"hl":[2]}},
+      f: [["api","mem","good","GET /orders/99 belongs to 8"]], note: "401 unknown · 403 known but not allowed", m: ["valid token of customer 7","GET /orders/99 belongs to 8","403 or 404, in spite of the right signature"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A JWT is readable, signed and valid until its end. Your code fixes the method and checks signature, `exp`, `aud` and `iss`, in one single function. The server refuses `none`, never mixes HMAC with key pairs, and follows no address that stands in the token. Several checkers need a key pair, so that only the login service can sign.",
+          "Keep access tokens short and exchange refresh tokens at each use; a second use reveals a theft. Give each key a name and change it by plan: publish, wait, sign, wait, remove. Decide before you begin how you will call back a token, and be honest: if each request has to ask anyway, then take a session. And a valid token never replaces the question whether this person may do this."],
+      c: ["key","Fixed method, checked claims, short life, named keys, and a plan for revoking."], on: ["api"], o: {"mem":{"l":"The rules","c":["before going live","send none, a foreign aud, an old and a changed token","four times 401"],"hl":[2]}},
+      f: [["api","mem","good","send none, a foreign aud, an old and a changed token"]], note: "four tests: alg=none, wrong aud, expired, changed payload", m: ["before going live","send none, a foreign aud, an old and a changed token","four times 401"],
+      table: [["Attack","Protection"],["`alg: none`, HS/RS mix-up","fixed `algorithms`"],["token for another service","`aud`, `iss`"],["guessed secret","32 random bytes"],["stolen token","short `exp`, rotation, blocklist"]] },
+  ],
+  code: { title: 'PYTHON', name: "jwt_by_hand.py", src: `import base64
+import hashlib
+import hmac
+import json
+
+SECRET = b"32 random bytes from secrets.token_bytes"
+
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+def unb64(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+def part(obj):
+    return b64(json.dumps(obj, separators=(",", ":")).encode())
+
+def mac(text, key=SECRET):
+    return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
+
+def encode(claims):
+    text = part({"alg": "HS256", "typ": "JWT"}) + "." + part(claims)
+    return text + "." + mac(text)
+
+def naive_decode(token):                                 # how it must not be: obeys the token
+    header, payload, signature = token.split(".")
+    if json.loads(unb64(header))["alg"] == "none":
+        return json.loads(unb64(payload))
+    return json.loads(unb64(payload)) if hmac.compare_digest(mac(f"{header}.{payload}"), signature) else "bad"
+
+def decode(token, now, aud, iss):
+    try:
+        header, payload, signature = token.split(".")
+        if json.loads(unb64(header)).get("alg") != "HS256":          # the server decides
+            return "401 algorithm"
+        if not hmac.compare_digest(mac(f"{header}.{payload}"), signature):
+            return "401 signature"
+        c = json.loads(unb64(payload))                   # only now is the content worth reading
+    except ValueError:
+        return "401 format"
+    if not {"exp", "sub", "aud", "iss"} <= c.keys():
+        return "401 claim missing"
+    if now >= c["exp"]:
+        return "401 expired"
+    if c["aud"] != aud or c["iss"] != iss:
+        return "401 not for me"
+    return c["sub"]
+
+claims = {"sub": "7", "exp": 1600, "aud": "orders", "iss": "login"}
+token = encode(claims)
+head, body, sig = token.split(".")
+print("readable for all:", unb64(body).decode())
+
+def check(name, t, now=1000, aud="orders"):
+    print(f"{name:16}", decode(t, now, aud, "login"))
+
+check("genuine", token)
+none = part({"alg": "none"}) + "." + part({**claims, "sub": "1"}) + "."
+check("alg none", none)
+print(f"{'  naive says':16}", naive_decode(none)["sub"], "<- everybody is number 1")
+check("changed", f"{head}.{part({**claims, 'sub': '1'})}.{sig}")
+check("other service", token, aud="payroll")
+check("too late", token, now=1600)
+check("without exp", encode({"sub": "7", "aud": "orders", "iss": "login"}))`, out: `readable for all: {"sub":"7","exp":1600,"aud":"orders","iss":"login"}
+genuine          7
+alg none         401 algorithm
+  naive says     1 <- everybody is number 1
+changed          401 signature
+other service    401 not for me
+too late         401 expired
+without exp      401 claim missing
+` },
+  codes: [{ title: 'PYTHON', name: "pyjwt_service.py", lib: "PyJWT, cryptography", src: `import time
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric import ec
+
+ISS, now = "https://login.example", int(time.time())
+keys = {kid: ec.generate_private_key(ec.SECP256R1()) for kid in ("2026-01", "2026-02")}
+JWKS = {kid: k.public_key() for kid, k in keys.items()}              # this is all the APIs get
+revoked = set()
+
+def issue(sub, aud, kid="2026-02", life=600, **extra):
+    claims = {"iss": ISS, "sub": sub, "aud": aud, "iat": now, "exp": now + life, "jti": f"t{sub}", **extra}
+    return jwt.encode(claims, keys[kid], algorithm="ES256", headers={"kid": kid})
+
+def current_user(token, service):                        # the only place that decodes
+    try:
+        key = JWKS[jwt.get_unverified_header(token).get("kid")]      # chooses among OUR keys only
+        claims = jwt.decode(token, key, algorithms=["ES256"], audience=service, issuer=ISS, leeway=5,
+                            options={"require": ["exp", "sub", "aud", "iss", "jti"]})
+    except (jwt.InvalidTokenError, KeyError) as e:
+        return f"401 ({type(e).__name__})"               # the name belongs in the log only
+    return "401 (revoked)" if claims["jti"] in revoked else claims["sub"]
+
+token = issue("7", "orders")
+print("genuine:      ", current_user(token, "orders"))
+print("wrong service:", current_user(token, "payroll"))
+print("expired:      ", current_user(issue("7", "orders", life=-60), "orders"))
+print("3 s too late: ", current_user(issue("7", "orders", life=-3), "orders"), "(leeway)")
+print("alg none:     ", current_user(jwt.encode({"sub": "1"}, None, algorithm="none",
+                                                headers={"kid": "2026-02"}), "orders"))
+print("HMAC forgery: ", current_user(jwt.encode({"sub": "1"}, "x" * 32, headers={"kid": "2026-02"}), "orders"))
+
+old = issue("8", "orders", kid="2026-01")
+print("old key:      ", current_user(old, "orders"))
+del JWKS["2026-01"]                                      # after the last old token has expired
+print("key removed:  ", current_user(old, "orders"))
+revoked.add("t7")
+print("revoked:      ", current_user(token, "orders"))`, out: `genuine:       7
+wrong service: 401 (InvalidAudienceError)
+expired:       401 (ExpiredSignatureError)
+3 s too late:  7 (leeway)
+alg none:      401 (InvalidAlgorithmError)
+HMAC forgery:  401 (InvalidAlgorithmError)
+old key:       8
+key removed:   401 (KeyError)
+revoked:       401 (revoked)
+` }, { title: 'PYTHON', name: "refresh_rotation.py", src: `import hashlib
+import secrets
+
+class Refresh:                                           # table of refresh tokens, hashes only
+    def __init__(self):
+        self.rows, self.dead = {}, set()                 # hash -> [user, family, used]
+
+    def _new(self, user, family):
+        token = secrets.token_urlsafe(32)
+        self.rows[hashlib.sha256(token.encode()).hexdigest()] = [user, family, False]
+        return token
+
+    def login(self, user):
+        return self._new(user, secrets.token_hex(4))
+
+    def exchange(self, token):
+        row = self.rows.get(hashlib.sha256(token.encode()).hexdigest())
+        if row is None or row[1] in self.dead:
+            return "401 log in again"
+        if row[2]:                                       # used before: two parties have it
+            self.dead.add(row[1])
+            return "401 theft! family revoked"
+        row[2] = True
+        return self._new(row[0], row[1])
+
+r = Refresh()
+first = r.login("ann")
+phone = r.login("ann")                                   # another device, another family
+stolen = first                                           # a thief copies it
+second = r.exchange(first)
+print("client renews:       ", len(second) == 43)
+print("thief tries the old: ", r.exchange(stolen))
+print("client’s new one:    ", r.exchange(second))
+print("the phone goes on:   ", len(r.exchange(phone)) == 43)`, out: `client renews:        True
+thief tries the old:  401 theft! family revoked
+client’s new one:     401 log in again
+the phone goes on:    True
+` }],
+  quiz: [["Why must `algorithms=[…]` stand in your code?",["It makes checking faster","Otherwise the token, so the attacker, would choose the method","Because Python needs a type"],1,"`none` and the mix-up of HS256 and RS256 were both possible because libraries obeyed the header."],["A token has a right signature and has not expired, but `aud` names another service. What do you do?",["Accept it, the signature is right","Ask the user","Refuse it with 401"],2,"It is genuine but was not issued for this door."],["A refresh token turns up for the second time. What does that mean?",["Somebody has a copy: revoke the whole family","The clock is wrong","The user has two tabs, ignore it"],0,"Each one is good for exactly one use. A second use reveals a theft."]],
+  cheat: ["`jwt.decode(t, key, algorithms=[\"ES256\"], audience=\"orders\", issuer=ISS, options={\"require\": [\"exp\", \"sub\", \"aud\", \"iss\"]})`","Catch `jwt.InvalidTokenError` → 401. One function for the whole project.","Signed, not encrypted: everybody can read the payload.","HS256: one application, 32 random bytes. RS256 / ES256 / EdDSA: only the login service can sign.","Never: `alg` from the token, `none`, HS and RS in one list, keys from `jku`.","Access 5–15 min; refresh: looked up, exchanged at each use, second use = theft.","Key change: publish, wait, sign with the new `kid`, wait, remove the old one.","Revoke: short `exp`, blocklist of `jti` until `exp`, or version number. One application: better a session."],
+}),
+/* == end jwt-python == */
 /* == password-storage == */
 'password-storage': lesson({
   min: 30,
@@ -430,242 +666,6 @@ the copy after the logout: ann
   cheat: ["Login cookie: `__Host-sid=<random>; Path=/; Secure; HttpOnly; SameSite=Lax`, no `Domain`.","Number: `secrets.token_urlsafe(32)`; the store keeps its SHA-256 value.","Signed ≠ encrypted ≠ still valid. Flask session = signed cookie, Django session = row on the server.","New number at login, logout, change of password or rights (fixation).","End: idle time and absolute time, checked on the server. Dangerous action: ask for the password again.","CSRF: `SameSite` + token from the session, compare with `hmac.compare_digest`; GET changes nothing.","`Authorization: Bearer` is never sent automatically → no CSRF, but readable for scripts.","`SECRET_KEY`: 32 random bytes, not in the repository, change with `SECRET_KEY_FALLBACKS`."],
 }),
 /* == end sessions-cookies-python == */
-/* == jwt-python == */
-'jwt-python': lesson({
-  min: 32,
-  learn: ["Take a JWT apart and check its signature by hand","Use PyJWT so that none of the well-known mistakes are possible","Choose between HS256, RS256, ES256 and EdDSA","Check `exp`, `aud`, `iss` and say what each prevents","Change keys without an outage, with `kid` and a JWKS","Revoke tokens although they are made not to be asked about"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["login","Login service","key","signs with the private key"],["cli","Client","user","carries the token"],["api","API","server","checks with the public key"],["evil","Attacker","bug","changes, replays, steals"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "A ticket instead of a question", h: "Why do services pass signed tokens around?", 
-      p: ["A shop has grown: orders, stock, invoices, each with its own service. If each of them had to ask the login service for each request “who is this?”, this one would be the bottleneck, and its failure would be the failure of all. A JSON Web Token turns it round. The login service writes down who somebody is and until when, signs it, and gives it to the client. Every service can check the signature alone, without a question over the network.",
-          "It is like a concert ticket: at the door they look at the stamp and the date, and do not telephone the box office. This also shows the weakness. A lost ticket is valid for whoever has it, and you cannot make it invalid from afar. JWTs have a bad name, but nearly all known attacks come from checking too little. In this lesson you build a token by hand, attack it, and then set up PyJWT so that it holds."],
-      c: ["key","A JWT is a signed statement with a date. Checking needs a key, but no question to anybody."], on: ["login"], o: {"mem":{"l":"A ticket instead of a question","c":["login service signs","the client carries it to three services","each checks alone"],"hl":[2]}},
-      f: [["login","mem","good","the client carries it to three services"]], note: "Authorization: Bearer eyJhbGciOi…", m: ["login service signs","the client carries it to three services","each checks alone"] },
-    { tag: "CONCEPT", n: "Three parts", h: "What does a token consist of?", 
-      p: ["Three pieces, joined by dots: header, payload and signature. The header says which method was used, `{\"alg\": \"HS256\", \"typ\": \"JWT\"}`. The payload contains the statements, called claims: `sub` for the person, `exp` for the end, `aud` for the receiver, and what you add yourself. Both are JSON, then Base64 in the variant for addresses, without `=` at the end. The signature is calculated over the first two pieces together with the dot.",
-          "Base64 is no protection. Whoever has the token can read it, on jwt.io or with two lines of Python. So no secrets, no address, no internal notes belong in it, and as little as possible in general, for the token goes along with each request. Never paste a real token of a production system into a website; decode it locally. A token of 4 KB is a sign that somebody uses it as a database."],
-      c: ["key","Header.Payload.Signature: readable for everybody, changeable for nobody who lacks the key."], on: ["cli"], o: {"mem":{"l":"Three parts","c":["{\"sub\": \"7\", \"exp\": 1700000000}","Base64 + signature","eyJhbGciOi….eyJzdWIiOi….dQw4w9…"],"hl":[2]}},
-      f: [["cli","mem","good","Base64 + signature"]], note: "header, payload, signature = token.split(\".\")", m: ["{\"sub\": \"7\", \"exp\": 1700000000}","Base64 + signature","eyJhbGciOi….eyJzdWIiOi….dQw4w9…"],
-      table: [["Claim","Meaning","Prevents"],["`exp`","valid until","eternal tokens"],["`aud`","for whom","use at another service"],["`iss`","issued by whom","tokens of a foreign login"],["`sub`","about whom","—"],["`jti`","number of the token","a second use, if you store it"]] },
-    { tag: "SOLUTION", n: "PyJWT", h: "What does safe checking look like?", 
-      p: ["`jwt.encode({\"sub\": \"7\", \"exp\": …}, key, algorithm=\"HS256\")` creates, and `jwt.decode(token, key, algorithms=[\"HS256\"], audience=\"orders\", issuer=\"https://login.example\")` checks and returns the payload. Everything that is not right raises an exception: `ExpiredSignatureError`, `InvalidAudienceError`, `InvalidSignatureError`, all of them children of `InvalidTokenError`. Catch this one class and answer 401. Which one it was belongs in the log and not in the answer.",
-          "Two more options should always be there. `options={\"require\": [\"exp\", \"sub\", \"aud\"]}`: by default an expiry is checked only if it is there, so a token without `exp` would be valid for ever. And `leeway=10` allows ten seconds of difference between the clocks of two servers. Since version 2.10 `sub` has to be a str, so write `str(user.id)`. Put all this in one function, used by all, and forbid `jwt.decode` everywhere else."],
-      c: ["key","One function for the whole project: fixed algorithms, audience, issuer, required claims."], on: ["api"], o: {"mem":{"l":"PyJWT","c":["jwt.decode(token, key, algorithms=[…])","signature, exp, aud, iss","payload or InvalidTokenError"],"hl":[2]}},
-      f: [["api","mem","good","signature, exp, aud, iss"]], note: "jwt.decode(token, KEY, algorithms=[\"ES256\"], audience=\"orders\", issuer=ISS, options={\"require\": [\"exp\", \"sub\", \"aud\", \"iss\"]})", m: ["jwt.decode(token, key, algorithms=[…])","signature, exp, aud, iss","payload or InvalidTokenError"] },
-    { tag: "PROBLEM", n: "The token chooses the method", h: "What is wrong with believing the header?", 
-      p: ["The header comes from the token, so from the attacker. Early libraries read `alg` from it and did what it said. The first attack: `\"alg\": \"none\"`, which exists in the standard and means “not signed”. The attacker writes a payload of their choice, leaves the signature empty, and the library says: correct, nothing to check. Whole systems were open because of this.",
-          "The second is more subtle. The service uses RS256: signed with a private key, checked with the public one, which everybody may know. The attacker sets `alg` to HS256 and calculates an HMAC, with the text of the public key as the secret. A naive library now takes the same key, which is meant for checking RSA, as the HMAC secret, and it fits. Therefore `algorithms=[…]` is mandatory in PyJWT, and it refuses a public key as an HMAC secret. The rule: the server decides the method, never the token."],
-      c: ["warn","Never take `alg` from the token. The list of allowed methods stands in your code and contains one family only."], bad: ["evil"], o: {"mem":{"l":"The token chooses the method","c":["header {\"alg\": \"none\"}","a library that obeys the header","everybody is an administrator"],"hl":[2]}},
-      f: [["evil","mem","bad","a library that obeys the header"]], note: "algorithms=[\"RS256\", \"HS256\"]      # never mix the two families", m: ["header {\"alg\": \"none\"}","a library that obeys the header","everybody is an administrator"] },
-    { tag: "CONCEPT", n: "Which algorithm?", h: "HS256, RS256, ES256 or EdDSA?", 
-      p: ["HS256 is an HMAC: the same secret signs and checks. This is fine as long as one application does both. As soon as three services check, all three have the secret, and each could also issue tokens; one gap in the smallest service, and everybody can be an administrator. In addition the secret must be long: a short word can be guessed offline from a single token. Take 32 random bytes; PyJWT warns about less.",
-          "With the others there is a pair of keys. Only the login service has the private one, and all others have the public one, which can check but not sign. RS256 is supported everywhere, with keys of at least 2,048 bits and signatures of 256 bytes. ES256 and EdDSA (Ed25519) have small keys and signatures of 64 bytes, and sign faster. For new systems take one of these two, or RS256 if an older partner has to join in."],
-      c: ["key","One application: HS256 with 32 random bytes. Several services: a key pair, so that only one can sign."], on: ["login"], o: {"mem":{"l":"Which algorithm?","c":["three services check","HS256: three can forge; ES256: nobody can","only the login service signs"],"hl":[2]}},
-      f: [["login","mem","good","HS256: three can forge; ES256: nobody can"]], note: "jwt.encode(claims, private_key, algorithm=\"ES256\", headers={\"kid\": \"2026-01\"})", m: ["three services check","HS256: three can forge; ES256: nobody can","only the login service signs"],
-      table: [["Method","Key","Signature","For"],["HS256","one shared secret","32 bytes","one application"],["RS256","pair, 2,048+ bits","256 bytes","greatest compatibility"],["ES256","pair, P-256","64 bytes","new systems"],["EdDSA","pair, Ed25519","64 bytes","new systems, simplest rules"]] },
-    { tag: "PROBLEM", n: "The right token at the wrong door", h: "What are aud and iss for?", 
-      p: ["A company runs several applications with one login. Somebody gets a token for the harmless canteen menu, and sends it to the payroll service. The signature is right, since it comes from the same login; it has not expired; so the payroll service lets them in. Or worse: a foreign application to which you once logged in “with Google” keeps your token and shows it to another application that also trusts Google. It was genuine, but it was not meant for this door.",
-          "So each token says for whom it is: `aud` contains the name of the service, and each service accepts only its own. PyJWT helps: if the token has an `aud` and you give no `audience`, it raises an error instead of being silent. `iss` says who has issued it, and must be compared with your own login service. The kind of the token belongs here as well: a refresh token or an ID token must not open an API."],
-      c: ["warn","A right signature proves only the origin. Check also: for me, from this issuer, of this kind?"], bad: ["api"], o: {"mem":{"l":"The right token at the wrong door","c":["aud = \"canteen\"","the payroll service compares","InvalidAudienceError → 401"],"hl":[2]}},
-      f: [["api","mem","bad","the payroll service compares"]], note: "jwt.decode(token, key, algorithms=[\"ES256\"], audience=\"payroll\", issuer=\"https://login.example\")", m: ["aud = \"canteen\"","the payroll service compares","InvalidAudienceError → 401"] },
-    { tag: "CONCEPT", n: "Short and long", h: "Why are there two tokens?", 
-      p: ["A stolen token is valid until its `exp`, so `exp` has to be near: 5 to 15 minutes. But nobody wants to log in every ten minutes. Therefore the login service gives two: the access token, short, for the APIs, checked without a question. And the refresh token, long, 30 days perhaps, which goes only to the login service, and there it is looked up in a table. With it the client gets a new access token without any action by the user.",
-          "This refresh token can be a plain random number, since it is looked up anyway. It is exchanged at each use: the old one becomes invalid, a new one goes back. If an old one turns up a second time, two parties have it, the client and a thief, and the whole family is revoked. So the theft is noticed. In a browser it belongs in an `HttpOnly` cookie with the path of the renewal address, never in `localStorage`."],
-      c: ["key","Access: minutes, checked without a question. Refresh: weeks, looked up and exchanged at each use."], on: ["cli"], o: {"mem":{"l":"Short and long","c":["refresh token used twice","client and thief both have it","revoke the whole family"],"hl":[2]}},
-      f: [["cli","mem","good","client and thief both have it"]], note: "access 10 min · refresh 30 days, one use each", m: ["refresh token used twice","client and thief both have it","revoke the whole family"] },
-    { tag: "CASE", n: "Changing keys", h: "How do you replace a key without an outage?", 
-      p: ["Keys have to be changed: once in some months by plan, and at once after a theft. For a while two exist, so each one gets a name. The header contains it, `\"kid\": \"2026-01\"`, and the login service publishes all public keys as a JSON list, the JWKS, at an address such as `/.well-known/jwks.json`. The API looks up the `kid` there and keeps the list in memory. In PyJWT `PyJWKClient(url)` does this, with a cache.",
-          "The order is important. First publish the new key and wait until all caches have it. Then sign with it. Only when the last token of the old key has expired, remove the old one. In an emergency you do it in one step, and everybody has to log in again. Two traps: an unknown `kid` must not trigger a query each time, or an attacker lets you hammer your own login service. And never fetch keys from an address that stands in the token, `jku` or `x5u`."],
-      c: ["key","Publish, wait, sign, wait, remove. The `kid` chooses only among your own keys."], on: ["login"], o: {"mem":{"l":"Changing keys","c":["kid = \"2026-02\"","JWKS in the cache","the fitting public key"],"hl":[2]}},
-      f: [["login","mem","good","JWKS in the cache"]], note: "key = PyJWKClient(\"https://login.example/.well-known/jwks.json\").get_signing_key_from_jwt(token)", m: ["kid = \"2026-02\"","JWKS in the cache","the fitting public key"] },
-    { tag: "PROBLEM", n: "Calling back", h: "How do you revoke something nobody asks about?", 
-      p: ["An employee is dismissed at 10:00. Their token is valid until 10:12, and each API lets them in, because the signature and the date are right. This is no mistake in the implementation but the price of the idea. There are four answers. Short lifetimes: twelve minutes are acceptable in many cases, and the refresh token is blocked at once. A blocklist: the `jti` of revoked tokens lies in Redis until their `exp`, and each API asks there.",
-          "A version number: the token contains `ver: 3`, and the user has 3; if you raise it to 4, all tokens are void. Or an event: the login service reports “user 7 blocked” to all services, which keep it in memory for a quarter of an hour. Look at it honestly: as soon as each request asks somewhere, you have a session with a longer cookie. This is no disgrace, but then a plain random number would have been simpler."],
-      c: ["key","Revoking needs state. Keep it small: only the exceptions, and only until their `exp`."], bad: ["api"], o: {"mem":{"l":"Calling back","c":["jti on the blocklist until exp","each check looks there","dismissed at 10:00, out at 10:00"],"hl":[2]}},
-      f: [["api","mem","bad","each check looks there"]], note: "redis.set(f\"revoked:{jti}\", 1, ex=exp - now)", m: ["jti on the blocklist until exp","each check looks there","dismissed at 10:00, out at 10:00"] },
-    { tag: "THEORY", n: "Service to service", h: "What does a service send when it calls another one?", 
-      p: ["The order service gets Ann’s token and has to ask the stock service. The convenient way is to pass the token on. But its `aud` says “orders”, so the stock service must refuse it. If you write all services into `aud` to avoid this, each of them can use a received token at all the others, and one broken service acts as every user everywhere. This is the canteen problem again, only within your own house.",
-          "Two ways are clean. For work without a user, such as a nightly report, the service logs in as itself and gets a token with its own `sub`, for example `svc:report` (in OAuth: client credentials). For work on behalf of Ann it exchanges her token at the login service for one with `aud: stock`, in which both stand: Ann as `sub` and the order service as `act`, the acting party. So the log later says who did what for whom, and each token opens exactly one door."],
-      c: ["key","One token, one receiver. For the next service get a new one instead of passing on the old one."], on: ["api"], o: {"mem":{"l":"Service to service","c":["Ann’s token for “orders”","exchange at the login service","a token for “stock”, sub: Ann, act: orders"],"hl":[2]}},
-      f: [["api","mem","good","exchange at the login service"]], note: "{\"sub\": \"ann\", \"aud\": \"stock\", \"act\": {\"sub\": \"svc:orders\"}, \"exp\": …}", m: ["Ann’s token for “orders”","exchange at the login service","a token for “stock”, sub: Ann, act: orders"] },
-    { tag: "TRADE-OFF", n: "Do you need a JWT at all?", h: "When is a session better?", 
-      p: ["For a normal web application with one server and one database: no. A random number in an `HttpOnly` cookie is shorter, can be ended at once, betrays nothing, and there is nothing that could be configured wrongly. “We take JWT because it scales” rarely holds, since the user is usually loaded from the database at each request anyway. A lookup in Redis costs less than checking an RSA signature together with the network time of a longer token.",
-          "JWTs are right where the checker has no access to the state: between services, for partners, with login by a third party (OpenID Connect prescribes them), for machines, or for a link that is valid for an hour. If you want something without the freedom of choice of JWT, look at PASETO: there each version has exactly one method. For small things within one application `itsdangerous` is enough."],
-      c: ["key","One application: session. Several independent checkers: JWT."], on: ["cli"], o: {"mem":{"l":"Do you need a JWT at all?","c":["one shop, one database","session number in a cookie","shorter, can be ended, no keys"],"hl":[2]}},
-      f: [["cli","mem","good","session number in a cookie"]], note: "\"stateless\" stays true only until the first request to revoke something", m: ["one shop, one database","session number in a cookie","shorter, can be ended, no keys"] },
-    { tag: "INTERVIEW", n: "“What do you check in a JWT?”", h: "What does a complete answer contain?", 
-      p: ["“The signature, with a method that stands in my code and not in the token. Then `exp` and perhaps `nbf` with a small tolerance, `aud`, so that it is meant for me, `iss`, so that it is from our login, and that these claims exist at all. After that the authorisation: a valid token says who it is, not that they may see this order. The key comes by `kid` from a cached JWKS.” Whoever adds the difference between authentication and authorisation stands out.",
-          "Typical follow-ups: “How do you log out?” The refresh token is deleted, the access token runs out, or a blocklist. “Where does the token lie in the browser?” In an `HttpOnly` cookie, or better in a small backend. “HS256 or RS256?” Several checkers: a key pair. “Is the payload encrypted?” No; that would be JWE, and it is rarely needed. “Why 401 and not 403?” 401: I do not know who you are. 403: I know, but you may not."],
-      c: ["key","Signature with a fixed method, exp, aud, iss, required claims, and then the authorisation."], on: ["api"], o: {"mem":{"l":"“What do you check in a JWT?”","c":["valid token of customer 7","GET /orders/99 belongs to 8","403 or 404, in spite of the right signature"],"hl":[2]}},
-      f: [["api","mem","good","GET /orders/99 belongs to 8"]], note: "401 unknown · 403 known but not allowed", m: ["valid token of customer 7","GET /orders/99 belongs to 8","403 or 404, in spite of the right signature"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["A JWT is readable, signed and valid until its end. Your code fixes the method and checks signature, `exp`, `aud` and `iss`, in one single function. The server refuses `none`, never mixes HMAC with key pairs, and follows no address that stands in the token. Several checkers need a key pair, so that only the login service can sign.",
-          "Keep access tokens short and exchange refresh tokens at each use; a second use reveals a theft. Give each key a name and change it by plan: publish, wait, sign, wait, remove. Decide before you begin how you will call back a token, and be honest: if each request has to ask anyway, then take a session. And a valid token never replaces the question whether this person may do this."],
-      c: ["key","Fixed method, checked claims, short life, named keys, and a plan for revoking."], on: ["api"], o: {"mem":{"l":"The rules","c":["before going live","send none, a foreign aud, an old and a changed token","four times 401"],"hl":[2]}},
-      f: [["api","mem","good","send none, a foreign aud, an old and a changed token"]], note: "four tests: alg=none, wrong aud, expired, changed payload", m: ["before going live","send none, a foreign aud, an old and a changed token","four times 401"],
-      table: [["Attack","Protection"],["`alg: none`, HS/RS mix-up","fixed `algorithms`"],["token for another service","`aud`, `iss`"],["guessed secret","32 random bytes"],["stolen token","short `exp`, rotation, blocklist"]] },
-  ],
-  code: { title: 'PYTHON', name: "jwt_by_hand.py", src: `import base64
-import hashlib
-import hmac
-import json
-
-SECRET = b"32 random bytes from secrets.token_bytes"
-
-def b64(raw):
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-
-def unb64(text):
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-def part(obj):
-    return b64(json.dumps(obj, separators=(",", ":")).encode())
-
-def mac(text, key=SECRET):
-    return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
-
-def encode(claims):
-    text = part({"alg": "HS256", "typ": "JWT"}) + "." + part(claims)
-    return text + "." + mac(text)
-
-def naive_decode(token):                                 # how it must not be: obeys the token
-    header, payload, signature = token.split(".")
-    if json.loads(unb64(header))["alg"] == "none":
-        return json.loads(unb64(payload))
-    return json.loads(unb64(payload)) if hmac.compare_digest(mac(f"{header}.{payload}"), signature) else "bad"
-
-def decode(token, now, aud, iss):
-    try:
-        header, payload, signature = token.split(".")
-        if json.loads(unb64(header)).get("alg") != "HS256":          # the server decides
-            return "401 algorithm"
-        if not hmac.compare_digest(mac(f"{header}.{payload}"), signature):
-            return "401 signature"
-        c = json.loads(unb64(payload))                   # only now is the content worth reading
-    except ValueError:
-        return "401 format"
-    if not {"exp", "sub", "aud", "iss"} <= c.keys():
-        return "401 claim missing"
-    if now >= c["exp"]:
-        return "401 expired"
-    if c["aud"] != aud or c["iss"] != iss:
-        return "401 not for me"
-    return c["sub"]
-
-claims = {"sub": "7", "exp": 1600, "aud": "orders", "iss": "login"}
-token = encode(claims)
-head, body, sig = token.split(".")
-print("readable for all:", unb64(body).decode())
-
-def check(name, t, now=1000, aud="orders"):
-    print(f"{name:16}", decode(t, now, aud, "login"))
-
-check("genuine", token)
-none = part({"alg": "none"}) + "." + part({**claims, "sub": "1"}) + "."
-check("alg none", none)
-print(f"{'  naive says':16}", naive_decode(none)["sub"], "<- everybody is number 1")
-check("changed", f"{head}.{part({**claims, 'sub': '1'})}.{sig}")
-check("other service", token, aud="payroll")
-check("too late", token, now=1600)
-check("without exp", encode({"sub": "7", "aud": "orders", "iss": "login"}))`, out: `readable for all: {"sub":"7","exp":1600,"aud":"orders","iss":"login"}
-genuine          7
-alg none         401 algorithm
-  naive says     1 <- everybody is number 1
-changed          401 signature
-other service    401 not for me
-too late         401 expired
-without exp      401 claim missing
-` },
-  codes: [{ title: 'PYTHON', name: "pyjwt_service.py", lib: "PyJWT, cryptography", src: `import time
-
-import jwt
-from cryptography.hazmat.primitives.asymmetric import ec
-
-ISS, now = "https://login.example", int(time.time())
-keys = {kid: ec.generate_private_key(ec.SECP256R1()) for kid in ("2026-01", "2026-02")}
-JWKS = {kid: k.public_key() for kid, k in keys.items()}              # this is all the APIs get
-revoked = set()
-
-def issue(sub, aud, kid="2026-02", life=600, **extra):
-    claims = {"iss": ISS, "sub": sub, "aud": aud, "iat": now, "exp": now + life, "jti": f"t{sub}", **extra}
-    return jwt.encode(claims, keys[kid], algorithm="ES256", headers={"kid": kid})
-
-def current_user(token, service):                        # the only place that decodes
-    try:
-        key = JWKS[jwt.get_unverified_header(token).get("kid")]      # chooses among OUR keys only
-        claims = jwt.decode(token, key, algorithms=["ES256"], audience=service, issuer=ISS, leeway=5,
-                            options={"require": ["exp", "sub", "aud", "iss", "jti"]})
-    except (jwt.InvalidTokenError, KeyError) as e:
-        return f"401 ({type(e).__name__})"               # the name belongs in the log only
-    return "401 (revoked)" if claims["jti"] in revoked else claims["sub"]
-
-token = issue("7", "orders")
-print("genuine:      ", current_user(token, "orders"))
-print("wrong service:", current_user(token, "payroll"))
-print("expired:      ", current_user(issue("7", "orders", life=-60), "orders"))
-print("3 s too late: ", current_user(issue("7", "orders", life=-3), "orders"), "(leeway)")
-print("alg none:     ", current_user(jwt.encode({"sub": "1"}, None, algorithm="none",
-                                                headers={"kid": "2026-02"}), "orders"))
-print("HMAC forgery: ", current_user(jwt.encode({"sub": "1"}, "x" * 32, headers={"kid": "2026-02"}), "orders"))
-
-old = issue("8", "orders", kid="2026-01")
-print("old key:      ", current_user(old, "orders"))
-del JWKS["2026-01"]                                      # after the last old token has expired
-print("key removed:  ", current_user(old, "orders"))
-revoked.add("t7")
-print("revoked:      ", current_user(token, "orders"))`, out: `genuine:       7
-wrong service: 401 (InvalidAudienceError)
-expired:       401 (ExpiredSignatureError)
-3 s too late:  7 (leeway)
-alg none:      401 (InvalidAlgorithmError)
-HMAC forgery:  401 (InvalidAlgorithmError)
-old key:       8
-key removed:   401 (KeyError)
-revoked:       401 (revoked)
-` }, { title: 'PYTHON', name: "refresh_rotation.py", src: `import hashlib
-import secrets
-
-class Refresh:                                           # table of refresh tokens, hashes only
-    def __init__(self):
-        self.rows, self.dead = {}, set()                 # hash -> [user, family, used]
-
-    def _new(self, user, family):
-        token = secrets.token_urlsafe(32)
-        self.rows[hashlib.sha256(token.encode()).hexdigest()] = [user, family, False]
-        return token
-
-    def login(self, user):
-        return self._new(user, secrets.token_hex(4))
-
-    def exchange(self, token):
-        row = self.rows.get(hashlib.sha256(token.encode()).hexdigest())
-        if row is None or row[1] in self.dead:
-            return "401 log in again"
-        if row[2]:                                       # used before: two parties have it
-            self.dead.add(row[1])
-            return "401 theft! family revoked"
-        row[2] = True
-        return self._new(row[0], row[1])
-
-r = Refresh()
-first = r.login("ann")
-phone = r.login("ann")                                   # another device, another family
-stolen = first                                           # a thief copies it
-second = r.exchange(first)
-print("client renews:       ", len(second) == 43)
-print("thief tries the old: ", r.exchange(stolen))
-print("client’s new one:    ", r.exchange(second))
-print("the phone goes on:   ", len(r.exchange(phone)) == 43)`, out: `client renews:        True
-thief tries the old:  401 theft! family revoked
-client’s new one:     401 log in again
-the phone goes on:    True
-` }],
-  quiz: [["Why must `algorithms=[…]` stand in your code?",["It makes checking faster","Otherwise the token, so the attacker, would choose the method","Because Python needs a type"],1,"`none` and the mix-up of HS256 and RS256 were both possible because libraries obeyed the header."],["A token has a right signature and has not expired, but `aud` names another service. What do you do?",["Accept it, the signature is right","Ask the user","Refuse it with 401"],2,"It is genuine but was not issued for this door."],["A refresh token turns up for the second time. What does that mean?",["Somebody has a copy: revoke the whole family","The clock is wrong","The user has two tabs, ignore it"],0,"Each one is good for exactly one use. A second use reveals a theft."]],
-  cheat: ["`jwt.decode(t, key, algorithms=[\"ES256\"], audience=\"orders\", issuer=ISS, options={\"require\": [\"exp\", \"sub\", \"aud\", \"iss\"]})`","Catch `jwt.InvalidTokenError` → 401. One function for the whole project.","Signed, not encrypted: everybody can read the payload.","HS256: one application, 32 random bytes. RS256 / ES256 / EdDSA: only the login service can sign.","Never: `alg` from the token, `none`, HS and RS in one list, keys from `jku`.","Access 5–15 min; refresh: looked up, exchanged at each use, second use = theft.","Key change: publish, wait, sign with the new `kid`, wait, remove the old one.","Revoke: short `exp`, blocklist of `jti` until `exp`, or version number. One application: better a session."],
-}),
-/* == end jwt-python == */
 /* == oauth-oidc-python == */
 'oauth-oidc-python': lesson({
   min: 32,
@@ -887,6 +887,196 @@ def callback():
   cheat: ["OAuth 2 = may do (access token → API). OpenID Connect = is who (ID token → your app).","Flow: authorize → code in the browser → exchange on the server → tokens. Always with PKCE `S256`.","`state`: foreign callback · `nonce`: replayed ID token · PKCE: stolen code · exact `redirect_uri`.","Authlib: `authorize_redirect(…)`, `authorize_access_token()[\"userinfo\"]`, `server_metadata_url`.","Person = `(iss, sub)`. Join by e-mail only if verified and trusted, better after the old login.","API: 401 token, 403 scope (`split()`!), 403/404 right of the person.","Machine: `client_credentials`. Television, terminal: device flow. Never: implicit, password.","Afterwards your own session with a new number; do not write your own provider."],
 }),
 /* == end oauth-oidc-python == */
+/* == authorization-python == */
+'authorization-python': lesson({
+  min: 30,
+  learn: ["Separate “who are you” from “may you do this”","Build roles (RBAC) and see where they end","Decide by attributes and relations (ABAC, ReBAC)","Filter lists in the query and not afterwards","Isolate customers with row-level security in PostgreSQL","Keep the rules in one place, test them, and log the decisions"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["who","Person","user","known since the login"],["pol","Policy","shield","one place for all rules"],["obj","Object","file","order 99 of customer 8"],["db","Database","db","filters every row"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Logged in is not allowed", h: "What is still open after the login?", 
+      p: ["The login answers “who are you?”. After it comes a second question, at each single request: “may you do this, with this object?”. The first is called authentication, the second authorisation. The first you solve once and with a library. The second runs through your whole application, depends on your business, and no library knows that a clerk may cancel orders only up to 500 euros and only in their own branch.",
+          "That is why it is the most common gap: broken access control stands in first place of the OWASP list. It cannot be seen in the finished page, since everything works. One notices it only when somebody changes a number in the address. In this lesson we build a policy for a shop with several customers, from simple roles to rules about single rows, and at the end the database helps so that a forgotten check does no damage."],
+      c: ["key","401: I do not know you. 403: I know you, but no. Both questions belong to every request."], on: ["pol"], o: {"mem":{"l":"Logged in is not allowed","c":["Ann, logged in, wants order 99","whose is it, and what may she do?","allowed or 404"],"hl":[2]}},
+      f: [["pol","mem","good","whose is it, and what may she do?"]], note: "can(user, \"cancel\", order)      # who, what, with which object", m: ["Ann, logged in, wants order 99","whose is it, and what may she do?","allowed or 404"] },
+    { tag: "PROBLEM", n: "Rules everywhere", h: "What is wrong with if user.is_admin in each view?", 
+      p: ["It begins with one line in one view. A year later there are sixty places: `if user.is_admin or user.id == order.user_id`, here with branch, there without, and the export for CSV has forgotten it completely. When the shop introduces a role “support”, somebody has to find all sixty. Nobody can answer the question “who may see invoices?” without reading the whole program. And each new route is open until somebody remembers to protect it.",
+          "So collect the rules in one place: a function `can(user, action, obj)`, which gives yes or no, and which everybody calls. It is a pure function without a database and without a web framework, and therefore can be tested in milliseconds with a table of a hundred cases. The views only ask. And the default is no: an unknown action, an unknown role, a missing rule, all of this is refused."],
+      c: ["key","One function decides, all others ask. What no rule allows is forbidden."], bad: ["pol"], o: {"mem":{"l":"Rules everywhere","c":["60 scattered ifs","one module policy.py","“who may see invoices?” is answered in one place"],"hl":[2]}},
+      f: [["pol","mem","bad","one module policy.py"]], note: "if not can(user, \"invoice:read\", invoice): raise NotFound", m: ["60 scattered ifs","one module policy.py","“who may see invoices?” is answered in one place"] },
+    { tag: "CONCEPT", n: "Roles", h: "How far do you get with RBAC?", 
+      p: ["Role-based access control: a person has roles, a role has permissions, and the code asks only for the permission. `support` has `order:read` and `order:refund`, `warehouse` has `order:read` and `stock:write`. The important point is the last half sentence. Whoever asks for the role in the code, `if \"support\" in user.roles`, has to change the code for each new role. Whoever asks for `order:refund` changes only one table.",
+          "Roles fit well to what people do in a company, they are easy to explain and to check: who left the team loses the role. Django brings all this with it: `Group`, `Permission`, `user.has_perm(\"shop.refund_order\")`. Give each role as little as possible, and the administrator should be a role for a few minutes and not for everyday work. Who may give out roles is itself a permission, otherwise somebody makes themselves an administrator."],
+      c: ["key","People have roles, roles have permissions, the code asks for permissions."], on: ["who"], o: {"mem":{"l":"Roles","c":["Ann → support → order:refund","the code asks “order:refund?”","yes"],"hl":[2]}},
+      f: [["who","mem","good","the code asks “order:refund?”"]], note: "ROLES = {\"support\": {\"order:read\", \"order:refund\"}, \"warehouse\": {\"order:read\", \"stock:write\"}}", m: ["Ann → support → order:refund","the code asks “order:refund?”","yes"] },
+    { tag: "PROBLEM", n: "Where roles end", h: "Why do we suddenly have 200 roles?", 
+      p: ["“Support may refund, but only up to 500 euros, only in their own country, and not their own orders.” With roles alone this becomes `support_de_500`, then `support_fr_500`, `support_de_1000`, and soon there are more roles than people. The reason: a role says something about the person, but the rule here speaks about the object, the amount and the relation between the two. That does not fit into a name.",
+          "The sign that you have reached this point: names of roles contain countries, amounts, customers or project numbers. Then the role should stay rough, and the rest moves into a rule that looks at the object. By the way, even the simplest rule of all, “everybody sees only their own orders”, is no role. This is why a pure role system in a web shop never suffices, and why the check `has_perm` alone does not protect any order."],
+      c: ["warn","`has_perm(\"order:read\")` does not say which orders. Without a look at the object every order is open."], bad: ["who"], o: {"mem":{"l":"Where roles end","c":["support_de_500, support_fr_500, …","the condition is about the object","a rule instead of a role"],"hl":[2]}},
+      f: [["who","mem","bad","the condition is about the object"]], note: "\"may read orders\" ≠ \"may read THIS order\"", m: ["support_de_500, support_fr_500, …","the condition is about the object","a rule instead of a role"] },
+    { tag: "CONCEPT", n: "Attributes and relations", h: "How do ABAC and ReBAC decide?", 
+      p: ["With attributes (ABAC) the rule is a condition over person, action, object and circumstances: `order.country == user.country and order.total <= 500 and order.user_id != user.id`. In Python this is simply a function. It can do everything, including the time of day or the second factor, but it is harder to look through: “show me all who may see this order” cannot be read off a condition.",
+          "With relations (ReBAC) the right follows from connections, as in Google Drive: Ann is an editor of the folder, the document lies in the folder, so Ann may edit the document. Permission is a path in a graph. For sharing, teams within teams and folders this is the natural model; Google described it as Zanzibar, and OpenFGA and SpiceDB are open implementations of it. For most applications a mixture is enough: roles for the rough part, conditions and a few relations for the object."],
+      c: ["key","RBAC looks at the person, ABAC at properties, ReBAC at connections. Most applications mix them."], on: ["pol"], o: {"mem":{"l":"Attributes and relations","c":["Ann edits folder F, document D lies in F","path from Ann to D","may edit D"],"hl":[2]}},
+      f: [["pol","mem","good","path from Ann to D"]], note: "allowed = role_allows(user, action) and rule(user, order)", m: ["Ann edits folder F, document D lies in F","path from Ann to D","may edit D"],
+      table: [["Model","Question","Fits"],["RBAC","which role?","departments, admin pages"],["ABAC","which properties?","amounts, countries, times"],["ReBAC","which connection?","sharing, folders, teams"]] },
+    { tag: "CASE", n: "At which place?", h: "View, service or database: where do you check?", 
+      p: ["At the edge you can only check roughly: is somebody logged in, do they have the permission at all? In FastAPI this is a dependency, in Django a decorator. The object is not loaded there yet. The real check belongs into the service function that loads and changes, because each way leads through it: the web page, the API, the command line, the background job. If it stands only in the view, the job of tomorrow will forget it.",
+          "The user in the interface sees no button that they may not use; this is friendly but no protection, since a request can be sent without the button. And for writing: load, check and change in one transaction, or something can change between the check and the action. An old trap for updates is that you must check both states: the order as it is, and the order as it is to be, or somebody moves their order into a foreign account."],
+      c: ["key","Rough at the edge, exact where the object is loaded. A hidden button is no protection."], on: ["pol"], o: {"mem":{"l":"At which place?","c":["web page, API and job","all call orders.cancel(user, id)","one check for all ways"],"hl":[2]}},
+      f: [["pol","mem","good","all call orders.cancel(user, id)"]], note: "def cancel(user, order_id): order = load(...); require(user, \"order:cancel\", order); …", m: ["web page, API and job","all call orders.cancel(user, id)","one check for all ways"] },
+    { tag: "PROBLEM", n: "Lists", h: "Why is checking each object not enough?", 
+      p: ["`can(user, \"read\", order)` answers for one order. But the page shows a list, the search has hits, the export 10,000 rows, and the statistics a sum. If you load everything and throw away the forbidden ones afterwards, the page contains 3 instead of 20 entries, the count “1,204 hits” betrays foreign data, and it is slow. If you forget the filter once, everything is open, as in the CSV export of the third step.",
+          "So for lists the rule has to become a condition in the query: `visible_orders(user)` returns a query that already contains only what is allowed, and all lists, searches, sums and exports begin with it. Even loading by number goes through it: `visible_orders(user).get(id)`, and a foreign one is simply not there, which gives the right 404 by itself. The only danger is that the two versions of the rule, for one and for many, drift apart; a test compares them."],
+      c: ["key","Every query begins with “what may this person see?”, and never with all rows."], bad: ["db"], o: {"mem":{"l":"Lists","c":["Order.all()","visible_orders(user)","list, search, sum and export are right at once"],"hl":[2]}},
+      f: [["db","mem","bad","visible_orders(user)"]], note: "visible_orders(user).filter(status=\"open\").count()", m: ["Order.all()","visible_orders(user)","list, search, sum and export are right at once"] },
+    { tag: "SOLUTION", n: "Row-level security", h: "How does the database itself protect the customers?", 
+      p: ["Your software serves many companies from one database, and each table has a column `tenant_id`. One forgotten `WHERE tenant_id = …` shows company A the invoices of B: the worst case for such a product. PostgreSQL can enforce it. `ALTER TABLE orders ENABLE ROW LEVEL SECURITY` and `CREATE POLICY … USING (tenant_id = current_setting('app.tenant')::int)`. From then on each query sees only fitting rows, even `SELECT * FROM orders` without a condition.",
+          "At the start of each transaction the application sets the value: `SELECT set_config('app.tenant', %s, true)`. The `true` means only for this transaction, and that is important with a connection pool: otherwise the next request inherits the customer of the last one. Two more traps: the owner of a table and superusers are not affected, so use a separate database user and `FORCE ROW LEVEL SECURITY`. And `WITH CHECK` also stops the writing of foreign rows."],
+      c: ["key","The database adds the condition to every query, even to the one in which you forgot it."], on: ["db"], o: {"mem":{"l":"Row-level security","c":["SELECT * FROM orders, app.tenant = 7","the policy filters","only rows of customer 7"],"hl":[2]}},
+      f: [["db","mem","good","the policy filters"]], note: "SELECT set_config('app.tenant', '7', true);   -- true: only this transaction", m: ["SELECT * FROM orders, app.tenant = 7","the policy filters","only rows of customer 7"] },
+    { tag: "TRADE-OFF", n: "Policy engines", h: "When do you take Casbin, OPA or Cedar?", 
+      p: ["A policy engine moves the rules out of the code into files or a service of their own. Casbin is a library with a small model language and has a Python version. OPA is a service with the language Rego, much used for Kubernetes and for infrastructure. Cedar, from AWS, has a language made for permissions that can be analysed. OpenFGA and SpiceDB store relations. The gain: many services in different languages use the same rules, and they can be changed and checked without a new release.",
+          "The price: another language, one more part that has to run (and what if it does not answer? then no), and above all the data. The engine must know that order 99 belongs to customer 8, so you send it along or keep it there twice. For one Python application with thirty rules a module `policy.py` is clearer, faster and can be tested with pytest. Begin there. If you hide it behind `can()`, you can exchange it later."],
+      c: ["key","One application: a Python module. Many services with common rules: an engine."], on: ["pol"], o: {"mem":{"l":"Policy engines","c":["30 rules, one application","policy.py + pytest","no further service, no second language"],"hl":[2]}},
+      f: [["pol","mem","good","policy.py + pytest"]], note: "enforcer.enforce(\"ann\", \"orders/99\", \"read\")      # Casbin", m: ["30 rules, one application","policy.py + pytest","no further service, no second language"] },
+    { tag: "CASE", n: "Rights for a short time", h: "How do support and administrators work without holding all the keys?", 
+      p: ["Somebody in support has to look into a customer’s account, and an engineer has to repair a broken row at night. The easy solution is an account that may do everything, all year round. If it is stolen, everything is lost, and the log only says “admin”. The better one: everyday accounts have few rights, and the powerful one is borrowed. With a reason, for thirty minutes, with a second factor, and after that it is over by itself.",
+          "If support acts for a customer, both names stand in the session: who acts and for whom. The customer’s rights apply, usually for reading only, and changing the password or paying out stays blocked. A banner shows the state, so that nobody forgets it. For the really rare emergency there is a sealed account whose use wakes somebody up. All this costs an afternoon, and it answers the question that comes after every incident: who was it?"],
+      c: ["key","Powerful rights are borrowed, not owned: with a reason, an end and two names in the log."], on: ["who"], o: {"mem":{"l":"Rights for a short time","c":["support, ticket 512, 30 minutes","acts for customer 8, reading only","log: “Ben for customer 8”"],"hl":[2]}},
+      f: [["who","mem","good","acts for customer 8, reading only"]], note: "session = {\"user\": 8, \"actor\": \"ben\", \"reason\": \"ticket 512\", \"until\": now + 1800, \"scope\": \"read\"}", m: ["support, ticket 512, 30 minutes","acts for customer 8, reading only","log: “Ben for customer 8”"] },
+    { tag: "THEORY", n: "Tests and traces", h: "How do you know that the rules are right?", 
+      p: ["With a table. Rows are people, columns are actions, and in each cell stands yes or no, written by hand by somebody who knows the business. The test goes through all cells, also and above all through the noes, since what is forbidden nobody notices in everyday work. Then a second kind: a test that goes through all routes of the application and fails if one has no check. So a new route cannot be forgotten.",
+          "For the object level each test needs two customers: A creates something, B tries to read, change, delete, list and export it, and every time nothing may come back. In operation you log each refusal and each use of a powerful right with who, what, which object, and which rule. Many refusals from one person in a minute are a signal: somebody is counting up numbers. And once a quarter look at who has which role, for rights collect like dust."],
+      c: ["key","Test the noes: a table for the rules, two customers for the objects, a test over all routes."], on: ["pol"], o: {"mem":{"l":"Tests and traces","c":["customer B asks for the order of A","read, change, list, export","nothing, five times"],"hl":[2]}},
+      f: [["pol","mem","good","read, change, list, export"]], note: "for route in app.routes: assert is_protected(route) or route.path in PUBLIC", m: ["customer B asks for the order of A","read, change, list, export","nothing, five times"] },
+    { tag: "INTERVIEW", n: "“Design the permissions for a B2B shop”", h: "How do you proceed?", 
+      p: ["Begin with questions: who are the kinds of people, what are the objects, who shares with whom, how many customers? Then in layers: “The customer company is the outer border; I enforce it with `tenant_id` in each table and row-level security. Within it roles such as buyer, approver, administrator, which map to permissions. Conditions at the object: an approver approves only up to their limit and not their own order. Everything in one policy module, default no, called from the service layer. Lists come from `visible_…(user)`.”",
+          "Follow-ups: “RBAC or ABAC?” Roles for the rough part, conditions for the object. “404 or 403?” 404 if already the existence is a secret, 403 if the person knows of it and should be able to ask for the right. “Where are the rights kept, in the token?” Rough ones at most, for the token shows the state from ten minutes ago. “How do you help a customer as support?” With a visible, limited and logged change of identity, never with their password."],
+      c: ["key","From outside to inside: tenant, role, object. Then lists, tests and logs."], on: ["who"], o: {"mem":{"l":"“Design the permissions for a B2B shop”","c":["approver, limit 5,000, own order","the role says yes, the condition no","refused, with a reason in the log"],"hl":[2]}},
+      f: [["who","mem","good","the role says yes, the condition no"]], note: "tenant → role → condition → default no", m: ["approver, limit 5,000, own order","the role says yes, the condition no","refused, with a reason in the log"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Authorisation asks at each request: may this person do this with this object? The answer is given by one pure function, whose default is no. Roles describe what people do, and the code asks for permissions, not for roles. As soon as amounts, countries or ownership occur, a condition at the object belongs to it, and no further role.",
+          "Lists, searches, sums and exports begin with what is visible. If several customers live in one database, row-level security is the net under it, set anew in each transaction. The check stands where the object is loaded, so that every way passes through it. And the tests ask above all what must not work, with two customers and a table of noes. Then broken access control is no longer the first item on your list."],
+      c: ["key","One function, default no; filter lists in the query; test with two customers."], on: ["pol"], o: {"mem":{"l":"The rules","c":["a new route is written","can() or visible_…(), a test with customer B","only then finished"],"hl":[2]}},
+      f: [["pol","mem","good","can() or visible_…(), a test with customer B"]], note: "five attempts by customer B: read, change, delete, list, export", m: ["a new route is written","can() or visible_…(), a test with customer B","only then finished"],
+      table: [["Question","Place"],["logged in?","middleware, dependency"],["may they do it at all?","role → permission"],["with this object?","`can(user, action, obj)`"],["which rows?","`visible_orders(user)`"],["and if I forget it?","row-level security"]] },
+  ],
+  code: { title: 'PYTHON', name: "policy.py", src: `from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class User:
+    id: int
+    tenant: int
+    roles: frozenset = frozenset()
+    limit: int = 0
+
+@dataclass(frozen=True)
+class Order:
+    id: int
+    tenant: int
+    user_id: int
+    total: int
+
+ROLES = {"buyer": {"order:read", "order:create"},
+         "approver": {"order:read", "order:read_all", "order:approve"},
+         "auditor": {"order:read", "order:read_all"}}
+
+RULES = {}                                               # action -> function(user, obj)
+def rule(action):
+    return lambda f: RULES.setdefault(action, f)
+
+@rule("order:read")
+def _(user, order):
+    return order.user_id == user.id or has(user, "order:read_all")
+
+@rule("order:approve")
+def _(user, order):                                      # amount, and nobody approves their own order
+    return order.total <= user.limit and order.user_id != user.id
+
+def has(user, permission):
+    return any(permission in ROLES.get(r, ()) for r in user.roles)
+
+def can(user, action, obj):
+    if user.tenant != obj.tenant:                        # the outer border, before everything else
+        return False
+    condition = RULES.get(action)
+    return has(user, action) and condition is not None and condition(user, obj)      # default: no
+
+ann = User(1, tenant=7, roles=frozenset({"buyer"}))
+ben = User(2, tenant=7, roles=frozenset({"approver"}), limit=5000)
+eve = User(3, tenant=8, roles=frozenset({"approver", "auditor"}), limit=10**6)
+order = Order(99, tenant=7, user_id=1, total=1200)
+
+print(f"{'':16}ann   ben   eve (other company)")
+for action in ("order:read", "order:approve", "order:delete"):
+    print(f"{action:16}" + "  ".join("yes " if can(u, action, order) else "-   " for u in (ann, ben, eve)))
+print("above the limit:", can(ben, "order:approve", replace(order, total=5001)))
+print("own order:      ", can(ben, "order:approve", replace(order, user_id=2)))`, out: `                ann   ben   eve (other company)
+order:read      yes   yes   -   
+order:approve   -     yes   -   
+order:delete    -     -     -   
+above the limit: False
+own order:       False
+` },
+  codes: [{ title: 'PYTHON', name: "visible_rows.py", src: `import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+    CREATE TABLE orders(id INTEGER PRIMARY KEY, tenant, user_id, total);
+    INSERT INTO orders VALUES (1,7,1,100), (2,7,1,250), (3,7,2,900), (4,8,3,5000), (5,8,3,70);
+""")
+
+def visible_orders(user):                                # every query begins here
+    where, args = "tenant = :tenant", {"tenant": user["tenant"]}
+    if "auditor" not in user["roles"]:
+        where += " AND user_id = :me"
+        args["me"] = user["id"]
+    return f"(SELECT * FROM orders WHERE {where})", args
+
+def get(user, order_id):
+    source, args = visible_orders(user)
+    return db.execute(f"SELECT id, total FROM {source} WHERE id = :id", {**args, "id": order_id}).fetchone()
+
+def summary(user):
+    source, args = visible_orders(user)
+    return db.execute(f"SELECT count(*), sum(total) FROM {source}", args).fetchone()
+
+def allowed(user, row):                                  # the same rule for ONE object
+    return row[1] == user["tenant"] and ("auditor" in user["roles"] or row[2] == user["id"])
+
+ann = {"id": 1, "tenant": 7, "roles": set()}
+cleo = {"id": 9, "tenant": 7, "roles": {"auditor"}}
+print("ann:  own", get(ann, 1), "| a colleague’s", get(ann, 3), "| other company", get(ann, 4))
+print("cleo:", get(cleo, 3), "| other company", get(cleo, 4))
+print("count and sum:", summary(ann), summary(cleo))
+
+rows = db.execute("SELECT * FROM orders").fetchall()     # do both versions of the rule agree?
+for user in (ann, cleo):
+    assert {r[0] for r in rows if allowed(user, r)} == {r[0] for r in rows if get(user, r[0])}
+print("rule for one and rule for many agree")`, out: `ann:  own (1, 100) | a colleague’s None | other company None
+cleo: (3, 900) | other company None
+count and sum: (2, 350) (3, 1250)
+rule for one and rule for many agree
+` }, { title: 'PYTHON', name: "row_level.sql", norun: true, src: `-- PostgreSQL (no server here: shown, not run)
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders FORCE ROW LEVEL SECURITY;             -- also for the owner of the table
+
+CREATE POLICY tenant_only ON orders
+    USING      (tenant_id = current_setting('app.tenant')::int)      -- which rows are visible
+    WITH CHECK (tenant_id = current_setting('app.tenant')::int);     -- which may be written
+
+-- the application, at the beginning of EVERY transaction:
+BEGIN;
+SELECT set_config('app.tenant', '7', true);              -- true: ends with the transaction
+SELECT * FROM orders;                                    -- only customer 7, without a WHERE
+INSERT INTO orders (tenant_id, total) VALUES (8, 10);    -- error: violates row-level security
+ROLLBACK;` }],
+  quiz: [["Why should the code ask for `order:refund` and not for the role `support`?",["Because roles are secret","A new role then needs only a change in one table","It is shorter"],1,"Roles map to permissions. The code does not have to know which roles exist."],["A list shows only allowed orders, but the count says 1,204 hits. What is wrong?",["The filter happens after loading instead of in the query","The count is cached","Nothing"],0,"Every list, search and sum must begin with what this person may see."],["Why `set_config('app.tenant', …, true)` with `true`?",["It is faster","It switches the policy on","The value ends with the transaction, so the next request on this connection does not inherit it"],2,"Connections come from a pool and are used again by others."]],
+  cheat: ["`can(user, action, obj)`: one pure function, default no, called where the object is loaded.","RBAC: people → roles → permissions; the code asks for permissions.","Amount, country, owner → a condition at the object (ABAC), no new role. Sharing, folders → relations (ReBAC).","Lists, search, count, export: always from `visible_orders(user)`.","Several customers: `tenant_id` everywhere + row-level security, `set_config(…, true)` per transaction, `FORCE`.","404 if the existence is secret, 403 if known, 401 if not logged in.","Tests: table with noes, customer B against objects of A, every route protected.","Policy engine (Casbin, OPA, Cedar, OpenFGA) only when several services share rules."],
+}),
+/* == end authorization-python == */
 /* == owasp-python == */
 'owasp-python': lesson({
   min: 34,
@@ -1141,194 +1331,4 @@ input as a value:    Hello {{ 7 * 7 }}
   cheat: ["SQL: `execute(\"… WHERE id = ?\", (id,))`; column names from a dictionary.","Shell: `subprocess.run([\"prog\", \"--\", name])`, never `shell=True` with foreign text.","Templates: `autoescape` on, input as a value, never `render_template_string(f\"…\")`, be careful with `| safe`.","Loading: `json`, `yaml.safe_load`, `ast.literal_eval`; never `pickle`, `eval` on foreign data.","Files: `p = (base / name).resolve(); p.is_relative_to(base)`; tar with `filter=\"data\"`; limit sizes.","SSRF: list of hosts; or https only, every resolved address `is_global`, check each redirect.","Errors: in doubt no; `DEBUG = False`; no `assert` for permissions; settings with `os.environ[\"X\"]`.","Pipeline: `ruff check --select S`, `pip-audit`, lock file with hashes."],
 }),
 /* == end owasp-python == */
-/* == authorization-python == */
-'authorization-python': lesson({
-  min: 30,
-  learn: ["Separate “who are you” from “may you do this”","Build roles (RBAC) and see where they end","Decide by attributes and relations (ABAC, ReBAC)","Filter lists in the query and not afterwards","Isolate customers with row-level security in PostgreSQL","Keep the rules in one place, test them, and log the decisions"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["who","Person","user","known since the login"],["pol","Policy","shield","one place for all rules"],["obj","Object","file","order 99 of customer 8"],["db","Database","db","filters every row"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Logged in is not allowed", h: "What is still open after the login?", 
-      p: ["The login answers “who are you?”. After it comes a second question, at each single request: “may you do this, with this object?”. The first is called authentication, the second authorisation. The first you solve once and with a library. The second runs through your whole application, depends on your business, and no library knows that a clerk may cancel orders only up to 500 euros and only in their own branch.",
-          "That is why it is the most common gap: broken access control stands in first place of the OWASP list. It cannot be seen in the finished page, since everything works. One notices it only when somebody changes a number in the address. In this lesson we build a policy for a shop with several customers, from simple roles to rules about single rows, and at the end the database helps so that a forgotten check does no damage."],
-      c: ["key","401: I do not know you. 403: I know you, but no. Both questions belong to every request."], on: ["pol"], o: {"mem":{"l":"Logged in is not allowed","c":["Ann, logged in, wants order 99","whose is it, and what may she do?","allowed or 404"],"hl":[2]}},
-      f: [["pol","mem","good","whose is it, and what may she do?"]], note: "can(user, \"cancel\", order)      # who, what, with which object", m: ["Ann, logged in, wants order 99","whose is it, and what may she do?","allowed or 404"] },
-    { tag: "PROBLEM", n: "Rules everywhere", h: "What is wrong with if user.is_admin in each view?", 
-      p: ["It begins with one line in one view. A year later there are sixty places: `if user.is_admin or user.id == order.user_id`, here with branch, there without, and the export for CSV has forgotten it completely. When the shop introduces a role “support”, somebody has to find all sixty. Nobody can answer the question “who may see invoices?” without reading the whole program. And each new route is open until somebody remembers to protect it.",
-          "So collect the rules in one place: a function `can(user, action, obj)`, which gives yes or no, and which everybody calls. It is a pure function without a database and without a web framework, and therefore can be tested in milliseconds with a table of a hundred cases. The views only ask. And the default is no: an unknown action, an unknown role, a missing rule, all of this is refused."],
-      c: ["key","One function decides, all others ask. What no rule allows is forbidden."], bad: ["pol"], o: {"mem":{"l":"Rules everywhere","c":["60 scattered ifs","one module policy.py","“who may see invoices?” is answered in one place"],"hl":[2]}},
-      f: [["pol","mem","bad","one module policy.py"]], note: "if not can(user, \"invoice:read\", invoice): raise NotFound", m: ["60 scattered ifs","one module policy.py","“who may see invoices?” is answered in one place"] },
-    { tag: "CONCEPT", n: "Roles", h: "How far do you get with RBAC?", 
-      p: ["Role-based access control: a person has roles, a role has permissions, and the code asks only for the permission. `support` has `order:read` and `order:refund`, `warehouse` has `order:read` and `stock:write`. The important point is the last half sentence. Whoever asks for the role in the code, `if \"support\" in user.roles`, has to change the code for each new role. Whoever asks for `order:refund` changes only one table.",
-          "Roles fit well to what people do in a company, they are easy to explain and to check: who left the team loses the role. Django brings all this with it: `Group`, `Permission`, `user.has_perm(\"shop.refund_order\")`. Give each role as little as possible, and the administrator should be a role for a few minutes and not for everyday work. Who may give out roles is itself a permission, otherwise somebody makes themselves an administrator."],
-      c: ["key","People have roles, roles have permissions, the code asks for permissions."], on: ["who"], o: {"mem":{"l":"Roles","c":["Ann → support → order:refund","the code asks “order:refund?”","yes"],"hl":[2]}},
-      f: [["who","mem","good","the code asks “order:refund?”"]], note: "ROLES = {\"support\": {\"order:read\", \"order:refund\"}, \"warehouse\": {\"order:read\", \"stock:write\"}}", m: ["Ann → support → order:refund","the code asks “order:refund?”","yes"] },
-    { tag: "PROBLEM", n: "Where roles end", h: "Why do we suddenly have 200 roles?", 
-      p: ["“Support may refund, but only up to 500 euros, only in their own country, and not their own orders.” With roles alone this becomes `support_de_500`, then `support_fr_500`, `support_de_1000`, and soon there are more roles than people. The reason: a role says something about the person, but the rule here speaks about the object, the amount and the relation between the two. That does not fit into a name.",
-          "The sign that you have reached this point: names of roles contain countries, amounts, customers or project numbers. Then the role should stay rough, and the rest moves into a rule that looks at the object. By the way, even the simplest rule of all, “everybody sees only their own orders”, is no role. This is why a pure role system in a web shop never suffices, and why the check `has_perm` alone does not protect any order."],
-      c: ["warn","`has_perm(\"order:read\")` does not say which orders. Without a look at the object every order is open."], bad: ["who"], o: {"mem":{"l":"Where roles end","c":["support_de_500, support_fr_500, …","the condition is about the object","a rule instead of a role"],"hl":[2]}},
-      f: [["who","mem","bad","the condition is about the object"]], note: "\"may read orders\" ≠ \"may read THIS order\"", m: ["support_de_500, support_fr_500, …","the condition is about the object","a rule instead of a role"] },
-    { tag: "CONCEPT", n: "Attributes and relations", h: "How do ABAC and ReBAC decide?", 
-      p: ["With attributes (ABAC) the rule is a condition over person, action, object and circumstances: `order.country == user.country and order.total <= 500 and order.user_id != user.id`. In Python this is simply a function. It can do everything, including the time of day or the second factor, but it is harder to look through: “show me all who may see this order” cannot be read off a condition.",
-          "With relations (ReBAC) the right follows from connections, as in Google Drive: Ann is an editor of the folder, the document lies in the folder, so Ann may edit the document. Permission is a path in a graph. For sharing, teams within teams and folders this is the natural model; Google described it as Zanzibar, and OpenFGA and SpiceDB are open implementations of it. For most applications a mixture is enough: roles for the rough part, conditions and a few relations for the object."],
-      c: ["key","RBAC looks at the person, ABAC at properties, ReBAC at connections. Most applications mix them."], on: ["pol"], o: {"mem":{"l":"Attributes and relations","c":["Ann edits folder F, document D lies in F","path from Ann to D","may edit D"],"hl":[2]}},
-      f: [["pol","mem","good","path from Ann to D"]], note: "allowed = role_allows(user, action) and rule(user, order)", m: ["Ann edits folder F, document D lies in F","path from Ann to D","may edit D"],
-      table: [["Model","Question","Fits"],["RBAC","which role?","departments, admin pages"],["ABAC","which properties?","amounts, countries, times"],["ReBAC","which connection?","sharing, folders, teams"]] },
-    { tag: "CASE", n: "At which place?", h: "View, service or database: where do you check?", 
-      p: ["At the edge you can only check roughly: is somebody logged in, do they have the permission at all? In FastAPI this is a dependency, in Django a decorator. The object is not loaded there yet. The real check belongs into the service function that loads and changes, because each way leads through it: the web page, the API, the command line, the background job. If it stands only in the view, the job of tomorrow will forget it.",
-          "The user in the interface sees no button that they may not use; this is friendly but no protection, since a request can be sent without the button. And for writing: load, check and change in one transaction, or something can change between the check and the action. An old trap for updates is that you must check both states: the order as it is, and the order as it is to be, or somebody moves their order into a foreign account."],
-      c: ["key","Rough at the edge, exact where the object is loaded. A hidden button is no protection."], on: ["pol"], o: {"mem":{"l":"At which place?","c":["web page, API and job","all call orders.cancel(user, id)","one check for all ways"],"hl":[2]}},
-      f: [["pol","mem","good","all call orders.cancel(user, id)"]], note: "def cancel(user, order_id): order = load(...); require(user, \"order:cancel\", order); …", m: ["web page, API and job","all call orders.cancel(user, id)","one check for all ways"] },
-    { tag: "PROBLEM", n: "Lists", h: "Why is checking each object not enough?", 
-      p: ["`can(user, \"read\", order)` answers for one order. But the page shows a list, the search has hits, the export 10,000 rows, and the statistics a sum. If you load everything and throw away the forbidden ones afterwards, the page contains 3 instead of 20 entries, the count “1,204 hits” betrays foreign data, and it is slow. If you forget the filter once, everything is open, as in the CSV export of the third step.",
-          "So for lists the rule has to become a condition in the query: `visible_orders(user)` returns a query that already contains only what is allowed, and all lists, searches, sums and exports begin with it. Even loading by number goes through it: `visible_orders(user).get(id)`, and a foreign one is simply not there, which gives the right 404 by itself. The only danger is that the two versions of the rule, for one and for many, drift apart; a test compares them."],
-      c: ["key","Every query begins with “what may this person see?”, and never with all rows."], bad: ["db"], o: {"mem":{"l":"Lists","c":["Order.all()","visible_orders(user)","list, search, sum and export are right at once"],"hl":[2]}},
-      f: [["db","mem","bad","visible_orders(user)"]], note: "visible_orders(user).filter(status=\"open\").count()", m: ["Order.all()","visible_orders(user)","list, search, sum and export are right at once"] },
-    { tag: "SOLUTION", n: "Row-level security", h: "How does the database itself protect the customers?", 
-      p: ["Your software serves many companies from one database, and each table has a column `tenant_id`. One forgotten `WHERE tenant_id = …` shows company A the invoices of B: the worst case for such a product. PostgreSQL can enforce it. `ALTER TABLE orders ENABLE ROW LEVEL SECURITY` and `CREATE POLICY … USING (tenant_id = current_setting('app.tenant')::int)`. From then on each query sees only fitting rows, even `SELECT * FROM orders` without a condition.",
-          "At the start of each transaction the application sets the value: `SELECT set_config('app.tenant', %s, true)`. The `true` means only for this transaction, and that is important with a connection pool: otherwise the next request inherits the customer of the last one. Two more traps: the owner of a table and superusers are not affected, so use a separate database user and `FORCE ROW LEVEL SECURITY`. And `WITH CHECK` also stops the writing of foreign rows."],
-      c: ["key","The database adds the condition to every query, even to the one in which you forgot it."], on: ["db"], o: {"mem":{"l":"Row-level security","c":["SELECT * FROM orders, app.tenant = 7","the policy filters","only rows of customer 7"],"hl":[2]}},
-      f: [["db","mem","good","the policy filters"]], note: "SELECT set_config('app.tenant', '7', true);   -- true: only this transaction", m: ["SELECT * FROM orders, app.tenant = 7","the policy filters","only rows of customer 7"] },
-    { tag: "TRADE-OFF", n: "Policy engines", h: "When do you take Casbin, OPA or Cedar?", 
-      p: ["A policy engine moves the rules out of the code into files or a service of their own. Casbin is a library with a small model language and has a Python version. OPA is a service with the language Rego, much used for Kubernetes and for infrastructure. Cedar, from AWS, has a language made for permissions that can be analysed. OpenFGA and SpiceDB store relations. The gain: many services in different languages use the same rules, and they can be changed and checked without a new release.",
-          "The price: another language, one more part that has to run (and what if it does not answer? then no), and above all the data. The engine must know that order 99 belongs to customer 8, so you send it along or keep it there twice. For one Python application with thirty rules a module `policy.py` is clearer, faster and can be tested with pytest. Begin there. If you hide it behind `can()`, you can exchange it later."],
-      c: ["key","One application: a Python module. Many services with common rules: an engine."], on: ["pol"], o: {"mem":{"l":"Policy engines","c":["30 rules, one application","policy.py + pytest","no further service, no second language"],"hl":[2]}},
-      f: [["pol","mem","good","policy.py + pytest"]], note: "enforcer.enforce(\"ann\", \"orders/99\", \"read\")      # Casbin", m: ["30 rules, one application","policy.py + pytest","no further service, no second language"] },
-    { tag: "CASE", n: "Rights for a short time", h: "How do support and administrators work without holding all the keys?", 
-      p: ["Somebody in support has to look into a customer’s account, and an engineer has to repair a broken row at night. The easy solution is an account that may do everything, all year round. If it is stolen, everything is lost, and the log only says “admin”. The better one: everyday accounts have few rights, and the powerful one is borrowed. With a reason, for thirty minutes, with a second factor, and after that it is over by itself.",
-          "If support acts for a customer, both names stand in the session: who acts and for whom. The customer’s rights apply, usually for reading only, and changing the password or paying out stays blocked. A banner shows the state, so that nobody forgets it. For the really rare emergency there is a sealed account whose use wakes somebody up. All this costs an afternoon, and it answers the question that comes after every incident: who was it?"],
-      c: ["key","Powerful rights are borrowed, not owned: with a reason, an end and two names in the log."], on: ["who"], o: {"mem":{"l":"Rights for a short time","c":["support, ticket 512, 30 minutes","acts for customer 8, reading only","log: “Ben for customer 8”"],"hl":[2]}},
-      f: [["who","mem","good","acts for customer 8, reading only"]], note: "session = {\"user\": 8, \"actor\": \"ben\", \"reason\": \"ticket 512\", \"until\": now + 1800, \"scope\": \"read\"}", m: ["support, ticket 512, 30 minutes","acts for customer 8, reading only","log: “Ben for customer 8”"] },
-    { tag: "THEORY", n: "Tests and traces", h: "How do you know that the rules are right?", 
-      p: ["With a table. Rows are people, columns are actions, and in each cell stands yes or no, written by hand by somebody who knows the business. The test goes through all cells, also and above all through the noes, since what is forbidden nobody notices in everyday work. Then a second kind: a test that goes through all routes of the application and fails if one has no check. So a new route cannot be forgotten.",
-          "For the object level each test needs two customers: A creates something, B tries to read, change, delete, list and export it, and every time nothing may come back. In operation you log each refusal and each use of a powerful right with who, what, which object, and which rule. Many refusals from one person in a minute are a signal: somebody is counting up numbers. And once a quarter look at who has which role, for rights collect like dust."],
-      c: ["key","Test the noes: a table for the rules, two customers for the objects, a test over all routes."], on: ["pol"], o: {"mem":{"l":"Tests and traces","c":["customer B asks for the order of A","read, change, list, export","nothing, five times"],"hl":[2]}},
-      f: [["pol","mem","good","read, change, list, export"]], note: "for route in app.routes: assert is_protected(route) or route.path in PUBLIC", m: ["customer B asks for the order of A","read, change, list, export","nothing, five times"] },
-    { tag: "INTERVIEW", n: "“Design the permissions for a B2B shop”", h: "How do you proceed?", 
-      p: ["Begin with questions: who are the kinds of people, what are the objects, who shares with whom, how many customers? Then in layers: “The customer company is the outer border; I enforce it with `tenant_id` in each table and row-level security. Within it roles such as buyer, approver, administrator, which map to permissions. Conditions at the object: an approver approves only up to their limit and not their own order. Everything in one policy module, default no, called from the service layer. Lists come from `visible_…(user)`.”",
-          "Follow-ups: “RBAC or ABAC?” Roles for the rough part, conditions for the object. “404 or 403?” 404 if already the existence is a secret, 403 if the person knows of it and should be able to ask for the right. “Where are the rights kept, in the token?” Rough ones at most, for the token shows the state from ten minutes ago. “How do you help a customer as support?” With a visible, limited and logged change of identity, never with their password."],
-      c: ["key","From outside to inside: tenant, role, object. Then lists, tests and logs."], on: ["who"], o: {"mem":{"l":"“Design the permissions for a B2B shop”","c":["approver, limit 5,000, own order","the role says yes, the condition no","refused, with a reason in the log"],"hl":[2]}},
-      f: [["who","mem","good","the role says yes, the condition no"]], note: "tenant → role → condition → default no", m: ["approver, limit 5,000, own order","the role says yes, the condition no","refused, with a reason in the log"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["Authorisation asks at each request: may this person do this with this object? The answer is given by one pure function, whose default is no. Roles describe what people do, and the code asks for permissions, not for roles. As soon as amounts, countries or ownership occur, a condition at the object belongs to it, and no further role.",
-          "Lists, searches, sums and exports begin with what is visible. If several customers live in one database, row-level security is the net under it, set anew in each transaction. The check stands where the object is loaded, so that every way passes through it. And the tests ask above all what must not work, with two customers and a table of noes. Then broken access control is no longer the first item on your list."],
-      c: ["key","One function, default no; filter lists in the query; test with two customers."], on: ["pol"], o: {"mem":{"l":"The rules","c":["a new route is written","can() or visible_…(), a test with customer B","only then finished"],"hl":[2]}},
-      f: [["pol","mem","good","can() or visible_…(), a test with customer B"]], note: "five attempts by customer B: read, change, delete, list, export", m: ["a new route is written","can() or visible_…(), a test with customer B","only then finished"],
-      table: [["Question","Place"],["logged in?","middleware, dependency"],["may they do it at all?","role → permission"],["with this object?","`can(user, action, obj)`"],["which rows?","`visible_orders(user)`"],["and if I forget it?","row-level security"]] },
-  ],
-  code: { title: 'PYTHON', name: "policy.py", src: `from dataclasses import dataclass, replace
-
-@dataclass(frozen=True)
-class User:
-    id: int
-    tenant: int
-    roles: frozenset = frozenset()
-    limit: int = 0
-
-@dataclass(frozen=True)
-class Order:
-    id: int
-    tenant: int
-    user_id: int
-    total: int
-
-ROLES = {"buyer": {"order:read", "order:create"},
-         "approver": {"order:read", "order:read_all", "order:approve"},
-         "auditor": {"order:read", "order:read_all"}}
-
-RULES = {}                                               # action -> function(user, obj)
-def rule(action):
-    return lambda f: RULES.setdefault(action, f)
-
-@rule("order:read")
-def _(user, order):
-    return order.user_id == user.id or has(user, "order:read_all")
-
-@rule("order:approve")
-def _(user, order):                                      # amount, and nobody approves their own order
-    return order.total <= user.limit and order.user_id != user.id
-
-def has(user, permission):
-    return any(permission in ROLES.get(r, ()) for r in user.roles)
-
-def can(user, action, obj):
-    if user.tenant != obj.tenant:                        # the outer border, before everything else
-        return False
-    condition = RULES.get(action)
-    return has(user, action) and condition is not None and condition(user, obj)      # default: no
-
-ann = User(1, tenant=7, roles=frozenset({"buyer"}))
-ben = User(2, tenant=7, roles=frozenset({"approver"}), limit=5000)
-eve = User(3, tenant=8, roles=frozenset({"approver", "auditor"}), limit=10**6)
-order = Order(99, tenant=7, user_id=1, total=1200)
-
-print(f"{'':16}ann   ben   eve (other company)")
-for action in ("order:read", "order:approve", "order:delete"):
-    print(f"{action:16}" + "  ".join("yes " if can(u, action, order) else "-   " for u in (ann, ben, eve)))
-print("above the limit:", can(ben, "order:approve", replace(order, total=5001)))
-print("own order:      ", can(ben, "order:approve", replace(order, user_id=2)))`, out: `                ann   ben   eve (other company)
-order:read      yes   yes   -   
-order:approve   -     yes   -   
-order:delete    -     -     -   
-above the limit: False
-own order:       False
-` },
-  codes: [{ title: 'PYTHON', name: "visible_rows.py", src: `import sqlite3
-
-db = sqlite3.connect(":memory:")
-db.executescript("""
-    CREATE TABLE orders(id INTEGER PRIMARY KEY, tenant, user_id, total);
-    INSERT INTO orders VALUES (1,7,1,100), (2,7,1,250), (3,7,2,900), (4,8,3,5000), (5,8,3,70);
-""")
-
-def visible_orders(user):                                # every query begins here
-    where, args = "tenant = :tenant", {"tenant": user["tenant"]}
-    if "auditor" not in user["roles"]:
-        where += " AND user_id = :me"
-        args["me"] = user["id"]
-    return f"(SELECT * FROM orders WHERE {where})", args
-
-def get(user, order_id):
-    source, args = visible_orders(user)
-    return db.execute(f"SELECT id, total FROM {source} WHERE id = :id", {**args, "id": order_id}).fetchone()
-
-def summary(user):
-    source, args = visible_orders(user)
-    return db.execute(f"SELECT count(*), sum(total) FROM {source}", args).fetchone()
-
-def allowed(user, row):                                  # the same rule for ONE object
-    return row[1] == user["tenant"] and ("auditor" in user["roles"] or row[2] == user["id"])
-
-ann = {"id": 1, "tenant": 7, "roles": set()}
-cleo = {"id": 9, "tenant": 7, "roles": {"auditor"}}
-print("ann:  own", get(ann, 1), "| a colleague’s", get(ann, 3), "| other company", get(ann, 4))
-print("cleo:", get(cleo, 3), "| other company", get(cleo, 4))
-print("count and sum:", summary(ann), summary(cleo))
-
-rows = db.execute("SELECT * FROM orders").fetchall()     # do both versions of the rule agree?
-for user in (ann, cleo):
-    assert {r[0] for r in rows if allowed(user, r)} == {r[0] for r in rows if get(user, r[0])}
-print("rule for one and rule for many agree")`, out: `ann:  own (1, 100) | a colleague’s None | other company None
-cleo: (3, 900) | other company None
-count and sum: (2, 350) (3, 1250)
-rule for one and rule for many agree
-` }, { title: 'PYTHON', name: "row_level.sql", norun: true, src: `-- PostgreSQL (no server here: shown, not run)
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
-ALTER TABLE orders FORCE ROW LEVEL SECURITY;             -- also for the owner of the table
-
-CREATE POLICY tenant_only ON orders
-    USING      (tenant_id = current_setting('app.tenant')::int)      -- which rows are visible
-    WITH CHECK (tenant_id = current_setting('app.tenant')::int);     -- which may be written
-
--- the application, at the beginning of EVERY transaction:
-BEGIN;
-SELECT set_config('app.tenant', '7', true);              -- true: ends with the transaction
-SELECT * FROM orders;                                    -- only customer 7, without a WHERE
-INSERT INTO orders (tenant_id, total) VALUES (8, 10);    -- error: violates row-level security
-ROLLBACK;` }],
-  quiz: [["Why should the code ask for `order:refund` and not for the role `support`?",["Because roles are secret","A new role then needs only a change in one table","It is shorter"],1,"Roles map to permissions. The code does not have to know which roles exist."],["A list shows only allowed orders, but the count says 1,204 hits. What is wrong?",["The filter happens after loading instead of in the query","The count is cached","Nothing"],0,"Every list, search and sum must begin with what this person may see."],["Why `set_config('app.tenant', …, true)` with `true`?",["It is faster","It switches the policy on","The value ends with the transaction, so the next request on this connection does not inherit it"],2,"Connections come from a pool and are used again by others."]],
-  cheat: ["`can(user, action, obj)`: one pure function, default no, called where the object is loaded.","RBAC: people → roles → permissions; the code asks for permissions.","Amount, country, owner → a condition at the object (ABAC), no new role. Sharing, folders → relations (ReBAC).","Lists, search, count, export: always from `visible_orders(user)`.","Several customers: `tenant_id` everywhere + row-level security, `set_config(…, true)` per transaction, `FORCE`.","404 if the existence is secret, 403 if known, 401 if not logged in.","Tests: table with noes, customer B against objects of A, every route protected.","Policy engine (Casbin, OPA, Cedar, OpenFGA) only when several services share rules."],
-}),
-/* == end authorization-python == */
 };

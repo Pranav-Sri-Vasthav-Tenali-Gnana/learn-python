@@ -28,7 +28,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [ ] **S09** · S · m38 Databases from Python + m39 SQLAlchemy 2 & Alembic (17)
 - [ ] **S10** · S · m43a Django: Core (9)
 - [ ] **S11** · S · m43b Django: APIs, Security & Operation + m44 FastAPI from the Inside (15)
-- [ ] **S12** · S · m41 WSGI, ASGI & Servers + m45 Authentication & Web Security in Python (12) ⏸ partial: m41 is ready; m45 is still to do
+- [x] **S12** · S · m41 WSGI, ASGI & Servers + m45 Authentication & Web Security in Python (12)
 - [ ] **S13** · S · m47 Background Jobs & Messaging + m46 Architecture & Microservices in Python (13)
 - [ ] **S14** · S · m61 Low-Level Design in Python: Foundations + m65 Python Interview Mastery (13)
 
