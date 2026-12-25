@@ -6,9 +6,12 @@
 import { MODULES, files, READY } from '../js/course.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cpus, tmpdir } from 'node:os';
+import { cpus, tmpdir, homedir } from 'node:os';
+import { existsSync } from 'node:fs';
 const args = process.argv.slice(2), want = args.filter(a => !a.startsWith('--')), show = args.includes('--print');
 const RUN = fileURLToPath(new URL('./pyrun_one.py', import.meta.url)), LIMIT = 20000, JOBS = Math.max(2, Math.min(6, cpus().length - 2));
+// Windows has no time zone files: use the ones of Anaconda if they are there (otherwise zoneinfo needs the tzdata package).
+const TZ = process.env.PYTHONTZPATH || `${homedir()}\\anaconda3\\share\\zoneinfo`; if (existsSync(TZ)) process.env.PYTHONTZPATH = TZ;
 const list = spawnSync('py', ['-0p'], { encoding: 'utf8' }).stdout || '';
 const requested = args.find(a => a.startsWith('--python='))?.slice(9);
 const pys = [...list.matchAll(/-V:(\d+)\.(\d+)\s+\*?\s*(\S.*python\.exe)/g)].filter(m => !requested || requested === m[1] + '.' + m[2]).map(m => ({ v: +m[1] * 100 + +m[2], exe: m[3].trim() })).sort((a, b) => b.v - a.v);
