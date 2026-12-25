@@ -526,4 +526,237 @@ else:
         return tuple(sorted(self._prices))`],
 ],
 /* == end code-smells == */
+/* == refactoring-legacy == */
+'refactoring-legacy': [
+  ["m", "What is refactoring in the strict sense?", ["A change of the structure that keeps the observable behaviour","Any change that makes code shorter","Correcting mistakes in old code","A rewrite with modern syntax"], 0, "Corrections and new functions change behaviour. They belong into other commits."],
+  ["m", "How does Michael Feathers define legacy code?", ["Code older than ten years","Code in an old language version","Code without tests","Code whose author has left"], 2, "Without a net nobody can say whether a change broke something."],
+  ["m", "You write `assert fare(3.2) == -1` for old code. Why such a nonsense value?", ["To document a mistake","The failure shows the real value, which you then put into the test","Because negative values are allowed","So that the test is skipped"], 1, "That is how a characterisation test is born."],
+  ["m", "What does a characterisation test say about correctness?", ["The code is right","The code is wrong","The code meets the specification","Nothing, it only records what happens today"], 3, "It tells you when something changes, not whether it was good."],
+  ["m", "Which inputs belong into a golden master?", ["Typical ones and the edges: 0, limits, just beside them, negative, None","Only random ones","Only the ones that work","One is enough"], 0, "Special cases live at the edges."],
+  ["m", "What does branch coverage tell you before a refactoring?", ["That the code is free of errors","Which branches your recorded inputs have never reached","How many tests are too many","Which code is slow"], 1, "There the net has a hole."],
+  ["m", "You notice an obvious mistake during a refactoring. What is the right order?", ["Correct it at once and go on","Delete the test that shows it","Record it, ask about it, correct it in a commit of its own","Start again from zero"], 2, "Others may have built on it, and the change must be visible in the history."],
+  ["m", "What is a seam?", ["A gap in the test coverage","The border between two commits","An interface that is deprecated","A place where behaviour can be exchanged without changing the code there"], 3, "For example a name that can be patched, or a parameter with a default."],
+  ["m", "What speaks against keeping `mock.patch(\"fare.get_price\")` for ever?", ["The test knows the inside, module and name, and breaks when the code is restructured","It is slow","It works only with classes","It changes the production code"], 0, "It is a first foothold. A parameter is the lasting seam."],
+  ["m", "What does “sprout” mean?", ["To delete unused code","To split a class","To write new logic as a separate, tested function and call it from the old code","To create a branch in Git"], 2, "The old block does not grow, and the new part is clean from the start."],
+  ["m", "How does “wrap” work?", ["The code is put into a try block","The old function gets another name, and a new one with the old name calls it and adds something","All lines are wrapped at 79 characters","The old module becomes a package"], 1, "The callers notice nothing."],
+  ["m", "The tests are red after a step. What do you do first?", ["Look for the mistake with the debugger","Adapt the tests","Go on, it will be fine","Go back to the last green state and take a smaller step"], 3, "The step was a minute of work. Searching often costs more."],
+  ["m", "In which order do you take a long block apart?", ["Improve names, separate phases, then extract pure parts","Extract everything at once, then the names","First make classes, then tests","Begin with the new feature"], 0, "Names give understanding and hardly any risk."],
+  ["m", "You extract five lines into a function. What becomes its parameters?", ["All variables of the old function","Only the global ones","What the lines read and what was created before them","What is used after them"], 2, "What they create and what is needed later becomes the result."],
+  ["m", "What happens in the “expand” phase of a parallel change?", ["All callers are changed","The new form is added, and the old one still works","The old form is deleted","The tests are extended"], 1, "Migrate and contract follow."],
+  ["m", "What is `stacklevel=2` in `warnings.warn` for?", ["The warning is shown twice","The warning becomes an error","Only every second warning is shown","The warning names the line of the caller"], 3, "There the change has to be made."],
+  ["m", "What does the strangler pattern do?", ["It replaces an old system piece by piece behind a facade","It stops the old system on a fixed day","It limits the memory of a process","It copies the old code into a new language"], 0, "At the end the old part can be deleted."],
+  ["m", "What is a shadow run?", ["A test without output","A run at night","Old and new code both calculate, the old result counts, and differences are logged","A rehearsal with invented data"], 2, "So you find the unwritten rules before customers do."],
+  ["m", "Which reason speaks most for a complete rewrite?", ["The code is ugly","The platform it runs on is no longer supported","A new framework is popular","The author has left"], 1, "Even then the piecewise way should be examined first."],
+  ["m", "How much should be refactored before a new feature?", ["The whole module","Nothing at all","As much as time allows","What is in the way of this change"], 3, "That can be explained and pays off at once."],
+  ["o", `def old(n):
+    if n > 10:
+        return n * 2
+    return n + 10
+def new(n):
+    return n * 2 if n >= 10 else n + 10
+print([n for n in range(8, 13) if old(n) != new(n)])`, ["[10]","[]","[11]","[10, 11]"], 1, "At 10 both give 20. The comparison shows it, looking at the code does not."],
+  ["o", `def fare(km):
+    return round(5.5 + km * 2.1 - (1.8 if km >= 30 else 0), 2)
+golden = {km: fare(km) for km in (0, 29, 30)}
+print(golden[30] > golden[29], golden[0])`, ["False 0","False 5.5","True 5.5","True 0"], 2, "66.7 against 66.4: here the strange line does not yet make it cheaper."],
+  ["o", `from unittest.mock import patch
+import time
+def stamp():
+    return time.time()
+with patch("time.time", return_value=5):
+    print(stamp(), end=" ")
+print(stamp() == 5)`, ["5 False","5 True","5.0 True","AttributeError"], 0, "The name is exchanged only inside the with block."],
+  ["o", `import warnings
+def old():
+    warnings.warn("use new()", DeprecationWarning, stacklevel=2)
+    return 1
+warnings.simplefilter("error")
+try:
+    print(old())
+except DeprecationWarning as e:
+    print("stop:", e)`, ["1","stop: 1","use new() 1","stop: use new()"], 3, "As an error the warning finds the remaining callers."],
+  ["o", `def _core(km):
+    return km * 2
+def fare(km, night=False):
+    return _core(km) + (3 if night else 0)
+print(fare(5), fare(5, night=True), _core(5))`, ["10 10 10","10 13 10","13 13 10","10 13 13"], 1, "Wrap: the new function has the old name and adds something."],
+  ["o", `from itertools import product
+cases = list(product([0, 1, 10], ["", "k"], [False, True]))
+print(len(cases), cases[0], cases[-1])`, ["7 (0, '', False) (10, 'k', True)","12 (0, 0, 0) (10, 'k', True)","12 (0, '', False) (10, 'k', True)","12 (0, '', False) (1, 'k', True)"], 2, "3 × 2 × 2 combinations, the last position changes fastest."],
+  ["o", `def price(x, now=lambda: 12):
+    return x + (1 if now() >= 22 else 0)
+print(price(5), price(5, now=lambda: 23), price(5, lambda: 22))`, ["5 6 6","5 6 5","6 6 6","TypeError"], 0, "The default keeps the old behaviour, the test passes its own clock."],
+  ["o", `log = []
+def old(n): return n // 2
+def new(n): return round(n / 2)
+def both(n):
+    a, b = old(n), new(n)
+    if a != b:
+        log.append((n, a, b))
+    return a
+print([both(n) for n in (1, 2, 3, 5)], log)`, ["[0, 1, 2, 2] [(3, 1, 2)]","[0, 1, 1, 2] []","[0, 1, 1, 2] [(1, 0, 1), (3, 1, 2), (5, 2, 3)]","[0, 1, 1, 2] [(3, 1, 2)]"], 3, "round goes to the even number: 0.5 → 0, 1.5 → 2, 2.5 → 2. The shadow run finds it."],
+  ["o", `class Bill:
+    def today(self):
+        return 31
+    def text(self):
+        return f"day {self.today()}"
+class TestBill(Bill):
+    def today(self):
+        return 1
+print(Bill().text(), TestBill().text())`, ["day 31 day 31","day 1 day 1","day 31 day 1","AttributeError"], 2, "An extracted method is a seam: a subclass for the test overwrites it."],
+  ["o", `def total(xs):
+    s = 0
+    for x in xs:
+        s += x
+        if s > 10:
+            s = 10
+    return s
+print(total([8, 5, -4]), min(sum([8, 5, -4]), 10))`, ["9 9","6 9","10 9","6 6"], 1, "“Simplified” is not the same: the limit is applied after every step."],
+  ["o", `def f(a, b):
+    return a or b
+def g(a, b):
+    return a if a is not None else b
+cases = [(0, 1), (None, 1), (2, 1), ("", 1)]
+print([c for c in cases if f(*c) != g(*c)])`, ["[(0, 1), ('', 1)]","[]","[(None, 1)]","[(0, 1), (None, 1), ('', 1)]"], 0, "0 and \"\" are false but not None. Such a step changes the behaviour."],
+  ["o", `def rename(d):
+    if "km" not in d and "dist" in d:
+        d = {**d, "km": d["dist"]}
+    return d["km"]
+print(rename({"dist": 3}), rename({"km": 4, "dist": 9}))`, ["3 9","KeyError: 'km'","9 4","3 4"], 3, "Expand phase for data: both names are accepted, the new one wins."],
+  ["t", "What is refactoring, and why should it be separated from other changes?", "Refactoring changes the structure of code while its observable behaviour stays the same: results, side effects, exceptions, often also formats that others read. If I fix a bug or add a feature in the same commit, nobody can tell whether a changed result is intended. Separate commits can be reviewed quickly, since the promise of one is “nothing changes”, and each can be undone alone. Kent Beck’s picture is two hats: I may change them often, but I never wear both at once."],
+  ["t", "How do you write characterisation tests for a function nobody understands?", "I call it with an input and an expectation that is surely wrong, and read the real result from the failure; this goes into the test. For many inputs I make a table with typical values and the edges, run the old code over it and store the results as a golden master. Branch coverage shows which parts no input has reached. Hidden inputs such as clock or network are fixed by patching. I do not judge the results: strange ones are recorded with a comment and clarified later."],
+  ["t", "What is a seam, and which ones does Python offer?", "A place where I can alter behaviour without editing the code at that place. Python looks names up at run time, so `unittest.mock.patch` can replace a function in a module without touching a line; that gives the first tests. More lasting is a parameter whose default is the old behaviour, such as `now=datetime.now`. Others are a method extracted so that a test subclass can override it, or a setting for the address of a service. I begin with patching and replace it by parameters."],
+  ["t", "You find a bug while cleaning up. What do you do and why?", "I do not fix it in passing. I record the present result in a test with a remark, and ask somebody who knows the business, because others may rely on it: accounting may correct it by hand, or another program expects it. Then I fix it in a commit of its own, which also changes the expected value in the test. So the history shows when and why the behaviour changed. If I hid the fix in a refactoring, a later search for the cause would skip that commit."],
+  ["t", "Explain sprout and wrap. When do you use them?", "Both add behaviour to code that I cannot bring under test in time. Sprout: the new logic becomes a function of its own with tests, and the old code calls it in one line. Wrap: the old function is renamed, and a new function with the old name calls it and does something before or after, in Python also as a decorator. The old block does not improve, but it stops growing, and the new part is clean. They are for real time pressure, not a substitute for later clean-up."],
+  ["t", "How do you change a function signature that is used in many places?", "With a parallel change in three phases. Expand: I add the new function or parameter, and the old form calls the new one and issues a DeprecationWarning with `stacklevel=2`, or uses `warnings.deprecated` from 3.13. Migrate: the callers are moved one after the other in small commits; in the tests the warning is turned into an error so that I find them. Contract: when no one uses it any more, the old form is removed. At every moment the program works and can be released."],
+  ["t", "Describe the strangler pattern with an example.", "The old billing of a taxi company is to be replaced. In front of it I put a facade through which all calls go, at first unchanged. Then I rebuild one whole slice, for example the airport rides, and let old and new calculate side by side: the old result counts, differences are logged. When there are none for some time, the facade sends this slice to the new code, with a switch to go back. Slice by slice the old system loses its work, and finally it is deleted. There is no big switch-over day."],
+  ["t", "Why do complete rewrites often fail?", "The old code contains the corrections and special cases of many years, mostly written down nowhere else. The rewrite leaves them out and has to learn them again from angry customers. Meanwhile the old system keeps changing, so the target moves, and for months there is nothing to deliver and nothing to learn from. I would consider it if the platform is dead, the requirements are truly new, or the code is small. Otherwise I replace piece by piece, with comparison runs."],
+  ["t", "How do you convince a manager of refactoring?", "Not with words like clean or debt, but with the next change. For example: “With one day of preparation the night surcharge takes two days, without it five, and the change after that is cheaper too.” I refactor what is in the way of the feature that was ordered, as part of its estimate, not as a project of its own. I can also show numbers from the history: which files cause most of the changes and bugs. And I say honestly which ugly code I would leave alone, because nobody touches it."],
+  ["t", "What does working in small steps look like, and why is it faster?", "Rename, run the tests, commit. Extract five lines, run the tests, commit. Each step takes a minute or two, and I am always at most one step from a working state. If a test turns red I do not search but restore the last commit and take a smaller step. That is faster because I never face a broken state with forty open changes in which the error could be anywhere. It requires quick tests, so I first make sure that the relevant ones run in seconds."],
+  ["c", "Golden master", "Write `record(f, cases)`: a dict from each case (a tuple of arguments) to `(\"ok\", result)` or, if f raises an Exception, `(\"error\", name of the class)`. And `compare(golden, g)`: a list of `(case, old, new)` for all differing cases, in the order of golden. `1` and `True` count as different results, and so do `1` and `1.0` (compare the type too).", `def record(f, cases):
+    return {c: f(*c) for c in cases}
+
+def compare(golden, g):
+    return [(c, golden[c], g(*c)) for c in golden if golden[c] != g(*c)]`, `def old(a, b):
+    return a // b
+cases = [(4, 2), (1, 0), (7, 2)]
+gold = record(old, cases)
+assert gold == {(4, 2): ("ok", 2), (1, 0): ("error", "ZeroDivisionError"), (7, 2): ("ok", 3)}
+assert compare(gold, old) == []
+assert compare(gold, lambda a, b: a // b if b else 0) == [((1, 0), ("error", "ZeroDivisionError"), ("ok", 0))]
+assert compare(gold, lambda a, b: a / b if a == 4 else a // b) == [((4, 2), ("ok", 2), ("ok", 2.0))], "2 and 2.0 differ in type"
+assert compare(record(lambda x: 1, [(0,)]), lambda x: True) == [((0,), ("ok", 1), ("ok", True))]`, `def outcome(f, case):
+    try:
+        return "ok", f(*case)
+    except Exception as e:
+        return "error", type(e).__name__
+
+def record(f, cases):
+    return {c: outcome(f, c) for c in cases}
+
+def compare(golden, g):
+    found = []
+    for case, old in golden.items():
+        new = outcome(g, case)
+        if new != old or type(new[1]) is not type(old[1]):
+            found.append((case, old, new))
+    return found`],
+  ["c", "Take it apart, change nothing", "`old_bill` must stay as it is. Write `bill(rides, member)` with the same results for every input, but without its nesting: put the price of one ride into a function `ride_price(km)`. The strange parts are behaviour too.", `def old_bill(rides, member):
+    t = 0
+    for r in rides:
+        if r is not None:
+            if r > 0:
+                t = t + 5 + r * 2
+            else:
+                t = t + 5
+        if member:
+            if t > 100:
+                t = 100
+    return t
+
+def ride_price(km):
+    return 5 + km * 2
+
+def bill(rides, member):
+    t = sum(ride_price(r) for r in rides if r)
+    return min(t, 100) if member else t`, `from itertools import product
+for n in range(4):
+    for rides in product([None, 0, -2, 1, 30, 60], repeat=n):
+        for m in (True, False):
+            assert bill(list(rides), m) == old_bill(list(rides), m), (rides, m)
+assert ride_price(1) == 7 and ride_price(0) == 5 and ride_price(-2) == 5`, `def old_bill(rides, member):
+    t = 0
+    for r in rides:
+        if r is not None:
+            if r > 0:
+                t = t + 5 + r * 2
+            else:
+                t = t + 5
+        if member:
+            if t > 100:
+                t = 100
+    return t
+
+def ride_price(km):
+    return 5 + max(km, 0) * 2
+
+def bill(rides, member):
+    total = sum(ride_price(km) for km in rides if km is not None)
+    return min(total, 100) if member else total`],
+  ["c", "The strangler facade", "Write a class `Facade(old, new)`. Calling `facade(kind, x)`: if `kind` has been switched over, only `new(kind, x)` runs and counts. Otherwise `old(kind, x)` counts, and `new` is run for comparison: differences are appended to `facade.differences` as `(kind, x, old, new)`; if new raises an exception, the class name stands in place of the new result, and the caller notices nothing. `switch(kind)` switches over, but raises a RuntimeError if there are differences for this kind. `back(kind)` switches back.", `class Facade:
+    def __init__(self, old, new):
+        self.old, self.new, self.switched, self.differences = old, new, set(), []
+    def __call__(self, kind, x):
+        return self.new(kind, x)
+    def switch(self, kind):
+        self.switched.add(kind)
+    def back(self, kind):
+        self.switched.remove(kind)`, `calls = []
+def old(k, x):
+    calls.append("old")
+    return x * 2
+def new(k, x):
+    calls.append("new")
+    if k == "air" and x == 0:
+        raise ZeroDivisionError
+    return x * 2 + (k == "city" and x > 9)
+f = Facade(old, new)
+assert f("air", 3) == 6 and f("city", 10) == 20 and f.differences == [("city", 10, 20, 21)]
+f.switch("air")
+calls.clear()
+assert f("air", 4) == 8 and calls == ["new"], "after the switch only new runs"
+try:
+    f.switch("city")
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("city still has differences")
+f.back("air")
+f.back("air")
+assert f("air", 0) == 0, "an error in new must not reach the caller"
+assert f.differences[-1] == ("air", 0, 0, "ZeroDivisionError")`, `class Facade:
+    def __init__(self, old, new):
+        self.old, self.new, self.switched, self.differences = old, new, set(), []
+
+    def __call__(self, kind, x):
+        if kind in self.switched:
+            return self.new(kind, x)
+        result = self.old(kind, x)
+        try:
+            other = self.new(kind, x)
+        except Exception as e:
+            other = type(e).__name__
+        if other != result:
+            self.differences.append((kind, x, result, other))
+        return result
+
+    def switch(self, kind):
+        if any(d[0] == kind for d in self.differences):
+            raise RuntimeError(f"{kind} still has differences")
+        self.switched.add(kind)
+
+    def back(self, kind):
+        self.switched.discard(kind)`],
+],
+/* == end refactoring-legacy == */
 };

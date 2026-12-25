@@ -510,4 +510,172 @@ depth: 4 1
   cheat: ["Smell → what does it cost at the next change? → smallest cure.","Flag that switches behaviour: keyword-only, then two functions or an Enum.","Fixed set of texts: `StrEnum` (3.11); amounts, dates, addresses: own types, converted at the edge.","Nesting: guard clauses, `continue`, a function with `return`, a dict instead of `elif`.","Module level: only constants; `MappingProxyType` protects a dict; state gets an owner.","God class: table “method × attribute”, move out one group at a time.","DRY is about knowledge; the wrong abstraction is dearer than a copy.","Clean where `git log` shows many changes; never mix clean-up and feature."],
 }),
 /* == end code-smells == */
+/* == refactoring-legacy == */
+'refactoring-legacy': lesson({
+  min: 35,
+  learn: ["Say what refactoring is, and what it is not","Record the present behaviour with characterisation tests","Find a seam and use it to get rid of clock, network and files","Work in steps so small that you can go back at any time","Change an interface with parallel change, without a big day","Replace a whole system piece by piece with a strangler"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["legacy","Old code","doc","works, no tests"],["net","Safety net","shield","tests of what it does now"],["seam","Seam","filter","a place to put something else in"],["new","New code","check","small, tested, clear"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The taxi bill", h: "How do you change what nobody understands?", 
+      p: ["A taxi company calculates its fares with `fare.py`: 400 lines, twelve years old, no tests, the author has left. It runs every day, and it is right, or at least everybody has got used to it. Now a night surcharge is to be added. The first idea is always the same: “We write it anew.” Three months later the new version is missing eleven special cases that nobody had written down, because they stood only in the old code.",
+          "Michael Feathers calls legacy code simply code without tests. Not the age is the problem, but that after a change nobody can say whether everything still works. This gives us the order of this lesson. First we stretch a net under the code: tests that record what it does today. Then we find a place where we can take hold of it. Then we change it in small steps. And only at the end we add the surcharge."],
+      c: ["key","Legacy code is code without a net. So stretch the net first, then climb."], on: ["legacy"], o: {"mem":{"l":"The taxi bill","c":["fare.py, 400 lines, no tests","record, find a seam, small steps","the surcharge, without a surprise"],"hl":[2]}},
+      f: [["legacy","mem","good","record, find a seam, small steps"]], note: "python -m pytest tests/test_fare_today.py", m: ["fare.py, 400 lines, no tests","record, find a seam, small steps","the surcharge, without a surprise"] },
+    { tag: "THEORY", n: "What refactoring means", h: "Is every clean-up a refactoring?", 
+      p: ["Refactoring means: change the structure, keep the behaviour. Nobody outside notices anything, except that the next change is easier. This is a strict word. If you also correct a mistake while you are at it, that is no refactoring, but a change of behaviour, and it belongs into a commit of its own. Kent Beck speaks of two hats: you wear either the one for restructuring or the one for new functions. You may change hats often, but never wear both.",
+          "What belongs to the behaviour? Results, side effects such as files and mails, exceptions, and often also the order of the output or the text of a message that another program evaluates. Hyrum’s law puts it like this: with enough users, somebody depends on every observable property, whatever you promised. The speed may count as well. So before you begin, write down who uses the code and what they get from it."],
+      c: ["key","Refactoring: other structure, same behaviour. A bug fix is another commit."], on: ["net"], o: {"mem":{"l":"What refactoring means","c":["clean up and fix a rounding error together","two hats, two commits","each one can be checked and undone"],"hl":[2]}},
+      f: [["net","mem","good","two hats, two commits"]], note: "git commit -m \"refactor: extract base_fare, no change of behaviour\"", m: ["clean up and fix a rounding error together","two hats, two commits","each one can be checked and undone"] },
+    { tag: "SOLUTION", n: "Characterisation tests", h: "What do I test if nobody knows the rules?", 
+      p: ["A normal test says what the code should do. A characterisation test says what it does. You call the old function with an input, write a nonsense value as the expectation, `assert fare(3.2, \"day\") == -1`, run it and read in the failure what really comes out: 12.22. This number goes into the test. You do not judge whether 12.22 is right. You only hold it, so that you notice when it changes.",
+          "It goes faster with a table. Take many inputs, among them the edges: 0, exactly at the limit, just beside it, negative, very large, None, and run the old code over them all. Store the results in a file, the golden master. After each step you compare. Which inputs are missing is shown by coverage: `coverage run --branch` marks the lines and branches that no input has reached so far. A line without cover is a hole in the net."],
+      c: ["key","Do not ask what is right. Record what is, including the strange parts."], on: ["net"], o: {"mem":{"l":"Characterisation tests","c":["assert fare(3.2, \"day\") == -1","run it, read the real value","== 12.22 goes into the test"],"hl":[2]}},
+      f: [["net","mem","good","run it, read the real value"]], note: "golden = {args: old_fare(*args) for args in product(KMS, TIMES)}", m: ["assert fare(3.2, \"day\") == -1","run it, read the real value","== 12.22 goes into the test"] },
+    { tag: "PROBLEM", n: "You find a mistake", h: "Do I correct it at once?", 
+      p: ["While recording you notice that a ride of 0 km costs 5.5, and that at 30 km the price falls by 20 cents. Clearly wrong! Your fingers itch. But perhaps the accounting corrects these 20 cents by hand every month, or a customer has it in the contract. In twelve years a mistake becomes a rule that others have built on. If you change it quietly while cleaning up, the search begins later in the wrong place.",
+          "So: record it in the test, with a comment, `# strange: cheaper than 29 km, see ticket 812`, and ask somebody who knows the business. Then decide, and correct it in a separate step with its own commit. The test that held the old value is changed in the same commit, so that everybody can see in the history on which day the behaviour changed and why. The rest of the net stays untouched."],
+      c: ["warn","Never correct a mistake silently inside a refactoring. Somebody may rely on it."], bad: ["legacy"], o: {"mem":{"l":"You find a mistake","c":["fare(30) < fare(29)","record, ask, own commit","the change of behaviour is visible"],"hl":[2]}},
+      f: [["legacy","mem","bad","record, ask, own commit"]], note: "assert fare(30, \"day\") == 56.7   # strange, ticket 812: cheaper than 29 km", m: ["fare(30) < fare(29)","record, ask, own commit","the change of behaviour is visible"] },
+    { tag: "CONCEPT", n: "The seam", h: "How do I test it without the network?", 
+      p: ["In the middle of `fare()` stands `datetime.now().hour`, and `requests.get(…)` fetches the fuel price. So the result is different every hour, and without a network nothing works. You need a seam, a place where you can change the behaviour without changing the code there. Python has many of them, because names are looked up only when the program runs. With `unittest.mock.patch(\"fare.get_fuel_price\", return_value=1.8)` the test puts something else in the place of the name.",
+          "Patching gives the first foothold, since not a single line of the old code has to be touched. But it knows the inside, “in this module, under this name”, and breaks with every restructuring. So use it only to get the first tests. Then make a real seam: a parameter with the old value as the default, `def fare(km, *, now=datetime.now, fuel=get_fuel_price)`. Old callers notice nothing, and tests pass in what they need."],
+      c: ["key","First patch to get a test at all. Then a parameter with a default, and the patch goes."], on: ["seam"], o: {"mem":{"l":"The seam","c":["datetime.now() in the middle","def fare(km, *, now=datetime.now)","the test passes a fixed time"],"hl":[2]}},
+      f: [["seam","mem","good","def fare(km, *, now=datetime.now)"]], note: "assert fare(5, now=lambda: datetime(2026, 1, 1, 23)) == 17.0", m: ["datetime.now() in the middle","def fare(km, *, now=datetime.now)","the test passes a fixed time"],
+      table: [["Seam","What the old code notices"],["`mock.patch` on a name","nothing, but the test knows the inside"],["parameter with a default","one line in the signature"],["extracted method, overwritten in a subclass","one new method"],["environment variable, configuration","nothing, for whole services"]] },
+    { tag: "CONCEPT", n: "Sprout and wrap", h: "What if there is no time for all this?", 
+      p: ["The surcharge is needed on Friday, and `fare()` cannot be tested by then. Two techniques of Feathers help. Sprout: write the new part as a new function, `night_surcharge(start, km)`, with its own tests, and call it from the old code in a single line. The old code does not get better, but it does not grow either, and what is new is clean from the first day.",
+          "Wrap: rename the old function to `_fare_core` and write a new `fare` with the old name, which calls it and does something before or after: `return _fare_core(km) + night_surcharge(…)`. The callers notice nothing. In Python a decorator can do that too. Both are no excuse for never cleaning up. But they stop the decline, and after a year of such changes a good part of the logic stands in small tested functions."],
+      c: ["key","New logic never goes into the untested block. It sprouts beside it, or wraps it."], on: ["new"], o: {"mem":{"l":"Sprout and wrap","c":["surcharge needed on Friday","new function with tests, one line in the old code","the old block does not grow"],"hl":[2]}},
+      f: [["new","mem","good","new function with tests, one line in the old code"]], note: "total = old_total + night_surcharge(start, km)", m: ["surcharge needed on Friday","new function with tests, one line in the old code","the old block does not grow"] },
+    { tag: "CONCEPT", n: "Small steps", h: "How small is small?", 
+      p: ["A step is small enough if you can be sure of it at a glance, and if undoing it does not hurt. Rename a variable. Run the tests. Extract five lines into a function. Run the tests. Replace the text by a constant. Run the tests. Each takes a minute, and after each one you could commit. If the tests turn red, you do not search. You go back to the last green state, `git restore .`, and take a smaller step.",
+          "This sounds slow and is the fastest way. The dangerous state is the other one: for three days nothing runs, forty files are open, and you do not know which of the changes was wrong. Let the editor do the mechanical steps, rename, extract, inline, move: PyCharm and VS Code do them safely in most cases. But not everywhere, since Python finds names at run time. After renaming, search for the old name as a text, in `getattr`, templates and configuration."],
+      c: ["key","One step, tests green, commit. Red means go back, not search."], on: ["net"], o: {"mem":{"l":"Small steps","c":["extract, rename and move at once, tests red","git restore .","three steps, each of them green"],"hl":[2]}},
+      f: [["net","mem","good","git restore ."]], note: "git commit -am \"extract base_fare\"   # every few minutes", m: ["extract, rename and move at once, tests red","git restore .","three steps, each of them green"] },
+    { tag: "SOLUTION", n: "From block to functions", h: "In which order do I take it apart?", 
+      p: ["First make the code readable without moving it: rename `x2` to `night`, replace `5.5` by `BASE_FEE`. This gives understanding, and nearly nothing can break. Then separate what is mixed, “split phase”: first all input, then calculation, then output. Then extract the pure calculation, piece by piece from the inside to the outside. A block with a comment above it, `# discount`, already has its name.",
+          "How do you see which parameters a piece needs? Everything that it reads and that was created before it becomes a parameter. Everything that it creates and that is used after it becomes the result. If that is six things, the cut is in the wrong place. Move code first so that lines that belong together stand together. What remains at the end is a `fare()` that names the steps. The new surcharge is now one more line and one more small function."],
+      c: ["key","Names first, then phases, then extract. What is read becomes a parameter, what is needed later the result."], on: ["new"], o: {"mem":{"l":"From block to functions","c":["a block with # discount above it","reads km and kind, creates rate","def discount(km, kind) → rate"],"hl":[2]}},
+      f: [["new","mem","good","reads km and kind, creates rate"]], note: "return round((BASE_FEE + distance_price(km)) * discount(km, kind), 2)", m: ["a block with # discount above it","reads km and kind, creates rate","def discount(km, kind) → rate"] },
+    { tag: "SOLUTION", n: "Parallel change", h: "How do I change a signature with 60 callers?", 
+      p: ["`fare(km, kind)` is to become `fare(ride)`. Sixty callers in five projects. Changing all at once is a big day with a big risk. Parallel change, also “expand, migrate, contract”, has three phases. Expand: the new form is added, the old one still works and calls the new one. Migrate: the callers move over one by one, in many small commits, for as long as it takes. Contract: when nobody uses the old form, it is deleted.",
+          "So that nobody forgets it, the old function warns: `warnings.warn(\"use fare_for(ride)\", DeprecationWarning, stacklevel=2)`. `stacklevel=2` names the line of the caller instead of the warning itself. Since 3.13 there is a decorator, `@warnings.deprecated(\"use fare_for(ride)\")`, which type checkers and editors understand too. In the tests you switch the warning to an error, `-W error::DeprecationWarning`, and so find the remaining callers. The same three phases work for columns in a database."],
+      c: ["key","Expand, migrate, contract. In between, old and new both work."], on: ["seam"], o: {"mem":{"l":"Parallel change","c":["60 callers of fare(km, kind)","the old form calls the new one and warns","move one by one, then delete"],"hl":[2]}},
+      f: [["seam","mem","good","the old form calls the new one and warns"]], note: "@warnings.deprecated(\"use fare_for(ride)\")   # Python 3.13", m: ["60 callers of fare(km, kind)","the old form calls the new one and warns","move one by one, then delete"] },
+    { tag: "CASE", n: "The strangler", h: "And if it is a whole system?", 
+      p: ["The entire old billing is to be replaced. A big switch on 1 January, old off, new on, has often gone wrong. Martin Fowler’s picture is the strangler fig, a plant that grows around an old tree until it stands alone. Put a facade in front of the old system, at first it passes everything through. Then take one small, whole part, for example the airport rides, build it new, and let the facade send this part to the new code. Then the next one.",
+          "Before you switch over, let both run: the old result counts, the new one is only calculated and compared. This is called a shadow run, or “branch by abstraction” with comparison. Differences go into the log. In the first week you will find the rules that nobody told you about. When a week has passed without a difference, you switch over, with a switch that takes a second to turn back. And at the end, really delete the old part."],
+      c: ["key","Replace piece by piece behind a facade. Let both calculate, compare, then switch."], on: ["new"], o: {"mem":{"l":"The strangler","c":["ride → facade","old result counts, new one is compared","differences in the log, before any customer sees them"],"hl":[2]}},
+      f: [["new","mem","good","old result counts, new one is compared"]], note: "if new != old: log.warning(\"differs: %s old=%s new=%s\", ride, old, new)", m: ["ride → facade","old result counts, new one is compared","differences in the log, before any customer sees them"] },
+    { tag: "TRADE-OFF", n: "Rewrite, or not at all", h: "When is a new start right?", 
+      p: ["Joel Spolsky called the complete rewrite the worst mistake a software company can make: old code looks ugly because it contains the corrections of many years. During the rewrite the old system goes on changing, so you run after a moving target, and customers get nothing new for a year. In favour of a rewrite speak only a few things: the platform is dead, the code is small enough for two weeks, or the requirements are really different now.",
+          "And there is the third possibility: do nothing. If the code runs, is seldom changed and nobody complains, any restructuring is a cost without a return. Refactoring needs a reason, and the best one is a change that is due. Then you clean exactly what is in the way of this change, not the whole module. The explanation for the boss is not “technical debt” but: “With one day of preparation the surcharge takes two days, without it five.”"],
+      c: ["key","Refactor what is in the way of the next change. No more."], on: ["legacy"], o: {"mem":{"l":"Rewrite, or not at all","c":["“We should rewrite it all”","which change is due?","clean this path, leave the rest"],"hl":[2]}},
+      f: [["legacy","mem","good","which change is due?"]], note: "preparation 1 day + feature 2 days < feature 5 days", m: ["“We should rewrite it all”","which change is due?","clean this path, leave the rest"] },
+    { tag: "INTERVIEW", n: "The old monster", h: "“You get 2,000 lines without tests. What do you do?”", 
+      p: ["The weak answer is “I would refactor it” or “rewrite it”. Begin with a question: “Which change is due, and who uses it?” Then the order: read and run it, record the behaviour with characterisation tests at the outer edge, look at the coverage, open a seam where clock, network or database are in the way, small steps with commits, and only then the change itself. Say why: because nobody knows which behaviour others rely on.",
+          "Then the follow-ups come. “There is no time for tests.” Sprout: write the new part separately and tested. “The tests need the database.” Start with it, a slow net is better than none. “How do you know that you are done?” When the change that was due is easy. And tell a real case, with something that went wrong. Whoever has done it once can say which special case they only found because of the net."],
+      c: ["key","Which change is due? Record, seam, small steps, then the change."], on: ["net"], o: {"mem":{"l":"The old monster","c":["“I would rewrite it”","first a question, then an order","“I record what it does today, because …”"],"hl":[2]}},
+      f: [["net","mem","good","first a question, then an order"]], note: "characterise → seam → small steps → change", m: ["“I would rewrite it”","first a question, then an order","“I record what it does today, because …”"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Refactoring changes the structure and keeps the behaviour. Old code first gets a net of characterisation tests that record what it does today, with all its oddities. Seams get you past clock, network and files: first by patching, then by a parameter with a default. Then come small steps, each green, each in a commit of its own. Red means go back.",
+          "Mistakes that you find are recorded and corrected separately. Interfaces change by expanding, migrating and contracting, whole systems by a strangler with a comparison run. New logic sprouts beside the old block if there is no time. And do only as much as the next change needs. In the next lesson we deal with a question that old code often answers badly: what should happen when something goes wrong?"],
+      c: ["key","Net, seam, small steps. Structure and behaviour are never changed together."], on: ["new"], o: {"mem":{"l":"The rules","c":["old code without tests","record, open, take apart","code in which the next change is easy"],"hl":[2]}},
+      f: [["new","mem","good","record, open, take apart"]], note: "green → small step → green → commit", m: ["old code without tests","record, open, take apart","code in which the next change is easy"],
+      table: [["Situation","Technique"],["nobody knows the rules","characterisation tests, golden master"],["clock, network, files in the way","seam: patch, then a parameter"],["no time","sprout or wrap"],["many callers","expand, migrate, contract"],["a whole system","strangler with a shadow run"],["a mistake found","record it, ask, own commit"]] },
+  ],
+  code: { title: 'PYTHON', name: "fare_net.py", src: `from itertools import product
+
+def old_fare(km, kind, x2=False):                 # twelve years old, nobody knows the rules
+    p = 5.5
+    if km > 0:
+        if km <= 10:
+            p = p + km * 2.1
+        else:
+            p = p + 21 + (km - 10) * 1.6
+    if kind == "k":
+        p = p * 0.9
+    if x2:
+        p = p + 4
+    if km >= 30:
+        p = p - 1.8                               # strange, ticket 812
+    return round(p, 2)
+
+# 1. the net: record what it does today, not what it should do
+CASES = list(product([0, 1, 9.99, 10, 10.01, 29, 30, 100, -3], ["", "k"], [False, True]))
+golden = {c: old_fare(*c) for c in CASES}
+print(len(golden), "cases,", golden[29, "", False], golden[30, "", False])
+
+def check(new):
+    return [(c, want, got) for c, want in golden.items() if (got := new(*c)) != want]
+
+# 2. new structure in small steps, same behaviour
+BASE_FEE, NEAR, FAR, LIMIT = 5.5, 2.1, 1.6, 10
+
+def distance_price(km):
+    near = min(max(km, 0), LIMIT)
+    return near * NEAR + max(km - LIMIT, 0) * FAR
+
+def fare(km, kind, luggage=False):
+    price = (BASE_FEE + distance_price(km)) * (0.9 if kind == "k" else 1)
+    return round(price + (4 if luggage else 0) - (1.8 if km >= 30 else 0), 2)
+
+print("differences:", check(fare))
+
+# 3. somebody "corrects" the strange line while cleaning up: the net notices
+def fare_too_clever(km, kind, luggage=False):
+    return round(fare(km, kind, luggage) + (1.8 if km >= 30 else 0), 2)
+
+bad = check(fare_too_clever)
+print("differences:", len(bad), "first:", bad[0])`, out: `36 cases, 56.9 56.7
+differences: []
+differences: 8 first: ((30, '', False), 56.7, 58.5)
+` },
+  codes: [{ title: 'PYTHON', name: "seam_strangler.py", src: `import warnings
+from datetime import datetime
+
+# seam: a parameter whose default is the old behaviour
+def is_night(now=datetime.now):
+    return now().hour >= 22 or now().hour < 6
+
+print(is_night(lambda: datetime(2026, 1, 1, 23)), is_night(lambda: datetime(2026, 1, 1, 12)))
+
+# parallel change: the old form calls the new one and warns
+def fare_for(ride):
+    return round(5.5 + ride["km"] * 2.1, 2)
+
+def fare(km):
+    warnings.warn("use fare_for(ride)", DeprecationWarning, stacklevel=2)
+    return fare_for({"km": km})
+
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    print(fare(4), "|", seen[0].category.__name__, seen[0].message)
+
+# strangler: both calculate, the old result counts, differences are written down
+def old_airport(ride):
+    return 40 if ride["km"] < 25 else 55
+
+def new_airport(ride):
+    return 40 if ride["km"] <= 25 else 55
+
+differences, SWITCHED = [], set()
+def billing(ride):
+    if ride["kind"] in SWITCHED:
+        return new_airport(ride)
+    old = old_airport(ride)
+    if (new := new_airport(ride)) != old:
+        differences.append((ride["km"], old, new))
+    return old
+
+print([billing({"kind": "airport", "km": k}) for k in (10, 25, 40)], "differences:", differences)`, out: `True False
+13.9 | DeprecationWarning use fare_for(ride)
+[40, 55, 55] differences: [(25, 55, 40)]
+` }],
+  quiz: [["What does a characterisation test record?",["What the code should do","What the code does today","How fast the code is"],1,"Also the strange parts. It is a net, not a judgement."],["You find a mistake while refactoring. What now?",["Record it, ask, and correct it in a commit of its own","Correct it quietly at once","Ignore it"],0,"Somebody may rely on it. The change must be visible."],["What are the phases of a parallel change?",["Plan, build, test","Red, green, refactor","Expand, migrate, contract"],2,"In between the old and the new form both work."]],
+  cheat: ["Refactoring: other structure, same behaviour; a bug fix is a commit of its own.","Characterisation test: call it, read the real value, put it into the test.","Golden master: many inputs with edges, stored results, compare after each step.","Seam: `mock.patch` for the first test, then a parameter with a default.","Small step → green → commit; red → `git restore .`, not a search.","No time: sprout (new function beside it) or wrap (new function around it).","Many callers: expand, migrate, contract, with a `DeprecationWarning`.","Whole system: facade, strangler, shadow run, then switch over and delete."],
+}),
+/* == end refactoring-legacy == */
 };
