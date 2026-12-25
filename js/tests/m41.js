@@ -1422,4 +1422,213 @@ class Handlers:
             return await resolve(handler(e))`],
 ],
 /* == end starlette-internals == */
+/* == reverse-proxy-python == */
+'reverse-proxy-python': [
+  ["m", "What is a reverse proxy?", ["A program that hides the client from the internet","A server in front of your application that accepts requests and passes them on","A cache in the browser","A second Python process"], 1, "nginx, Caddy, Traefik or a cloud load balancer. The client speaks only with it."],
+  ["m", "What does `REMOTE_ADDR` show behind an nginx on the same machine?", ["The address of the customer","Always an empty str","127.0.0.1","The address of the database"], 2, "For Python the proxy is the client, since it has opened the connection."],
+  ["m", "Which header carries the original scheme?", ["`X-Forwarded-Proto`","`X-Forwarded-For`","`Upgrade`","`Via`"], 0, "Without it the application believes it was called with http and builds wrong links."],
+  ["m", "Why is the first entry of `X-Forwarded-For` not trustworthy?", ["It is encrypted","It is always the proxy","It is always IPv6","The client can send this header itself, and proxies only append"], 3, "What your own proxy has written stands at the right end."],
+  ["m", "You have two proxies of your own, one behind the other. Which entry is the client?", ["The first from the left","The second from the right","The last one","The longest one"], 1, "The outer proxy wrote the client’s address, the inner one that of the outer proxy."],
+  ["m", "When may the server believe forwarded headers at all?", ["Always","Only with HTTPS","Only if the request comes directly from a proxy you trust","Only for GET"], 2, "Whoever reaches the port directly could write anything into them."],
+  ["m", "In a container the headers are ignored although the proxy sets them. Why?", ["The proxy’s address is not in `forwarded_allow_ips`, whose default is only the local machine","Containers delete headers","Gunicorn does not know these headers","The scheme is not allowed in containers"], 0, "Enter the network of the proxy, for example `10.0.0.0/8`."],
+  ["m", "What does `ProxyFix(app, x_for=1)` mean?", ["One client is allowed","The first entry is taken","The header is deleted","Exactly one proxy appends to the header, so take the last entry"], 3, "If the number is too large, you believe an entry written by the client."],
+  ["m", "A password reset link is built from the header `Host`. What is the risk?", ["The link is too long","An attacker sends a foreign host, and the victim’s mail contains a link to it","The mail lands in spam","None, the browser sets the host"], 1, "Check the host against a list or take the address from the settings."],
+  ["m", "The login redirects in a circle between http and https. What is the most likely reason?", ["The cookie is too large","The certificate has expired","The application does not learn that the client uses https","The proxy is too slow"], 2, "It redirects to https again and again, since it always sees http from the proxy."],
+  ["m", "FastAPI’s documentation stays empty below `/shop` behind a proxy. What is missing?", ["`root_path=\"/shop\"`","A second worker","An API key","`proxy_buffering off`"], 0, "The page looks for `/openapi.json` without the prefix that the proxy has cut off."],
+  ["m", "Which header suits `app.3f9a1c.css`?", ["`Cache-Control: no-store`","`Cache-Control: no-cache`","`Expires: 0`","`Cache-Control: public, max-age=31536000, immutable`"], 3, "The name contains a hash of the content. A new content has a new name."],
+  ["m", "What does `Cache-Control: no-cache` mean?", ["Do not store","Store, but ask the server before each use","Store for a day","Only for proxies"], 1, "With an `ETag` the answer to the question is often a small 304. “Do not store” is `no-store`."],
+  ["m", "How does nginx send a protected file after a check by the application?", ["The application reads the file and sends it","nginx checks the login itself","The application answers with `X-Accel-Redirect`, and nginx sends the file from an `internal` location","With a longer timeout"], 2, "The worker is free at once, and the location cannot be reached from outside."],
+  ["m", "Why does a buffering proxy help sync workers?", ["The worker delivers its answer quickly, and the proxy feeds the slow client","It makes Python faster","It compresses the database","It removes the need for timeouts"], 0, "Without it a phone with a bad connection would occupy a worker for many seconds."],
+  ["m", "For which answer must buffering be off?", ["For large pictures","For redirects","For JSON","For server-sent events and other streams"], 3, "`X-Accel-Buffering: no` from the application switches it off for one answer."],
+  ["m", "What does a 502 from nginx tell you?", ["The client sent too much","The server behind it did not answer properly: not running, killed or connection broken","The page does not exist","The client is not logged in"], 1, "A 504 would be: it runs, but did not answer in time."],
+  ["m", "What does 499 in the nginx log mean?", ["Too many requests","A wrong certificate","The client closed the connection before the answer came","The upload was too large"], 2, "Many of them are a sign of slow answers: people do not wait."],
+  ["m", "Which check prevents path traversal?", ["`(base / name).resolve().is_relative_to(base)`","`name.replace(\"../\", \"\")`","`os.path.exists(name)`","`name.startswith(\"/\")`"], 0, "Replacing can be tricked, for example with `....//`. Check the finished path."],
+  ["m", "When can you do without nginx?", ["Never","If you have more than ten workers","If the application uses Flask","If a load balancer ends TLS, a CDN serves files and the server copes with slow clients"], 3, "The tasks must be done, but not necessarily by nginx."],
+  ["o", `xff = "10.0.0.1, 203.0.113.9"
+print(xff.split(",")[0], xff.split(",")[-1].strip())`, ["10.0.0.1 203.0.113.9","203.0.113.9 10.0.0.1","10.0.0.1 10.0.0.1","203.0.113.9 203.0.113.9"], 0, "The left value can be forged by the client, the right one comes from the nearest proxy."],
+  ["o", `from ipaddress import ip_address, ip_network
+net = ip_network("10.0.0.0/8")
+print([ip_address(a) in net for a in ("10.9.8.7", "11.0.0.1", "127.0.0.1")])`, ["[True, True, False]","[True, False, False]","[False, False, True]","[True, False, True]"], 1, "/8 fixes the first number, here 10. Everything else may vary."],
+  ["o", `chain = ["1.1.1.1", "9.9.9.9", "10.0.0.2"]
+own = {"10.0.0.2", "10.0.0.3"}
+client = next(a for a in reversed(chain) if a not in own)
+print(client)`, ["1.1.1.1","10.0.0.2","9.9.9.9","StopIteration"], 2, "From the right: skip your own proxies, the first foreign address is the client."],
+  ["o", `from pathlib import PurePosixPath
+base = PurePosixPath("/srv/files")
+print(base / "a.txt", base / "/etc/passwd")`, ["/srv/files/a.txt /srv/files/etc/passwd","/srv/files/a.txt ValueError","a.txt /etc/passwd","/srv/files/a.txt /etc/passwd"], 3, "An absolute name replaces the base completely. So it is not enough to join."],
+  ["o", `import posixpath
+print(posixpath.normpath("/srv/files/../../etc/passwd"))`, ["/srv/files/etc/passwd","/etc/passwd","/srv/etc/passwd","../../etc/passwd"], 1, "Each `..` removes one folder. The result lies outside, so check it after resolving."],
+  ["o", `name = "....//secret"
+print(name.replace("../", ""))`, ["../secret","secret","....//secret","/secret"], 0, "Removing the inner `../` builds a new one. That is why one does not repair but checks and refuses."],
+  ["o", `def fix(headers, scheme):
+    return headers.get("X-Forwarded-Proto", scheme)
+print(fix({}, "http"), fix({"X-Forwarded-Proto": "https"}, "http"))`, ["https https","http http","http https","None https"], 2, "Without the header the application believes the scheme of the inner connection."],
+  ["o", `import hashlib
+def name(content):
+    return f"app.{hashlib.sha256(content).hexdigest()[:6]}.css"
+a, b, c = name(b"red"), name(b"blue"), name(b"red")
+print(a == c, a == b)`, ["False False","True True","False True","True False"], 3, "Same content, same name; other content, other name. So the file may be cached for a year."],
+  ["o", `def static(headers):
+    etag = '"abc"'
+    if headers.get("If-None-Match") == etag:
+        return 304, b""
+    return 200, b"body"
+print(static({}), static({"If-None-Match": '"abc"'}))`, ["(200, b'body') (304, b'')","(200, b'body') (200, b'body')","(304, b'') (304, b'')","(404, b'') (304, b'')"], 0, "The second time the browser asks with the ETag and gets only a confirmation."],
+  ["o", `from urllib.parse import urljoin
+print(urljoin("https://x.example/shop/cart", "/login"), urljoin("https://x.example/shop/cart", "login"))`, ["https://x.example/shop/login https://x.example/login","https://x.example/login https://x.example/shop/login","https://x.example/login https://x.example/login","https://x.example/shop/cart/login https://x.example/shop/login"], 1, "A link with a leading slash loses the prefix. Hence `root_path` and `url_for`."],
+  ["o", `def upload(size, proxy_limit, app_limit):
+    if size > proxy_limit:
+        return "413 from the proxy"
+    if size > app_limit:
+        return "413 from the app"
+    return "200"
+print(upload(4, 1, 5), "|", upload(8, 20, 5))`, ["200 | 413 from the app","413 from the app | 413 from the proxy","413 from the proxy | 413 from the app","413 from the proxy | 200"], 2, "In the first case your application never hears of it, so its log is empty."],
+  ["o", `buffer, seen = [], []
+for i, piece in enumerate(["a", "b", "c", "d"], 1):
+    buffer.append(piece)
+    if len(buffer) == 3:
+        seen.append((i, "".join(buffer)))
+        buffer.clear()
+print(seen, buffer)`, ["[(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')] []","[(4, 'abcd')] []","[(3, 'abc'), (4, 'd')] []","[(3, 'abc')] ['d']"], 3, "A buffer passes data on only when it is full. The last piece waits for the end of the stream."],
+  ["t", "Why do you put a reverse proxy in front of a Python server?", "It takes work off the few expensive workers: it ends TLS, holds thousands of slow connections cheaply, buffers requests and answers, delivers static files from the disk, limits sizes and times, and distributes to several servers. Python then sees only complete, checked requests from one place. It also gives one point for redirects, certificates and a maintenance page. The costs: one more configuration, and the loss of address, scheme and host, which must be passed on in headers and be trusted correctly."],
+  ["t", "How do you determine the address of the client safely?", "First I check who has opened the connection. Only if it is one of my proxies do I look at `X-Forwarded-For`. Then I go from right to left, because each proxy appends on the right, and skip the addresses of my own networks; the first other one is the client. The left part may have been sent by the client itself. In practice I let the server or `ProxyFix` do this with the right number of proxies, and I make sure that the port of the application cannot be reached from outside."],
+  ["t", "A colleague sets `forwarded_allow_ips = \"*\"`. What do you say?", "This means: believe the headers of everybody. It is harmless only if nobody except the proxy can reach the port, for example because of the network rules of the cluster. If the port is open somewhere, each client can choose its address and scheme, go around rate limits, get into areas reserved for internal addresses and falsify logs. Better is the network of the proxy in CIDR form. If `*` is unavoidable, I write the reason next to it and test from outside that the port is closed."],
+  ["t", "Which attacks use the `Host` header, and how do you prevent them?", "The client chooses this header freely. If the application builds absolute links from it, an attacker can request a password reset for somebody and put a foreign host into the mail, so the token goes to the attacker. Caches can be poisoned too, if a page with the foreign host is stored for all. I allow only known names, in the proxy with a default server that rejects, and in the application with a list, and I take the address for mails from the configuration and not from the request."],
+  ["t", "Explain buffering at the proxy and when it hurts.", "The proxy takes the answer of the worker as fast as the local network allows, keeps it in memory or on disk, and gives it to the client at its speed. So the worker is free early. Uploads are collected first in the same way. It hurts with streams: server-sent events, progress displays or answers of a language model stay in the buffer until it is full or the stream ends. For these I send `X-Accel-Buffering: no` or switch it off for the path, and I also check compression and other proxies on the way."],
+  ["t", "How do you deliver static files in production?", "Not through Python. The build gives each file a name with a hash of its content, for example `app.3f9a1c.css`, and the HTML refers to it. nginx or a CDN delivers it with `Cache-Control: public, max-age=31536000, immutable`, so the browser does not ask again for a year. The HTML itself gets `no-cache` and an ETag, so that a new version is visible at once. Old files stay for some time, because open pages still refer to them. For a small site WhiteNoise within the application is enough."],
+  ["t", "How do you protect private downloads such as invoices?", "They do not lie in a public folder. The request goes to the application, which checks the login and whether this invoice belongs to this person. Then it does not send the bytes itself but answers with `X-Accel-Redirect` to a location that is marked `internal`, or redirects to a signed address of the object storage that expires after a few minutes. So no worker is occupied for long. I send `Content-Disposition: attachment` and `private, no-store` for the caches, and the name of the file comes from my database, not from the request."],
+  ["t", "Users report 502 errors now and then. How do you look for the cause?", "502 is written by the proxy: the server behind it did not answer properly. I compare the time with the log of Gunicorn. If there is a WORKER TIMEOUT or exit code 137, a worker was killed, because of a long request or of memory. If it happens during deployments, the shutdown is not orderly. If there is no entry at all and it hits about one in a thousand, I suspect keep-alive: the server closes an idle connection while the proxy uses it. Then the keep-alive of the server must be longer than that of the proxy."],
+  ["t", "Which limits belong in the proxy, which in the application?", "The proxy protects against volume: size of the body and headers, number of connections and requests per address, time for connecting and reading. It works before a worker is occupied, but knows nothing about users. The application knows the meaning: 5 MB for a profile picture, ten orders per minute and user, allowed file types. It also has a general limit in case somebody gets past the proxy. The proxy’s limit for a path should be a little larger than that of the application, so that the user gets the clear message of the application."],
+  ["t", "What do you check when an application moves behind a new proxy?", "Five requests: is the address of the client right in the log, and does a forged `X-Forwarded-For` change it? Does a redirect after the login lead to https and the right host? Does an upload of the largest allowed size work? Does a stream arrive piece by piece? Are there errors if I restart the server under load? In addition I check that the port of the application is not reachable from outside, that cookies have `Secure`, and that the timeouts get shorter from outside to inside."],
+  ["c", "The real client", "Write `client(peer, xff, trusted)`: `peer` is the address of the connection, `xff` the header or None, `trusted` a list of networks as str. If `peer` is not trusted, it is the client itself. Otherwise go through `xff` from the right and return the first address that is not trusted. If an entry is not a valid address, stop and return the last valid one (at first `peer`). If all are trusted, return the leftmost.", `def client(peer, xff, trusted):
+    return xff.split(",")[0].strip() if xff else peer`, `nets = ["10.0.0.0/8", "::1/128"]
+assert client("203.0.113.9", "1.1.1.1", nets) == "203.0.113.9", "do not believe a foreign sender"
+assert client("10.0.0.5", "203.0.113.9", nets) == "203.0.113.9"
+assert client("10.0.0.5", "1.1.1.1, 203.0.113.9, 10.2.2.2", nets) == "203.0.113.9"
+assert client("::1", "2001:db8::7", nets) == "2001:db8::7"
+assert client("10.0.0.5", None, nets) == "10.0.0.5"
+assert client("10.0.0.5", "", nets) == "10.0.0.5"
+assert client("10.0.0.5", "10.0.0.7, 10.0.0.6", nets) == "10.0.0.7", "an internal caller"
+assert client("10.0.0.5", "1.1.1.1, <script>, 10.0.0.6", nets) == "10.0.0.6"`, `from ipaddress import ip_address, ip_network
+
+def client(peer, xff, trusted):
+    nets = [ip_network(n) for n in trusted]
+    own = lambda a: any(ip_address(a) in n for n in nets)
+    result = peer
+    if not own(peer):
+        return peer
+    for entry in reversed((xff or "").split(",")):
+        try:
+            ip_address(entry.strip())
+        except ValueError:
+            return result
+        result = entry.strip()
+        if not own(result):
+            return result
+    return result`],
+  ["c", "Safe static files", "Write `serve(base, name, if_none_match=None)`: `(status, headers, body)`. Only files below `base` (after resolving) are delivered, otherwise `(404, {}, b\"\")`, also for folders and names with a NUL character. The headers are `ETag` (first 16 characters of the SHA-256 in quotes) and `Cache-Control`: `public, max-age=31536000, immutable` if the name has a hash of at least 6 hex characters between two dots (`app.3f9a1c.css`), otherwise `no-cache`. With a matching ETag: 304 and an empty body.", `from pathlib import Path
+
+def serve(base, name, if_none_match=None):
+    path = Path(base) / name
+    return 200, {"Cache-Control": "no-cache"}, path.read_bytes()`, `import hashlib, tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp, "public"); (base / "css").mkdir(parents=True)
+    Path(tmp, "public-secret").write_bytes(b"s"); (base / "a.txt").write_bytes(b"hi")
+    (base / "css" / "app.3f9a1c.css").write_bytes(b"x"); (base / "v1.min.js").write_bytes(b"y")
+    s, h, b = serve(base, "a.txt")
+    tag = '"' + hashlib.sha256(b"hi").hexdigest()[:16] + '"'
+    assert (s, h, b) == (200, {"ETag": tag, "Cache-Control": "no-cache"}, b"hi")
+    assert serve(base, "a.txt", tag) == (304, h, b"")
+    assert serve(base, "a.txt", '"old"')[0] == 200
+    assert serve(base, "css/app.3f9a1c.css")[1]["Cache-Control"].endswith("immutable")
+    assert serve(base, "v1.min.js")[1]["Cache-Control"] == "no-cache", "min is not a hash"
+    for bad in ("../public-secret", str(Path(tmp, "public-secret")), "css", "nothing", "a.txt\\0.png", "css/../../public-secret"):
+        assert serve(base, bad) == (404, {}, b""), bad`, `import hashlib
+import re
+from pathlib import Path
+
+def serve(base, name, if_none_match=None):
+    base = Path(base).resolve()
+    try:
+        path = (base / name).resolve()
+        ok = path.is_relative_to(base) and path.is_file()
+    except ValueError:
+        ok = False
+    if not ok:
+        return 404, {}, b""
+    data = path.read_bytes()
+    etag = '"' + hashlib.sha256(data).hexdigest()[:16] + '"'
+    hashed = re.search(r"\\.[0-9a-f]{6,}\\.", path.name)
+    head = {"ETag": etag, "Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache"}
+    if if_none_match == etag:
+        return 304, head, b""
+    return 200, head, data`],
+  ["c", "A buffering proxy", "Write the async function `forward(app, scope, body, client_send, limit)`. It calls the ASGI `app` with the complete `body` in one message. Without the response header `x-accel-buffering: no`, all pieces are collected and sent on only when the app has ended: the start, then one body. With this header each message is passed on at once, and the header itself is removed. If `body` is longer than `limit`, answer 413 (start with empty headers, empty body) without calling the app. If the app raises an exception before anything was sent, answer 502 in the same form.", `async def forward(app, scope, body, client_send, limit):
+    async def receive():
+        return {"type": "http.request", "body": body}
+    await app(scope, receive, client_send)`, `def make(headers, fail=False):
+    async def app(scope, receive, send):
+        log.append("app got " + (await receive())["body"].decode())
+        await send({"type": "http.response.start", "status": 200, "headers": headers})
+        for p in (b"a", b"b"):
+            await send({"type": "http.response.body", "body": p, "more_body": True})
+            log.append("made " + p.decode())
+        if fail:
+            raise ValueError
+        await send({"type": "http.response.body", "body": b""})
+    return app
+async def run(app, body=b"q", limit=5):
+    log.clear(); sent.clear()
+    async def client_send(m):
+        sent.append(m); log.append("client")
+    await forward(app, {"type": "http"}, body, client_send, limit)
+log, sent = [], []
+await run(make([(b"a", b"1")]))
+assert log == ["app got q", "made a", "made b", "client", "client"], "collect first"
+assert sent[0]["status"] == 200 and sent[0]["headers"] == [(b"a", b"1")]
+assert sent[1]["body"] == b"ab" and not sent[1].get("more_body")
+await run(make([(b"X-Accel-Buffering", b"no"), (b"a", b"1")]))
+assert log == ["app got q", "client", "client", "made a", "client", "made b", "client"], "a stream passes at once"
+assert sent[0]["headers"] == [(b"a", b"1")]
+def short(): return [(m["type"][-5:], m.get("status"), m.get("body")) for m in sent]
+await run(make([]), b"123456")
+assert short() == [("start", 413, None), (".body", None, b"")] and log == ["client", "client"]
+await run(make([], fail=True))
+assert short() == [("start", 502, None), (".body", None, b"")]`, `async def forward(app, scope, body, client_send, limit):
+    async def answer(status):
+        await client_send({"type": "http.response.start", "status": status, "headers": []})
+        await client_send({"type": "http.response.body", "body": b""})
+
+    if len(body) > limit:
+        return await answer(413)
+    start, parts, live = None, [], False
+
+    async def receive():
+        return {"type": "http.request", "body": body}
+
+    async def send(message):
+        nonlocal start, live
+        if message["type"] == "http.response.start":
+            rest = [(k, v) for k, v in message["headers"] if k.lower() != b"x-accel-buffering"]
+            live = any(k.lower() == b"x-accel-buffering" and v == b"no" for k, v in message["headers"])
+            start = {**message, "headers": rest}
+            if live:
+                await client_send(start)
+        elif live:
+            await client_send(message)
+        else:
+            parts.append(message.get("body", b""))
+
+    try:
+        await app(scope, receive, send)
+    except Exception:
+        if live:
+            raise
+        return await answer(502)
+    if not live:
+        await client_send(start)
+        await client_send({"type": "http.response.body", "body": b"".join(parts)})`],
+],
+/* == end reverse-proxy-python == */
 };

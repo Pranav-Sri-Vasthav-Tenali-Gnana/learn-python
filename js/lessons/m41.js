@@ -1159,4 +1159,197 @@ for method, path in (("GET", "/users/ann?tag=a&tag=b"), ("GET", "/users/me"),   
   cheat: ["Pattern → regular expression + converters, once per route. `{id:int}` in Starlette, `<int:id>` in Flask.","Starlette, FastAPI: first match wins. Werkzeug: the most specific wins.","404 no path, 405 only the method is wrong, 422 values are invalid.","`Mount(\"/admin\", app)`: prefix to `root_path`, the rest to the inner app. WSGI: `SCRIPT_NAME`, `PATH_INFO`.","`await request.body()` is kept; `request.stream()` works only once.","`flask.request` = `LocalProxy` → `ContextVar`. Outside a request: RuntimeError.","`def` view → thread, 40 per process (AnyIO). `async def` → loop, never block.","Hangs with an idle CPU: look at the thread pool and at missing timeouts."],
 }),
 /* == end starlette-internals == */
+/* == reverse-proxy-python == */
+'reverse-proxy-python': lesson({
+  min: 30,
+  learn: ["Say what a reverse proxy does better than a Python server","Read `X-Forwarded-For` so that nobody can forge the address","Get the scheme, host and prefix right for links and redirects","Serve static files with caching, and never through a worker","Explain buffering for slow clients, uploads and live streams","Set limits for bodies, headers and time at the right place"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cli","Client","user","any browser, any attacker"],["prx","nginx","shield","TLS, files, buffers, limits"],["app","Gunicorn / Uvicorn","server","your Python code"],["disk","Static files","folder","CSS, images, uploads"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A door in front of the shop", h: "Why is there an nginx in front of almost every Python server?", 
+      p: ["Gunicorn can answer HTTP, so why a second program? Because the internet is not polite. Clients are slow, send broken requests, open connections and say nothing. Certificates have to be renewed, pictures delivered, old addresses redirected. All of that would keep your few expensive Python workers busy with work that needs no Python. A reverse proxy such as nginx, Caddy, Traefik or a cloud load balancer does it with a few megabytes for ten thousand connections.",
+          "But a second program also brings new mistakes. Suddenly each customer has the address 127.0.0.1. The login redirects to `http://` although the page was opened with `https://`. The live display arrives in one piece at the end, and an upload of 2 MB fails with 413, without any trace in your log. In this lesson you learn which information is lost at the proxy, how it is passed on, and whom you may believe."],
+      c: ["key","The proxy speaks with the world, your Python server only with the proxy."], on: ["prx"], o: {"mem":{"l":"A door in front of the shop","c":["10,000 slow connections","nginx holds them cheaply","the workers see only complete requests"],"hl":[2]}},
+      f: [["prx","mem","good","nginx holds them cheaply"]], note: "internet -> nginx :443 -> gunicorn 127.0.0.1:8000 -> app", m: ["10,000 slow connections","nginx holds them cheaply","the workers see only complete requests"] },
+    { tag: "CONCEPT", n: "Two connections", h: "What happens to a request at the proxy?", 
+      p: ["The client’s connection ends at the proxy. There TLS is decrypted, the request is read and checked, and then the proxy opens a second connection to your server, or takes one that is already open, and sends the request again. For Python the proxy is the client: `REMOTE_ADDR` in WSGI and `scope[\"client\"]` in ASGI show its address, `wsgi.url_scheme` is `http`, and `Host` may be `127.0.0.1:8000` if the configuration does not say anything else.",
+          "What was known about the real client must therefore travel as headers. By convention these are `X-Forwarded-For` for the address, `X-Forwarded-Proto` for the scheme, and `Host` or `X-Forwarded-Host` for the name. The standardised header is called `Forwarded` (RFC 7239), but it is seldom used. The server must listen only locally or in the private network. If port 8000 can be reached from outside, anybody can go around the proxy and write whatever they like into these headers."],
+      c: ["key","Behind a proxy address, scheme and host are those of the proxy. The real ones come in headers."], on: ["prx"], o: {"mem":{"l":"Two connections","c":["https from 203.0.113.9","the proxy opens a second connection","REMOTE_ADDR = 127.0.0.1, scheme http"],"hl":[2]}},
+      f: [["prx","mem","good","the proxy opens a second connection"]], note: "gunicorn --bind 127.0.0.1:8000 shop:app      # not 0.0.0.0 on a bare server", m: ["https from 203.0.113.9","the proxy opens a second connection","REMOTE_ADDR = 127.0.0.1, scheme http"] },
+    { tag: "PROBLEM", n: "The forged address", h: "Why must you not take the first entry of X-Forwarded-For?", 
+      p: ["Each proxy appends the address it sees: `client, proxy1, proxy2`. So many programs take the first entry: `xff.split(\",\")[0]`. But a client can send this header itself. It writes `X-Forwarded-For: 10.0.0.1`, nginx appends the true address, and your application reads `10.0.0.1, 203.0.113.9`. The first entry is a lie. With it an attacker goes around the rate limit with a new address each time, gets into an admin area “only for the internal network”, or makes others responsible in the log.",
+          "The right way is to count from the right. The last entry was written by your own proxy, and it is reliable. If you have two proxies of your own, take the second from the right. Or go from right to left and skip all addresses in the list of trusted networks: the first one that is not in it is the client. This is what the `real_ip` module in nginx does, and Gunicorn and Uvicorn check at least that the sender is a trusted one."],
+      c: ["warn","Everything to the left of the entries of your own proxies was written by the client, and it may be a lie."], bad: ["cli"], o: {"mem":{"l":"The forged address","c":["\"10.0.0.1, 203.0.113.9\"","one trusted proxy: count from the right","203.0.113.9"],"hl":[2]}},
+      f: [["cli","mem","bad","one trusted proxy: count from the right"]], note: "xff.split(\",\")[0]      # wrong: the client writes this one", m: ["\"10.0.0.1, 203.0.113.9\"","one trusted proxy: count from the right","203.0.113.9"] },
+    { tag: "SOLUTION", n: "Whom to trust", h: "How do you tell the server about the proxy?", 
+      p: ["In three places, but in only one of them at a time. Gunicorn: `forwarded_allow_ips`, by default `127.0.0.1,::1`; requests from there may set the scheme. Uvicorn: `--proxy-headers`, active by default, with `--forwarded-allow-ips` as the list of trusted senders. Flask and other WSGI applications: `app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)`, where the numbers say how many proxies append something. Django: `SECURE_PROXY_SSL_HEADER`.",
+          "In a container the proxy does not come from 127.0.0.1 but from an address such as 10.0.3.7, so the default does not fit and the headers are silently ignored. Then many people write `\"*\"`. This is acceptable only if really nobody but the proxy can reach the port. Better give the network of the balancer. And the proxy itself must overwrite headers it does not append: `proxy_set_header X-Forwarded-Proto $scheme;` replaces whatever the client has sent."],
+      c: ["key","Say exactly which addresses are your proxies, and how many of them stand one behind the other."], on: ["app"], o: {"mem":{"l":"Whom to trust","c":["sender 10.0.3.7, trusted 10.0.0.0/8","X-Forwarded-Proto is accepted","scheme = \"https\""],"hl":[2]}},
+      f: [["app","mem","good","X-Forwarded-Proto is accepted"]], note: "app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)", m: ["sender 10.0.3.7, trusted 10.0.0.0/8","X-Forwarded-Proto is accepted","scheme = \"https\""] },
+    { tag: "PROBLEM", n: "http in the link", h: "Why does the login send me to http://?", 
+      p: ["Your application builds an absolute address: a redirect, a link in an e-mail, the `redirect_uri` for the login with Google. For this it takes scheme and host from the request, and behind the proxy both are wrong. The signs: “mixed content” in the browser, an endless loop of redirects from http to https and back, `redirect_uri_mismatch` at the identity provider, or cookies with `Secure` that are never sent back.",
+          "The cure is the previous step: pass on scheme and host, and trust the proxy. The host is also an attack surface, for the client writes the header `Host`. If a password reset mail contains `https://{host}/reset?token=…`, an attacker requests it with `Host: evil.example`, and the victim gets a genuine mail with a foreign link. Therefore allow only known names, `ALLOWED_HOSTS` in Django, `TrustedHostMiddleware` in Starlette, `TRUSTED_HOSTS` in Flask, or take the address for mails from the settings."],
+      c: ["warn","The client writes `Host`. Check it against a list, and never build a reset link from it unchecked."], bad: ["app"], o: {"mem":{"l":"http in the link","c":["Host: evil.example","an unchecked reset link","the victim’s token goes to the attacker"],"hl":[2]}},
+      f: [["app","mem","bad","an unchecked reset link"]], note: "ALLOWED_HOSTS = [\"shop.example\"]", m: ["Host: evil.example","an unchecked reset link","the victim’s token goes to the attacker"] },
+    { tag: "CONCEPT", n: "A path prefix", h: "How does the app live below /shop?", 
+      p: ["The proxy passes `https://example.com/shop/…` to your application. Two variants exist. Either the proxy leaves the prefix in the path, or it cuts it off, with a slash at the end of `proxy_pass http://app/;`. If it cuts, the application sees `/cart` and builds the link `/cart`, which outside leads to another application. It must learn the prefix: `root_path` in ASGI, `SCRIPT_NAME` in WSGI.",
+          "Uvicorn has `--root-path /shop`, FastAPI `FastAPI(root_path=\"/shop\")`, and `ProxyFix` reads it from `X-Forwarded-Prefix` with `x_prefix=1`. After that `url_for` gives the full path. If the documentation of FastAPI is empty behind a proxy, this is nearly always the reason: the page loads, but looks for `/openapi.json` without the prefix. The cookie path is another trap: two applications under one name share all cookies with `Path=/`, and if both call theirs `session`, they log each other out."],
+      c: ["key","If the proxy cuts off a prefix, the application must know it, or all its links are wrong."], on: ["app"], o: {"mem":{"l":"A path prefix","c":["/shop/cart, prefix cut off","root_path = \"/shop\"","url_for gives /shop/cart"],"hl":[2]}},
+      f: [["app","mem","good","root_path = \"/shop\""]], note: "location /shop/ { proxy_pass http://127.0.0.1:8000/; }", m: ["/shop/cart, prefix cut off","root_path = \"/shop\"","url_for gives /shop/cart"] },
+    { tag: "CONCEPT", n: "Static files", h: "Why should Python never send a picture?", 
+      p: ["A page needs one HTML answer and perhaps forty files. If a worker sends each picture, it is busy with copying bytes, and customers who want to pay wait behind it. nginx takes files directly from the disk with `sendfile`, without copying them through a program. Often you go one step further, and a CDN delivers them from a place close to the customer. In Django `collectstatic` gathers them; WhiteNoise is a decent solution within Python for smaller sites.",
+          "Caching belongs to it. A file with a hash in its name, `app.3f9a1c.css`, never changes, so `Cache-Control: public, max-age=31536000, immutable` is right: a year without a question. A new version has a new name. Files without a hash get an `ETag`; the browser asks with `If-None-Match` and gets a 304 without a body. HTML should get `no-cache`, which does not mean “do not store” but “ask before use”."],
+      c: ["key","Hash in the name plus a year of caching. The HTML refers to the current name."], on: ["disk"], o: {"mem":{"l":"Static files","c":["app.3f9a1c.css","immutable, one year","the second visit loads 0 bytes"],"hl":[2]}},
+      f: [["disk","mem","good","immutable, one year"]], note: "Cache-Control: public, max-age=31536000, immutable", m: ["app.3f9a1c.css","immutable, one year","the second visit loads 0 bytes"] },
+    { tag: "CASE", n: "Protected files", h: "How do you send an invoice that only one person may see?", 
+      p: ["Invoices must not lie in the public folder, and a worker should not send 40 MB either. With nginx the application only decides: it checks the login, and answers with an empty body and the header `X-Accel-Redirect: /protected/invoice-7.pdf`. nginx sees this header, takes the file from a location marked `internal`, and sends it. From outside this location cannot be reached. With object storage the same idea is a signed address: the application redirects to a link which is valid for five minutes.",
+          "If you must deliver files in Python, never join a user’s name to a path unchecked. `/files/../../etc/passwd` leaves the folder. So `(base / name).resolve()` and then `is_relative_to(base)`. Files uploaded by users should come with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and best from another domain. Otherwise an uploaded HTML page runs its script under your name."],
+      c: ["warn","Never put a name from outside into a path without checking the result: `resolve()`, then `is_relative_to`."], on: ["disk"], o: {"mem":{"l":"Protected files","c":["name = \"../../secret.env\"","resolve() leaves the folder","404"],"hl":[2]}},
+      f: [["disk","mem","good","resolve() leaves the folder"]], note: "X-Accel-Redirect: /protected/invoice-7.pdf", m: ["name = \"../../secret.env\"","resolve() leaves the folder","404"] },
+    { tag: "THEORY", n: "Buffering", h: "How does the proxy protect workers from slow clients?", 
+      p: ["A mobile phone in a tunnel fetches a page of 300 KB in twenty seconds. Without a proxy a sync worker is occupied for these twenty seconds. nginx takes the answer from Python within milliseconds, keeps it in memory or in a file, and lets the client fetch it slowly. The worker is free at once. In the other direction as well: a slow upload is collected completely first, and only then passed on. This also stops “Slowloris”, an attack with many extremely slow requests.",
+          "For a stream this friendliness is fatal. Server-sent events or a streamed answer of a language model are collected until the buffer is full, and the user sees nothing. So switch it off for such paths: `proxy_buffering off;`, or from the application with the header `X-Accel-Buffering: no`, which is more practical, since the code knows best what a stream is. Compression with gzip collects too. And WebSockets need `Upgrade` and `Connection` passed on and a longer `proxy_read_timeout`."],
+      c: ["key","Buffering frees the worker for normal answers. For streams it must be off."], on: ["prx"], o: {"mem":{"l":"Buffering","c":["300 KB to a slow phone","nginx collects in 5 ms","the worker is free, the phone takes its 20 s"],"hl":[2]}},
+      f: [["prx","mem","good","nginx collects in 5 ms"]], note: "X-Accel-Buffering: no      # header of a streamed answer", m: ["300 KB to a slow phone","nginx collects in 5 ms","the worker is free, the phone takes its 20 s"] },
+    { tag: "CONCEPT", n: "Limits", h: "Who says “too large” and “too long”?", 
+      p: ["`client_max_body_size` in nginx is 1 MB by default. A photo of 4 MB therefore gets a 413 from nginx, and your application never hears of it. This is a common riddle: the error page looks foreign, and the log is empty. Raise the limit only for the path that needs it. In the application stands a second limit, since it knows more: at most 5 MB for a profile picture. For really large files let the browser upload directly to object storage with a signed address.",
+          "The times: `proxy_connect_timeout`, `proxy_read_timeout`, both 60 seconds by default. If Python does not send anything for so long, the client gets a 504. A 502 means that the connection failed or broke off: server not started, worker killed, wrong port or socket. A 499 in the nginx log means that the client left before the answer. Each of these numbers tells you where to look, before you have opened a single line of code."],
+      c: ["key","413 body too large, 502 connection broken, 504 Python too slow, 499 the client has gone."], on: ["prx"], o: {"mem":{"l":"Limits","c":["a 4 MB photo, limit 1 MB","nginx answers itself","413, nothing in the Python log"],"hl":[2]}},
+      f: [["prx","mem","good","nginx answers itself"]], note: "location /upload { client_max_body_size 20m; }", m: ["a 4 MB photo, limit 1 MB","nginx answers itself","413, nothing in the Python log"],
+      table: [["Status","Who writes it","Meaning"],["413","nginx","body over `client_max_body_size`"],["499","only in the nginx log","the client has gone"],["502","nginx","no or a broken answer: worker dead, wrong port"],["503","balancer or limiter","nobody free or healthy"],["504","nginx","no byte within `proxy_read_timeout`"]] },
+    { tag: "TRADE-OFF", n: "Do you still need nginx?", h: "What if there is a cloud load balancer already?", 
+      p: ["In Kubernetes or behind an AWS load balancer there is an entrance already: it ends TLS and distributes. Whether you need nginx in addition depends on what the balancer does not do. An ALB, for example, does not serve files and does not hold a complete slow upload back. With an ASGI server or threads this hurts little, since a slow client costs almost nothing there; with sync workers a buffering proxy is a must. Files then go to a CDN.",
+          "Each station costs something: a place for wrong timeouts, a place where headers get lost, one more configuration. So choose as few as possible and know what each one does. On a single server nginx or Caddy is ideal, and Caddy fetches certificates by itself. In a cluster balancer plus CDN plus Uvicorn is usual. What never goes is a development server in the open: `flask run` and `runserver` warn you themselves."],
+      c: ["key","Someone must end TLS, buffer slow clients and serve files. It need not be three programs."], on: ["prx"], o: {"mem":{"l":"Do you still need nginx?","c":["ALB + CDN + Uvicorn","TLS, files and streams are covered","no nginx needed"],"hl":[2]}},
+      f: [["prx","mem","good","TLS, files and streams are covered"]], note: "flask run: “Do not use it in a production deployment.”", m: ["ALB + CDN + Uvicorn","TLS, files and streams are covered","no nginx needed"] },
+    { tag: "INTERVIEW", n: "Find the mistake", h: "“All users have the same IP address”", 
+      p: ["A typical riddle: after moving to a new server the rate limiter blocks everybody, and the log shows one address. The answer in one go: “The application sees the proxy. Either `X-Forwarded-For` is not set, or the server does not trust the sender, since the proxy now has another address. I look at the raw headers, enter the network of the proxy, and count from the right.” Then the warning that shows experience: “And I do not use the first entry, because the client can write it.”",
+          "More of the kind: “502 now and then, once in a thousand requests” is keep-alive, with the server closing earlier than the proxy. “Works locally, but in production the stream comes all at once” is buffering. “The upload fails and there is no log” is the limit of the proxy. “Redirects in a circle” is a missing `X-Forwarded-Proto`. Who knows these five has seen real operation."],
+      c: ["key","Ask first which program wrote the answer. The foreign error page is a hint: it was the proxy."], on: ["app"], o: {"mem":{"l":"Find the mistake","c":["413 without an entry in the log","the proxy has answered itself","client_max_body_size"],"hl":[2]}},
+      f: [["app","mem","good","the proxy has answered itself"]], note: "curl -v https://shop.example/debug/headers      # look at what really arrives", m: ["413 without an entry in the log","the proxy has answered itself","client_max_body_size"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["The proxy ends the connection of the client and opens a second one to Python. Address, scheme, host and prefix therefore arrive as headers, and you believe them only from your own proxy. For the address you count from the right. The host is checked against a list. Links, cookies and logins are right only when the scheme is.",
+          "Files belong to nginx or a CDN, with a hash in the name and a year of caching. Protected files are released by the application and sent by the proxy. Buffering protects workers and has to be off for streams. Limits stand in both places, and the status codes 413, 499, 502 and 504 tell you who answered. If you check these points at each move to a new environment, the first evening after it will be a quiet one."],
+      c: ["key","Trust only your own proxy, count from the right, let Python do only what needs Python."], on: ["prx"], o: {"mem":{"l":"The rules","c":["a new environment","check: address, https, upload, stream, 502","five requests with curl"],"hl":[2]}},
+      f: [["prx","mem","good","check: address, https, upload, stream, 502"]], note: "five checks: client IP, scheme, 10 MB upload, SSE, restart under load", m: ["a new environment","check: address, https, upload, stream, 502","five requests with curl"],
+      table: [["Sign","Reason","Cure"],["one address for all","proxy not trusted","`forwarded_allow_ips`, `ProxyFix`"],["redirect loop, mixed content","scheme is `http`","`X-Forwarded-Proto`"],["stream comes in one piece","buffering","`X-Accel-Buffering: no`"],["rare 502","server closes keep-alive first","longer keep-alive in the server"]] },
+  ],
+  code: { title: 'PYTHON', name: "client_address.py", src: `from ipaddress import ip_address, ip_network
+
+TRUSTED = [ip_network("127.0.0.0/8"), ip_network("10.0.0.0/8")]      # our own proxies
+
+def trusted(address):
+    try:
+        return any(ip_address(address) in net for net in TRUSTED)
+    except ValueError:
+        return False
+
+class ProxyHeaders:                                      # WSGI middleware
+    def __init__(self, app, hosts):
+        self.app, self.hosts = app, hosts
+
+    def __call__(self, environ, start_response):
+        peer = environ["REMOTE_ADDR"]
+        if trusted(peer):                                # only then are the headers worth anything
+            chain = [a.strip() for a in environ.get("HTTP_X_FORWARDED_FOR", "").split(",") if a.strip()]
+            for address in reversed(chain):              # from the right to the left
+                peer = address
+                if not trusted(address):
+                    break
+            environ["REMOTE_ADDR"] = peer
+            if environ.get("HTTP_X_FORWARDED_PROTO") in ("http", "https"):
+                environ["wsgi.url_scheme"] = environ["HTTP_X_FORWARDED_PROTO"]
+        if environ.get("HTTP_HOST") not in self.hosts:
+            start_response("400 Bad Request", [])
+            return [b"unknown host"]
+        return self.app(environ, start_response)
+
+def app(environ, start_response):
+    start_response("200 OK", [])
+    link = f"{environ['wsgi.url_scheme']}://{environ['HTTP_HOST']}/login"
+    return [f"{environ['REMOTE_ADDR']} {link}".encode()]
+
+def call(peer, **headers):
+    environ = {"REMOTE_ADDR": peer, "wsgi.url_scheme": "http", "HTTP_HOST": "shop.example",
+               **{"HTTP_" + k.upper(): v for k, v in headers.items()}}
+    naive = environ.get("HTTP_X_FORWARDED_FOR", peer).split(",")[0]
+    body = b"".join(ProxyHeaders(app, {"shop.example"})(environ, lambda s, h: None)).decode()
+    print(f"{body:45} first entry says: {naive}")
+
+call("10.0.3.7", x_forwarded_for="203.0.113.9", x_forwarded_proto="https")
+call("10.0.3.7", x_forwarded_for="10.0.0.1, 203.0.113.9, 10.0.9.9", x_forwarded_proto="https")
+call("198.51.100.4", x_forwarded_for="10.0.0.1", x_forwarded_proto="https")     # past the proxy
+call("10.0.3.7", x_forwarded_for="203.0.113.9", host="evil.example")`, out: `203.0.113.9 https://shop.example/login        first entry says: 203.0.113.9
+203.0.113.9 https://shop.example/login        first entry says: 10.0.0.1
+198.51.100.4 http://shop.example/login        first entry says: 10.0.0.1
+unknown host                                  first entry says: 203.0.113.9
+` },
+  codes: [{ title: 'PYTHON', name: "static_files.py", src: `import hashlib
+import tempfile
+from pathlib import Path
+
+class Static:                                            # good for learning; nginx does it better
+    def __init__(self, folder):
+        self.base = Path(folder).resolve()
+
+    def __call__(self, name, headers):
+        path = (self.base / name.lstrip("/")).resolve()
+        if not path.is_relative_to(self.base) or not path.is_file():
+            return 404, {}, b""                          # also for everything outside
+        data = path.read_bytes()
+        etag = '"' + hashlib.sha256(data).hexdigest()[:8] + '"'
+        hashed = path.stem.count(".") == 1               # app.3f9a1c.css
+        cache = "public, max-age=31536000, immutable" if hashed else "no-cache"
+        head = {"ETag": etag, "Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
+        if headers.get("If-None-Match") == etag:
+            return 304, head, b""                        # you have it already
+        return 200, head, data
+
+with tempfile.TemporaryDirectory() as tmp:
+    public = Path(tmp, "public")
+    public.mkdir()
+    Path(tmp, "secret.env").write_text("KEY=1")
+    (public / "app.3f9a1c.css").write_bytes(b"body { color: teal }")
+    (public / "index.html").write_bytes(b"<h1>Shop</h1>")
+    static = Static(public)
+    for name in ("app.3f9a1c.css", "index.html", "../secret.env", "nothing.png"):
+        status, head, body = static(name, {})
+        print(status, f"{name:15}", len(body), "bytes", head.get("Cache-Control", ""))
+        if name == "index.html":
+            status, _, body = static(name, {"If-None-Match": head["ETag"]})
+            print(status, f"{name:15}", len(body), "bytes, asked with the ETag")`, out: `200 app.3f9a1c.css  20 bytes public, max-age=31536000, immutable
+200 index.html      13 bytes no-cache
+304 index.html      0 bytes, asked with the ETag
+404 ../secret.env   0 bytes 
+404 nothing.png     0 bytes 
+` }, { title: 'PYTHON', name: "nginx.conf", norun: true, src: `# nginx in front of Gunicorn (nginx is not installed here: shown, not run)
+upstream shop { server 127.0.0.1:8000; keepalive 16; }
+
+server {
+    listen 443 ssl;
+    server_name shop.example;
+    client_max_body_size 1m;                                 # the default, written down
+
+    location /static/ {                                      # never reaches Python
+        root /srv/shop;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+    location /protected/ { internal; alias /srv/invoices/; } # only through X-Accel-Redirect
+
+    location / {
+        proxy_pass http://shop;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";                      # keep-alive to Gunicorn
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # appends
+        proxy_set_header X-Forwarded-Proto $scheme;          # overwrites
+        proxy_read_timeout 35s;                              # a bit more than the worker timeout
+    }
+    location /upload { client_max_body_size 20m; proxy_pass http://shop; }
+}` }],
+  quiz: [["`X-Forwarded-For: 10.0.0.1, 203.0.113.9` and you have one proxy of your own. Who is the client?",["10.0.0.1","203.0.113.9","It cannot be known"],1,"The last entry was written by your proxy. The first may have been sent by the client itself."],["A photo upload fails with 413 and your application has no log entry. Why?",["The worker was killed","The database refused it","The proxy refused the body because of its own limit"],2,"`client_max_body_size` is 1 MB in nginx by default."],["Your server-sent events arrive all at once. What helps?",["The header `X-Accel-Buffering: no`","More workers","A longer timeout"],0,"The proxy buffers answers. For streams this has to be switched off."]],
+  cheat: ["Proxy: TLS, slow clients, files, limits. Python listens on 127.0.0.1 or in the private network.","Client address: `X-Forwarded-For` from right to left, skip your own proxies. Never the first entry.","Trust: Gunicorn / Uvicorn `forwarded_allow_ips`, Flask `ProxyFix(x_for=1, x_proto=1, x_host=1)`.","`Host` comes from the client: list of allowed names.","Prefix cut off → `root_path` / `SCRIPT_NAME`.","Static: hash in the name + `immutable`; HTML `no-cache` + `ETag`. Private: `X-Accel-Redirect` or a signed URL.","Streams: `X-Accel-Buffering: no`.","413 body limit, 499 client gone, 502 connection broken, 504 too slow."],
+}),
+/* == end reverse-proxy-python == */
 };
