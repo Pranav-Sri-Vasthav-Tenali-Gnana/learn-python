@@ -25,10 +25,10 @@ export default {
       c: ["warn","Put brackets around the walrus. Without them it stores the comparison."], bad: ["lang"], o: {"mem":{"l":"Two walrus traps","c":["n := len(parts) > 2","comparison first","n is True"],"hl":[2]}},
       f: [["lang","mem","bad","comparison first"]], note: "if (n := len(parts)) > 2:", m: ["n := len(parts) > 2","comparison first","n is True"] },
     { tag: "CONCEPT", n: "The slash", h: "What does `/` mean in a signature?", v: "Python 3.8", 
-      p: ["The import has a function `def convert(text, /, *, unit=\"piece\")`. The slash is not a parameter. It ends a zone: everything to its left can only be passed by position. `convert(\"3\")` works, `convert(text=\"3\")` raises a TypeError. The star does the opposite and begins the zone in which names are required. Between the two signs both ways are allowed.",
+      p: ["The import has a function `def convert(text, /, unit=\"piece\", *, short=False)`. The slash is not a parameter. It ends a zone: everything to its left can only be passed by position. `convert(\"3\")` works, `convert(text=\"3\")` raises a TypeError. The star does the opposite and begins the zone in which names are required. Between the two signs, here for `unit`, both ways are allowed.",
           "Built-in functions have always behaved like this. `len(obj=\"hello\")` was never possible, but you could not write such a function in Python itself. The documentation showed the slash for years, for example in `help(len)`, and the language had no word for it. Since 3.8 your own functions can say the same. You read a signature from left to right: before `/` only position, after `*` only name, the middle is free."],
       c: ["key","Before `/`: only by position. After `*`: only by name. Between them: both."], on: ["lang"], o: {"mem":{"l":"The slash","c":["convert(text=\"3\")","text is left of /","TypeError"],"hl":[2]}},
-      f: [["lang","mem","good","text is left of /"]], note: "def convert(text, /, *, unit=\"piece\"):", m: ["convert(text=\"3\")","text is left of /","TypeError"] },
+      f: [["lang","mem","good","text is left of /"]], note: "def convert(text, /, unit=\"piece\", *, short=False):", m: ["convert(text=\"3\")","text is left of /","TypeError"] },
     { tag: "THEORY", n: "Why forbid a name?", h: "What does a library gain from the slash?", v: "Python 3.8", 
       p: ["As soon as somebody writes `convert(text=\"3\")`, the word `text` is part of your promise. If you rename the parameter to `raw`, their program breaks, although your function still does the same. With the slash the name stays private, and you may change it whenever you like. For a function used by other teams this is a real freedom. Taking the slash away later is harmless; adding it later breaks callers.",
           "The second gain concerns `**fields`. A function `def order(code, /, **fields)` accepts any extra field, even one that is also called `code`. Without the slash, `order(\"ROD-4\", code=\"x\")` fails with “got multiple values for argument 'code'”. `dict` and `Counter` need exactly this, because keys may have any name. In a small program for yourself you rarely need the slash. Names in a call help the reader, so do not forbid them without a reason."],
@@ -85,8 +85,9 @@ ORD-LAMP-2;lamp;1;fast
 broken line
 """
 
-def convert(text, /, *, unit="piece"):          # text: only by position, unit: only by name
-    return f"{int(text)} {unit}{'s' if int(text) != 1 else ''}"
+def convert(text, /, unit="piece", *, short=False):   # position only / both / name only
+    n = int(text)
+    return str(n) if short else f"{n} {unit}{'s' if n != 1 else ''}"
 
 def order(code, /, **fields):                    # a field may be called code as well
     return {"id": code} | fields
@@ -110,12 +111,12 @@ while (block := f.read(20)):                     # read, store and test in one p
 
 for code, data in read(text.splitlines()).items():
     print(code, data["pack"], data["ship"])
-print(DEFAULTS["pack"], convert("3"), "|", convert("1", unit="box"))
+print(DEFAULTS["pack"], convert("3"), "|", convert("1", "box"), "|", convert("7", short=True))
 print(order("ROD-4", code="from the customer"))`, out: `skipped: n=1 line=''
 skipped: n=1 line='broken line'
 ROD-4 3 {'fast': False, 'insured': True}
 LAMP-2 1 {'fast': True, 'insured': True}
-1 3 pieces | 1 box
+1 3 pieces | 1 box | 7
 {'id': 'ROD-4', 'code': 'from the customer'}
 ` },
   codes: [{ title: 'PYTHON', name: "traps.py", src: `from functools import cached_property
