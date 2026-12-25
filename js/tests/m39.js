@@ -2008,4 +2008,353 @@ def report(session, start):
     return [tuple(r) for r in session.execute(stmt)]`, {"lib":"SQLAlchemy 2"}],
 ],
 /* == end orm-queries == */
+/* == sqlalchemy-async == */
+'sqlalchemy-async': [
+  ["m", "What does asynchronous database access improve?", ["The time of a single query","Other tasks can work while one waits for the database","The number of connections the database allows","The size of the results"], 1, "A single query takes just as long."],
+  ["m", "A synchronous session is used inside `async def`. What happens?", ["SQLAlchemy raises an error","The query runs in a thread","The query blocks the event loop and with it all other tasks","Nothing special"], 2, "It is noticed only under load, when everybody waits."],
+  ["m", "Which of these calls needs an `await`?", ["`session.commit()`","`session.add(obj)`","`select(Customer)`","`result.all()` after `await session.scalars(…)`"], 0, "Everything that sends SQL is awaited."],
+  ["m", "What does `MissingGreenlet` usually mean?", ["The package greenlet is missing","The event loop is closed","The query is wrong","A query was to be sent secretly in a place without `await`"], 3, "For example an attribute that was not loaded."],
+  ["m", "Why can lazy loading not work in asyncio?", ["Relationships do not exist there","An attribute access cannot be awaited","Async drivers know no joins","The session has no identity map"], 1, "So everything has to be loaded in a line with `await`."],
+  ["m", "Why is `expire_on_commit=False` practically required for `AsyncSession`?", ["Commits would be slower otherwise","Otherwise nothing is saved","After a commit the next attribute access would have to load, without an `await`","It saves connections"], 2, "The values stay in the object with this setting."],
+  ["m", "What does `await customer.awaitable_attrs.orders` do?", ["It loads the relationship with a visible query","It loads it in the background","It only checks whether it is loaded","It returns a copy of the session"], 0, "It needs `AsyncAttrs` in the base class. In a loop it is N+1 again."],
+  ["m", "May two tasks in `asyncio.gather` share one `AsyncSession`?", ["Yes, that is what it is made for","Yes, if both only read","Only with PostgreSQL","No, a session has one connection and belongs to one task"], 3, "Sometimes it works by chance, which is worse than an error."],
+  ["m", "What does `await conn.run_sync(Base.metadata.create_all)` do?", ["It starts a thread","It runs synchronous SQLAlchemy code over the asynchronous driver","It waits for all other tasks","It switches to the synchronous driver"], 1, "The function gets a normal connection and runs in a greenlet."],
+  ["m", "A function calculates for two seconds. Does `session.run_sync` keep the loop free?", ["Yes, always","Yes, with asyncpg","No, only the database access is asynchronous; use `asyncio.to_thread`","No, it raises an error"], 2, "`run_sync` is not a thread."],
+  ["m", "What does `session.stream_scalars` do differently from `scalars`?", ["It fetches the result in portions instead of all at once","It needs no connection","It sends one query per row","It sorts the rows"], 0, "The connection stays occupied until the end."],
+  ["m", "Two tests with their own event loops share one engine. What can happen?", ["The tests become slower","The tables disappear","Nothing","Errors such as “attached to a different loop”"], 3, "Connections belong to the loop in which they were opened. `NullPool` helps."],
+  ["m", "What is wrong with `await session.scalars(stmt).all()`?", ["`scalars` does not exist","`.all()` is called on the coroutine; parentheses are missing","`all` needs a number","Nothing"], 1, "Write `(await session.scalars(stmt)).all()`."],
+  ["m", "You forget the `await` before `session.commit()`. What do you see?", ["An exception at once","A second commit later","Only a warning “was never awaited”, and nothing is saved","The program stops"], 2, "Turn this warning into an error in tests."],
+  ["m", "A request loads a customer, waits two seconds for a payment service, and then saves, all in one session. What is the problem?", ["The connection is held while nothing happens, and the pool runs empty","The customer is deleted","The payment is made twice","The session needs a lock"], 0, "Close the session before the foreign call and open a new one after it."],
+  ["m", "How do you register `before_cursor_execute` for an async engine?", ["On the session","It is not possible","On the coroutine","On `engine.sync_engine`"], 3, "Behind each async engine there is a normal one."],
+  ["m", "How is a session provided in FastAPI?", ["As a global variable","By a dependency with `async with` and `yield`","By a decorator on the engine","By `gather`"], 1, "Then it is closed also after errors and cancellations."],
+  ["m", "What should a background task that runs after the answer do?", ["Use the session of the request","Use a global session","Open a session of its own","Commit the session of the request"], 2, "The session of the request may already be closed."],
+  ["m", "Why does `lazy=\"raise\"` help in async projects?", ["The error names the relationship that was not loaded","It loads quicker","It makes attributes awaitable","It replaces `selectinload`"], 0, "That is easier to understand than `MissingGreenlet`."],
+  ["m", "1,000 tasks ask for a connection, the pool has 15. What happens?", ["1,000 connections are opened","985 tasks get an error at once","The loop stops","15 work, the others wait, and after 30 seconds they get a TimeoutError"], 3, "The pool protects the database and limits the service."],
+  ["o", `import asyncio
+async def scalars():
+    return [1, 2]
+async def main():
+    try:
+        print(len(await scalars()), end=" ")
+        print(await scalars().copy())
+    except AttributeError as e:
+        print("AttributeError")
+await main()`, ["2 AttributeError","2 [1, 2]","AttributeError","2 2"], 0, "The second line asks the coroutine for `copy`, not the list."],
+  ["o", `import asyncio
+log = []
+async def query(n, t):
+    log.append(f"start {n}")
+    await asyncio.sleep(t)
+    log.append(f"end {n}")
+async def main():
+    await asyncio.gather(query("a", 0.03), query("b", 0.01))
+    print(log)
+await main()`, ["['start a', 'end a', 'start b', 'end b']","['start a', 'start b', 'end a', 'end b']","['start a', 'start b', 'end b', 'end a']","['start b', 'end b', 'start a', 'end a']"], 2, "While a waits, b can begin and even finish."],
+  ["o", `import asyncio, time
+async def ticker(out):
+    for _ in range(3):
+        out.append("tick")
+        await asyncio.sleep(0)
+async def sync_query(out):
+    time.sleep(0.01)
+    out.append("query")
+async def main():
+    out = []
+    await asyncio.gather(sync_query(out), ticker(out))
+    print(out)
+await main()`, ["['tick', 'tick', 'tick', 'query']","['tick', 'query', 'tick', 'tick']","['query']","['query', 'tick', 'tick', 'tick']"], 3, "`time.sleep` stands for a synchronous query: nobody else gets a turn."],
+  ["o", `import asyncio
+class Session:
+    busy = False
+    async def scalar(self, x):
+        if self.busy:
+            raise RuntimeError("another operation is in progress")
+        self.busy = True
+        await asyncio.sleep(0.01)
+        self.busy = False
+        return x
+async def main():
+    s = Session()
+    r = await asyncio.gather(s.scalar(1), s.scalar(2), return_exceptions=True)
+    print([type(x).__name__ for x in r])
+await main()`, ["['int', 'int']","['int', 'RuntimeError']","['RuntimeError', 'RuntimeError']","['RuntimeError', 'int']"], 1, "The first is still waiting when the second one begins on the same connection."],
+  ["o", `import asyncio
+from contextlib import asynccontextmanager
+log = []
+@asynccontextmanager
+async def session():
+    log.append("open")
+    try:
+        yield
+    finally:
+        log.append("close")
+async def request():
+    async with session():
+        await asyncio.sleep(1)
+        log.append("done")
+async def main():
+    try:
+        async with asyncio.timeout(0.01):
+            await request()
+    except TimeoutError:
+        log.append("timeout")
+    print(log)
+await main()`, ["['open', 'timeout']","['open', 'done', 'close', 'timeout']","['open', 'close', 'timeout']","['open', 'timeout', 'close']"], 2, "The cancellation leaves the block, so the session is closed first."],
+  ["o", `import asyncio
+async def main():
+    pool = asyncio.Semaphore(2)
+    now = top = 0
+    async def request():
+        nonlocal now, top
+        async with pool:
+            now += 1
+            top = max(top, now)
+            await asyncio.sleep(0.001)
+            now -= 1
+    await asyncio.gather(*(request() for _ in range(10)))
+    print(top, now)
+await main()`, ["2 0","10 0","2 2","1 0"], 0, "The pool lets only two through at the same time, no matter how many tasks there are."],
+  ["o", `import asyncio
+async def rows():
+    for i in range(5):
+        yield i
+async def partitions(source, size):
+    pack = []
+    async for x in source:
+        pack.append(x)
+        if len(pack) == size:
+            yield pack
+            pack = []
+    if pack:
+        yield pack
+async def main():
+    print([p async for p in partitions(rows(), 2)])
+await main()`, ["[[0, 1], [2, 3]]","[[0, 1, 2, 3, 4]]","[[0, 1], [2, 3], [4, None]]","[[0, 1], [2, 3], [4]]"], 3, "The last portion is smaller."],
+  ["o", `import inspect
+class Orders:
+    def __await__(self):
+        yield
+class Customer:
+    @property
+    def orders(self): return ["o1"]
+    @property
+    def later(self): return Orders()
+c = Customer()
+print(inspect.isawaitable(c.orders), inspect.isawaitable(c.later))`, ["True True","False True","False False","True False"], 1, "An ordinary attribute gives its value at once. Only something awaitable can wait."],
+  ["o", `from sqlalchemy.exc import MissingGreenlet
+from sqlalchemy.util import await_only, greenlet_spawn
+async def driver():
+    return 7
+def code():
+    return await_only(driver()) + 1
+async def main():
+    a = await greenlet_spawn(code)
+    c = driver()
+    try:
+        await_only(c)
+    except MissingGreenlet:
+        c.close()
+        print(a, "MissingGreenlet")
+await main()`, ["7 MissingGreenlet","MissingGreenlet MissingGreenlet","8 MissingGreenlet","8 7"], 2, "With `greenlet_spawn` outside the bridge stands, without it there is nobody to hand over to.", {"lib":"SQLAlchemy 2"}],
+  ["o", `import inspect
+from sqlalchemy.ext.asyncio import AsyncSession
+print([inspect.iscoroutinefunction(getattr(AsyncSession, n)) for n in ("add", "commit", "scalars", "delete")])`, ["[False, True, True, True]","[True, True, True, True]","[False, True, True, False]","[False, False, True, False]"], 0, "`add` only takes a note. `delete` may have to load children for the cascade.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.exc import InvalidRequestError
+try:
+    create_async_engine("sqlite:///shop.db")
+except InvalidRequestError as e:
+    print("async driver" in str(e))`, ["False","True","None","shop.db"], 1, "“The asyncio extension requires an async driver”, such as `sqlite+aiosqlite`.", {"lib":"SQLAlchemy 2"}],
+  ["o", `import asyncio, warnings
+saved = []
+async def commit():
+    saved.append(1)
+async def main():
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        commit()
+        await asyncio.sleep(0)
+        import gc; gc.collect()
+        print(len(saved), w[0].category.__name__)
+await main()`, ["1 RuntimeWarning","0 DeprecationWarning","1 UserWarning","0 RuntimeWarning"], 3, "The coroutine was made but never run, so nothing was saved."],
+  ["t", "Why does lazy loading fail with `AsyncSession`, and what do you do instead?", "A relationship is loaded when the attribute is touched, and an attribute access contains no await. The query would have to block the event loop, so SQLAlchemy refuses with MissingGreenlet. I load what I need in advance, with selectinload for lists and joinedload for single objects. For single cases there is awaitable_attrs with AsyncAttrs, which is lazy loading with a visible await, or refresh with the names of the attributes. With lazy=\"raise\" in the mapping the error message names the relationship."],
+  ["t", "Explain how SQLAlchemy can offer an async API although its core is synchronous.", "Calls such as await session.execute start the synchronous core in a greenlet, a small stack that can be paused. When the core reaches the driver, await_only hands the coroutine of the driver out to greenlet_spawn, and there it is really awaited, so the event loop is free. With the result the greenlet continues. If synchronous code is called without this outer part, for example by an attribute access, there is nobody who could await, and that is exactly what MissingGreenlet says."],
+  ["t", "A service moves from threads to asyncio. What changes for the database?", "Queries do not get quicker, and the database allows no more connections than before. With threads the number of threads limited the load, now thousands of tasks may ask for a connection, so the pool becomes the limit, and the others wait until its timeout. So transactions must be short, foreign services must not be called with an open session, and the size of the pool times the number of processes has to fit the server. The gain lies in many requests that wait for something at the same time."],
+  ["t", "When would you not use the async session?", "If the application is synchronous anyway, such as classic Django or Flask, a script, or an import that sends one query after the other. There is nothing to be gained, but errors are harder to read, lazy loading is missing, and tests need more care because of event loops. Also if the work is mainly calculating, asyncio does not help. In an async framework I do use it, because a synchronous session would block the loop; the alternative there is running the whole function in a thread."],
+  ["t", "How do you run two queries at the same time in one request, and is it worth it?", "Each task needs its own session, since a session has one connection and one transaction. So each function opens one with async with, and gather starts them together. That costs a second connection per request, and both transactions may see different states. Under load requests can block each other if all hold one connection and wait for a second one. So I do it only if both queries are really slow and independent. Often one better query or a cache is the simpler way."],
+  ["t", "How do you organise session and engine in a FastAPI application?", "The engine is made once at the start, in the lifespan function, and disposed at the end. An async_sessionmaker with expire_on_commit=False belongs to it. A dependency opens a session with async with and yields it, so each request has its own, and it is closed also after an exception or a cancellation. One place decides about the commit. Background tasks open their own session. In tests I replace the dependency by one that works on a connection which is rolled back at the end."],
+  ["t", "How do you export a million rows from an async service?", "Not with scalars, which loads everything into memory and blocks the loop while it makes the objects. I use stream_scalars, or better a stream of columns, with yield_per, for example 1,000 rows, and pass on each portion as a streaming response. The connection stays busy during the whole export, so a slow client costs one place in the pool. For that I use a small separate pool, or I read by key in several short queries, or write the file in a background job and give out a link."],
+  ["t", "What is `run_sync` for, and what is it not for?", "It runs synchronous SQLAlchemy code over the asynchronous driver: create_all, reflection, existing functions that expect a normal session, even with lazy loading, because inside it the greenlet bridge stands. That makes it possible to change a project step by step. It is not a thread. If the function calculates for a long time or calls a blocking library, the event loop stands still as before. For this I use asyncio.to_thread or a process, with a synchronous session of its own if needed."],
+  ["t", "Which problems do you know with event loops and engines in tests?", "Connections belong to the event loop in which they were opened. If the test framework makes a new loop for each test, and the engine is shared, a later test gets a connection of a dead loop and fails with “attached to a different loop” or “event loop is closed”. Either all tests and the engine use a common loop, by the loop_scope of the fixture, or the engine uses NullPool, so nothing survives a test. I also dispose of the engine at the end, and turn warnings about coroutines that were never awaited into errors."],
+  ["t", "What happens to the database when a request is cancelled in the middle of a query?", "asyncio raises CancelledError at the await. async with leaves the block, so the session is rolled back and the connection goes back to the pool or is closed. Whether the server stops the query depends on the driver; asyncpg sends a cancel request. So I also set a statement_timeout, or a query without a reader may run for minutes. I never catch CancelledError without raising it again, and I do not use the session after it but begin with a new one."],
+  ["c", "The greenlet bridge with a generator", "Without greenlets the bridge can be shown with generators. “Synchronous” code is a generator that hands out coroutines with `yield` and gets their results. Write `async def spawn(generator)`: it runs the generator, awaits everything that is handed out, sends the result back in, and returns the return value of the generator. If a coroutine raises an exception, it is raised **inside** the generator at the `yield`, so that the code there can catch it. If the generator hands out something that cannot be awaited, a `TypeError` is raised inside it.", `async def spawn(generator):
+    result = None
+    for coroutine in generator:
+        result = await coroutine
+    return result`, `import asyncio
+async def query(x, t=0.001):
+    await asyncio.sleep(t)
+    if x == "bad":
+        raise ValueError("bad query")
+    return x * 2
+def code(a):
+    x = yield query(a)
+    y = yield query(x)
+    return [x, y]
+def careful():
+    try:
+        yield query("bad")
+    except ValueError as e:
+        z = yield query(5)
+        return f"{e}, then {z}"
+def careless():
+    yield query("bad")
+def wrong():
+    try:
+        yield 42
+    except TypeError:
+        return "not awaitable"
+def nothing():
+    return "no query"
+    yield
+async def main():
+    assert await spawn(code(1)) == [2, 4]
+    assert await spawn(careful()) == "bad query, then 10"
+    assert await spawn(wrong()) == "not awaitable"
+    assert await spawn(nothing()) == "no query"
+    try:
+        await spawn(careless())
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("the exception has to come out")
+    order = []
+    def slow(n, t):
+        for i in range(2):
+            order.append(n)
+            yield query(i, t)
+    await asyncio.gather(spawn(slow("a", 0.02)), spawn(slow("b", 0.002)))
+    assert order == ["a", "b", "b", "a"], order
+await main()`, `import inspect
+
+async def spawn(generator):
+    try:
+        item = next(generator)
+        while True:
+            try:
+                if not inspect.isawaitable(item):
+                    raise TypeError(f"cannot await {type(item).__name__}")
+                result = await item
+            except Exception as e:
+                item = generator.throw(e)
+            else:
+                item = generator.send(result)
+    except StopIteration as stop:
+        return stop.value`],
+  ["c", "One session per task", "There is an asynchronous factory: `async with new_session() as s:` gives a session with `await s.scalar(x)`. Write `async def load_all(new_session, keys, limit)`: it calls `s.scalar(key)` for each key and returns the results in the order of the keys. Each key gets **a session of its own**, at most `limit` sessions are open at the same time, and as many as possible work at once. If one query fails, the result for this key is `None`, and the others go on.", `async def load_all(new_session, keys, limit):
+    async with new_session() as s:
+        return [await s.scalar(k) for k in keys]`, `import asyncio
+state = {"open": 0, "top": 0, "made": 0}
+class S:
+    busy = False
+    async def __aenter__(self):
+        state["open"] += 1; state["made"] += 1
+        state["top"] = max(state["top"], state["open"])
+        return self
+    async def __aexit__(self, *a):
+        state["open"] -= 1
+    async def scalar(self, x):
+        assert not self.busy, "one session in two tasks"
+        self.busy = True
+        await asyncio.sleep(0.01 if x % 2 else 0.002)
+        self.busy = False
+        if x == 13:
+            raise ValueError("bad")
+        return x * 10
+async def main():
+    assert await load_all(S, range(12), 4) == [i * 10 for i in range(12)]
+    assert state == {"open": 0, "top": 4, "made": 12}, state
+    assert await load_all(S, [1, 13, 2], 10) == [10, None, 20]
+    assert state["open"] == 0
+    assert await load_all(S, [], 3) == []
+    state["top"] = 0
+    assert await load_all(S, iter([3, 3]), 1) == [30, 30] and state["top"] == 1
+await main()`, `import asyncio
+
+async def load_all(new_session, keys, limit):
+    places = asyncio.Semaphore(limit)
+
+    async def one(key):
+        async with places:
+            try:
+                async with new_session() as s:
+                    return await s.scalar(key)
+            except Exception:
+                return None
+
+    return await asyncio.gather(*(one(k) for k in keys))`],
+  ["c", "Do not hold the connection", "A payment used to run with one session for everything, and the connection was held while the payment service was working. Write `async def pay(new_session, service, order_id)`. `async with new_session() as s:` gives a session with `await s.get(order_id)` (a dictionary or `None`), `await s.set(order_id, status)` and `await s.commit()`. Course: load the order; if it is missing, `LookupError`; if its status is not `\"open\"`, return it unchanged. Set the status `\"paying\"` and commit. Then call `await service(order[\"total\"])` **without an open session**. If it returns `True`, set `\"paid\"`, otherwise or on an exception `\"open\"` again, commit, and return the new status.", `async def pay(new_session, service, order_id):
+    async with new_session() as s:
+        order = await s.get(order_id)
+        ok = await service(order["total"])
+        await s.set(order_id, "paid" if ok else "open")
+        await s.commit()
+        return "paid" if ok else "open"`, `import asyncio
+db = {1: {"total": 5, "status": "open"}, 2: {"total": 7, "status": "open"}, 3: {"total": 9, "status": "paid"}, 4: {"total": 1, "status": "open"}}
+state = {"open": 0}
+class S:
+    async def __aenter__(self):
+        state["open"] += 1; self.work = {}
+        return self
+    async def __aexit__(self, *a):
+        state["open"] -= 1
+    async def get(self, i):
+        await asyncio.sleep(0)
+        return dict(db[i]) if i in db else None
+    async def set(self, i, status):
+        self.work[i] = status
+    async def commit(self):
+        for i, st in self.work.items(): db[i]["status"] = st
+        self.work = {}
+seen = []
+async def service(total):
+    assert state["open"] == 0, "a session is open while the service works"
+    seen.append((total, [o["status"] for o in db.values()]))
+    await asyncio.sleep(0.001)
+    if total == 1: raise ConnectionError
+    return total != 7
+async def main():
+    assert await pay(S, service, 1) == "paid" and db[1]["status"] == "paid"
+    assert seen[0] == (5, ["paying", "open", "paid", "open"]), "commit the status before the call"
+    assert await pay(S, service, 2) == "open" and db[2]["status"] == "open"
+    assert await pay(S, service, 3) == "paid" and len(seen) == 2, "not paid twice"
+    assert await pay(S, service, 4) == "open" and db[4]["status"] == "open"
+    try:
+        await pay(S, service, 99)
+    except LookupError:
+        pass
+    else:
+        raise AssertionError("LookupError expected")
+    assert state["open"] == 0
+await main()`, `async def pay(new_session, service, order_id):
+    async with new_session() as s:
+        order = await s.get(order_id)
+        if order is None:
+            raise LookupError(order_id)
+        if order["status"] != "open":
+            return order["status"]
+        await s.set(order_id, "paying")
+        await s.commit()
+    try:                                             # no session is open here
+        ok = await service(order["total"])
+    except Exception:
+        ok = False
+    status = "paid" if ok else "open"
+    async with new_session() as s:
+        await s.set(order_id, status)
+        await s.commit()
+    return status`],
+],
+/* == end sqlalchemy-async == */
 };

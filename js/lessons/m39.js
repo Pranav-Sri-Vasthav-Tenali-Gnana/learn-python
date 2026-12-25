@@ -1301,4 +1301,236 @@ pages: [3, 8, 6, 2] [9, 7, 5, 4]
   cheat: ["One thing: `session.scalars`; several columns: `session.execute`.","`join(A.items)`, `outerjoin(A.items.and_(cond))`.","Group by the key; `count(B.id)`, `coalesce(sum(…), 0)`, `.filter(cond)`.","Two lists in one query multiply: aggregate each on its own first.","`A.items.any(…)`, `~A.items.any(…)`; no `NOT IN` with NULLs.","`func.rank().over(partition_by=…, order_by=…)`, filter outside.","`@hybrid_property`: one rule for objects and for SQL.","Pages: `tuple_(day, id) < (last_day, last_id)`."],
 }),
 /* == end orm-queries == */
+/* == sqlalchemy-async == */
+'sqlalchemy-async': lesson({
+  min: 32,
+  learn: ["Say when async database access is worth it","Set up engine, session and models for asyncio","Explain MissingGreenlet and avoid it","Give each task its own session","Read large results as a stream","Call synchronous code safely"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["loop","Event loop","route","many tasks, one thread"],["async","AsyncSession","layers","await for each query"],["bridge","Greenlet","link","sync core, async driver"],["db","Database","db","asyncpg, aiosqlite"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The shop goes async", h: "What changes if the API runs on asyncio?", 
+      p: ["The API of a shop runs on FastAPI with `async def`. Each request asks the database and two other services. With the normal session, each query blocks the event loop. While the database thinks for 30 milliseconds, all other requests stand still, even those that have nothing to do with the database. So the database access has to become asynchronous as well: during the waiting time the loop can serve others.",
+          "SQLAlchemy has been able to do this since 1.4, and in 2.0 it is a matter of course. The models, `select` and all that you have learned stay the same. New are an `await` before everything that talks to the database, and one rule that surprises everybody at the beginning: hidden queries are forbidden. Whoever understands why will have no trouble with it. Whoever does not will search for `MissingGreenlet` on the internet at night. This lesson is about this one difference."],
+      c: ["key","Same models, same `select`. New: `await` before each query, and no hidden queries."], on: ["loop"], o: {"mem":{"l":"The shop goes async","c":["await session.scalars(stmt)","the loop is free","other requests go on"],"hl":[2]}},
+      f: [["loop","mem","good","the loop is free"]], note: "async with SessionLocal() as session: result = await session.scalars(select(Customer))", m: ["await session.scalars(stmt)","the loop is free","other requests go on"] },
+    { tag: "THEORY", n: "Is it worth it?", h: "Does async make the database quicker?", 
+      p: ["No. A single query takes just as long, a little longer even. What gets better is the number of things that can wait at the same time in one thread. If your service mainly waits, for other services, for many slow clients, for websockets, then this is a gain. If it does one query after the other and calculates, then it is not. The database has just as many connections as before, and they remain the bottleneck. A thousand tasks with a pool of ten are ten that work and 990 that wait.",
+          "So decide by the rest of the program. If the framework is asynchronous and you call other services, take the asynchronous session too. If you have a classic Django or Flask application, or a script that imports data, stay with the normal one. It is simpler, and errors are easier to read. What does not work is half of it: a synchronous session within `async def`. That blocks the loop, and it is noticed only under load."],
+      c: ["warn","Async does not make queries quicker. It lets others work while you wait."], bad: ["db"], o: {"mem":{"l":"Is it worth it?","c":["1,000 tasks, pool of 10","10 work, 990 wait","the pool is still the limit"],"hl":[2]}},
+      f: [["db","mem","bad","10 work, 990 wait"]], note: "# sync session inside async def: blocks everybody", m: ["1,000 tasks, pool of 10","10 work, 990 wait","the pool is still the limit"] },
+    { tag: "CONCEPT", n: "Setting it up", h: "What do you need?", 
+      p: ["An asynchronous driver and four names. The driver stands in the address: `postgresql+asyncpg://` or `postgresql+psycopg://` (psycopg 3 can do both), `mysql+asyncmy://`, `sqlite+aiosqlite://`. Then `engine = create_async_engine(url)` and `SessionLocal = async_sessionmaker(engine, expire_on_commit=False)`. A session is used with `async with SessionLocal() as session:`, or with `SessionLocal.begin()`, which commits at the end. SQLAlchemy also needs the package `greenlet`, so install it as `sqlalchemy[asyncio]`.",
+          "`expire_on_commit=False` is not a matter of taste here. After a commit the values would be gone, and the next access to `customer.name` would have to load them, without an `await`. That is not possible, so it fails. One engine per process holds here too, and additionally: **one per event loop**. Connections belong to the loop in which they were opened. If a test framework makes a new loop for each test, then a common engine causes errors such as “attached to a different loop”."],
+      c: ["key","`create_async_engine`, `async_sessionmaker(expire_on_commit=False)`, one engine per event loop."], on: ["async"], o: {"mem":{"l":"Setting it up","c":["postgresql+asyncpg://…","create_async_engine","AsyncSession with await"],"hl":[2]}},
+      f: [["async","mem","good","create_async_engine"]], note: "SessionLocal = async_sessionmaker(engine, expire_on_commit=False)", m: ["postgresql+asyncpg://…","create_async_engine","AsyncSession with await"] },
+    { tag: "CONCEPT", n: "Where does await go?", h: "Which calls talk to the database?", 
+      p: ["Everything that sends SQL is awaited: `await session.execute(stmt)`, `scalars`, `scalar`, `get`, `flush`, `commit`, `rollback`, `refresh`, and also `await session.delete(obj)`, because it may have to load children. Everything that only takes notes is not: `session.add(obj)`, `add_all`, building statements. So before reading on you can always ask yourself: does this go to the database? If yes, `await`.",
+          "With results it is simpler than expected. `result = await session.scalars(stmt)` has already loaded everything, and `result.all()` needs no `await`. The typical slip is `(await session.scalars(stmt)).all()` without the parentheses: `await session.scalars(stmt).all()` raises an `AttributeError`, since a coroutine has no `all`. And if you forget the `await` before `commit()`, nothing is saved. Python only gives a `RuntimeWarning: coroutine … was never awaited`. Turn this warning into an error in your tests."],
+      c: ["warn","A forgotten `await` before `commit()` saves nothing, and there is only a warning."], on: ["async"], o: {"mem":{"l":"Where does await go?","c":["await session.scalars(stmt).all()","a coroutine has no .all","AttributeError"],"hl":[2]}},
+      f: [["async","mem","good","a coroutine has no .all"]], note: "customers = (await session.scalars(stmt)).all()", m: ["await session.scalars(stmt).all()","a coroutine has no .all","AttributeError"] },
+    { tag: "PROBLEM", n: "MissingGreenlet", h: "Why does an attribute raise an error?", 
+      p: ["`customer = await session.get(Customer, 1)`, then `customer.orders`. In the synchronous world this would load the orders. Here you get: “MissingGreenlet: greenlet_spawn has not been called; can't call await_only() here”. An attribute access cannot be awaited. There is no `await` in this line, so the program could not give control back to the loop while the query runs. SQLAlchemy would have to block, and it refuses to do so.",
+          "The message sounds like a missing package, but it nearly always means: **here something wanted to load secretly**. There are four usual places. A relationship that was not loaded in advance. An attribute after a commit with `expire_on_commit=True`. A column that the database has calculated in an `UPDATE`, or one with `deferred`. And a Pydantic schema that touches a relationship while building the answer. In all four cases the remedy is the same: load earlier, in a line with `await`."],
+      c: ["warn","`MissingGreenlet` means: a hidden query in a place without `await`. Load it earlier."], bad: ["bridge"], o: {"mem":{"l":"MissingGreenlet","c":["customer.orders","not loaded, no await","MissingGreenlet"],"hl":[2]}},
+      f: [["bridge","mem","bad","not loaded, no await"]], note: "# not the package is missing, but a selectinload", m: ["customer.orders","not loaded, no await","MissingGreenlet"] },
+    { tag: "SOLUTION", n: "Load in advance", h: "How do you say what you need?", 
+      p: ["The first way is the loader from the lesson on loading: `select(Customer).options(selectinload(Customer.orders))`. In asyncio this is not optimisation but duty. Set `lazy=\"raise\"` in the mapping, and the message becomes clearer: “'Customer.orders' is not available due to lazy='raise'” tells you what is missing, while `MissingGreenlet` does not. It also shows itself when the relationship happens to be touched in a synchronous test.",
+          "The second way is for single cases. If `Base` inherits from `AsyncAttrs`, you can write `orders = await customer.awaitable_attrs.orders`. That is lazy loading with an `await`, honest and visible. In a loop it is N+1 again, only this time in full view. The third is `await session.refresh(customer, [\"orders\"])`, which loads named attributes, handy after saving something new. For values from the database after an `UPDATE`, `eager_defaults=True` in the mapper fetches them with `RETURNING`."],
+      c: ["key","`selectinload` as the rule, `awaitable_attrs` for single cases, `refresh` after saving."], on: ["async"], o: {"mem":{"l":"Load in advance","c":["await customer.awaitable_attrs.orders","AsyncAttrs","the orders, one visible query"],"hl":[2]}},
+      f: [["async","mem","good","AsyncAttrs"]], note: "class Base(AsyncAttrs, DeclarativeBase): …", m: ["await customer.awaitable_attrs.orders","AsyncAttrs","the orders, one visible query"] },
+    { tag: "THEORY", n: "The bridge", h: "How can synchronous code await?", 
+      p: ["SQLAlchemy has a hundred thousand lines of synchronous code. It was not written a second time. Instead there is a bridge made of greenlets, small stacks that can be stopped and continued. `await session.execute(...)` starts the normal, synchronous code in a greenlet. Deep down, when the driver has to wait, the greenlet stops and hands the coroutine of the driver outwards. There stands a real `await`. When the answer is here, the greenlet goes on with it, as if nothing had happened.",
+          "Now the error message can be read. `await_only()` is the place deep down that wants to hand something outwards. `greenlet_spawn` is the outer part that would have to take it. If you simply write `customer.orders`, nobody stands outside, so there is nobody to hand it to: “greenlet_spawn has not been called”. So it is not a bug and not a missing installation. In the second program you see this bridge rebuilt in twenty lines."],
+      c: ["key","Outside a real `await`, inside normal code. If nobody stands outside, `MissingGreenlet`."], on: ["bridge"], o: {"mem":{"l":"The bridge","c":["sync code wants to wait","greenlet switches out","the coroutine is awaited outside"],"hl":[2]}},
+      f: [["bridge","mem","good","greenlet switches out"]], note: "await greenlet_spawn(sync_function, …) … await_only(coroutine)", m: ["sync code wants to wait","greenlet switches out","the coroutine is awaited outside"] },
+    { tag: "PROBLEM", n: "One session, two tasks", h: "May gather share a session?", 
+      p: ["`await asyncio.gather(load_customer(session), load_orders(session))` looks like the reward for all the effort: two queries at the same time. But a session has **one** connection, and on one connection only one query can run at a time. SQLAlchemy usually notices: “This session is provisioning a new connection; concurrent operations are not permitted”, or the driver complains, “another operation is in progress”. Sometimes it works by chance, and that is the worst case, because then it fails only under load.",
+          "If you really want to run queries at the same time, each task needs its own session: `async with SessionLocal() as session:` inside the function. But consider two things. Two sessions are two transactions, so they may see different states, and neither sees unsaved changes of the other. And each request then takes two connections from the pool. With many requests this can lead to a standstill, if all hold one and wait for the second. Often one query after the other is simply good enough."],
+      c: ["warn","One session belongs to one task. Never pass it to `gather` or `create_task`."], bad: ["async"], o: {"mem":{"l":"One session, two tasks","c":["gather(a(session), b(session))","one connection","InvalidRequestError, or luck"],"hl":[2]}},
+      f: [["async","mem","bad","one connection"]], note: "async def total_of(id): async with SessionLocal() as session: …", m: ["gather(a(session), b(session))","one connection","InvalidRequestError, or luck"] },
+    { tag: "CONCEPT", n: "In a web application", h: "Where do you open the session?", 
+      p: ["In FastAPI a dependency does it: `async def get_session(): async with SessionLocal() as session: yield session`. Each request gets its own. It is closed when the answer is finished, also after an error. Whether the dependency commits or the function does is a matter for the team, but it should be the same everywhere. The engine is made at the start of the application and closed at the end with `await engine.dispose()`, in the `lifespan` function.",
+          "Two traps lie here. Background tasks that run after the answer must not use the session of the request, since it may already be closed. They open their own. And if a client breaks off the connection, asyncio cancels the task in the middle of a query. `async with` then still closes the session properly. If you open it by hand and close it only in the normal course, a connection is lost each time, and after some days the pool is empty."],
+      c: ["key","A dependency with `async with` and `yield`. Background tasks open their own session."], on: ["loop"], o: {"mem":{"l":"In a web application","c":["request","Depends(get_session)","one session, closed also after a cancellation"],"hl":[2]}},
+      f: [["loop","mem","good","Depends(get_session)"]], note: "async def get_session(): async with SessionLocal() as session: yield session", m: ["request","Depends(get_session)","one session, closed also after a cancellation"] },
+    { tag: "CONCEPT", n: "Large results", h: "How do you read a million rows?", 
+      p: ["`await session.scalars(stmt)` fetches the whole result before it goes on. For an export with a million orders this fills the memory, and turning a million rows into objects blocks the loop for seconds, although an `await` stands there. `await session.stream_scalars(stmt)` opens a cursor on the server and fetches portions: `async for order in result:`. With `.execution_options(yield_per=1000)` you decide on the size of a portion, and `result.partitions()` gives whole packs.",
+          "Between two portions the loop can serve others. The price is that the connection and the transaction stay occupied for the whole export. If the client reads slowly, this may be minutes, and the pool has one connection less. So for very long exports a separate small pool is worth it, or reading by key in several short queries. `selectinload` works together with `yield_per`, it then loads per portion. `joinedload` for lists does not."],
+      c: ["warn","`scalars` loads everything first. `stream_scalars` with `yield_per` keeps memory small but holds the connection."], on: ["db"], o: {"mem":{"l":"Large results","c":["1,000,000 orders","stream_scalars, yield_per=1000","1,000 portions, small memory"],"hl":[2]}},
+      f: [["db","mem","good","stream_scalars, yield_per=1000"]], note: "async for order in await session.stream_scalars(stmt): …", m: ["1,000,000 orders","stream_scalars, yield_per=1000","1,000 portions, small memory"] },
+    { tag: "CONCEPT", n: "run_sync", h: "What about code that cannot await?", 
+      p: ["`Base.metadata.create_all(engine)` is synchronous and does not know an async engine. For such cases there is `await conn.run_sync(Base.metadata.create_all)`: the function runs in a greenlet, gets a normal, synchronous connection and may do everything with it. `await session.run_sync(function, arg)` does the same with a session. Inside, even lazy loading works, because the bridge stands. So existing functions can be used without rewriting them, which is a great help when changing over.",
+          "Do not confuse this with a thread. `run_sync` makes the **database access** in the function asynchronous, not its calculations. If it calculates for two seconds or calls `requests.get`, the loop stands still. For that there is `asyncio.to_thread`. And events, such as `before_cursor_execute`, are registered on `engine.sync_engine`, since behind each asynchronous engine there is a normal one. Alembic also works this way; there is a finished template for it: `alembic init -t async`."],
+      c: ["key","`run_sync` lets synchronous SQLAlchemy code run over the bridge. It is not a thread."], on: ["bridge"], o: {"mem":{"l":"run_sync","c":["metadata.create_all","await conn.run_sync(…)","runs over the async driver"],"hl":[2]}},
+      f: [["bridge","mem","good","await conn.run_sync(…)"]], note: "event.listen(engine.sync_engine, \"before_cursor_execute\", remember)", m: ["metadata.create_all","await conn.run_sync(…)","runs over the async driver"] },
+    { tag: "CASE", n: "The pool", h: "How many connections does an async service need?", 
+      p: ["With threads, the number of threads limits how many queries run at the same time. With asyncio this limit is missing: 2,000 requests arrive, and 2,000 tasks ask for a connection. The pool gives out `pool_size + max_overflow`, normally 15, the others wait, and after 30 seconds they get a `TimeoutError`. So the pool becomes the valve of the whole service. That is good, for the database is protected. But then requests should hold their connection as briefly as possible.",
+          "The most frequent mistake: load a customer, then `await` the payment service for two seconds, then save. The connection is held the whole time and does nothing, “idle in transaction”. Fifteen such requests stop the service. So: load, close the session, call the foreign service, open a new session, save. With PgBouncer in front and asyncpg you also have to take care of prepared statements, `statement_cache_size=0`, or errors appear that nobody can explain."],
+      c: ["warn","Do not `await` a foreign service while the session is open. The connection stays occupied."], on: ["db"], o: {"mem":{"l":"The pool","c":["load → 2 s payment service → save","session open","15 requests stop everything"],"hl":[2]}},
+      f: [["db","mem","good","session open"]], note: "async with SessionLocal() as s: …   # then the service, then a new session", m: ["load → 2 s payment service → save","session open","15 requests stop everything"] },
+    { tag: "PROBLEM", n: "Tests and cancelling", h: "What is different in tests?", 
+      p: ["In a test you want all tests to share one engine and roll back their changes. With pytest-asyncio each test function normally has its own event loop. An engine from the first test then has connections that belong to a loop that no longer exists. Either you give engine and tests a common loop, with the `loop_scope` of the fixture, or you use `poolclass=NullPool` in tests, so that no connection survives. The second is simpler, the first quicker.",
+          "A second difference is cancellation. `asyncio.timeout(2)` around a query breaks off your **waiting**. Whether the database stops as well depends on the driver: asyncpg sends a request to cancel, others simply close the connection. After a cancellation, do not go on using the session. Leave the `async with` block and start with a new one. And set a `statement_timeout` in PostgreSQL additionally, so that a query without a reader does not run for another ten minutes."],
+      c: ["key","Tests: one loop for all, or `NullPool`. After a cancellation: a new session."], bad: ["loop"], o: {"mem":{"l":"Tests and cancelling","c":["engine from test 1, loop of test 2","“attached to a different loop”","NullPool or a common loop"],"hl":[2]}},
+      f: [["loop","mem","bad","“attached to a different loop”"]], note: "create_async_engine(url, poolclass=NullPool)", m: ["engine from test 1, loop of test 2","“attached to a different loop”","NullPool or a common loop"] },
+    { tag: "RECAP", n: "The API after the change", h: "What do we keep?", 
+      p: ["The models are the same as before, only with `AsyncAttrs` and `lazy=\"raise\"`. Each request gets a session through a dependency. Every query names what it loads. Foreign services are called while no session is open. The export streams with portions of 1,000 and has a small pool of its own. The old report functions still run, through `run_sync`. And a test turns forgotten coroutines into errors. All this is less than it seemed at the beginning.",
+          "In an interview, answer the question “why does lazy loading not work with asyncio?” with one sentence: because an attribute access cannot be awaited. Then explain the bridge, and why the message is called what it is called. If you are asked about speed, say honestly that single queries do not get quicker. And add the rule about tasks: one session, one task, one connection. These three points show whether somebody has only used it or has understood it."],
+      c: ["key","An attribute cannot be awaited, so everything must be loaded before. One session per task."], on: ["async"], o: {"mem":{"l":"The API after the change","c":["await outside","greenlet bridge","the same SQLAlchemy inside"],"hl":[2]}},
+      f: [["async","mem","good","greenlet bridge"]], note: "customers = (await session.scalars(select(Customer).options(selectinload(Customer.orders)))).all()", m: ["await outside","greenlet bridge","the same SQLAlchemy inside"],
+      table: [["You see","Reason and remedy"],["`MissingGreenlet`","hidden query: `selectinload`, `expire_on_commit=False`"],["“never awaited”","`await` is missing, nothing was saved"],["“concurrent operations are not permitted”","one session in two tasks"],["“attached to a different loop”","engine from another event loop"],["`TimeoutError` of the pool","connections are held too long"],["the loop stands still","sync session or calculation in `async def`"]] },
+  ],
+  code: { title: 'PYTHON', name: "async_shop.py", lib: "SQLAlchemy 2", src: `import asyncio, os, sqlite3, sys, tempfile, types
+from sqlalchemy import ForeignKey, func, select
+from sqlalchemy.exc import MissingGreenlet
+from sqlalchemy.ext.asyncio import AsyncAttrs, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, selectinload
+
+# --- a small stand-in for the package aiosqlite: the same methods, but as coroutines around sqlite3 ---
+class Wrapped:
+    def __init__(self, real):
+        self.real = real
+    def __getattr__(self, name):
+        value = getattr(self.real, name)
+        if not callable(value):
+            return value
+        async def call(*args, **kw):
+            await asyncio.sleep(0.001)                   # the way to the database: others may run
+            result = value(*args, **kw)
+            return Wrapped(result) if isinstance(result, sqlite3.Cursor) else result
+        return call
+
+class Connecting(Wrapped):
+    def __init__(self, *args, **kw):
+        super().__init__(sqlite3.connect(*args, **kw))
+    def __await__(self):
+        yield from asyncio.sleep(0.001).__await__()
+        return self
+
+fake = types.ModuleType("aiosqlite")
+fake.__dict__.update({k: v for k, v in vars(sqlite3).items() if not k.startswith("__")}, connect=Connecting)
+sys.modules["aiosqlite"] = fake
+# --- from here on it is ordinary SQLAlchemy ---
+
+class Base(AsyncAttrs, DeclarativeBase):
+    pass
+
+class Customer(Base):
+    __tablename__ = "customer"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    orders: Mapped[list["Order"]] = relationship()
+
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customer.id"))
+    total: Mapped[int]
+
+async def main():
+    path = os.path.join(tempfile.mkdtemp(), "shop.db")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
+    SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)    # synchronous code inside the asynchronous engine
+
+    async with SessionLocal.begin() as session:
+        session.add_all([Customer(name=n, orders=[Order(total=t) for t in ts]) for n, ts in [("Ann", [5, 7]), ("Bob", [9])]])
+
+    async with SessionLocal() as session:
+        ann = await session.get(Customer, 1)
+        print("loaded:", ann.name)
+        try:
+            ann.orders                                   # lazy loading would have to wait here
+        except MissingGreenlet as e:
+            print("MissingGreenlet:", str(e).split(".")[0])
+        print("awaitable:", len(await ann.awaitable_attrs.orders), "orders")
+
+    async with SessionLocal() as session:
+        stmt = select(Customer).options(selectinload(Customer.orders)).order_by(Customer.id)
+        print("in advance:", [(c.name, [o.total for o in c.orders]) for c in await session.scalars(stmt)])
+
+    async def total_of(customer_id):                     # one session for each task
+        async with SessionLocal() as session:
+            return await session.scalar(select(func.sum(Order.total)).where(Order.customer_id == customer_id))
+    print("at the same time:", await asyncio.gather(total_of(1), total_of(2)))
+
+    await engine.dispose()                               # so that the next session needs a new connection
+    async with SessionLocal() as shared:                 # one session for two tasks: wrong
+        results = await asyncio.gather(*(shared.scalar(select(func.sum(Order.total)).where(Order.customer_id == i)) for i in (1, 2)), return_exceptions=True)
+        print("one session for both:", [type(r).__name__ for r in results])
+
+    async with SessionLocal() as session:
+        result = await session.stream_scalars(select(Order.total).order_by(Order.id).execution_options(yield_per=2))
+        print("in portions:", [list(p) async for p in result.partitions()])
+    await engine.dispose()
+
+await main()`, out: `loaded: Ann
+MissingGreenlet: greenlet_spawn has not been called; can't call await_only() here
+awaitable: 2 orders
+in advance: [('Ann', [5, 7]), ('Bob', [9])]
+at the same time: [12, 9]
+one session for both: ['int', 'InvalidRequestError']
+in portions: [[5, 7], [9]]
+` },
+  codes: [{ title: 'PYTHON', name: "bridge.py", lib: "SQLAlchemy 2", src: `import asyncio
+from greenlet import getcurrent, greenlet
+
+class Bridge(greenlet):
+    pass
+
+async def spawn(function, *args):                        # outside: a real coroutine
+    inner = Bridge(function)
+    value = inner.switch(*args)                          # run normal code until it ends or wants to wait
+    while not inner.dead:
+        print("   outside: await for the inner code")
+        try:
+            result = await value
+        except Exception as e:
+            value = inner.throw(e)
+        else:
+            value = inner.switch(result)
+    return value
+
+def wait_for(coroutine):                                 # inside: called from normal code
+    me = getcurrent()
+    if not isinstance(me, Bridge):
+        coroutine.close()
+        raise RuntimeError("nobody stands outside who could await this")
+    return me.parent.switch(coroutine)
+
+async def driver(sql):                                   # the asynchronous driver
+    await asyncio.sleep(0.01)
+    return f"rows of [{sql}]"
+
+def old_synchronous_code(name):                          # no async, no await
+    first = wait_for(driver(f"SELECT {name}"))
+    second = wait_for(driver("SELECT orders"))
+    return [first, second]
+
+async def other_task():
+    for i in range(2):
+        print("   other task works", i)
+        await asyncio.sleep(0.004)
+
+async def main():
+    result, _ = await asyncio.gather(spawn(old_synchronous_code, "customer"), other_task())
+    print(result)
+    try:
+        old_synchronous_code("customer")                 # called directly: like customer.orders
+    except RuntimeError as e:
+        print("RuntimeError:", e)
+
+await main()`, out: `   outside: await for the inner code
+   other task works 0
+   other task works 1
+   outside: await for the inner code
+['rows of [SELECT customer]', 'rows of [SELECT orders]']
+RuntimeError: nobody stands outside who could await this
+` }],
+  quiz: [["`customer.orders` raises `MissingGreenlet` in an async service. What is the usual reason?",["The package greenlet is not installed","The relationship was not loaded, and an attribute access cannot be awaited","The customer does not exist"],1,"Load it in advance with `selectinload`, or use `awaitable_attrs`."],["`await asyncio.gather(a(session), b(session))`. What is wrong?",["`gather` needs a list","One session has one connection and belongs to one task","Nothing, this is the purpose of async"],1,"Each task needs a session of its own."],["Does asyncio make a single query quicker?",["Yes, always","No, but others can work while it runs","Only with PostgreSQL"],1,"The gain lies in the waiting time of many tasks."]],
+  cheat: ["`create_async_engine(url)`, `async_sessionmaker(engine, expire_on_commit=False)`.","`await` before execute, scalars, get, flush, commit, refresh, delete; not before `add`.","`(await session.scalars(stmt)).all()`: mind the parentheses.","`MissingGreenlet` = a hidden query. `selectinload`, `awaitable_attrs`, `refresh`.","One session per task; one engine per event loop.","`stream_scalars` with `yield_per` for large results.","`await conn.run_sync(Base.metadata.create_all)`; events on `engine.sync_engine`.","No foreign services while the session is open."],
+}),
+/* == end sqlalchemy-async == */
 };
