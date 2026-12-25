@@ -531,4 +531,179 @@ Counter({'tea': 6, 'ham': 2, 'milk': 1}) Counter({'milk': 1}) Counter({'tea': 3}
   cheat: ["Flatten: `[x for row in rows for x in row]`; any depth: `yield from`, strings are no lists.","Group: `defaultdict(list)`; `groupby` only for sorted data.","Invert: `inverse[v].append(k)`; the one-liner loses keys.","Second largest: two values, start with −inf, skip equal ones.","Unique in order: `list(dict.fromkeys(a))`.","Rotate: `k %= len(a)`; `a[-k:] + a[:-k]`; or `deque.rotate`.","Merge: `a | b`, the right one wins; nested: recursive, begin with a copy.","`[[0] * n for _ in range(m)]`; never remove inside the loop; `a[:] =` for in place."],
 }),
 /* == end coding-collections == */
+/* == coding-functional == */
+'coding-functional': lesson({
+  min: 30,
+  learn: ["Read and write nested comprehensions in the right order","Transpose a table with `zip(*rows)` and know its trap","Use `groupby`, `accumulate`, `pairwise` and `chain` for typical tasks","Build a sliding window for any iterable","Generate combinations without writing loops","Say when a one-liner should become a loop"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["src","Iterable","layers","list, file, generator"],["tool","Tool","gear","zip, groupby, …"],["lazy","Iterator","clock","gives one at a time"],["out","Result","check","list, sum, dict"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The short form", h: "What does “in one line, please” test?", 
+      p: ["A sensor delivers a table of measured values, and the interviewer wants everything in one line: swap rows and columns, sum up runs, compare neighbours, form all pairs. This is not about saving lines. It shows whether you know the building blocks that Python brings along, and whether you think in streams: a source, a few steps, a consumer at the end. Whoever knows these building blocks also writes better long programs.",
+          "There are few of them. The comprehension, `zip`, `enumerate`, `any`, `all`, `sum`, `min` and `max` with `key`, and about eight functions from `itertools`. Each has one trap that is known and gladly asked about: `zip` stops at the shortest, `groupby` only sees neighbours, an iterator is used up after one pass. In this lesson each tool gets its typical question and its trap. And at the end comes the question when one line is one too few."],
+      c: ["key","Source, steps, consumer. Each tool has a typical question and one well-known trap."], on: ["src"], o: {"mem":{"l":"The short form","c":["a table of values","zip(*rows), max per column","one line"],"hl":[2]}},
+      f: [["src","mem","good","zip(*rows), max per column"]], note: "highest = [max(column) for column in zip(*rows)]", m: ["a table of values","zip(*rows), max per column","one line"] },
+    { tag: "CONCEPT", n: "Reading comprehensions", h: "In which order do two “for” run?", 
+      p: ["`[x * y for x in a for y in b if y > x]` is read like nested loops, from left to right: for each x, for each y, if the condition holds, take x · y. Only the result stands in front instead of at the end. So a second `for` may use the variable of the first one: `[c for word in words for c in word]`. If you turn round the two, `word` is not known yet, and there is a NameError. This is the most frequent slip with this form.",
+          "An `if` at the end filters. An `if … else` in front chooses between two values: `[x if x > 0 else 0 for x in a]`. Mixing up the two gives a SyntaxError. And brackets in front make something quite different: `[[x * y for y in b] for x in a]` builds a list of lists, here the outer loop stands behind. A set or dict comprehension works in the same way with curly brackets, and round ones make a generator."],
+      c: ["key","Two `for`: read from left to right. `if` at the end filters, `if … else` in front chooses."], on: ["tool"], o: {"mem":{"l":"Reading comprehensions","c":["a = [1, 2], b = [1, 2, 3]","y > x","(1, 2), (1, 3), (2, 3)"],"hl":[2]}},
+      f: [["tool","mem","good","y > x"]], note: "[(x, y) for x in a for y in b if y > x]", m: ["a = [1, 2], b = [1, 2, 3]","y > x","(1, 2), (1, 3), (2, 3)"] },
+    { tag: "SOLUTION", n: "Transpose", h: "How do rows become columns?", 
+      p: ["`list(zip(*rows))` is perhaps the best-known one-liner in Python. The star takes the list of rows apart and hands over each row as an argument of its own. `zip` takes the first of each, then the second of each: these are exactly the columns. The result consists of tuples. If lists are asked for, `[list(c) for c in zip(*rows)]`. In this way you can also undo a zip: `names, ages = zip(*pairs)`.",
+          "Two traps. `zip` stops at the shortest row, and the rest is lost without a message. If the rows must have the same length, write `strict=True` (since 3.10), then there is a ValueError. If gaps are to be filled, `zip_longest(*rows, fillvalue=0)`. And for an empty list `zip(*[])` gives nothing, so `a, b = zip(*pairs)` fails. Rotating by 90 degrees is transposing plus reversing: `list(zip(*rows[::-1]))`, clockwise."],
+      c: ["warn","`zip` cuts at the shortest row without a message. `strict=True` makes an error of it."], on: ["tool"], o: {"mem":{"l":"Transpose","c":["[[1, 2, 3], [4, 5, 6]]","zip(*rows)","(1, 4), (2, 5), (3, 6)"],"hl":[2]}},
+      f: [["tool","mem","good","zip(*rows)"]], note: "list(zip(*rows)); rotated = list(zip(*rows[::-1]))", m: ["[[1, 2, 3], [4, 5, 6]]","zip(*rows)","(1, 4), (2, 5), (3, 6)"] },
+    { tag: "SOLUTION", n: "groupby", h: "Why does it need sorted data?", 
+      p: ["`groupby(data, key)` puts equal *neighbours* together and yields pairs of key and group. For runs that is right as it is: `[(k, len(list(g))) for k, g in groupby(\"aaabb\")]`. If you want to group by a category, the data must first be sorted by the same key, otherwise a key comes several times, and in a dict comprehension the last group wins silently. For pure grouping a `defaultdict` is simpler.",
+          "The second trap is sneakier. The group is itself an iterator that reads from the same source. If the outer loop goes on, the previous group is empty. So `list(groupby(...))` followed by looking into the groups gives empty lists. Always use up the group at once, with `list(g)`, `sum(...)` or `len(list(g))`. If the data comes sorted from a database or a file, `groupby` is ideal: it holds only one group in memory, however large everything is."],
+      c: ["key","Only neighbours, so sort by the same key first. And use up each group at once."], on: ["tool"], o: {"mem":{"l":"groupby","c":["(a, 1), (b, 2), (a, 3) unsorted","three groups: a, b, a","sorted: a, b"],"hl":[2]}},
+      f: [["tool","mem","good","three groups: a, b, a"]], note: "{k: list(g) for k, g in groupby(sorted(data, key=f), key=f)}", m: ["(a, 1), (b, 2), (a, 3) unsorted","three groups: a, b, a","sorted: a, b"] },
+    { tag: "SOLUTION", n: "Neighbours", h: "How do you compare each value with the next?", 
+      p: ["“Is the list rising?” “How large are the differences?” Both compare neighbours. `zip(a, a[1:])` gives all pairs, for lists the classic. `itertools.pairwise(a)` (since 3.10) does it without a copy and for any iterable. With this `all(x <= y for x, y in pairwise(a))` says whether it is sorted, and `[y - x for x, y in pairwise(a)]` are the differences. n elements have n − 1 pairs, a single one has none, and `all` of nothing is True, which is right here.",
+          "For larger windows there is a small recipe with a deque: `deque(maxlen=n)` throws out the oldest by itself. Fill it, and from the moment it is full, yield a tuple after each new element. This works for a file or an endless stream as well. For lists `zip(*(a[i:] for i in range(n)))` is the one-liner, a list shifted n times. Ask what should happen if there are fewer than n elements. Usually: nothing."],
+      c: ["key","`pairwise` for two, `deque(maxlen=n)` for windows of n. n values have n − 1 pairs."], on: ["tool"], o: {"mem":{"l":"Neighbours","c":["[3, 5, 4]","(3, 5), (5, 4)","differences 2, −1, so not rising"],"hl":[2]}},
+      f: [["tool","mem","good","(3, 5), (5, 4)"]], note: "all(x <= y for x, y in pairwise(a))", m: ["[3, 5, 4]","(3, 5), (5, 4)","differences 2, −1, so not rising"] },
+    { tag: "CONCEPT", n: "Running totals", h: "What does accumulate remember?", 
+      p: ["`accumulate([5, -2, 4])` yields 5, 3, 7, the running totals. With a function as the second argument it becomes something else: `accumulate(a, max)` is the highest value so far, `accumulate(a, mul)` the running product. So “at which point was the account in the red for the first time?” is `next(i for i, s in enumerate(accumulate(moves)) if s < 0)`. With `initial=0` the start value comes along, then there is one value more.",
+          "`functools.reduce` does the same but returns only the last value: `reduce(mul, a, 1)` is the product. Always give the start value, or an empty list raises a TypeError. For sums there is `sum`, for products `math.prod`, for “all” `all`. So `reduce` is rarely needed, and Guido van Rossum moved it out of the built-ins on purpose in Python 3. If an interviewer asks for it, show it, and then name the clearer form."],
+      c: ["key","`accumulate` gives all intermediate results, `reduce` only the last. Give a start value."], on: ["lazy"], o: {"mem":{"l":"Running totals","c":["[3, 1, 4, 1, 5] with max","3, 3, 4, 4, 5","the highest so far"],"hl":[2]}},
+      f: [["lazy","mem","good","3, 3, 4, 4, 5"]], note: "list(accumulate(a, max)); reduce(mul, a, 1)", m: ["[3, 1, 4, 1, 5] with max","3, 3, 4, 4, 5","the highest so far"] },
+    { tag: "SOLUTION", n: "Combinations", h: "How do I get all pairs without nested loops?", 
+      p: ["Four functions, one question: does the order count, and may something come twice? `combinations(\"ABC\", 2)`: AB, AC, BC, order does not count. `permutations(\"ABC\", 2)`: AB, BA, AC …, order counts. `product(\"AB\", repeat=2)`: AA, AB, BA, BB, with repetition, like nested loops. `combinations_with_replacement` allows doubles without order. The numbers follow from this: 3, 6, 4 in these examples.",
+          "Typical tasks: “all pairs with the sum 10”: `[p for p in combinations(a, 2) if sum(p) == 10]`, short, but O(n²), the dict is better. “All subsets”: `chain.from_iterable(combinations(a, r) for r in range(len(a) + 1))`. “All dice throws”: `product(range(1, 7), repeat=2)`. The generators do not take any memory, but the number explodes: 10! is 3.6 million, 20! would take thousands of years. So calculate the number before you write `list(...)` around it."],
+      c: ["key","Order counts? `permutations`. Not? `combinations`. With repetition: `product`."], on: ["tool"], o: {"mem":{"l":"Combinations","c":["ABC, two of them","combinations 3, permutations 6, product 9","nothing in memory"],"hl":[2]}},
+      f: [["tool","mem","good","combinations 3, permutations 6, product 9"]], note: "for a, b in combinations(players, 2): play(a, b)", m: ["ABC, two of them","combinations 3, permutations 6, product 9","nothing in memory"],
+      table: [["Function","“AB”, 2","Number for n, r"],["`product(s, repeat=r)`","AA AB BA BB","nʳ"],["`permutations(s, r)`","AB BA","n! / (n − r)!"],["`combinations(s, r)`","AB","n! / (r! (n − r)!)"],["`combinations_with_replacement`","AA AB BB","(n + r − 1)! / (r! (n − 1)!)"]] },
+    { tag: "CONCEPT", n: "min, max, sorted with key", h: "How do you find the word that occurs most often?", 
+      p: ["`max(words, key=words.count)` is short and quadratic. `max(counts, key=counts.get)` with a Counter is linear, and `counts.most_common(1)` is the ready-made form. The `key` does not change the result, only the comparison: you get the word, not the number. If several are equally large, the first one wins, for `max` as for `min`. With `default=None` the empty list raises no error.",
+          "For several criteria the key returns a tuple: `sorted(people, key=lambda p: (-p.points, p.name))`, points falling, name rising. The minus sign works only for numbers. For texts that fall sort twice, first by the less important one, since sorting is stable. Instead of small lambdas `itemgetter(\"age\")` and `attrgetter(\"name\")` from `operator` can be used. And the index of the largest value: `max(range(len(a)), key=a.__getitem__)`."],
+      c: ["key","`key` steers the comparison, not the result. Tuples as a key for several criteria."], on: ["tool"], o: {"mem":{"l":"min, max, sorted with key","c":["tea 2, milk 3, ham 3","max(counts, key=counts.get)","milk, the first with 3"],"hl":[2]}},
+      f: [["tool","mem","good","max(counts, key=counts.get)"]], note: "max(counts, key=counts.get, default=None)", m: ["tea 2, milk 3, ham 3","max(counts, key=counts.get)","milk, the first with 3"] },
+    { tag: "PROBLEM", n: "Used up", h: "Why is the second list empty?", 
+      p: ["`squares = (x * x for x in a)`, then `sum(squares)` and after that `max(squares)`: ValueError, the iterator is empty. `map`, `filter`, `zip`, generators and everything from `itertools` can be run through only once. `print(list(z))` while debugging is enough to use it up, and the program behind it breaks. If you need it twice, make a list. `itertools.tee` helps only if both run nearly in step, for it stores the difference.",
+          "The second surprise is late reading. A generator calculates only when somebody asks. If the list behind it changes in the meantime, or a file has been closed, you notice it only then. And `x in generator` uses it up to the hit: asking twice gives a different answer the second time. For short data a list is therefore the safer choice, and for large data the pass must be planned: exactly one consumer at the end."],
+      c: ["warn","map, zip, filter and generators can be read once only. A `print(list(z))` empties them."], bad: ["lazy"], o: {"mem":{"l":"Used up","c":["z = zip(a, b); list(z)","list(z) once more","[]"],"hl":[2]}},
+      f: [["lazy","mem","bad","list(z) once more"]], note: "z = zip(\"ab\", [1, 2]); list(z); list(z)   # [('a', 1), ('b', 2)], then []", m: ["z = zip(a, b); list(z)","list(z) once more","[]"] },
+    { tag: "CASE", n: "Puzzles", h: "What do the classic one-liners look like?", 
+      p: ["“Prime numbers up to 50”: `[n for n in range(2, 50) if all(n % d for d in range(2, n))]`. `all` stops at the first 0. “Number of words per length”: `Counter(map(len, words))`. “Invert a dict” you know. “Flatten”: two `for`. “Is one list contained in the other?”: `set(a) <= set(b)`. “First element that fits, or None”: `next((x for x in a if f(x)), None)`, and this one is used in real code all the time.",
+          "“Pascal’s triangle” is a nice test for neighbours: the next row is `[1, *map(sum, pairwise(row)), 1]`. “Every second one”: `a[::2]`. “Split into even and odd”: two comprehensions run twice through the list, a loop with `(even if x % 2 == 0 else odd).append(x)` only once. This is a good moment to say: “Two comprehensions are clearer, and twice O(n) is still O(n).” Clarity counts more than a saved pass."],
+      c: ["key","`next((x for x in a if …), None)` is the one-liner you will use most in real programs."], on: ["out"], o: {"mem":{"l":"Puzzles","c":["row [1, 3, 3, 1]","sums of neighbours 4, 6, 4","[1, 4, 6, 4, 1]"],"hl":[2]}},
+      f: [["out","mem","good","sums of neighbours 4, 6, 4"]], note: "first = next((x for x in a if x > 10), None)", m: ["row [1, 3, 3, 1]","sums of neighbours 4, 6, 4","[1, 4, 6, 4, 1]"] },
+    { tag: "TRADE-OFF", n: "One line too few", h: "When do you write a loop instead?", 
+      p: ["A good rule: one `for` and one `if` fit well, two `for` are still fine if they are short, everything beyond that becomes a loop or a function with a name. Never use a comprehension for its effect: `[print(x) for x in a]` builds a list of None that nobody needs. And if an error may occur within, a `try` does not fit into the line anyway. Readability is decided by whoever has to change it in a year’s time.",
+          "`map` and `filter` with a lambda are mostly longer than the comprehension: `[x * x for x in a if x > 0]` in place of `map(lambda x: x * x, filter(lambda x: x > 0, a))`. With an existing function `map` is nice: `map(int, line.split())`. In terms of speed a comprehension is a bit faster than a loop with `append`, since the call falls away. That is no reason to write unreadable code. Chains of generators do have one real advantage: constant memory."],
+      c: ["key","One `for`, one `if`: a comprehension. More, or side effects: a loop with names."], on: ["out"], o: {"mem":{"l":"One line too few","c":["print for each x","a for loop","not [print(x) for x in a]"],"hl":[2]}},
+      f: [["out","mem","good","a for loop"]], note: "numbers = list(map(int, line.split()))", m: ["print for each x","a for loop","not [print(x) for x in a]"] },
+    { tag: "INTERVIEW", n: "Compress step by step", h: "How do you get to the one-liner?", 
+      p: ["If somebody asks for one line, do not begin with it. Write the loop, three or four lines, and get the result right. Then compress it aloud: “The append becomes the front part, the for goes behind it, the if to the end.” In this way everybody sees that you understand it, and if you get stuck, a right solution is already standing there. Then name the price: list or generator, one pass or two, and what happens with the empty input.",
+          "Then say honestly what you would hand in at work. “I would keep this one, but I would split that with two groupby and a lambda.” Good interviewers ask for exactly that. And know the version numbers: `pairwise` and `zip(strict=True)` 3.10, `batched` 3.12. If the company still uses an older version, you need the recipe. Knowing the recipe with `zip(a, a[1:])` therefore never does any harm."],
+      c: ["key","First the loop, then compress it aloud, then say which one you would hand in."], on: ["out"], o: {"mem":{"l":"Compress step by step","c":["loop with append and if","front, for, if","comprehension"],"hl":[2]}},
+      f: [["out","mem","good","front, for, if"]], note: "result = [f(x) for x in data if ok(x)]", m: ["loop with append and if","front, for, if","comprehension"] },
+    { tag: "RECAP", n: "The toolbox", h: "What do you keep?", 
+      p: ["Transposing `zip(*rows)`, neighbours `pairwise`, runs `groupby`, intermediate results `accumulate`, pairs `combinations`, first hit `next(…, None)`, the largest by a rule `max(…, key=…)`. These seven tools cover most of the questions about short code. Next to each stands its trap: cut at the shortest, only neighbours, a group used up, an empty input, too many combinations, read only once.",
+          "The value lies in the way of thinking. Source, steps, consumer: such a chain can be extended, tested and used on endless data, as you will see again with the generators in two lessons. And you now know when to stop, with the second nested thought. The next lesson goes in the opposite direction, away from single lines to small classes: a bank account, a stack that knows its minimum, an iterator and a list of your own."],
+      c: ["key","Seven tools with their traps. And stop compressing when the second thought begins."], on: ["out"], o: {"mem":{"l":"The toolbox","c":["“compare neighbours”","pairwise","“runs” → groupby, “first” → next"],"hl":[2]}},
+      f: [["out","mem","good","pairwise"]], note: "zip(*rows), pairwise, groupby, accumulate, combinations, next, max(key=)", m: ["“compare neighbours”","pairwise","“runs” → groupby, “first” → next"],
+      table: [["Task","Tool","Trap"],["rows ↔ columns","`zip(*rows)`","cuts at the shortest"],["runs, sorted groups","`groupby`","only neighbours, group used up"],["neighbours","`pairwise`","one value: no pair"],["running totals","`accumulate`","`initial` adds one"],["all pairs","`combinations`","the number explodes"],["first hit","`next(gen, None)`","without a default: StopIteration"]] },
+  ],
+  code: { title: 'PYTHON', name: "toolbox.py", src: `from collections import deque
+from functools import reduce
+from itertools import accumulate, chain, combinations, groupby, pairwise, permutations, product, zip_longest
+from operator import itemgetter, mul
+
+rows = [[1, 2, 3], [4, 5, 6]]
+print(list(zip(*rows)), list(zip(*rows[::-1])))
+print([max(column) for column in zip(*rows)])
+
+uneven = [[1, 2, 3], [4]]
+print(list(zip(*uneven)), list(zip_longest(*uneven, fillvalue=0)))
+try:
+    list(zip(*uneven, strict=True))
+except ValueError as e:
+    print("ValueError:", e)
+
+sales = [("tea", 3), ("ham", 5), ("tea", 4)]
+name = itemgetter(0)
+print({k: sum(n for _, n in g) for k, g in groupby(sales, name)}, "<- not sorted")
+print({k: sum(n for _, n in g) for k, g in groupby(sorted(sales, key=name), name)})
+groups = list(groupby("aab"))
+print([(k, list(g)) for k, g in groups], "<- groups used up")
+
+a = [3, 5, 4]
+print([y - x for x, y in pairwise(a)], all(x <= y for x, y in pairwise(a)))
+print(list(accumulate(a)), list(accumulate(a, max)), reduce(mul, a, 1))
+
+def windows(iterable, n):
+    window = deque(maxlen=n)
+    for x in iterable:
+        window.append(x)
+        if len(window) == n:
+            yield tuple(window)
+
+print(list(windows(range(5), 3)), list(windows("ab", 3)))
+print(["".join(p) for p in combinations("ABC", 2)], ["".join(p) for p in permutations("ABC", 2)])
+print(sum(1 for a, b in product(range(1, 7), repeat=2) if a + b == 7), "of 36 throws give 7")
+print(list(chain.from_iterable(combinations("AB", r) for r in range(3))))`, out: `[(1, 4), (2, 5), (3, 6)] [(4, 1), (5, 2), (6, 3)]
+[4, 5, 6]
+[(1, 4)] [(1, 4), (2, 0), (3, 0)]
+ValueError: zip() argument 2 is shorter than argument 1
+{'tea': 4, 'ham': 5} <- not sorted
+{'ham': 5, 'tea': 7}
+[('a', []), ('b', [])] <- groups used up
+[2, -1] False
+[3, 8, 12] [3, 5, 5] 60
+[(0, 1, 2), (1, 2, 3), (2, 3, 4)] []
+['AB', 'AC', 'BC'] ['AB', 'AC', 'BA', 'BC', 'CA', 'CB']
+6 of 36 throws give 7
+[(), ('A',), ('B',), ('A', 'B')]
+` },
+  codes: [{ title: 'PYTHON', name: "one_liners.py", src: `from collections import Counter
+from itertools import accumulate, pairwise
+
+words = "tea milk ham milk ham tea milk".split()
+counts = Counter(words)
+print(max(counts, key=counts.get), counts.most_common(1), max([], default=None))
+print([n for n in range(2, 30) if all(n % d for d in range(2, n))])
+print(next((w for w in words if len(w) > 3), None), next((w for w in words if len(w) > 9), None))
+
+moves = [50, -20, -40, 30]
+print("in the red after move", next(i for i, s in enumerate(accumulate(moves), 1) if s < 0))
+
+row = [1]
+for _ in range(5):
+    print(row, end=" ")
+    row = [1, *map(sum, pairwise(row)), 1]
+print()
+
+z = zip("ab", [1, 2])
+print(list(z), list(z))
+numbers = (x * x for x in range(4))
+print(4 in numbers, 4 in numbers)
+
+people = [("Ann", 3), ("Cem", 5), ("Ben", 5)]
+print(sorted(people, key=lambda p: (-p[1], p[0])))
+
+# from the loop to the line
+result = []
+for x in range(10):
+    if x % 3 == 0:
+        result.append(x * x)
+print(result, result == [x * x for x in range(10) if x % 3 == 0])
+data = [7, 2, 9, 4]
+print("index of the largest:", max(range(len(data)), key=data.__getitem__))`, out: `milk [('milk', 3)] None
+[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+milk None
+in the red after move 3
+[1] [1, 1] [1, 2, 1] [1, 3, 3, 1] [1, 4, 6, 4, 1] 
+[('a', 1), ('b', 2)] []
+True False
+[('Ben', 5), ('Cem', 5), ('Ann', 3)]
+[0, 9, 36, 81] True
+index of the largest: 2
+` }],
+  quiz: [["What does `list(zip(*[[1, 2, 3], [4]]))` give?",["[(1, 4)]","[(1, 4), (2, None), (3, None)]","ValueError"],0,"zip stops at the shortest. zip_longest fills up, strict=True raises."],["Why does `groupby` by category often give a category twice?",["A bug in itertools","The data was not sorted by the same key","Because the key is a string"],1,"Only equal neighbours are put together."],["`z = map(int, data)`, then `sum(z)`, then `sum(z)` again. The second gives",["the same","an error","0"],2,"map is an iterator. After one pass it is empty, and the sum of nothing is 0."]],
+  cheat: ["Two `for` in a comprehension: read left to right like nested loops.","Transpose `zip(*rows)`; clockwise `zip(*rows[::-1])`; `strict=True`, `zip_longest`.","`groupby`: only neighbours; sort by the same key; use up the group at once.","Neighbours: `pairwise(a)` or `zip(a, a[1:])`; windows: `deque(maxlen=n)`.","`accumulate(a, max)`: all intermediate results; `reduce`: only the last.","`combinations` without order, `permutations` with, `product` with repetition.","First hit: `next((x for x in a if …), None)`; `max(d, key=d.get)`.","Iterators can be read once only. More than one `for` and one `if`: write a loop."],
+}),
+/* == end coding-functional == */
 };
