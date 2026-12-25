@@ -1778,4 +1778,234 @@ def grows(engine, small, large):
     return len(many) > len(few)`, {"lib":"SQLAlchemy 2"}],
 ],
 /* == end loading-strategies == */
+/* == orm-queries == */
+'orm-queries': [
+  ["m", "`session.scalars(select(Runner, func.sum(Run.km))…)`. What do you get?", ["Runners with their sums","An error","Only the runners, the sums are lost","Only the sums"], 2, "`scalars` takes the first column of each row. Use `execute`."],
+  ["m", "What does `select(Runner).join(Runner.runs)` use as the condition?", ["The one from the mapping of the relationship","Equal column names","The order of the tables","None, you have to add it"], 0, "The foreign key behind the relationship is enough."],
+  ["m", "Why does a condition on the outer table in `where` spoil an outer join?", ["It is evaluated twice","It needs an index","It is not allowed in SQL","For rows without a partner the value is NULL, and the comparison is not true"], 3, "Put the condition into the join: `Runner.runs.and_(…)`."],
+  ["m", "What is the difference between `count(Run.id)` and counting rows after an outer join?", ["There is none","`count(Run.id)` ignores NULL, so a runner without a run gets 0","`count(Run.id)` is slower","Counting rows ignores duplicates"], 1, "Counting rows would give 1 for such a runner."],
+  ["m", "What does `sum` give for a group without values?", ["0","An error","NULL","An empty text"], 2, "`func.coalesce(func.sum(…), 0)` makes a 0 of it."],
+  ["m", "`where` or `having`: what is right?", ["`where` filters rows before grouping, `having` groups after it","`having` is an older name for `where`","`where` works only without joins","`having` filters columns"], 0, "Conditions with `sum` or `count` belong into `having`."],
+  ["m", "A query joins the runs and the medals of each runner and sums the kilometres. What is wrong?", ["Nothing","The runners are missing","The medals are lost","Each run is counted once per medal"], 3, "Aggregate each list by itself first, then join the results."],
+  ["m", "What does `.subquery()` do?", ["It runs the query at once","It makes a table of the statement that can be used in another query","It stores the result in the session","It creates a view"], 1, "In the end one single query is sent."],
+  ["m", "What is `scalar_subquery()` for?", ["For lists","For objects","For an inner query that gives exactly one value","For a query without a table"], 2, "For example the average, or a count per row."],
+  ["m", "How do you ask for runners without any run in December?", ["`where(~Runner.runs.any(cond))`","`join(Runner.runs).where(~cond)`","`where(Runner.runs == None)`","`outerjoin(Runner.runs).where(cond)`"], 0, "It becomes NOT EXISTS."],
+  ["m", "Why is `not_in(subquery)` dangerous?", ["It is not supported by SQLAlchemy","It sorts the rows","It returns duplicates","A single NULL in the subquery makes the result empty"], 3, "A comparison with an unknown value is unknown."],
+  ["m", "What is the main advantage of a CTE?", ["It is always quicker","Steps of a long query get names and can be used more than once","It stays in the database after the query","It needs no columns"], 1, "Speed depends on the database."],
+  ["m", "What does a recursive CTE need?", ["A loop in Python","One query per level","A start and a part that joins the next level to what is there","A table without a key"], 2, "One query for any depth. A limit on the depth protects against circles."],
+  ["m", "What distinguishes a window function from `group_by`?", ["It calculates over a group but keeps the single rows","It works only with dates","It is calculated in Python","It needs a subquery for each row"], 0, "So each runner can have a place in the team."],
+  ["m", "Values 50, 40, 40, 30: which places does `rank()` give?", ["1, 2, 3, 4","1, 2, 2, 3","1, 3, 3, 4","1, 2, 2, 4"], 3, "`dense_rank` would give 1, 2, 2, 3 and `row_number` 1, 2, 3, 4."],
+  ["m", "Why can you not write `where(place <= 3)` directly for a window function?", ["Windows give texts","`where` is evaluated before the windows","`place` is a reserved word","Only `limit` works with windows"], 1, "Put it into a subquery and filter outside."],
+  ["m", "What does `func.lag(Run.km).over(order_by=Run.day)` give?", ["The sum so far","The next value","The value of the row before","The largest value"], 2, "For the first row it is NULL."],
+  ["m", "What can a `hybrid_property` do?", ["It works on an object in Python and on the class as an SQL expression","It stores a value in two tables","It loads a relationship in advance","It makes an attribute read-only"], 0, "So a rule such as “long from 21 km” is written once."],
+  ["m", "You want pairs of runners from the same team. What do you need?", ["Two sessions","A second class","`group_by(team_id)`","`aliased(Runner)` as a second name for the table"], 3, "With `Runner.id < Other.id` each pair comes once."],
+  ["m", "Why is paging by key quicker than a large `offset`?", ["It uses less memory in Python","The database jumps to the place with an index instead of reading and throwing away rows","It does not need an order","It loads all pages at once"], 1, "And rows do not shift between pages."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.executescript("CREATE TABLE r (id, n); CREATE TABLE k (r_id, km); INSERT INTO r VALUES (1,'Ann'),(2,'Bob'); INSERT INTO k VALUES (1, 5);")
+a = c.execute("SELECT count(*) FROM r LEFT JOIN k ON k.r_id = r.id WHERE k.km > 1").fetchone()[0]
+b = c.execute("SELECT count(*) FROM r LEFT JOIN k ON k.r_id = r.id AND k.km > 1").fetchone()[0]
+print(a, b)`, ["2 2","1 2","1 1","2 1"], 1, "In WHERE the condition removes Bob, in ON it does not."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+print(c.execute("SELECT count(*) FROM (SELECT 5 AS x) WHERE x NOT IN (SELECT 1 UNION SELECT NULL)").fetchone()[0], c.execute("SELECT count(*) FROM (SELECT 5 AS x) WHERE x NOT IN (SELECT 1)").fetchone()[0])`, ["1 1","0 0","0 1","1 0"], 2, "With a NULL in the list the answer is unknown, so the row is missing."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+q = "SELECT rank() OVER (ORDER BY x DESC), dense_rank() OVER (ORDER BY x DESC), row_number() OVER (ORDER BY x DESC) FROM (SELECT 9 AS x UNION ALL SELECT 7 UNION ALL SELECT 7 UNION ALL SELECT 3)"
+print([a for a, b, d in c.execute(q)], [b for a, b, d in c.execute(q)])`, ["[1, 2, 2, 4] [1, 2, 2, 3]","[1, 2, 3, 4] [1, 2, 2, 3]","[1, 2, 2, 3] [1, 2, 2, 4]","[1, 2, 2, 4] [1, 2, 3, 4]"], 0, "`rank` leaves a gap after equal ones, `dense_rank` does not."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.executescript("CREATE TABLE k (id INTEGER PRIMARY KEY, day, km); INSERT INTO k (day, km) VALUES (1, 5), (1, 8), (2, 3);")
+a = [x for (x,) in c.execute("SELECT sum(km) OVER (ORDER BY day) FROM k")]
+b = [x for (x,) in c.execute("SELECT sum(km) OVER (ORDER BY day, id) FROM k")]
+print(a, b)`, ["[5, 13, 16] [5, 13, 16]","[16, 16, 16] [5, 13, 16]","[5, 13, 16] [13, 13, 16]","[13, 13, 16] [5, 13, 16]"], 3, "Rows with the same order value belong to the window together."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.executescript("CREATE TABLE run (r, km); CREATE TABLE medal (r, m); INSERT INTO run VALUES (1, 10), (1, 20); INSERT INTO medal VALUES (1, 'a'), (1, 'b'), (1, 'c');")
+print(c.execute("SELECT sum(km), count(DISTINCT m) FROM run JOIN medal USING (r)").fetchone())`, ["(30, 3)","(90, 3)","(30, 6)","(60, 3)"], 1, "Each run is paired with each of the three medals."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+q = "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n * 2 FROM t WHERE n < 20) SELECT n FROM t"
+print([n for (n,) in c.execute(q)])`, ["[1, 2, 4, 8, 16]","[1, 2, 4, 8]","[1, 2, 4, 8, 16, 32]","[2, 4, 8, 16, 32]"], 2, "16 is smaller than 20, so one more step follows."],
+  ["o", `from sqlalchemy import select
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+class Base(DeclarativeBase): pass
+class Run(Base):
+    __tablename__ = "run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    km: Mapped[int]
+    @hybrid_property
+    def is_long(self):
+        return self.km >= 21
+print(Run(km=30).is_long, str(select(Run.id).where(Run.is_long)).split("WHERE ")[1])`, ["True run.km >= :km_1","True True","True <property object>","run.km >= 21 True"], 0, "On the object a truth value, on the class a piece of SQL.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import column, func, table
+t = table("run", column("km"), column("r"))
+print(func.rank().over(partition_by=t.c.r, order_by=t.c.km.desc()))`, ["rank(run.r) ORDER BY run.km DESC","rank() GROUP BY run.r ORDER BY run.km DESC","rank() OVER (ORDER BY run.km DESC)","rank() OVER (PARTITION BY run.r ORDER BY run.km DESC)"], 3, "`partition_by` is the group, `order_by` the order in it.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, aliased, mapped_column
+class Base(DeclarativeBase): pass
+class R(Base):
+    __tablename__ = "r"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    team: Mapped[int]
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([R(team=1), R(team=1), R(team=1), R(team=2)]); s.commit()
+    O = aliased(R)
+    print(s.execute(select(R.id, O.id).join(O, O.team == R.team).where(R.id < O.id).order_by(R.id, O.id)).all())`, ["[(1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (3, 2)]","[(1, 2), (1, 3), (2, 3)]","[(1, 1), (2, 2), (3, 3), (4, 4)]","[(1, 2), (2, 3), (3, 4)]"], 1, "Each pair once, and runner 4 has nobody in the team.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, select, tuple_
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class R(Base):
+    __tablename__ = "r"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[int]
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([R(day=d) for d in (3, 1, 3, 2)]); s.commit()
+    q = select(R.id).order_by(R.day.desc(), R.id.desc())
+    print(s.scalars(q).all(), s.scalars(q.where(tuple_(R.day, R.id) < (3, 3))).all())`, ["[3, 1, 4, 2] [4, 2]","[1, 3, 4, 2] [4, 2]","[3, 1, 4, 2] [1, 4, 2]","[3, 1, 4, 2] [3, 1, 4, 2]"], 2, "After the row (day 3, id 3) comes the other one of day 3, with id 1.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class R(Base):
+    __tablename__ = "r"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    km: Mapped[int]
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([R(km=k) for k in (5, 25, 30)]); s.commit()
+    print(s.execute(select(func.count(R.id), func.count(R.id).filter(R.km > 20), func.sum(R.km))).one())`, ["(3, 2, 60)","(3, 3, 60)","(2, 2, 55)","(3, 2, 55)"], 0, "`filter` concerns this one count only.", {"lib":"SQLAlchemy 2"}],
+  ["o", `rows = [("Ann", 10), ("Ann", 21), ("Ann", 12)]
+prev, out = None, []
+for name, km in rows:
+    out.append(None if prev is None else km - prev)
+    prev = km
+print(out)`, ["[10, 11, -9]","[None, 11, 2]","[0, 11, -9]","[None, 11, -9]"], 3, "`km - lag(km)` does this in the database."],
+  ["t", "Which mistakes lead to wrong numbers in reports, although the query runs?", "A condition on the outer table in WHERE, which removes everybody without a partner. Two joined lists, which multiply each other, so that sums are too large. Counting rows instead of the key, which gives 1 instead of 0. Grouping by the name instead of the key, which puts two people together. NOT IN with a NULL, which gives nothing. And equal values in rankings and running totals. So I test each report with somebody who has nothing, with equal values, and with several children in two lists."],
+  ["t", "Explain window functions with an example, and compare them with GROUP BY.", "GROUP BY makes one row from each group, so the single rows are gone. A window function calculates over a group too but keeps all rows and writes the result beside them. For the three best runners of each team I use rank over a partition by team, ordered by kilometres downwards. Because WHERE is evaluated earlier, I put this into a subquery and filter the place outside. Others are lag for the comparison with the row before and sum with an order for a running total."],
+  ["t", "When do you use a join, when EXISTS, and when a subquery?", "A join if I need columns from both tables, or want to aggregate over the other one. EXISTS, in SQLAlchemy any and has, if I only want to know whether there is a partner or none; then no row comes twice, and the database can stop at the first hit. A subquery or a CTE if I need an intermediate result, above all an aggregate per group, which I then join, so that two lists do not multiply. NOT IN with a subquery I avoid because of NULL."],
+  ["t", "How do you get the latest run of each runner?", "I number the runs with row_number over a partition by runner, ordered by day downwards and by the key as a second criterion, put this into a subquery, and take the rows with number 1. With aliased I get mapped objects from it. The key in the order matters, because two runs may lie on the same day; with rank I would get both. In PostgreSQL DISTINCT ON does the same in a shorter form. A group by with max gives only the date and needs a second join for the rest."],
+  ["t", "What is a hybrid property, and when do you need the separate expression?", "A method that works on two levels. On an object it calculates with the values in Python, on the class it returns an SQL expression, so I can use the same name in where and order_by. If the calculation consists of operators such as comparison or addition, one method is enough. If it uses if, len or string formatting, Python cannot translate it, and I add an expression with case or func. Both forms must agree, so I test them against each other with the same data."],
+  ["t", "Why is OFFSET a problem for large tables, and what is the alternative?", "The database has to read all skipped rows and throw them away, so later pages get slower and slower. If rows are added while somebody turns the pages, some appear twice or are missed. The alternative is paging by key: I remember the order values of the last row and ask for the rows after it, with a tuple comparison and an index on the same columns. The order has to be unique, so the key belongs to it. The price is that one can only go on and not jump to a certain page."],
+  ["t", "How do you load a tree of unknown depth with one query?", "With a recursive CTE. The start selects the root, or the node whose branch I want, with a depth of 0. The recursive part joins the table to the rows found so far through parent_id and adds one to the depth, until nothing new is found. From the result I select or join it with other tables, for example all runners in the teams below North. A limit on the depth protects against circles. A loop with children would send one query per node instead."],
+  ["t", "Should calculations be done in the database or in Python?", "Sums, counts, comparisons and rankings over many rows belong in the database, since it is made for that and only the result has to travel. Python is right for rules that are complicated to write in SQL, for things that need other sources, and for formatting. The limit is the amount of data: with a few hundred rows that are loaded anyway, Python may be clearer. What I avoid is loading everything only to use a small part of it, and SQL that nobody in the team understands any more."],
+  ["t", "How do you keep a long query readable in SQLAlchemy?", "I divide it into steps, and each becomes a CTE with a name: kilometres per month, then the best per month, then the names. In Python these are variables or functions that return a statement, so I can print and try each on its own. All calculated columns get a label. The windows used several times are defined once. Conditions that recur become hybrid properties or small functions. And the whole thing gets a function with a name and a test with a few rows whose result I can calculate by hand."],
+  ["t", "What changes when you go from `session.query` to `select`?", "query was part of the session and worked for the ORM only. In 2.0 I build a select, which is the same for Core, ORM and async, and give it to the session: scalars for one entity, execute for several columns. filter becomes where, get becomes session.get, and count is written with func.count. Double objects from joined lists are no longer removed silently, I call unique. query still works, so old code can be moved step by step, but new features only come to select."],
+  ["c", "The best of each group", "The table `result(runner, team, km)` is in a `sqlite3` database. Write `podium(conn, n)`: for each team the runners who are among the best `n` places by **total** kilometres. The return value is a list of tuples `(team, place, runner, km)`, sorted by team, place and name. Equal sums get the same place, and the next place leaves a gap (1, 2, 2, 4). Runners whose sum is 0 or `NULL` do not appear. The database does the work, in one query.", `def podium(conn, n):
+    return conn.execute("SELECT team, 1, runner, sum(km) FROM result GROUP BY runner ORDER BY sum(km) DESC LIMIT ?", (n,)).fetchall()`, `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE result (runner TEXT, team TEXT, km INTEGER)")
+c.executemany("INSERT INTO result VALUES (?, ?, ?)", [
+    ("Ann", "North", 10), ("Ann", "North", 30), ("Bob", "North", 25), ("Cem", "North", 20), ("Cem", "North", 5), ("Dora", "North", 7),
+    ("Emil", "Coast", 3), ("Finn", "Coast", None), ("Gina", "Coast", 0), ("Ann", "Coast", 2)])
+sent = []
+c.set_trace_callback(sent.append)
+got = podium(c, 3)
+assert got == [("Coast", 1, "Emil", 3), ("Coast", 2, "Ann", 2), ("North", 1, "Ann", 40), ("North", 2, "Bob", 25), ("North", 2, "Cem", 25)], got
+assert len(sent) == 1, "one query"
+assert podium(c, 4)[-1] == ("North", 4, "Dora", 7)
+assert podium(c, 1) == [("Coast", 1, "Emil", 3), ("North", 1, "Ann", 40)]`, `def podium(conn, n):
+    return conn.execute("""
+        WITH totals AS (
+            SELECT team, runner, sum(km) AS km FROM result GROUP BY team, runner HAVING sum(km) > 0
+        ), ranked AS (
+            SELECT team, rank() OVER (PARTITION BY team ORDER BY km DESC) AS place, runner, km FROM totals
+        )
+        SELECT team, place, runner, km FROM ranked WHERE place <= ? ORDER BY team, place, runner
+    """, (n,)).fetchall()`],
+  ["c", "Pages by key", "There is the class `Run(id, day, km)`. Write `page(session, size, after=None)`. It returns `(runs, cursor)`: the `size` longest runs, sorted by `km` downwards and with equal kilometres by `id` **upwards**. `cursor` is a value to be passed as `after` to get the following page, or `None` if there is no further run. Each run comes exactly once over all pages, also with equal kilometres and if longer runs are added in between. `offset` is not allowed, and one query per page has to be enough.", `def page(session, size, after=None):
+    runs = session.scalars(select(Run).order_by(Run.km.desc()).limit(size).offset(after or 0)).all()
+    return runs, (after or 0) + size`, `from sqlalchemy import create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Run(Base):
+    __tablename__ = "run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[int]
+    km: Mapped[int]
+globals().update(Run=Run, select=select)
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+with Session(engine, expire_on_commit=False) as s:
+    kms = [5, 9, 9, 9, 3, 12, 9, 1, 3, 7]
+    s.add_all([Run(day=1, km=k) for k in kms]); s.commit()
+    want = [i for _, i in sorted((-k, i) for i, k in enumerate(kms, 1))]
+    sent = []
+    event.listen(engine, "before_cursor_execute", lambda c, cu, q, *a: sent.append(q))
+    for size in (1, 2, 3, 5, 10, 50):
+        ids, cur, n = [], None, 0
+        sent.clear()
+        while True:
+            runs, cur = page(s, size, cur)
+            ids += [r.id for r in runs]
+            n += 1
+            assert len(runs) <= size and n < 20
+            if cur is None:
+                break
+        assert ids == want, (size, ids)
+        assert len(sent) == n and n == -(-10 // size), f"size {size}: {len(sent)} queries for {n} pages"
+    assert not any("OFFSET ?" in q and "LIMIT ? OFFSET ?" not in q for q in sent)
+    runs, cur = page(s, 3)
+    s.add(Run(day=2, km=99)); s.commit()
+    assert [r.id for r in page(s, 3, cur)[0]] == want[3:6], "a new long run must not shift the pages"`, `from sqlalchemy import and_, or_, select
+
+def page(session, size, after=None):
+    stmt = select(Run).order_by(Run.km.desc(), Run.id).limit(size + 1)      # one more: is there a next page?
+    if after is not None:
+        km, id = after
+        stmt = stmt.where(or_(Run.km < km, and_(Run.km == km, Run.id > id)))
+    runs = session.scalars(stmt).all()
+    more, runs = len(runs) > size, runs[:size]
+    return runs, (runs[-1].km, runs[-1].id) if more else None`, {"lib":"SQLAlchemy 2"}],
+  ["c", "A report without traps", "There are `Runner(id, name, runs, medals)`, `Run(id, runner_id, km, day)` and `Medal(id, runner_id)`. Write `report(session, start)`: a list of tuples `(name, km, runs, medals)` for **all** runners, sorted by kilometres downwards, then by `id`. `km` and `runs` count only runs with `day >= start`, `medals` counts all medals. Whoever has none gets 0. One query is allowed.", `def report(session, start):
+    stmt = (select(Runner.name, func.sum(Run.km), func.count(Run.id), func.count(Medal.id))
+            .outerjoin(Runner.runs).outerjoin(Runner.medals).where(Run.day >= start).group_by(Runner.name))
+    return [tuple(r) for r in session.execute(stmt)]`, `from sqlalchemy import ForeignKey, create_engine, event, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class Runner(Base):
+    __tablename__ = "runner"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    runs: Mapped[list["Run"]] = relationship()
+    medals: Mapped[list["Medal"]] = relationship()
+class Run(Base):
+    __tablename__ = "run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    runner_id: Mapped[int] = mapped_column(ForeignKey("runner.id"))
+    km: Mapped[int]
+    day: Mapped[int]
+class Medal(Base):
+    __tablename__ = "medal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    runner_id: Mapped[int] = mapped_column(ForeignKey("runner.id"))
+globals().update(Runner=Runner, Run=Run, Medal=Medal, func=func, select=select)
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+with Session(engine) as s:
+    mk = lambda *kd: [Run(km=k, day=d) for k, d in kd]
+    s.add_all([Runner(id=1, name="Ann", runs=mk((10, 1), (20, 5), (5, 9)), medals=[Medal(), Medal(), Medal()]),
+               Runner(id=2, name="Bob", runs=mk((50, 1)), medals=[Medal()]), Runner(id=3, name="Ann", runs=mk((25, 5))), Runner(id=4, name="Cem")])
+    s.commit()
+    sent = []
+    event.listen(engine, "before_cursor_execute", lambda c, cu, q, *a: sent.append(q))
+    got = report(s, 5)
+    assert len(sent) == 1, f"{len(sent)} queries"
+    assert got == [("Ann", 25, 2, 3), ("Ann", 25, 1, 0), ("Bob", 0, 0, 1), ("Cem", 0, 0, 0)], got
+    assert report(s, 0)[0] == ("Bob", 50, 1, 1)`, `from sqlalchemy import func, select
+
+def report(session, start):
+    runs = (select(Run.runner_id, func.sum(Run.km).label("km"), func.count().label("n"))
+            .where(Run.day >= start).group_by(Run.runner_id).subquery())
+    medals = select(Medal.runner_id, func.count().label("n")).group_by(Medal.runner_id).subquery()
+    km = func.coalesce(runs.c.km, 0)
+    stmt = (select(Runner.name, km, func.coalesce(runs.c.n, 0), func.coalesce(medals.c.n, 0))
+            .outerjoin(runs, runs.c.runner_id == Runner.id)
+            .outerjoin(medals, medals.c.runner_id == Runner.id)
+            .order_by(km.desc(), Runner.id))
+    return [tuple(r) for r in session.execute(stmt)]`, {"lib":"SQLAlchemy 2"}],
+],
+/* == end orm-queries == */
 };

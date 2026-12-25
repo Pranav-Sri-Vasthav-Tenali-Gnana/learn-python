@@ -1124,4 +1124,181 @@ A49 P49 5 | 1 query
   cheat: ["N+1: 1 query for the list, N for the parts. Trips cost time.","`selectinload(A.items)`: one more query per level, for lists.","`joinedload(A.owner)`: a join, for one object per row.","Two joined lists multiply their rows.","`raiseload(\"*\")` or `relationship(lazy=\"raise\")`: no hidden queries.","`load_only`, `defer`; for showing: `select(A.id, A.title)`.","`limit` counts rows: filter with `A.items.any(…)`.","Test: the number of queries does not grow with the number of rows."],
 }),
 /* == end loading-strategies == */
+/* == orm-queries == */
+'orm-queries': lesson({
+  min: 35,
+  learn: ["Join over relationships and with your own conditions","Count and group without wrong numbers","Use subqueries, EXISTS and CTEs","Rank rows with window functions","Write hybrid properties for Python and SQL","Page through large tables by key"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["q","select","code","entities or columns"],["part","Parts","layers","subquery, cte, alias"],["fn","Functions","chart","sum, rank, lag"],["db","Database","db","does the work"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The running club", h: "Why does the list of the best take so long?", 
+      p: ["A running club stores runners, their teams and every run with kilometres and date. The chairwoman wishes for lists: kilometres per runner, the three best of each team, everybody's progress against the last run, all who have not run for four weeks. The first version loads all runs into Python and calculates there with dictionaries. With 200 runs this was fine. With 300,000 it takes half a minute, and the server has no memory left.",
+          "All these questions are questions to the database. It can group, compare and rank without sending a single row that is not needed. The ORM does not prevent that; everything SQL can do can be written with `select`. This lesson goes from the simple join to the window function, and for each it shows the point where wrong numbers come about without an error message. For a query that fails is harmless. One that counts too much is not."],
+      c: ["key","Calculate where the data lies. Python gets the result, not the raw material."], on: ["q"], o: {"mem":{"l":"The running club","c":["300,000 runs","group_by in the database","40 rows"],"hl":[2]}},
+      f: [["q","mem","good","group_by in the database"]], note: "select(Runner.name, func.sum(Run.km)).join(Runner.runs).group_by(Runner.id)", m: ["300,000 runs","group_by in the database","40 rows"] },
+    { tag: "CONCEPT", n: "What comes back", h: "Objects, values or both?", 
+      p: ["`select(Runner)` gives objects, best read with `session.scalars(...)`. `select(Runner.name, Run.km)` gives rows with values. And `select(Runner, func.sum(Run.km))` gives rows with an object **and** a number: `for runner, km in session.execute(stmt)`. The most frequent mistake is `session.scalars` with two columns. It takes only the first one of each row, silently, and the sum is gone. So: one thing with `scalars`, several with `execute`.",
+          "In old code you find `session.query(Runner).filter(...)`. That is the style of 1.x. It still works, but it is no longer developed, and it knows some peculiarities, for example the removal of double objects without being asked. The new style is the same for Core, ORM and async, and that is the reason for changing. `filter_by(name=\"Ann\")` exists in both, a short form with keywords for simple equality."],
+      c: ["warn","`scalars` takes only the first column. For several take `execute`."], on: ["q"], o: {"mem":{"l":"What comes back","c":["select(Runner, func.sum(Run.km))","session.scalars","only the runners, the sums are lost"],"hl":[2]}},
+      f: [["q","mem","good","session.scalars"]], note: "for runner, km in session.execute(stmt): …", m: ["select(Runner, func.sum(Run.km))","session.scalars","only the runners, the sums are lost"] },
+    { tag: "CONCEPT", n: "Joins", h: "How do you say how two tables belong together?", 
+      p: ["Along a relationship: `select(Runner).join(Runner.runs)`. The condition comes from the mapping, and the reader sees which way is meant. Further conditions of the join are attached with `Runner.runs.and_(Run.km > 10)`. Without a relationship: `.join(Team, Team.id == Runner.team_id)`. For all runners, also those without a run, take `.outerjoin(...)` or `isouter=True`. The start is the first table in `select`; if it is not clear, say it with `select_from`.",
+          "With an outer join there is a classic trap. `outerjoin(Runner.runs).where(Run.day >= start)` throws the runners without a run out again, because for them `Run.day` is `NULL`, and a comparison with `NULL` is never true. The outer join has turned into an inner one, unnoticed. The condition belongs into the join: `outerjoin(Runner.runs.and_(Run.day >= start))`. Then everyone stays, and those without a run in this time get a 0."],
+      c: ["warn","A condition on the outer table in `where` makes an inner join of it. Put it into the join."], on: ["q"], o: {"mem":{"l":"Joins","c":["outerjoin(runs), where(Run.day >= …)","NULL >= … is not true","runners without a run are missing"],"hl":[2]}},
+      f: [["q","mem","good","NULL >= … is not true"]], note: ".outerjoin(Runner.runs.and_(Run.day >= start))", m: ["outerjoin(runs), where(Run.day >= …)","NULL >= … is not true","runners without a run are missing"] },
+    { tag: "CONCEPT", n: "Counting and grouping", h: "Why is the sum too large?", 
+      p: ["`select(Runner.name, func.count(Run.id), func.sum(Run.km)).outerjoin(Runner.runs).group_by(Runner.id)`. Group by the key, not by the name, since two people may be called Ann. `count(Run.id)` counts runs, `count()` would count rows, so 1 for somebody without a run. `sum` over nothing is `NULL`, so `func.coalesce(func.sum(Run.km), 0)`. `where` filters rows before grouping, `having` groups after it, so “more than 100 kilometres in total” belongs into `having`.",
+          "Then the expensive mistake: two lists in one query. Runner, runs **and** medals: each run is paired with each medal. With 10 runs and 3 medals the kilometres are counted three times. There is no error, only a number that is too high. Remedy: aggregate each list by itself in a subquery and join the results. And if you want several counts with different conditions, `func.count(Run.id).filter(Run.km > 20)` does it in one query without a second join."],
+      c: ["warn","Two lists joined in one query multiply each other. The sums are too large, without an error."], on: ["fn"], o: {"mem":{"l":"Counting and grouping","c":["10 runs × 3 medals","sum(km)","three times too much"],"hl":[2]}},
+      f: [["fn","mem","good","sum(km)"]], note: "func.count(Run.id).filter(Run.km >= 21).label(\"long_runs\")", m: ["10 runs × 3 medals","sum(km)","three times too much"] },
+    { tag: "CONCEPT", n: "Subqueries", h: "How do you use a result as a table?", 
+      p: ["`totals = select(Run.runner_id, func.sum(Run.km).label(\"km\")).group_by(Run.runner_id).subquery()`. This is now a table that exists only in this query, with columns in `totals.c.km`. You join it like any other: `select(Runner, totals.c.km).join(totals, totals.c.runner_id == Runner.id)`. Names matter here, for without `label` the column has a name that you have to guess. Nothing runs in advance. It is one single query in the end.",
+          "If the inner query gives exactly one value, `scalar_subquery()` is right, and it may stand among the columns: the number of runs per runner. If it mentions `Runner.id` from outside, it is correlated and is calculated for each row. SQLAlchemy recognises this by itself. For “runners above the average”: `where(totals.c.km > select(func.avg(totals.c.km)).scalar_subquery())`. This is short to write. For long lists compare it with the join, though, because per row can mean slow."],
+      c: ["key","`subquery()` is a table for this query, `scalar_subquery()` a single value."], on: ["part"], o: {"mem":{"l":"Subqueries","c":["sum per runner",".subquery()","a table with runner_id and km"],"hl":[2]}},
+      f: [["part","mem","good",".subquery()"]], note: "totals = select(Run.runner_id, func.sum(Run.km).label(\"km\")).group_by(Run.runner_id).subquery()", m: ["sum per runner",".subquery()","a table with runner_id and km"] },
+    { tag: "CONCEPT", n: "Exists", h: "Who has not run for four weeks?", 
+      p: ["“Has at least one” and “has none” are not questions for a join. A join doubles the runner for each run. `where(Runner.runs.any(Run.day >= start))` becomes `EXISTS (SELECT 1 FROM run WHERE …)`. The database stops at the first hit, and each runner comes once. `~Runner.runs.any(...)` means “none”. For a reference to one object it is called `has`: `Runner.team.has(Team.name == \"North\")`. Without a relationship write `exists().where(...)` or `select(...).exists()`.",
+          "Avoid `not_in` with a subquery. `Runner.id.not_in(select(Run.runner_id))` gives **no** row at all if a single `NULL` is among the numbers. That is not a bug but the logic of SQL: “is 5 different from an unknown value?” is unknown. `NOT EXISTS` does not have this problem. This trap has cost many an afternoon, since the query works for months, until the first empty value arrives."],
+      c: ["warn","`NOT IN` with a NULL in the list finds nothing at all. Take `~….any()`."], on: ["part"], o: {"mem":{"l":"Exists","c":["not_in([1, NULL])","5 <> NULL is unknown","no rows"],"hl":[2]}},
+      f: [["part","mem","good","5 <> NULL is unknown"]], note: "select(Runner).where(~Runner.runs.any(Run.day >= four_weeks_ago))", m: ["not_in([1, NULL])","5 <> NULL is unknown","no rows"] },
+    { tag: "CONCEPT", n: "CTE", h: "How does a long query stay readable?", 
+      p: ["A CTE is a subquery with a name that stands in front: `WITH monthly AS (…) SELECT …`. In SQLAlchemy you write `.cte(\"monthly\")` instead of `.subquery()`, everything else is the same. The advantage is order. First the kilometres per month, then the best per month, then the names. Each step has a name and can be tried on its own. And you may use it several times in the query without writing it again, for example to compare each month with the average.",
+          "How quick it is depends on the database. PostgreSQL has built CTEs into the main query since version 12, if they are used once. If it is used several times, the result is calculated once and kept. You can force both, with `.prefix_with(\"MATERIALIZED\")` on the CTE. In Python the steps become normal variables, and a function may return such a step. So a long report is made of parts with names, and that is the real gain."],
+      c: ["key","`.cte(\"name\")` gives a step a name. Long reports become readable from top to bottom."], on: ["part"], o: {"mem":{"l":"CTE","c":["monthly → best → names","three CTEs","one query in three steps"],"hl":[2]}},
+      f: [["part","mem","good","three CTEs"]], note: "monthly = select(…).group_by(…).cte(\"monthly\")", m: ["monthly → best → names","three CTEs","one query in three steps"] },
+    { tag: "CONCEPT", n: "Recursion", h: "How do you fetch a whole branch of a tree?", 
+      p: ["Teams have sub-teams. For “everything below North” you do not know how many levels there are. A recursive CTE begins with the start, `tree = select(Team.id, Team.name, literal(0).label(\"depth\")).where(Team.id == 1).cte(\"tree\", recursive=True)`, and adds the next level as long as there is one: `tree = tree.union_all(select(Team.id, Team.name, tree.c.depth + 1).join(tree, Team.parent_id == tree.c.id))`. Then you select from `tree`, or join it with the runners.",
+          "That is one query, no matter how deep the tree is, instead of one per node. Protect yourself against circles: with `union` instead of `union_all` a row that is already there is not added again, but only if all its columns are equal, so not with a `depth`. A limit, `.where(tree.c.depth < 20)`, helps always. The same form works for parts lists, for replies to comments and for “who reports to whom”."],
+      c: ["key","Start, then `union_all` with the next level. One query for any depth."], on: ["part"], o: {"mem":{"l":"Recursion","c":["North","recursive CTE","North, its sub-teams, their sub-teams …"],"hl":[2]}},
+      f: [["part","mem","good","recursive CTE"]], note: "tree = tree.union_all(select(Team.id, Team.name, tree.c.depth + 1).join(tree, Team.parent_id == tree.c.id))", m: ["North","recursive CTE","North, its sub-teams, their sub-teams …"] },
+    { tag: "SOLUTION", n: "Window functions", h: "How do you get the three best of each team?", 
+      p: ["`GROUP BY` makes one row per team, and the individual runners are gone. A window function calculates over a group and **keeps** the rows. `func.rank().over(partition_by=Runner.team_id, order_by=totals.c.km.desc())` gives each runner their place in the team. `partition_by` is the group, `order_by` the order inside it. Since `where` runs before the windows, you cannot filter by it directly. So put the query into a subquery, and outside `where(ranked.c.place <= 3)`.",
+          "There are three sisters. `row_number` numbers without gaps, also equal ones. `rank` gives equal ones the same place and then leaves a gap: 1, 2, 2, 4. `dense_rank` leaves none: 1, 2, 2, 3. “The latest run of each runner” is also a window: `row_number` by day downwards, and then number 1. If you take `rank` for it, and there were two runs on one day, you get two. Which one is right is a question to the chairwoman, not to the database."],
+      c: ["key","A window calculates over a group and keeps the rows. Filter by it in an outer query."], on: ["fn"], o: {"mem":{"l":"Window functions","c":["km per runner","rank() OVER (PARTITION BY team ORDER BY km DESC)","place 1, 2, 2, 4 in each team"],"hl":[2]}},
+      f: [["fn","mem","good","rank() OVER (PARTITION BY team ORDER BY km DESC)"]], note: "place = func.rank().over(partition_by=Runner.team_id, order_by=totals.c.km.desc()).label(\"place\")", m: ["km per runner","rank() OVER (PARTITION BY team ORDER BY km DESC)","place 1, 2, 2, 4 in each team"] },
+    { tag: "CONCEPT", n: "Neighbours and running totals", h: "How much better than last time?", 
+      p: ["`func.lag(Run.km).over(partition_by=Run.runner_id, order_by=Run.day)` fetches the value from the row before, `lead` from the one after. `Run.km - lag` is then the progress, and for the first run it is `NULL`. Without windows you would join the table with itself and search for the largest smaller date, slow and hard to read. A sum with an order becomes a running total: `func.sum(Run.km).over(partition_by=..., order_by=Run.day)`.",
+          "Here a detail lurks. With an order the window reaches from the beginning to the current row, **including all rows with the same value**. If two runs lie on the same day, both show the sum of the whole day. If you want to count row by row, add the key to the order, or say `rows=(None, 0)`. For an average over the last seven rows `rows=(-6, 0)`. And write a name for a window that you use several times, then nobody has to compare whether three long lines are really the same."],
+      c: ["warn","A running total includes all rows with the same order value. Add the key to the order."], on: ["fn"], o: {"mem":{"l":"Neighbours and running totals","c":["5, 8, 3","sum() OVER (ORDER BY day, id)","5, 13, 16"],"hl":[2]}},
+      f: [["fn","mem","good","sum() OVER (ORDER BY day, id)"]], note: "func.sum(Run.km).over(partition_by=Run.runner_id, order_by=(Run.day, Run.id))", m: ["5, 8, 3","sum() OVER (ORDER BY day, id)","5, 13, 16"] },
+    { tag: "CONCEPT", n: "Hybrid properties", h: "One rule for Python and SQL?", 
+      p: ["`is_long`: a run is long from 21 kilometres. In Python you would write a property. But `select(Run).where(Run.is_long)` cannot work with that, since a property on the class is only a property. `@hybrid_property` can do both: `def is_long(self): return self.km >= 21`. For an object, `self` is the run, and the result is `True` or `False`. On the class, `self` is the class itself, `Run.km >= 21`, and that is an SQL expression. One rule, written once.",
+          "If the calculation in Python cannot be translated, for example with `if`, `len` or f-strings, give the SQL form separately: `@is_long.inplace.expression` with a `@classmethod`. There you use `case(...)`, `func.lower(...)` and so on. Both forms have to give the same, and this can and should be tested. A `column_property` is something else: it is always loaded with the object, such as a count as a subquery. It costs something with each query, so use it sparingly."],
+      c: ["key","A hybrid works on the object in Python and on the class as SQL."], on: ["q"], o: {"mem":{"l":"Hybrid properties","c":["run.is_long / Run.is_long","the same method","True / run.km >= 21"],"hl":[2]}},
+      f: [["q","mem","good","the same method"]], note: "@hybrid_property   def is_long(self) -> bool: return self.km >= 21", m: ["run.is_long / Run.is_long","the same method","True / run.km >= 21"] },
+    { tag: "PROBLEM", n: "The same table twice", h: "How do you compare runners with each other?", 
+      p: ["“Pairs from the same team”: you need the table `runner` twice. `select(Runner, Runner)` does not work, since both are the same. `Other = aliased(Runner)` gives it a second name: `select(Runner.name, Other.name).join(Other, Other.team_id == Runner.team_id).where(Runner.id < Other.id)`. The `<` prevents that each pair comes twice, and that a runner is paired with themselves. The same goes for parents and children in a tree, and for two references to the same table.",
+          "`aliased` also turns a subquery back into objects: `aliased(Run, ranked)` takes the rows of `ranked` as `Run` objects. That is the last building block for “the latest run of each runner as an object”: number the runs in a subquery, `Latest = aliased(Run, ranked)`, `select(Latest).where(ranked.c.nr == 1)`. If you forget the connection between alias and table, the warning about a cartesian product appears. Take it seriously, always."],
+      c: ["warn","Forgetting the condition gives each with each: 1,000 × 1,000 rows and a warning."], bad: ["part"], o: {"mem":{"l":"The same table twice","c":["Runner and aliased(Runner)","same team, id < other id","each pair once"],"hl":[2]}},
+      f: [["part","mem","bad","same team, id < other id"]], note: "Latest = aliased(Run, ranked); select(Latest).where(ranked.c.nr == 1)", m: ["Runner and aliased(Runner)","same team, id < other id","each pair once"] },
+    { tag: "PROBLEM", n: "Paging", h: "Why is page 5,000 slow?", 
+      p: ["`.order_by(Run.day).limit(20).offset(100_000)` lets the database read 100,020 rows and throw away 100,000. Page 1 is quick, page 5,000 is not. Besides, rows shift: if a new run arrives while somebody turns the page, they see one twice. And if the order is not unique, because many runs lie on the same day, the database may even arrange them differently each time. So the key always belongs into the order: `order_by(Run.day.desc(), Run.id.desc())`.",
+          "Better is paging by key. Remember the last row and ask for what comes after it: `where(tuple_(Run.day, Run.id) < (last_day, last_id))`. With an index on both columns the database jumps there directly, and page 5,000 is as quick as page 1. The price: you cannot jump to page 312, only go on. For feeds, exports and APIs that is enough. The total number for “page 1 of 5,000” is often the most expensive part of all, so ask whether anybody needs it."],
+      c: ["key","Page by key instead of `offset`: “after the last one I have seen”. The order must be unique."], bad: ["db"], o: {"mem":{"l":"Paging","c":["offset(100000)","100,020 rows read","tuple_(day, id) < last: 20 rows read"],"hl":[2]}},
+      f: [["db","mem","bad","100,020 rows read"]], note: ".where(tuple_(Run.day, Run.id) < (day, id)).order_by(Run.day.desc(), Run.id.desc()).limit(20)", m: ["offset(100000)","100,020 rows read","tuple_(day, id) < last: 20 rows read"] },
+    { tag: "RECAP", n: "The lists for the chairwoman", h: "What do we keep?", 
+      p: ["Kilometres per runner: an outer join, grouped by the key, the condition inside the join. The three best: a sum as a CTE, `rank` over the teams, filtered outside. The progress: `lag`. Who has not run: `~any`. Each is one query that takes milliseconds, and Python only prints. The queries stand in functions with names, and for each there is a test with a runner without runs, two with equal kilometres and two runs on one day.",
+          "These three cases are also the best advice for an interview. When you write a query on a whiteboard, ask aloud: what about those who have none? What about equal ones? Can rows double? With these questions you find nearly all errors in reports. And if somebody asks whether an ORM is not too limited for this: no, but you have to know SQL. SQLAlchemy only translates; it does not think for you."],
+      c: ["key","Those with none, equal ones, doubled rows: test these three cases for each report."], on: ["fn"], o: {"mem":{"l":"The lists for the chairwoman","c":["question","join, group, window","one query, a few rows"],"hl":[2]}},
+      f: [["fn","mem","good","join, group, window"]], note: "ranked = select(…, func.rank().over(…).label(\"place\")).subquery()", m: ["question","join, group, window","one query, a few rows"],
+      table: [["Question","Tool"],["number, sum per group","`group_by`, `func`, `filter`"],["has one, has none","`any`, `~any`"],["best three per group","`rank().over(partition_by=…)`"],["compared with the one before","`lag().over(order_by=…)`"],["a tree of any depth","`cte(recursive=True)`"],["the same table twice","`aliased(…)`"]] },
+  ],
+  code: { title: 'PYTHON', name: "club.py", lib: "SQLAlchemy 2", src: `from datetime import date, timedelta
+from sqlalchemy import ForeignKey, create_engine, func, literal, select, tuple_
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, aliased, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+class Team(Base):
+    __tablename__ = "team"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("team.id"))
+
+class Runner(Base):
+    __tablename__ = "runner"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id"))
+    team: Mapped["Team"] = relationship()
+    runs: Mapped[list["Run"]] = relationship()
+
+class Run(Base):
+    __tablename__ = "run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    runner_id: Mapped[int] = mapped_column(ForeignKey("runner.id"))
+    day: Mapped[date]
+    km: Mapped[int]
+
+    @hybrid_property
+    def is_long(self) -> bool:
+        return self.km >= 21
+
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+day = lambda n: date(2026, 12, 1) + timedelta(n)
+with Session(engine) as s:
+    s.add_all([Team(id=1, name="Club"), Team(id=2, name="North", parent_id=1), Team(id=3, name="Coast", parent_id=2)])
+    for name, team, kms in [("Ann", 2, [10, 21, 12]), ("Bob", 2, [30]), ("Cem", 2, [5, 5]), ("Dora", 2, [20, 10]), ("Emil", 3, [42]), ("Finn", 3, [])]:
+        s.add(Runner(name=name, team_id=team, runs=[Run(km=k, day=day(i * 7)) for i, k in enumerate(kms)]))
+    s.commit()
+
+    km = func.coalesce(func.sum(Run.km), 0)
+    stmt = (select(Runner.name, func.count(Run.id), km, func.count(Run.id).filter(Run.is_long))
+            .outerjoin(Runner.runs).group_by(Runner.id).order_by(km.desc(), Runner.name))
+    print("name, runs, km, long:", *s.execute(stmt).tuples(), sep="\\n  ")
+
+    start = day(7)
+    wrong = select(Runner.name).outerjoin(Runner.runs).where(Run.day >= start).group_by(Runner.id)
+    right = select(Runner.name, func.count(Run.id)).outerjoin(Runner.runs.and_(Run.day >= start)).group_by(Runner.id)
+    print("condition in where:", len(s.execute(wrong).all()), "runners, in the join:", len(s.execute(right).all()))
+    print("no run since then:", s.scalars(select(Runner.name).where(~Runner.runs.any(Run.day >= start))).all())
+
+    totals = select(Run.runner_id, func.sum(Run.km).label("km")).group_by(Run.runner_id).cte("totals")
+    ranked = (select(Team.name.label("team"), Runner.name, totals.c.km,
+                     func.rank().over(partition_by=Runner.team_id, order_by=totals.c.km.desc()).label("place"))
+              .join(Runner.team).join(totals, totals.c.runner_id == Runner.id).subquery())
+    print("best two per team:", s.execute(select(ranked).where(ranked.c.place <= 2).order_by(ranked.c.team, ranked.c.place)).all())
+
+    w = dict(partition_by=Run.runner_id, order_by=(Run.day, Run.id))
+    steps = select(Run.km, (Run.km - func.lag(Run.km).over(**w)).label("diff"), func.sum(Run.km).over(**w).label("total")).join(Runner, Runner.id == Run.runner_id).where(Runner.name == "Ann")
+    print("Ann: km, difference, total:", s.execute(steps).all())
+
+    nr = select(Run, func.row_number().over(partition_by=Run.runner_id, order_by=(Run.day.desc(), Run.id.desc())).label("nr")).subquery()
+    Latest = aliased(Run, nr)
+    print("latest runs:", [(r.runner_id, r.km, r.is_long) for r in s.scalars(select(Latest).where(nr.c.nr == 1).order_by(Latest.runner_id))])
+
+    tree = select(Team.id, Team.name, literal(0).label("depth")).where(Team.id == 1).cte("tree", recursive=True)
+    tree = tree.union_all(select(Team.id, Team.name, tree.c.depth + 1).join(tree, Team.parent_id == tree.c.id).where(tree.c.depth < 20))
+    print("tree:", s.execute(select(tree.c.name, tree.c.depth)).all())
+
+    def page(after=None, size=4):                        # by key, not by offset
+        stmt = select(Run).order_by(Run.day.desc(), Run.id.desc()).limit(size)
+        if after:
+            stmt = stmt.where(tuple_(Run.day, Run.id) < (after.day, after.id))
+        return s.scalars(stmt).all()
+    first = page()
+    print("pages:", [r.id for r in first], [r.id for r in page(first[-1])])`, out: `name, runs, km, long:
+  ('Ann', 3, 43, 1)
+  ('Emil', 1, 42, 1)
+  ('Bob', 1, 30, 1)
+  ('Dora', 2, 30, 0)
+  ('Cem', 2, 10, 0)
+  ('Finn', 0, 0, 0)
+condition in where: 3 runners, in the join: 6
+no run since then: ['Bob', 'Emil', 'Finn']
+best two per team: [('Coast', 'Emil', 42, 1), ('North', 'Ann', 43, 1), ('North', 'Bob', 30, 2), ('North', 'Dora', 30, 2)]
+Ann: km, difference, total: [(10, None, 10), (21, 11, 31), (12, -9, 43)]
+latest runs: [(1, 12, False), (2, 30, True), (3, 5, False), (4, 10, False), (5, 42, True)]
+tree: [('Club', 0), ('North', 1), ('Coast', 2)]
+pages: [3, 8, 6, 2] [9, 7, 5, 4]
+` },
+  codes: [],
+  quiz: [["`select(Runner).outerjoin(Runner.runs).where(Run.day >= start)`. What happens to runners without any run?",["They appear with NULL","They are missing","They raise an error"],1,"`NULL >= start` is not true. Put the condition into the join."],["You want the three best runners of each team. What do you use?",["`limit(3)` with `group_by`","A window function with `partition_by`, filtered in an outer query","Three queries per team"],1,"The window keeps the rows and gives each a place in its group."],["Why is `offset(100000).limit(20)` slow?",["The database reads the 100,000 rows and throws them away","`limit` does not use an index","The session keeps the pages"],0,"Page by key instead: everything after the last row that was seen."]],
+  cheat: ["One thing: `session.scalars`; several columns: `session.execute`.","`join(A.items)`, `outerjoin(A.items.and_(cond))`.","Group by the key; `count(B.id)`, `coalesce(sum(…), 0)`, `.filter(cond)`.","Two lists in one query multiply: aggregate each on its own first.","`A.items.any(…)`, `~A.items.any(…)`; no `NOT IN` with NULLs.","`func.rank().over(partition_by=…, order_by=…)`, filter outside.","`@hybrid_property`: one rule for objects and for SQL.","Pages: `tuple_(day, id) < (last_day, last_id)`."],
+}),
+/* == end orm-queries == */
 };
