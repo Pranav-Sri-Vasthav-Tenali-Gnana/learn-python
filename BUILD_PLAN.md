@@ -1,6 +1,6 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S03 done. 17 parts, 66 modules, 413 lessons: 105 written (19 modules in `READY`), 97 live until the next push.
+Status 2026-12-25: S00 to S03 done. 17 parts, 66 modules, 413 lessons: 105 written and live (19 modules in `READY`).
 Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S04 comes next.
 
 ## Session routine (every session follows this)
