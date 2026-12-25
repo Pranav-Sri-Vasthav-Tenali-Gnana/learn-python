@@ -1,191 +1,6 @@
 import { lesson } from '../mk.js';
 
 export default {
-/* == interview-core-python == */
-'interview-core-python': lesson({
-  min: 45,
-  learn: ["Answer 150 short questions on the language, each in one or two sentences","Build an answer from three parts: what, why, example","Explain names, objects and copies without the usual mistakes","Tell scope, closures and default arguments apart under pressure","Move from generators to context managers to typing without a gap","Say “I do not know, but I would check it like this” in a good way"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["q","Question","chat","ten seconds to think"],["core","Mechanism","gear","what really happens"],["ex","Example","code","one line that proves it"],["trap","Trap","bug","what others say wrong"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Ten seconds", h: "How does a rapid-fire round work?", 
-      p: ["Many interviews begin with fifteen minutes of short questions: “Is Python pass by reference?”, “What is the difference between `is` and `==`?”, “When does a generator start?” Nobody expects an essay. The interviewer wants to find out quickly whether you know the mechanism or have only learned the words, and for each question there is a second one behind it that shows the difference. This lesson has 150 of them in thirteen groups, with answers that you can say aloud.",
-          "Use it like this. Cover the right column, answer aloud, then compare. A good short answer has three parts: what it is, why it is so, and one example. “`is` compares identity, `==` calls `__eq__`. So two equal lists are `==` but not `is`.” That takes eight seconds. If you do not know something, say what you do know and how you would check it. The two paragraphs above each table explain the idea behind the group, so that you do not have to learn by heart."],
-      c: ["key","What, why, example: eight seconds. The second question is about the why."], on: ["q"], o: {"mem":{"l":"Ten seconds","c":["“is or ==?”","what + why + example","eight seconds, and no gap"],"hl":[2]}},
-      f: [["q","mem","good","what + why + example"]], note: "a = [1]; b = [1]   # a == b: True, a is b: False", m: ["“is or ==?”","what + why + example","eight seconds, and no gap"] },
-    { tag: "THEORY", n: "Names and objects", h: "Is Python pass by value or by reference?", 
-      p: ["Neither fits. A name in Python is a label that points to an object. An assignment moves the label and never copies the object. When you call a function, the parameter becomes a second label for the same object. So the function can change a list that the caller sees, because it is the same list. But if it assigns something new to its parameter, only its own label moves. This is called call by sharing or pass by object reference.",
-          "Nearly all questions of this group follow from that one picture. `b = a` makes no copy. `a is b` asks whether both labels are on one object. `del x` removes a label and not the object, which goes when no label is left. And “immutable” belongs to the object, not to the name: `s += \"x\"` on a string makes a new object and moves the label. If you draw labels and boxes on paper, you will not be caught out here."],
-      c: ["key","Names are labels. Assignment moves a label, only methods and item assignment change an object."], on: ["core"], o: {"mem":{"l":"Names and objects","c":["def f(x): x.append(1); x = []","first the object, then only the label","the caller sees the append"],"hl":[2]}},
-      f: [["core","mem","good","first the object, then only the label"]], note: "b = a; b is a   # True, one object with two names", m: ["def f(x): x.append(1); x = []","first the object, then only the label","the caller sees the append"],
-      table: [["Question","Answer"],["1. By value or by reference?","By sharing: the parameter is a new name for the same object."],["2. `is` or `==`?","`is`: same object. `==`: equal content, calls `__eq__`."],["3. When do you use `is`?","With `None`, `True`/`False` as identity, sentinels, enum members."],["4. What does `b = a` copy?","Nothing. Two names, one object."],["5. What does `del x` do?","Removes the name. The object goes when nothing refers to it."],["6. Mutable built-in types?","list, dict, set, bytearray, most of your own classes."],["7. Immutable ones?","int, float, str, bytes, tuple, frozenset, bool, None."],["8. Can a tuple change?","Its slots cannot, but a list inside it can."],["9. Shallow or deep copy?","Shallow: new outer object, same elements. Deep: copies all levels."],["10. How do you copy a list?","`a[:]`, `a.copy()`, `list(a)`: all shallow. Deep: `copy.deepcopy`."],["11. Why can `256 is 256` differ from larger numbers?","CPython shares small ints. Never rely on it."],["12. What has every object?","An identity, a type and a value."]] },
-    { tag: "CONCEPT", n: "Numbers", h: "Why is 0.1 + 0.2 not 0.3?", 
-      p: ["An `int` in Python has any length, there is no overflow. A `float` is a 64-bit binary number according to IEEE 754, about 15 to 17 decimal digits. 0.1 has no exact binary form, just as 1/3 has no exact decimal one, so the stored value is a tiny bit off, and after the addition you see it. This is not a Python error and happens in nearly all languages. For money take `Decimal(\"0.10\")` or whole cents, for a comparison `math.isclose`.",
-          "The second classic is division. `/` always gives a float, `//` rounds down, towards minus infinity, so `-7 // 2` is −4 and not −3. The rest follows the sign of the divisor: `-7 % 2` is 1. And `round` goes to the nearest even number if the value lies exactly in the middle: `round(2.5)` is 2. This is called banker’s rounding and avoids a drift when you add many rounded values."],
-      c: ["warn","`Decimal(0.1)` copies the error of the float. Give a string: `Decimal(\"0.1\")`."], on: ["core"], o: {"mem":{"l":"Numbers","c":["0.1 + 0.2","binary fractions","0.30000000000000004"],"hl":[2]}},
-      f: [["core","mem","good","binary fractions"]], note: "-7 // 2 == -4 and -7 % 2 == 1", m: ["0.1 + 0.2","binary fractions","0.30000000000000004"],
-      table: [["Question","Answer"],["13. Can an int overflow?","No, it grows. Only memory and time limit it."],["14. Why 0.1 + 0.2 != 0.3?","Binary floats cannot store 0.1 exactly."],["15. How do you compare floats?","`math.isclose(a, b)`, with `abs_tol` near zero."],["16. What do you take for money?","`Decimal` from a string, or integer cents."],["17. `/` or `//`?","`/` always gives a float, `//` rounds down."],["18. `-7 // 2`?","−4: down means towards minus infinity."],["19. `round(2.5)`?","2: ties go to the even number."],["20. What is `True + True`?","2: bool is a subclass of int."],["21. `int(\"1_000\")`?","1000: underscores are allowed between digits."],["22. How is NaN different?","It is not equal to anything, not even itself: use `math.isnan`."],["23. `10 ** -1`?","0.1: a negative exponent gives a float."],["24. How do you get both quotient and rest?","`divmod(a, b)`."]] },
-    { tag: "CONCEPT", n: "Text and bytes", h: "What is the difference between str and bytes?", 
-      p: ["A `str` is a sequence of Unicode characters, more precisely code points. `bytes` is a sequence of numbers from 0 to 255. In between stands an encoding: `encode` goes from text to bytes, `decode` back. Files, sockets and databases only know bytes, so somewhere one always translates, and errors arise if both sides use different encodings. The rule is: decode at the entrance, work with `str` inside, encode at the exit, and name the encoding, nearly always UTF-8.",
-          "Strings are immutable. So each `s += part` in principle makes a new string, and in a loop this can become quadratic. Collect the parts in a list and use `\"\".join(parts)`. CPython has a trick that often hides the effect, but do not rely on it. For formatting there are f-strings, `f\"{x!r}\"`, `f\"{price:.2f}\"`, `f\"{x=}\"`. Never build SQL with them, since the text then becomes part of the command. That belongs to the parameters of the database driver."],
-      c: ["key","Decode at the entrance, str inside, encode at the exit."], on: ["core"], o: {"mem":{"l":"Text and bytes","c":["\"Köln\".encode(\"utf-8\")","4 characters","5 bytes"],"hl":[2]}},
-      f: [["core","mem","good","4 characters"]], note: "\", \".join(parts)   # not: s += part in a loop", m: ["\"Köln\".encode(\"utf-8\")","4 characters","5 bytes"],
-      table: [["Question","Answer"],["25. str or bytes?","Code points or numbers 0–255. `encode` / `decode` translate."],["26. Why are strings immutable?","They can be shared, hashed, used as keys, passed on safely."],["27. How do you join many parts?","`\"\".join(parts)`, linear instead of possibly quadratic."],["28. `\"abc\"[5]` and `\"abc\"[5:]`?","IndexError, but the slice gives an empty string."],["29. How do you reverse a string?","`s[::-1]`."],["30. `find` or `index`?","`find` returns −1, `index` raises ValueError."],["31. What does `f\"{x!r}\"` do?","It uses `repr(x)`. `f\"{x=}\"` also shows the expression."],["32. `split()` or `split(\" \")`?","Without argument: any whitespace, no empty parts."],["33. `str` or `repr`?","For people, or for developers and as unambiguous as possible."],["34. What is a raw string?","`r\"\\d\"`: the backslash is an ordinary character."],["35. How do you compare without upper and lower case?","`a.casefold() == b.casefold()`."]] },
-    { tag: "CONCEPT", n: "Lists and tuples", h: "When do you take a tuple?", 
-      p: ["A list is an array of references that can grow. Access by index takes the same time everywhere, and so does appending on average, since some reserve is allocated. Inserting or deleting at the front moves everything behind it, so it takes O(n). For a queue take `collections.deque`. A tuple has a fixed length and cannot be changed. So it is a bit smaller, can be hashed if its elements can, and says to the reader: these positions have a meaning. A list says: many of the same kind.",
-          "The famous trap is `[[0] * 3] * 3`. The outer star copies references, so there are three names for one row. A second one is deleting while looping: the list moves together under the loop, and elements are skipped. Loop over a copy or build a new list with a comprehension. And `sort` changes the list and returns None, while `sorted` takes anything that can be looped over and returns a new list. Both are stable: equal elements keep their order."],
-      c: ["warn","`xs = xs.sort()` makes xs None. Methods that change usually return None."], on: ["core"], o: {"mem":{"l":"Lists and tuples","c":["[[0] * 3] * 3","copies references","one row with three names"],"hl":[2]}},
-      f: [["core","mem","good","copies references"]], note: "grid = [[0] * 3 for _ in range(3)]", m: ["[[0] * 3] * 3","copies references","one row with three names"],
-      table: [["Question","Answer"],["36. List or tuple?","Many of a kind that change, or a fixed record with positions."],["37. Cost of `append` and `insert(0, x)`?","O(1) on average, O(n)."],["38. What do you take for a queue?","`collections.deque`: O(1) at both ends."],["39. `sort` or `sorted`?","In place and None, or a new list from any iterable."],["40. What does stable mean?","Equal elements keep their order. So sort by the second key first."],["41. `(1)` or `(1,)`?","An int, a tuple. The comma makes the tuple."],["42. `[[0] * 3] * 3`?","Three references to one row. Use a comprehension."],["43. Deleting while looping?","Skips elements. Loop over a copy or filter into a new list."],["44. `append` or `extend`?","One element, or all from an iterable."],["45. How do you remove duplicates and keep the order?","`list(dict.fromkeys(xs))`."],["46. `a, *b = [1, 2, 3]`?","a is 1, b is the list [2, 3]."],["47. What does `xs[1:3] = []` do?","Deletes the elements 1 and 2 in place."]] },
-    { tag: "THEORY", n: "Dicts and sets", h: "What makes a good key?", 
-      p: ["A dict is a hash table. From `hash(key)` follows the place, then `==` decides whether it is really this key. That is why finding takes the same time on average, no matter how large the dict is, and in the worst case, if all collide, O(n). A key must be hashable: the hash must not change as long as it lies in the dict, and equal objects must have the same hash. Lists have none, since they can change. If you define `__eq__` in a class, Python takes away `__hash__`.",
-          "Since 3.7 dicts keep the order of insertion, as a promise of the language. Sets do not. Changing the size of a dict while looping over it raises a RuntimeError. For missing keys there are four ways: `d.get(k, default)`, `setdefault`, `defaultdict`, and the exception. And `1`, `1.0` and `True` are the same key, because they are equal and have the same hash. That is a favourite for output puzzles."],
-      c: ["key","Equal objects need equal hashes, and the hash must not change."], on: ["core"], o: {"mem":{"l":"Dicts and sets","c":["{1: \"a\", True: \"b\"}","1 == True, same hash","{1: 'b'}"],"hl":[2]}},
-      f: [["core","mem","good","1 == True, same hash"]], note: "d[key] → hash(key) → place → key == found?", m: ["{1: \"a\", True: \"b\"}","1 == True, same hash","{1: 'b'}"],
-      table: [["Question","Answer"],["48. How does a dict find a key?","By `hash`, then `==`. O(1) on average."],["49. What can be a key?","Anything hashable: str, int, tuple of hashables, frozenset."],["50. Why not a list?","It can change, so its hash would change too."],["51. Is a dict ordered?","By insertion, guaranteed since 3.7."],["52. `d[k]` or `d.get(k)`?","KeyError, or None / a default."],["53. `get` or `setdefault`?","`setdefault` also stores the default."],["54. What does `defaultdict(list)` do?","It creates a list at the first `d[k]`, but not at `d.get(k)`."],["55. How do you merge two dicts?","`a","b` since 3.9; the right one wins."],["56. Changing while looping?","RuntimeError if the size changes. Loop over `list(d)`."],["57. What are `d.keys()`?","A live view, not a list. It supports set operations."],["58. `{}`: dict or set?","A dict. The empty set is `set()`."]] },
-    { tag: "CONCEPT", n: "Functions and arguments", h: "What is wrong with `def f(x, items=[])`?", 
-      p: ["Default values are calculated once, when `def` is executed, and then stored in the function object. A list there exists once for all calls, and each call that changes it leaves traces for the next one. The cure is `items=None` and `if items is None: items = []` inside. The same reason holds for `when=datetime.now()`: the time is that of the definition. If you see why, you also know the answer to “where are the defaults stored?”: in `f.__defaults__`.",
-          "Then the kinds of parameters. `*args` collects additional positional ones in a tuple, `**kwargs` additional named ones in a dict. What stands after `*` can only be passed by name, what stands before `/` only by position. In the call the stars work the other way round and unpack. A function without `return` returns None. And functions are objects like others: they can be stored in a dict, passed on, returned, and they can have attributes."],
-      c: ["warn","Defaults are made once at `def`. Never use a changeable object there."], on: ["trap"], o: {"mem":{"l":"Functions and arguments","c":["f(1), f(2) with items=[]","the same list in f.__defaults__","[1, 2]"],"hl":[2]}},
-      f: [["trap","mem","good","the same list in f.__defaults__"]], note: "def f(pos, /, both, *, named): ...", m: ["f(1), f(2) with items=[]","the same list in f.__defaults__","[1, 2]"],
-      table: [["Question","Answer"],["59. When are defaults calculated?","Once, when `def` runs. Stored in `__defaults__`."],["60. How do you avoid the list trap?","`items=None`, then create it inside."],["61. What are `*args` and `**kwargs`?","Extra positional ones as a tuple, extra named ones as a dict."],["62. What does a lone `*` do?","Everything after it must be named."],["63. And `/`?","Everything before it is positional only."],["64. What does a function without return give?","None."],["65. Lambda or def?","A lambda is one expression. Otherwise there is no difference."],["66. Can a function return several values?","One tuple, which is then unpacked."],["67. What is a first-class object?","It can be stored, passed and returned. Functions can."],["68. What does `functools.partial` do?","It fixes some arguments and gives a new callable."],["69. Is there a tail call optimisation?","No. Deep recursion raises RecursionError, by default near 1,000."],["70. What are type hints at run time?","Data in `__annotations__`. They are not checked."]] },
-    { tag: "CONCEPT", n: "Scope and closures", h: "Why do all lambdas give the same number?", 
-      p: ["Names are searched in the order LEGB: local, enclosing functions, global, built-in. Whether a name is local is decided when the function is compiled, not at run time: if there is an assignment anywhere in the function, it is local everywhere in it. So `print(x); x = 1` ends in an UnboundLocalError, although there is a global x. With `global` or `nonlocal` you say that the outer name is meant.",
-          "A closure is a function that remembers variables of the surrounding function. It remembers the variable, not the value at the time. In `[lambda: i for i in range(3)]` all three lambdas look at the same `i`, and that is 2 at the end. The cure is `lambda i=i: i`, since a default is calculated at once, or a function that makes the function. Class bodies are special: methods do not see their names, one needs `self.x` or the name of the class."],
-      c: ["key","A closure holds the variable, not its value. It is read at the time of the call."], on: ["trap"], o: {"mem":{"l":"Scope and closures","c":["[lambda: i for i in range(3)]","one variable i, now 2","2 2 2"],"hl":[2]}},
-      f: [["trap","mem","good","one variable i, now 2"]], note: "fs = [lambda i=i: i for i in range(3)]   # 0 1 2", m: ["[lambda: i for i in range(3)]","one variable i, now 2","2 2 2"],
-      table: [["Question","Answer"],["71. What is LEGB?","Local, Enclosing, Global, Built-in: the order of the search."],["72. When does UnboundLocalError arise?","A name is assigned in the function and read before."],["73. `global` or `nonlocal`?","Name of the module, or of the surrounding function."],["74. What is a closure?","A function plus the variables of the surrounding one that it uses."],["75. Where does it store them?","In cells: `f.__closure__`."],["76. Why do all lambdas of a loop agree?","They read the same variable, later."],["77. The cure?","`lambda i=i: …` or a factory function."],["78. Does `if` create a scope?","No. Only functions, classes, modules and comprehensions."],["79. Is the loop variable alive after the loop?","Yes with `for`, no in a comprehension."],["80. Do methods see class attributes by name?","No, only through `self.` or the class."],["81. What does `globals()` return?","The real dict of the module."]] },
-    { tag: "CONCEPT", n: "Decorators", h: "What does the @ do exactly?", 
-      p: ["`@timer` above `def work()` is a short form for `work = timer(work)`. It is executed once, directly after the `def`, that is, on import. The decorator gets the function and returns something that takes its place, mostly an inner function that does something before and after. With `functools.wraps` the new one takes over name, docstring and signature. If you forget it, all decorated functions are called `wrapper`, which hurts in logs and in help texts.",
-          "With arguments there is one more level: `@retry(3)` first calls `retry(3)`, and what this returns is the decorator. So three functions inside each other. Several decorators are applied from the bottom to the top, and when called they run from the outside to the inside. Decorators need not be functions: any callable will do, for example a class with `__call__`. And one can decorate classes, as `@dataclass` does, which adds methods and returns the same class."],
-      c: ["key","`@d` means `f = d(f)`, once at the definition. With arguments: `f = d(args)(f)`."], on: ["core"], o: {"mem":{"l":"Decorators","c":["@a above @b above def f","f = a(b(f))","b first when decorating, a first when calling"],"hl":[2]}},
-      f: [["core","mem","good","f = a(b(f))"]], note: "def deco(f):  @wraps(f)  def inner(*a, **k): return f(*a, **k)", m: ["@a above @b above def f","f = a(b(f))","b first when decorating, a first when calling"],
-      table: [["Question","Answer"],["82. What is a decorator?","A callable that takes a function and returns its replacement."],["83. When does it run?","Once at the definition, so usually on import."],["84. What does `functools.wraps` do?","Copies name, docstring and more, sets `__wrapped__`."],["85. How do you give it arguments?","One more level: a function that returns the decorator."],["86. Order with several?","Applied from the bottom up, called from the outside in."],["87. What does `@lru_cache` need?","Hashable arguments. It should only wrap pure functions."],["88. The trap with lru_cache on methods?","`self` is part of the key, so objects stay alive."],["89. `@property`?","Turns a method into an attribute that is calculated."],["90. `@staticmethod` or `@classmethod`?","No first argument, or the class as the first one."],["91. Can a class be a decorator?","Yes, with `__init__(f)` and `__call__`."],["92. How do you test the original?","`f.__wrapped__`."]] },
-    { tag: "THEORY", n: "Iterators and generators", h: "When does the code of a generator run?", 
-      p: ["An iterable can give an iterator: `__iter__`. An iterator gives the next value with `__next__` and raises StopIteration at the end. A list is an iterable but not an iterator, so one can loop over it several times. A `for` loop calls `iter()` once and then `next()` until StopIteration. A generator is the simplest way to write an iterator: a function with `yield`. Calling it runs nothing at all. Only the first `next()` runs the body up to the first `yield`.",
-          "From this follow the usual questions. A generator can be used only once. It needs hardly any memory, since one value exists at a time. Errors in it appear late, at the first `next`, not at the call. `yield from` passes on everything from another iterable. And `(x for x in xs)` is a generator expression, `[x for x in xs]` a list. The first iterable of the expression is evaluated at once, everything else later."],
-      c: ["warn","A generator is empty after one pass. `list(g)` twice gives the values and then `[]`."], on: ["core"], o: {"mem":{"l":"Iterators and generators","c":["g = gen()","nothing runs yet","the first next() starts the body"],"hl":[2]}},
-      f: [["core","mem","good","nothing runs yet"]], note: "for x in xs:   # it = iter(xs); next(it) … until StopIteration", m: ["g = gen()","nothing runs yet","the first next() starts the body"],
-      table: [["Question","Answer"],["93. Iterable or iterator?","Has `__iter__`; has `__next__` too and is used up."],["94. What ends a for loop?","StopIteration, which the loop catches."],["95. When does a generator start?","At the first `next`, not at the call."],["96. Why use one?","One value at a time: little memory, endless sequences, pipelines."],["97. Can you use it twice?","No. Call the function again."],["98. `yield` or `return`?","Pause and give out, or end. The return value stands in `StopIteration.value`."],["99. What does `yield from` do?","Passes on all values, also `send` and exceptions."],["100. What does `send(x)` do?","Continues, and the `yield` expression gives x."],["101. `range(10)`: iterator?","No, a sequence. It can be used many times and has a length."],["102. What does `zip` do with different lengths?","It stops at the shortest. `strict=True` raises."],["103. `any([])` and `all([])`?","False and True."],["104. How do you take the first five?","`itertools.islice(it, 5)`."]] },
-    { tag: "CONCEPT", n: "Exceptions", h: "What are else and finally for?", 
-      p: ["`try` contains as little as possible, `except` names the exact class, `else` runs if there was no error, and `finally` always runs, also with `return`, `break` or a new error. `else` keeps the line that may fail apart from the lines that only follow. A `return` in `finally` swallows a running exception and replaces every other return value. It is so confusing that Python 3.14 gives a SyntaxWarning for it. An `except:` without a class also catches KeyboardInterrupt and SystemExit, so write at least `except Exception`.",
-          "The style of Python is EAFP: easier to ask forgiveness than permission. Try it and catch the error, instead of asking first with `if`, since between question and deed something can change, for example with files. If you translate an error, write `raise NewError(…) from e`, and the original remains visible. A bare `raise` passes on the same error with its traceback. Your own classes inherit from `Exception`, not from `BaseException`."],
-      c: ["key","Little in `try`, exact class, `else` for the good case, `finally` always."], on: ["core"], o: {"mem":{"l":"Exceptions","c":["raise AppError() from e","e in __cause__","the traceback shows both"],"hl":[2]}},
-      f: [["core","mem","good","e in __cause__"]], note: "try: … except KeyError: … else: … finally: …", m: ["raise AppError() from e","e in __cause__","the traceback shows both"],
-      table: [["Question","Answer"],["105. When does `else` run?","If the try block ended without an exception."],["106. When does `finally` run?","Always, also with return, break or an error."],["107. A `return` in finally?","Swallows the exception. SyntaxWarning since 3.14."],["108. Why no bare `except:`?","It also catches KeyboardInterrupt and SystemExit."],["109. EAFP or LBYL?","Try and catch, or check first. Python prefers the first."],["110. What does `raise … from e` do?","Sets `__cause__`, both errors are shown."],["111. How do you pass an error on?","A bare `raise`: same object, same traceback."],["112. From what does your own error inherit?","From `Exception`, best through one base class of your own."],["113. Does `try` cost time?","Without an error practically nothing, since 3.11."],["114. What is an ExceptionGroup?","Several errors at once (3.11), caught with `except*`."],["115. What is `e` after the except block?","Deleted. Reading it raises NameError."]] },
-    { tag: "CONCEPT", n: "Files and with", h: "What does a context manager guarantee?", 
-      p: ["`with open(path) as f:` calls `__enter__` and binds its result to `f`. At the end of the block `__exit__` is called, no matter how it ends: normally, with an error, with return. So files are closed, locks released, transactions finished. `__exit__` gets the type, value and traceback of the error. If it returns True, the error is swallowed. The shortest way to write your own is `@contextlib.contextmanager` with one `yield`, and around it `try … finally`.",
-          "With files three things are asked. Name the encoding, `encoding=\"utf-8\"`, since before 3.15 the default depended on the system. Loop over the file itself, `for line in f`, and only one line is in memory at a time. `read()` fetches everything. And mode \"w\" empties the file at once when it is opened, before you have written anything. If the old content matters, write to a new file and replace the old one with `os.replace`."],
-      c: ["key","`__exit__` always runs. If it returns True, the exception is gone."], on: ["core"], o: {"mem":{"l":"Files and with","c":["with open(p) as f: … error","__exit__ closes the file","then the error goes on"],"hl":[2]}},
-      f: [["core","mem","good","__exit__ closes the file"]], note: "@contextmanager  def timer():  start = …  try: yield  finally: print(…)", m: ["with open(p) as f: … error","__exit__ closes the file","then the error goes on"],
-      table: [["Question","Answer"],["116. What does `with` guarantee?","`__exit__` runs, however the block ends."],["117. What does `as f` bind?","The result of `__enter__`, not the manager itself."],["118. How does a manager swallow an error?","`__exit__` returns True."],["119. The short way to write one?","`@contextmanager` with one `yield` in `try … finally`."],["120. How do you read a huge file?","`for line in f:`: one line at a time."],["121. `\"w\"`, `\"a\"`, `\"x\"`?","Empty and write, append, only create."],["122. Why name the encoding?","Before 3.15 the default depended on the system."],["123. Path as a string or `pathlib`?","`Path`: `/` joins, methods read, write and search."],["124. How do you ignore one certain error?","`with contextlib.suppress(FileNotFoundError):`."],["125. Several managers in one with?","Yes, with commas. They are closed in reverse order."],["126. How do you replace a file safely?","Write a new one next to it, then `os.replace`."]] },
-    { tag: "CONCEPT", n: "Modules", h: "What happens on the second import?", 
-      p: ["At the first `import shop` Python looks for the module along `sys.path`, compiles it to bytecode, stores that in `__pycache__`, creates a module object, puts it into `sys.modules` and then executes the file from top to bottom. The second import finds it in `sys.modules` and executes nothing. So a module is a natural singleton. This also explains circular imports: the second module gets the first one half finished, and names from its lower part do not exist yet.",
-          "`if __name__ == \"__main__\":` separates running from importing: on direct start `__name__` is `\"__main__\"`, otherwise the name of the module. `from m import x` creates a name of your own for the object. If `m.x` is assigned anew later, your name still points to the old object. That is why one patches in tests where a name is used and not where it is defined."],
-      c: ["key","The body of a module runs once. After that `sys.modules` answers."], on: ["core"], o: {"mem":{"l":"Modules","c":["import shop, twice","sys.modules has it","the body ran only once"],"hl":[2]}},
-      f: [["core","mem","good","sys.modules has it"]], note: "if __name__ == \"__main__\": main()", m: ["import shop, twice","sys.modules has it","the body ran only once"],
-      table: [["Question","Answer"],["127. What does the second import do?","Fetches the module from `sys.modules`. No code runs."],["128. What is `if __name__ == \"__main__\"`?","True only if the file was started directly."],["129. Module or package?","One file, or a folder of modules, usually with `__init__.py`."],["130. Where does Python search?","`sys.modules`, then built-in modules, then along `sys.path`."],["131. What is a circular import?","A imports B, which needs a name of A that does not exist yet."],["132. The cure?","Move the common part out, or import inside the function."],["133. What is in `__pycache__`?","Bytecode, to skip compiling. It does not run faster."],["134. What does `__all__` do?","It names what `from m import *` takes over."],["135. Why a virtual environment?","Its own packages and versions for each project."],["136. What does a lock file add?","Exact versions, so the same installation everywhere."],["137. Why is `from m import *` bad?","One cannot see where names come from, and some get overwritten."]] },
-    { tag: "VERSION", n: "Modern Python", h: "“What is new that you use?”", v: "Python 3.15", 
-      p: ["This question tests whether you follow the language. Have three things ready that you really use, each with the reason. For example structural pattern matching (3.10) for messages with different shapes, `ExceptionGroup` and `asyncio.TaskGroup` (3.11) for several tasks, the new syntax for type parameters (3.12). From the last versions: free-threaded builds are officially supported since 3.14, template strings with `t\"…\"` came in 3.14, and 3.15 brought explicit lazy imports, `frozendict` and UTF-8 as the default encoding.",
-          "Then the typing questions. Hints are not checked at run time, tools such as mypy or Pyright do that before. `X | None` means that None is allowed, and not that the argument may be left out. A `Protocol` checks what an object can do, an `ABC` where it comes from. `Any` switches checking off, `object` allows everything in but nothing with it. If you say of one feature that you do not use it and why, it sounds more like experience than a list."],
-      c: ["key","Three features with a reason of your own are better than ten names."], on: ["ex"], o: {"mem":{"l":"Modern Python","c":["“What is new?”","TaskGroup, because errors no longer get lost","reason instead of a list"],"hl":[2]}},
-      f: [["ex","mem","good","TaskGroup, because errors no longer get lost"]], note: "match event: case {\"type\": \"paid\", \"id\": int(id)}: ...", m: ["“What is new?”","TaskGroup, because errors no longer get lost","reason instead of a list"],
-      table: [["Question","Answer"],["138. Does Python check type hints?","No. mypy or Pyright do so before the program runs."],["139. What does `X","None` mean?","None is an allowed value. It says nothing about a default."],["140. `Any` or `object`?","Checking switched off, or only what every object can do."],["141. Protocol or ABC?","By ability, or by inheritance with a check at run time."],["142. What does `:=` do?","Assigns inside an expression: `while chunk := f.read(8192):`."],["143. `match` or `if`?","`match` for shapes and taking apart, `if` for simple conditions."],["144. What does `case name:` do?","It matches everything and binds the name. Constants need a dot."],["145. dataclass or NamedTuple?","A class with fields that can change, or a tuple with names."],["146. What does `slots=True` bring?","Less memory, no unknown attributes, no `__dict__`."],["147. What does `TaskGroup` improve on `gather`?","If one task fails, the others are cancelled and awaited."],["148. Can Python run threads in parallel?","In the free-threaded build, supported since 3.14. Not in the normal one."],["149. What is a t-string?","`t\"…\"` (3.14) gives a Template and not a str, for safe HTML or SQL."],["150. What changed for `open()` in 3.15?","Without `encoding` it now takes UTF-8."]] },
-    { tag: "RECAP", n: "How to practise", h: "How do 150 answers stay in your head?", 
-      p: ["Not by reading. Take one group per day, cover the right column and speak. Mark the questions at which you stumbled, and take only these the next day. After two weeks everything has come round twice. For each answer ask yourself “why?” once more, since that is the second question of the interviewer. “Because it is hashable.” Why must a key be hashable? If you get to the mechanism, a different wording can no longer surprise you.",
-          "In the interview itself: short answer first, then stop. If more is wanted, somebody will ask. Do not guess with a firm voice. “I am not sure about the version. I would look at the What’s New page” is a good answer, a wrong one said with confidence is not. The questions of this lesson concern functions and data. The next one goes on with classes: method resolution order, descriptors, metaclasses and the patterns that belong to them."],
-      c: ["key","Speak aloud, one group per day, always one “why?” further."], on: ["q"], o: {"mem":{"l":"How to practise","c":["150 questions","one group a day, aloud","two rounds in a month"],"hl":[2]}},
-      f: [["q","mem","good","one group a day, aloud"]], note: "# known: once a week    stumbled: tomorrow again", m: ["150 questions","one group a day, aloud","two rounds in a month"],
-      table: [["You notice …","Do this"],["you know the word but not the reason","write five lines that prove it"],["your answer takes a minute","leave out everything after the example"],["you do not know it","say what you know and how you would check it"],["you were wrong","“Right, thank you”, correct it, go on"]] },
-  ],
-  code: { title: 'PYTHON', name: "prove.py", src: `"""Many answers of this lesson as lines that prove themselves."""
-import copy
-import math
-from collections import defaultdict
-from decimal import Decimal
-
-proofs = []
-def proof(number, text, ok):
-    proofs.append(ok)
-    print(f"{number:>3} {'ok   ' if ok else 'WRONG'} {text}")
-
-def change(x):
-    x.append(1)
-    x = ["new"]                                  # moves only the local label
-
-seen = []
-change(seen)
-proof(1, "the caller sees the append, not the assignment", seen == [1])
-row = [[1]]
-proof(9, "a shallow copy shares the elements", row.copy()[0] is row[0] and copy.deepcopy(row)[0] is not row[0])
-proof(16, "Decimal from a float keeps the error", Decimal(0.1) != Decimal("0.1"))
-proof(18, "// rounds down, % follows the divisor", (-7 // 2, -7 % 2) == (-4, 1))
-proof(22, "NaN is not equal to itself", math.nan != math.nan)
-proof(42, "one row with three names", len({id(r) for r in [[0] * 3] * 3}) == 1)
-d = defaultdict(list)
-d.get("a")
-proof(54, "get does not create, d[k] does", "a" not in d and d["a"] == [] and "a" in d)
-
-def remember(x, items=[]):
-    items.append(x)
-    return items
-remember(1)
-proof(59, "the default lives in the function", remember(2) == [1, 2] == remember.__defaults__[0])
-proof(76, "closures read the variable later", [f() for f in [lambda: i for i in range(3)]] == [2, 2, 2])
-proof(77, "a default binds at once", [f() for f in [lambda i=i: i for i in range(3)]] == [0, 1, 2])
-
-log = []
-def gen():
-    log.append("started")
-    yield 1
-g = gen()
-proof(95, "a generator starts at the first next", log == [] and next(g) == 1 and log == ["started"])
-proof(103, "any and all of nothing", (any([]), all([])) == (False, True))
-print(sum(proofs), "of", len(proofs), "proved")`, out: `  1 ok    the caller sees the append, not the assignment
-  9 ok    a shallow copy shares the elements
- 16 ok    Decimal from a float keeps the error
- 18 ok    // rounds down, % follows the divisor
- 22 ok    NaN is not equal to itself
- 42 ok    one row with three names
- 54 ok    get does not create, d[k] does
- 59 ok    the default lives in the function
- 76 ok    closures read the variable later
- 77 ok    a default binds at once
- 95 ok    a generator starts at the first next
-103 ok    any and all of nothing
-12 of 12 proved
-` },
-  codes: [{ title: 'PYTHON', name: "trainer.py", src: `"""A small trainer: what you stumble over comes back sooner."""
-from collections import deque
-
-CARDS = {"is or ==?": "identity / equality", "defaults: when?": "once, at def",
-         "generator: when?": "at the first next()", "d.get or d[k]?": "default / KeyError"}
-
-def session(cards, answers, back=2):
-    """\`answers\` says for each question shown whether it was known. Wrong ones return after \`back\` cards."""
-    todo, shown = deque(cards), []
-    while todo:
-        q = todo.popleft()
-        shown.append(q)
-        if not answers(q, shown.count(q)):
-            todo.insert(min(back, len(todo)), q)
-    return shown
-
-# “generator” is known only at the third time
-order = session(CARDS, lambda q, times: not q.startswith("gen") or times == 3)
-for n, q in enumerate(order, 1):
-    print(n, q, "→", CARDS[q])`, out: `1 is or ==? → identity / equality
-2 defaults: when? → once, at def
-3 generator: when? → at the first next()
-4 d.get or d[k]? → default / KeyError
-5 generator: when? → at the first next()
-6 generator: when? → at the first next()
-` }],
-  quiz: [["What is the best form of a short answer?",["A definition from the documentation","What, why, one example, then stop","Everything you know about the topic"],1,"About eight seconds. If more is wanted, somebody will ask."],["“Is Python pass by reference?” What fits best?",["Yes, always","No, by value","The parameter becomes a new name for the same object"],2,"So a change of the object is seen by the caller, a new assignment is not."],["You are not sure in which version something came. What do you say?",["A number with a firm voice","“I am not sure, I would look at What’s New”","Nothing"],1,"A wrong answer said with confidence costs more than an honest one."]],
-  cheat: ["Answer: what, why, example, stop.","Names are labels: assignment moves them, methods change the object.","`is` identity, `==` equality; `is` only for None, sentinels, enums.","Defaults are made once at `def`; closures hold the variable, not the value.","Key: hashable, equal objects have equal hashes. Dicts keep insertion order (3.7).","Generator: starts at the first `next`, usable once.","`finally` always runs; `raise … from e` keeps the cause; `__exit__` returning True swallows.","Second import: from `sys.modules`, no code runs."],
-}),
-/* == end interview-core-python == */
 /* == interview-oop-patterns == */
 'interview-oop-patterns': lesson({
   min: 40,
@@ -390,4 +205,430 @@ told: 9.0
   cheat: ["Lookup: data descriptor → instance → class → `__getattr__`.","Reading falls back to the class, `self.x = …` writes into the instance.","MRO (C3): children first, order of the brackets, each class once. `super()` = next in it.","Unknown type in an operator: `return NotImplemented`. `__eq__` needs `__hash__`.","Descriptor: `__get__`, `__set__`, `__set_name__`; store in the object.","ABC: TypeError when the object is created. Protocol: only the type checker.","Before a metaclass: `__init_subclass__`, class decorator.","Singleton = module or `@cache`, strategy = function, observer = list of functions, factory = dict or classmethod."],
 }),
 /* == end interview-oop-patterns == */
+/* == interview-core-python == */
+'interview-core-python': lesson({
+  min: 45,
+  learn: ["Answer 150 short questions on the language, each in one or two sentences","Build an answer from three parts: what, why, example","Explain names, objects and copies without the usual mistakes","Tell scope, closures and default arguments apart under pressure","Move from generators to context managers to typing without a gap","Say “I do not know, but I would check it like this” in a good way"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["q","Question","chat","ten seconds to think"],["core","Mechanism","gear","what really happens"],["ex","Example","code","one line that proves it"],["trap","Trap","bug","what others say wrong"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Ten seconds", h: "How does a rapid-fire round work?", 
+      p: ["Many interviews begin with fifteen minutes of short questions: “Is Python pass by reference?”, “What is the difference between `is` and `==`?”, “When does a generator start?” Nobody expects an essay. The interviewer wants to find out quickly whether you know the mechanism or have only learned the words, and for each question there is a second one behind it that shows the difference. This lesson has 150 of them in thirteen groups, with answers that you can say aloud.",
+          "Use it like this. Cover the right column, answer aloud, then compare. A good short answer has three parts: what it is, why it is so, and one example. “`is` compares identity, `==` calls `__eq__`. So two equal lists are `==` but not `is`.” That takes eight seconds. If you do not know something, say what you do know and how you would check it. The two paragraphs above each table explain the idea behind the group, so that you do not have to learn by heart."],
+      c: ["key","What, why, example: eight seconds. The second question is about the why."], on: ["q"], o: {"mem":{"l":"Ten seconds","c":["“is or ==?”","what + why + example","eight seconds, and no gap"],"hl":[2]}},
+      f: [["q","mem","good","what + why + example"]], note: "a = [1]; b = [1]   # a == b: True, a is b: False", m: ["“is or ==?”","what + why + example","eight seconds, and no gap"] },
+    { tag: "THEORY", n: "Names and objects", h: "Is Python pass by value or by reference?", 
+      p: ["Neither fits. A name in Python is a label that points to an object. An assignment moves the label and never copies the object. When you call a function, the parameter becomes a second label for the same object. So the function can change a list that the caller sees, because it is the same list. But if it assigns something new to its parameter, only its own label moves. This is called call by sharing or pass by object reference.",
+          "Nearly all questions of this group follow from that one picture. `b = a` makes no copy. `a is b` asks whether both labels are on one object. `del x` removes a label and not the object, which goes when no label is left. And “immutable” belongs to the object, not to the name: `s += \"x\"` on a string makes a new object and moves the label. If you draw labels and boxes on paper, you will not be caught out here."],
+      c: ["key","Names are labels. Assignment moves a label, only methods and item assignment change an object."], on: ["core"], o: {"mem":{"l":"Names and objects","c":["def f(x): x.append(1); x = []","first the object, then only the label","the caller sees the append"],"hl":[2]}},
+      f: [["core","mem","good","first the object, then only the label"]], note: "b = a; b is a   # True, one object with two names", m: ["def f(x): x.append(1); x = []","first the object, then only the label","the caller sees the append"],
+      table: [["Question","Answer"],["1. By value or by reference?","By sharing: the parameter is a new name for the same object."],["2. `is` or `==`?","`is`: same object. `==`: equal content, calls `__eq__`."],["3. When do you use `is`?","With `None`, `True`/`False` as identity, sentinels, enum members."],["4. What does `b = a` copy?","Nothing. Two names, one object."],["5. What does `del x` do?","Removes the name. The object goes when nothing refers to it."],["6. Mutable built-in types?","list, dict, set, bytearray, most of your own classes."],["7. Immutable ones?","int, float, str, bytes, tuple, frozenset, bool, None."],["8. Can a tuple change?","Its slots cannot, but a list inside it can."],["9. Shallow or deep copy?","Shallow: new outer object, same elements. Deep: copies all levels."],["10. How do you copy a list?","`a[:]`, `a.copy()`, `list(a)`: all shallow. Deep: `copy.deepcopy`."],["11. Why can `256 is 256` differ from larger numbers?","CPython shares small ints. Never rely on it."],["12. What has every object?","An identity, a type and a value."]] },
+    { tag: "CONCEPT", n: "Numbers", h: "Why is 0.1 + 0.2 not 0.3?", 
+      p: ["An `int` in Python has any length, there is no overflow. A `float` is a 64-bit binary number according to IEEE 754, about 15 to 17 decimal digits. 0.1 has no exact binary form, just as 1/3 has no exact decimal one, so the stored value is a tiny bit off, and after the addition you see it. This is not a Python error and happens in nearly all languages. For money take `Decimal(\"0.10\")` or whole cents, for a comparison `math.isclose`.",
+          "The second classic is division. `/` always gives a float, `//` rounds down, towards minus infinity, so `-7 // 2` is −4 and not −3. The rest follows the sign of the divisor: `-7 % 2` is 1. And `round` goes to the nearest even number if the value lies exactly in the middle: `round(2.5)` is 2. This is called banker’s rounding and avoids a drift when you add many rounded values."],
+      c: ["warn","`Decimal(0.1)` copies the error of the float. Give a string: `Decimal(\"0.1\")`."], on: ["core"], o: {"mem":{"l":"Numbers","c":["0.1 + 0.2","binary fractions","0.30000000000000004"],"hl":[2]}},
+      f: [["core","mem","good","binary fractions"]], note: "-7 // 2 == -4 and -7 % 2 == 1", m: ["0.1 + 0.2","binary fractions","0.30000000000000004"],
+      table: [["Question","Answer"],["13. Can an int overflow?","No, it grows. Only memory and time limit it."],["14. Why 0.1 + 0.2 != 0.3?","Binary floats cannot store 0.1 exactly."],["15. How do you compare floats?","`math.isclose(a, b)`, with `abs_tol` near zero."],["16. What do you take for money?","`Decimal` from a string, or integer cents."],["17. `/` or `//`?","`/` always gives a float, `//` rounds down."],["18. `-7 // 2`?","−4: down means towards minus infinity."],["19. `round(2.5)`?","2: ties go to the even number."],["20. What is `True + True`?","2: bool is a subclass of int."],["21. `int(\"1_000\")`?","1000: underscores are allowed between digits."],["22. How is NaN different?","It is not equal to anything, not even itself: use `math.isnan`."],["23. `10 ** -1`?","0.1: a negative exponent gives a float."],["24. How do you get both quotient and rest?","`divmod(a, b)`."]] },
+    { tag: "CONCEPT", n: "Text and bytes", h: "What is the difference between str and bytes?", 
+      p: ["A `str` is a sequence of Unicode characters, more precisely code points. `bytes` is a sequence of numbers from 0 to 255. In between stands an encoding: `encode` goes from text to bytes, `decode` back. Files, sockets and databases only know bytes, so somewhere one always translates, and errors arise if both sides use different encodings. The rule is: decode at the entrance, work with `str` inside, encode at the exit, and name the encoding, nearly always UTF-8.",
+          "Strings are immutable. So each `s += part` in principle makes a new string, and in a loop this can become quadratic. Collect the parts in a list and use `\"\".join(parts)`. CPython has a trick that often hides the effect, but do not rely on it. For formatting there are f-strings, `f\"{x!r}\"`, `f\"{price:.2f}\"`, `f\"{x=}\"`. Never build SQL with them, since the text then becomes part of the command. That belongs to the parameters of the database driver."],
+      c: ["key","Decode at the entrance, str inside, encode at the exit."], on: ["core"], o: {"mem":{"l":"Text and bytes","c":["\"Köln\".encode(\"utf-8\")","4 characters","5 bytes"],"hl":[2]}},
+      f: [["core","mem","good","4 characters"]], note: "\", \".join(parts)   # not: s += part in a loop", m: ["\"Köln\".encode(\"utf-8\")","4 characters","5 bytes"],
+      table: [["Question","Answer"],["25. str or bytes?","Code points or numbers 0–255. `encode` / `decode` translate."],["26. Why are strings immutable?","They can be shared, hashed, used as keys, passed on safely."],["27. How do you join many parts?","`\"\".join(parts)`, linear instead of possibly quadratic."],["28. `\"abc\"[5]` and `\"abc\"[5:]`?","IndexError, but the slice gives an empty string."],["29. How do you reverse a string?","`s[::-1]`."],["30. `find` or `index`?","`find` returns −1, `index` raises ValueError."],["31. What does `f\"{x!r}\"` do?","It uses `repr(x)`. `f\"{x=}\"` also shows the expression."],["32. `split()` or `split(\" \")`?","Without argument: any whitespace, no empty parts."],["33. `str` or `repr`?","For people, or for developers and as unambiguous as possible."],["34. What is a raw string?","`r\"\\d\"`: the backslash is an ordinary character."],["35. How do you compare without upper and lower case?","`a.casefold() == b.casefold()`."]] },
+    { tag: "CONCEPT", n: "Lists and tuples", h: "When do you take a tuple?", 
+      p: ["A list is an array of references that can grow. Access by index takes the same time everywhere, and so does appending on average, since some reserve is allocated. Inserting or deleting at the front moves everything behind it, so it takes O(n). For a queue take `collections.deque`. A tuple has a fixed length and cannot be changed. So it is a bit smaller, can be hashed if its elements can, and says to the reader: these positions have a meaning. A list says: many of the same kind.",
+          "The famous trap is `[[0] * 3] * 3`. The outer star copies references, so there are three names for one row. A second one is deleting while looping: the list moves together under the loop, and elements are skipped. Loop over a copy or build a new list with a comprehension. And `sort` changes the list and returns None, while `sorted` takes anything that can be looped over and returns a new list. Both are stable: equal elements keep their order."],
+      c: ["warn","`xs = xs.sort()` makes xs None. Methods that change usually return None."], on: ["core"], o: {"mem":{"l":"Lists and tuples","c":["[[0] * 3] * 3","copies references","one row with three names"],"hl":[2]}},
+      f: [["core","mem","good","copies references"]], note: "grid = [[0] * 3 for _ in range(3)]", m: ["[[0] * 3] * 3","copies references","one row with three names"],
+      table: [["Question","Answer"],["36. List or tuple?","Many of a kind that change, or a fixed record with positions."],["37. Cost of `append` and `insert(0, x)`?","O(1) on average, O(n)."],["38. What do you take for a queue?","`collections.deque`: O(1) at both ends."],["39. `sort` or `sorted`?","In place and None, or a new list from any iterable."],["40. What does stable mean?","Equal elements keep their order. So sort by the second key first."],["41. `(1)` or `(1,)`?","An int, a tuple. The comma makes the tuple."],["42. `[[0] * 3] * 3`?","Three references to one row. Use a comprehension."],["43. Deleting while looping?","Skips elements. Loop over a copy or filter into a new list."],["44. `append` or `extend`?","One element, or all from an iterable."],["45. How do you remove duplicates and keep the order?","`list(dict.fromkeys(xs))`."],["46. `a, *b = [1, 2, 3]`?","a is 1, b is the list [2, 3]."],["47. What does `xs[1:3] = []` do?","Deletes the elements 1 and 2 in place."]] },
+    { tag: "THEORY", n: "Dicts and sets", h: "What makes a good key?", 
+      p: ["A dict is a hash table. From `hash(key)` follows the place, then `==` decides whether it is really this key. That is why finding takes the same time on average, no matter how large the dict is, and in the worst case, if all collide, O(n). A key must be hashable: the hash must not change as long as it lies in the dict, and equal objects must have the same hash. Lists have none, since they can change. If you define `__eq__` in a class, Python takes away `__hash__`.",
+          "Since 3.7 dicts keep the order of insertion, as a promise of the language. Sets do not. Changing the size of a dict while looping over it raises a RuntimeError. For missing keys there are four ways: `d.get(k, default)`, `setdefault`, `defaultdict`, and the exception. And `1`, `1.0` and `True` are the same key, because they are equal and have the same hash. That is a favourite for output puzzles."],
+      c: ["key","Equal objects need equal hashes, and the hash must not change."], on: ["core"], o: {"mem":{"l":"Dicts and sets","c":["{1: \"a\", True: \"b\"}","1 == True, same hash","{1: 'b'}"],"hl":[2]}},
+      f: [["core","mem","good","1 == True, same hash"]], note: "d[key] → hash(key) → place → key == found?", m: ["{1: \"a\", True: \"b\"}","1 == True, same hash","{1: 'b'}"],
+      table: [["Question","Answer"],["48. How does a dict find a key?","By `hash`, then `==`. O(1) on average."],["49. What can be a key?","Anything hashable: str, int, tuple of hashables, frozenset."],["50. Why not a list?","It can change, so its hash would change too."],["51. Is a dict ordered?","By insertion, guaranteed since 3.7."],["52. `d[k]` or `d.get(k)`?","KeyError, or None / a default."],["53. `get` or `setdefault`?","`setdefault` also stores the default."],["54. What does `defaultdict(list)` do?","It creates a list at the first `d[k]`, but not at `d.get(k)`."],["55. How do you merge two dicts?","With the operator `|` since 3.9; the right one wins."],["56. Changing while looping?","RuntimeError if the size changes. Loop over `list(d)`."],["57. What are `d.keys()`?","A live view, not a list. It supports set operations."],["58. `{}`: dict or set?","A dict. The empty set is `set()`."]] },
+    { tag: "CONCEPT", n: "Functions and arguments", h: "What is wrong with `def f(x, items=[])`?", 
+      p: ["Default values are calculated once, when `def` is executed, and then stored in the function object. A list there exists once for all calls, and each call that changes it leaves traces for the next one. The cure is `items=None` and `if items is None: items = []` inside. The same reason holds for `when=datetime.now()`: the time is that of the definition. If you see why, you also know the answer to “where are the defaults stored?”: in `f.__defaults__`.",
+          "Then the kinds of parameters. `*args` collects additional positional ones in a tuple, `**kwargs` additional named ones in a dict. What stands after `*` can only be passed by name, what stands before `/` only by position. In the call the stars work the other way round and unpack. A function without `return` returns None. And functions are objects like others: they can be stored in a dict, passed on, returned, and they can have attributes."],
+      c: ["warn","Defaults are made once at `def`. Never use a changeable object there."], on: ["trap"], o: {"mem":{"l":"Functions and arguments","c":["f(1), f(2) with items=[]","the same list in f.__defaults__","[1, 2]"],"hl":[2]}},
+      f: [["trap","mem","good","the same list in f.__defaults__"]], note: "def f(pos, /, both, *, named): ...", m: ["f(1), f(2) with items=[]","the same list in f.__defaults__","[1, 2]"],
+      table: [["Question","Answer"],["59. When are defaults calculated?","Once, when `def` runs. Stored in `__defaults__`."],["60. How do you avoid the list trap?","`items=None`, then create it inside."],["61. What are `*args` and `**kwargs`?","Extra positional ones as a tuple, extra named ones as a dict."],["62. What does a lone `*` do?","Everything after it must be named."],["63. And `/`?","Everything before it is positional only."],["64. What does a function without return give?","None."],["65. Lambda or def?","A lambda is one expression. Otherwise there is no difference."],["66. Can a function return several values?","One tuple, which is then unpacked."],["67. What is a first-class object?","It can be stored, passed and returned. Functions can."],["68. What does `functools.partial` do?","It fixes some arguments and gives a new callable."],["69. Is there a tail call optimisation?","No. Deep recursion raises RecursionError, by default near 1,000."],["70. What are type hints at run time?","Data in `__annotations__`. They are not checked."]] },
+    { tag: "CONCEPT", n: "Scope and closures", h: "Why do all lambdas give the same number?", 
+      p: ["Names are searched in the order LEGB: local, enclosing functions, global, built-in. Whether a name is local is decided when the function is compiled, not at run time: if there is an assignment anywhere in the function, it is local everywhere in it. So `print(x); x = 1` ends in an UnboundLocalError, although there is a global x. With `global` or `nonlocal` you say that the outer name is meant.",
+          "A closure is a function that remembers variables of the surrounding function. It remembers the variable, not the value at the time. In `[lambda: i for i in range(3)]` all three lambdas look at the same `i`, and that is 2 at the end. The cure is `lambda i=i: i`, since a default is calculated at once, or a function that makes the function. Class bodies are special: methods do not see their names, one needs `self.x` or the name of the class."],
+      c: ["key","A closure holds the variable, not its value. It is read at the time of the call."], on: ["trap"], o: {"mem":{"l":"Scope and closures","c":["[lambda: i for i in range(3)]","one variable i, now 2","2 2 2"],"hl":[2]}},
+      f: [["trap","mem","good","one variable i, now 2"]], note: "fs = [lambda i=i: i for i in range(3)]   # 0 1 2", m: ["[lambda: i for i in range(3)]","one variable i, now 2","2 2 2"],
+      table: [["Question","Answer"],["71. What is LEGB?","Local, Enclosing, Global, Built-in: the order of the search."],["72. When does UnboundLocalError arise?","A name is assigned in the function and read before."],["73. `global` or `nonlocal`?","Name of the module, or of the surrounding function."],["74. What is a closure?","A function plus the variables of the surrounding one that it uses."],["75. Where does it store them?","In cells: `f.__closure__`."],["76. Why do all lambdas of a loop agree?","They read the same variable, later."],["77. The cure?","`lambda i=i: …` or a factory function."],["78. Does `if` create a scope?","No. Only functions, classes, modules and comprehensions."],["79. Is the loop variable alive after the loop?","Yes with `for`, no in a comprehension."],["80. Do methods see class attributes by name?","No, only through `self.` or the class."],["81. What does `globals()` return?","The real dict of the module."]] },
+    { tag: "CONCEPT", n: "Decorators", h: "What does the @ do exactly?", 
+      p: ["`@timer` above `def work()` is a short form for `work = timer(work)`. It is executed once, directly after the `def`, that is, on import. The decorator gets the function and returns something that takes its place, mostly an inner function that does something before and after. With `functools.wraps` the new one takes over name, docstring and signature. If you forget it, all decorated functions are called `wrapper`, which hurts in logs and in help texts.",
+          "With arguments there is one more level: `@retry(3)` first calls `retry(3)`, and what this returns is the decorator. So three functions inside each other. Several decorators are applied from the bottom to the top, and when called they run from the outside to the inside. Decorators need not be functions: any callable will do, for example a class with `__call__`. And one can decorate classes, as `@dataclass` does, which adds methods and returns the same class."],
+      c: ["key","`@d` means `f = d(f)`, once at the definition. With arguments: `f = d(args)(f)`."], on: ["core"], o: {"mem":{"l":"Decorators","c":["@a above @b above def f","f = a(b(f))","b first when decorating, a first when calling"],"hl":[2]}},
+      f: [["core","mem","good","f = a(b(f))"]], note: "def deco(f):  @wraps(f)  def inner(*a, **k): return f(*a, **k)", m: ["@a above @b above def f","f = a(b(f))","b first when decorating, a first when calling"],
+      table: [["Question","Answer"],["82. What is a decorator?","A callable that takes a function and returns its replacement."],["83. When does it run?","Once at the definition, so usually on import."],["84. What does `functools.wraps` do?","Copies name, docstring and more, sets `__wrapped__`."],["85. How do you give it arguments?","One more level: a function that returns the decorator."],["86. Order with several?","Applied from the bottom up, called from the outside in."],["87. What does `@lru_cache` need?","Hashable arguments. It should only wrap pure functions."],["88. The trap with lru_cache on methods?","`self` is part of the key, so objects stay alive."],["89. `@property`?","Turns a method into an attribute that is calculated."],["90. `@staticmethod` or `@classmethod`?","No first argument, or the class as the first one."],["91. Can a class be a decorator?","Yes, with `__init__(f)` and `__call__`."],["92. How do you test the original?","`f.__wrapped__`."]] },
+    { tag: "THEORY", n: "Iterators and generators", h: "When does the code of a generator run?", 
+      p: ["An iterable can give an iterator: `__iter__`. An iterator gives the next value with `__next__` and raises StopIteration at the end. A list is an iterable but not an iterator, so one can loop over it several times. A `for` loop calls `iter()` once and then `next()` until StopIteration. A generator is the simplest way to write an iterator: a function with `yield`. Calling it runs nothing at all. Only the first `next()` runs the body up to the first `yield`.",
+          "From this follow the usual questions. A generator can be used only once. It needs hardly any memory, since one value exists at a time. Errors in it appear late, at the first `next`, not at the call. `yield from` passes on everything from another iterable. And `(x for x in xs)` is a generator expression, `[x for x in xs]` a list. The first iterable of the expression is evaluated at once, everything else later."],
+      c: ["warn","A generator is empty after one pass. `list(g)` twice gives the values and then `[]`."], on: ["core"], o: {"mem":{"l":"Iterators and generators","c":["g = gen()","nothing runs yet","the first next() starts the body"],"hl":[2]}},
+      f: [["core","mem","good","nothing runs yet"]], note: "for x in xs:   # it = iter(xs); next(it) … until StopIteration", m: ["g = gen()","nothing runs yet","the first next() starts the body"],
+      table: [["Question","Answer"],["93. Iterable or iterator?","Has `__iter__`; has `__next__` too and is used up."],["94. What ends a for loop?","StopIteration, which the loop catches."],["95. When does a generator start?","At the first `next`, not at the call."],["96. Why use one?","One value at a time: little memory, endless sequences, pipelines."],["97. Can you use it twice?","No. Call the function again."],["98. `yield` or `return`?","Pause and give out, or end. The return value stands in `StopIteration.value`."],["99. What does `yield from` do?","Passes on all values, also `send` and exceptions."],["100. What does `send(x)` do?","Continues, and the `yield` expression gives x."],["101. `range(10)`: iterator?","No, a sequence. It can be used many times and has a length."],["102. What does `zip` do with different lengths?","It stops at the shortest. `strict=True` raises."],["103. `any([])` and `all([])`?","False and True."],["104. How do you take the first five?","`itertools.islice(it, 5)`."]] },
+    { tag: "CONCEPT", n: "Exceptions", h: "What are else and finally for?", 
+      p: ["`try` contains as little as possible, `except` names the exact class, `else` runs if there was no error, and `finally` always runs, also with `return`, `break` or a new error. `else` keeps the line that may fail apart from the lines that only follow. A `return` in `finally` swallows a running exception and replaces every other return value. It is so confusing that Python 3.14 gives a SyntaxWarning for it. An `except:` without a class also catches KeyboardInterrupt and SystemExit, so write at least `except Exception`.",
+          "The style of Python is EAFP: easier to ask forgiveness than permission. Try it and catch the error, instead of asking first with `if`, since between question and deed something can change, for example with files. If you translate an error, write `raise NewError(…) from e`, and the original remains visible. A bare `raise` passes on the same error with its traceback. Your own classes inherit from `Exception`, not from `BaseException`."],
+      c: ["key","Little in `try`, exact class, `else` for the good case, `finally` always."], on: ["core"], o: {"mem":{"l":"Exceptions","c":["raise AppError() from e","e in __cause__","the traceback shows both"],"hl":[2]}},
+      f: [["core","mem","good","e in __cause__"]], note: "try: … except KeyError: … else: … finally: …", m: ["raise AppError() from e","e in __cause__","the traceback shows both"],
+      table: [["Question","Answer"],["105. When does `else` run?","If the try block ended without an exception."],["106. When does `finally` run?","Always, also with return, break or an error."],["107. A `return` in finally?","Swallows the exception. SyntaxWarning since 3.14."],["108. Why no bare `except:`?","It also catches KeyboardInterrupt and SystemExit."],["109. EAFP or LBYL?","Try and catch, or check first. Python prefers the first."],["110. What does `raise … from e` do?","Sets `__cause__`, both errors are shown."],["111. How do you pass an error on?","A bare `raise`: same object, same traceback."],["112. From what does your own error inherit?","From `Exception`, best through one base class of your own."],["113. Does `try` cost time?","Without an error practically nothing, since 3.11."],["114. What is an ExceptionGroup?","Several errors at once (3.11), caught with `except*`."],["115. What is `e` after the except block?","Deleted. Reading it raises NameError."]] },
+    { tag: "CONCEPT", n: "Files and with", h: "What does a context manager guarantee?", 
+      p: ["`with open(path) as f:` calls `__enter__` and binds its result to `f`. At the end of the block `__exit__` is called, no matter how it ends: normally, with an error, with return. So files are closed, locks released, transactions finished. `__exit__` gets the type, value and traceback of the error. If it returns True, the error is swallowed. The shortest way to write your own is `@contextlib.contextmanager` with one `yield`, and around it `try … finally`.",
+          "With files three things are asked. Name the encoding, `encoding=\"utf-8\"`, since before 3.15 the default depended on the system. Loop over the file itself, `for line in f`, and only one line is in memory at a time. `read()` fetches everything. And mode \"w\" empties the file at once when it is opened, before you have written anything. If the old content matters, write to a new file and replace the old one with `os.replace`."],
+      c: ["key","`__exit__` always runs. If it returns True, the exception is gone."], on: ["core"], o: {"mem":{"l":"Files and with","c":["with open(p) as f: … error","__exit__ closes the file","then the error goes on"],"hl":[2]}},
+      f: [["core","mem","good","__exit__ closes the file"]], note: "@contextmanager  def timer():  start = …  try: yield  finally: print(…)", m: ["with open(p) as f: … error","__exit__ closes the file","then the error goes on"],
+      table: [["Question","Answer"],["116. What does `with` guarantee?","`__exit__` runs, however the block ends."],["117. What does `as f` bind?","The result of `__enter__`, not the manager itself."],["118. How does a manager swallow an error?","`__exit__` returns True."],["119. The short way to write one?","`@contextmanager` with one `yield` in `try … finally`."],["120. How do you read a huge file?","`for line in f:`: one line at a time."],["121. `\"w\"`, `\"a\"`, `\"x\"`?","Empty and write, append, only create."],["122. Why name the encoding?","Before 3.15 the default depended on the system."],["123. Path as a string or `pathlib`?","`Path`: `/` joins, methods read, write and search."],["124. How do you ignore one certain error?","`with contextlib.suppress(FileNotFoundError):`."],["125. Several managers in one with?","Yes, with commas. They are closed in reverse order."],["126. How do you replace a file safely?","Write a new one next to it, then `os.replace`."]] },
+    { tag: "CONCEPT", n: "Modules", h: "What happens on the second import?", 
+      p: ["At the first `import shop` Python looks for the module along `sys.path`, compiles it to bytecode, stores that in `__pycache__`, creates a module object, puts it into `sys.modules` and then executes the file from top to bottom. The second import finds it in `sys.modules` and executes nothing. So a module is a natural singleton. This also explains circular imports: the second module gets the first one half finished, and names from its lower part do not exist yet.",
+          "`if __name__ == \"__main__\":` separates running from importing: on direct start `__name__` is `\"__main__\"`, otherwise the name of the module. `from m import x` creates a name of your own for the object. If `m.x` is assigned anew later, your name still points to the old object. That is why one patches in tests where a name is used and not where it is defined."],
+      c: ["key","The body of a module runs once. After that `sys.modules` answers."], on: ["core"], o: {"mem":{"l":"Modules","c":["import shop, twice","sys.modules has it","the body ran only once"],"hl":[2]}},
+      f: [["core","mem","good","sys.modules has it"]], note: "if __name__ == \"__main__\": main()", m: ["import shop, twice","sys.modules has it","the body ran only once"],
+      table: [["Question","Answer"],["127. What does the second import do?","Fetches the module from `sys.modules`. No code runs."],["128. What is `if __name__ == \"__main__\"`?","True only if the file was started directly."],["129. Module or package?","One file, or a folder of modules, usually with `__init__.py`."],["130. Where does Python search?","`sys.modules`, then built-in modules, then along `sys.path`."],["131. What is a circular import?","A imports B, which needs a name of A that does not exist yet."],["132. The cure?","Move the common part out, or import inside the function."],["133. What is in `__pycache__`?","Bytecode, to skip compiling. It does not run faster."],["134. What does `__all__` do?","It names what `from m import *` takes over."],["135. Why a virtual environment?","Its own packages and versions for each project."],["136. What does a lock file add?","Exact versions, so the same installation everywhere."],["137. Why is `from m import *` bad?","One cannot see where names come from, and some get overwritten."]] },
+    { tag: "VERSION", n: "Modern Python", h: "“What is new that you use?”", v: "Python 3.15", 
+      p: ["This question tests whether you follow the language. Have three things ready that you really use, each with the reason. For example structural pattern matching (3.10) for messages with different shapes, `ExceptionGroup` and `asyncio.TaskGroup` (3.11) for several tasks, the new syntax for type parameters (3.12). From the last versions: free-threaded builds are officially supported since 3.14, template strings with `t\"…\"` came in 3.14, and 3.15 brought explicit lazy imports, `frozendict` and UTF-8 as the default encoding.",
+          "Then the typing questions. Hints are not checked at run time, tools such as mypy or Pyright do that before. `X | None` means that None is allowed, and not that the argument may be left out. A `Protocol` checks what an object can do, an `ABC` where it comes from. `Any` switches checking off, `object` allows everything in but nothing with it. If you say of one feature that you do not use it and why, it sounds more like experience than a list."],
+      c: ["key","Three features with a reason of your own are better than ten names."], on: ["ex"], o: {"mem":{"l":"Modern Python","c":["“What is new?”","TaskGroup, because errors no longer get lost","reason instead of a list"],"hl":[2]}},
+      f: [["ex","mem","good","TaskGroup, because errors no longer get lost"]], note: "match event: case {\"type\": \"paid\", \"id\": int(id)}: ...", m: ["“What is new?”","TaskGroup, because errors no longer get lost","reason instead of a list"],
+      table: [["Question","Answer"],["138. Does Python check type hints?","No. mypy or Pyright do so before the program runs."],["139. What does `Optional[X]` mean?","None is an allowed value. It says nothing about a default."],["140. `Any` or `object`?","Checking switched off, or only what every object can do."],["141. Protocol or ABC?","By ability, or by inheritance with a check at run time."],["142. What does `:=` do?","Assigns inside an expression: `while chunk := f.read(8192):`."],["143. `match` or `if`?","`match` for shapes and taking apart, `if` for simple conditions."],["144. What does `case name:` do?","It matches everything and binds the name. Constants need a dot."],["145. dataclass or NamedTuple?","A class with fields that can change, or a tuple with names."],["146. What does `slots=True` bring?","Less memory, no unknown attributes, no `__dict__`."],["147. What does `TaskGroup` improve on `gather`?","If one task fails, the others are cancelled and awaited."],["148. Can Python run threads in parallel?","In the free-threaded build, supported since 3.14. Not in the normal one."],["149. What is a t-string?","`t\"…\"` (3.14) gives a Template and not a str, for safe HTML or SQL."],["150. What changed for `open()` in 3.15?","Without `encoding` it now takes UTF-8."]] },
+    { tag: "RECAP", n: "How to practise", h: "How do 150 answers stay in your head?", 
+      p: ["Not by reading. Take one group per day, cover the right column and speak. Mark the questions at which you stumbled, and take only these the next day. After two weeks everything has come round twice. For each answer ask yourself “why?” once more, since that is the second question of the interviewer. “Because it is hashable.” Why must a key be hashable? If you get to the mechanism, a different wording can no longer surprise you.",
+          "In the interview itself: short answer first, then stop. If more is wanted, somebody will ask. Do not guess with a firm voice. “I am not sure about the version. I would look at the What’s New page” is a good answer, a wrong one said with confidence is not. The questions of this lesson concern functions and data. The next one goes on with classes: method resolution order, descriptors, metaclasses and the patterns that belong to them."],
+      c: ["key","Speak aloud, one group per day, always one “why?” further."], on: ["q"], o: {"mem":{"l":"How to practise","c":["150 questions","one group a day, aloud","two rounds in a month"],"hl":[2]}},
+      f: [["q","mem","good","one group a day, aloud"]], note: "# known: once a week    stumbled: tomorrow again", m: ["150 questions","one group a day, aloud","two rounds in a month"],
+      table: [["You notice …","Do this"],["you know the word but not the reason","write five lines that prove it"],["your answer takes a minute","leave out everything after the example"],["you do not know it","say what you know and how you would check it"],["you were wrong","“Right, thank you”, correct it, go on"]] },
+  ],
+  code: { title: 'PYTHON', name: "prove.py", src: `"""Many answers of this lesson as lines that prove themselves."""
+import copy
+import math
+from collections import defaultdict
+from decimal import Decimal
+
+proofs = []
+def proof(number, text, ok):
+    proofs.append(ok)
+    print(f"{number:>3} {'ok   ' if ok else 'WRONG'} {text}")
+
+def change(x):
+    x.append(1)
+    x = ["new"]                                  # moves only the local label
+
+seen = []
+change(seen)
+proof(1, "the caller sees the append, not the assignment", seen == [1])
+row = [[1]]
+proof(9, "a shallow copy shares the elements", row.copy()[0] is row[0] and copy.deepcopy(row)[0] is not row[0])
+proof(16, "Decimal from a float keeps the error", Decimal(0.1) != Decimal("0.1"))
+proof(18, "// rounds down, % follows the divisor", (-7 // 2, -7 % 2) == (-4, 1))
+proof(22, "NaN is not equal to itself", math.nan != math.nan)
+proof(42, "one row with three names", len({id(r) for r in [[0] * 3] * 3}) == 1)
+d = defaultdict(list)
+d.get("a")
+proof(54, "get does not create, d[k] does", "a" not in d and d["a"] == [] and "a" in d)
+
+def remember(x, items=[]):
+    items.append(x)
+    return items
+remember(1)
+proof(59, "the default lives in the function", remember(2) == [1, 2] == remember.__defaults__[0])
+proof(76, "closures read the variable later", [f() for f in [lambda: i for i in range(3)]] == [2, 2, 2])
+proof(77, "a default binds at once", [f() for f in [lambda i=i: i for i in range(3)]] == [0, 1, 2])
+
+log = []
+def gen():
+    log.append("started")
+    yield 1
+g = gen()
+proof(95, "a generator starts at the first next", log == [] and next(g) == 1 and log == ["started"])
+proof(103, "any and all of nothing", (any([]), all([])) == (False, True))
+print(sum(proofs), "of", len(proofs), "proved")`, out: `  1 ok    the caller sees the append, not the assignment
+  9 ok    a shallow copy shares the elements
+ 16 ok    Decimal from a float keeps the error
+ 18 ok    // rounds down, % follows the divisor
+ 22 ok    NaN is not equal to itself
+ 42 ok    one row with three names
+ 54 ok    get does not create, d[k] does
+ 59 ok    the default lives in the function
+ 76 ok    closures read the variable later
+ 77 ok    a default binds at once
+ 95 ok    a generator starts at the first next
+103 ok    any and all of nothing
+12 of 12 proved
+` },
+  codes: [{ title: 'PYTHON', name: "trainer.py", src: `"""A small trainer: what you stumble over comes back sooner."""
+from collections import deque
+
+CARDS = {"is or ==?": "identity / equality", "defaults: when?": "once, at def",
+         "generator: when?": "at the first next()", "d.get or d[k]?": "default / KeyError"}
+
+def session(cards, answers, back=2):
+    """\`answers\` says for each question shown whether it was known. Wrong ones return after \`back\` cards."""
+    todo, shown = deque(cards), []
+    while todo:
+        q = todo.popleft()
+        shown.append(q)
+        if not answers(q, shown.count(q)):
+            todo.insert(min(back, len(todo)), q)
+    return shown
+
+# “generator” is known only at the third time
+order = session(CARDS, lambda q, times: not q.startswith("gen") or times == 3)
+for n, q in enumerate(order, 1):
+    print(n, q, "→", CARDS[q])`, out: `1 is or ==? → identity / equality
+2 defaults: when? → once, at def
+3 generator: when? → at the first next()
+4 d.get or d[k]? → default / KeyError
+5 generator: when? → at the first next()
+6 generator: when? → at the first next()
+` }],
+  quiz: [["What is the best form of a short answer?",["A definition from the documentation","What, why, one example, then stop","Everything you know about the topic"],1,"About eight seconds. If more is wanted, somebody will ask."],["“Is Python pass by reference?” What fits best?",["Yes, always","No, by value","The parameter becomes a new name for the same object"],2,"So a change of the object is seen by the caller, a new assignment is not."],["You are not sure in which version something came. What do you say?",["A number with a firm voice","“I am not sure, I would look at What’s New”","Nothing"],1,"A wrong answer said with confidence costs more than an honest one."]],
+  cheat: ["Answer: what, why, example, stop.","Names are labels: assignment moves them, methods change the object.","`is` identity, `==` equality; `is` only for None, sentinels, enums.","Defaults are made once at `def`; closures hold the variable, not the value.","Key: hashable, equal objects have equal hashes. Dicts keep insertion order (3.7).","Generator: starts at the first `next`, usable once.","`finally` always runs; `raise … from e` keeps the cause; `__exit__` returning True swallows.","Second import: from `sys.modules`, no code runs."],
+}),
+/* == end interview-core-python == */
+/* == interview-concurrency-internals == */
+'interview-concurrency-internals': lesson({
+  min: 40,
+  learn: ["Explain the GIL in two minutes, including what it does not protect","Choose between threads, processes and asyncio with a reason","Show a lost update and repair it","Explain the event loop, tasks, TaskGroup and cancellation","Describe reference counting, the cycle collector and typical leaks","Answer “make it faster” with a measurement first"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["gil","GIL","lock","one thread in the interpreter"],["loop","Event loop","loop","tasks that wait"],["mem","Memory","layers","counting and cycles"],["speed","Speed","gauge","measure first"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Wait or calculate?", h: "What does the program spend its time on?", 
+      p: ["“The program downloads 500 files and then resizes 500 pictures. How do you make it faster?” A good answer begins with a separation. The download waits: for the network, for the other computer. The resizing calculates: the processor is busy. Waiting can be overlapped with threads or asyncio, even on one core. Calculating needs more cores, so processes, or a library that does the work outside the interpreter. Nearly every concurrency question can be opened with this one sentence.",
+          "This lesson takes the questions in the order in which they are usually asked: GIL, threads, processes, asyncio, then memory and speed. Each step gives the mechanism and then short questions with answers. Cover the right column and speak aloud. Be careful with absolute sentences. “Threads are useless in Python” is as wrong as “asyncio is faster”. What interviewers want to hear is under which condition a sentence is true."],
+      c: ["key","First separate waiting from calculating. The tool follows from that."], on: ["speed"], o: {"mem":{"l":"Wait or calculate?","c":["500 downloads, 500 resizes","waiting, calculating","asyncio or threads, then processes"],"hl":[2]}},
+      f: [["speed","mem","good","waiting, calculating"]], note: "waits → asyncio / threads      calculates → processes / native code", m: ["500 downloads, 500 resizes","waiting, calculating","asyncio or threads, then processes"] },
+    { tag: "THEORY", n: "The GIL", h: "“What is the GIL?”", 
+      p: ["The global interpreter lock is a lock in CPython, the usual Python. Only the thread that holds it may execute Python bytecode. It exists because every object has a reference count, and without a lock two threads could spoil this count. A thread gives the lock up when it waits, for a file, a socket or `sleep`, and otherwise is asked to do so after about five milliseconds. Many native libraries, such as NumPy or zlib, also give it up while they calculate.",
+          "From this follow three sentences. Pure Python calculations do not get faster by threads. Waiting does get faster, since the lock is free meanwhile. And the GIL does not protect your data: it guards the inside of the interpreter, but a change of threads can come between reading and writing of `n += 1`. This third point is the one that is most often missing. Add that there has been a build without the GIL since 3.13, and the answer is complete."],
+      c: ["warn","The GIL protects the interpreter, not your data. `n += 1` still needs a lock."], on: ["gil"], o: {"mem":{"l":"The GIL","c":["n += 1","read, add, write","a switch in between loses one update"],"hl":[2]}},
+      f: [["gil","mem","good","read, add, write"]], note: "sys.getswitchinterval()   # 0.005 seconds", m: ["n += 1","read, add, write","a switch in between loses one update"],
+      table: [["Question","Answer"],["Why does the GIL exist?","It protects reference counts and other inner states cheaply."],["When is it released?","At waiting for I/O, in many native libraries, and on request after about 5 ms."],["Do threads help with calculations?","Not in pure Python. With NumPy or hashing of large data, yes."],["Is it part of the language?","No, of CPython. Jython and IronPython have none."],["Does it make code thread-safe?","No. Only single steps of built-in types are safe in practice."]] },
+    { tag: "CONCEPT", n: "Threads and locks", h: "How is an update lost, and what helps?", 
+      p: ["Two threads read the balance 100, both add 10, both write 110. One deposit is gone. This is called a race condition: the result depends on who is faster. The repair is a `Lock` around everything that belongs together, reading, deciding and writing, with `with lock:`, so that it is released after an exception as well. A lock around only the writing does not help. The better design is often without shared data: the threads pass their work through a `queue.Queue`, and one alone changes the state.",
+          "A deadlock arises if A holds lock 1 and waits for 2, while B holds 2 and waits for 1. The usual rule against it: always take locks in the same order. Further, hold them only shortly and never call foreign code meanwhile. In the daily work one does not start threads by hand but uses `ThreadPoolExecutor`, which limits their number and passes on exceptions when `result()` is asked for. Whoever forgets `result()` never sees the error."],
+      c: ["key","The lock surrounds reading, deciding and writing. Better still: a queue and no shared state."], on: ["gil"], o: {"mem":{"l":"Threads and locks","c":["100, two deposits of 10","both read 100","110 instead of 120"],"hl":[2]}},
+      f: [["gil","mem","good","both read 100"]], note: "with lock:  balance += amount", m: ["100, two deposits of 10","both read 100","110 instead of 120"],
+      table: [["Question","Answer"],["What is a race condition?","The result depends on the order of the threads."],["Lock or RLock?","The same thread may take an RLock several times."],["How do you avoid a deadlock?","The same order of locks everywhere, short holding, timeouts."],["What is a daemon thread?","It does not keep the program alive and is cut off at the end."],["What is `threading.local`?","An own value for each thread. For asyncio: `ContextVar`."],["Where does an exception in a pool go?","Into the Future. It appears at `result()`."]] },
+    { tag: "CONCEPT", n: "Processes", h: "What does a second process cost?", 
+      p: ["Each process has its own interpreter and its own GIL, so eight processes can calculate on eight cores. The price is the separation. Nothing is shared, and arguments and results are packed with pickle, sent, and unpacked. Starting costs time and each one needs memory. So the pieces must be large: sending a million numbers one by one is slower than a loop. With `ProcessPoolExecutor.map` the parameter `chunksize` packs many small tasks into one parcel.",
+          "Three traps are asked. The function must be importable, a lambda cannot be pickled. The program needs `if __name__ == \"__main__\":`, since with the start method spawn each child imports the file again. And a change of a global variable in the child is not seen by the parent. On Linux the standard was fork, a copy of the running process. That is dangerous together with threads, and since 3.14 it is forkserver. On Windows and macOS it is spawn."],
+      c: ["warn","Every argument travels by pickle. Many tiny tasks make processes slower than a loop."], on: ["gil"], o: {"mem":{"l":"Processes","c":["pool.map(f, million, chunksize=1000)","1000 parcels instead of a million","the cores calculate, not the transport"],"hl":[2]}},
+      f: [["gil","mem","good","1000 parcels instead of a million"]], note: "if __name__ == \"__main__\":  with ProcessPoolExecutor() as pool: …", m: ["pool.map(f, million, chunksize=1000)","1000 parcels instead of a million","the cores calculate, not the transport"],
+      table: [["Question","Answer"],["Why can a lambda not be sent?","pickle stores functions by name, and a lambda has none that can be imported."],["What do spawn and fork do?","Start fresh and import, or copy the running process."],["How do processes share large data?","`shared_memory`, a file with mmap, or a database."],["How many processes?","About as many as cores for calculations."],["What does a subinterpreter offer?","An own GIL in the same process, in the library since 3.14."]] },
+    { tag: "CONCEPT", n: "The event loop", h: "How can one thread serve 10,000 connections?", 
+      p: ["Because connections mostly wait. asyncio has a loop in one thread. It holds a list of tasks that are ready, takes the first and lets it run until its next real waiting. There the task gives control back, and the loop takes the next one. The operating system reports which sockets have news, and their tasks get on the list again. A waiting task costs a few kilobytes, a thread needs much more and is switched by the system.",
+          "The switch happens only at `await`, and only if there is really something to wait for. So between two `await`s nobody interferes, which makes many races impossible, but not all: whoever reads a value, awaits, and then writes has the same lost update as with threads. `async def` creates a coroutine function. Its call runs nothing, it only gives a coroutine object. It runs when it is awaited or put into a task. This is the most frequent mistake of beginners."],
+      c: ["key","One thread, many waiting tasks. The switch happens only at an `await` that really waits."], on: ["loop"], o: {"mem":{"l":"The event loop","c":["fetch(url) without await","only a coroutine object","“was never awaited”"],"hl":[2]}},
+      f: [["loop","mem","good","only a coroutine object"]], note: "ready list → run until await → next task → … → ask the system for news", m: ["fetch(url) without await","only a coroutine object","“was never awaited”"],
+      table: [["Question","Answer"],["Coroutine, task, future?","A paused function, a coroutine the loop drives, a place for a later result."],["What does `await x` do?","Runs x, or waits for it, and gives control back if it must wait."],["Is there a race in asyncio?","Yes, if an await stands between reading and writing. `asyncio.Lock`."],["Is asyncio faster?","Not at calculating. It holds many waiting connections cheaply."],["What is `uvloop`?","A faster loop written in Cython, on libuv."]] },
+    { tag: "CONCEPT", n: "Tasks and cancelling", h: "What do `gather` and `TaskGroup` do with errors?", 
+      p: ["`await a(); await b()` runs one after the other. Together they run only as tasks: `asyncio.gather(a(), b())` or, since 3.11, a `TaskGroup`. The difference is shown by an error. With gather the exception comes out at once, but the other tasks go on running, unnoticed. With `return_exceptions=True` errors stand among the results. A TaskGroup cancels the remaining tasks, waits until they are finished, and raises an ExceptionGroup, which you catch with `except*`. So no task gets lost.",
+          "Cancelling is an exception too: `task.cancel()` raises `CancelledError` in the task at its next await. It can clean up in `finally` and must pass the exception on. Whoever swallows it makes timeouts useless, since `asyncio.timeout(5)` works with it. It inherits from BaseException, so `except Exception` does not catch it. And keep a reference to a task made with `create_task`: the loop holds it only weakly, and it could vanish in the middle of the work."],
+      c: ["warn","Never swallow `CancelledError`. And keep a reference to every task you create."], on: ["loop"], o: {"mem":{"l":"Tasks and cancelling","c":["TaskGroup, one task fails","the others are cancelled and awaited","ExceptionGroup, no leftover"],"hl":[2]}},
+      f: [["loop","mem","good","the others are cancelled and awaited"]], note: "async with asyncio.TaskGroup() as tg: a = tg.create_task(f())", m: ["TaskGroup, one task fails","the others are cancelled and awaited","ExceptionGroup, no leftover"],
+      table: [["Question","Answer"],["gather or TaskGroup?","TaskGroup: an error cancels the rest. gather lets it go on."],["How do you limit 1000 requests?","`asyncio.Semaphore(20)`, or 20 workers at a queue."],["How do you set a time limit?","`async with asyncio.timeout(5):`"],["What does `shield` do?","Protects the inner task from the cancelling of the outer one."],["In which order does gather return?","In that of the arguments, not of finishing."]] },
+    { tag: "PROBLEM", n: "The blocked loop", h: "Why does one request stop all others?", 
+      p: ["“Our async service answers all requests slowly as soon as somebody creates a report.” The reason is nearly always a call that does not give control back: `time.sleep`, `requests.get`, a synchronous database driver, or two seconds of pure calculation. The loop has only one thread. While this call runs, nobody else is served, not even the health check. `async def` in front of a function does not change this. What counts is whether an `await` that really waits stands inside.",
+          "You find it with the debug mode, `asyncio.run(main(), debug=True)`: it reports steps that take longer than 100 milliseconds. Repair in this order. Take an async library, for example httpx instead of requests. If there is none, put the call into a thread with `await asyncio.to_thread(f, x)`. If it calculates, use a process pool with `run_in_executor`, since a thread would still fight for the GIL. In FastAPI a normal `def` is put into a thread automatically."],
+      c: ["warn","`time.sleep` in `async def` stops everybody. Async library, `to_thread`, or a process pool."], bad: ["loop"], o: {"mem":{"l":"The blocked loop","c":["requests.get in async def","the loop stands still","await asyncio.to_thread(requests.get, url)"],"hl":[2]}},
+      f: [["loop","mem","bad","the loop stands still"]], note: "PYTHONASYNCIODEBUG=1   # Executing <Task …> took 2.013 seconds", m: ["requests.get in async def","the loop stands still","await asyncio.to_thread(requests.get, url)"],
+      table: [["Question","Answer"],["What blocks the loop?","Everything that takes long without awaiting."],["How do you find it?","Debug mode, or measure how late a `sleep(0.1)` wakes up."],["Calculation in an async service?","A process pool or a job queue."],["Does `await asyncio.sleep(0)` help?","It lets others run once. For long loops an emergency aid."]] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "Threads, processes, asyncio: how do I decide?", 
+      p: ["Four questions in this order. Does it calculate in pure Python? Then processes, or first a better algorithm or NumPy. Does it wait for few things, or are the libraries synchronous? Then a thread pool, it fits into existing code. Does it wait for hundreds or thousands of things, and are there async libraries? Then asyncio. Must the work survive a restart, or may it run on another computer? Then none of the three, but a job queue with workers.",
+          "State the price each time. Threads: races, and memory per thread. Processes: transport by pickle, start time, memory. asyncio: it spreads through the whole code, since only async functions can await, and one blocking call hurts all. A mixture is normal: an async web service with a thread pool for an old library and a job queue for reports. Say also when you would do nothing: if the program runs once at night for ten minutes, a plain loop is the best solution."],
+      c: ["key","Calculates: processes. Few waits: threads. Many waits: asyncio. Must survive: a job queue."], on: ["loop"], o: {"mem":{"l":"Which one?","c":["5000 slow APIs, httpx","asyncio with a Semaphore","one thread is enough"],"hl":[2]}},
+      f: [["loop","mem","good","asyncio with a Semaphore"]], note: "ThreadPoolExecutor | ProcessPoolExecutor | asyncio | Celery", m: ["5000 slow APIs, httpx","asyncio with a Semaphore","one thread is enough"],
+      table: [["Situation","Choice"],["20 files from a slow server, with requests","Thread pool"],["5000 open connections","asyncio"],["Scale 10,000 pictures","Process pool, or a native library in threads"],["Send an e-mail after an order","Job queue, it must survive a restart"],["One script, 30 seconds a day","A loop"]] },
+    { tag: "VERSION", n: "Without the GIL", h: "What changes with free threading?", v: "3.14", 
+      p: ["PEP 703 described a CPython without the GIL. Since 3.13 there has been such a build as an experiment, and since 3.14 it is officially supported, though it is not the standard: one installs it separately, `python3.14t`. In it threads really calculate at the same time. Reference counts are split between the owning thread and the others, and built-in containers have locks of their own. A program with one thread runs somewhat slower in it.",
+          "What does this mean for your answer? Races that were rare become frequent, since threads really run at the same time. Whoever wrote correct locks has nothing to fear. Extension modules must be built for it. If one is imported that does not declare its support, the GIL is switched on again, with a warning. You can ask with `sys._is_gil_enabled()`. A careful final sentence is good: “I would measure it for calculations with many threads, but I would not change a normal web service for it.”"],
+      c: ["key","Officially supported since 3.14, but a separate build. Locks are needed more than before."], on: ["gil"], o: {"mem":{"l":"Without the GIL","c":["python3.14t, 4 threads calculate","no GIL","up to about 4 cores busy, races more frequent"],"hl":[2]}},
+      f: [["gil","mem","good","no GIL"]], note: "sys._is_gil_enabled()   # False in a free-threaded build", m: ["python3.14t, 4 threads calculate","no GIL","up to about 4 cores busy, races more frequent"] },
+    { tag: "THEORY", n: "Memory", h: "When is an object deleted?", 
+      p: ["CPython counts references. Each name, each list entry, each attribute that points at an object adds one. If the count falls to zero, the object is freed at once, not some time later. That is why `del x` deletes only the name, and why a file is mostly closed when its last name goes. But rely on `with` anyway, since other Pythons do it differently and an exception can keep the object alive through its traceback.",
+          "Counting cannot see cycles: a parent that knows its child and a child that knows its parent hold each other alive. For this there is a second mechanism, the garbage collector in the module `gc`. From time to time it searches for groups that are reachable only from inside. It works by generations, since most objects die young. With `weakref` you avoid the cycle: the child knows its parent only weakly. Small numbers and some strings exist only once and live for ever, which is why `is` seems to work with them."],
+      c: ["key","Count zero: gone at once. Cycles: later, by the collector. `del` removes a name, not an object."], on: ["mem"], o: {"mem":{"l":"Memory","c":["parent ↔ child, both names deleted","counts stay at 1","only gc.collect() finds them"],"hl":[2]}},
+      f: [["mem","mem","good","counts stay at 1"]], note: "gc.collect()   weakref.ref(obj)()   # None if it is gone", m: ["parent ↔ child, both names deleted","counts stay at 1","only gc.collect() finds them"],
+      table: [["Question","Answer"],["How does Python free memory?","Reference counting, plus a collector for cycles."],["What does `del x` do?","It removes the name. The object goes if nobody else has it."],["What is a weak reference?","One that does not count. It gives None when the object is gone."],["Why does the process not shrink?","The allocator keeps partly used blocks for later."],["What does `sys.getsizeof` leave out?","The contents: a list counts only its places."]] },
+    { tag: "CONCEPT", n: "Leaks", h: "“The memory grows and grows. Why?”", 
+      p: ["In Python a leak is mostly not lost memory, but memory that somebody still holds. The usual suspects: a global dict used as a cache without a limit, `@lru_cache(maxsize=None)` on a method, which keeps every `self` alive, listeners that are never removed, a list of all requests “for the statistics”, a stored exception with its traceback and all local variables in it. And lists of a whole table where a generator would have been enough.",
+          "Go about it like this. First see whether it grows with the requests or only at the start. Then compare two snapshots with `tracemalloc`: the difference names the line that allocated the memory. With `gc.get_referrers` or the package objgraph you see who holds the object. As a repair give caches an upper limit, use `WeakKeyDictionary` for additional data on objects, and generators for rows. Workers that restart after a number of requests are a bandage, but an honest one, if a foreign library leaks."],
+      c: ["warn","`@cache` on a method keeps every object alive. Use `cached_property` or a limit."], on: ["mem"], o: {"mem":{"l":"Leaks","c":["snapshot, 1000 requests, snapshot","compare_to(…, \"lineno\")","the line that holds the memory"],"hl":[2]}},
+      f: [["mem","mem","good","compare_to(…, \"lineno\")"]], note: "tracemalloc.start(); a = tracemalloc.take_snapshot()", m: ["snapshot, 1000 requests, snapshot","compare_to(…, \"lineno\")","the line that holds the memory"],
+      table: [["Question","Answer"],["Can Python leak?","Yes: objects that are still reachable but no longer needed."],["What is the usual cause?","Caches and lists without a limit, listeners, stored exceptions."],["Which tool first?","`tracemalloc`, two snapshots compared."],["How do you read a 10 GB file?","Line by line, with a generator."]] },
+    { tag: "THEORY", n: "How Python runs", h: "Is Python interpreted or compiled?", 
+      p: ["Both. The source text is first turned into a tree, then into bytecode, small instructions for a virtual machine, and stored in `__pycache__` for imported modules. The interpreter executes these instructions. Local variables are places with numbers, `LOAD_FAST`, global names are looked up in a dict. That is one of the reasons why code in a function is faster than at the top of a file. With `dis.dis(f)` you can look at it.",
+          "Since 3.11 the interpreter specializes itself: if an addition has seen integers several times, the instruction is replaced by a fast one for integers, and changed back if it does not fit. That made programs clearly faster without any change of the code. A JIT compiler has been included as an experiment since 3.13. PyPy is another Python with a mature JIT, very fast at pure loops, but not always fitting for extension modules. You need no numbers here, but you should know the terms."],
+      c: ["key","Source → bytecode → virtual machine. Since 3.11 the instructions adapt to the types they see."], on: ["speed"], o: {"mem":{"l":"How Python runs","c":["a + b with integers, often","BINARY_OP becomes BINARY_OP_ADD_INT","no search for the type"],"hl":[2]}},
+      f: [["speed","mem","good","BINARY_OP becomes BINARY_OP_ADD_INT"]], note: "python -m dis file.py     __pycache__/mod.cpython-314.pyc", m: ["a + b with integers, often","BINARY_OP becomes BINARY_OP_ADD_INT","no search for the type"],
+      table: [["Question","Answer"],["What is in a `.pyc`?","Bytecode, not machine code. It saves the translation, not the run time."],["Why are locals faster than globals?","A place with a number instead of a dict lookup."],["Why is a loop slower than in Java?","Types are checked at run time, each number is an object, mostly no JIT."],["CPython, PyPy, Cython?","The usual one, one with a JIT, a compiler of Python-like code to C."]] },
+    { tag: "INTERVIEW", n: "“Make it faster”", h: "In which order do I go about it?", 
+      p: ["The wrong answer begins with a trick, the right one with a question: “How slow is it, how fast must it be, and where is the time spent?” Then measure: `cProfile` for functions, `py-spy` for a running process without a change, `timeit` for small comparisons. Often one place takes most of the time. In web services it is mostly the database: hundreds of queries instead of one, a missing index. No thread helps with that.",
+          "Then comes the order: do less (cache, no double work), a better algorithm or container (set instead of list), work in one go (one query, NumPy instead of a loop), and only then more cores or native code. Name Amdahl’s law in one sentence: if 80 % can run in parallel, the limit is five times, however many cores there are. Finally measure again and say the number. “From 12 to 0.8 seconds, by one JOIN” is a sentence that is remembered."],
+      c: ["key","Ask for the target, measure, do less, better algorithm, in one go, then more cores."], on: ["speed"], o: {"mem":{"l":"“Make it faster”","c":["80 % in parallel, endless cores","1 / (1 − 0.8)","at most 5 times faster"],"hl":[2]}},
+      f: [["speed","mem","good","1 / (1 − 0.8)"]], note: "python -m cProfile -s cumtime app.py     py-spy top --pid 4711", m: ["80 % in parallel, endless cores","1 / (1 − 0.8)","at most 5 times faster"],
+      table: [["Question","Answer"],["Which profiler?","cProfile for a run, py-spy for a running process."],["The quickest win?","Often `x in set` instead of `x in list`, or one query instead of N."],["When is native code worth it?","If a small hot loop remains after everything else."],["Why `timeit` and not `time`?","It repeats, switches off gc and uses the best clock."]] },
+    { tag: "RECAP", n: "The map", h: "What must sit?", 
+      p: ["Begin with waiting or calculating. The GIL lets one thread at a time run bytecode, is given up while waiting, and protects no data of yours. A lock surrounds reading, deciding and writing. Processes have a GIL each and pay by pickle. The event loop switches only at `await`, so a blocking call stops all. A TaskGroup leaves no task behind, and CancelledError is passed on. These are the sentences for the first half.",
+          "The second half: references are counted, cycles are found by the collector, a leak is mostly a forgotten cache. Source becomes bytecode, and the interpreter adapts to types. For speed: measure, do less, better algorithm, in one go, more cores. Practise by drawing the lost update on paper, with threads and with coroutines, and explain it aloud in one minute. The next lesson covers what you build with it: Django, FastAPI, Flask, SQLAlchemy and Celery."],
+      c: ["key","Waiting or calculating, GIL, lock, pickle, await, TaskGroup, counting, measuring."], on: ["gil"], o: {"mem":{"l":"The map","c":["any concurrency question","does it wait or calculate?","the tool, and its price"],"hl":[2]}},
+      f: [["gil","mem","good","does it wait or calculate?"]], note: "wait: asyncio, threads     calculate: processes     survive: job queue", m: ["any concurrency question","does it wait or calculate?","the tool, and its price"],
+      table: [["Keyword","One sentence"],["GIL","one thread runs bytecode; released while waiting"],["race","an await or a switch between reading and writing"],["blocked loop","a slow call without await stops everybody"],["gc","only for cycles; the rest goes by counting"],["speed","measure first, then do less"]] },
+  ],
+  code: { title: 'PYTHON', name: "loop_facts.py", src: `"""Four facts about asyncio that can be proved without a clock."""
+import asyncio
+
+log = []
+
+async def worker(name, steps):
+    for i in range(steps):
+        log.append(f"{name}{i}")
+        await asyncio.sleep(0)                   # gives control back
+    return name.upper()
+
+balance = 100
+async def deposit(amount, lock=None):
+    global balance
+    if lock:
+        async with lock:
+            await deposit(amount)
+        return
+    seen = balance
+    await asyncio.sleep(0)                       # a switch between reading and writing
+    balance = seen + amount
+
+async def fails():
+    await asyncio.sleep(0)
+    raise ValueError("broken")
+
+async def long(name):
+    try:
+        await asyncio.sleep(60)
+    except asyncio.CancelledError:
+        log.append(f"{name} cancelled")
+        raise                                    # never swallow it
+
+async def main():
+    global balance
+    print("1", await asyncio.gather(worker("a", 2), worker("b", 3)), log)
+
+    await asyncio.gather(*(deposit(10) for _ in range(5)))
+    print("2 five deposits of 10, no lock:", balance)
+    balance, lock = 100, asyncio.Lock()
+    await asyncio.gather(*(deposit(10, lock) for _ in range(5)))
+    print("  with a lock:", balance)
+
+    log.clear()
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(long("c"))
+            tg.create_task(fails())
+    except* ValueError as group:
+        print("3", [str(e) for e in group.exceptions], log)
+
+    coro = worker("d", 1)
+    print("4 a call runs nothing:", type(coro).__name__, "d0" in log)
+    coro.close()
+
+await main()`, out: `1 ['A', 'B'] ['a0', 'b0', 'a1', 'b1', 'b2']
+2 five deposits of 10, no lock: 110
+  with a lock: 150
+3 ['broken'] ['c cancelled']
+4 a call runs nothing: coroutine False
+` },
+  codes: [{ title: 'PYTHON', name: "memory_facts.py", src: `"""Counting, cycles, weak references and a leak."""
+import dis
+import functools
+import gc
+import weakref
+
+class Node:
+    def __init__(self, name):
+        self.name, self.other = name, None
+
+gc.disable()                                     # so that only we call it
+a = Node("a")
+seen = weakref.ref(a)
+b = a
+del a
+print("one name deleted, alive:", seen() is not None)
+del b
+print("the last one deleted, alive:", seen() is not None)
+
+x, y = Node("x"), Node("y")
+x.other, y.other = y, x                          # a cycle
+seen = weakref.ref(x)
+del x, y
+print("cycle without names, alive:", seen() is not None)
+gc.collect()
+print("after gc.collect(), alive:", seen() is not None)
+
+class Report:
+    @functools.cache                             # the cache holds self
+    def total(self):
+        return 42
+
+r = Report()
+r.total()
+seen = weakref.ref(r)
+del r
+gc.collect()
+print("cached method, alive:", seen() is not None)
+Report.total.cache_clear()
+print("cache cleared, alive:", seen() is not None)
+gc.enable()
+
+count = 0
+def add_global():
+    global count
+    count += 1
+names = [i.opname for i in dis.get_instructions(add_global)]
+print("count += 1 reads and writes:", "LOAD_GLOBAL" in names, "STORE_GLOBAL" in names)`, out: `one name deleted, alive: True
+the last one deleted, alive: False
+cycle without names, alive: True
+after gc.collect(), alive: False
+cached method, alive: True
+cache cleared, alive: False
+count += 1 reads and writes: True True
+` }, { title: 'PYTHON', name: "pools.py", local: "starts threads]", src: `"""Threads help with waiting, a lock helps with counting."""
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+def wait(n):
+    time.sleep(0.05)
+    return n * n
+
+start = time.perf_counter()
+with ThreadPoolExecutor(10) as pool:
+    squares = list(pool.map(wait, range(10)))
+together = time.perf_counter() - start
+print(squares, "| faster than one after the other:", together < 0.4)
+
+total, lock = 0, threading.Lock()
+def add(times):
+    global total
+    for _ in range(times):
+        with lock:
+            total += 1
+with ThreadPoolExecutor(4) as pool:
+    list(pool.map(add, [5_000] * 4))
+print("with a lock:", total)
+
+with ThreadPoolExecutor(1) as pool:
+    future = pool.submit(int, "x")               # nothing is reported here
+print("hidden error:", type(future.exception()).__name__)`, out: `[0, 1, 4, 9, 16, 25, 36, 49, 64, 81] | faster than one after the other: True
+with a lock: 20000
+hidden error: ValueError
+` }],
+  quiz: [["Which sentence about the GIL is right?",["It makes `n += 1` safe in threads","It is given up while a thread waits for the network","It is part of the language definition"],1,"That is why threads help with waiting. Your data still need a lock."],["An `async def` handler calls `requests.get`. What happens?",["The loop stands still until the answer arrives","Python puts the call into a thread by itself","A SyntaxError"],0,"Without await no control goes back. Use an async library or to_thread."],["`del x` for an object that also lies in a list: what happens?",["The object is deleted","Only the name disappears, the object lives on","The collector deletes it at the next run"],1,"The list still counts as a reference."]],
+  cheat: ["First question: does it wait or calculate?","GIL: one thread runs bytecode, released while waiting, does not protect your data.","Calculates: processes (pickle, `__main__`). Few waits: threads. Many waits: asyncio. Must survive: job queue.","Race: read, switch, write. Lock around all three. Also possible with an `await` in between.","A blocking call in `async def` stops all: async library, `asyncio.to_thread`, process pool.","TaskGroup cancels the rest at an error; `gather` lets it run. Pass on `CancelledError`.","Memory: counting, `gc` for cycles, `weakref`. Leak: a cache without a limit, `tracemalloc`.","Faster: target, measure, do less, better algorithm, in one go, more cores."],
+}),
+/* == end interview-concurrency-internals == */
 };

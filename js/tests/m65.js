@@ -532,4 +532,299 @@ class Signal:
         return out`],
 ],
 /* == end interview-oop-patterns == */
+/* == interview-concurrency-internals == */
+'interview-concurrency-internals': [
+  ["m", "What does the GIL guarantee?", ["That `n += 1` is safe in threads","That only one thread at a time executes Python bytecode","That only one thread can exist","That objects are never shared"], 1, "It guards the inside of the interpreter. A thread switch between reading and writing is still possible."],
+  ["m", "500 slow web requests with the synchronous library requests. What fits best?", ["A process pool with 500 processes","A plain loop with `async def` in front","A thread pool with a limited number of threads","NumPy"], 2, "Waiting threads give up the GIL. The library need not be changed."],
+  ["m", "Pure Python calculates for 40 seconds on one core. What makes use of eight cores?", ["ThreadPoolExecutor in the usual build","asyncio.gather","A larger switch interval","ProcessPoolExecutor"], 3, "Each process has its own interpreter and its own GIL."],
+  ["m", "Where must a lock stand for `if stock > 0: stock -= 1`?", ["Around the check and the change together","Around the change only","Around the check only","Nowhere, the GIL is enough"], 0, "Otherwise two threads both see stock 1, and it falls to −1."],
+  ["m", "What is the usual rule against deadlocks?", ["Use as many locks as possible","Always use RLock","All take the locks in the same order","Never use `with`"], 2, "Then no circle of waiting can arise. Short holding and timeouts help as well."],
+  ["m", "A task in a ThreadPoolExecutor raises an exception. Nobody calls `result()`. What do you see?", ["The program ends","Nothing, the exception stays in the Future","A warning on the screen","The pool repeats the task"], 1, "Always ask for the result, or use `map` and go through its results."],
+  ["m", "Why can a lambda not be given to a process pool?", ["Lambdas are slower","Lambdas hold the GIL","Lambdas are not callable in children","pickle stores functions by their importable name"], 3, "The child imports the module and looks for the name. `<lambda>` cannot be found."],
+  ["m", "What does calling `fetch()` do if it is an `async def`?", ["It gives a coroutine object, nothing runs yet","It starts the function in the background","It blocks until the result is there","It creates a thread"], 0, "It runs only when it is awaited or put into a task."],
+  ["m", "When does asyncio switch to another task?", ["Every five milliseconds","After each line","At an `await` that really has to wait","When the processor is busy"], 2, "That is why long calculations without await stop everybody."],
+  ["m", "One task in a `TaskGroup` fails. What happens to the others?", ["They go on running unnoticed","They are cancelled and waited for, then an ExceptionGroup is raised","They are started again","Their errors are ignored and None is returned"], 1, "With `gather` they would go on running."],
+  ["m", "An old synchronous library must be used in an async service. What do you write?", ["`await old(x)`","`asyncio.run(old(x))`","`async old(x)`","`await asyncio.to_thread(old, x)`"], 3, "The call runs in a thread, and the loop stays free."],
+  ["m", "What is wrong with `except BaseException: pass` in a coroutine?", ["It swallows CancelledError, so cancelling and timeouts do not work any more","It is a SyntaxError","Nothing, that is robust","It catches too few errors"], 0, "Clean up in `finally` and pass the exception on."],
+  ["m", "Which statement about free threading in 3.14 is right?", ["It is the standard, the GIL is gone","It makes locks unnecessary","It is supported officially, but as a separate build","It works only on Linux"], 2, "Races even become more frequent, since threads really run at the same time."],
+  ["m", "When does CPython free an object without cycles?", ["At the next run of the collector","At once, when its reference count reaches zero","At the end of the program","When memory gets short"], 1, "The collector is needed only for cycles."],
+  ["m", "What does the module `gc` take care of?", ["All objects","Only large lists","Objects of C libraries","Groups of objects that hold each other alive and are not reachable from outside"], 3, "Reference counting alone never sees them."],
+  ["m", "A method has `@functools.cache`. What is the danger?", ["The cache keeps every `self` alive","The method can no longer be called","The result is calculated twice","Other classes get the same result"], 0, "`self` is part of the key. `cached_property` stores in the object instead."],
+  ["m", "Which tool shows the line whose allocations grow?", ["`sys.getsizeof`","`dis`","`tracemalloc` with two compared snapshots","`timeit`"], 2, "`compare_to` sorts by the difference and names file and line."],
+  ["m", "What does a `.pyc` file contain?", ["Machine code","Bytecode for the virtual machine","The compressed source text","The results of the last run"], 1, "It saves the translation at the next import. The program does not run faster by it."],
+  ["m", "90 % of a program can run in parallel. What is the limit with endless cores?", ["90 times faster","9 times faster","There is no limit","10 times faster"], 3, "Amdahl: 1 / (1 − 0.9) = 10. The remaining tenth stays."],
+  ["m", "“Make this service faster.” What is the best first step?", ["Ask for the target and measure where the time is spent","Rewrite it with asyncio","Add more processes","Replace loops by comprehensions"], 0, "Often one place takes most of the time, and in web services it is mostly the database."],
+  ["o", `import asyncio
+async def w(name):
+    print(name + "1", end=" ")
+    await asyncio.sleep(0)
+    print(name + "2", end=" ")
+async def main():
+    await w("a")
+    await asyncio.gather(w("b"), w("c"))
+    print("end")
+await main()`, ["a1 b1 c1 a2 b2 c2 end","a1 a2 b1 c1 b2 c2 end","a1 a2 b1 b2 c1 c2 end","a1 b1 a2 c1 b2 c2 end"], 1, "A plain await runs one after the other. Only the two in gather alternate."],
+  ["o", `import asyncio
+async def job():
+    print("job", end=" ")
+    return 7
+async def main():
+    t = asyncio.create_task(job())
+    print("main", end=" ")
+    print(await t)
+await main()`, ["job main 7","main 7 job","job 7 main","main job 7"], 3, "create_task only puts the task on the list. It starts at the next await of main."],
+  ["o", `import asyncio
+n = 0
+async def add():
+    global n
+    seen = n
+    await asyncio.sleep(0)
+    n = seen + 1
+async def main():
+    await asyncio.gather(*(add() for _ in range(10)))
+    print(n)
+await main()`, ["10","0","1","9"], 2, "All ten read 0 before the first one writes. A race without any thread."],
+  ["o", `import asyncio
+async def job(n, delay):
+    await asyncio.sleep(delay)
+    done.append(n)
+    return n
+done = []
+async def main():
+    r = await asyncio.gather(job(1, 0.05), job(2, 0.01))
+    print(r, done)
+await main()`, ["[1, 2] [2, 1]","[2, 1] [2, 1]","[1, 2] [1, 2]","[2, 1] [1, 2]"], 0, "gather returns in the order of the arguments, whoever is finished first."],
+  ["o", `import asyncio
+async def bad():
+    raise ValueError("x")
+async def good():
+    return 1
+async def main():
+    r = await asyncio.gather(good(), bad(), return_exceptions=True)
+    print([type(x).__name__ for x in r])
+await main()`, ["['int']","['int', 'ValueError']","['int', 'NoneType']","['ValueError']"], 1, "The error stands among the results as an object. Whoever does not check it overlooks it."],
+  ["o", `import asyncio
+async def main():
+    try:
+        async with asyncio.timeout(0.01):
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                print("cancelled", end=" ")
+                raise
+            finally:
+                print("clean", end=" ")
+    except TimeoutError:
+        print("timeout")
+await main()`, ["timeout","clean timeout","cancelled timeout clean","cancelled clean timeout"], 3, "Inside a timeout is a cancelling. At the edge of the block it becomes TimeoutError."],
+  ["o", `import asyncio
+now = peak = 0
+async def job(sem):
+    global now, peak
+    async with sem:
+        now += 1
+        peak = max(peak, now)
+        await asyncio.sleep(0.001)
+        now -= 1
+async def main():
+    sem = asyncio.Semaphore(3)
+    await asyncio.gather(*(job(sem) for _ in range(9)))
+    print(peak, now)
+await main()`, ["3 0","9 0","1 0","3 3"], 0, "The semaphore lets in three at a time. Without it, it would be nine."],
+  ["o", `import gc, weakref
+class N: pass
+gc.disable()
+a, b = N(), N()
+a.o, b.o = b, a
+c = N()
+ra, rc = weakref.ref(a), weakref.ref(c)
+del a, b, c
+print(ra() is None, rc() is None, end=" ")
+gc.collect()
+print(ra() is None)`, ["True True True","False False True","False True True","False True False"], 2, "c goes at once by counting. The cycle a ↔ b needs the collector."],
+  ["o", `g = (print(i, end=" ") or i * i for i in range(3))
+print("made", end=" ")
+print(next(g), sum(g))`, ["0 1 2 made 0 5","made 0 1 2 0 5","made 0 0 1 2 5","made 0 1 2 0 6"], 1, "A generator starts at next. Both arguments are calculated before the last print writes."],
+  ["o", `from functools import lru_cache
+calls = []
+@lru_cache(maxsize=2)
+def f(n):
+    calls.append(n)
+    return n
+for n in [1, 2, 1, 3, 2]:
+    f(n)
+print(calls)`, ["[1, 2, 3]","[1, 2, 1, 3, 2]","[1, 2, 3, 3]","[1, 2, 3, 2]"], 3, "With room for two, 3 pushes out the 2, since 1 was used more recently."],
+  ["o", `import asyncio
+async def w():
+    try:
+        await asyncio.sleep(9)
+    finally:
+        print("bye", end=" ")
+async def main():
+    t = asyncio.create_task(w())
+    await asyncio.sleep(0)
+    print(t.cancel(), end=" ")
+    try:
+        await t
+    except asyncio.CancelledError:
+        print(t.cancelled())
+await main()`, ["bye True True","True bye True","True True bye","True bye False"], 1, "cancel only registers the wish. The task cleans up when it gets its turn."],
+  ["o", `import asyncio
+async def f():
+    return 1
+c = f()
+t = type(c).__name__
+c.close()
+print(t, callable(f), callable(c))`, ["coroutine True False","int True False","function True True","coroutine True True"], 0, "The call gives a coroutine. It can be awaited, but not called."],
+  ["t", "“Explain the GIL. What does it mean for your programs?”", "It is a lock in CPython: only the thread that holds it executes bytecode. It protects above all the reference counts. While waiting for network, file or sleep it is given up, and many native libraries release it while calculating. So threads help with waiting, but not with calculations in pure Python; for these I take processes. It does not protect my data: between reading and writing of `n += 1` a switch is possible, so I still need a lock. Since 3.13 there has been a build without it, supported officially since 3.14."],
+  ["t", "“Threads, processes or asyncio: how do you choose?”", "I ask first whether the program waits or calculates. For calculations I take processes, or first a better algorithm or NumPy. With few waiting tasks or synchronous libraries a thread pool fits, since hardly any code changes. With very many connections and async libraries I take asyncio, because a waiting task is cheap. If the work must survive a restart, I use a job queue such as Celery. I also name the price: races, transport by pickle, or an async style that spreads through the code."],
+  ["t", "“What is a race condition? Show an example and repair it.”", "The result depends on the order in which things run. Two threads read the balance 100, both add 10, both write 110: one deposit is lost. The repair is one lock around reading, calculating and writing together. A lock only around the writing does not help. In a database `UPDATE … SET balance = balance + 10` or `SELECT … FOR UPDATE` does the same, since a lock in my process does not help with several servers. Even in asyncio it happens if an `await` stands between reading and writing."],
+  ["t", "“How does the event loop work?”", "It runs in one thread and holds a list of ready tasks. It takes one and lets it run until an `await` that must wait. Then the task is parked, for example until a socket has data, and the next has its turn. If none is ready, the loop asks the operating system by epoll or something similar and sleeps until there is news or a timer is due. Nobody is interrupted by force, so one blocking call or a long calculation stops all. Such things belong into a thread, a process or a job queue."],
+  ["t", "“An async API becomes slow under load. What do you check?”", "First whether something blocks the loop: requests, a synchronous database driver, time.sleep, large JSON or a calculation. The debug mode of asyncio reports steps over 100 milliseconds, and I can measure how late a short sleep wakes up. Then the pools: if all database connections are taken, the requests wait in a queue. Then the services behind it and whether there are timeouts. I repair with an async library, `to_thread`, a process pool or a job queue, and limit the number of tasks at the same time by a semaphore."],
+  ["t", "“What is the difference between gather and TaskGroup?”", "Both run several coroutines at the same time. If one fails, `gather` passes on this first exception at once, but the others go on running, and nobody looks after them. With `return_exceptions=True` the errors stand among the results. A TaskGroup, since 3.11, cancels the remaining tasks, waits for their end, and raises all errors as an ExceptionGroup, which I catch with `except*`. So when the block is left no task is running any more. For new code I use it, and gather only if errors of single tasks are allowed."],
+  ["t", "“How does Python manage memory?”", "CPython counts the references of each object. When the count reaches zero, it is freed at once. That does not work with cycles, so there is in addition a garbage collector which searches now and then for groups that are reachable only from inside, young objects more often than old ones. Small objects come from the allocator of Python’s own, which keeps blocks for reuse, so that the process does not always shrink. With weakref I can point at objects without keeping them alive, for example in caches or from child to parent."],
+  ["t", "“The memory of a worker grows for days. How do you go about it?”", "I first look whether it grows with the number of tasks and with which kind. Then I take a snapshot with `tracemalloc`, let some hundred tasks run, take a second one and compare: that shows the lines with the growth. Usual causes are dicts as caches without a limit, `lru_cache` on methods, listeners, stored exceptions and lists of whole tables. `gc.get_referrers` shows who holds an object. If it is a foreign library, I let workers restart after a number of tasks until it is repaired."],
+  ["t", "“Is Python interpreted or compiled?”", "Both. CPython translates the source into bytecode and stores it for imported modules as `.pyc` in `__pycache__`. A virtual machine then executes the bytecode, step by step. Since 3.11 it adapts: instructions that see the same types again and again are replaced by special faster ones. A JIT that produces machine code has been included as an experiment since 3.13. PyPy is another implementation with a mature JIT. The language itself does not lay down how it is executed."],
+  ["t", "“A script takes two hours. How do you make it faster?”", "I ask what is needed: ten minutes, or only finished by the morning? Then I measure with cProfile or py-spy on a smaller piece of data. If it waits for the database or an API, I gather requests, ask in blocks and overlap the waiting. If it calculates, I look for double work, a list that should be a set, a bad algorithm, and then for NumPy or Polars. Only after that come several processes, since Amdahl’s law limits them. At the end I measure again and check that the result is still the same."],
+  ["c", "At most n at the same time", "Write `async def run_limited(jobs, n)`: `jobs` is a list of functions without parameters, each returns a coroutine. At most `n` run at the same time. Return the results in the order of the jobs. A coroutine may be created only when its turn has come. If one fails, the exception itself comes out (no group), the running ones are cancelled, and the remaining ones are not started.", `import asyncio
+
+async def run_limited(jobs, n):
+    return await asyncio.gather(*(job() for job in jobs))`, `import asyncio
+now = peak = 0
+started, cancelled = [], []
+def make(i, fail=False, delay=0.01):
+    async def job():
+        global now, peak
+        started.append(i)
+        now += 1
+        peak = max(peak, now)
+        try:
+            await asyncio.sleep(delay)
+            if fail:
+                raise ValueError(i)
+            return i * i
+        except asyncio.CancelledError:
+            cancelled.append(i)
+            raise
+        finally:
+            now -= 1
+    return job
+async def main():
+    global peak
+    r = await run_limited([make(i, delay=0.02 - i * 0.002) for i in range(8)], 3)
+    assert r == [i * i for i in range(8)], r
+    assert peak == 3, f"{peak} at the same time"
+    assert await run_limited([], 3) == []
+    started.clear()
+    jobs = [make(0, delay=5), make(1, fail=True), make(2), make(3), make(4)]
+    try:
+        await run_limited(jobs, 2)
+        raise SystemExit("the error must come out")
+    except ValueError as e:
+        assert e.args == (1,)
+    assert started == [0, 1], started
+    assert cancelled == [0], "the running one is cancelled"
+    assert now == 0
+await asyncio.wait_for(main(), 4)`, `import asyncio
+
+async def run_limited(jobs, n):
+    results = [None] * len(jobs)
+    todo = iter(enumerate(jobs))
+
+    async def worker():
+        for i, job in todo:
+            results[i] = await job()
+
+    try:
+        async with asyncio.TaskGroup() as tg:
+            for _ in range(min(n, len(jobs))):
+                tg.create_task(worker())
+    except* Exception as group:
+        first = group.exceptions[0]
+    else:
+        return results
+    raise first`],
+  ["c", "A cache that answers all together", "Write `class Once` for async code with `await once.get(key, load)`: `load(key)` is an async function. If several tasks ask for the same key at the same time, `load` runs only once and all get its result. Results are kept. Errors are not kept: all who are waiting get the exception, the next call tries again. Different keys do not wait for each other.", `class Once:
+    def __init__(self):
+        self.data = {}
+    async def get(self, key, load):
+        if key not in self.data:
+            self.data[key] = await load(key)
+        return self.data[key]`, `import asyncio
+calls = []
+async def load(key):
+    calls.append(key)
+    await asyncio.sleep(0.01)
+    if key == "bad" and calls.count("bad") == 1:
+        raise OSError("down")
+    return key.upper()
+async def main():
+    once = Once()
+    r = await asyncio.gather(*(once.get("a", load) for _ in range(5)))
+    assert r == ["A"] * 5 and calls == ["a"], calls
+    assert await once.get("a", load) == "A" and calls == ["a"], "kept"
+    calls.clear()
+    r = await asyncio.gather(*(once.get("bad", load) for _ in range(3)), return_exceptions=True)
+    assert [type(x) for x in r] == [OSError] * 3, r
+    assert calls == ["bad"], "one attempt for all three"
+    assert await once.get("bad", load) == "BAD", "errors are not kept"
+    order = []
+    async def slow(key):
+        await asyncio.sleep(0.05 if key == "s" else 0)
+        order.append(key)
+    await asyncio.gather(once.get("s", slow), once.get("q", slow))
+    assert order == ["q", "s"], "other keys do not wait"
+    n = []
+    async def none(key):
+        n.append(key)
+    await once.get("n", none)
+    assert await once.get("n", none) is None and n == ["n"], "None is a result too"
+await asyncio.wait_for(main(), 4)`, `import asyncio
+
+class Once:
+    def __init__(self):
+        self.tasks = {}
+
+    async def get(self, key, load):
+        task = self.tasks.get(key)
+        if task is None:
+            task = self.tasks[key] = asyncio.create_task(load(key))
+        try:
+            return await asyncio.shield(task)
+        except Exception:
+            if self.tasks.get(key) is task:
+                del self.tasks[key]
+            raise`],
+  ["c", "Find the cycle", "A deadlock is a circle of waiting. Write `find_deadlock(holds, waits)`: `holds` maps a lock to the thread that holds it, `waits` maps a thread to the lock it waits for. Return the threads of a circle as a list that begins with the alphabetically smallest and follows the direction of waiting, or `None` if there is no circle. A thread that waits for a lock it holds itself is a circle of one.", `def find_deadlock(holds, waits):
+    for thread, lock in waits.items():
+        if holds.get(lock) in waits:
+            return [thread, holds[lock]]
+    return None`, `assert find_deadlock({"L1": "A", "L2": "B"}, {"A": "L2", "B": "L1"}) == ["A", "B"]
+assert find_deadlock({"L1": "A", "L2": "B"}, {"A": "L2"}) is None
+assert find_deadlock({}, {"A": "L1", "B": "L1"}) is None, "a free lock"
+assert find_deadlock({"L1": "B", "L2": "C"}, {"A": "L1", "B": "L2"}) is None, "a chain is no circle"
+assert find_deadlock({"L": "T"}, {"T": "L"}) == ["T"]
+r = find_deadlock({"1": "C", "2": "A", "3": "B"}, {"A": "1", "C": "3", "B": "2"})
+assert r == ["A", "C", "B"], r
+r = find_deadlock({"x": "M", "y": "N", "z": "M"}, {"A": "x", "N": "z", "M": "y"})
+assert r == ["M", "N"], "A waits too, but is not part of the circle"
+holds = {f"L{i}": f"T{i:05}" for i in range(20000)}
+waits = {f"T{i:05}": f"L{i + 1}" for i in range(20000)}
+assert find_deadlock(holds, waits) is None`, `def find_deadlock(holds, waits):
+    done = set()
+    for start in sorted(waits):
+        path, place = [], {}
+        thread = start
+        while thread in waits and thread not in done and thread not in place:
+            place[thread] = len(path)
+            path.append(thread)
+            thread = holds.get(waits[thread])
+        if thread in place:
+            circle = path[place[thread]:]
+            i = circle.index(min(circle))
+            return circle[i:] + circle[:i]
+        done.update(path)
+    return None`],
+],
+/* == end interview-concurrency-internals == */
 };
