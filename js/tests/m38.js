@@ -842,287 +842,6 @@ def walk(conn, table, size):
     return rows()`],
 ],
 /* == end mysql-python == */
-/* == connection-pools == */
-'connection-pools': [
-  ["m", "Which two jobs does a connection pool do?", ["It caches results and encrypts them","It saves the opening of connections and limits how many are used at once","It repeats failed queries and logs them","It distributes data over several servers"], 1, "The second job is often forgotten, but it protects the database."],
-  ["m", "What does opening a PostgreSQL connection cost?", ["Nothing worth mentioning","Only the time to look up the name","Several network trips, TLS, a password check and a new process on the server","One full table scan"], 2, "Together often 5 to 30 ms, while the query itself takes one."],
-  ["m", "What happens to a connection at the end of `with pool.connection() as conn:`?", ["It goes back into the pool and stays open","It is closed","It is handed to the garbage collector","It stays with the thread"], 0, "A pool only lends. The real closing happens by age, idle time or at the end."],
-  ["m", "`pool_size=5, max_overflow=10` in SQLAlchemy. How many connections can one process open at most?", ["5","10","50","15"], 3, "The limit is the sum. The ten extra ones are closed again when they are returned."],
-  ["m", "400 requests per second hold a connection for 25 ms each. How many are in use on average?", ["400","10","25","16"], 1, "Little’s law: 400 × 0.025 = 10. Add a reserve for uneven arrivals."],
-  ["m", "Which change halves the number of connections needed at the same load?", ["Twice as many workers","A pool twice as large","Holding each connection half as long","A longer timeout"], 2, "In use = rate × time held. So move everything that is not database work out of the block."],
-  ["m", "4 servers with 8 workers each, pool limit 15. How many connections can that be?", ["480","60","120","15"], 0, "Each process has its own pool. PostgreSQL allows 100 by default."],
-  ["m", "Why does raising the pool size often make “too many clients already” worse?", ["A larger pool is slower to search","PostgreSQL counts each connection twice","The password is checked more often","Each process may then take even more of the few server connections"], 3, "The limit is in the server. The pools together have to fit into it."],
-  ["m", "What do many sessions `idle in transaction` in `pg_stat_activity` mean?", ["The server has nothing to do","The program holds connections with open transactions and is busy with something else","An index is missing","The pool is too large"], 1, "Typical: a call to a foreign service inside the block."],
-  ["m", "A pool is empty after some hours even without load, and a restart helps. What is it?", ["Too small a pool","A slow query","A leak: somebody takes connections and does not return them after an exception","A firewall"], 2, "Always borrow with `with`, so that the return also happens after an error."],
-  ["m", "How long should a web request wait for a connection from the pool?", ["A few seconds at most, then answer with 503","30 seconds, as by default","For ever","Not at all, it must open its own"], 0, "Nobody waits 30 seconds for a page, and the waiting requests pile up."],
-  ["m", "What does `pool_pre_ping=True` protect against?", ["Slow queries","Deadlocks","Leaks","Connections that died while lying in the pool"], 3, "It tests at lending time. If the line breaks during the work, you repeat the transaction."],
-  ["m", "What is a maximum age (`pool_recycle`, `max_lifetime`) good for, besides dead connections?", ["It makes queries quicker","After a change of the main server, connections move over by themselves","It prevents SQL injection","It enlarges the pool"], 1, "It also frees memory of old server processes."],
-  ["m", "What does a pool do when a connection is returned with an open transaction?", ["It commits","It closes the program","It sends a ROLLBACK","It passes the transaction on"], 2, "So a forgotten commit loses the changes. (The block of psycopg_pool commits before the return.)"],
-  ["m", "Why is `SET app.tenant = 7` dangerous with a pool?", ["The setting stays on the connection, and the next request inherits it","`SET` is slow","The pool refuses it","It locks the table"], 0, "`SET LOCAL` or `set_config(…, true)` ends with the transaction."],
-  ["m", "Why must a pool not be opened before a fork?", ["The child has no memory for it","Python forbids it","The password would be visible","Parent and children would share the same sockets and mix up their answers"], 3, "Each process opens its own pool, for example in Gunicorn’s `post_fork`."],
-  ["m", "Ten requests at once, pool of ten, each request takes two connections, one inside the other. What can happen?", ["Ten connections are opened in addition","All hold one and wait for a second: a standstill until the timeout","The database reports a deadlock","The requests run one after the other"], 1, "At most one connection per request, or a second small pool."],
-  ["m", "What does PgBouncer do in transaction mode?", ["It repeats transactions after errors","It gives each client a server connection until it leaves","It lends a server connection only for the duration of a transaction","It joins several transactions into one"], 2, "So thousands of clients share some dozen server connections."],
-  ["m", "What no longer works reliably behind PgBouncer in transaction mode?", ["`LISTEN` and `SET` for the whole session","Joins","Transactions with several statements","`INSERT … RETURNING`"], 0, "The next transaction may run on another server connection."],
-  ["m", "Why is a small pool sometimes quicker than a large one?", ["It has shorter names","It needs no password","Small pools use binary data","Fewer queries fight for cores, locks and caches of the server at the same time"], 3, "Waiting in front of the database is better than waiting inside it."],
-  ["o", `rate, held = 200, 0.02
-print(rate * held, rate * held * 2.5)`, ["40.0 100.0","4.0 10.0","4.0 6.5","0.4 1.0"], 1, "Four connections are in use on average. With a reserve, ten are enough."],
-  ["o", `servers, workers, size, overflow = 2, 4, 5, 10
-total = servers * workers * (size + overflow)
-print(total, total <= 100, total * 2)`, ["40 True 80","60 True 120","120 False 240","120 True 240"], 2, "The overflow counts as well. During a rollout it can be twice as many."],
-  ["o", `import queue
-box = queue.LifoQueue()
-for c in ("a", "b", "c"):
-    box.put(c)
-first = box.get(); box.put(first)
-print(first, box.get())`, ["a a","a b","c b","c c"], 3, "The last one returned is lent again first. So the others stay idle and can be closed."],
-  ["o", `import queue
-box = queue.Queue()
-try:
-    box.get(timeout=0.01)
-except queue.Empty as e:
-    print(type(e).__name__, "after waiting")`, ["Empty after waiting","TimeoutError after waiting","nothing is printed","None after waiting"], 0, "This is how waiting for a connection ends: after the time limit there is an exception."],
-  ["o", `free, lent = ["c1"], []
-def leak():
-    conn = free.pop()
-    lent.append(conn)
-    raise ValueError("no with, no finally")
-try:
-    leak()
-except ValueError:
-    pass
-print(free, lent)`, ["['c1'] []","[] ['c1']","['c1'] ['c1']","[] []"], 1, "Nobody puts it back after the exception. With each error the pool gets smaller."],
-  ["o", `from contextlib import contextmanager
-free = ["c1"]
-@contextmanager
-def connection():
-    c = free.pop()
-    try:
-        yield c
-    finally:
-        free.append(c)
-try:
-    with connection():
-        1 / 0
-except ZeroDivisionError:
-    print(free)`, ["[]","ZeroDivisionError: division by zero","['c1']","['c1', 'c1']"], 2, "`finally` returns the connection after an error, too. This is why you borrow with `with`."],
-  ["o", `conn = {"open": ["INSERT"], "tenant": 7}
-def give_back(c):
-    c["open"].clear()              # ROLLBACK
-give_back(conn)
-print(conn)`, ["{'open': [], 'tenant': None}","{'open': ['INSERT'], 'tenant': 7}","{}","{'open': [], 'tenant': 7}"], 3, "The rollback ends the transaction. A setting of the session stays and hits the next borrower."],
-  ["o", `now, born = 10_000, {"a": 9_000, "b": 8_100, "c": 5_000}
-print([n for n, t in born.items() if now - t > 1800])`, ["['b', 'c']","['a']","['c']","['a', 'b', 'c']"], 0, "b is 1,900 seconds old, c 5,000. Both are replaced at `pool_recycle=1800`."],
-  ["o", `def standstill(requests, pool, each):
-    return requests * (each - 1) >= pool
-print(standstill(10, 10, 2), standstill(10, 11, 2), standstill(100, 5, 1))`, ["True True False","False True True","True False False","True False True"], 2, "With one connection more than requests, at least one request can finish. With one each there is never a deadlock."],
-  ["o", `limit, reserve, processes = 100, 10, 32
-per_process = (limit - reserve) // processes
-print(per_process, per_process * processes <= limit, (limit - reserve) // (processes * 2))`, ["3 True 1","2 True 1","2 False 0","3 False 1"], 1, "Two per process, and only one while old and new version run side by side."],
-  ["o", `from collections import Counter
-states = ["active"] * 3 + ["idle in transaction"] * 12 + ["idle"] * 5
-print(Counter(states).most_common(1)[0])`, ["('idle in transaction', 12)","('active', 3)","('idle', 5)","12"], 0, "Twelve connections are held without working. Look for foreign work inside the blocks."],
-  ["o", `trip, process, query = 2, 10, 1            # milliseconds
-opening = 5 * trip + process
-print(opening + query, round(opening / (opening + query) * 100))`, ["21 48","11 91","20 100","21 95"], 3, "95 percent of the time goes into the opening. The pool saves exactly this."],
-  ["t", "Why does a web application need a connection pool?", "Opening costs network trips, TLS, a password check and on PostgreSQL a process, together many times the duration of a small query. A pool keeps connections open and lends them. Just as important is the limit: a database with 8 cores works best with some dozen active queries. Without a pool each request would open its own, and under load the server reports too many clients or gets slow because all fight for cores and locks. With a pool the requests wait in front in an orderly way."],
-  ["t", "How do you find the right size for a pool?", "I begin with Little’s law: connections in use = requests per second × seconds held. With 200 per second and 20 ms that is 4, and with a reserve about 10. Then I look from the side of the server: the sum over all processes, jobs and the second version during a rollout must stay below max_connections, and the active ones should not be much more than twice the cores. Then I measure in operation: in use, waiting, time to get one. If requests wait, I first shorten the holding time."],
-  ["t", "The log says “QueuePool limit reached”. How do you proceed?", "I do not raise the number at once. I look into pg_stat_activity. Idle in transaction means that the program holds connections while it does something else, for example calls a service inside the block. Active with one and the same query means a slow query or a lock. If the pool gets empty slowly over hours, it is a leak, a borrowing without with. If there is none of this, the load is really higher than planned, and I calculate anew, including all processes."],
-  ["t", "What has to be observed with pools and several processes?", "Each process has a pool of its own, so the limits multiply: servers × workers × (pool size + overflow), plus background jobs, and twice for a moment during a rollout. Second: open connections must not be inherited by a fork, because parent and child would use the same socket and mix up answers. So the pool is opened in each worker after the fork, for example in post_fork, or the child calls engine.dispose(close=False). If there are too many processes, a pool outside such as PgBouncer is needed."],
-  ["t", "How can a pool cause a deadlock although the database has no locks?", "If a request holds one connection and wants a second one from the same pool. With as many requests at once as the pool has connections, each has one and waits for another, and nobody returns anything. It ends only with the timeout. It happens when an inner function takes its own connection, for example for a log line or a new session. I pass the connection on as an argument, or I give the special task its own small pool. In tests a pool of size one shows the mistake at once."],
-  ["t", "Which time limits do you set around the database?", "For waiting on the pool one to five seconds, so that requests do not pile up, and then a 503. For opening a connection about five seconds. For a query a statement_timeout on the server, short for the web page and longer for reports with a user of their own. Also idle_in_transaction_session_timeout against forgotten transactions. The time limit of the web server in front is the longest, so that nobody works for a client that is long gone. Each limit makes an error that I can see and count."],
-  ["t", "How do dead connections get into a pool, and what do you do about it?", "The server was restarted, the main server changed, or a firewall threw out a silent connection. The client does not notice, because TCP says nothing until the next packet. I use a check when lending, pool_pre_ping or check_connection, which costs a short trip. In addition a maximum age below the time limit of the firewall. If a connection breaks during the work, the check does not help; then I repeat the whole transaction, provided that it does no harm twice."],
-  ["t", "What does PgBouncer do, and what do you lose with it?", "It accepts very many client connections and shares few server connections among them. In transaction mode a client gets one only while a transaction runs. So 2,000 clients can work with 40 server connections. What is lost is the session: SET, LISTEN, temporary tables, advisory locks for the session, and prepared statements, unless PgBouncer is new enough and configured for them. I use SET LOCAL, a direct connection for LISTEN and migrations, and make the pool in the program small or use NullPool."],
-  ["t", "Why is a call to a payment service inside a database block a problem?", "Because the connection is taken as long as the service needs, perhaps 400 ms instead of 5. By Little’s law I then need 80 times as many connections for the same load. In addition a transaction is open, with its locks and an old snapshot. If the service hangs, the pool is empty within seconds and pages fail that have nothing to do with payment. So I write “payment requested”, commit, call the service without a connection, and store the result in a second transaction."],
-  ["t", "Which numbers of a pool belong on a dashboard?", "How many connections are in use and how many are free, how many requests are waiting, how long it takes to get one, and how often the time limit was reached. In addition how long connections are held, at least the slowest 5 percent, and from the server the number of sessions by state. The waiting time is the best early warning: normally it is almost zero, and if it rises, something holds on to connections. For the maximum I draw the line of max_connections into the picture."],
-  ["c", "A pool in one thread", "Write `class Pool(connect, size)` with the context manager `connection()`. Connections are opened only when needed, never more than `size` at the same time. The one returned last is lent first. If all are lent, raise a `PoolEmpty`. A connection has `ping()` (raises an exception if it is dead), `rollback()` and `close()`. When lending a used one, ping it; a dead one is closed and replaced. At the end of the block roll back and put it back, also after an error; if the rollback fails, close it and make room for a new one. The error of the block must not be hidden.", `from contextlib import contextmanager
-
-class PoolEmpty(Exception): pass
-
-class Pool:
-    def __init__(self, connect, size):
-        self.connect = connect
-    @contextmanager
-    def connection(self):
-        conn = self.connect()
-        yield conn
-        conn.close()`, `class Conn:
-    all = []
-    def __init__(self): self.dead = False; self.log = []; Conn.all.append(self)
-    def ping(self):
-        if self.dead: raise OSError("dead")
-    def rollback(self):
-        if self.dead: raise OSError("dead")
-        self.log.append("rollback")
-    def close(self): self.log.append("close")
-p = Pool(Conn, 2)
-assert Conn.all == [], "open only when needed"
-with p.connection() as a: pass
-with p.connection() as b: pass
-assert a is b and len(Conn.all) == 1 and a.log == ["rollback", "rollback"]
-with p.connection() as a, p.connection() as b:
-    assert a is not b
-    try:
-        with p.connection(): raise AssertionError("limit of 2")
-    except PoolEmpty: pass
-with p.connection() as c:
-    assert c is a, "the one returned last comes first"
-a.dead = True
-with p.connection() as d:
-    assert d is not a and "close" in a.log, "a dead one is replaced"
-try:
-    with p.connection() as e:
-        e.dead = True
-        raise ValueError("mine")
-except ValueError as x:
-    assert str(x) == "mine"
-else:
-    raise AssertionError("the error must go on")
-assert "close" in e.log
-with p.connection() as f, p.connection() as g:
-    assert not f.dead and not g.dead, "there must be room for two again"`, `from contextlib import contextmanager
-
-class PoolEmpty(Exception): pass
-
-class Pool:
-    def __init__(self, connect, size):
-        self.connect, self.size = connect, size
-        self.free, self.made = [], 0
-
-    def _drop(self, conn):
-        self.made -= 1
-        try:
-            conn.close()
-        except Exception:
-            pass
-
-    def _take(self):
-        while self.free:
-            conn = self.free.pop()
-            try:
-                conn.ping()
-                return conn
-            except Exception:
-                self._drop(conn)
-        if self.made >= self.size:
-            raise PoolEmpty(f"all {self.size} connections are lent")
-        conn = self.connect()
-        self.made += 1
-        return conn
-
-    @contextmanager
-    def connection(self):
-        conn = self._take()
-        try:
-            yield conn
-        finally:
-            try:
-                conn.rollback()
-            except Exception:
-                self._drop(conn)
-            else:
-                self.free.append(conn)`],
-  ["c", "Plan the pools", "Write `plan(max_connections, reserve, groups, rollout=True)`. `groups` is a dictionary `name → (processes, requests_per_second, seconds_held)`, both numbers for the whole group. A process needs `ceil(rate × held × 2.5 / processes)` connections, at least 1. With `rollout` every group counts twice. Return `(sizes, total, fits)`: size per process for each group, the sum of all connections, and whether it fits into `max_connections - reserve`.", `def plan(max_connections, reserve, groups, rollout=True):
-    sizes = {name: 15 for name in groups}
-    return sizes, 15 * len(groups), True`, `assert plan(100, 10, {"web": (4, 200, 0.02)}) == ({"web": 3}, 24, True)
-assert plan(100, 10, {"web": (4, 200, 0.02)}, rollout=False) == ({"web": 3}, 12, True)
-sizes, total, fits = plan(100, 10, {"web": (32, 400, 0.405), "jobs": (10, 1, 0.1)})
-assert sizes == {"web": 13, "jobs": 1} and total == (32 * 13 + 10) * 2 and fits is False
-assert plan(20, 0, {"a": (10, 0, 0.0)}) == ({"a": 1}, 20, True), "exactly full still fits"
-assert plan(100, 10, {}) == ({}, 0, True)`, `from math import ceil
-
-def plan(max_connections, reserve, groups, rollout=True):
-    sizes, total = {}, 0
-    for name, (processes, rate, held) in groups.items():
-        sizes[name] = max(1, ceil(round(rate * held * 2.5 / processes, 9)))
-        total += sizes[name] * processes * (2 if rollout else 1)
-    return sizes, total, total <= max_connections - reserve`],
-  ["c", "A pool for threads", "Write `class Pool(connect, size, timeout)` for several threads, with the context manager `connection()`. At most `size` connections are opened, only when needed. If all are lent, wait at most `timeout` seconds, then raise a `TimeoutError`. `connect()` may be slow, so opening one must not block a thread that could get a free one. If `connect()` fails, the place must not be lost. `stats()` returns `(opened, free)`.", `from contextlib import contextmanager
-
-class Pool:
-    def __init__(self, connect, size, timeout):
-        self.connect, self.n = connect, 0
-    def stats(self):
-        return self.n, 0
-    @contextmanager
-    def connection(self):
-        self.n += 1
-        yield self.connect()`, `import threading, time
-made = []
-def connect():
-    made.append(1); time.sleep(0.01); return object()
-p = Pool(connect, 3, 5)
-assert p.stats() == (0, 0)
-busy, most, lock = [0], [0], threading.Lock()
-def work():
-    for _ in range(5):
-        with p.connection():
-            with lock: busy[0] += 1; most[0] = max(most[0], busy[0])
-            time.sleep(0.002)
-            with lock: busy[0] -= 1
-ts = [threading.Thread(target=work) for _ in range(12)]
-for t in ts: t.start()
-for t in ts: t.join()
-assert most[0] <= 3 and len(made) <= 3, (most, made)
-assert p.stats() == (len(made), len(made))
-q = Pool(object, 1, 0.1)
-with q.connection():
-    t0 = time.perf_counter()
-    try:
-        with q.connection(): raise AssertionError("limit of 1")
-    except TimeoutError: pass
-    assert time.perf_counter() - t0 > 0.05, "wait first"
-broken = [True]
-def shaky():
-    if broken: broken.pop(); raise OSError("no server")
-    return "ok"
-r = Pool(shaky, 1, 0.1)
-try:
-    with r.connection(): pass
-except OSError: pass
-with r.connection() as c: assert c == "ok", "the place of the failed opening must be free again"
-try:
-    with r.connection(): raise ValueError
-except ValueError: pass
-assert r.stats() == (1, 1)`, `import threading
-import time
-from contextlib import contextmanager
-
-class Pool:
-    def __init__(self, connect, size, timeout):
-        self.connect, self.size, self.timeout = connect, size, timeout
-        self.free, self.opened, self.cond = [], 0, threading.Condition()
-
-    def stats(self):
-        with self.cond:
-            return self.opened, len(self.free)
-
-    def _take(self):
-        with self.cond:
-            ready = self.cond.wait_for(lambda: self.free or self.opened < self.size, self.timeout)
-            if not ready:
-                raise TimeoutError(f"no connection within {self.timeout} s")
-            if self.free:
-                return self.free.pop()
-            self.opened += 1                 # reserve the place, then open without the lock
-        try:
-            return self.connect()
-        except BaseException:
-            with self.cond:
-                self.opened -= 1
-                self.cond.notify()
-            raise
-
-    @contextmanager
-    def connection(self):
-        conn = self._take()
-        try:
-            yield conn
-        finally:
-            with self.cond:
-                self.free.append(conn)
-                self.cond.notify()`, {"local":"threads"}],
-],
-/* == end connection-pools == */
 /* == transactions-python == */
 'transactions-python': [
   ["m", "Two transactions with READ COMMITTED read the same row, calculate in Python and write the result. What can happen?", ["The second one gets an error in any case","One of the two changes is lost","The row is stored twice","Nothing, transactions exclude this"], 1, "This is a lost update. A transaction protects against half a job, not against others at the same time."],
@@ -1649,4 +1368,285 @@ def suspicious(source):
     return sorted(lines)`],
 ],
 /* == end sql-injection-python == */
+/* == connection-pools == */
+'connection-pools': [
+  ["m", "Which two jobs does a connection pool do?", ["It caches results and encrypts them","It saves the opening of connections and limits how many are used at once","It repeats failed queries and logs them","It distributes data over several servers"], 1, "The second job is often forgotten, but it protects the database."],
+  ["m", "What does opening a PostgreSQL connection cost?", ["Nothing worth mentioning","Only the time to look up the name","Several network trips, TLS, a password check and a new process on the server","One full table scan"], 2, "Together often 5 to 30 ms, while the query itself takes one."],
+  ["m", "What happens to a connection at the end of `with pool.connection() as conn:`?", ["It goes back into the pool and stays open","It is closed","It is handed to the garbage collector","It stays with the thread"], 0, "A pool only lends. The real closing happens by age, idle time or at the end."],
+  ["m", "`pool_size=5, max_overflow=10` in SQLAlchemy. How many connections can one process open at most?", ["5","10","50","15"], 3, "The limit is the sum. The ten extra ones are closed again when they are returned."],
+  ["m", "400 requests per second hold a connection for 25 ms each. How many are in use on average?", ["400","10","25","16"], 1, "Little’s law: 400 × 0.025 = 10. Add a reserve for uneven arrivals."],
+  ["m", "Which change halves the number of connections needed at the same load?", ["Twice as many workers","A pool twice as large","Holding each connection half as long","A longer timeout"], 2, "In use = rate × time held. So move everything that is not database work out of the block."],
+  ["m", "4 servers with 8 workers each, pool limit 15. How many connections can that be?", ["480","60","120","15"], 0, "Each process has its own pool. PostgreSQL allows 100 by default."],
+  ["m", "Why does raising the pool size often make “too many clients already” worse?", ["A larger pool is slower to search","PostgreSQL counts each connection twice","The password is checked more often","Each process may then take even more of the few server connections"], 3, "The limit is in the server. The pools together have to fit into it."],
+  ["m", "What do many sessions `idle in transaction` in `pg_stat_activity` mean?", ["The server has nothing to do","The program holds connections with open transactions and is busy with something else","An index is missing","The pool is too large"], 1, "Typical: a call to a foreign service inside the block."],
+  ["m", "A pool is empty after some hours even without load, and a restart helps. What is it?", ["Too small a pool","A slow query","A leak: somebody takes connections and does not return them after an exception","A firewall"], 2, "Always borrow with `with`, so that the return also happens after an error."],
+  ["m", "How long should a web request wait for a connection from the pool?", ["A few seconds at most, then answer with 503","30 seconds, as by default","For ever","Not at all, it must open its own"], 0, "Nobody waits 30 seconds for a page, and the waiting requests pile up."],
+  ["m", "What does `pool_pre_ping=True` protect against?", ["Slow queries","Deadlocks","Leaks","Connections that died while lying in the pool"], 3, "It tests at lending time. If the line breaks during the work, you repeat the transaction."],
+  ["m", "What is a maximum age (`pool_recycle`, `max_lifetime`) good for, besides dead connections?", ["It makes queries quicker","After a change of the main server, connections move over by themselves","It prevents SQL injection","It enlarges the pool"], 1, "It also frees memory of old server processes."],
+  ["m", "What does a pool do when a connection is returned with an open transaction?", ["It commits","It closes the program","It sends a ROLLBACK","It passes the transaction on"], 2, "So a forgotten commit loses the changes. (The block of psycopg_pool commits before the return.)"],
+  ["m", "Why is `SET app.tenant = 7` dangerous with a pool?", ["The setting stays on the connection, and the next request inherits it","`SET` is slow","The pool refuses it","It locks the table"], 0, "`SET LOCAL` or `set_config(…, true)` ends with the transaction."],
+  ["m", "Why must a pool not be opened before a fork?", ["The child has no memory for it","Python forbids it","The password would be visible","Parent and children would share the same sockets and mix up their answers"], 3, "Each process opens its own pool, for example in Gunicorn’s `post_fork`."],
+  ["m", "Ten requests at once, pool of ten, each request takes two connections, one inside the other. What can happen?", ["Ten connections are opened in addition","All hold one and wait for a second: a standstill until the timeout","The database reports a deadlock","The requests run one after the other"], 1, "At most one connection per request, or a second small pool."],
+  ["m", "What does PgBouncer do in transaction mode?", ["It repeats transactions after errors","It gives each client a server connection until it leaves","It lends a server connection only for the duration of a transaction","It joins several transactions into one"], 2, "So thousands of clients share some dozen server connections."],
+  ["m", "What no longer works reliably behind PgBouncer in transaction mode?", ["`LISTEN` and `SET` for the whole session","Joins","Transactions with several statements","`INSERT … RETURNING`"], 0, "The next transaction may run on another server connection."],
+  ["m", "Why is a small pool sometimes quicker than a large one?", ["It has shorter names","It needs no password","Small pools use binary data","Fewer queries fight for cores, locks and caches of the server at the same time"], 3, "Waiting in front of the database is better than waiting inside it."],
+  ["o", `rate, held = 200, 0.02
+print(rate * held, rate * held * 2.5)`, ["40.0 100.0","4.0 10.0","4.0 6.5","0.4 1.0"], 1, "Four connections are in use on average. With a reserve, ten are enough."],
+  ["o", `servers, workers, size, overflow = 2, 4, 5, 10
+total = servers * workers * (size + overflow)
+print(total, total <= 100, total * 2)`, ["40 True 80","60 True 120","120 False 240","120 True 240"], 2, "The overflow counts as well. During a rollout it can be twice as many."],
+  ["o", `import queue
+box = queue.LifoQueue()
+for c in ("a", "b", "c"):
+    box.put(c)
+first = box.get(); box.put(first)
+print(first, box.get())`, ["a a","a b","c b","c c"], 3, "The last one returned is lent again first. So the others stay idle and can be closed."],
+  ["o", `import queue
+box = queue.Queue()
+try:
+    box.get(timeout=0.01)
+except queue.Empty as e:
+    print(type(e).__name__, "after waiting")`, ["Empty after waiting","TimeoutError after waiting","nothing is printed","None after waiting"], 0, "This is how waiting for a connection ends: after the time limit there is an exception."],
+  ["o", `free, lent = ["c1"], []
+def leak():
+    conn = free.pop()
+    lent.append(conn)
+    raise ValueError("no with, no finally")
+try:
+    leak()
+except ValueError:
+    pass
+print(free, lent)`, ["['c1'] []","[] ['c1']","['c1'] ['c1']","[] []"], 1, "Nobody puts it back after the exception. With each error the pool gets smaller."],
+  ["o", `from contextlib import contextmanager
+free = ["c1"]
+@contextmanager
+def connection():
+    c = free.pop()
+    try:
+        yield c
+    finally:
+        free.append(c)
+try:
+    with connection():
+        1 / 0
+except ZeroDivisionError:
+    print(free)`, ["[]","ZeroDivisionError: division by zero","['c1']","['c1', 'c1']"], 2, "`finally` returns the connection after an error, too. This is why you borrow with `with`."],
+  ["o", `conn = {"open": ["INSERT"], "tenant": 7}
+def give_back(c):
+    c["open"].clear()              # ROLLBACK
+give_back(conn)
+print(conn)`, ["{'open': [], 'tenant': None}","{'open': ['INSERT'], 'tenant': 7}","{}","{'open': [], 'tenant': 7}"], 3, "The rollback ends the transaction. A setting of the session stays and hits the next borrower."],
+  ["o", `now, born = 10_000, {"a": 9_000, "b": 8_100, "c": 5_000}
+print([n for n, t in born.items() if now - t > 1800])`, ["['b', 'c']","['a']","['c']","['a', 'b', 'c']"], 0, "b is 1,900 seconds old, c 5,000. Both are replaced at `pool_recycle=1800`."],
+  ["o", `def standstill(requests, pool, each):
+    return requests * (each - 1) >= pool
+print(standstill(10, 10, 2), standstill(10, 11, 2), standstill(100, 5, 1))`, ["True True False","False True True","True False False","True False True"], 2, "With one connection more than requests, at least one request can finish. With one each there is never a deadlock."],
+  ["o", `limit, reserve, processes = 100, 10, 32
+per_process = (limit - reserve) // processes
+print(per_process, per_process * processes <= limit, (limit - reserve) // (processes * 2))`, ["3 True 1","2 True 1","2 False 0","3 False 1"], 1, "Two per process, and only one while old and new version run side by side."],
+  ["o", `from collections import Counter
+states = ["active"] * 3 + ["idle in transaction"] * 12 + ["idle"] * 5
+print(Counter(states).most_common(1)[0])`, ["('idle in transaction', 12)","('active', 3)","('idle', 5)","12"], 0, "Twelve connections are held without working. Look for foreign work inside the blocks."],
+  ["o", `trip, process, query = 2, 10, 1            # milliseconds
+opening = 5 * trip + process
+print(opening + query, round(opening / (opening + query) * 100))`, ["21 48","11 91","20 100","21 95"], 3, "95 percent of the time goes into the opening. The pool saves exactly this."],
+  ["t", "Why does a web application need a connection pool?", "Opening costs network trips, TLS, a password check and on PostgreSQL a process, together many times the duration of a small query. A pool keeps connections open and lends them. Just as important is the limit: a database with 8 cores works best with some dozen active queries. Without a pool each request would open its own, and under load the server reports too many clients or gets slow because all fight for cores and locks. With a pool the requests wait in front in an orderly way."],
+  ["t", "How do you find the right size for a pool?", "I begin with Little’s law: connections in use = requests per second × seconds held. With 200 per second and 20 ms that is 4, and with a reserve about 10. Then I look from the side of the server: the sum over all processes, jobs and the second version during a rollout must stay below max_connections, and the active ones should not be much more than twice the cores. Then I measure in operation: in use, waiting, time to get one. If requests wait, I first shorten the holding time."],
+  ["t", "The log says “QueuePool limit reached”. How do you proceed?", "I do not raise the number at once. I look into pg_stat_activity. Idle in transaction means that the program holds connections while it does something else, for example calls a service inside the block. Active with one and the same query means a slow query or a lock. If the pool gets empty slowly over hours, it is a leak, a borrowing without with. If there is none of this, the load is really higher than planned, and I calculate anew, including all processes."],
+  ["t", "What has to be observed with pools and several processes?", "Each process has a pool of its own, so the limits multiply: servers × workers × (pool size + overflow), plus background jobs, and twice for a moment during a rollout. Second: open connections must not be inherited by a fork, because parent and child would use the same socket and mix up answers. So the pool is opened in each worker after the fork, for example in post_fork, or the child calls engine.dispose(close=False). If there are too many processes, a pool outside such as PgBouncer is needed."],
+  ["t", "How can a pool cause a deadlock although the database has no locks?", "If a request holds one connection and wants a second one from the same pool. With as many requests at once as the pool has connections, each has one and waits for another, and nobody returns anything. It ends only with the timeout. It happens when an inner function takes its own connection, for example for a log line or a new session. I pass the connection on as an argument, or I give the special task its own small pool. In tests a pool of size one shows the mistake at once."],
+  ["t", "Which time limits do you set around the database?", "For waiting on the pool one to five seconds, so that requests do not pile up, and then a 503. For opening a connection about five seconds. For a query a statement_timeout on the server, short for the web page and longer for reports with a user of their own. Also idle_in_transaction_session_timeout against forgotten transactions. The time limit of the web server in front is the longest, so that nobody works for a client that is long gone. Each limit makes an error that I can see and count."],
+  ["t", "How do dead connections get into a pool, and what do you do about it?", "The server was restarted, the main server changed, or a firewall threw out a silent connection. The client does not notice, because TCP says nothing until the next packet. I use a check when lending, pool_pre_ping or check_connection, which costs a short trip. In addition a maximum age below the time limit of the firewall. If a connection breaks during the work, the check does not help; then I repeat the whole transaction, provided that it does no harm twice."],
+  ["t", "What does PgBouncer do, and what do you lose with it?", "It accepts very many client connections and shares few server connections among them. In transaction mode a client gets one only while a transaction runs. So 2,000 clients can work with 40 server connections. What is lost is the session: SET, LISTEN, temporary tables, advisory locks for the session, and prepared statements, unless PgBouncer is new enough and configured for them. I use SET LOCAL, a direct connection for LISTEN and migrations, and make the pool in the program small or use NullPool."],
+  ["t", "Why is a call to a payment service inside a database block a problem?", "Because the connection is taken as long as the service needs, perhaps 400 ms instead of 5. By Little’s law I then need 80 times as many connections for the same load. In addition a transaction is open, with its locks and an old snapshot. If the service hangs, the pool is empty within seconds and pages fail that have nothing to do with payment. So I write “payment requested”, commit, call the service without a connection, and store the result in a second transaction."],
+  ["t", "Which numbers of a pool belong on a dashboard?", "How many connections are in use and how many are free, how many requests are waiting, how long it takes to get one, and how often the time limit was reached. In addition how long connections are held, at least the slowest 5 percent, and from the server the number of sessions by state. The waiting time is the best early warning: normally it is almost zero, and if it rises, something holds on to connections. For the maximum I draw the line of max_connections into the picture."],
+  ["c", "A pool in one thread", "Write `class Pool(connect, size)` with the context manager `connection()`. Connections are opened only when needed, never more than `size` at the same time. The one returned last is lent first. If all are lent, raise a `PoolEmpty`. A connection has `ping()` (raises an exception if it is dead), `rollback()` and `close()`. When lending a used one, ping it; a dead one is closed and replaced. At the end of the block roll back and put it back, also after an error; if the rollback fails, close it and make room for a new one. The error of the block must not be hidden.", `from contextlib import contextmanager
+
+class PoolEmpty(Exception): pass
+
+class Pool:
+    def __init__(self, connect, size):
+        self.connect = connect
+    @contextmanager
+    def connection(self):
+        conn = self.connect()
+        yield conn
+        conn.close()`, `class Conn:
+    all = []
+    def __init__(self): self.dead = False; self.log = []; Conn.all.append(self)
+    def ping(self):
+        if self.dead: raise OSError("dead")
+    def rollback(self):
+        if self.dead: raise OSError("dead")
+        self.log.append("rollback")
+    def close(self): self.log.append("close")
+p = Pool(Conn, 2)
+assert Conn.all == [], "open only when needed"
+with p.connection() as a: pass
+with p.connection() as b: pass
+assert a is b and len(Conn.all) == 1 and a.log == ["rollback", "rollback"]
+with p.connection() as a, p.connection() as b:
+    assert a is not b
+    try:
+        with p.connection(): raise AssertionError("limit of 2")
+    except PoolEmpty: pass
+with p.connection() as c:
+    assert c is a, "the one returned last comes first"
+a.dead = True
+with p.connection() as d:
+    assert d is not a and "close" in a.log, "a dead one is replaced"
+try:
+    with p.connection() as e:
+        e.dead = True
+        raise ValueError("mine")
+except ValueError as x:
+    assert str(x) == "mine"
+else:
+    raise AssertionError("the error must go on")
+assert "close" in e.log
+with p.connection() as f, p.connection() as g:
+    assert not f.dead and not g.dead, "there must be room for two again"`, `from contextlib import contextmanager
+
+class PoolEmpty(Exception): pass
+
+class Pool:
+    def __init__(self, connect, size):
+        self.connect, self.size = connect, size
+        self.free, self.made = [], 0
+
+    def _drop(self, conn):
+        self.made -= 1
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    def _take(self):
+        while self.free:
+            conn = self.free.pop()
+            try:
+                conn.ping()
+                return conn
+            except Exception:
+                self._drop(conn)
+        if self.made >= self.size:
+            raise PoolEmpty(f"all {self.size} connections are lent")
+        conn = self.connect()
+        self.made += 1
+        return conn
+
+    @contextmanager
+    def connection(self):
+        conn = self._take()
+        try:
+            yield conn
+        finally:
+            try:
+                conn.rollback()
+            except Exception:
+                self._drop(conn)
+            else:
+                self.free.append(conn)`],
+  ["c", "Plan the pools", "Write `plan(max_connections, reserve, groups, rollout=True)`. `groups` is a dictionary `name → (processes, requests_per_second, seconds_held)`, both numbers for the whole group. A process needs `ceil(rate × held × 2.5 / processes)` connections, at least 1. With `rollout` every group counts twice. Return `(sizes, total, fits)`: size per process for each group, the sum of all connections, and whether it fits into `max_connections - reserve`.", `def plan(max_connections, reserve, groups, rollout=True):
+    sizes = {name: 15 for name in groups}
+    return sizes, 15 * len(groups), True`, `assert plan(100, 10, {"web": (4, 200, 0.02)}) == ({"web": 3}, 24, True)
+assert plan(100, 10, {"web": (4, 200, 0.02)}, rollout=False) == ({"web": 3}, 12, True)
+sizes, total, fits = plan(100, 10, {"web": (32, 400, 0.405), "jobs": (10, 1, 0.1)})
+assert sizes == {"web": 13, "jobs": 1} and total == (32 * 13 + 10) * 2 and fits is False
+assert plan(20, 0, {"a": (10, 0, 0.0)}) == ({"a": 1}, 20, True), "exactly full still fits"
+assert plan(100, 10, {}) == ({}, 0, True)`, `from math import ceil
+
+def plan(max_connections, reserve, groups, rollout=True):
+    sizes, total = {}, 0
+    for name, (processes, rate, held) in groups.items():
+        sizes[name] = max(1, ceil(round(rate * held * 2.5 / processes, 9)))
+        total += sizes[name] * processes * (2 if rollout else 1)
+    return sizes, total, total <= max_connections - reserve`],
+  ["c", "A pool for threads", "Write `class Pool(connect, size, timeout)` for several threads, with the context manager `connection()`. At most `size` connections are opened, only when needed. If all are lent, wait at most `timeout` seconds, then raise a `TimeoutError`. `connect()` may be slow, so opening one must not block a thread that could get a free one. If `connect()` fails, the place must not be lost. `stats()` returns `(opened, free)`.", `from contextlib import contextmanager
+
+class Pool:
+    def __init__(self, connect, size, timeout):
+        self.connect, self.n = connect, 0
+    def stats(self):
+        return self.n, 0
+    @contextmanager
+    def connection(self):
+        self.n += 1
+        yield self.connect()`, `import threading, time
+made = []
+def connect():
+    made.append(1); time.sleep(0.01); return object()
+p = Pool(connect, 3, 5)
+assert p.stats() == (0, 0)
+busy, most, lock = [0], [0], threading.Lock()
+def work():
+    for _ in range(5):
+        with p.connection():
+            with lock: busy[0] += 1; most[0] = max(most[0], busy[0])
+            time.sleep(0.002)
+            with lock: busy[0] -= 1
+ts = [threading.Thread(target=work) for _ in range(12)]
+for t in ts: t.start()
+for t in ts: t.join()
+assert most[0] <= 3 and len(made) <= 3, (most, made)
+assert p.stats() == (len(made), len(made))
+q = Pool(object, 1, 0.1)
+with q.connection():
+    t0 = time.perf_counter()
+    try:
+        with q.connection(): raise AssertionError("limit of 1")
+    except TimeoutError: pass
+    assert time.perf_counter() - t0 > 0.05, "wait first"
+broken = [True]
+def shaky():
+    if broken: broken.pop(); raise OSError("no server")
+    return "ok"
+r = Pool(shaky, 1, 0.1)
+try:
+    with r.connection(): pass
+except OSError: pass
+with r.connection() as c: assert c == "ok", "the place of the failed opening must be free again"
+try:
+    with r.connection(): raise ValueError
+except ValueError: pass
+assert r.stats() == (1, 1)`, `import threading
+import time
+from contextlib import contextmanager
+
+class Pool:
+    def __init__(self, connect, size, timeout):
+        self.connect, self.size, self.timeout = connect, size, timeout
+        self.free, self.opened, self.cond = [], 0, threading.Condition()
+
+    def stats(self):
+        with self.cond:
+            return self.opened, len(self.free)
+
+    def _take(self):
+        with self.cond:
+            ready = self.cond.wait_for(lambda: self.free or self.opened < self.size, self.timeout)
+            if not ready:
+                raise TimeoutError(f"no connection within {self.timeout} s")
+            if self.free:
+                return self.free.pop()
+            self.opened += 1                 # reserve the place, then open without the lock
+        try:
+            return self.connect()
+        except BaseException:
+            with self.cond:
+                self.opened -= 1
+                self.cond.notify()
+            raise
+
+    @contextmanager
+    def connection(self):
+        conn = self._take()
+        try:
+            yield conn
+        finally:
+            with self.cond:
+                self.free.append(conn)
+                self.cond.notify()`, {"local":"threads"}],
+],
+/* == end connection-pools == */
 };
