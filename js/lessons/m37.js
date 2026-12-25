@@ -971,4 +971,242 @@ printer on fire {'tea': 3}
   cheat: ["First usage, then the rules that always hold, then the methods.","Account: `property` without a setter, check before change, `Decimal` or cents, lock.","Stack with minimum: pairs `(value, minimum so far)`; all in O(1).","Container: `__iter__` gives a new iterator; iterator: `__next__`, `__iter__` returns self.","Own list: `MutableSequence` with `__getitem__`, `__setitem__`, `__delitem__`, `__len__`, `insert`.","`__getitem__` also gets slices; IndexError beyond the end.","`__eq__` and `__hash__` over the same fixed attributes, or `@dataclass(frozen=True)`.","`type(self).count += 1` for class attributes; one method only: write a function."],
 }),
 /* == end coding-oop == */
+/* == coding-decorators-generators == */
+'coding-decorators-generators': lesson({
+  min: 32,
+  learn: ["Write a decorator from memory, with `wraps` and all arguments","Add arguments with a third level","Build retry with growing pauses, and name what must not be repeated","Build memoize and know its limits","Cut any iterable into chunks","Write endless sequences and chains of generators"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["func","Function","code","as it was"],["wrap","Wrapper","layers","before and after"],["state","Memory","db","closure or frame"],["gen","Generator","clock","one at a time"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The shaky service", h: "Which code belongs around a function, not in it?", 
+      p: ["A program asks a weather service. Sometimes the service does not answer, then it should be asked again. The same question should not be asked twice. You want to know how long it takes. And the answers come in long lists that must be sent on in packets of 100. None of this has anything to do with weather. Retry, memoize and timing are decorators, the packets and endless streams are generators.",
+          "Both are asked “on demand”: “Write me a retry decorator, now.” It is ten lines that you should be able to write without looking them up. They look so different, but they share one idea: something is remembered between the calls, without a class. A decorator remembers in the closure, a generator in its stopped frame. In this lesson you build each of them in the version you would hand in, and see the follow-ups that come every time."],
+      c: ["key","Decorator: something around the function. Generator: one value at a time. Both remember without a class."], on: ["func"], o: {"mem":{"l":"The shaky service","c":["fetch(city)","retry, memoize, timed around it","fetch itself stays short"],"hl":[2]}},
+      f: [["func","mem","good","retry, memoize, timed around it"]], note: "@memoize      # the lowest one is applied first", m: ["fetch(city)","retry, memoize, timed around it","fetch itself stays short"] },
+    { tag: "CONCEPT", n: "The basic form", h: "Can you write a decorator from memory?", 
+      p: ["Three levels of thought in six lines. The decorator takes a function. Inside it defines a wrapper that accepts everything, `*args, **kwargs`. The wrapper does something before, calls the function, does something after, and gives the result back. The decorator returns the wrapper. `@timed` above a `def` means nothing but `f = timed(f)`. If you know this line, you can answer nearly every question about decorators by replacing the `@` with it.",
+          "Two things are forgotten most often. The `return result` in the wrapper: without it every decorated function returns None, and nobody knows why. And `@functools.wraps(func)` above the wrapper: without it the function is called “wrapper”, its docstring is gone, and tools such as pytest or FastAPI no longer see the right signature. Write both by reflex. If something must happen even with an error, for example stopping the time, use `try … finally`."],
+      c: ["key","`@d` means `f = d(f)`. Do not forget `return result` and `@wraps(func)`."], on: ["wrap"], o: {"mem":{"l":"The basic form","c":["@timed above f","f = timed(f)","f is now the wrapper"],"hl":[2]}},
+      f: [["wrap","mem","good","f = timed(f)"]], note: "@wraps(func)      # name, docstring and signature stay", m: ["@timed above f","f = timed(f)","f is now the wrapper"] },
+    { tag: "SOLUTION", n: "With arguments", h: "Why does @retry(3) need one more level?", 
+      p: ["`@retry(3)` first calls `retry(3)`, and the result of that must be a decorator. So `f = retry(3)(f)`: three functions inside each other. The outer one takes the arguments, the middle one the function, the inner one the call. Read from outside to inside: settings, function, call. The inner one sees all variables of the outer two, that is the closure. Whoever keeps these three words in mind no longer mixes up the levels.",
+          "Then the follow-up: “It should work with and without brackets, `@retry` and `@retry(times=3)`.” The trick: the first parameter is `func=None`, everything else only by keyword. If called without brackets, `func` is the function, and it is wrapped at once. If called with brackets, `func` is None, and a decorator comes back: `return partial(retry, times=times)`. That is how `functools.lru_cache` and `dataclass` do it. It is a nice extra, but the clear three-level form is enough at first."],
+      c: ["key","Outside the settings, in the middle the function, inside the call."], on: ["wrap"], o: {"mem":{"l":"With arguments","c":["@retry(3) above f","f = retry(3)(f)","three levels"],"hl":[2]}},
+      f: [["wrap","mem","good","f = retry(3)(f)"]], note: "def retry(func=None, *, times=3):      # with and without brackets", m: ["@retry(3) above f","f = retry(3)(f)","three levels"] },
+    { tag: "SOLUTION", n: "Retry", h: "What must a good retry decorator be able to do?", 
+      p: ["A loop over the attempts. In it `try: return func(*args, **kwargs)`. If it works, the function is left at once. In the `except` it looks whether this was the last attempt: then `raise` without anything, so that the original error arrives at the caller. Otherwise wait and go on. The most frequent mistakes: after the last failure None comes back silently, or it waits even after the last attempt, or it catches `Exception` and so repeats typing errors in the program too.",
+          "Hence the parameters: `times`, the exceptions that are worth repeating, for example `(ConnectionError, TimeoutError)`, and the pause. The pause should grow, 0.1, 0.2, 0.4 seconds, plus a bit of chance (jitter), so that not a thousand clients come back at the same second. For testing hand over `sleep` as a parameter, then the test does not wait. The most important sentence at the end: only repeat what may happen twice. A payment needs a unique id first."],
+      c: ["key","Return on success, `raise` on the last attempt, only the right exceptions, growing pause with chance."], on: ["wrap"], o: {"mem":{"l":"Retry","c":["error, error, success","wait 0.1, wait 0.2","the result of the third attempt"],"hl":[2]}},
+      f: [["wrap","mem","good","wait 0.1, wait 0.2"]], note: "sleep(delay * 2 ** attempt * random.uniform(0.5, 1))", m: ["error, error, success","wait 0.1, wait 0.2","the result of the third attempt"] },
+    { tag: "SOLUTION", n: "Memoize", h: "How do you remember results?", 
+      p: ["A dict in the closure, the arguments as the key. If the key is there, return the stored value, otherwise calculate, store, return. With `if key in cache`, not with `if cache.get(key)`, or results such as 0, None or \"\" are calculated anew each time. The key must contain keyword arguments as well: `(args, tuple(sorted(kwargs.items())))`. With this `fib(80)` takes microseconds, since the recursive calls inside go through the wrapper too.",
+          "Then name the limits. Arguments must be hashable, a list raises a TypeError. The dict grows for ever, so `@lru_cache(maxsize=1000)` or an expiry time. With methods `self` is part of the key, and the cache keeps every object alive. The function must be pure: same arguments, same result, no effect. And whoever changes a returned list changes the stored one. In real code take `functools.cache`, but by hand you have shown that you understand it."],
+      c: ["key","`if key in cache`, not `cache.get(key)`. Only for pure functions with hashable arguments."], on: ["state"], o: {"mem":{"l":"Memoize","c":["slow(3), slow(3)","key (3,) is there","calculated once"],"hl":[2]}},
+      f: [["state","mem","good","key (3,) is there"]], note: "key = args, tuple(sorted(kwargs.items()))", m: ["slow(3), slow(3)","key (3,) is there","calculated once"] },
+    { tag: "SOLUTION", n: "A brake", h: "How do you allow at most n calls per second?", 
+      p: ["“The service allows three requests per second.” That is a rate limit, and as a decorator it is a good exercise in state. Remember the times of the last n calls in a deque. Before a call look at the oldest one of them: if it is less than a second ago, wait for the rest of that second. Then write down the new time and call the function. The deque with `maxlen=n` forgets older times by itself, so it never holds more than n numbers.",
+          "The details show experience. Take `time.monotonic()` and not `time.time()`, because the clock of the computer can be set back. Hand over clock and `sleep` as parameters, and the test runs without waiting. The state stands in the closure, so all callers of the function share the limit, which is exactly what is wanted. With several threads a lock belongs around it, and with several processes the state must live outside, for example in Redis. The next lesson uses this brake for a crawler."],
+      c: ["key","Remember the last n times in a deque. If the oldest is too fresh, wait for the rest."], on: ["state"], o: {"mem":{"l":"A brake","c":["limit 3 per second, 4th call after 0.4 s","the oldest is 0.4 s old","wait 0.6 s"],"hl":[2]}},
+      f: [["state","mem","good","the oldest is 0.4 s old"]], note: "if len(times) == n and (rest := times[0] + per - clock()) > 0: sleep(rest)", m: ["limit 3 per second, 4th call after 0.4 s","the oldest is 0.4 s old","wait 0.6 s"] },
+    { tag: "PROBLEM", n: "Order and time", h: "When does the code in the decorator run?", 
+      p: ["What does this print? The code in the decorator outside the wrapper runs once, when the `def` is read, so at import. The code in the wrapper runs with each call. Interviewers like to put a `print` in both places. With several decorators the lowest one is applied first, but the uppermost one runs first when calling: `@a @b def f` is `f = a(b(f))`. So a before, b before, f, b after, a after, like an onion.",
+          "The order has consequences. `@memoize` above `@retry`: the finished result is stored, right. `@timed` below or above `@memoize` measures either the real calculation or also the hits. The second trap is state in the wrong place: a counter `calls = 0` in the wrapper begins anew with each call. It must stand one level further out, with `nonlocal calls`, or as an attribute `wrapper.calls`. The same counter is then shared by all callers, also by several threads."],
+      c: ["warn","In the decorator: once at import. In the wrapper: with each call. Applied from below, run from above."], bad: ["wrap"], o: {"mem":{"l":"Order and time","c":["@a, below it @b, below it f","f = a(b(f))","a before, b before, f, b after, a after"],"hl":[2]}},
+      f: [["wrap","mem","bad","f = a(b(f))"]], note: "nonlocal calls; calls += 1", m: ["@a, below it @b, below it f","f = a(b(f))","a before, b before, f, b after, a after"] },
+    { tag: "SOLUTION", n: "Chunked", h: "How do you cut a stream into packets?", 
+      p: ["`chunked(items, 3)` gives [1, 2, 3], [4, 5, 6], [7]. For lists slices are enough. “For any iterable” needs an iterator: `it = iter(items)`, and then again and again `list(islice(it, n))` until an empty list comes. With the walrus it is two lines: `while chunk := list(islice(it, n)): yield chunk`. The `iter()` in front is important. Without it `islice` begins at the front of the list each time, and the loop never ends.",
+          "Ask about the rest: give the last short packet as well? Usually yes. And n = 0: `islice(it, 0)` is empty, so nothing comes and all data is lost silently, better raise a ValueError. But careful: in a generator function this error comes only with the first `next`, not with the call, because nothing runs before that. Since 3.12 there is `itertools.batched(items, n)`, which gives tuples and with `strict=True` (3.13) refuses a short rest."],
+      c: ["key","`it = iter(items)`, then `while chunk := list(islice(it, n)): yield chunk`."], on: ["gen"], o: {"mem":{"l":"Chunked","c":["1 … 7, n = 3","islice takes three at a time from the same iterator","[1,2,3], [4,5,6], [7]"],"hl":[2]}},
+      f: [["gen","mem","good","islice takes three at a time from the same iterator"]], note: "while chunk := list(islice(it, n)): yield chunk", m: ["1 … 7, n = 3","islice takes three at a time from the same iterator","[1,2,3], [4,5,6], [7]"] },
+    { tag: "SOLUTION", n: "Without an end", h: "How can a sequence be endless?", 
+      p: ["`def fibonacci(): a, b = 0, 1; while True: yield a; a, b = b, a + b`. The loop has no end, and yet nothing hangs, since the function stops at each `yield` and goes on only when somebody asks. The local variables a and b remain in between. The caller decides how much is taken: `islice(fibonacci(), 10)` the first ten, `takewhile(lambda x: x < 100, fibonacci())` all below 100. `list(fibonacci())` in contrast fills the memory until the program dies.",
+          "A comprehension with an `if` does not help here: `[x for x in fibonacci() if x < 100]` never ends, because the filter cannot know that no smaller number comes again. That is the favourite trap of this question. Further endless ones: `itertools.count(10, 5)`, `cycle(\"ABC\")` for round-robin, and `repeat(x)`. An id generator is a one-liner: `ids = count(1)`, then `next(ids)`. If you want to look at the next value without losing it, you need `chain([first], it)`."],
+      c: ["key","`yield` stops the function and keeps its variables. Cut with `islice` or `takewhile`, never with `if`."], on: ["gen"], o: {"mem":{"l":"Without an end","c":["takewhile(x < 20, fibonacci())","0 1 1 2 3 5 8 13, then 21: stop","finished"],"hl":[2]}},
+      f: [["gen","mem","good","0 1 1 2 3 5 8 13, then 21: stop"]], note: "list(islice(fibonacci(), 10))", m: ["takewhile(x < 20, fibonacci())","0 1 1 2 3 5 8 13, then 21: stop","finished"] },
+    { tag: "CASE", n: "A chain of generators", h: "How do you read a huge file in stages?", 
+      p: ["Lines from a file, only the errors, only the time, in packets of 100: four small generators, each takes the previous one as its input. `lines = read(path)`, `errors = (l for l in lines if \"ERROR\" in l)`, `times = (l[:19] for l in errors)`, `for packet in chunked(times, 100)`. Until the loop at the end nothing happens at all. Then each line passes through the whole chain alone. In memory there is never more than one packet, whether the file has a megabyte or 100 gigabytes.",
+          "Compared with functions that return lists the chain has three advantages: constant memory, the first result comes at once, and if the consumer stops, the rest is never read. The price: errors appear late, namely while reading, and not where the generator was created. And everything can be read once only. `yield from` passes on all values of another generator, for example `for path in paths: yield from read(path)`, several files as one stream."],
+      c: ["key","Each stage takes the previous one. Nothing runs until somebody pulls at the end, then one line at a time."], on: ["gen"], o: {"mem":{"l":"A chain of generators","c":["file → filter → cut → packets","the consumer pulls","one packet in memory"],"hl":[2]}},
+      f: [["gen","mem","good","the consumer pulls"]], note: "errors = (line for line in lines if \"ERROR\" in line)", m: ["file → filter → cut → packets","the consumer pulls","one packet in memory"] },
+    { tag: "TRADE-OFF", n: "Which form?", h: "Decorator, context manager, class or library?", 
+      p: ["A decorator surrounds a whole function, always. If only a part of it is to be surrounded, a `with` block fits better: `with timed(\"query\"):`. Whoever writes a context manager with `@contextmanager` gets both, since it can also be used as a decorator. If the wrapper needs a lot of state and additional methods, such as `cache_clear()`, a class with `__call__` is clearer than functions with attributes. But for methods it needs `__get__` too, which is why functions are mostly simpler.",
+          "For production there are finished ones: `functools.cache`, `lru_cache`, `cached_property`, and for retry the package `tenacity` with all kinds of waiting. Say this, and say at the same time what you check there: which exceptions, how many attempts, how long altogether. For `async def` functions your decorator must be async itself, `async def wrapper` with `await func(...)`, otherwise it measures only the creation of the coroutine and catches no error of it."],
+      c: ["key","Whole function: decorator. A part: `with`. Much state: a class. In production: `functools`, `tenacity`."], on: ["state"], o: {"mem":{"l":"Which form?","c":["@timed on an async def","the wrapper gets only the coroutine","measures nothing: write async def wrapper"],"hl":[2]}},
+      f: [["state","mem","good","the wrapper gets only the coroutine"]], note: "async def wrapper(*args, **kwargs): return await func(*args, **kwargs)", m: ["@timed on an async def","the wrapper gets only the coroutine","measures nothing: write async def wrapper"] },
+    { tag: "INTERVIEW", n: "On demand", h: "How do you write it in five minutes?", 
+      p: ["Begin with the usage, as with classes: `@retry(times=3, on=ConnectionError)` above `def fetch(city)`. Then the skeleton, always the same, with `wraps` and `return`. Only then the content. If you get stuck with the levels, first write the version without arguments and then put the outer level around it. For generators the first question is: “Any iterable or only lists?” And the second: “What about the rest, and with n = 0?”",
+          "Test it aloud with a small fake: a function that fails twice and then works. `answers = iter([ConnectionError, ConnectionError, \"sun\"])`. Show three cases: success after errors, giving up with the original error, and an error that must not be repeated. For a generator show that it is lazy: `next(chunked(count(), 3))` must return at once. If this call hangs, somewhere a `list(...)` stands around the input."],
+      c: ["key","Usage, skeleton with `wraps` and `return`, content, then a test with a function that fails twice."], on: ["func"], o: {"mem":{"l":"On demand","c":["next(chunked(count(), 3))","returns at once","[0, 1, 2]: lazy"],"hl":[2]}},
+      f: [["func","mem","good","returns at once"]], note: "assert fetch.__name__ == \"fetch\"      # wraps not forgotten", m: ["next(chunked(count(), 3))","returns at once","[0, 1, 2]: lazy"] },
+    { tag: "RECAP", n: "The service holds", h: "What do you keep?", 
+      p: ["The weather function is three lines long again, and above it stand `@memoize` and `@retry(times=3)`. Decorator: a function that takes a function and returns a wrapper, with arguments one level more. Retry: return, raise, wait. Memoize: a dict, `in`, hashable arguments. Generator: `yield` stops and remembers, the caller determines the pace. Chunked: one iterator, `islice` until it is empty. Endless: `while True` with `yield`, cut with `islice` or `takewhile`.",
+          "The common idea is memory without a class: in the closure or in the stopped frame. The common error is the wrong place: a counter in the wrapper in place of outside, a `list` around an endless stream, an `except` that catches too much. The next lesson adds what all of this has left out: several threads at once. There even the counter in the closure needs a lock."],
+      c: ["key","Closure and stopped frame are memory. Look at which level a variable stands."], on: ["state"], o: {"mem":{"l":"The service holds","c":["retry, memoize, chunked, endless","ten lines each","from memory"],"hl":[2]}},
+      f: [["state","mem","good","ten lines each"]], note: "wraps, nonlocal, islice, takewhile, yield from", m: ["retry, memoize, chunked, endless","ten lines each","from memory"],
+      table: [["Task","Core","Trap"],["decorator","`f = d(f)`","`return`, `wraps`"],["retry","`return` in `try`, `raise` at the end","catches everything"],["memoize","`if key in cache`","lists, grows for ever"],["chunked","`iter`, `islice`","list without `iter`, n = 0"],["endless","`while True: yield`","`if` in place of `takewhile`"]] },
+  ],
+  code: { title: 'PYTHON', name: "shaky_service.py", src: `import random
+import time
+from functools import wraps
+
+def retry(times=3, on=(ConnectionError, TimeoutError), delay=0.1, sleep=time.sleep):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(times):
+                try:
+                    return func(*args, **kwargs)
+                except on:
+                    if attempt == times - 1:
+                        raise                                  # the original error
+                    sleep(delay * 2 ** attempt * random.uniform(0.5, 1))
+        return wrapper
+    return decorator
+
+def memoize(func):
+    cache = {}
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        key = args, tuple(sorted(kwargs.items()))
+        if key not in cache:                                   # not: if not cache.get(key)
+            cache[key] = func(*args, **kwargs)
+        return cache[key]
+    wrapper.cache = cache
+    return wrapper
+
+waits = []
+answers = iter([ConnectionError("down"), TimeoutError("slow"), "sun"])
+
+@memoize
+@retry(times=3, sleep=waits.append)
+def fetch(city):
+    """Ask the weather service."""
+    answer = next(answers)
+    if isinstance(answer, Exception):
+        raise answer
+    return f"{city}: {answer}"
+
+print(fetch("Rome"), "|", fetch("Rome"), "|", len(waits), "pauses, growing:", waits[1] > waits[0] / 2)
+print(fetch.__name__, fetch.__doc__, list(fetch.cache))
+
+@retry(times=2, sleep=waits.append)
+def always_down():
+    raise ConnectionError("still down")
+
+@retry(times=5, sleep=waits.append)
+def typo():
+    calls.append(1)
+    return 1 / 0
+
+calls = []
+for f in (always_down, typo):
+    try:
+        f()
+    except Exception as e:
+        print(f"{f.__name__}: {type(e).__name__}: {e}")
+print("the typing error was tried", len(calls), "time")
+
+@memoize
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(80), len(fib.cache))`, out: `Rome: sun | Rome: sun | 2 pauses, growing: True
+fetch Ask the weather service. [(('Rome',), ())]
+always_down: ConnectionError: still down
+typo: ZeroDivisionError: division by zero
+the typing error was tried 1 time
+23416728348467685 81
+` },
+  codes: [{ title: 'PYTHON', name: "streams.py", src: `from collections import deque
+from functools import wraps
+from itertools import count, islice, takewhile
+
+def chunked(items, n):
+    if n < 1:
+        raise ValueError("n must be at least 1")
+    def chunks():
+        it = iter(items)                          # one iterator for all chunks
+        while chunk := list(islice(it, n)):
+            yield chunk
+    return chunks()                               # so the ValueError comes at once
+
+def fibonacci():
+    a, b = 0, 1
+    while True:
+        yield a
+        a, b = b, a + b
+
+print(list(chunked("abcdefg", 3)), next(chunked(count(), 3)))
+print(list(islice(fibonacci(), 10)), list(takewhile(lambda x: x < 20, fibonacci())))
+try:
+    chunked([1], 0)
+except ValueError as e:
+    print("at once:", e)
+
+log = []
+def read(lines):
+    for line in lines:
+        log.append(f"read {line}")
+        yield line
+
+lines = read(["ok 1", "ERROR 2", "ERROR 3", "ok 4", "ERROR 5"])
+errors = (line for line in lines if "ERROR" in line)
+numbers = (int(line.split()[1]) for line in errors)
+print("nothing read yet:", log)
+print(next(chunked(numbers, 2)), "after", len(log), "of 5 lines")
+
+def announce(name):
+    print("decorate", name, end="; ")
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args):
+            print(name, "before", end="; ")
+            result = func(*args)
+            print(name, "after", end="; ")
+            return result
+        return wrapper
+    return decorator
+
+@announce("a")
+@announce("b")
+def f(x):
+    print("f", end="; ")
+    return x + 1
+
+print()
+print("result", f(1))
+
+def limited(n, per, clock, sleep):
+    def decorator(func):
+        times = deque(maxlen=n)                   # shared by all calls
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if len(times) == n and (rest := times[0] + per - clock()) > 0:
+                sleep(rest)
+            times.append(clock())
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+now = [0.0]                                       # a clock for the test, nobody waits
+def pause(seconds):
+    now[0] += seconds
+
+@limited(3, per=1, clock=lambda: now[0], sleep=pause)
+def ask(i):
+    return i, round(now[0], 1)
+
+print([ask(i) for i in range(7)])`, out: `[['a', 'b', 'c'], ['d', 'e', 'f'], ['g']] [0, 1, 2]
+[0, 1, 1, 2, 3, 5, 8, 13, 21, 34] [0, 1, 1, 2, 3, 5, 8, 13]
+at once: n must be at least 1
+nothing read yet: []
+[2, 3] after 3 of 5 lines
+decorate a; decorate b; 
+a before; b before; f; b after; a after; result 2
+[(0, 0.0), (1, 0.0), (2, 0.0), (3, 1.0), (4, 1.0), (5, 1.0), (6, 2.0)]
+` }],
+  quiz: [["What does `@retry(3)` above `def f` mean?",["f = retry(f, 3)","f = retry(3)(f)","f = retry(f(3))"],1,"retry(3) returns the decorator, which then gets the function."],["Why `if key in cache` and not `if cache.get(key)`?",["It is shorter","get raises a KeyError","Stored results such as 0 or None would be calculated again"],2,"They are false, although they are there."],["`[x for x in fibonacci() if x < 100]`",["never ends","gives all numbers below 100","raises StopIteration"],0,"The filter goes on asking for ever. takewhile stops at the first one that is too large."]],
+  cheat: ["`@d` means `f = d(f)`; `@d(x)` means `f = d(x)(f)`; always `@wraps(func)` and `return`.","Applied from below, run from above; decorator code runs once at import.","Retry: `return` in `try`; last attempt `raise`; only certain exceptions; pause × 2 plus chance.","Memoize: `if key in cache`; pure function, hashable arguments, limited size.","State: one level outside the wrapper, with `nonlocal`.","Chunked: `it = iter(items)`; `while chunk := list(islice(it, n)): yield chunk`.","Endless: `while True: yield`; cut with `islice`, `takewhile`, never with `if`.","Chains of generators: constant memory, one pass, errors appear late."],
+}),
+/* == end coding-decorators-generators == */
 };

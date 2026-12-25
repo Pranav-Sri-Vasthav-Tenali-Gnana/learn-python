@@ -891,4 +891,286 @@ class SortedList:
         return f"SortedList({self._items})"`],
 ],
 /* == end coding-oop == */
+/* == coding-decorators-generators == */
+'coding-decorators-generators': [
+  ["m", "What does `@timed` above `def f` mean?", ["`timed(f())`","`f = timed(f)`","`f = timed()`","`timed = f`"], 1, "The name f then points to whatever timed returns."],
+  ["m", "A decorated function suddenly always returns None. What is the most likely cause?", ["`wraps` is missing","The function is a generator","The wrapper does not return the result","The decorator is used twice"], 2, "`return func(*args, **kwargs)` or `return result`."],
+  ["m", "What is `functools.wraps` for?", ["It makes the function faster","It catches errors","It is needed so that the wrapper gets arguments","Name, docstring and other data of the original function are kept"], 3, "Without it `f.__name__` is \"wrapper\"."],
+  ["m", "How many nested functions does the usual form of `@retry(times=3)` have?", ["Three: settings, function, call","One","Two","Four"], 0, "retry(times=3) returns the decorator, which returns the wrapper."],
+  ["m", "What should a retry decorator do after the last failed attempt?", ["Return None","Let the original exception through with `raise`","Try once more","Return the exception as a value"], 1, "None would hide the error, and the caller would fail elsewhere."],
+  ["m", "Why should retry not catch `Exception`?", ["That is a SyntaxError","It would be slower","It would also repeat errors in the program that never go away","Exception does not include ConnectionError"], 2, "Only errors that may disappear are worth repeating."],
+  ["m", "What is jitter for with growing pauses?", ["To shorten the pause","It is needed for tests","To keep the order of requests","So that many clients do not all return at the same moment"], 3, "A random part spreads the load."],
+  ["m", "Which operation must not simply be repeated?", ["A payment without a unique id","Reading a web page","Asking for the time","Deleting a file that may already be gone"], 0, "The first attempt may have succeeded although no answer came."],
+  ["m", "`if cache.get(key): return cache[key]`. What is wrong?", ["get changes the dict","KeyError for new keys","Results such as 0, \"\" or None are calculated again each time","Nothing"], 2, "Test with `key in cache`."],
+  ["m", "What happens with `memoize` if a list is passed as an argument?", ["It is copied","TypeError: unhashable type","It works by identity","The cache is emptied"], 1, "The key must be hashable. Pass a tuple."],
+  ["m", "Which function should not be memoized?", ["`fib(n)`","`is_prime(n)`","`len_of_word(s)`","`current_price(product)`"], 3, "The result changes without a change of the arguments. At best with a short expiry time."],
+  ["m", "`@a` stands above `@b` above `def f`. What runs first when f is called?", ["The part before the call in a’s wrapper","The part in b’s wrapper","f itself","That is not fixed"], 0, "f = a(b(f)): applied from below, run from above."],
+  ["m", "When does the code run that stands in the decorator but outside the wrapper?", ["With each call","With the first call","Once, when the function is defined","Never"], 2, "So at import. With each call only the wrapper runs."],
+  ["m", "A counter in the wrapper is always 1. Why?", ["Because of `wraps`","It is created anew with each call and belongs one level further out","Integers cannot be counted","A `global` is missing"], 1, "`calls = 0` outside, `nonlocal calls` in the wrapper."],
+  ["m", "`while chunk := list(islice(items, n))` with a list `items` never ends. Why?", ["islice is endless","n is too small","The walrus is wrong","islice begins at the front of the list each time; `it = iter(items)` is missing"], 3, "Only an iterator remembers its position."],
+  ["m", "How do you take all Fibonacci numbers below 100 from an endless generator?", ["`takewhile(lambda x: x < 100, fibonacci())`","`[x for x in fibonacci() if x < 100]`","`filter(lambda x: x < 100, fibonacci())` in a list","`list(fibonacci())[:100]`"], 0, "All the others never end."],
+  ["m", "What happens at the call `g = numbers()` of a generator function?", ["It runs up to the first yield","Nothing in the body runs yet","It runs completely","It returns the first value"], 1, "The body starts only with the first next. So checks inside come late."],
+  ["m", "What is an advantage of a chain of generators over functions that return lists?", ["It can be read several times","Errors come earlier","Memory stays constant, and the first result comes at once","It is always faster"], 2, "One element at a time goes through all stages."],
+  ["m", "What must a decorator for `async def` functions look like?", ["As always","With `yield`","With `threading`","The wrapper is `async def` and awaits the function"], 3, "Otherwise it only gets the coroutine, before anything has run."],
+  ["m", "What does `yield from other()` do?", ["It passes on all values of other, one after the other","It yields the generator itself as one value","It ends the generator","It makes a list from other"], 0, "Shorter than a for loop with yield."],
+  ["o", `def d(f):
+    print("d", end=" ")
+    def w():
+        print("w", end=" ")
+        return f()
+    return w
+@d
+def f():
+    return "f"
+print("-", f(), f())`, ["d w - f w f","d - w w f f","d w w - f f","- d w f d w f"], 2, "d runs with the def. print evaluates its arguments first, so both w are written before the rest."],
+  ["o", `def d(f):
+    def w(*a):
+        f(*a)
+    return w
+@d
+def add(a, b):
+    return a + b
+print(add(1, 2), add.__name__)`, ["3 add","None add","None w","3 w"], 2, "Both slips at once: no return and no wraps."],
+  ["o", `def a(f): return lambda: "a" + f() + "a"
+def b(f): return lambda: "b" + f() + "b"
+@a
+@b
+def f(): return "-"
+print(f())`, ["ab-ba","ba-ab","aabb-","a-a"], 0, "f = a(b(f)): b is inside, a outside."],
+  ["o", `def counter():
+    n = 0
+    def up():
+        nonlocal n
+        n += 1
+        return n
+    return up
+x, y = counter(), counter()
+print(x(), x(), y())`, ["1 1 1","1 2 3","0 1 0","1 2 1"], 3, "Each call of counter creates a closure of its own."],
+  ["o", `from itertools import islice
+def g():
+    n = 1
+    while True:
+        yield n
+        n *= 3
+it = g()
+print(list(islice(it, 3)), next(it), next(g()))`, ["[1, 3, 9] 1 1","[1, 3, 9] 27 1","[1, 3, 9] 27 81","[3, 9, 27] 81 3"], 1, "The same iterator goes on, a new call begins at the front."],
+  ["o", `from itertools import islice
+it = iter("abcde")
+print([ "".join(islice(it, 2)) for _ in range(4)])`, ["['ab', 'cd', 'e', '']","['ab', 'ab', 'ab', 'ab']","['ab', 'cd', 'e']","StopIteration"], 0, "islice raises no error when the source is empty, it just gives nothing."],
+  ["o", `def g():
+    print("start", end=" ")
+    yield 1
+    print("end", end=" ")
+x = g()
+print("made", next(x), next(x, "none"))`, ["made start 1 end none","start made 1 end none","start end made 1 none","start made end 1 none"], 2, "The arguments are evaluated before print writes. The body starts with the first next."],
+  ["o", `calls = []
+def memo(f):
+    cache = {}
+    def w(n):
+        if n not in cache:
+            calls.append(n)
+            cache[n] = f(n)
+        return cache[n]
+    return w
+@memo
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(5), calls)`, ["5 [5, 4, 3, 2, 1, 0, 1, 2, 3]","5 [0, 1, 2, 3, 4, 5]","8 [5, 4, 3, 2, 1, 0]","5 [5, 4, 3, 2, 1, 0]"], 3, "Each value once, first downwards. The rest are hits."],
+  ["o", `def retry(f):
+    def w():
+        for i in range(3):
+            try:
+                return f(i)
+            except ValueError:
+                print("x", end=" ")
+    return w
+@retry
+def f(i):
+    if i < 5: raise ValueError
+    return i
+print(f())`, ["x x x ValueError","x x x None","x x 2","x x x x x 5"], 1, "After the loop nothing is returned. The raise at the last attempt is missing."],
+  ["o", `from itertools import takewhile, dropwhile
+a = [1, 3, 5, 2, 7]
+print(list(takewhile(lambda x: x % 2, a)), list(dropwhile(lambda x: x % 2, a)))`, ["[1, 3, 5] [2, 7]","[1, 3, 5, 7] [2]","[1, 3, 5, 7] [2, 7]","[1, 3, 5] [2]"], 0, "takewhile stops at the first miss, dropwhile lets everything through after it."],
+  ["o", `def f():
+    yield from [1, 2]
+    return 3
+    yield 4
+print(list(f()), sum(f()))`, ["[1, 2, 3] 6","[1, 2, 4] 7","[1, 2] 3","[[1, 2]] 3"], 2, "return ends the generator, its value does not appear in the loop."],
+  ["o", `fs = [lambda: i for i in range(3)]
+gs = [lambda i=i: i for i in range(3)]
+print([f() for f in fs], [g() for g in gs])`, ["[0, 1, 2] [0, 1, 2]","[2, 2, 2] [2, 2, 2]","[0, 1, 2] [2, 2, 2]","[2, 2, 2] [0, 1, 2]"], 3, "The closure remembers the variable, not the value. The default value is evaluated at once."],
+  ["t", "Write down in words how a retry decorator with arguments is built.", "The outer function takes the settings: number of attempts, exceptions, pause. It returns the decorator, which takes the function. This returns the wrapper with *args and **kwargs, marked with wraps. In the wrapper a loop runs over the attempts. In the try I return the result at once. In the except for the given exceptions I raise again at the last attempt, otherwise I sleep, with a pause that doubles and a random part. Other exceptions go through immediately. The sleep function is a parameter, so tests do not wait."],
+  ["t", "What can go wrong when operations are repeated automatically?", "The first attempt may have worked, only the answer got lost. Then the second one pays, orders or sends again. So only idempotent operations may be repeated, or the request carries a unique id by which the server recognises it. Repeating errors that never go away wastes time, for example 404 or a TypeError. Many clients that repeat at the same time overload a service that is just recovering, hence growing pauses with chance. And several layers with retry multiply: three times three attempts."],
+  ["t", "How does memoize work, and when must you not use it?", "A dict in the closure stores the result under the arguments. The wrapper looks whether the key is there, otherwise calls the function and stores the result. I must not use it for functions whose result changes over time or that have effects, such as sending. Arguments have to be hashable. Without a limit the dict grows for ever, so lru_cache with maxsize. For methods self is part of the key, and the cache keeps the objects alive. Mutable results are shared by all callers."],
+  ["t", "Explain in which order several decorators act, with an example where it matters.", "@a above @b above f means f = a(b(f)). So b is applied first and lies inside, a lies outside and runs first when calling. For example memoize above retry: the cache sees the final result, and a hit does not reach the retry at all. The other way round would also work, but each attempt would go through the cache. Another example is a route decorator of a web framework: it must stand at the top, because it registers exactly the function that it gets, and otherwise the login check below is missing."],
+  ["t", "What does a generator remember between two calls of `next`, and where?", "When a yield is reached, the function is stopped, and its frame stays in memory: local variables, the position in the code, also open try and with blocks. The generator object holds this frame. The next next continues right behind the yield. If the function returns, StopIteration is raised. If the generator is thrown away before the end, close raises GeneratorExit at the yield, so that finally blocks run. In contrast to a normal call the frame is therefore not removed after the first result."],
+  ["t", "How do you write `chunked` for any iterable? What do you ask before?", "I ask whether the last short chunk should come as well and what happens with n below 1. Then I create one iterator with iter(items) and repeatedly take list(islice(it, n)) from it, until an empty list comes. Each non-empty list is yielded. The iter is important, since with a list islice would begin at the front each time. It is lazy, so also usable for files and endless streams. Since Python 3.12 there is itertools.batched, which gives tuples. The check of n should run at the call, not only at the first next."],
+  ["t", "When is a class better than a closure as a decorator, and what is the difficulty?", "If the wrapper has much state or offers additional methods, such as clearing the cache or reading statistics, a class with __call__ is clearer. The state then stands in attributes and can be inspected. The difficulty is methods: a function becomes a bound method when accessed through an instance, because it is a descriptor. An object of my class does not, so self is missing in the call. I would have to write __get__ as well. That is why simple decorators stay functions, with attributes on the wrapper if necessary."],
+  ["t", "What advantages and disadvantages do pipelines of generators have?", "Each stage takes an iterable and yields elements, so they can be combined and tested on their own. Only one element at a time is in memory, the first result comes at once, and if the consumer stops, the rest is never read. Disadvantages: they can be read only once, have no len and no index, and errors appear only while reading, far from the place where the generator was created. A file must still be open when it is read. For small data that is needed several times lists are simpler."],
+  ["t", "How do you test a decorator such as retry?", "With a small fake function that is controlled by a list: first two errors, then a result. I check the result and that it was called three times. Second case: more errors than attempts, then the original exception must arrive. Third: an exception that is not in the list must come through after a single call. I hand in the sleep function as a parameter and collect the pauses in a list, so that the test takes no time and I can check that they grow. Finally I check that __name__ has been kept."],
+  ["t", "Why does a filter not end on an endless generator, and what do you use instead?", "filter or an if in a comprehension only decides for each element whether it is kept. It cannot know that no further match will come, so it goes on asking for ever. If the sequence is rising and I want everything up to a limit, takewhile is right, because it stops at the first element that does not fit. For a number of elements islice, for the first match next with a generator expression. In doing so list must never stand around the endless part itself, only around the part that has been cut."],
+  ["c", "Retry", "Write `retry(times, on, delay=1, sleep=time.sleep)`: a decorator with arguments. `on` is an exception or a tuple of them. Pauses: delay, 2 · delay, 4 · delay … (no chance here, and no pause after the last attempt). After the last failure the original exception arrives. Name and docstring are kept.", `import time
+
+def retry(times, on, delay=1, sleep=time.sleep):
+    def decorator(func):
+        def wrapper(*args, **kwargs):
+            for i in range(times):
+                try:
+                    return func(*args, **kwargs)
+                except Exception:
+                    sleep(delay)
+        return wrapper
+    return decorator`, `pauses, calls = [], []
+def make(script, times, on=(ConnectionError, TimeoutError)):
+    pauses.clear(); calls.clear()
+    steps = iter(script)
+    @retry(times, on, delay=1, sleep=pauses.append)
+    def fetch(city, unit="C"):
+        """Weather."""
+        calls.append((city, unit))
+        step = next(steps)
+        if isinstance(step, Exception):
+            raise step
+        return step
+    return fetch
+f = make([ConnectionError(), TimeoutError(), "sun"], 4)
+assert f("Rome", unit="F") == "sun" and calls == [("Rome", "F")] * 3 and pauses == [1, 2]
+assert f.__name__ == "fetch" and f.__doc__ == "Weather."
+last = ConnectionError("third")
+f = make([ConnectionError("first"), ConnectionError("second"), last], 3)
+try:
+    f("Rome")
+except ConnectionError as e:
+    assert e is last
+else:
+    raise AssertionError("the error must arrive")
+assert pauses == [1, 2], "no pause after the last attempt"
+f = make([KeyError("x"), "sun"], 3)
+try:
+    f("Rome")
+except KeyError:
+    assert len(calls) == 1 and pauses == []
+else:
+    raise AssertionError("a KeyError must not be repeated")
+assert make([None], 3, on=ValueError)("Rome") is None and len(calls) == 1`, `import time
+from functools import wraps
+
+def retry(times, on, delay=1, sleep=time.sleep):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(times):
+                try:
+                    return func(*args, **kwargs)
+                except on:
+                    if attempt == times - 1:
+                        raise
+                    sleep(delay * 2 ** attempt)
+        return wrapper
+    return decorator`],
+  ["c", "Memoize with a limit", "Write `memoize(maxsize)`: a decorator with an argument that keeps the `maxsize` most recently used results (LRU). Keyword arguments count, `None` as a result is stored as well. `f.cache_clear()` empties it. Do not use `lru_cache`.", `def memoize(maxsize):
+    cache = {}
+    def decorator(func):
+        def wrapper(*args, **kwargs):
+            if cache.get(args):
+                return cache[args]
+            cache[args] = func(*args, **kwargs)
+            return cache[args]
+        return wrapper
+    return decorator`, `calls = []
+@memoize(2)
+def f(x, k=0):
+    calls.append((x, k))
+    return None if x == 0 else x + k
+assert f(1) == 1 and f(1) == 1 and calls == [(1, 0)]
+assert f(0) is None and f(0) is None and calls == [(1, 0), (0, 0)], "None is a result, too"
+f(1)                      # 1 has just been used, so 0 is the oldest
+assert f(2) == 2
+calls.clear()
+f(1); f(2)
+assert calls == [], "1 and 2 must still be there"
+f(0)
+assert calls == [(0, 0)], "0 had to go"
+calls.clear()
+assert f(5, k=1) == 6 and f(5, k=2) == 7 and len(calls) == 2, "keyword arguments count"
+f.cache_clear(); calls.clear()
+f(5, k=2)
+assert calls == [(5, 2)] and f.__name__ == "f"`, `from collections import OrderedDict
+from functools import wraps
+
+def memoize(maxsize):
+    def decorator(func):
+        cache = OrderedDict()
+
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            key = args, tuple(sorted(kwargs.items()))
+            if key in cache:
+                cache.move_to_end(key)
+                return cache[key]
+            result = cache[key] = func(*args, **kwargs)
+            if len(cache) > maxsize:
+                cache.popitem(last=False)
+            return result
+
+        wrapper.cache_clear = cache.clear
+        return wrapper
+    return decorator`],
+  ["c", "Streams", "Write three generators that work for endless input too: `chunked(items, n)` (lists of n, the last may be shorter), `primes()` (all primes, endless) and `interleave(*iterables)` (one from each in turn; whoever is empty drops out).", `from itertools import chain
+
+def chunked(items, n):
+    items = list(items)
+    for i in range(0, len(items), n):
+        yield items[i:i + n]
+
+def primes():
+    yield from (n for n in range(2, 100) if all(n % d for d in range(2, n)))
+
+def interleave(*iterables):
+    for group in zip(*iterables):
+        yield from group`, `from itertools import count, islice
+class Endless:
+    def __iter__(self):
+        for i in range(1000):
+            yield i
+        raise AssertionError("reads too much: not lazy")
+assert next(iter(chunked(Endless(), 3))) == [0, 1, 2]
+assert list(chunked([1, 2, 3, 4, 5], 2)) == [[1, 2], [3, 4], [5]] and list(chunked("", 2)) == []
+assert list(islice(primes(), 10)) == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+assert next(islice(primes(), 1000, None)) == 7927
+assert list(interleave("ab", [1, 2, 3], "")) == ["a", 1, "b", 2, 3] and list(interleave()) == []
+assert list(islice(interleave(count(), "x"), 4)) == [0, "x", 1, 2]`, `from itertools import count, islice
+
+def chunked(items, n):
+    it = iter(items)
+    while chunk := list(islice(it, n)):
+        yield chunk
+
+def primes():
+    found = []
+    for n in count(2):
+        for p in found:
+            if p * p > n:
+                yield n
+                found.append(n)
+                break
+            if n % p == 0:
+                break
+        else:
+            yield n
+            found.append(n)
+
+def interleave(*iterables):
+    iterators = [iter(x) for x in iterables]
+    while iterators:
+        alive = []
+        for it in iterators:
+            for x in it:
+                yield x
+                alive.append(it)
+                break
+        iterators = alive`],
+],
+/* == end coding-decorators-generators == */
 };
