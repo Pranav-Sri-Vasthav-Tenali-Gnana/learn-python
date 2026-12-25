@@ -201,4 +201,234 @@ reflected: [('id', 'INTEGER'), ('name', 'VARCHAR(40)'), ('price', 'INTEGER')]
   cheat: ["`create_engine(url)`: once per process, connects only when needed.","`with engine.begin() as conn:` commit at the end, rollback on an error.","`Table(\"bike\", metadata, Column(…))`, columns by `bike.c.km`.","`select(…).where(a, b).order_by(…).limit(n)`: each call gives a new statement.","`or_`, `and_`, `is_(None)`, `in_([…])`; never `and`, `or`.","`scalars`, `scalar`, `mappings`, `one`, `one_or_none`, `first`.","`conn.execute(insert(t), [dict, …])`; `.returning(…)`; `rowcount`.","`print(stmt)`, `stmt.compile(engine)`, `echo=True` show the SQL."],
 }),
 /* == end sqlalchemy-core == */
+/* == orm-mapping == */
+'orm-mapping': lesson({
+  min: 33,
+  learn: ["Write mapped classes with type hints","Decide which column a type becomes","Use Annotated and mixins against repetition","Give every constraint a name","Know what defaults do and when","Choose between plain classes and dataclasses"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cls","Class","code","Mapped, mapped_column"],["map","Mapper","layers","joins class and table"],["table","Table","db","columns, constraints"],["obj","Object","user","a row in memory"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The vet", h: "How does a class become a table?", 
+      p: ["A vet keeps a list of animals: name, kind, weight, birthday, owner. With Core we would describe the table and get rows. But here there are rules: a weight must be positive, the age is calculated, a dead animal gets no reminder for vaccinations. Such rules want to stand next to the data, so in a class. The ORM joins both. A class describes the table, and each object of the class is one row.",
+          "That sounds simple, and the first class takes two minutes. The trouble comes later, and it comes from small things in the mapping. A column that may be empty although nobody wanted it. A rule in the table that has no name, so that nobody can drop it. An enum that stores something else than expected. This lesson builds the classes of the practice in such a way that these surprises do not happen. How objects are loaded and saved is the topic of the next one."],
+      c: ["key","One class, one table. One object, one row. Rules stand next to the data."], on: ["cls"], o: {"mem":{"l":"The vet","c":["class Pet(Base)","mapping","table pet, and Pet objects for its rows"],"hl":[2]}},
+      f: [["cls","mem","good","mapping"]], note: "class Pet(Base): __tablename__ = \"pet\"", m: ["class Pet(Base)","mapping","table pet, and Pet objects for its rows"] },
+    { tag: "CONCEPT", n: "The first class", h: "What do Mapped and mapped_column do?", 
+      p: ["All classes inherit from one `Base` of your own: `class Base(DeclarativeBase): pass`. Then `class Pet(Base)`, a `__tablename__`, and the columns as annotations: `id: Mapped[int] = mapped_column(primary_key=True)` and `name: Mapped[str]`. `Mapped[str]` tells two readers something. The type checker learns that `pet.name` is a text. SQLAlchemy learns that a `VARCHAR` is needed. `mapped_column(...)` adds what a type cannot say: length, key, index, default.",
+          "`Base` holds the `metadata` with all tables, so `Base.metadata.create_all(engine)` works as in Core, and `Pet.__table__` is an ordinary `Table`. At least one primary key is necessary, since the ORM has to know which object belongs to which row. In old code you see `Column(Integer)` without annotations and `declarative_base()`. That still works, but type checkers understand little of it. For new code take the form with `Mapped`."],
+      c: ["key","`Mapped[type]` says what it is in Python. `mapped_column` adds what only the database needs."], on: ["cls"], o: {"mem":{"l":"The first class","c":["name: Mapped[str] = mapped_column(String(40))","mapping","name VARCHAR(40) NOT NULL"],"hl":[2]}},
+      f: [["cls","mem","good","mapping"]], note: "id: Mapped[int] = mapped_column(primary_key=True)", m: ["name: Mapped[str] = mapped_column(String(40))","mapping","name VARCHAR(40) NOT NULL"] },
+    { tag: "CONCEPT", n: "Empty or not", h: "Where does NOT NULL come from?", 
+      p: ["From the type. `Mapped[str]` becomes `NOT NULL`, and `Mapped[str | None]` allows `NULL`. That is the nicest thing about the new form: the type checker now warns if you use `pet.chip.upper()` without looking for `None`, and the database refuses what must not be missing. Both come from one place. In the old form with `Column`, empty was allowed by default, and that is why old databases are full of columns in which `NULL` was never intended.",
+          "You can separate the two with `mapped_column(nullable=False)` for a type with `None`. Sometimes this makes sense, for example while an object is being built step by step. Usually it is a lie to one of the two readers. Also think about what empty means: `chip = None` may mean “has none” or “we do not know”. If the difference matters for the program, it needs a column of its own. And an empty text is something else than `NULL`, so decide on one of them."],
+      c: ["key","`Mapped[str]` is NOT NULL, `Mapped[str or None]` may be empty. One place for both readers."], on: ["table"], o: {"mem":{"l":"Empty or not","c":["chip: Mapped[str or None]","mapping","chip VARCHAR, may be NULL"],"hl":[2]}},
+      f: [["table","mem","good","mapping"]], note: "chip: Mapped[str | None] = mapped_column(String(15), unique=True)", m: ["chip: Mapped[str or None]","mapping","chip VARCHAR, may be NULL"] },
+    { tag: "CONCEPT", n: "Types", h: "Which column does a type become?", 
+      p: ["There is a table for it: `int` becomes `INTEGER`, `str` a `VARCHAR` without a length, `float`, `bool`, `bytes`, `Decimal` a `NUMERIC`, `date`, `datetime`, `UUID`. Two of these are often not what you want. `VARCHAR` without a length is right for PostgreSQL, but MySQL refuses the table. And `datetime` becomes a time without a zone. So change the table for your whole project: `type_annotation_map = {str: String(200), datetime: DateTime(timezone=True)}` in `Base`.",
+          "An `enum.Enum` works too, and here is a trap. By default the **name** of the member is stored, so `DOG` and not `\"dog\"`. In PostgreSQL a type of its own is created, and a new member needs a migration. If you want the values, write `Enum(Kind, values_callable=lambda e: [m.value for m in e])`, and `native_enum=False` gives a simple text column. Lists and dictionaries have no automatic type: say `mapped_column(JSON)`."],
+      c: ["warn","`datetime` has no zone by default, and an Enum stores the names of its members."], on: ["map"], o: {"mem":{"l":"Types","c":["Kind.DOG = \"dog\"","Enum by default","the column contains 'DOG'"],"hl":[2]}},
+      f: [["map","mem","good","Enum by default"]], note: "type_annotation_map = {str: String(200), datetime: DateTime(timezone=True)}", m: ["Kind.DOG = \"dog\"","Enum by default","the column contains 'DOG'"] },
+    { tag: "SOLUTION", n: "Annotated", h: "How do you avoid writing the same thing twenty times?", 
+      p: ["Every table has the same key, many have a money column. With `Annotated` you give such a column a name: `intpk = Annotated[int, mapped_column(primary_key=True)]`, and then `id: Mapped[intpk]`. For money `Money = Annotated[Decimal, mapped_column(Numeric(10, 2))]` and `price: Mapped[Money]`. The type checker still sees `int` and `Decimal`. SQLAlchemy takes the rest from the note, and `Mapped[Money | None]` works as well.",
+          "What belongs together as a group goes into a mixin: a normal class without `Base`, for example `class Stamped` with `created` and `updated`. `class Pet(Stamped, Base)` gets both columns. Foreign keys and relationships in a mixin need `@declared_attr`, because each class must get one of its own. Do not go too far with this. Three small mixins are practical, but a table whose columns are spread over six classes can no longer be read by anyone."],
+      c: ["key","`Annotated` for one kind of column, a mixin for a group of columns."], on: ["cls"], o: {"mem":{"l":"Annotated","c":["Mapped[Money]","Annotated[Decimal, mapped_column(Numeric(10, 2))]","NUMERIC(10, 2) NOT NULL"],"hl":[2]}},
+      f: [["cls","mem","good","Annotated[Decimal, mapped_column(Numeric(10, 2))]"]], note: "intpk = Annotated[int, mapped_column(primary_key=True)]", m: ["Mapped[Money]","Annotated[Decimal, mapped_column(Numeric(10, 2))]","NUMERIC(10, 2) NOT NULL"] },
+    { tag: "PROBLEM", n: "Rules without names", h: "Why should every constraint have a name?", 
+      p: ["`unique=True`, `ForeignKey(...)`, `CheckConstraint(...)`: if you give no name, the database invents one, each in its own way, or SQLite none at all. You only notice when you want to change something. To remove a rule, Alembic needs its name, and it stops with “Constraint must have a name”. In the error message `pet_check1` tells nobody which rule was broken. Later repair is laborious, because the names in test and production differ.",
+          "The remedy is four lines at the very beginning: a `naming_convention` in the `MetaData` of your `Base`. It says how names are built: `uq_%(table_name)s_%(column_0_name)s` for unique, `fk_…`, `ix_…`, `pk_…`. For `ck` your own part is needed, so `CheckConstraint(\"weight > 0\", name=\"weight_positive\")` becomes `ck_pet_weight_positive`. Do this before the first migration. Afterwards all existing rules have to be renamed."],
+      c: ["warn","Set the naming convention before the first migration. Afterwards it is hard work."], bad: ["table"], o: {"mem":{"l":"Rules without names","c":["unique=True on chip","naming_convention","uq_pet_chip, the same everywhere"],"hl":[2]}},
+      f: [["table","mem","bad","naming_convention"]], note: "metadata = MetaData(naming_convention={\"uq\": \"uq_%(table_name)s_%(column_0_name)s\", …})", m: ["unique=True on chip","naming_convention","uq_pet_chip, the same everywhere"] },
+    { tag: "CONCEPT", n: "Rules over several columns", h: "Where do checks and indexes go?", 
+      p: ["What concerns one column stands with the column: `unique=True`, `index=True`. What concerns several goes into `__table_args__`, a tuple: `UniqueConstraint(\"owner_id\", \"name\")`, `CheckConstraint(\"weight > 0\", name=\"weight_positive\")`, `Index(\"ix_pet_kind_born\", \"kind\", \"born\")`. The comma at the end matters if there is only one entry, or it is not a tuple. Options for the table may stand at the end as a dictionary, for example the schema.",
+          "Why rules in the database, if the class can check as well? Because the class is not the only way in. An import, a second service, a correction by hand in `psql`: they all pass by your Python. And two requests at the same time can both check “is this chip number free?” and both get a yes. Only the unique rule in the table can really prevent this. So check in Python for a friendly message, and in the database for the truth."],
+      c: ["key","The class checks for good messages, the database for the truth. You need both."], on: ["table"], o: {"mem":{"l":"Rules over several columns","c":["two requests, the same chip","UNIQUE","one of them gets an IntegrityError"],"hl":[2]}},
+      f: [["table","mem","good","UNIQUE"]], note: "__table_args__ = (UniqueConstraint(\"owner_id\", \"name\"), CheckConstraint(\"weight > 0\", name=\"weight_positive\"))", m: ["two requests, the same chip","UNIQUE","one of them gets an IntegrityError"] },
+    { tag: "CONCEPT", n: "Objects", h: "What can an instance do before it is saved?", 
+      p: ["Without anything further you may write `Pet(name=\"Rex\", weight=12)`. The base class accepts every mapped name as a keyword and raises a `TypeError` for others. What you leave out is not checked: `Pet()` works, and `pet.name` is then `None`, although the type says `str`. The complaint comes only from the database when it is saved. Your own `__init__` is allowed, and it is **not** called when an object is loaded, because then the data comes from the row.",
+          "You add methods and properties as in every class: `@property def age(self)`, `def vaccinate(self, day)`. For checks when setting a value there is `@validates(\"weight\")`: the function gets the name and the value, and returns the value or raises an error. It is called for the constructor and for assignments, but not on loading and not in an `update()` of Core. Write a `__repr__` too, or your logs will be full of `<Pet object at 0x…>`."],
+      c: ["warn","`Pet()` without a name is accepted. `__init__` does not run when a row is loaded."], on: ["obj"], o: {"mem":{"l":"Objects","c":["Pet(weight=-3)","@validates(\"weight\")","ValueError, before the database is asked"],"hl":[2]}},
+      f: [["obj","mem","good","@validates(\"weight\")"]], note: "@validates(\"weight\")   def _check(self, key, value): …", m: ["Pet(weight=-3)","@validates(\"weight\")","ValueError, before the database is asked"] },
+    { tag: "PROBLEM", n: "Defaults", h: "Why is the value still None?", 
+      p: ["`created: Mapped[datetime] = mapped_column(default=now)` does not work as in a dataclass. The default is filled in when the row is written, not when the object is made. `Pet(name=\"Rex\").created` is `None` until the flush. This confuses many tests. If you need the value at once, set it in the constructor, or use the dataclass form. Pass a function without parentheses: `default=now()` would be calculated once at the start, and every row would get the same time.",
+          "There are three places. `default=` is filled in by SQLAlchemy when it writes. `server_default=func.now()` stands in the table and holds for every program. `onupdate=` gives a new value on each `UPDATE` through SQLAlchemy, but not for a change by hand. When you add a column that must not be empty to a full table, only `server_default` helps, since the existing rows need a value as well. After the flush the object fetches such values from the database."],
+      c: ["warn","`default` works on saving, not on creating. And pass the function, not its result."], bad: ["obj"], o: {"mem":{"l":"Defaults","c":["Pet(name=\"Rex\").created","default=utcnow","None, until the flush"],"hl":[2]}},
+      f: [["obj","mem","bad","default=utcnow"]], note: "created: Mapped[datetime] = mapped_column(server_default=func.now())", m: ["Pet(name=\"Rex\").created","default=utcnow","None, until the flush"] },
+    { tag: "CONCEPT", n: "Dataclasses", h: "What does MappedAsDataclass add?", 
+      p: ["`class Base(MappedAsDataclass, DeclarativeBase)`, and every mapped class becomes a real dataclass, with `__init__`, `__repr__` and `__eq__`. The constructor then knows its parameters. The editor suggests them, and a missing name raises a `TypeError` immediately instead of an error in the database. For columns that the database fills in, you say `init=False`: `id: Mapped[intpk] = mapped_column(init=False)`. `default=` now works on creating the object, as in a dataclass.",
+          "The price: the rules of dataclasses hold as well. Fields without a default have to stand before those with one, unless you use `kw_only=True`. A list needs `default_factory=list`. And `__eq__` compares all fields, so two objects of the same row may be unequal, and the objects are no longer hashable; with `eq=False` it stays as usual. For new projects this form is worth a try. In an old one you can also use it for single classes."],
+      c: ["key","A mapped dataclass checks the arguments at once. Use `init=False` for keys, `kw_only=True` against trouble with the order."], on: ["cls"], o: {"mem":{"l":"Dataclasses","c":["Pet(weight=12)","MappedAsDataclass","TypeError: missing argument 'name'"],"hl":[2]}},
+      f: [["cls","mem","good","MappedAsDataclass"]], note: "class Base(MappedAsDataclass, DeclarativeBase, kw_only=True, eq=False): …", m: ["Pet(weight=12)","MappedAsDataclass","TypeError: missing argument 'name'"] },
+    { tag: "CONCEPT", n: "Changes inside a value", h: "Why is my JSON not saved?", 
+      p: ["`pet.notes[\"allergy\"] = \"nuts\"` on a JSON column: no error, and after the commit nothing is in the table. The ORM notices when an attribute is **set**. Here the attribute stays the same dictionary, only its content changes, and the ORM does not see that. It is the old theme of name and object. You can put in a new dictionary, `pet.notes = {**pet.notes, \"allergy\": \"nuts\"}`, and this is always noticed.",
+          "Or you tell the column that its value may change: `mapped_column(MutableDict.as_mutable(JSON))`. The dictionary then reports its changes to the object. This works for the top level only. A change deeper inside, `pet.notes[\"food\"][\"dry\"] = 2`, is lost again. For such cases call `flag_modified(pet, \"notes\")`. And if you often need to change or search something deep in the JSON, then it is probably not JSON, but a table that nobody has made yet."],
+      c: ["warn","The ORM notices assignments, not changes inside a dictionary. `MutableDict` helps for the top level."], bad: ["obj"], o: {"mem":{"l":"Changes inside a value","c":["pet.notes[\"a\"] = 1","plain JSON column","no UPDATE at all"],"hl":[2]}},
+      f: [["obj","mem","bad","plain JSON column"]], note: "notes: Mapped[dict] = mapped_column(MutableDict.as_mutable(JSON), default=dict)", m: ["pet.notes[\"a\"] = 1","plain JSON column","no UPDATE at all"] },
+    { tag: "CONCEPT", n: "Several kinds in one hierarchy", h: "How do you map inheritance?", 
+      p: ["A dog has a tax number, a parrot a wing span. For subclasses SQLAlchemy knows three ways. One table for all, with a column that names the kind: `polymorphic_on` in the parent, `polymorphic_identity=\"dog\"` in the child. The columns of the children must be allowed to be empty, but every query is quick. One table per class, joined by the key: clean, with a join for each load. And separate tables without a common one, which is seldom useful.",
+          "Asking the parent, `select(Pet)`, gives objects of the right subclass. That is convenient, if you really have different behaviour. Often you do not: then a column `kind` and a dictionary are enough. Inheritance in a database is a decision for years, because changing it later means moving data. Begin with a single table, and take the joined form if the children have many columns of their own that must not be empty."],
+      c: ["key","Start with one table and a `kind` column. Take several tables only if the children have many columns of their own."], on: ["table"], o: {"mem":{"l":"Several kinds in one hierarchy","c":["select(Pet)","polymorphic_on kind","Dog and Parrot objects in one list"],"hl":[2]}},
+      f: [["table","mem","good","polymorphic_on kind"]], note: "__mapper_args__ = {\"polymorphic_on\": \"kind\", \"polymorphic_identity\": \"pet\"}", m: ["select(Pet)","polymorphic_on kind","Dog and Parrot objects in one list"] },
+    { tag: "CASE", n: "Several files", h: "Why does SQLAlchemy not find my table?", 
+      p: ["In a larger project each class has its own file. Then two errors appear that puzzle everyone once. The first: `create_all` runs without an error, and tables are missing. A class only gets into the `metadata` when its file has been imported. So import all models in `models/__init__.py`, and let Alembic import this package. The second: “expression 'Owner' failed to locate a name”. A name in quotes is looked up on first use, and the file with `Owner` has not been loaded.",
+          "Two files that import each other are avoided with names as text: `ForeignKey(\"owner.id\")` for the table, and for relationships `Mapped[\"Owner\"]` with an import under `if TYPE_CHECKING:`. There must be only one `Base`, or the tables lie in two collections and do not find each other. `configure_mappers()` in a test checks all classes at once. This test costs one line and finds such errors before the first request does."],
+      c: ["warn","A class exists for SQLAlchemy only after its file is imported. Import all of them in one place."], bad: ["map"], o: {"mem":{"l":"Several files","c":["models/owner.py not imported","create_all","table owner is missing, without an error"],"hl":[2]}},
+      f: [["map","mem","bad","create_all"]], note: "from sqlalchemy.orm import configure_mappers; configure_mappers()", m: ["models/owner.py not imported","create_all","table owner is missing, without an error"] },
+    { tag: "PROBLEM", n: "One class for everything?", h: "Is the mapped class also your answer in JSON?", 
+      p: ["It is tempting to use `Pet` everywhere: for the table, for the form, for the answer of the API. Then someone adds a column `internal_note`, and it appears in the public answer. Or a form sends `owner_id`, and `Pet(**data)` accepts it. The table, what comes in and what goes out change for different reasons. So use small classes for the edge, for example with Pydantic, and copy the fields on purpose.",
+          "That does not have to mean ten layers. In a small program the mapped class may well be the class of the business logic; this is what it is good at. Only the way in and out needs its own form. If the logic is large and has to work without any database, you can keep it in plain classes and map them from outside with `registry.map_imperatively`. That is rare. Most teams do well with mapped classes that have methods."],
+      c: ["warn","Never build an object directly from foreign input: `Pet(**request.json)` lets everyone set every column."], on: ["obj"], o: {"mem":{"l":"One class for everything?","c":["{\"name\": \"Rex\", \"owner_id\": 1}","Pet(**data)","a foreign owner was set"],"hl":[2]}},
+      f: [["obj","mem","good","Pet(**data)"]], note: "PetOut.model_validate(pet, from_attributes=True)", m: ["{\"name\": \"Rex\", \"owner_id\": 1}","Pet(**data)","a foreign owner was set"] },
+    { tag: "RECAP", n: "The practice in classes", h: "What do we keep?", 
+      p: ["A `Base` with a table of types and a naming convention. `Annotated` for keys and money, one mixin for the time stamps. Every column says by its type whether it may be empty. The rule “weight is positive” stands in the class for the message and in the table for the truth. Times have a zone, the enum stores its values, and the JSON column reports changes. All of this is about twenty lines, written once at the start.",
+          "In an interview the questions are often about the border: where does `NOT NULL` come from, when does a default work, why does `__init__` not run on loading, why was a change in the JSON lost? They all have the same answer. The object and the row are two things, and the mapper copies between them at certain moments. When exactly these moments are is decided by the session. That comes next."],
+      c: ["key","Object and row are two things. The mapping says how they belong together, the session says when."], on: ["map"], o: {"mem":{"l":"The practice in classes","c":["class with types","mapper","table with named rules"],"hl":[2]}},
+      f: [["map","mem","good","mapper"]], note: "class Base(DeclarativeBase): metadata = MetaData(naming_convention=NAMES)", m: ["class with types","mapper","table with named rules"],
+      table: [["You write","It means"],["`Mapped[str]`","NOT NULL"],["`Mapped[str or None]`","may be NULL"],["`default=f`","filled in on saving, by SQLAlchemy"],["`server_default=…`","filled in by the database, for everybody"],["`__table_args__`","rules over several columns"],["`naming_convention`","same names everywhere"]] },
+  ],
+  code: { title: 'PYTHON', name: "clinic.py", lib: "SQLAlchemy 2", src: `import enum
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+from sqlalchemy import CheckConstraint, DateTime, Enum, JSON, MetaData, Numeric, String, UniqueConstraint, create_engine, func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.mutable import MutableDict
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, validates
+from sqlalchemy.schema import CreateTable
+
+NAMES = {"ix": "ix_%(column_0_label)s", "uq": "uq_%(table_name)s_%(column_0_name)s", "ck": "ck_%(table_name)s_%(constraint_name)s",
+         "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s", "pk": "pk_%(table_name)s"}
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMES)
+    type_annotation_map = {str: String(200), datetime: DateTime(timezone=True)}
+
+intpk = Annotated[int, mapped_column(primary_key=True)]
+Money = Annotated[Decimal, mapped_column(Numeric(10, 2, asdecimal=True))]
+
+class Stamped:                                           # a mixin: a group of columns
+    created: Mapped[datetime] = mapped_column(server_default=func.now())
+
+class Kind(enum.Enum):
+    DOG = "dog"
+    CAT = "cat"
+
+class Pet(Stamped, Base):
+    __tablename__ = "pet"
+    __table_args__ = (UniqueConstraint("owner", "name"), CheckConstraint("weight > 0", name="weight_positive"))
+    id: Mapped[intpk]
+    name: Mapped[str] = mapped_column(String(40))
+    owner: Mapped[str]
+    kind: Mapped[Kind] = mapped_column(Enum(Kind, native_enum=False, length=10, values_callable=lambda e: [m.value for m in e]))
+    weight: Mapped[float]
+    born: Mapped[date | None]
+    chip: Mapped[str | None] = mapped_column(String(15), unique=True)
+    notes: Mapped[dict] = mapped_column(MutableDict.as_mutable(JSON), default=dict)
+
+    @validates("weight")
+    def _check_weight(self, key, value):
+        if value is not None and value <= 0:
+            raise ValueError(f"{key} must be positive")
+        return value
+
+    def age(self, today):
+        return today.year - self.born.year - ((today.month, today.day) < (self.born.month, self.born.day))
+
+    def __repr__(self):
+        return f"Pet({self.id}, {self.name!r})"
+
+print(str(CreateTable(Pet.__table__)).strip().replace("\\t", "    "))
+
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+rex = Pet(name="Rex", owner="Ann", kind=Kind.DOG, weight=12, born=date(2020, 12, 31), chip="A1")
+print("before saving:", rex, rex.created, rex.notes, "| age", rex.age(date(2026, 12, 26)))
+try:
+    Pet(name="Tiny", weight=-3)
+except ValueError as e:
+    print("ValueError:", e)
+
+with Session(engine) as session:
+    session.add(rex)
+    session.commit()
+    print("after saving:", rex, type(rex.created).__name__, rex.notes)
+    rex.notes["allergy"] = "nuts"                        # noticed, thanks to MutableDict
+    session.commit()
+    print("stored:", session.execute(text("SELECT kind, notes FROM pet")).one())
+    session.add(Pet(name="Mia", owner="Bob", kind=Kind.CAT, weight=4, chip="A1"))
+    try:
+        session.commit()
+    except IntegrityError as e:
+        print("IntegrityError:", e.orig)`, out: `CREATE TABLE pet (
+    id INTEGER NOT NULL, 
+    name VARCHAR(40) NOT NULL, 
+    owner VARCHAR(200) NOT NULL, 
+    kind VARCHAR(10) NOT NULL, 
+    weight FLOAT NOT NULL, 
+    born DATE, 
+    chip VARCHAR(15), 
+    notes JSON NOT NULL, 
+    created DATETIME DEFAULT now() NOT NULL, 
+    CONSTRAINT pk_pet PRIMARY KEY (id), 
+    CONSTRAINT uq_pet_owner UNIQUE (owner, name), 
+    CONSTRAINT ck_pet_weight_positive CHECK (weight > 0), 
+    CONSTRAINT uq_pet_chip UNIQUE (chip)
+)
+before saving: Pet(None, 'Rex') None None | age 5
+ValueError: weight must be positive
+after saving: Pet(1, 'Rex') datetime {}
+stored: ('dog', '{"allergy": "nuts"}')
+IntegrityError: UNIQUE constraint failed: pet.chip
+` },
+  codes: [{ title: 'PYTHON', name: "as_dataclass.py", lib: "SQLAlchemy 2", src: `from sqlalchemy import create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, Session, mapped_column
+
+class Base(MappedAsDataclass, DeclarativeBase, kw_only=True, eq=False):
+    pass
+
+class Pet(Base):                                         # one table for all kinds
+    __tablename__ = "pet"
+    id: Mapped[int] = mapped_column(primary_key=True, init=False)
+    kind: Mapped[str] = mapped_column(init=False)
+    name: Mapped[str]
+    visits: Mapped[int] = mapped_column(default=0)
+    __mapper_args__ = {"polymorphic_on": "kind", "polymorphic_identity": "pet"}
+
+class Dog(Pet):
+    tax_number: Mapped[str | None] = mapped_column(default=None)
+    __mapper_args__ = {"polymorphic_identity": "dog"}
+    def sound(self):
+        return "wuff"
+
+class Parrot(Pet):
+    words: Mapped[int | None] = mapped_column(default=None)
+    __mapper_args__ = {"polymorphic_identity": "parrot"}
+    def sound(self):
+        return f"{self.words} words"
+
+try:
+    Dog(tax_number="T7")
+except TypeError as e:
+    print("TypeError:", e)
+print(Dog(name="Rex"))                                   # the default is there at once
+
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+with Session(engine) as session:
+    session.add_all([Dog(name="Rex", tax_number="T7"), Parrot(name="Coco", words=30)])
+    session.commit()
+    for pet in session.scalars(select(Pet).order_by(Pet.id)):
+        print(type(pet).__name__, pet.name, pet.sound())
+    print("only parrots:", str(select(Parrot.name)).split("WHERE")[1].strip())
+print("one table:", Pet.__table__.columns.keys())`, out: `TypeError: __init__() missing 1 required keyword-only argument: 'name'
+Dog(id=None, kind='dog', name='Rex', visits=0, tax_number=None)
+Dog Rex wuff
+Parrot Coco 30 words
+only parrots: pet.kind IN (__[POSTCOMPILE_kind_1])
+one table: ['id', 'kind', 'name', 'visits', 'tax_number', 'words']
+` }],
+  quiz: [["`chip: Mapped[str | None]`. What does the column look like?",["NOT NULL","It may be NULL","It has an empty text as default"],1,"The type decides: with `None` the column may be empty."],["`pet = Pet(name=\"Rex\")`, and `created` has `default=utcnow` (normal mapping, no dataclass). What is `pet.created` now?",["The current time","The time when the program started","`None`"],2,"The default is filled in when the row is written."],["Why set a `naming_convention` at the very beginning?",["Queries become faster","Constraints get known names, so migrations can change them","It is required by SQLAlchemy"],1,"Without a name a rule cannot be dropped by Alembic, and names differ between databases."]],
+  cheat: ["`class Base(DeclarativeBase)` with `metadata` and `type_annotation_map`.","`Mapped[str]` is NOT NULL, `Mapped[str | None]` may be NULL.","`Annotated[int, mapped_column(primary_key=True)]` for repeated columns.","`naming_convention` before the first migration.","`__table_args__ = (UniqueConstraint(…), CheckConstraint(…, name=…))`.","`default` on saving, `server_default` in the table, `onupdate` on changing.","`MutableDict.as_mutable(JSON)` or assign a new dictionary.","`MappedAsDataclass`: `init=False`, `kw_only=True`, `eq=False`."],
+}),
+/* == end orm-mapping == */
 };
