@@ -1382,6 +1382,7 @@ class Rate:
             slot = max(now, self._next)
             self._next = slot + self._gap
         time.sleep(slot - now)
+        return slot
 
 def crawl(start, load, workers=4):
     seen, order = {start}, []                   # only the main thread uses them: no lock
@@ -1400,14 +1401,13 @@ def crawl(start, load, workers=4):
 rate, starts = Rate(per_second=50), []
 
 def load(url):
-    rate.wait()
-    starts.append(time.monotonic())
+    starts.append(rate.wait())
     return LINKS[url]
 
 pages = crawl("/", load)
 print(sorted(pages), "each page once:", len(pages) == len(set(pages)))
 starts.sort()
-print("spread over at least 0.07 s:", starts[-1] - starts[0] > 0.07)
+print("start times 0.02 s apart:", all(b - a > 0.019 for a, b in zip(starts, starts[1:])))
 
 active = most = 0
 
@@ -1425,7 +1425,7 @@ async def main():
     return await asyncio.gather(*(load_async(u, limit) for u in ["a", "b", "c", "d", "e"]))
 
 print(asyncio.run(main()), "at most", most, "at once")`, out: `['/', '/a', '/b', '/c', '/d'] each page once: True
-spread over at least 0.07 s: True
+start times 0.02 s apart: True
 ['A', 'B', 'C', 'D', 'E'] at most 2 at once
 ` }],
   quiz: [["Which tool says “it has happened, and that stays so”?",["Lock","Event","Condition"],1,"A late thread finds the event already set. The notify of a condition would be lost."],["Why `while not ready: cond.wait()` and not `if`?",["while is faster","if is not allowed with a lock","After waking up another thread may have been quicker"],2,"So the condition has to be checked again. wait_for does it for you."],["“At most 3 requests per second”: what does a Semaphore(3) do?",["Something else: it limits how many run at the same time","Exactly this","Nothing at all"],0,"If each request takes 0.1 s, 30 per second would be started. A rate needs start times."]],
