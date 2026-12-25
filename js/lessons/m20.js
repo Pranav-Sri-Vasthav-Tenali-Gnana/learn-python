@@ -653,5 +653,454 @@ print(uuid.uuid4().version, uuid.uuid7().version)`, out: `True
     ["What does UUIDv7 expose?",["Creation time","The ticket price","The reset token"],0,"The leading field holds a millisecond timestamp."],
   ],
   cheat: ["Keep simulated draws on their own generator.","`shuffle` returns None.","Avoid remainder bias with a bounded draw.","Token lengths are specified in bytes.","Hash binary chunks in order.","Use a password hashing library for passwords.","Check tags with `compare_digest`.","Make reset consumption atomic."],
+}),
+'logging-deep': lesson({
+  min: 32,
+  learn: ["Follow a record from the call to the output","Read the logger tree and effective levels","Stop duplicate lines","Add context to every line","Configure logging once","Find a missing line"],
+  met: ["Input","Operation","Result"],
+  boxes: [["log","Logger","code","takes the call"],["gate","Level","filter","lets through or not"],["out","Handler","server","decides where to"],["fmt","Formatter","doc","builds the text"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Printed night", h: "Who wrote “failed” at three in the morning?", 
+      p: ["A parcel service has a web part and a nightly job that assigns parcels to vans. The job reports with `print(\"failed\")`. In the morning there are four hundred lines on the server: some say “ok”, one says “failed”. Nobody can see when it was written, which parcel it was about, or whether it was serious. The web part prints into the same output, so its lines stand in between.",
+          "The first repair is usually to delete most of the prints. Then the next failure leaves no trace at all, and somebody puts them back. What is missing is a way to separate two decisions: the code says what happened and how serious it is, and the operator says what is kept and where. The `logging` module exists for exactly this separation."], 
+      c: ["warn","`print` mixes the message with the decision who gets to see it."], bad: ["log"], o: {"mem":{"l":"Printed night","c":["parcel 7","print(\"failed\")","no time, no level"],"hl":[2]}}, 
+      f: [["log","mem","bad","print(\"failed\")"]], note: "print(\"failed\")", m: ["parcel 7","print(\"failed\")","no time, no level"] },
+    { tag: "THEORY", n: "A record travels", h: "What happens between `log.warning` and the line in the file?", 
+      p: ["The night job calls `log.warning(\"parcel %s late\", 7)`. The logger first compares WARNING with its level. If the level is too low, the call ends here and costs almost nothing. Otherwise it builds a `LogRecord`: an object with the message, the arguments, the level, the logger’s name, the time and the place in the code. No text has been put together yet.",
+          "The record then goes to the handlers. Each handler stands for one destination, for example a file or stderr, and has a level of its own. A handler that accepts the record asks its formatter for the final text and writes it. So one call can end as a short line on the screen and as a long one in a file, without the night job knowing about either."], 
+      c: ["key","Logger, level, handler, formatter: a line can be lost at each of these stations."], on: ["log"], o: {"mem":{"l":"A record travels","c":["log.warning(…, 7)","LogRecord","parcel 7 late"],"hl":[2]}}, 
+      f: [["log","mem","good","LogRecord"]], note: "log.warning(\"parcel %s late\", 7)", m: ["log.warning(…, 7)","LogRecord","parcel 7 late"] },
+    { tag: "CONCEPT", n: "A tree of names", h: "Why does every module ask for `getLogger(__name__)`?", 
+      p: ["In the file `parcels/night.py` the call `logging.getLogger(__name__)` returns the logger called `parcels.night`. A second call with the same name returns the same object, so loggers are never passed around as arguments. The dots build a tree: `parcels.night` lies below `parcels`, and that lies below the root logger. The tree exists in the names only. It works even if nobody has ever created `parcels`.",
+          "A new logger has the level NOTSET, which means “ask above”. Python walks up until it meets a logger with a real level, and that is the effective level. The root starts with WARNING. This is why a fresh `log.info` shows nothing. Set `parcels` to INFO, and the web part and the night job both follow, while a noisy library stays at WARNING."], 
+      c: ["key","A logger without a level takes the first real level found on the way up."], on: ["gate"], o: {"mem":{"l":"A tree of names","c":["parcels.night: NOTSET","ask parcels","INFO"],"hl":[2]}}, 
+      f: [["gate","mem","good","ask parcels"]], note: "logging.getLogger(\"parcels\").setLevel(\"INFO\")", m: ["parcels.night: NOTSET","ask parcels","INFO"] },
+    { tag: "PROBLEM", n: "The same line twice", h: "Why is parcel 7 reported late two times?", 
+      p: ["Somebody gives `parcels.night` a handler, because the lines did not appear. Later the main program gives the root logger one as well. From now on “parcel 7 late” is written twice. A record is offered to the handlers of its own logger and then to the handlers of every logger above it. This is called propagation, and both handlers do exactly what they were told.",
+          "The clean answer is to attach handlers in one place only, normally the root, and to let records rise. `propagate = False` also stops the second line, but it cuts the branch off: a handler added to the root later, for example for the alarm system, will never hear from the night job. A line that appears three or four times has another cause: a setup function that runs again and adds a new handler on each call."], 
+      c: ["warn","Attach handlers at the root. Everything below reaches them by itself."], bad: ["out"], o: {"mem":{"l":"The same line twice","c":["parcel 7 late","two handlers","two lines"],"hl":[2]}}, 
+      f: [["out","mem","bad","two handlers"]], note: "root.addHandler(h2)   # night already has h1", m: ["parcel 7 late","two handlers","two lines"] },
+    { tag: "PROBLEM", n: "Two gates", h: "Why does a DEBUG line get past a root at WARNING?", 
+      p: ["The root is at WARNING, and `parcels.night` is set to DEBUG to look for a mistake. The debug line does appear, although the root should have stopped it. The level of a logger is only checked at the logger where the call is made. On the way up nobody looks at the level or the filters of the loggers above. Only their handlers are used.",
+          "The second check sits in the handler. A handler at ERROR drops the debug record, while its neighbour at NOTSET, the default, writes it. So use the logger level for “what is worth creating” and the handler level for “what goes to this destination”. A mail handler gets ERROR, a file gets everything. Raising the root’s level to silence a child with a level of its own does nothing."], 
+      c: ["key","Checked twice: at the logger that was called, then at each handler. Never at the parent loggers."], on: ["gate"], o: {"mem":{"l":"Two gates","c":["DEBUG from night","night: DEBUG, root: WARNING","written"],"hl":[2]}}, 
+      f: [["gate","mem","good","night: DEBUG, root: WARNING"]], note: "night.setLevel(\"DEBUG\")   # root stays at WARNING", m: ["DEBUG from night","night: DEBUG, root: WARNING","written"] },
+    { tag: "CONCEPT", n: "Late text", h: "What does an f-string cost if nobody reads the line?", 
+      p: ["`log.debug(\"parcel %s\", parcel)` hands over the pattern and the parcel separately. The text is put together only when a handler formats the record. With `log.debug(f\"parcel {parcel}\")` Python builds the string before the call begins, also when DEBUG is off. For one short text this hardly matters. In a loop over a million parcels with a slow `__str__` it is the difference between nothing and minutes.",
+          "There is a second reason. Error trackers group lines by the unchanged pattern. “parcel %s” is one group, while a million finished f-strings are a million groups. The delay covers only the formatting, however: in `log.debug(\"route %s\", plan_route(parcel))` the route is always calculated, because Python evaluates arguments first. Put such a call behind `if log.isEnabledFor(logging.DEBUG)`."], 
+      c: ["key","The pattern waits, but the arguments are evaluated in any case."], on: ["log"], o: {"mem":{"l":"Late text","c":["parcel 7, DEBUG off","\"parcel %s\", parcel","no text built"],"hl":[2]}}, 
+      f: [["log","mem","good","\"parcel %s\", parcel"]], note: "log.debug(\"parcel %s\", parcel)", m: ["parcel 7, DEBUG off","\"parcel %s\", parcel","no text built"] },
+    { tag: "CONCEPT", n: "The traceback too", h: "How does the reason get into the log?", 
+      p: ["A van number is missing and the job catches the `KeyError`. With `log.error(\"no van: %s\", err)` the line says only `no van: 'V9'`. In the `except` block, `log.exception(\"no van\")` writes the same level, ERROR, and adds the complete traceback. It is short for `log.error(\"no van\", exc_info=True)`. That longer form also lets you keep the traceback at another level, such as WARNING.",
+          "Outside an `except` block there is no current exception, and `log.exception` adds the useless line `NoneType: None`. Log an error once, at the place where it is handled. Whoever logs and raises again at each level gets the same traceback five times. If your own helper does the logging, pass `stacklevel=2` (Python 3.8), so that the file name and line number point to the caller and not to the helper."], 
+      c: ["key","`log.exception` belongs into an `except` block, at the place that handles the error."], on: ["log"], o: {"mem":{"l":"The traceback too","c":["KeyError: 'V9'","log.exception(\"no van\")","ERROR + traceback"],"hl":[2]}}, 
+      f: [["log","mem","good","log.exception(\"no van\")"]], note: "log.exception(\"no van\")", m: ["KeyError: 'V9'","log.exception(\"no van\")","ERROR + traceback"] },
+    { tag: "CONCEPT", n: "A number on every line", h: "How do you find all lines of parcel 7?", 
+      p: ["Ten functions work on parcel 7, and each one logs something. `extra={\"parcel\": 7}` puts an attribute on one record, and the format `%(parcel)s` prints it. But every call has to remember it. A line without it cannot be formatted by that handler: an error report goes to stderr and the line is lost. Names that a record already has, such as `name` or `message`, raise `KeyError` at once.",
+          "A `LoggerAdapter` holds the number and adds it to every call made through the adapter. For code that knows nothing about parcels, store the number in a `ContextVar` and let a filter copy it to each record. Attach that filter to the handler: a filter on a logger never sees records that come up from its children. With a ContextVar, two tasks that run at the same time each keep their own number."], 
+      c: ["key","A filter on the handler reaches all records, also those from foreign loggers."], on: ["fmt"], o: {"mem":{"l":"A number on every line","c":["parcel = 7","extra={\"parcel\": 7}","record.parcel"],"hl":[2]}}, 
+      f: [["fmt","mem","good","extra={\"parcel\": 7}"]], note: "log.info(\"loaded\", extra={\"parcel\": 7})", m: ["parcel = 7","extra={\"parcel\": 7}","record.parcel"] },
+    { tag: "SOLUTION", n: "One plan at the start", h: "Who decides about levels and handlers?", 
+      p: ["The main program decides, once, before the work starts. `logging.config.dictConfig` takes a dictionary with formatters, filters, handlers and loggers, each with a name, and connects them. The web part and the night job can load the same plan with another level. No module below calls `addHandler`. `basicConfig` is the small version of this: it does nothing at all if the root already has a handler, unless you pass `force=True`.",
+          "One default hurts nearly everybody. `disable_existing_loggers` is True if you leave it out. A logger that was created before the call, because its module was imported earlier, and that is not covered by the plan, is then switched off. No error, no warning, only silence. Write `\"disable_existing_loggers\": False` in every plan, or load the plan before all other imports."], 
+      c: ["key","Configure once in the main program, with `disable_existing_loggers: False`."], on: ["out"], o: {"mem":{"l":"One plan at the start","c":["night, imported first","dictConfig(plan)","night.disabled = True"],"hl":[2]}}, 
+      f: [["out","mem","good","dictConfig(plan)"]], note: "{\"version\": 1, \"disable_existing_loggers\": False, …}", m: ["night, imported first","dictConfig(plan)","night.disabled = True"] },
+    { tag: "THEORY", n: "Polite libraries", h: "What may a package do that others install?", 
+      p: ["The parcel service publishes its address checker as a package. The checker creates its logger by name and writes to it, and that is all. If it called `basicConfig`, it would install a handler in a stranger’s program, and the program’s own `basicConfig` would then do nothing. A library should not attach any handler except a `NullHandler`, which accepts records and throws them away.",
+          "Why even that one? If a record finds no handler on the whole way up, Python uses `logging.lastResort`. It writes the bare message to stderr if the level is at least WARNING. That is the reason why a forgotten configuration shows warnings without time or name and hides every info line. With a `NullHandler` on its top logger the library stays quiet until the application has configured something."], 
+      c: ["key","Libraries write to loggers. Applications attach the handlers."], on: ["out"], o: {"mem":{"l":"Polite libraries","c":["address checker: WARNING","no handler found","lastResort → stderr"],"hl":[2]}}, 
+      f: [["out","mem","good","no handler found"]], note: "logging.getLogger(\"address\").addHandler(logging.NullHandler())", m: ["address checker: WARNING","no handler found","lastResort → stderr"] },
+    { tag: "CASE", n: "Lines for machines", h: "What does the log look like with forty servers?", 
+      p: ["Forty servers send their logs to one search system. A line such as `parcel 7 late` has to be taken apart with a regular expression there. A formatter that returns `json.dumps({\"level\": …, \"msg\": …, \"parcel\": 7})` makes each line one object, and “all errors for parcel 7” is a simple query. Line breaks inside a message are escaped by JSON, so a customer’s name cannot fake a second line.",
+          "Never log passwords, tokens or complete requests; a filter that hides known fields is a safety net and no permission. Limit files with `RotatingFileHandler`, but not with several processes writing the same file. A slow destination such as mail blocks the caller. `QueueHandler` only puts the record in a queue, and a `QueueListener` in a thread does the slow writing. That matters most in asyncio, where one blocked call stops all others."], 
+      c: ["warn","Every log line will be read by more people than you think. Keep secrets out."], on: ["fmt"], o: {"mem":{"l":"Lines for machines","c":["parcel 7 late","json.dumps","{\"msg\": …, \"parcel\": 7}"],"hl":[2]}}, 
+      f: [["fmt","mem","good","json.dumps"]], note: "return json.dumps({\"level\": r.levelname, \"msg\": r.getMessage()})", m: ["parcel 7 late","json.dumps","{\"msg\": …, \"parcel\": 7}"] },
+    { tag: "INTERVIEW", n: "The missing line", h: "“My info line does not appear.” Where do you look?", 
+      p: ["Follow the way of the record. First: does this code run at all, and with which logger? A wrong name is a common cause. Print `log.name`. Then the first gate: `log.getEffectiveLevel()` gives 30 if nobody has set a level, so INFO, which is 20, ends right here. `log.isEnabledFor(logging.INFO)` answers this in one step and also takes `logging.disable` into account.",
+          "If the gate is open, look at `log.disabled`, which an earlier `dictConfig` may have set, and at filters. Then walk up: does any logger on the way have handlers, what are their levels, and does `propagate` stop too early? `log.hasHandlers()` checks the way for you. Last comes the output: a formatter that fails reports to stderr, and a file may have another path than you think. An answer in this order shows that you know the mechanism."], 
+      c: ["key","Ask in the order of the way: logger, level, disabled, handlers, formatter."], on: ["gate"], o: {"mem":{"l":"The missing line","c":["log.info","effective level 30","stops here"],"hl":[2]}}, 
+      f: [["gate","mem","good","effective level 30"]], note: "log.isEnabledFor(logging.INFO)   # False", m: ["log.info","effective level 30","stops here"] },
+    { tag: "RECAP", n: "The quiet night", h: "What does the night job look like now?", 
+      p: ["The night job asks for its logger with `__name__`, passes patterns and arguments, and logs a caught error once with its traceback. It does not know where the lines go. The main program loads one plan: JSON to stdout at INFO, errors also to the alarm system. A filter on the handlers writes the parcel number on each line, also on those of the address checker.",
+          "At three in the morning one van is missing again. This time the search for parcel 7 shows five lines from three modules, in order, with a time and the traceback at the end. To see more, somebody sets `parcels.night` to DEBUG for one night, without touching the code. The four hundred anonymous lines from the beginning are gone."], 
+      c: ["key","The code says what happened. The configuration says who gets to know it."], on: ["log"], o: {"mem":{"l":"The quiet night","c":["parcel 7","search","5 lines, 1 traceback"],"hl":[2]}}, 
+      f: [["log","mem","good","search"]], note: "log = logging.getLogger(__name__)", m: ["parcel 7","search","5 lines, 1 traceback"], 
+      table: [["You want","Use"],["a logger per module","`getLogger(__name__)`"],["a value in the text","`log.info(\"parcel %s\", pid)`"],["the reason of an error","`log.exception(…)` in `except`"],["context on all lines","filter with a `ContextVar`, on the handler"],["one setup","`dictConfig`, existing loggers not disabled"],["a quiet library","`NullHandler`, never `basicConfig`"]] },
+  ],
+  code: {"title":"PYTHON","name":"tree.py",src: `import io
+import logging
+
+def handler(level):
+    h = logging.StreamHandler(io.StringIO())
+    h.setLevel(level)
+    h.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    return h
+
+parcels = logging.getLogger("parcels")
+night = logging.getLogger("parcels.night")
+parcels.propagate = False          # keep the root out of this example
+parcels.setLevel(logging.WARNING)
+screen, alarm = handler(logging.NOTSET), handler(logging.ERROR)
+parcels.addHandler(screen)
+parcels.addHandler(alarm)
+
+night.info("not created")          # effective level: WARNING
+night.setLevel(logging.DEBUG)
+night.debug("parcel %s: route", 7) # parcels is still at WARNING
+try:
+    {"V1": 40}["V9"]
+except KeyError:
+    night.error("no van")
+
+for name, h in (("screen", screen), ("alarm", alarm)):
+    print(name, h.stream.getvalue().splitlines())
+    parcels.removeHandler(h)
+night.setLevel(logging.NOTSET)
+print(night.getEffectiveLevel(), night.hasHandlers())
+parcels.propagate = True           # clean up for the next program
+parcels.setLevel(logging.NOTSET)`, out: `screen ['DEBUG parcels.night: parcel 7: route', 'ERROR parcels.night: no van']
+alarm ['ERROR parcels.night: no van']
+30 False
+`},
+  codes: [{"title":"PYTHON","name":"plan.py",src: `import json
+import logging
+import logging.config
+from contextvars import ContextVar
+
+parcel = ContextVar("parcel", default=None)
+
+class AddParcel(logging.Filter):
+    def filter(self, record):
+        record.parcel = parcel.get()
+        return True
+
+class JsonLines(logging.Formatter):
+    def format(self, record):
+        return json.dumps({"level": record.levelname, "log": record.name,
+                           "msg": record.getMessage(), "parcel": record.parcel})
+
+night = logging.getLogger("parcels.night")      # exists before the plan
+logging.config.dictConfig({
+    "version": 1, "disable_existing_loggers": False,
+    "filters": {"parcel": {"()": AddParcel}},
+    "formatters": {"json": {"()": JsonLines}},
+    "handlers": {"out": {"class": "logging.StreamHandler", "stream": "ext://sys.stdout",
+                         "filters": ["parcel"], "formatter": "json"}},
+    "root": {"level": "INFO", "handlers": ["out"]},
+})
+night.info("start")
+parcel.set(7)
+night.info("loaded on van %s", "V1")
+logging.getLogger("address").warning("odd street\\nname")
+night.debug("not shown")
+logging.getLogger().handlers.clear()`, out: `{"level": "INFO", "log": "parcels.night", "msg": "start", "parcel": null}
+{"level": "INFO", "log": "parcels.night", "msg": "loaded on van V1", "parcel": 7}
+{"level": "WARNING", "log": "address", "msg": "odd street\\nname", "parcel": 7}
+`}],
+  quiz: [["`log.info` shows nothing in a new program. Why?",["The root’s level is WARNING","`info` needs a file","The logger has no name"],0,"A logger without a level asks above, and the root starts at WARNING."],["Where do you attach a filter that must see every record?",["To the root logger","To the handler","To the formatter"],1,"A filter on a logger does not see records that come from its children."],["A line appears twice. What is the usual reason?",["Two threads","The level is too low","Handlers on the logger and on the root"],2,"The record is offered to the handlers of its logger and of all loggers above."]],
+  cheat: ["`getLogger(__name__)`: same name, same object; dots make the tree.","Levels: checked at the called logger, then at each handler, never at parent loggers.","Attach handlers at the root, once, in the main program.","`log.info(\"parcel %s\", pid)`: text is built only when needed; arguments always.","`log.exception` only in `except`; log an error once.","`dictConfig` with `disable_existing_loggers: False`.","Libraries: `NullHandler`, never `basicConfig`.","Missing line: logger, level, disabled, handlers, propagate, formatter."],
+}),
+'argparse-config': lesson({
+  min: 32,
+  learn: ["Read command lines without index errors","Convert and check values with `type`","Build subcommands","Test a command line tool","Combine defaults, file, environment and options","Keep secrets out of sight"],
+  met: ["Input","Operation","Result"],
+  boxes: [["args","Command line","code","list of texts"],["parser","Parser","filter","checks and converts"],["env","File, environment","globe","other sources"],["conf","Settings","shield","one checked object"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Reading by hand", h: "What does `backup.py photos` do without a second value?", 
+      p: ["A small tool copies a folder: `backup.py photos 7` keeps seven old copies. The first version reads `sys.argv[1]` and `sys.argv[2]`. If somebody leaves out the number, the answer is `IndexError: list index out of range` with a traceback. The user learns something about a list in your program, but not what they should have typed.",
+          "With the number present the next mistake waits. `sys.argv` contains only texts, so `keep` is `\"7\"`. The comparison `len(copies) > keep` raises `TypeError`, and `keep * 2` quietly gives `\"77\"`. By hand you now need checks, a conversion, a help text and, a week later, an optional switch in any position. `argparse` in the standard library does all four from one description."], 
+      c: ["warn","Everything on a command line arrives as text."], bad: ["args"], o: {"mem":{"l":"Reading by hand","c":["photos (no number)","sys.argv[2]","IndexError"],"hl":[2]}}, 
+      f: [["args","mem","bad","sys.argv[2]"]], note: "keep = sys.argv[2]", m: ["photos (no number)","sys.argv[2]","IndexError"] },
+    { tag: "CONCEPT", n: "Describe, then parse", h: "How does a parser know what belongs where?", 
+      p: ["You describe the arguments and let the parser do the reading. `add_argument(\"source\")` has no dashes: it is a positional argument, required and found by its place. `add_argument(\"--keep\", type=int, default=3)` is an option: the user may leave it out and may put it before or after the source. `parse_args` returns a `Namespace`, and you read `args.source` and `args.keep`.",
+          "From the same description comes the help. `--help` prints the usage and every `help` text, then ends the program with code 0. A name with dashes such as `--dry-run` becomes `args.dry_run`. An option can be made compulsory with `required=True`, but users expect that options are optional. If the tool can never work without the value, a positional argument usually says so more clearly."], 
+      c: ["key","Positional arguments are found by place, options by name."], on: ["parser"], o: {"mem":{"l":"Describe, then parse","c":["photos --keep 7","parse_args","source=\"photos\", keep=7"],"hl":[2]}}, 
+      f: [["parser","mem","good","parse_args"]], note: "parser.add_argument(\"--keep\", type=int, default=3)", m: ["photos --keep 7","parse_args","source=\"photos\", keep=7"] },
+    { tag: "THEORY", n: "Text to value", h: "What exactly does `type=int` do?", 
+      p: ["`type` is not a type declaration. It is any callable that takes the text and returns a value; argparse calls `int(\"7\")`. For `--keep many` that call raises `ValueError`, and the parser turns it into “argument --keep: invalid int value: 'many'”. A function of your own can check more. `positive` converts the text and raises `argparse.ArgumentTypeError(\"must be at least 1\")` for zero, and exactly this message appears.",
+          "Defaults follow a rule that surprises people. If the option is missing and the default is a string, that string also goes through `type`: `default=\"3\"` becomes the number 3. A default that is not a string stays as it is, unchecked. So `default=0` slips past `positive` without a sound. Avoid `type=open` as well: the file would be opened during parsing and never closed if a later argument fails."], 
+      c: ["key","`type` is a function from text to value. It never sees a default that is not a string."], on: ["parser"], o: {"mem":{"l":"Text to value","c":["\"7\"","int(\"7\")","7"],"hl":[2]}}, 
+      f: [["parser","mem","good","int(\"7\")"]], note: "parser.add_argument(\"--keep\", type=positive, default=3)", m: ["\"7\"","int(\"7\")","7"] },
+    { tag: "PROBLEM", n: "False is true", h: "Why does `--compress False` switch compression on?", 
+      p: ["Somebody writes `add_argument(\"--compress\", type=bool)` and calls `--compress False`. The parser does what it was told and calls `bool(\"False\")`. A text that is not empty is true, so compression is on. `--compress no` and `--compress 0` give True as well. Only an empty text would be False, and nobody types that. There is no error, only the opposite of what the user wanted.",
+          "A switch needs no value. With `action=\"store_true\"` the option is False when missing and True when present. If users must be able to switch off something that is on by default, use `action=argparse.BooleanOptionalAction` (Python 3.9): one line creates `--compress` and `--no-compress`. With `default=None` you can even see a third state, “not given”, which becomes important when a file may also contain the value."], 
+      c: ["warn","Never `type=bool`. Use `store_true` or `BooleanOptionalAction`."], bad: ["parser"], o: {"mem":{"l":"False is true","c":["\"False\"","bool(\"False\")","True"],"hl":[2]}}, 
+      f: [["parser","mem","bad","bool(\"False\")"]], note: "parser.add_argument(\"--compress\", type=bool)", m: ["\"False\"","bool(\"False\")","True"] },
+    { tag: "CONCEPT", n: "Several values", h: "How do you skip three patterns?", 
+      p: ["Two spellings are common for several values. `--skip tmp log` needs `nargs=\"+\"`, one or more, and gives a list. `--skip tmp --skip log` needs `action=\"append\"`, which adds one value per use. The first form is greedy: in `--skip tmp log photos` the source folder `photos` also lands in the list, and the parser then complains that the source is missing. Append has no such trap.",
+          "With `append` a list as default is copied and extended, not replaced. `default=[\"cache\"]` and `--skip tmp` give `[\"cache\", \"tmp\"]`, so the user can never get rid of “cache”. Use None as default and fill in your list afterwards. `choices=[\"zip\", \"tar\"]` limits a value and lists the allowed ones in the message. The comparison happens after `type`, so for `type=int` the choices must be numbers."], 
+      c: ["key","`append` takes one value per use and extends the default list."], on: ["parser"], o: {"mem":{"l":"Several values","c":["--skip tmp log photos","nargs=\"+\"","source is missing"],"hl":[2]}}, 
+      f: [["parser","mem","good","nargs=\"+\""]], note: "parser.add_argument(\"--skip\", action=\"append\")", m: ["--skip tmp log photos","nargs=\"+\"","source is missing"] },
+    { tag: "CONCEPT", n: "Several commands", h: "How do `backup make` and `backup list` share one program?", 
+      p: ["The tool grows: `backup make photos` creates a copy, `backup list` shows the old ones. Each command needs its own arguments. `sub = parser.add_subparsers(dest=\"command\", required=True)` opens a place for commands, and `sub.add_parser(\"make\")` returns a complete parser with its own options and its own help. `git commit` and `git log` work in the same way.",
+          "Leave out `required=True`, and a call without any command is accepted. `args.command` is then None, and the program does nothing or fails later. To avoid a long `if` chain, connect each command with its function: `make.set_defaults(func=make_backup)`. The main program ends with `args.func(args)`. A new command is then one parser and one function, and no other line has to change."], 
+      c: ["key","One parser per command, connected with its function by `set_defaults`."], on: ["parser"], o: {"mem":{"l":"Several commands","c":["make photos","sub.add_parser(\"make\")","args.func = make_backup"],"hl":[2]}}, 
+      f: [["parser","mem","good","sub.add_parser(\"make\")"]], note: "return args.func(args)", m: ["make photos","sub.add_parser(\"make\")","args.func = make_backup"] },
+    { tag: "PROBLEM", n: "Exit instead of error", h: "Why does the test run stop at a wrong option?", 
+      p: ["On bad input `parse_args` prints the usage and the message to stderr and calls `sys.exit(2)`. For the shell that is right: 0 means success, 2 means wrong usage. In a test or a notebook it comes as a surprise, because `SystemExit` is not a subclass of `Exception`. `except Exception` lets it pass, and the whole program ends. `--help` also exits, with code 0.",
+          "Make the arguments a parameter: `def main(argv=None)` and in it `parser.parse_args(argv)`. None means the real command line, and a test passes a list such as `[\"photos\", \"--keep\", \"7\"]`. Expected errors are tested with `pytest.raises(SystemExit)` and a look at `code`. Let `main` return a number and write `sys.exit(main())` in one place only. For rules between two options call `parser.error(...)`, which ends in the same way."], 
+      c: ["warn","A usage error is a `SystemExit` with code 2, not an `Exception`."], bad: ["args"], o: {"mem":{"l":"Exit instead of error","c":["--keep many","parse_args","SystemExit(2)"],"hl":[2]}}, 
+      f: [["args","mem","bad","parse_args"]], note: "args = parser.parse_args(argv)", m: ["--keep many","parse_args","SystemExit(2)"] },
+    { tag: "CONCEPT", n: "The environment", h: "What type is `KEEP=7`?", 
+      p: ["On a server nobody types options. The value comes from an environment variable: `BACKUP_KEEP=7`. A process gets these variables from the process that starts it, as names and texts. `os.environ[\"BACKUP_KEEP\"]` returns `\"7\"` and raises `KeyError` if it is missing. `os.environ.get(\"BACKUP_KEEP\")` gives None. Take the first form for values without which the tool cannot work, so that it fails at the start and not at night.",
+          "As always text means: `\"0\"` and `\"false\"` are true. Convert with a small function that knows the allowed words and refuses all others. Read the environment once, at the start, and pass the result on. If functions deep in the program call `os.environ` themselves, nobody can see what the tool depends on, and a test has to change global state. Give your names a common prefix."], 
+      c: ["key","Environment variables are texts. Read and convert them once, at the start."], on: ["env"], o: {"mem":{"l":"The environment","c":["BACKUP_KEEP=7","os.environ[…]","\"7\""],"hl":[2]}}, 
+      f: [["env","mem","good","os.environ[…]"]], note: "keep = int(os.environ[\"BACKUP_KEEP\"])", m: ["BACKUP_KEEP=7","os.environ[…]","\"7\""] },
+    { tag: "SOLUTION", n: "Layers", h: "File says 5, environment 7, command line 9. Who wins?", v: "Python 3.11", 
+      p: ["Values that are closer to the call win. First come the defaults in the code, then the file, then the environment, then the command line. The file says 5, the environment 7 and the user types `--keep 9`: the result is 9. Without the option it is 7. In code this is a merge of dictionaries from weak to strong: `{**defaults, **file, **env, **cli}`. For the file, `tomllib.load` reads TOML; open it with `\"rb\"`.",
+          "The trap is the parser’s own default. With `default=3` the command line always contains a value, so 3 beats the 7 from the environment although nobody typed it. The parser must be able to say “not given”. With `default=None` you drop the None values before merging. With `argparse.SUPPRESS` the name does not appear in the result at all, and `vars(args)` holds exactly what was typed."], 
+      c: ["key","Real defaults belong into the lowest layer, not into the parser."], on: ["env"], o: {"mem":{"l":"Layers","c":["3, 5, 7, 9","merge","keep = 9"],"hl":[2]}}, 
+      f: [["env","mem","good","merge"]], note: "{**defaults, **file, **env, **cli}", m: ["3, 5, 7, 9","merge","keep = 9"] },
+    { tag: "CONCEPT", n: "One checked object", h: "Where does the tool notice `keep = -1`?", 
+      p: ["After the merge there is a dictionary, and a dictionary accepts everything. `settings[\"kepe\"]` fails only when that line runs. Turn it into a frozen dataclass: `Settings(**merged)`. A misspelled key in the file, such as `kepe`, is now an unexpected argument and raises `TypeError` at the start. The editor knows the fields, and no function can change a setting in the middle of the run.",
+          "In `__post_init__` you check what belongs together: `keep` is at least 1, and the target is not inside the source. Now it makes no difference whether −1 came from the file, the environment or the command line, because all three pass the same gate. Collect all problems and report them together; that saves the operator three restarts. Packages such as pydantic-settings do the same work with conversion included."], 
+      c: ["key","One frozen object, checked once, whatever the source was."], on: ["conf"], o: {"mem":{"l":"One checked object","c":["keep = -1","Settings(…)","ValueError at the start"],"hl":[2]}}, 
+      f: [["conf","mem","good","Settings(…)"]], note: "@dataclass(frozen=True)", m: ["keep = -1","Settings(…)","ValueError at the start"] },
+    { tag: "PROBLEM", n: "Visible secrets", h: "Who can read `--password hunter2`?", 
+      p: ["The copies go to a remote server, and somebody adds `--password`. While the tool runs, its complete command line is in the process list, where on many systems every user can see it with `ps`. The shell also saves the line in its history, and build servers print their commands into the log. One convenient option has put the password in three places at once.",
+          "Read the secret from a file with tight rights or from a secret store, and let the option name only the path: `--password-file`. For a person at the keyboard `getpass.getpass()` asks without showing the letters. Environment variables are better than options, but child processes inherit them, and error reports like to print them. Mark the field with `field(repr=False)`, otherwise the first `log.info(\"%s\", settings)` writes the password into the log."], 
+      c: ["warn","Pass the path of a secret, never the secret."], bad: ["args"], o: {"mem":{"l":"Visible secrets","c":["--password hunter2","ps, history, log","three copies"],"hl":[2]}}, 
+      f: [["args","mem","bad","ps, history, log"]], note: "password: str = field(repr=False)", m: ["--password hunter2","ps, history, log","three copies"] },
+    { tag: "INTERVIEW", n: "Order of sources", h: "“In which order do you read settings, and why?”", 
+      p: ["“Defaults, file, environment, command line, and the later one wins. The order goes from general to specific. Defaults are valid for everyone, the file for this installation, the environment for this process, an option for this single call. Somebody who types an option at three in the morning must be able to rely on it.” That is the core. Name the reason, not just the order.",
+          "Then add what shows experience. The sources only deliver values; the conversion and the check are done in one place and before the work starts. The tool can show its final settings and where each one came from, without secrets, because the question “why is it 7?” comes up regularly. The same program runs everywhere, and only the values differ. A setting that nobody ever changes should be a constant."], 
+      c: ["key","From general to specific: the source closest to the call wins."], on: ["env"], o: {"mem":{"l":"Order of sources","c":["keep: file 5, option 9","closest wins","9"],"hl":[2]}}, 
+      f: [["env","mem","good","closest wins"]], note: "--show-config   # keep = 9 (command line)", m: ["keep: file 5, option 9","closest wins","9"] },
+    { tag: "RECAP", n: "The finished tool", h: "What happens on `backup make photos --keep 9`?", 
+      p: ["The main parser finds the command `make`, whose own parser takes `photos` and converts `\"9\"` to a number. Only values that were really typed are in the result. They are laid over the environment, the file and the defaults. The merged dictionary becomes a frozen `Settings` object, which refuses unknown names and a `keep` below 1. Only then is the first file copied.",
+          "A wrong option ends with code 2 and one clear line. A test calls `main([\"make\", \"photos\"])` with a dictionary instead of the real environment. The password comes from a file and is in no log. The function that copies receives a `Settings` object and does not know that there was ever a command line. That makes it just as usable from a web page or a nightly job."], 
+      c: ["key","Parse, merge, check, then work. The work never looks at the sources."], on: ["conf"], o: {"mem":{"l":"The finished tool","c":["make photos --keep 9","merge and check","Settings(keep=9)"],"hl":[2]}}, 
+      f: [["conf","mem","good","merge and check"]], note: "main([\"make\", \"photos\", \"--keep\", \"9\"])", m: ["make photos --keep 9","merge and check","Settings(keep=9)"], 
+      table: [["You want","Use"],["a checked number","`type=positive`"],["a switch","`store_true`, `BooleanOptionalAction`"],["a repeated option","`action=\"append\"`, default None"],["commands","`add_subparsers(dest=…, required=True)`"],["“not given”","`default=None` or `SUPPRESS`"],["a safe secret","file or secret store, `repr=False`"]] },
+  ],
+  code: {"title":"PYTHON","name":"cli.py",src: `import argparse
+
+def positive(text):
+    number = int(text)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+def make_backup(args):
+    return f"copy {args.source}, keep {args.keep}, skip {args.skip or []}"
+
+def list_backups(args):
+    return "list, all" if args.all else "list, newest"
+
+parser = argparse.ArgumentParser(prog="backup", exit_on_error=False)
+sub = parser.add_subparsers(dest="command", required=True)
+
+make = sub.add_parser("make", exit_on_error=False)
+make.add_argument("source")
+make.add_argument("--keep", type=positive, default=3)
+make.add_argument("--skip", action="append")
+make.set_defaults(func=make_backup)
+
+show = sub.add_parser("list")
+show.add_argument("--all", action="store_true")
+show.set_defaults(func=list_backups)
+
+for line in ("make photos", "make --keep 9 photos --skip tmp --skip log",
+             "list --all", "make photos --keep 0"):
+    try:
+        args = parser.parse_args(line.split())
+        print(args.func(args))
+    except argparse.ArgumentError as err:
+        print("error:", err)`, out: `copy photos, keep 3, skip []
+copy photos, keep 9, skip ['tmp', 'log']
+list, all
+error: argument --keep: must be at least 1
+`},
+  codes: [{"title":"PYTHON","name":"layers.py",src: `import argparse
+import tomllib
+from dataclasses import dataclass, field
+
+@dataclass(frozen=True)
+class Settings:
+    keep: int
+    compress: bool
+    password: str = field(repr=False)
+
+    def __post_init__(self):
+        if self.keep < 1:
+            raise ValueError("keep must be at least 1")
+
+def load(argv, env, toml):
+    defaults = {"keep": 3, "compress": False, "password": ""}
+    file = tomllib.loads(toml)
+    names = {"BACKUP_KEEP": ("keep", int), "BACKUP_PASSWORD": ("password", str)}
+    from_env = {key: convert(env[name]) for name, (key, convert) in names.items() if name in env}
+    parser = argparse.ArgumentParser(argument_default=argparse.SUPPRESS)
+    parser.add_argument("--keep", type=int)
+    parser.add_argument("--compress", action=argparse.BooleanOptionalAction)
+    typed = vars(parser.parse_args(argv))
+    print("typed:", typed)
+    return Settings(**{**defaults, **file, **from_env, **typed})
+
+toml = "keep = 5\\ncompress = true"
+env = {"BACKUP_KEEP": "7", "BACKUP_PASSWORD": "hunter2"}
+print(load([], env, toml))
+print(load(["--keep", "9", "--no-compress"], env, toml))
+for argv, text in ((["--keep", "-1"], ""), ([], "kepe = 5")):
+    try:
+        load(argv, {}, text)
+    except (ValueError, TypeError) as err:
+        print(type(err).__name__)`, out: `typed: {}
+Settings(keep=7, compress=True)
+typed: {'keep': 9, 'compress': False}
+Settings(keep=9, compress=False)
+typed: {'keep': -1}
+ValueError
+typed: {}
+TypeError
+`}],
+  quiz: [["What does `type=bool` give for `--compress False`?",["False","True","An error"],1,"`bool(\"False\")` is True, because the text is not empty."],["Why is `default=3` a problem if the environment may also set `keep`?",["The default looks like a typed value","3 is not a text","Defaults are read last"],0,"The command line then always contains a value and wins over the environment."],["What does `parse_args` do with a wrong option?",["Returns None","Raises ValueError","Raises SystemExit with code 2"],2,"It prints the message to stderr and exits, which `except Exception` does not catch."]],
+  cheat: ["Everything from the command line and the environment is text.","`type` is a function from text to value; only string defaults go through it.","Never `type=bool`: `store_true` or `BooleanOptionalAction`.","`append` extends a default list; use None instead.","Usage errors: `SystemExit(2)`; test with `parse_args([...])`.","Defaults, file, environment, command line: the last one given wins.","One frozen dataclass, checked at the start.","No secrets on the command line, and `repr=False` for the field."],
+}),
+'math-statistics': lesson({
+  min: 32,
+  learn: ["Add and compare floats correctly","Choose between floor, trunc and round","Average directions and distances","Pick mean, median and deviation","Keep NaN out of statistics","Sort records with operator helpers"],
+  met: ["Input","Operation","Result"],
+  boxes: [["raw","Sensors","server","rain, temperature, wind"],["math","math","gear","exact functions"],["stat","statistics","chart","mean, median, spread"],["check","Check","shield","gaps and broken values"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A mean by hand", h: "What can go wrong in `sum(xs) / len(xs)`?", 
+      p: ["A weather station sends the rain of the last hours: 0.2, 0.0, 1.3. The mean is one line: `sum(rain) / len(rain)`. In the first night the station is offline, the list is empty, and the line raises `ZeroDivisionError`. The message speaks of a division, although the real problem is that there is no data. `statistics.mean([])` raises `StatisticsError` and says that at least one data point is needed.",
+          "The next day one hour is missing and the list contains None. Now `sum` raises `TypeError`. The quick repair `x or 0` turns the gap into “no rain” and makes the mean too small. That is worse than the error, because nobody notices it. Before any calculation decide what a gap means: leave the hour out, or refuse a day with too many gaps. No function can make this decision for you."], 
+      c: ["warn","A missing value is not zero."], bad: ["raw"], o: {"mem":{"l":"A mean by hand","c":["[]","sum / len","ZeroDivisionError"],"hl":[2]}}, 
+      f: [["raw","mem","bad","sum / len"]], note: "sum(rain) / len(rain)", m: ["[]","sum / len","ZeroDivisionError"] },
+    { tag: "CONCEPT", n: "Adding floats", h: "Is ten times 0.1 equal to 1?", 
+      p: ["Ten measurements of 0.1 mm should give 1 mm. The number 0.1 has no exact binary form, and in a simple loop with `+=` every addition is rounded again. The result is 0.9999999999999999. `math.fsum` keeps the lost parts and rounds only once, at the end. Since Python 3.12 the built-in `sum` also corrects floats and gives 1.0 here, but only `fsum` promises the correctly rounded result.",
+          "Do not compare measured floats with `==`. `math.isclose(a, b)` accepts a relative difference of one billionth. Close to zero this fails: nothing except zero itself is relatively close to 0, so give an `abs_tol` such as `1e-9` there. `math.prod` multiplies all values, and for an empty list it returns 1. For money none of these is the answer. Use `Decimal` or whole cents instead."], 
+      c: ["key","`fsum` rounds once. Compare with `isclose`, near zero with `abs_tol`."], on: ["math"], o: {"mem":{"l":"Adding floats","c":["10 × 0.1 mm","+= in a loop","0.9999999999999999"],"hl":[2]}}, 
+      f: [["math","mem","good","+= in a loop"]], note: "math.fsum([0.1] * 10)   # 1.0", m: ["10 × 0.1 mm","+= in a loop","0.9999999999999999"] },
+    { tag: "CONCEPT", n: "Four ways to cut", h: "What is −2.5 degrees as a whole number?", 
+      p: ["The display shows whole degrees, and it is −2.5 outside. `math.floor` goes down to −3, `math.ceil` goes up to −2. `math.trunc` cuts off the digits and gives −2, exactly like `int()`. For positive numbers floor and trunc are the same, and so the mistake is found only in winter. Whoever sorts temperatures into classes with `int(t)` puts −0.5 and 0.5 into the same class, which is therefore twice as wide.",
+          "`round(-2.5)` gives −2 and `round(2.5)` gives 2: exactly in the middle Python goes to the even number. That avoids pushing long sums upwards. With digits the binary form decides: `round(2.675, 2)` is 2.67, because the stored number is slightly smaller. `//` always goes down like floor, so `-7 // 2` is −4. For rules such as “five always goes up” use `Decimal` with `ROUND_HALF_UP`."], 
+      c: ["key","floor goes down, trunc towards zero, round to the nearest, in the middle to the even one."], on: ["math"], o: {"mem":{"l":"Four ways to cut","c":["−2.5","math.floor","−3"],"hl":[2]}}, 
+      f: [["math","mem","good","math.floor"]], note: "int(-2.5)   # -2", m: ["−2.5","math.floor","−3"] },
+    { tag: "CONCEPT", n: "Whole numbers", h: "When do three sensors report together again?", 
+      p: ["One sensor reports every 4 minutes, one every 6, one every 10. They meet again after `math.lcm(4, 6, 10)`, which is 60 minutes. `math.gcd(4, 6, 10)` gives 2: a clock that wakes up every two minutes hits all of them. Both functions take several numbers since Python 3.9. `math.comb(5, 2)` answers how many pairs can be made from five stations, and `math.perm(5, 2)` counts the order as well.",
+          "These functions work with whole numbers of any size and never lose a digit. `int(math.sqrt(n))` does lose some: for `10**30 - 1` it gives one too many, because the root is calculated as a float with about 16 digits. `math.isqrt(n)` is exact. Python 3.15 collects these functions in the new module `math.integer`; the names in `math` continue to work."], 
+      c: ["key","For whole numbers use the whole-number functions. The detour through float loses digits."], on: ["math"], o: {"mem":{"l":"Whole numbers","c":["4, 6, 10 minutes","math.lcm","60 minutes"],"hl":[2]}}, 
+      f: [["math","mem","good","math.lcm"]], note: "math.lcm(4, 6, 10)", m: ["4, 6, 10 minutes","math.lcm","60 minutes"] },
+    { tag: "CONCEPT", n: "Wind has a direction", h: "What is the mean of 350° and 20°?", 
+      p: ["The wind comes from 350 degrees and then from 20 degrees, both times roughly from the north. The ordinary mean is 185, nearly south. Degrees are a circle, and 0 and 360 are the same place. Turn each direction into an arrow with `cos` and `sin`, add the arrows, and ask `math.atan2(y, x)` for the direction of the result. That gives 5 degrees, which is right.",
+          "The functions of `math` expect radians. `math.sin(90)` is 0.89 without any error; write `math.sin(math.radians(90))`. `atan2` takes y first and knows the quarter from both signs, while `atan(y / x)` mixes up opposite directions and fails for x = 0. Its result can be negative, so `% 360` brings it back to the compass. The length comes from `math.hypot(x, y)`, and the distance between two points from `math.dist(p, q)`."], 
+      c: ["warn","Degrees do not have an ordinary mean, and `math` counts in radians."], on: ["math"], o: {"mem":{"l":"Wind has a direction","c":["350°, 20°","(350 + 20) / 2","185°, south!"],"hl":[2]}}, 
+      f: [["math","mem","good","(350 + 20) / 2"]], note: "math.degrees(math.atan2(y, x)) % 360", m: ["350°, 20°","(350 + 20) / 2","185°, south!"] },
+    { tag: "THEORY", n: "The typical value", h: "Which number describes 12, 13, 14, 13 and 95?", 
+      p: ["Four hours were mild, and then the sensor broke and reported 95 degrees. `statistics.mean` gives 29.4, a temperature that never existed. `statistics.median` sorts the values and takes the middle one: 13. Each value pulls at the mean, in proportion to its distance. For the median only the order counts, and it makes no difference whether the last value is 15 or 95.",
+          "The median is not always better. For the total amount of rain you need the mean, because mean times number of hours is the sum, and one real storm has to count. `mode` returns the most common value; if several are equally common, the first one that appeared. `multimode` returns them all as a list. `fmean` is the fast variant of `mean`: it converts to float, while `mean` calculates exactly and keeps `Fraction` and `Decimal`."], 
+      c: ["key","The mean uses every distance, the median only the order."], on: ["stat"], o: {"mem":{"l":"The typical value","c":["12, 13, 14, 13, 95","mean or median","29.4 or 13"],"hl":[2]}}, 
+      f: [["stat","mem","good","mean or median"]], note: "statistics.median(temps)", m: ["12, 13, 14, 13, 95","mean or median","29.4 or 13"] },
+    { tag: "PROBLEM", n: "n or n − 1", h: "Why are there two standard deviations?", 
+      p: ["The values 12, 14, 13, 13 have the mean 13. `pstdev` divides the squared distances by 4 and gives 0.71; `stdev` divides by 3 and gives 0.82. Use `pstdev` if these four hours are everything you want to describe. Use `stdev` if they are a sample and you want to say something about the whole month. That is the usual case.",
+          "Why one less? The mean was calculated from the same four values and therefore lies as close to them as possible. The distances come out too small, and dividing by n − 1 corrects the variance for that. With a thousand values it hardly matters, with four it is a difference of 15 percent. One value alone has no spread: `stdev([12])` raises `StatisticsError`, `pstdev([12])` gives 0. NumPy’s `np.std` divides by n unless you ask for something else."], 
+      c: ["key","A sample: `stdev`, n − 1. Everything there is: `pstdev`, n."], bad: ["stat"], o: {"mem":{"l":"n or n − 1","c":["12, 14, 13, 13","stdev / pstdev","0.82 / 0.71"],"hl":[2]}}, 
+      f: [["stat","mem","bad","stdev / pstdev"]], note: "statistics.stdev(temps)", m: ["12, 14, 13, 13","stdev / pstdev","0.82 / 0.71"] },
+    { tag: "CONCEPT", n: "Cutting into quarters", h: "How many cuts make four parts?", 
+      p: ["“In the coldest quarter of the hours it was below 13 degrees.” Such cut points come from `statistics.quantiles(temps, n=4)`. The result has three numbers, not four, because three cuts make four parts; the middle one is the median. With `n=100` you get 99 percentiles, and the 95th is at index 94. The input need not be sorted. The distance between the first and the last quartile shows the spread and hardly reacts to a broken sensor.",
+          "There are two methods. For 0, 2, 4, 6, 8 the default `\"exclusive\"` gives 1, 4, 7. It treats the data as a sample, so lower and higher values may exist outside it. `\"inclusive\"` gives 2, 4, 6 and treats the smallest and the largest value as the real limits. NumPy’s `percentile` works like `\"inclusive\"` by default. If two programs show different quartiles for the same data, this is the usual reason."], 
+      c: ["key","n parts have n − 1 cut points. Say which method you used."], on: ["stat"], o: {"mem":{"l":"Cutting into quarters","c":["0, 2, 4, 6, 8","quantiles(n=4)","1, 4, 7"],"hl":[2]}}, 
+      f: [["stat","mem","good","quantiles(n=4)"]], note: "statistics.quantiles(rain, n=4)", m: ["0, 2, 4, 6, 8","quantiles(n=4)","1, 4, 7"] },
+    { tag: "CONCEPT", n: "A line through points", h: "Does more sun make more visitors?", v: "Python 3.10", 
+      p: ["`statistics.correlation(sun, visitors)` returns a number from −1 to 1. Close to 1 means: the points lie nearly on a rising straight line. `linear_regression(sun, visitors)` returns this line as `slope` and `intercept`. With 1, 2, 3, 4 hours of sun and 20, 40, 60, 80 visitors the slope is 20 per hour, and an estimate for 5 hours is `slope * 5 + intercept`, so 100.",
+          "On the fifth day there is sun for five hours and nobody comes, because the road is closed. The correlation falls from 1 to 0. One point is enough, so look at the points before you trust the number. A high correlation also gives no cause: ice cream and sunburn rise together because of the sun. And 0 only excludes a straight line; a clean curve can have the correlation 0 too."], 
+      c: ["warn","Correlation measures a straight line. It says nothing about the cause."], on: ["stat"], o: {"mem":{"l":"A line through points","c":["1–4 h sun, 20–80 visitors","linear_regression","slope 20"],"hl":[2]}}, 
+      f: [["stat","mem","good","linear_regression"]], note: "slope, intercept = linear_regression(sun, visitors)", m: ["1–4 h sun, 20–80 visitors","linear_regression","slope 20"] },
+    { tag: "CONCEPT", n: "Sorting by fields", h: "How do you sort by city and then by temperature?", 
+      p: ["The readings are tuples: `(\"Ulm\", 13)`, `(\"Bonn\", 15)`, `(\"Ulm\", 9)`. `sorted(rows, key=itemgetter(0, 1))` sorts by city and within a city by temperature. `operator.itemgetter(0, 1)` makes a function that returns `(row[0], row[1])`, and tuples are compared from left to right. For dictionaries the keys are names: `itemgetter(\"city\", \"temp\")`. A missing key raises `KeyError`, as with normal access.",
+          "`attrgetter(\"temp\")` does the same with attributes and also understands dots, as in `\"station.city\"`. `methodcaller(\"strip\")` calls a method. A lambda can do all this too, and the difference in speed is small; the advantage is that the name says what happens, and that these objects can be pickled for another process. If one field should go down and one up, sort twice, last field first. The sort is stable, so the first order survives."], 
+      c: ["key","`itemgetter(a, b)` returns a tuple, and tuples are compared from the left."], on: ["raw"], o: {"mem":{"l":"Sorting by fields","c":["(\"Ulm\", 13), (\"Bonn\", 15), (\"Ulm\", 9)","itemgetter(0, 1)","Bonn 15, Ulm 9, Ulm 13"],"hl":[2]}}, 
+      f: [["raw","mem","good","itemgetter(0, 1)"]], note: "rows.sort(key=itemgetter(0, 1))", m: ["(\"Ulm\", 13), (\"Bonn\", 15), (\"Ulm\", 9)","itemgetter(0, 1)","Bonn 15, Ulm 9, Ulm 13"] },
+    { tag: "PROBLEM", n: "Not a number", h: "Why is the hottest hour sometimes `nan`?", 
+      p: ["A disturbed sensor sends `nan`, “not a number”. It is a float, so no type check stops it. Every comparison with it is False, even `nan == nan`. `max([nan, 3, 5])` starts with nan, and nothing is greater, so nan stays. In `max([3, nan, 5])` the 5 wins. The same three readings give another result in another order, and there is no error message.",
+          "Sorting is built on comparisons too: `sorted([3, nan, 1, 2])` returns the list unchanged. The median takes the middle of this wrong order. It may be nan, or an ordinary number that is simply wrong, which is more dangerous. The mean at least becomes nan visibly. Remove the values first: `[t for t in temps if not math.isnan(t)]`. The test `t != t` is also true only for nan, but nobody understands it at first sight."], 
+      c: ["warn","Filter NaN before you sort, take a maximum or a median."], bad: ["check"], o: {"mem":{"l":"Not a number","c":["nan, 3, 5","max","nan"],"hl":[2]}}, 
+      f: [["check","mem","bad","max"]], note: "clean = [t for t in temps if not math.isnan(t)]", m: ["nan, 3, 5","max","nan"] },
+    { tag: "INTERVIEW", n: "Which tool", h: "“When is `statistics` enough, and when do you take NumPy?”", 
+      p: ["“For some hundred values in a script or a web request I take `statistics`. It needs no installation, says clearly what is wrong when there is no data, and `mean` calculates exactly, also with `Fraction` and `Decimal`. NumPy pays off when there are millions of numbers or whole tables: its loops run in C over one compact block of memory. With tables that have names and gaps I go one step further, to pandas.”",
+          "Then name the differences that hurt when changing. `np.std` divides by n, `statistics.stdev` by n − 1, and pandas also uses n − 1. `np.mean([])` gives a warning and nan, where `statistics` raises an error. NumPy whole numbers have a fixed size and can overflow. For many small lists NumPy is even slower, because each list has to be converted first. So the size of the data decides, not taste."], 
+      c: ["key","Small and exact: `statistics`. Large and fast: NumPy. Check the defaults when you change."], on: ["stat"], o: {"mem":{"l":"Which tool","c":["12, 14, 13, 13","stdev / np.std","0.82 / 0.71"],"hl":[2]}}, 
+      f: [["stat","mem","good","stdev / np.std"]], note: "np.std(temps, ddof=1)   # like statistics.stdev", m: ["12, 14, 13, 13","stdev / np.std","0.82 / 0.71"] },
+    { tag: "RECAP", n: "The daily report", h: "How does the station report a day with a broken sensor?", 
+      p: ["The report first throws out None and nan and counts them. If too many hours are missing, it says “not enough data” and shows no number. The typical temperature is the median, so one broken 95 does no damage, and beside it stand the quartiles. The rain is added with `fsum`, and here every value counts. The wind is averaged as arrows, not as degrees.",
+          "Every number in the report names its rule: median, sample deviation, how many hours. A test contains the difficult days: no data, one value, a nan at the start and one in the middle, −2.5 degrees, wind around north. An ordinary day passes with nearly every formula. The difficult days show whether somebody has thought about the meaning and not only about the formula."], 
+      c: ["key","Clean, count, then calculate, and say which rule was used."], on: ["check"], o: {"mem":{"l":"The daily report","c":["12, nan, 14, 13, 95","clean, median","13.5 from 4 hours"],"hl":[2]}}, 
+      f: [["check","mem","good","clean, median"]], note: "report(day)   # median 13.5, 4 of 5 hours", m: ["12, nan, 14, 13, 95","clean, median","13.5 from 4 hours"], 
+      table: [["Question","Tool"],["exact float sum","`math.fsum`"],["are two floats equal?","`math.isclose`, `abs_tol` near 0"],["whole root","`math.isqrt`"],["direction","`math.atan2(y, x)`, radians"],["typical value with outliers","`median`, `quantiles`"],["spread of a sample","`stdev`"],["broken readings","`math.isnan`, before everything"]] },
+  ],
+  code: {"title":"PYTHON","name":"weather.py",src: `import math
+from operator import itemgetter
+
+def wind_direction(degrees):
+    x = math.fsum(math.cos(math.radians(d)) for d in degrees)
+    y = math.fsum(math.sin(math.radians(d)) for d in degrees)
+    if math.hypot(x, y) < 1e-9:
+        return None                      # the arrows cancel out
+    return round(math.degrees(math.atan2(y, x))) % 360
+
+total = 0.0
+for _ in range(10):
+    total += 0.1
+print(total == 1, math.isclose(total, 1), math.fsum([0.1] * 10) == 1)
+print(math.isclose(0, 1e-12), math.isclose(0, 1e-12, abs_tol=1e-9))
+
+for f in (math.floor, math.ceil, math.trunc, round):
+    print(f.__name__, f(-2.5), f(2.5))
+
+big = 10**30 - 1
+print(int(math.sqrt(big)) - math.isqrt(big))
+print(wind_direction([350, 20]), wind_direction([0, 180]))
+
+rows = [("Ulm", 13), ("Bonn", 15), ("Ulm", 9)]
+print(sorted(rows, key=itemgetter(0, 1)))`, out: `False True True
+False True
+floor -3 2
+ceil -2 3
+trunc -2 2
+round -2 2
+1
+5 None
+[('Bonn', 15), ('Ulm', 9), ('Ulm', 13)]
+`},
+  codes: [{"title":"PYTHON","name":"report.py",src: `import math
+import statistics as st
+
+def report(temps, minimum=3):
+    clean = [t for t in temps if t is not None and not math.isnan(t)]
+    hours = f"{len(clean)} of {len(temps)} hours"
+    if len(clean) < minimum:
+        return f"not enough data ({hours})"
+    low, middle, high = st.quantiles(clean, n=4, method="inclusive")
+    return (f"median {middle}, quartiles {low} to {high}, "
+            f"mean {st.fmean(clean):.1f}, spread {st.stdev(clean):.1f} ({hours})")
+
+nan = math.nan
+print(report([12, 13, 14, 13, 15]))
+print(report([12, 13, 14, 13, 95]))      # broken sensor
+print(report([12, nan, 14, 13, None]))
+print(report([nan, None, 12]))
+
+print(max([nan, 3, 5]), max([3, nan, 5]))
+print(st.median([1, nan, 3]), st.median([nan, 1, 3]))
+
+sun, visitors = [1, 2, 3, 4], [20, 40, 60, 80]
+line = st.linear_regression(sun, visitors)
+print(round(line.slope * 5 + line.intercept, 2))
+print(round(st.correlation(sun + [5], visitors + [0]), 2))`, out: `median 13.0, quartiles 13.0 to 14.0, mean 13.4, spread 1.1 (5 of 5 hours)
+median 13.0, quartiles 13.0 to 14.0, mean 29.4, spread 36.7 (5 of 5 hours)
+median 13.0, quartiles 12.5 to 13.5, mean 13.0, spread 1.0 (3 of 5 hours)
+not enough data (1 of 3 hours)
+nan 5
+nan 1
+100.0
+0.0
+`}],
+  quiz: [["What does `round(2.5)` give?",["3","2","2.0"],1,"Exactly in the middle Python rounds to the even number."],["One of 50 readings is far too high. Which value hardly changes?",["The mean","The standard deviation","The median"],2,"For the median only the order counts."],["How many numbers does `quantiles(data, n=4)` return?",["3","4","5"],0,"Three cuts make four parts."]],
+  cheat: ["`fsum` rounds once; compare with `isclose`, near zero with `abs_tol`.","floor goes down, trunc and `int` to zero, `round` to even in the middle.","`isqrt`, `lcm`, `gcd`, `comb` are exact for whole numbers.","Angles: radians, `atan2(y, x)`, average as arrows.","Outliers: median and quartiles instead of mean.","`stdev` for a sample (n − 1), `pstdev` for everything (n).","Filter NaN first: it breaks `max`, sorting and the median silently.","`itemgetter(a, b)` sorts by several fields."],
 })
 };

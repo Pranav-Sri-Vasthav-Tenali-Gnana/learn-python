@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00, S01 and S02 done, S03 partial. 17 parts, 66 modules, 413 lessons: 102 written, 97 live (18 modules in `READY`).
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S03 comes next.
+Status 2026-12-25: S00 to S03 done. 17 parts, 66 modules, 413 lessons: 105 written (19 modules in `READY`), 97 live until the next push.
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S04 comes next.
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -104,6 +104,7 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 3. Verify code tabs in Chrome: load a page, create a Worker('/learn-python/js/pyworker.js'), post {id, code} and {id, code, kind:'trace'} per lesson (helper used before: window.__pyCheck).
 4. Lesson text: single-quoted JS strings, use ’ instead of raw apostrophes; never write `''` inside them (broke m04 once). Code tabs are template literals: no backticks or ${ in Python code; "\\n" inside Python strings.
 
-## Working with ChatGPT (since 2026-12-25)
-- ChatGPT (Codex in the ChatGPT app, thinking level High, new chat in the learn-python project) writes lesson text from `drafts/RULES.md` plus a brief in `drafts/BRIEF-*.md` (one new chat per batch, to save tokens; `drafts/` is not committed). It creates files in `drafts/` only.
-- Claude designs the 13 steps, reviews every paragraph, checks facts, runs the programs, merges the draft and makes all the scenes. Wait until the draft no longer changes before merging.
+## Who writes (since 2026-12-25)
+- Claude writes everything: lesson text, question banks and scenes. ChatGPT no longer takes part (it wrote text and questions for S02 and most of S03, always reviewed by Claude).
+- Rules for the text: `STYLE.md`, and short plain sentences, two paragraphs of 55–110 words per step, one running example per lesson, `m` boxes with the first example of the step.
+- Work order per lesson: 13 steps → programs run with `py -3.14` → bank → verify-python on 3.14 and 3.15 → scenes → checkplays → contact sheet in Chrome.

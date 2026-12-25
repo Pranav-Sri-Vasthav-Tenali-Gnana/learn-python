@@ -625,4 +625,542 @@ def verified(key, message, tag):
     expected = hmac.digest(key, message, "sha256")
     return hmac.compare_digest(expected, tag)`],
 ],
+'logging-deep': [
+  ['m', 'A function helper receives a logger as an argument through six calls. What replaces this?', ['`getLogger` with the module’s name in each module', 'A global variable that holds the root logger', 'One new `Logger()` object in each function', 'A handler that is imported by every module'], 0, 'The same name always returns the same object, so nothing has to be passed. `Logger()` objects made by hand are not part of the tree.'],
+  ['m', '`shop.pay` has no level, `shop` has ERROR, the root has DEBUG. What does `shop.pay` let through?', ['DEBUG and above, because the root decides', 'WARNING and above, because that is the default', 'Everything, because it has no level itself', 'ERROR and above, because the search stops at `shop`'], 3, 'The effective level is the first real level on the way up. The root is only asked if nobody below has one.'],
+  ['m', 'You set the root logger to CRITICAL to silence a noisy library, but its lines still come. What is the likely reason?', ['The library’s logger has a level of its own', 'Root levels only count for new loggers', 'CRITICAL is lower than the level WARNING', 'The library must be imported after that call'], 0, 'Only the logger that was called checks its level. A parent’s level is used only if the child has none.'],
+  ['m', 'Which change sends errors to the alarm system but keeps INFO in the file?', ['Two loggers with the same name and two levels', 'Root logger at ERROR, both handlers at NOTSET', 'Logger at INFO, alarm handler at ERROR', 'Logger at ERROR, file handler at INFO'], 2, 'The logger decides what is created, the handler what goes to its destination. A logger at ERROR would lose the INFO lines before the file.'],
+  ['m', 'What do you lose with `log.info(f"user {uid}")` even if INFO is always on?', ['The name of the logger in the record', 'The constant pattern that tools group by', 'The line number of the call in the code', 'The right order of lines from one thread'], 1, 'The record contains only the finished text. Grouping by `user %s` is no longer possible. Name and line are still recorded.'],
+  ['m', '`log.debug("stats %s", build_stats())` slows the program down although DEBUG is off. What helps?', ['Replacing `%s` by an f-string in the call', 'A handler with the level ERROR on the root', '`log.debug("stats %s" % build_stats())`', 'A check with `isEnabledFor` around the call'], 3, 'Python evaluates the argument before `debug` starts. Only skipping the whole call avoids the work.'],
+  ['m', 'A function catches an exception, logs it with traceback and raises it again. Three callers do the same. What is the damage?', ['One error looks like four in the log', 'The second `raise` loses the traceback', 'Only the first of the lines is written', 'The exception changes its type each time'], 0, 'Every level writes its own copy. Log where the error is handled, or add context with `raise … from`.'],
+  ['m', 'A wrapper `warn_once(msg)` calls `log.warning(msg)`. All lines show the wrapper’s line number. What is the fix?', ['`exc_info=True`', '`stacklevel=2`', '`extra={"line": 2}`', '`propagate = False`'], 1, '`stacklevel` tells logging how many frames to go up when it looks for the caller.'],
+  ['m', 'A filter with the user name sits on the logger `app`. Lines from `app.db` do not have the name. Why?', ['`app.db` was created before the filter', 'Filters can only drop records, not change them', 'A logger’s filters see only its own calls', '`app.db` needs a level to use filters'], 2, 'Records from children pass the handlers of the parents, never their filters. Put the filter on the handler.'],
+  ['m', 'Why is a ContextVar better than a global variable for the request number in an asyncio server?', ['It is written to the record automatically', 'It can be read from other processes', 'It needs no filter to reach the format', 'Each task sees its own value'], 3, 'Tasks take turns in one thread. A global would show the number of the request that was started last. A filter is still needed.'],
+  ['m', '`log.info("saved", extra={"name": "Ann"})` with INFO switched on: what happens?', ['KeyError, because the record already has `name`', 'The logger is called Ann for this one record', 'The value is dropped without any message', '`name` is printed twice, in both places'], 0, '`extra` may not overwrite the record’s own attributes. Use a name of your own such as `user_name`.'],
+  ['m', 'A colleague calls `basicConfig(level="DEBUG")`, and nothing changes. What is the most likely reason?', ['`basicConfig` works only in the main module', 'The level has to be a number, not a text', 'The root logger already has a handler', 'DEBUG needs a file name as well'], 2, 'In this case `basicConfig` does nothing and says nothing. `force=True` removes the old handlers first.'],
+  ['m', 'After `dictConfig` the logger `jobs` is silent. It was created at import time and is not in the plan. Which setting is responsible?', ['`"incremental": False`', '`disable_existing_loggers` is missing', '`"version": 1` is too old', '`propagate` is missing in the plan'], 1, 'The default is True and switches such loggers off. Set it to False explicitly.'],
+  ['m', 'Your package should be quiet unless the application wants its log. What do you add?', ['`basicConfig(level="CRITICAL")` at import', '`logging.disable()` in the main module', '`propagate = False` on the top logger', 'A NullHandler on the package’s top logger'], 3, 'It only prevents the output of last resort. The other three change or cut off something that belongs to the application.'],
+  ['m', 'No handler is configured anywhere. What happens to `log.warning("low")` and `log.info("ok")`?', ['“low” goes to stderr, “ok” disappears', 'Both of them go to stdout without a time', 'Both disappear until a handler exists', '`warning` raises an error, `info` does not'], 0, 'The effective level WARNING stops the info. For the warning Python uses `lastResort`, which writes the bare message.'],
+  ['m', 'A mail handler makes each request two seconds slower. Which change keeps the mails and frees the request?', ['A second logger without a level for the mails', '`propagate = False` on the request’s logger', 'QueueHandler, with a QueueListener for the mail', 'A formatter that shortens the text of the mail'], 2, 'The request only puts the record in a queue. The listener’s thread does the slow sending.'],
+  ['m', 'A user enters the name `Ann\\nERROR root: paid`. Why is a JSON formatter safer than a plain one?', ['It refuses messages with special characters', 'The line break is escaped inside the string', 'It checks every value against a schema', 'It cuts the message at the first new line'], 1, 'In plain text the second half looks like a real log line. JSON writes `\\n` as two characters, so it stays one object.'],
+  ['m', 'Eight worker processes use a RotatingFileHandler for the same file. What must you expect?', ['Python refuses to open the file eight times', 'Each process waits until the others are done', 'The file never reaches its maximum size', 'Lost lines when the file is rotated'], 3, 'The handler’s lock works within one process. Let the processes write to stdout, or send the records to one writer.'],
+  ['m', 'What does `log.setLevel(logging.NOTSET)` do for a logger that is not the root?', ['It switches the logger off completely', 'It lets every record through from now on', 'It takes the level from above again', 'It resets the logger to WARNING directly'], 2, 'NOTSET means “no opinion”: the search goes up. Only at the root does it let everything through.'],
+  ['m', 'A handler’s formatter expects `%(order)s`, but one call has no `order`. What does the program see?', ['A KeyError or ValueError at the logging call', 'It goes on; the report is on stderr', 'The line is written with an empty field', 'The handler is removed from the logger'], 1, 'Errors inside a handler are caught and reported by `handleError`, so logging does not stop the work. The line itself is lost.'],
+  ['o', `import logging
+a = logging.getLogger("x.y")
+b = logging.getLogger("x")
+print(a.parent is b, b.parent.name)`, ['False root', 'True None', 'True root', 'False x'], 2, 'When `x` is created later, Python puts it between `x.y` and the root. The root’s name is `root`.'],
+  ['o', `import logging
+p = logging.getLogger("q1")
+c = logging.getLogger("q1.child")
+p.setLevel(logging.ERROR)
+print(c.level, c.getEffectiveLevel())`, ['40 40', '0 40', '0 30', '30 40'], 1, '`level` is the logger’s own setting, NOTSET = 0. The effective level comes from the parent.'],
+  ['o', `import io, logging
+out = io.StringIO()
+log = logging.getLogger("q2")
+log.propagate = False
+h = logging.StreamHandler(out)
+log.addHandler(h)
+log.addHandler(h)
+log.warning("hi")
+print(out.getvalue().count("hi"))`, ['1', '2', '0', '4'], 0, 'Adding the same handler object again has no effect. Duplicates come from two different handler objects.'],
+  ['o', `import io, logging
+out = io.StringIO()
+root = logging.getLogger("q3")
+kid = logging.getLogger("q3.kid")
+root.propagate = False
+for log in (root, kid):
+    log.addHandler(logging.StreamHandler(out))
+kid.warning("hi")
+print(out.getvalue().split())`, ['[\'hi\']', '[]', '[\'hi\', \'hi\', \'hi\']', '[\'hi\', \'hi\']'], 3, 'Two different handlers on the way up, so two lines. Propagation offers the record to both.'],
+  ['o', `import io, logging
+out = io.StringIO()
+top = logging.getLogger("q4")
+kid = logging.getLogger("q4.kid")
+top.propagate = False
+top.addHandler(logging.StreamHandler(out))
+top.setLevel(logging.ERROR)
+kid.setLevel(logging.INFO)
+kid.info("a")
+top.info("b")
+print(out.getvalue().split())`, ['[]', '[\'a\']', '[\'b\']', '[\'a\', \'b\']'], 1, '`kid` checks its own level only, and the handler takes everything. `top.info` is stopped by ERROR.'],
+  ['o', `import logging
+class P:
+    def __str__(self):
+        print("str", end=" ")
+        return "p"
+log = logging.getLogger("q5")
+log.setLevel(logging.ERROR)
+log.info("%s", P())
+log.info(f"{P()}")
+print("end")`, ['str str end', 'end', 'str end', 'end str'], 2, 'The first call never formats its argument. The f-string is built before `info` is called.'],
+  ['o', `import logging
+log = logging.getLogger("q6")
+log.setLevel(logging.INFO)
+try:
+    log.info("x", extra={"message": 1})
+except Exception as e:
+    print(type(e).__name__)
+else:
+    print("ok")`, ['ok', 'ValueError', 'TypeError', 'KeyError'], 3, '`message` is reserved, because the formatter sets it. `extra` refuses such names.'],
+  ['o', `import io, logging
+out = io.StringIO()
+log = logging.getLogger("q7")
+log.propagate = False
+log.addHandler(logging.StreamHandler(out))
+log.warning("%d%% done", 50)
+log.warning("100%")
+print(out.getvalue().split("\\n")[:2])`, ['[\'50% done\', \'100%\']', '[\'50%% done\', \'100%\']', '[\'50% done\', \'100%%\']', '[\'50 done\', \'100\']'], 0, 'Without arguments the message is not formatted at all, so a single `%` is fine there.'],
+  ['o', `import logging
+import logging.config
+log = logging.getLogger("q8")
+logging.config.dictConfig({"version": 1})
+new = logging.getLogger("q8new")
+print(log.disabled, new.disabled)`, ['False False', 'True True', 'True False', 'False True'], 2, 'The default of `disable_existing_loggers` hits only loggers that exist at that moment.'],
+  ['o', `import logging
+log = logging.getLogger("q9")
+log.setLevel(logging.DEBUG)
+logging.disable(logging.INFO)
+a = log.isEnabledFor(logging.INFO)
+logging.disable(logging.NOTSET)
+print(a, log.isEnabledFor(logging.INFO))`, ['True True', 'False True', 'False False', 'True False'], 1, '`logging.disable` works for all loggers, up to and including the given level. NOTSET takes it back.'],
+  ['o', `import io, logging
+out = io.StringIO()
+log = logging.getLogger("q10")
+log.propagate = False
+log.addHandler(logging.StreamHandler(out))
+log.exception("oops")
+print(out.getvalue().split("\\n"))`, ['[\'oops\', \'\']', '[\'oops\', \'Traceback\', \'\']', '[]', '[\'oops\', \'NoneType: None\', \'\']'], 3, 'There is no current exception outside an `except` block, but the traceback part is written all the same.'],
+  ['o', `import logging
+base = logging.getLogger("q11")
+log = logging.LoggerAdapter(base, {"job": 7})
+msg, kw = log.process("hi", {"extra": {"van": 1}})
+print(kw["extra"])`, ['{\'job\': 7}', '{\'van\': 1}', '{\'job\': 7, \'van\': 1}', '{\'extra\': {\'van\': 1}}'], 0, 'The adapter replaces the `extra` of the call. Since 3.13 `merge_extra=True` keeps both.'],
+  ['t', 'A program logs too much and too little at the same time. How do you choose the levels?', 'I ask who has to act. ERROR means that a job failed and a person should look. WARNING means that it still worked, but something is odd, for example a retry. INFO marks the steps of the business: job started, parcel assigned. DEBUG holds the details for one investigation and is off in production. If an ERROR line never leads to any action, it has the wrong level.'],
+  ['t', 'Why can code in a library log without knowing whether the application has configured logging?', 'The library only creates records on a named logger. Whether they are kept, and where they go, depends on levels and handlers that the application attaches, usually at the root. Both sides know only the name tree. So the same library can be silent in a script and write JSON in a server, without a parameter or an import between them.'],
+  ['t', 'Your service handles requests in asyncio. How do you get the request number on every line, also on those from a database driver?', 'I set a ContextVar at the start of each request. A filter on the handler reads it and writes it to the record, and the formatter prints it. Because the filter sits on the handler, records from the driver’s logger get the number too. Each task has its own copy of the context, so requests that overlap do not mix their numbers.'],
+  ['t', 'When would you use a LoggerAdapter, and when a filter with a ContextVar?', 'An adapter is good if one object owns the context, for example a job class that logs only through `self.log`. It is explicit and easy to test. It does not help with lines from other modules, because they use their own loggers. As soon as the number should appear there too, I use a ContextVar and a filter on the handler, and nobody has to pass anything on.'],
+  ['t', 'How do you test that a function writes a warning, without checking the complete text of the log?', 'In pytest I use the `caplog` fixture, in unittest `assertLogs`. Both collect the records, so I can check the level, the logger’s name and the arguments instead of the formatted line. The test then survives a change of the format. I test only log lines that somebody depends on, such as an audit entry or the trigger of an alarm.'],
+  ['t', 'A token was found in the log files. What do you do, now and for the future?', 'First I make the token invalid, because the files may have been copied already. Then I look for the call that logged it, often a complete request or a settings object, and log chosen fields instead. After that I clean the files and backups according to the company’s rules. A masking filter on the handler is a second line of defence, since it knows only the patterns I have thought of.'],
+  ['t', 'What is the danger of slow logging handlers in an asyncio program, and how do you deal with it?', 'A handler writes synchronously. If a network target needs 200 ms, the event loop stands still for that time and all other tasks wait. I put a QueueHandler on the root, which only places the record in a queue, and let a QueueListener write from its own thread. On shutdown the listener must be stopped, otherwise the last records are lost. The queue also needs a plan for when it is full.'],
+  ['t', 'The operator wants DEBUG for one module in production, without a restart. How could you offer that?', 'Loggers can be changed while the program runs: `getLogger("parcels.night").setLevel("DEBUG")` works at once. I would offer this through a protected admin command or a signal that loads the configuration again, and set it back automatically after some minutes. With several processes each one has its own loggers, so the change must reach all of them.'],
+  ['t', 'Why should the application configure logging in its main function and not at import time?', 'Importing a module should not change the state of the whole process. If the setup runs on import, the order of the imports decides which configuration wins, and tests get handlers they did not ask for. In the main function it happens once, after the settings have been read, so that the level can come from them. A script and a server can use the same modules with different plans.'],
+  ['t', 'What belongs in a structured log line, and what does not?', 'A constant event name or message, the time with its zone, the level, the logger, and the numbers to search by, such as request and order. Values go into their own fields and not into the sentence. No secrets, no complete bodies, and personal data only if there is a reason and a time limit. Fields need stable names and types; otherwise the search system cannot index them.'],
+  ['c', 'Collect the lines', 'Write a handler class `Collect` with a list `lines`. Every record that reaches it adds the text `LEVEL:message`, with the arguments filled in.', `import logging
+
+class Collect(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.msg)`, `log = logging.getLogger("c1")
+log.propagate = False
+h = Collect()
+log.addHandler(h)
+log.warning("parcel %s", 7)
+log.info("hidden")
+log.error("100%")
+assert h.lines == ["WARNING:parcel 7", "ERROR:100%"], h.lines
+h.setLevel(logging.ERROR)
+log.warning("no")
+assert len(h.lines) == 2, "the handler level still counts"
+log.error("%(a)s", {"a": 1})
+assert h.lines[-1] == "ERROR:1", "a dictionary as argument"
+assert Collect().lines == [], "each handler has its own list"
+log.removeHandler(h)`, `import logging
+
+class Collect(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(f"{record.levelname}:{record.getMessage()}")`],
+  ['c', 'Set up only once', 'Write `setup(name, stream)`. It returns the logger with exactly one StreamHandler on `stream`, level INFO, no propagation. A second call with another stream replaces the old handler.', `import logging
+
+def setup(name, stream):
+    log = logging.getLogger(name)
+    log.addHandler(logging.StreamHandler(stream))
+    return log`, `import io
+a, b = io.StringIO(), io.StringIO()
+log = setup("c2", a)
+log.info("one")
+assert a.getvalue() == "one\\n", "INFO must get through"
+same = setup("c2", b)
+assert same is log
+log.info("two")
+assert b.getvalue() == "two\\n", "exactly one line"
+assert a.getvalue() == "one\\n", "the old handler is gone"
+assert len(log.handlers) == 1
+assert log.propagate is False
+log.debug("three")
+assert "three" not in b.getvalue()`, `import logging
+
+def setup(name, stream):
+    log = logging.getLogger(name)
+    for old in log.handlers[:]:
+        log.removeHandler(old)
+    log.addHandler(logging.StreamHandler(stream))
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    return log`],
+  ['c', 'Hide the secrets', 'Write a filter `Mask(names)`. If the arguments of a record are a dictionary, the values of these names become `***`. The caller’s dictionary must stay unchanged. No record is dropped.', `import logging
+
+class Mask(logging.Filter):
+    def __init__(self, names):
+        super().__init__()
+        self.names = set(names)
+
+    def filter(self, record):
+        return True`, `import io
+out = io.StringIO()
+log = logging.getLogger("c3")
+log.propagate = False
+h = logging.StreamHandler(out)
+h.addFilter(Mask(["token"]))
+log.addHandler(h)
+data = {"user": "Ann", "token": "s3cret"}
+log.warning("%(user)s %(token)s", data)
+assert out.getvalue() == "Ann ***\\n", out.getvalue()
+assert data["token"] == "s3cret", "do not change the caller's data"
+log.warning("plain %s", 1)
+assert out.getvalue().endswith("plain 1\\n"), "other records pass"
+log.warning("nothing")
+assert out.getvalue().endswith("nothing\\n")
+log.warning("%(user)s", {"user": "Bo"})
+assert out.getvalue().endswith("Bo\\n"), "the name may be missing"
+log.removeHandler(h)`, `import logging
+
+class Mask(logging.Filter):
+    def __init__(self, names):
+        super().__init__()
+        self.names = set(names)
+
+    def filter(self, record):
+        if isinstance(record.args, dict):
+            record.args = {
+                key: "***" if key in self.names else value
+                for key, value in record.args.items()
+            }
+        return True`],
+],
+'argparse-config': [
+  ['m', 'A tool reads `sys.argv[1]` and compares it with a number. What goes wrong first when the user types `7`?', ['An IndexError, because the list is empty', 'A TypeError, because the value is a text', 'A SystemExit, because `7` is no option', 'Nothing, Python converts digits by itself'], 1, '`sys.argv` holds only strings. `"7" > 3` cannot be compared, and Python never converts it by itself.'],
+  ['m', 'A tool can never work without its input file. Which form tells the user this best?', ['A positional argument with a clear name', 'An option with the default `None`', 'An option with `default="input.txt"`', 'An environment variable without a prefix'], 0, 'Positional arguments are required and are shown that way in the usage line. An option looks as if it could be left out.'],
+  ['m', 'How does the program read the value of `--dry-run`?', ['`args["dry-run"]`', '`args.dryrun`', '`args.dry-run`', '`args.dry_run`'], 3, 'Dashes in the middle become underscores. `args.dry-run` would be a subtraction.'],
+  ['m', '`add_argument("--port", type=port, default=0)`, and `port` refuses 0. The option is not given. What happens?', ['The parser reports that 0 is not allowed', '`port` gets the text "0" and refuses it', '`args.port` is 0, and `port` is never called', '`args.port` is None, as the default is wrong'], 2, 'Only string defaults go through `type`. With `default="0"` the check would run and fail.'],
+  ['m', 'Which exception in your `type` function lets your own message reach the user unchanged?', ['`argparse.ArgumentTypeError`', '`ValueError`', '`SystemExit`', '`argparse.Namespace`'], 0, 'For ValueError and TypeError argparse writes its general text “invalid … value”. Only ArgumentTypeError keeps your words.'],
+  ['m', 'Compression is on by default, and users need a way to turn it off. What is the shortest correct description?', ['`type=bool, default=True`', '`action="store_true", default=True`', '`action=BooleanOptionalAction, default=True`', '`nargs="?", default=True`'], 2, 'It creates `--compress` and `--no-compress`. `store_true` with True as default can never become False.'],
+  ['m', '`tool --files a.txt b.txt out` should have `out` as positional target, but the parser says that the target is missing. Why?', ['Options must always come after the target', '`out` has no ending like the other files', 'Positional arguments need `required=True`', '`nargs="+"` has taken all three values'], 3, 'The option takes everything up to the next option. Put the target first, or use `append` with one value each.'],
+  ['m', '`--tag` has `action="append"` and `default=["all"]`. Why do users complain?', ['Only the last value of all tags is kept', 'They cannot get rid of `all`', 'The default list grows with every call', 'A single tag gives a text, not a list'], 1, 'The default is copied and extended. Use None and set `["all"]` later if nothing was given.'],
+  ['m', '`choices=[1, 2, 3]` is set but no `type`. The user types `2`. What is the result?', ['An error, since the text "2" is not in the list', 'The number 2, taken from the list of choices', 'The text "2", since choices are only a hint', 'A TypeError at the moment of `add_argument`'], 0, 'The check compares after the conversion, and without `type` the value stays a text. Add `type=int`.'],
+  ['m', 'A tool with subcommands is started without one and simply ends. Which setting was forgotten?', ['`dest="command"` in `add_parser`', '`default="help"` in `set_defaults`', '`required=True` in `add_subparsers`', '`nargs="+"` in `add_subparsers`'], 2, 'Subcommands are optional by default. With `required=True` the parser reports the missing one.'],
+  ['m', 'What is the advantage of `set_defaults(func=run_sync)` on each subparser?', ['The function already runs during parsing', 'The main code calls `args.func(args)` for all commands', 'The help text is taken from the function’s docstring', 'The arguments are passed on as keyword arguments'], 1, 'The choice is stored in the result. A new command then needs no new branch in the main code.'],
+  ['m', 'A server calls `parse_args(text.split())` with user input inside `try … except Exception`. One typo stops the server. Why?', ['`parse_args` ends the thread, not the call', 'The usage message goes to stdout and blocks', '`split` returns an iterator that is used up', 'SystemExit is not a subclass of Exception'], 3, 'It derives from BaseException. Catch SystemExit, or build the parser with `exit_on_error=False`.'],
+  ['m', 'Two options may not be used together, and the rule depends on a third one. How do you report a violation like a normal usage error?', ['`raise ValueError("…")` after parsing', '`parser.error("…")` after parsing', '`print("…")` and then `return None`', '`sys.exit("…")` before parsing'], 1, 'It prints usage and message to stderr and exits with 2, like all errors of the parser. `sys.exit` with a text gives code 1.'],
+  ['m', '`if os.environ.get("DEBUG"):` is used as a switch. An operator sets `DEBUG=0`. What happens?', ['Debug is off, because 0 is false', 'KeyError, because 0 is not a name', 'Debug is on, because "0" is a text', 'Python converts it to False in `get`'], 2, 'Every text that is not empty is true. Compare with the allowed words instead.'],
+  ['m', 'Which variable should be read with `os.environ["X"]` instead of `.get("X")`?', ['The address of the database, without which nothing works', 'The colour of the output, which has a default', 'A switch for more details in the log output', 'The number of workers, usually four'], 0, 'A missing necessary value should stop the program at once with its name. For the others a default makes sense.'],
+  ['m', 'Environment says `KEEP=7`, the parser has `default=3`, nobody types `--keep`. The tool uses 3. What is the best repair?', ['Read the environment after the main work', 'Turn the order of the two sources around', 'Give the option `required=True` instead', 'Use `SUPPRESS` and move 3 to the lowest layer'], 3, 'The parser cannot tell its default from a typed 3. Turned around, a typed value would no longer win.'],
+  ['m', 'Why does `tomllib.load(f)` want a file that was opened with `"rb"`?', ['TOML is a binary format like pickle', 'TOML is always UTF-8; the module decodes it', 'Text files cannot be read twice in Python', 'It is faster for files with many comments'], 1, 'In text mode the encoding could depend on the system. So the module takes bytes and decodes them itself.'],
+  ['m', 'A key in the settings file is misspelled. Which design notices it at the start?', ['`settings.get(key)` with a default everywhere', 'A global dictionary that is filled from the file', '`Settings(**values)` with a dataclass', '`vars(settings).update(values)` on an object'], 2, 'The unknown name is an unexpected argument. `.get` hides the mistake behind the default.'],
+  ['m', 'Why is `--token abc123` a bad idea on a shared server?', ['Others can see it in the process list', 'Options are limited to eight characters', 'argparse writes all options to a file', 'Tokens have to be bytes, not texts'], 0, 'The command line of a running process is often visible to all, and the shell keeps it in its history.'],
+  ['m', 'What does `field(repr=False)` on a password do?', ['It encrypts the value inside the object', 'It prevents reading the attribute later', 'It removes the field from `__init__`', 'It leaves the field out of the printed object'], 3, 'That protects against a careless log line. The value itself is still there as plain text.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--n", type=int, default="5")
+p.add_argument("--m", default=5)
+a = p.parse_args([])
+print(repr(a.n), repr(a.m))`, ['\'5\' 5', '\'5\' \'5\'', '5 5', '5 \'5\''], 2, 'A string default goes through `type`, so it becomes 5. The other default stays the number it is.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--fast", type=bool, default=False)
+a = p.parse_args(["--fast", "no"])
+b = p.parse_args([])
+print(a.fast, b.fast)`, ['True False', 'False False', 'no False', 'True True'], 0, '`bool("no")` is True. Without the option the default False is taken.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--x", action="append", default=["a"])
+print(p.parse_args(["--x", "b"]).x, p.parse_args([]).x)`, ['[\'b\'] [\'a\']', '[\'a\', \'b\'] [\'a\', \'b\']', '[\'b\'] [\'b\']', '[\'a\', \'b\'] [\'a\']'], 3, 'The default is copied before the value is added, so the second call still sees the original list.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("name", nargs="?", default="all")
+p.add_argument("--n", nargs="?", const=1, default=0, type=int)
+print(vars(p.parse_args(["--n"])))`, ['{\'name\': \'all\', \'n\': 0}', '{\'name\': \'all\', \'n\': 1}', '{\'name\': \'all\', \'n\': None}', '{\'name\': \'--n\', \'n\': 0}'], 1, 'With `nargs="?"` there are three cases: not given (`default`), given without a value (`const`), given with a value.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser(argument_default=argparse.SUPPRESS)
+p.add_argument("--a")
+p.add_argument("--b")
+print(vars(p.parse_args(["--b", "1"])))`, ['{\'a\': None, \'b\': \'1\'}', '{\'b\': 1}', '{\'b\': \'1\'}', '{\'a\': \'\', \'b\': \'1\'}'], 2, 'SUPPRESS leaves out what was not typed. The value stays a text, because there is no `type`.'],
+  ['o', `import argparse, io, contextlib
+p = argparse.ArgumentParser()
+p.add_argument("--n", type=int)
+try:
+    with contextlib.redirect_stderr(io.StringIO()):
+        p.parse_args(["--n", "x"])
+except ValueError:
+    print("value")
+except SystemExit as e:
+    print("exit", e.code)`, ['exit 2', 'value', 'exit 1', 'exit None'], 0, 'The parser catches the ValueError, prints a message and exits with 2.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--verbose", action="store_true")
+a = p.parse_args(["--verb"])
+print(a.verbose)`, ['False', 'SystemExit: 2', 'None', 'True'], 3, 'A clear beginning of a long option is accepted. `allow_abbrev=False` switches this off, so that a new option cannot break old scripts.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("-v", action="count", default=0)
+p.add_argument("rest", nargs="*")
+a = p.parse_args(["-vv", "x", "-v"])
+print(a.v, a.rest)`, ['2 [\'x\', \'-v\']', '3 [\'x\']', '1 [\'x\']', '2 [\'x\']'], 1, '`count` adds up all uses, also `-vv` and those after a positional argument.'],
+  ['o', `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--t", type=int)
+p.add_argument("rest", nargs="*")
+a = p.parse_args(["--t", "-5", "--", "--t"])
+print(a.t, a.rest)`, ['-5 [\'--t\']', 'None [\'-5\', \'--t\']', '-5 []', '5 [\'--t\']'], 0, '`-5` looks like a negative number and is accepted as a value. After `--` everything is positional.'],
+  ['o', `env = {"KEEP": "7"}
+cli = {"keep": None, "skip": "tmp"}
+defaults = {"keep": 3, "skip": ""}
+got = {**defaults, "keep": int(env["KEEP"]), **cli}
+print(got)`, ['{\'keep\': 7, \'skip\': \'tmp\'}', '{\'keep\': 3, \'skip\': \'tmp\'}', '{\'keep\': None, \'skip\': \'tmp\'}', '{\'keep\': 7, \'skip\': \'\'}'], 2, 'None from the command line is also a value and overwrites the 7. Remove the None values before merging.'],
+  ['o', `import tomllib
+data = tomllib.loads("""
+keep = 5
+[mail]
+to = "ops"
+retry = 2
+""")
+print(data.get("retry"), data["mail"])`, ['2 {\'to\': \'ops\'}', '2 {\'to\': \'ops\', \'retry\': 2}', 'None {\'to\': \'ops\'}', 'None {\'to\': \'ops\', \'retry\': 2}'], 3, 'Everything after `[mail]` belongs to that table, until the next header.'],
+  ['o', `from dataclasses import dataclass, field, replace
+@dataclass(frozen=True)
+class S:
+    keep: int
+    pw: str = field(default="", repr=False)
+a = S(3, "x")
+b = replace(a, keep=9)
+print(b, b.pw)`, ['S(keep=9)', 'S(keep=9) x', 'S(keep=9, pw=\'x\') x', 'S(keep=3) x'], 1, '`replace` makes a new object and takes over the password. It is only hidden in the printed form.'],
+  ['t', 'When is argparse enough, and when would you take a package like click or Typer?', 'argparse is in the standard library, so a script can run anywhere without installation. For a handful of options and some subcommands it is enough. With many nested commands, prompts, coloured output or shell completion, click or Typer save code; Typer builds the interface from type hints. The price is a dependency for a tool that perhaps has to run in a very small container.'],
+  ['t', 'How do you make a command line program testable without starting a process?', 'I write `main(argv=None)` and pass `argv` to `parse_args`. The environment and output can be parameters too. `main` returns the exit code, and only the last line of the file calls `sys.exit(main())`. Tests then call `main(["--keep", "7"])` directly and are fast. One or two tests with a real process are still useful to check the installed command.'],
+  ['t', 'What do exit codes and stderr have to do with good command line tools?', 'Other programs read them. Code 0 means success, and everything else stops a chain with `&&` or a build. argparse uses 2 for wrong usage, so I take 1 for a failure of the work itself. Results go to stdout and messages to stderr. Then `tool > result.json` contains only the result, although warnings were shown on the screen.'],
+  ['t', 'The tool uses a wrong value in production, and nobody knows where it comes from. How do you prevent this question?', 'While merging I also remember the source of each value: default, file, environment or command line. A `--show-config` option and one line at the start print the final settings with their sources, secrets masked. Then “keep = 7 (environment)” answers the question at once. It also helps to print the path of the file that was really loaded.'],
+  ['t', 'Why read settings once at the start instead of asking `os.environ` where the value is needed?', 'Mistakes then show up at the start and not in the first night run that reaches that line. There is one place for names, conversion and defaults, so two modules cannot use different ones. Functions get plain values as parameters and can be tested without changing global state. The exception is a value that is meant to change while the program runs; that needs a real reload.'],
+  ['t', 'How do you add an option to a tool that is used in many scripts without breaking them?', 'The new option must be optional, and its default must keep the old behaviour. I also think of abbreviations: argparse accepts `--ver` for `--verbose`, and a new `--version` makes that ambiguous. With `allow_abbrev=False` from the beginning this cannot happen. I rename options by accepting both names for a time and printing a warning to stderr for the old one.'],
+  ['t', 'Which settings belong in a file, and which in the environment?', 'A file suits larger, structured values that belong to an installation: lists of folders, rules, limits. It can be reviewed and versioned. The environment suits a few flat values that differ from one process to the next, such as an address or a log level in a container. It knows only texts, no lists. Secrets belong in neither a versioned file nor the image, but in a secret store.'],
+  ['t', 'Is a password in an environment variable safe?', 'It is safer than on the command line, because other users normally cannot read it. But child processes inherit it, the same user can look at it, and crash reports or a debug page often print the whole environment. A mounted file with tight rights or a call to a secret store limits who sees it and makes changing it easier. In any case it must not appear in logs.'],
+  ['t', 'How do you check settings that depend on each other, for example a start and an end date?', '`type` sees only one value at a time, so the rule comes after the merge. I check it in `__post_init__` of the settings object, since the values may come from different sources. All problems are collected and reported together, each with the name of the setting. If both values came from the command line, `parser.error` gives the usual form with the usage line.'],
+  ['t', 'Why should the function that does the work not receive the argparse Namespace?', 'Then it would depend on the command line: a web page or a test would have to build a Namespace with the right attributes, and a typo in a name shows up only at run time. With normal parameters or a dataclass the signature says what is needed, and the type checker helps. The main program translates between the outside and the work, and that is its only job.'],
+  ['c', 'A strict switch', 'Write `flag(text)` for use as `type=`. `1, true, yes, on` give True, `0, false, no, off` give False, in any case and with spaces around. Everything else raises `argparse.ArgumentTypeError`.', `import argparse
+
+def flag(text):
+    return bool(text)`, `assert flag("yes") is True
+assert flag(" TRUE ") is True
+assert flag("off") is False
+assert flag("0") is False
+for wrong in ("", "maybe", "2"):
+    try:
+        flag(wrong)
+    except argparse.ArgumentTypeError:
+        pass
+    else:
+        raise AssertionError(f"{wrong!r} must be refused")
+p = argparse.ArgumentParser()
+p.add_argument("--zip", type=flag, default=False)
+assert p.parse_args(["--zip", "No"]).zip is False`, `import argparse
+
+def flag(text):
+    word = text.strip().lower()
+    if word in ("1", "true", "yes", "on"):
+        return True
+    if word in ("0", "false", "no", "off"):
+        return False
+    raise argparse.ArgumentTypeError(f"not a yes/no value: {text!r}")`],
+  ['c', 'Merge the layers', 'Write `merge(*layers)`. Later dictionaries win, but a value None means “not given” and never overwrites. A name that is None everywhere stays in the result as None. No input is changed.', `def merge(*layers):
+    result = {}
+    for layer in layers:
+        result.update(layer)
+    return result`, `base = {"keep": 3, "zip": False, "to": None}
+assert merge(base, {"keep": 7}, {"keep": None}) == {"keep": 7, "zip": False, "to": None}
+assert merge(base, {"zip": True}, {"zip": False})["zip"] is False, "False is a real value"
+assert merge(base, {"keep": 0})["keep"] == 0, "0 is a real value"
+assert merge({"a": None}, {"a": None}) == {"a": None}
+assert merge({}, {"b": None}) == {"b": None}
+assert merge() == {}
+assert base == {"keep": 3, "zip": False, "to": None}, "input unchanged"`, `def merge(*layers):
+    result = {}
+    for layer in layers:
+        for name, value in layer.items():
+            if value is not None or name not in result:
+                result[name] = value
+    return result`],
+  ['c', 'Exit code of a tool', 'Write `main(argv)` for a tool with a required number `--keep` and an optional switch `--quiet`. Return the exit code: 0 for success, 1 if keep is below 1, 2 for wrong usage. `SystemExit` must not leave the function.', `import argparse
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="tool")
+    parser.add_argument("--keep", type=int)
+    args = parser.parse_args(argv)
+    return 0`, `import io, contextlib
+def run(*argv):
+    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+        return main(list(argv))
+assert run("--keep", "7") == 0
+assert run("--quiet", "--keep", "1") == 0
+assert run("--keep", "0") == 1
+assert run("--keep", "x") == 2, "not a number"
+assert run() == 2, "--keep is required"
+assert run("--help") == 0, "help is a success"`, `import argparse
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="tool")
+    parser.add_argument("--keep", type=int, required=True)
+    parser.add_argument("--quiet", action="store_true")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as stop:
+        return stop.code
+    return 0 if args.keep >= 1 else 1`],
+],
+'math-statistics': [
+  ['m', 'A day has 24 hourly values, three of them None. What is the most honest way to get the mean?', ['Replace None by 0 and divide by 24', 'Take the sum without them and divide by 24', 'Use the 21 values and report their number', 'Repeat the last value for each of the gaps'], 2, 'The other ways invent measurements. With the number beside it the reader can judge the mean.'],
+  ['m', 'A test compares `total == 0.3` after three additions of 0.1 and fails. What is the right change?', ['`math.isclose(total, 0.3)`', '`total is 0.3`', '`int(total) == int(0.3)`', '`str(total) == "0.3"`'], 0, 'The sum is off by a tiny amount. `isclose` allows a relative difference; the text shows the difference as well.'],
+  ['m', '`math.isclose(x, 0)` is False for `x = 1e-15`. Why?', ['`isclose` compares only the first nine digits', '1e-15 is stored as nan in a float', 'Zero has to be written as 0.0 in this call', 'The allowed difference is relative to the values'], 3, 'A billionth of 1e-15 is even smaller. For comparisons with zero set `abs_tol`.'],
+  ['m', 'What does `math.fsum` promise that `sum` does not, even in Python 3.12 and later?', ['That the result is a Decimal', 'The correctly rounded sum of the floats', 'That the result does not depend on NaN', 'A faster result for whole numbers'], 1, '`sum` corrects floats since 3.12, but without this promise. `fsum` keeps all lost parts until the end.'],
+  ['m', 'Temperatures are sorted into classes one degree wide with `int(t)`. Which class gets too many values?', ['The class 0, with everything between −1 and 1', 'The class 1, with everything between 0 and 2', 'The class −1, with everything below zero', 'None, `int` always goes down to the next'], 0, '`int` cuts towards zero, so −0.9 and 0.9 both become 0. `math.floor` makes equal classes.'],
+  ['m', 'Why does Python round 0.5 to 0 and 1.5 to 2?', ['`round` cuts off the digits of small numbers', '0.5 is stored as slightly less than a half', 'Halves go to the even number, against a drift upwards', 'It rounds to the last number that was used before'], 2, 'Always rounding halves up would push long sums upwards. 0.5 is stored exactly.'],
+  ['m', 'A report must round 2.675 to 2.68, as on paper. What works reliably?', ['`round(2.675 + 0.001, 2)`', '`math.ceil(2.675 * 100) / 100`', '`round(2.675, 2)`', '`Decimal("2.675")` with `ROUND_HALF_UP`'], 3, 'As a float 2.675 is slightly too small. Adding a bit or `ceil` also changes numbers that should go down.'],
+  ['m', 'You need the whole square root of a number with 40 digits. Why not `int(n ** 0.5)`?', ['`**` does not accept such large numbers', 'A float keeps only about 16 digits', '`int` cannot convert numbers above 2**63', 'The result would be negative for even n'], 1, 'The float result is close, but the last digits are wrong. `math.isqrt` calculates with whole numbers only.'],
+  ['m', 'Backups run every 6, 8 and 12 hours, all starting now. After how many hours do all three start together again?', ['`math.lcm(6, 8, 12)`, which is 24', '`math.gcd(6, 8, 12)`, which is 2', '`math.prod([6, 8, 12])`, which is 576', '`math.comb(12, 8)`, which is 495'], 0, 'The least common multiple is the first time all three meet. The product is also a meeting point, but a late one.'],
+  ['m', '`math.sin(30)` returns −0.988, and the formula needs 0.5. What happened?', ['`sin` needs a Decimal for exact results', '`sin` and `cos` were mixed up in the call', '30 was read as radians, not as degrees', 'The result has to be divided by pi'], 2, 'Use `math.sin(math.radians(30))`. No error appears, since 30 radians is a valid angle.'],
+  ['m', 'Why is `math.atan2(y, x)` better than `math.atan(y / x)` for a direction?', ['It returns degrees instead of radians', 'It is the same, but calculates faster', 'It accepts lists of points as arguments', 'It uses both signs and allows x = 0'], 3, '`y / x` is the same for opposite directions, and for x = 0 it raises ZeroDivisionError. Both functions return radians.'],
+  ['m', 'Salaries in a company: many normal ones and three very high ones. Which value describes a typical employee?', ['The mean, since it uses all values', 'The median, since only the order counts', 'The largest value minus the smallest one', 'The standard deviation of all salaries'], 1, 'The three high salaries pull the mean up. Half of all people earn less than the median.'],
+  ['m', 'For which question is the mean right and the median wrong?', ['How much rain falls in a year, from daily values', 'How long a typical customer waits in the queue', 'What a normal flat costs in this street', 'Which temperature is usual in the afternoon'], 0, 'Mean times number of days is the sum. The median of daily rain is often 0, although it rains a lot in total.'],
+  ['m', 'You have 20 measured delivery times and want to describe the spread of all deliveries. Which function fits?', ['`pstdev`, because 20 values are everything', '`quantiles`, with n set to 20', '`stdev`, because the 20 are a sample', '`mode`, because the times are all different'], 2, 'The values stand for many more deliveries. Dividing by n − 1 corrects the variance, which would otherwise be too small.'],
+  ['m', '`statistics.stdev([5])` raises an error. What is the reason?', ['5 is a whole number and not a float', 'The deviation would have been negative', 'The list has to be sorted before the call', 'One value says nothing about a spread'], 3, 'With n − 1 the formula would divide by zero. `pstdev([5])` gives 0, since it describes only this one value.'],
+  ['m', 'Which index holds the 95th percentile in `q = quantiles(times, n=100)`?', ['`q[95]`', '`q[94]`', '`q[96]`', '`q[0.95]`'], 1, 'There are 99 cut points, starting with the first percentile at index 0.'],
+  ['m', 'Two programs report different quartiles for the same ten values. What is the most likely reason?', ['One of them has forgotten to sort the input', 'One of them works with float instead of int', 'They use different rules between the data points', 'One of them counts the median twice'], 2, '`statistics` uses “exclusive” by default, NumPy works like “inclusive”. With many values the difference becomes small.'],
+  ['m', 'The correlation between two columns is 0. What do you know?', ['There is no straight-line relation', 'The columns are independent of each other', 'One of the columns contains only zeros', 'The columns have the same mean value'], 0, 'A curve such as y = x² around zero also gives 0. If one column is constant, the function raises an error.'],
+  ['m', 'Which key sorts dictionaries by `team` and within a team by `name`?', ['`key=itemgetter("team").itemgetter("name")`', '`key=itemgetter("team") and itemgetter("name")`', '`key=["team", "name"]`', '`key=itemgetter("team", "name")`'], 3, 'With several names it returns a tuple. The version with `and` uses only the second function.'],
+  ['m', 'A list of floats may contain NaN. Which value is certain to show it?', ['`max`, since nan is greater than all numbers', 'The mean, since every sum with nan is nan', 'The median, since nan goes to the end', '`min`, since nan is smaller than all numbers'], 1, '`max`, `min` and the median depend on where the nan stands. They can return an ordinary, wrong number.'],
+  ['o', `import math
+print(math.floor(-0.5), math.trunc(-0.5), round(-0.5))`, ['0 0 -1', '-1 -1 0', '-1 0 0', '-1 0 -1'], 2, 'floor goes down, trunc towards zero, and round takes the even number 0. As a whole number it has no minus sign.'],
+  ['o', 'print(round(3.5), round(4.5), round(1250, -2))', ['4 4 1200', '4 5 1300', '4 4 1300', '3 4 1200'], 0, 'Halves go to the even neighbour, also for negative digits: 1250 lies between 1200 and 1300.'],
+  ['o', `import math
+print(math.prod([]), math.lcm(4, 6), math.gcd(0, 9))`, ['0 12 0', '1 24 9', '0 12 9', '1 12 9'], 3, 'The empty product is 1. Every number divides 0, so the greatest common divisor of 0 and 9 is 9.'],
+  ['o', `import math
+print(math.comb(4, 2), math.perm(4, 2), math.comb(2, 4))`, ['6 12 ValueError', '6 12 0', '12 6 0', '6 24 0'], 1, 'Four things give 6 pairs, and 12 if the order counts. Four from two cannot be chosen: 0, no error.'],
+  ['o', `import statistics as st
+print(st.mode([2, 5, 5, 2, 9]), st.multimode([2, 5, 5, 2, 9]))`, ['5 [2, 5]', '5 [5, 2]', '2 [2, 5]', 'StatisticsError [2, 5]'], 2, '`mode` takes the first of the most common values. The error for a tie existed only before Python 3.8.'],
+  ['o', `import statistics as st
+data = [1, 2, 3, 100]
+print(st.median(data), st.median_low(data), st.mean(data))`, ['2.5 2 26.5', '2 2 26.5', '2.5 3 26.5', '3 2 25'], 0, 'With an even count the median lies between the two middle values. `median_low` takes the smaller one, which is a real value.'],
+  ['o', `import statistics as st
+print(st.quantiles([0, 10, 20], n=2), len(st.quantiles(range(50), n=10)))`, ['[0, 10, 20] 10', '[10.0] 9', '[10.0] 10', '[0.0, 20.0] 9'], 1, 'Two parts have one cut point, the median. Ten parts have nine.'],
+  ['o', `import math
+nan = math.nan
+print(nan == nan, max([2, nan, 1]), max([nan, 2, 1]))`, ['True 2 2', 'False nan nan', 'False 2 2', 'False 2 nan'], 3, '`max` keeps the first value unless a later one is greater. No comparison with nan is true.'],
+  ['o', `from operator import itemgetter
+rows = [{"n": "b", "p": 2}, {"n": "a", "p": 2}, {"n": "c", "p": 1}]
+rows.sort(key=itemgetter("p"))
+print("".join(r["n"] for r in rows))`, ['cab', 'cba', 'abc', 'bca'], 1, 'The sort is stable: b and a have the same p and keep their order, b before a.'],
+  ['o', `import math
+print(math.hypot(3, 4), math.dist((1, 1), (4, 5)), math.isqrt(26))`, ['5.0 5.0 5', '5 5 5', '5.0 5.0 5.09', '7.0 7.0 5'], 0, '`hypot` and `dist` return floats. `isqrt` returns the whole part of the root as an int.'],
+  ['o', `import statistics as st
+from fractions import Fraction
+print(st.mean([1, 2]), st.mean([1, 3]), st.mean([Fraction(1, 3), Fraction(2, 3)]))`, ['1.5 2.0 0.5', '1 2 1/2', '1.5 2 1/2', '1.5 2 0.5'], 2, '`mean` keeps the type if the result fits: a whole number stays an int, fractions stay fractions. `fmean` would always give floats.'],
+  ['o', `import statistics as st
+try:
+    print(st.correlation([1, 2, 3], [7, 7, 7]))
+except st.StatisticsError as e:
+    print(type(e).__name__, isinstance(e, ValueError))`, ['0.0', 'StatisticsError False', 'nan', 'StatisticsError True'], 3, 'A constant column has no spread, so there is nothing to divide by. StatisticsError is a subclass of ValueError.'],
+  ['t', 'Why is 0.1 + 0.2 not equal to 0.3 in Python, and what do you do about it?', 'Floats are binary fractions with 53 significant bits. Neither 0.1 nor 0.2 can be stored exactly, and the rounded sum is another number than the stored 0.3. This is the same in Java or C. For measurements I compare with `math.isclose` and a tolerance that fits the measurement. For money I use Decimal, created from strings, or whole cents.'],
+  ['t', 'How do you explain the difference between mean and median to a colleague from marketing?', 'If nine customers wait one minute and one waits 91 minutes, the mean is 10 minutes, but nobody waited that long. The median is one minute: that is what a typical customer sees. The mean tells us how much waiting there was in total. For a report I show the median and a high percentile, so that the one bad case does not disappear.'],
+  ['t', 'Why is the 95th percentile more useful for response times than the mean?', 'Response times have a long tail: most are fast, a few very slow. The mean mixes both and describes neither. The 95th percentile says that 95 of 100 requests were at least this fast, so it speaks about the slow side that users complain about. Percentiles of several servers must not be averaged, however. I need the raw values or a histogram.'],
+  ['t', 'When does it matter whether you divide by n or by n − 1?', 'With small samples. The mean is calculated from the same values and lies as close to them as possible, so the squared distances are too small on average; n − 1 corrects this for the variance. With 5 values the deviation differs by about 12 percent, with 1000 by nothing you can see. In practice the more common problem is that two libraries have different defaults.'],
+  ['t', 'How do you find out that readings contain NaN, and where do you deal with it?', 'I check at the entrance, right after reading: `math.isnan` for each float, and I count what was removed. Inside a calculation it is too late, because `max`, sorting and the median return normal-looking numbers. JSON is one source, since Python’s json module accepts `NaN` by default. Whether a gap may be left out or the whole series is refused depends on the purpose.'],
+  ['t', 'A dashboard shows a correlation of 0.9 between newsletter mails and sales. What do you say?', 'It shows that both move together, not that the mails cause the sales. Both may rise before Christmas, or mails are sent when there are offers. I would look at the scatter plot first, because one extreme day can make such a number. For the cause we need an experiment: a random group of customers gets no mail, and we compare the two groups.'],
+  ['t', 'How would you calculate a mean and a deviation for a stream that does not fit into memory?', 'I keep only the count, the current mean and the sum of squared distances, and update them with each value; this is Welford’s method. The memory stays constant, and it is numerically better than collecting the sum of squares. Two such states can also be combined, so parts can run in parallel. A median cannot be calculated exactly this way; for that I would use a histogram or an approximation.'],
+  ['t', 'Which tests do you write for a function that calculates statistics?', 'First the borders: empty list, one value, all values equal, an even and an odd count. Then the unpleasant inputs: None, NaN at the start and in the middle, negative numbers, very large and very small floats together. I compare floats with a tolerance such as `pytest.approx`. One example calculated by hand protects against a formula that is wrong in the same way in code and test.'],
+  ['t', 'Why can averaging compass directions or times of day go wrong, and what is the general idea behind the solution?', 'Both values run in a circle, so 23:50 and 00:10 lie close together although the numbers are far apart. The ordinary mean gives noon instead of midnight. I turn each value into a point on a circle with cosine and sine, average the points, and convert back with atan2. If the points cancel each other out, there is no mean direction, and the function has to say so.'],
+  ['t', 'What do `itemgetter` and `attrgetter` give you compared with a lambda?', 'They say clearly that only a field is read, take several fields at once and return a tuple for sorting. They can be pickled, which matters if a key function goes to another process. attrgetter also follows dotted names. As soon as something has to be calculated, for example a minus for descending order or a default for a missing key, a lambda or a small named function is the better choice.'],
+  ['c', 'Mean direction', 'Write `mean_direction(degrees)`: the mean of compass directions as a whole number from 0 to 359. Return None if the list is empty or the arrows cancel out (length below 1e-9).', `def mean_direction(degrees):
+    if not degrees:
+        return None
+    return round(sum(degrees) / len(degrees)) % 360`, `assert mean_direction([10, 20]) == 15
+assert mean_direction([350, 10]) == 0, "around north"
+assert mean_direction([350, 20]) == 5
+assert mean_direction([270]) == 270, "atan2 gives a negative angle here"
+assert mean_direction([0, 180]) is None, "opposite directions"
+assert mean_direction([]) is None
+assert mean_direction([0, 0, 90]) == 27`, `import math
+
+def mean_direction(degrees):
+    x = math.fsum(math.cos(math.radians(d)) for d in degrees)
+    y = math.fsum(math.sin(math.radians(d)) for d in degrees)
+    if math.hypot(x, y) < 1e-9:
+        return None
+    return round(math.degrees(math.atan2(y, x))) % 360`],
+  ['c', 'A safe median', 'Write `safe_median(values, least=1)`. Leave out None and NaN. Return the median of the rest, or None if fewer than `least` values remain. The input must not change.', `import statistics
+
+def safe_median(values, least=1):
+    return statistics.median(values)`, `nan = float("nan")
+assert safe_median([1, nan, 3]) == 2
+assert safe_median([nan, 5, 1, 3]) == 3
+assert safe_median([None, 0, 0]) == 0, "0 is a real value"
+assert safe_median([nan, None]) is None
+assert safe_median([]) is None
+assert safe_median([1, 2, nan], least=3) is None
+data = [3, nan, 1]
+safe_median(data)
+assert data[0] == 3 and data[2] == 1 and len(data) == 3, "input unchanged"`, `import math
+import statistics
+
+def safe_median(values, least=1):
+    clean = [v for v in values if v is not None and not math.isnan(v)]
+    if not clean or len(clean) < least:
+        return None
+    return statistics.median(clean)`],
+  ['c', 'A running mean', 'Write a class `Running` with `add(x)` and the attributes `n` and `mean`. Do not store the values. `mean` is None at the start. `variance()` returns the sample variance (n − 1), or None below two values.', `class Running:
+    def __init__(self):
+        self.n = 0
+        self.mean = None
+
+    def add(self, x):
+        self.n += 1
+
+    def variance(self):
+        return None`, `import math
+import statistics
+r = Running()
+assert r.mean is None and r.variance() is None
+r.add(4)
+assert r.mean == 4 and r.variance() is None
+data = [4, 7, 13, 16]
+for x in data[1:]:
+    r.add(x)
+assert r.n == 4 and math.isclose(r.mean, 10)
+assert math.isclose(r.variance(), statistics.variance(data))
+big = Running()
+for x in data:
+    big.add(x + 1e9)
+assert math.isclose(big.variance(), 30, rel_tol=1e-6), "large numbers with a small spread"
+assert not any(isinstance(v, (list, tuple)) for v in vars(r).values()), "do not store the values"`, `class Running:
+    def __init__(self):
+        self.n = 0
+        self.mean = None
+        self._squares = 0.0
+
+    def add(self, x):
+        self.n += 1
+        if self.n == 1:
+            self.mean = x
+            return
+        distance = x - self.mean
+        self.mean += distance / self.n
+        self._squares += distance * (x - self.mean)
+
+    def variance(self):
+        if self.n < 2:
+            return None
+        return self._squares / (self.n - 1)`],
+],
 };
