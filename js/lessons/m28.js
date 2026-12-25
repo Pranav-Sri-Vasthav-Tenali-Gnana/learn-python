@@ -202,208 +202,6 @@ it was somebody else: True
   cheat: ["`task.cancel()` → CancelledError at the next waiting `await`; returns at once. Then `await asyncio.wait([task])`.","Tidy up in `finally` / `async with`; if you catch CancelledError, end with `raise`. Never a bare `except:`.","`async with asyncio.timeout(5):` (3.11) → inside CancelledError, outside `TimeoutError`: the `try` goes around it.","`asyncio.timeout_at(loop.time() + 20)` for a common deadline · `t.reschedule(...)` · `t.expired()`.","`asyncio.wait_for(f(), 5)` for a single call.","`shield(t)`: the outer await is cancelled, `t` goes on. Keep `t` and wait for it.","`to_thread` cannot be cancelled: the thread runs on. Set a limit inside as well.","Shutdown: no new work → `asyncio.wait(tasks, timeout=20)` → cancel → wait → close."],
 }),
 /* == end cancellation-timeouts == */
-/* == async-sync-primitives == */
-'async-sync-primitives': lesson({
-  min: 32,
-  learn: ["Find the places where asyncio code can have a race","Protect a step with `asyncio.Lock` and check again inside","Say why `threading.Lock` does not belong in a coroutine","Limit work with a Semaphore, and tell number from rate","Build workers with a bounded queue and close it properly","Pick the right primitive in a review or an interview"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["crawl","Price crawler","search","50 tasks at the same time"],["state","Shared token","db","valid for ten minutes"],["lock","Lock, Semaphore","lock","one, or at most n"],["queue","Queue","layers","work with a limit"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "One thread and still a race", h: "Why do we need locks here at all?", 
-      p: ["A crawler collects the prices of hotels. Fifty tasks run in one thread. For each request they need an access token, a kind of ticket that is valid for ten minutes. When it has expired, somebody has to fetch a new one. One morning the service blocks the crawler: “too many logins”. The log shows it. Every ten minutes not one task logs in, but all fifty at once.",
-          "“asyncio has only one thread, so there are no races” is half true. No line is ever torn apart, and `count += 1` is safe. But a task that waits lets the others run, and when it goes on, the world may have changed. This lesson shows where the gaps are and how to close them. Then come two tools that you need even more often: something that lets in at most five, and a queue with a limit."],
-      c: ["key","One thread protects single lines, not steps with an `await` in between."], on: ["crawl"], o: {"mem":{"l":"One thread and still a race","c":["token expired","50 tasks notice it","50 logins at once"],"hl":[2]}},
-      f: [["crawl","mem","good","50 tasks notice it"]], note: "if token.expired: token = await login()", m: ["token expired","50 tasks notice it","50 logins at once"] },
-    { tag: "THEORY", n: "The gap is an await", h: "Where can another task come in?", 
-      p: ["With threads the switch can come at almost any place. With asyncio it comes only where the task really waits, and you can see these places: they are marked with `await`, `async for` or `async with`. So you can read a function like a map. Everything between two marks is one step that nobody can disturb. If you read a shared value, change it and write it back without a mark in between, no lock is needed.",
-          "Dangerous is the pattern “look, await, act”. What you saw before the `await` may be wrong after it. Not every `await` gives the turn away, though. `await helper()` runs on directly if the helper itself has nothing to wait for, and `await queue.put(x)` on a queue without a limit never lets anybody else in. Do not build on that in either direction: a small change in the helper, and the gap is there. Treat each `await` as a possible gap."],
-      c: ["key","Shared state, then `await`, then an action on the old knowledge: that is the race."], on: ["state"], o: {"mem":{"l":"The gap is an await","c":["look at the token","await: others run","act on old knowledge"],"hl":[2]}},
-      f: [["state","mem","good","await: others run"]], note: "x = shared; await something(); shared = x + 1", m: ["look at the token","await: others run","act on old knowledge"] },
-    { tag: "PROBLEM", n: "Fifty logins", h: "What goes wrong with the token?", 
-      p: ["The code is short: `if token is None: token = await login()`. Task 1 finds no token and begins to log in, which takes 200 ms. While it waits, task 2 gets its turn, also finds None, and logs in as well. So it goes on until task 50. After 200 ms fifty tokens arrive, each overwrites the one before. With some services a new login even makes the older tokens invalid, and then 49 tasks get errors.",
-          "The same happens with every cache that is filled on demand: a page expires, and in the same second a hundred tasks load it again. People call this a cache stampede. It does not show in a test with one task. The repair needs more than a flag `loading = True`, because the others then need a way to wait until the token is there. This is exactly what a lock gives you: a place to wait."],
-      c: ["warn","Checking and filling a cache with an `await` in between runs once per waiting task."], bad: ["state"], o: {"mem":{"l":"Fifty logins","c":["50 tasks see None","each awaits login()","50 tokens, 49 of them useless"],"hl":[2]}},
-      f: [["state","mem","bad","each awaits login()"]], note: "if token is None: token = await login()", m: ["50 tasks see None","each awaits login()","50 tokens, 49 of them useless"] },
-    { tag: "SOLUTION", n: "One goes, all wait", h: "How does the lock help?", 
-      p: ["`lock = asyncio.Lock()` and then `async with lock:` around looking and fetching. The first task goes in and logs in. The others arrive at the lock and wait, without blocking the thread. When the first one is done, the second goes in and has to look again: now there is a token, so it leaves at once. This second look is the heart of the matter. Without it the fifty logins would still happen, only one after the other.",
-          "To save the lock in the normal case, you may look once before it and once inside. In asyncio this is safe. There is also a way without any lock: store the task instead of the result. The first one writes `self.task = asyncio.create_task(login())`, without an `await` before it, and all of them `await self.task`. If the login fails, all get the same error, so forget the stored task then. This pattern is called single flight."],
-      c: ["key","Take the lock, look again, and only then fetch."], on: ["lock"], o: {"mem":{"l":"One goes, all wait","c":["the first one logs in","49 wait at the lock","they look again: the token is there"],"hl":[2]}},
-      f: [["lock","mem","good","49 wait at the lock"]], note: "async with lock: if token is None: token = await login()", m: ["the first one logs in","49 wait at the lock","they look again: the token is there"] },
-    { tag: "THEORY", n: "What the lock is like", h: "What is different from a thread lock?", 
-      p: ["An `asyncio.Lock` is a small Python object with a flag and a list of waiting tasks. It is fair: whoever came first goes first. It costs almost nothing, and if it is free, `acquire()` does not even give the turn away. It has no owner, so any task may release it, and it is not reentrant: a task that already holds it and takes it again waits for itself for ever. There is no RLock in asyncio.",
-          "It knows nothing of threads. Its methods must be called from the thread in which the loop runs. When tasks first have to wait at it, it binds itself to the loop of that moment; if you use it later under another loop, for example in a second `asyncio.run`, you get a RuntimeError. Until 3.9 it happened when the object was made, so locks as global variables caused trouble in old code. For a limit on the waiting use `asyncio.timeout`; `acquire` has no such parameter."],
-      c: ["key","Fair, cheap, not reentrant, only for tasks of one loop."], on: ["lock"], o: {"mem":{"l":"What the lock is like","c":["lock taken","the waiting line: B, C, D","B is next, in order of arrival"],"hl":[2]}},
-      f: [["lock","mem","good","the waiting line: B, C, D"]], note: "async with asyncio.timeout(2): await lock.acquire()", m: ["lock taken","the waiting line: B, C, D","B is next, in order of arrival"] },
-    { tag: "PROBLEM", n: "The wrong lock", h: "What does a `threading.Lock` do in a coroutine?", 
-      p: ["Somebody writes `with self.lock:` with a `threading.Lock` and an `await` inside. Task A takes the lock and waits for the network. The loop goes on with task B, which wants the same lock. A thread lock does not know tasks: it puts the whole thread to sleep until the lock is free. But only task A can free it, and A needs this very thread in order to go on. The program stands still for ever, without any error message.",
-          "A thread lock is allowed in async code if there is no `await` inside the block and the block is tiny, for example around a counter that real threads change as well. In the other direction it is just as bad: an `asyncio.Lock` used from several threads protects nothing and can damage its own waiting line. If threads and tasks must work together, let the thread hand its work to the loop with `asyncio.run_coroutine_threadsafe` or `loop.call_soon_threadsafe`."],
-      c: ["warn","Never hold a `threading.Lock` across an `await`."], bad: ["lock"], o: {"mem":{"l":"The wrong lock","c":["A holds the lock and awaits","B wants it: the thread sleeps","A can never go on"],"hl":[2]}},
-      f: [["lock","mem","bad","B wants it: the thread sleeps"]], note: "with threading_lock: await fetch()   # hangs", m: ["A holds the lock and awaits","B wants it: the thread sleeps","A can never go on"] },
-    { tag: "CONCEPT", n: "Five at a time", h: "How do you spare the service?", 
-      p: ["The hotel service allows five connections at the same time. A `Semaphore(5)` is a lock with five places. `async with limit:` takes one, and at the end of the block gives it back; the sixth task waits. Take `BoundedSemaphore`, which raises a ValueError if somebody releases too often. The semaphore must be one common object for all tasks. A new one inside the function would give each task its own five places, and that is a popular mistake.",
-          "Do not confuse number with rate. Five at a time says nothing about requests per second: if each takes 10 ms, that makes 500 per second. If the service demands “at most ten per second”, you need a limit over time, for example a token bucket, where a place comes back with the clock and not with the end of the request. Many services set both limits. A library such as `aiolimiter` does it, or twenty lines of your own."],
-      c: ["key","A semaphore limits how many run at once, not how many per second."], on: ["lock"], o: {"mem":{"l":"Five at a time","c":["50 tasks, 5 places","the sixth waits","never more than 5 inside"],"hl":[2]}},
-      f: [["lock","mem","good","the sixth waits"]], note: "limit = asyncio.BoundedSemaphore(5)", m: ["50 tasks, 5 places","the sixth waits","never more than 5 inside"] },
-    { tag: "CONCEPT", n: "Waiting for something", h: "When do you need an Event or a Condition?", 
-      p: ["An `asyncio.Event` is a flag for which many can wait: “the configuration has been loaded”, “please stop”. `await event.wait()` lets the others work, and `event.set()` wakes all of them. A Condition is for a state that changes again and again; `await cond.wait_for(lambda: free >= 2)` waits until it is true. A Barrier, since 3.11, lets a group go on when all have arrived. They look like their cousins in `threading`, only with `await`.",
-          "In practice you need them less than with threads. Changing a state needs no lock as long as no `await` lies in between, and for one single result a Future is simpler: one awaits it, the other calls `set_result`. Note that `event.set()` does not switch at once. It only marks the waiting tasks as ready; they run when the present task waits the next time. If you call `clear()` directly after it, they wake up all the same."],
-      c: ["key","Event: it has happened. Condition: something is true. Future: one single result."], on: ["lock"], o: {"mem":{"l":"Waiting for something","c":["ten tasks wait","event.set()","all ten go on, at the next await"],"hl":[2]}},
-      f: [["lock","mem","good","event.set()"]], note: "await ready.wait()", m: ["ten tasks wait","event.set()","all ten go on, at the next await"] },
-    { tag: "THEORY", n: "A queue with a limit", h: "What does `maxsize` do?", 
-      p: ["The crawler reads addresses from a file with a million lines and hands them to twenty workers. An `asyncio.Queue()` without a limit accepts everything: the reader puts in a million entries in no time, and they lie in memory. With `asyncio.Queue(maxsize=100)` the reader has to wait at `await q.put(url)` when a hundred are in it. It goes on when a worker has taken one. So the slow side sets the pace of the fast one. This is called back pressure.",
-          "There is a second effect that is easy to miss. `await q.put(x)` on an unlimited queue never waits, so it never gives the turn away. A reader that only puts would hold the loop until the file is at its end, and no worker could begin. With `maxsize` the turns come by themselves. If you would rather lose something than wait, use `put_nowait` and handle `asyncio.QueueFull`. PriorityQueue and LifoQueue exist as well."],
-      c: ["key","`maxsize` makes the fast producer wait for the slow consumers."], on: ["queue"], o: {"mem":{"l":"A queue with a limit","c":["queue is full, 100 entries","put() waits","a worker takes one, on it goes"],"hl":[2]}},
-      f: [["queue","mem","good","put() waits"]], note: "q = asyncio.Queue(maxsize=100)", m: ["queue is full, 100 entries","put() waits","a worker takes one, on it goes"] },
-    { tag: "SOLUTION", n: "Closing time", h: "How do the workers know that it is over?", v: "Python 3.13", 
-      p: ["The file is at its end, but the twenty workers still wait at `await q.get()`, and the TaskGroup around them waits for the workers. The program does not end. Since 3.13 the queue can be closed: `q.shutdown()`. After that, `put` raises `asyncio.QueueShutDown`. `get` still hands out what is left and raises the same error only when the queue is empty. Each worker catches it around its loop and returns, and the group is done.",
-          "With `q.shutdown(immediate=True)` the rest is thrown away and all waiting tasks wake up at once; this is the emergency exit. Before 3.13 there were two ways, and you will still meet them. Either put one `None` per worker into the queue as a sign, and whoever reads it stops. Or wait with `await q.join()` until everything is done, and then cancel the workers. Both are correct, but easy to get wrong when a worker dies."],
-      c: ["key","`q.shutdown()`: no more in, the rest still comes out, then QueueShutDown."], on: ["queue"], o: {"mem":{"l":"Closing time","c":["the reader is done","q.shutdown()","workers empty the queue and return"],"hl":[2]}},
-      f: [["queue","mem","good","q.shutdown()"]], note: "except asyncio.QueueShutDown: return", m: ["the reader is done","q.shutdown()","workers empty the queue and return"] },
-    { tag: "PROBLEM", n: "The join that never ends", h: "Why does the crawler hang?", 
-      p: ["`await q.join()` waits until `task_done()` has been called as often as `put`. A worker takes an address, the request fails with an error that nobody catches, the worker ends, and `task_done()` was never called. The counter never reaches zero, and `join` waits for ever. If the workers were started with a bare `create_task`, you do not even see the error. Nineteen workers finish the rest, then everything stands still.",
-          "Three habits prevent it. Start the workers in a TaskGroup, so that a dead worker brings down the whole and shows its error. Put `task_done()` into a `finally`, directly after the `get`. And catch the expected errors of a single address inside the loop, so that a bad address costs only itself. With `shutdown` you often need neither `join` nor `task_done`: the end of the group already says that everything has been worked off."],
-      c: ["warn","A worker that dies without `task_done()` makes `join()` wait for ever."], bad: ["queue"], o: {"mem":{"l":"The join that never ends","c":["a worker dies","one task_done() is missing","join() never returns"],"hl":[2]}},
-      f: [["queue","mem","bad","one task_done() is missing"]], note: "try: await handle(url)\\nfinally: q.task_done()", m: ["a worker dies","one task_done() is missing","join() never returns"] },
-    { tag: "INTERVIEW", n: "Ten per second", h: "How do you build a rate limiter?", 
-      p: ["A favourite task at the whiteboard. Take a token bucket: it holds up to ten tokens, and every 100 ms a new one drops in. Each request takes one; if the bucket is empty, it waits until the next one is due. You do not need a background task for this. Store the number and the time of the last look, and calculate on each call how many have been added since: `tokens = min(10, tokens + elapsed * rate)`.",
-          "The interesting part is the waiting. If fifty tasks find the bucket empty, all of them calculate the same time, wake up together, and forty-nine go wrong. So put an `asyncio.Lock` around looking and waiting. Then only the first in the line sleeps, the others wait in fair order at the lock. And say what it does not do: it counts for this process only. With four server processes you need a common place, for example Redis."],
-      c: ["key","A token bucket is arithmetic with a clock, and a lock that keeps the line in order."], on: ["lock"], o: {"mem":{"l":"Ten per second","c":["bucket empty","the first sleeps, holding the lock","the others follow in order"],"hl":[2]}},
-      f: [["lock","mem","good","the first sleeps, holding the lock"]], note: "tokens = min(size, tokens + elapsed * rate)", m: ["bucket empty","the first sleeps, holding the lock","the others follow in order"] },
-    { tag: "RECAP", n: "One login", h: "What does the crawler look like now?", 
-      p: ["One reader puts addresses into a queue with a hundred places. Twenty workers in a TaskGroup take them out. The token is fetched by one task, under a lock and with a second look. A semaphore keeps the five connections, a bucket the ten requests per second. At the end the reader calls `shutdown()`, the workers empty the queue, and the group ends. The service has not complained since, and the log shows one login every ten minutes.",
-          "In a review go from `await` to `await` and ask at each one: which shared knowledge do I have in my hand, and is it still true afterwards? If no `await` lies between looking and acting, leave the lock out; it would only confuse. If you find a lock from `threading`, look for an `await` in its block. And ask of each queue: does it have a limit, and who closes it?"],
-      c: ["key","Look for `await` between looking and acting. Only there you need a lock."], on: ["crawl"], o: {"mem":{"l":"One login","c":["1 reader, 20 workers, 1 token","limits at every place","one login every ten minutes"],"hl":[2]}},
-      f: [["crawl","mem","good","limits at every place"]], note: "async with lock, limit: ...", m: ["1 reader, 20 workers, 1 token","limits at every place","one login every ten minutes"],
-      table: [["You want","Use"],["one at a time across an await","asyncio.Lock"],["at most n at a time","BoundedSemaphore(n)"],["at most n per second","token bucket, aiolimiter"],["hand over work, slow down the producer","Queue(maxsize=n), shutdown()"],["“it has happened”","Event"],["one single result","Future, or a shared Task"],["threads and tasks together","run_coroutine_threadsafe"]] },
-  ],
-  code: { title: 'PYTHON', name: "one_login.py", src: `import asyncio
-
-class Service:
-    def __init__(self):
-        self.logins, self.token, self.lock = 0, None, asyncio.Lock()
-
-    async def login(self):
-        self.logins += 1
-        n = self.logins
-        await asyncio.sleep(0.02)
-        return f"token-{n}"
-
-    async def naive(self):
-        if self.token is None:                 # look
-            self.token = await self.login()    # others run here
-        return self.token
-
-    async def locked(self):
-        if self.token is None:
-            async with self.lock:
-                if self.token is None:         # look again!
-                    self.token = await self.login()
-        return self.token
-
-class SingleFlight(Service):
-    task = None
-    async def shared(self):
-        if self.task is None:                  # no await before the next line
-            self.task = asyncio.create_task(self.login())
-        return await self.task
-
-async def main():
-    for cls, name in [(Service, "naive"), (Service, "locked"), (SingleFlight, "shared")]:
-        s = cls()
-        got = await asyncio.gather(*(getattr(s, name)() for _ in range(50)))
-        print(f"{name:7} logins: {s.logins:2}  different tokens: {len(set(got))}")
-
-await main()`, out: `naive   logins: 50  different tokens: 50
-locked  logins:  1  different tokens: 1
-shared  logins:  1  different tokens: 1
-` },
-  codes: [{ title: 'PYTHON', name: "crawler.py", src: `import asyncio
-
-inside = most = 0
-
-async def fetch(url, limit):
-    global inside, most
-    async with limit:
-        inside += 1
-        most = max(most, inside)
-        await asyncio.sleep(0.005)
-        inside -= 1
-    if url == 7:
-        raise ConnectionError(url)
-    return url * 10
-
-async def reader(q, n):
-    for url in range(n):
-        await q.put(url)                       # waits while the queue is full
-    q.shutdown()                               # 3.13: nothing more will come
-
-async def worker(q, limit, prices, failed):
-    try:
-        while True:
-            url = await q.get()
-            try:
-                prices[url] = await fetch(url, limit)
-            except ConnectionError:
-                failed.append(url)             # costs only this address
-    except asyncio.QueueShutDown:
-        return
-
-async def main():
-    q, limit = asyncio.Queue(maxsize=4), asyncio.BoundedSemaphore(3)
-    prices, failed = {}, []
-    async with asyncio.TaskGroup() as tg:
-        tg.create_task(reader(q, 30))
-        for _ in range(6):
-            tg.create_task(worker(q, limit, prices, failed))
-    print("prices:", len(prices), "failed:", failed, "most at once:", most)
-    try:
-        q.put_nowait(99)
-    except asyncio.QueueShutDown:
-        print("the queue is closed")
-
-await main()`, out: `prices: 29 failed: [7] most at once: 3
-the queue is closed
-` }, { title: 'PYTHON', name: "token_bucket.py", src: `import asyncio
-
-class Bucket:
-    def __init__(self, size, rate):
-        self.size, self.rate, self.tokens = size, rate, size
-        self.lock, self.last = asyncio.Lock(), None
-
-    async def take(self):
-        now = asyncio.get_running_loop().time
-        async with self.lock:                  # one sleeps, the others stand in line
-            while True:
-                t = now()
-                if self.last is not None:
-                    self.tokens = min(self.size, self.tokens + (t - self.last) * self.rate)
-                self.last = t
-                if self.tokens >= 1:
-                    self.tokens -= 1
-                    return
-                await asyncio.sleep((1 - self.tokens) / self.rate)
-
-async def main():
-    bucket, order = Bucket(size=3, rate=20), []
-
-    async def request(i):
-        await bucket.take()
-        order.append(i)
-
-    start = asyncio.get_running_loop().time()
-    await asyncio.gather(*(request(i) for i in range(9)))
-    seconds = asyncio.get_running_loop().time() - start
-    print("in order:", order == list(range(9)))
-    print("3 at once, 6 more at 20 per second:", 0.25 < seconds < 0.9)
-
-await main()`, out: `in order: True
-3 at once, 6 more at 20 per second: True
-` }],
-  quiz: [["`if cache is None: cache = await load()` runs in 50 tasks. How often is `load()` called?",["Once","Up to 50 times","Never"],1,"Each task looks before the first one has finished. The gap is the `await`."],["What happens with `with threading.Lock():` and an `await` inside, when a second task wants the lock?",["It waits, others go on","The whole thread sleeps, and the holder can never go on","RuntimeError"],1,"A thread lock knows no tasks. Use `asyncio.Lock`, or no `await` in the block."],["What does `await q.get()` do after `q.shutdown()`?",["It raises at once","It still gives out the rest, then it raises QueueShutDown","It returns None"],1,"Only `shutdown(immediate=True)` throws the rest away."]],
-  cheat: ["A race in asyncio: shared knowledge → `await` → act on it. Without an `await` in between no lock is needed.","`async with lock:` then look again. Or store the task: `self.task = asyncio.create_task(load())`, all await it.","`asyncio.Lock`: fair, not reentrant, one loop, one thread. Never `threading.Lock` across an `await`.","`BoundedSemaphore(5)`: at most 5 at once, one common object. Per second: token bucket.","`Queue(maxsize=100)`: `put` waits when it is full, so the producer is slowed down.","`q.shutdown()` (3.13): the rest still comes out, then `asyncio.QueueShutDown`. `immediate=True` throws it away.","`task_done()` in `finally`, otherwise `join()` hangs. Workers belong in a TaskGroup.","From a thread: `asyncio.run_coroutine_threadsafe(coro, loop)`."],
-}),
-/* == end async-sync-primitives == */
 /* == structured-concurrency == */
 'structured-concurrency': lesson({
   min: 30,
@@ -580,4 +378,415 @@ await main()`, out: `no exception, found: ['paris']
   cheat: ["`async with asyncio.TaskGroup() as tg:` (3.11) · `t = tg.create_task(f())` · after the block: `t.result()`.","One error → siblings are cancelled → the group waits → `ExceptionGroup`. Catch with `except* ValueError as eg`.","Optional work: catch the expected errors inside the task and return None.","`gather` raises the first error, the others go on. `gather(..., return_exceptions=True)` waits for all.","No built-in limit: `Semaphore(n)` or n workers with a queue.","Never `create_task(...)` without keeping the task: the loop has only a weak reference.","Background work: a group that lives as long as the application, each task logs its own errors.","3.15: `tg.cancel()` ends the block early, without an exception."],
 }),
 /* == end structured-concurrency == */
+/* == streams-protocols == */
+'streams-protocols': lesson({
+  min: 32,
+  learn: ["Write a TCP server and a client with asyncio streams","Cut a stream of bytes into messages, by line and by length","Explain what `drain()` waits for","Protect a server from slow and silent clients","Say when a Protocol class is better than streams","Run other programs without a deadlock on their pipes"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["station","Weather station","user","sends “berlin 21”"],["reader","StreamReader","doc","collects incoming bytes"],["writer","StreamWriter","bolt","sends, with a buffer"],["proto","Transport, Protocol","gear","the layer below"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The weather stations", h: "How do you talk to a thousand devices?", 
+      p: ["A thousand small weather stations report their temperature. Each opens a TCP connection, sends a line such as `berlin 21` every few minutes, and expects `ok` as the answer. No HTTP, no JSON, only bytes on a wire. With one thread for each station you would need a thousand threads that do almost nothing but wait. This is what asyncio was made for: one thread, a thousand open connections, and a task for each of them.",
+          "You will seldom write such a server at work, since there are ready-made ones for HTTP, databases and queues. But all of them stand on the same few ideas, and their problems come from here: half messages, a client that reads too slowly, a client that says nothing at all, a connection that nobody closes. Whoever has built a small server understands the settings of the big ones, and many interviewers like to ask about exactly this layer."],
+      c: ["key","One task for each connection. Waiting costs almost nothing."], on: ["station"], o: {"mem":{"l":"The weather stations","c":["1,000 stations","one thread, 1,000 tasks","a line comes, an answer goes"],"hl":[2]}},
+      f: [["station","mem","good","one thread, 1,000 tasks"]], note: "b\"berlin 21\\n\" → b\"ok\\n\"", m: ["1,000 stations","one thread, 1,000 tasks","a line comes, an answer goes"] },
+    { tag: "THEORY", n: "No messages, only bytes", h: "What does TCP promise you?", 
+      p: ["The station sends `berlin 21\\n` and then `rome 30\\n`. What arrives at the server? Perhaps exactly these two pieces. Perhaps `berlin 21\\nrome 30\\n` in one, or `berl` and a moment later the rest. TCP promises that all bytes arrive in the right order, and nothing else. It knows no messages. Whoever takes one `read` for one message has a program that works on his own computer and fails in the network of the customer.",
+          "So both sides have to agree on where a message ends. There are three usual ways. An end sign: each message is one line, as in Redis, SMTP or the headers of HTTP. A length in front: first four bytes with the number, then exactly that many bytes, as in PostgreSQL or Kafka. Or one message for each connection, and closing it is the end. This agreement is called framing, and it is the first decision of every protocol."],
+      c: ["warn","One `write` is not one `read`. TCP keeps the order of the bytes, not the borders."], bad: ["reader"], o: {"mem":{"l":"No messages, only bytes","c":["write(\"berlin 21\"), write(\"rome 30\")","the network cuts as it likes","\"berl\", \"in 21rome 30\""],"hl":[2]}},
+      f: [["reader","mem","bad","the network cuts as it likes"]], note: "data = await reader.read(1024)   # any piece", m: ["write(\"berlin 21\"), write(\"rome 30\")","the network cuts as it likes","\"berl\", \"in 21rome 30\""] },
+    { tag: "SOLUTION", n: "A server in ten lines", h: "What does `start_server` do?", 
+      p: ["`server = await asyncio.start_server(handle, \"127.0.0.1\", 8888)` opens the port. For each new connection asyncio calls your coroutine `handle(reader, writer)` in a new task. In it you read with `await reader.readline()` and answer with `writer.write(...)`. As long as the client is silent, only this one task waits. `async with server: await server.serve_forever()` keeps the whole thing running until it is cancelled.",
+          "The client looks nearly the same: `reader, writer = await asyncio.open_connection(host, port)`. Port 0 asks the operating system for any free port, which is handy in tests; `server.sockets[0].getsockname()` tells you which one it is. Think of the errors: if `handle` raises, the error is only written to the log, and the server lives on. So put the closing of the connection into a `finally`, or it stays open for as long as the client likes."],
+      c: ["key","`start_server` starts one task for each connection and gives it a reader and a writer."], on: ["station"], o: {"mem":{"l":"A server in ten lines","c":["a station connects","a new task: handle(reader, writer)","the others are not disturbed"],"hl":[2]}},
+      f: [["station","mem","good","a new task: handle(reader, writer)"]], note: "server = await asyncio.start_server(handle, host, port)", m: ["a station connects","a new task: handle(reader, writer)","the others are not disturbed"] },
+    { tag: "CONCEPT", n: "Reading in pieces", h: "Which `read` is the right one?", 
+      p: ["The StreamReader collects what comes in and gives you the pieces you ask for. `readline()` waits for a line, `readuntil(b\"\\r\\n\")` for any end sign, `readexactly(4)` for exactly four bytes, `read(1000)` returns as soon as anything is there, at most 1000. All of them have to deal with the end of the connection. `read` and `readline` then return `b\"\"`, and in a loop this is the sign to stop.",
+          "`readexactly` cannot return less than you wanted, so it raises `IncompleteReadError`, with the rest in `e.partial`. Be careful with `readline`: if the connection breaks in the middle of a line, you get the beginning without `\\n`, and it looks like a short line. Check the end if it matters. There is also a limit of 64 KiB for a line. A longer one raises ValueError, so that a client cannot fill your memory with one endless line. The parameter `limit` changes it."],
+      c: ["key","`b\"\"` means: the other side has closed. An empty line would be `b\"\\n\"`."], on: ["reader"], o: {"mem":{"l":"Reading in pieces","c":["readline()","bytes until \\n","b\"\" at the end of the connection"],"hl":[2]}},
+      f: [["reader","mem","good","bytes until \\n"]], note: "while line := await reader.readline():", m: ["readline()","bytes until \\n","b\"\" at the end of the connection"],
+      table: [["Call","Returns","At the end of the connection"],["read(n)","what is there, at most n","b\"\""],["readline()","up to and including \\n","the rest without \\n, then b\"\""],["readexactly(n)","exactly n bytes","IncompleteReadError"],["readuntil(sep)","up to and including sep","IncompleteReadError"]] },
+    { tag: "PROBLEM", n: "The slow reader", h: "Where do bytes go that nobody collects?", 
+      p: ["A client asks for the measurements of a whole year, 200 MB, over a bad mobile connection. The server loops over the data and calls `writer.write(row)`. This call is not a coroutine and never waits. What the network does not accept at once is put into a buffer in the memory of the server. The loop is done after a second, the client has received one megabyte, and 199 MB lie in memory. With ten such clients the server is dead.",
+          "The answer is one more line: `await writer.drain()` after the `write`. It waits when too much lies in the buffer, and goes on when the client has taken enough of it. So the server produces only as fast as the client reads. It is the same idea as `maxsize` for a queue: back pressure. Whoever forgets `drain` notices nothing in the test, because on the own computer every client is fast."],
+      c: ["warn","`write` never waits. Without `drain` a slow client fills the memory of the server."], bad: ["writer"], o: {"mem":{"l":"The slow reader","c":["write() × 200,000","the client reads slowly","199 MB in the buffer"],"hl":[2]}},
+      f: [["writer","mem","bad","the client reads slowly"]], note: "writer.write(row); await writer.drain()", m: ["write() × 200,000","the client reads slowly","199 MB in the buffer"] },
+    { tag: "THEORY", n: "High water, low water", h: "When exactly does `drain` wait?", 
+      p: ["`drain` does not wait until everything has been sent. There are two marks. If the buffer rises above the high mark, 64 KiB by default, the transport says “stop”, and from now on `drain` waits. If it falls below the low mark, 16 KiB, it says “go on”, and `drain` returns. Below the high mark it returns at once, without giving the turn away. So a call after each `write` costs almost nothing.",
+          "The two marks lie apart on purpose: otherwise the server would switch between stop and go with every single packet. You can move them with `writer.transport.set_write_buffer_limits(high=...)`. And note what follows from this: after `drain` you do not know that the client has received anything. You do not even know it after `close`. If you need to be sure, the other side has to answer, as our server does with its `ok`."],
+      c: ["key","Above 64 KiB `drain` waits, until it has fallen below 16 KiB."], on: ["writer"], o: {"mem":{"l":"High water, low water","c":["buffer > 64 KiB","drain() waits","goes on below 16 KiB"],"hl":[2]}},
+      f: [["writer","mem","good","drain() waits"]], note: "writer.transport.get_write_buffer_size()", m: ["buffer > 64 KiB","drain() waits","goes on below 16 KiB"] },
+    { tag: "CONCEPT", n: "Saying goodbye", h: "How do you close a connection?", 
+      p: ["`writer.close()` begins the closing: what is still in the buffer is sent, then the connection is closed. It returns at once. `await writer.wait_closed()` waits until it has really happened, and it is also the place where a late error appears, for example a ConnectionResetError because the client has already gone. The usual ending is therefore a `finally` with both lines, and around `wait_closed` a `suppress(ConnectionError)`.",
+          "A connection has two directions, and you can close one of them alone. `writer.write_eof()` says “I send no more, but I am still listening”; the other side then reads `b\"\"` and can still answer. For the whole server, `server.close()` stops accepting. The connections that exist go on, and since 3.12 `await server.wait_closed()` waits for them. If you cannot wait that long, 3.13 has `server.close_clients()` and, harder, `server.abort_clients()`."],
+      c: ["key","`close()` begins, `wait_closed()` waits. Both belong in a `finally`."], on: ["writer"], o: {"mem":{"l":"Saying goodbye","c":["writer.close()","the rest is sent","wait_closed(): now it is over"],"hl":[2]}},
+      f: [["writer","mem","good","the rest is sent"]], note: "finally: writer.close(); await writer.wait_closed()", m: ["writer.close()","the rest is sent","wait_closed(): now it is over"] },
+    { tag: "PROBLEM", n: "The silent client", h: "What does an open connection cost?", 
+      p: ["A station loses its power. It cannot say goodbye, so no end sign comes. For the server the connection looks open, and `await reader.readline()` waits, for hours, for days. After some weeks thousands of dead connections are there, and the operating system gives out no more. Others do it on purpose: they open connections, send one byte every ten seconds, and block the server with a single laptop. This attack is known as Slowloris.",
+          "So every `await` on the network needs a limit. `async with asyncio.timeout(60): line = await reader.readline()` ends a silent connection. If stations may be silent for a long time, agree on a sign of life: a short “ping” each minute, and the server closes when two are missing. Also limit the number of connections, with a counter or a semaphore, and the length of a message. The three limits, time, number and size, belong to every server that is open to the world."],
+      c: ["warn","No network read without a time limit. A dead partner does not say that he is dead."], bad: ["station"], o: {"mem":{"l":"The silent client","c":["the station loses power","readline() waits for ever","thousands of dead connections"],"hl":[2]}},
+      f: [["station","mem","bad","readline() waits for ever"]], note: "async with asyncio.timeout(60): line = await reader.readline()", m: ["the station loses power","readline() waits for ever","thousands of dead connections"] },
+    { tag: "CONCEPT", n: "The length first", h: "How do you send a picture?", 
+      p: ["The new stations have a camera. A picture is bytes, and among them there may be a `\\n`, so the end sign no longer works. Now each message gets a head: four bytes with the length. `struct.pack(\">I\", len(data))` turns the number into four bytes, with the big end first, as is usual in the network. The receiver reads `head = await reader.readexactly(4)`, takes the number out, and then `await reader.readexactly(n)`.",
+          "Do not trust the number. A client may write “four gigabytes” into the head, and your server would wait and collect. So compare it with a maximum before you read, and close the connection if it is higher. This pair of functions, `send(writer, data)` and `receive(reader)`, is a good exercise for the whiteboard. If you need more, versions, types, several streams in one connection, take a finished protocol such as HTTP/2, WebSocket or gRPC instead of inventing the next one."],
+      c: ["key","Four bytes of length, then exactly that many bytes. And check the length first."], on: ["reader"], o: {"mem":{"l":"The length first","c":["00 00 00 05 + \"hello\"","readexactly(4) → 5","readexactly(5) → b\"hello\""],"hl":[2]}},
+      f: [["reader","mem","good","readexactly(4) → 5"]], note: "n, = struct.unpack(\">I\", await reader.readexactly(4))", m: ["00 00 00 05 + \"hello\"","readexactly(4) → 5","readexactly(5) → b\"hello\""] },
+    { tag: "THEORY", n: "One floor below", h: "What are transports and protocols?", 
+      p: ["Streams are a comfortable layer on top of something older. Below them are two objects. The transport belongs to asyncio and knows how bytes travel: a socket, a TLS connection, a pipe. The protocol is a class of yours with methods which the loop calls: `connection_made(transport)`, `data_received(data)`, `eof_received()`, `connection_lost(exc)`. There is no `await` in them. They are ordinary functions, and you never ask for data, the data come to you.",
+          "This turns everything around. With streams your code says “give me a line”, and it waits. With a protocol the loop says “here are 700 bytes”, and you have to remember yourself where you were: put them into a buffer, cut out the complete lines, keep the rest. The StreamReader does exactly that for you; inside, it is such a protocol with a buffer. For sending, `transport.write()` is the same, and instead of `drain` the methods `pause_writing` and `resume_writing` are called."],
+      c: ["key","Transport: how bytes travel. Protocol: what they mean. The loop calls you."], on: ["proto"], o: {"mem":{"l":"One floor below","c":["700 bytes arrive","data_received(data)","your buffer, your lines"],"hl":[2]}},
+      f: [["proto","mem","good","data_received(data)"]], note: "class Lines(asyncio.Protocol): def data_received(self, data): ...", m: ["700 bytes arrive","data_received(data)","your buffer, your lines"] },
+    { tag: "TRADE-OFF", n: "Streams or protocol?", h: "Which of the two should you take?", 
+      p: ["Streams read like a normal program, from top to bottom, with loops and time limits. A dialogue with several steps, hello, password, question, answer, is easy to write and to read. The price is a little speed: each `await` of data that has not yet arrived means a turn of the loop. For most programs this does not matter, because the database behind it is a hundred times slower.",
+          "Protocols have no tasks and no waiting, so they save work with each packet. That is why libraries use them: uvicorn, aiohttp and asyncpg are built on them. They also exist where there is no stream at all, for UDP with `create_datagram_endpoint`. The logic becomes harder to read, since it is spread over methods and states. So the rule is simple: streams for your own small server, a protocol if a measurement demands it, and for HTTP neither of them but a library."],
+      c: ["key","Streams for a dialogue in your own code, protocols for libraries and UDP."], on: ["proto"], o: {"mem":{"l":"Streams or protocol?","c":["a dialogue of five steps","with streams: five lines","with a protocol: five states"],"hl":[2]}},
+      f: [["proto","mem","good","with streams: five lines"]], note: "await loop.create_server(Lines, host, port)", m: ["a dialogue of five steps","with streams: five lines","with a protocol: five states"] },
+    { tag: "CASE", n: "Programs are streams too", h: "Why does the other program hang?", 
+      p: ["The pictures are to be made smaller by a program of its own. `await asyncio.create_subprocess_exec(\"convert\", ..., stdout=PIPE)` starts it, and its output is a StreamReader, just like a connection. So you can read it line by line while the program is still running, and the loop goes on meanwhile. For the simple case, send something in and take everything out, there is `out, err = await proc.communicate(data)`.",
+          "The well-known trap: you write `await proc.wait()` and only then read the output. A pipe holds a limited number of bytes, on Linux 64 KiB. If the program writes more, it stops and waits for somebody to read. You wait for its end, it waits for you: a deadlock. `communicate` reads and waits at the same time and so avoids it. On a time limit, end the program with `proc.kill()` and then wait for it once more, otherwise it stays behind as a zombie."],
+      c: ["warn","`proc.wait()` with an unread pipe hangs as soon as the output is large. Use `communicate()`."], on: ["reader"], o: {"mem":{"l":"Programs are streams too","c":["the program writes 100 KB","the pipe is full, you wait","both wait for ever"],"hl":[2]}},
+      f: [["reader","mem","good","the pipe is full, you wait"]], note: "out, err = await proc.communicate(picture)", m: ["the program writes 100 KB","the pipe is full, you wait","both wait for ever"] },
+    { tag: "RECAP", n: "The server is running", h: "What makes a good server?", 
+      p: ["The weather server has thirty lines. Each station has its task. A message is a line of at most a thousand bytes, pictures have their length in front. Each read has a limit of time, each `write` its `drain`, and in the `finally` the connection is closed. When the server is to stop, it accepts nobody new, waits ten seconds, and then closes the rest. In the test it runs on port 0, and the client in the test cuts its messages into pieces of one byte.",
+          "This last test is worth gold: a server that survives it has understood that TCP has no messages. In the interview explain the way of the bytes: the operating system reports data, the transport reads them, the protocol sorts them, the StreamReader collects them, your task wakes up. And name the three limits without being asked. Whoever talks about slow and silent clients has run a server before."],
+      c: ["key","Framing, `drain`, limits for time, number and size, and a clean goodbye."], on: ["station"], o: {"mem":{"l":"The server is running","c":["one byte at a time","readline() puts it together","the answer is right"],"hl":[2]}},
+      f: [["station","mem","good","readline() puts it together"]], note: "asyncio.start_server(handle, \"0.0.0.0\", 8888)", m: ["one byte at a time","readline() puts it together","the answer is right"],
+      table: [["Problem","Answer"],["half messages","readline, readexactly: agree on the framing"],["slow reader","await writer.drain()"],["silent client","asyncio.timeout around each read, ping"],["endless line, huge length","limit, compare with a maximum"],["connection stays open","finally: close, wait_closed"],["other program hangs","communicate() instead of wait()"]] },
+  ],
+  code: { title: 'PYTHON', name: "weather_server.py", local: "opens a socket", src: `import asyncio
+
+readings = {}
+
+async def handle(reader, writer):              # one task for each station
+    try:
+        async with asyncio.timeout(5):
+            while line := await reader.readline():
+                city, _, value = line.decode().strip().partition(" ")
+                if value.lstrip("-").isdigit():
+                    readings[city] = int(value)
+                    writer.write(b"ok\\n")
+                else:
+                    writer.write(b"error: city number\\n")
+                await writer.drain()           # slow reader? then we wait
+    except TimeoutError:
+        writer.write(b"bye: too slow\\n")
+    finally:
+        writer.close()
+
+async def station(port, *pieces):
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    for piece in pieces:
+        writer.write(piece)
+        await writer.drain()
+        await asyncio.sleep(0.01)              # so that the pieces travel alone
+    writer.write_eof()                         # I am done, but I still listen
+    answer = await reader.read()
+    writer.close()
+    await writer.wait_closed()
+    return answer.decode().split("\\n")[:-1]
+
+async def main():
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    async with server:
+        print(await asyncio.gather(
+            station(port, b"berlin 21\\nrome 30\\n"),   # two messages in one piece
+            station(port, b"os", b"lo -", b"4\\n"),    # one message in three
+            station(port, b"hello\\n")))
+    print(sorted(readings.items()))
+
+await main()`, out: `[['ok', 'ok'], ['ok'], ['error: city number']]
+[('berlin', 21), ('oslo', -4), ('rome', 30)]
+` },
+  codes: [{ title: 'PYTHON', name: "length_first.py", src: `import asyncio, struct
+
+LIMIT = 1000
+
+def pack(data):
+    return struct.pack(">I", len(data)) + data        # four bytes of length
+
+async def receive(reader):
+    try:
+        head = await reader.readexactly(4)
+    except asyncio.IncompleteReadError as e:
+        if not e.partial:
+            return None                               # a clean end
+        raise
+    n, = struct.unpack(">I", head)
+    if n > LIMIT:
+        raise ValueError(f"message of {n} bytes refused")
+    return await reader.readexactly(n)
+
+async def main():
+    reader = asyncio.StreamReader()                   # filled by hand, no network
+    wire = pack(b"hello") + pack(b"") + pack(b"two\\nlines")
+    print(wire[:9])
+    async def network():
+        for i in range(len(wire)):                    # one byte at a time
+            reader.feed_data(wire[i:i + 1])
+            await asyncio.sleep(0)
+        reader.feed_eof()
+    task = asyncio.create_task(network())
+    while (data := await receive(reader)) is not None:
+        print(data)
+    await task
+
+    bad = asyncio.StreamReader()
+    bad.feed_data(struct.pack(">I", 4_000_000_000))
+    try:
+        await receive(bad)
+    except ValueError as e:
+        print(e)
+
+await main()`, out: `b'\\x00\\x00\\x00\\x05hello'
+b'hello'
+b''
+b'two\\nlines'
+message of 4000000000 bytes refused
+` }, { title: 'PYTHON', name: "one_floor_below.py", local: "opens sockets and starts a process", src: `import asyncio, sys
+
+class Upper(asyncio.Protocol):                 # the loop calls these methods
+    def connection_made(self, transport):
+        self.transport, self.rest = transport, b""
+
+    def data_received(self, data):
+        *lines, self.rest = (self.rest + data).split(b"\\n")
+        for line in lines:                     # only complete lines
+            self.transport.write(line.upper() + b"\\n")
+
+    def connection_lost(self, exc):
+        print("connection lost:", exc)
+
+async def main():
+    loop = asyncio.get_running_loop()
+    server = await loop.create_server(Upper, "127.0.0.1", 0)
+    async with server:
+        reader, writer = await asyncio.open_connection(*server.sockets[0].getsockname())
+        writer.write(b"hel")
+        await asyncio.sleep(0.05)
+        writer.write(b"lo\\nworld\\nrest")
+        print(await reader.readline(), await reader.readline())
+        writer.close()
+        await writer.wait_closed()
+        await asyncio.sleep(0.05)
+
+    program = "import sys; data = sys.stdin.read(); print(len(data)); print('x' * 200_000)"
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", program,
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    out, _ = await proc.communicate(b"picture")   # reads and waits at the same time
+    first, second = out.split()
+    print("program got", first.decode(), "bytes, sent", len(second), "- exit code", proc.returncode)
+
+await main()`, out: `b'HELLO\\n' b'WORLD\\n'
+connection lost: None
+program got 7 bytes, sent 200000 - exit code 0
+` }],
+  quiz: [["The client calls `write(b\"a\")` and `write(b\"b\")`. What can one `await reader.read(100)` on the server return?",["Always `b\"a\"`","`b\"a\"` or `b\"ab\"`","Always `b\"ab\"`"],1,"TCP keeps the order of the bytes, but knows no messages. Both cases happen."],["What does `await writer.drain()` wait for?",["Until the client has received everything","Until the send buffer has fallen below its low mark, if it was too full","For the next answer"],1,"With a small buffer it returns at once. It is back pressure, not a receipt."],["`readline()` returns `b\"\"`. What does it mean?",["An empty line","The other side has closed the connection","Nothing has arrived yet"],1,"An empty line is `b\"\\n\"`. If nothing has arrived, the call waits."]],
+  cheat: ["Server: `await asyncio.start_server(handle, host, port)`, `async def handle(reader, writer)`: one task per connection.","Client: `reader, writer = await asyncio.open_connection(host, port)`.","`readline()` · `readexactly(n)` · `readuntil(sep)` · `read(n)`; `b\"\"` = the other side has closed.","TCP has no messages: end sign or length in front (`struct.pack(\">I\", n)`), and check the length.","`writer.write(x)` never waits → `await writer.drain()` (stops above 64 KiB, goes on below 16 KiB).","`finally: writer.close(); await writer.wait_closed()` · `write_eof()` closes one direction.","Every read needs a time limit; also limit the number of connections and the size of a message.","Protocol: `connection_made`, `data_received`, `connection_lost`; the loop calls you, no `await`.","Subprocess: `await proc.communicate()`, never `wait()` with an unread pipe."],
+}),
+/* == end streams-protocols == */
+/* == async-sync-primitives == */
+'async-sync-primitives': lesson({
+  min: 32,
+  learn: ["Find the places where asyncio code can have a race","Protect a step with `asyncio.Lock` and check again inside","Say why `threading.Lock` does not belong in a coroutine","Limit work with a Semaphore, and tell number from rate","Build workers with a bounded queue and close it properly","Pick the right primitive in a review or an interview"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["crawl","Price crawler","search","50 tasks at the same time"],["state","Shared token","db","valid for ten minutes"],["lock","Lock, Semaphore","lock","one, or at most n"],["queue","Queue","layers","work with a limit"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One thread and still a race", h: "Why do we need locks here at all?", 
+      p: ["A crawler collects the prices of hotels. Fifty tasks run in one thread. For each request they need an access token, a kind of ticket that is valid for ten minutes. When it has expired, somebody has to fetch a new one. One morning the service blocks the crawler: “too many logins”. The log shows it. Every ten minutes not one task logs in, but all fifty at once.",
+          "“asyncio has only one thread, so there are no races” is half true. No line is ever torn apart, and `count += 1` is safe. But a task that waits lets the others run, and when it goes on, the world may have changed. This lesson shows where the gaps are and how to close them. Then come two tools that you need even more often: something that lets in at most five, and a queue with a limit."],
+      c: ["key","One thread protects single lines, not steps with an `await` in between."], on: ["crawl"], o: {"mem":{"l":"One thread and still a race","c":["token expired","50 tasks notice it","50 logins at once"],"hl":[2]}},
+      f: [["crawl","mem","good","50 tasks notice it"]], note: "if token.expired: token = await login()", m: ["token expired","50 tasks notice it","50 logins at once"] },
+    { tag: "THEORY", n: "The gap is an await", h: "Where can another task come in?", 
+      p: ["With threads the switch can come at almost any place. With asyncio it comes only where the task really waits, and you can see these places: they are marked with `await`, `async for` or `async with`. So you can read a function like a map. Everything between two marks is one step that nobody can disturb. If you read a shared value, change it and write it back without a mark in between, no lock is needed.",
+          "Dangerous is the pattern “look, await, act”. What you saw before the `await` may be wrong after it. Not every `await` gives the turn away, though. `await helper()` runs on directly if the helper itself has nothing to wait for, and `await queue.put(x)` on a queue without a limit never lets anybody else in. Do not build on that in either direction: a small change in the helper, and the gap is there. Treat each `await` as a possible gap."],
+      c: ["key","Shared state, then `await`, then an action on the old knowledge: that is the race."], on: ["state"], o: {"mem":{"l":"The gap is an await","c":["look at the token","await: others run","act on old knowledge"],"hl":[2]}},
+      f: [["state","mem","good","await: others run"]], note: "x = shared; await something(); shared = x + 1", m: ["look at the token","await: others run","act on old knowledge"] },
+    { tag: "PROBLEM", n: "Fifty logins", h: "What goes wrong with the token?", 
+      p: ["The code is short: `if token is None: token = await login()`. Task 1 finds no token and begins to log in, which takes 200 ms. While it waits, task 2 gets its turn, also finds None, and logs in as well. So it goes on until task 50. After 200 ms fifty tokens arrive, each overwrites the one before. With some services a new login even makes the older tokens invalid, and then 49 tasks get errors.",
+          "The same happens with every cache that is filled on demand: a page expires, and in the same second a hundred tasks load it again. People call this a cache stampede. It does not show in a test with one task. The repair needs more than a flag `loading = True`, because the others then need a way to wait until the token is there. This is exactly what a lock gives you: a place to wait."],
+      c: ["warn","Checking and filling a cache with an `await` in between runs once per waiting task."], bad: ["state"], o: {"mem":{"l":"Fifty logins","c":["50 tasks see None","each awaits login()","50 tokens, 49 of them useless"],"hl":[2]}},
+      f: [["state","mem","bad","each awaits login()"]], note: "if token is None: token = await login()", m: ["50 tasks see None","each awaits login()","50 tokens, 49 of them useless"] },
+    { tag: "SOLUTION", n: "One goes, all wait", h: "How does the lock help?", 
+      p: ["`lock = asyncio.Lock()` and then `async with lock:` around looking and fetching. The first task goes in and logs in. The others arrive at the lock and wait, without blocking the thread. When the first one is done, the second goes in and has to look again: now there is a token, so it leaves at once. This second look is the heart of the matter. Without it the fifty logins would still happen, only one after the other.",
+          "To save the lock in the normal case, you may look once before it and once inside. In asyncio this is safe. There is also a way without any lock: store the task instead of the result. The first one writes `self.task = asyncio.create_task(login())`, without an `await` before it, and all of them `await self.task`. If the login fails, all get the same error, so forget the stored task then. This pattern is called single flight."],
+      c: ["key","Take the lock, look again, and only then fetch."], on: ["lock"], o: {"mem":{"l":"One goes, all wait","c":["the first one logs in","49 wait at the lock","they look again: the token is there"],"hl":[2]}},
+      f: [["lock","mem","good","49 wait at the lock"]], note: "async with lock: if token is None: token = await login()", m: ["the first one logs in","49 wait at the lock","they look again: the token is there"] },
+    { tag: "THEORY", n: "What the lock is like", h: "What is different from a thread lock?", 
+      p: ["An `asyncio.Lock` is a small Python object with a flag and a list of waiting tasks. It is fair: whoever came first goes first. It costs almost nothing, and if it is free, `acquire()` does not even give the turn away. It has no owner, so any task may release it, and it is not reentrant: a task that already holds it and takes it again waits for itself for ever. There is no RLock in asyncio.",
+          "It knows nothing of threads. Its methods must be called from the thread in which the loop runs. When tasks first have to wait at it, it binds itself to the loop of that moment; if you use it later under another loop, for example in a second `asyncio.run`, you get a RuntimeError. Until 3.9 it happened when the object was made, so locks as global variables caused trouble in old code. For a limit on the waiting use `asyncio.timeout`; `acquire` has no such parameter."],
+      c: ["key","Fair, cheap, not reentrant, only for tasks of one loop."], on: ["lock"], o: {"mem":{"l":"What the lock is like","c":["lock taken","the waiting line: B, C, D","B is next, in order of arrival"],"hl":[2]}},
+      f: [["lock","mem","good","the waiting line: B, C, D"]], note: "async with asyncio.timeout(2): await lock.acquire()", m: ["lock taken","the waiting line: B, C, D","B is next, in order of arrival"] },
+    { tag: "PROBLEM", n: "The wrong lock", h: "What does a `threading.Lock` do in a coroutine?", 
+      p: ["Somebody writes `with self.lock:` with a `threading.Lock` and an `await` inside. Task A takes the lock and waits for the network. The loop goes on with task B, which wants the same lock. A thread lock does not know tasks: it puts the whole thread to sleep until the lock is free. But only task A can free it, and A needs this very thread in order to go on. The program stands still for ever, without any error message.",
+          "A thread lock is allowed in async code if there is no `await` inside the block and the block is tiny, for example around a counter that real threads change as well. In the other direction it is just as bad: an `asyncio.Lock` used from several threads protects nothing and can damage its own waiting line. If threads and tasks must work together, let the thread hand its work to the loop with `asyncio.run_coroutine_threadsafe` or `loop.call_soon_threadsafe`."],
+      c: ["warn","Never hold a `threading.Lock` across an `await`."], bad: ["lock"], o: {"mem":{"l":"The wrong lock","c":["A holds the lock and awaits","B wants it: the thread sleeps","A can never go on"],"hl":[2]}},
+      f: [["lock","mem","bad","B wants it: the thread sleeps"]], note: "with threading_lock: await fetch()   # hangs", m: ["A holds the lock and awaits","B wants it: the thread sleeps","A can never go on"] },
+    { tag: "CONCEPT", n: "Five at a time", h: "How do you spare the service?", 
+      p: ["The hotel service allows five connections at the same time. A `Semaphore(5)` is a lock with five places. `async with limit:` takes one, and at the end of the block gives it back; the sixth task waits. Take `BoundedSemaphore`, which raises a ValueError if somebody releases too often. The semaphore must be one common object for all tasks. A new one inside the function would give each task its own five places, and that is a popular mistake.",
+          "Do not confuse number with rate. Five at a time says nothing about requests per second: if each takes 10 ms, that makes 500 per second. If the service demands “at most ten per second”, you need a limit over time, for example a token bucket, where a place comes back with the clock and not with the end of the request. Many services set both limits. A library such as `aiolimiter` does it, or twenty lines of your own."],
+      c: ["key","A semaphore limits how many run at once, not how many per second."], on: ["lock"], o: {"mem":{"l":"Five at a time","c":["50 tasks, 5 places","the sixth waits","never more than 5 inside"],"hl":[2]}},
+      f: [["lock","mem","good","the sixth waits"]], note: "limit = asyncio.BoundedSemaphore(5)", m: ["50 tasks, 5 places","the sixth waits","never more than 5 inside"] },
+    { tag: "CONCEPT", n: "Waiting for something", h: "When do you need an Event or a Condition?", 
+      p: ["An `asyncio.Event` is a flag for which many can wait: “the configuration has been loaded”, “please stop”. `await event.wait()` lets the others work, and `event.set()` wakes all of them. A Condition is for a state that changes again and again; `await cond.wait_for(lambda: free >= 2)` waits until it is true. A Barrier, since 3.11, lets a group go on when all have arrived. They look like their cousins in `threading`, only with `await`.",
+          "In practice you need them less than with threads. Changing a state needs no lock as long as no `await` lies in between, and for one single result a Future is simpler: one awaits it, the other calls `set_result`. Note that `event.set()` does not switch at once. It only marks the waiting tasks as ready; they run when the present task waits the next time. If you call `clear()` directly after it, they wake up all the same."],
+      c: ["key","Event: it has happened. Condition: something is true. Future: one single result."], on: ["lock"], o: {"mem":{"l":"Waiting for something","c":["ten tasks wait","event.set()","all ten go on, at the next await"],"hl":[2]}},
+      f: [["lock","mem","good","event.set()"]], note: "await ready.wait()", m: ["ten tasks wait","event.set()","all ten go on, at the next await"] },
+    { tag: "THEORY", n: "A queue with a limit", h: "What does `maxsize` do?", 
+      p: ["The crawler reads addresses from a file with a million lines and hands them to twenty workers. An `asyncio.Queue()` without a limit accepts everything: the reader puts in a million entries in no time, and they lie in memory. With `asyncio.Queue(maxsize=100)` the reader has to wait at `await q.put(url)` when a hundred are in it. It goes on when a worker has taken one. So the slow side sets the pace of the fast one. This is called back pressure.",
+          "There is a second effect that is easy to miss. `await q.put(x)` on an unlimited queue never waits, so it never gives the turn away. A reader that only puts would hold the loop until the file is at its end, and no worker could begin. With `maxsize` the turns come by themselves. If you would rather lose something than wait, use `put_nowait` and handle `asyncio.QueueFull`. PriorityQueue and LifoQueue exist as well."],
+      c: ["key","`maxsize` makes the fast producer wait for the slow consumers."], on: ["queue"], o: {"mem":{"l":"A queue with a limit","c":["queue is full, 100 entries","put() waits","a worker takes one, on it goes"],"hl":[2]}},
+      f: [["queue","mem","good","put() waits"]], note: "q = asyncio.Queue(maxsize=100)", m: ["queue is full, 100 entries","put() waits","a worker takes one, on it goes"] },
+    { tag: "SOLUTION", n: "Closing time", h: "How do the workers know that it is over?", v: "Python 3.13", 
+      p: ["The file is at its end, but the twenty workers still wait at `await q.get()`, and the TaskGroup around them waits for the workers. The program does not end. Since 3.13 the queue can be closed: `q.shutdown()`. After that, `put` raises `asyncio.QueueShutDown`. `get` still hands out what is left and raises the same error only when the queue is empty. Each worker catches it around its loop and returns, and the group is done.",
+          "With `q.shutdown(immediate=True)` the rest is thrown away and all waiting tasks wake up at once; this is the emergency exit. Before 3.13 there were two ways, and you will still meet them. Either put one `None` per worker into the queue as a sign, and whoever reads it stops. Or wait with `await q.join()` until everything is done, and then cancel the workers. Both are correct, but easy to get wrong when a worker dies."],
+      c: ["key","`q.shutdown()`: no more in, the rest still comes out, then QueueShutDown."], on: ["queue"], o: {"mem":{"l":"Closing time","c":["the reader is done","q.shutdown()","workers empty the queue and return"],"hl":[2]}},
+      f: [["queue","mem","good","q.shutdown()"]], note: "except asyncio.QueueShutDown: return", m: ["the reader is done","q.shutdown()","workers empty the queue and return"] },
+    { tag: "PROBLEM", n: "The join that never ends", h: "Why does the crawler hang?", 
+      p: ["`await q.join()` waits until `task_done()` has been called as often as `put`. A worker takes an address, the request fails with an error that nobody catches, the worker ends, and `task_done()` was never called. The counter never reaches zero, and `join` waits for ever. If the workers were started with a bare `create_task`, you do not even see the error. Nineteen workers finish the rest, then everything stands still.",
+          "Three habits prevent it. Start the workers in a TaskGroup, so that a dead worker brings down the whole and shows its error. Put `task_done()` into a `finally`, directly after the `get`. And catch the expected errors of a single address inside the loop, so that a bad address costs only itself. With `shutdown` you often need neither `join` nor `task_done`: the end of the group already says that everything has been worked off."],
+      c: ["warn","A worker that dies without `task_done()` makes `join()` wait for ever."], bad: ["queue"], o: {"mem":{"l":"The join that never ends","c":["a worker dies","one task_done() is missing","join() never returns"],"hl":[2]}},
+      f: [["queue","mem","bad","one task_done() is missing"]], note: "finally: q.task_done()", m: ["a worker dies","one task_done() is missing","join() never returns"] },
+    { tag: "INTERVIEW", n: "Ten per second", h: "How do you build a rate limiter?", 
+      p: ["A favourite task at the whiteboard. Take a token bucket: it holds up to ten tokens, and every 100 ms a new one drops in. Each request takes one; if the bucket is empty, it waits until the next one is due. You do not need a background task for this. Store the number and the time of the last look, and calculate on each call how many have been added since: `tokens = min(10, tokens + elapsed * rate)`.",
+          "The interesting part is the waiting. If fifty tasks find the bucket empty, all of them calculate the same time, wake up together, and forty-nine go wrong. So put an `asyncio.Lock` around looking and waiting. Then only the first in the line sleeps, the others wait in fair order at the lock. And say what it does not do: it counts for this process only. With four server processes you need a common place, for example Redis."],
+      c: ["key","A token bucket is arithmetic with a clock, and a lock that keeps the line in order."], on: ["lock"], o: {"mem":{"l":"Ten per second","c":["bucket empty","the first sleeps, holding the lock","the others follow in order"],"hl":[2]}},
+      f: [["lock","mem","good","the first sleeps, holding the lock"]], note: "tokens = min(size, tokens + elapsed * rate)", m: ["bucket empty","the first sleeps, holding the lock","the others follow in order"] },
+    { tag: "RECAP", n: "One login", h: "What does the crawler look like now?", 
+      p: ["One reader puts addresses into a queue with a hundred places. Twenty workers in a TaskGroup take them out. The token is fetched by one task, under a lock and with a second look. A semaphore keeps the five connections, a bucket the ten requests per second. At the end the reader calls `shutdown()`, the workers empty the queue, and the group ends. The service has not complained since, and the log shows one login every ten minutes.",
+          "In a review go from `await` to `await` and ask at each one: which shared knowledge do I have in my hand, and is it still true afterwards? If no `await` lies between looking and acting, leave the lock out; it would only confuse. If you find a lock from `threading`, look for an `await` in its block. And ask of each queue: does it have a limit, and who closes it?"],
+      c: ["key","Look for `await` between looking and acting. Only there you need a lock."], on: ["crawl"], o: {"mem":{"l":"One login","c":["1 reader, 20 workers, 1 token","limits at every place","one login every ten minutes"],"hl":[2]}},
+      f: [["crawl","mem","good","limits at every place"]], note: "async with lock, limit: ...", m: ["1 reader, 20 workers, 1 token","limits at every place","one login every ten minutes"],
+      table: [["You want","Use"],["one at a time across an await","asyncio.Lock"],["at most n at a time","BoundedSemaphore(n)"],["at most n per second","token bucket, aiolimiter"],["hand over work, slow down the producer","Queue(maxsize=n), shutdown()"],["“it has happened”","Event"],["one single result","Future, or a shared Task"],["threads and tasks together","run_coroutine_threadsafe"]] },
+  ],
+  code: { title: 'PYTHON', name: "one_login.py", src: `import asyncio
+
+class Service:
+    def __init__(self):
+        self.logins, self.token, self.lock = 0, None, asyncio.Lock()
+
+    async def login(self):
+        self.logins += 1
+        n = self.logins
+        await asyncio.sleep(0.02)
+        return f"token-{n}"
+
+    async def naive(self):
+        if self.token is None:                 # look
+            self.token = await self.login()    # others run here
+        return self.token
+
+    async def locked(self):
+        if self.token is None:
+            async with self.lock:
+                if self.token is None:         # look again!
+                    self.token = await self.login()
+        return self.token
+
+class SingleFlight(Service):
+    task = None
+    async def shared(self):
+        if self.task is None:                  # no await before the next line
+            self.task = asyncio.create_task(self.login())
+        return await self.task
+
+async def main():
+    for cls, name in [(Service, "naive"), (Service, "locked"), (SingleFlight, "shared")]:
+        s = cls()
+        got = await asyncio.gather(*(getattr(s, name)() for _ in range(50)))
+        print(f"{name:7} logins: {s.logins:2}  different tokens: {len(set(got))}")
+
+await main()`, out: `naive   logins: 50  different tokens: 50
+locked  logins:  1  different tokens: 1
+shared  logins:  1  different tokens: 1
+` },
+  codes: [{ title: 'PYTHON', name: "crawler.py", src: `import asyncio
+
+inside = most = 0
+
+async def fetch(url, limit):
+    global inside, most
+    async with limit:
+        inside += 1
+        most = max(most, inside)
+        await asyncio.sleep(0.005)
+        inside -= 1
+    if url == 7:
+        raise ConnectionError(url)
+    return url * 10
+
+async def reader(q, n):
+    for url in range(n):
+        await q.put(url)                       # waits while the queue is full
+    q.shutdown()                               # 3.13: nothing more will come
+
+async def worker(q, limit, prices, failed):
+    try:
+        while True:
+            url = await q.get()
+            try:
+                prices[url] = await fetch(url, limit)
+            except ConnectionError:
+                failed.append(url)             # costs only this address
+    except asyncio.QueueShutDown:
+        return
+
+async def main():
+    q, limit = asyncio.Queue(maxsize=4), asyncio.BoundedSemaphore(3)
+    prices, failed = {}, []
+    async with asyncio.TaskGroup() as tg:
+        tg.create_task(reader(q, 30))
+        for _ in range(6):
+            tg.create_task(worker(q, limit, prices, failed))
+    print("prices:", len(prices), "failed:", failed, "most at once:", most)
+    try:
+        q.put_nowait(99)
+    except asyncio.QueueShutDown:
+        print("the queue is closed")
+
+await main()`, out: `prices: 29 failed: [7] most at once: 3
+the queue is closed
+` }, { title: 'PYTHON', name: "token_bucket.py", src: `import asyncio
+
+class Bucket:
+    def __init__(self, size, rate):
+        self.size, self.rate, self.tokens = size, rate, size
+        self.lock, self.last = asyncio.Lock(), None
+
+    async def take(self):
+        now = asyncio.get_running_loop().time
+        async with self.lock:                  # one sleeps, the others stand in line
+            while True:
+                t = now()
+                if self.last is not None:
+                    self.tokens = min(self.size, self.tokens + (t - self.last) * self.rate)
+                self.last = t
+                if self.tokens >= 1:
+                    self.tokens -= 1
+                    return
+                await asyncio.sleep((1 - self.tokens) / self.rate)
+
+async def main():
+    bucket, order = Bucket(size=3, rate=20), []
+
+    async def request(i):
+        await bucket.take()
+        order.append(i)
+
+    start = asyncio.get_running_loop().time()
+    await asyncio.gather(*(request(i) for i in range(9)))
+    seconds = asyncio.get_running_loop().time() - start
+    print("in order:", order == list(range(9)))
+    print("3 at once, 6 more at 20 per second:", 0.25 < seconds < 0.9)
+
+await main()`, out: `in order: True
+3 at once, 6 more at 20 per second: True
+` }],
+  quiz: [["`if cache is None: cache = await load()` runs in 50 tasks. How often is `load()` called?",["Once","Up to 50 times","Never"],1,"Each task looks before the first one has finished. The gap is the `await`."],["What happens with `with threading.Lock():` and an `await` inside, when a second task wants the lock?",["It waits, others go on","The whole thread sleeps, and the holder can never go on","RuntimeError"],1,"A thread lock knows no tasks. Use `asyncio.Lock`, or no `await` in the block."],["What does `await q.get()` do after `q.shutdown()`?",["It raises at once","It still gives out the rest, then it raises QueueShutDown","It returns None"],1,"Only `shutdown(immediate=True)` throws the rest away."]],
+  cheat: ["A race in asyncio: shared knowledge → `await` → act on it. Without an `await` in between no lock is needed.","`async with lock:` then look again. Or store the task: `self.task = asyncio.create_task(load())`, all await it.","`asyncio.Lock`: fair, not reentrant, one loop, one thread. Never `threading.Lock` across an `await`.","`BoundedSemaphore(5)`: at most 5 at once, one common object. Per second: token bucket.","`Queue(maxsize=100)`: `put` waits when it is full, so the producer is slowed down.","`q.shutdown()` (3.13): the rest still comes out, then `asyncio.QueueShutDown`. `immediate=True` throws it away.","`task_done()` in `finally`, otherwise `join()` hangs. Workers belong in a TaskGroup.","From a thread: `asyncio.run_coroutine_threadsafe(coro, loop)`."],
+}),
+/* == end async-sync-primitives == */
 };

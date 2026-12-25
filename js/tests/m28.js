@@ -884,4 +884,266 @@ class KeyLock:
         return len(self._locks)`],
 ],
 /* == end async-sync-primitives == */
+/* == streams-protocols == */
+'streams-protocols': [
+  ["m", "What does TCP guarantee to the receiver?", ["Each `write` arrives as one `read`","The bytes arrive in the right order, but without borders between messages","Messages of up to 64 KiB stay together","Each message is confirmed to your program"], 1, "The network may join pieces or cut them. The borders are the business of your protocol."],
+  ["m", "What does `asyncio.start_server(handle, host, port)` do for each new connection?", ["It starts a thread","It starts a process","It runs `handle(reader, writer)` in a new task","It puts the connection into a queue"], 2, "So a thousand connections are a thousand tasks in one thread."],
+  ["m", "`await reader.readline()` returns `b\"\"`. What has happened?", ["The other side has closed its direction of the connection","An empty line has arrived","The time limit has run out","The line was too long"], 0, "An empty line would be `b\"\\n\"`. `b\"\"` ends the usual loop `while line := await reader.readline()`."],
+  ["m", "Which method raises IncompleteReadError when the connection ends too early?", ["`read(n)`","`readline()`","`drain()`","`readexactly(n)`"], 3, "It cannot give you less than you have asked for. The rest is in `e.partial`."],
+  ["m", "Why is `writer.write(data)` not a coroutine?", ["Because it sends the data in a thread","It only puts the data into a buffer (or sends at once what is possible) and never waits","Because it blocks until everything has been sent","It is a coroutine, you have to await it"], 1, "That is why the waiting has a call of its own: `await writer.drain()`."],
+  ["m", "When does `await writer.drain()` really wait?", ["Always until the buffer is empty","Until the client has confirmed","When the buffer has risen above its high mark, until it is below the low mark","Only after `close()`"], 2, "By default 64 KiB and 16 KiB. Below the high mark it returns at once."],
+  ["m", "A server sends large files with `write` in a loop and without `drain`. What is the consequence with a slow client?", ["The unsent data pile up in the memory of the server","Data are lost","`write` raises BufferError","The client gets the data in the wrong order"], 0, "On your own computer you do not notice it, since every client is fast there."],
+  ["m", "How do you find out for certain that the other side has processed your message?", ["`await writer.drain()`","`await writer.wait_closed()`","`writer.is_closing()`","It has to answer in your protocol, for example with `ok`"], 3, "`drain` and `close` only say something about your own buffer."],
+  ["m", "What does `writer.write_eof()` do?", ["It closes the connection in both directions","It writes the byte 0","It closes the sending direction; you can still receive","It empties the buffer without sending"], 2, "The other side reads `b\"\"` and can still send its answer."],
+  ["m", "A device loses its power. What does the server notice, if it only waits in `readline()`?", ["ConnectionResetError at once","`b\"\"` after a few seconds","Nothing, it waits on","IncompleteReadError"], 2, "Nobody says goodbye. So each read needs a time limit, or the partners exchange signs of life."],
+  ["m", "Which attack uses many connections that send a byte every few seconds?", ["Slowloris","SQL injection","Cross-site scripting","Replay"], 0, "It costs the attacker nearly nothing. Limits for time and for the number of connections help."],
+  ["m", "A message has its length in four bytes in front. What must you do before reading the rest?", ["Send the length back","Wait for `drain()`","Turn the length into text","Compare the length with a maximum"], 3, "Otherwise a client says “four gigabytes” and your server collects them in memory."],
+  ["m", "What does `struct.pack(\">I\", 5)` give?", ["`b\"5\"`","`b\"\\x00\\x00\\x00\\x05\"`","`b\"\\x05\\x00\\x00\\x00\"`","`5`"], 1, "`>` means the big end first, the usual order in the network, `I` an unsigned number of four bytes."],
+  ["m", "Which statement about `asyncio.Protocol` is right?", ["Its methods are coroutines","You call `data_received` to get data","The loop calls its ordinary methods when something happens","It replaces the transport"], 2, "`connection_made`, `data_received`, `connection_lost`: everything comes to you, and nothing in there may wait."],
+  ["m", "What do you have to do yourself in `data_received(data)` that a StreamReader does for you?", ["Collect the pieces and cut complete messages out of them","Decrypt the data","Confirm the packets to TCP","Start a new task for each byte"], 0, "`data` is any piece, half a line or three lines. You keep the rest for the next call."],
+  ["m", "Why are uvicorn, aiohttp and asyncpg built on protocols and not on streams?", ["Streams cannot do TLS","Streams exist only on Linux","Protocols run in several threads","There are fewer turns of the loop and fewer tasks per packet, so they are faster"], 3, "For your own small server this hardly matters, and streams are much easier to read."],
+  ["m", "You need UDP in asyncio. What do you use?", ["`asyncio.open_connection(udp=True)`","`loop.create_datagram_endpoint` with a DatagramProtocol","`asyncio.start_server`","A StreamReader for each packet"], 1, "UDP has packets and no connection, so the streams have no form for it."],
+  ["m", "You start a program with `stdout=PIPE` and call `await proc.wait()` before you read. When does this hang?", ["Always","Only on Windows","When the program writes more than fits into the pipe","When the program writes nothing"], 2, "The program waits for a reader, you wait for its end. `communicate()` does both at the same time."],
+  ["m", "What does port 0 mean in `start_server(handle, \"127.0.0.1\", 0)`?", ["The operating system chooses a free port","The server accepts nothing","All ports are opened","It is the standard port 80"], 0, "Good for tests: you ask for the number with `server.sockets[0].getsockname()[1]`."],
+  ["m", "`handle` raises a KeyError for one client. What happens to the server?", ["It stops","It closes all connections","It raises the KeyError in `serve_forever`","The error is logged, the others go on; the connection stays open unless you close it"], 3, "So put `writer.close()` into a `finally`."],
+  ["o", `import asyncio
+async def main():
+    r = asyncio.StreamReader()
+    r.feed_data(b"berl")
+    r.feed_data(b"in 21\\nro")
+    r.feed_eof()
+    print(await r.readline(), await r.readline(), await r.readline())
+await main()`, ["b'berl' b'in 21\\n' b'ro'","b'berlin 21' b'ro' b''","b'berlin 21\\n' b'' b''","b'berlin 21\\n' b'ro' b''"], 3, "The pieces are put together. The last line has no `\\n`, because the connection ended in the middle."],
+  ["o", `import asyncio
+async def main():
+    r = asyncio.StreamReader()
+    r.feed_data(b"abc")
+    r.feed_eof()
+    try:
+        await r.readexactly(5)
+    except asyncio.IncompleteReadError as e:
+        print(e.partial, e.expected)
+await main()`, ["b'abc' 5","b'' 5","b'abc' 2","None 5"], 0, "Five bytes were expected, three have come. They are in `partial`."],
+  ["o", `import asyncio
+async def main():
+    r = asyncio.StreamReader()
+    r.feed_data(b"one two three")
+    print(await r.read(3), await r.read(100))
+await main()`, ["b'one' b'two three'","b'one two three' b''","b'one' b' two three'","b'one' b''"], 2, "`read(n)` returns at most n bytes, and as soon as anything is there. It does not wait for 100."],
+  ["o", `import asyncio
+async def main():
+    r = asyncio.StreamReader(limit=8)
+    r.feed_data(b"a very long line\\n")
+    try:
+        print(await r.readline())
+    except ValueError:
+        print("too long")
+await main()`, ["b'a very l'","too long","b'a very long line\\n'","b''"], 1, "The limit protects the memory. The default is 64 KiB."],
+  ["o", `import asyncio
+async def main():
+    r = asyncio.StreamReader()
+    r.feed_data(b"x=1;y=2;z")
+    print(await r.readuntil(b";"), end=" ")
+    r.feed_eof()
+    print(await r.read(), r.at_eof())
+await main()`, ["b'x=1' b'y=2;z' True","b'x=1;' b'y=2;' False","b'x=1;y=2;' b'z' True","b'x=1;' b'y=2;z' True"], 3, "`readuntil` returns the end sign as well. `read()` without a number reads up to the end."],
+  ["o", `import asyncio
+class Lines(asyncio.Protocol):
+    def __init__(self):
+        self.rest, self.lines = b"", []
+    def data_received(self, data):
+        *full, self.rest = (self.rest + data).split(b"\\n")
+        self.lines += full
+p = Lines()
+for piece in (b"a", b"b\\nc\\nd", b"e"):
+    p.data_received(piece)
+print(p.lines, p.rest)`, ["[b'ab', b'c'] b'de'","[b'a', b'b', b'c', b'd', b'e'] b''","[b'b', b'c', b'd'] b'e'","[b'ab', b'c', b'de'] b''"], 0, "The incomplete rest stays in the buffer until the next piece arrives."],
+  ["o", `import struct
+wire = struct.pack(">I", 3) + b"abc" + struct.pack(">I", 1) + b"z"
+out, pos = [], 0
+while pos < len(wire):
+    n, = struct.unpack_from(">I", wire, pos)
+    out.append(wire[pos + 4:pos + 4 + n])
+    pos += 4 + n
+print(len(wire), out)`, ["4 [b'abc', b'z']","8 [b'abc', b'z']","12 [b'abc', b'z']","12 [b'abcz']"], 2, "Two heads of four bytes each, and 3 + 1 bytes of data."],
+  ["o", `import struct
+print(struct.pack(">I", 258), struct.pack("<I", 258))`, ["b'258' b'852'","b'\\x00\\x00\\x01\\x02' b'\\x02\\x01\\x00\\x00'","b'\\x02\\x01\\x00\\x00' b'\\x00\\x00\\x01\\x02'","b'\\x01\\x02' b'\\x02\\x01'"], 1, "258 is 1 × 256 + 2. With `>` the big end is in front. Both sides have to agree on it."],
+  ["o", `import asyncio
+async def handle(r, w):
+    data = await r.read()
+    w.write(str(len(data)).encode())
+    w.close()
+async def main():
+    s = await asyncio.start_server(handle, "127.0.0.1", 0)
+    r, w = await asyncio.open_connection(*s.sockets[0].getsockname())
+    w.write(b"abc"); w.write(b"de")
+    w.write_eof()
+    print(await r.read())
+    w.close(); s.close()
+await main()`, ["b'3'","b'abcde'","b''","b'5'"], 3, "`read()` without a number waits for the end, which `write_eof` announces. The answer still comes back.", {"local":"opens a socket"}],
+  ["o", `import asyncio
+async def handle(r, w):
+    while line := await r.readline():
+        w.write(line[::-1].strip() + b"\\n")
+    w.close()
+async def main():
+    s = await asyncio.start_server(handle, "127.0.0.1", 0)
+    r, w = await asyncio.open_connection(*s.sockets[0].getsockname())
+    w.write(b"ab\\ncd\\n")
+    print(await r.readline(), await r.readline())
+    w.close(); s.close()
+await main()`, ["b'ba\\n' b'dc\\n'","b'dc\\nba\\n' b''","b'ab\\n' b'cd\\n'","b'ba\\n' b''"], 0, "Two lines in one piece are still two lines for `readline`.", {"local":"opens a socket"}],
+  ["o", `import asyncio, sys
+async def main():
+    p = await asyncio.create_subprocess_exec(sys.executable, "-c", "print(input()[::-1]); raise SystemExit(3)",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    out, err = await p.communicate(b"abc\\n")
+    print(out.strip(), err, p.returncode)
+await main()`, ["b'cba' b'' 3","cba None 0","b'cba' None 3","b'cba' None None"], 2, "`stderr` was not redirected, so it is None. The output comes as bytes, and the exit code is known after `communicate`.", {"local":"starts a process"}],
+  ["o", `import asyncio
+async def handle(r, w):
+    try:
+        async with asyncio.timeout(0.05):
+            await r.readline()
+    except TimeoutError:
+        w.write(b"bye\\n")
+    finally:
+        w.close()
+async def main():
+    s = await asyncio.start_server(handle, "127.0.0.1", 0)
+    r, w = await asyncio.open_connection(*s.sockets[0].getsockname())
+    print(await r.readline(), await r.readline())
+    w.close(); s.close()
+await main()`, ["b'' b''","b'bye\\n' b''","TimeoutError","b'bye\\n' b'bye\\n'"], 1, "The silent client is sent away after 50 ms. After that the connection is closed, so `b\"\"`.", {"local":"opens a socket"}],
+  ["t", "What is framing, and which kinds do you know?", "TCP delivers a stream of bytes without borders, so the partners have to agree on where a message ends. One way is an end sign, for example a line break, as in Redis or in the headers of HTTP; it is easy to read, but the sign must not appear in the data. The second is a length in front, as in PostgreSQL and Kafka; it fits any bytes, and the receiver knows how much is coming. The third is one message per connection. With a length I always check a maximum, with lines a limit for the length of the line, so that nobody fills my memory."],
+  ["t", "What does `drain()` do, and what happens if you leave it out?", "`write()` puts data into the send buffer and never waits. If the client reads more slowly than the server produces, the buffer grows without a limit, and some slow clients are enough to bring the server down. `await writer.drain()` waits when the buffer has risen above the high mark, 64 KiB by default, and returns when it is below the low mark. So the producer is slowed down to the speed of the client. It is not a receipt: the data may still be in the buffer or on the way. In tests on one computer the mistake never shows."],
+  ["t", "Which limits does a TCP server need that is open to the internet?", "Three. Time: each read gets an `asyncio.timeout`, because a client that has lost its power never says goodbye, and an attacker keeps connections open on purpose. Number: at most so many connections altogether and per address, otherwise the file descriptors run out. Size: a maximum for a line or a message, checked before reading. In addition `drain` after each `write`, so that slow readers do not fill the memory, and a `finally` with `close`. In front of it I would normally put a proven proxy that knows all this already."],
+  ["t", "Explain transport and protocol in asyncio and their relation to streams.", "The transport is the object of asyncio that moves bytes: socket, TLS or pipe. The protocol is a class with methods that the loop calls: `connection_made`, `data_received`, `eof_received`, `connection_lost`. They are ordinary functions without `await`, and the pieces that arrive have any size, so the protocol keeps a buffer and a state. Streams are a layer on top: a ready-made protocol fills the StreamReader, and `drain` is built on `pause_writing` and `resume_writing`. I take streams for my own dialogues, protocols for libraries, for UDP, or if a measurement shows that the tasks cost too much."],
+  ["t", "A server works in the test, but at the customer some messages are cut in half. What is wrong?", "Very probably the code takes one `read(1024)` for one message. On one computer small messages mostly arrive in one piece. In a real network TCP cuts and joins them as it likes. The repair is a clear framing: `readline` or `readuntil` with an end sign, or a length and `readexactly`. I would write a test that sends the message one byte at a time, and another that sends three messages in one `write`. Both are easy with a StreamReader that the test fills with `feed_data`, without any network."],
+  ["t", "How do you shut down a stream server cleanly?", "`server.close()` stops accepting new connections. The running handlers go on, and `await server.wait_closed()` waits for them since 3.12. I put a time limit around it. What is left after that I end with `server.close_clients()` or `abort_clients()` from 3.13, or by cancelling the tasks that my handler has put into a set. Each handler closes its writer in a `finally` and waits for `wait_closed()`, with ConnectionError ignored, since the client may already be gone. If the protocol allows it, the server tells its clients beforehand that it is leaving, so that they connect elsewhere."],
+  ["t", "You start `ffmpeg` from asyncio and it sometimes hangs. What do you check?", "First the pipes. If `stdout` or `stderr` is a PIPE and I wait for the end with `proc.wait()` without reading, the program stops as soon as the pipe is full, and both wait. `ffmpeg` writes a lot to `stderr`, so exactly this one is often forgotten. `communicate()` reads both while it waits. Second: the program may be waiting for input on `stdin`; then DEVNULL helps. Third, a time limit: on TimeoutError I call `proc.kill()` and wait for the process again, so that no zombie stays. And I limit with a semaphore how many run at the same time."],
+  ["t", "Why does `wait_closed()` exist, when there is already `close()`?", "`close()` only begins: the buffer is still to be sent, then the socket is closed. If the program ends directly after it, the last data may be lost, and with TLS the proper goodbye is missing. `await writer.wait_closed()` waits until the transport has really been closed. Errors of the last moment also appear here, for example ConnectionResetError. So both stand in a `finally`, and around `wait_closed` I ignore ConnectionError, since it no longer matters to me. In a server that closes thousands of connections, it also keeps the number of open sockets under control."],
+  ["t", "How can one thread serve ten thousand connections?", "Most of them wait nearly all the time. The loop asks the operating system, with epoll on Linux or completion ports on Windows, which sockets have something to do, and gets only these. Then it runs their short pieces of code one after the other. A connection costs a socket, some buffers and a task, a few kilobytes, instead of a thread with its own stack. The condition is that no handler holds up the loop: no blocking calls, no long calculations. If all ten thousand want to calculate at the same time, asyncio does not help, and I need several processes."],
+  ["t", "How do you test network code without a network?", "I separate it into layers. The function that reads a message takes a StreamReader, and the test fills one with `feed_data` and `feed_eof`: all at once, byte by byte, cut off in the middle. For a Protocol I call `data_received` directly and give it a fake transport that collects what is written. The logic behind it takes messages and returns messages and does not know the network at all. In addition there are a few real tests with a server on port 0 and a client in the same loop, for closing, time limits and slow clients."],
+  ["c", "Read the frames", "Write `async def frames(reader, limit=1000)`, an async generator. Each message has its length in front as four bytes, big end first. It yields the messages one after the other and ends when the connection ends between two messages. If it ends in the middle of a message, IncompleteReadError comes out; a length above `limit` raises ValueError before the data are read.", `import asyncio, struct
+async def frames(reader, limit=1000):
+    while data := await reader.read(limit):
+        yield data[4:]`, `import asyncio, struct
+def pack(b): return struct.pack(">I", len(b)) + b
+def feed(wire, step=1, eof=True):
+    r = asyncio.StreamReader()
+    async def go():
+        for i in range(0, len(wire), step):
+            r.feed_data(wire[i:i + step]); await asyncio.sleep(0)
+        if eof: r.feed_eof()
+    r.task = asyncio.create_task(go())
+    return r
+async def read(r, **k):
+    return [m async for m in frames(r, **k)]
+msgs = [b"hello", b"", b"a\\nb" * 20]
+wire = b"".join(map(pack, msgs))
+for step in (1, 7, 10_000):
+    assert await asyncio.wait_for(read(feed(wire, step)), 5) == msgs, f"pieces of {step}"
+assert await read(feed(b"")) == []
+for cut in (wire[:2], wire[:6]):
+    try:
+        await asyncio.wait_for(read(feed(cut)), 5)
+    except asyncio.IncompleteReadError:
+        pass
+    else:
+        raise AssertionError("a cut message must raise")
+try:
+    await asyncio.wait_for(read(feed(struct.pack(">I", 51), eof=False), limit=50), 2)
+except ValueError:
+    pass
+else:
+    raise AssertionError("too long must raise")`, `import asyncio, struct
+async def frames(reader, limit=1000):
+    while True:
+        try:
+            head = await reader.readexactly(4)
+        except asyncio.IncompleteReadError as e:
+            if e.partial:
+                raise
+            return
+        n, = struct.unpack(">I", head)
+        if n > limit:
+            raise ValueError(f"message of {n} bytes")
+        yield await reader.readexactly(n)`],
+  ["c", "A key-value server", "Write `async def handle(reader, writer)` for a small store. Commands are lines: `SET key value` answers `OK`, `GET key` answers the value or `NONE`, anything else `ERROR`. Each answer is a line. All clients share the dict `store`. When the client stops sending, the connection is closed.", `import asyncio
+store = {}
+async def handle(reader, writer):
+    data = await reader.read(1024)
+    writer.write(b"OK\\n")`, `import asyncio
+server = await asyncio.start_server(handle, "127.0.0.1", 0)
+addr = server.sockets[0].getsockname()
+async def talk(*pieces):
+    r, w = await asyncio.open_connection(*addr)
+    for p in pieces:
+        w.write(p); await asyncio.sleep(0.01)
+    w.write_eof()
+    out = await asyncio.wait_for(r.read(), 3)
+    w.close()
+    return out.decode().splitlines()
+assert await talk(b"SET a 1\\nGET a\\n") == ["OK", "1"]
+assert await talk(b"GE", b"T a\\nGET", b" zz\\n") == ["1", "NONE"], "commands may arrive in pieces"
+assert await talk(b"SET t hello big world\\n", b"GET t\\n") == ["OK", "hello big world"]
+assert await talk(b"DEL a\\n", b"SET x\\n", b"\\n") == ["ERROR"] * 3
+assert await asyncio.gather(*(talk(f"SET k{i} {i}\\n".encode()) for i in range(20))) == [["OK"]] * 20
+assert store["k7"] == "7"
+server.close()`, `import asyncio
+store = {}
+def answer(line):
+    match line.split(" ", 2):
+        case ["SET", key, value]:
+            store[key] = value
+            return "OK"
+        case ["GET", key]:
+            return store.get(key, "NONE")
+    return "ERROR"
+async def handle(reader, writer):
+    try:
+        while line := await reader.readline():
+            writer.write((answer(line.decode().rstrip("\\r\\n")) + "\\n").encode())
+            await writer.drain()
+    finally:
+        writer.close()`, {"local":"opens a socket"}],
+  ["c", "A protocol by hand", "Write `class Calc(asyncio.Protocol)`. Each line is a sum such as `2+3`; the answer is the result as a line. Lines may arrive in any pieces. For a line that is not a sum of whole numbers write `error\\n` and close the transport; the rest is then ignored.", `import asyncio
+class Calc(asyncio.Protocol):
+    def connection_made(self, transport):
+        self.transport = transport
+    def data_received(self, data):
+        a, b = data.split(b"+")
+        self.transport.write(b"%d\\n" % (int(a) + int(b)))`, `class Fake:
+    def __init__(self): self.sent, self.closed = b"", False
+    def write(self, b): assert not self.closed; self.sent += b
+    def close(self): self.closed = True
+    def is_closing(self): return self.closed
+def run(*pieces):
+    p, t = Calc(), Fake()
+    p.connection_made(t)
+    for x in pieces: p.data_received(x)
+    return t.sent, t.closed
+assert run(b"2+3\\n") == (b"5\\n", False)
+assert run(b"2+", b"3", b"\\n10+1\\n4") == (b"5\\n11\\n", False)
+assert run(b"1+1+1\\n") == (b"3\\n", False)
+assert run(b"1+1\\nabc\\n5+5\\n", b"6+6\\n") == (b"2\\nerror\\n", True)
+assert run(*[bytes([c]) for c in b"12+30\\n"]) == (b"42\\n", False)`, `import asyncio
+class Calc(asyncio.Protocol):
+    def connection_made(self, transport):
+        self.transport, self.rest = transport, b""
+    def data_received(self, data):
+        if self.transport.is_closing():
+            return
+        *lines, self.rest = (self.rest + data).split(b"\\n")
+        for line in lines:
+            try:
+                total = sum(int(x) for x in line.split(b"+"))
+            except ValueError:
+                self.transport.write(b"error\\n")
+                self.transport.close()
+                return
+            self.transport.write(b"%d\\n" % total)`],
+],
+/* == end streams-protocols == */
 };
