@@ -1021,4 +1021,257 @@ engine = create_engine(
   cheat: ["In use = requests per second × seconds held; then ×2 to 3 as a reserve.","Sum = pool × processes × servers (twice in a rollout) < `max_connections`.","SQLAlchemy: limit = `pool_size + max_overflow`; psycopg_pool: `max_size`.","Take late, return early: no foreign services inside the block.","`pool_pre_ping=True` + `pool_recycle`: no dead connections.","Return = ROLLBACK; `SET` stays, `SET LOCAL` ends with the transaction.","Open the pool after the fork; at most one connection per request.","PgBouncer (transaction mode): thousands of clients, but no session."],
 }),
 /* == end connection-pools == */
+/* == transactions-python == */
+'transactions-python': lesson({
+  min: 34,
+  learn: ["Say who begins and who ends a transaction","Put the commit at the right place in a program","Undo a part of the work with a savepoint","Recognise a lost update and prevent it in three ways","Repeat a transaction after a serialisation error","Keep emails and payments out of a transaction"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["app","Your code","code","begin, work, commit"],["tx","Transaction","layers","all or nothing"],["row","Rows & locks","lock","who may write?"],["again","Repeat","clock","the whole block again"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two clicks", h: "How can 100 points become 200?", 
+      p: ["In a bonus program customers can send points to each other. Ann has 100 points and presses “send 100 to Bob” twice, because the page is slow. Two requests arrive at nearly the same time, in two workers. Both read “Ann has 100”, both find that this is enough, both write “Ann has 0” and give Bob 100. In the end Bob has 200 points. The code had been tested, and each of the two transactions was correct for itself.",
+          "There are two dangers here. One is the crash in the middle: Ann’s points are gone and Bob’s not yet there. The transaction protects against that. The other is somebody else at the same time, and against that a transaction alone does not protect, although many believe it. This lesson first shows how you hold transactions properly in Python, and then three ways to protect a “read, decide, write” from other people."],
+      c: ["key","A transaction protects against half a job. Against others at the same time you need more."], on: ["app"], o: {"mem":{"l":"Two clicks","c":["Ann 100, two requests at once","read, check, write","Bob 200"],"hl":[2]}},
+      f: [["app","mem","good","read, check, write"]], note: "SELECT points → if points >= 100 → UPDATE", m: ["Ann 100, two requests at once","read, check, write","Bob 200"] },
+    { tag: "THEORY", n: "All or nothing", h: "What does the database promise?", 
+      p: ["Between `BEGIN` and `COMMIT` stands a group of changes. The database promises: all of them become valid, or none. If your program crashes, the power fails, or you say `ROLLBACK`, it is as if nothing had been written. After a successful `COMMIT` the data is on the disk and survives the next failure. And as long as you have not committed, nobody else sees your half-finished state. That is three of the four letters in ACID.",
+          "The missing letter, C for consistency, is mostly your own job. The database checks the rules that you gave it: `CHECK (points >= 0)`, `UNIQUE`, foreign keys. It does not know that the sum of all points must stay equal. So give it as many rules as possible. In our example the `CHECK` would have stopped the second withdrawal if the code had subtracted instead of writing a 0. A rule in the table also protects against programs you have never seen."],
+      c: ["key","All or nothing, and permanent after the commit. Write rules into the table, not only into the code."], on: ["tx"], o: {"mem":{"l":"All or nothing","c":["−100 for Ann, crash, +100 for Bob","ROLLBACK by the database","nothing has happened"],"hl":[2]}},
+      f: [["tx","mem","good","ROLLBACK by the database"]], note: "points INTEGER NOT NULL CHECK (points >= 0)", m: ["−100 for Ann, crash, +100 for Bob","ROLLBACK by the database","nothing has happened"] },
+    { tag: "CONCEPT", n: "Who begins?", h: "When does a transaction start, and when does it end?", 
+      p: ["Three habits exist. By PEP 249 the first statement begins a transaction by itself, and you end it with `commit()` or `rollback()`: psycopg, PyMySQL and `sqlite3` with `autocommit=False` do this. With autocommit each statement is a small transaction of its own, and for a group you write a block. Django works like that. SQLAlchemy begins by itself too, and calls it “autobegin”.",
+          "In all three cases a block is the best form: `with conn.transaction():` in psycopg, `with engine.begin() as conn:` in SQLAlchemy, `with transaction.atomic():` in Django, `with conn:` in `sqlite3`. Commit at the end, rollback on an exception, and you cannot forget either. Watch out for `except` inside the block: whoever catches the exception there and goes on gets a commit with half the work. Catch it outside."],
+      c: ["warn","An exception that you swallow inside the block leads to a commit."], on: ["app"], o: {"mem":{"l":"Who begins?","c":["with block: change 1, error caught inside","end of the block","COMMIT with half the work"],"hl":[2]}},
+      f: [["app","mem","good","end of the block"]], note: "with conn.transaction(): …   # try/except belongs around it", m: ["with block: change 1, error caught inside","end of the block","COMMIT with half the work"] },
+    { tag: "CONCEPT", n: "Where to commit", h: "Which function may commit?", 
+      p: ["A module has the functions `withdraw(conn, …)` and `deposit(conn, …)`. If each commits by itself, a transfer cannot be built from them any more, since after the first commit there is no way back. So the rule is: small functions get the connection as an argument, work on it, and never commit. The transaction belongs to the one that knows the whole job, that is the outermost function: the request, the command, the message from the queue.",
+          "In web programs this place is easy to find. One request, one transaction, and this fits in most cases. Django has `ATOMIC_REQUESTS` for it, and FastAPI programs use a dependency with `yield`. Two limits: reading requests do not need it, and a request that waits for foreign services must not hold a transaction meanwhile. Then you make two short ones, and in between the state “waiting” stands in a table, visible to everybody."],
+      c: ["key","Whoever knows the whole job commits. Helper functions never do."], on: ["app"], o: {"mem":{"l":"Where to commit","c":["withdraw() commits, deposit() fails","too late for a rollback","100 points are gone"],"hl":[2]}},
+      f: [["app","mem","good","too late for a rollback"]], note: "def transfer(conn, a, b, n): with conn.transaction(): withdraw(…); deposit(…)", m: ["withdraw() commits, deposit() fails","too late for a rollback","100 points are gone"] },
+    { tag: "CONCEPT", n: "Savepoints", h: "How do you undo only a part?", 
+      p: ["An import reads 500 rows in one transaction, and row 317 breaks a rule. You want to skip it and keep the rest. In PostgreSQL that does not simply work, for after an error the transaction accepts nothing more. A savepoint is a mark within it: `SAVEPOINT s`, then try, then either `RELEASE s` or `ROLLBACK TO s`. What came before the mark stays. The transaction itself goes on, and its commit still decides on everything.",
+          "In Python you nest the blocks. The outer `conn.transaction()` is a real transaction, an inner one becomes a savepoint, likewise `atomic()` in Django and `begin_nested()` in SQLAlchemy. Here the `except` stands around the inner block. Savepoints are not free: thousands of them in one transaction make PostgreSQL noticeably slower. For “insert if new” use `ON CONFLICT DO NOTHING`, and for a large import check the rows beforehand or in a staging table."],
+      c: ["key","A nested block is a savepoint. Its rollback undoes only the inner part."], on: ["tx"], o: {"mem":{"l":"Savepoints","c":["500 rows, no. 317 is bad","savepoint around each","499 rows stay"],"hl":[2]}},
+      f: [["tx","mem","good","savepoint around each"]], note: "SAVEPOINT s; …; ROLLBACK TO s", m: ["500 rows, no. 317 is bad","savepoint around each","499 rows stay"] },
+    { tag: "PROBLEM", n: "The lost update", h: "Why does a transaction not help against two clicks?", 
+      p: ["Look at the order. A reads 100. B reads 100. A writes 0 and commits. B writes 0 and commits. Both transactions are complete, nothing crashed, and yet one of the two withdrawals is lost. The value that B relied on was old when it was used. This pattern, read, calculate in Python, write the result, is called read-modify-write, and it is the most frequent error with databases that no test finds.",
+          "With `READ COMMITTED`, the default in PostgreSQL, this is allowed. You find the pattern by its form: a `SELECT`, then an `if` or a calculation, then an `UPDATE` with a finished value. `points = row.points - 100; row.save()` is exactly this. Stock numbers, counters, seats in a hall, states of an order: everywhere the same. The more successful your page is, the more often it happens, and mostly somebody else notices it first, namely the accountant."],
+      c: ["warn","SELECT, calculate in Python, UPDATE with the result: this loses changes made in between."], bad: ["row"], o: {"mem":{"l":"The lost update","c":["A and B both read 100","both write 0","two transfers, one withdrawal"],"hl":[2]}},
+      f: [["row","mem","bad","both write 0"]], note: "points = get(); points -= 100; set(points)   # wrong", m: ["A and B both read 100","both write 0","two transfers, one withdrawal"] },
+    { tag: "SOLUTION", n: "In one statement", h: "What is the simplest cure?", 
+      p: ["Let the database calculate: `UPDATE account SET points = points - 100 WHERE id = 1 AND points >= 100`. The row is locked for this one statement. The second request waits a moment, then the condition is checked again with the new value, 0, and it does not fit. No row is changed. Your code looks at `rowcount`: 1 means done, 0 means “not enough points”. No lock written by you, no repetition, one trip.",
+          "This covers more cases than you think. A counter: `n = n + 1`. A seat: `SET sold = true WHERE id = 7 AND NOT sold`. A state: `SET state = 'paid' WHERE id = 9 AND state = 'open'`. Insert or count up: `ON CONFLICT DO UPDATE SET n = visit.n + 1`. The condition in the `WHERE` replaces the `if` in Python. Only when the decision needs more than one row, or logic that SQL cannot express, do you need one of the next two ways."],
+      c: ["key","Put the check into the `WHERE` and look at `rowcount`."], on: ["row"], o: {"mem":{"l":"In one statement","c":["UPDATE … WHERE points >= 100, twice","rowcount","1, then 0"],"hl":[2]}},
+      f: [["row","mem","good","rowcount"]], note: "ok = cur.rowcount == 1", m: ["UPDATE … WHERE points >= 100, twice","rowcount","1, then 0"] },
+    { tag: "CONCEPT", n: "FOR UPDATE", h: "How do you reserve a row?", 
+      p: ["Sometimes you have to read first and calculate in Python, for example a discount by complicated rules. Then lock while reading: `SELECT * FROM account WHERE id = 1 FOR UPDATE`. Whoever asks for the same row in the same way waits until your transaction ends. Between reading and writing nobody can interfere. This is called pessimistic locking. It is right if collisions are frequent and the work takes only a short time. Normal reading is not disturbed by it.",
+          "Two additions are useful. `NOWAIT` raises an error at once instead of waiting; good for a page that says “somebody else is editing this”. `SKIP LOCKED` leaves out locked rows, and with it a table becomes a queue: ten workers ask for `… WHERE state = 'open' LIMIT 1 FOR UPDATE SKIP LOCKED`, and each gets a different job. SQLite has no such row locks. There `BEGIN IMMEDIATE` locks the whole database for writing."],
+      c: ["key","`FOR UPDATE` locks from reading until the commit. `SKIP LOCKED` makes a queue."], on: ["row"], o: {"mem":{"l":"FOR UPDATE","c":["A: SELECT … FOR UPDATE, B: the same","B waits","B reads the new value"],"hl":[2]}},
+      f: [["row","mem","good","B waits"]], note: "SELECT * FROM job WHERE state = 'open' LIMIT 1 FOR UPDATE SKIP LOCKED", m: ["A: SELECT … FOR UPDATE, B: the same","B waits","B reads the new value"] },
+    { tag: "CONCEPT", n: "Version number", h: "What if a person thinks for ten minutes?", 
+      p: ["An employee opens a form, drinks coffee, and saves. You cannot lock a row for so long. So give the table a column `version`. The form remembers the version it was made from, say 4. When saving: `UPDATE article SET text = …, version = 5 WHERE id = 7 AND version = 4`. If in the meantime somebody has saved, the version is 5, `rowcount` is 0, and you say: “The article has been changed by somebody else.” Nothing is lost.",
+          "This is optimistic locking: no lock, but a check at the end. It fits when collisions are rare or a person sits in between, and also over HTTP, where the version travels as an `ETag` and comes back with `If-Match`. SQLAlchemy does it with `version_id_col`. What happens after a collision is a decision of the business: show both versions, repeat automatically, or let the last one win. The last one should be a decision, though, and not an accident."],
+      c: ["key","`WHERE version = 4`, then look at `rowcount`. 0 means that somebody was quicker."], on: ["row"], o: {"mem":{"l":"Version number","c":["two people open version 4","the first saves: 5","the second gets rowcount 0"],"hl":[2]}},
+      f: [["row","mem","good","the first saves: 5"]], note: "UPDATE article SET …, version = version + 1 WHERE id = ? AND version = ?", m: ["two people open version 4","the first saves: 5","the second gets rowcount 0"] },
+    { tag: "THEORY", n: "Isolation levels", h: "How much do you see of the others?", 
+      p: ["`READ COMMITTED`: each statement sees what is committed at its beginning. Two equal `SELECT`s in one transaction can give different answers. `REPEATABLE READ`: the whole transaction sees one snapshot. If you want to change a row that somebody has changed since then, PostgreSQL raises an error, “could not serialize access due to concurrent update”. MySQL does not raise it, but simply goes on with the newest value. `SERIALIZABLE`: the result is as if all had run one after the other.",
+          "For the daily work `READ COMMITTED` with atomic updates is enough. For a report of many queries that have to match each other, take `REPEATABLE READ`, for reading only. For rules over several rows, `SERIALIZABLE` is the safest choice, but you must be ready to repeat. You set the level per transaction, before its first statement: `conn.isolation_level = IsolationLevel.SERIALIZABLE` in psycopg, `execution_options(isolation_level=…)` in SQLAlchemy."],
+      c: ["key","The higher the level, the fewer surprises, and the more often you have to repeat."], on: ["tx"], o: {"mem":{"l":"Isolation levels","c":["the same SELECT twice, a commit in between","READ COMMITTED / REPEATABLE READ","two answers / the same one"],"hl":[2]}},
+      f: [["tx","mem","good","READ COMMITTED / REPEATABLE READ"]], note: "conn.isolation_level = psycopg.IsolationLevel.SERIALIZABLE", m: ["the same SELECT twice, a commit in between","READ COMMITTED / REPEATABLE READ","two answers / the same one"],
+      table: [["Level (PostgreSQL)","Another commit in between","Lost update","Rule over several rows"],["`READ COMMITTED`","visible","possible","can break"],["`REPEATABLE READ`","not visible","error 40001","can break"],["`SERIALIZABLE`","not visible","error 40001","error 40001"]] },
+    { tag: "CASE", n: "Two doctors", h: "What can go wrong although each changes another row?", 
+      p: ["In a hospital at least one doctor has to be on call. Ann and Bob are both on call, and both feel ill. Ann’s transaction counts: two on call, so one may leave. It sets Ann to “off”. Bob’s runs at the same time, also counts two, and sets Bob to “off”. Nobody has overwritten anything, since they are two different rows. `FOR UPDATE` on your own row does not help, nor does a version number. And now nobody is on call.",
+          "This is called write skew. The rule concerns several rows, and each one relied on something that the other has just changed. Three answers: `SERIALIZABLE`, and one of the two gets an error and must start again. Or lock all rows that were counted, `SELECT … WHERE on_call FOR UPDATE`. Or lock one common row that stands for the rule, such as the row of the shift. Booking a room without overlaps is the same case; for that PostgreSQL even has its own rule, `EXCLUDE`."],
+      c: ["warn","If a rule depends on several rows, locks on single rows do not protect it."], bad: ["row"], o: {"mem":{"l":"Two doctors","c":["2 on call, both check, both leave","READ COMMITTED","nobody is on call"],"hl":[2]}},
+      f: [["row","mem","bad","READ COMMITTED"]], note: "SELECT count(*) … → if > 1 → UPDATE own row", m: ["2 on call, both check, both leave","READ COMMITTED","nobody is on call"] },
+    { tag: "SOLUTION", n: "Once more", h: "How do you repeat a transaction properly?", 
+      p: ["Errors 40001 (serialisation) and 40P01 (deadlock) are not a disaster but an invitation: “try again”. The database has rolled back everything. A good loop has five properties. It repeats the whole transaction, reading included, because the old values are worthless. It repeats only these errors. It has a limit, perhaps five attempts. It waits a bit longer each time, with some randomness, so that two rivals do not meet again. And it logs how often this happens.",
+          "For this the work must be a function that can run several times: `run(conn, work)`. It must not have changed anything outside, no list, no email. The commit belongs inside the attempt, since with `SERIALIZABLE` the error may come only there. If you use a decorator or `tenacity`, place it around the block with the transaction, not inside. A repetition inside an open, broken transaction can only fail again."],
+      c: ["key","Repeat the whole block with new reads, only for 40001 and 40P01, limited, with random pauses."], on: ["again"], o: {"mem":{"l":"Once more","c":["attempt 1: 40001, attempt 2: ok","pause 20 ms ±","done, logged"],"hl":[2]}},
+      f: [["again","mem","good","pause 20 ms ±"]], note: "time.sleep(random.uniform(0, 0.02 * 2 ** attempt))", m: ["attempt 1: 40001, attempt 2: ok","pause 20 ms ±","done, logged"] },
+    { tag: "PROBLEM", n: "Deadlock", h: "Why do two transfers block each other?", 
+      p: ["Ann sends to Bob, and at the same time Bob sends to Ann. The first transaction locks Ann’s row and then wants Bob’s. The second has locked Bob’s and wants Ann’s. Each waits for the other, for ever. PostgreSQL looks after one second, `deadlock_timeout`, recognises the circle, and ends one of the two with error 40P01. The other one goes on. No data is damaged, but a request has failed or taken more than a second.",
+          "The cure is the same as with locks in threads: always lock in the same order. Sort by id before you touch them: `SELECT … WHERE id IN (1, 2) ORDER BY id FOR UPDATE`. Then nobody can hold the second and wait for the first. The same is true for bulk updates: sort the rows before `executemany`. And keep transactions short. Since foreign keys and indexes also take locks, you never get rid of deadlocks completely, so the repetition stays."],
+      c: ["key","Lock in a fixed order, by id. And keep the repetition for the rest."], bad: ["row"], o: {"mem":{"l":"Deadlock","c":["1 → 2 and 2 → 1","deadlock / both 1 → 2","error after 1 s / one waits briefly"],"hl":[2]}},
+      f: [["row","mem","bad","deadlock / both 1 → 2"]], note: "for id in sorted((sender, receiver)): lock(id)", m: ["1 → 2 and 2 → 1","deadlock / both 1 → 2","error after 1 s / one waits briefly"] },
+    { tag: "CASE", n: "Emails and payments", h: "What does not belong into a transaction?", 
+      p: ["An email cannot be rolled back. If you send it inside and the commit fails, the customer has a confirmation without an order. If you send it after the commit and the program crashes in between, the order exists without an email. The answer is an outbox: in the same transaction you write a row into a table `outbox`. A second program reads it, sends, and ticks it off. It may happen twice but is never lost. Django’s `transaction.on_commit` is the light version, with the small gap.",
+          "And if the answer to the commit gets lost? The line breaks, you do not know whether it was stored. Repeating could withdraw twice. For this each request gets a key of its own, made by the client, and a `UNIQUE` column for it: the second attempt hits the rule, and you answer with the first result. This idempotency key is also the real answer to Ann’s double click. Both requests carry the same key, and only one of them counts."],
+      c: ["warn","No email, no HTTP call, no payment inside a transaction. Write a row and do it later."], bad: ["tx"], o: {"mem":{"l":"Emails and payments","c":["order + outbox row, one commit","worker sends","at least once, never lost"],"hl":[2]}},
+      f: [["tx","mem","bad","worker sends"]], note: "INSERT INTO transfer (request_key, …) VALUES (…) ON CONFLICT DO NOTHING", m: ["order + outbox row, one commit","worker sends","at least once, never lost"] },
+    { tag: "RECAP", n: "Two clicks again", h: "What do we keep?", 
+      p: ["The transfer now looks like this. The page sends a key, made when the form was opened. One transaction: insert the transfer with this key, and if it exists already, answer with the old result. Then two updates in the order of the ids, the withdrawal with `points >= n` in the `WHERE`. A `CHECK` in the table as a last guard. Around it a loop for 40001 and 40P01. The confirmation goes into the outbox.",
+          "In interviews this question comes in many forms: tickets, stock, wallets, likes. Always go the same way. First say what goes wrong, with two timelines side by side. Then the simplest cure, one atomic statement. Then when it is not enough, `FOR UPDATE` or a version, or `SERIALIZABLE` with repetition. And in the end the double click, with a key. Whoever draws the timelines is rarely wrong."],
+      c: ["key","Atomic UPDATE first. Then FOR UPDATE, version or SERIALIZABLE. Repeat whole transactions. A key against double clicks."], on: ["app"], o: {"mem":{"l":"Two clicks again","c":["key, sorted updates, CHECK, repeat, outbox","one short transaction","Ann 0, Bob 100"],"hl":[2]}},
+      f: [["app","mem","good","one short transaction"]], note: "draw two timelines first", m: ["key, sorted updates, CHECK, repeat, outbox","one short transaction","Ann 0, Bob 100"],
+      table: [["Situation","Way"],["number goes up or down","one `UPDATE` with a condition"],["calculate in Python, short","`FOR UPDATE`"],["a person edits a form","version number"],["rule over several rows","`SERIALIZABLE` + repeat"],["table as a queue","`FOR UPDATE SKIP LOCKED`"],["double click, lost answer","idempotency key + `UNIQUE`"]] },
+  ],
+  code: { title: 'PYTHON', name: "points.py", src: `import sqlite3
+from contextlib import contextmanager
+
+conn = sqlite3.connect(":memory:", autocommit=True)               # we write BEGIN ourselves
+conn.execute("CREATE TABLE account (id INTEGER PRIMARY KEY, points INTEGER CHECK (points >= 0)) STRICT")
+conn.execute("CREATE TABLE transfer (key TEXT PRIMARY KEY, n INTEGER) STRICT")
+conn.execute("INSERT INTO account VALUES (1, 100), (2, 0)")
+points = lambda: [p for (p,) in conn.execute("SELECT points FROM account ORDER BY id")]
+
+# The lost update: two requests, both read before one of them writes
+a = conn.execute("SELECT points FROM account WHERE id = 1").fetchone()[0]
+b = conn.execute("SELECT points FROM account WHERE id = 1").fetchone()[0]
+for seen in (a, b):
+    if seen >= 100:
+        conn.execute("UPDATE account SET points = ? WHERE id = 1", (seen - 100,))
+        conn.execute("UPDATE account SET points = points + 100 WHERE id = 2")
+print("read, check, write:", points())
+conn.execute("UPDATE account SET points = CASE id WHEN 1 THEN 100 ELSE 0 END")
+
+class NotEnough(Exception):
+    pass
+
+depth = 0
+@contextmanager
+def transaction():
+    """Outer block: a transaction. Inner block: a savepoint."""
+    global depth
+    begin, commit, undo = (("BEGIN IMMEDIATE", "COMMIT", "ROLLBACK") if depth == 0 else
+                           (f"SAVEPOINT s{depth}", f"RELEASE s{depth}", f"ROLLBACK TO s{depth}"))
+    conn.execute(begin)
+    depth += 1
+    try:
+        yield
+    except BaseException:
+        conn.execute(undo)
+        raise
+    else:
+        conn.execute(commit)
+    finally:
+        depth -= 1
+
+def withdraw(id, n):                                               # no commit in here
+    if conn.execute("UPDATE account SET points = points - ? WHERE id = ? AND points >= ?", (n, id, n)).rowcount == 0:
+        raise NotEnough(id)
+
+def transfer(key, sender, receiver, n):
+    with transaction():
+        if conn.execute("INSERT INTO transfer VALUES (?, ?) ON CONFLICT DO NOTHING", (key, n)).rowcount == 0:
+            return "known already"
+        conn.execute("UPDATE account SET points = points + ? WHERE id = ?", (n, receiver))
+        withdraw(sender, n)                                        # if this fails, the line above is undone, too
+    return "done"
+
+print("first click:", transfer("k1", 1, 2, 100), points())
+print("second click:", transfer("k1", 1, 2, 100), points())
+try:
+    transfer("k2", 1, 2, 100)
+except NotEnough:
+    print("another transfer: not enough", points(), "transfers:", conn.execute("SELECT count(*) FROM transfer").fetchone()[0])
+
+with transaction():                                                # an import that skips bad rows
+    for id, n in ((3, 5), (4, -1), (5, 7)):
+        try:
+            with transaction():
+                conn.execute("INSERT INTO account VALUES (?, ?)", (id, n))
+        except sqlite3.IntegrityError:
+            print("skipped:", id)
+print("after the import:", points())
+
+def save(id, new, version_seen):                                   # optimistic: check at the end
+    return conn.execute("UPDATE article SET text = ?, version = version + 1 WHERE id = ? AND version = ?",
+                        (new, id, version_seen)).rowcount == 1
+conn.execute("CREATE TABLE article (id INTEGER PRIMARY KEY, text TEXT, version INTEGER)")
+conn.execute("INSERT INTO article VALUES (7, 'old', 4)")
+print("two editors:", save(7, "from Ann", 4), save(7, "from Bob", 4), conn.execute("SELECT * FROM article").fetchone())`, out: `read, check, write: [0, 200]
+first click: done [0, 100]
+second click: known already [0, 100]
+another transfer: not enough [0, 100] transfers: 1
+skipped: 4
+after the import: [0, 100, 5, 7]
+two editors: True False (7, 'from Ann', 5)
+` },
+  codes: [{ title: 'PYTHON', name: "repeat.py", src: `import random
+
+class SerializationFailure(Exception):
+    sqlstate = "40001"
+
+class Store:
+    """A tiny database with snapshots: the first one to commit wins."""
+    def __init__(self, **data):
+        self.data, self.version = data, 0
+
+class Transaction:
+    def __init__(self, store):
+        self.store, self.start, self.snapshot, self.writes = store, store.version, dict(store.data), {}
+    def read(self, key):
+        return self.writes.get(key, self.snapshot[key])
+    def write(self, key, value):
+        self.writes[key] = value
+    def commit(self):
+        if self.store.version != self.start:               # somebody was quicker (very strict)
+            raise SerializationFailure("could not serialize access")
+        self.store.data.update(self.writes)
+        self.store.version += 1
+
+REPEAT = {"40001", "40P01"}
+
+def run(store, work, attempts=5, sleep=lambda s: None):
+    for attempt in range(attempts):
+        tx = Transaction(store)                            # begin again: new reads
+        try:
+            result = work(tx)
+            tx.commit()                                    # the error may come only here
+            return result, attempt + 1
+        except Exception as e:
+            if getattr(e, "sqlstate", None) not in REPEAT or attempt == attempts - 1:
+                raise
+            sleep(random.uniform(0, 0.02 * 2 ** attempt))  # pause with randomness
+
+# Two doctors on call; at least one has to stay
+def leave(name, meanwhile=None):
+    def work(tx):
+        on_call = tx.read("ann") + tx.read("bob")
+        if meanwhile:
+            meanwhile.pop()()                              # the other one is quicker, once
+        if on_call < 2:
+            return "has to stay"
+        tx.write(name, 0)
+        return "may leave"
+    return work
+
+store = Store(ann=1, bob=1)
+bob = lambda: print("Bob:", run(store, leave("bob")))
+class Once(list):
+    def pop(self):
+        return super().pop() if self else (lambda: None)
+print("Ann:", run(store, leave("ann", Once([bob]))))
+print(store.data)`, out: `Bob: ('may leave', 1)
+Ann: ('has to stay', 2)
+{'ann': 1, 'bob': 0}
+` }, { title: 'PYTHON', name: "real_calls.py", norun: true, src: `import psycopg, random, time
+from psycopg import IsolationLevel, errors
+
+def run(pool, work, attempts=5):
+    for attempt in range(attempts):
+        try:
+            with pool.connection() as conn:                  # commit at the end, else rollback
+                conn.isolation_level = IsolationLevel.SERIALIZABLE
+                return work(conn)
+        except (errors.SerializationFailure, errors.DeadlockDetected):
+            if attempt == attempts - 1:
+                raise
+            time.sleep(random.uniform(0, 0.02 * 2 ** attempt))
+
+def discount(conn, customer):                                # calculate in Python: lock while reading
+    with conn.transaction():
+        row = conn.execute("SELECT * FROM account WHERE id = %s FOR UPDATE", (customer,)).fetchone()
+        conn.execute("UPDATE account SET rate = %s WHERE id = %s", (complicated_rules(row), customer))
+
+def next_job(conn):                                          # a table as a queue
+    return conn.execute("""UPDATE job SET state = 'running' WHERE id = (
+        SELECT id FROM job WHERE state = 'open' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+        RETURNING id""").fetchone()` }],
+  quiz: [["Two requests read 100, both write 0. Each ran in its own transaction with READ COMMITTED. What happened?",["One of them got an error","A lost update","A deadlock"],1,"A transaction protects against half a job, not against others who read the same old value."],["What must be repeated after error 40001?",["The last statement","The whole transaction, reading included","Only the commit"],1,"The database has rolled back everything, and the values read are old."],["What is the simplest protection for “withdraw only if enough is there”?",["`UPDATE … WHERE points >= n`, then look at rowcount","A SELECT before the UPDATE","A longer timeout"],0,"Check and change happen in one statement, under the lock of the row."]],
+  cheat: ["Block instead of commit and rollback by hand; `except` outside the block.","Whoever knows the whole job commits; helper functions never do.","Nested block = savepoint: undoes only the inner part.","Lost update: `UPDATE … SET n = n - ? WHERE n >= ?` and `rowcount`.","Read, calculate, write: `FOR UPDATE`; people with forms: `version`.","Rule over several rows: `SERIALIZABLE`, repeat on 40001 and 40P01.","Lock in a fixed order (by id) against deadlocks.","No email or HTTP call inside: outbox; double click: key + `UNIQUE`."],
+}),
+/* == end transactions-python == */
 };
