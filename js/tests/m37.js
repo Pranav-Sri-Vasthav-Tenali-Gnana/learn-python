@@ -150,4 +150,148 @@ assert time.perf_counter() - start < 1.5, "too slow"`, `def nearly(text):
     return same(i + 1, j) is None or same(i, j - 1) is None`],
 ],
 /* == end coding-strings == */
+/* == coding-numbers == */
+'coding-numbers': [
+  ["m", "Why is it enough to test divisors up to √n?", ["Larger numbers are never divisors","If d divides n, so does n // d, and one of the two is at most √n","Because primes are odd","Because of rounding errors"], 1, "So a composite number has at least one divisor up to its root."],
+  ["m", "`range(2, isqrt(n))` in a prime test. Which number is wrongly called prime?", ["15","2","25","21"], 2, "The root itself is missing. Squares of primes slip through."],
+  ["m", "Is 1 a prime number?", ["Yes, it can only be divided by itself","No, a prime has exactly two different divisors","Only by convention in Python","Yes, but it is left out"], 1, "1 has only one divisor. The test needs `n > 1`."],
+  ["m", "You need all primes up to a million. What do you take?", ["The test up to the root for each number","`random`","A recursion","The sieve of Eratosthenes"], 3, "Nearly linear. The single test is meant for single numbers."],
+  ["m", "From which number on does the sieve cross out the multiples of p?", ["p · p","2 · p","p + 1","p"], 0, "Smaller multiples have a smaller prime factor and are already crossed out."],
+  ["m", "What does `divmod(2026, 10)` return?", ["(6, 202)","202.6","(202, 6)","[202, 6]"], 2, "First the quotient, then the remainder: the rest of the number and its last digit."],
+  ["m", "`while n: n //= 10` is called with n = −5. What happens?", ["It ends after one round","ZeroDivisionError","n becomes 0","It never ends, because −1 // 10 is −1"], 3, "Floor division rounds towards minus infinity."],
+  ["m", "What is an Armstrong number?", ["The sum of its digits, each to the power of the number of digits, is the number itself","The sum of the cubes of its digits, always with 3","A number that is the same backwards","The sum of its divisors"], 0, "With three digits it is 3, for 9474 it is 4."],
+  ["m", "Why does the check for happy numbers need a set (or two pointers)?", ["To sort the digits","For speed only","Because the sequence can run in a circle for ever","To avoid negative numbers"], 2, "If a number comes again, 1 will never be reached."],
+  ["m", "Which line is Euclid’s algorithm?", ["`while a: a, b = a % b, a`","`while b: a, b = b, a % b`","`while a != b: a = b`","`for d in range(a): b %= d`"], 1, "At the end a is the greatest common divisor."],
+  ["m", "Prime factors by dividing out. What is often forgotten?", ["The 1","The 2","Sorting","The rest that is larger than 1 at the end"], 3, "For 14 the 7 remains, larger than the root of what is left. It is prime."],
+  ["m", "Roman numerals: when is a letter subtracted?", ["If it occurs twice","If the next letter has a larger value","If it is I","If the previous letter is larger"], 1, "IV, IX, XL, XC, CD, CM: one rule for all."],
+  ["m", "Why does the table for “to roman” contain 900 CM and 4 IV?", ["So the special cases are ordinary rows, and the loop stays without if","For speed","Because divmod needs even numbers","They could be left out without changing the result"], 0, "Without them 4 would become IIII."],
+  ["m", "FizzBuzz with `if n % 3 … elif n % 5 … elif n % 15`. What is wrong?", ["Nothing","5 is never reached","15 is never reached, since 3 has already caught it","The number is missing for 1"], 2, "Ask for 15 first, or collect the words."],
+  ["m", "“Now also Jazz for 7.” Which version of FizzBuzz changes the least?", ["The chain of ifs","`match`","A dict with all numbers","A list of pairs (divisor, word) whose words are joined"], 3, "One more row. The chain would need eight branches."],
+  ["m", "Why does `\"Fizz\" * (n % 3 == 0)` work?", ["`*` compares strings","True counts as 1 and False as 0","Python converts \"Fizz\" into a bool","It is an f-string"], 1, "bool is a subclass of int. Times 0 gives the empty text."],
+  ["m", "What does `str(math.factorial(5000))` do in current Python versions?", ["ValueError, since more than 4,300 digits are refused by default","It gives the number in exponential form","OverflowError","It returns \"inf\""], 0, "The number itself is no problem. `sys.set_int_max_str_digits` changes the limit."],
+  ["m", "What is `a // gcd(a, b) * b`?", ["The number of common divisors","The remainder","The least common multiple","Always a · b"], 2, "Real code: `math.lcm(a, b)`."],
+  ["m", "How do you check whether a roman numeral is valid, with little effort?", ["With 20 rules","Only the letters are checked","With `eval`","Convert to a number and back, and compare with the input"], 3, "IIII gives 4, and 4 gives IV: not the same."],
+  ["m", "What is the cost of the loop over the digits of n?", ["O(n)","O(√n)","O(log n), so as many rounds as there are digits","O(1)"], 2, "Each division by 10 removes one digit."],
+  ["o", `from math import isqrt
+f = lambda n: n > 1 and all(n % d for d in range(2, isqrt(n) + 1))
+print([n for n in range(-2, 12) if f(n)])`, ["[2, 3, 5, 7, 11]","[1, 2, 3, 5, 7, 11]","[2, 3, 5, 7, 9, 11]","[3, 5, 7, 11]"], 0, "For 2 and 3 the range is empty, and all of nothing is True."],
+  ["o", `print(-7 // 10, -7 % 10, divmod(-7, 10) == (-1, 3))`, ["0 -7 False","-1 -7 False","-1 3 True","0 7 True"], 2, "The remainder has the sign of the divisor in Python."],
+  ["o", `n, total = 2026, 0
+while n:
+    n, d = divmod(n, 10)
+    total = total * 10 + d
+print(total, n)`, ["2026 0","6202 0","10 0","6202 2"], 1, "The number is turned round. `total += d` would be the digit sum, 10."],
+  ["o", `print(*("Fizz" * (n % 3 == 0) + "Buzz" * (n % 5 == 0) or n for n in (2, 3, 10, 30)))`, ["2 Fizz Buzz Buzz","2 Fizz Buzz Fizz","0 Fizz Buzz FizzBuzz","2 Fizz Buzz FizzBuzz"], 3, "+ binds more strongly than or."],
+  ["o", `a, b, steps = 48, 36, 0
+while b:
+    a, b = b, a % b
+    steps += 1
+print(a, steps)`, ["6 3","12 3","12 2","36 1"], 2, "(48, 36), (36, 12), (12, 0)."],
+  ["o", `s = str(153)
+print(sum(int(d) ** len(s) for d in s), sum(int(d) for d in s), sum(map(int, "0")))`, ["153 9 0","153 153 0","27 9 0","9 153 1"], 0, "1 + 125 + 27 = 153, an Armstrong number."],
+  ["o", `v = {"I": 1, "V": 5, "X": 10}
+r = [v[c] for c in "XIV"]
+print(sum(-a if a < b else a for a, b in zip(r, r[1:] + [0])))`, ["16","4","10","14"], 3, "10 − 1 + 5. The 0 at the end gives the last letter a neighbour."],
+  ["o", `print(int("101", 2), int("ff", 16), bin(5), f"{255:x}")`, ["101 ff 0b101 255","5 255 0b101 ff","5 255 101 ff","5 15 0b101 FF"], 1, "int with a base reads, bin and format write."],
+  ["o", `print(round(2.5), round(3.5), int(-2.7), -7 // 2)`, ["3 4 -3 -4","2 4 -2 -3","2 4 -2 -4","3 4 -2 -3"], 2, "round goes to the even number, int cuts off, // rounds downwards."],
+  ["o", `sieve = [True] * 12
+for p in (2, 3):
+    for m in range(p * p, 12, p):
+        sieve[m] = False
+print([n for n in range(2, 12) if sieve[n]])`, ["[2, 3, 5, 7, 11]","[2, 3, 5, 7, 9, 11]","[5, 7, 11]","[2, 3, 5, 7, 10, 11]"], 0, "2 and 3 are enough, because 5 · 5 is already larger than 11."],
+  ["o", `print(sum([0.1] * 3) == 0.3, True + True, 10 ** 2 // 7)`, ["True 2 14","False True 14","True 1 15","False 2 14"], 3, "0.1 has no exact float. True counts as 1."],
+  ["o", `def f(n):
+    return n if n < 10 else f(sum(map(int, str(n))))
+print(f(9875), f(38), f(0))`, ["29 11 0","11 2 0","2 2 0","2 11 0"], 2, "9875 → 29 → 11 → 2. This is the digital root."],
+  ["t", "How do you test whether a number is prime, and why is this enough?", "Numbers below 2 are not prime. Then I look for a divisor from 2 to the root of n, inclusive. If n = a · b, one of the two factors is at most √n, since otherwise the product would be larger than n. So if I find nothing up to there, there is nothing. That is O(√n). I use math.isqrt or the condition d · d <= n, not a float root. As an improvement I test 2 alone and then only odd numbers. For huge numbers a probabilistic test such as Miller-Rabin is needed."],
+  ["t", "Explain the sieve of Eratosthenes. When is it the better choice?", "I keep a list of flags for 0 to n, all True except 0 and 1. For each p from 2 to √n that is still True I cross out p · p, p · p + p and so on. Smaller multiples have been crossed out already. The numbers left are prime. It costs O(n log log n) and O(n) memory. It is better if I need many primes up to a known limit. For one single large number the test up to the root is better, as it needs no memory."],
+  ["t", "How do you take a number apart into digits without strings, and which traps are there?", "divmod(n, 10) gives the rest and the last digit, and I repeat this until the rest is 0. The digits come from the back. To build a number I use result = result * 10 + digit. Traps: with 0 the loop does not run, so counting digits needs a special case. With negative numbers the loop never ends in Python, because −1 // 10 is −1, so I start with abs(n). With str the minus sign has to be removed as well."],
+  ["t", "How do you convert roman numerals to numbers, and the other way round?", "From roman: I replace the letters by their values and go through with the next neighbour. If a value is smaller than the next, it is subtracted, otherwise added. To roman: a table with 13 rows from 1000 to 1, containing the special cases such as 900 CM and 4 IV. For each row divmod says how often the sign is written, and I go on with the rest. For checking I convert all numbers from 1 to 3999 there and back. This also tells whether an input was valid."],
+  ["t", "What does an interviewer learn from FizzBuzz, and how do you answer the extra wish “also Jazz for 7”?", "They see whether I handle loops and conditions, whether I notice the order of the cases, and how I react to a changed requirement. I do not list combinations but collect words: for each pair of divisor and word I add the word if the division leaves nothing, and take the number if the text stays empty. The pairs stand in a list. Then Jazz is one more row, and the code stays as it is. With a chain of ifs the number of cases would double with each rule."],
+  ["t", "How does Euclid’s algorithm work, and why is it fast?", "The greatest common divisor of a and b is also that of b and a % b, since every common divisor of a and b divides the remainder too. So I replace the pair by (b, a % b) until b is 0, then a is the answer. The remainder is always less than half of the larger number, so after two steps the numbers have at least halved, and it needs O(log n) steps. For numbers with hundreds of digits this is still quick. In the project I use math.gcd."],
+  ["t", "How do you recognise happy numbers, and which general pattern is behind it?", "I replace the number by the sum of the squares of its digits until 1 comes or a number appears for the second time. For the second I keep a set. The values stay small, because even a number with many digits has a small sum. The general pattern is: a function is applied again and again, and the sequence either reaches a goal or runs into a cycle. Instead of the set two pointers with different speed find the cycle with O(1) memory, as with linked lists."],
+  ["t", "Which borders do you test for number tasks?", "Zero, because loops with while n do not run there. One, because it is no prime and has no prime factors. Negative numbers, because of floor division and the minus sign in the text. Squares of primes, such as 9, 25 and 49, for everything that stops at the root. A very large number for the time. And for functions with a limit the limit itself, for example the 2 in primes up to 2. I write these as assert lines beneath the function."],
+  ["t", "What is meant by “rules as data”, and where did you see it in this lesson?", "Instead of writing each case as an if, I put the cases into a table, and a short loop evaluates it. For roman numerals these are the 13 rows of value and sign, for FizzBuzz the pairs of divisor and word. Such a table is easy to read and to check, new cases need no new code, and it can come from a file or a database. It fits if all cases have the same form. If each case needs its own logic, functions in a dict are better."],
+  ["t", "Is O(√n) good for a prime test? What about n with 200 digits?", "For usual numbers yes: for 10¹² it is a million steps. But the size of the input is the number of digits, and with each two additional digits the root becomes ten times as large. So it is exponential in the length of the input. With 200 digits the root has 100 digits, which no computer can work through. There one uses Miller-Rabin, a probabilistic test with a few modular powers, pow(a, d, n) in Python. That RSA works at all rests on the fact that factoring stays hard."],
+  ["c", "Primes and factors", "Write `is_prime(n)` and `factors(n)` (list of prime factors in rising order, `[]` for 1). Both must stop at the root: the tests use numbers around 10**12.", `def is_prime(n):
+    return all(n % d for d in range(2, n))
+
+def factors(n):
+    return [d for d in range(2, n + 1) if n % d == 0 and is_prime(d)]`, `assert [n for n in range(-5, 30) if is_prime(n)] == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+assert not is_prime(49) and not is_prime(1)
+assert factors(360) == [2, 2, 2, 3, 3, 5] and factors(1) == [] and factors(14) == [2, 7]
+assert factors(97) == [97] and factors(49) == [7, 7]
+import time
+start = time.perf_counter()
+assert is_prime(1_000_003) and not is_prime(1_000_003 * 999_983)
+assert factors(2 * 999_983 * 999_983) == [2, 999_983, 999_983]
+assert time.perf_counter() - start < 5, "too slow"`, `from math import isqrt
+
+def is_prime(n):
+    return n > 1 and all(n % d for d in range(2, isqrt(n) + 1))
+
+def factors(n):
+    result, d = [], 2
+    while d * d <= n:
+        while n % d == 0:
+            result.append(d)
+            n //= d
+        d += 1
+    return result + [n] * (n > 1)`],
+  ["c", "Roman numerals", "Write `to_roman(n)` for 1 to 3999 and `from_roman(s)`. `from_roman` raises a ValueError for texts that are not valid roman numerals (for example `IIII`, `IC`, `ABC`, the empty text).", `def to_roman(n):
+    out = ""
+    for value, sign in [(1000, "M"), (500, "D"), (100, "C"), (50, "L"), (10, "X"), (5, "V"), (1, "I")]:
+        count, n = divmod(n, value)
+        out += sign * count
+    return out
+
+def from_roman(s):
+    v = dict(I=1, V=5, X=10, L=50, C=100, D=500, M=1000)
+    return sum(v[c] for c in s)`, `assert to_roman(1994) == "MCMXCIV" and to_roman(4) == "IV" and to_roman(3999) == "MMMCMXCIX"
+assert from_roman("MCMXCIV") == 1994 and from_roman("XL") == 40
+assert all(from_roman(to_roman(n)) == n for n in range(1, 4000))
+assert len({to_roman(n) for n in range(1, 4000)}) == 3999
+for wrong in ("IIII", "IC", "ABC", "", "VX", "MMMMM", "xiv"):
+    try:
+        from_roman(wrong)
+    except ValueError:
+        continue
+    raise AssertionError(f"{wrong!r} is not valid")`, `TABLE = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+         (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+VALUE = dict(I=1, V=5, X=10, L=50, C=100, D=500, M=1000)
+
+def to_roman(n):
+    out = []
+    for value, sign in TABLE:
+        count, n = divmod(n, value)
+        out.append(sign * count)
+    return "".join(out)
+
+def from_roman(s):
+    if not s or not set(s) <= set(VALUE):
+        raise ValueError(f"no roman numeral: {s!r}")
+    values = [VALUE[c] for c in s]
+    n = sum(-v if v < after else v for v, after in zip(values, values[1:] + [0]))
+    if not 0 < n < 4000 or to_roman(n) != s:
+        raise ValueError(f"no roman numeral: {s!r}")
+    return n`],
+  ["c", "FizzBuzz with rules", "Write `fizzbuzz(n, rules)`: a list for 1 to n. `rules` is a list of pairs `(divisor, word)`; all fitting words are joined in the order of the rules, otherwise the number as text stands there. Do not use `if` as a statement (inside a comprehension it is allowed).", `def fizzbuzz(n, rules):
+    result = []
+    for i in range(1, n):
+        if i % 3 == 0:
+            result.append("Fizz")
+        elif i % 5 == 0:
+            result.append("Buzz")
+        else:
+            result.append(i)
+    return result`, `two = [(3, "Fizz"), (5, "Buzz")]
+assert fizzbuzz(15, two) == ["1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"]
+three = two + [(7, "Jazz")]
+r = fizzbuzz(105, three)
+assert r[20] == "FizzJazz" and r[34] == "BuzzJazz" and r[104] == "FizzBuzzJazz" and r[0] == "1"
+assert fizzbuzz(3, []) == ["1", "2", "3"] and fizzbuzz(0, two) == []
+assert fizzbuzz(4, [(2, "Hop"), (4, "Top")]) == ["1", "Hop", "3", "HopTop"]`, `def fizzbuzz(n, rules):
+    return ["".join(word for d, word in rules if i % d == 0) or str(i) for i in range(1, n + 1)]`],
+],
+/* == end coding-numbers == */
 };

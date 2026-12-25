@@ -168,4 +168,182 @@ Python love I ['', '', 'a', 'b']
   cheat: ["Ask first: case, spaces and punctuation, empty text, alphabet.","Anagram: `Counter(a) == Counter(b)`, O(n); `sorted`, O(n log n); never `set`.","First unique: count, then `next((c for c in s if n[c] == 1), None)`.","Compress: `groupby`; by hand do not forget the last run.","Expand: `re.findall(r\"(\\D)(\\d+)\", s)`; test with the round trip.","Palindrome: `s == s[::-1]`; two pointers for O(1) memory.","Longest palindrome: grow from each middle, O(n²).","Build with `\"\".join(parts)`; `split()` removes all spaces, `split(\" \")` does not."],
 }),
 /* == end coding-strings == */
+/* == coding-numbers == */
+'coding-numbers': lesson({
+  min: 30,
+  learn: ["Test a number for being prime up to its root","Find all primes up to n with a sieve","Take a number apart with `divmod` and put it together again","Check Armstrong and perfect numbers, digit sums and palindromes","Convert roman numerals in both directions","Write FizzBuzz without if, and say when that is silly"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["num","Number","layers","input"],["split","Take apart","bolt","divmod, factors"],["rule","Rule","gear","test or table"],["out","Result","check","bool, list, text"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The ticket machine", h: "Why do interviewers like small number tasks?", 
+      p: ["A ticket machine prints numbers, checks a digit sum, writes the year in roman numerals and calls “Fizz” at every third customer. None of this is hard. Number tasks are popular because everybody understands them in ten seconds, because they need no library, and because one sees at once whether somebody can think about borders. Is 1 a prime? What about 0? What about negative numbers? This is where most answers fail, not in the algorithm.",
+          "Three tools solve nearly everything. `divmod(n, 10)` cuts off the last digit and gives both parts. `n % d == 0` asks whether d is a divisor. And a small table replaces a long chain of ifs. In Python there is a fourth way: `str(n)` turns the number into a text, and then all that you know about strings applies. Both ways are right. Show the one, name the other, and say that yours works without text if somebody insists on it."],
+      c: ["key","`divmod`, `%` and a table. And always test 0, 1 and negative numbers."], on: ["num"], o: {"mem":{"l":"The ticket machine","c":["2026","divmod(2026, 10)","(202, 6)"],"hl":[2]}},
+      f: [["num","mem","good","divmod(2026, 10)"]], note: "n, digit = divmod(n, 10)", m: ["2026","divmod(2026, 10)","(202, 6)"] },
+    { tag: "SOLUTION", n: "Is it prime?", h: "Up to where do you have to test?", 
+      p: ["A prime number has exactly two divisors, 1 and itself. So 1 is no prime, 2 is the smallest and the only even one. The simple test tries all divisors from 2 to n − 1. That is right but wasteful. Divisors come in pairs: if d divides the number, then n // d does as well, and one of the two is at most the root of n. So if none is found up to the root, none comes later. For a million that is 1,000 tests in place of a million.",
+          "As a loop: `d * d <= n` as the condition needs no floating-point root. Or with `math.isqrt(n)`, which is exact. `range(2, isqrt(n) + 1)` must contain the root itself, or else 9 and 25 pass as primes. That is the classic border error, and it is found by testing squares. As a further step test 2 alone and then only odd numbers, that halves the work. More is not asked for."],
+      c: ["key","No divisor up to √n means none at all. 1 is no prime, and squares test the border."], on: ["rule"], o: {"mem":{"l":"Is it prime?","c":["91","2, 3, 5 no, 7 yes: 7 · 13","no prime"],"hl":[2]}},
+      f: [["rule","mem","good","2, 3, 5 no, 7 yes: 7 · 13"]], note: "return n > 1 and all(n % d for d in range(2, isqrt(n) + 1))", m: ["91","2, 3, 5 no, 7 yes: 7 · 13","no prime"] },
+    { tag: "SOLUTION", n: "The sieve", h: "How do I find all primes up to n?", 
+      p: ["“All primes up to 100,000”: testing each one alone works, but the numbers are looked at again and again. The sieve of Eratosthenes turns it round. Write down all numbers, and cross out the multiples of each prime. What is never crossed out is prime. Start at p · p, since smaller multiples such as 2 · p have already been crossed out by smaller primes. And stop with p at the root of n, because then p · p lies beyond the end.",
+          "The cost is O(n · log log n), so practically linear, with O(n) memory. In Python take a `bytearray`, one byte per number, and cross out with a slice: `sieve[p*p::p] = bytes(len(range(p*p, n+1, p)))`. That runs in C and is much quicker than an inner loop. When do you take which? One number: the test up to the root. Many numbers up to a known limit: the sieve. Say this sentence, it is what the question is about."],
+      c: ["key","Cross out multiples from p · p on, for p up to √n. For many numbers, not for one."], on: ["split"], o: {"mem":{"l":"The sieve","c":["2 to 30","cross out multiples of 2, 3, 5","2 3 5 7 11 13 17 19 23 29"],"hl":[2]}},
+      f: [["split","mem","good","cross out multiples of 2, 3, 5"]], note: "for m in range(p * p, n + 1, p): sieve[m] = False", m: ["2 to 30","cross out multiples of 2, 3, 5","2 3 5 7 11 13 17 19 23 29"] },
+    { tag: "CONCEPT", n: "Digits", h: "How do I take a number apart?", 
+      p: ["`n % 10` is the last digit, `n // 10` is the rest without it, and `divmod(n, 10)` gives both. Repeat until 0 is left, and you have all the digits from the back to the front. The sum of digits, their number, the reversed number: everything is one loop with this step. To build up a number go the other way: `result = result * 10 + digit`. So `reverse` consists of both together, and a number palindrome is `n == reverse(n)`.",
+          "The short way in Python is `sum(map(int, str(n)))`, and it is mostly fine. The traps are the same in both: for 0 the loop never runs, so “number of digits” would be 0 in place of 1. For negative numbers `-7 // 10` is −1 and stays −1 for ever, the loop never ends. In the text the minus sign gets in the way. So begin with `abs(n)`, and ask how a negative number should be treated."],
+      c: ["warn","`while n:` with a negative n never ends, since −1 // 10 is −1 again. Begin with abs(n)."], on: ["split"], o: {"mem":{"l":"Digits","c":["2026","6, 2, 0, 2","sum 10, reversed 6202"],"hl":[2]}},
+      f: [["split","mem","good","6, 2, 0, 2"]], note: "while n: n, digit = divmod(n, 10); total += digit", m: ["2026","6, 2, 0, 2","sum 10, reversed 6202"] },
+    { tag: "SOLUTION", n: "Armstrong & Co.", h: "Which numbers have names?", 
+      p: ["153 = 1³ + 5³ + 3³. An Armstrong number is the sum of its digits, each raised to the number of digits. For 9474 it is the fourth power. The frequent mistake is to write the 3 firmly into the code, because the example has three digits. A perfect number is the sum of its real divisors: 6 = 1 + 2 + 3, 28 as well. Here the pairs up to the root help again, and the number itself does not count.",
+          "The happy number is the most interesting of them. Replace the number by the sum of the squares of its digits, again and again. If it reaches 1, it is happy. If not, it runs in a circle for ever. So you must notice the circle: with a set of all seen numbers or with a slow and a fast pointer, as in the lesson “Linked Lists”. If you say this connection aloud, the simple question has turned into a good one."],
+      c: ["key","Armstrong: exponent is the number of digits, not 3. Happy: remember what has been, or it never ends."], on: ["rule"], o: {"mem":{"l":"Armstrong & Co.","c":["153","1 + 125 + 27","153: Armstrong"],"hl":[2]}},
+      f: [["rule","mem","good","1 + 125 + 27"]], note: "n == sum(int(d) ** len(s) for d in s)      # s = str(n)", m: ["153","1 + 125 + 27","153: Armstrong"] },
+    { tag: "SOLUTION", n: "gcd and factors", h: "How do you share out things evenly?", 
+      p: ["The greatest common divisor of 48 and 36 is 12. Euclid’s method is over 2,000 years old and one line long: `while b: a, b = b, a % b`. Replace the larger number by the remainder until nothing is left. It is fast, O(log n) steps, since the numbers at least halve every two steps. In real code there is `math.gcd`, and the least common multiple is `math.lcm`. By hand it is `a // gcd(a, b) * b`.",
+          "For the prime factors divide by the smallest divisor as long as it works, then take the next. 360 gives 2, 2, 2, 3, 3, 5. You only have to test up to the root of what is left, and if something larger than 1 remains at the end, it is prime itself. Forgetting this rest is the typical mistake: 14 would then give only the 2. A test for primes is not needed, because a composite divisor can never appear, its parts were divided out before."],
+      c: ["key","gcd: `a, b = b, a % b` until b is 0. Factors: divide out, and do not forget the rest."], on: ["split"], o: {"mem":{"l":"gcd and factors","c":["gcd(48, 36)","(48, 36), (36, 12), (12, 0)","12"],"hl":[2]}},
+      f: [["split","mem","good","(48, 36), (36, 12), (12, 0)"]], note: "while b: a, b = b, a % b", m: ["gcd(48, 36)","(48, 36), (36, 12), (12, 0)","12"] },
+    { tag: "SOLUTION", n: "From roman", h: "What is MCMXCIV?", 
+      p: ["Seven letters: I 1, V 5, X 10, L 50, C 100, D 500, M 1000. Normally you add. But if a smaller letter stands in front of a larger one, it is subtracted: IV is 4, XC is 90, CM is 900. So the whole rule is one sentence: compare each letter with the next one, if it is smaller, subtract it, otherwise add it. MCMXCIV is 1000 − 100 + 1000 − 10 + 100 − 1 + 5, so 1994.",
+          "With `zip(s, s[1:] + \"I\")` you get each letter with its right-hand neighbour, and the last one gets a neighbour that is not larger than any letter. A chain of six special cases such as “if CM, then 900” works too, but is longer and harder to check. Ask whether the input can be wrong. “IIII” or “IC” are not valid. The elegant test for this is the way back: convert the number to roman again and compare."],
+      c: ["key","A smaller letter in front of a larger one is subtracted. Otherwise add."], on: ["rule"], o: {"mem":{"l":"From roman","c":["XIV","10, then 1 < 5: −1, then 5","14"],"hl":[2]}},
+      f: [["rule","mem","good","10, then 1 < 5: −1, then 5"]], note: "total += -v[a] if v[a] < v[b] else v[a]", m: ["XIV","10, then 1 < 5: −1, then 5","14"] },
+    { tag: "SOLUTION", n: "To roman", h: "Why does a table beat ten ifs?", 
+      p: ["1994 to MCMXCIV. Take a table with 13 rows, from large to small: 1000 M, 900 CM, 500 D, 400 CD, 100 C and so on down to 1 I. The six special cases, 900, 400, 90, 40, 9 and 4, stand in it like ordinary values. Then go through once: `count, n = divmod(n, value)`, write the sign count times, go on with the rest. The algorithm takes three lines, all the knowledge is in the table.",
+          "This is the real lesson of this task, and it holds far beyond roman numerals: rules as data in place of rules as code. Such a table can be read by somebody who knows no Python, it can be tested, and a new case costs a row. The same shape solves “change with the fewest coins”, “seconds to hours and minutes”, and “which rate for which amount”. Say this aloud, that is what distinguishes a good answer from one that merely works."],
+      c: ["key","Table from large to small with the special cases in it, `divmod` in a loop."], on: ["rule"], o: {"mem":{"l":"To roman","c":["1994","M, rest 994, CM, rest 94, XC, rest 4, IV","MCMXCIV"],"hl":[2]}},
+      f: [["rule","mem","good","M, rest 994, CM, rest 94, XC, rest 4, IV"]], note: "for value, sign in TABLE: count, n = divmod(n, value); out.append(sign * count)", m: ["1994","M, rest 994, CM, rest 94, XC, rest 4, IV","MCMXCIV"] },
+    { tag: "CONCEPT", n: "FizzBuzz", h: "And what is so difficult about it?", 
+      p: ["For 1 to n: “Fizz” for multiples of 3, “Buzz” for multiples of 5, “FizzBuzz” for both, otherwise the number. The only trap is the order: whoever asks for 3 first never reaches the FizzBuzz case with `elif`. So ask for 15 first. Or better, collect: begin with an empty text, add “Fizz” if it fits, add “Buzz” if it fits, and if the text is still empty, take the number. Then there is no case 15 at all.",
+          "The collecting version is the better answer to the question that always comes next: “Now also Jazz for 7.” With the chain of ifs you need 3, 5, 7, 15, 21, 35 and 105, eight branches in all. With collecting it is one line, or one row, if you keep the pairs in a list: `[(3, \"Fizz\"), (5, \"Buzz\"), (7, \"Jazz\")]`. This is once more the table from the last step."],
+      c: ["key","Collect in place of listing cases: `text = \"Fizz\" * (…) + \"Buzz\" * (…)`, then `text or n`."], on: ["rule"], o: {"mem":{"l":"FizzBuzz","c":["15","“Fizz” + “Buzz”","“FizzBuzz”, without a case of its own"],"hl":[2]}},
+      f: [["rule","mem","good","“Fizz” + “Buzz”"]], note: "\"\".join(w for d, w in RULES if n % d == 0) or str(n)", m: ["15","“Fizz” + “Buzz”","“FizzBuzz”, without a case of its own"] },
+    { tag: "CASE", n: "Without if", h: "How does FizzBuzz work without any if?", 
+      p: ["The question is a game, but it shows what you know about Python. A bool is a number: `\"Fizz\" * (n % 3 == 0)` is “Fizz” or empty. An empty text is false: `text or n` takes the number if the text is empty. Together: `\"Fizz\" * (n % 3 == 0) + \"Buzz\" * (n % 5 == 0) or n`. The operator precedence is right, `or` binds the weakest. That is the whole solution, without if and without a loop over cases.",
+          "Other ways: a dict with `{(True, True): \"FizzBuzz\", …}` and the pair as the key, or `itertools.cycle`, since the pattern repeats itself: three Fizz places and five Buzz places run round as two endless belts. Say honestly after that: “In the project I would write the version with the collected text.” Tricks are fun, but the reader pays for them. An interviewer who asks for the trick also wants to hear this sentence."],
+      c: ["key","`\"Fizz\" * bool` and `or`. Nice to know, but choose the readable version for the project."], on: ["out"], o: {"mem":{"l":"Without if","c":["n = 9","\"Fizz\" * True + \"Buzz\" * False","\"Fizz\" or 9 → Fizz"],"hl":[2]}},
+      f: [["out","mem","good","\"Fizz\" * True + \"Buzz\" * False"]], note: "\"Fizz\" * (n % 3 == 0) + \"Buzz\" * (n % 5 == 0) or n", m: ["n = 9","\"Fizz\" * True + \"Buzz\" * False","\"Fizz\" or 9 → Fizz"] },
+    { tag: "TRADE-OFF", n: "Text or arithmetic?", h: "May I use str(n)?", 
+      p: ["`str(n)[::-1]` is shorter than a loop with `divmod`, and for usual numbers it is also faster in Python. Interviewers often say “without converting to a string”, because they want to see the arithmetic. So know both. The text wins when the position of digits matters: leading zeros, the third digit, a palindrome. The arithmetic wins when the base is another one: seconds to minutes, binary, or any base up to 36, always the same loop with a different divisor.",
+          "For very large numbers there is a surprise: since Python 3.11 (and security releases of older versions) `str(n)` refuses more than 4,300 digits with a ValueError, since the conversion takes quadratic time and could be abused for an attack. `sys.set_int_max_str_digits` changes the limit. For factorials or Fibonacci numbers with thousands of digits that is a real case, for example with “the digit sum of 5000!”. The number itself has no limit, only its text form does."],
+      c: ["key","Text for positions, arithmetic for other bases. `str` stops at 4,300 digits."], on: ["split"], o: {"mem":{"l":"Text or arithmetic?","c":["255 to base 2 or 16","divmod(n, base) again and again","11111111, ff"],"hl":[2]}},
+      f: [["split","mem","good","divmod(n, base) again and again"]], note: "str(factorial(5000))   # ValueError: Exceeds the limit (4300 digits) …", m: ["255 to base 2 or 16","divmod(n, base) again and again","11111111, ff"] },
+    { tag: "INTERVIEW", n: "Three borders", h: "What do you test before you say “finished”?", 
+      p: ["Number tasks have fixed borders, and you can test them in the same order each time. Zero: how many digits does it have, is it a palindrome, what is its factorial? One: no prime, no prime factors, gcd with anything is 1. Negative: does the loop end, does the answer make sense? A square, 9 or 25, for everything with a root. And a really large number, to see whether it takes seconds.",
+          "Then the cost in the right unit. “O(√n)” for the prime test sounds good, but for a number with 200 digits it is hopeless, because the root still has 100 digits. In terms of the number of digits it is exponential. That is why cryptography uses other tests, such as Miller-Rabin. This sentence is not required, but it answers the follow-up “and for really large numbers?” completely. The loop over the digits, on the other hand, is O(log n)."],
+      c: ["key","Test 0, 1, negative, a square, a large number. O(√n) is a lot if n has 200 digits."], on: ["out"], o: {"mem":{"l":"Three borders","c":["is_prime(1), is_prime(9), is_prime(-7)","False, False, False","borders in order"],"hl":[2]}},
+      f: [["out","mem","good","False, False, False"]], note: "assert [n for n in range(-3, 12) if is_prime(n)] == [2, 3, 5, 7, 11]", m: ["is_prime(1), is_prime(9), is_prime(-7)","False, False, False","borders in order"] },
+    { tag: "RECAP", n: "The machine runs", h: "What do you keep?", 
+      p: ["Primes: one number up to the root, many with a sieve. Digits: `divmod(n, 10)` until nothing is left, back with `* 10 +`. Special numbers: read the definition closely, the exponent is the number of digits. Roman numerals and FizzBuzz: put the rules into a table and run through it. gcd: exchange and take the remainder. These are all loops of two or three lines, and each has its border.",
+          "What you should take along is the thought of the table. Whoever answers the third extra wish with one more row instead of the next `elif` has shown more than with any formula. The next lesson takes the same way through questions with lists and dicts: flatten, group, invert, the second largest, rotate and merge. There the traps are less in the numbers than in shared references and in duplicates."],
+      c: ["key","Root, sieve, `divmod`, table. And the borders 0, 1, negative, square."], on: ["out"], o: {"mem":{"l":"The machine runs","c":["new rule “7 → Jazz”","one row in RULES","no line of code changes"],"hl":[2]}},
+      f: [["out","mem","good","one row in RULES"]], note: "RULES = [(3, \"Fizz\"), (5, \"Buzz\"), (7, \"Jazz\")]", m: ["new rule “7 → Jazz”","one row in RULES","no line of code changes"],
+      table: [["Task","Core","Trap"],["prime","`range(2, isqrt(n) + 1)`","1, and squares"],["all primes","sieve from p · p","index 0 and 1"],["digits","`divmod(n, 10)`","0 and negative"],["Armstrong","power = number of digits","a fixed 3"],["factors","divide out","the rest > 1"],["roman","table, subtract if smaller","the last letter"]] },
+  ],
+  code: { title: 'PYTHON', name: "ticket_machine.py", src: `from math import isqrt, gcd
+
+def is_prime(n):
+    return n > 1 and all(n % d for d in range(2, isqrt(n) + 1))
+
+def primes(limit):
+    sieve = bytearray([1]) * (limit + 1)
+    sieve[:2] = bytes(min(2, limit + 1))
+    for p in range(2, isqrt(limit) + 1):
+        if sieve[p]:
+            sieve[p * p::p] = bytes(len(range(p * p, limit + 1, p)))
+    return [n for n, prime in enumerate(sieve) if prime]
+
+def factors(n):
+    result, d = [], 2
+    while d * d <= n:
+        while n % d == 0:
+            result.append(d)
+            n //= d
+        d += 1
+    return result + [n] * (n > 1)          # the rest is prime itself
+
+def reverse(n):
+    result = 0
+    while n:
+        n, digit = divmod(n, 10)
+        result = result * 10 + digit
+    return result
+
+def is_armstrong(n):
+    digits = str(n)
+    return n == sum(int(d) ** len(digits) for d in digits)
+
+def is_happy(n):
+    seen = set()
+    while n != 1 and n not in seen:
+        seen.add(n)
+        n = sum(int(d) ** 2 for d in str(n))
+    return n == 1
+
+print([n for n in range(-3, 30) if is_prime(n)] == primes(29), primes(30))
+print(factors(360), factors(14), factors(97), factors(1))
+print(reverse(2026), 1221 == reverse(1221), sum(map(int, str(2026))))
+print([n for n in range(1, 10_000) if is_armstrong(n)][9:])
+print([n for n in range(1, 30) if is_happy(n)])
+a, b = 48, 36
+while b:
+    a, b = b, a % b
+print(a, a == gcd(48, 36), len(primes(100_000)))`, out: `True [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+[2, 2, 2, 3, 3, 5] [2, 7] [97] []
+6202 True 10
+[153, 370, 371, 407, 1634, 8208, 9474]
+[1, 7, 10, 13, 19, 23, 28]
+12 True 9592
+` },
+  codes: [{ title: 'PYTHON', name: "rules_as_data.py", src: `VALUE = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+TABLE = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+         (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+RULES = [(3, "Fizz"), (5, "Buzz"), (7, "Jazz")]
+
+def from_roman(s):
+    values = [VALUE[c] for c in s]
+    return sum(-v if v < after else v for v, after in zip(values, values[1:] + [0]))
+
+def to_roman(n):
+    out = []
+    for value, sign in TABLE:
+        count, n = divmod(n, value)
+        out.append(sign * count)
+    return "".join(out)
+
+def valid_roman(s):
+    return bool(s) and set(s) <= set(VALUE) and to_roman(from_roman(s)) == s
+
+def fizz(n, rules=RULES[:2]):
+    return "".join(word for d, word in rules if n % d == 0) or str(n)
+
+print(from_roman("MCMXCIV"), to_roman(1994), to_roman(2026))
+print(all(from_roman(to_roman(n)) == n for n in range(1, 4000)))
+print(valid_roman("XIV"), valid_roman("IIII"), valid_roman("IC"))
+print(*(fizz(n) for n in range(1, 16)))
+print(*("Fizz" * (n % 3 == 0) + "Buzz" * (n % 5 == 0) or n for n in range(1, 16)))
+print(fizz(21, RULES), fizz(105, RULES))
+
+def in_base(n, base):
+    digits = ""
+    while n:
+        n, d = divmod(n, base)
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"[d] + digits
+    return digits or "0"
+
+print(in_base(255, 2), in_base(255, 16), in_base(0, 2), int("ff", 16))`, out: `1994 MCMXCIV MMXXVI
+True
+True False False
+1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz
+1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz
+FizzJazz FizzBuzzJazz
+11111111 ff 0 255
+` }],
+  quiz: [["Up to which divisor must you test whether n is prime?",["n − 1","the root of n, inclusive","n // 2, exclusive"],1,"Divisors come in pairs, and one of the two is at most √n. Inclusive because of 9 and 25."],["`while n: n, d = divmod(n, 10)` with n = −7",["never ends, since −1 // 10 is −1 again","ends after one round","raises a ValueError"],0,"Floor division rounds downwards. Begin with abs(n)."],["What does `\"Fizz\" * (n % 3 == 0) or n` give for n = 4?",["\"\"","False","4"],2,"\"Fizz\" * False is empty, an empty text is false, so `or` takes the number."]],
+  cheat: ["Prime: `n > 1 and all(n % d for d in range(2, isqrt(n) + 1))`.","Sieve: cross out from `p * p` on, p up to √n; for many numbers.","Digits: `n, d = divmod(n, 10)`; back: `r = r * 10 + d`; first `abs(n)`.","Armstrong: exponent = number of digits. Happy: remember in a set.","gcd: `while b: a, b = b, a % b`; real code `math.gcd`, `math.lcm`.","Factors: divide out up to the root, append the rest if it is > 1.","Roman: smaller in front of larger is subtracted; back with a table of 13 rows.","FizzBuzz: collect words, then `text or n`; new rules are new rows."],
+}),
+/* == end coding-numbers == */
 };
