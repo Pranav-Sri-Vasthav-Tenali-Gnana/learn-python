@@ -1,6 +1,6 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S04 done. 17 parts, 66 modules, 413 lessons: 120 written, all in `READY` (21 modules; m22 complete and committed, its push needs the owner’s OK). Not finished: the browser check of all question banks (`verify-tests.js`) was skipped on the owner’s wish; m22 passed on its own. Run it again later; give it file names (`files(m)`), because m15 is split over several files.
+Status 2026-12-25: S00 to S04 done. 17 parts, 66 modules, 413 lessons: 120 written, all in `READY` (21 modules; m22 pushed and live since 2026-12-25). Not finished: the browser check of all question banks (`verify-tests.js`) was skipped on the owner’s wish; m22 passed on its own. Run it again later; give it file names (`files(m)`), because m15 is split over several files.
 Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S05 comes next (m26, then m28; add both to PLAYS in js/course.js).
 
 ## Session routine (every session follows this)
