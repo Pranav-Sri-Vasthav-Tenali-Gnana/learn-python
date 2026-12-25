@@ -1152,4 +1152,223 @@ def retry(times, on, sleep, base=1, limit=30):
     return deco`],
 ],
 /* == end interview-web-python == */
+/* == interview-python-output == */
+'interview-python-output': [
+  ["m", "Why does `x = [3, 1].sort()` give None?", ["The list is too short","sort changes the list in place and returns None","sort needs a key","x is only filled later"], 1, "`sorted([3, 1])` returns a new list."],
+  ["m", "What decides whether two values are the same key of a dict?", ["Their type","Their id","Equal hash and `==`","Their text"], 2, "So 1, 1.0 and True are one key."],
+  ["m", "When is the default value in `def f(x=[])` made?", ["At each call","At the first call","When f is called without x","Once, when `def` is executed"], 3, "That is why the list grows from call to call."],
+  ["m", "`fs = [lambda: i for i in range(3)]`. Why do all give 2?", ["They share the variable i, which is 2 at the end","Lambdas only keep the last call","range is lazy","i is a copy of 3"], 0, "The closure holds the variable, not the value. `lambda i=i: i` keeps the value."],
+  ["m", "What does `a = b = []` make?", ["Two lists","One list with two names","A SyntaxError","A list and a copy of it"], 1, "An append by one name is visible by the other."],
+  ["m", "A function contains `x = 2` in its last line. What is x in its first line?", ["The global x","None","Local, and without a value yet","2"], 2, "Reading it raises an UnboundLocalError. The scope holds for the whole function."],
+  ["m", "What does `finally: x = 2` change after `return x`?", ["The return value becomes 2","A SyntaxError","finally does not run any more","Nothing in the return value, it was already fixed"], 3, "Only a change of the object itself, such as append, would be visible."],
+  ["m", "When does the `else` of a for loop run?", ["If the loop ended without `break`","If the loop had no round","After each round","If there was an exception"], 0, "With an empty source it runs as well."],
+  ["m", "Which statement about `\"abc\".strip(\"ca\")` is right?", ["It removes the word ca","It removes only spaces","It removes the characters c and a from both ends","It raises an error"], 2, "The result is \"b\". For words there are removeprefix and removesuffix."],
+  ["m", "What does `print([obj])` use for obj?", ["`__str__`","`__repr__`","`__format__`","`__name__`"], 1, "Containers show the repr of their entries."],
+  ["m", "`self.n += 1`, and n stands only in the class. What happens?", ["The class attribute grows for all","An AttributeError","Both grow","It is read from the class and written into the object"], 3, "An assignment by self. always goes into the object."],
+  ["m", "What does `False == False in [False]` mean?", ["`(False == False) in [False]`","`False == (False in [False])`","`False == False and False in [False]`","It is a SyntaxError"], 2, "Comparisons are chained, `in` belongs to them. Both forms with brackets would give False."],
+  ["m", "A generator is given to `sum` twice. What does the second give?", ["0, it is used up","The same sum","StopIteration","None"], 0, "A generator runs only once. Use a list if you need the values again."],
+  ["m", "What does `or` return?", ["Always True or False","The last value","The first value that counts as true, otherwise the last one","The bigger value"], 2, "`0 or \"\" or 5` gives 5, `0 or \"\"` gives \"\"."],
+  ["m", "What does the slice `\"abc\"[10:]` give?", ["IndexError","None","\"c\"","An empty string"], 3, "Slices are cut to the length. A single index would raise."],
+  ["m", "In which order does `i = a[i] = 1` fill its targets?", ["From right to left","From left to right, after the right side was worked out","At the same time","It is not laid down"], 1, "i is already 1 when a[i] is filled."],
+  ["m", "Why is `round(2.5)` equal to 2?", ["A bug","Because of the error of the float","Exactly in the middle Python rounds to the even number","round cuts off"], 2, "2.5 is exact in binary. So rounding errors do not add up in one direction."],
+  ["m", "Which copy shares no inner list with the original?", ["`copy.deepcopy(a)`","`a[:]`","`list(a)`","`a.copy()`"], 0, "The other three copy only the outer level."],
+  ["m", "What is wrong with `for x in a: if x < 3: a.remove(x)`?", ["remove needs an index","It runs for ever","Nothing","After each removal one entry is skipped"], 3, "The loop counts positions. Better: `a = [x for x in a if x >= 3]`."],
+  ["m", "You are not sure about the output. What is best in an interview?", ["Give an answer quickly without a reason","Name the rule on which it depends, decide, and offer to run it","Say that such code is bad and not answer","Ask for another task"], 1, "The way counts more than the hit."],
+  ["o", `def f(n, seen=[]):
+    seen.append(n)
+    return len(seen)
+print(f(1), f(2, []), f(3), f.__defaults__)`, ["1 1 1 ([],)","1 1 2 ([1, 3],)","1 1 3 ([1, 2, 3],)","1 2 3 ([1, 2, 3],)"], 1, "The second call brings its own list. The other two share the default."],
+  ["o", `a = [1, 2, 3]
+b = a
+a = a + [4]
+b += [5]
+a[0] = 9
+print(a, b)`, ["[9, 2, 3, 4] [1, 2, 3, 5]","[9, 2, 3, 4, 5] [9, 2, 3, 4, 5]","[9, 2, 3, 4] [9, 2, 3, 5]","[1, 2, 3, 4] [1, 2, 3, 5]"], 0, "With + the name a moves to a new list. From then on the two are separate."],
+  ["o", `def f():
+    for i in range(3):
+        try:
+            if i == 1:
+                return i
+        finally:
+            print("f", end=" ")
+    return "end"
+print(f())`, ["f 1","f f f end","f f end","f f 1"], 3, "Rounds 0 and 1 both run finally, then the return goes on."],
+  ["o", `x = 1
+def outer():
+    x = 2
+    def a():
+        global x
+        x = 3
+    def b():
+        nonlocal x
+        x = 4
+    a()
+    print(x, end=" ")
+    b()
+    print(x, end=" ")
+outer()
+print(x)`, ["3 4 4","2 4 1","2 4 3","3 4 3"], 2, "global changes the x of the module, nonlocal the one of outer."],
+  ["o", `print([] or {} or (), 1 and [] and 5, not "" and "x")`, ["() [] True","() [] x","[] [] x","() 5 x"], 1, "All three are false, so `or` gives the last. `not \"\"` is True, so `and` gives \"x\"."],
+  ["o", `d = {}
+for w in ["b", "a", "b", "c"]:
+    d[w] = d.pop(w, 0) + 1
+print(list(d), d["b"])`, ["['a', 'b', 'c'] 2","['b', 'a', 'c'] 2","['a', 'b', 'c'] 1","['b', 'a', 'b', 'c'] 2"], 0, "pop takes the key out, so the assignment puts it at the end."],
+  ["o", `class A:
+    def __init__(self, n):
+        self.n = n
+    def __repr__(self):
+        return f"A{self.n}"
+    def __lt__(self, o):
+        return self.n > o.n
+xs = [A(1), A(3), A(2)]
+print(sorted(xs), max(xs), A(1) > A(2))`, ["[A1, A2, A3] A3 False","[A3, A2, A1] A3 False","[A3, A2, A1] A1 False","[A3, A2, A1] A1 True"], 3, "Here “smaller” means a bigger n. `>` is turned round and asks A(2) < A(1)."],
+  ["o", `def g():
+    x = yield 1
+    print("got", x, end=" ")
+    y = yield 2
+    print("got", y, end=" ")
+i = g()
+print(next(i), i.send("a"), next(i, "end"))`, ["1 got a 2 got None end","1 2 end got a got None","got a got None 1 2 end","got None got a 1 2 end"], 2, "All arguments are worked out before the outer print writes. next sends None."],
+  ["o", `a = [[]] * 3
+a[0].append(1)
+a[1] = [2]
+a[2].append(3)
+print(a)`, ["[[1], [2], [3]]","[[1, 3], [2], [1, 3]]","[[1, 3], [2, 3], [1, 3]]","[[1], [2], [1, 3]]"], 1, "Place 1 gets a list of its own. Places 0 and 2 still share theirs."],
+  ["o", `try:
+    try:
+        raise KeyError("a")
+    finally:
+        print("one", end=" ")
+        int("x")
+except KeyError:
+    print("key")
+except ValueError as e:
+    print("value", type(e.__context__).__name__)`, ["one value KeyError","one key","one value NoneType","value KeyError"], 0, "The error in finally replaces the first one, which hangs on it as __context__."],
+  ["o", `s = "hello"
+print(s[-3:-1], s[::2], s[3:1], s[3:1:-1] + "|")`, ["ll hlo l|","llo hlo  ll|","ll hlo l ll|","ll hlo  ll|"], 3, "From position 2 up to 4. s[3:1] is empty, backwards it gives positions 3 and 2."],
+  ["o", `class A:
+    x = 1
+class B(A): pass
+class C(A): pass
+B.x = 2
+A.x = 3
+c = C()
+c.x += 1
+print(A.x, B.x, C.x, c.x)`, ["3 3 3 4","4 2 4 4","3 2 3 4","3 2 1 2"], 2, "B has its own x, C looks into A. The += reads 3 and writes 4 into the object."],
+  ["t", "“How do you go about a question of the kind: what does this print?”", "I read slowly and in a fixed order. First I draw which name points at which object. Then I determine what runs when: defaults at def, the body at the call, the class body at once. For each operation I ask whether it changes the object or makes a new one. At the end I think of what print shows, str or repr. I speak while doing so, and if I am not sure, I name the rule on which it depends. Then I say how I would write the code more clearly."],
+  ["t", "“Why is a list as a default value a problem? Is it ever useful?”", "The default is evaluated once, when `def` is executed, and lies in `f.__defaults__`. If the function changes the list, all later calls see it. The repair: default None and a new list in the body. A changeable default is harmless if it is never changed, but then a tuple is clearer. Some use it on purpose as a small cache, but `functools.cache` says that better. ruff finds it with the rule B006."],
+  ["t", "“Explain why three lambdas from a loop all return the same.”", "Each lambda remembers the variable and not its value at the time of creation. The loop has only one variable i, and when the functions are called later, it holds the last value. I repair it by fixing the value: `lambda i=i: i`, since a default is evaluated at once, or `functools.partial(f, i)`, or a function that returns a function, because each call creates a scope of its own. The error is typical for buttons and callbacks. ruff finds it with B023."],
+  ["t", "“What is the difference between `a += b` and `a = a + b`?”", "`a + b` always creates a new object, and the name a is moved to it. `a += b` calls `__iadd__`, if the type has it. A list extends itself in place, and all other names of this list see it. Numbers, strings and tuples have no `__iadd__`, so there it is the same as a = a + b. In addition list += takes every iterable, list + only a list. And with `t[0] += [1]` in a tuple the list grows although a TypeError comes."],
+  ["t", "“When does finally run, and what happens with return?”", "It always runs when the try block is left: normally, by an exception, by return, break or continue. With `return x` the value is worked out first, then finally runs, then the function returns. An assignment to x in finally no longer changes the result, a change of the object does. If finally itself contains return, it replaces the value and even swallows an exception. That is why I never write it, and since 3.14 Python gives a warning."],
+  ["t", "“Why is 0.1 + 0.2 not equal to 0.3? What do you do about it?”", "Floats store binary fractions with 53 bits. 0.1 has no finite binary form, like one third in decimal, so the nearest number is stored. The small errors add up and become visible in the last place. For comparing I use `math.isclose`, with an absolute tolerance near zero. For money I take Decimal, created from strings, or whole cents. That is no speciality of Python, Java and JavaScript have the same numbers by IEEE 754."],
+  ["t", "“What is the difference between a shallow and a deep copy?”", "A shallow copy, for example `a[:]`, `list(a)`, `dict(d)` or `copy.copy`, makes a new outer container with references to the same inner objects. A change in an inner list is visible in both. `copy.deepcopy` copies everything below as well and remembers what it has already copied, so that cycles work. It is slow and also copies things that one would rather share. Often it is better to build new data on purpose, or to use objects that cannot be changed."],
+  ["t", "“How do chained comparisons work, and where are they dangerous?”", "`a < b < c` means `a < b and b < c`, but b is evaluated only once, and c not at all if the first part is false. This holds for all comparisons, thus also for ==, !=, is and in. So `1 < x < 10` is good style. Dangerous are mixtures: `x == y in z` means x == y and y in z, and `a != b != c` does not say that a and c are different. In such cases I write brackets or the long form."],
+  ["t", "“Where does Python look for an attribute, and what follows for class attributes?”", "In simple terms first in the object, then in the class and its parents; data descriptors such as property come before the object. An assignment by self, on the other hand, always writes into the object. So a number in the class works as a default value, since `self.n += 1` creates an entry in the object. A list in the class is shared, because append does not assign anything but changes it. So I create changeable things in `__init__`, or with `default_factory` in a dataclass."],
+  ["t", "“What do you think of such puzzles in interviews?”", "They show whether somebody knows the model behind the language: names and objects, the time of evaluation, scopes. For this they are good, if one may explain the way. The result alone says little, since one can learn puzzles by heart and nobody writes such code. In the daily work a linter finds most of these traps. If I ask them myself, I choose cases that really cause errors, such as the default list or the closure in a loop, and I ask for the repair."],
+  ["c", "The puzzle machine", "Write `run(src)`: executes the program text and returns what it prints, without blanks and line breaks at the end. If it raises an exception, its class name follows as a last line. Each run starts with empty names, and afterwards `print` works normally again. `exit()` in the text must not end your program either.", `def run(src):
+    exec(src)`, `import sys
+before = sys.stdout
+assert run("print(1)\\nprint('a', end=' ')") == "1\\na"
+assert run("x = 1") == ""
+assert run("print('go')\\n1 / 0") == "go\\nZeroDivisionError"
+assert run("[][1]") == "IndexError"
+assert run("a = 5\\nprint(a)") == "5"
+assert run("print(a)") == "NameError", "names must not remain"
+assert run("if") == "SyntaxError"
+assert run("raise SystemExit") == "SystemExit"
+assert run("def f(): return g()\\ndef g(): return 7\\nprint(f())") == "7"
+assert run("print([x for x in range(3)], __name__)") == "[0, 1, 2] __main__"
+assert run("print('  x')") == "  x", "blanks at the beginning stay"
+assert sys.stdout is before`, `import contextlib
+import io
+
+def run(src):
+    out = io.StringIO()
+    error = ""
+    with contextlib.redirect_stdout(out):
+        try:
+            exec(src, {"__name__": "__main__"})
+        except BaseException as e:
+            error = type(e).__name__
+    text = out.getvalue()
+    if error:
+        text += ("\\n" if text and not text.endswith("\\n") else "") + error
+    return text.rstrip()`],
+  ["c", "The fixed copies", "Repair four functions without changing their names and parameters by position. `add(x, xs)`: appends to a new list if none is given. `rows(n, m)`: n separate rows of m zeros. `makers(n)`: functions that return 0 … n−1. `without(xs, bad)`: a new list without the entries that are in `bad`; xs stays unchanged.", `def add(x, xs=[]):
+    xs.append(x)
+    return xs
+
+def rows(n, m):
+    return [[0] * m] * n
+
+def makers(n):
+    return [lambda: i for i in range(n)]
+
+def without(xs, bad):
+    for x in xs:
+        if x in bad:
+            xs.remove(x)
+    return xs`, `assert add(1) == [1] and add(2) == [2]
+mine = [0]
+assert add(1, mine) is mine and mine == [0, 1], "a given list is changed"
+empty = []
+assert add(1, empty) is empty, "an empty list is a list too"
+r = rows(3, 2)
+r[0][0] = 1
+assert r == [[1, 0], [0, 0], [0, 0]], r
+fs = makers(4)
+assert [f() for f in fs] == [0, 1, 2, 3]
+assert makers(0) == []
+xs = [1, 1, 2, 2, 3]
+assert without(xs, {1, 2}) == [3], without(xs, {1, 2})
+assert xs == [1, 1, 2, 2, 3], "the original stays"
+assert without([1, 2], []) == [1, 2]`, `def add(x, xs=None):
+    if xs is None:
+        xs = []
+    xs.append(x)
+    return xs
+
+def rows(n, m):
+    return [[0] * m for _ in range(n)]
+
+def makers(n):
+    return [lambda i=i: i for i in range(n)]
+
+def without(xs, bad):
+    return [x for x in xs if x not in bad]`],
+  ["c", "Who is shared?", "Write `shared(a, b)`: returns how many different changeable objects (lists, dicts, sets) can be reached from both values. Go through lists, tuples, sets and through keys and values of dicts. Cycles must not hang. So `shared(a, a[:])` is 0 for a flat list, and 1 for `[[1]]`.", `def shared(a, b):
+    return sum(1 for x in a for y in b if x is y)`, `import copy
+a = [1, 2, 3]
+assert shared(a, a[:]) == 0, "numbers do not count"
+assert shared(a, a) == 1
+x = [[1], {"k": [2]}, (3, [4])]
+assert shared(x, x[:]) == 4, shared(x, x[:])
+assert shared(x, copy.deepcopy(x)) == 0
+r = [[0]] * 3
+assert shared(r, r[:]) == 1, "the same object counts once"
+assert shared([[]], [[]]) == 0, "equal is not the same"
+c = []
+c.append(c)
+assert shared(c, [c]) == 1, "a cycle"
+s = {1}
+assert shared({"a": s}, (s,)) == 1
+deep = inner = []
+for _ in range(5000):
+    deep = [deep]
+assert shared(deep, [inner]) == 1, "deep nesting"
+assert shared(1, "x") == 0`, `def shared(a, b):
+    def reach(root):
+        seen, todo = {}, [root]
+        while todo:
+            x = todo.pop()
+            if not isinstance(x, (list, tuple, set, frozenset, dict)) or id(x) in seen:
+                continue
+            seen[id(x)] = isinstance(x, (list, dict, set))
+            todo.extend(x)
+            if isinstance(x, dict):
+                todo.extend(x.values())
+        return {i for i, changeable in seen.items() if changeable}
+    return len(reach(a) & reach(b))`],
+],
+/* == end interview-python-output == */
 };
