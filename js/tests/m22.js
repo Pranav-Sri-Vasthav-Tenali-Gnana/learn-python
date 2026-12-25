@@ -894,4 +894,187 @@ def drain(q, handle):
             failed += 1`],
 ],
 /* == end python-313 == */
+/* == python-314 == */
+'python-314': [
+  ["m", "Why is a t-string better for HTML than an f-string?", ["It escapes all values automatically","It is faster","The receiving function can tell your text from foreign values","It can only contain valid HTML"], 2, "The syntax itself protects nothing. But because the parts stay separate, a function can treat each value."],
+  ["m", "When are the expressions in `t\"{price * 2}\"` evaluated?", ["At once, when the line is executed","When the Template is converted to text","When somebody loops over it","Never, only their text is stored"], 0, "Only joining is missing. If a value should be calculated later, put a function in and let the receiver call it."],
+  ["m", "A Template has two interpolations. How many entries does `strings` have?", ["One","Two","As many as there are non-empty texts","Three"], 3, "There is always one more, if necessary an empty one. When you loop over the Template, empty texts are left out."],
+  ["m", "What changed for annotations in 3.14?", ["They are now checked at run time","They are evaluated only when somebody reads them","They are stored as strings","They are deleted after the import"], 1, "Python puts them into a hidden function. It runs on the first access to `__annotations__`."],
+  ["m", "Which format of `get_annotations` do you take if some names exist only for the type checker, but you need real types for the others?", ["`Format.VALUE`","`Format.STRING`","`Format.FORWARDREF`","`from __future__ import annotations`"], 2, "VALUE fails with a NameError, STRING gives only text. FORWARDREF puts a marker in place of unknown names."],
+  ["m", "What do you do with `from __future__ import annotations` in a project that needs at least 3.14?", ["Remove it, after testing the libraries that read hints","Keep it, or the hints are evaluated at once","It is a SyntaxError since 3.14","Replace it by `import annotationlib`"], 0, "It still works, but turns all hints into text. It is no longer needed and will disappear some day."],
+  ["m", "What do two interpreters in the same process share?", ["All global variables","The imported modules","The GIL","The process, but no ordinary objects"], 3, "Each one has its own GIL, modules and variables. Data between them is copied."],
+  ["m", "Which task suits an `InterpreterPoolExecutor`?", ["1,000 downloads at the same time","Calculations in pure Python on several cores","Changing one common list from four workers","Making one single function faster"], 1, "For waiting, threads or asyncio are enough. For a common list you would need threads."],
+  ["m", "On Linux a worker of the `ProcessPoolExecutor` does not see a changed global variable after the upgrade to 3.14. Why?", ["Global variables were removed for workers","The variable is protected by a lock","The default start method is now forkserver, not fork","The worker runs in another interpreter of the same process"], 2, "The child no longer gets a copy of your running program. Pass the value as an argument or with `initializer`."],
+  ["m", "Why was `fork` given up as the default?", ["It does not exist on Linux any more","It was slower than the other ways","It could not copy large lists","With threads it can copy a lock that stays locked for ever"], 3, "In the child only the calling thread goes on. A lock that another thread held is never released."],
+  ["m", "A server program with asyncio hangs. How do you find out what the tasks are waiting for, without a restart?", ["`python -X importtime`","`python -m asyncio pstree PID`","`python -m pdb server.py`","`gc.collect()` in a second prompt"], 1, "It shows the tree of the tasks with files and lines. `pdb -p PID` is the second possibility."],
+  ["m", "How do you forbid other programs to get in through `sys.remote_exec`?", ["`PYTHON_DISABLE_REMOTE_DEBUG=1` when starting","`sys.remote_exec = None` in the program","Impossible since 3.14","By removing pdb"], 0, "There is also `-X disable-remote-debug` and an option when building Python."],
+  ["m", "Which line is a SyntaxError in 3.14?", ["`except ValueError, TypeError:`","`except (ValueError, TypeError) as e:`","`except ValueError, TypeError as e:`","`except* ValueError, TypeError:`"], 2, "With `as` the brackets are still required, so it is clear that e belongs to all of them."],
+  ["m", "What does the new SyntaxWarning for `finally` warn about?", ["A missing `except`","An empty block","A `raise` in the block","A `return`, `break` or `continue` that leaves the block"], 3, "Such a jump swallows every exception that is on its way. That is nearly never intended."],
+  ["m", "Why do databases like keys from `uuid7()` better than those from `uuid4()`?", ["They are shorter","New keys are at the end of the sorted index","They can never be equal","They are encrypted"], 1, "The first 48 bits are the time in milliseconds. Random keys land all over the index."],
+  ["m", "For what is `uuid7()` a bad choice?", ["For the keys of an order table","For names of files","For a link that nobody must guess and whose time must stay secret","For entries from several servers"], 2, "Everyone can read the time from it. For secrets there is `secrets.token_urlsafe`."],
+  ["m", "An article says: “Python 3.14 has an incremental garbage collector.” What do you say in December 2026?", ["It was only in 3.14.0 to 3.14.4 and was taken back","True for all 3.14 versions","True only for the free-threaded build","It is optional and has to be switched on"], 0, "In real programs the memory sometimes grew strongly. Since 3.14.5 the collector of 3.13 is used again."],
+  ["m", "A script calls `asyncio.get_event_loop()` at the top level and fails on 3.14. What is the best repair?", ["`asyncio.set_event_loop(None)` before it","Install an older version of asyncio","Call it twice","Put the work into `async def main()` and call `asyncio.run(main())`"], 3, "The function no longer creates a loop silently. `asyncio.Runner` helps if you need several calls in the same loop."],
+  ["m", "Which statement about the free-threaded build in 3.14 is right?", ["It is the default now","It is officially supported, but still a separate, optional build","It was removed again","It is only for Linux"], 1, "Whether it will become the only build one day has not been decided."],
+  ["m", "What does `Path(\"book\").copy(\"backup\")` do if `book` is a folder?", ["It raises an IsADirectoryError","It copies only the empty folder","It creates a link","It copies the folder with everything in it"], 3, "`copy_into` puts it into an existing folder instead, and `move` moves it. Before, you needed `shutil.copytree`."],
+  ["o", `name = "Mia"
+t = t"Hi {name}!"
+print(type(t).__name__, t.strings, t.values)`, ["Template ('Hi ', '!') ('Mia',)","str ('Hi ', '!') ('Mia',)","Template ('Hi ', 'Mia', '!') ()","Template ['Hi ', '!'] ['name']"], 0, "Both are tuples. `values` is a short way to the values of the interpolations."],
+  ["o", `n = 2.5
+i = t"{n * 2!r:>8}".interpolations[0]
+print(i.value, i.expression, i.conversion, i.format_spec)`, ["     5.0 n * 2 r >8","5.0 n * 2 r >8","2.5 n * 2 !r :>8","5.0 n*2 None >8"], 1, "The value is calculated, conversion and format are only noted. Applying them is the job of the receiver."],
+  ["o", `a, b = 1, 2
+t = t"{a}{b}"
+print(len(t.strings), len(list(t)))`, ["2 2","3 5","3 2","0 2"], 2, "`strings` has three empty texts. In the loop empty texts are skipped."],
+  ["o", `def up(template):
+    return "".join(p if isinstance(p, str) else str(p.value).upper() for p in template)
+word = "tea"
+print(up(t"a {word} b"), up(t"{word}{word}"))`, ["A TEA B TEATEA","a tea b teatea","a TEA b TEA","a TEA b TEATEA"], 3, "Your own texts stay as they are. Only the values are changed."],
+  ["o", `def f(x: Nothing) -> int:
+    return 1
+print(f(0), end=" ")
+try:
+    f.__annotations__
+except NameError:
+    print("NameError")`, ["NameError","1 NameError","1 {'x': 'Nothing'}","1"], 1, "The definition and the call do not need the hint. Only reading evaluates it."],
+  ["o", `from annotationlib import get_annotations, Format
+class Node:
+    next: Node
+    value: Missing
+print(get_annotations(Node, format=Format.STRING))`, ["{'next': 'Node', 'value': 'Missing'}","NameError: name 'Missing' is not defined","{'next': <class 'Node'>, 'value': 'Missing'}","{}"], 0, "STRING gives the source text without evaluating a single name."],
+  ["o", `def f():
+    for x in (1, 2):
+        try:
+            raise ValueError
+        except TypeError, ValueError:
+            print(x, end=" ")
+f()`, ["SyntaxError","1","1 2","ValueError"], 2, "Without `as` no brackets are needed. The loop goes on after each caught error."],
+  ["o", `import warnings
+code = "def f():\\n    try:\\n        raise KeyError\\n    finally:\\n        return 'ok'"
+ns = {}
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    exec(code, ns)
+print(ns["f"](), len(w))`, ["KeyError 1","ok 0","None 1","ok 1"], 3, "The return in finally swallows the KeyError. The warning comes while compiling, not at the call."],
+  ["o", `try:
+    print(list(map(pow, [2, 3], [2], strict=True)))
+except ValueError:
+    print("lengths differ", end=" ")
+print(list(map(pow, [2, 3], [2])))`, ["[4] [4]","lengths differ [4]","lengths differ [4, 9]","[4, 1] [4]"], 1, "Without strict, map ends with the shortest list, silently."],
+  ["o", `import heapq
+h = [4, 9, 2]
+heapq.heapify_max(h)
+heapq.heappush_max(h, 7)
+print(heapq.heappop_max(h), heapq.heappop_max(h), h[0])`, ["9 7 4","2 4 7","9 4 7","7 9 4"], 0, "The functions with `_max` keep the largest element at index 0."],
+  ["o", `import uuid
+a = uuid.uuid7()
+b = uuid.uuid7()
+print(a < b, a.version, uuid.uuid4().version)`, ["False 7 4","True 4 7","True 7 4","True 1 4"], 2, "The time comes first, and inside the same millisecond a counter keeps the order."],
+  ["o", `from compression import zstd
+data = b"abc" * 1000
+p = zstd.compress(data)
+print(type(p).__name__, len(p) < 100, zstd.decompress(p) == data)`, ["str True True","bytes False True","bytes True False","bytes True True"], 3, "Data that repeats becomes very small. Unpacking gives exactly the same bytes."],
+  ["t", "Explain what a t-string is, and why it is not simply “a new f-string”.", "An f-string gives a finished text, and afterwards nobody can tell your parts from the inserted ones. A t-string gives a Template object: the fixed texts in `strings`, the values in `interpolations`, together with expression, conversion and format. Nothing is joined. A function that receives the Template decides: `html` escapes the values, `sql` turns them into parameters, a logger stores them as fields. The function can refuse ordinary strings, so that the unsafe way does not work."],
+  ["t", "How would you build a safe `sql()` for t-strings, and what must it never do?", "I go through the Template. Your own texts go into the statement as they are, for each Interpolation I add a `?` and put the value into a list. The result is the pair of statement and parameters, which goes to `cursor.execute`. It must never insert the value itself as text, and it must refuse a normal str. Names of tables cannot be parameters; for them I check against a fixed list of allowed names."],
+  ["t", "Why are annotations evaluated later since 3.14, and what did people do before?", "Hints were evaluated when the function or class was defined. A class could not mention itself, and imports only for hints cost time or led to circles. The way out was quotes, or the `__future__` line, which made all hints strings; libraries then had to guess the meaning of the text. Now a hidden function contains the expressions and runs only when somebody reads them. Readers can choose between values, markers for unknown names, and text."],
+  ["t", "Threads, processes, interpreters: when do you take which?", "For waiting, for example for the network, I take threads or asyncio. For calculations in Python on several cores I take processes, the proven way with the best isolation: if one crashes, the others live on. Interpreters are the third way: also parallel, since each has its own GIL, but in one process and with less effort. They are new; C extensions must support them, and data is copied. If workers must share large objects, only threads in the free-threaded build really help."],
+  ["t", "After the upgrade to 3.14 on Linux your process pool raises a PicklingError or a NameError. What happened, and what do you do?", "The default changed from fork to forkserver. The worker is no longer a copy of my running program, it imports the module anew. So functions and arguments must be picklable: no lambda, no local function. Variables that I set at run time are missing. I pass them as arguments or with `initializer`, put the start under `if __name__ == \"__main__\"`, and test on every system. `get_context(\"fork\")` is only a bridge, because it is dangerous with threads."],
+  ["t", "Your service hangs in production. How do you proceed with 3.14?", "Before a restart I look inside. For asyncio `python -m asyncio pstree PID` shows which task waits for which, with lines. For other programs I connect with `python -m pdb -p PID` and look at the stack and a few variables, then I leave again quickly, since the program stands still meanwhile. I need the same Python version and the rights over the process. If it is stuck in C code, a tool such as py-spy is the better choice. Then I write down the finding and restart."],
+  ["t", "Is `sys.remote_exec` a security problem? Give a reasoned answer.", "It lets another process execute code in mine. But only someone with the rights over this process can do it, and such a person could have read its memory before as well, with a normal debugger. So it does not open a door for strangers. In a container with several services, or where rules demand it, I still switch it off with `PYTHON_DISABLE_REMOTE_DEBUG=1`, since every power that nobody uses is a risk. Then I also lose the help when something hangs."],
+  ["t", "What is wrong with `return` in `finally`? Show the harm with an example.", "`finally` runs also while an exception is on its way. A `return` there ends the function normally, and the exception disappears without a trace. If `save()` fails because the disk is full and `finally: return True` follows, the caller believes that all is well. The same applies to break and continue. Since 3.14 the compiler prints a SyntaxWarning. The repair is to put the return after the block, or to catch the specific error in an `except`."],
+  ["t", "What do you learn from the story of the incremental garbage collector?", "It promised short pauses, was praised in 3.14.0, and on real servers the memory grew. In 3.14.5 the old collector came back. I learn three things. Benchmarks do not replace real load, so I measure memory and response times on one server first. Small releases can change behaviour, so I read their notes and pin the exact version. And articles become outdated: before I claim something in an interview or a design, I look at the current documentation."],
+  ["t", "Would you replace gzip by zstd everywhere? Discuss.", "For my own archives and caches yes: at the same size it is much quicker, and it is in the standard library since 3.14. For files that others receive I ask first whether they can read it; gzip is understood everywhere. For answers over HTTP the browser says in `Accept-Encoding` what it knows, so I offer both. If the program must also run on older versions, I need the package `backports.zstd`. And data that is already compressed, such as JPEG, gains nothing from either."],
+  ["c", "Safe HTML", "Write `html(template)` for t-strings. Your own texts stay, values are escaped with `html.escape`. A value that is itself a Template is processed in the same way (nested), a list or tuple of values is put together one after the other. Conversion (`!r`, `!s`, `!a`) and format must be applied to ordinary values. An ordinary str as the argument raises TypeError.", `def html(template):
+    return "".join(str(p if isinstance(p, str) else p.value) for p in template)`, `evil = "<b>x</b>"
+assert html(t"<p>{evil}</p>") == "<p>&lt;b&gt;x&lt;/b&gt;</p>"
+assert html(t"{3.14159:.2f}|{evil!r}") == "3.14|&#x27;&lt;b&gt;x&lt;/b&gt;&#x27;"
+rows = [t"<li>{n}</li>" for n in ("a", "<")]
+assert html(t"<ul>{rows}</ul>") == "<ul><li>a</li><li>&lt;</li></ul>"
+assert html(t"<div>{t'<i>{evil}</i>'}</div>") == "<div><i>&lt;b&gt;x&lt;/b&gt;</i></div>"
+assert html(t"") == ""
+try:
+    html("<p>")
+except TypeError:
+    pass
+else:
+    raise AssertionError("an ordinary str must be refused")`, `from html import escape
+from string.templatelib import Template, convert
+
+def _value(value, conversion, spec):
+    if isinstance(value, Template):
+        return html(value)
+    if isinstance(value, (list, tuple)):
+        return "".join(_value(v, conversion, spec) for v in value)
+    return escape(format(convert(value, conversion), spec))
+
+def html(template):
+    if not isinstance(template, Template):
+        raise TypeError("html() needs a t-string")
+    return "".join(p if isinstance(p, str) else _value(p.value, p.conversion, p.format_spec)
+                   for p in template)`],
+  ["c", "Statement and parameters", "Write `sql(template)`. It returns a pair: the statement with `?` in place of each value, and the tuple of the values. A list or tuple as a value becomes `?, ?, …` with one question mark for each element; an empty one raises ValueError. An ordinary str raises TypeError.", `def sql(template):
+    text = "".join(p if isinstance(p, str) else repr(p.value) for p in template)
+    return text, ()`, `name = "Mia'; DROP TABLE book; --"
+assert sql(t"SELECT * FROM book WHERE name = {name}") == ("SELECT * FROM book WHERE name = ?", (name,))
+ids = [3, 4, 5]
+assert sql(t"DELETE FROM book WHERE id IN ({ids}) AND name = {name}") == \\
+    ("DELETE FROM book WHERE id IN (?, ?, ?) AND name = ?", (3, 4, 5, name))
+assert sql(t"SELECT 1") == ("SELECT 1", ())
+for bad, error in ((t"IN ({[]})", ValueError), ("SELECT 1", TypeError)):
+    try:
+        sql(bad)
+    except error:
+        pass
+    else:
+        raise AssertionError(f"{error.__name__} expected")
+import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE book (id, name)")
+db.execute(*sql(t"INSERT INTO book VALUES ({1}, {name})"))
+assert db.execute(*sql(t"SELECT id FROM book WHERE name = {name}")).fetchall() == [(1,)]
+db.close()`, `from string.templatelib import Template
+
+def sql(template):
+    if not isinstance(template, Template):
+        raise TypeError("sql() needs a t-string")
+    text, values = [], []
+    for part in template:
+        if isinstance(part, str):
+            text.append(part)
+        elif isinstance(part.value, (list, tuple)):
+            if not part.value:
+                raise ValueError(f"{part.expression} is empty")
+            text.append(", ".join("?" * len(part.value)))
+            values.extend(part.value)
+        else:
+            text.append("?")
+            values.append(part.value)
+    return "".join(text), tuple(values)`],
+  ["c", "Hints that nobody can resolve", "Write `open_names(obj)`. It returns a sorted list of the names of parameters or fields (also `\"return\"`) whose annotation contains an unknown name, because of a typing mistake for example. Known hints do not appear, and the function must never raise NameError. Look at each hint separately.", `def open_names(obj):
+    try:
+        obj.__annotations__
+        return []
+    except NameError as e:
+        return [e.name]`, `def f(a: int, b: Strr, c: "int", d: list[Bookk]) -> Nonee: ...
+assert open_names(f) == ["b", "d", "return"]
+class Node:
+    next: Node
+    names: list[str]
+    other: Missing | None
+assert open_names(Node) == ["other"]
+def g(x, y: str = ""): ...
+assert open_names(g) == []`, `from annotationlib import Format, get_annotations
+
+def open_names(obj):
+    wrong = []
+    space = vars(__import__("builtins")) | getattr(obj, "__globals__", globals())
+    if isinstance(obj, type):
+        space = space | {obj.__name__: obj}
+    for name, text in get_annotations(obj, format=Format.STRING).items():
+        try:
+            eval(text, dict(space))
+        except NameError:
+            wrong.append(name)
+    return sorted(wrong)`],
+],
+/* == end python-314 == */
 };

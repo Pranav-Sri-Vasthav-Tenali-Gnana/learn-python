@@ -867,4 +867,202 @@ split() got an unexpected keyword argument 'max_split'. Did you mean 'maxsplit'?
   cheat: ["`python3.13t`: own build without the GIL; `sys._is_gil_enabled()` shows the state.","An extension that is not ready switches the GIL on again.","JIT: copy-and-patch, off by default, `PYTHON_JIT=1` since the 3.14 installers.","Gone: cgi, imghdr, telnetlib, crypt, audioop, pipes, lib2to3 … (19 modules and 2to3).","`locals()` in a function is a snapshot; `exec(code, {}, ns)`.","`copy.replace(obj, field=value)` through `__replace__`.","`@warnings.deprecated(\"use …\")` warns the caller and marks the place in the editor.","`queue.shutdown()` → rest, then `queue.ShutDown`."],
 }),
 /* == end python-313 == */
+/* == python-314 == */
+'python-314': lesson({
+  min: 30,
+  learn: ["Build safe HTML from a t-string","Say when annotations are evaluated now, and who may stumble over it","Run code in several interpreters and know what they share","Find out why a program on Linux suddenly gets a NameError in a new process","Look into a running program without stopping it","Use zstd, `uuid7`, `map(strict=True)` and `Path.copy`"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["book","Guest book","code","shows what visitors write"],["lang","Language","type","t-strings, annotations, except"],["run","Interpreters","gear","one process, several Pythons"],["lib","Library","db","zstd, uuid7, Path.copy"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The guest book", h: "What does a small website want from a new Python?", 
+      p: ["A website has a guest book. Visitors leave a name and a comment, and the page shows all of them. The program puts HTML together with f-strings, keeps the comments in a database, counts words for a search in several processes, and saves everything in an archive at night. Last week it hung once for an hour, and nobody could look inside without ending it.",
+          "Python 3.14 came out in October 2025 and has something for each of these places: strings that do not lose their parts, several interpreters in one process, a door into the running program, and a better compression. It gets bugfixes until October 2027 and security fixes until October 2030. In December 2026 it is the version that most packages support best, while 3.15 is two months old."],
+      c: ["key","3.14: t-strings, lazy annotations, several interpreters, a look into running programs."], on: ["book"], o: {"mem":{"l":"The guest book","c":["comments → f-string","HTML","the page shows them"],"hl":[2]}},
+      f: [["book","mem","good","HTML"]], note: "py -3.14 guestbook.py", m: ["comments → f-string","HTML","the page shows them"] },
+    { tag: "THEORY", n: "A string that stays open", h: "What is a t-string?", v: "Python 3.14", 
+      p: ["`f\"<p>{comment}</p>\"` gives a finished text at once. Afterwards nobody can tell which part came from you and which from the visitor. A t-string looks the same but has a `t` in front: `t\"<p>{comment}</p>\"`. The result is not a str but an object of the class `Template`. It keeps your fixed texts in `strings` and the values in `interpolations`, separately and in the right order.",
+          "The expressions in the braces are evaluated at once, as in an f-string. What is missing is the last step, joining the pieces. Each `Interpolation` knows its value, the text of the expression, a conversion such as `!r` and the format after the colon. Nothing of this is applied automatically. You write a function that receives the Template and decides what happens to every value. There are always exactly one more strings than interpolations; some of them may be empty."],
+      c: ["key","A t-string gives a Template: your texts and the foreign values, still separate."], on: ["lang"], o: {"mem":{"l":"A string that stays open","c":["comment = \"Nice!\"","t\"<p>{comment}</p>\"","strings (\"<p>\", \"</p>\") + value \"Nice!\""],"hl":[2]}},
+      f: [["lang","mem","good","t\"<p>{comment}</p>\""]], note: "from string.templatelib import Template, Interpolation", m: ["comment = \"Nice!\"","t\"<p>{comment}</p>\"","strings (\"<p>\", \"</p>\") + value \"Nice!\""] },
+    { tag: "PROBLEM", n: "The evil comment", h: "How does a t-string protect the page?", 
+      p: ["A visitor writes `<script>steal()</script>` as a comment. With the f-string this becomes part of the page, and the browser of every other visitor executes it. The cure was always the same: call `escape(comment)` at each place. With forty places one is forgotten sooner or later, and in the finished string nothing shows that it is missing. The same happens with SQL and with commands for the shell.",
+          "With a t-string the function `html(template)` does it. It goes through the parts: a str is your own text and is taken as it is, an Interpolation is foreign and goes through `escape`. Forgetting is no longer possible, because a Template is no str, and `html` can refuse ordinary strings with a TypeError. So the unsafe way does not work at all. The standard library gives you only the syntax and the class. The function comes from you or from a package."],
+      c: ["warn","A t-string alone protects nothing. The function that receives it does the work."], bad: ["book"], o: {"mem":{"l":"The evil comment","c":["\"<script>\"","html(t\"<p>{comment}</p>\")","&lt;script&gt; as harmless text"],"hl":[2]}},
+      f: [["book","mem","bad","html(t\"<p>{comment}</p>\")"]], note: "html(t\"<p>{comment}</p>\")", m: ["\"<script>\"","html(t\"<p>{comment}</p>\")","&lt;script&gt; as harmless text"] },
+    { tag: "THEORY", n: "Hints that wait", h: "When is an annotation evaluated?", v: "Python 3.14", 
+      p: ["In the class `Comment` there is `answer_to: Comment`. Until 3.13 this was a NameError, because Python evaluated the hint while the class was still being built, and the name did not exist yet. So people wrote `\"Comment\"` in quotes, or `from __future__ import annotations` at the top. Since 3.14 Python puts the hints into a small hidden function and does not evaluate them. Only when someone asks for `__annotations__` does this function run.",
+          "By then the class exists, and the name is found. The start of a program is a little quicker too, since most hints are never read by anybody. The module `annotationlib` lets you choose the form: VALUE gives the real objects, FORWARDREF replaces unknown names by a marker, STRING gives the text. This is PEP 649. The `__future__` line still works as before, but it is no longer needed and is to disappear some time after 2029."],
+      c: ["key","Annotations are evaluated only when somebody reads them. Quotes are no longer needed."], on: ["lang"], o: {"mem":{"l":"Hints that wait","c":["answer_to: Comment","not evaluated yet","evaluated when read"],"hl":[2]}},
+      f: [["lang","mem","good","not evaluated yet"]], note: "Comment.__annotations__", m: ["answer_to: Comment","not evaluated yet","evaluated when read"] },
+    { tag: "PROBLEM", n: "Who reads the hints?", h: "Why does the error come so late?", v: "Python 3.14", 
+      p: ["Somebody makes a typing mistake in the guest book: `def save(c: Coment)`. Up to 3.13 the import failed at once with a NameError. On 3.14 the module is imported without a word, and the function works. The error appears only when something reads the hint, for example a web framework that builds its forms from annotations, perhaps on the first request. A type checker finds the mistake at once, and so it now matters more that it runs before every release.",
+          "The second place is code that reads hints itself. Whoever looked into `cls.__dict__[\"__annotations__\"]` finds nothing there any more. The right way is `annotationlib.get_annotations(cls, format=Format.FORWARDREF)`, which does not fail because of a single unknown name. Imports under `if TYPE_CHECKING:` are the typical case: their names never exist at run time. Old versions of packages such as pydantic and attrs have to be updated before the upgrade."],
+      c: ["warn","A mistyped hint no longer stops the import. The type checker has to find it."], bad: ["lang"], o: {"mem":{"l":"Who reads the hints?","c":["def save(c: Coment)","import works","NameError only when the hint is read"],"hl":[2]}},
+      f: [["lang","mem","bad","import works"]], note: "get_annotations(save, format=Format.STRING)", m: ["def save(c: Coment)","import works","NameError only when the hint is read"] },
+    { tag: "THEORY", n: "Several Pythons in one process", h: "How can the search use four cores?", v: "Python 3.14", 
+      p: ["The words of 40,000 comments should be counted on four cores. Threads share the GIL and calculate one after the other. Processes work in parallel, but each is a program of its own with its own start. Between them there is now a third way: several interpreters in the same process. Since 3.12 each one has its own GIL, but only for C programmers. In 3.14 the module `concurrent.interpreters` makes this available to everybody.",
+          "The easiest entrance is `InterpreterPoolExecutor`. It is used like the pools for threads and processes. On a computer with eight cores, four pure calculations took 2.0 seconds with threads, 1.2 with interpreters and 1.5 with processes. The interpreters share nothing: each has its own modules and its own variables. Arguments and results are copied, usually by pickle. And a C extension must be prepared for it, otherwise the import in the second interpreter fails."],
+      c: ["key","Each interpreter has its own GIL and its own modules. Data is copied, as between processes."], on: ["run"], o: {"mem":{"l":"Several Pythons in one process","c":["40,000 comments","4 interpreters, 4 GILs","4 cores work"],"hl":[2]}},
+      f: [["run","mem","good","4 interpreters, 4 GILs"]], note: "with InterpreterPoolExecutor(4) as pool: ...", m: ["40,000 comments","4 interpreters, 4 GILs","4 cores work"] },
+    { tag: "PROBLEM", n: "A different start", h: "Why is the setting missing in the new process?", v: "Python 3.14, Linux", 
+      p: ["On the Linux server the word count runs in a `ProcessPoolExecutor`. The program sets the global variable `language = \"de\"` at the start, and the workers read it. On 3.13 this worked. On 3.14 the workers see the old value. The reason is the way a process is started. `fork` copied the whole running program, with all its variables. This is dangerous when threads are running, because a lock can be copied in the locked state, and the child waits for ever.",
+          "So the default on Linux is now `forkserver`: a small clean helper process is started, and all workers come from it. They import your module anew and do not know what you changed later. On Windows and macOS it was always like this. Pass everything that a worker needs as an argument, or use `initializer=`. And the main part of the script belongs under `if __name__ == \"__main__\":`. If you must, `mp_context=get_context(\"fork\")` brings the old way back."],
+      c: ["warn","On Linux workers no longer inherit your variables. Pass them on."], bad: ["run"], o: {"mem":{"l":"A different start","c":["language = \"de\" at run time","forkserver: fresh start","worker sees the old value"],"hl":[2]}},
+      f: [["run","mem","bad","forkserver: fresh start"]], note: "ProcessPoolExecutor(initializer=setup, initargs=(\"de\",))", m: ["language = \"de\" at run time","forkserver: fresh start","worker sees the old value"] },
+    { tag: "CONCEPT", n: "A door into the program", h: "How do you look into a program that hangs?", v: "Python 3.14", 
+      p: ["The guest book hangs again, process 4711. Restarting would help, but then you do not learn the cause. `python -m pdb -p 4711` connects the debugger to the running process, and you see the stack and the variables. For asyncio programs `python -m asyncio pstree 4711` prints a tree: which task waits for which, down to the line. So you see in seconds that 200 tasks are waiting for the same connection to the database.",
+          "Behind the first is `sys.remote_exec(pid, script)`: the interpreter runs a script at the next safe moment. Without use it costs nothing. Because it is so powerful, there are limits: you need the same version of Python and the rights over the process, on Linux and macOS often as root. Whoever does not want this door closes it with `PYTHON_DISABLE_REMOTE_DEBUG=1`. A program that is stuck inside a C function does not reach a safe moment, and then the script waits as well."],
+      c: ["key","`python -m pdb -p PID` and `python -m asyncio pstree PID` look into a running program."], on: ["run"], o: {"mem":{"l":"A door into the program","c":["process 4711 hangs","python -m asyncio pstree 4711","200 tasks wait for one connection"],"hl":[2]}},
+      f: [["run","mem","good","python -m asyncio pstree 4711"]], note: "python -m pdb -p 4711", m: ["process 4711 hangs","python -m asyncio pstree 4711","200 tasks wait for one connection"] },
+    { tag: "CONCEPT", n: "Small things in the language", h: "What may you leave out, and what is warned about?", v: "Python 3.14", 
+      p: ["Several exceptions no longer need brackets: `except TimeoutError, ConnectionError:`. As soon as there is an `as e`, they are required again. Old hands will flinch, since in Python 2 the comma meant something different: the name after it received the error. If your code must also run on 3.13, keep the brackets, for there it is a SyntaxError. The formatter Black decides according to the version that you have set.",
+          "The second change is a warning. A `return` in a `finally` block swallows every exception that is on its way, silently. It was always allowed and nearly always a mistake. Now the compiler prints a SyntaxWarning, also for `break` and `continue` that leave the block. There are new helpful texts as well: `whille True:` is answered with “Did you mean 'while'?”, and a list as a key gives “cannot use 'list' as a dict key”. And the prompt colours your code while you type."],
+      c: ["key","`except A, B:` without `as` needs no brackets. `return` in `finally` gives a warning."], on: ["lang"], o: {"mem":{"l":"Small things in the language","c":["finally: return 0","an error is on its way","it is swallowed, now with a SyntaxWarning"],"hl":[2]}},
+      f: [["lang","mem","good","an error is on its way"]], note: "except TimeoutError, ConnectionError: ...", m: ["finally: return 0","an error is on its way","it is swallowed, now with a SyntaxWarning"] },
+    { tag: "CONCEPT", n: "A smaller archive", h: "Which compression for the night?", v: "Python 3.14", 
+      p: ["The archive of the comments was written with gzip, a method from 1992. Zstandard, in short zstd, comes from Facebook and is now used nearly everywhere: in browsers, in the Linux kernel, in package managers. At the same size it is several times quicker, and unpacking is quick at every level. Until now you needed a package for it. Now it is in the standard library: `from compression import zstd`, then `zstd.compress(data)` and `zstd.open(path, \"wt\")`.",
+          "`tarfile`, `zipfile` and `shutil` know it as well: `tarfile.open(\"night.tar.zst\", \"w:zst\")`. The new package `compression` also contains the old methods, for example `compression.gzip`. The old names still work. The level goes from 1 to 22, and 3 is the default. If you have many small, similar texts, such as single comments, a dictionary trained with `zstd.train_dict` helps a lot. Whoever receives the file must be able to read zstd, too."],
+      c: ["key","`compression.zstd`: quicker than gzip at the same size, and part of Python."], on: ["lib"], o: {"mem":{"l":"A smaller archive","c":["17,000 bytes of comments","zstd.compress(data)","35 bytes, if everything repeats"],"hl":[2]}},
+      f: [["lib","mem","good","zstd.compress(data)"]], note: "from compression import zstd", m: ["17,000 bytes of comments","zstd.compress(data)","35 bytes, if everything repeats"] },
+    { tag: "CONCEPT", n: "Numbers in order", h: "What else is worth taking?", v: "Python 3.14", 
+      p: ["The keys of the comments were made with `uuid4()`, which is pure chance. The index of the database is sorted, so each new key lands in a different place, and with millions of rows writing becomes slow. `uuid7()` starts with the time in milliseconds. New keys are larger than the old ones and are appended at the end. They still can be created on any server without asking. But they tell everyone when the entry was made; for a secret link take `secrets.token_urlsafe`.",
+          "Three more save code. `map(f, names, texts, strict=True)` raises a ValueError if the lists have different lengths, as `zip` has done since 3.10. `Path(\"book\").copy(\"backup\")` copies a file or a complete folder, and `move` moves it, so `shutil` is often no longer needed. And `heapq.heappush_max` and its relatives keep the largest element in front. Before, people pushed negative numbers, which does not work with texts."],
+      c: ["key","`uuid7()` is sorted by time. `map(strict=True)`, `Path.copy` and heaps with the largest first."], on: ["lib"], o: {"mem":{"l":"Numbers in order","c":["uuid7() at 10:00 and at 10:01","first bits are the time","the later one is larger"],"hl":[2]}},
+      f: [["lib","mem","good","first bits are the time"]], note: "uuid.uuid7()", m: ["uuid7() at 10:00 and at 10:01","first bits are the time","the later one is larger"] },
+    { tag: "CASE", n: "The collector that went back", h: "Can a new feature disappear again?", v: "Python 3.14.5", 
+      p: ["The garbage collector looks for objects that refer to each other in a circle. In a program with a large memory one full pass can take a noticeable time, and during it nothing else happens. 3.14.0 came with a new, incremental collector that cleans the old objects in small portions. The pauses became much shorter. It was one of the headlines of this version, and many articles describe it to this day.",
+          "But on real servers the memory sometimes grew strongly, because garbage remained lying around longer. After a number of such reports 3.14.5 went back to the old collector of 3.13. That is unusual for a small release, and it shows two things. First, read the notes of the small versions as well; the page What's New has a section for each of them. Second, measure memory and response times yourself after an upgrade, with your own load, before all servers get it."],
+      c: ["key","The incremental collector was only in 3.14.0 to 3.14.4. Since 3.14.5 the old one is back."], on: ["run"], o: {"mem":{"l":"The collector that went back","c":["3.14.0: incremental GC","reports of growing memory","3.14.5: back to generations"],"hl":[2]}},
+      f: [["run","mem","good","reports of growing memory"]], note: "python -VV", m: ["3.14.0: incremental GC","reports of growing memory","3.14.5: back to generations"] },
+    { tag: "RECAP", n: "What we take", h: "What does the guest book use of 3.14?", 
+      p: ["All HTML now goes through `html(t\"…\")`, and the function refuses normal strings. The quotes around the hints are gone, and a type checker runs before each release. The word count uses a pool of interpreters, and the language is passed to it as an argument. New comments have keys from `uuid7`, the archive is a `.tar.zst`. When the site hangs, somebody calls `python -m asyncio pstree`, and only then restarts it.",
+          "Before the upgrade you look for the things that are gone. `asyncio.get_event_loop()` without a running loop is now a RuntimeError; `asyncio.run(main())` replaces it. `ast.Num` and `ast.Str` have disappeared, `pkgutil.find_loader` too. `NotImplemented` in an `if` is a TypeError. In an interview the t-string is a favourite question. The good answer is not “a new f-string” but: it returns the parts, so that a function can treat foreign values differently."],
+      c: ["key","Safe text, lazy hints, real parallel work, and a look inside. Check start methods and hints before you upgrade."], on: ["book"], o: {"mem":{"l":"What we take","c":["asyncio.get_event_loop()","no loop is running","RuntimeError: use asyncio.run"],"hl":[2]}},
+      f: [["book","mem","good","no loop is running"]], note: "asyncio.run(main())", m: ["asyncio.get_event_loop()","no loop is running","RuntimeError: use asyncio.run"],
+      table: [["Subject","New in 3.14","Watch out"],["t\"…\"","Template with separate parts","needs a function that uses it"],["annotations","evaluated when read","typing mistakes show up late"],["InterpreterPoolExecutor","one GIL each, same process","data is copied, C extensions must be ready"],["processes on Linux","forkserver instead of fork","variables are not inherited"],["pdb -p, asyncio pstree","look into a running program","same version, rights needed"],["compression.zstd, uuid7","in the standard library","uuid7 shows the time"]] },
+  ],
+  code: { title: 'PYTHON', name: "guestbook.py", src: `import uuid
+from annotationlib import Format, get_annotations
+from compression import zstd
+from html import escape
+from string.templatelib import Interpolation, Template
+
+def html(template):
+    if not isinstance(template, Template):
+        raise TypeError("html() needs a t-string")
+    parts = []
+    for part in template:
+        if isinstance(part, Interpolation):          # foreign: make it harmless
+            parts.append(escape(format(part.value, part.format_spec)))
+        else:                                        # your own text
+            parts.append(part)
+    return "".join(parts)
+
+comment = "<script>steal()</script>"
+stars = 4.5
+print(html(t"<p>{comment} {stars:.2f}</p>"))
+try:
+    html(f"<p>{comment}</p>")
+except TypeError as e:
+    print("refused:", e)
+
+page = t"<p>{comment!r:>30}</p>"
+print(page.strings, page.interpolations[0].expression, page.interpolations[0].conversion)
+
+class Comment:
+    text: str
+    answer_to: Comment                               # no quotes needed any more
+
+def save(c: Coment):                                 # a typing mistake, and the program runs
+    return "saved"
+
+print(Comment.__annotations__["answer_to"] is Comment, save("Hi"))
+print(get_annotations(save, format=Format.STRING))
+try:
+    save.__annotations__
+except NameError as e:
+    print("only now:", e)
+
+data = "Nice page, thank you! ".encode() * 1000
+packed = zstd.compress(data)
+print(len(packed) < len(data) / 100, zstd.decompress(packed) == data)
+
+keys = [uuid.uuid7() for _ in range(1000)]
+print(keys == sorted(keys), keys[0].version)`, out: `<p>&lt;script&gt;steal()&lt;/script&gt; 4.50</p>
+refused: html() needs a t-string
+('<p>', '</p>') comment r
+True saved
+{'c': 'Coment'}
+only now: name 'Coment' is not defined
+True True
+True 7
+` },
+  codes: [{ title: 'PYTHON', name: "small.py", src: `import asyncio
+import heapq
+import tempfile
+import traceback
+import warnings
+from pathlib import Path
+
+def read(kind):
+    try:
+        raise kind("no answer")
+    except TimeoutError, ConnectionError:            # no brackets, as long as there is no "as"
+        return "try again"
+
+print(read(TimeoutError), "|", read(ConnectionResetError))
+
+source = """
+def total():
+    try:
+        return 1 / 0
+    finally:
+        return 0
+"""
+space = {}
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    exec(source, space)
+print(space["total"](), "|", seen[0].category.__name__, seen[0].message)
+
+try:
+    print(list(map(lambda n, t: f"{n}: {t}", ["Mia", "Ben"], ["Hello"], strict=True)))
+except ValueError as e:
+    print(e)
+
+best = []
+for stars, name in [(3, "Ben"), (5, "Mia"), (4, "Ida")]:
+    heapq.heappush_max(best, (stars, name))
+print(heapq.heappop_max(best), heapq.heappop_max(best))
+
+with tempfile.TemporaryDirectory() as folder:
+    book = Path(folder) / "book"
+    book.mkdir()
+    (book / "page1.txt").write_text("Hello")
+    copy = book.copy(Path(folder) / "backup")        # the whole folder
+    print((copy / "page1.txt").read_text(), book.exists())
+
+for source in ("whille True:\\n    pass", "x = 1 if True else pass"):
+    try:
+        exec(source)
+    except SyntaxError as e:
+        print(traceback.format_exception_only(e)[-1].strip())
+try:
+    if NotImplemented:
+        pass
+except TypeError as e:
+    print(e)`, out: `try again | try again
+0 | SyntaxWarning 'return' in a 'finally' block
+map() argument 2 is shorter than argument 1
+(5, 'Mia') (4, 'Ida')
+Hello True
+SyntaxError: invalid syntax. Did you mean 'while'?
+SyntaxError: expected expression after 'else', but statement is given
+NotImplemented should not be used in a boolean context
+` }],
+  quiz: [["What is the result of `t\"Hi {name}\"`?",["A str with the name inside","A Template that keeps text and value apart","A function that returns a str"],1,"The parts stay separate. Only a function that receives the Template makes a text of it."],["`def f(x: Unknwon): ...` on 3.14. When does the NameError come?",["At the definition","At the first call","When somebody reads the annotations"],2,"The hints are in a hidden function that runs only when they are read."],["Which garbage collector does Python 3.14.11 use?",["The incremental one","The one with generations from 3.13","None"],1,"The incremental collector was only in 3.14.0 to 3.14.4. It was taken back because of growing memory."]],
+  cheat: ["`t\"…{x}…\"` → `Template` with `.strings`, `.interpolations`; iterate over it for the parts.","`Interpolation`: `.value`, `.expression`, `.conversion`, `.format_spec` (nothing is applied by itself).","`annotationlib.get_annotations(obj, format=Format.VALUE | FORWARDREF | STRING)`.","`InterpreterPoolExecutor(4)`: own GIL for each, data is copied.","Linux: the default is `forkserver`; pass data on with arguments or `initializer=`.","`python -m pdb -p PID`, `python -m asyncio ps PID`, `python -m asyncio pstree PID`.","`except A, B:` · `return` in `finally` → SyntaxWarning.","`from compression import zstd` · `uuid.uuid7()` · `map(…, strict=True)` · `Path.copy`, `Path.move` · `heapq.heappush_max`.","Incremental GC: only 3.14.0 to 3.14.4."],
+}),
+/* == end python-314 == */
 };
