@@ -2,6 +2,7 @@
 //   node tools/verify-python.mjs [ids...] [--print] [--python=3.14]     (no ids = every READY module; --print shows lesson outputs)
 // Lesson blocks: run, output must equal `out`. `o`: prints exactly the marked option (or ends in that error).
 // `c`: the starter fails the tests, the solution passes. Skipped: `norun`, `lib` packages that are not installed, missing versions.
+// --lib=C:\\…\\python.exe: also run the blocks and questions with `lib`, on an interpreter that has the packages.
 // Interpreter: the newest one installed; a block or question with py: '3.14' needs at least that version.
 import { MODULES, files, READY } from '../js/course.js';
 import { spawn, spawnSync } from 'node:child_process';
@@ -27,7 +28,8 @@ const run = (job, exe) => new Promise(res => {
 });
 let bad = 0, ran = 0, skipped = 0; const tasks = [];
 const P = (...a) => { bad++; console.log(...a); };
-const add = (opt, fn) => { const need = opt?.py ? num(opt.py) : 0, py = pys[0].v >= need ? pys[0] : null; if (!py || opt?.norun || opt?.lib) skipped++; else tasks.push(() => fn(py.exe)); };
+const LIB = args.find(a => a.startsWith('--lib='))?.slice(6);
+const add = (opt, fn) => { if (opt?.lib && LIB && !opt.norun) return void tasks.push(() => fn(LIB)); const need = opt?.py ? num(opt.py) : 0, py = pys[0].v >= need ? pys[0] : null; if (!py || opt?.norun || opt?.lib) skipped++; else tasks.push(() => fn(py.exe)); };
 for (const m of MODULES) {
   const whole = want.length ? want.includes(m.id) : READY.has(m.id);
   if (!whole && !m.ls.some(l => want.includes(l[0]))) continue;

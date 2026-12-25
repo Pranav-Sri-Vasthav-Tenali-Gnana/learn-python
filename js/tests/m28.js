@@ -1457,6 +1457,308 @@ async def merge(*sources):
             t.cancel()`],
 ],
 /* == end async-iterators-context == */
+/* == anyio-trio-uvloop == */
+'anyio-trio-uvloop': [
+  ["m", "What is uvloop?", ["A replacement for the module asyncio","A library for processes","An event loop for asyncio, written in Cython on top of libuv","A debugger for coroutines"], 2, "Tasks, streams, locks and your code stay as they are. Only the engine below is exchanged."],
+  ["m", "How do you start a program with uvloop today?", ["`uvloop.run(main())` or `asyncio.run(main(), loop_factory=uvloop.new_event_loop)`","`import uvloop` is enough","`asyncio.set_event_loop_policy(...)` in every module","`python -X uvloop app.py`"], 0, "Event loop policies are deprecated since 3.14, so the older `uvloop.install()` is on its way out."],
+  ["m", "A request takes 20 ms, 0.2 ms of them in the event loop. What does a loop bring that is three times as fast?", ["13 ms less","A third of the time","Nothing, uvloop is slower with requests","About 0.13 ms less"], 3, "Only the time in the loop itself gets shorter. Waiting and your own Python code remain."],
+  ["m", "For which program does uvloop bring the most?", ["A service with long database queries","A proxy that passes on very many small packets","A program that calculates pictures","A script with one request"], 1, "There the work between the operating system and the tasks is a large part of the whole."],
+  ["m", "On which system does uvloop not run?", ["Linux","macOS","Windows","It runs everywhere"], 2, "For Windows there is a relative, winloop."],
+  ["m", "How do you start a task in Trio?", ["`trio.create_task(f())`","`nursery.start_soon(f, x)` in an open nursery","`await trio.run(f)`","`trio.gather(f)`"], 1, "There is no way without a nursery. So every task has a parent."],
+  ["m", "Which part of asyncio came from the idea of Trio’s nursery?", ["`asyncio.Queue`","`asyncio.gather`","`asyncio.Lock`","`asyncio.TaskGroup`"], 3, "It has existed since 3.11, together with ExceptionGroup."],
+  ["m", "What is a checkpoint in Trio?", ["A place where a task can be cancelled and others get their turn; every `await` of a Trio function is one","A saved state on the disk","A breakpoint of the debugger","The end of a nursery"], 0, "In asyncio an `await` on data that are already there may run straight on."],
+  ["m", "What does “edge-triggered” mean for cancelling in asyncio?", ["Only tasks at the edge of the tree are cancelled","The cancel comes at the end of the block","The CancelledError is thrown in once; if you catch it, the next `await` works normally","Each `await` raises the error again"], 2, "Trio and AnyIO are level-triggered: the state lasts until the scope is left."],
+  ["m", "A `finally` with `await conn.close()` runs in a cancelled AnyIO scope. What happens?", ["It works as always","It waits five seconds","The scope becomes valid again","The `await` is cancelled at once, unless a shielded scope surrounds it"], 3, "`with anyio.CancelScope(shield=True):`, best with a time limit as well."],
+  ["m", "What is the difference between `move_on_after(5)` and `fail_after(5)`?", ["The first is for tasks, the second for threads","After the time the first simply goes on behind the block, the second raises TimeoutError","The first cancels nothing","The second is only in Trio"], 1, "With the first you ask `scope.cancelled_caught` whether the time was over."],
+  ["m", "How do you start a program with AnyIO?", ["`anyio.run(main())`","`await anyio.main()`","`anyio.run(main)`","`asyncio.run(anyio)`"], 2, "You pass the function, not the coroutine. With `backend=\"trio\"` it runs on Trio."],
+  ["m", "What is AnyIO?", ["A layer with one API that works on asyncio and on Trio","A faster event loop","A successor of asyncio in the standard library","A plugin of pytest"], 0, "It finds out by itself which loop is running. It also has a pytest plugin, but that is a side matter."],
+  ["m", "When does `async for x in receive` end with an AnyIO memory stream?", ["When the buffer is empty","After a time limit","When the first sender is closed","When all sending ends, clones included, are closed and the buffer is empty"], 3, "That settles the question of who closes the queue."],
+  ["m", "What is the buffer size of `anyio.create_memory_object_stream()` without an argument?", ["Unlimited","0: `send` waits until somebody receives","1","100"], 1, "An asyncio Queue without an argument is unlimited, which is the exact opposite."],
+  ["m", "What does `await tg.start(serve)` do?", ["It starts `serve` in a thread","It waits until `serve` has ended","It starts the task and waits until it calls `task_status.started(...)`","It starts all tasks of the group"], 2, "So the parent goes on only when the port is open. The value of `started` is the result."],
+  ["m", "Why does a library with `asyncio.create_task` fail under Trio?", ["No asyncio loop is running there","Trio does not know `async def`","Trio runs in several threads","Trio needs Python 3.15"], 0, "RuntimeError: no running event loop. The lowest layer has to fit the loop."],
+  ["m", "Which function runs under every event loop?", ["One that awaits `asyncio.sleep`","One that uses `asyncio.Lock`","None","One that only awaits other functions and calls nothing of a loop itself"], 3, "Only the lowest layer is tied: sleeping, sockets, locks, starting tasks."],
+  ["m", "Which well-known framework is built on AnyIO?", ["Django","Starlette, and so FastAPI","Flask","Celery"], 1, "httpx uses it as well. So it is installed in many projects that never mention it."],
+  ["m", "Which choice is usual for a normal web application?", ["Trio with uvloop","AnyIO on Trio","asyncio, with uvloop if the server brings it along","An event loop of your own"], 2, "All drivers and frameworks support asyncio. AnyIO is above all for libraries."],
+  ["o", `import types
+@types.coroutine
+def ask(q):
+    return (yield q)
+async def f():
+    a = await ask("x?")
+    b = await ask("y?")
+    return a + b
+c = f()
+print(c.send(None), c.send(3), end=" ")
+try:
+    c.send(4)
+except StopIteration as e:
+    print(e.value)`, ["x? y? None","x? y? 7","None 3 4","3 4 7"], 1, "That is what every loop does: it takes the signs that come out and sends the answers in."],
+  ["o", `async def a():
+    return 1
+async def b():
+    return await a() + 1
+c = b()
+try:
+    c.send(None)
+except StopIteration as e:
+    print("done", e.value)`, ["done 2","done None","RuntimeError: no running event loop","done 1"], 0, "Nothing in it has to wait, so it runs through without any event loop."],
+  ["o", `import asyncio
+log = []
+async def job():
+    for _ in range(3):
+        try:
+            await asyncio.sleep(0.01)
+            log.append("ok")
+        except asyncio.CancelledError:
+            log.append("c")
+async def main():
+    t = asyncio.create_task(job())
+    await asyncio.sleep(0)
+    t.cancel()
+    await asyncio.wait([t])
+    print(log)
+await main()`, ["['c', 'c', 'c']","['c']","['ok', 'ok', 'ok']","['c', 'ok', 'ok']"], 3, "In asyncio the error comes once. After it has been swallowed, everything goes on as usual."],
+  ["o", `import anyio, asyncio
+log = []
+async def job():
+    for _ in range(3):
+        try:
+            await anyio.sleep(0.05)
+            log.append("ok")
+        except asyncio.CancelledError:
+            log.append("c")
+async def main():
+    with anyio.move_on_after(0.01):
+        await job()
+    print(log)
+anyio.run(main)`, ["['c', 'c', 'c']","['c', 'ok', 'ok']","['c']","[]"], 0, "The scope stays cancelled, so each new `await` raises again.", {"lib":"AnyIO 4"}],
+  ["o", `import anyio
+async def main():
+    with anyio.move_on_after(0.01) as s:
+        await anyio.sleep(5)
+        print("slept")
+    print("on", s.cancelled_caught, end=" ")
+    with anyio.move_on_after(5) as s:
+        await anyio.sleep(0)
+    print("on", s.cancelled_caught)
+anyio.run(main)`, ["slept on True on False","TimeoutError","on True on False","on False on False"], 2, "No exception in either case. `cancelled_caught` tells you whether the time was over.", {"lib":"AnyIO 4"}],
+  ["o", `import anyio
+async def main():
+    send, receive = anyio.create_memory_object_stream(5)
+    async with send:
+        for i in range(3):
+            await send.send(i)
+    async with receive:
+        print([x async for x in receive])
+anyio.run(main)`, ["[]","[0, 1, 2]","[2, 1, 0]","the program hangs"], 1, "The sending end is closed, so the loop ends after the last element.", {"lib":"AnyIO 4"}],
+  ["o", `import anyio
+async def main():
+    send, receive = anyio.create_memory_object_stream()
+    with send, receive:
+        try:
+            send.send_nowait(1)
+        except anyio.WouldBlock:
+            print("nobody is there")
+anyio.run(main)`, ["1","nothing is printed","anyio.EndOfStream","nobody is there"], 3, "Without an argument the buffer is 0: an element is only handed from hand to hand.", {"lib":"AnyIO 4"}],
+  ["o", `import anyio
+async def serve(*, task_status=anyio.TASK_STATUS_IGNORED):
+    print("open", end=" ")
+    task_status.started(80)
+    await anyio.sleep_forever()
+async def main():
+    async with anyio.create_task_group() as tg:
+        port = await tg.start(serve)
+        print("port", port, end=" ")
+        tg.cancel_scope.cancel()
+    print("end")
+anyio.run(main)`, ["open port 80 end","port None open end","open port 80","port 80 open end"], 0, "`start` comes back only when `started` has been called. The cancelled scope ends the server without an error.", {"lib":"AnyIO 4"}],
+  ["o", `import asyncio
+async def main():
+    f = asyncio.get_running_loop().create_future()
+    async def serve():
+        f.set_result(8080)
+        await asyncio.sleep(60)
+    t = asyncio.create_task(serve())
+    print(f.done(), await f, t.done())
+    t.cancel()
+await main()`, ["True 8080 False","False None False","False 8080 False","False 8080 True"], 2, "This is how you build `tg.start` in asyncio: a Future says that the task is ready."],
+  ["o", `import asyncio
+async def f(x):
+    return x
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        try:
+            tg.create_task(f)
+        except TypeError:
+            print("wants f(1), not f", end=" ")
+        t = tg.create_task(f(1))
+    print(t.result())
+await main()`, ["1","wants f(1), not f 1","wants f(1), not f None","RuntimeError: no running event loop"], 1, "asyncio takes the coroutine `f(1)`. Trio and AnyIO take the function and its arguments: `start_soon(f, 1)`."],
+  ["o", `import asyncio
+async def main():
+    out = []
+    try:
+        async with asyncio.timeout(0.01):
+            try:
+                await asyncio.sleep(5)
+            finally:
+                await asyncio.sleep(0.01)
+                out.append("closed")
+    except TimeoutError:
+        out.append("T")
+    print(out)
+await main()`, ["['T']","['T', 'closed']","['closed']","['closed', 'T']"], 3, "In asyncio the cleanup may wait, since the error comes only once. In an AnyIO scope it would need a shield."],
+  ["o", `import asyncio
+async def main():
+    q = asyncio.Queue()
+    for i in range(3):
+        q.put_nowait(i)
+    ran = []
+    asyncio.get_running_loop().call_soon(ran.append, "other")
+    for _ in range(3):
+        ran.append(await q.get())
+    print(ran)
+await main()`, ["[0, 1, 2]","['other', 0, 1, 2]","[0, 'other', 1, 2]","[0, 1, 2, 'other']"], 0, "The data are there already, so no `await` gives the turn away. In Trio each of them would be a checkpoint."],
+  ["t", "Explain the difference between uvloop, Trio and AnyIO.", "They lie on different levels. uvloop is an event loop for asyncio, an engine written in Cython on libuv; the API and your code stay the same. Trio is a library of its own beside asyncio, with other rules: tasks only in nurseries, each `await` a checkpoint, cancelling as a state of a block. Code for asyncio does not run on it. AnyIO is a layer above both: one API with Trio’s ideas that works on asyncio and on Trio. So uvloop competes with the standard loop, Trio with asyncio, and AnyIO with nobody."],
+  ["t", "What is the difference between edge-triggered and level-triggered cancelling?", "In asyncio a cancel is an event: one CancelledError is thrown in at one `await`. If the code catches it, the following awaits work normally. That makes a cleanup with `await` easy, but a swallowed error is a lost cancel. In Trio and AnyIO it is a state of a scope: each `await` in it raises again until the block has been left. A swallowed error comes back at once, so the block does end. In return a cleanup that has to wait needs a shielded scope, best with a time limit, otherwise it is cut off as well."],
+  ["t", "When does uvloop pay off, and how do you find out?", "It speeds up what happens in the loop itself: asking for ready sockets, reading, writing, callbacks and timers. So it pays off in programs that do hardly anything else, for example proxies, gateways or chat servers with many small messages. In an ordinary web service most of the time goes into waiting for the database and into Python code, and there you hardly notice it. I look with py-spy how large the share of the loop is, and measure before and after under a realistic load. It needs a compiled package for my platform and does not run on Windows."],
+  ["t", "Why should a library not use `asyncio.create_task` if it wants to serve everybody?", "It ties the library to asyncio; under Trio there is no running asyncio loop, so there is a RuntimeError. In addition the task has no parent: the user cannot wait for it, its errors get lost, and it may still run when the call has long returned. With AnyIO I open a task group inside the function, so everything has ended when it returns, and it runs on both engines. If work has to go on for longer, I offer a context manager, or let the user hand in the group."],
+  ["t", "What did asyncio take over from Trio, and what is still different?", "TaskGroup is the nursery, ExceptionGroup and `except*` came from the need to report several errors, and `asyncio.timeout` is a small cancel scope with a clock. Different is that asyncio still has the free `create_task`, so structure is a choice and not a rule. Cancelling throws one error once and is aimed at a task, not at a block, for which it has to count with `cancelling` and `uncancel`. And an `await` is not always a checkpoint. asyncio cannot change this without breaking old programs, whereas Trio could begin anew."],
+  ["t", "How do AnyIO’s memory streams differ from `asyncio.Queue`?", "A stream has two ends as separate objects, one for sending and one for receiving, so it is clear who does what. Closing is built in: when all senders are closed, `async for` over the receiving end stops; when all receivers are gone, `send` raises BrokenResourceError. With several producers each gets a clone and closes its own. The size is 0 by default, so sending waits for a receiver, while the queue is unlimited by default. `asyncio.Queue` got `shutdown()` only in 3.13, and before that one had to help oneself with sentinels."],
+  ["t", "In a FastAPI application the connection is sometimes not given back when clients break off. What may be the reason?", "Starlette runs on AnyIO, and when the client breaks off, a cancel scope around the request is cancelled. In it every `await` raises CancelledError, also the one in the `finally` that wants to give the connection back. Code written for plain asyncio expects that the error comes only once. I put `with anyio.CancelScope(shield=True):` around the cleanup, with a time limit so that it cannot hang. I check it with a test that breaks off in the middle and then looks at the number of free connections in the pool."],
+  ["t", "What does `tg.start()` solve, and how would you do it with asyncio?", "It solves the gap between “task started” and “service ready”. `await tg.start(serve)` returns only when `serve` has called `task_status.started(value)`, for example after opening the port, and gives me the value. If the start fails, the error comes out at this line. In asyncio I create a Future, give it to the task, and the task sets the result when it is ready. I must also think of the error: if the task fails before that, I would wait for ever, so I wait for both with `asyncio.wait` and `FIRST_COMPLETED`."],
+  ["t", "What does `await` really hand over to the event loop?", "At the bottom of each chain of awaits there is a `yield`. What it yields travels through all coroutines up to whoever called `coro.send()`. With asyncio this is a Future, and the Task adds a callback to it so that it is called again when it is done. Trio uses signs of its own. That is why coroutines and loops can be combined freely in the language, but the lowest functions must fit the loop. A function that only awaits others is independent of it, and one that never waits even runs with a single `send(None)`."],
+  ["t", "You start a new project. asyncio, Trio or AnyIO?", "For an application asyncio: it is in the standard library, drivers for databases and frameworks support it, and new colleagues know it. I use its structured part, TaskGroup and `timeout`. If the project uses FastAPI, AnyIO is there anyway, and its memory streams and scopes may be mixed in as long as asyncio runs below. For a library that others are to use, I write the lowest layer with AnyIO and test it on both engines. Trio I would take for a self-contained program in which correct cancelling is the heart of the matter."],
+  ["c", "Drive it by hand", "Write `drive(coro, handle)`. It runs a coroutine without asyncio: each sign that comes out goes to `handle(sign)`, and its result is sent back in. If `handle` raises an exception, it is thrown into the coroutine at this place. Return the result of the coroutine.", `def drive(coro, handle):
+    coro.send(None)`, `import types
+@types.coroutine
+def ask(x):
+    return (yield x)
+async def add():
+    return await ask(1) + await ask(2)
+async def outer():
+    try:
+        await ask("bad")
+    except KeyError as e:
+        return ["caught", await ask(5), await add()]
+async def nothing():
+    return "n"
+def handle(s):
+    seen.append(s)
+    if s == "bad": raise KeyError(s)
+    return s * 10
+seen = []
+assert drive(add(), handle) == 30 and seen == [1, 2]
+assert drive(nothing(), handle) == "n"
+assert drive(outer(), handle) == ["caught", 50, 30]
+async def fails():
+    await ask("bad")
+try:
+    drive(fails(), handle)
+except KeyError:
+    pass
+else:
+    raise AssertionError("an error that is not caught must come out")`, `def drive(coro, handle):
+    step, value = coro.send, None
+    while True:
+        try:
+            sign = step(value)
+        except StopIteration as e:
+            return e.value
+        try:
+            step, value = coro.send, handle(sign)
+        except Exception as e:
+            step, value = coro.throw, e`],
+  ["c", "move_on_after for asyncio", "Write the async context manager `move_on_after(seconds)`: `async with move_on_after(5) as scope:`. When the time is over, the block ends without an exception, and `scope.timed_out` is True, otherwise False. A TimeoutError that the block raises itself and a cancel from outside must come out.", `import asyncio
+from contextlib import asynccontextmanager
+class Scope:
+    timed_out = False
+@asynccontextmanager
+async def move_on_after(seconds):
+    yield Scope()`, `import asyncio
+async def first():
+    async with move_on_after(0.02) as s:
+        await asyncio.sleep(3)
+        raise AssertionError("too late")
+    assert s.timed_out is True
+    async with move_on_after(3) as s:
+        await asyncio.sleep(0)
+    assert s.timed_out is False
+await asyncio.wait_for(first(), 1)
+async def own():
+    async with move_on_after(3):
+        raise TimeoutError("database")
+try:
+    await own()
+except TimeoutError as e:
+    assert str(e) == "database"
+else:
+    raise AssertionError("the TimeoutError of the block must come out")
+async def outside():
+    async with move_on_after(3):
+        await asyncio.sleep(3)
+t = asyncio.create_task(outside())
+await asyncio.sleep(0.01)
+t.cancel()
+await asyncio.wait([t], timeout=1)
+assert t.cancelled(), "a cancel from outside must pass"`, `import asyncio
+from contextlib import asynccontextmanager
+class Scope:
+    timed_out = False
+@asynccontextmanager
+async def move_on_after(seconds):
+    scope, limit = Scope(), asyncio.timeout(seconds)
+    try:
+        async with limit:
+            yield scope
+    except TimeoutError:
+        if not limit.expired():
+            raise
+        scope.timed_out = True`],
+  ["c", "Ready when it says so", "Write `async def start(tg, serve)` for an asyncio TaskGroup. `serve(started)` is a coroutine function that calls `started(value)` when it is ready. `start` begins it as a task of the group and returns the value as soon as it is there; the task goes on running. If `serve` ends without having called `started`, `start` raises RuntimeError.", `import asyncio
+async def start(tg, serve):
+    tg.create_task(serve(lambda value: None))
+    await asyncio.sleep(0.01)`, `import asyncio
+log = []
+async def server(started):
+    await asyncio.sleep(0.05)
+    log.append("open")
+    started(8080)
+    try:
+        await asyncio.sleep(60)
+    finally:
+        log.append("closed")
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        before = asyncio.all_tasks()
+        port = await start(tg, server)
+        assert port == 8080 and log == ["open"], (port, log)
+        new = asyncio.all_tasks() - before
+        assert len(new) == 1, "the server must go on running"
+        new.pop().cancel()
+    assert log == ["open", "closed"]
+await asyncio.wait_for(main(), 5)
+async def silent(started):
+    await asyncio.sleep(0)
+async def second():
+    async with asyncio.TaskGroup() as tg:
+        try:
+            await start(tg, silent)
+        except RuntimeError:
+            return "ok"
+assert await asyncio.wait_for(second(), 2) == "ok"`, `import asyncio
+async def start(tg, serve):
+    ready = asyncio.get_running_loop().create_future()
+    def started(value=None):
+        if not ready.done():
+            ready.set_result(value)
+    task = tg.create_task(serve(started))
+    await asyncio.wait([ready, task], return_when=asyncio.FIRST_COMPLETED)
+    if ready.done():
+        return ready.result()
+    raise RuntimeError("the task ended without calling started()")`],
+],
+/* == end anyio-trio-uvloop == */
 /* == asyncio-debugging == */
 'asyncio-debugging': [
   ["m", "`save(order)` is called without `await`, and `save` is a coroutine function. What happens?", ["The order is saved in the background","SyntaxError","Nothing is saved; later there is a RuntimeWarning “was never awaited”","The call blocks the loop"], 2, "The call only makes a coroutine object. It is thrown away without having run a single line."],
@@ -1501,7 +1803,7 @@ async def main():
     t = asyncio.create_task(bad())
     await asyncio.sleep(0.01)
     print(t.done(), t.cancelled(), repr(t.exception()))
-await main()`, ["False False None","True True KeyError('x')","KeyError: 'x'","True False KeyError('x')"], 3, "The error does not come out by itself. It lies in the task until you ask for it."],
+await main()`, ["False False None","True True KeyError('x')","KeyError: 'x'","True False KeyError('x')"], 3, "The error does not come out by itself. It lies in the task until you ask for it.", {"local":"the loop of the browser prints the error itself"}],
   ["o", `import asyncio
 from unittest.mock import AsyncMock
 async def main():
@@ -1590,7 +1892,7 @@ async def main():
     await asyncio.sleep(0)
     time.sleep(0.1)
     print(await t > 0.05)
-await main()`, ["False","True","None","TimeoutError"], 1, "While `time.sleep` blocks, the loop cannot wake up the task. It comes about 90 ms late."],
+await main()`, ["False","True","None","TimeoutError"], 1, "While `time.sleep` blocks, the loop cannot wake up the task. It comes about 90 ms late.", {"local":"the loop of the browser cannot be blocked like this"}],
   ["o", `import asyncio
 async def inner():
     await asyncio.sleep(1)
@@ -1642,7 +1944,7 @@ async def pulse(report, every, stop):
             async with asyncio.timeout(every):
                 await stop.wait()
         except TimeoutError:
-            report(max(0.0, loop.time() - start - every))`],
+            report(max(0.0, loop.time() - start - every))`, {"local":"the loop of the browser cannot be blocked like this"}],
   ["c", "Nothing gets lost", "Write `watch(task, report)`. When the task ends with an exception, `report(name, exception)` is called once, with the name of the task. For a normal end or a cancel nothing is reported. `watch` is an ordinary function and returns the task.", `def watch(task, report):
     task.add_done_callback(lambda t: report(t.get_name(), t.exception()))
     return task`, `import asyncio

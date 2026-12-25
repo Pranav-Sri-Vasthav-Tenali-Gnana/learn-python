@@ -11,12 +11,13 @@
 // Bank text:  %bank <id>, then blocks  =m  =o [3.15]  (question or code, four lines “- wrong” / “* right”, “! why”),  =t (question, “! answer” ≥ 200 characters),
 //   =c Title  (goal, starter, tests, solution, separated by lines with ---)
 // Async programs end with `await main()` (top level), never asyncio.run: the browser has a running loop.
+// `lib: AnyIO 4` in the same places: needs a package; set LIBPY to a python.exe that has it. `norun` after #CODE: shown only.
 // `local: why` (needs subprocess, threads, a terminal: not in the browser) also works after =o, =o 3.15 and at the end of a =c title.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 const [cmd, mod, file, sid, names] = process.argv.slice(2), rd = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const J = JSON.stringify, tl = s => '`' + s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${') + '`';
 // '3.15 local: starts a process' -> ['', { py, local }]; for a title the text before `local:` stays
-const opts = h => { const [a, w] = h.split(/\s*\blocal:\s*/), py = a.match(/^\d\.\d+$/)?.[0]; return [py ? '' : a.trim(), { ...(py ? { py } : {}), ...(w ? { local: w.trim() } : {}) }]; };
+const opts = h => { const lib = h.match(/\blib:\s*(.*)$/); if (lib) return [h.slice(0, lib.index).trim(), { lib: lib[1].trim() }]; const [a, w] = h.split(/\s*\blocal:\s*/), py = a.match(/^\d\.\d+$/)?.[0]; return [py ? '' : a.trim(), { ...(py ? { py } : {}), ...(w ? { local: w.trim() } : {}) }]; };
 // runs a file with top-level await, as the playground does
 const AWAIT = 'import ast, asyncio, inspect, sys; r = eval(compile(open(sys.argv[1], encoding="utf8").read(), "main.py", "exec", ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), {"__name__": "__main__"}); inspect.iscoroutine(r) and asyncio.run(r)';
 const tail = o => Object.keys(o).length ? ', ' + J(o) : '';
@@ -52,9 +53,10 @@ if (cmd === 'bank') {
       p.forEach((x, i) => { const w = x.split(/\s+/).length; if (w < 55 || w > 112) console.log('words:', n, i + 1, w); });
       steps.push(`    { tag: ${J(tag)}, n: ${J(n)}, h: ${J(title)}, ${v ? `v: ${J(v)}, ` : ''}\n      p: [${J(p[0])},\n          ${J(p[1])}],\n      c: ${J(c)}, ${bad ? 'bad' : 'on'}: ${J([key])}, o: ${J({ mem: { l: n, c: m, hl: [2] } })},\n      f: ${J([[key, 'mem', bad ? 'bad' : 'good', m[1]]])}, note: ${J(g('N'))}, m: ${J(m)}${t.length ? `,\n      table: ${J(t)}` : ''} },`);
     } else if (h.startsWith('CODE')) {
-      const [, name, more] = h.slice(5).trim().match(/^(\S+)\s*(.*)$/), { py, local } = opts(more)[1], f = path.join(os.tmpdir(), '_author_run.py'); fs.writeFileSync(f, b);
-      const r = spawnSync('py', ['-' + (py || '3.14'), '-X', 'utf8', ...(/^await /m.test(b) ? ['-c', AWAIT] : []), f], { encoding: 'utf8' }); if (r.status) console.log(name, 'EXIT', r.status, r.stderr); else if (r.stderr) console.log(name, 'STDERR', r.stderr);
-      const o = r.stdout.replace(/\r\n/g, '\n'); console.log(`--- ${name}, ${b.split('\n').length} lines\n${o}`); codes.push(`{ title: 'PYTHON', name: ${J(name)}, ${py ? `py: ${J(py)}, ` : ''}${local ? `local: ${J(local)}, ` : ''}src: ${tl(b)}, out: ${tl(o)} }`);
+      const [, name, more] = h.slice(5).trim().match(/^(\S+)\s*(.*)$/), norun = more.trim() === "norun", { py, local, lib } = opts(more)[1], f = path.join(os.tmpdir(), '_author_run.py'); fs.writeFileSync(f, b);
+      if (norun) { codes.push(`{ title: 'PYTHON', name: ${J(name)}, norun: true, src: ${tl(b)} }`); continue; }
+      const r = spawnSync(lib ? process.env.LIBPY : 'py', [...(lib ? [] : ['-' + (py || '3.14')]), '-X', 'utf8', ...(/^await /m.test(b) ? ['-c', AWAIT] : []), f], { encoding: 'utf8' }); if (r.status) console.log(name, 'EXIT', r.status, r.stderr); else if (r.stderr) console.log(name, 'STDERR', r.stderr);
+      const o = r.stdout.replace(/\r\n/g, '\n'); console.log(`--- ${name}, ${b.split('\n').length} lines\n${o}`); codes.push(`{ title: 'PYTHON', name: ${J(name)}, ${py ? `py: ${J(py)}, ` : ''}${local ? `local: ${J(local)}, ` : ''}${lib ? `lib: ${J(lib)}, ` : ''}src: ${tl(b)}, out: ${tl(o)} }`);
     } else if (h.startsWith('QUIZ')) quiz = JSON.parse(b); else cheat = b.split('\n');
   }
   put(`js/lessons/${mod}.js`, M.id, `lesson({\n  min: ${M.min || 30},\n  learn: ${J(M.learn)},\n  met: ["Input", "Operation", "Result"],\n  boxes: ${J(M.boxes)},\n  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},\n  steps: [\n${steps.join('\n')}\n  ],\n  code: ${codes[0]},\n  codes: [${codes.slice(1).join(', ')}],\n  quiz: ${J(quiz)},\n  cheat: ${J(cheat)},\n})`, `import { lesson } from '../mk.js';\n\n`);

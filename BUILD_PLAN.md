@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S04 done, S05 half done (m26). 17 parts, 66 modules, 413 lessons: 126 written, all in `READY` (22 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 passed on its own (51).
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is the rest of S05: m28 Professional asyncio (add it to PLAYS and READY in js/course.js).
+Status 2026-12-25: S00 to S05 done. 17 parts, 66 modules, 413 lessons: 133 written, all in `READY` (23 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51) and m28 (88) passed on their own.
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is S06: m27 Processes & Parallelism + m29 CPython from the Inside (add both to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -123,3 +123,6 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Local helpers, not committed: `bash drafts/bin/one.sh <module> <lesson>` (lesson, bank, scenes and all checks), `bash drafts/bin/again.sh "<lessons>" 3` (repeats the programs under load).
 - Thread questions can depend on luck: run `again.sh` before a module is READY. A starter must fail every time, so force the gap with a `Barrier`, never with a short `sleep` or a hope for a switch.
 - CPython 3.10+ switches threads only at function starts, loop jumps and calls: `n += 1` never loses updates in a test, `n += f()` does. The free-threaded build is not installed here, so give no measured numbers for it.
+- Pyodide’s event loop is not asyncio’s own: `time.sleep` does not make it late, and it prints unhandled task errors itself. Questions about slow callbacks or the exception handler are `local`.
+- asyncio timing: keep at least 0.2 s between two moments a program compares, or it fails under load.
+- Third-party code (AnyIO): `lib: anyio` in the header. `author.mjs` runs it with the Python in the env variable `LIBPY`; `verify-python.mjs --lib=<python.exe> <ids>` checks it (anaconda3 has AnyIO 4.7), without `--lib` it is skipped. `#CODE name norun` shows code that is never run (Trio, uvloop are not installed).
