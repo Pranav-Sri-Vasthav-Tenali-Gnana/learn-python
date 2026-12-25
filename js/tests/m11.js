@@ -27,7 +27,7 @@ print(f.__code__.co_varnames, f.__code__.co_argcount)`, ["('a', 'b', 'c') 2", "(
   ['o', `import dis
 print([i.opname for i in dis.get_instructions(compile("x = 60 * 60 * 24", "<s>", "exec"))][1:3])`, ["['LOAD_CONST', 'STORE_NAME']", "['LOAD_CONST', 'LOAD_CONST']", "['BINARY_OP', 'STORE_NAME']", "['RESUME', 'LOAD_CONST']"], 0, 'Folded into one constant.'],
   ['o', `import dis
-print(dis.get_instructions(compile("x = 60 * 60", "<s>", "exec")).__next__().opname, tuple(i.argval for i in dis.get_instructions(compile("60 * 60", "<s>", "eval")) if i.opname == "LOAD_CONST"))`, ["RESUME (3600,)", "LOAD_CONST (60, 60)", "RESUME (60,)", "BINARY_OP (3600,)"], 0, 'Folded constant.'],
+print(dis.get_instructions(compile("x = 60 * 60", "<s>", "exec")).__next__().opname, compile("60 * 60", "<s>", "eval").co_consts)`, ["RESUME (3600,)", "LOAD_CONST (60, 60)", "RESUME (60,)", "BINARY_OP (3600,)"], 0, 'Folded constant.'],
   ['o', `x = 1
 def f():
     try:
@@ -186,7 +186,7 @@ print("k" in cache)
 del b
 print("k" in cache)`, ["True\nFalse", "True\nTrue", "False\nFalse", "KeyError"], 0, 'Weak values disappear.'],
   ['o', `x, y = 256, int("256")
-p, q = 100000, int("100000")
+p, q = 257, int("257")
 print(x is y, p is q, p == q)`, ["True False True", "True True True", "False False True", "True False False"], 0, 'Small-int cache.'],
   ['o', `import sys
 a = "".join(["dyn", "amic_key"])

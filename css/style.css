@@ -90,11 +90,6 @@ main{overflow:auto;min-width:0}
 .btn.primary:hover{filter:brightness(1.08)}
 .btn:disabled{opacity:.4;cursor:default}
 .svgwrap{position:relative;aspect-ratio:1000/520;width:100%}
-.trace-ctl{display:flex;justify-content:center;align-items:center;gap:12px;padding:0 10px 10px;color:var(--muted);font:12px monospace}
-.trace-ctl .btn{padding:3px 12px}
-.trace-text{fill:var(--text);font:600 17px monospace}
-.trace-label{fill:var(--muted);font:600 14px sans-serif;letter-spacing:1px}
-.trace-payload{fill:var(--bg);font:700 16px monospace}
 .svgwrap svg{position:absolute;inset:0;width:100%;height:100%}
 .legend{display:flex;gap:14px;padding:6px 12px 10px;font:11px 'IBM Plex Mono';color:var(--muted)}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
@@ -450,10 +445,3 @@ body.vz-open{overflow:hidden}
 .hublinks a{color:var(--acc);text-decoration:none;font-size:13.5px}
 .hublinks a i{color:var(--muted);font-style:normal;font-size:12px;margin-left:4px}
 .soon{font:600 10px 'IBM Plex Mono';color:var(--muted);border:1px solid var(--line2);border-radius:999px;padding:1px 7px;vertical-align:middle;margin-left:6px}
-
-.examples{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
-.examples button[aria-pressed=true]{color:var(--acc);border-color:currentColor}
-.codeview details{margin:14px 0;border-block:1px solid var(--line);padding:10px 0}
-.codeview summary{cursor:pointer;color:var(--acc)}
-.codeview textarea{display:block;width:100%;margin:6px 0;padding:8px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:13px monospace}
-.codeview output,.codeview label{font-size:13px}

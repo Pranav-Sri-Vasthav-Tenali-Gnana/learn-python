@@ -21,7 +21,6 @@ export function lesson(L) {
     if (s.note) o.note = { t: s.note, s: s.bad?.length ? 'bad' : s.on?.length ? 'good' : '' };
     for (const [k, v] of Object.entries(s.o || {})) o[k] = { ...(o[k] || {}), ...v };
     const out = { tag: s.tag, n: s.n, h: s.h, p: s.p, o };
-    if (s.flow) out.flow = s.flow;
     for (const k of ['c', 'm', 'table', 'd', 'f', 'notes', 'show', 'add', 'hide', 'v', 'hub']) if (s[k]) out[k] = s[k];
     return out;
   });

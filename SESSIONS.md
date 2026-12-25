@@ -13,13 +13,11 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 
 ## Setup
 - [x] **S00** · Structure: SYLLABUS.md, course index with “coming soon”, hub links, checking tools, plan files · done 2026-12-24
-- [x] **S01** · O · Engine: Pyodide 0.26.4 (3.12) → 314.x (3.14) with all banks re-verified in the browser; code tabs (`codes`), verified output,
-  version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end · done 2026-12-24
+- [ ] **S01** · O · Engine: Pyodide 0.26.4 (3.12) → 314.x (3.14) with all banks re-verified in the browser; code tabs (`codes`), verified output,
+  version badges (“Run on Python 3.15”) and paste-your-output box as in learn-java; Python 3.14 and 3.15 for verify-python; one model lesson (`list-internals`) end to end
 
 ## Tier 1: what interviews and daily work test
-
-**Every content session, including upgrades** — animate the data in every lesson. Follow STYLE.md, run `node tools/checkflows.mjs <module>` and verify motion, pause, frame controls and replay in the browser before ticking the line.
-- [x] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18) · done 2026-12-24 · step animations across S01 and S02
+- [ ] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18)
 - [ ] **S03** · S · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15)
 - [ ] **S04** · S · m16 The Python Platform & Toolchain + m22 Python Version by Version (15)
 - [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13)

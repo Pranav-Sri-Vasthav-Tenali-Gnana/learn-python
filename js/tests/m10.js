@@ -26,7 +26,7 @@ print(sys.getswitchinterval())`, ["0.005", "0.001", "5", "0.1"], 0, 'Default swi
 def inc():
     global n
     n += 1
-ops = [i.opname for i in dis.get_instructions(inc) if i.opname.endswith("_GLOBAL") or i.opname == "BINARY_OP"]
+ops = [i.opname for i in dis.get_instructions(inc) if i.opname not in ("RESUME", "RETURN_CONST", "RETURN_VALUE", "LOAD_CONST")]
 print(ops)`, ["['LOAD_GLOBAL', 'BINARY_OP', 'STORE_GLOBAL']", "['INPLACE_ADD']", "['LOAD_GLOBAL', 'STORE_GLOBAL']", "[]"], 0, 'Load, add and store are separate steps.'],
   ['o', `import threading
 lock = threading.Lock()

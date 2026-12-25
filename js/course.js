@@ -482,7 +482,7 @@ export const MODULES = [
     ['career-portfolio-python', 'Portfolio & Open Source', 'Projects, CV evidence, first contributions, staying current'] ] },
 ];
 // Edited by hand (the generator keeps them). READY: lessons and banks written and verified; others show “coming soon”.
-export const READY = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm15', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14', 'm19', 'm17']);
+export const READY = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm15', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14']);
 // DEEP: older modules already raised to the 13–15 step standard. New modules always follow it.
 export const DEEP = new Set([]);
 export const LEGACY = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm15', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14']);

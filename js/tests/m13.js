@@ -413,10 +413,10 @@ m = mock.MagicMock()
 m.__len__.return_value = 3
 m.__getitem__.side_effect = lambda i: i * 10
 print(len(m), m[4], bool(m))`, ["3 40 True", "0 40 True", "3 None True", "TypeError"], 0, 'MagicMock supports dunders.'],
-  ['o', `import inspect
+  ['o', `import asyncio
 from unittest import mock
 am = mock.AsyncMock(return_value="data")
-print(inspect.iscoroutinefunction(am), await am(1))
+print(asyncio.iscoroutinefunction(am), await am(1))
 am.assert_awaited_once_with(1)`, ["True data", "False data", "True <coroutine>", "TypeError"], 0, 'AsyncMock for coroutines.'],
   ['o', `class FakeClock:
     def __init__(self, t): self.t = t

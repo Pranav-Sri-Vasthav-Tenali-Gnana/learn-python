@@ -7,8 +7,6 @@
 - Module complete: add its id to `READY` in js/course.js. Existing module raised to this standard: add it to `DEEP`.
 
 ## Lesson shape
-- Design each diagram for the selected step. A learner should see what changed and why without reading the paragraphs. Reuse and resize the original SVG nodes. Show concrete values moving between their roles, the resulting state, and any stop or error. Never add a second diagram above the original.
-- Give every new step its own `flow`, for example `flow: [['items', 'iter()', 'iterator'], ['next(it)', '1', 'x = 1'], ['next(it)', 'StopIteration', 'exit loop']]`. Each hop shows the source, moving value or operation and destination. Optionally append source and target box indices (zero-based). Include intermediate state, branches and termination where relevant. Keep labels short. Never invent output. The fallback in `js/flows.js` is for older lessons.
 - `min`, `learn` (5–6 outcomes), `met` (3 metric labels), `boxes` (4–5: [key, label, icon, sub]), `extra.mem` chips node for state pictures,
   `steps` (**13–15**), `code` (+ optional `codes` tabs), `quiz` (3), `cheat` (5–8 lines).
 - Icons: only those in js/scene.js (server user doc db llm tool search gear shield chart bolt graph code chat clock lock globe layers filter check x …).
@@ -40,7 +38,7 @@
 `{ title: 'PYTHON', name: 'cache.py', src, out, py?, local?, lib?, norun?, noviz? }`
 - `src` is a template literal: escape backticks and `${`; write `\\n` for a `\n` inside a Python string.
 - `out` is required: run `node tools/verify-python.mjs <id> --print` and paste. Deterministic only: no ids, timings, set order, dates, paths.
-- `py: '3.15'`: needs at least that version (shown on the code tab). `local: 'reason'`: runs on CPython, not in the browser (threads,
+- `py: '3.15'`: needs at least that version (S01 adds the badge). `local: 'reason'`: runs on CPython, not in the browser (threads,
   subprocess, sockets). `lib: 'Django 6.1'`: needs packages; S09 (databases) extends verify-python with a venv for them. `norun`: illustration only.
 - `noviz: true` when the program needs more than 500 traced steps, uses top-level await, randomness or timing.
 - In the browser write `await main()` instead of `asyncio.run(main())`; verify-python accepts it as well.
@@ -57,7 +55,7 @@ print(a)`, ['[1]', '[1, 2]', '[2]', 'TypeError'], 1, '+= changes the shared list
 ['c', 'Title', 'Goal: exact names and signatures.', `starter that runs but fails`, `assert f(2) == 4, "why"`, `solution`],   // optional 7th { py, local }
 ```
 - `o` that raises: the option is the last traceback line (`ValueError: …`). Distractors are the real mistakes.
-- The browser has no threads or subprocesses: mark such tasks `local`. Top-level PEP 695 classes work on Pyodide 314.0.8.
+- The browser has no threads or subprocesses: mark such tasks `local`. Define PEP 695 classes inside a function until S01 is done.
 - Last step: `node tools/balance.mjs js/tests/<module>.js` (spreads answer positions).
 
 ## Verify (print only failures)

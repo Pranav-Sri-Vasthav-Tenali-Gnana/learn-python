@@ -1,5 +1,5 @@
 // Runs every piece of Python in lessons and banks on a real CPython and compares it with what the course claims.
-//   node tools/verify-python.mjs [ids...] [--print] [--python=3.14]     (no ids = every READY module; --print shows lesson outputs)
+//   node tools/verify-python.mjs [ids...] [--print]     (no ids = every READY module; --print shows lesson outputs)
 // Lesson blocks: run, output must equal `out`. `o`: prints exactly the marked option (or ends in that error).
 // `c`: the starter fails the tests, the solution passes. Skipped: `norun`, `lib` packages that are not installed, missing versions.
 // Interpreter: the newest one installed; a block or question with py: '3.14' needs at least that version.
@@ -10,9 +10,8 @@ import { cpus, tmpdir } from 'node:os';
 const args = process.argv.slice(2), want = args.filter(a => !a.startsWith('--')), show = args.includes('--print');
 const RUN = fileURLToPath(new URL('./pyrun_one.py', import.meta.url)), LIMIT = 20000, JOBS = Math.max(2, Math.min(6, cpus().length - 2));
 const list = spawnSync('py', ['-0p'], { encoding: 'utf8' }).stdout || '';
-const requested = args.find(a => a.startsWith('--python='))?.slice(9);
-const pys = [...list.matchAll(/-V:(\d+)\.(\d+)\s+\*?\s*(\S.*python\.exe)/g)].filter(m => !requested || requested === m[1] + '.' + m[2]).map(m => ({ v: +m[1] * 100 + +m[2], exe: m[3].trim() })).sort((a, b) => b.v - a.v);
-if (!pys.length) { console.log('verify-python: no matching Python found by `py -0p`'); process.exit(1); }
+const pys = [...list.matchAll(/-V:(\d+)\.(\d+)\s+\*?\s*(\S.*python\.exe)/g)].map(m => ({ v: +m[1] * 100 + +m[2], exe: m[3].trim() })).sort((a, b) => b.v - a.v);
+if (!pys.length) { console.log('verify-python: no Python found by `py -0p`'); process.exit(1); }
 const num = s => { const [a, b] = String(s).split('.'); return +a * 100 + +b; };
 const norm = s => String(s ?? '').replace(/\r/g, '').replace(/[ \t]+$/gm, '').trim();
 const run = (job, exe) => new Promise(res => {

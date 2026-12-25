@@ -1,8 +1,8 @@
-// Runs Python (CPython 3.14 compiled to WebAssembly by Pyodide) off the main thread, so the page stays
+// Runs Python (CPython 3.12 compiled to WebAssembly by Pyodide) off the main thread, so the page stays
 // responsive and the playground can terminate this worker to stop runaway code.
-const cdn = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
-import './vizpy.js';   // defines self.VIZ_PY, the tracer used by the visualizer
-const ready = import(cdn + 'pyodide.mjs').then(({ loadPyodide }) => loadPyodide({ indexURL: cdn })).then(async py => { await py.runPythonAsync(self.VIZ_PY); return py; });
+importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');
+importScripts('./vizpy.js');   // defines self.VIZ_PY, the tracer used by the visualizer
+const ready = loadPyodide().then(async py => { await py.runPythonAsync(self.VIZ_PY); return py; });
 ready.then(py => postMessage({ type: 'ready', version: py.runPython('import sys; sys.version.split()[0]') }))
   .catch(e => postMessage({ type: 'fatal', error: String(e) }));
 
@@ -16,7 +16,7 @@ const clean = msg => {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 };
 
-self.onmessage = async e => {
+onmessage = async e => {
   const { id, code, tests, kind } = e.data;
   const py = await ready;
   if (kind === 'trace') {
@@ -27,14 +27,13 @@ self.onmessage = async e => {
   const out = [];
   py.setStdout({ batched: s => out.push(s) });
   py.setStderr({ batched: s => out.push(s) });
-  const ns = py.runPython('dict()');
+  const ns = py.globals.get('dict')();
   ns.set('__name__', '__main__');
   const t0 = performance.now();
   try {
     await py.loadPackagesFromImports(code);
     await py.runPythonAsync(code, { globals: ns, filename: '<playground>' });
   } catch (err) {
-    ns.destroy();
     return postMessage({ id, type: 'done', ok: false, out: out.join('\n'), error: clean(err.message), ms: performance.now() - t0 });
   }
   let test = null;
@@ -42,6 +41,5 @@ self.onmessage = async e => {
     try { await py.runPythonAsync(tests, { globals: ns, filename: '<tests>' }); test = { passed: true }; }
     catch (err) { test = { passed: false, error: clean(err.message) }; }
   }
-  ns.destroy();
   postMessage({ id, type: 'done', ok: true, out: out.join('\n'), test, ms: performance.now() - t0 });
 };
