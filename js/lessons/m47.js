@@ -612,4 +612,214 @@ def catch_up():
   cheat: ["`f.s(1)`: called as `f(result, 1)`. `f.si(1)`: called as `f(1)`. Options: `.set(queue=…, countdown=…)`.","Chain `a.s() | b.s()`: one after the other. Group: all at once, results in the order of the group.","Chord: group plus end; counts in the result backend, so no `ignore_result` for its parts.","Failure: chain stops, chord end does not run. `flow.on_error(f.si(id))`, or errors as return values.","Pass on ids and paths. Large quantities in pages (`chunks`, `itertools.batched`).","Beat: one copy, `timezone`, lock against overlapping, job asks “what is still open?”.","Watch: age of the oldest message, error rate, duration, last success (dead man’s switch).","“Where is it right now?” → state in your own table. Days, persons, undoing → Temporal."],
 }),
 /* == end celery-workflows == */
+/* == rq-dramatiq-arq == */
+'rq-dramatiq-arq': lesson({
+  min: 30,
+  learn: ["Name what RQ, Dramatiq, ARQ and Taskiq do differently from Celery","Compare queues by their defaults, not by their feature lists","Choose between processes, threads and async for tasks","Know when a table in the database is enough","Decide for a project, and give reasons","Move from one queue to another without losing work"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["simple","RQ","box","Redis, one process per job"],["solid","Dramatiq","shield","safe defaults"],["async","ARQ, Taskiq","bolt","for async code"],["table","Your database","db","SKIP LOCKED"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A lorry for three letters", h: "Do I always need Celery?", 
+      p: ["A small shop sends mails and makes thumbnails: two kinds of tasks, a few thousand a day. The team has introduced Celery, and with it 200 pages of documentation, forty settings, and a surprise with the visibility timeout. Celery can do all of it and more. But who needs a van does not buy a lorry. At the other end another team has written everything in FastAPI with `async`, and their tasks do nothing but wait for other services. Celery starts eight processes for that.",
+          "For both there is something more suitable. **RQ** is the simple one, **Dramatiq** the one with safe defaults, **ARQ** and **Taskiq** are built for `async`. And sometimes the database you have anyway is enough. The ideas of the previous lessons remain the same everywhere: at least once, idempotent, retries, limits. Different is what happens if you set nothing. That is exactly what this lesson compares."],
+      c: ["key","The ideas are the same everywhere. What differs is what happens if you set nothing."], on: ["simple"], o: {"mem":{"l":"A lorry for three letters","c":["2 kinds of tasks, 5,000 a day","Celery with 40 settings","RQ or Dramatiq would be running after an hour"],"hl":[2]}},
+      f: [["simple","mem","good","Celery with 40 settings"]], note: "Celery 5.7 · RQ 3.1 · Dramatiq 2.2 · ARQ 0.28 · Taskiq 0.13", m: ["2 kinds of tasks, 5,000 a day","Celery with 40 settings","RQ or Dramatiq would be running after an hour"] },
+    { tag: "CONCEPT", n: "RQ", h: "How simple can a queue be?", 
+      p: ["`queue = Queue(connection=Redis())`, then `queue.enqueue(send_invoice, 17)`. That is all: no app object, no decorator, any importable function is a task. Start the worker with `rq worker`. For each job it creates a **new process** by fork, runs it, and the process ends. This is slow to start, some milliseconds each time, but very clean: no leak, no left-over state, and a crash hits only this one job. The main process stays alive and puts the job among the failed ones.",
+          "Errors go into the `FailedJobRegistry`, where you can look at them and start them again; the default is no retry, `retry=Retry(max=3, interval=[10, 60, 300])` switches it on. The rest fits on a page: `enqueue_in` for later, `depends_on` for an order, `rq cron` for regular jobs, and since 3.0 a rate limit. Only Redis or Valkey is possible as a broker. And the arguments are pickled by default, so nobody else may get into this Redis; `JSONSerializer` is available."],
+      c: ["key","RQ: any function, only Redis, a new process per job. Simple and clean, not fast."], on: ["simple"], o: {"mem":{"l":"RQ","c":["queue.enqueue(send_invoice, 17)","rq worker makes a process for it","finished, process gone, memory free"],"hl":[2]}},
+      f: [["simple","mem","good","rq worker makes a process for it"]], note: "queue.enqueue(send_invoice, 17, retry=Retry(max=3, interval=[10, 60, 300]))", m: ["queue.enqueue(send_invoice, 17)","rq worker makes a process for it","finished, process gone, memory free"] },
+    { tag: "CONCEPT", n: "Dramatiq", h: "What does “safe by default” mean?", 
+      p: ["Dramatiq came about out of annoyance with Celery’s defaults. `@dramatiq.actor` makes a function an *actor*, `send_invoice.send(17)` sends. Without a single setting: the message is confirmed **after** the work, a failed one is repeated up to twenty times with growing pauses, a task may run for ten minutes, and what fails for good ends up in a dead-letter queue, where it stays for a week. With Celery you have to switch each of these on.",
+          "The worker is `dramatiq shop.tasks`, with several processes and eight threads in each, so it suits waiting work directly. Broker: RabbitMQ or Redis. Everything around the task is **middleware**: time limits, retries, metrics for Prometheus, your own things. Results, rate limits and `group` or `pipeline` exist too, but as an addition. Regular jobs it does not do itself; for these take cron, APScheduler or `dramatiq-crontab`. As retries are on, the rule applies from the first day: write idempotent tasks."],
+      c: ["key","Dramatiq: late confirmation, 20 retries with backoff, time limit and dead letters without any setting."], on: ["solid"], o: {"mem":{"l":"Dramatiq","c":["@dramatiq.actor, nothing else","mail server is down for an hour","tried again and again until it works"],"hl":[2]}},
+      f: [["solid","mem","good","mail server is down for an hour"]], note: "@dramatiq.actor(max_retries=5, time_limit=60_000)   # milliseconds", m: ["@dramatiq.actor, nothing else","mail server is down for an hour","tried again and again until it works"] },
+    { tag: "CONCEPT", n: "Async queues", h: "What if my tasks are async def?", 
+      p: ["Your code calls ten services with `await`. In Celery you would write `asyncio.run(…)` in each task: a new event loop each time, no shared connection pool, and one process per task. An async worker instead has **one loop** and runs hundreds of tasks in it at the same time. The HTTP client and the database pool are opened once at the start and passed to each task. For waiting work one process can replace fifty.",
+          "The price is that of asyncio: a single blocking call, such as `requests.get` or a large PDF, stops all tasks in this process. Time limits work only at an `await`. So computing goes into a process pool or a queue of its own. **ARQ** was the first popular one of this kind, small and with Redis, but it is in maintenance mode: errors are corrected, new things do not come. **Taskiq** is its lively successor, with several brokers and a style like FastAPI, but still with a zero in front of its version number."],
+      c: ["key","One loop, hundreds of waiting tasks, shared connections. One blocking call stops all."], on: ["async"], o: {"mem":{"l":"Async queues","c":["300 calls of 2 seconds","prefork with 8 processes: 75 s","async with 100 at once: 6 s"],"hl":[2]}},
+      f: [["async","mem","good","prefork with 8 processes: 75 s"]], note: "ARQ: maintenance mode. Taskiq: active, version 0.x.", m: ["300 calls of 2 seconds","prefork with 8 processes: 75 s","async with 100 at once: 6 s"] },
+    { tag: "CONCEPT", n: "Taskiq from close up", h: "What does it look like with FastAPI?", 
+      p: ["`broker = RedisStreamBroker(url)`, `@broker.task async def send_invoice(order_id: int, http: Annotated[Client, TaskiqDepends(client)])`, and to send it `await send_invoice.kiq(17)`. The dependencies are known from FastAPI, and with `taskiq-fastapi` you can even use the same ones. The arguments are checked by Pydantic, and since `kiq` is typed, mypy notices a wrong argument already at the place where it is sent.",
+          "The broker is a package of its own: Redis Streams, RabbitMQ, NATS, Kafka. Look at each of them: does it confirm? What happens to a message whose worker has died? A Redis list, for example, does not confirm, Redis Streams do. Retries are a middleware that you have to add, regular jobs are done by `taskiq scheduler`, of which, as with beat, exactly one may run. It is young: the interface can still change. So pin the version, and keep the logic in normal functions."],
+      c: ["key","Taskiq feels like FastAPI: types, dependencies, async. Choose a broker that confirms, and add retries."], on: ["async"], o: {"mem":{"l":"Taskiq from close up","c":["await send_invoice.kiq(17)","Redis Streams, taskiq worker","the task gets the shared HTTP client"],"hl":[2]}},
+      f: [["async","mem","good","Redis Streams, taskiq worker"]], note: "broker = RedisStreamBroker(url).with_middlewares(SmartRetryMiddleware(…))", m: ["await send_invoice.kiq(17)","Redis Streams, taskiq worker","the task gets the shared HTTP client"] },
+    { tag: "THEORY", n: "Compare the defaults", h: "What happens if you set nothing?", 
+      p: ["Feature lists look nearly the same. More honest are the questions from the lesson about reliability, asked of each tool without a single setting. Worker dies in the middle: with Celery the task is lost, with Dramatiq it comes again, with RQ it is noticed and counts as failed. The function raises an exception: Celery and RQ note a failure and stop, Dramatiq repeats it twenty times. The function hangs: Celery waits for ever, RQ ends it after three minutes, Dramatiq after ten.",
+          "None of these is wrong, but you should know it. Three minutes in RQ surprise anybody whose report takes five. Twenty repetitions surprise anybody whose task is not idempotent. And “for ever” surprises nearly everybody. So write a small table for your project, with your settings in it: confirmation, retries, limit, what becomes of the failed ones. If you can fill it in, you have understood your queue. If not, you will fill it in at night."],
+      c: ["key","Ask each queue: worker dies? exception? hangs? Where do the failed ones go?"], on: ["solid"], o: {"mem":{"l":"Compare the defaults","c":["the function hangs, no setting","Celery: for ever","RQ: 3 minutes, Dramatiq: 10 minutes"],"hl":[2]}},
+      f: [["solid","mem","good","Celery: for ever"]], note: "Queue(default_timeout=600)   # RQ, seconds", m: ["the function hangs, no setting","Celery: for ever","RQ: 3 minutes, Dramatiq: 10 minutes"],
+      table: [["Without settings","Celery","RQ","Dramatiq"],["worker dies","lost","failed","runs again"],["exception","failed","failed","20 retries"],["hangs","for ever","180 s","10 min"],["arguments","JSON","pickle","JSON"]] },
+    { tag: "SOLUTION", n: "The table as a queue", h: "Is my PostgreSQL enough?", 
+      p: ["A table `jobs` with id, name, arguments, `run_at`, attempts and state. The web app inserts a row, **in the same transaction** as the order. So the whole problem “sent before the commit” is gone, as is the outbox. A worker takes the next one with `SELECT … WHERE run_at <= now() ORDER BY run_at LIMIT 1 FOR UPDATE SKIP LOCKED`. `FOR UPDATE` locks the row, `SKIP LOCKED` lets other workers take the next one instead of waiting. If the worker dies, its transaction ends, and the row is free again.",
+          "There are finished libraries for this: **Procrastinate** and PGQueuer, also with `LISTEN/NOTIFY`, so that nobody has to ask every second. Some hundred to a few thousand jobs per second are possible, which is more than most shops need. The limit is something else: a long job holds a transaction open, which hinders the cleaning of tables. So for long jobs set the state to “running” with a time and commit, and take back what is too old."],
+      c: ["key","The job is in the same transaction as the data. `FOR UPDATE SKIP LOCKED` gives each worker a different row."], on: ["table"], o: {"mem":{"l":"The table as a queue","c":["INSERT order, INSERT job, COMMIT","both or neither","no broker, no gap, one thing less to operate"],"hl":[2]}},
+      f: [["table","mem","good","both or neither"]], note: "SELECT id FROM jobs WHERE run_at <= now() ORDER BY run_at LIMIT 1 FOR UPDATE SKIP LOCKED", m: ["INSERT order, INSERT job, COMMIT","both or neither","no broker, no gap, one thing less to operate"] },
+    { tag: "CONCEPT", n: "What has changed lately", h: "Which news matter to you?", 
+      p: ["**Django 6.0** has brought `django.tasks`: `@task` and `.enqueue()` as a common interface. Django defines only this interface; the delivery is done by a backend, and the built-in ones are for development and tests. For real operation you add one that keeps jobs in the database or in Redis. So a library can offer tasks without deciding on a queue for you. **RQ 3.0** added rate limits, made `rq cron` use the local time zone in place of UTC, and officially supports Python 3.15.",
+          "**Celery 5.7** can count and repeat tasks whose child process was killed, and recognises the CPU limit of a container. **Dramatiq 2** has cleaned up old interfaces and is tested with free-threaded Python, in which its threads can really compute at the same time. **ARQ** only gets corrections. Before every change of a major version read the list of breaking changes, and let the queues run empty first, since old messages meet new code there too."],
+      c: ["key","Django 6.0 brings the interface, not the worker. Before a major update read the breaking changes and empty the queues."], on: ["simple"], o: {"mem":{"l":"What has changed lately","c":["send_mail.enqueue(17) with django.tasks","a backend decides: table, Redis","the code remains the same when you change"],"hl":[2]}},
+      f: [["simple","mem","good","a backend decides: table, Redis"]], note: "RQ 3.0: rq cron counts in local time and no longer in UTC", m: ["send_mail.enqueue(17) with django.tasks","a backend decides: table, Redis","the code remains the same when you change"] },
+    { tag: "PROBLEM", n: "Traps when choosing", h: "Which reasons are bad?", 
+      p: ["“It is faster.” In comparisons, empty tasks run through the queue, thousands per second. Your task makes a PDF and takes a second. Whether the queue needs 0.2 or 2 milliseconds for it does not matter. “It has more features.” Each one that you do not use is still in the documentation your colleague has to read. “It is new and modern.” Look at the date of the last release, the number of people who maintain it, and the open errors about lost tasks.",
+          "And “we will write it ourselves”. A list in Redis with `LPUSH` and `BRPOP` is finished in twenty lines. Then a worker dies, and the message is gone. So you add a second list, then a clock, then retries, then a page to look at it, and after a year you have a bad Celery that only one person understands. The table with SKIP LOCKED is an exception, since the database already does the hard part: locking and releasing when somebody dies."],
+      c: ["warn","Empty benchmarks, long feature lists and self-made Redis lists are bad advisers. Look at failures and maintenance."], bad: ["simple"], o: {"mem":{"l":"Traps when choosing","c":["BRPOP takes the message out","worker dies","nobody knows that it existed"],"hl":[2]}},
+      f: [["simple","mem","bad","worker dies"]], note: "2 ms or 0.2 ms per message, with a task of 1,000 ms?", m: ["BRPOP takes the message out","worker dies","nobody knows that it existed"] },
+    { tag: "TRADE-OFF", n: "Which one for whom?", h: "What do I recommend?", 
+      p: ["**A database and few jobs**: a table or Procrastinate. **Simple, synchronous, Redis is there**: RQ, or Dramatiq if nothing may get lost. **Everything is async**: Taskiq, and test the behaviour at a crash yourself. **Many teams, workflows, several queues, RabbitMQ**: Celery, because everybody knows it, because there is an answer to each question, and because Flower, Sentry and OpenTelemetry support it. **Processes over days**: none of them, but Temporal. **Django**: since 6.0 it has an interface of its own, `django.tasks`, behind which different queues can stand.",
+          "For most new projects with ordinary synchronous code I would begin with Dramatiq, or with the table, if the number is small. With Celery I would first set the values from the last lesson but one. What counts more than the choice: tasks are thin shells around normal functions. Then changing the queue later is a matter of a day and not of a quarter."],
+      c: ["key","Few jobs: table. Simple: RQ. Safe: Dramatiq. Async: Taskiq. Large and with workflows: Celery."], on: ["simple"], o: {"mem":{"l":"Which one for whom?","c":["Django shop, PostgreSQL, 5,000 mails a day","no broker so far","a table or Procrastinate, done"],"hl":[2]}},
+      f: [["simple","mem","good","no broker so far"]], note: "from django.tasks import task   # Django 6.0", m: ["Django shop, PostgreSQL, 5,000 mails a day","no broker so far","a table or Procrastinate, done"],
+      table: [["Situation","Tool"],["PostgreSQL, few jobs","table, Procrastinate"],["Redis, simple","RQ"],["nothing may get lost","Dramatiq"],["async code","Taskiq"],["workflows, many teams","Celery"],["days, persons","Temporal"]] },
+    { tag: "CASE", n: "Changing without a loss", h: "How do I get from Celery to Dramatiq?", 
+      p: ["The logic is in `invoices.send(order_id)`, a normal function. Around it there is a shell of three lines for Celery, and now a second one for Dramatiq. Step one: start workers for both. Both shells call the same function, and the key in the database prevents doubles, also between the two systems. Step two: a switch per kind of task decides where the web app sends. First the thumbnails, a week later the mails, last the payments.",
+          "Step three: when nothing has been sent to Celery for a week, look into its queues. Not only the normal ones, also the messages with `countdown` that are waiting in the memory of the workers, and the regular jobs of beat, which are easily forgotten. Only then switch it off. So there was never a night with a big change, and at any time you could go back with a switch. It works like this for every exchange of a part: both at the same time, a switch, small portions, and the old one goes last."],
+      c: ["key","Logic in normal functions, both systems at once, a switch per task, the old one goes last."], on: ["solid"], o: {"mem":{"l":"Changing without a loss","c":["shell for Celery and shell for Dramatiq","both call invoices.send(17)","switch: thumbnails today, payments last"],"hl":[2]}},
+      f: [["solid","mem","good","both call invoices.send(17)"]], note: "SENDER = {\"thumbnail\": \"dramatiq\", \"invoice\": \"celery\"}", m: ["shell for Celery and shell for Dramatiq","both call invoices.send(17)","switch: thumbnails today, payments last"] },
+    { tag: "INTERVIEW", n: "“Why did you choose this queue?”", h: "What do they want to hear?", 
+      p: ["Not a list of features but a decision. “We had PostgreSQL, about 5,000 jobs a day and two developers. The jobs had to be stored together with the order. So we took a table with SKIP LOCKED, and saved ourselves a broker and an outbox. If we ever had thousands per second or workflows, we would change, and as the tasks are normal functions, this would be easy.” Numbers, reason, limit and a way out: that is an answer from practice.",
+          "Further questions: “RQ or Celery?” RQ for simple things with Redis; a process per job, few settings. “What does Dramatiq do better?” The defaults: late confirmation, retries, limits, dead letters. “Celery with async?” It has no async pool of its own for `async def`; so `asyncio.run` in the task, or a queue made for it. “What does SKIP LOCKED do?” Give each worker a different row without anybody waiting. “Why not a Redis list?” BRPOP takes the message out before the work."],
+      c: ["key","Numbers, reason, limit and way out. And know the defaults of your own queue."], on: ["table"], o: {"mem":{"l":"“Why did you choose this queue?”","c":["“RQ or Celery?”","first ask: how many, what kind, what may get lost?","then recommend"],"hl":[2]}},
+      f: [["table","mem","good","first ask: how many, what kind, what may get lost?"]], note: "“The tasks are normal functions, so we could change.”", m: ["“RQ or Celery?”","first ask: how many, what kind, what may get lost?","then recommend"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["All queues solve the same problem. Ask each one: when does it confirm, what does it repeat, when does it give up, and where do the failed ones go? RQ is the simplest, with a process per job. Dramatiq has the safest defaults. Taskiq fits async code, ARQ only gets corrections. Celery can do the most and wants the most knowledge. A table in PostgreSQL is enough surprisingly often, and stores job and data together.",
+          "Keep the logic in normal functions and make them idempotent. Then the choice is not a marriage. Up to now the broker was a black box into which the library writes. But RabbitMQ and Kafka can do much more than hold tasks. They connect programs that know nothing of each other, also in other languages. In the next two lessons you talk to them directly."],
+      c: ["key","Confirmation, retries, limit, failed ones: four questions for each queue. Logic in normal functions."], on: ["simple"], o: {"mem":{"l":"The rules","c":["a new project","how many, sync or async, what may get lost?","the smallest tool that answers all three"],"hl":[2]}},
+      f: [["simple","mem","good","how many, sync or async, what may get lost?"]], note: "table → RQ / Dramatiq / Taskiq → Celery → Temporal", m: ["a new project","how many, sync or async, what may get lost?","the smallest tool that answers all three"] },
+  ],
+  code: { title: 'PYTHON', name: "table_queue.py", src: `import json, sqlite3
+
+class Jobs:
+    """A queue as a table. In PostgreSQL: SELECT ... FOR UPDATE SKIP LOCKED instead of the lease."""
+    def __init__(self, lease=60):
+        self.db, self.lease = sqlite3.connect(":memory:", isolation_level=None), lease
+        self.db.execute("""CREATE TABLE jobs (id INTEGER PRIMARY KEY, name TEXT, args TEXT, run_at REAL,
+                           attempts INTEGER DEFAULT 0, state TEXT DEFAULT 'ready', error TEXT)""")
+        self.db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT)")
+
+    def add(self, name, *args, run_at=0):
+        self.db.execute("INSERT INTO jobs (name, args, run_at) VALUES (?, ?, ?)", (name, json.dumps(args), run_at))
+
+    def take(self, now):
+        """One step for the database: choose a row and mark it. A dead worker's job is free after the lease."""
+        return self.db.execute("""
+            UPDATE jobs SET state = 'running', attempts = attempts + 1, run_at = :now + :lease
+            WHERE id = (SELECT id FROM jobs WHERE state IN ('ready', 'running') AND run_at <= :now ORDER BY run_at, id LIMIT 1)
+            RETURNING id, name, args, attempts""", {"now": now, "lease": self.lease}).fetchone()
+
+    def finish(self, id):
+        self.db.execute("UPDATE jobs SET state = 'done' WHERE id = ?", (id,))
+
+    def fail(self, id, now, attempts, error, max_attempts=3):
+        state = "failed" if attempts >= max_attempts else "ready"
+        self.db.execute("UPDATE jobs SET state = ?, run_at = ?, error = ? WHERE id = ?", (state, now + 10 * 2 ** attempts, error, id))
+
+jobs = Jobs()
+jobs.db.execute("BEGIN")
+jobs.db.execute("INSERT INTO orders VALUES (17, 'Ann')")
+jobs.add("invoice", 17)
+jobs.db.execute("COMMIT")                                   # order and job: both or neither
+jobs.db.execute("BEGIN")
+jobs.db.execute("INSERT INTO orders VALUES (18, 'Bob')")
+jobs.add("invoice", 18)
+jobs.db.execute("ROLLBACK")
+print("jobs after one commit and one rollback:", jobs.db.execute("SELECT count(*) FROM jobs").fetchone()[0])
+
+jobs.add("thumbnail", 5)
+jobs.add("broken", 1)
+one, two = jobs.take(now=0), jobs.take(now=0)
+print("two workers, different rows:", one[1], two[1])
+jobs.finish(one[0])
+print("the second worker dies. At 30:", jobs.take(now=30)[1], "- at 61:", (again := jobs.take(now=61))[1:3], "attempt", again[3])
+jobs.finish(again[0])
+
+now = 100
+while job := jobs.take(now):                                # the broken one until it gives up
+    id, name, args, attempts = job
+    jobs.fail(id, now, attempts, "no such file")
+    print(f"  {name}: attempt {attempts} at {now}")
+    now += 200
+print(jobs.db.execute("SELECT name, state, attempts, error FROM jobs").fetchall())`, out: `jobs after one commit and one rollback: 1
+two workers, different rows: invoice thumbnail
+the second worker dies. At 30: broken - at 61: ('thumbnail', '[5]') attempt 2
+  broken: attempt 2 at 100
+  broken: attempt 3 at 300
+[('invoice', 'done', 1, None), ('thumbnail', 'done', 2, None), ('broken', 'failed', 3, 'no such file')]
+` },
+  codes: [{ title: 'PYTHON', name: "async_worker.py", src: `import asyncio, heapq
+
+class Clock:
+    """Simulated time, so that the comparison takes no real seconds."""
+    def __init__(self): self.now, self.sleeping, self.n = 0.0, [], 0
+    async def sleep(self, seconds):
+        self.n += 1
+        event = asyncio.Event()
+        heapq.heappush(self.sleeping, (self.now + seconds, self.n, event))
+        await event.wait()
+    async def run(self, main):
+        task = asyncio.ensure_future(main)
+        while not task.done():
+            for _ in range(5): await asyncio.sleep(0)
+            if self.sleeping and not task.done():
+                self.now, _, event = heapq.heappop(self.sleeping)
+                event.set()
+        return task.result()
+
+async def worker(jobs, clock, at_once):
+    """One loop, a semaphore, a shared context: the core of ARQ and Taskiq."""
+    context, limit, done = {"http": "one shared client"}, asyncio.Semaphore(at_once), []
+    async def one(name, func):
+        async with limit:
+            try:
+                done.append((name, await func(context)))
+            except Exception as error:
+                done.append((name, repr(error)))
+    async with asyncio.TaskGroup() as group:
+        for name, func in jobs:
+            group.create_task(one(name, func))
+    return done
+
+async def main():
+    for at_once in 1, 8, 100:
+        clock = Clock()
+        async def call(context): await clock.sleep(2); return "ok"
+        await clock.run(worker([(i, call) for i in range(300)], clock, at_once))
+        print(f"300 calls of 2 s, {at_once:3} at once: {clock.now:5.0f} s")
+
+    clock = Clock()
+    async def good(context): return context["http"]
+    async def bad(context): raise ValueError("wrong address")
+    print(await clock.run(worker([("good", good), ("bad", bad), ("good again", good)], clock, 2)))
+
+asyncio.run(main())`, out: `300 calls of 2 s,   1 at once:   600 s
+300 calls of 2 s,   8 at once:    76 s
+300 calls of 2 s, 100 at once:     6 s
+[('good', 'one shared client'), ('bad', "ValueError('wrong address')"), ('good again', 'one shared client')]
+` }, { title: 'PYTHON', name: "three_shells.py", norun: true, src: `def send_invoice(order_id: int) -> None:            # the logic: a normal, idempotent function
+    ...
+
+# --- RQ 3.1:  rq worker default
+from redis import Redis
+from rq import Queue, Retry
+Queue(connection=Redis()).enqueue(send_invoice, 17, retry=Retry(max=3, interval=[10, 60, 300]), job_timeout=60)
+
+# --- Dramatiq 2.2:  dramatiq shop.tasks
+import dramatiq
+@dramatiq.actor(max_retries=6, time_limit=60_000, queue_name="mail")
+def invoice_actor(order_id: int) -> None:
+    send_invoice(order_id)
+invoice_actor.send(17)
+
+# --- Taskiq 0.13:  taskiq worker shop.tasks:broker
+from taskiq_redis import RedisStreamBroker
+broker = RedisStreamBroker("redis://localhost:6379")
+@broker.task(task_name="invoice.send")
+async def invoice_task(order_id: int) -> None:
+    await asyncio.to_thread(send_invoice, order_id)
+# await invoice_task.kiq(17)` }],
+  quiz: [["What does Dramatiq do without any setting if a task fails?",["It reports the failure and stops","It repeats it up to twenty times with growing pauses","It deletes it"],1,"Therefore the tasks have to be idempotent from the beginning."],["What does `FOR UPDATE SKIP LOCKED` do in a jobs table?",["It deletes locked rows","It waits for the other worker","Each worker gets a different row, and nobody waits"],2,"When a worker dies, its lock ends with its transaction."],["What stops all tasks of an async worker at once?",["A blocking call such as `requests.get`","An `await` of a slow service","An exception in one task"],0,"All run in one loop. Blocking things belong in threads or processes."]],
+  cheat: ["RQ: `queue.enqueue(func, 17)`, only Redis/Valkey, new process per job, timeout 180 s, no retries unless `Retry(…)`, pickle.","Dramatiq: `@dramatiq.actor`, `f.send(17)`. Late confirmation, 20 retries with backoff, 10 minutes, dead letters by default.","ARQ: async with Redis, maintenance mode. Taskiq: async, types and dependencies like FastAPI, version 0.x.","Table: job in the same transaction, `FOR UPDATE SKIP LOCKED`; ready-made: Procrastinate.","Four questions: when does it confirm, what does it repeat, when does it give up, where do the failed ones go?","Computing → processes. Waiting → threads or async. One blocking call stops an async worker.","Never a bare Redis list: `BRPOP` removes the message before the work.","Tasks are thin shells around normal functions. Changing: both systems, a switch per task, the old one last."],
+}),
+/* == end rq-dramatiq-arq == */
 };
