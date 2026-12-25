@@ -1698,4 +1698,255 @@ class Account:
         return cls(owner, int(cents))`],
 ],
 /* == end interview-python-vs-java == */
+/* == interview-system-python == */
+'interview-system-python': [
+  ["m", "“The API is slow.” What is the best first answer?", ["“I would put Redis in front.”","“I would rewrite it with async.”","“All routes or one? Since when? What was changed?”","“Python is slow, that is normal.”"], 2, "Without these questions every measure is a guess."],
+  ["m", "An hour after a deployment many errors appear. What do you do first?", ["Roll back, then look for the cause in peace","Search the logs for the cause until it is found","Wait whether it goes away","Start a new deployment with more logs"], 0, "Stopping the damage comes before understanding."],
+  ["m", "The average is 100 ms, p99 is 5 s. What does that mean?", ["Everything is fine","99 % of requests take 5 s","The measurement is wrong","One request in a hundred takes 5 s or longer"], 3, "A page with 50 requests is therefore hit with a probability of about 40 %."],
+  ["m", "A trace shows 300 short SQL queries in one request. What is it?", ["A missing index","N+1: rows load their relations one by one","A deadlock","A full pool"], 1, "Load together, and guard the number with a test."],
+  ["m", "A worker hangs, CPU at 0 %. Which tool shows the line without a restart?", ["`timeit`","`cProfile`","`py-spy dump`","`dis`"], 2, "It looks into the running process from outside."],
+  ["m", "What does `requests.get(url)` do by default if the server never answers?", ["It waits for ever","It gives up after 30 seconds","It tries three times","It returns None"], 0, "Always pass `timeout=(connect, read)`."],
+  ["m", "A pod is ended every night with code 137. What does this mean?", ["The program called exit","A syntax error","The network was gone","It was killed, mostly because of the memory limit"], 3, "137 = 128 + 9, signal KILL. Then look at the memory curve."],
+  ["m", "The memory jumps at one certain route and falls again afterwards. What is likely?", ["A leak in a global cache","This route loads too much at once","The collector is switched off","Too many workers"], 1, "Repair: generator, blocks, streamed answer."],
+  ["m", "What makes repeating a payment harmless?", ["A longer time limit","A second server","An idempotency key with a UNIQUE constraint","Checking in Python whether it exists already"], 2, "Checking first is not enough: two attempts can arrive at the same time."],
+  ["m", "Why does one add chance to the pauses between repetitions?", ["So that not all clients come back at the same moment","So that it cannot be guessed","Because clocks are inaccurate","It saves memory"], 0, "Otherwise the recovering service is knocked down again by the wave."],
+  ["m", "What does a circuit breaker do after many failures?", ["It switches off the server","It repeats faster","It deletes the queue","It answers at once for a while without asking the service"], 3, "That spares the weak service, and the own workers do not wait."],
+  ["m", "Three levels each repeat three times. How many calls can reach the last service?", ["9","27","3","6"], 1, "3 × 3 × 3. So repeat only on one level."],
+  ["m", "5 million requests a day: how many per second on average, roughly?", ["5","500","50","5000"], 2, "A day has about 100,000 seconds."],
+  ["m", "200 requests per second, 50 ms each. How many synchronous workers are busy on average?", ["10","200","4","50"], 0, "200 × 0.05. Add some reserve for the peak."],
+  ["m", "Why 302 and not 301 for a short link with statistics?", ["301 is out of date","302 is faster","301 needs HTTPS","Browsers remember a 301 and then no longer ask you"], 3, "Then later calls would not be counted, and the target could not be changed."],
+  ["m", "Where do the clicks of a short link go so that the redirect stays fast?", ["Into a synchronous call to the statistics","Into a queue, a worker adds them up","Into the cookie of the user","Nowhere"], 1, "The user does not wait for something that does not concern them."],
+  ["m", "A nightly job creates 5000 reports. How do you notice that it did not run at all?", ["By the error message","By the logs of the job","By an alarm that expects a result at a certain time","By the customers"], 2, "Something that does not run reports no error either."],
+  ["m", "What does a cache cost?", ["Data may be out of date, and one needs a plan for deleting","Nothing","Only money","It makes the database slower"], 0, "That is why one names the maximum age that is acceptable."],
+  ["m", "Three people build a new product. Which structure do you suggest at first?", ["Twelve microservices","A service for each table","Two languages, for safety","One application with clear modules and one database"], 3, "With a named moment when the first part would be cut out."],
+  ["m", "How do you speak about a breakdown in an interview?", ["“That never happened to me.”","Effect, noticed, stopped, cause, what is different since then","With the name of the colleague who was to blame","With all internal details"], 1, "Without blame, with numbers, without secrets of the company."],
+  ["o", `import math
+xs = sorted([10] * 90 + [500] * 9 + [9000])
+def p(q):
+    return xs[math.ceil(q / 100 * len(xs)) - 1]
+print(sum(xs) / len(xs), p(50), p(95), p(99))`, ["144.0 10 10 500","144.0 10 500 9000","144.0 10 500 500","10.0 10 500 9000"], 2, "The average suits nobody. p99 is the 99th value, the single 9000 lies above it."],
+  ["o", `pauses = [min(20, 2 ** n) for n in range(6)]
+print(pauses, sum(pauses))`, ["[1, 2, 4, 8, 16, 20] 51","[2, 4, 8, 16, 20, 20] 70","[1, 2, 4, 8, 16, 32] 63","[0, 2, 4, 8, 16, 20] 50"], 0, "Growing pauses with a limit. Before each a random part would be added."],
+  ["o", `B = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+def code(n):
+    s = ""
+    while n:
+        n, r = divmod(n, 62)
+        s = B[r] + s
+    return s or "0"
+print(code(61), code(62), code(3844), 62 ** 7 > 10 ** 12)`, ["Z 10 100 False","61 62 3844 True","Z 01 001 True","Z 10 100 True"], 3, "Like writing numbers with 62 digits. 3844 is 62²."],
+  ["o", `seen, paid = {}, []
+def pay(key, amount):
+    if key in seen:
+        return seen[key]
+    paid.append(amount)
+    seen[key] = f"ok {amount}"
+    return seen[key]
+print(pay("a", 5), pay("a", 5), pay("b", 5), len(paid))`, ["ok 5 ok 5 ok 5 3","ok 5 ok 5 ok 5 2","ok 5 None ok 5 2","ok 5 ok 5 ok 5 1"], 1, "The second attempt with key a gets the stored answer. Key b is another payment."],
+  ["o", `state, fails, log = "closed", 0, []
+for ok in [0, 0, 0, 1, 1]:
+    if state == "open":
+        log.append("skip")
+        state = "half"
+        continue
+    if ok:
+        fails, state = 0, "closed"
+        log.append("ok")
+    else:
+        fails += 1
+        log.append("err")
+        if fails >= 2:
+            state = "open"
+print(log, state)`, ["['err', 'err', 'err', 'ok', 'ok'] closed","['err', 'err', 'skip', 'skip', 'ok'] half","['err', 'err', 'skip', 'ok', 'ok'] closed","['err', 'err', 'skip', 'ok', 'ok'] half"], 2, "After two failures it opens and skips one call. The next is a trial, and it succeeds."],
+  ["o", `from collections import OrderedDict
+class LRU(OrderedDict):
+    def __init__(self, n):
+        super().__init__(); self.n = n
+    def put(self, k, v):
+        self[k] = v
+        self.move_to_end(k)
+        if len(self) > self.n:
+            self.popitem(last=False)
+c = LRU(2)
+for k in "abac":
+    c.put(k, 1)
+print(list(c))`, ["['a', 'c']","['b', 'c']","['a', 'b']","['a', 'b', 'c']"], 0, "The second a moves to the end, so b is the oldest when c comes."],
+  ["o", `def busy(per_day, ms, peak=1):
+    return per_day / 100_000 * peak * ms / 1000
+print(busy(2_000_000, 100), busy(2_000_000, 100, peak=5), busy(100_000, 50))`, ["20.0 100.0 0.5","2.0 5.0 0.05","0.2 1.0 0.05","2.0 10.0 0.05"], 3, "20 per second times 0.1 seconds are two busy workers, ten at the peak."],
+  ["o", `rows = range(10)
+def blocks(xs, n):
+    block = []
+    for x in xs:
+        block.append(x)
+        if len(block) == n:
+            yield block
+            block = []
+    if block:
+        yield block
+print([len(b) for b in blocks(rows, 4)], len(list(blocks([], 4))))`, ["[4, 4] 0","[4, 4, 2] 0","[4, 4, 2] 1","[4, 4, 4] 0"], 1, "The last block is smaller. In this way a million rows need little memory."],
+  ["o", `def limit(times, now, n=3, window=10):
+    times[:] = [t for t in times if t > now - window]
+    if len(times) >= n:
+        return False
+    times.append(now)
+    return True
+t = []
+print([limit(t, now) for now in (0, 1, 2, 3, 10, 11, 12)])`, ["[True, True, True, False, False, False, False]","[True, True, True, False, False, True, True]","[True, True, True, False, True, True, True]","[True, True, True, True, True, True, True]"], 2, "At 10 the call from second 0 leaves the window, at 11 the one from 1, and so on."],
+  ["o", `import heapq
+free = [0, 0]
+ends = []
+for job in [6, 1, 1, 1]:
+    start = heapq.heappop(free)
+    heapq.heappush(free, start + job)
+    ends.append(start + job)
+print(ends, max(ends))`, ["[6, 1, 2, 3] 6","[6, 1, 7, 2] 7","[6, 7, 8, 9] 9","[6, 1, 2, 9] 9"], 0, "Two workers. While one does the long job, the other does the three short ones."],
+  ["o", `p = 0.99
+print(f"{p ** 2:.4f} {1 - (1 - p) ** 2:.4f} {1 - p ** 50:.0%}")`, ["0.9801 0.9801 39%","0.9999 0.9801 61%","0.9801 0.9999 39%","0.9801 0.9999 50%"], 2, "Two services one behind the other get less reliable, two side by side more reliable."],
+  ["o", `cache = {}
+def get(k, now, load, ttl=10):
+    v, end = cache.get(k, (None, -1))
+    if now < end:
+        return v
+    v = load()
+    cache[k] = v, now + ttl
+    return v
+price = 5
+a = get("x", 0, lambda: price)
+price = 7
+print(a, get("x", 9, lambda: price), get("x", 10, lambda: price))`, ["5 7 7","5 5 5","7 7 7","5 5 7"], 3, "Until second 9 the cache shows the old price. That is the price of a cache."],
+  ["t", "“The API is slow since yesterday. How do you go about it?”", "I ask first: all routes or one, all customers or some, how slow, and what was deployed yesterday. If it hurts badly and there was a deployment, I roll it back. Then I open the trace of a slow request and look in which of four places the time lies: database, foreign service, own code, or waiting for a free worker or connection. Accordingly I repair: load together, index, time limit and cache, better algorithm. Then I measure again, say the number, and add a test or alarm so that it is noticed earlier next time."],
+  ["t", "“A Celery worker hangs. What do you do?”", "First I start another worker beside it, so that the queue is worked off. I do not restart the hanging one yet, but look into it with `py-spy dump`, that shows the line of each thread. If it stands in a socket, a time limit is missing. If it stands at a lock, I look for the second thread. If it waits for the database, `pg_stat_activity` shows who blocks. After that I repair the cause and add time limits for tasks, and an alarm on the age of the oldest message, since that shows a standstill earlier than the length."],
+  ["t", "“How do you prevent double payments?”", "I assume that every request can come twice, since after a lost answer the client cannot know whether it worked. The client creates an idempotency key per order and sends it with every attempt. I store it with a UNIQUE constraint in the same transaction as the payment, together with the answer. A second attempt finds the key and gets the same answer. The provider gets a key too. Jobs in the queue follow the same rule. In addition a nightly comparison with the provider finds whatever got through nevertheless."],
+  ["t", "“A foreign service is unreliable. How do you protect your system?”", "Every call gets a time limit, a short one for connecting and a longer one for reading. I repeat only errors that pass and only harmless calls, at most two or three times, with growing pauses and chance, and only on one level. A circuit breaker stops asking for a while after several failures. For the user there is a plan B: the last known value or an answer without this part. What need not happen at once goes into a queue. And I limit how many workers may wait for this service at the same time."],
+  ["t", "“Design a link shortener.”", "I ask for numbers: say ten million new links per year and a thousand calls per second. Two routes: POST creates, GET redirects with 302. One table with a code as the primary key, target, owner, expiry. The code: seven random characters of 62, UNIQUE, a new attempt at a collision. Since reading outweighs writing by far, Redis stands in front of PostgreSQL. Clicks go into a queue and are added up. Weak points: harmful targets, so a check and a limit per user; a single very popular link; and a failure of Redis, which the database must be able to bear."],
+  ["t", "“How many servers do you need for ten million requests per day?”", "A day has about 100,000 seconds, so that is 100 per second on average, and with a factor of five for the peak 500. If a request takes 100 milliseconds, 50 synchronous workers are busy at the peak. With reserve I plan for about 80, that is, two to three servers with sixteen cores, and at least two anyway because of failures. Then I check the bottleneck: 500 requests with four queries each are 2000 queries per second, which one PostgreSQL can manage with good indexes. Finally I would measure with a load test instead of believing."],
+  ["t", "“When do you take a cache, and what is difficult about it?”", "If the same thing is read much more often than changed, and calculating or fetching it is expensive. First I look whether an index or a better query is enough, since a cache adds a second truth. Difficult is the deleting: either an expiry, then I must say how old data may be, or deleting at each change, then I must know all places. In addition many requests can calculate the same value at the moment of expiry; a lock per key helps. And the system must bear it when the cache is empty."],
+  ["t", "“Monolith or microservices?”", "With a small team I begin with one application, one database and clear modules. One deployment, one transaction, simple debugging. Services pay off when several teams get in each other’s way, or when a part has completely different needs, for example much CPU. The price is high: network errors, no common transaction, versions of interfaces, tracing across services. So I would cut out single parts, first those with a clear border, such as reports or sending e-mails. The mistake I want to avoid is a distributed monolith, in which everything still has to be deployed together."],
+  ["t", "“Tell me about a breakdown that you caused.”", "I choose a real one and tell it in this order: effect, discovery, immediate measure, cause, change. For example: a migration locked a big table, orders failed for twenty minutes. An alarm reported it after two, I rolled back. The cause was an index without CONCURRENTLY. Since then every migration runs with a lock timeout and is tried first on a copy of realistic size. I speak of the missing net and not of guilty people, name numbers, and leave out internal details and names of customers."],
+  ["t", "“Every night the memory limit is exceeded. How do you find the cause?”", "I look at the shape of the curve. If it climbs evenly with the requests, something is kept, such as a cache without a limit. If it jumps, I look for what runs at this time: at night perhaps an export that loads all rows. Then I reproduce it in a test environment, take two snapshots with tracemalloc, and compare them by line. The export becomes a generator with blocks, the cache gets an upper limit. As a bandage workers restart after a number of requests. I do not just raise the limit, since a leak fills that as well."],
+  ["c", "Percentiles and guilty routes", "Write `slow_routes(records, limit)`: `records` are pairs `(route, milliseconds)`. Return a list of `(route, p95, count)` for all routes whose p95 is greater than `limit`, the slowest first, with equal p95 by name. p95 is the value at place ⌈0.95 · n⌉ of the sorted times (counted from 1), calculated without floats, since 0.95 is not exact.", `def slow_routes(records, limit):
+    times = {}
+    for route, ms in records:
+        times[route] = ms
+    return [(r, t, 1) for r, t in times.items() if t > limit]`, `R = [("/a", 100)] * 95 + [("/a", 9000)] * 5 + [("/b", 700)] * 3 + [("/c", 50)] * 18 + [("/c", 800)] * 2
+assert slow_routes(R, 500) == [("/c", 800, 20), ("/b", 700, 3)], slow_routes(R, 500)
+assert slow_routes(R + [("/a", 9000)], 500)[0] == ("/a", 9000, 101), "now the 96th value is slow"
+assert slow_routes([], 1) == []
+assert slow_routes([("/x", 5)], 5) == [], "greater, not equal"
+assert slow_routes([("/b", 9), ("/a", 9)], 1) == [("/a", 9, 1), ("/b", 9, 1)]
+assert slow_routes(iter([("/z", 3), ("/z", 1)]), 2) == [("/z", 3, 2)]
+assert slow_routes([("/n", i) for i in range(1, 201)], 0) == [("/n", 190, 200)]`, `from collections import defaultdict
+
+def slow_routes(records, limit):
+    times = defaultdict(list)
+    for route, ms in records:
+        times[route].append(ms)
+    out = []
+    for route, xs in times.items():
+        xs.sort()
+        place = -(-95 * len(xs) // 100)
+        p95 = xs[place - 1]
+        if p95 > limit:
+            out.append((route, p95, len(xs)))
+    return sorted(out, key=lambda r: (-r[1], r[0]))`],
+  ["c", "The circuit breaker", "Write `class Breaker(limit, pause, clock)` with `call(f)`. Closed: calls run; after `limit` failures one after the other it opens. Open: `call` raises `OpenError` without running f. When `pause` seconds have passed since opening, one trial is let through: if it succeeds, it closes, if it fails, it opens again for a whole pause. A success resets the count. Exceptions of f come out unchanged. The attribute `state` is `\"closed\"`, `\"open\"` or `\"half-open\"`.", `class OpenError(Exception): ...
+
+class Breaker:
+    def __init__(self, limit, pause, clock):
+        self.limit, self.pause, self.clock = limit, pause, clock
+        self.state = "closed"
+    def call(self, f):
+        return f()`, `now = 0
+b = Breaker(2, 10, lambda: now)
+runs = []
+def bad():
+    runs.append("bad")
+    raise ValueError("down")
+def good():
+    runs.append("good")
+    return 7
+def fails(f, kind):
+    try:
+        b.call(f)
+    except kind:
+        return True
+    return False
+assert b.state == "closed" and b.call(good) == 7
+assert fails(bad, ValueError) and b.call(good) == 7 and fails(bad, ValueError)
+assert b.state == "closed", "a success resets the count"
+assert fails(bad, ValueError) and b.state == "open"
+runs.clear()
+now = 9
+assert fails(good, OpenError) and runs == [], "f must not run"
+now = 10
+assert b.state == "half-open", "the pause is over"
+assert fails(bad, ValueError) and b.state == "open", "one failed trial is enough"
+now = 19
+assert fails(good, OpenError)
+now = 20
+assert b.call(good) == 7 and b.state == "closed"
+assert fails(bad, ValueError) and b.state == "closed", "the count begins anew"`, `class OpenError(Exception): ...
+
+class Breaker:
+    def __init__(self, limit, pause, clock):
+        self.limit, self.pause, self.clock = limit, pause, clock
+        self.failures, self.opened = 0, None
+
+    @property
+    def state(self):
+        if self.opened is None:
+            return "closed"
+        return "half-open" if self.clock() - self.opened >= self.pause else "open"
+
+    def call(self, f):
+        state = self.state
+        if state == "open":
+            raise OpenError
+        try:
+            result = f()
+        except Exception:
+            self.failures += 1
+            if state == "half-open" or self.failures >= self.limit:
+                self.opened = self.clock()
+            raise
+        self.failures, self.opened = 0, None
+        return result`],
+  ["c", "How long does the night take?", "Write `plan(jobs, workers)`: `jobs` is a list of durations, each free worker takes the next job in this order. Return `(end, idle)`: when the last job is finished, and how long all workers together stood idle until then. Then write `needed(jobs, end)`: the smallest number of workers with which `plan` is finished by `end`, or `None` if it is impossible.", `def plan(jobs, workers):
+    return sum(jobs) / workers, 0
+
+def needed(jobs, end):
+    return sum(jobs) // end`, `assert plan([6, 1, 1, 1], 2) == (6, 3), plan([6, 1, 1, 1], 2)
+assert plan([1, 1, 1, 6], 2) == (7, 5), "the order counts"
+assert plan([5], 3) == (5, 10)
+assert plan([], 4) == (0, 0)
+assert plan([2, 2, 2], 1) == (6, 0)
+assert needed([6] * 5000, 3600) == 9
+assert needed([6, 1, 1, 1], 6) == 2 and needed([6, 1, 1, 1], 9) == 1
+assert needed([6, 1], 5) is None, "one job alone is too long"
+assert needed([], 5) == 1
+import time
+t = time.perf_counter()
+assert needed(list(range(1, 3001)), 3000) >= 1501
+assert time.perf_counter() - t < 6`, `import heapq
+
+def plan(jobs, workers):
+    free, end = [0] * workers, 0
+    for job in jobs:
+        done = heapq.heappop(free) + job
+        heapq.heappush(free, done)
+        end = max(end, done)
+    return end, end * workers - sum(jobs)
+
+def needed(jobs, end):
+    if not jobs:
+        return 1
+    if max(jobs) > end:
+        return None
+    n = max(1, -(-sum(jobs) // end))             # fewer cannot be enough
+    while plan(jobs, n)[0] > end:
+        n += 1
+    return n`],
+],
+/* == end interview-system-python == */
 };

@@ -1242,4 +1242,164 @@ lazy, stops early: 80
   cheat: ["Java `equals` = Python `==`. Java `==` = Python `is`.","−7 / 2: Java −3, Python −3.5; −7 // 2 = −4. Java ints overflow, Python’s grow.","Types: the compiler, or mypy/pyright plus `Protocol` (duck typing).","Running: JVM with a JIT, CPython interprets, heavy work in NumPy & Co.","Memory: tracing sometime later, or counting at once. Close with `with` / try-with-resources.","No private, no overloading, no checked exceptions: `_x`, defaults, docstring.","Many waits: virtual threads (21), or asyncio. Parallel calculating: threads, or processes.","Maven → uv, Spring → Django/FastAPI, Hibernate → SQLAlchemy, JUnit → pytest."],
 }),
 /* == end interview-python-vs-java == */
+/* == interview-system-python == */
+'interview-system-python': lesson({
+  min: 40,
+  learn: ["Answer an open question in a fixed order instead of guessing","Go about “The API is slow” with measurements","Find out why a worker hangs, without a restart","Estimate load, storage and connections in your head","Design a small system aloud, with its weak points","Tell about an incident calmly and without blame"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["ask","Clarify","chat","what, since when, how many"],["meas","Measure","gauge","before every change"],["fix","Repair","tool","first stop the damage"],["des","Design","layers","estimate, draw, doubt"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "No right answer", h: "“The API is slow.” And now?", 
+      p: ["Such questions have no single right answer. The interviewer wants to see how you go about it. Whoever says at once “I would add Redis” has already lost, since nobody knows yet what is slow. Good candidates ask first, then measure, then name two or three possible causes, and only at the end a repair with its price. That is true for a breakdown at night and also for the design of a new system on the whiteboard.",
+          "This lesson trains the way with scenes from daily work: a slow API, a worker that hangs, growing memory, a full database, a job that ran twice. After that come estimates and two small designs. Read the question of each step and answer aloud for a minute before you go on. Compare then not the words but the order. If you asked before you answered, you are already better than most."],
+      c: ["key","Ask, measure, name causes, repair with its price. In this order."], on: ["ask"], o: {"mem":{"l":"No right answer","c":["“The API is slow”","since when? all or one route? how slow?","the cause becomes narrower"],"hl":[2]}},
+      f: [["ask","mem","good","since when? all or one route? how slow?"]], note: "clarify → measure → suspect → repair → prevent", m: ["“The API is slow”","since when? all or one route? how slow?","the cause becomes narrower"] },
+    { tag: "CONCEPT", n: "The five steps", h: "Which order works for every scenario?", 
+      p: ["One. Clarify: what exactly, since when, for whom, how many, and what has changed? A deployment one hour ago is the most frequent cause. Two. Stop the damage: roll back, switch off the feature, start more workers. The users come before the curiosity. Three. Measure: logs, metrics and traces say where the time goes. Four. Repair the cause, with a test that would have found it. Five. Prevent: an alarm, a limit, a note for the colleagues.",
+          "Say these steps aloud, even if the interviewer only wants the third. “First I would look whether something was deployed, and if so, roll it back. Then I look for the cause in peace.” This sentence shows that you have already carried responsibility. And think of the difference between the average and the percentiles: if the average is 100 milliseconds but p99 is five seconds, one request in a hundred is terrible. On a page with 50 requests that hits nearly every second user."],
+      c: ["key","Clarify, stop the damage, measure, repair, prevent. Rolling back comes before understanding."], on: ["ask"], o: {"mem":{"l":"The five steps","c":["average 100 ms, p99 5 s","1 of 100 requests","50 per page: about 40 % of the pages are hit"],"hl":[2]}},
+      f: [["ask","mem","good","1 of 100 requests"]], note: "1 - 0.99 ** 50 = 0.39", m: ["average 100 ms, p99 5 s","1 of 100 requests","50 per page: about 40 % of the pages are hit"] },
+    { tag: "CASE", n: "The slow API", h: "Where are the 3 seconds?", 
+      p: ["“Since yesterday `GET /orders` takes three seconds.” You ask: all routes or this one? All customers or big ones? Then you open the trace of a slow request. It shows bars: 40 milliseconds in Python, 2.9 seconds in the database, spread over 301 queries. So it is N+1, brought by a new field in the answer. Without a trace you count queries in the log or measure with a middleware. The repair is one line with `selectinload`, and a test that limits the number of queries.",
+          "If it had been one single slow query, then `EXPLAIN ANALYZE`: does it read the whole table, is an index missing? If the time were in a foreign service: a time limit, a cache, or a job behind the answer. If it were in Python: `py-spy`. And if the requests wait before they start, all workers or all connections are taken, and the reason lies in another route. Name these four places, since that is the whole map: database, foreign service, own code, waiting in a queue."],
+      c: ["key","Four places: database, foreign service, own code, waiting in line. The trace says which."], on: ["meas"], o: {"mem":{"l":"The slow API","c":["trace: 40 ms Python, 301 queries","N+1 since yesterday’s field","selectinload plus a test"],"hl":[2]}},
+      f: [["meas","mem","good","N+1 since yesterday’s field"]], note: "EXPLAIN (ANALYZE, BUFFERS) SELECT …", m: ["trace: 40 ms Python, 301 queries","N+1 since yesterday’s field","selectinload plus a test"],
+      table: [["Where is the time?","Tool","Usual repair"],["Many queries","trace, SQL log","load together"],["One slow query","`EXPLAIN ANALYZE`","index, fewer rows"],["Foreign service","trace","time limit, cache, job"],["Own code","py-spy","better algorithm, worker"],["Waiting in line","busy workers, pool","find the route that blocks"]] },
+    { tag: "CASE", n: "The hanging worker", h: "“The worker does nothing any more.”", 
+      p: ["The process lives, needs no CPU, and the queue grows. No restart yet, since it destroys the traces. Start another worker beside it, so that the users get on, and look into the hanging one: `py-spy dump --pid 4711` shows the line where each thread stands, without changing the program. Mostly it stands in `recv` of a socket: a request without a time limit. `requests.get(url)` waits for ever by default. The repair is `timeout=(3, 10)`, and the same for the database and the queue.",
+          "If two threads each stand at a `lock.acquire`, it is a deadlock: always take locks in the same order. If the line is in the database, somebody else holds a lock there, `pg_stat_activity` shows who. If CPU stands at 100 percent instead, it is an endless loop or a regular expression that goes mad on a special input. After that comes prevention: time limits for tasks, a heartbeat, and an alarm on the length and the age of the queue."],
+      c: ["warn","No network call without a time limit. `requests.get(url)` waits for ever by default."], on: ["meas"], o: {"mem":{"l":"The hanging worker","c":["py-spy dump: recv in every worker","no time limit","timeout=(3, 10)"],"hl":[2]}},
+      f: [["meas","mem","good","no time limit"]], note: "py-spy dump --pid 4711     faulthandler.dump_traceback_later(60)", m: ["py-spy dump: recv in every worker","no time limit","timeout=(3, 10)"] },
+    { tag: "CASE", n: "Growing memory", h: "“Every night the pod is killed.”", 
+      p: ["The container is ended because it exceeds its memory limit, code 137. First look at the curve. If it climbs evenly with the requests, something is kept: a dict as a cache, `lru_cache` on a method, a list for statistics. If it jumps, one request loads too much, for example an export that turns a million rows into a list. If it climbs only at the start and then stays, there is no leak, the limit is too small.",
+          "Then compare two snapshots of `tracemalloc` in a test environment with a repeated request. The difference names the line. The repair for the cache is an upper limit, for the export a generator with a streamed answer, and rows from the database in blocks. Until it is found, let workers restart after a thousand requests; say openly that this is a bandage. Do not simply raise the limit: a leak fills it up too, only one night later."],
+      c: ["key","Even climb: something is kept. Jump: one request loads too much. Flat: the limit is too small."], on: ["meas"], o: {"mem":{"l":"Growing memory","c":["export of a million rows","list → generator, blocks of 1000","900 MB become 20 MB"],"hl":[2]}},
+      f: [["meas","mem","good","list → generator, blocks of 1000"]], note: "tracemalloc: snapshot2.compare_to(snapshot1, \"lineno\")[:5]", m: ["export of a million rows","list → generator, blocks of 1000","900 MB become 20 MB"] },
+    { tag: "CASE", n: "It happened twice", h: "“The customer was charged twice.”", 
+      p: ["First the customer: pay back, apologise, see who else is affected. Then the cause. The client sent the payment, the answer got lost, the client tried again. Or the queue delivered a second time, because the worker died before the confirmation. In both cases nobody made a mistake in the usual sense: in a network one cannot know whether a lost answer means a lost request. So repeating must be harmless.",
+          "The tool is the idempotency key. The client makes a random number for each order and sends it along with every attempt. The server stores the key with a UNIQUE constraint in the same transaction as the payment, together with the answer. If the key comes again, it sends the stored answer and does nothing. Checking first and then inserting is not enough, since two attempts may arrive at the same time; the constraint decides. The payment provider gets a key as well."],
+      c: ["warn","A lost answer does not mean a lost request. Repeating must be harmless."], on: ["fix"], o: {"mem":{"l":"It happened twice","c":["POST with key 8f3a, twice","UNIQUE refuses the second","the stored answer, one payment"],"hl":[2]}},
+      f: [["fix","mem","good","UNIQUE refuses the second"]], note: "INSERT … ON CONFLICT (key) DO NOTHING RETURNING id", m: ["POST with key 8f3a, twice","UNIQUE refuses the second","the stored answer, one payment"] },
+    { tag: "CONCEPT", n: "When others fail", h: "What if the foreign service is down?", 
+      p: ["Every call to the outside gets four things. A time limit, so that nobody waits for ever. A few repetitions with growing pauses and some chance, only for errors that go away and only if repeating is harmless. A circuit breaker: after several failures it answers at once with an error for a while and spares both sides. And a plan B: the last known value from the cache, or an answer without this part. The shop works without recommendations, but not without prices.",
+          "Without these a small failure becomes a big one. The foreign service gets slow, all workers wait for it, and soon even pages that do not need it are dead. If then all clients repeat at once, the service that is just recovering is knocked down again. That is why there is chance in the pauses. Repetitions multiply too: three levels with three attempts each make 27 calls. Repeat only on one level."],
+      c: ["key","Time limit, few repetitions with chance, circuit breaker, plan B."], on: ["fix"], o: {"mem":{"l":"When others fail","c":["3 levels with 3 attempts each","3 × 3 × 3","27 calls hit the weak service"],"hl":[2]}},
+      f: [["fix","mem","good","3 × 3 × 3"]], note: "pause = random.uniform(0, min(30, 2 ** attempt))", m: ["3 levels with 3 attempts each","3 × 3 × 3","27 calls hit the weak service"] },
+    { tag: "THEORY", n: "Estimating", h: "How many servers do we need?", 
+      p: ["Calculate with round numbers. A day has about 100,000 seconds. A million requests per day are thus ten per second, at the peak perhaps fifty. A synchronous worker with 100 milliseconds per request manages ten per second, so five to ten workers are enough, a single server. That is the first insight: most systems are smaller than one thinks. Storage: a million orders per day of one kilobyte each are one gigabyte per day, 365 per year.",
+          "Learn a few sizes by heart. Reading in main memory takes 100 nanoseconds, from an SSD 100 microseconds, a round trip in the same data centre half a millisecond, across the ocean 100 milliseconds. PostgreSQL answers some thousand simple queries per second, Redis about a hundred thousand. You need not hit the numbers exactly. What matters is the order of magnitude and that you calculate aloud: “Even if I am wrong by a factor of three, one database is enough.”"],
+      c: ["key","A day is 100,000 seconds. A million per day is ten per second."], on: ["des"], o: {"mem":{"l":"Estimating","c":["1,000,000 a day, 100 ms each","10/s × 0.1 s","1 busy worker, 5 at the peak"],"hl":[2]}},
+      f: [["des","mem","good","10/s × 0.1 s"]], note: "workers busy = requests per second × seconds per request", m: ["1,000,000 a day, 100 ms each","10/s × 0.1 s","1 busy worker, 5 at the peak"],
+      table: [["What","Order of magnitude"],["Main memory","100 ns"],["SSD","100 µs"],["Same data centre","0.5 ms"],["Across the ocean","100 ms"],["PostgreSQL, simple queries","thousands per second"],["Redis","about 100,000 per second"]] },
+    { tag: "CASE", n: "Design: short links", h: "“Design a service like bit.ly.”", 
+      p: ["Clarify first: how many links, how many calls, must they expire, are statistics wanted? Say ten million links per year and a thousand calls per second. Then the interface: `POST /links` returns a code, `GET /{code}` answers with a redirect, 302 if you want to count, since 301 is remembered by browsers. The data: one table with code, target, owner, expiry. Seven characters from 62 are 3.5 trillion possibilities, enough for ever.",
+          "How does the code arise? A counter in base 62 is simple and without collisions, but can be guessed. A random one needs a UNIQUE constraint and a second attempt. Reading is far more frequent than writing, so put Redis in front, the few popular links are nearly always there. Statistics go into a queue, so that the redirect does not wait. Finally name the weak points yourself: harmful links, one link that suddenly gets a million calls, and what happens when Redis is down."],
+      c: ["key","Clarify, interface, data, path of a request, bottleneck, weak points."], on: ["des"], o: {"mem":{"l":"Design: short links","c":["62 ** 7","3.5 trillion codes","10 million per year are nothing"],"hl":[2]}},
+      f: [["des","mem","good","3.5 trillion codes"]], note: "GET /x7Kp2aQ → Redis → PostgreSQL → 302 Location: …", m: ["62 ** 7","3.5 trillion codes","10 million per year are nothing"] },
+    { tag: "CASE", n: "Design: reports", h: "“Create PDF reports for 5000 customers every night.”", 
+      p: ["A single loop would take: 5000 times six seconds, more than eight hours, and an error at customer 312 stops the rest. So a queue. A timer puts one task per customer into it, ten workers need 50 minutes. Each task is idempotent: the file is called after customer and date, a second run overwrites the same one. It is written under another name first and then renamed, so that nobody sees half a file. The status stands in a table: waiting, running, finished, failed.",
+          "Failed tasks are tried again three times and then land in a list for people. The calculation is CPU work, thus processes and not threads. The big query goes to a replica, so that the shop is not slowed down. Then the questions one should ask oneself: what if the timer runs twice? A UNIQUE constraint on customer and date. What if the night is too short? More workers, and the rate shows it already after ten minutes. How do I notice that nothing ran at all? An alarm if no report is there at six."],
+      c: ["key","One task per customer, idempotent, with a status. And an alarm for “nothing happened”."], on: ["des"], o: {"mem":{"l":"Design: reports","c":["5000 × 6 s","1 worker: 8.3 h","10 workers: 50 minutes"],"hl":[2]}},
+      f: [["des","mem","good","1 worker: 8.3 h"]], note: "reports/2026-12-26/customer-312.pdf.tmp → rename", m: ["5000 × 6 s","1 worker: 8.3 h","10 workers: 50 minutes"] },
+    { tag: "TRADE-OFF", n: "The price", h: "Why is “it depends” only half an answer?", 
+      p: ["Every decision has a price, and that is exactly what is asked. “It depends” is right, but only with a continuation: on what, and what would you choose here? A cache makes reading fast, but shows old data and needs a plan for deleting. A queue makes the answer fast, but the user must learn later whether it worked. Microservices let teams deploy on their own, but a function call becomes a network call that can fail. An index speeds up reading and slows down writing.",
+          "So speak in this form: “I take X, because here Y matters more. The price is Z, and I accept it as long as W.” For example: “I take one application with one database, since there are three of us. The price is that we deploy together. When that hurts, I cut out the reports first.” With this you show that you know the big solution but do not need it. Beginning small and naming the moment for the next step is what experienced people do."],
+      c: ["key","“I take X, because Y. The price is Z, acceptable as long as W.”"], on: ["des"], o: {"mem":{"l":"The price","c":["three people, one product","one application, one database","the reports can be cut out later"],"hl":[2]}},
+      f: [["des","mem","good","one application, one database"]], note: "cache: fast ↔ old     queue: fast answer ↔ later result     index: read ↔ write", m: ["three people, one product","one application, one database","the reports can be cut out later"] },
+    { tag: "INTERVIEW", n: "“Tell me about a breakdown”", h: "How do I speak about my own mistake?", 
+      p: ["Everybody who has worked has broken something. Whoever says “never” seems to have had no responsibility. Tell it in five sentences: what the users saw, how you noticed it, what you did at once, what the cause was, what is different since then. “After a migration orders failed for twenty minutes. An alarm told us. I rolled back. The migration locked the table. Since then we have a lock timeout and try migrations on a copy.” Numbers make it believable.",
+          "Do not blame anybody, not even indirectly. “A colleague had not tested” costs you more than the mistake itself. Speak of the system: which net was missing, so that one person could cause this? That is called a blameless postmortem. And prepare the usual next question: “What would you do differently today?” An honest small answer is enough. Never tell internal details or names of customers; say “a payment provider”. The interviewer imagines that you will later speak about their company in the same way."],
+      c: ["key","Effect, noticed, stopped, cause, changed. With numbers, without blame."], on: ["fix"], o: {"mem":{"l":"“Tell me about a breakdown”","c":["“a colleague forgot the test”","speak of the missing net","“the pipeline did not check it”"],"hl":[2]}},
+      f: [["fix","mem","good","speak of the missing net"]], note: "20 minutes · 140 orders · rolled back after 6 minutes", m: ["“a colleague forgot the test”","speak of the missing net","“the pipeline did not check it”"] },
+    { tag: "RECAP", n: "The map", h: "What must sit?", 
+      p: ["Clarify, stop the damage, measure, repair, prevent. Slow means one of four places: database, foreign service, own code, waiting in line. Hanging mostly means a call without a time limit, and `py-spy dump` shows the line. Growing memory: look at the shape of the curve. Twice: idempotency key with UNIQUE. Foreign failure: time limit, few repetitions, circuit breaker, plan B. With these five you master most scenarios.",
+          "For a design: clarify the numbers, estimate, define the interface and the data, follow one request, name the bottleneck and the weak points yourself. Every decision gets its price. Practise with a friend and a clock: ten minutes per question, and speak the whole time, since silence cannot be judged. The last lesson of this module is about what you bring along to the interview: your own projects, your CV, and your first contribution to open source."],
+      c: ["key","Ask first. Measure before changing. Name the price."], on: ["ask"], o: {"mem":{"l":"The map","c":["an open question","clarify → measure → decide → price","a way that can be followed"],"hl":[2]}},
+      f: [["ask","mem","good","clarify → measure → decide → price"]], note: "trace · py-spy dump · EXPLAIN · tracemalloc · UNIQUE · timeout", m: ["an open question","clarify → measure → decide → price","a way that can be followed"],
+      table: [["Scenario","First step"],["The API is slow","One route or all? Then a trace."],["The worker hangs","`py-spy dump` before the restart"],["Memory grows","the shape of the curve"],["Charged twice","pay back, then idempotency key"],["Design X","ask for numbers and estimate"]] },
+  ],
+  code: { title: 'PYTHON', name: "slow_api.py", src: `"""Where is the time? A trace, percentiles and an estimate."""
+import math
+import statistics
+
+trace = [("python", 40)] + [("sql", 9)] * 301 + [("http", 60)]
+total = sum(ms for _, ms in trace)
+print("total:", total, "ms")
+for name in ("sql", "http", "python"):
+    spans = [ms for n, ms in trace if n == name]
+    print(f"  {name:<7}{sum(spans):>5} ms {len(spans):>4}x {'#' * round(sum(spans) / total * 30)}")
+
+times = [100] * 97 + [4000, 5000, 6000]          # 97 good requests, 3 terrible ones
+def percentile(xs, p):
+    xs = sorted(xs)
+    return xs[math.ceil(p / 100 * len(xs)) - 1]
+print("mean:", statistics.mean(times), "| p50:", percentile(times, 50),
+      "| p95:", percentile(times, 95), "| p99:", percentile(times, 99))
+print("pages with 50 requests hit by the worst 1 %:", f"{1 - 0.99 ** 50:.0%}")
+
+def estimate(per_day, seconds, peak=5):
+    rate = per_day / 100_000                     # a day has about 100,000 seconds
+    return f"{rate:g}/s, {rate * seconds:g} workers busy, {rate * peak * seconds:g} at the peak"
+print("1 million a day, 0.1 s:", estimate(1_000_000, 0.1))
+print("nightly reports:", f"{5000 * 6 / 3600:.1f} h alone, {5000 * 6 / 10 / 60:.0f} min with 10 workers")`, out: `total: 2809 ms
+  sql     2709 ms  301x #############################
+  http      60 ms    1x #
+  python    40 ms    1x 
+mean: 247 | p50: 100 | p95: 100 | p99: 5000
+pages with 50 requests hit by the worst 1 %: 39%
+1 million a day, 0.1 s: 10/s, 1 workers busy, 5 at the peak
+nightly reports: 8.3 h alone, 50 min with 10 workers
+` },
+  codes: [{ title: 'PYTHON', name: "breaker.py", src: `"""Circuit breaker, plan B and the idempotency key."""
+
+class Down(Exception): ...
+
+class Breaker:
+    def __init__(self, limit, pause, clock):
+        self.limit, self.pause, self.clock = limit, pause, clock
+        self.failures, self.opened = 0, None
+    def call(self, f, plan_b):
+        if self.opened is not None and self.clock() < self.opened + self.pause:
+            return plan_b                        # do not even ask
+        try:
+            result = f()
+        except Down:
+            self.failures += 1
+            if self.failures >= self.limit:
+                self.opened = self.clock()
+            return plan_b
+        self.failures, self.opened = 0, None
+        return result
+
+now, asked = 0, []
+def service():
+    asked.append(now)
+    if now < 60:
+        raise Down
+    return "fresh"
+
+b = Breaker(limit=3, pause=30, clock=lambda: now)
+answers = []
+for now in range(0, 100, 5):                     # a call every 5 seconds
+    answers.append(b.call(service, "cache"))
+print("asked at:", asked)
+print("answers:", answers.count("cache"), "from the cache,", answers.count("fresh"), "fresh")
+
+payments, stored = [], {}
+def pay(key, cents):
+    if key not in stored:                        # in reality: INSERT with UNIQUE
+        payments.append(cents)
+        stored[key] = f"paid {cents}"
+    return stored[key]
+print(pay("8f3a", 500), "|", pay("8f3a", 500), "| payments:", payments)
+print("attempts on 3 levels with 3 each:", 3 ** 3)`, out: `asked at: [0, 5, 10, 40, 70, 75, 80, 85, 90, 95]
+answers: 14 from the cache, 6 fresh
+paid 500 | paid 500 | payments: [500]
+attempts on 3 levels with 3 each: 27
+` }],
+  quiz: [["“The API is slow since this morning.” What comes first?",["Add Redis","Ask which routes and what was changed this morning","Start more servers"],1,"The most frequent cause is the last change. Then roll back and measure."],["A worker hangs without using CPU. What do you do before the restart?",["`py-spy dump` to see where it stands","Delete the queue","Nothing, restart at once"],0,"The restart destroys the trace. Mostly it is a call without a time limit."],["One million requests a day are roughly …",["10 per second","100 per second","1000 per second"],0,"A day has about 100,000 seconds."]],
+  cheat: ["Order: clarify, stop the damage (roll back), measure, repair, prevent.","Slow: database, foreign service, own code, waiting in line. The trace says which.","Hangs: `py-spy dump --pid …`, mostly a call without a time limit.","Memory: even climb = kept, jump = loads too much, flat = the limit is too small.","Twice: idempotency key with UNIQUE in the same transaction.","Foreign service: time limit, few repetitions with chance, circuit breaker, plan B.","Estimate: a day = 100,000 s; busy workers = requests per second × seconds.","“I take X, because Y. The price is Z, acceptable as long as W.”"],
+}),
+/* == end interview-system-python == */
 };
