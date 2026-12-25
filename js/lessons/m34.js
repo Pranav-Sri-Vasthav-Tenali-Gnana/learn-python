@@ -861,4 +861,215 @@ for who, tags in {
   cheat: ["Wheel = ZIP: packages + `name-version.dist-info` (METADATA, WHEEL, RECORD, entry_points.txt).","Name: `{name}-{version}-{python}-{abi}-{platform}.whl`; `py3-none-any` fits everywhere.","No fitting wheel → sdist → build on the user’s computer, with foreign code and a compiler.","`uv build`: folder → sdist → wheel. Look inside: `python -m zipfile -l dist/*.whl`.","Backends: uv_build, Hatchling (pure Python), setuptools, scikit-build-core, meson-python, maturin.","`manylinux_2_28`: glibc ≥ 2.28; Alpine needs `musllinux`; `abi3`: this version and later; `t`: no GIL.","Compiled code: cibuildwheel in CI builds, repairs and tests all combinations.","Data files: `importlib.resources.files(\"postcard\")`, never a path relative to the current folder."],
 }),
 /* == end wheels-build-backends == */
+/* == publishing-versioning == */
+'publishing-versioning': lesson({
+  min: 30,
+  learn: ["Choose between SemVer and CalVer and say what a number promises","Recognise which changes break users","Remove something in steps, with a warning","Write a changelog that people read","Publish from CI without a stored password: trusted publishing","Repair a broken release, and use a private index safely"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["number","Version","doc","a promise"],["log","Changelog","layers","what changed for you"],["ci","CI","gear","builds, tests, publishes"],["pypi","Index","globe","PyPI or your own"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A small fix", h: "Why did 1.4.1 break three companies?", 
+      p: ["postcard 1.4.0 is out, 1.4.1 follows on Friday evening: “small clean-up”. In it `send(to, text)` was renamed to `send(recipient, text)`, because it reads better. On Monday there are eleven issues. Three companies call `send(to=\"ann@example.org\", …)`, and their services installed 1.4.1 automatically, since it was only the last digit. The author deletes the release, whereupon two further builds break, which had it in their lock.",
+          "Three mistakes: a number that promised something false, a change that nobody had announced, and a repair that made it worse. Besides, it was uploaded from a laptop with a token that has been lying in a file for two years. In this lesson we do it differently: what the number says, how one takes something away without breaking anything, how the release gets to PyPI from CI, and what to do when it goes wrong all the same."],
+      c: ["key","A version number is a promise. Users act on it automatically."], on: ["number"], o: {"mem":{"l":"A small fix","c":["send(to=…) renamed in 1.4.1","installed automatically everywhere","TypeError on Monday"],"hl":[2]}},
+      f: [["number","mem","good","installed automatically everywhere"]], note: "TypeError: send() got an unexpected keyword argument 'to'", m: ["send(to=…) renamed in 1.4.1","installed automatically everywhere","TypeError on Monday"] },
+    { tag: "CONCEPT", n: "SemVer", h: "What do the three numbers say?", 
+      p: ["Semantic Versioning: MAJOR.MINOR.PATCH. PATCH goes up when only something was repaired, 1.4.0 to 1.4.1. MINOR when something was added and everything old still works, 1.4 to 1.5. MAJOR when something breaks, 1.x to 2.0. When a number goes up, the ones behind it go back to zero. Below 1.0 nothing is promised yet: 0.4 to 0.5 may break things. Whoever has users has a public interface, so then 1.0 is due.",
+          "SemVer is a message from people to people, no guarantee. The machine does not check it, and even a bug fix breaks someone who relied on the bug. With enough users everything visible is used by somebody, this is known as Hyrum’s law. So decide what is public: what stands in the documentation and has no underscore. For these things the promise applies, and for these things you test it. For everything else you state that it can change."],
+      c: ["key","PATCH repairs, MINOR adds, MAJOR breaks. For what is public."], on: ["number"], o: {"mem":{"l":"SemVer","c":["a new parameter with a default","nothing old breaks","1.4.1 becomes 1.5.0"],"hl":[2]}},
+      f: [["number","mem","good","nothing old breaks"]], note: "1.4.1 → 1.4.2 repair · 1.5.0 addition · 2.0.0 break", m: ["a new parameter with a default","nothing old breaks","1.4.1 becomes 1.5.0"],
+      table: [["Change","Number"],["bug repaired","PATCH"],["new function, new optional parameter","MINOR"],["something marked as deprecated","MINOR"],["parameter renamed, function removed","MAJOR"],["Python 3.11 no longer supported","mostly MINOR, `requires-python` protects"]] },
+    { tag: "PROBLEM", n: "Does this break?", h: "Which changes hurt without looking like it?", 
+      p: ["Removing a function, everyone sees that. The quiet ones are worse. A parameter renamed: breaks everybody who passes it by name. A new parameter without a default. The order of parameters changed. A function that returned a list and now returns a generator: `len()` fails, and the second loop is empty. A different exception: the `except KeyError` of the users no longer catches. A dict that has one key less. `print` where there was silence, and someone was reading the output.",
+          "Python helps you to keep parts open. `def send(to, text, /)` makes the names private, they can be renamed. `def send(to, text, *, retry=3)` forces users to name `retry`, so you may add others and change the order. So for new functions set the star after the second parameter. A tool such as griffe compares the signatures of two releases and reports breaks, a good step in CI. It does not see changes in behaviour, though. For that you have tests, and the tests of the last release."],
+      c: ["warn","Public are also names of parameters, types of results, and exceptions."], bad: ["number"], o: {"mem":{"l":"Does this break?","c":["def send(to, text) → send(recipient, text)","positional calls work, named ones do not","a break, so MAJOR"],"hl":[2]}},
+      f: [["number","mem","bad","positional calls work, named ones do not"]], note: "def send(to, text, /, *, retry=3): …", m: ["def send(to, text) → send(recipient, text)","positional calls work, named ones do not","a break, so MAJOR"] },
+    { tag: "SOLUTION", n: "Take away in steps", h: "How do I get rid of an old name?", 
+      p: ["In three releases instead of one. In 1.5 the new name comes, the old one still works and calls the new one, with a `DeprecationWarning`: “`to` is deprecated since 1.5, use `recipient`. Will be removed in 2.0.” The message names the replacement and the date, otherwise it only annoys. In 1.6 all is as before, users have time. In 2.0 the old one disappears. Everyone who read the warning notices nothing on this day.",
+          "Python hides DeprecationWarnings by default, except in `__main__`, but pytest shows them. So they reach the developers and not the customers. Set `stacklevel=2`, so that the warning points to the line of the caller and not to yours. Since 3.13 there is a decorator for whole functions and classes: `@warnings.deprecated(\"use send_mail\")`. Type checkers understand it too and strike the call through in the editor. In your own project `-W error::DeprecationWarning` in the tests is sensible, then you hear about the changes of others early."],
+      c: ["key","First the new one, then the warning with replacement and date, then the removal."], on: ["number"], o: {"mem":{"l":"Take away in steps","c":["send(to=…) in 1.5","works and warns, pointing to the caller’s line","removed in 2.0, nobody is surprised"],"hl":[2]}},
+      f: [["number","mem","good","works and warns, pointing to the caller’s line"]], note: "warnings.warn(\"`to` is deprecated since 1.5, use `recipient`\", DeprecationWarning, stacklevel=2)", m: ["send(to=…) in 1.5","works and warns, pointing to the caller’s line","removed in 2.0, nobody is surprised"] },
+    { tag: "TRADE-OFF", n: "CalVer", h: "And what if the number is a date?", 
+      p: ["Some projects count by date: Ubuntu 26.04, pip 26.3, Black 26.1. That is called CalVer. The number says how old something is, and promises nothing about breaks. It fits for things in which every release changes something for somebody: tools, data such as time zones, `certifi`, and applications which nobody imports. Nobody has to argue whether something is “major”, and it is clear when a release is so old that it should be renewed.",
+          "For a library that others import SemVer is more useful, since the question of the users is: may I renew without looking? Internal services need neither: there the Git commit or a counting number is enough. Whatever you choose, write it into the README, and do not change it lightly, since from 2026.1 there is no way back to 3.0 without an epoch. Python itself is neither: 3.14 to 3.15 may remove things that were deprecated for years."],
+      c: ["key","SemVer answers “does it break?”, CalVer answers “how old is it?”."], on: ["number"], o: {"mem":{"l":"CalVer","c":["certifi, a list of certificates","nothing in it can “break”","2026.11.2 says how fresh it is"],"hl":[2]}},
+      f: [["number","mem","good","nothing in it can “break”"]], note: "26.3.1 = third release in 2026, first repair", m: ["certifi, a list of certificates","nothing in it can “break”","2026.11.2 says how fresh it is"],
+      table: [["Project","Scheme"],["library","SemVer"],["command-line tool, data","CalVer or SemVer"],["application for customers","CalVer"],["internal service","commit or counter"]] },
+    { tag: "CONCEPT", n: "The changelog", h: "What do users want to know?", 
+      p: ["Not `git log`. “fix tests”, “wip”, “Merge branch” help nobody. A changelog is written for the person who asks: should I renew, and what do I have to do? Under each version with a date stand a few headings: Added, Changed, Deprecated, Removed, Fixed, Security. That is the format of keepachangelog.com. Each line says what changed for the user: “`send` retries three times with timeouts (#214)”, not “refactored retry logic”. Breaks stand at the top, with an example before and after.",
+          "The best moment is the pull request: whoever makes the change writes the sentence. So that not everybody changes the same file, tools such as towncrier or scriv collect small files, one for each change, and put them together at release. Others derive number and text from commit messages in a fixed form, `feat:`, `fix:`, `feat!:`, known as Conventional Commits. That is convenient, but the text is only as good as the messages."],
+      c: ["key","Written for users: what changes for you, and what do you have to do?"], on: ["log"], o: {"mem":{"l":"The changelog","c":["“refactored retry logic”","what does the user notice?","“send() now retries timeouts three times”"],"hl":[2]}},
+      f: [["log","mem","good","what does the user notice?"]], note: "## 1.5.0 – 2026-12-26 / ### Deprecated / - `to` in `send()`: use `recipient`", m: ["“refactored retry logic”","what does the user notice?","“send() now retries timeouts three times”"] },
+    { tag: "CONCEPT", n: "Trusted publishing", h: "How do I upload without a password?", 
+      p: ["The old way: create an API token on PyPI, put it into the secrets of the CI. It is valid until someone deletes it, and whoever steals it can publish in your name from anywhere. Trusted publishing does without it. On PyPI you enter once: project postcard trusts the repository `ann/postcard`, workflow `release.yml`, environment `pypi`. When this workflow runs, GitHub gives it a signed identity card, an OIDC token. PyPI checks it and hands out a token that is valid for 15 minutes.",
+          "So there is nothing that could be stolen from a drawer. In the workflow the job needs the right `id-token: write`, otherwise it gets no card. It is offered for GitHub Actions, GitLab CI/CD, Google Cloud and ActiveState. For a project that does not exist yet you create a “pending publisher”. But note: this does not reserve the name. As a bonus, with the official GitHub action signed attestations are made, more about that in the last lesson of this module."],
+      c: ["key","No stored secret. The CI proves who it is and gets a token for minutes."], on: ["ci"], o: {"mem":{"l":"Trusted publishing","c":["workflow release.yml in ann/postcard","signed identity, checked by PyPI","a token for 15 minutes"],"hl":[2]}},
+      f: [["ci","mem","good","signed identity, checked by PyPI"]], note: "permissions: { id-token: write }   environment: pypi", m: ["workflow release.yml in ann/postcard","signed identity, checked by PyPI","a token for 15 minutes"] },
+    { tag: "CASE", n: "The release workflow", h: "What happens between tag and PyPI?", 
+      p: ["A tag `v1.5.0` starts it. First job: check out, tests, does the tag fit the version in `pyproject.toml`? Then `uv build`, list the wheel, install it in an empty environment and test that. The two files are stored as an artefact. Second job: only it has the right `id-token: write` and the environment `pypi`. It loads the artefact and publishes, `uv publish` or `pypa/gh-action-pypi-publish`. It builds nothing and runs no foreign code.",
+          "This separation is the point: tests and build install dozens of foreign packages, and if one of them is malicious, it must not run in the job that is allowed to publish. For the environment you can demand that a person agrees. Fix the actions to a commit, not to a tag that can be moved. Beginners first send to test.pypi.org, a playground with the same rules. And who publishes in this way never needs an upload from a laptop again."],
+      c: ["key","Build in one job, publish in another. Only the second has the right."], on: ["ci"], o: {"mem":{"l":"The release workflow","c":["tag v1.5.0","test, build, test the wheel, then publish the same files","nobody uploads from a laptop"],"hl":[2]}},
+      f: [["ci","mem","good","test, build, test the wheel, then publish the same files"]], note: "git tag v1.5.0 && git push origin v1.5.0", m: ["tag v1.5.0","test, build, test the wheel, then publish the same files","nobody uploads from a laptop"] },
+    { tag: "CONCEPT", n: "The release candidate", h: "How do others test before it counts?", 
+      p: ["For a big release your own tests are not enough, since you do not know what your users do. So first publish `2.0.0rc1`, a release candidate. It lies on PyPI like any other version, but installers skip it, unless somebody asks for it: `uv add \"postcard>=2.0.0rc1\"` or `pip install --pre postcard`. Nobody gets it by accident. Announce it, with the question: please run your tests against it, we wait two weeks.",
+          "If a mistake is found, `2.0.0rc2` follows. If nothing is found, you publish the same state as `2.0.0`, without “just quickly” adding something. Before that come alphas and betas, `a1` and `b1`, when the interface is still moving. And the other way round, too: test your project in CI once a week with the pre-releases of your most important dependencies, `uv lock --prerelease allow`. Then you hear of a break weeks before it reaches your users, and can still say something."],
+      c: ["key","`2.0.0rc1` is visible for those who ask, and invisible for everybody else."], on: ["pypi"], o: {"mem":{"l":"The release candidate","c":["2.0 is a big change","2.0.0rc1, two weeks of testing by users","the mistake is found before it counts"],"hl":[2]}},
+      f: [["pypi","mem","good","2.0.0rc1, two weeks of testing by users"]], note: "2.0.0a1 < 2.0.0b1 < 2.0.0rc1 < 2.0.0", m: ["2.0 is a big change","2.0.0rc1, two weeks of testing by users","the mistake is found before it counts"] },
+    { tag: "PROBLEM", n: "The broken release", h: "1.4.1 is broken. Delete it?", 
+      p: ["No. Deleting breaks everybody who has 1.4.1 in the lock, since the file is gone. In addition PyPI never accepts the same file name twice, so there is no way to exchange it, and that is good: otherwise content could change under a fixed number. The right tool is yank, a button in the project’s administration. A yanked release is skipped by installers, unless somebody asks exactly for it with `==1.4.1`. New users get 1.4.0, existing locks keep working.",
+          "Then repair forward: 1.4.2 with the old parameter name back, and a sentence in the changelog. Give a reason when yanking, users see it as a warning. When do you delete anyway? When a password or private data are in the file. But then assume that they have been read, mirrors copied them minutes ago: first make the secret worthless, then delete. A release cannot be called back, only replaced."],
+      c: ["warn","Do not delete, yank. And repair with a new number."], bad: ["pypi"], o: {"mem":{"l":"The broken release","c":["1.4.1 broken","yank with a reason, release 1.4.2","locks still work, new users are safe"],"hl":[2]}},
+      f: [["pypi","mem","bad","yank with a reason, release 1.4.2"]], note: "1.4.1 yanked: “renames a parameter of send() by mistake, use 1.4.2”", m: ["1.4.1 broken","yank with a reason, release 1.4.2","locks still work, new users are safe"] },
+    { tag: "PROBLEM", n: "A private index", h: "How do I share packages within the company?", 
+      p: ["Often a Git address is enough: `uv add git+ssh://git@example.org/team/render --tag v1.2`. With several teams an index of your own is worthwhile: a service such as Artifactory, the registry in GitLab, Google’s or Amazon’s, or simply a folder with wheels. Now there is a trap which has hit large firms: dependency confusion. Your package is called `postcard-internal`, and somebody registers this name on PyPI, version 99.0. pip with `--extra-index-url` looks at both and takes the higher number. The foreign code runs in your CI.",
+          "uv is more careful here: it takes the first index that knows the name, and does not look any further. Better still, you say it explicitly: an index with `explicit = true`, and under `[tool.uv.sources]` which package comes from it. With pip use only one single index that passes PyPI on, `--index-url` instead of `--extra-index-url`. And set the classifier `Private :: Do Not Upload`, so that nobody publishes internal code by mistake."],
+      c: ["warn","`--extra-index-url` is no order of precedence. The higher version wins, wherever it comes from."], bad: ["pypi"], o: {"mem":{"l":"A private index","c":["postcard-internal 1.2 inside, 99.0 on PyPI","pip takes 99.0","bind the name to one index"],"hl":[2]}},
+      f: [["pypi","mem","bad","pip takes 99.0"]], note: "[tool.uv.sources]   postcard-internal = { index = \"company\" }", m: ["postcard-internal 1.2 inside, 99.0 on PyPI","pip takes 99.0","bind the name to one index"] },
+    { tag: "INTERVIEW", n: "Your release", h: "“How do you release a new version?”", 
+      p: ["Tell a complete round: in the pull request a line for the changelog and tests. Decide on the number: does anything public break? Raise the version, tag. CI tests, builds once, tests the wheel, publishes by trusted publishing from a separate job. Then check: install in an empty environment from PyPI. And if it goes wrong: yank and repair forward. That is one minute, and it shows that you have done it.",
+          "Follow-ups: “How do you remove a function?” New one, warning with replacement, removal in the next major. “Is dropping Python 3.11 a major change?” Many projects say no, since `requires-python` leaves users of 3.11 on the old release. “Why no API token?” It lives long and works anywhere. “What is dependency confusion?” The same name inside and outside, and the higher number wins. “SemVer or CalVer?” Who asks “does it break?” needs SemVer."],
+      c: ["key","Changelog, number, tag, build once, publish without a secret, repair forward."], on: ["ci"], o: {"mem":{"l":"Your release","c":["“And if the release is broken?”","yank, not delete, then 1.4.2","locks keep working"],"hl":[2]}},
+      f: [["ci","mem","good","yank, not delete, then 1.4.2"]], note: "tag → test → build → test the wheel → publish → check", m: ["“And if the release is broken?”","yank, not delete, then 1.4.2","locks keep working"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["The number is a promise to people who renew without looking. PATCH repairs, MINOR adds, MAJOR breaks, and public are also parameter names, result types and exceptions. If you are not sure whether something breaks, then for somebody it does. Take things away in steps: new, warning with a replacement and a date, then removal. The changelog says what users notice and have to do.",
+          "Publish from CI, with a job that builds and another that is allowed to publish, and without a stored password. A release cannot be exchanged: yank it and repair forward. Bind internal names to your own index. What if your company has not one package but thirty that belong together? That is the next lesson: workspaces and monorepos."],
+      c: ["key","Promise honestly, warn early, publish without secrets, repair forward."], on: ["pypi"], o: {"mem":{"l":"The rules","c":["change","number, changelog, tag","users renew without fear"],"hl":[2]}},
+      f: [["pypi","mem","good","number, changelog, tag"]], note: "PATCH · MINOR · MAJOR — yank, never replace", m: ["change","number, changelog, tag","users renew without fear"],
+      table: [["Situation","Do"],["rename a parameter","accept both, warn, remove in MAJOR"],["broken release","yank with a reason, next PATCH"],["secret in the package","make it worthless first, then delete"],["upload","trusted publishing, a job of its own"],["internal package","explicit index, `Private :: Do Not Upload`"]] },
+  ],
+  code: { title: 'PYTHON', name: "what_breaks.py", src: `# Compare two releases of a module and propose the next number
+import inspect
+import types
+
+OLD = '''
+def send(to, text, retry=3): ...
+def archive(day): ...
+def count(folder, *, deep=False): ...
+def _connect(host): ...
+'''
+NEW = '''
+def send(recipient, text, retry=3): ...
+def count(folder, *, deep=False, limit=None): ...
+def preview(text): ...
+def _connect(host, port): ...
+'''
+def public(source):
+    module = types.ModuleType("m")
+    exec(source, module.__dict__)
+    return {n: inspect.signature(f) for n, f in vars(module).items() if inspect.isfunction(f) and n[0] != "_"}
+
+def breaks(old, new):
+    P = inspect.Parameter
+    a, b = old.parameters, new.parameters
+    for name in a:
+        if name not in b and a[name].kind != P.POSITIONAL_ONLY:
+            yield f"parameter {name!r} is gone: calls by name fail"
+    for name, p in b.items():
+        if name not in a and p.default is P.empty and p.kind not in (P.VAR_POSITIONAL, P.VAR_KEYWORD):
+            yield f"new parameter {name!r} has no default"
+    order = lambda s: [n for n, p in s.items() if p.kind == P.POSITIONAL_OR_KEYWORD]
+    common = [n for n in order(a) if n in order(b)]
+    if common != [n for n in order(b) if n in order(a)]:
+        yield "the order has changed"
+
+def compare(old, new):
+    major = [f"{n}() was removed" for n in old if n not in new]
+    for name in old.keys() & new.keys():
+        major += [f"{name}(): {why}" for why in breaks(old[name], new[name])]
+    minor = [f"{n}() is new" for n in new if n not in old]
+    minor += [f"{n}() has more options" for n in old if n in new and str(old[n]) != str(new[n])
+              and not list(breaks(old[n], new[n]))]
+    return major, minor
+
+def bump(version, major, minor):
+    a, b, c = map(int, version.split("."))
+    return f"{a + 1}.0.0" if major else f"{a}.{b + 1}.0" if minor else f"{a}.{b}.{c + 1}"
+
+major, minor = compare(public(OLD), public(NEW))
+print("breaks:", *major, sep="\\n  ")
+print("added:", *minor, sep="\\n  ")
+print("1.4.0 ->", bump("1.4.0", major, minor), "and not 1.4.1")`, out: `breaks:
+  archive() was removed
+  send(): parameter 'to' is gone: calls by name fail
+  send(): new parameter 'recipient' has no default
+added:
+  preview() is new
+  count() has more options
+1.4.0 -> 2.0.0 and not 1.4.1
+` },
+  codes: [{ title: 'PYTHON', name: "rename_gently.py", src: `# Rename a parameter without breaking anybody: accept both, warn, remove later
+import functools
+import warnings
+
+def renamed(old, new, *, since, removed):
+    def decorate(function):
+        @functools.wraps(function)
+        def wrapper(*args, **kwargs):
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{function.__name__}() got both {old!r} and {new!r}")
+                warnings.warn(f"{old!r} is deprecated since {since}, use {new!r}; it goes in {removed}",
+                              DeprecationWarning, stacklevel=2)
+                kwargs[new] = kwargs.pop(old)
+            return function(*args, **kwargs)
+        return wrapper
+    return decorate
+
+@renamed("to", "recipient", since="1.5", removed="2.0")
+def send(recipient, text):
+    return f"{text} -> {recipient}"
+
+def users_code():
+    print(send("ann@example.org", "Hi"))
+    print(send(recipient="bob@example.org", text="Hi"))
+    print(send(to="cem@example.org", text="Hi"))             # the old way still works
+
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    users_code()
+for w in seen:
+    print(f"{w.category.__name__}: {w.message}")
+
+with warnings.catch_warnings():
+    warnings.simplefilter("error")                          # what careful users do in their tests
+    try:
+        send(to="cem@example.org", text="Hi")
+    except DeprecationWarning:
+        print("in the tests of the user: an error, long before 2.0")`, out: `Hi -> ann@example.org
+Hi -> bob@example.org
+Hi -> cem@example.org
+DeprecationWarning: 'to' is deprecated since 1.5, use 'recipient'; it goes in 2.0
+in the tests of the user: an error, long before 2.0
+` }, { title: 'PYTHON', name: "release.yml", norun: true, src: `# shown only: publish from GitHub Actions without a stored password
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@<commit>        # fixed to a commit, not to a movable tag
+      - uses: astral-sh/setup-uv@<commit>
+      - run: uv sync --locked && uv run pytest -q
+      - run: uv build
+      - run: uv run --isolated --no-project --with dist/*.whl python -c "import postcard"
+      - uses: actions/upload-artifact@<commit>
+        with: { name: dist, path: dist/ }
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi                          # a person can be asked to agree here
+    permissions: { id-token: write }           # only this job may show its identity
+    steps:
+      - uses: actions/download-artifact@<commit>
+        with: { name: dist, path: dist/ }
+      - uses: pypa/gh-action-pypi-publish@<commit>` }],
+  quiz: [["You rename a parameter that users may pass by name. Which number goes up?",["PATCH","MINOR","MAJOR"],2,"Calls with the old name fail. Or accept both and warn first."],["Release 1.4.1 is broken. What do you do?",["Yank it and publish 1.4.2","Delete it and upload 1.4.1 again","Nothing, users will notice"],0,"PyPI never accepts the same file name twice, and deleting breaks locks."],["What is the advantage of trusted publishing?",["Uploads are faster","No long-lived secret that could be stolen","PyPI tests the package"],1,"The CI proves its identity and gets a token for a few minutes."]],
+  cheat: ["SemVer: PATCH repairs · MINOR adds or deprecates · MAJOR breaks; below 1.0 nothing is promised.","Breaks quietly: parameter names and order, result types, exceptions, missing keys.","Keep open: `def f(a, b, /, *, option=1)`.","Removal: new one → `DeprecationWarning` with replacement, date, `stacklevel=2` → MAJOR.","Changelog: what do users notice, what must they do? Added, Changed, Deprecated, Removed, Fixed, Security.","Trusted publishing: `id-token: write`, own job, own environment, no stored token.","Broken: yank and repair forward; a file name can never be used twice.","Private index: `explicit = true` + `[tool.uv.sources]`; never `--extra-index-url` for internal names."],
+}),
+/* == end publishing-versioning == */
 };

@@ -664,4 +664,193 @@ def lost(source, wheel_names, ignore=()):
     return sorted(wanted - set(wheel_names))`],
 ],
 /* == end wheels-build-backends == */
+/* == publishing-versioning == */
+'publishing-versioning': [
+  ["m", "You add an optional parameter with a default value. Which number goes up according to SemVer?", ["MINOR","PATCH","MAJOR","None"], 0, "Something new, and everything old still works."],
+  ["m", "What does going from 1.9.3 to 2.0.0 say?", ["Many new functions have been added","Something public has changed so that existing code may break","Two years have passed","A security hole was closed"], 1, "MAJOR stands for a break, however small the change in the code may be."],
+  ["m", "What does SemVer promise for versions below 1.0?", ["The same as above","That nothing works yet","That only MAJOR breaks","Nothing yet; a new MINOR version may break things too"], 3, "Whoever has users should therefore go to 1.0."],
+  ["m", "Which change breaks users although positional calls still work?", ["A parameter gets a new name","A comment is improved","A private function `_x` is removed","A new function is added"], 0, "Whoever calls `send(to=…)` gets a TypeError."],
+  ["m", "A function returned a list, now it returns a generator. Is this a break?", ["No, both can be iterated","Only in Python 2","Yes: `len`, indexing and a second loop fail","Only if it is documented"], 2, "Result types belong to the public interface."],
+  ["m", "What is gained with `def send(to, text, /)`?", ["It is much faster","The names of the parameters are not public and may be changed","Both must be given by name","The parameters are optional"], 1, "Everything before the slash can only be passed by position."],
+  ["m", "What belongs into a deprecation message?", ["Only the word “deprecated”","The name of the author","An apology","The replacement, and the version in which the old one disappears"], 3, "Otherwise users know that something is wrong, but not what to do."],
+  ["m", "Why `stacklevel=2` in `warnings.warn`?", ["So that it appears twice","So that it becomes an error","So that it is more important","So that the warning points to the line of the caller"], 3, "With 1 it would point into your library, where the user can change nothing."],
+  ["m", "When does CalVer fit better than SemVer?", ["For a library with many importing users","When nothing may ever break","For tools or data, where the age matters more than the question of breaks","For packages with C code"], 2, "For example certifi or pip."],
+  ["m", "What does a good line in the changelog say?", ["“Refactored module x”","What changes for the user, and what they have to do","The hash of the commit","How long it took"], 1, "It is written for the person who decides whether to renew."],
+  ["m", "What is trusted publishing?", ["PyPI checks the code by hand","The CI proves its identity by OIDC and gets a token valid for minutes","Only well-known people may publish","A particularly long API token"], 1, "No long-lived secret has to be stored."],
+  ["m", "Which permission does the publishing job in GitHub Actions need?", ["`id-token: write`","`contents: write`","`packages: write`","All of them"], 0, "Without it GitHub hands out no identity token."],
+  ["m", "Why are building and publishing separate jobs?", ["It is faster","GitHub demands it","Foreign code from tests and build must not run where publishing is allowed","So that the wheel is built twice"], 2, "The second job only loads the finished files."],
+  ["m", "What happens to a yanked release?", ["Installers skip it, except when exactly this version is asked for","It is deleted","It is hidden from its owner","It is installed with a warning everywhere"], 0, "So existing locks keep working."],
+  ["m", "Can you replace a file on PyPI by a corrected one with the same name?", ["Yes, within an hour","Yes, with the owner’s password","Only if you delete it first","No, a file name can never be used again"], 3, "Otherwise the content could change under a fixed number. Release a new version."],
+  ["m", "A password was in a published package. What comes first?", ["Delete the release, then nothing more is necessary","Yank the release","Make the password worthless, then delete the release","Publish a new version without it"], 2, "Mirrors and scanners have copied it within minutes."],
+  ["m", "What is dependency confusion?", ["Two versions in one environment","A circle between packages","A public package with the name of an internal one is installed instead","A missing lower bound"], 2, "With `--extra-index-url` pip takes the higher version, wherever it comes from."],
+  ["m", "How do you bind an internal package to your own index in uv?", ["With `--upgrade`","With an index `explicit = true` and an entry in `[tool.uv.sources]`","With a higher version number","Not possible"], 1, "In addition uv by default stops at the first index that knows a name."],
+  ["m", "Is dropping Python 3.11 a break for users of 3.11?", ["Yes, their program stops at once","Yes, pip deletes the package","Only with SemVer","Mostly not: `requires-python` leaves them on the last fitting release"], 3, "Many projects therefore do it in a MINOR release."],
+  ["m", "What is test.pypi.org for?", ["To try out publishing without touching the real index","To run tests of other projects","To store private packages","To compare versions"], 0, "The same process, but a separate database."],
+  ["o", `def bump(v, part):
+    n = [int(x) for x in v.split(".")]
+    n[part] += 1
+    n[part + 1:] = [0] * (2 - part)
+    return ".".join(map(str, n))
+print(bump("1.4.2", 0), bump("1.4.2", 1), bump("1.4.9", 2))`, ["2.0.0 1.5.0 1.4.10","2.4.2 1.5.2 1.4.10","2.0.0 1.5.0 1.5.0","2.0.0 1.5.0 1.4.1"], 0, "The numbers behind go back to zero, and after 9 comes 10."],
+  ["o", `def send(recipient, text): return recipient
+try:
+    print(send("ann", text="Hi"), end=" ")
+    print(send(to="ann", text="Hi"))
+except TypeError:
+    print("TypeError")`, ["TypeError","ann TypeError","ann ann","ann None"], 1, "The positional call survives the renaming, the call by name does not."],
+  ["o", `def f(a, b, /, *, c=1): return a + b + c
+try:
+    print(f(1, 2, c=3), end=" ")
+    print(f(1, b=2))
+except TypeError:
+    print("no")`, ["no","6 4","4 no","6 no"], 3, "Before the slash names are not allowed, behind the star they are compulsory."],
+  ["o", `import warnings
+def old():
+    warnings.warn("use new()", DeprecationWarning, stacklevel=2)
+    return 1
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    old(); old()
+print(len(w), w[0].category.__name__)`, ["1 DeprecationWarning","2 UserWarning","2 DeprecationWarning","0 DeprecationWarning"], 2, "With “always” every call counts. The default would show each place only once."],
+  ["o", `import inspect
+old = inspect.signature(lambda a, b=1: 0)
+new = inspect.signature(lambda a, b=1, *, c: 0)
+P = inspect.Parameter
+print([n for n, p in new.parameters.items() if n not in old.parameters and p.default is P.empty])`, ["[]","['a', 'c']","['c']","['b', 'c']"], 2, "A new parameter without a default breaks all existing calls."],
+  ["o", `releases = {"1.4.0": False, "1.4.1": True}   # True: yanked
+def pick(exact=None):
+    if exact:
+        return exact if exact in releases else None
+    return max(v for v, yanked in releases.items() if not yanked)
+print(pick(), pick("1.4.1"))`, ["1.4.1 1.4.1","1.4.0 1.4.1","1.4.0 None","1.4.1 None"], 1, "Yanked releases are skipped, unless exactly this one is wished for."],
+  ["o", `inside, outside = {"postcard-internal": 12}, {"postcard-internal": 990}
+best = max((i.get("postcard-internal", 0), name) for name, i in (("inside", inside), ("outside", outside)))
+first = next(name for name, i in (("inside", inside), ("outside", outside)) if "postcard-internal" in i)
+print(best[1], first)`, ["inside inside","inside outside","outside outside","outside inside"], 3, "Highest version against first index: that is the difference between pip’s extra index and uv."],
+  ["o", `tag, version = "v1.5.0", "1.5.0"
+print(tag.removeprefix("v") == version, tag.lstrip("v1") == ".5.0")`, ["True True","True False","False True","False False"], 0, "`lstrip` removes all the signs given, not a prefix. So use `removeprefix`."],
+  ["o", `log = ["feat: preview", "fix: typo", "feat!: rename to", "docs: x"]
+kinds = [m.split(":")[0] for m in log]
+print("major" if any(k.endswith("!") for k in kinds) else "minor" if "feat" in kinds else "patch")`, ["minor","patch","major","feat!"], 2, "In Conventional Commits the exclamation mark stands for a break."],
+  ["o", `def rows(): return [1, 2]
+def rows_new(): return iter([1, 2])
+a, b = rows(), rows_new()
+print(sum(a) + sum(a), sum(b) + sum(b))`, ["6 6","6 3","3 3","6 0"], 1, "The second pass over an iterator is empty: a quiet break."],
+  ["o", `class NotFound(LookupError): pass
+def get():
+    raise NotFound("x")
+try:
+    get()
+except KeyError:
+    print("old code catches")
+except LookupError:
+    print("not a KeyError")`, ["old code catches","NotFound","KeyError","not a KeyError"], 3, "If KeyError was raised before, the new class should inherit from it as well."],
+  ["o", `versions = ["2026.1", "3.0"]
+print(max(versions, key=lambda v: [int(x) for x in v.split(".")]))`, ["2026.1","3.0","2026","TypeError"], 0, "From CalVer there is no way back to small numbers without an epoch."],
+  ["t", "Explain Semantic Versioning and its limits.", "MAJOR.MINOR.PATCH: PATCH for repairs, MINOR for additions that leave the old untouched, MAJOR for changes that may break existing code. Below 1.0 nothing is promised. The number is a message to users who renew automatically. The limits: nobody checks it, and even a repair can break somebody who relied on the wrong behaviour. Therefore the public interface has to be defined, for example everything documented without an underscore, and the promise is backed with tests and a comparison of the signatures."],
+  ["t", "How do you remove a public function without breaking users?", "In steps. In a MINOR release I introduce the replacement, and the old function calls it and issues a DeprecationWarning that names the replacement and the version of the removal, with `stacklevel=2`, so that it points to the caller’s line. Since 3.13 the decorator `warnings.deprecated` does this and type checkers show it. It stands in the changelog under Deprecated. Users get at least one, better several releases of time. Only the next MAJOR removes it, with a hint for the change in the changelog."],
+  ["t", "Which changes are breaks although they look harmless?", "Renaming a parameter, since callers may use its name; a new parameter without a default; another order of the parameters; another result type, such as an iterator instead of a list; another exception class; missing keys in a returned dict; stricter checking of the input; additional output on stdout. Public is everything that users can see and rely on. I reduce the surface by making parameters positional-only or keyword-only, by underscores, and by returning stable types. In CI a tool compares the signatures with those of the last release."],
+  ["t", "What is trusted publishing, and why is it better than an API token?", "On PyPI I enter which repository, workflow and environment may publish a project. When the workflow runs, the CI provider issues a signed OIDC token that states this identity. PyPI checks it and gives a token that is valid for only a few minutes and only for this project. An API token on the other hand is long-lived, has to be stored as a secret, works from anywhere and is rarely changed; if it is stolen, others can publish in my name. In addition, attestations can be created from the same identity."],
+  ["t", "Describe a safe release workflow in CI.", "A version tag starts it. The first job checks out, checks that tag and version agree, runs the tests with the locked dependencies, builds sdist and wheel once, installs the wheel in an empty environment and tests it. The files are stored as an artefact. A second job, the only one with `id-token: write` and a protected environment, loads exactly these files and publishes them. It runs no foreign build code. Actions are pinned to commits. After publishing I install the package from the index once as a check."],
+  ["t", "A release on PyPI is broken. What do you do, and what not?", "I do not delete it, because projects with this version in their lock could no longer install, and the file name could not be used again anyway. I yank it with a reason: installers then skip it unless somebody asks for exactly this version. Then I repair the mistake with a new PATCH release, write a line in the changelog, and add a test that would have found it. Only secrets or illegal content justify deleting, and then the secret must first be made worthless, since copies exist."],
+  ["t", "What is dependency confusion, and how do you protect a company against it?", "Internal packages have names that are free on the public index. An attacker registers such a name on PyPI with a very high version. If the tool searches both indexes and takes the highest version, as pip does with `--extra-index-url`, the foreign package is installed and its code runs in CI. Protection: one index only, which passes on public packages under control, or in uv an explicit index and `[tool.uv.sources]`, a lock with hashes, a common prefix or reserved names, and `Private :: Do Not Upload` for internal packages."],
+  ["t", "SemVer or CalVer: how do you decide?", "I ask what users want to know. Those who import a library want to know whether they can renew without looking, so SemVer. For tools, data sets such as certificates or time zones, and applications the age is more interesting, and nearly every release changes something for somebody; there CalVer is more honest. Internal services need neither, a commit hash or a counter identifies the build. The scheme stands in the README and should not be changed, since going back from years to small numbers needs an epoch."],
+  ["t", "What makes a good changelog?", "It is written for users, not generated from the commits without editing. For each version with a date it lists what was added, changed, deprecated, removed, repaired, and security issues, each line from the user’s point of view, with a link to the issue. Breaks stand at the top with an example of how to change the code. The line is written in the same pull request as the change, since then the knowledge is fresh; tools such as towncrier collect these pieces and avoid conflicts in one common file."],
+  ["t", "How do you share Python packages inside a company?", "For few users a Git address with a tag is enough, uv and pip can install from it, but every installation then builds the package. With several teams I use a private index, for example the package registry of GitLab or Artifactory, publish wheels there from CI, and give access by short-lived tokens. Internal names are bound to this index explicitly, so that nobody can slip in a public package of the same name. If the packages always change together, a workspace in one repository is often simpler than an index."],
+  ["c", "Propose the number", "Write `next_version(current, changes)`: `changes` is a list of commit messages such as `\"feat: preview\"`, `\"fix(api): typo\"`, `\"feat(api)!: rename\"`; a line `BREAKING CHANGE:` at the beginning of any line of the message also counts as a break. Breaks raise MAJOR, but below 1.0 only MINOR. `feat` raises MINOR, `fix` and `perf` PATCH. If nothing of the kind is there, return None.", `def next_version(current, changes):
+    a, b, c = map(int, current.split("."))
+    if any("!" in m for m in changes):
+        return f"{a + 1}.{b}.{c}"
+    if any(m.startswith("feat") for m in changes):
+        return f"{a}.{b + 1}.{c}"
+    return f"{a}.{b}.{c + 1}"`, `assert next_version("1.4.2", ["fix: a", "feat(api): b", "docs: c"]) == "1.5.0"
+assert next_version("1.4.2", ["fix(api): what a day!"]) == "1.4.3"
+assert next_version("1.4.2", ["perf: quick"]) == "1.4.3"
+assert next_version("1.4.2", ["feat(api)!: rename"]) == "2.0.0"
+assert next_version("1.4.2", ["fix: x\\n\\ntext\\nBREAKING CHANGE: to is gone"]) == "2.0.0"
+assert next_version("0.4.2", ["fix!: x"]) == "0.5.0"
+assert next_version("1.4.2", ["docs: x", "feature: y", "wip"]) is None
+assert next_version("1.4.2", []) is None`, `import re
+def next_version(current, changes):
+    major, minor, patch = map(int, current.split("."))
+    level = 0
+    for message in changes:
+        head = re.match(r"(\\w+)(\\([^)]*\\))?(!)?:", message)
+        if (head and head[3]) or re.search(r"^BREAKING CHANGE:", message, re.M):
+            level = 3
+        elif head:
+            level = max(level, {"feat": 2, "fix": 1, "perf": 1}.get(head[1], 0))
+    if level == 3 and major:
+        return f"{major + 1}.0.0"
+    if level >= 2:
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}" if level else None`],
+  ["c", "Accept the old name", "Write the decorator `renamed(**names)`: `@renamed(to=\"recipient\")` lets the function accept `to=` as well and passes it on as `recipient`, with a DeprecationWarning that contains both names and points to the line of the caller. If both are given, a TypeError. Name and docstring of the function stay.", `import warnings
+def renamed(**names):
+    def decorate(f):
+        def wrapper(*args, **kw):
+            for old, new in names.items():
+                kw[new] = kw.pop(old)
+            return f(*args, **kw)
+        return wrapper
+    return decorate`, `import warnings
+@renamed(to="recipient", txt="text")
+def send(recipient, text="-"):
+    "Send it."
+    return recipient, text
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    assert send("a", text="b") == ("a", "b") and send(recipient="a") == ("a", "-") and not w
+    assert send(to="a", txt="b") == ("a", "b")
+    assert len(w) == 2 and all(x.category is DeprecationWarning for x in w)
+    assert "to" in str(w[0].message) and "recipient" in str(w[0].message)
+    import sys
+    line = sys._getframe().f_lineno; send(to="a")
+    assert w[-1].lineno == line, "stacklevel"
+    try:
+        send(to="a", recipient="b")
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("both names")
+assert send.__name__ == "send" and send.__doc__ == "Send it."`, `import functools
+import warnings
+def renamed(**names):
+    def decorate(f):
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            for old, new in names.items():
+                if old in kwargs:
+                    if new in kwargs:
+                        raise TypeError(f"{f.__name__}() got both {old!r} and {new!r}")
+                    warnings.warn(f"{old!r} is deprecated, use {new!r}", DeprecationWarning, stacklevel=2)
+                    kwargs[new] = kwargs.pop(old)
+            return f(*args, **kwargs)
+        return wrapper
+    return decorate`],
+  ["c", "Which index?", "Write `source(name, version_wish, indexes, bound)`. `indexes` is a list of `(index name, {package: [versions as tuples]})` in order, `bound` a dict package → index name. A bound package comes only from its index; all others from the first index that knows the name and is not an index to which something is bound. `version_wish` is the lowest allowed tuple. Return `(index name, highest fitting version)` or None. If the first index has no fitting version, do not look any further.", `def source(name, version_wish, indexes, bound):
+    found = [(max(p[name]), i) for i, p in indexes if name in p]
+    version, index = max(found)
+    return index, version`, `I = [("company", {"pc-internal": [(1, 1), (1, 2)], "httpx": [(0, 1)]}), ("pypi", {"pc-internal": [(99, 0)], "httpx": [(0, 27), (0, 28)], "render": [(2, 0)]}), ("mirror", {"render": [(3, 0)], "old": [(1,)]})]
+B = {"pc-internal": "company"}
+assert source("pc-internal", (1,), I, B) == ("company", (1, 2))
+assert source("httpx", (0, 20), I, B) == ("pypi", (0, 28)), "an index with bound packages serves only those"
+assert source("render", (1,), I, B) == ("pypi", (2, 0)), "first index, not highest version"
+assert source("render", (3,), I, B) is None, "do not look any further"
+assert source("pc-internal", (2,), I, B) is None
+assert source("old", (0,), I, B) == ("mirror", (1,)) and source("nope", (0,), I, B) is None
+assert source("httpx", (0,), I, {}) == ("company", (0, 1))`, `def source(name, version_wish, indexes, bound):
+    explicit = set(bound.values())
+    for index, packages in indexes:
+        if name in bound:
+            if index != bound[name]:
+                continue
+        elif index in explicit:
+            continue
+        if name in packages:
+            fitting = [v for v in packages[name] if v >= version_wish]
+            return (index, max(fitting)) if fitting else None
+    return None`],
+],
+/* == end publishing-versioning == */
 };
