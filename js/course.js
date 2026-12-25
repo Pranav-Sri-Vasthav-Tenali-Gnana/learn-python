@@ -486,7 +486,7 @@ export const READY = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', '
 // DEEP: older modules already raised to the 13–15 step standard. New modules always follow it.
 export const DEEP = new Set([]);
 // PLAYS: modules with hand-made animated scenes in js/plays/<module>.js. Every other step gets autoPlay() from js/play.js.
-export const PLAYS = new Set(['m17', 'm19']);
+export const PLAYS = new Set(['m17', 'm18', 'm19']);
 export const LEGACY = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm15', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14']);
 export const LESSONS = [];
 MODULES.forEach((m, mi) => m.ls.forEach(([id, t, sub], li) => LESSONS.push({ id, t, sub, m, mi, li })));
