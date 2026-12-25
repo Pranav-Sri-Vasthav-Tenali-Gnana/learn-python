@@ -477,7 +477,7 @@ print(n * (trip + work), trip + n * work)`, ["25.0 25.0","25.0 7.0","20.0 7.0","
 print(rows // itersize, rows // 5000)`, ["10000 200","100 5000","1000 20","10000 5000"], 0, "The size of the packs decides on the number of trips."],
   ["o", `import re
 n = iter(range(1, 9))
-print(re.sub("%s", lambda m: f"\${next(n)}", "a = %s AND b > %s"))`, ["a = $1 AND b > $1","a = %s AND b > %s","a = $0 AND b > $1","a = $1 AND b > $2"], 3, "This is what the server gets: numbered places, and the values beside them."],
+print(re.sub("%s", lambda m: "$" + str(next(n)), "a = %s AND b > %s"))`, ["a = $1 AND b > $1","a = %s AND b > %s","a = $0 AND b > $1","a = $1 AND b > $2"], 3, "This is what the server gets: numbered places, and the values beside them."],
   ["o", `row = (7, None, "a\\tb")
 print(repr("\\t".join("\\\\N" if v is None else str(v).replace("\\t", "\\\\t") for v in row)))`, ["'7\\tNone\\ta\\\\tb'","'7\\t\\\\N\\ta\\tb'","'7\\t\\\\N\\ta\\\\tb'","'7\\t\\ta\\\\tb'"], 2, "COPY separates columns with a tab, writes NULL as \\N, and a tab in the text gets a backslash."],
   ["o", `from dataclasses import dataclass
@@ -494,7 +494,7 @@ except TypeError as e:
 packs = []
 while pack := [r for _, r in zip(range(3), rows)]:
     packs.append(pack)
-print(packs)`, ["[[0, 1, 2], [3, 4, 5], [6]]","[[0, 1, 2], [3, 4, 5], [6]]","[[0, 1, 2], [4, 5, 6]]","[[0, 1, 2, 3, 4, 5, 6]]"], 1, "zip asks the range first, so no row is lost when a pack is full."],
+print(packs)`, ["[[0, 1, 2], [3, 4, 5], [6], []]","[[0, 1, 2], [3, 4, 5], [6]]","[[0, 1, 2], [4, 5, 6]]","[[0, 1, 2, 3, 4, 5, 6]]"], 1, "zip asks the range first, so no row is lost when a pack is full."],
   ["o", `import sqlite3
 c = sqlite3.connect(":memory:")
 c.execute("CREATE TABLE m (k INTEGER PRIMARY KEY, v)")
