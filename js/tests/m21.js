@@ -1005,4 +1005,222 @@ def check(form):
     return {"name": name.strip(), "seats": seats, "mail": mail}`],
 ],
 /* == end error-design == */
+/* == documentation == */
+'documentation': [
+  ["m", "What should a docstring contain before anything else?", ["What the signature cannot say: units, limits, special cases, exceptions","The names and types of all parameters","The author and the date","The algorithm line by line"], 0, "Types stand in the annotations, history in Git."],
+  ["m", "What does PEP 257 ask of the first line of a docstring?", ["The function name in capitals","A list of the parameters","A short sentence that stands alone, as a command and with a full stop","The version number"], 2, "“Return the price of a ride in cents.” Then a blank line."],
+  ["m", "Where does Python keep the docstring of a function?", ["Only in the source file","In the attribute `__doc__`","In the module `inspect`","In a `.pyi` file"], 1, "`help()` and editors read it from there. With `python -OO` it is removed."],
+  ["m", "Why should types not be repeated in the docstring?", ["Docstrings may not contain types","It makes the module slower","mypy would report an error","Two places will contradict each other one day, and only the annotation is checked"], 3, "Say what the type cannot say."],
+  ["m", "How do Google, NumPy and Sphinx style differ?", ["Only in the notation of the sections; what counts is one style per project","Only one of them works with Python 3","Google style cannot describe exceptions","NumPy style is only for arrays"], 0, "A linter such as Ruff can check the chosen convention."],
+  ["m", "What does `python -m doctest shop.py` print if all examples are right?", ["`OK`","A list of the examples","Nothing","The docstrings"], 2, "With `-v` it shows every example."],
+  ["m", "How is an expected exception written in a doctest?", ["With `raises ValueError`","With the line `Traceback (most recent call last):` and the last line of the error","It cannot be tested","With `# error`"], 1, "The lines in between are ignored."],
+  ["m", "What is doctest not suited for?", ["Showing a typical call","Keeping an example up to date","Showing an error message","Forty special cases of a function"], 3, "They belong into pytest. The docstring is for the reader."],
+  ["m", "Why is wrong documentation worse than missing documentation?", ["The reader believes it and no longer looks into the code","It takes more disk space","Python raises an error","It cannot be deleted"], 0, "Missing text at least sends you to the source."],
+  ["m", "Which measure best prevents documentation from getting old?", ["A yearly review","A separate wiki","Keep it in the repository, change it in the same pull request, run the examples in CI","More detailed texts"], 2, "Whatever is not noticed when forgotten will be forgotten."],
+  ["m", "“How do I give a discount?” Which kind of page answers this?", ["Tutorial","How-to guide","Reference","Explanation"], 1, "Somebody who knows the basics wants to get a task done."],
+  ["m", "What spoils a tutorial most?", ["That it is short","That it contains code","That it has steps","Explaining every option on the way"], 3, "The beginner loses the thread. Options belong into the reference."],
+  ["m", "What belongs on the first screen of a README?", ["One sentence on what it does, a small example, the command to install it","The full changelog","The reference of all functions","The list of all authors"], 0, "A visitor has thirty seconds."],
+  ["m", "What does Sphinx’s `autodoc` do?", ["It writes missing docstrings","It checks the spelling","It imports the modules and builds the reference from the docstrings","It translates Markdown"], 2, "So the reference is as good as the docstrings."],
+  ["m", "What is `intersphinx` for?", ["Several languages","Links to the documentation of other projects, for example to `pathlib.Path`","A search on the page","PDF output"], 1, "The names are resolved with an index file of the other project."],
+  ["m", "Which parts does an ADR have at least?", ["Author, reviewer, budget","Tutorial, reference","Class diagram and tests","Context, decision, consequences, and a status"], 3, "One page is enough. The consequences are often forgotten, although they are the most useful part."],
+  ["m", "Which part of an ADR is most valuable years later?", ["The consequences and the reasons, including the price that was accepted","The date","The file name","The list of participants"], 0, "The code shows what was decided, but not why."],
+  ["m", "A decision is reversed. What do you do with the old ADR?", ["Delete it","Correct its text","Set its status to “superseded by …” and write a new one","Move it to the changelog"], 2, "The folder is a diary, not a description of today."],
+  ["m", "Which entry is good for a changelog?", ["`refactor pricing`","`price() now raises ValueError for negative minutes; before it returned 0`","`fix stuff`","`merge branch develop`"], 1, "It tells users whether they have to do something."],
+  ["m", "Why must a library document its exceptions?", ["PEP 8 demands it","So that they are faster","Otherwise they cannot be caught","Neither the signature nor a type checker shows which ones may come"], 3, "In Python they are an invisible part of the interface."],
+  ["o", `def f():
+    "First."
+    "Second."
+print(f.__doc__)`, ["First.","Second.","First. Second.","None"], 0, "Only the first statement is the docstring. The second is a string without effect."],
+  ["o", `def f():
+    x = 1
+    """Return one."""
+    return x
+print(f.__doc__)`, ["Return one.","1","None","SyntaxError"], 2, "It must be the first statement of the body."],
+  ["o", `def f():
+    f"""Return {1 + 1}."""
+print(f.__doc__)`, ["Return 2.","None","Return {1 + 1}.","SyntaxError"], 1, "An f-string is an expression that is evaluated, not a docstring."],
+  ["o", `import doctest
+src = """
+>>> 1 + 1
+2
+>>> "a"
+"a"
+"""
+t = doctest.DocTestParser().get_doctest(src, {}, "t", None, 0)
+r = doctest.DocTestRunner(verbose=False).run(t, out=lambda s: None)
+print(r.attempted, r.failed)`, ["2 0","1 1","2 2","2 1"], 3, "The REPL prints `'a'` with single quotes, and the comparison is literal."],
+  ["o", `import doctest
+src = """
+>>> int("x")
+Traceback (most recent call last):
+    anything
+ValueError: ...
+"""
+def run(flags):
+    t = doctest.DocTestParser().get_doctest(src, {}, "t", None, 0)
+    return doctest.DocTestRunner(verbose=False, optionflags=flags).run(t, out=lambda s: None).failed
+print(run(0), run(doctest.ELLIPSIS))`, ["1 0","0 0","1 1","0 1"], 0, "The middle of the traceback is ignored in any case, but `...` in the last line needs the flag."],
+  ["o", `class Ride:
+    """A ride."""
+class LongRide(Ride):
+    pass
+import inspect
+print(LongRide.__doc__, inspect.getdoc(LongRide))`, ["A ride. A ride.","None None","None A ride.","A ride. None"], 2, "`__doc__` is not inherited, but `inspect.getdoc` searches the base classes."],
+  ["o", `import functools
+def log(f):
+    def inner(*a):
+        return f(*a)
+    return inner
+@log
+def price():
+    "Return cents."
+print(price.__name__, price.__doc__)`, ["price Return cents.","inner None","price None","inner Return cents."], 1, "Without `functools.wraps` the decorator loses name and docstring."],
+  ["o", `class P:
+    @property
+    def total(self):
+        "Sum in cents."
+        return 5
+print(P.total.__doc__, P().total)`, ["None 5","Sum in cents. None","AttributeError","Sum in cents. 5"], 3, "A property takes over the docstring of its getter."],
+  ["o", `import inspect
+def price(minutes: int, *, night: bool = False) -> int:
+    "x"
+print(inspect.signature(price))`, ["(minutes: int, *, night: bool = False) -> int","(minutes, night)","(minutes: int, night: bool = False)","price(minutes, *, night=False)"], 0, "That is what `help()` shows. The docstring need not repeat it."],
+  ["o", `import ast
+tree = ast.parse('"""Prices."""\\nx = 1\\ndef f(): pass')
+print(ast.get_docstring(tree), ast.get_docstring(tree.body[2]))`, ["None None","Prices. pass","Prices. None","\"\"\"Prices.\"\"\" None"], 2, "A module has a docstring as well. Tools read it without importing."],
+  ["o", `import inspect
+doc = "Return it.\\n\\n        Details.\\n          More.\\n    "
+print(inspect.cleandoc(doc).splitlines())`, ["['Return it.', '', '        Details.', '          More.']","['Return it.', '', 'Details.', '  More.']","['Return it.', 'Details.', 'More.']","['Return it.', '', 'Details.', 'More.']"], 1, "The common indentation goes, the difference stays. The compiler does this itself since 3.13."],
+  ["o", `adrs = {7: "accepted", 12: "accepted", 31: "accepted"}
+replaces = {31: 7}
+for new, old in replaces.items():
+    adrs[old] = f"superseded by {new:04}"
+print(adrs[7], len(adrs))`, ["superseded by 31 3","superseded by 0031 2","accepted 3","superseded by 0031 3"], 3, "Nothing is deleted. The old record only gets a new status."],
+  ["t", "What do you write into a docstring, and what do you leave out?", "The first line says in one sentence what the function does. Then comes what a caller could get wrong if they saw only name and types: units, limits, how special cases are treated, side effects, which exceptions may come. If useful, a short example that doctest runs. I leave out types, since the annotations have them, lists of parameters that only repeat the names, and descriptions of the inside. A small private helper with a clear name needs no docstring at all."],
+  ["t", "Is good code self-documenting?", "For the what mostly yes: names, types and small functions say it better than comments, and they are checked by tools. For the why never: the code does not tell that a competitor was tested, that a limit comes from a contract or that a strange line works around a bug in a library. And it does not answer how to start the project or solve a usual task with it. So I put effort into names first, then into short texts for exactly those questions that code cannot answer."],
+  ["t", "How do you keep documentation up to date?", "I keep it in the same repository as the code and change it in the same pull request, so that the review sees both. I write as little as possible, and prefer things that are checked: a name, a type, a test. Examples run in CI with doctest, the pages are built with warnings as errors, links are checked. And I let new colleagues work by the README without help, since they find the wrong places at once. Everything that nobody notices when it is forgotten will get old."],
+  ["t", "Explain the four kinds of documentation in the Diátaxis framework.", "They follow the situation of the reader. A tutorial is for learning: a safe path with visible results, without options. A how-to guide is for doing: the steps for a concrete task, for somebody who knows the basics. The reference is for looking up: complete, dry, in the structure of the code, best generated from docstrings. An explanation is for understanding: background, alternatives, reasons. Pages fail when they mix these, for example a tutorial that lists all parameters or a reference that tells stories."],
+  ["t", "What is an ADR, and when do you write one?", "An Architecture Decision Record is a numbered page in the repository about one decision: status, context with the forces at work, the decision in one or two sentences, and the consequences including the disadvantages. I write it at the moment of the decision if it is expensive to take back or was disputed: database, framework, communication between services. It is reviewed like code. If the decision changes later, the old record is marked as superseded and a new one explains why, so that the history stays readable."],
+  ["t", "How do you use doctest sensibly, and what are its limits?", "I put one to three examples into the docstring that show a typical call and perhaps an error, and run them in CI with `pytest --doctest-modules`. So the examples stay true. The comparison is textual: quotes, spaces and the order must fit, so sets, times and memory addresses are unsuitable; ELLIPSIS helps with varying parts. It does not replace tests, because many cases in a docstring bury the text and the failure messages are poor. Special cases belong into pytest."],
+  ["t", "Sphinx or a Markdown tool: how do you choose?", "Sphinx if the reference is large: autodoc builds it from docstrings, intersphinx links to other projects, and there is PDF output; Python’s own documentation uses it. With MyST one can write Markdown there too. A Markdown tool such as MkDocs is quicker to set up and pleasant for guides; docstrings come in through a plugin. Before starting I check whether the tool and its theme are still developed, since this changes. For a small internal project a folder with Markdown files in the repository is enough."],
+  ["t", "What makes a good README for an internal service?", "It answers the questions of a new colleague and of somebody on call at night. What does the service do, and for whom? How do I start it on my computer and run the tests, with commands that can be copied? How is it configured, where does it run, how is it deployed? Who is responsible, where are logs and dashboards, what do I do in the most frequent failures? The rest are links, such as to the ADRs. I test it by letting a new person follow it without help."],
+  ["t", "What is the difference between a changelog and the commit history?", "The commit history is for developers of the project and says what was done to the code. The changelog is for users and says what it means for them: added, changed, deprecated, removed, fixed, security. An entry such as “price() raises ValueError for negative minutes, before it returned 0” tells them whether to act; “refactor pricing” does not belong there. I write the line in the pull request of the change. Generating it from commit titles works only if they are written with this reader in mind."],
+  ["t", "An AI tool writes docstrings for all functions. What do you think of it?", "It can only describe what it sees, so it mostly repeats the signature and the code in words. This text has to be read, checked and kept up to date, though it answers no question. What is missing is just what it cannot know: that a limit comes from a contract, why the obvious solution was rejected, which unit an old partner system sends. I use it for a first draft or for the wording, check every statement, delete what the signature says anyway, and add the reasons myself."],
+  ["c", "Run the examples", "Write `check_examples(function)`: it runs the examples in the docstring of the function with `doctest` and returns `(attempted, failed)`; without a docstring `(0, 0)`. The function itself must be available in the examples by its name. Nothing may be printed.", `import doctest
+def check_examples(function):
+    test = doctest.DocTestParser().get_doctest(function.__doc__, {}, "x", None, 0)
+    return tuple(doctest.DocTestRunner().run(test))`, `import io, contextlib
+def double(x):
+    """Return it twice.
+
+    >>> double(2)
+    4
+    >>> double("a")
+    'aa'
+    """
+    return x * 2
+def wrong(x):
+    """
+    >>> wrong(1)
+    2
+    >>> wrong(2)
+    2
+    """
+    return x
+def bare(): pass
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    results = [check_examples(f) for f in (double, wrong, bare)]
+assert results == [(2, 0), (2, 1), (0, 0)], results
+assert buf.getvalue() == "", "print nothing"`, `import doctest
+def check_examples(function):
+    test = doctest.DocTestParser().get_doctest(
+        function.__doc__ or "", {function.__name__: function}, function.__name__, None, 0)
+    result = doctest.DocTestRunner(verbose=False).run(test, out=lambda text: None)
+    return result.attempted, result.failed`],
+  ["c", "Undocumented parameters", "Write `undocumented(source)`: it takes Python source and returns a sorted list of `\"function.parameter\"` for all public functions (name without leading underscore, also methods and async functions) with a docstring that does not mention the parameter as a whole word. `self` and `cls` do not count, keyword-only parameters do. Functions without a docstring are listed as `\"function\"`.", `import ast
+def undocumented(source):
+    out = []
+    for n in ast.parse(source).body:
+        if isinstance(n, ast.FunctionDef):
+            for a in n.args.args:
+                if a.arg not in (ast.get_docstring(n) or ""):
+                    out.append(f"{n.name}.{a.arg}")
+    return out`, `src = '''
+def price(minutes, *, night):
+    """Return the price for minutes."""
+def _help(x): pass
+def bare(x): pass
+class Ride:
+    def end(self, when, at):
+        """End the ride; atlas is no parameter. See when."""
+async def load(url):
+    """Load the url."""
+'''
+assert undocumented(src) == ["bare", "end.at", "price.night"], undocumented(src)
+assert undocumented("x = 1") == []`, `import ast, re
+def undocumented(source):
+    out = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name.startswith("_"):
+            continue
+        doc = ast.get_docstring(node)
+        if doc is None:
+            out.append(node.name)
+            continue
+        args = node.args
+        for a in args.posonlyargs + args.args + args.kwonlyargs:
+            if a.arg not in ("self", "cls") and not re.search(rf"\\b{re.escape(a.arg)}\\b", doc):
+                out.append(f"{node.name}.{a.arg}")
+    return sorted(out)`],
+  ["c", "The folder of decisions", "Write a class `Decisions`: `add(title, *, supersedes=None)` gives the next number (from 1), returns it, and if `supersedes` is a number, sets the status of the old record to `\"superseded by 0002\"` (four digits). An unknown number is a KeyError, a record that has already been superseded a ValueError, and in both cases nothing is added. `status(n)` returns `\"accepted\"` or the text above. `filename(n)` returns `\"0001-sqlite-in-the-shops.md\"` (lower case, everything except letters a–z and digits becomes one hyphen, none at the ends). `current()` lists the numbers with status accepted.", `class Decisions:
+    def __init__(self):
+        self.titles = []
+    def add(self, title, *, supersedes=None):
+        if supersedes:
+            del self.titles[supersedes - 1]
+        self.titles.append(title)
+        return len(self.titles)
+    def status(self, n):
+        return "accepted"
+    def filename(self, n):
+        return f"{n}-{self.titles[n - 1]}.md"
+    def current(self):
+        return list(range(1, len(self.titles) + 1))`, `d = Decisions()
+assert d.add("SQLite in the shops!") == 1 and d.add("One repository") == 2
+assert d.filename(1) == "0001-sqlite-in-the-shops.md"
+assert d.add("Postgres -- (central)", supersedes=1) == 3
+assert d.status(1) == "superseded by 0003" and d.status(3) == "accepted"
+assert d.current() == [2, 3] and d.filename(3) == "0003-postgres-central.md"
+for n, error in ((9, KeyError), (1, ValueError), (0, KeyError)):
+    try:
+        d.add("x", supersedes=n)
+    except error:
+        continue
+    raise AssertionError(f"supersedes={n} must raise {error.__name__}")
+assert d.add("Next") == 4, "refused records use up no number"`, `import re
+class Decisions:
+    def __init__(self):
+        self._titles, self._status = {}, {}
+
+    def add(self, title, *, supersedes=None):
+        number = len(self._titles) + 1
+        if supersedes is not None:
+            if self._status[supersedes] != "accepted":
+                raise ValueError(f"{supersedes:04} is already {self._status[supersedes]}")
+            self._status[supersedes] = f"superseded by {number:04}"
+        self._titles[number], self._status[number] = title, "accepted"
+        return number
+
+    def status(self, n):
+        return self._status[n]
+
+    def filename(self, n):
+        slug = re.sub(r"[^a-z0-9]+", "-", self._titles[n].lower()).strip("-")
+        return f"{n:04}-{slug}.md"
+
+    def current(self):
+        return [n for n, s in self._status.items() if s == "accepted"]`],
+],
+/* == end documentation == */
 };
