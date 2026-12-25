@@ -1,6 +1,6 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 194 in `READY` (32 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
+Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 208 in `READY` (34 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
 Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is the first unticked line (add its modules to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
@@ -160,3 +160,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `wsgiref.validate` only warns about a short status; wake and join an accept loop before closing its socket.
 - The Werkzeug test client sends `Secure` cookies over plain HTTP too, so it proves nothing about `Secure`.
 - `argon2-cffi` 21.3 is in anaconda3 as well (`lib: argon2-cffi`).
+
+## Gotchas from S14 (m61, m65)
+- Table cells (`T:`) split at " | " like `M:` does: write the operator inside words or as `Optional[X]`, never `a | b` with blanks. Three columns are fine if the head row has three.
+- Helper functions shared by the lessons of a module (`K`, `col`) are `function` declarations in the scenes file of the first lesson only; a second declaration breaks the module file.
+- `bars`, `lanes`, `queue` and `map` are recorders with methods (`B.put(i)`, `L.put(lane, from, to, text, state)`, `Q.offer(v)`, `Q.poll()`), not finished scenes; look at js/plays/lib.js and rec.js before the first use.
+- Predict-the-output tables: write puzzles as `P: code ~~ why` and let a generator run them on two Pythons (drafts/bin/puzzles.py); no output is typed by hand. ⏎ marks a new line, no-break spaces keep the indentation.
+- A Bash command longer than about 30,000 characters is refused on Windows: write long files with the Write tool.
+- The message for an unhashable member of a set or key changed in 3.14: print the exception type, not the text.
