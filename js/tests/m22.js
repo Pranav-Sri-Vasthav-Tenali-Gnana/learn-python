@@ -676,4 +676,222 @@ def to_utc(value):
     return value.astimezone(UTC)`],
 ],
 /* == end python-312 == */
+/* == python-313 == */
+'python-313': [
+  ["m", "A candidate says: “Since 3.13 Python has no GIL.” What is right?", ["True, the GIL was removed for everybody","True, but only on Linux","The normal build has it; a separate build can do without","The GIL was replaced by the JIT"], 2, "`python3.13t` is an additional program. Even in 3.15 the normal build has the GIL."],
+  ["m", "In the free-threaded build `sys._is_gil_enabled()` suddenly returns True. What happened?", ["A C extension that is not ready was imported","More threads than cores were started","The program used `threading.Lock`","The first thread has ended"], 0, "Extensions must declare that they can live without the GIL. Otherwise it is switched on for safety."],
+  ["m", "Eight threads each run `count += 1` a thousand times without a lock. What is true in the free-threaded build?", ["The result is always 8000","The interpreter crashes","A RuntimeError is raised","Additions are easily lost"], 3, "Read, add and write are three steps. That was never safe, but the GIL made the mistake rare."],
+  ["m", "Why does one thread run more slowly in the free-threaded build?", ["It has to wait for the other cores","Counting references has become more expensive","Bytecode is no longer specialised","It uses smaller numbers"], 1, "The counters must also be right when several threads use an object. In 3.14 the loss is about 5 to 10 %."],
+  ["m", "Which program gains nothing from the free-threaded build?", ["One that calculates checksums in Python in 8 threads","One that makes pictures smaller in 8 threads","One whose threads wait for the network","One that parses files in 8 threads"], 2, "While waiting, a thread has always released the GIL. Only calculating at the same time is new."],
+  ["m", "How does the JIT of CPython create machine code?", ["It calls a C compiler for each function","It copies prepared pieces and fills in values","It loads finished code from PyPI","It translates the whole program at the start"], 1, "Copy-and-patch: the pieces were made when Python was built. This is quick, but the code is simple."],
+  ["m", "What should you expect of the JIT at present?", ["Loops become ten times faster","Less memory use in every program","It is active if the computer has enough cores","It is off by default, and the gain is small"], 3, "Since 3.14 it is included in some installers and is switched on with `PYTHON_JIT=1`. It is a foundation."],
+  ["m", "A program ends on 3.13 with “No module named 'telnetlib'”. What happened?", ["The module was removed with 18 others","Python was installed without network support","The module has to be enabled in `pyproject.toml`","It was renamed to `telnet`"], 0, "PEP 594 removed modules that hardly anybody maintained. The warning had been there since 3.11."],
+  ["m", "What replaces `imghdr.what(path)` best?", ["`mimetypes.guess_type(path)`","`path.suffix`","A package such as `filetype` or Pillow","`cgi.parse_header`"], 2, "Only looking into the content helps. The name of a file can say anything."],
+  ["m", "What does `locals()` return in a function since 3.13?", ["The real dictionary of the variables","A new, independent copy at each call","Only the arguments of the function","A read-only view"], 1, "PEP 667 defines this for all implementations. What you write into it is lost."],
+  ["m", "`exec(\"rate = 3\")` in a function no longer creates a usable variable. What is the repair?", ["`global rate` in front of it","`exec(\"rate = 3\", locals())` and then reading `rate`","`eval` instead of `exec`","`ns = {}; exec(\"rate = 3\", {}, ns)` and then `ns[\"rate\"]`"], 3, "With an own dictionary it is clear where the result goes. This also works in older versions."],
+  ["m", "Which statement about `frame.f_locals` in 3.13 is right?", ["Writing to it changes the real variable","It is a copy like `locals()`","It was removed","It contains only names of the module"], 0, "Debuggers needed this. For a stored state you therefore have to make a copy yourself."],
+  ["m", "What must a class have to work with `copy.replace`?", ["The decorator `@dataclass`","The method `__copy__`","The method `__replace__`","An attribute `__slots__`"], 2, "Dataclasses, named tuples and dates have it already. Your own class can define it."],
+  ["m", "`b = copy.replace(a, name=\"x\")`, and both have a list in the field `tags`. What is true?", ["`b.tags` is a new, empty list","`b.tags` is a deep copy","The call is refused because of the list","Both refer to the same list"], 3, "Fields that are not named are taken over as they are. `b.tags.append` changes a as well."],
+  ["m", "What is the advantage of `@warnings.deprecated` over `warnings.warn` in the function?", ["The function becomes faster","Type checkers and editors see it without running the code","The function is removed automatically later","The warning is also shown to end users"], 1, "In addition the warning points to the caller, without a `stacklevel`."],
+  ["m", "A TypedDict has `id: ReadOnly[int]`. The program runs `record[\"id\"] = 5`. What happens at run time?", ["A TypeError","A warning","The value is changed","The assignment is ignored"], 2, "A TypedDict is an ordinary dict. Only the type checker reports the line."],
+  ["m", "How does `TypeIs[Photo]` differ from `TypeGuard[Photo]`?", ["The checker also learns something in the `else` branch","It is checked at run time","It is allowed only for classes, not for functions","It works only together with match"], 0, "If the function answers False, x is certainly not a Photo. TypeGuard says nothing about this case."],
+  ["m", "Workers wait at `q.get()`, and `q.shutdown()` is called. The queue is empty. What happens?", ["They get None","They wait for the next element","Only one of them wakes up","Each one gets `queue.ShutDown`"], 3, "That is the difference to a special value, of which you need one for each worker."],
+  ["m", "The script `queue.py` imports `queue` and gets an AttributeError. What does the new message help with?", ["It installs the missing module","It says that the script has the name of a standard module","It imports the right module automatically","It lists all modules in the folder"], 1, "The folder of the script comes first in the search path. Rename the file."],
+  ["m", "In December 2026 your service runs on 3.13. What do you know about its support?", ["It ended in October 2026","It gets bugfix releases until October 2029","It gets only security fixes, until October 2029","It gets fixes as long as 3.14 exists"], 2, "Since 3.13 a version has two years of bugfixes and three of security fixes."],
+  ["o", `def f():
+    x = 1
+    locals()["x"] = 2
+    d = locals()
+    y = 3
+    return x, "y" in d
+print(f())`, ["(2, True)","(1, True)","(2, False)","(1, False)"], 3, "Each call gives an independent copy. The later y is not in the older copy."],
+  ["o", `def f():
+    exec("a = 5")
+    try:
+        return a
+    except NameError:
+        return "no a"
+print(f())`, ["no a","5","None","a"], 0, "The compiler looks for a global `a`, since nothing in the function assigns it. exec only wrote into a copy."],
+  ["o", `ns = {}
+exec("a = 2\\nb = a * 3", {}, ns)
+print(sorted(ns.items()))`, ["[]","[('b', 6)]","[('a', 2), ('b', 6)]","NameError: name 'a' is not defined"], 2, "All names that the code assigns go to the dictionary that was passed for the locals."],
+  ["o", `import sys
+def poke():
+    sys._getframe(1).f_locals["n"] += 10
+def f():
+    n = 1
+    poke()
+    poke()
+    return n
+print(f())`, ["1","21","11","KeyError"], 1, "`f_locals` is a direct view in 3.13. Writing to it changes the variable of the running function."],
+  ["o", `import copy
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class S:
+    w: int
+    tags: list
+a = S(1, [])
+b = copy.replace(a, w=2)
+b.tags.append("x")
+print(a, b.w)`, ["S(w=1, tags=[]) 2","S(w=2, tags=['x']) 2","FrozenInstanceError","S(w=1, tags=['x']) 2"], 3, "The number is new, the list is shared. frozen protects only the fields themselves."],
+  ["o", `import copy, datetime
+print(copy.replace(datetime.date(2026, 1, 31), month=3), end=" ")
+try:
+    copy.replace({"a": 1}, a=2)
+except TypeError:
+    print("TypeError")`, ["2026-03-31 TypeError","2026-03-31 {'a': 2}","2026-01-31 TypeError","TypeError"], 0, "Dates have `__replace__`, dictionaries do not."],
+  ["o", `import copy
+class Box:
+    def __init__(self, n):
+        self.n = n
+    def __replace__(self, /, **changes):
+        return Box(changes.get("n", self.n) * 2)
+print(copy.replace(Box(3)).n, copy.replace(Box(3), n=5).n)`, ["3 5","6 5","6 10","3 10"], 2, "`copy.replace` simply calls the method with the given names. What happens then is up to the class."],
+  ["o", `import queue
+q = queue.Queue()
+q.put("a")
+q.shutdown()
+print(q.get(), end=" ")
+for action in (q.get, lambda: q.put("b")):
+    try:
+        action()
+    except queue.ShutDown:
+        print("closed", end=" ")`, ["a None closed","a closed closed","closed closed closed","a closed"], 1, "The rest is delivered first. Afterwards both reading and writing raise ShutDown."],
+  ["o", `import queue
+q = queue.Queue()
+q.put(1)
+q.put(2)
+q.shutdown(immediate=True)
+try:
+    print(q.get())
+except queue.ShutDown:
+    print("closed", q.qsize())`, ["1","2","closed 2","closed 0"], 3, "With `immediate=True` the elements that are still waiting are thrown away."],
+  ["o", `import warnings
+@warnings.deprecated("use g")
+def f():
+    return 1
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    r = f() + f()
+print(r, len(w), w[0].message, f.__deprecated__)`, ["2 2 use g use g","2 1 use g use g","2 2 use g True","0 2 use g use g"], 0, "The function still works. Each call warns, and the text is also stored in the attribute."],
+  ["o", `class S[T = int]:
+    def __init__(self):
+        self.a = 1
+    def go(self):
+        self.b = 2
+print(S.__type_params__[0].__default__.__name__, sorted(S.__static_attributes__))`, ["T ['a']","int ['a']","int ['a', 'b']","None ['a', 'b']"], 2, "The compiler collects all names that are assigned through self in the methods."],
+  ["o", `def f():
+    """
+    One
+      two
+    """
+print(repr(f.__doc__))`, ["'\\n    One\\n      two\\n    '","'\\nOne\\n  two\\n'","'One\\ntwo'","'One\\n  two'"], 1, "Since 3.13 the compiler removes the common indentation. The relative one remains."],
+  ["t", "Explain to a colleague what the GIL protects and what changes without it.", "The GIL makes sure that only one thread executes Python code. This protects the interpreter itself, above all the reference counters. Without it the counters and the built-in containers have protection of their own, so the interpreter does not crash, and threads use several cores. My own sequences of steps were never protected by it. “Check and then change” needs a lock in both worlds, but without the GIL the mistake shows up much more often."],
+  ["t", "How would you find out whether your service can run on the free-threaded build?", "I take 3.14 or 3.15, not 3.13, because the build is officially supported there. I install all dependencies and look for warnings that an extension switches the GIL on again. Then I run the tests, several times and with many threads. I measure with one thread, with all cores, and the memory. I also look for shared data without a lock in our code. Only if calculation in Python is the bottleneck is the effort worth it."],
+  ["t", "What is the difference between the specializing interpreter, the JIT and the free-threaded build?", "The specializing interpreter has replaced bytecode with special bytecode since 3.11 and is always active. The JIT, an experiment since 3.13, turns hot parts into machine code by copying prepared pieces; it is off by default. Both make one thread faster. The free-threaded build removes the global lock, so that several threads can calculate at the same time; one single thread becomes a little slower. JIT and free threading cannot be combined yet."],
+  ["t", "Your application uses `cgi`, `crypt` and `audioop`. Plan the way to 3.13.", "First I find all places, also in the packages, by running the tests with DeprecationWarning as an error on 3.12. For uploads I use what the web framework offers, or `multipart`. For passwords I take `argon2-cffi` and check old hashes at the next login. For audio there is `audioop-lts`. If time is short, `standard-cgi` is a bridge, but it is old, unmaintained code, so I note a date for its removal. All this can be done before the upgrade."],
+  ["t", "Why did the behaviour of `locals()` in functions have to be defined anew?", "Local variables live in fixed places of a frame and not in a dictionary. `locals()` built one and stored it, and nobody could say when it was refreshed. With a debugger the same code behaved differently, and other implementations did it their own way. PEP 667 decided: in functions there is a new snapshot each time, and `frame.f_locals` is a view that really writes. So normal code is predictable, and debuggers can change variables reliably."],
+  ["t", "When do you use `copy.replace`, and what do you watch out for?", "With unchangeable objects such as frozen dataclasses, dates or settings, where I need a second version with one field changed. It says clearly what is different, and mistyped names are an error. I remember that it is a shallow copy, so lists inside are shared; tuples are better there. For dataclasses the constructor runs again, so the checks run too, which I want. For dictionaries I write `{**d, \"k\": v}`."],
+  ["t", "How do you retire a public function in a library without angering its users?", "I add the new function and let the old one call it. The old one gets `@deprecated` with a text that names the replacement and the version of the removal. So the editor shows it and the tests of the users warn. The changelog contains an example of the change. I keep the old function for at least one or two releases and remove it only in a new main version. For older Pythons the decorator comes from `typing_extensions`."],
+  ["t", "What was difficult about ending worker threads, and what does `Queue.shutdown` improve?", "A worker blocks in `get()` and can only be woken by an element. So one put a special value into the queue for each worker, and had to know the exact number, also after errors. If one was missing, the program hung. `shutdown()` wakes all of them with an exception and refuses new work, while the rest is still done. With `immediate=True` the rest is dropped. The loop of the worker becomes a simple try with a break."],
+  ["t", "What does `TypeIs` promise to the checker, and what happens if the function lies?", "`def is_photo(x: object) -> TypeIs[Photo]` promises: True means it is a Photo, False means it is none. So the checker narrows the type in both branches, as with isinstance. It does not check whether the function is right. If it answers True only for large photos, the checker wrongly believes in the `else` that x is no Photo at all. For such partial tests `TypeGuard` is the right choice, since it says nothing about False."],
+  ["t", "Would you upgrade a service from 3.12 to 3.13 or go directly to 3.14, in December 2026?", "Directly to 3.14, if the packages are ready, and after a year they nearly always are. 3.13 gets only security fixes by now, 3.14 bugfixes until October 2027 and support until 2030. The work for the 19 removed modules is the same. I still read the What's New of both versions, since the changes add up. The tests first run on 3.12 with warnings as errors, then on 3.14 in the pipeline, then on one server."],
+  ["c", "Rules in their own space", "Write `run_rule(source, **given)`. It executes the text as Python code, in which the given names are available, and returns a dictionary with only the names that the code has assigned (new or changed). It must work inside a function and must not touch the global names of your module.", `def run_rule(source, **given):
+    exec(source)
+    return locals()`, `assert run_rule("size = width * 2", width=5) == {"size": 10}
+assert run_rule("width = width + 1", width=5) == {"width": 6}
+assert run_rule("pass", a=1) == {}
+marker = "mine"
+run_rule("marker = 'theirs'")
+assert marker == "mine", "global names must not change"
+assert run_rule("a = [i * n for i in range(3)]", n=2) == {"a": [0, 2, 4]}`, `def run_rule(source, **given):
+    ns = {}
+    exec(source, dict(given), ns)
+    return ns`],
+  ["c", "Settings that check themselves", "Write a frozen dataclass `Size(width, height)` that refuses values below 1 with ValueError. Write `scaled(size, factor)`: a changed copy through `copy.replace`, both values multiplied and rounded down, but at least 1. The original stays unchanged.", `import copy
+from dataclasses import dataclass
+
+@dataclass
+class Size:
+    width: int
+    height: int
+
+def scaled(size, factor):
+    size.width = int(size.width * factor)
+    size.height = int(size.height * factor)
+    return size`, `s = Size(300, 200)
+t = scaled(s, 0.5)
+assert (t.width, t.height) == (150, 100)
+assert (s.width, s.height) == (300, 200), "the original must not change"
+assert scaled(Size(3, 100), 0.1) == Size(1, 10)
+for bad in ((0, 5), (5, -1)):
+    try:
+        Size(*bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("values below 1 must be refused")
+try:
+    s.width = 5
+except AttributeError:
+    pass
+else:
+    raise AssertionError("frozen=True is missing")`, `import copy
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Size:
+    width: int
+    height: int
+
+    def __post_init__(self):
+        if self.width < 1 or self.height < 1:
+            raise ValueError("values must be at least 1")
+
+def scaled(size, factor):
+    return copy.replace(size, width=max(1, int(size.width * factor)),
+                        height=max(1, int(size.height * factor)))`],
+  ["c", "Empty the queue", "Write `drain(q, handle)`: call `handle(item)` for each element until the queue has been shut down and is empty. Return the number of elements. Errors of `handle` must not stop the loop; count them and return `(done, failed)`.", `import queue
+
+def drain(q, handle):
+    done = 0
+    while not q.empty():
+        handle(q.get())
+        done += 1
+    return done`, `import queue as Q
+q = Q.Queue()
+for x in (1, 2, 0, 4):
+    q.put(x)
+q.shutdown()
+out = []
+assert drain(q, lambda x: out.append(8 // x)) == (3, 1)
+assert out == [8, 4, 2]
+e = Q.Queue()
+e.shutdown()
+assert drain(e, print) == (0, 0)
+class Late(Q.Queue):
+    "empty for a moment, but not closed yet"
+    def __init__(self):
+        super().__init__()
+        self.rounds = [5, 6]
+    def get(self, *a, **k):
+        if self.rounds:
+            return self.rounds.pop(0)
+        raise Q.ShutDown
+assert drain(Late(), lambda x: None) == (2, 0), "wait for ShutDown, do not ask empty()"`, `import queue
+
+def drain(q, handle):
+    done = failed = 0
+    while True:
+        try:
+            item = q.get()
+        except queue.ShutDown:
+            return done, failed
+        try:
+            handle(item)
+            done += 1
+        except Exception:
+            failed += 1`],
+],
+/* == end python-313 == */
 };

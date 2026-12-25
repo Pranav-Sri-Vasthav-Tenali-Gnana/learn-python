@@ -678,4 +678,193 @@ TypeError: can't compare offset-naive and offset-aware datetimes
   cheat: ["Inside `{ }` of an f-string: same quotes, backslashes, line breaks, comments.","`def f[T](x: list[T]) -> T:`, `class C[T: Base]:`, no TypeVar, no Generic.","`type X = …`: calculated late, may refer to itself, no isinstance.","`@override` works only together with mypy or Pyright.","Comprehensions run inside the function: up to twice as fast, no `<listcomp>` in tracebacks.","`itertools.batched(items, n)`, `Path.walk()`, exact `sum` of floats.","Gone: distutils, asyncore, imp, `assertEquals`; no setuptools in new environments.","`datetime.now(UTC)` instead of `utcnow()`; `r\"\\d\"` instead of `\"\\d\"`."],
 }),
 /* == end python-312 == */
+/* == python-313 == */
+'python-313': lesson({
+  min: 29,
+  learn: ["Say what the free-threaded build changes and what it costs","Explain the JIT in simple words and what to expect of it","Replace the 19 modules that disappeared","Know why `locals()` and `exec` in a function behave differently","Copy an object with changes using `copy.replace`","Use `@deprecated`, `ReadOnly`, `TypeIs` and queues that can be closed"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["photo","Photo service","code","makes small pictures"],["core","Interpreter","gear","no GIL, JIT, locals()"],["gone","Removed","x","cgi, imghdr, telnetlib …"],["lib","Library","db","replace, deprecated, queues"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The photo service", h: "Why does a server with eight cores use only one?", 
+      p: ["A photo service receives pictures and makes small versions of them. The server has eight cores. The program starts eight threads, and still only one core is busy, because CPython lets only one thread at a time execute Python code. Until now the way out was eight processes: eight times the memory, and every picture has to be copied from one process to another.",
+          "Python 3.13 came out in October 2024. It contains two experiments that concern exactly this service: a build without the global lock, and a JIT compiler. Both are switched off by default. What everybody noticed at once is something else: a new interactive prompt in colour, and 19 old modules that are gone. Two of them, `cgi` and `imghdr`, were used in this service. 3.13 has had only security fixes since October 2026, and it ends in October 2029."],
+      c: ["key","3.13: two experiments (no GIL, JIT), a new prompt, and 19 modules removed."], on: ["photo"], o: {"mem":{"l":"The photo service","c":["8 threads, 8 cores","one GIL","1 core works"],"hl":[2]}},
+      f: [["photo","mem","good","one GIL"]], note: "python3.13t   # the build without the GIL", m: ["8 threads, 8 cores","one GIL","1 core works"] },
+    { tag: "CONCEPT", n: "A new prompt", h: "What can the REPL do now?", v: "Python 3.13", 
+      p: ["You want to try the function for small pictures quickly. In the old prompt a function with five lines was a trial: one mistake in line two, and everything had to be typed again line by line. The new one treats the function as one piece. Arrow up brings back all five lines, you change the second and run it again. Prompts and errors are in colour, and `exit` works without brackets.",
+          "Three keys are worth knowing. F1 opens the help, F2 shows the history without prompts and output, ready for copying, and F3 switches to a mode for pasting larger pieces with empty lines. The new prompt is written in Python and comes from the PyPy project. If a terminal cannot do it, `PYTHON_BASIC_REPL=1` brings back the old one. `NO_COLOR=1` switches off the colours, also in the tracebacks of a server whose log does not want them."],
+      c: ["key","Multi-line editing, F1 help, F2 history, F3 paste. `PYTHON_BASIC_REPL=1` for the old one."], on: ["photo"], o: {"mem":{"l":"A new prompt","c":["function with 5 lines","arrow up","edited as one piece"],"hl":[2]}},
+      f: [["photo","mem","good","arrow up"]], note: ">>> exit", m: ["function with 5 lines","arrow up","edited as one piece"] },
+    { tag: "CONCEPT", n: "Errors that see more", h: "Why has `random` no `randint`?", v: "Python 3.13", 
+      p: ["A beginner in the team calls the test script `random.py`. Inside it says `import random` and `random.randint(1, 6)`. Python finds the script itself first, since its folder comes first in the search path. Before, the message only said that the module has no attribute `randint`, and people doubted their installation. Now it adds: “consider renaming '…/random.py' since it has the same name as the standard library module”.",
+          "Wrong names of arguments get a suggestion as well: `\"a b\".split(max_split=1)` answers “Did you mean 'maxsplit'?”. Together with the marks from 3.11 and the colours most errors can be repaired without searching. But the texts change with every version. A test that compares the complete text of an error will break with the next upgrade. Test the type, and at most a short part of the message that you have written yourself."],
+      c: ["key","Errors name shadowed modules and mistyped arguments. Never test their exact text."], on: ["photo"], o: {"mem":{"l":"Errors that see more","c":["random.py: import random","finds itself","“consider renaming …”"],"hl":[2]}},
+      f: [["photo","mem","good","finds itself"]], note: "\"a b\".split(max_split=1)   # Did you mean 'maxsplit'?", m: ["random.py: import random","finds itself","“consider renaming …”"] },
+    { tag: "THEORY", n: "Without the lock", h: "What does the GIL protect, and what if it is gone?", v: "Python 3.13: experimental", 
+      p: ["Every object has a counter of its references. If two threads change the same counter at the same moment without protection, one change is lost, and the object is deleted too early. The GIL prevents this in the simplest way: only one thread works at a time. The free-threaded build, PEP 703, replaces the one big lock by many small measures. Each object belongs to the thread that created it, which counts cheaply; other threads use a second, slower counter.",
+          "Lists and dictionaries have small locks of their own. So `photos.append(x)` from eight threads still works, and the interpreter does not crash. But your own sequence of steps was never protected: `count += 1` reads, adds and writes. With the GIL a mistake here was rare. Without it threads really run at the same time, and it becomes frequent. The need for `threading.Lock` is not new. It only stops being invisible."],
+      c: ["key","Built-in objects protect themselves. Your sequence of several steps needs a Lock, as always."], on: ["core"], o: {"mem":{"l":"Without the lock","c":["8 threads, no GIL","really at the same time","8 cores work"],"hl":[2]}},
+      f: [["core","mem","good","really at the same time"]], note: "with lock: count += 1", m: ["8 threads, no GIL","really at the same time","8 cores work"] },
+    { tag: "CONCEPT", n: "The t build", h: "How does the service try it out?", v: "Python 3.13: experimental", 
+      p: ["The version without the GIL is a program of its own, `python3.13t`, which you install in addition. `sys._is_gil_enabled()` says whether the lock is active. This question makes sense even there: if a C extension does not declare that it can live without the GIL, importing it switches the lock on again, with a warning. So one old package is enough, and the service is back on one core. Look at the log after the start.",
+          "The freedom has a price. A single thread is slower, because counting has become more expensive. In 3.13 this was considerable, in 3.14 it is about five to ten per cent, and there the build is officially supported and no longer an experiment. For a real trial take 3.14 or 3.15. Then measure three things: one thread, eight threads, and the memory. A program that mostly waits for the network gains nothing, since waiting threads have always released the lock."],
+      c: ["key","A separate build. One extension that is not ready switches the GIL on again."], on: ["core"], o: {"mem":{"l":"The t build","c":["import old_package","not declared as ready","GIL is on again"],"hl":[2]}},
+      f: [["core","mem","good","not declared as ready"]], note: "sys._is_gil_enabled()", m: ["import old_package","not declared as ready","GIL is on again"] },
+    { tag: "THEORY", n: "The JIT", h: "Does Python now produce machine code?", v: "Python 3.13: experimental", 
+      p: ["Since 3.11 the interpreter replaces hot instructions with special ones. The JIT goes a step further. A hot piece of code is translated into still smaller steps, superfluous checks are removed, and then it becomes machine code. The method is called copy-and-patch: for each small step there is a piece of machine code that was prepared when Python was built. At run time these pieces are copied one after the other, and only addresses and values are filled in.",
+          "This is simple and quick, but the code is less good than that of a big compiler. In 3.13 you had to build Python yourself for it, and the gain was small. Since 3.14 the installers for Windows and macOS contain it, switched off; `PYTHON_JIT=1` turns it on. It does not work together with the free-threaded build. Do not plan with it. It is a foundation that becomes better every year, and one day it will simply be on."],
+      c: ["key","The JIT puts prepared pieces of machine code together. It is still off by default."], on: ["core"], o: {"mem":{"l":"The JIT","c":["hot loop","copy pieces, fill in values","machine code, small gain"],"hl":[2]}},
+      f: [["core","mem","good","copy pieces, fill in values"]], note: "PYTHON_JIT=1 python photo.py   # since 3.14", m: ["hot loop","copy pieces, fill in values","machine code, small gain"] },
+    { tag: "PROBLEM", n: "Dead batteries", h: "Where are `cgi` and `imghdr`?", 
+      p: ["The service read uploads with `cgi.FieldStorage` and recognised the kind of picture with `imghdr.what`. On 3.13 it ends with “No module named 'cgi'”. PEP 594 removed 19 modules at once, among them `telnetlib`, `crypt`, `audioop`, `pipes`, `nntplib` and `uu`. They were called dead batteries: hardly anybody maintained them, some were insecure, and good packages existed. The warnings had been there since 3.11. `lib2to3` and the tool `2to3` went as well.",
+          "For each there is a replacement, and What's New lists it. A web framework reads uploads, or the package `multipart`. For pictures `filetype` or Pillow. `bcrypt` or `argon2-cffi` instead of `crypt`. For the hurry there are the old modules as packages, such as `standard-cgi` and `audioop-lts`. Often it is not your own code but a dependency, and you see it only at run time, when a rare function is called. So let the tests run with warnings as errors before you go up."],
+      c: ["warn","19 modules are gone. Search your code and your packages before the upgrade."], bad: ["gone"], o: {"mem":{"l":"Dead batteries","c":["import cgi","removed in 3.13","ModuleNotFoundError"],"hl":[2]}},
+      f: [["gone","mem","bad","removed in 3.13"]], note: "pip install standard-cgi   # only as a bridge", m: ["import cgi","removed in 3.13","ModuleNotFoundError"] },
+    { tag: "PROBLEM", n: "A snapshot", h: "Why does `exec` have no effect?", v: "Python 3.13", 
+      p: ["In a function of the service a small rule from the configuration is executed: `exec(\"size = 300\")`, and after it `locals()[\"size\"]` is read. Up to 3.12 this often worked. On 3.13 it is a KeyError. The local variables of a function do not live in a dictionary but in fixed places. `locals()` used to return one dictionary per call of the function, which was refreshed now and then. What you wrote into it remained there by luck or was overwritten.",
+          "Since PEP 667 every call of `locals()` in a function gives a new, independent snapshot. Changes to it are lost, and `exec` without its own namespace writes into such a snapshot. The solution was always the better one: `ns = {}`, `exec(rule, {}, ns)`, `ns[\"size\"]`. Debuggers got the opposite: `frame.f_locals` is now a direct view, and writing to it really changes the variable. In a module and in a class body `locals()` is still the real namespace."],
+      c: ["warn","`exec` in a function needs its own dictionary. `locals()` is only a copy."], bad: ["core"], o: {"mem":{"l":"A snapshot","c":["exec(\"size = 300\")","writes to a snapshot","size is not there"],"hl":[2]}},
+      f: [["core","mem","bad","writes to a snapshot"]], note: "ns = {}; exec(rule, {}, ns); ns[\"size\"]", m: ["exec(\"size = 300\")","writes to a snapshot","size is not there"] },
+    { tag: "CONCEPT", n: "A changed copy", h: "How do you make a second setting from the first?", v: "Python 3.13", 
+      p: ["The settings for a small picture are a frozen dataclass: `Size(width=300, height=200, crop=True)`. For the preview only the width should be different. Until now each kind of object had its own way: `dataclasses.replace(size, width=80)`, `point._replace(x=1)` for a named tuple, `day.replace(day=1)` for a date. Now one function does all of it: `copy.replace(size, width=80)`. The original stays unchanged, and unknown names are an error.",
+          "Behind it is a small protocol. `copy.replace` calls the method `__replace__` of the object. Dataclasses, named tuples, dates, `inspect.Signature` and a few others have it already, and your own class can define it. Lists and dictionaries do not; for them there are `[*a, x]` and `{**d, \"k\": v}`. It is a shallow copy: a list inside belongs to both objects afterwards. For a dataclass `__init__` runs again, and so do the checks in `__post_init__`."],
+      c: ["key","`copy.replace(obj, field=value)` works for all objects with `__replace__`."], on: ["lib"], o: {"mem":{"l":"A changed copy","c":["Size(300, 200)","copy.replace(size, width=80)","Size(80, 200), original unchanged"],"hl":[2]}},
+      f: [["lib","mem","good","copy.replace(size, width=80)"]], note: "preview = copy.replace(size, width=80)", m: ["Size(300, 200)","copy.replace(size, width=80)","Size(80, 200), original unchanged"] },
+    { tag: "CONCEPT", n: "Please use the new one", h: "How do you retire a function politely?", v: "Python 3.13", 
+      p: ["`make_thumb` should be replaced by `resize`. Before, you wrote a line into the documentation and called `warnings.warn` inside the function, with the right `stacklevel`, which most people forgot. Then the warning pointed to the library and not to the place that has to be changed. `@warnings.deprecated(\"use resize\")` does it properly: when the function is called, a DeprecationWarning appears that points to the caller.",
+          "The second effect is worth more. Type checkers know the decorator. The editor crosses out the name while you are typing, and mypy or Pyright can report every place in the project, also those that no test ever executes. It works for classes and for single variants of an `@overload` too. The decorator does not remove anything. Write in the text what to use instead and in which version the old name will go, and then keep to it."],
+      c: ["key","`@deprecated(\"…\")` warns at run time and marks the place in the editor."], on: ["lib"], o: {"mem":{"l":"Please use the new one","c":["make_thumb(photo)","@deprecated(\"use resize\")","works, and warns the caller"],"hl":[2]}},
+      f: [["lib","mem","good","@deprecated(\"use resize\")"]], note: "from warnings import deprecated", m: ["make_thumb(photo)","@deprecated(\"use resize\")","works, and warns the caller"] },
+    { tag: "CONCEPT", n: "Finer hints", h: "What do ReadOnly, TypeIs and defaults say?", v: "Python 3.13", 
+      p: ["Three hints close gaps. `ReadOnly[str]` in a TypedDict says that a key may be read but not written, for example the `id` of a photo in a JSON record. `TypeIs[Photo]` as the result of a function `is_photo(x)` tells the checker about both branches: if it is true, x is a Photo, and in the `else` it is certainly not one. The older `TypeGuard` only says something about the first branch.",
+          "Type parameters may have default values: `class Store[T = Photo]:`. `Store()` is then a store for photos, and only those who want something else write `Store[Video]`. This allows a library to add a parameter without breaking old code. As always, none of it is checked at run time: writing to a ReadOnly key works in the running program. And an `is_photo` that answers wrongly also misleads the checker, since it simply believes it."],
+      c: ["key","`ReadOnly` for keys, `TypeIs` for both branches, `[T = X]` for a default."], on: ["lib"], o: {"mem":{"l":"Finer hints","c":["is_photo(x) -> TypeIs[Photo]","else branch","certainly no Photo"],"hl":[2]}},
+      f: [["lib","mem","good","else branch"]], note: "class Store[T = Photo]: ...", m: ["is_photo(x) -> TypeIs[Photo]","else branch","certainly no Photo"] },
+    { tag: "CONCEPT", n: "Closing the queue", h: "How do the workers learn that work is over?", v: "Python 3.13", 
+      p: ["The eight workers take pictures from a queue. When all pictures are in, they must stop. The usual trick was a special value, often None, put in once for each worker. If one is missing, a worker waits for ever and the program does not end. With nested queues or several producers it became really difficult. Now you call `queue.shutdown()`. From then on `put` raises `queue.ShutDown`.",
+          "What is already in the queue is still delivered. When it is empty, every `get` raises `ShutDown`, also in all threads that are already waiting. With `shutdown(immediate=True)` the rest is thrown away, for example after an error. A worker is then a loop with `try` around `get` and a `break` in `except ShutDown`. `asyncio.Queue` can do the same, with `asyncio.QueueShutDown`. It is a small addition that makes a whole class of hanging programs impossible."],
+      c: ["key","`queue.shutdown()`: no more new work, the rest is delivered, then `ShutDown` for everybody."], on: ["lib"], o: {"mem":{"l":"Closing the queue","c":["2 photos, shutdown()","get, get, get","photo, photo, ShutDown"],"hl":[2]}},
+      f: [["lib","mem","good","get, get, get"]], note: "except queue.ShutDown: break", m: ["2 photos, shutdown()","get, get, get","photo, photo, ShutDown"] },
+    { tag: "RECAP", n: "What we take", h: "What does the service use of 3.13?", 
+      p: ["First the uploads were moved to a maintained package, because without that nothing started. The rule from the configuration has its own dictionary. The settings are copied with `copy.replace`, the old function carries `@deprecated`, and the queue is closed properly, so the program ends in the evening. For the eight cores the service still uses processes. In parallel a test runs on the free-threaded build of 3.14, and it shows which package is not ready yet.",
+          "That is a sensible attitude to this version. The headlines, no GIL and a JIT, are foundations and not reasons to upgrade on their own. If you are asked in an interview, separate three things: what is on for everybody, what is an experiment, and what is gone. And say what `t` in `python3.13t` means. Many candidates claim that Python no longer has a GIL. In the normal build it still has one, also in 3.15."],
+      c: ["key","On for all: prompt, errors, locals(). Experiments: no GIL, JIT. Gone: 19 modules."], on: ["photo"], o: {"mem":{"l":"What we take","c":["normal build of 3.15","sys._is_gil_enabled()","True"],"hl":[2]}},
+      f: [["photo","mem","good","sys._is_gil_enabled()"]], note: "python -VV", m: ["normal build of 3.15","sys._is_gil_enabled()","True"],
+      table: [["Subject","State in 3.13","Later"],["free-threaded build","experiment, own program","supported since 3.14, still optional"],["JIT","experiment, build it yourself","in the installers since 3.14, off"],["19 modules","removed","replacement packages"],["locals() in functions","always a snapshot","use your own dictionary"],["copy.replace, deprecated","ready for use","also via typing_extensions"],["Queue.shutdown","ready for use","no more None as a signal"]] },
+  ],
+  code: { title: 'PYTHON', name: "photo.py", src: `import copy
+import queue
+import warnings
+from dataclasses import dataclass
+from typing import ReadOnly, TypedDict
+from warnings import deprecated
+
+@dataclass(frozen=True)
+class Size:
+    width: int
+    height: int
+    def __post_init__(self):                     # runs for every changed copy as well
+        if self.width <= 0:
+            raise ValueError("width must be positive")
+
+class Record(TypedDict):
+    id: ReadOnly[int]                            # for the checker, not at run time
+    name: str
+
+size = Size(300, 200)
+print(copy.replace(size, width=80), size)
+for change in ({"width": 0}, {"depth": 3}):
+    try:
+        copy.replace(size, **change)
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, "for", change)
+
+def resize(name, size):
+    return f"{name} {size.width}x{size.height}"
+
+@deprecated("use resize, make_thumb goes in 3.0")
+def make_thumb(name):
+    return resize(name, Size(80, 80))
+
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    print(make_thumb("sea.jpg"), "|", seen[0].category.__name__, "|", seen[0].message)
+
+work = queue.Queue()
+for record in (Record(id=1, name="sea.jpg"), Record(id=2, name="hill.jpg")):
+    work.put(record)
+work.shutdown()                                  # no new work, the rest is delivered
+while True:
+    try:
+        record = work.get()
+    except queue.ShutDown:
+        print("queue is closed and empty")
+        break
+    print(resize(record["name"], size))`, out: `Size(width=80, height=200) Size(width=300, height=200)
+ValueError for {'width': 0}
+TypeError for {'depth': 3}
+sea.jpg 80x80 | DeprecationWarning | use resize, make_thumb goes in 3.0
+sea.jpg 300x200
+hill.jpg 300x200
+queue is closed and empty
+` },
+  codes: [{ title: 'PYTHON', name: "snapshot.py", src: `import importlib.util
+import sys
+
+def old_way():
+    exec("size = 300")                           # goes to a snapshot and is lost
+    return "size" in locals()
+
+def good_way():
+    ns = {}
+    exec("size = 300", {}, ns)
+    return ns["size"]
+
+print(old_way(), good_way())
+
+def copies():
+    width = 10
+    locals()["width"] = 99                       # changes only the copy
+    return width, locals() is locals()
+
+print(copies())
+
+def debugger():
+    sys._getframe(1).f_locals["width"] = 99      # a direct view: this one really writes
+
+def watched():
+    width = 10
+    debugger()
+    return width
+
+print(watched())
+
+gone = ["cgi", "imghdr", "telnetlib", "crypt", "lib2to3"]
+print([m for m in gone if importlib.util.find_spec(m) is None])
+
+try:
+    "a b".split(max_split=1)
+except TypeError as e:
+    print(e)
+
+class Store[T = str]:
+    """
+        Photos
+          by name
+    """
+    def __init__(self):
+        self.items = []
+
+print(Store.__type_params__[0].__default__, Store.__static_attributes__, repr(Store.__doc__))`, out: `False 300
+(10, False)
+99
+['cgi', 'imghdr', 'telnetlib', 'crypt', 'lib2to3']
+split() got an unexpected keyword argument 'max_split'. Did you mean 'maxsplit'?
+<class 'str'> ('items',) '\\nPhotos\\n  by name\\n'
+` }],
+  quiz: [["Does the normal build of Python 3.13 have a GIL?",["No, it was removed","Yes, only python3.13t can run without it","Only on Windows"],1,"The free-threaded build is a program of its own and optional, also in 3.15."],["`exec(\"x = 1\")` in a function, then `locals()[\"x\"]`: what happens on 3.13?",["It gives 1","KeyError","x is now a real local variable"],1,"exec wrote into a snapshot that nobody else sees. Pass your own dictionary."],["After `q.shutdown()` there are still two elements in the queue. What do two calls of `get()` give?",["Both elements","ShutDown at once","None"],0,"The rest is delivered. Only then ShutDown is raised, unless immediate=True was used."]],
+  cheat: ["`python3.13t`: own build without the GIL; `sys._is_gil_enabled()` shows the state.","An extension that is not ready switches the GIL on again.","JIT: copy-and-patch, off by default, `PYTHON_JIT=1` since the 3.14 installers.","Gone: cgi, imghdr, telnetlib, crypt, audioop, pipes, lib2to3 … (19 modules and 2to3).","`locals()` in a function is a snapshot; `exec(code, {}, ns)`.","`copy.replace(obj, field=value)` through `__replace__`.","`@warnings.deprecated(\"use …\")` warns the caller and marks the place in the editor.","`queue.shutdown()` → rest, then `queue.ShutDown`."],
+}),
+/* == end python-313 == */
 };
