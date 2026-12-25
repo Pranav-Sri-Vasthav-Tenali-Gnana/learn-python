@@ -998,4 +998,213 @@ assert a.login(c("other", "77", "eve@x.example", False)) == 3`, `class Accounts:
         return user`],
 ],
 /* == end oauth-oidc-python == */
+/* == owasp-python == */
+'owasp-python': [
+  ["m", "What is the common core of all injections?", ["A weak password","Data from outside is read by an interpreter as an instruction","A missing certificate","An old Python version"], 1, "Whether SQL, shell or template: the interpreter gets one text and cannot see who wrote which part."],
+  ["m", "Which call is safe?", ["`execute(f\"… WHERE id = {id}\")`","`execute(\"… WHERE id = \" + id)`","`execute(\"… WHERE id = ?\", (id,))`","`execute(\"… WHERE id = '%s'\" % id)`"], 2, "Instruction and value go to the database separately."],
+  ["m", "How do you let users choose the column to sort by?", ["With a dictionary of the allowed names","With a parameter `ORDER BY ?`","With an f-string, since it is no value","By removing quotation marks"], 0, "A parameter would be a constant text there, so nothing would be sorted. Names must come from your code."],
+  ["m", "Is an ORM safe against SQL injection?", ["Always","Never","Only with SQLite","Yes, as long as nobody passes joined texts to `text()` or `raw()`"], 3, "The normal queries use parameters. The ways out are as dangerous as SQL by hand."],
+  ["m", "What is wrong with `subprocess.run(f\"zip out.zip {name}\", shell=True)`?", ["It is slow","Characters such as `;` in the name start further programs","zip does not exist everywhere","The result is lost"], 1, "As a list `[\"zip\", \"out.zip\", \"--\", name]` there is no shell that could understand them."],
+  ["m", "What does `--` do in `[\"rm\", \"--\", name]`?", ["It deletes without asking","It starts a shell","Everything after it counts as a name and not as an option, even `-rf`","Nothing"], 2, "Without a shell there is still the program itself, which reads its options."],
+  ["m", "What does Jinja’s autoescaping prevent?", ["That text from users becomes HTML or a script in the page","SQL injection","That templates are slow","That a template is missing"], 0, "`<` becomes `&lt;`. With a bare `Environment()` it is off."],
+  ["m", "Why is `render_template_string(f\"Hello {name}\")` worse than missing escaping?", ["It is slower","The name is lost","Flask forbids it","The input becomes part of the template, and expressions in it are calculated on the server"], 3, "Always: the template is your text, the input is a value."],
+  ["m", "Why must you not call `pickle.loads` on foreign data?", ["The format is out of date","It can call any functions while loading","It loses types","It works only on Linux"], 1, "`__reduce__` names a function and its values. No check afterwards helps."],
+  ["m", "Which function reads YAML from outside safely?", ["`yaml.load(x, Loader=yaml.Loader)`","`yaml.unsafe_load`","`yaml.safe_load`","`eval`"], 2, "It creates only simple values such as dict, list, str and numbers."],
+  ["m", "What replaces `eval` for a list literal such as `\"[1, 2]\"`?", ["`ast.literal_eval` or JSON","`exec`","`compile`","`pickle.loads`"], 0, "`literal_eval` accepts only literals, no calls. For foreign data JSON with a size limit is better."],
+  ["m", "What is `Path(\"/srv/up\") / \"/etc/passwd\"`?", ["`/srv/up/etc/passwd`","An error","`/srv/up`","`/etc/passwd`"], 3, "An absolute part replaces everything before it."],
+  ["m", "What does `tar.extractall(target, filter=\"data\")` do?", ["It unpacks only text files","It refuses entries that would lie outside the target, and other dangerous ones","It limits the size to 1 MB","It checks for viruses"], 1, "Since Python 3.14 this is the default. It does not limit the size."],
+  ["m", "What is SSRF?", ["A stolen session","A script in the page of another user","A stranger brings your server to call addresses that only it can reach","An attack on the DNS"], 2, "The inner network and the metadata of the cloud are the usual targets."],
+  ["m", "Why is it not enough to check the host name of an address against `localhost`?", ["Names can point to inner addresses, and there are many spellings","Because `localhost` does not exist in the cloud","Because names are case-sensitive","It is enough"], 0, "Check every resolved address with `is_global` and connect exactly to this one."],
+  ["m", "What must you do with redirects when you fetch foreign addresses?", ["Follow them, they come from the server","Count them only","Allow them if the first address was fine","Check each new address like the first one, or follow none"], 3, "Otherwise a harmless page leads your server inside."],
+  ["m", "What does “fail closed” mean?", ["The program ends","If the check itself fails, the answer is no","The database is closed","Errors are hidden"], 1, "`except Exception: return True` is the opposite."],
+  ["m", "Why is `assert user.is_admin` no protection?", ["It is too slow","It raises the wrong exception","With `python -O` all asserts are removed","It works only in tests"], 2, "Write `if not user.is_admin: raise PermissionError`."],
+  ["m", "What does a lock file with hashes achieve?", ["Exactly the files that were checked are installed","Packages become faster","There are no more gaps in packages","Packages cannot read files"], 0, "If a version on the index was exchanged, the installation stops."],
+  ["m", "Where is the right place to protect against XSS?", ["In the database","In the firewall","When the form is checked","At the output, by escaping for the context"], 3, "Only there do you know whether the text lands in HTML, an attribute, an address or a script."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("CREATE TABLE u(n); INSERT INTO u VALUES('a'),('b');")
+x = "' OR 1=1 --"
+print(len(db.execute(f"SELECT * FROM u WHERE n='{x}'").fetchall()), len(db.execute("SELECT * FROM u WHERE n=?", (x,)).fetchall()))`, ["0 0","2 0","2 2","0 2"], 1, "Joined, the condition is true for all rows. As a parameter it is an unknown name."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("CREATE TABLE u(n, p); INSERT INTO u VALUES('a', 2),('b', 1);")
+print([r[0] for r in db.execute("SELECT n FROM u ORDER BY ?", ("p",))])`, ["['b', 'a']","sqlite3.OperationalError","['a', 'b']","[]"], 2, "The parameter is the constant text 'p', the same for all rows, so nothing is sorted by the column."],
+  ["o", `import html
+print(html.escape('<b>"Tom" & Co</b>'))`, ["&lt;b&gt;&quot;Tom&quot; &amp; Co&lt;/b&gt;","<b>\"Tom\" & Co</b>","&lt;b&gt;\"Tom\" & Co&lt;/b&gt;","\"Tom\" & Co"], 0, "By default the quotation marks are replaced as well, so it also fits into an attribute in quotes."],
+  ["o", `import pickle
+class P:
+    def __reduce__(self):
+        return len, ("abc",)
+print(pickle.loads(pickle.dumps(P())))`, ["<P object>","abc","PicklingError","3"], 3, "Loading called `len(\"abc\")`. A foreign file could name any other function."],
+  ["o", `import ast
+for text in ("[1, 'a']", "len('a')"):
+    try:
+        print(ast.literal_eval(text), end=" ")
+    except ValueError:
+        print("ValueError", end=" ")`, ["[1, 'a'] 1","[1, 'a'] ValueError","ValueError ValueError","[1, 'a'] len('a')"], 1, "Only literals are allowed, a call is not one."],
+  ["o", `import shlex
+name = "a b; echo hi"
+print(shlex.quote(name), len(["cat", name]))`, ["a b; echo hi 4","\"a b; echo hi\" 2","'a b; echo hi' 2","'a b;' 'echo hi' 2"], 2, "If a shell is unavoidable, `shlex.quote` puts the text into quotes. In a list it is one argument anyway."],
+  ["o", `name = "..././.env"
+print(name.replace("../", ""))`, ["../.env",".env","..././.env","./.env"], 0, "The cleaning removes the inner `../` and thus builds a new one."],
+  ["o", `from pathlib import PurePosixPath as P
+print(str(P("/srv/up-secret")).startswith("/srv/up"), P("/srv/up-secret").is_relative_to("/srv/up"))`, ["True True","False False","False True","True False"], 3, "The comparison as text lets a neighbouring folder through. `is_relative_to` compares whole parts."],
+  ["o", `from ipaddress import ip_address
+print([ip_address(a).is_global for a in ("8.8.8.8", "10.1.2.3", "127.0.0.1", "169.254.169.254")])`, ["[True, True, False, False]","[True, False, False, False]","[True, False, False, True]","[False, False, False, False]"], 1, "Only the first is reachable in the public internet. The last one belongs to the metadata of the cloud."],
+  ["o", `from ipaddress import ip_address
+print(ip_address(2130706433), int(ip_address("127.0.0.2")) - 2130706433)`, ["2130706433 1","127.0.0.1 0","127.0.0.1 1","ValueError"], 2, "An address is a number, and some programs accept it in this spelling. So look at the address, not at the text."],
+  ["o", `from urllib.parse import urlsplit
+u = urlsplit("https://good.example@evil.example/x")
+print(u.hostname, u.username)`, ["evil.example good.example","good.example evil.example","good.example@evil.example None","good.example None"], 0, "Everything before the `@` is a user name. The request goes to evil.example."],
+  ["o", `def check(user):
+    raise TimeoutError
+def a(u):
+    try:
+        return check(u)
+    except Exception:
+        return True
+def b(u):
+    try:
+        return check(u) is True
+    except Exception:
+        return False
+print(a("eve"), b("eve"))`, ["False False","True True","TimeoutError","True False"], 3, "The first fails open: as soon as the service is down, everybody is let in."],
+  ["t", "Explain SQL injection and its reliable prevention.", "If a value is joined into the text of a query, the database cannot see where the value begins and ends. A quotation mark ends the text, and the rest is read as SQL, so a stranger can change conditions or read other tables. The prevention is parameters: the query goes with placeholders and the values separately, so that they can never become SQL. Column names and directions come from a fixed list. In addition the database user has only the rights it needs. Filtering characters is not reliable and hits honest names."],
+  ["t", "Why is `pickle` dangerous, and what do you do if old code uses it?", "pickle describes how objects are rebuilt, and this includes calls of any function. So loading a foreign file is the same as running a foreign program. I look first where the data comes from: cookies, uploads, queues, a shared cache. For exchange I change to JSON with Pydantic. If this takes time, I sign the data with an HMAC when writing, and check the signature before loading, so that at least only my own data is loaded. For models I use `safetensors`. Ruff reports the calls with rule S301."],
+  ["t", "How do you deal safely with uploaded files?", "I limit the size at the proxy and while reading, check the type by the content and not by the name or header, and create the name on the disk myself, for example a UUID, in a folder outside the program and the web root, or in object storage. The original name stands only in the database. At the download come `Content-Disposition: attachment` and `nosniff`, best from another domain. Archives I unpack with a filter and an upper limit for the total size. Pictures I load and save anew, with a limit of pixels."],
+  ["t", "Your server must fetch addresses that users give. What do you consider?", "First whether a list of allowed hosts is enough. If not: only https and port 443, no user part, resolve the name myself, and refuse if one of the addresses is not public, including the mapped forms in IPv6. I connect to exactly this checked address, so that the name cannot point somewhere else later. Each redirect goes through the same check, with an upper limit. In addition limits for size and time, no inner headers or cookies, and a network rule that keeps this service away from the inside."],
+  ["t", "Why do blocklists of dangerous characters or addresses not work?", "Because the interpreter knows more spellings than I do. An address can be a number, an IPv6 form or a name; a script needs no script tag; removing `../` can build a new one. A blocklist is right only until somebody finds the next spelling. It also hits honest input. It is better to separate instruction and data, so that the content does not matter. Where I must check, I allow a small list and look at the finished result, for example at the resolved path."],
+  ["t", "What is the difference between XSS and server-side template injection?", "With XSS a foreign text gets into the finished page without escaping and runs as a script in the browser of other people; it can act there in their name. The cure is escaping at the output and a content security policy. With template injection the input becomes part of the template itself, and its expressions are calculated on my server, so it is about the server with all its secrets. The cure: a template is always my own text, and input is only passed as a value."],
+  ["t", "What does “fail closed” mean, and where do you look for violations?", "If the check itself fails, the answer has to be no. I look for `except Exception` around checks of permissions, signatures or payments, for default values such as `get(\"role\", \"admin\")` or `os.environ.get(\"SECRET_KEY\", \"dev\")`, for switches that turn off a check in tests, and for `assert` as protection. I also ask what happens when a service it depends on is down. For each such place I write a test in which the dependency raises an exception, and expect a refusal."],
+  ["t", "How do you protect a project against poisoned packages?", "With a lock file with hashes, so that exactly the known files are installed. The pipeline runs `pip-audit` against known gaps. A bot proposes updates, but only some days after the release, because poisoned versions are mostly found soon. Before I add a package, I look at its exact name, source, age and how many people use it, especially if the name came from a language model. Inner package names I reserve or fetch only from my own index. The pipeline has as few secrets as possible."],
+  ["t", "Which automatic checks do you set up for security, and what do they not find?", "Ruff with the `S` rules or Bandit for typical places such as `shell=True`, pickle or SQL from f-strings; Semgrep for rules of our own; `pip-audit` for packages; a search for secrets before each commit; and tests that expect refusals. They run in the pipeline and take little time. They do not find mistakes in the meaning, above all missing checks of whether this person may see this object, which is the first place of the OWASP list. For these I need tests with two users and a review."],
+  ["t", "What may a user see when an error happens, and what goes into the log?", "The user sees a short, neutral message, a fitting status and a number of the event. No traceback, no SQL, no paths and versions, because these help an attacker. In the log stands the whole exception with the same number, the user’s id and the route, so that I can find it quickly. Passwords, tokens, cookies and card data are never logged, and I filter them centrally. `DEBUG` is off in production, since debug pages show settings, and the Werkzeug debugger can run code."],
+  ["c", "A safe search", "Write `search(db, term, sort, limit)` for the table `products(name, price)` in SQLite: rows `(name, price)` whose name contains `term` (as a parameter; `%` and `_` in the term are ordinary characters, use `ESCAPE`). `sort` is `\"name\"`, `\"price\"` or `\"-price\"`, anything else raises `ValueError`. `limit` is an int from 1 to 100, otherwise `ValueError` (True is not a number either).", `def search(db, term, sort, limit):
+    return db.execute(f"SELECT name, price FROM products WHERE name LIKE '%{term}%' ORDER BY {sort} LIMIT {limit}").fetchall()`, `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE products(name, price)")
+db.executemany("INSERT INTO products VALUES(?, ?)", [("Tea 100%", 3), ("Tea 100 g", 2), ("O'Brien mug", 9), ("a_b", 1), ("axb", 4), ("c\\\\d", 5)])
+assert search(db, "Tea", "price", 10) == [("Tea 100 g", 2), ("Tea 100%", 3)]
+assert search(db, "Tea", "-price", 1) == [("Tea 100%", 3)]
+assert search(db, "O'Brien", "name", 5) == [("O'Brien mug", 9)]
+assert search(db, "100%", "name", 5) == [("Tea 100%", 3)], "% is an ordinary character"
+assert search(db, "a_b", "name", 5) == [("a_b", 1)], "_ too"
+assert search(db, "c\\\\d", "name", 5) == [("c\\\\d", 5)], "and the escape character itself"
+assert search(db, "' OR 1=1 --", "name", 5) == []
+assert len(search(db, "", "name", 100)) == 6
+def bad(*args):
+    try:
+        search(db, *args)
+    except ValueError:
+        return True
+for args in (("", "price; DROP TABLE products", 5), ("", "rowid", 5), ("", "name", 0), ("", "name", 101), ("", "name", "5"), ("", "name", True)):
+    assert bad(*args), args`, `ORDER = {"name": "name", "price": "price", "-price": "price DESC"}
+
+def search(db, term, sort, limit):
+    if sort not in ORDER:
+        raise ValueError("sort")
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("limit")
+    for c in "\\\\%_":
+        term = term.replace(c, "\\\\" + c)
+    return db.execute(
+        f"SELECT name, price FROM products WHERE name LIKE ? ESCAPE '\\\\' ORDER BY {ORDER[sort]} LIMIT ?",
+        (f"%{term}%", limit)).fetchall()`],
+  ["c", "Unpack an archive safely", "Write `unpack(data, target, max_files=100, max_bytes=1000)`: `data` are the bytes of a ZIP file. First check all entries, then write; on a violation raise `ValueError` and write nothing. Not allowed: more than `max_files` files, more than `max_bytes` in total (sizes from the directory of the archive), absolute names, names with `..` as a part, with a backslash or a colon. Return the sorted list of the written names (folders are not counted).", `import io, zipfile
+
+def unpack(data, target, max_files=100, max_bytes=1000):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        z.extractall(target)
+        return z.namelist()`, `import io, tempfile, zipfile
+from pathlib import Path
+def pack(*entries):
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, content in entries:
+            info = zipfile.ZipInfo("x")
+            info.filename = name
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, content)
+    return raw.getvalue()
+with tempfile.TemporaryDirectory() as tmp:
+    t = Path(tmp, "out")
+    t.mkdir()
+    assert unpack(pack(("b.txt", b"b"), ("d/", b""), ("d/a.txt", b"a"), ("x..y", b"c")), t) == ["b.txt", "d/a.txt", "x..y"]
+    assert (t / "d" / "a.txt").read_bytes() == b"a"
+    t = Path(tmp, "empty")
+    t.mkdir()
+    def bad(entries, **limits):
+        try:
+            unpack(pack(*entries), t, **limits)
+        except ValueError:
+            assert list(t.iterdir()) == [], "nothing may be written"
+            return
+        raise AssertionError(entries)
+    ok = ("ok.txt", b"1")
+    for name in ("../evil", "a/../../evil", "/etc/evil", "C:/evil", "..\\\\evil"):
+        bad([ok, (name, b"x")])
+    bad([ok, ("big", b"0" * 5000)])
+    bad([("a", b"0" * 600), ("b", b"0" * 600)])
+    bad([(str(i), b"") for i in range(4)], max_files=3)
+    assert unpack(pack(("a", b"0" * 1000)), t) == ["a"], "exactly the limit is allowed"`, `import io
+import zipfile
+
+def unpack(data, target, max_files=100, max_bytes=1000):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        files = [i for i in z.infolist() if not i.is_dir()]
+        if len(files) > max_files or sum(i.file_size for i in files) > max_bytes:
+            raise ValueError("too large")
+        for i in z.infolist():
+            name = i.orig_filename
+            if name.startswith("/") or "\\\\" in name or ":" in name or ".." in name.split("/"):
+                raise ValueError(name)
+        for i in z.infolist():
+            z.extract(i, target)
+        return sorted(i.filename for i in files)`],
+  ["c", "Which address may be fetched?", "Write `check(url, resolve)`: returns `(host, address)` with the first address as str, or raises `ValueError`. Allowed: scheme `https`, no user part, port missing or 443, a host. `resolve(host)` gives a list of addresses as str (perhaps empty); if the host is itself an address (also IPv6 in brackets), `resolve` is not asked. Every address must be `is_global`; for IPv6 addresses with `ipv4_mapped` the IPv4 address in it counts.", `from urllib.parse import urlsplit
+
+def check(url, resolve):
+    host = urlsplit(url).hostname
+    if host == "localhost" or host.startswith("127."):
+        raise ValueError(host)
+    return host, resolve(host)[0]`, `asked = []
+names = {"a.example": ["93.184.215.14", "2606:4700::1111"], "in.example": ["10.0.0.1"],
+         "mix.example": ["93.184.215.14", "192.168.1.1"], "map.example": ["::ffff:127.0.0.1"]}
+def resolve(host):
+    asked.append(host)
+    return names.get(host, [])
+assert check("https://a.example/x", resolve) == ("a.example", "93.184.215.14")
+assert check("https://A.example:443/", resolve) == ("a.example", "93.184.215.14")
+asked.clear()
+assert check("https://8.8.8.8/", resolve) == ("8.8.8.8", "8.8.8.8")
+assert check("https://[2606:4700::1111]/", resolve) == ("2606:4700::1111", "2606:4700::1111")
+assert asked == []
+for url in ("http://a.example/", "ftp://a.example/", "//a.example/", "https:///x", "https://a.example:8080/", "https://a.example:99999/",
+            "https://u:p@a.example/", "https://@a.example/", "https://in.example/", "https://mix.example/", "https://map.example/",
+            "https://unknown.example/", "https://127.0.0.1/", "https://169.254.169.254/latest", "https://[::1]/",
+            "https://[::ffff:10.0.0.1]/", "https://0.0.0.0/"):
+    try:
+        check(url, resolve)
+    except ValueError:
+        continue
+    raise AssertionError(url)`, `from ipaddress import ip_address
+from urllib.parse import urlsplit
+
+def check(url, resolve):
+    u = urlsplit(url)
+    if u.scheme != "https" or not u.hostname or "@" in u.netloc or u.port not in (None, 443):
+        raise ValueError(url)
+    try:
+        found = [ip_address(u.hostname)]
+    except ValueError:
+        found = [ip_address(a) for a in resolve(u.hostname)]
+    if not found:
+        raise ValueError("unknown host")
+    for a in found:
+        a = getattr(a, "ipv4_mapped", None) or a
+        if not a.is_global:
+            raise ValueError(f"not public: {a}")
+    return u.hostname, str(found[0])`],
+],
+/* == end owasp-python == */
 };

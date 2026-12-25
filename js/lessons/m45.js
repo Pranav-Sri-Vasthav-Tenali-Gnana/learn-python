@@ -887,4 +887,253 @@ def callback():
   cheat: ["OAuth 2 = may do (access token → API). OpenID Connect = is who (ID token → your app).","Flow: authorize → code in the browser → exchange on the server → tokens. Always with PKCE `S256`.","`state`: foreign callback · `nonce`: replayed ID token · PKCE: stolen code · exact `redirect_uri`.","Authlib: `authorize_redirect(…)`, `authorize_access_token()[\"userinfo\"]`, `server_metadata_url`.","Person = `(iss, sub)`. Join by e-mail only if verified and trusted, better after the old login.","API: 401 token, 403 scope (`split()`!), 403/404 right of the person.","Machine: `client_credentials`. Television, terminal: device flow. Never: implicit, password.","Afterwards your own session with a new number; do not write your own provider."],
 }),
 /* == end oauth-oidc-python == */
+/* == owasp-python == */
+'owasp-python': lesson({
+  min: 34,
+  learn: ["Recognise the one mistake behind all injections","Keep data out of SQL, shell and templates","Know why `pickle` and `yaml.load` run foreign code","Keep file names and archives inside their folder","Let a server fetch addresses without opening the inner network","Fail closed, and watch the packages you install"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["in","Input","user","anything from outside"],["code","Your code","code","joins or separates"],["int","Interpreter","gear","SQL, shell, template, pickle"],["in2","Inner network","lock","metadata, databases"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One mistake, many names", h: "What do SQL injection and template injection have in common?", 
+      p: ["The OWASP Top 10 is a list of the most common gaps in web applications; the current edition is from 2025. At first it looks like ten subjects to learn by heart. But behind many of them stands one mistake: data from outside gets to a place where it is understood as an instruction. An interpreter, whether database, shell, template engine or the file system, gets a text and cannot see which part you wrote and which part a stranger wrote.",
+          "So the remedy is always the same too: keep instruction and data apart, and hand them over separately. In this lesson we go through a small web shop with seven such places. At each we see on our own toy code in principle how it goes wrong, and then the pattern that makes the mistake impossible instead of only less likely. In your own projects test only what belongs to you or what you have been allowed to test."],
+      c: ["key","An attack is data that is understood as an instruction. The defence separates the two."], on: ["in"], o: {"mem":{"l":"One mistake, many names","c":["name from a form","joined into SQL, shell, template, path","the stranger writes your program"],"hl":[2]}},
+      f: [["in","mem","good","joined into SQL, shell, template, path"]], note: "f\"… {value} …\" into an interpreter: always look twice", m: ["name from a form","joined into SQL, shell, template, path","the stranger writes your program"],
+      table: [["OWASP 2025","In Python for example"],["Broken Access Control","foreign orders, SSRF"],["Security Misconfiguration","`DEBUG = True`"],["Supply Chain Failures","a wrong package from PyPI"],["Injection","SQL, shell, templates"],["Integrity Failures","`pickle.loads`"],["Exceptional Conditions","`except: return True`"]] },
+    { tag: "PROBLEM", n: "SQL injection", h: "What happens when a value is joined into SQL?", 
+      p: ["`f\"SELECT * FROM users WHERE name = '{name}'\"` works with “Ann”. With “O’Brien” it breaks, and this is already the whole gap: the quotation mark ended the text, and the rest was read as SQL. If somebody writes `' OR '1'='1`, the condition is true for every row, and the login accepts anybody or the search shows everything. The database did nothing wrong, for it got one text and carried it out.",
+          "The remedy is a parameter: `execute(\"… WHERE name = ?\", (name,))`. The instruction goes to the database with a gap, and the value separately. Whatever stands in it can no longer be SQL. Escaping by hand is not a replacement, because somebody forgets it once. ORMs do it right as long as you do not reach for `text(f\"…\")`, `raw()` or `extra()`. Names of columns cannot be parameters; for sorting take a dictionary with the allowed ones."],
+      c: ["warn","Never put a value into SQL with an f-string, `%` or `+`. Not even “only this once, it is a number”."], bad: ["int"], o: {"mem":{"l":"SQL injection","c":["name = \"' OR '1'='1\"","as a parameter it is only a strange name","0 rows"],"hl":[2]}},
+      f: [["int","mem","bad","as a parameter it is only a strange name"]], note: "cur.execute(\"SELECT * FROM users WHERE name = ?\", (name,))", m: ["name = \"' OR '1'='1\"","as a parameter it is only a strange name","0 rows"] },
+    { tag: "PROBLEM", n: "The shell", h: "Why is shell=True dangerous?", 
+      p: ["`subprocess.run(f\"convert {name} out.png\", shell=True)` hands a line of text to a shell. For it `;`, `|`, `&&`, `$( )` and line breaks are instructions. A file called `a.png; echo hacked` therefore starts a second program, with the rights of your web server. The same applies to `os.system` and `os.popen`. File names come from users as well, which is easily forgotten.",
+          "Without a shell this does not exist: `subprocess.run([\"convert\", name, \"out.png\"])` starts one program and gives it the list of arguments as it is. One rest remains: a name such as `-rf` or `--output=/etc/x` is an option for the program. So put `--` before the names, if the program knows this, or make the path absolute, so that it begins with `/`. The best solution is often no program at all: Pillow instead of `convert`, `shutil` instead of `cp`."],
+      c: ["warn","List instead of text, without `shell=True`. And watch names that begin with `-`."], bad: ["int"], o: {"mem":{"l":"The shell","c":["\"a.png; echo hacked\"","as a list: one strange file name","file not found, nothing else"],"hl":[2]}},
+      f: [["int","mem","bad","as a list: one strange file name"]], note: "subprocess.run([\"convert\", \"--\", name, \"out.png\"], check=True, timeout=10)", m: ["\"a.png; echo hacked\"","as a list: one strange file name","file not found, nothing else"] },
+    { tag: "PROBLEM", n: "Templates", h: "What is the difference between {{ name }} and f\"{name}\"?", 
+      p: ["Two mistakes live here. The first is cross-site scripting: if a comment `<script>…</script>` gets into the page unchanged, it runs in the browser of every reader, under your name. Jinja prevents it by escaping: `<` becomes `&lt;`. In Flask this is active for `.html` files, but with a bare `jinja2.Environment()` it is off, and `| safe` or `Markup(…)` switches it off for one value. In a `<script>` block or an attribute without quotes, HTML escaping is not enough.",
+          "The second is worse and is called server-side template injection. `render_template_string(f\"Hello {name}\")` makes the input part of the template itself. Then `{{ 7*7 }}` gives 49, the stranger’s text is calculated on your server, and over the attributes of Python objects the way to any function is not far. The template must always be your text, and the value comes separately: `render_template_string(\"Hello {{ name }}\", name=name)`. If customers are to write templates, take a simple language without expressions."],
+      c: ["warn","The input is a value for the template, never a part of the template."], bad: ["int"], o: {"mem":{"l":"Templates","c":["name = \"{{ 7*7 }}\"","f-string: 49, value: {{ 7*7 }}","seen as text, it is harmless"],"hl":[2]}},
+      f: [["int","mem","bad","f-string: 49, value: {{ 7*7 }}"]], note: "Environment(autoescape=select_autoescape())", m: ["name = \"{{ 7*7 }}\"","f-string: 49, value: {{ 7*7 }}","seen as text, it is harmless"] },
+    { tag: "PROBLEM", n: "pickle", h: "Why may you never unpickle foreign data?", 
+      p: ["pickle is not a data format but a small programming language. A file may contain the instruction “call this function with these values”, because this is how Python rebuilds objects. An object decides this itself with `__reduce__`. So `pickle.loads(data)` runs whatever stands in `data`, before you have seen the result; no check afterwards helps. It lurks where one does not expect it: in caches such as Redis, in session cookies, in `joblib` and older PyTorch files with models.",
+          "For exchange take JSON, or MessagePack, and check with Pydantic: they can only produce data. If pickle is needed inside, for your own cache for example, sign it with an HMAC and check before loading. For models there is `safetensors`. `yaml.load` with the unsafe loader has the same problem, so use `yaml.safe_load`. And for XML from outside `defusedxml` is recommended, against tiny files that grow to gigabytes."],
+      c: ["warn","`pickle.loads` on foreign data means running foreign code. Always."], bad: ["code"], o: {"mem":{"l":"pickle","c":["a cookie with pickle inside","__reduce__ names a function","it runs during loading"],"hl":[2]}},
+      f: [["code","mem","bad","__reduce__ names a function"]], note: "json.loads(data)  ·  yaml.safe_load(data)  ·  never pickle.loads(request.data)", m: ["a cookie with pickle inside","__reduce__ names a function","it runs during loading"],
+      table: [["Input","Dangerous","Instead"],["objects","`pickle.loads`","JSON + Pydantic"],["YAML","`yaml.load(x, Loader=yaml.Loader)`","`yaml.safe_load`"],["expression","`eval`","`ast.literal_eval`"],["model","old `.pt`, `joblib`","`safetensors`"]] },
+    { tag: "PROBLEM", n: "Path and archive", h: "How does a file name leave its folder?", 
+      p: ["`open(f\"uploads/{name}\")` with `name = \"../../.env\"` reads your secrets. And `Path(\"uploads\") / \"/etc/passwd\"` is simply `/etc/passwd`, for an absolute path replaces everything before it. Removing `../` does not help, since `....//` becomes `../` by this. The right way is to calculate the finished path with `resolve()`, which also follows links, and then to ask `is_relative_to(base)`. Even better: the name on the disk comes from you, a UUID, and the original name stands only in the database.",
+          "Archives are a collection of such names. An entry `../../app/main.py` in a tar file overwrites your program when it is unpacked. Since Python 3.14 `tarfile` uses the filter `\"data\"` by default, which refuses this; for older versions write `filter=\"data\"` yourself. `zipfile` corrects the names but does not limit the size: 40 KB can become gigabytes. So add up the sizes before you unpack."],
+      c: ["key","Resolve first, then compare with the base folder. Best of all: never use foreign names on the disk."], bad: ["code"], o: {"mem":{"l":"Path and archive","c":["\"../../.env\"","resolve() → /srv/.env","not below /srv/uploads → 404"],"hl":[2]}},
+      f: [["code","mem","bad","resolve() → /srv/.env"]], note: "tar.extractall(target, filter=\"data\")", m: ["\"../../.env\"","resolve() → /srv/.env","not below /srv/uploads → 404"] },
+    { tag: "PROBLEM", n: "SSRF", h: "What can a stranger reach through your server?", 
+      p: ["Your shop loads a picture from an address that the user gives. The request then comes from your server, and it stands inside: behind the firewall, next to the database, to Redis, to the administration page. In the cloud an address such as `169.254.169.254` gives out information about the machine, sometimes even access keys. The user could never reach these addresses, but your server can, and it delivers the answer. This is server-side request forgery.",
+          "First ask whether the address has to be free at all; a list of allowed hosts is the only simple solution. If it has to be, then: only `https`, resolve the name yourself, check every resulting address with `ipaddress` for `is_global`, and connect exactly to this checked address. Otherwise the name can point somewhere else at the second resolution. Do not follow redirects automatically, or check each one anew. And a network rule that stops outgoing requests from this service catches what the code forgets."],
+      c: ["warn","Checking the text of the address is not enough: names, redirects and other spellings lead inside."], bad: ["in2"], o: {"mem":{"l":"SSRF","c":["http://pictures.example → 10.0.0.5","the server stands inside","check the resolved address, not the name"],"hl":[2]}},
+      f: [["in2","mem","bad","the server stands inside"]], note: "ipaddress.ip_address(addr).is_global", m: ["http://pictures.example → 10.0.0.5","the server stands inside","check the resolved address, not the name"] },
+    { tag: "THEORY", n: "Why blocklists fail", h: "Why not simply forbid the dangerous characters?", 
+      p: ["The obvious reaction to an attack is a filter: forbid `'`, `../`, `<script>`, `127.0.0.1`. It fails because the interpreter knows more spellings than you. `127.0.0.1` can also be written as `2130706433`, `[::ffff:127.0.0.1]` or as a name; `<img onerror=…>` needs no `<script>`; `....//` becomes dangerous only through the cleaning. In addition you hit honest people: O’Brien is a name, and `<3` a greeting.",
+          "What works is the reverse direction. First: separate instruction and data, then the content does not matter at all, as with parameters in SQL. Second, where this is not possible: a list of what is allowed, checked on the finished result, for example the resolved path or the resolved address. Third: limit the damage. The database user of the web page may not delete tables, the container has no write access, the service cannot reach the inner network."],
+      c: ["key","Separate instead of clean. If you must check: allow a list, look at the finished result, not at the spelling."], on: ["in"], o: {"mem":{"l":"Why blocklists fail","c":["forbid 127.0.0.1","http://2130706433/","the same address, past the filter"],"hl":[2]}},
+      f: [["in","mem","good","http://2130706433/"]], note: "order_by = {\"price\": \"price\", \"name\": \"name\"}[request.args[\"sort\"]]", m: ["forbid 127.0.0.1","http://2130706433/","the same address, past the filter"] },
+    { tag: "CASE", n: "Failing closed", h: "What happens in your code when something goes wrong?", 
+      p: ["The edition of 2025 has a new point: wrong handling of exceptional cases. The typical piece: `try: return check(user) except Exception: return True`, written by somebody whose test failed. If the permission service does not answer, everybody is let in. Fail closed: if in doubt, no. The same applies to a missing setting: `os.environ[\"SECRET_KEY\"]` stops at the start, while `os.environ.get(\"SECRET_KEY\", \"dev\")` runs in production with a key that stands in the repository.",
+          "Then what the outside sees. A traceback shows paths, versions, SQL and sometimes values; the debugger of Werkzeug even runs code. So `debug=False`, `DEBUG = False`, and to the user a short message with a number under which you find the whole thing in your log. Do not write passwords, tokens or complete requests into the log. And `assert` is no check of permissions: with `python -O` it disappears."],
+      c: ["warn","In doubt no. An error in the check must never mean “allowed”."], on: ["code"], o: {"mem":{"l":"Failing closed","c":["permission service down","except: return True","everybody is an administrator"],"hl":[2]}},
+      f: [["code","mem","good","except: return True"]], note: "assert user.is_admin   # gone with python -O; write: if not …: raise PermissionError", m: ["permission service down","except: return True","everybody is an administrator"] },
+    { tag: "CASE", n: "Foreign packages", h: "Who else writes code in your project?", 
+      p: ["A web application has ten direct dependencies and about a hundred indirect ones. Each runs with all your rights, and some already run code during installation. The common ways in: a package with a name like a well-known one, `reqeusts`; a stolen account of a maintainer, who publishes a poisoned version; a name that exists only inside your company and that somebody registers on PyPI; and names that a language model invented and somebody has then taken.",
+          "What you do: a lock file with hashes, so that exactly the checked files are installed (`uv sync --locked`, `pip install --require-hashes`); `pip-audit` in the pipeline against known gaps; updates by a bot, but some days after the release, since most poisoned versions are discovered quickly; and before each new package a look at its name, its age and its source. For static checks of your own code: Ruff with the rules `S`, or Bandit, and Semgrep."],
+      c: ["key","Lock with hashes, audit in the pipeline, wait a few days before an update, look at each new name."], on: ["code"], o: {"mem":{"l":"Foreign packages","c":["pip install reqeusts","a similar name, foreign code","it runs during installation"],"hl":[2]}},
+      f: [["code","mem","good","a similar name, foreign code"]], note: "uv sync --locked && pip-audit && ruff check --select S", m: ["pip install reqeusts","a similar name, foreign code","it runs during installation"] },
+    { tag: "INTERVIEW", n: "“How do you secure a Python web application?”", h: "How do you order the answer?", 
+      p: ["Not with a list of ten names but by the way of a request: “At the entrance I check types and lengths with Pydantic. In the code nothing from outside gets into an interpreter: parameters for SQL, lists for subprocess, values for templates, no pickle. For files I resolve and compare. For outgoing requests a list of hosts. Then I check at each object whether this person may see it. On an error the answer is no. And around it: headers, few rights, locked packages, updates.”",
+          "Then one example in depth, best SQL injection or SSRF, since these are asked most often. Typical follow-ups: “Is an ORM safe?” Yes, as long as nobody builds texts for `raw()`. “Is `json.loads` dangerous?” It runs nothing, but a giant one eats memory, so limit the size. “Is input validation enough against XSS?” No, escaping at the output is the protection, since only there do you know the context."],
+      c: ["key","Follow the request: check, separate, authorise, fail closed, limit the damage."], on: ["in"], o: {"mem":{"l":"“How do you secure a Python web application?”","c":["“Is an ORM safe?”","yes, until text(f\"…\")","then it is SQL by hand again"],"hl":[2]}},
+      f: [["in","mem","good","yes, until text(f\"…\")"]], note: "validate at the input, escape at the output", m: ["“Is an ORM safe?”","yes, until text(f\"…\")","then it is SQL by hand again"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Data from outside must never become an instruction. For SQL there are parameters, for programs lists, for templates values, and for formats those that can only contain data. Where a text has to be checked, check the finished result against what is allowed: the resolved path below the folder, the resolved address outside your network. Blocklists of characters are always incomplete.",
+          "On an error the answer is no, and the outside learns nothing of the inside. Packages are foreign code: lock, audit, look at them. And assume that one line of defence breaks, so give each part only the rights that it needs. Put Ruff’s `S` rules and `pip-audit` into the pipeline today; both together take a quarter of an hour, and they find the mistakes that people overlook when they are tired."],
+      c: ["key","Separate, allow, resolve and compare, fail closed, few rights."], on: ["in"], o: {"mem":{"l":"The rules","c":["search the project","shell=True, pickle, f\"SELECT, yaml.load, \\\\| safe, verify=False","each hit needs a reason"],"hl":[2]}},
+      f: [["in","mem","good","shell=True, pickle, f\"SELECT, yaml.load, \\\\| safe, verify=False"]], note: "ruff check --select S .", m: ["search the project","shell=True, pickle, f\"SELECT, yaml.load, \\\\| safe, verify=False","each hit needs a reason"],
+      table: [["Place","Safe pattern"],["SQL","parameters"],["shell","list, no `shell=True`"],["template","value, `autoescape`"],["file","`resolve()` + `is_relative_to`"],["address","list of hosts, checked IP"]] },
+  ],
+  code: { title: 'PYTHON', name: "separate.py", src: `import json
+import pickle
+import sqlite3
+import subprocess
+import sys
+
+db = sqlite3.connect(":memory:")
+db.executescript("CREATE TABLE users(name, card); INSERT INTO users VALUES('Ann', '…4242'), ('O''Brien', '…1881');")
+
+def bad(name):                                           # joined: the value becomes SQL
+    return db.execute(f"SELECT name FROM users WHERE name = '{name}'").fetchall()
+
+def good(name):                                          # separate: it stays a value
+    return db.execute("SELECT name FROM users WHERE name = ?", (name,)).fetchall()
+
+trick = "' OR '1'='1"
+print("joined:   ", bad("Ann"), bad(trick))
+try:
+    bad("O'Brien")
+except sqlite3.OperationalError as e:
+    print("joined:    O'Brien ->", e)
+print("parameter:", good("O'Brien"), good(trick))
+
+COLUMNS = {"name": "name", "newest": "rowid DESC"}       # names cannot be parameters: allow a list
+def users(sort):
+    return [n for n, in db.execute(f"SELECT name FROM users ORDER BY {COLUMNS[sort]}")]
+print("sorted:   ", users("newest"))
+
+class Surprise:                                          # harmless here: it only calls print
+    def __reduce__(self):
+        return print, ("  this ran while loading!",)
+data = pickle.dumps(Surprise())
+print("pickle:")
+pickle.loads(data)
+try:
+    json.loads(data)
+except ValueError as e:
+    print("json:     ", type(e).__name__, "- it can only contain data")`, out: `joined:    [('Ann',)] [('Ann',), ("O'Brien",)]
+joined:    O'Brien -> near "Brien": syntax error
+parameter: [("O'Brien",)] []
+sorted:    ["O'Brien", 'Ann']
+pickle:
+  this ran while loading!
+json:      UnicodeDecodeError - it can only contain data
+` },
+  codes: [{ title: 'PYTHON', name: "files_and_errors.py", src: `import io
+import tarfile
+import tempfile
+from pathlib import Path
+
+def inside(base, name):                                  # resolve first, then compare
+    base = Path(base).resolve()
+    path = (base / name).resolve()
+    if not path.is_relative_to(base):
+        raise PermissionError(name)
+    return path
+
+def archive(*names):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        for name in names:
+            info = tarfile.TarInfo(name)
+            info.size = 2
+            tar.addfile(info, io.BytesIO(b"hi"))
+    raw.seek(0)
+    return raw
+
+with tempfile.TemporaryDirectory() as tmp:
+    up = Path(tmp, "uploads")
+    up.mkdir()
+    for name in ("a.txt", "x/../b.txt", "../.env", "/etc/passwd", "....//.env".replace("../", "")):
+        try:
+            print(f"{name:12} ok:", inside(up, name).relative_to(up.resolve()).as_posix())
+        except PermissionError:
+            print(f"{name:12} refused")
+    for names in (["a.txt"], ["../app.py"]):
+        try:
+            with tarfile.open(fileobj=archive(*names)) as tar:
+                tar.extractall(up, filter="data")
+            print("tar", names, "unpacked")
+        except tarfile.FilterError as e:
+            print("tar", names, type(e).__name__)
+    print("next to the folder:", sorted(p.name for p in Path(tmp).iterdir()))
+
+def service(user):
+    raise ConnectionError("permission service is down")
+
+def open_door(user):
+    try:
+        return service(user)
+    except Exception:
+        return True                                      # “so that the test passes”
+
+def closed_door(user):
+    try:
+        return service(user) is True
+    except Exception:
+        return False                                     # in doubt: no
+
+print("service down:", open_door("eve"), "<- everybody is let in |", closed_door("eve"))`, out: `a.txt        ok: a.txt
+x/../b.txt   ok: b.txt
+../.env      refused
+/etc/passwd  refused
+../.env      refused
+tar ['a.txt'] unpacked
+tar ['../app.py'] OutsideDestinationError
+next to the folder: ['uploads']
+service down: True <- everybody is let in | False
+` }, { title: 'PYTHON', name: "safe_fetch.py", src: `from ipaddress import ip_address
+from urllib.parse import urljoin, urlsplit
+
+DNS = {"pictures.example": ["93.184.215.14"], "trap.example": ["10.0.0.5"],      # a toy name service
+       "mixed.example": ["93.184.215.14", "127.0.0.1"], "2130706433": ["127.0.0.1"]}
+WEB = {"https://pictures.example/cat.png": "a cat",
+       "https://pictures.example/moved": ("redirect", "https://trap.example/admin")}
+
+def public_address(host):
+    try:
+        found = [ip_address(host.strip("[]"))]
+    except ValueError:
+        found = [ip_address(a) for a in DNS.get(host, [])]
+    for a in found:                                      # each address must be public
+        if not getattr(a, "ipv4_mapped", None) and a.is_global:
+            continue
+        raise PermissionError(f"{host} -> {a}")
+    if not found:
+        raise PermissionError(f"{host} unknown")
+    return found[0]
+
+def fetch(url, hops=3):
+    for _ in range(hops):
+        parts = urlsplit(url)
+        if parts.scheme != "https" or parts.username is not None or parts.port not in (None, 443):
+            raise PermissionError("only https, no user, no other port")
+        address = public_address(parts.hostname or "")   # connect to THIS address, not to the name again
+        answer = WEB.get(url, "404")
+        if not isinstance(answer, tuple):
+            return f"{answer} (from {address})"
+        url = urljoin(url, answer[1])                    # a redirect is checked like the first address
+    raise PermissionError("too many redirects")
+
+for url in ("https://pictures.example/cat.png", "http://pictures.example/cat.png", "https://169.254.169.254/",
+            "https://trap.example/", "https://mixed.example/", "https://2130706433/", "https://[::1]/",
+            "https://[::ffff:127.0.0.1]/", "https://pictures.example@trap.example/", "https://pictures.example/moved"):
+    try:
+        print("ok     ", url, "=", fetch(url))
+    except PermissionError as e:
+        print("refused", url, "|", e)`, out: `ok      https://pictures.example/cat.png = a cat (from 93.184.215.14)
+refused http://pictures.example/cat.png | only https, no user, no other port
+refused https://169.254.169.254/ | 169.254.169.254 -> 169.254.169.254
+refused https://trap.example/ | trap.example -> 10.0.0.5
+refused https://mixed.example/ | mixed.example -> 127.0.0.1
+refused https://2130706433/ | 2130706433 -> 127.0.0.1
+refused https://[::1]/ | ::1 -> ::1
+refused https://[::ffff:127.0.0.1]/ | ::ffff:127.0.0.1 -> ::ffff:127.0.0.1
+refused https://pictures.example@trap.example/ | only https, no user, no other port
+refused https://pictures.example/moved | trap.example -> 10.0.0.5
+` }, { title: 'PYTHON', name: "templates.py", lib: "Jinja2", src: `from jinja2 import Environment, select_autoescape
+
+env = Environment(autoescape=select_autoescape(default_for_string=True))
+raw = Environment()                                      # the default: no escaping!
+
+comment = "<script>steal()</script>"
+print("no escaping:", raw.from_string("<p>{{ c }}</p>").render(c=comment))
+print("escaped:    ", env.from_string("<p>{{ c }}</p>").render(c=comment))
+
+name = "{{ 7 * 7 }}"
+print("input as a template:", env.from_string(f"Hello {name}").render())
+print("input as a value:   ", env.from_string("Hello {{ name }}").render(name=name))`, out: `no escaping: <p><script>steal()</script></p>
+escaped:     <p>&lt;script&gt;steal()&lt;/script&gt;</p>
+input as a template: Hello 49
+input as a value:    Hello {{ 7 * 7 }}
+` }],
+  quiz: [["What do SQL, shell and template injection have in common?",["They all need JavaScript","They all attack the database","Data from outside is understood as an instruction"],2,"So the remedy is also common: hand over instruction and data separately."],["How do you check that a file name stays inside the folder?",["Remove every `../`","`(base / name).resolve().is_relative_to(base)`","Check whether it begins with a slash"],1,"Look at the finished path. Cleaning can itself build a `../`."],["The permission service does not answer. What does your check return?",["No","Yes, so that the customers are not disturbed","The last answer for any user"],0,"Fail closed. An error must never mean “allowed”."]],
+  cheat: ["SQL: `execute(\"… WHERE id = ?\", (id,))`; column names from a dictionary.","Shell: `subprocess.run([\"prog\", \"--\", name])`, never `shell=True` with foreign text.","Templates: `autoescape` on, input as a value, never `render_template_string(f\"…\")`, be careful with `| safe`.","Loading: `json`, `yaml.safe_load`, `ast.literal_eval`; never `pickle`, `eval` on foreign data.","Files: `p = (base / name).resolve(); p.is_relative_to(base)`; tar with `filter=\"data\"`; limit sizes.","SSRF: list of hosts; or https only, every resolved address `is_global`, check each redirect.","Errors: in doubt no; `DEBUG = False`; no `assert` for permissions; settings with `os.environ[\"X\"]`.","Pipeline: `ruff check --select S`, `pip-audit`, lock file with hashes."],
+}),
+/* == end owasp-python == */
 };
