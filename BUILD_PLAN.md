@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S06 done. 17 parts, 66 modules, 413 lessons: 145 written, all in `READY` (25 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is S07: m32 Advanced Typing and m33 Testing in Depth, 15 lessons (add them to PLAYS and READY in js/course.js).
+Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 194 in `READY` (32 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is the first unticked line (add its modules to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -143,3 +143,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Browser preview: the sign-in is remembered at `http://localhost:5181` (not at 127.0.0.1:5181).
 - `warnings.simplefilter("error")` in a question must stand inside `warnings.catch_warnings()`: all questions share one browser worker, and a later one fails.
 - Pickling a class of a question fails in the browser: show the effect with `E(*e.args)` instead. A program that causes a SyntaxWarning prints it there.
+
+## Gotchas from S07 (m32, m33)
+- Author format: no “ | ” inside `M:` parts or step titles; no literal `\n` in `N:`; an `=o` option is one line, so do not combine print with an uncaught error. `H: course:lesson | course:lesson` makes hub links.
+- Always run node and python tools with `</dev/null` (or a heredoc); a tool waiting for stdin hangs until the timeout.
+- After the question check, run the lesson programs in the browser too: `(await import('/tools/verify-tests.js')).codes(['m33'])`, result in `window.__vc`.
+- Since Python 3.12 `sum()` of floats is compensated; for a question about rounding errors use a loop with `+=`.
+- pytest inside a program: `["-s", "-p", "no:terminal", "-p", "no:cacheprovider"]` and a small plugin that prints the reports, so the output is the same everywhere.
+- Several sessions in one checkout: rules in drafts/PARALLEL.md; `drafts/bin/one.sh` allows three builds at a time. Commit only your own paths by name.
