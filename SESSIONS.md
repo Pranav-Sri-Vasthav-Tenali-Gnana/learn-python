@@ -18,8 +18,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
   animation player, scene shapes and recorder ported from learn-java · done 2026-12-25
 
 ## Tier 1: what interviews and daily work test
-- [ ] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18) · ⏸ partial: m19 is finished and in `READY` (10 lessons, 130 scenes).
-  m17: `integers`, `floats`, `decimal-fractions`, `bit-operations` are complete with 52 scenes. Remaining: string-methods, string-formatting, unicode-encodings, bytes-memoryview (text, scenes, 40 `t` questions); brief: `drafts/BRIEF-batch-5.md` (local only). Then add m17 to `READY`
+- [x] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18): 18 lessons, 234 hand-made scenes; text and open questions by ChatGPT, reviewed · done 2026-12-25
 - [ ] **S03** · S · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15)
 - [ ] **S04** · S · m16 The Python Platform & Toolchain + m22 Python Version by Version (15)
 - [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13)

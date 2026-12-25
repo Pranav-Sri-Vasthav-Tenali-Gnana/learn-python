@@ -542,5 +542,572 @@ Unpaired: 6
     ['Which test requires every bit in `required`?', ['`(flags & required) == required`', '`bool(flags & required)`', '`flags == required`'], 0, 'The intersection must keep every required bit. Extra features are permitted.'],
   ],
   cheat: ['`1 << k` selects position k.', 'OR sets, AND with an inverted mask clears, XOR toggles.', '`~x == -x - 1` for integers.', '`(1 << w) - 1` keeps w low bits.', 'Compare the intersection to the required mask.', '`IntFlag` works with integer masks.', '`x & (x - 1)` clears the lowest set bit for positive x.', 'XOR cancels even occurrences.'],
-})
+}),
+'string-methods': lesson({
+  min: 28,
+  learn: ['Preserve missing CSV fields', 'Separate labels from names', 'Remove exact affixes', 'Build a printable roster', 'Compare names across cases', 'Validate seat numbers'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['row', 'CSV row', 'doc', 'raw fields'], ['name', 'Guest', 'user', 'badge name'], ['seat', 'Seat', 'layers', 'seat label'], ['list', 'Roster', 'doc', 'printed names']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'CSV ROW', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'A blank column', h: 'Why did a seat number end up on a badge?',
+      p: ['The registration desk receives a CSV export with a name, a company and a seat number in that order. One row reads `"  Lea   Weiß  ,,12"`. Another spells the same name `"LEA WEISS"`. The first guest left the company field blank. A volunteer removed empty strings from each row and printed 12 as the company on the badge. The seat list now has a hole.',
+          'The desk needs three different results from this row. The badge should keep the spelling Lea entered with ordinary spacing. A lookup should find possible repeat bookings even when the capitalization changes. The seating chart needs a number. Keep the original row for the volunteer who reviews possible duplicates. Turning the entire row into uppercase text would lose the spelling needed for the badge.'],
+      c: ['key', 'Preserve the location of every blank field until the row has a meaning.'], on: ['row'], o: { mem: { l: 'A blank column', c: ['3 fields', 'blank company', 'seat 12'], hl: [2] } },
+      f: [['row', 'mem', 'good', 'read']], note: 'row = "  Lea   Weiß  ,,12"', m: ['3 fields', 'read', 'seat 12'] },
+    { tag: 'THEORY', n: 'Saved results', h: 'What does the volunteer see after a call to strip?',
+      p: ['Bind the local variable `raw` to the padded name and give the audit record a reference to it. Calling `raw.strip()` produces a string value without the outside spaces. The call cannot change any character in the string that the record holds. If the importer discards the return value, the badge still starts with two spaces. Save `trimmed = raw.strip()` before measuring the badge.',
+          'Even `raw = raw.strip()` changes only which value the local name refers to. The audit record still has the original spelling and spaces. Python guarantees that a `str` is immutable. It need not allocate a distinct object when a transformation would leave every character unchanged. A second trim might return the very same object. Compare the resulting text with `==` when testing the importer.'],
+      c: ['key', 'A string transformation can reuse an unchanged object. Keep the returned value.'], on: ['name'], o: { mem: { l: 'Saved results', c: ['padded name', 'strip', 'saved result'], hl: [2] } },
+      f: [['name', 'mem', 'good', 'trim']], note: 'trimmed = raw.strip()', m: ['padded name', 'trim', 'saved result'] },
+    { tag: 'CONCEPT', n: 'Two splits', h: 'Which separators carry information?',
+      p: ['In the simple row with no quoting, `row.split(",")` treats each comma as a boundary. The two adjacent commas yield an empty string between the name and seat 12. A final comma would preserve a missing seat too. Even `"".split(",")` gives one empty field. Applying `split()` to the whole row would leave commas attached to words and split the guest across columns.',
+          'Inside the name, repeated spaces have no separate meaning for this badge. With no separator, `raw.split()` groups consecutive whitespace and drops leading and trailing runs. A name made entirely of spaces produces an empty list. Rejoin the words with one space. For the actual export use `csv.reader` first, since a quoted name such as `"Weiß, Lea"` contains a comma that belongs inside one field.'],
+      c: ['key', 'Use a CSV reader for quoting and whitespace splitting inside the name.'], on: ['row'], o: { mem: { l: 'Two splits', c: ['two commas', 'empty field', '3 columns'], hl: [2] } },
+      f: [['row', 'mem', 'good', 'split']], note: 'fields = row.split(",")', m: ['two commas', 'split', '3 columns'] },
+    { tag: 'CONCEPT', n: 'Desk labels', h: 'How can the desk read a label that contains another dash?',
+      p: ['A second export labels the same seat `"VIP-East-12"`. The badge printer wants the category before the first dash. Calling `label.partition("-")` returns the triple `("VIP", "-", "East-12")`. The seating chart wants the final number instead. Calling `label.rpartition("-")` gives `("VIP-East", "-", "12")`. Each operation keeps the matched separator in the middle, so both consumers can unpack exactly three strings without counting dashes in the label.',
+          'A bare `"12"` contains no dash. The forward call returns `("12", "", "")` while the reverse call returns `("", "", "12")`. Look at the middle string to decide whether the label was qualified. Testing the tail alone would confuse a label ending in a dash with a failed forward search. The desk should flag `"VIP-"` as an incomplete assignment and still accept a bare seat number.'],
+      c: ['key', 'Check the middle element before trusting either end of a partition.'], on: ['seat'], o: { mem: { l: 'Desk labels', c: ['VIP-East-12', 'VIP-East', '12'], hl: [2] } },
+      f: [['seat', 'mem', 'good', 'partition']], note: 'head, sep, tail = label.rpartition("-")', m: ['VIP-East-12', 'partition', '12'] },
+    { tag: 'PROBLEM', n: 'Lost letters', h: 'Why does removing VIP also eat the first letter of Paz?',
+      p: ['Some names arrive with the category attached. A volunteer tries `"VIP:Paz".strip("VIP:")` and prints `"az"`. The argument supplies a set of individual characters. Python keeps removing characters from either end while they belong to that set. After the colon, the P in Paz still qualifies. Changing the call to `lstrip` would spare the right edge but still consume that P at the start of the name.',
+          'Use `removeprefix("VIP:")` to take off one complete category marker when present. The remaining P begins the guest name. A printer that appends `"[COPY]"` to reissued badges can use `removesuffix("[COPY]")` before matching them. Both methods leave the value alone when the exact marker is absent. Trim outside whitespace first if the export pads the marker, since a leading space prevents a prefix match.'],
+      c: ['warn', 'Use an exact prefix for the category and a character set for edge padding.'], bad: ['name'], o: { mem: { l: 'Lost letters', c: ['VIP:Paz', 'strip gives az', 'expected Paz'], hl: [2] } },
+      f: [['name', 'mem', 'bad', 'strip']], note: 'badge = "VIP:Paz".removeprefix("VIP:")', m: ['VIP:Paz', 'strip', 'expected Paz'] },
+    { tag: 'PROBLEM', n: 'Growing copies', h: 'How much text can a roster loop copy?',
+      p: ['The desk wants a single string containing every badge on its own line. Suppose each line takes twenty characters and each `roster += line` builds a fresh string. The first append writes twenty characters, the next writes forty and the third writes sixty. After a thousand lines the final roster holds twenty thousand characters. The loop has written over ten million characters including repeated copies of earlier names.',
+          'That sum grows quadratically in the number of equal length lines. CPython can sometimes reuse storage for a local string when no other reference needs its old value. Saving the previous roster in another variable before each append can defeat that shortcut. Even eligible growth may require moving memory. Python promises the right concatenated value with `+=` and gives the desk no guarantee of cheap repeated growth.'],
+      c: ['warn', 'A fast local append loop in CPython gives no portable cost guarantee.'], bad: ['list'], o: { mem: { l: 'Growing copies', c: ['1000 lines', 'repeated prefixes', 'quadratic risk'], hl: [2] } },
+      f: [['list', 'mem', 'bad', 'append']], note: 'roster += line', m: ['1000 lines', 'append', 'quadratic risk'] },
+    { tag: 'SOLUTION', n: 'One roster', h: 'How does join avoid rewriting the first badge?',
+      p: ['Collect complete badge lines in a list and call `"\\n".join(badges)`. The separator goes between successive items, so three lines need two newlines. An empty list gives an empty string. In the ordinary multi-item case CPython measures the strings and separators first. It can then allocate the result at the required size and copy each piece directly to its final position.',
+          'Every item must already be a string. Joining `["Lea Weiß", 12]` raises `TypeError` even though the printer could display the integer by itself. Build the line with `str(seat)` before adding it to the list. A generator also works, but CPython collects its items for the sizing pass. If the desk only needs a file, writing one line at a time can save the space for a complete roster.'],
+      c: ['tip', 'Format seat numbers as strings before joining the badge lines.'], on: ['list'], o: { mem: { l: 'One roster', c: ['3 badges', '2 separators', '1 roster'], hl: [2] } },
+      f: [['list', 'mem', 'good', 'join']], note: 'roster = "\\n".join(badges)', m: ['3 badges', 'join', '1 roster'] },
+    { tag: 'CONCEPT', n: 'Finding markers', h: 'What does a match at position zero mean?',
+      p: ['The desk accepts either of two category markers at the beginning of a name. After trimming padding, `raw.startswith(("VIP:", "STAFF:"))` checks both prefixes and returns a Boolean. A guest with `"VIP:"` in a note halfway through the field should pass a different test. Use `"VIP:" in raw` to find the marker anywhere if the only task is to flag the row for review.',
+          'To underline the marker, `raw.find("VIP:")` supplies its first position or `-1` when absent. A truth test reverses the two cases most common at the desk. Zero is false and minus one is true. Compare the result with `-1` before slicing. When the marker is mandatory, `raw.index("VIP:")` raises `ValueError` on absence and can send a malformed record directly to the rejection handler.'],
+      c: ['key', 'Use a Boolean search when the desk needs no position.'], on: ['name'], o: { mem: { l: 'Finding markers', c: ['VIP:Paz', 'position 0', 'True'], hl: [2] } },
+      f: [['name', 'mem', 'good', 'prefix']], note: 'raw.startswith(("VIP:", "STAFF:"))', m: ['VIP:Paz', 'prefix', 'True'] },
+    { tag: 'PROBLEM', n: 'Two spellings', h: 'Should Lea Weiß match LEA WEISS?',
+      p: ['Lowercasing the badge gives `"lea weiß"`. Lowercasing the booking from the other desk gives `"lea weiss"`. The sharp s is already lowercase, so `lower()` leaves it alone. Unicode case folding is designed for comparisons that ignore case. Applying `casefold()` to both cleaned names expands the sharp s to two letters and gives the same search key, `"lea weiss"`, for these records.',
+          'Keep that key alongside the display value. Copying a character position from the folded key back to the badge can now point one place too far after the surname. There is also a booking risk. Two different guests could have entered Weiß and Weiss deliberately. Group the candidate rows by folded key and check their registration numbers before cancelling either seat or changing the spelling on a badge.'],
+      c: ['warn', 'A shared search key is evidence for review. It cannot establish identity.'], bad: ['name'], o: { mem: { l: 'Two spellings', c: ['Weiß', 'WEISS', 'weiss'], hl: [2] } },
+      f: [['name', 'mem', 'bad', 'casefold']], note: 'key = display.casefold()', m: ['Weiß', 'casefold', 'weiss'] },
+    { tag: 'CONCEPT', n: 'Printer rules', h: 'Which changes should affect only the first occurrence?',
+      p: ['A legacy printer exports `"VIP:Lea VIP:East"`. The desk wants to rename the first occurrence of `"VIP:"` and leave the note alone. The call `raw.replace("VIP:", "Guest:", 1)` stops after the first match. Without the count both occurrences change. The first match could occur anywhere, so verify the prefix separately when the replacement is allowed only at the start of the field.',
+          'Another printer uses underscores for spaces and stars for print marks. Build `table = str.maketrans({"_": " ", "*": None})` once for that source. Then `"Lea_Weiß*".translate(table)` returns `"Lea Weiß"`. Each original character is looked up independently. An unmapped character survives, a mapping to `None` deletes it and a string value can supply several characters. A table cannot recognize a whole category marker as one unit.'],
+      c: ['key', 'Limit a substring edit with count and apply independent character edits with a table.'], on: ['name'], o: { mem: { l: 'Printer rules', c: ['Lea_Weiß*', 'map and delete', 'Lea Weiß'], hl: [2] } },
+      f: [['name', 'mem', 'good', 'translate']], note: 'table = str.maketrans({"_": " ", "*": None})', m: ['Lea_Weiß*', 'translate', 'Lea Weiß'] },
+    { tag: 'PROBLEM', n: 'Seat digits', h: 'Why does a seat pass isdigit and fail conversion?',
+      p: ['The chart rejects seat `"²"` with `ValueError` even though `"²".isdigit()` succeeds. Superscript two is a digit but does not belong to the decimal characters used by `int`. An even wider test, `isnumeric()`, accepts a fraction such as `"½"`. A fraction carries a numeric value but cannot name one whole seat. Each predicate requires at least one character and checks the entire string.',
+          'For an unsigned decimal field, `text.isdecimal()` accepts decimal digits from many scripts, including Arabic-Indic digits that `int` can read. This seating chart specifies ASCII digits, so combine that test with `text.isascii()`. The combination rejects an empty field as well as a sign or underscore that `int` might allow. Limit the field length before conversion and check the resulting seat against the room capacity.'],
+      c: ['warn', 'Choose the digit repertoire allowed by the seating chart.'], bad: ['seat'], o: { mem: { l: 'Seat digits', c: ['²', 'isdigit true', 'int fails'], hl: [2] } },
+      f: [['seat', 'mem', 'bad', 'validate']], note: 'valid = text.isascii() and text.isdecimal()', m: ['²', 'validate', 'int fails'] },
+    { tag: 'INTERVIEW', n: 'Stable keys', h: 'Why are strings immutable?',
+      p: ['Suppose the booking index uses a folded name as a dictionary key. Lookup depends on the key keeping a stable hash and consistent equality while stored. If the printer could edit characters through a shared reference, the key might now belong in a different part of the hash table. An immutable string keeps its value for its lifetime. CPython can also cache the hash after computing it.',
+          'The audit log and badge queue can safely share a name until the printer needs different text. Interning takes sharing further by arranging for equal strings to use one representative. CPython interns some strings automatically, and `sys.intern` can help with repeated category labels. Two equal names read from separate CSV rows need not share an object. Test `a == b` because `a is b` would test that implementation accident.'],
+      c: ['tip', 'Stable text permits sharing. Use equality even when CPython interns a name.'], on: ['name'], o: { mem: { l: 'Stable keys', c: ['shared name', 'stable hash', 'reliable lookup'], hl: [2] } },
+      f: [['name', 'mem', 'good', 'lookup']], note: 'bookings[display.casefold()]', m: ['shared name', 'lookup', 'reliable lookup'] },
+    { tag: 'RECAP', n: 'Print check', h: 'What reaches the printer for the first row?',
+      p: ['Read the three columns with the CSV parser. The company remains empty and the final field remains `"12"`. Inside the first field, splitting on whitespace and joining with a single space gives `"Lea Weiß"`. The desk now has a clean display name and can still show the volunteer the original padding. No company text should appear on this badge, even though a seat number follows it.',
+          'The booking search groups `"LEA WEISS"` with this badge under `"lea weiss"`. Leave both rows available until the volunteer checks the booking numbers. Seat 12 passes the ASCII decimal rule and the capacity check. Convert the number back to text when assembling its badge line. Collect the approved lines and join them with newlines so that a second print run reproduces the reviewed guest list.'],
+      c: ['key', 'Keep the exported row, the printed spelling and the lookup key distinct.'], on: ['list'], o: { mem: { l: 'Print check', c: ['Lea Weiß', 'seat 12', 'badge ready'], hl: [2] } },
+      f: [['list', 'mem', 'good', 'assemble']], note: 'line = " | ".join([display, company, str(seat)])', m: ['Lea Weiß', 'assemble', 'badge ready'],
+      table: [['Desk task', 'Operation'], ['Read a quoted name', '`csv.reader(rows)`'], ['Clean spacing', '`" ".join(raw.split())`'], ['Remove a label', '`raw.removeprefix("VIP:")`'], ['Find candidates', '`display.casefold()`'], ['Check seat text', '`text.isascii() and text.isdecimal()`'], ['Build a roster', '`"\\n".join(badges)`']] },
+  ],
+  code: { title: 'PYTHON', name: 'badges.py', src: `import csv
+
+rows = [
+    "  Lea   Weiß  ,,12",
+    "LEA WEISS,Studio,13",
+    '"Weiß, Lea",Press,14',
+]
+matches = {}
+badges = []
+
+for raw, company, number in csv.reader(rows):
+    display = " ".join(raw.split())
+    key = display.casefold()
+    matches.setdefault(key, []).append(number)
+    badges.append(" | ".join([display, company, number]))
+
+print("\\n".join(badges))
+print(matches["lea weiss"])
+print("Weiß".lower() == "WEISS".lower())
+print("Weiß".casefold() == "WEISS".casefold())`, out: `Lea Weiß |  | 12
+LEA WEISS | Studio | 13
+Weiß, Lea | Press | 14
+['12', '13']
+False
+True
+` },
+  codes: [{ title: 'PYTHON', name: 'seats.py', src: `table = str.maketrans({"_": " ", "*": None})
+name = "VIP:Paz_Lee*"
+print(name.strip("VIP:"))
+print(name.removeprefix("VIP:").translate(table))
+print(name.startswith(("VIP:", "STAFF:")))
+print(name.find("VIP:"), name.find("STAFF:"))
+
+for label in ["VIP-East-12", "12", "VIP-"]:
+    group, dash, number = label.rpartition("-")
+    print(group if dash else "General", repr(number))
+
+for text in ["12", "²", "½", ""]:
+    print(repr(text), text.isdecimal(), text.isdigit(), text.isnumeric())
+    if text.isascii() and text.isdecimal() and len(text) <= 3:
+        seat = int(text)
+        print("In range:", 1 <= seat <= 150)
+
+try:
+    print(int("²"))
+except ValueError:
+    print("Invalid seat")`, out: `az_Lee*
+Paz Lee
+True
+0 -1
+VIP-East '12'
+General '12'
+VIP ''
+'12' True True True
+In range: True
+'²' False True True
+'½' False False True
+'' False False False
+Invalid seat
+` }],
+  quiz: [
+    ['What survives the gap in `"Lea,,12".split(",")`?', ['A space', 'An empty string', 'No item'], 1, 'Each comma ends a field, even when the field has no characters.'],
+    ['Which call keeps the P in Paz?', ['`"VIP:Paz".removeprefix("VIP:")`', '`"VIP:Paz".strip("VIP:")`', '`"VIP:Paz".lstrip("VIP:")`'], 0, 'The exact marker ends at the colon.'],
+    ['Which test accepts ²?', ['`isdecimal()`', '`isascii()`', '`isdigit()`'], 2, 'Superscripts qualify as digits but fail decimal conversion.'],
+  ],
+  cheat: ['Parse quoted fields with `csv.reader`.', '`" ".join(name.split())` collapses whitespace.', '`rpartition` leaves the input last on a miss.', '`strip` takes a character set.', '`find` returns -1 on a miss.', '`casefold` can expand ß.', '`translate` deletes entries mapped to `None`.', 'Join complete strings.'],
+}),
+'string-formatting': lesson({
+  min: 30,
+  learn: ['Align receipt columns', 'Set width at runtime', 'Inspect values in a log', 'Format a Money object', 'Bind SQL parameters', 'Render a text node from a template'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['bill', 'Receipt', 'doc', 'line items'], ['cash', 'Money', 'layers', 'amount'], ['log', 'Log', 'clock', 'sale event'], ['web', 'Preview', 'doc', 'HTML receipt']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'RECEIPT', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Drifting totals', h: 'Why do the decimal points move between lines?',
+      p: ['A café prints a receipt with Tea at 3.5 and Coffee beans at 1234.5. The till puts one space between each label and its price. The second price starts nine positions farther to the right, and both prices lack a final zero. A cashier checking a refund wants to scan straight down the cents column. Adding extra spaces to the tea label fixes only this particular order.',
+          'Use a fixed pitch printer for the example and reserve twelve positions for a label and ten for a price. Keep the amount numeric until the receipt line is built. The same sale feeds a diagnostic log that needs the original amount and an online receipt that needs the customer name. Saving only a padded line would force both consumers to recover the fields from the print layout.'],
+      c: ['key', 'Specify the printed column widths independently of the values on the bill.'], on: ['bill'], o: { mem: { l: 'Drifting totals', c: ['Tea 3.5', 'Coffee beans 1234.5', 'uneven columns'], hl: [2] } },
+      f: [['bill', 'mem', 'good', 'print']], note: 'line = f"{item} {amount}"', m: ['Tea 3.5', 'print', 'uneven columns'] },
+    { tag: 'THEORY', n: 'Sale snapshot', h: 'When does an f-string read the amount?',
+      p: ['Inside the checkout function, `f"Due {amount:.2f}"` reads the current local binding of `amount` when execution reaches the expression. Python evaluates the replacement fields from left to right using ordinary scope rules. A field can call the same discount function the cashier uses elsewhere. Any work or exception from that call happens while building the string, even if the printer is offline.',
+          'Suppose the till builds `line` while the tea still costs 3.50. A voucher then changes `amount` to 3.00. Sending the saved string to the printer still charges 3.50 on paper. An f-string stores the formatted result and has no continuing link to a local variable. Build the line after the sale settles, or deliberately save the earlier line as a record of the quoted price.'],
+      c: ['key', 'Build the final receipt after applying the discount.'], on: ['cash'], o: { mem: { l: 'Sale snapshot', c: ['3.50', 'discount applied', 'old line stays'], hl: [2] } },
+      f: [['cash', 'mem', 'good', 'evaluate']], note: 'line = f"Due {amount:.2f}"', m: ['3.50', 'evaluate', 'old line stays'] },
+    { tag: 'CONCEPT', n: 'Column rules', h: 'How do you read a price specification from left to right?',
+      p: ['For a signed adjustment the café prints `f"{amount:*>+12,.2f}"`. The star supplies the fill character and `>` aligns the result against the right edge. The plus requests a sign even for positive amounts. Twelve sets the minimum field width. The comma groups thousands, the precision requests two digits after the decimal point and `f` selects fixed point notation. At 1234.5 the field reads `***+1,234.50`.',
+          'For the ordinary receipt, `f"{item:<12} {amount:>10,.2f}"` pads the label on the right and the price on the left with spaces. A label longer than twelve positions pushes the price along because width never cuts off excess text. Decide whether to wrap long names or shorten them with a string precision. A numeric precision controls the representation of the amount and cannot enforce the width of the column.'],
+      c: ['key', 'Width includes the sign, grouping marks and decimal point.'], on: ['bill'], o: { mem: { l: 'Column rules', c: ['1234.5', 'width 12', '***+1,234.50'], hl: [2] } },
+      f: [['bill', 'mem', 'good', 'align']], note: 'f"{amount:*>+12,.2f}"', m: ['1234.5', 'align', '***+1,234.50'] },
+    { tag: 'CONCEPT', n: 'Numeric views', h: 'How can the till show a rate and a status byte?',
+      p: ['The receipt uses `,.2f` to print 1234.5 as `1,234.50`. The discount rate arrives as the fraction 0.075. With `.1%` the formatter scales by one hundred and supplies the percent sign, giving `7.5%`. Passing an already scaled 7.5 would advertise a discount of 750.0%. For a diagnostic about a tiny rounding difference, `.2e` displays the float 0.0004 as `4.00e-04` and makes the scale visible.',
+          'The till also records an integer containing printer flags. With a value of 13, `f"{flags:x}"` prints the hexadecimal digit `d` while `f"{flags:08b}"` prints `00001101`. The zero requests padding and eight gives a minimum width in binary digits for this positive number. A value of 256 still takes nine bits. Check the range separately before writing a field that must fit in one byte.'],
+      c: ['key', 'Select a presentation type that matches both the value and its unit.'], on: ['cash'], o: { mem: { l: 'Numeric views', c: ['0.075', 'scale by 100', '7.5%'], hl: [2] } },
+      f: [['cash', 'mem', 'good', 'format']], note: 'f"{rate:.1%}"', m: ['0.075', 'format', '7.5%'] },
+    { tag: 'CONCEPT', n: 'Variable width', h: 'How does the same receipt fit two printers?',
+      p: ['The counter printer gives prices ten positions. The kitchen printer gives them eight. In `f"{amount:>{width},.2f}"` the inner field contributes the digits of the width to the outer specification. For ten the amount receives `>10,.2f`. The braces around `width` matter because the formatter cannot look up a local variable named in plain text inside the specification. An unexpanded word there would make the numeric specification invalid.',
+          'For a receipt that expands to fit its contents, measure the formatted prices with `len(format(amount, ",.2f"))` and take the maximum across the order. Include the heading in that calculation when the order can be empty. Measuring just the integer part would miss the comma and cents. Reuse the resulting width on every row. Recomputing a separate width per item would bring back the drifting decimal points.'],
+      c: ['key', 'Compute the width once for the whole column.'], on: ['bill'], o: { mem: { l: 'Variable width', c: ['width 10', '>10,.2f', 'price aligned'], hl: [2] } },
+      f: [['bill', 'mem', 'good', 'nest']], note: 'f"{amount:>{width},.2f}"', m: ['width 10', 'nest', 'price aligned'] },
+    { tag: 'CONCEPT', n: 'Visible spaces', h: 'Why does Tea appear to take four positions?',
+      p: ['A cashier enters `"Tea "` with an extra space. The receipt pads shorter names anyway, so the mistake disappears into the column. The field `{item!s}` converts through `str` and shows the ordinary text. The field `{item!r}` calls `repr` and surrounds this string with quotes. Now the log shows the gap before the closing quote. A tab in the name would also become visible as an escape.',
+          'For a quick trace, `f"{item=}"` prints `item=\'Tea \'`. The equals sign keeps the expression text and uses the representation by default when there is no format specification. With `f"{amount=:.2f}"` the number receives a numeric specification and the label remains visible. An explicit `!s` would convert the amount to text first. Applying a fixed point type to that resulting string would raise `ValueError`.'],
+      c: ['key', 'A debug field includes its expression and usually shows the representation.'], on: ['log'], o: { mem: { l: 'Visible spaces', c: ['Tea plus space', 'repr', 'item=\'Tea \''], hl: [2] } },
+      f: [['log', 'mem', 'good', 'inspect']], note: 'f"{item=}"', m: ['Tea plus space', 'inspect', 'item=\'Tea \''] },
+    { tag: 'THEORY', n: 'Money protocol', h: 'Who decides what a Money field means?',
+      p: ['The till wraps a decimal amount and a currency code in a `Money` object. With no explicit conversion, `f"{price:>10,.2f}"` requests the same formatting as `format(price, ">10,.2f")`. Python looks up `__format__` on the type of the value. The method receives the object and the specification string, including punctuation but excluding the colon. An inherited `object.__format__` rejects a nonempty specification with `TypeError`.',
+          'Define `Money.__format__(self, spec)` to call `format(self.amount, spec or ".2f")` and append a space and the currency code. Now `format(price)` prints cents even with an empty specification. Width applies to the numeric portion alone, so the printer must reserve four more positions for `" USD"`. If the whole label needs centering, format the finished string a second time. Returning a numeric object from `__format__` would violate the required string result.'],
+      c: ['key', 'Delegate numeric formatting to the stored Decimal and define where the currency goes.'], on: ['cash'], o: { mem: { l: 'Money protocol', c: ['Money', 'specification', 'USD amount'], hl: [2] } },
+      f: [['cash', 'mem', 'good', 'dispatch']], note: 'format(price, ">10,.2f")', m: ['Money', 'dispatch', 'USD amount'] },
+    { tag: 'CONCEPT', n: 'Sale date', h: 'Will two tills print the same month name?',
+      p: ['The café wants the purchase date above the tea order. With `d = date(2026, 3, 7)`, the expression `f"{d:%d %b %Y}"` asks the date object to interpret the specification. It uses the conventions of `strftime`. The day takes two digits, the abbreviated month follows, and the year includes the century. In the C locale the heading reads `07 Mar 2026` with spaces supplied by the specification.',
+          'A till configured for another language can print a different abbreviation for March. That can change the width of the heading and break a test that assumes English text. Use `d.isoformat()` for the stable log value `2026-03-07` and choose the receipt language separately. The percent signs here belong to the date formatter. Passing the same specification to the decimal price would fail before the receipt reached the printer.'],
+      c: ['key', 'Month abbreviations follow the active time locale.'], on: ['bill'], o: { mem: { l: 'Sale date', c: ['2026-03-07', 'C locale', '07 Mar 2026'], hl: [2] } },
+      f: [['bill', 'mem', 'good', 'date']], note: 'f"{d:%d %b %Y}"', m: ['2026-03-07', 'date', '07 Mar 2026'] },
+    { tag: 'PROBLEM', n: 'Silent debugging', h: 'Why does a disabled log still build a receipt?',
+      p: ['With debug logging disabled, `logger.debug(f"sale {price}")` still formats the price. Python finishes the argument expression before entering `debug`. Passing `logger.debug("sale %s", price)` instead supplies the message and object separately. Standard logging can reject that event by level without asking for its text. When a handler does request the message, the percent placeholder uses the string conversion of the supplied price.',
+          'There is a limit to that saving. In `logger.debug("sale %s", render(order))` Python must still call `render` to obtain the second argument. Guard expensive receipt construction with `logger.isEnabledFor(logging.DEBUG)` when the level can rule it out. Also check what `str(price)` returns. A class that implements only a custom `__format__` may display quite differently through `%s` than through the original f-string at the till.'],
+      c: ['warn', 'Logging can defer string conversion. Python evaluates the arguments before the call.'], bad: ['log'], o: { mem: { l: 'Silent debugging', c: ['debug off', 'eager f-string', 'wasted work'], hl: [2] } },
+      f: [['log', 'mem', 'bad', 'defer']], note: 'logger.debug("sale %s", price)', m: ['debug off', 'defer', 'wasted work'] },
+    { tag: 'VERSION', n: 'Field syntax', h: 'What changed inside replacement fields in Python 3.12?', v: 'Python 3.12',
+      p: ['A till stores the sale number in `order["id"]`. Since Python 3.12 the log can use `f"Sale {order["id"]}"` with double quotes both outside and inside the field. The parser understands the string literal inside the subscript as part of the expression. An older interpreter rejects that source while loading the module. Alternating quote styles keeps this particular line readable by older tills too.',
+          'The same change permits backslashes inside a field expression, so `f"{\'\\n\'.join(lines)}"` can combine receipt lines directly. A multiline replacement field can also contain a Python comment explaining a tax calculation. The comment runs to the end of that physical line. Put the closing brace on a following line or the parser will treat it as comment text. A triple quoted f-string gives the calculation room to span lines.'],
+      c: ['key', 'A comment inside a replacement field consumes the rest of its physical line.'], on: ['log'], o: { mem: { l: 'Field syntax', c: ['order 42', 'same quotes', 'Sale 42'], hl: [2] } },
+      f: [['log', 'mem', 'good', 'parse']], note: 'f"Sale {order["id"]}"', m: ['order 42', 'parse', 'Sale 42'] },
+    { tag: 'PROBLEM', n: 'Customer text', h: 'Where can a customer name change the meaning of a receipt?',
+      p: ['A customer types `O\'Neil` with a straight apostrophe on the till. Building a SQL query with the name between single quotes in an f-string inserts that apostrophe into the query itself. It can close the quoted value early and allow input to change the query. For SQLite, write `WHERE name = ?` and pass `(name,)` as the parameters to `execute`. The driver binds the name as one value.',
+          'The online receipt places the customer between paragraph tags. A name containing `<b>` would become markup if inserted directly. For this HTML text position, pass the name through `html.escape` so the browser shows the angle brackets. SQL parameter binding offers no protection to a later HTML page. Keep the original name in storage and apply the rule for the particular output context when the receipt is rendered.'],
+      c: ['warn', 'Bind database values and escape HTML text at the point of rendering.'], bad: ['web'], o: { mem: { l: 'Customer text', c: ['O\'Neil', 'SQL parameter', 'literal name'], hl: [2] } },
+      f: [['web', 'mem', 'bad', 'bind']], note: 'cursor.execute("SELECT total FROM sales WHERE name = ?", (name,))', m: ['O\'Neil', 'bind', 'literal name'] },
+    { tag: 'VERSION', n: 'Template values', h: 'How can the preview distinguish markup from a name?', v: 'Python 3.14',
+      p: ['Python 3.14 adds t-strings. Evaluating `t"<p>{customer}</p>"` creates a `Template` from `string.templatelib`. Its `strings` hold the two literal fragments. Its single `Interpolation` holds the evaluated value together with the expression text, conversion and format specification. The lookup of `customer` has already happened. The café can still decide how to turn that value into output because it remains separate from the two trusted tags.',
+          'The preview function iterates over the template and copies literal strings. For each interpolation it rejects conversions and nonempty specifications, then escapes `str(part.value)` with `html.escape`. Joining those pieces displays a customer named `A & B` correctly. This tiny renderer assumes trusted templates with holes only in ordinary HTML text. Moving a hole into a script or an arbitrary URL needs different handling. The t-string itself performs no escaping.'],
+      c: ['key', 'Only trusted literal HTML with fields in ordinary text positions belongs in this renderer.'], on: ['web'], o: { mem: { l: 'Template values', c: ['trusted tags', 'Interpolation', 'escaped name'], hl: [2] } },
+      f: [['web', 'mem', 'good', 'escape']], note: 'page = t"<p>{customer}</p>"', m: ['trusted tags', 'escape', 'escaped name'] },
+    { tag: 'RECAP', n: 'Refund audit', h: 'Which values should survive a reprint?',
+      p: ['A refund request arrives for Coffee beans. Retrieve the stored decimal amount and sale date. Format the numeric portion of the price in the column shared with Tea, append the currency code and check that both lines still fit the printer. Use a date specification for the human heading. The original decimal remains available for refund arithmetic even if the printed price rounded away a fraction of a cent.',
+          'The operator can inspect a suspicious label with a debug representation before issuing the refund. Send the sale number as a logging argument so a disabled message can skip its conversion. Load the purchase with a bound database parameter. For the online copy, pass customer data through the text renderer while the template still distinguishes it from markup. Reusing the printed receipt as HTML would lose that distinction.'],
+      c: ['key', 'Keep sale data separate from each formatted representation.'], on: ['bill'], o: { mem: { l: 'Refund audit', c: ['stored amount', 'chosen width', 'printed cents'], hl: [2] } },
+      f: [['bill', 'mem', 'good', 'reprint']], note: 'format(price, ">10,.2f")', m: ['stored amount', 'reprint', 'printed cents'],
+      table: [['Receipt task', 'Expression'], ['Label', '`f"{item:<12}"`'], ['Amount', '`f"{amount:>{width},.2f}"`'], ['Sale date', '`f"{d:%d %b %Y}"`'], ['Trace', '`f"{item=}"`'], ['Log', '`logger.info("Sale %s", number)`'], ['Preview', '`render(t"<p>{customer}</p>")`']] },
+  ],
+  code: { title: 'PYTHON', name: 'receipt.py', src: `from datetime import date
+from decimal import Decimal
+
+
+class Money:
+    def __init__(self, amount, currency="USD"):
+        self.amount = Decimal(amount)
+        self.currency = currency
+
+    def __format__(self, spec):
+        number = format(self.amount, spec or ".2f")
+        return f"{number} {self.currency}"
+
+    def __str__(self):
+        return format(self)
+
+
+items = [("Tea", Money("3.5")), ("Coffee beans", Money("1234.5"))]
+width = 10
+print(date(2026, 3, 7).isoformat())
+for item, price in items:
+    print(f"{item:<12} {price:>{width},.2f}")
+
+rate = Decimal("0.075")
+flags = 13
+print(f"{rate=:.1%} {flags:x} {flags:08b}")
+print(f"{items[0][0]=}")`, out: `2026-03-07
+Tea                3.50 USD
+Coffee beans   1,234.50 USD
+rate=7.5% d 00001101
+items[0][0]='Tea'
+` },
+  codes: [{ title: 'PYTHON', name: 'preview.py', py: '3.14', src: `import logging
+import sys
+from html import escape
+from string.templatelib import Interpolation, Template
+
+
+def render(page: Template) -> str:
+    parts = []
+    for part in page:
+        if isinstance(part, Interpolation):
+            if part.conversion is not None or part.format_spec:
+                raise ValueError("Only plain text fields are supported")
+            parts.append(escape(str(part.value)))
+        else:
+            parts.append(part)
+    return "".join(parts)
+
+
+logger = logging.Logger("till", level=logging.INFO)
+logger.addHandler(logging.StreamHandler(sys.stdout))
+order = {"id": 42}
+customer = "A & B <Tea>"
+page = t"<p>{customer}</p>"
+logger.debug("Preview %s", customer)
+logger.info("Sale %s", order["id"])
+print(f"Receipt {order["id"]}")
+print(render(page))`, out: `Sale 42
+Receipt 42
+<p>A &amp; B &lt;Tea&gt;</p>
+` }],
+  quiz: [
+    ['What happens when the label exceeds its width?', ['It wraps', 'It expands the field', 'It loses its last letters'], 1, 'Width sets a minimum for the label.'],
+    ['Which call can skip converting price at a disabled level?', ['`logger.debug("%s", price)`', '`logger.debug(f"{price}")`', '`logger.debug(str(price))`'], 0, 'Only the first call passes the price object through.'],
+    ['What does the preview receive from a t-string?', ['Escaped HTML', 'A callable', 'A Template'], 2, 'The template keeps evaluated values separate from literal text.'],
+  ],
+  cheat: ['`<` aligns left and `>` aligns right.', '`,.2f` groups thousands and prints cents.', '`.1%` scales the rate.', '`{width}` inserts a dynamic width.', '`!r` reveals trailing spaces.', '`format` dispatches to `__format__`.', 'Pass log arguments separately.', 'Escape values for their destination.'],
+}),
+'unicode-encodings': lesson({
+  min: 30,
+  learn: ['Inspect a chat handle by code point', 'Predict UTF-8 sizes', 'Diagnose garbled messages', 'Normalize lookup keys', 'Count visible clusters', 'Fit a preview into twenty bytes'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['handle', 'Handle', 'user', 'display name'], ['text', 'Message', 'doc', 'Python string'], ['wire', 'Packet', 'layers', 'UTF-8 bytes'], ['feed', 'Preview', 'doc', 'chat banner']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'HANDLE', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Missing mention', h: 'Why does a mention miss José?',
+      p: ['José signs up for a chat room on a phone. A friend types the same four visible letters on a laptop. The chat client draws both names alike, yet the server finds no account for the mention. The stored name has length four and the typed name has length five. Stripping spaces changes neither result. The difference sits inside the final letter.',
+          'The chat team also needs a counter beside the editor and a preview that fits a packet with twenty bytes available for text. The mention lookup compares Python strings. The editor should count what a reader sees as individual characters. The packet writer must count the bytes it will send. Using the same length check for all three would reject some valid names and overflow some packets.'],
+      c: ['key', 'Inspect the actual sequence behind each displayed handle.'], on: ['handle'], o: { mem: { l: 'Missing mention', c: ['José', 'looks identical', 'False'], hl: [2] } },
+      f: [['handle', 'mem', 'good', 'compare']], note: 'typed == saved', m: ['José', 'compare', 'False'] },
+    { tag: 'THEORY', n: 'Code points', h: 'What does the last index of the handle contain?',
+      p: ['A Python `str` is a sequence of Unicode code points. Each position names one entry in that sequence. For the stored handle, `saved[-1]` gives `"é"` and `ord(saved[-1])` gives the integer 233, written U+00E9 in hexadecimal notation. The inverse call `chr(233)` builds the same one-character string. Passing the whole handle to `ord` raises `TypeError` because it expects just one character here.',
+          'The laptop sends an ordinary e followed by U+0301, COMBINING ACUTE ACCENT. Python source can spell that mark as `"\\N{COMBINING ACUTE ACCENT}"` so a reviewer can see its name. Inspecting `typed[-1]` therefore yields an accent with ordinal 769. Iterating over `typed` and printing each ordinal exposes the extra position even when the font paints the accent directly above the preceding e.'],
+      c: ['key', 'Indexing a Python string produces a one-code-point string.'], on: ['text'], o: { mem: { l: 'Code points', c: ['é', 'U+00E9', '233'], hl: [2] } },
+      f: [['text', 'mem', 'good', 'inspect']], note: 'ord("é")', m: ['é', 'inspect', '233'] },
+    { tag: 'CONCEPT', n: 'String storage', h: 'What happens to memory when José adds a smile?',
+      p: ['CPython uses a flexible string representation described by PEP 393. In an ordinary freshly built string the largest code point determines a common storage width for the character data. Values through U+00FF fit in one byte each, so even the precomposed é in José fits. A euro sign needs two bytes per position. A smile at U+1F600 needs four bytes per position in that string.',
+          'Appending the smile to a long message of plain Latin letters can therefore widen every slot in the result. A uniform width lets CPython locate a code point by index without scanning a variable length byte stream. Object headers and possible cached data add to the total memory cost. Python guarantees indexing by code point. Another implementation may use different storage, and the packet writer still needs to encode the message.'],
+      c: ['key', 'PEP 393 describes CPython storage. The network encoding is a separate choice.'], on: ['text'], o: { mem: { l: 'String storage', c: ['Latin letters', 'one emoji', '4 bytes per slot'], hl: [2] } },
+      f: [['text', 'mem', 'good', 'store']], note: 'message = "José" + smile', m: ['Latin letters', 'store', '4 bytes per slot'] },
+    { tag: 'CONCEPT', n: 'UTF-8 bytes', h: 'How do four symbols occupy ten bytes?',
+      p: ['José sends a test message containing A, é, the euro sign and a grinning face at U+1F600. In hexadecimal, UTF-8 writes A as `41` and é as `c3 a9`. The euro sign contributes `e2 82 ac`. The face contributes `f0 9f 98 80`. The message has four code points and occupies ten bytes on the wire. Every ASCII letter in a longer message would still cost one byte.',
+          'An ASCII byte begins with a zero bit. For longer sequences the leading patterns `110`, `1110` and `11110` announce total lengths of two, three and four bytes. Each continuation byte begins with `10` and supplies six payload bits. For é the payload from `c3` is 3 and the payload from `a9` is 41. Combining them as `3 * 64 + 41` recovers 233, the ordinal of the stored letter.'],
+      c: ['key', 'Count the encoded bytes to predict the size of a chat packet.'], on: ['wire'], o: { mem: { l: 'UTF-8 bytes', c: ['4 code points', '1 + 2 + 3 + 4', '10 bytes'], hl: [2] } },
+      f: [['wire', 'mem', 'good', 'encode']], note: 'sample.encode("utf-8").hex(" ")', m: ['4 code points', 'encode', '10 bytes'] },
+    { tag: 'PROBLEM', n: 'Garbled name', h: 'Why did decoding succeed and still produce JosÃ©?',
+      p: ['The server sends the last letter of José as the two UTF-8 bytes `c3 a9`. An older client decodes the packet as Latin-1. That codec assigns a character to every byte, so it reads U+00C3 followed by U+00A9. The screen now shows `JosÃ©`. This kind of corruption is called mojibake. Even strict error handling stays silent because both bytes have perfectly valid meanings in the chosen table.',
+          'Capture the original packet and compare its hexadecimal bytes with the encoding specified by the chat protocol. Decoding that packet directly as UTF-8 restores the name. If only the garbled string survives, reversing the Latin-1 step and decoding again can work when that exact history is known and no data changed. Running such a repair on every incoming name could corrupt legitimate text or raise an encoding error.'],
+      c: ['warn', 'A successful decode only proves that the chosen codec accepted the data.'], bad: ['wire'], o: { mem: { l: 'Garbled name', c: ['c3 a9', 'Latin-1', 'Ã©'], hl: [2] } },
+      f: [['wire', 'mem', 'bad', 'decode']], note: 'packet.decode("latin-1")', m: ['c3 a9', 'decode', 'Ã©'] },
+    { tag: 'CONCEPT', n: 'Broken packets', h: 'What evidence remains after a bad byte?',
+      p: ['A damaged packet ends in `ff`, a byte that cannot appear in valid UTF-8. The default `errors="strict"` raises `UnicodeDecodeError` and exposes the failing offset. That lets the server reject a damaged handle before storing it. A preview using `errors="replace"` shows the replacement character U+FFFD. With `errors="ignore"` the byte disappears entirely. Deletion could make two damaged names indistinguishable from a registered account.',
+          'For a diagnostic line, `backslashreplace` turns the bad byte into visible text such as `\\xff`. A sender could also type those four characters literally, so the log alone cannot prove which bytes arrived. For a reversible internal path, `surrogateescape` maps this byte to U+DCFF. Encoding with the same codec and handler recovers `ff`. Keep that temporary surrogate out of normal chat text and retain the packet when possible.'],
+      c: ['key', 'Choose an error handler according to whether the original bytes must survive.'], on: ['wire'], o: { mem: { l: 'Broken packets', c: ['byte ff', 'diagnostic', '\\xff'], hl: [2] } },
+      f: [['wire', 'mem', 'good', 'recover']], note: 'raw.decode("utf-8", errors="backslashreplace")', m: ['byte ff', 'recover', '\\xff'] },
+    { tag: 'PROBLEM', n: 'Canonical names', h: 'How can the server match the two accents?',
+      p: ['Python compares the actual code point sequences for equality. The single é at the end of the saved name differs from the e and combining acute at the end of the mention. Use `unicodedata.normalize("NFC", name)` on both inputs. This canonical form orders combining marks and composes eligible sequences. In the laptop spelling it combines those final two positions into U+00E9, so both keys now match.',
+          'The alternative canonical form NFD decomposes the precomposed letter into e and its mark. Both names then have length five and still compare equal to each other. Neither form removes the accent, so Jose remains distinct from José. Store the original display spelling alongside a consistent lookup key. Normalizing only new mentions would leave older accounts stored under decomposed keys unreachable from the newly composed search text.'],
+      c: ['warn', 'Apply the same normalization when storing and querying a handle.'], bad: ['handle'], o: { mem: { l: 'Canonical names', c: ['5 code points', 'NFC', '4 code points'], hl: [2] } },
+      f: [['handle', 'mem', 'bad', 'normalize']], note: 'normalize("NFC", typed)', m: ['5 code points', 'normalize', '4 code points'] },
+    { tag: 'CONCEPT', n: 'Search policy', h: 'Should a circled number find the same account?',
+      p: ['A moderator searches for `José1` and expects to see `JOSÉ①` among the results. Compatibility normalization with NFKC turns the circled digit into an ordinary 1. Applying `casefold()` to the normalized name handles case differences and can expand letters such as ß into ss. Running this same transformation on the query and every indexed handle gives the moderator a broader search than NFC alone would provide.',
+          'The resulting key cannot tell the client whether to draw a circle around the digit. Keep display text separate and decide whether a collision should block registration or merely return multiple search results. Python itself uses NFKC when parsing identifiers in source code and keeps case significant. Dictionary keys supplied as strings receive no such automatic treatment. The chat server must implement its own identifier policy before looking up accounts.'],
+      c: ['key', 'Search may merge spellings that matter to the account owner.'], on: ['handle'], o: { mem: { l: 'Search policy', c: ['José①', 'compatibility fold', 'josé1'], hl: [2] } },
+      f: [['handle', 'mem', 'good', 'fold']], note: 'key = normalize("NFKC", name).casefold()', m: ['José①', 'fold', 'josé1'] },
+    { tag: 'PROBLEM', n: 'Family counter', h: 'Why does one family take seven positions?',
+      p: ['José posts a family sequence made from a man, a woman, a girl and a boy with U+200D ZERO WIDTH JOINER between neighbors. A supporting font can show one family picture. Python counts the four people and three joiners separately, so `len(family)` returns seven. The slice `family[:2]` keeps just the first person and a trailing joiner. Encoding that slice succeeds even though the intended family has disappeared.',
+          'For the editor counter, segment the message into extended grapheme clusters using Unicode text segmentation rules. This family forms one cluster, as does the decomposed final letter of José. Choose a segmenter that implements those rules and use the resulting boundaries for cursor movement and truncation. Simply counting characters with a zero combining class would count the joiners themselves. A cluster count also cannot predict the width of a rendered line.'],
+      c: ['warn', 'Cut visible previews at extended grapheme cluster boundaries.'], bad: ['feed'], o: { mem: { l: 'Family counter', c: ['4 people', '3 joiners', '7 code points'], hl: [2] } },
+      f: [['feed', 'mem', 'bad', 'segment']], note: 'len(family)', m: ['4 people', 'segment', '7 code points'] },
+    { tag: 'VERSION', n: 'History files', h: 'Which encoding reads the exported chat history?', v: 'Python 3.15',
+      p: ['An export written as UTF-8 on the server must reopen on a moderator’s laptop. Before Python 3.15, omitting `encoding` in text mode could select the locale encoding when UTF-8 mode was off. From Python 3.15, UTF-8 mode is enabled by default, so ordinary `open(path)` uses UTF-8 by default. Specify `encoding="utf-8"` on both reads and writes to keep the file contract clear across versions.',
+          'An administrator can disable UTF-8 mode at startup with `-X utf8=0`. A text file opened without an explicit encoding can then depend on the locale again. Even in UTF-8 mode, `encoding="locale"` explicitly selects the locale encoding and `locale.getencoding()` reports it independently of that mode. A legacy export may still require its original codec. Changing the interpreter default does nothing to convert the bytes already on disk.'],
+      c: ['key', 'An explicit encoding documents the chat file format across interpreter settings.'], on: ['wire'], o: { mem: { l: 'History files', c: ['Python 3.15', 'default UTF-8 mode', 'UTF-8 text'], hl: [2] } },
+      f: [['wire', 'mem', 'good', 'open']], note: 'open(path, encoding="utf-8")', m: ['Python 3.15', 'open', 'UTF-8 text'] },
+    { tag: 'CASE', n: 'Twenty bytes', h: 'How much of the euro sign fits after nineteen letters?',
+      p: ['The preview allows twenty bytes. Nineteen ASCII letters followed by a euro sign need twenty-two bytes. Taking the first twenty Python characters would include the entire euro sign and exceed the budget. Encoding first and taking twenty bytes leaves only its leading `e2`. A strict decode now raises an error because the two continuation bytes lie beyond the end of the slice.',
+          'Start with valid text and encode it successfully as UTF-8. Then `data[:20].decode("utf-8", errors="ignore")` can discard only an incomplete trailing sequence because every earlier sequence came from that encoder. Here the preview keeps nineteen letters. Applying this shortcut to unvalidated network input could hide corruption anywhere. If the banner must also preserve families, add complete grapheme clusters in order while their cumulative encoded length stays within twenty bytes.'],
+      c: ['key', 'Ignoring a trailing fragment is safe here because the full bytes came from a successful UTF-8 encode.'], on: ['feed'], o: { mem: { l: 'Twenty bytes', c: ['19 ASCII bytes', 'partial euro', '19 bytes kept'], hl: [2] } },
+      f: [['feed', 'mem', 'good', 'truncate']], note: 'preview = data[:20].decode("utf-8", errors="ignore")', m: ['19 ASCII bytes', 'truncate', '19 bytes kept'] },
+    { tag: 'INTERVIEW', n: 'Text boundary', h: 'Should a chat service pass str or bytes between layers?',
+      p: ['The socket delivers bytes and the packet header counts bytes. Read the declared payload before decoding it with the agreed UTF-8 codec. A socket read can end between `c3` and `a9` inside José. Decoding each read independently would reject a perfectly valid name. Assemble the full frame first, or use an incremental decoder that keeps a partial sequence until the next chunk arrives.',
+          'Pass `str` to the mention matcher and the editor counter. Those functions need Unicode normalization and character boundaries. Encode the completed outgoing text once and use the byte length of that result in the next header. If a relay only forwards opaque attachments, it can keep them as bytes throughout. A call to `str(payload)` would insert a printable bytes representation into the chat and expose escape sequences to the reader.'],
+      c: ['tip', 'Keep framing in bytes and name matching in text.'], on: ['text'], o: { mem: { l: 'Text boundary', c: ['payload', 'decode once', 'str'], hl: [2] } },
+      f: [['text', 'mem', 'good', 'decode']], note: 'message = payload.decode("utf-8")', m: ['payload', 'decode', 'str'] },
+    { tag: 'RECAP', n: 'One chat message', h: 'Which counts belong in the final test?',
+      p: ['The mention test should start with both original spellings of José. Confirm that their raw lengths differ and their NFC keys agree. Include Jose without an accent to catch a search that accidentally drops marks. The compatibility search has a separate test for the circled digit. Keep the original spelling in the expected display value so a successful lookup cannot conceal an unwanted change to the name.',
+          'The family message needs four groups of four bytes for the people and three groups of three bytes for the joiners. That gives twenty-five bytes, seven code points and one extended grapheme cluster. A twenty-byte preview that promises whole clusters must omit this first cluster entirely. The editor can still count it as one in the full message. Verify the outgoing header against all twenty-five encoded bytes.'],
+      c: ['key', 'Test mention equality, editor counts and packet limits independently.'], on: ['feed'], o: { mem: { l: 'One chat message', c: ['1 cluster', '7 code points', '25 bytes'], hl: [2] } },
+      f: [['feed', 'mem', 'good', 'verify']], note: 'len(family.encode("utf-8"))', m: ['1 cluster', 'verify', '25 bytes'],
+      table: [['Chat check', 'Expected result'], ['Raw José lengths', '4 and 5'], ['NFC keys', 'Equal'], ['Family cluster count', '1'], ['Family code points', '7'], ['Family UTF-8 bytes', '25'], ['Whole family in 20 bytes', 'No complete cluster fits.']] },
+  ],
+  code: { title: 'PYTHON', name: 'mentions.py', src: `from unicodedata import normalize
+
+saved = "José"
+typed = "Jose\\u0301"
+print(saved == typed)
+for name in (saved, typed):
+    print(len(name), [ord(c) for c in name])
+    print(normalize("NFC", name) == saved)
+
+def search_key(name):
+    return normalize("NFKC", name).casefold()
+
+print(search_key("JOSÉ①") == search_key("José1"))
+
+sample = "Aé€\u{1f600}"
+packet = sample.encode("utf-8")
+print(len(sample), len(packet))
+print(packet.hex(" "))
+print(saved.encode("utf-8").decode("latin-1"))`, out: `False
+4 [74, 111, 115, 233]
+True
+5 [74, 111, 115, 101, 769]
+True
+True
+4 10
+41 c3 a9 e2 82 ac f0 9f 98 80
+JosÃ©
+` },
+  codes: [{ title: 'PYTHON', name: 'preview.py', src: `broken = b"Hi\\xff"
+try:
+    broken.decode("utf-8")
+except UnicodeDecodeError as error:
+    print("Bad byte at", error.start)
+
+for policy in ("replace", "ignore", "backslashreplace"):
+    print(policy, ascii(broken.decode("utf-8", errors=policy)))
+
+saved = broken.decode("utf-8", errors="surrogateescape")
+print(saved.encode("utf-8", errors="surrogateescape") == broken)
+
+family = "\\U0001F468\\u200D\\U0001F469\\u200D\\U0001F467\\u200D\\U0001F466"
+print(len(family), len(family.encode("utf-8")))
+
+for text in ("x" * 19 + "€", "x" * 17 + "€"):
+    data = text.encode("utf-8")
+    preview = data[:20].decode("utf-8", errors="ignore")
+    print(len(preview.encode("utf-8")), preview)`, out: `Bad byte at 2
+replace 'Hi\\ufffd'
+ignore 'Hi'
+backslashreplace 'Hi\\\\xff'
+True
+7 25
+19 xxxxxxxxxxxxxxxxxxx
+20 xxxxxxxxxxxxxxxxx€
+` }],
+  quiz: [
+    ['Which test can match both accent spellings without losing the accent?', ['Strip spaces', 'Compare NFC forms', 'Compare encoded lengths'], 1, 'NFC composes the eligible sequence.'],
+    ['How many bytes does Aé€ require in UTF-8?', ['3', '5', '6'], 2, 'The symbols cost one, two and three bytes.'],
+    ['Which policy can restore a stray ff byte when used in both directions?', ['`surrogateescape`', '`replace`', '`ignore`'], 0, 'The handler maps the invalid byte to a reversible surrogate.'],
+  ],
+  cheat: ['`ord` gives a code point and `chr` reverses it.', '`len(text)` counts code points.', '`len(text.encode("utf-8"))` counts wire bytes.', 'NFC preserves canonical distinctions.', 'NFKC can erase style distinctions.', 'Count clusters for the editor.', 'Specify the file encoding.', 'Decode a complete frame or use an incremental decoder.'],
+}),
+'bytes-memoryview': lesson({
+  min: 28,
+  learn: ['Read an eight-byte header', 'Choose bytes or bytearray', 'Unpack portable fields', 'Check a payload length', 'Reuse a read buffer', 'Release exported views'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['file', 'Binary file', 'doc', 'header and data'], ['head', 'Header', 'layers', 'eight bytes'], ['buf', 'Buffer', 'layers', 'mutable storage'], ['view', 'View', 'doc', 'payload window']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'BINARY FILE', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Eight bytes', h: 'Where do the samples begin?',
+      p: ['A sensor writes a small binary file after each reading. The first two bytes contain the magic signature `b"SN"`. Byte two holds the version and byte three holds flags, counting from zero. The next four bytes give the payload length as an unsigned integer in big endian order. Version one stores each sample in a single byte. A file with three samples therefore occupies eleven bytes.',
+          'The reader receives `53 4e 01 05 00 00 00 03 10 20 ff` in hexadecimal. It needs to recognize the file, report the active flags and hand the last three bytes to a chart. A truncated download could contain the full length field and just one sample. Check the available data against the declaration before treating the chart as a record of the complete reading.'],
+      c: ['key', 'Read the fixed header before trusting the declared payload size.'], on: ['file'], o: { mem: { l: 'Eight bytes', c: ['8 header bytes', '3 samples', '11 bytes total'], hl: [2] } },
+      f: [['file', 'mem', 'good', 'locate']], note: 'header = data[:8]', m: ['8 header bytes', 'locate', '11 bytes total'] },
+    { tag: 'THEORY', n: 'Index or slice', h: 'Why does the signature start with 83?',
+      p: ['A `bytes` object is an immutable sequence of integers in the inclusive range 0 through 255. The sensor signature begins with hexadecimal `53`, so `header[0]` yields the integer 83. The representation of the full header can show that same byte as the printable ASCII letter S. Python has no separate character type inside this buffer. Iterating over the header gives eight integers for a complete file.',
+          'The slice `header[:1]` gives `b"S"` and `header[:2]` gives `b"SN"`. Comparing `header[0]` with `b"S"` would reject the correct file because the operands have different types. Use the two-byte slice for the signature and an integer index for the version. An index past the end raises `IndexError`, while a slice can quietly return a short result. Check the header size before reading individual fields.'],
+      c: ['key', 'A single index gives an integer and a slice keeps the binary sequence type.'], on: ['head'], o: { mem: { l: 'Index or slice', c: ['hex 53', 'decimal 83', 'one integer'], hl: [2] } },
+      f: [['head', 'mem', 'good', 'index']], note: 'header[0]', m: ['hex 53', 'index', 'one integer'] },
+    { tag: 'CONCEPT', n: 'Editable copy', h: 'Can a repair tool clear a flag in place?',
+      p: ['The archive keeps the original sensor download as `bytes`. Assigning a new value to `data[3]` raises `TypeError` because those bytes cannot change. A repair tool makes `work = bytearray(data)` and clears the lowest flag with `work[3] &= 0xfe`. The working flag falls from five to four while the archived value stays five. Both objects use the same integer conventions for reading a single byte.',
+          'If the technician saves `backup = work`, both names still refer to the same mutable array. A later edit through either name appears in both places. Use `bytes(work)` to preserve the repaired state before another change. A bytearray also permits growth and deletion when no export prevents resizing. Inserting a byte before the length field would shift every following offset and invalidate the layout even if the operation succeeds.'],
+      c: ['key', 'Use mutable storage for repairs and freeze a snapshot for the archive.'], on: ['buf'], o: { mem: { l: 'Editable copy', c: ['flags 05', 'clear low bit', 'flags 04'], hl: [2] } },
+      f: [['buf', 'mem', 'good', 'edit']], note: 'work = bytearray(data)', m: ['flags 05', 'edit', 'flags 04'] },
+    { tag: 'PROBLEM', n: 'Constructor traps', h: 'Why did a flag value of five take five bytes?',
+      p: ['A writer tries to encode the flag value with `bytes(5)`. The integer requests a buffer of that length initialized to zero. The file gains five zero bytes where a single `05` should appear, moving the length field four positions to the right. The expression `bytes([5])` supplies one integer through an iterable and produces exactly one byte. A value of 256 in that list would raise `ValueError`.',
+          'The signature creates a second trap in the diagnostic display. Calling `str(b"x")` produces the printable representation `"b\'x\'"`, including the letter b and quotes. Calling `b"x".decode("ascii")` produces the single letter x. Decode the two signature bytes as ASCII if the report requires text. Applying that operation to the entire sensor file would fail on the sample `ff`, which has no ASCII character.'],
+      c: ['warn', 'An integer argument specifies a size. An iterable supplies byte values.'], bad: ['head'], o: { mem: { l: 'Constructor traps', c: ['integer 5', 'bytes(5) gives zeros', 'bytes([5]) gives 05'], hl: [2] } },
+      f: [['head', 'mem', 'bad', 'construct']], note: 'flags = bytes([5])', m: ['integer 5', 'construct', 'bytes([5]) gives 05'] },
+    { tag: 'CONCEPT', n: 'Header format', h: 'How does one format string describe all eight bytes?',
+      p: ['The format `">2sBBI"` starts with a greater-than sign for big endian byte order, standard sizes and no alignment padding. The `2s` consumes two bytes as a single signature. Each `B` reads one unsigned byte for the version and flags. The final `I` reads a four-byte unsigned integer for the payload size. Verify that `struct.calcsize(">2sBBI")` gives eight on every machine that handles the sensor files.',
+          'Calling `struct.unpack(">2sBBI", header)` returns `(b"SN", 1, 5, 3)`. The buffer must be exactly the expected size. Passing the entire eleven-byte file raises `struct.error` just as a seven-byte header would. Use `struct.unpack_from(">2sBBI", data, 0)` to read the fields directly from a longer buffer. The function permits trailing payload bytes but still requires enough bytes at the chosen offset for the complete header.'],
+      c: ['key', 'Set byte order and standard sizes explicitly in the file format.'], on: ['head'], o: { mem: { l: 'Header format', c: ['2 + 1 + 1 + 4', '8 bytes', '4 fields'], hl: [2] } },
+      f: [['head', 'mem', 'good', 'unpack']], note: 'struct.unpack(">2sBBI", header)', m: ['2 + 1 + 1 + 4', 'unpack', '4 fields'] },
+    { tag: 'THEORY', n: 'Byte order', h: 'How can three samples turn into fifty million?',
+      p: ['The four length bytes read `00 00 00 03`. With `int.from_bytes(header[4:8], "big")` the first byte has the greatest weight and the last contributes three units. The result is three. With `"little"` the same final byte carries a weight of 256 cubed. Multiplying by three gives 50,331,648. Both results are legal unsigned integers, so an incorrect byte order raises no exception.',
+          'The reader should use the order defined by the file even when the host processor stores its own integers in the opposite order. Compare the result with the available payload before allocating storage for the chart. A limit on the maximum sensor reading also protects a streaming reader that has only the header so far. To write the matching field, use `length.to_bytes(4, "big")` and reject lengths that overflow four bytes.'],
+      c: ['key', 'A length needs both a byte count and a byte order.'], on: ['head'], o: { mem: { l: 'Byte order', c: ['00 00 00 03', 'big endian', '3 samples'], hl: [2] } },
+      f: [['head', 'mem', 'good', 'interpret']], note: 'int.from_bytes(header[4:8], "big")', m: ['00 00 00 03', 'interpret', '3 samples'] },
+    { tag: 'PROBLEM', n: 'Repeated slices', h: 'How much data moves during a scan?',
+      p: ['The archive service concatenates many sensor files in one large bytes object. A simple reader saves the first header and sets `remaining = remaining[8:]` before taking the samples. In CPython an ordinary nonempty proper slice of a large bytes object generally copies the selected bytes. The very first header removal can therefore copy nearly the entire archive. Removing the first payload repeats most of that work.',
+          'For equal size records, the unread tails get shorter by one record each time. Adding their sizes gives quadratic copying as the number of records grows. Keep one archive and advance an integer offset by eight plus the validated payload length. Use `unpack_from` at each offset. Copying each disjoint payload once would cost only their total size, but the chart can often read those bytes without a separate allocation.'],
+      c: ['warn', 'Advance an offset through an archive instead of repeatedly copying its unread tail.'], bad: ['buf'], o: { mem: { l: 'Repeated slices', c: ['many records', 'copied tails', 'quadratic work'], hl: [2] } },
+      f: [['buf', 'mem', 'bad', 'slice']], note: 'remaining = remaining[8:]', m: ['many records', 'slice', 'quadratic work'] },
+    { tag: 'SOLUTION', n: 'Payload window', h: 'How can the chart inspect a slice without copying samples?',
+      p: ['A `memoryview` asks the sensor buffer for access through the buffer protocol. For this bytes object the elements are single unsigned bytes. Taking `samples = memoryview(data)[8:11]` creates a view describing three elements at the required offset. The chart can read `samples[0]` as 16 and `samples[-1]` as 255. Creating that window allocates a view object while leaving the sample data in its original storage.',
+          'A view over the immutable download is read-only. It keeps the underlying buffer alive even if the archive variable goes out of scope. Calling `samples.tobytes()` makes a separate bytes value when another component needs independent ownership. Converting every view immediately would restore the copying cost. Check the payload length before taking a window because a view slice also clips its bounds when the archive ends early.'],
+      c: ['tip', 'A view owns access to the underlying storage for its lifetime.'], on: ['view'], o: { mem: { l: 'Payload window', c: ['11 bytes', 'offset 8', '3 shared bytes'], hl: [2] } },
+      f: [['view', 'mem', 'good', 'view']], note: 'samples = memoryview(data)[8:11]', m: ['11 bytes', 'view', '3 shared bytes'] },
+    { tag: 'CONCEPT', n: 'Shared writes', h: 'Where does readinto put the next sample?',
+      p: ['With a `bytearray` as the owner, `window = memoryview(work)[8:11]` allows writes. Setting `window[0] = 17` changes `work[8]` immediately. A repair made through the original array also appears through the window. Assigning three replacement bytes to the entire window works, but assigning only two to that same slice raises `ValueError`. The view describes a fixed region and cannot shrink it to fit a shorter replacement.',
+          'A binary stream can fill existing writable storage with `source.readinto(window)`. If a blocking stream supplies only two bytes, the third slot still contains its previous sample. Process only the returned count or continue filling the remaining region until all three arrive. A count of zero on a nonempty request signals end of file for this blocking stream. Reporting the old third byte as a fresh measurement would conceal a truncated reading.'],
+      c: ['key', 'Use the returned byte count to distinguish fresh samples from stale buffer contents.'], on: ['buf'], o: { mem: { l: 'Shared writes', c: ['3 slots', '2 bytes read', '1 old byte'], hl: [2] } },
+      f: [['buf', 'mem', 'good', 'fill']], note: 'count = source.readinto(window)', m: ['3 slots', 'fill', '1 old byte'] },
+    { tag: 'PROBLEM', n: 'Pinned array', h: 'Why does appending fail after the chart closes?',
+      p: ['The technician tries `work.append(0)` while the chart still holds a view. A resize could move the bytearray storage and leave the exported window pointing at an invalid location. The bytearray prevents that change by raising `BufferError`. Replacing an existing sample still works because the array keeps its size. Even a view that exposes only the first two signature bytes can block growth at the far end.',
+          'Use `window.release()` when processing finishes or put the view in a `with` block so exceptions also release it. Reading a released view raises `ValueError`. A child slice kept by the chart has its own lifetime and can still prevent resizing after the parent exits. Close that child too, or give the chart an independent bytes snapshot if it must retain the reading beyond the block.'],
+      c: ['warn', 'Release every live view before resizing the bytearray.'], bad: ['view'], o: { mem: { l: 'Pinned array', c: ['live window', 'resize blocked', 'release view'], hl: [2] } },
+      f: [['view', 'mem', 'bad', 'release']], note: 'window.release()', m: ['live window', 'release', 'release view'] },
+    { tag: 'CONCEPT', n: 'Text reports', h: 'How do three samples become four Base64 characters?',
+      p: ['A support ticket needs a printable version of the samples. The call `samples.hex(" ")` produces `"10 20 ff"`. Each pair of hexadecimal digits represents two groups of four bits, making byte boundaries easy to inspect. A technician can recover those same three bytes with `bytes.fromhex("10 20 ff")`. Sending the characters of that report directly to the sensor reader would supply ASCII digits and spaces instead of the original values.',
+          'Base64 takes the same twenty-four bits and divides them into four groups of six. The group values are 4, 2, 3 and 63. In the standard alphabet they spell `ECD/`. Python returns those four ASCII bytes from `base64.b64encode`. Decode that result as ASCII for a text field. A final group of one or two input bytes needs padding with equals signs in the standard padded representation.'],
+      c: ['key', 'Hex uses two digits per byte. Base64 groups six bits per character.'], on: ['file'], o: { mem: { l: 'Text reports', c: ['10 20 ff', '24 bits', '4 characters'], hl: [2] } },
+      f: [['file', 'mem', 'good', 'encode']], note: 'base64.b64encode(samples)', m: ['10 20 ff', 'encode', '4 characters'] },
+    { tag: 'INTERVIEW', n: 'Copy budget', h: 'When does memoryview pay off?',
+      p: ['A parser that visits thousands of large sensor payloads can pass each view straight to a consumer that accepts a contiguous buffer. That saves a payload allocation and copy per record. The benefit shrinks when the consumer immediately calls `tobytes()` or the parser only needs a two-byte signature. For fixed header fields, `struct.unpack_from` can already read the original archive directly without creating a separate window.',
+          'Suppose the chart keeps three samples from a gigabyte archive for the rest of the day. A tiny view can retain the whole allocation. Copy those three bytes and release the view so the archive can be reclaimed. A copy also protects the chart when the reader reuses its bytearray. Measure peak retained memory alongside parsing time and include the real consumer in the measurement.'],
+      c: ['tip', 'Consider how long the chart keeps its window as well as how many bytes it reads.'], on: ['view'], o: { mem: { l: 'Copy budget', c: ['large archive', 'tiny result', 'copy to keep'], hl: [2] } },
+      f: [['view', 'mem', 'good', 'compare']], note: 'snapshot = bytes(samples)', m: ['large archive', 'compare', 'copy to keep'] },
+    { tag: 'RECAP', n: 'Final reading', h: 'What should the reader accept from the eleven bytes?',
+      p: ['For a standalone sensor file, require at least eight bytes before unpacking the header. Check for `b"SN"` and version one, then read the flags as the integer five. The final four bytes of the header declare three payload bytes in big endian order. Exactly eleven bytes must be present for this single record. A concatenated archive instead advances to the next header at that boundary.',
+          'The chart can inspect the three values 16, 32 and 255 through a window and release it after plotting. A repair tool needs a writable owner and must finish with every view before extending that owner. The support report can show `10 20 ff` for inspection or `ECD/` for transport. Decode the report and compare its bytes with the original samples to test the round trip.'],
+      c: ['key', 'Validate the frame before sharing its payload and choose who owns retained samples.'], on: ['file'], o: { mem: { l: 'Final reading', c: ['11 bytes', '8 header bytes', '3 samples'], hl: [2] } },
+      f: [['file', 'mem', 'good', 'validate']], note: 'len(data) == 8 + length', m: ['11 bytes', 'validate', '3 samples'],
+      table: [['Field', 'Interpretation'], ['0–1', '`b"SN"` signature'], ['2', 'Version 1'], ['3', 'Flags 5'], ['4–7', 'Big endian length 3'], ['8–10', 'Samples 16, 32, 255'], ['Report', '`10 20 ff` or `ECD/`']] },
+  ],
+  code: { title: 'PYTHON', name: 'sensor.py', src: `import struct
+
+data = bytes.fromhex("53 4e 01 05 00 00 00 03 10 20 ff")
+layout = struct.Struct(">2sBBI")
+if len(data) < layout.size:
+    raise ValueError("Short header")
+
+header = data[:layout.size]
+magic, version, flags, length = layout.unpack(header)
+if magic != b"SN" or version != 1:
+    raise ValueError("Unknown sensor file")
+if len(data) != layout.size + length:
+    raise ValueError("Incorrect payload size")
+
+print(layout.size, magic, version, flags, length)
+print(header[0], header[:1])
+for order in ("big", "little"):
+    print(order, int.from_bytes(header[4:8], order))
+
+with memoryview(data)[layout.size:] as samples:
+    print(samples.readonly, list(samples))
+    print(samples.hex(" "))`, out: `8 b'SN' 1 5 3
+83 b'S'
+big 3
+little 50331648
+True [16, 32, 255]
+10 20 ff
+` },
+  codes: [{ title: 'PYTHON', name: 'repair.py', src: `import base64
+from io import BytesIO
+
+work = bytearray.fromhex("53 4e 01 05 00 00 00 03 10 20 ff")
+work[3] &= 0xfe
+print("Flags", work[3])
+
+with memoryview(work)[8:] as window:
+    encoded = base64.b64encode(window)
+    print(encoded.decode("ascii"))
+    print(base64.b64decode(encoded) == window)
+    window[0] = 17
+    print(work[8])
+    source = BytesIO(b"\\x30\\x40")
+    count = source.readinto(window)
+    with window[:count] as fresh:
+        print("Fresh", count, fresh.hex(" "))
+    print("All slots", window.hex(" "))
+    if count < len(window):
+        print("Short read, restoring original samples")
+        window[:] = base64.b64decode(encoded)
+    try:
+        work.append(0)
+    except BufferError:
+        print("Resize blocked")
+
+work.append(0)
+work[4:8] = (len(work) - 8).to_bytes(4, "big")
+print(work.hex(" "))`, out: `Flags 4
+ECD/
+True
+17
+Fresh 2 30 40
+All slots 30 40 ff
+Short read, restoring original samples
+Resize blocked
+53 4e 01 04 00 00 00 04 10 20 ff 00
+` }],
+  quiz: [
+    ['What does `data[0]` give for the signature?', ['83', '`b"S"`', '`"S"`'], 0, 'Indexing bytes gives the integer value.'],
+    ['What reads the header from a longer archive at offset n?', ['`struct.unpack(fmt, data)`', '`struct.unpack_from(fmt, data, n)`', '`bytes(n)`'], 1, 'The offset version permits following records.'],
+    ['Which operation can fail while a writable view is open?', ['Read the flags', 'Change a sample in place', 'Append a byte'], 2, 'Appending requires a resize while the array has an export.'],
+  ],
+  cheat: ['A byte ranges from 0 to 255.', '`bytes(5)` creates five zeros.', '`bytes([5])` creates one byte.', '`>2sBBI` occupies eight bytes.', '`unpack_from` accepts an offset.', '`readinto` returns a count.', 'Release child views too.', 'Base64 maps three bytes to four characters.'],
+}),
 };
