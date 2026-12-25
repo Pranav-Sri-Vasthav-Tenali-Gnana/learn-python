@@ -305,4 +305,204 @@ def longest_gap(times):
     return max((b - a for a, b in pairwise(times)), default=None)`],
 ],
 /* == end python-310 == */
+/* == python-311 == */
+'python-311': [
+  ["m", "Why does `total += price` become faster in 3.11 after some rounds?", ["The loop is translated to machine code","The instruction is replaced by one for floats","The results of earlier additions are stored","The loop is divided among several threads"], 1, "The adaptive interpreter exchanges bytecode for special bytecode. A JIT came only later, as an experiment."],
+  ["m", "A function always gets floats, then once a text. What happens to the special instruction?", ["The program stops with a SpecializationError","The text is converted to a float","Its check fails and the general way is taken","It treats the text as the number 0"], 2, "Every special instruction begins with a check. After many misses it is given up again."],
+  ["m", "A service waits 95 % of its time for the database. What does the change from 3.10 to 3.11 bring?", ["Hardly anything for the response time","About 25 % shorter response time","About 60 % shorter response time","Shorter queries in the database"], 0, "Only the 5 % of Python code can become faster. Waiting stays waiting."],
+  ["m", "What does a `try` block cost in 3.11 if no error occurs?", ["As much as a function call","As much as an `if` for each `except`","Nothing, but only in functions without loops","Practically nothing"], 3, "The places to go on are stored in a table that is read only when an error happens."],
+  ["m", "Under `a[\"x\"][\"y\"][\"z\"]` the traceback shows `~~~~~~~~~~~^^^^^` with the last marks under `[\"z\"]`. What was None?", ["`a`","`a[\"x\"][\"y\"]`","`a[\"x\"][\"y\"][\"z\"]`","The key `\"z\"`"], 1, "`^` marks the operation that failed, `~` the object it was applied to."],
+  ["m", "Marks are missing in the traceback of a server. What is a likely reason?", ["Python was started with too little memory","The error happened in a thread","The source text is not available there","The marks exist only for SyntaxErrors"], 2, "The columns are in the bytecode, but the line to print comes from the source file."],
+  ["m", "What is the advantage of `e.add_note(...)` over `raise MyError(...) from e`?", ["The type of the error stays the same","The error is no longer shown in the traceback","The program continues after the note","The note is translated for the user"], 0, "Callers with `except ValueError` still catch it. The note appears as an additional line."],
+  ["m", "Your log contains only `str(e)`. The notes are missing. Why?", ["Notes are deleted when an error is caught","Notes exist only inside of groups","`str(e)` shows only the last note","`str(e)` contains only the message"], 3, "Notes are in `e.__notes__` and in the printed traceback. `logger.exception` writes them."],
+  ["m", "What may an `ExceptionGroup` not contain?", ["Another ExceptionGroup","A KeyboardInterrupt","Two errors of the same type","An error with notes"], 1, "It takes only subclasses of Exception. For the others there is BaseExceptionGroup."],
+  ["m", "`except ValueError:` stands around code that raises a group with one ValueError. What happens?", ["The ValueError is taken out and caught","The group is caught but looks empty","The group goes on, nothing is caught","A SyntaxError, because the star is missing"], 2, "The type of the group is ExceptionGroup. Only `except*` or `except ExceptionGroup` fits."],
+  ["m", "Two `except*` branches fit two errors of one group. How many run?", ["Both, one after the other","Only the first one","Only the one with the more exact type","None, it is an error"], 0, "Each branch takes out its errors and leaves the rest for the next one."],
+  ["m", "What happens to errors in a group that no `except*` branch takes?", ["They are ignored","They are written to the log","They are passed to the first branch","They are raised again as a group"], 3, "Nothing is lost. The rest goes on with the same structure."],
+  ["m", "In a TaskGroup one of five tasks fails. What happens to the other four?", ["They run to the end, and their results are kept","They are cancelled, and the group waits for them","They go on in the background after the block","They are started again from the beginning"], 1, "Then an ExceptionGroup is raised. After the block nothing is running any more."],
+  ["m", "One failed shop must not stop the others in a TaskGroup. What do you do?", ["Use `except*` around the group","Start every task twice","Catch the error inside the task","Set `cancel=False` in the TaskGroup"], 2, "Outside it is too late, the others have been cancelled by then. A task that handles its own error counts as successful."],
+  ["m", "`async with asyncio.timeout(2):` — where does the TimeoutError have to be caught?", ["Around the block","In the first line of the block","In the function that is being awaited","It cannot be caught"], 0, "Inside the block it is a CancelledError. Only at the end of the block it becomes a TimeoutError."],
+  ["m", "A calculation without `await` runs for ten seconds inside `asyncio.timeout(1)`. What happens?", ["It is stopped after one second","It is moved to a thread","The event loop starts a second loop","It runs to the end; the limit cannot act before"], 3, "Cancelling works only at an `await`. The event loop is blocked in the meantime."],
+  ["m", "`tomllib.load(open(\"a.toml\"))` raises a TypeError. Why?", ["The file contains a comment","The file was opened in text mode","tomllib needs a Path object","The ending must be .tml"], 1, "Open it with `\"rb\"`. The module does the decoding, since TOML is always UTF-8."],
+  ["m", "A tool must change a value in `pyproject.toml` and keep the comments. What fits?", ["`tomllib.dump`","`configparser`","The package `tomlkit`","`json.dump` with `indent`"], 2, "`tomllib` can only read. tomlkit keeps comments and order."],
+  ["m", "Why is `-> Self` better than `-> \"Query\"` for a method that returns self?", ["For a subclass the type stays the subclass","Self is checked at run time","The method becomes faster","\"Query\" is not allowed inside the class"], 0, "With \"Query\" the checker would lose the additional methods of the subclass after the call."],
+  ["m", "`class Color(str, Enum): RED = \"red\"`. After the upgrade from 3.10 to 3.11 a page is broken. What is the reason?", ["Members can no longer be compared with texts","Enums with str were removed","The value is now written in capital letters","`f\"{Color.RED}\"` now gives `Color.RED`"], 3, "format() used to give the value. StrEnum or `.value` gives “red” in every case."],
+  ["o", `e = ValueError("bad")
+e.add_note("shop: south")
+e.add_note("line 7")
+print(e, len(e.__notes__))`, ["bad shop: south line 7 2","bad 2","bad 1","ValueError: bad 2"], 1, "Notes are not part of `str(e)`. They are collected in a list."],
+  ["o", `try:
+    raise ExceptionGroup("g", [ValueError(1), TypeError(2), ValueError(3)])
+except* TypeError as a:
+    print("T", len(a.exceptions), end=" ")
+except* ValueError as b:
+    print("V", len(b.exceptions), end=" ")`, ["T 1","V 2 T 1","T 1 V 2","T 3"], 2, "Both branches run, in the order of the code. Each one gets only its errors."],
+  ["o", `try:
+    try:
+        raise ExceptionGroup("g", [ValueError("a"), KeyError("b")])
+    except* ValueError:
+        print("one", end=" ")
+except ExceptionGroup as g:
+    print([type(e).__name__ for e in g.exceptions])`, ["one ['ValueError', 'KeyError']","['ValueError', 'KeyError']","one []","one ['KeyError']"], 3, "The KeyError was not taken, so it goes on in a smaller group."],
+  ["o", `try:
+    raise ExceptionGroup("g", [ValueError(1)])
+except ValueError:
+    print("value")
+except Exception as e:
+    print(type(e).__name__)`, ["ExceptionGroup","value","ValueError","Exception"], 0, "A normal `except` looks only at the type of the group, which is a subclass of Exception."],
+  ["o", `try:
+    raise ValueError("x")
+except* ValueError as e:
+    print(type(e).__name__, len(e.exceptions))`, ["ValueError 0","ValueError 1","ExceptionGroup 1","TypeError 0"], 2, "`except*` always delivers a group. A single error is packed for it."],
+  ["o", `inner = ExceptionGroup("in", [ValueError(1), OSError(2)])
+g = ExceptionGroup("out", [ValueError(3), inner])
+v = g.subgroup(ValueError)
+print(len(g.exceptions), len(v.exceptions), len(v.exceptions[1].exceptions))`, ["3 2 1","2 2 1","2 2 2","3 2 2"], 1, "The tree keeps its shape. In the inner branch only the ValueError is left."],
+  ["o", `from enum import Enum, StrEnum
+class A(str, Enum):
+    X = "x"
+class B(StrEnum):
+    X = "x"
+print(f"{A.X}", f"{B.X}", A.X == "x", B.X.value)`, ["A.X x True x","x x True x","A.X B.X True x","A.X x False x"], 0, "Both are equal to the text. Only StrEnum also prints it."],
+  ["o", `from enum import StrEnum, auto
+class S(StrEnum):
+    OPEN = auto()
+    Closed = auto()
+print(S.OPEN + "!", S("closed").name, S.OPEN.upper())`, ["1! Closed OPEN","OPEN! closed OPEN","S.OPEN! Closed OPEN","open! Closed OPEN"], 3, "With StrEnum `auto()` is the name in lower case. The members are real texts with all methods."],
+  ["o", `import tomllib
+d = tomllib.loads("""
+a = 1
+[b]
+c = 2.0
+d = "3"
+""")
+print(d["b"]["c"], type(d["b"]["d"]).__name__, "c" in d)`, ["2 int True","2.0 str False","2.0 int False","2.0 str True"], 1, "The types are kept. A table in brackets becomes an inner dictionary."],
+  ["o", `import asyncio
+log = []
+async def job(n, fail):
+    try:
+        await asyncio.sleep(0)
+        if fail:
+            raise ValueError(n)
+        await asyncio.sleep(5)
+    except asyncio.CancelledError:
+        log.append(f"stop {n}")
+        raise
+async def main():
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(job(1, False))
+            tg.create_task(job(2, True))
+    except* ValueError:
+        log.append("caught")
+    print(log)
+await main()`, ["['caught']","['caught', 'stop 1']","['stop 1', 'caught']","['stop 2', 'caught']"], 2, "First the other task is cancelled and awaited, then the group raises."],
+  ["o", `import asyncio
+async def main():
+    try:
+        async with asyncio.timeout(0.01):
+            try:
+                await asyncio.sleep(5)
+            except TimeoutError:
+                print("inside", end=" ")
+            except asyncio.CancelledError:
+                print("cancelled", end=" ")
+                raise
+    except TimeoutError:
+        print("outside")
+await main()`, ["cancelled outside","inside","inside outside","outside"], 0, "Inside the block the operation is cancelled. The TimeoutError is made at the end of the block."],
+  ["o", `import asyncio
+async def f(x):
+    return x * 2
+async def main():
+    async with asyncio.TaskGroup() as tg:
+        t = [tg.create_task(f(i)) for i in range(3)]
+    print([x.result() for x in t])
+await main()`, ["[0, 1, 2]","[0, 2, 4]","[None, None, None]","InvalidStateError"], 1, "After the block all tasks are finished, so the results can be read at once."],
+  ["t", "Explain in simple words how the specializing adaptive interpreter works.", "The interpreter watches instructions that run often. If a plus always gets two floats, or an attribute is always found at the same place, it replaces the general instruction in the running function by a special one. This begins with a cheap check and then takes the short way. If the check fails too often, it goes back. So code with stable types becomes faster without any change, and nothing is compiled to machine code."],
+  ["t", "Your manager wants to upgrade to 3.11 because “everything becomes 25 % faster”. What do you say?", "The 25 % is an average over programs that calculate in Python. Our service mostly waits for the database, and there nothing changes. I would measure with our own load before I promise anything. The upgrade is still sensible: better tracebacks, groups of errors, a longer time with security fixes. Today I would go directly to 3.13 or 3.14, since the later versions contain all this and more."],
+  ["t", "When do you use `add_note`, and when an own exception class?", "A note is for people: it tells the reader of a traceback which file or customer it was, and the type stays the same, so no caller has to change. An own class is for programs: if the caller has to react differently, it needs a type and attributes such as `e.shop`. Nobody should search for something in the text of a note. Both can be combined, the class for the decision and the notes for the details."],
+  ["t", "Compare `except` and `except*`.", "`except` tests the type of the raised exception, and at most one branch runs. `except*` is made for groups: it takes out all fitting errors at every level, several branches can run, and the rest is raised again. It always gets a group, also for a single error. Both cannot be mixed in one `try`, and `return`, `break` and `continue` are not allowed in it. For ordinary code without groups I stay with `except`."],
+  ["t", "What are the advantages of `TaskGroup` over `asyncio.gather`?", "The lifetime of the tasks is bound to the block. When it ends, all of them are finished or cancelled, so none runs on without an owner. If one fails, the others are cancelled and all errors are reported in a group. With `gather` the first error comes out while the others continue. `gather(return_exceptions=True)` is still practical if I want all results including the errors, and no task should be stopped."],
+  ["t", "What does a library have to consider when it starts to raise ExceptionGroups?", "It changes its interface. Callers with `except ConnectionError` no longer catch anything, because a group arrives. So it is a breaking change and belongs in a new main version with a note in the changelog. If there is normally only one error, the library can unpack it and raise it directly. For several errors the group is right, and the documentation should show an example with `except*`."],
+  ["t", "Why does `asyncio.timeout` turn a cancellation into a TimeoutError only at the end of the block?", "The only way to interrupt a waiting coroutine is to cancel it, which raises CancelledError at the `await`. Inside, all `finally` blocks run and connections are closed. At the end the context manager knows that it was the one who cancelled, and replaces the error by TimeoutError. If somebody else has cancelled, the CancelledError stays. So code inside must pass it on and not swallow it."],
+  ["t", "How do you read settings from TOML if the program also has to run on Python 3.10?", "The package `tomli` has the same functions, and `tomllib` was made from it. I write `if sys.version_info >= (3, 11): import tomllib` and otherwise `import tomli as tomllib`, which type checkers understand as well. In the dependencies I add a marker: `tomli; python_version < \"3.11\"`. So newer versions install nothing additional. When 3.10 is dropped, both places are removed."],
+  ["t", "What is structured concurrency, and why does it make programs easier to understand?", "Tasks get a block, as variables have a scope. They are started in it and all have ended when it is left. So I can read the code from top to bottom: after the block nothing is running that could change data. Errors go to the place that started the tasks and not into a log. Stopping also works from the outside to the inside. In Python this is `asyncio.TaskGroup`, and before that it was the package Trio."],
+  ["t", "Why does Python limit the conversion between int and text to 4300 digits?", "The time for the conversion grows with the square of the number of digits. If a server takes a number from a request, one text of some megabytes could keep a processor busy for minutes. So conversions above the limit raise a ValueError. Calculating with large numbers is not affected, nor are hexadecimal texts. Whoever really needs it calls `sys.set_int_max_str_digits`, in a program that does not read foreign input."],
+  ["c", "Sort the errors", "Write `run_all(jobs)`. `jobs` is a list of functions without arguments. Call all of them, even if some fail with an Exception. Without an error return the list of results. Otherwise raise an `ExceptionGroup(\"jobs\", errors)` with all errors; each error gets the note `\"job N\"` with its index.", `def run_all(jobs):
+    return [job() for job in jobs]`, `assert run_all([lambda: 1, lambda: 2]) == [1, 2]
+assert run_all([]) == []
+seen = []
+def bad(e):
+    def f():
+        seen.append(e)
+        raise e
+    return f
+try:
+    run_all([bad(ValueError("a")), lambda: seen.append("ok"), bad(KeyError("b"))])
+except ExceptionGroup as g:
+    assert [type(e) for e in g.exceptions] == [ValueError, KeyError]
+    assert [e.__notes__ for e in g.exceptions] == [["job 0"], ["job 2"]]
+    assert g.message == "jobs"
+else:
+    raise AssertionError("a group was expected")
+assert len(seen) == 3, "all jobs must run"`, `def run_all(jobs):
+    results, errors = [], []
+    for i, job in enumerate(jobs):
+        try:
+            results.append(job())
+        except Exception as e:
+            e.add_note(f"job {i}")
+            errors.append(e)
+    if errors:
+        raise ExceptionGroup("jobs", errors)
+    return results`],
+  ["c", "Handle only one kind", "Write `load(action, default)`. It calls `action()` and returns the result. If a group arrives that contains only ValueErrors (at any depth), it returns `default`. All other errors in the group must go on. A single ValueError also gives `default`.", `def load(action, default):
+    try:
+        return action()
+    except ValueError:
+        return default`, `def fail(e):
+    def f():
+        raise e
+    return f
+assert load(lambda: 5, 0) == 5
+assert load(fail(ValueError("x")), 0) == 0
+assert load(fail(ExceptionGroup("g", [ValueError(1), ExceptionGroup("h", [ValueError(2)])])), 7) == 7
+try:
+    load(fail(ExceptionGroup("g", [ValueError(1), OSError(2)])), 7)
+except ExceptionGroup as g:
+    assert [type(e) for e in g.exceptions] == [OSError], g.exceptions
+else:
+    raise AssertionError("the OSError must go on")`, `def load(action, default):
+    result = default
+    try:
+        result = action()
+    except* ValueError:
+        pass
+    return result`],
+  ["c", "Settings with defaults", "Write `settings(text)`: read the TOML text and return a dictionary with `timeout` (float, default 5.0) and `shops` (sorted list of the names in the table `[shops]`, default empty). Broken TOML → `ValueError` with the message `\"broken settings\"`, without the original error as context to print.", `def settings(text):
+    result = {"timeout": 5.0, "shops": []}
+    for line in text.splitlines():
+        key, value = line.split("=")
+        result[key.strip()] = value
+    return result`, `assert settings("") == {"timeout": 5.0, "shops": []}
+assert settings("timeout = 2\\n[shops]\\nsouth = 'b'\\nnorth = 'a'") == {"timeout": 2.0, "shops": ["north", "south"]}
+assert isinstance(settings("timeout = 2")["timeout"], float)
+assert settings("# only a comment\\nother = 1") == {"timeout": 5.0, "shops": []}
+try:
+    settings("timeout = ")
+except ValueError as e:
+    assert str(e) == "broken settings", e
+    assert e.__suppress_context__, "use \`from None\`"
+else:
+    raise AssertionError("ValueError expected")`, `import tomllib
+
+def settings(text):
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise ValueError("broken settings") from None
+    return {"timeout": float(data.get("timeout", 5.0)), "shops": sorted(data.get("shops", {}))}`],
+],
+/* == end python-311 == */
 };

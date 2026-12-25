@@ -350,4 +350,171 @@ still a name
   cheat: ["`match` tests the shape and binds names; no falling through, no error without a fitting case.","A bare name captures. Compare with literals or names with a dot (`Word.STOP`).","`int | None` instead of `Optional[int]`; also in isinstance.","`\"Robot\" | None` fails; write `\"Robot | None\"`.","`zip(a, b, strict=True)`: ValueError when one side ends early.","Several managers: `with (open(a) as x, open(b) as y):`","`@dataclass(slots=True, kw_only=True)`, `itertools.pairwise`, `bisect(..., key=)`, `int.bit_count()`.","Removed: `collections.Mapping`, `loop=` in asyncio. Never compare versions as texts."],
 }),
 /* == end python-310 == */
+/* == python-311 == */
+'python-311': lesson({
+  min: 29,
+  learn: ["Explain why 3.11 is faster and for which programs that matters","Read the marks in a traceback","Add context to an error with `add_note`","Handle several errors at once with `except*`","Start related tasks with TaskGroup and limit them with `timeout`","Read TOML, use `Self` and `StrEnum`, and avoid the change in f-strings"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["app","Price search","code","asks three shops"],["core","Interpreter","gear","learns the types"],["err","Errors","x","groups, notes, marks"],["lib","Library","db","tomllib, StrEnum, asyncio"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three shops", h: "What happens if two of three requests fail?", 
+      p: ["A price search asks three shops at the same time. North answers with 12 euros. South sends a text that is not a number. West does not answer at all. So there are two errors at once, of two different kinds. Until 3.10 Python could raise only one. The usual tool, `asyncio.gather`, passes on the first error, and the second one disappears or is written to a log that nobody reads.",
+          "Python 3.11 came out in October 2022. For most people it was “the fast one”, about a quarter faster on average, without a changed line. For everybody who works with several tasks it brought more: groups of errors, `except*`, and `TaskGroup`. And for the daily work there are tracebacks that mark the exact place in a line, and `tomllib` for configuration files. 3.11 now gets only security fixes, until October 2027."],
+      c: ["key","3.11: faster without changes, errors in groups, tasks in groups, exact tracebacks."], on: ["app"], o: {"mem":{"l":"Three shops","c":["12, “n/a”, no answer","one result, two errors","which one is raised?"],"hl":[2]}},
+      f: [["app","mem","good","one result, two errors"]], note: "await asyncio.gather(north(), south(), west())", m: ["12, “n/a”, no answer","one result, two errors","which one is raised?"] },
+    { tag: "CONCEPT", n: "It learns the types", h: "How can the same code be 25 % faster?", v: "Python 3.11", 
+      p: ["The search adds prices in a loop: `total += price`. For Python a plus can mean anything: numbers, texts, lists, your own class. Each time it must look at both objects and find the right function. Up to 3.10 it did this in every round, even if a float had come ten thousand times. The interpreter of 3.11 watches. After a few rounds it replaces the general instruction with a special one: “add two floats”.",
+          "The special instruction begins with a short check: are both really floats? If yes, it calculates at once. If a text appears, it goes back to the general way, and after some misses it gives up the specialisation. This is called the specializing adaptive interpreter, PEP 659. It is not a JIT: no machine code is created, only bytecode is exchanged for better bytecode, inside the running function. You can see it with `dis.dis(f, adaptive=True)` after some calls."],
+      c: ["key","Hot instructions are replaced by special ones for the types that really appear."], on: ["core"], o: {"mem":{"l":"It learns the types","c":["total += price","always two floats","BINARY_OP_ADD_FLOAT"],"hl":[2]}},
+      f: [["core","mem","good","always two floats"]], note: "dis.dis(total, adaptive=True)", m: ["total += price","always two floats","BINARY_OP_ADD_FLOAT"] },
+    { tag: "THEORY", n: "Where it helps", h: "Will the price search be 25 % faster?", 
+      p: ["25 % is the average of a collection of test programs; single ones gained between 10 and 60 %. The gain sits in Python code: loops, calls of Python functions, access to attributes. A call no longer needs a new round of the C interpreter, and the objects for frames are only created if a debugger asks for them. A `try` block costs nothing as long as nothing happens. Only the case with an error has to look up where to go on.",
+          "Our search waits 300 ms for the shops and calculates 2 ms. A quarter of 2 ms is half a millisecond, so nobody notices. The same is true for programs that mostly run in NumPy or in the database. For a template engine, a parser or a rule system it is the cheapest speed you can get: a change of version. Measure your own program and not the number from the headline. And do not build strange code for the specialisation. Functions with stable types are enough."],
+      c: ["key","The gain is in Python code. Waiting for a network or a database stays the same."], on: ["core"], o: {"mem":{"l":"Where it helps","c":["300 ms waiting, 2 ms Python","25 % less of 2 ms","0.5 ms saved"],"hl":[2]}},
+      f: [["core","mem","good","25 % less of 2 ms"]], note: "python -m timeit -s \"...\" \"total(prices)\"", m: ["300 ms waiting, 2 ms Python","25 % less of 2 ms","0.5 ms saved"] },
+    { tag: "CONCEPT", n: "The exact place", h: "Which part of the line is None?", v: "Python 3.11", 
+      p: ["The line is `price = data[\"shop\"][\"offer\"][\"price\"]`, and the error is “'NoneType' object is not subscriptable”. Which of the three was None? Up to 3.10 the traceback showed only the line, and you had to add prints. Since 3.11 there are marks under it. `~~~~` shows the part that was being calculated, and `^^^^` the operation that failed. Here the marks end under `[\"price\"]`, so `data[\"shop\"][\"offer\"]` was None.",
+          "For this the compiler stores the column of each instruction, not only the line. It makes the `.pyc` files somewhat larger; `-X no_debug_ranges` turns it off, which is hardly ever worth it. The marks also help in long calculations, `(a / b / c) * (d / e)`, where only one division has the zero. They need the source text. If only a bytecode file is on the server or the source has been changed in the meantime, they are missing or wrong."],
+      c: ["key","`~~~` is the expression, `^^^` the operation that failed."], on: ["err"], o: {"mem":{"l":"The exact place","c":["data[\"shop\"][\"offer\"][\"price\"]","marks under [\"price\"]","the offer was None"],"hl":[2]}},
+      f: [["err","mem","good","marks under [\"price\"]"]], note: "~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^", m: ["data[\"shop\"][\"offer\"][\"price\"]","marks under [\"price\"]","the offer was None"] },
+    { tag: "CONCEPT", n: "A note on the error", h: "How does the error say which shop it was?", v: "Python 3.11", 
+      p: ["Deep inside `float(\"n/a\")` raises a ValueError. The message says what is wrong with the text, but not from which shop it came. Only the loop outside knows this. The old way was to catch the error and raise a new one: `raise ShopError(\"south\") from e`. This changes the type, so callers with `except ValueError` no longer catch it, and the traceback becomes twice as long.",
+          "Since 3.11 there is a lighter way: `e.add_note(\"shop: south\")`, then a bare `raise`. The error stays the same object with the same type. The note appears under the message in the traceback, and all notes are in the list `e.__notes__`. Every level may add one. `str(e)` does not contain them, so a log that only writes `str(e)` misses them. Use notes for people. If a program has to decide something, give it an own exception class with an attribute."],
+      c: ["key","`add_note` adds context without changing the type of the error."], on: ["err"], o: {"mem":{"l":"A note on the error","c":["ValueError: … 'n/a'","e.add_note(\"shop: south\")","same error, one more line"],"hl":[2]}},
+      f: [["err","mem","good","e.add_note(\"shop: south\")"]], note: "except ValueError as e: e.add_note(f\"shop: {name}\"); raise", m: ["ValueError: … 'n/a'","e.add_note(\"shop: south\")","same error, one more line"] },
+    { tag: "THEORY", n: "Several at once", h: "What is an ExceptionGroup?", v: "Python 3.11", 
+      p: ["South failed with a ValueError and West with a TimeoutError. They have nothing to do with each other, and neither is the cause of the other. So both must be reported. `ExceptionGroup(\"shops\", [err1, err2])` packs them: a message and a list of errors. It is an exception itself, so it can be raised and goes up as usual. The traceback shows it as a tree, with a branch for each error.",
+          "Groups can contain groups, because a task may itself have started tasks. With `e.exceptions` you get the direct members, with `e.subgroup(ValueError)` a smaller tree with only the fitting ones, and with `e.split(...)` both halves. An empty group is not allowed. There are two classes: `ExceptionGroup` accepts only normal exceptions and is caught by `except Exception`. `BaseExceptionGroup` may also contain things such as KeyboardInterrupt."],
+      c: ["key","A group is one exception that contains several, as a tree."], on: ["err"], o: {"mem":{"l":"Several at once","c":["ValueError + TimeoutError","ExceptionGroup(\"shops\", […])","both are reported"],"hl":[2]}},
+      f: [["err","mem","good","ExceptionGroup(\"shops\", […])"]], note: "raise ExceptionGroup(\"shops\", errors)", m: ["ValueError + TimeoutError","ExceptionGroup(\"shops\", […])","both are reported"] },
+    { tag: "PROBLEM", n: "Old except, new error", h: "Why does `except ValueError` no longer work?", v: "Python 3.11", 
+      p: ["Around the search there is `except ValueError: use_old_price()`. After the change to groups it catches nothing. What arrives is an ExceptionGroup, and that is no ValueError, even if it contains one. This is the most common surprise when a library starts to use groups. `except*` looks into the group: `except* ValueError as eg:` takes out all fitting errors, and `eg` is again a group, even if there is only one.",
+          "The rest goes on to the next `except*`. So several branches can run one after the other, one for each kind, which never happens with a normal `except`. What remains at the end is raised again as a smaller group. You must not mix `except` and `except*` in one `try`, and `return`, `break` and `continue` are forbidden inside of `except*`, because there may still be errors that have not been handled."],
+      c: ["warn","`except ValueError` does not see into a group. `except*` does, and several branches can run."], bad: ["err"], o: {"mem":{"l":"Old except, new error","c":["group of two errors","except* ValueError","one handled, one goes on"],"hl":[2]}},
+      f: [["err","mem","bad","except* ValueError"]], note: "except* ValueError as eg: use_old_price(eg.exceptions)", m: ["group of two errors","except* ValueError","one handled, one goes on"] },
+    { tag: "CONCEPT", n: "Tasks in a group", h: "Who stops West if South fails?", v: "Python 3.11", 
+      p: ["With `gather` South fails, the caller gets the error, and West goes on running in the background, although nobody wants its answer any more. `asyncio.TaskGroup` puts a frame around the tasks: `async with asyncio.TaskGroup() as tg:` and inside `tg.create_task(ask(shop))`. The block is left only when all its tasks are finished. No task can be forgotten, and none lives longer than the block. This is called structured concurrency.",
+          "If one task fails, the group cancels the others, waits until they have cleaned up, and then raises an ExceptionGroup with all real errors. The results are in the task objects: `t.result()` after the block. If a shop may fail without stopping the others, catch the error inside the task and return None. That is a decision about your program, and now it stands in the right place. The module “Professional asyncio” goes deeper."],
+      c: ["key","The block ends when all tasks have ended. One error cancels the rest."], on: ["lib"], o: {"mem":{"l":"Tasks in a group","c":["South fails","group cancels West","ExceptionGroup, nothing left running"],"hl":[2]}},
+      f: [["lib","mem","good","group cancels West"]], note: "async with asyncio.TaskGroup() as tg:", m: ["South fails","group cancels West","ExceptionGroup, nothing left running"] },
+    { tag: "CONCEPT", n: "Time is up", h: "How long may a shop think?", v: "Python 3.11", 
+      p: ["West does not answer. `async with asyncio.timeout(2):` gives a whole block two seconds, no matter how many `await` are inside. When the time is over, the running operation is cancelled, and at the end of the block a TimeoutError appears. Before this there was `asyncio.wait_for`, which can only watch one awaitable. For several steps you had to pack them into an extra function.",
+          "Note where you catch the error. Inside the block it is not a TimeoutError yet but a CancelledError, and that one must not be swallowed. The `try` belongs around the block. With 3.11 `asyncio.TimeoutError` became simply the built-in `TimeoutError`, so one name is enough. The limit can also be changed while it is running, with `cm.reschedule(...)`. It only works at places with `await`. A long calculation without one is not interrupted."],
+      c: ["key","`asyncio.timeout` limits a block. Catch TimeoutError outside of it."], on: ["lib"], o: {"mem":{"l":"Time is up","c":["West is silent","async with asyncio.timeout(2)","TimeoutError after 2 s"],"hl":[2]}},
+      f: [["lib","mem","good","async with asyncio.timeout(2)"]], note: "async with asyncio.timeout(2): answer = await west()", m: ["West is silent","async with asyncio.timeout(2)","TimeoutError after 2 s"] },
+    { tag: "CONCEPT", n: "Reading TOML", h: "How does the program read its settings?", v: "Python 3.11", 
+      p: ["The addresses of the shops are in `shops.toml`. Since `pyproject.toml` exists, every Python project has such a file, but the language could not read it. `tomllib` can: `with open(\"shops.toml\", \"rb\") as f: conf = tomllib.load(f)`. The result consists of normal dictionaries, lists, numbers, texts, bools and even dates. Unlike in an INI file, `timeout = 2.5` arrives as a float and not as a text.",
+          "Two things surprise at first. The file must be opened in binary mode, because TOML is always UTF-8 and the module wants to decode it itself; with a text file there is a TypeError. And there is no `dump`. The standard library only reads. To write, you need a package such as `tomli-w`, or `tomlkit`, which also keeps the comments. For versions before 3.11 there is `tomli` with the same functions."],
+      c: ["key","`tomllib` reads only, and it wants a file in binary mode."], on: ["lib"], o: {"mem":{"l":"Reading TOML","c":["timeout = 2.5","tomllib.load(f)","{\"timeout\": 2.5}"],"hl":[2]}},
+      f: [["lib","mem","good","tomllib.load(f)"]], note: "with open(\"shops.toml\", \"rb\") as f: conf = tomllib.load(f)", m: ["timeout = 2.5","tomllib.load(f)","{\"timeout\": 2.5}"] },
+    { tag: "CONCEPT", n: "The type Self", h: "What does `limit()` return?", v: "Python 3.11", 
+      p: ["The class `Query` has methods that return the object itself, so that calls can be chained: `Query().shop(\"north\").limit(5)`. The hint used to be `-> \"Query\"`. For a subclass `BookQuery` this is wrong: after `.limit(5)` the checker sees only a `Query` and complains about `.author(...)`. The right way was a TypeVar with a bound, three lines that hardly anybody could read. Now it is `def limit(self, n: int) -> Self:`.",
+          "`Self` stands for the class on which the method was called. It is also right for constructors with `@classmethod` and for `__enter__`. At run time nothing changes. 3.11 brought two more useful hints: `NotRequired` for keys of a TypedDict that may be missing, and `LiteralString` for functions that must not get texts from outside, for example SQL. It is the checker that enforces them, not Python."],
+      c: ["key","`Self` means the class of the object, also in subclasses."], on: ["lib"], o: {"mem":{"l":"The type Self","c":["BookQuery().limit(5)","-> Self","still a BookQuery"],"hl":[2]}},
+      f: [["lib","mem","good","-> Self"]], note: "def limit(self, n: int) -> Self:", m: ["BookQuery().limit(5)","-> Self","still a BookQuery"] },
+    { tag: "PROBLEM", n: "The colour in the text", h: "Why does the page show `Status.OPEN`?", v: "Python 3.11", 
+      p: ["The shop had `class Status(str, Enum): OPEN = \"open\"`, and a page wrote `f\"{status}\"`. On 3.10 this gave `open`. On 3.11 it gives `Status.OPEN`, and the CSS classes and links on the page were broken. `format()` and `str()` had answered differently before; now they agree, but in the direction that many had not expected. Comparing with `\"open\"` still works, so no test failed.",
+          "The new class `StrEnum` is made for this. Its members are texts, `str()` and f-strings give the value, and `auto()` creates the name in lower case. For old code `.value` says clearly what you want and works in every version. A second change hits data from outside: `int(\"1\" * 5000)` is now a ValueError. More than 4300 digits are refused, because the conversion takes very long and could be used to block a server. The fix also went into older versions."],
+      c: ["warn","f-strings of `(str, Enum)` show the name since 3.11. Use `StrEnum` or `.value`."], bad: ["lib"], o: {"mem":{"l":"The colour in the text","c":["f\"{Status.OPEN}\"","(str, Enum) on 3.11","'Status.OPEN'"],"hl":[2]}},
+      f: [["lib","mem","bad","(str, Enum) on 3.11"]], note: "class Status(StrEnum): OPEN = auto()", m: ["f\"{Status.OPEN}\"","(str, Enum) on 3.11","'Status.OPEN'"] },
+    { tag: "RECAP", n: "The new search", h: "What does the search look like now?", 
+      p: ["Each shop is a task in a TaskGroup, and each has a `timeout`. If a price cannot be read, the error gets a note with the name of the shop. The caller has two branches with `except*`: for wrong data it takes the old price, for a missing answer it shows a hint. Nothing runs on in the background. The addresses come from a TOML file, the states of an order are a `StrEnum`.",
+          "If you are asked about 3.11, do not only say “it is faster”. Say why: special instructions for the types that appear, cheaper calls, `try` without cost. Then name the second subject: errors that happen at the same time now have a form, and tasks have a frame. And the traps: `except` does not look into groups, `tomllib` needs binary mode, and enums with `str` print differently."],
+      c: ["key","Two subjects: speed through stable types, and order for things that happen at once."], on: ["app"], o: {"mem":{"l":"The new search","c":["three shops","TaskGroup, timeout, except*","every error has its place"],"hl":[2]}},
+      f: [["app","mem","good","TaskGroup, timeout, except*"]], note: "requires-python = \">=3.11\"", m: ["three shops","TaskGroup, timeout, except*","every error has its place"],
+      table: [["New","Helps with","Mind"],["adaptive interpreter","Python loops and calls","no help while waiting"],["marks in tracebacks","long lines","need the source"],["ExceptionGroup, except*","several errors","except does not look inside"],["TaskGroup, timeout","related tasks","one error cancels all"],["tomllib","settings","binary mode, reads only"],["StrEnum, Self","states, chained calls","(str, Enum) prints the name"]] },
+  ],
+  code: { title: 'PYTHON', name: "prices.py", src: `import asyncio
+
+async def ask(shop, answer, wait=0):
+    await asyncio.sleep(wait)
+    try:
+        return float(answer)
+    except ValueError as e:
+        e.add_note(f"shop: {shop}")              # same error, one more line
+        raise
+
+async def slow(shop):
+    try:
+        async with asyncio.timeout(0.02):        # the limit for the whole block
+            await asyncio.sleep(5)
+    except TimeoutError:
+        raise TimeoutError(f"{shop} does not answer") from None
+
+async def main():
+    async with asyncio.TaskGroup() as tg:        # all fine: results after the block
+        tasks = [tg.create_task(ask("north", "12.5")), tg.create_task(ask("east", "11"))]
+    print([t.result() for t in tasks])
+
+    try:
+        async with asyncio.TaskGroup() as tg:    # South fails, so West is cancelled
+            tg.create_task(ask("south", "n/a"))
+            west = tg.create_task(ask("west", "10", wait=5))
+    except* ValueError as group:
+        for e in group.exceptions:
+            print(type(e).__name__, e.__notes__)
+    print("west cancelled:", west.cancelled())
+
+    try:
+        await slow("west")
+    except TimeoutError as e:
+        print(e)
+
+await main()`, out: `[12.5, 11.0]
+ValueError ['shop: south']
+west cancelled: True
+west does not answer
+` },
+  codes: [{ title: 'PYTHON', name: "groups.py", src: `import io
+import tomllib
+from enum import Enum, StrEnum, auto
+
+def check():
+    raise ExceptionGroup("shops", [ValueError("n/a"), TimeoutError("west"), ValueError("??")])
+
+try:
+    try:
+        check()
+    except ValueError:
+        print("never printed")                   # a group is no ValueError
+except ExceptionGroup as group:
+    print("arrived as a group:", group)
+
+try:
+    check()
+except* ValueError as group:                     # both branches run
+    print("wrong data:", [str(e) for e in group.exceptions])
+except* TimeoutError as group:
+    print("no answer:", [str(e) for e in group.exceptions])
+
+class Old(str, Enum):
+    OPEN = "open"
+
+class New(StrEnum):
+    OPEN = auto()
+
+print(f"{Old.OPEN} {New.OPEN} {Old.OPEN == 'open' == New.OPEN}")
+
+text = b"timeout = 2.5\\n[shops]\\nnorth = 'https://north.example'\\nopen = [9, 18]\\n"
+print(tomllib.load(io.BytesIO(text)))
+try:
+    tomllib.load(io.StringIO("a = 1"))           # text mode is refused
+except TypeError:
+    print("TypeError: binary mode, please")
+try:
+    int("1" * 5000)
+except ValueError as e:
+    print(str(e).split(":")[0])`, out: `arrived as a group: shops (3 sub-exceptions)
+wrong data: ['n/a', '??']
+no answer: ['west']
+Old.OPEN open True
+{'timeout': 2.5, 'shops': {'north': 'https://north.example', 'open': [9, 18]}}
+TypeError: binary mode, please
+Exceeds the limit (4300 digits) for integer string conversion
+` }],
+  quiz: [["A TaskGroup raises a group with one ValueError. Who catches it?",["except ValueError","except* ValueError","nobody can"],1,"The group itself is no ValueError. except* looks inside."],["Which program gains most from 3.11?",["One that waits for a database","One that calculates in NumPy","One with long loops in Python"],2,"The faster interpreter only helps where Python code is running."],["How do you open a file for tomllib.load?",["open(p, \"rb\")","open(p)","open(p, encoding=\"utf-8\")"],0,"TOML is always UTF-8, and the module decodes it itself."]],
+  cheat: ["3.11 is about 25 % faster in Python code: special instructions, cheaper calls, free `try`.","Traceback marks: `~~~` the expression, `^^^` the operation that failed.","`e.add_note(\"…\")` then `raise`: same error with context, not in `str(e)`.","`ExceptionGroup(\"msg\", [e1, e2])`; `except*` takes out the fitting ones, the rest goes on.","`async with asyncio.TaskGroup() as tg`: waits for all, one error cancels the rest.","`async with asyncio.timeout(2)`: catch TimeoutError outside of the block.","`tomllib.load(open(p, \"rb\"))` reads, nothing writes.","`StrEnum` prints the value; `(str, Enum)` prints the name since 3.11."],
+}),
+/* == end python-311 == */
 };

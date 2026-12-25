@@ -10,12 +10,15 @@
 //   #CODE name.py [3.15] [local: why]   program      #QUIZ [json]      #CHEAT  one line each
 // Bank text:  %bank <id>, then blocks  =m  =o [3.15]  (question or code, four lines “- wrong” / “* right”, “! why”),  =t (question, “! answer” ≥ 200 characters),
 //   =c Title  (goal, starter, tests, solution, separated by lines with ---)
+// Async programs end with `await main()` (top level), never asyncio.run: the browser has a running loop.
 // `local: why` (needs subprocess, threads, a terminal: not in the browser) also works after =o, =o 3.15 and at the end of a =c title.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 const [cmd, mod, file, sid, names] = process.argv.slice(2), rd = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const J = JSON.stringify, tl = s => '`' + s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${') + '`';
 // '3.15 local: starts a process' -> ['', { py, local }]; for a title the text before `local:` stays
 const opts = h => { const [a, w] = h.split(/\s*\blocal:\s*/), py = a.match(/^\d\.\d+$/)?.[0]; return [py ? '' : a.trim(), { ...(py ? { py } : {}), ...(w ? { local: w.trim() } : {}) }]; };
+// runs a file with top-level await, as the playground does
+const AWAIT = 'import ast, asyncio, inspect, sys; r = eval(compile(open(sys.argv[1], encoding="utf8").read(), "main.py", "exec", ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), {"__name__": "__main__"}); inspect.iscoroutine(r) and asyncio.run(r)';
 const tail = o => Object.keys(o).length ? ', ' + J(o) : '';
 const url = f => 'file:///' + path.resolve(f).replace(/\\/g, '/') + '?' + Date.now();
 // put `'id': …,` into a file `export default { … };`, replacing an old entry
@@ -50,7 +53,7 @@ if (cmd === 'bank') {
       steps.push(`    { tag: ${J(tag)}, n: ${J(n)}, h: ${J(title)}, ${v ? `v: ${J(v)}, ` : ''}\n      p: [${J(p[0])},\n          ${J(p[1])}],\n      c: ${J(c)}, ${bad ? 'bad' : 'on'}: ${J([key])}, o: ${J({ mem: { l: n, c: m, hl: [2] } })},\n      f: ${J([[key, 'mem', bad ? 'bad' : 'good', m[1]]])}, note: ${J(g('N'))}, m: ${J(m)}${t.length ? `,\n      table: ${J(t)}` : ''} },`);
     } else if (h.startsWith('CODE')) {
       const [, name, more] = h.slice(5).trim().match(/^(\S+)\s*(.*)$/), { py, local } = opts(more)[1], f = path.join(os.tmpdir(), '_author_run.py'); fs.writeFileSync(f, b);
-      const r = spawnSync('py', ['-' + (py || '3.14'), '-X', 'utf8', f], { encoding: 'utf8' }); if (r.status) console.log(name, 'EXIT', r.status, r.stderr); else if (r.stderr) console.log(name, 'STDERR', r.stderr);
+      const r = spawnSync('py', ['-' + (py || '3.14'), '-X', 'utf8', ...(/^await /m.test(b) ? ['-c', AWAIT] : []), f], { encoding: 'utf8' }); if (r.status) console.log(name, 'EXIT', r.status, r.stderr); else if (r.stderr) console.log(name, 'STDERR', r.stderr);
       const o = r.stdout.replace(/\r\n/g, '\n'); console.log(`--- ${name}, ${b.split('\n').length} lines\n${o}`); codes.push(`{ title: 'PYTHON', name: ${J(name)}, ${py ? `py: ${J(py)}, ` : ''}${local ? `local: ${J(local)}, ` : ''}src: ${tl(b)}, out: ${tl(o)} }`);
     } else if (h.startsWith('QUIZ')) quiz = JSON.parse(b); else cheat = b.split('\n');
   }
