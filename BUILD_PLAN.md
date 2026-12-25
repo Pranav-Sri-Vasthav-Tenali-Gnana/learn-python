@@ -28,6 +28,9 @@ Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is
 - Never commit the hub repo’s gate.json.
 
 ## Gotchas
+- Scenes: the bend of `r.edge` is a fraction (.12), not pixels. (S09)
+- Bank `=o` answers are one line: `\n` in an option is not turned into a line break. Print with `end=" "` instead. (S09)
+- Async SQLAlchemy without a driver: a small stand-in module `aiosqlite` around `sqlite3` lets the real `AsyncSession` run, see `async_shop.py` in the lesson Async SQLAlchemy. (S09)
 - Frame `f_locals` is a live view since 3.13 (a snapshot in 3.12): copy it with `dict()` in questions. No `/dev/null`: use `io.StringIO()`.
 - Local preview: use port 5181 if the browser is already signed in there (`node tools/serve.mjs 5181`); the sign-in is remembered per port.
 - Full `verify-python` of the 72 old lessons takes about 5 minutes: run it in the background.
