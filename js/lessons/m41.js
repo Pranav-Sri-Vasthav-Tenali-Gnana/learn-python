@@ -856,4 +856,307 @@ def post_fork(server, worker):                # connections belong in the worker
   cheat: ["Master opens the socket, `fork()`, workers call `accept()`. The master never sees a request.","Places = workers × threads ≥ rate × duration, planned for 60–70 % load.","sync 1 at a time, `gthread` = threads, gevent / ASGI thousands (only while waiting).","`timeout` kills silent workers; with sync it limits the request.","Timeouts: shorter towards the inside. Keep-alive: longer than the idle time of the proxy.","SIGTERM: finish and end. SIGHUP: new workers, old ones finish. `CMD [\"gunicorn\", …]`.","Connections after the fork (`post_fork`, lifespan), never at import.","`max_requests` + jitter against leaks, until you have found them."],
 }),
 /* == end gunicorn-uvicorn-granian == */
+/* == starlette-internals == */
+'starlette-internals': lesson({
+  min: 32,
+  learn: ["Follow a request through Starlette and through Werkzeug","Explain how patterns become regular expressions and how a route wins","Know what a request object does lazily and what can be read only once","Build a proxy such as `request` in Flask from a `ContextVar`","Explain the thread pool for `def` views, its size and its limits","Read tracebacks and source code of both libraries without fear"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["route","Router","route","path and method → view"],["req","Request","doc","a comfortable view of scope or environ"],["ctx","Context","tag","whose request is it?"],["pool","Thread pool","loop","for views with plain def"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Below the framework", h: "What is really running when you write @app.get?", 
+      p: ["FastAPI and Flask look like large machines, but each of them stands on a small library that does the actual web work. Below FastAPI is Starlette: routing, request, response, middleware and WebSockets for ASGI. Below Flask is Werkzeug: the same for WSGI, plus a debugger and a server for development. In a traceback most of the lines come from these two, and many strange effects have their reason there.",
+          "Four questions come up again and again. Why does `/users/me` land in the view for `/users/{id}`? Why is the body empty at the second reading? How can `from flask import request` be a global variable and still belong to the right user? And why does a FastAPI application with `def` views get stuck at forty requests? For each of them we build the mechanism ourselves, in a few lines that you can run."],
+      c: ["key","FastAPI = Starlette + types + validation. Flask = Werkzeug + Jinja + context."], on: ["route"], o: {"mem":{"l":"Below the framework","c":["@app.get(\"/users/{id}\")","Starlette compiles and compares","your function with id"],"hl":[2]}},
+      f: [["route","mem","good","Starlette compiles and compares"]], note: "FastAPI → Starlette → ASGI       Flask → Werkzeug → WSGI", m: ["@app.get(\"/users/{id}\")","Starlette compiles and compares","your function with id"] },
+    { tag: "CONCEPT", n: "Compile a path", h: "How does “/users/{id:int}” become something that can be compared?", 
+      p: ["When the route is created, the pattern is translated once into a regular expression: `^/users/(?P<id>[0-9]+)$`. Each converter brings its piece and a function that turns the text into a value: `int` gives `[0-9]+` and `int()`, `str` is `[^/]+`, and `path` is `.*`, so with slashes. In Flask you write `<int:id>`, in Starlette `{id:int}`; behind it is the same idea.",
+          "So an `/users/abc` does not fit the pattern with `int` at all, and the answer is 404. In FastAPI the path is usually written as `/users/{id}` and the type stands in the function: `id: int`. Then the route fits, and only the validation afterwards fails: 422 with an explanation. Both are right, but they are different places. It also explains why a second route with the same shape is never reached there: for the router both are the same."],
+      c: ["key","A pattern is compiled once to a regular expression plus converters. The type in a FastAPI signature is checked later."], on: ["route"], o: {"mem":{"l":"Compile a path","c":["\"/users/{id:int}\"","^/users/(?P<id>[0-9]+)$","match: {\"id\": 7}, \"abc\": 404"],"hl":[2]}},
+      f: [["route","mem","good","^/users/(?P<id>[0-9]+)$"]], note: "re.compile(r\"^/users/(?P<id>[0-9]+)$\").match(\"/users/7\")", m: ["\"/users/{id:int}\"","^/users/(?P<id>[0-9]+)$","match: {\"id\": 7}, \"abc\": 404"] },
+    { tag: "PROBLEM", n: "The first one wins", h: "Why does /users/me give a 422?", 
+      p: ["Starlette keeps the routes in a list and goes through it from top to bottom. The first that fits is taken. If `/users/{id}` stands above `/users/me`, then “me” is taken as an id, and FastAPI answers 422, since “me” is not a number. The cure is the order: fixed paths above paths with variables. With several routers the order of `include_router` counts, and this is easily overlooked in larger projects.",
+          "Werkzeug works differently. It sorts by weight: fixed parts before variable ones, and since version 2.2 it goes through a small state machine instead of a list. So in Flask `/users/me` wins, no matter where it stands. Going through a list also costs time, and with 500 routes you can measure it, but compared with a database query it is nothing. If the path fits and only the method does not, both answer 405 with the header `Allow`."],
+      c: ["warn","Starlette and FastAPI: first match wins, so fixed paths go above variables. Flask sorts by itself."], bad: ["route"], o: {"mem":{"l":"The first one wins","c":["/users/{id} above /users/me","the first one fits already","id=\"me\" → 422"],"hl":[2]}},
+      f: [["route","mem","bad","the first one fits already"]], note: "routes = [Route(\"/users/me\", me), Route(\"/users/{id}\", user)]", m: ["/users/{id} above /users/me","the first one fits already","id=\"me\" → 422"] },
+    { tag: "CONCEPT", n: "Mount", h: "How does an app get into another app?", 
+      p: ["`Mount(\"/admin\", app=admin)` compares only the beginning of the path. The rest is handed on: the inner app gets a copy of the scope in which `root_path` is longer by `/admin`, and it compares the rest with its own routes. In WSGI the same thing is a fixed part of the standard: `SCRIPT_NAME` is what has been used up already, `PATH_INFO` what is still left. Werkzeug’s `DispatcherMiddleware` moves the border between them.",
+          "Because everything has the same signature, the inner app can be anything: a second FastAPI, `StaticFiles`, or an old Flask application behind an adapter. This is a good way to move from one framework to another, piece by piece. The outer middleware also runs for the mounted app, but its dependencies and error handlers do not. And whoever builds links must use `request.url_for(…)`, otherwise the prefix is missing."],
+      c: ["key","A mount cuts off the front of the path and passes the rest to another application."], on: ["route"], o: {"mem":{"l":"Mount","c":["/admin/users, Mount(\"/admin\")","root_path \"/admin\", rest \"/users\"","the inner router compares /users"],"hl":[2]}},
+      f: [["route","mem","good","root_path \"/admin\", rest \"/users\""]], note: "WSGI: SCRIPT_NAME + PATH_INFO      ASGI: path stays whole, root_path marks the front part", m: ["/admin/users, Mount(\"/admin\")","root_path \"/admin\", rest \"/users\"","the inner router compares /users"] },
+    { tag: "CONCEPT", n: "The request object", h: "What does Request do, and when?", 
+      p: ["Almost nothing at the beginning: it only keeps the scope and `receive`. `request.headers`, `request.query_params` and `request.cookies` are made at the first access and then kept. This is called lazy, and it is sensible, since most views need only a small part. `Headers` compares names without regard to capital letters, and `getlist` gives several values with the same name, which a normal dict cannot do.",
+          "The body is something else, because it has to be waited for. `await request.body()` collects all pieces and keeps the result, so you may call it several times. `await request.json()` uses it. `request.stream()` gives the pieces as they come and keeps nothing: after it `body()` raises “Stream consumed”. In a middleware you see a second effect: each layer makes its own `Request` object, with its own memory. Whoever reads there takes the data away from the view, unless a new `receive` is passed on."],
+      c: ["warn","`body()` is kept in this one object. `stream()` can be read only once."], on: ["req"], o: {"mem":{"l":"The request object","c":["await request.body(), twice","collected once, then from memory","the same bytes"],"hl":[2]}},
+      f: [["req","mem","good","collected once, then from memory"]], note: "data = await request.json();   request.headers[\"x-id\"] == request.headers[\"X-ID\"]", m: ["await request.body(), twice","collected once, then from memory","the same bytes"] },
+    { tag: "THEORY", n: "Global, yet right", h: "How can `request` be a global variable in Flask?", 
+      p: ["`from flask import request` gives every module the same object. If this were the request itself, two users would get in each other’s way at once. In truth it is a `LocalProxy`: an empty shell which, at each access, asks “which request is running here?” and passes the access on. `request.path` becomes `current().path`. The answer to the question is in a `ContextVar`, which has its own value in each thread and each task.",
+          "For every request Flask puts a context object into this variable, and takes it out at the end. In between `request`, `session`, `current_app` and `g` work. Outside you get “Working outside of request context”: nobody has put anything in. This happens in threads you start yourself, in scripts and in tests. The cure is `with app.app_context():`, or passing the values you need as parameters, which is nearly always the better way."],
+      c: ["key","`request` in Flask is a proxy. At each access it reads the current request from a `ContextVar`."], on: ["ctx"], o: {"mem":{"l":"Global, yet right","c":["request.path in two threads","the proxy asks its ContextVar","each one sees its own path"],"hl":[2]}},
+      f: [["ctx","mem","good","the proxy asks its ContextVar"]], note: "request = LocalProxy(lambda: _current.get().request)", m: ["request.path in two threads","the proxy asks its ContextVar","each one sees its own path"] },
+    { tag: "TRADE-OFF", n: "Parameter or proxy", h: "Why does FastAPI pass the request as an argument?", 
+      p: ["In Starlette the view gets the request as a parameter: `async def user(request)`. In FastAPI you name what you need, and it is passed in. Everything a function needs is in its signature, a test calls it with arguments, and the type checker helps. With a proxy, any function deep in the code may suddenly read `request.headers`. This is comfortable, and later the function cannot be used in a background job any more.",
+          "On the other hand, a proxy saves you from handing something through ten levels, and for a request id in the log it is just right. As a rule of thumb: technical data for observation, such as an id or a trace, may live in a `ContextVar`. Data that the logic depends on, such as user, tenant or language, should be a parameter. A service function that needs a user should say so: `def cancel(order, by: User)`."],
+      c: ["key","What the logic needs is a parameter. What only the log needs may be context."], on: ["ctx"], o: {"mem":{"l":"Parameter or proxy","c":["def cancel(order_id) reads request.user","cannot run in a job, hard to test","def cancel(order, by)"],"hl":[2]}},
+      f: [["ctx","mem","good","cannot run in a job, hard to test"]], note: "async def user(request: Request): request.path_params[\"id\"]", m: ["def cancel(order_id) reads request.user","cannot run in a job, hard to test","def cancel(order, by)"] },
+    { tag: "CONCEPT", n: "The thread pool", h: "What happens with a view that is a plain def?", 
+      p: ["Starlette looks at the function when the route is created: is it a coroutine function? If yes, it is awaited on the event loop. If not, it runs in a thread: `await run_in_threadpool(view, request)`, which is `anyio.to_thread.run_sync` inside. Meanwhile the loop is free and serves the others. So a `def` view with a blocking database driver is right, and `async def` with the same driver is wrong.",
+          "FastAPI does this also for dependencies: every `def` dependency takes a thread of its own, one after the other. If it only reads a header, that is wasted effort, and `async def` is the cheaper choice there. The context is copied into the thread, so a request id from a `ContextVar` can be read. What you set in there does not come back out, since it was a copy. Exceptions, by contrast, arrive in the caller as usual."],
+      c: ["key","`def` → thread, the loop stays free. `async def` → on the loop, so nothing may block."], on: ["pool"], o: {"mem":{"l":"The thread pool","c":["def view(): old_driver.query()","run_in_threadpool","other requests go on"],"hl":[2]}},
+      f: [["pool","mem","good","run_in_threadpool"]], note: "is_async = inspect.iscoroutinefunction(view)", m: ["def view(): old_driver.query()","run_in_threadpool","other requests go on"] },
+    { tag: "PROBLEM", n: "Forty at a time", h: "Why does everything stop although the CPU sleeps?", 
+      p: ["The pool has a limit: AnyIO allows 40 threads per process by default. If an external service takes ten seconds and forty `def` views are waiting for it, the forty-first waits too, and so does every other `def` view, even the health check. `FileResponse`, uploads and background tasks with `def` use the same limit. From outside the application looks dead, the CPU is at 2 %, and nothing appears in the log.",
+          "You can raise the number at startup: `anyio.to_thread.current_default_thread_limiter().total_tokens = 100`. That moves the limit but does not remove it, and your database pool must fit. Better: set a short timeout for each external call; write the slow calls with an asynchronous client; give a slow service its own limiter, so that it cannot take away all threads from the others. And make the health check `async def`: then it needs no thread."],
+      c: ["warn","40 threads for all `def` views, dependencies and files together. One slow service can take them all."], bad: ["pool"], o: {"mem":{"l":"Forty at a time","c":["40 views wait 10 s each","number 41 gets no thread","even /health hangs"],"hl":[2]}},
+      f: [["pool","mem","bad","number 41 gets no thread"]], note: "anyio.to_thread.current_default_thread_limiter().total_tokens = 100", m: ["40 views wait 10 s each","number 41 gets no thread","even /health hangs"] },
+    { tag: "CONCEPT", n: "Responses and errors", h: "How does a return value become an answer?", 
+      p: ["Starlette wants a `Response` object; it is itself an application and sends the messages. `JSONResponse` encodes at creation, so an error there still becomes a clean 500. `StreamingResponse` gets an iterator, and what goes wrong in it comes too late. In FastAPI the return value is first checked against the `response_model` and then encoded. Flask is generous: a str, a dict, a tuple `(body, 404)` or a generator, all go through `make_response`.",
+          "For errors there is a table: exception class → function. `HTTPException(404)` is caught by the inner layer, `ExceptionMiddleware`, close to the router. Everything unknown goes to `ServerErrorMiddleware`, quite outside. It sends a 500 and then raises the exception again, so that the server can log it. This is why your own middleware sees a 404 as a normal response, but a bug as an exception. Handlers are searched by the `__mro__`, so one for `ShopError` also covers its subclasses."],
+      c: ["key","Known exceptions become answers near the router, unknown ones become a 500 at the very outside."], on: ["req"], o: {"mem":{"l":"Responses and errors","c":["raise OutOfStock","handler for its base class ShopError","409 with a JSON body"],"hl":[2]}},
+      f: [["req","mem","good","handler for its base class ShopError"]], note: "@app.exception_handler(ShopError)", m: ["raise OutOfStock","handler for its base class ShopError","409 with a JSON body"] },
+    { tag: "CASE", n: "Read a traceback", h: "Where in 60 lines is your mistake?", 
+      p: ["A traceback from FastAPI begins with Uvicorn, goes through `applications.py`, `middleware/errors.py`, your middleware, `routing.py`, `concurrency.py` and ends in your view. It looks frightening, but after this lesson you know each station: server, outer error layer, middleware, inner error layer, router, thread pool. The path is the onion from outside to inside. The last line in a file of your own is nearly always the place you are looking for.",
+          "The other way round, the stations tell you what cannot be the reason. If `routing.py` does not appear, the request never reached a route: look at the middleware. If `run_in_threadpool` is there, the view was a plain `def`. If you see an `ExceptionGroup`, a task group is involved, as with `BaseHTTPMiddleware` or a stream. Reading the source is allowed too: `starlette/routing.py` has a good thousand lines, the most important part of them fits on two screens."],
+      c: ["key","Read from below up to the first file of your own. The lines above it are the onion."], on: ["route"], o: {"mem":{"l":"Read a traceback","c":["60 lines of traceback","server, layers, router, thread pool, view","the last own file is the place"],"hl":[2]}},
+      f: [["route","mem","good","server, layers, router, thread pool, view"]], note: "python -c \"import starlette.routing as r; print(r.__file__)\"", m: ["60 lines of traceback","server, layers, router, thread pool, view","the last own file is the place"] },
+    { tag: "INTERVIEW", n: "Questions about the inside", h: "What is asked when somebody says “I know FastAPI”?", 
+      p: ["“`def` or `async def`?” Only those who mention the thread pool and its limit of 40 have really worked with it. “How does a request object get into the view?” The router copies `path_params` into the scope, wraps it in a `Request` and calls the function. “Why is `request` in Flask thread-safe?” A proxy that reads a `ContextVar`. “What is the difference between 404, 405 and 422?” No route fits, only the method does not fit, or the route fits but the values are invalid.",
+          "A popular task is “write a small router”. Compile the patterns once, go through them, remember whether the path fitted with another method, and convert the values. Then say in passing that the order matters and how Werkzeug avoids that. With this you show both, that you can write it and that you know why the finished libraries do it in a different way."],
+      c: ["key","Mechanism plus limit: “a thread pool, 40 by default, shared by all def views”."], on: ["pool"], o: {"mem":{"l":"Questions about the inside","c":["“404, 405 or 422?”","no route, wrong method, wrong value","three different places in the code"],"hl":[2]}},
+      f: [["pool","mem","good","no route, wrong method, wrong value"]], note: "404: no pattern fits    405: path fits, method does not    422: validation", m: ["“404, 405 or 422?”","no route, wrong method, wrong value","three different places in the code"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A pattern is compiled once into a regular expression with converters. Starlette takes the first route that fits, Werkzeug sorts by weight. A mount cuts off the prefix and hands the rest to another application. The request object is lazy, keeps a body it has read, and a stream can be read only once. Known exceptions become answers inside, unknown ones a 500 outside.",
+          "In Flask `request` is a proxy to a `ContextVar`; in Starlette it is a parameter. A `def` view runs in a pool of 40 threads, an `async def` view on the loop. If something hangs with an idle CPU, this pool is the first suspect. None of it is magic: each mechanism here needs between ten and thirty lines of Python, and you have now seen them all."],
+      c: ["key","First match, lazy request, proxy or parameter, 40 threads. Four sentences explain most surprises."], on: ["route"], o: {"mem":{"l":"The rules","c":["path + method","router → request → loop or thread","response, or a handler for the error"],"hl":[2]}},
+      f: [["route","mem","good","router → request → loop or thread"]], note: "40 = default limit of AnyIO, per process", m: ["path + method","router → request → loop or thread","response, or a handler for the error"],
+      table: [["Question","Starlette / FastAPI","Werkzeug / Flask"],["which route wins?","the first in the list","the most specific"],["request","parameter","proxy to a `ContextVar`"],["`def` view","thread pool, 40","the thread of the worker"],["sub-application","`Mount`, `root_path`","`DispatcherMiddleware`, `SCRIPT_NAME`"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_starlette.py", src: `import inspect
+import json
+import re
+
+CONVERTERS = {"str": (r"[^/]+", str), "int": (r"[0-9]+", int), "path": (r".*", str)}
+
+def compile_path(pattern):                               # "/users/{id:int}"
+    regex, convert, pos = "^", {}, 0
+    for m in re.finditer(r"{(\\w+)(?::(\\w+))?}", pattern):
+        piece, convert[m[1]] = CONVERTERS[m[2] or "str"]
+        regex += re.escape(pattern[pos:m.start()]) + f"(?P<{m[1]}>{piece})"
+        pos = m.end()
+    return re.compile(regex + re.escape(pattern[pos:]) + "$"), convert
+
+class Request:
+    def __init__(self, scope, receive):
+        self.scope, self._receive = scope, receive
+
+    @property
+    def path_params(self):
+        return self.scope["path_params"]
+
+    async def body(self):
+        if not hasattr(self, "_body"):                   # read once, then keep
+            self._body, more = b"", True
+            while more:
+                m = await self._receive()
+                self._body += m.get("body", b"")
+                more = m.get("more_body", False)
+        return self._body
+
+class JSONResponse:                                      # an application itself
+    def __init__(self, data, status=200):
+        self.body, self.status = json.dumps(data).encode(), status
+
+    async def __call__(self, scope, receive, send):
+        await send({"type": "http.response.start", "status": self.status,
+                    "headers": [(b"content-type", b"application/json")]})
+        await send({"type": "http.response.body", "body": self.body})
+
+class Route:
+    def __init__(self, pattern, view, methods=("GET",)):
+        self.regex, self.convert = compile_path(pattern)
+        self.view, self.methods = view, methods
+
+    def match(self, scope):                              # None, "partial" (405) or "full"
+        if not (m := self.regex.match(scope["path"])):
+            return None, {}
+        values = {k: self.convert[k](v) for k, v in m.groupdict().items()}
+        return ("full" if scope["method"] in self.methods else "partial"), values
+
+    async def handle(self, scope, receive, send):
+        response = self.view(Request(scope, receive))
+        if inspect.iscoroutine(response):                # Starlette: a def view goes into a thread
+            response = await response
+        await response(scope, receive, send)
+
+class Mount:
+    def __init__(self, prefix, app):
+        self.prefix, self.app = prefix, app
+
+    def match(self, scope):
+        return ("full" if scope["path"].startswith(self.prefix + "/") else None), {}
+
+    async def handle(self, scope, receive, send):
+        # simplified: Starlette leaves "path" whole and lets the inner router subtract root_path
+        await self.app({**scope, "root_path": scope.get("root_path", "") + self.prefix,
+                        "path": scope["path"].removeprefix(self.prefix)}, receive, send)
+
+class Router:
+    def __init__(self, *routes):
+        self.routes = routes
+
+    async def __call__(self, scope, receive, send):
+        partial = False
+        for route in self.routes:                        # the first full match wins
+            kind, values = route.match(scope)
+            if kind == "full":
+                return await route.handle({**scope, "path_params": values}, receive, send)
+            partial = partial or kind == "partial"
+        await JSONResponse({"error": "method" if partial else "not found"}, 405 if partial else 404)(scope, receive, send)
+
+async def user(request):
+    return JSONResponse({"user": request.path_params["id"]})
+
+async def me(request):
+    return JSONResponse({"me": True})
+
+async def echo(request):
+    await request.body()
+    return JSONResponse({"twice": (await request.body()).decode()})
+
+def where(request):
+    return JSONResponse({"root": request.scope["root_path"], "path": request.scope["path"]})
+
+app = Router(Route("/users/{id:int}", user), Route("/echo", echo, methods=("POST",)),
+             Route("/files/{id}", user), Route("/files/me", me),        # too late!
+             Mount("/admin", Router(Route("/{rest:path}", where))))
+
+async def call(method, path, *parts):
+    events = iter([{"body": p, "more_body": p != parts[-1]} for p in parts])
+    async def receive():
+        return next(events)
+    async def send(m):
+        print(m["status"] if "status" in m else m["body"].decode(), end="  ")
+    print(f"{method} {path}", end=" -> ")
+    await app({"type": "http", "method": method, "path": path}, receive, send)
+    print()
+
+await call("GET", "/users/7")
+await call("GET", "/users/abc")
+await call("GET", "/files/me")
+await call("GET", "/echo")
+await call("POST", "/echo", b"ab", b"cd")
+await call("GET", "/admin/a/b")`, out: `GET /users/7 -> 200  {"user": 7}  
+GET /users/abc -> 404  {"error": "not found"}  
+GET /files/me -> 200  {"user": "me"}  
+GET /echo -> 405  {"error": "method"}  
+POST /echo -> 200  {"twice": "abcd"}  
+GET /admin/a/b -> 200  {"root": "/admin", "path": "/a/b"}  
+` },
+  codes: [{ title: 'PYTHON', name: "proxy.py", src: `from contextvars import ContextVar, copy_context
+from types import SimpleNamespace
+
+class LocalProxy:                                        # what flask.request is
+    def __init__(self, find):
+        object.__setattr__(self, "_find", find)
+
+    def __getattr__(self, name):
+        return getattr(self._find(), name)
+
+    def __setattr__(self, name, value):
+        setattr(self._find(), name, value)
+
+_current = ContextVar("current")
+
+def _find():
+    try:
+        return _current.get()
+    except LookupError:
+        raise RuntimeError("Working outside of request context.") from None
+
+request = LocalProxy(_find)                              # one global object for all modules
+
+def view():
+    return f"{request.path} for {request.user}"          # no parameter
+
+def handle(path, user):
+    token = _current.set(SimpleNamespace(path=path, user=user))
+    try:
+        result = view()
+        request.user = "changed"                         # reaches only this request
+        return result
+    finally:
+        _current.reset(token)
+
+a, b = copy_context(), copy_context()                    # two requests side by side
+a.run(_current.set, SimpleNamespace(path="/ann", user="ann"))
+b.run(_current.set, SimpleNamespace(path="/ben", user="ben"))
+print(a.run(view), "|", b.run(view), "|", a.run(view))
+print(handle("/cart", "eve"))
+try:
+    view()
+except RuntimeError as e:
+    print("RuntimeError:", e)`, out: `/ann for ann | /ben for ben | /ann for ann
+/cart for eve
+RuntimeError: Working outside of request context.
+` }, { title: 'PYTHON', name: "thread_pool.py", local: "threads", src: `import asyncio
+import time
+
+limit = asyncio.Semaphore(4)                             # Starlette: 40, from AnyIO
+
+async def run_in_threadpool(f, *args):
+    async with limit:
+        return await asyncio.to_thread(f, *args)
+
+def slow_service():
+    time.sleep(0.5)
+
+async def health_async():
+    return "ok"
+
+def health_def():
+    return "ok"
+
+async def timed(coroutine):
+    start = time.perf_counter()
+    await coroutine
+    return time.perf_counter() - start
+
+async def main():
+    busy = [asyncio.create_task(run_in_threadpool(slow_service)) for _ in range(4)]
+    await asyncio.sleep(0.1)
+    a, d = await asyncio.gather(timed(health_async()), timed(run_in_threadpool(health_def)))
+    print("async def /health waits:", "no" if a < 0.2 else "yes")
+    print("def /health waits:      ", "no" if d < 0.2 else "yes, all threads are taken")
+    await asyncio.gather(*busy)
+
+asyncio.run(main())`, out: `async def /health waits: no
+def /health waits:       yes, all threads are taken
+` }, { title: 'PYTHON', name: "werkzeug_parts.py", lib: "Werkzeug 3.1", src: `from werkzeug.exceptions import HTTPException
+from werkzeug.routing import Map, Rule
+from werkzeug.test import Client
+from werkzeug.wrappers import Request, Response
+
+urls = Map([Rule("/users/<name>", endpoint="user"),      # the general one stands first …
+            Rule("/users/me", endpoint="me", methods=["GET"])])
+
+@Request.application                                     # makes a WSGI app of a function
+def app(request):
+    try:
+        endpoint, values = urls.bind_to_environ(request.environ).match()
+    except HTTPException as e:
+        return e                                         # an HTTPException is a response too
+    return Response(f"{endpoint} {values} {request.args.getlist('tag')}")
+
+client = Client(app)
+for method, path in (("GET", "/users/ann?tag=a&tag=b"), ("GET", "/users/me"),   # … and still loses
+                     ("GET", "/nothing")):
+    r = client.open(path, method=method)
+    print(r.status, "|", r.text if r.status_code == 200 else r.text.splitlines()[3])`, out: `200 OK | user {'name': 'ann'} ['a', 'b']
+200 OK | me {} []
+404 NOT FOUND | <h1>Not Found</h1>
+` }],
+  quiz: [["In FastAPI `/users/{id}` stands above `/users/me`. What does `/users/me` call?",["The view for `/users/me`","The view for `/users/{id}`","Neither, 404"],1,"Starlette takes the first route that fits. Fixed paths go first."],["What does Starlette do with a view that is a plain `def`?",["It runs it in a thread pool with 40 places by default","It runs it on the event loop","It refuses it"],0,"So a blocking driver does not stop the loop. The 40 places are shared by all."],["What is `flask.request`?",["The request itself, a new import for each","A copy per module","A proxy that reads the current request from a ContextVar"],2,"That is why the same global name gives each thread its own request."]],
+  cheat: ["Pattern → regular expression + converters, once per route. `{id:int}` in Starlette, `<int:id>` in Flask.","Starlette, FastAPI: first match wins. Werkzeug: the most specific wins.","404 no path, 405 only the method is wrong, 422 values are invalid.","`Mount(\"/admin\", app)`: prefix to `root_path`, the rest to the inner app. WSGI: `SCRIPT_NAME`, `PATH_INFO`.","`await request.body()` is kept; `request.stream()` works only once.","`flask.request` = `LocalProxy` → `ContextVar`. Outside a request: RuntimeError.","`def` view → thread, 40 per process (AnyIO). `async def` → loop, never block.","Hangs with an idle CPU: look at the thread pool and at missing timeouts."],
+}),
+/* == end starlette-internals == */
 };

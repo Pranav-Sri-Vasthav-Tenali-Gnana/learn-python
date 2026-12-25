@@ -1112,4 +1112,314 @@ class Server:
         return (len(done), len(late))`],
 ],
 /* == end gunicorn-uvicorn-granian == */
+/* == starlette-internals == */
+'starlette-internals': [
+  ["m", "What is the relation between FastAPI and Starlette?", ["They are competitors","FastAPI is built on Starlette and adds types, validation and documentation","Starlette is a server for FastAPI","Starlette is the older name of FastAPI"], 1, "Routing, requests, responses and middleware come from Starlette."],
+  ["m", "What happens with a path pattern when the route is created?", ["It is compiled once into a regular expression with converters","It is compared letter by letter at each request","It is sent to the server","Nothing until the first request"], 0, "At each request only the finished regular expression is used."],
+  ["m", "In Starlette `/users/{id}` stands above `/users/me`. Which view does `/users/me` reach?", ["The one for `/users/me`, since it is more specific","Both, one after the other","The one for `/users/{id}`","None, that is an error at the start"], 2, "The list is searched from top to bottom, the first match wins."],
+  ["m", "And with the same two rules in Flask?", ["The first one in the source","A 500","It depends on the server","The one for `/users/me`, since Werkzeug prefers fixed parts"], 3, "Werkzeug sorts rules by weight, so the order in the source does not matter here."],
+  ["m", "Which status fits “the path exists, but not with this method”?", ["404","405, with the header `Allow`","422","400"], 1, "The router remembers that a pattern fitted and only the method did not."],
+  ["m", "In FastAPI `/users/{id}` has `id: int`. A call with `/users/abc` gives:", ["404","405","422","500"], 2, "The route fits (`[^/]+`), but the validation of the value fails afterwards."],
+  ["m", "What does `Mount(\"/admin\", app=x)` do?", ["It starts a second server","It hands requests below `/admin` to x, with the prefix in `root_path`","It copies the routes of x","It protects the path with a login"], 1, "Since x is an application like any other, it can be a FastAPI, StaticFiles or an adapted Flask app."],
+  ["m", "Which two keys share the path in WSGI when an app is mounted?", ["`SCRIPT_NAME` and `PATH_INFO`","`ROOT` and `REST`","`HTTP_HOST` and `PATH`","`SERVER_NAME` and `QUERY_STRING`"], 0, "The first is what has been used up, the second what is still left."],
+  ["m", "You call `await request.body()` twice in the same view. What happens?", ["The second one gives b\"\"","RuntimeError","The body is requested again from the client","Both give the same bytes, since the object keeps them"], 3, "`stream()`, on the other hand, keeps nothing."],
+  ["m", "What does `request.stream()` offer?", ["A socket","A copy of the body as a file","The pieces of the body as they arrive, once","The response as a stream"], 2, "Good for large uploads. After it `body()` is no longer possible."],
+  ["m", "What is `request` in Flask?", ["A proxy that finds the current request at each access through a `ContextVar`","A new object that Flask puts into each module","A normal global variable","A thread"], 0, "So a single global name gives each thread the right request."],
+  ["m", "What does “Working outside of request context” mean?", ["The request was too long","The client has gone","The route is missing","The proxy was used where no request has been put into the context"], 3, "Typical in threads of your own, in scripts and tests."],
+  ["m", "A `def` view in Starlette runs …", ["on the event loop, and blocks it","in a thread of a pool, while the loop goes on","in a new process","only if you call `to_thread` yourself"], 1, "Starlette checks at creation whether the function is a coroutine function."],
+  ["m", "How many threads does this pool have by default?", ["As many as CPU cores","8","40 per process","Unlimited"], 2, "The limit comes from AnyIO. `total_tokens` of the default limiter changes it."],
+  ["m", "Which parts share these threads?", ["`def` views, `def` dependencies, file responses and `def` background tasks","Only views","All `async def` functions","Only the database pool"], 0, "So one slow external service can stop them all."],
+  ["m", "CPU 2 %, no answers, `/health` as a `def` view hangs too. Your first suspicion?", ["Too little memory","A wrong route","The log is full","All threads of the pool are waiting for something slow"], 3, "As `async def` the health check would need no thread. The real cure is a timeout."],
+  ["m", "A `ContextVar` is set inside a `def` view. Is the value visible in the middleware afterwards?", ["Yes, always","No, the thread works with a copy of the context","Only in Flask","Only for str"], 1, "Reading works, since the context is copied into the thread. Changes stay inside."],
+  ["m", "Where does an unknown exception in Starlette become a 500?", ["In the router","In the server","In the outermost layer, `ServerErrorMiddleware`","In the view"], 2, "It sends the answer and raises the exception again, so that the server logs it."],
+  ["m", "You register a handler for `ShopError`. Does it also catch `OutOfStock(ShopError)`?", ["Yes, handlers are searched along the class hierarchy","No, each class needs its own handler","Only if OutOfStock is registered first","Only in Flask"], 0, "The search goes through `__mro__`, from the special class to the general one."],
+  ["m", "Which data should rather be a parameter than context?", ["The request id for the log","The trace id","The start time","The user on whom the logic depends"], 3, "`def cancel(order, by)` can be tested and used in a job. For observation the context is fine."],
+  ["o", `import re
+p = re.compile(r"^/users/(?P<id>[0-9]+)$")
+print(p.match("/users/7").groupdict(), p.match("/users/abc"), bool(p.match("/users/7/x")))`, ["{'id': '7'} None False","{'id': 7} None False","{'id': '7'} None True","{'id': '7'} {} False"], 0, "The group is still a str, the converter makes an int of it. `$` forbids the rest."],
+  ["o", `import re
+routes = [("user", r"^/users/(?P<id>[^/]+)$"), ("me", r"^/users/me$")]
+print(next(n for n, p in routes if re.match(p, "/users/me")))`, ["me","user","StopIteration","['user', 'me']"], 1, "The first pattern that fits wins, as in Starlette."],
+  ["o", `routes = ["/users/{id}", "/users/me", "/files/{a}/{b}", "/files/{a}/x"]
+order = sorted(routes, key=lambda r: ["{" in part for part in r.split("/")])
+print(order[:2])`, ["['/users/{id}', '/users/me']","['/files/{a}/{b}', '/files/{a}/x']","['/users/me', '/files/{a}/x']","['/users/me', '/users/{id}']"], 3, "False comes before True, so fixed parts win at each position. That is the idea of Werkzeug’s weights."],
+  ["o", `scope = {"path": "/admin/users", "root_path": ""}
+prefix = "/admin"
+inner = {**scope, "root_path": scope["root_path"] + prefix, "path": scope["path"].removeprefix(prefix)}
+print(inner["path"], inner["root_path"], scope["path"])`, ["/admin/users /admin /admin/users","/users /admin /users","users /admin /admin/users","/users /admin /admin/users"], 3, "The inner app gets a changed copy. The scope outside stays as it was."],
+  ["o", `class Proxy:
+    def __init__(self, find):
+        self.find = find
+    def __getattr__(self, name):
+        return getattr(self.find(), name)
+current = "abc"
+p = Proxy(lambda: current)
+a = p.upper()
+current = "xyz"
+print(a, p.upper())`, ["ABC XYZ","ABC ABC","XYZ XYZ","AttributeError"], 0, "At each access the proxy asks anew who is meant."],
+  ["o", `from contextvars import ContextVar, copy_context
+v = ContextVar("v", default=0)
+ctx = copy_context()
+ctx.run(v.set, 5)
+print(v.get(), ctx.run(v.get))`, ["5 5","0 5","0 0","5 0"], 1, "The value lives only in the copy. A thread of the pool works with such a copy too."],
+  ["o", `class Req:
+    reads = 0
+    async def body(self):
+        if not hasattr(self, "_body"):
+            Req.reads += 1
+            self._body = b"x"
+        return self._body
+r = Req()
+await r.body(); await r.body()
+await Req().body()
+print(Req.reads)`, ["1","3","2","0"], 2, "Each object keeps its own copy. The second object reads again, and with a real stream it finds nothing."],
+  ["o", `import inspect
+def a(): ...
+async def b(): ...
+class C:
+    async def __call__(self): ...
+print([inspect.iscoroutinefunction(x) for x in (a, b, C())])`, ["[False, True, True]","[True, True, False]","[False, False, False]","[False, True, False]"], 3, "An object with an async `__call__` is not recognised directly, so Starlette also looks at `__call__`."],
+  ["o", `class ShopError(Exception): ...
+class OutOfStock(ShopError): ...
+handlers = {Exception: 500, ShopError: 409}
+def find(e):
+    return next(handlers[c] for c in type(e).__mro__ if c in handlers)
+print(find(OutOfStock()), find(KeyError()))`, ["409 500","500 500","409 409","StopIteration"], 0, "The search begins with the class itself and goes up, so the special handler wins."],
+  ["o", `import asyncio
+limit = asyncio.Semaphore(2)
+log = []
+async def job(n):
+    async with limit:
+        log.append(n)
+        await asyncio.sleep(0.1)
+tasks = [asyncio.create_task(job(n)) for n in range(4)]
+await asyncio.sleep(0.02)
+print(log)
+await asyncio.gather(*tasks)`, ["[0, 1, 2, 3]","[0, 1]","[0]","[]"], 1, "Two places are taken, the others wait. The thread pool behaves in the same way with 40."],
+  ["o", `def make_response(rv):
+    status = 200
+    if isinstance(rv, tuple):
+        rv, status = rv
+    if isinstance(rv, dict):
+        return "json", status
+    return "html", status
+print(make_response({"a": 1}), make_response(("no", 404)))`, ["('json', 200) ('html', 200)","('html', 200) ('html', 404)","('json', 200) ('html', 404)","('json', 404) ('html', 404)"], 2, "Flask accepts several forms like this. Starlette wants a Response object."],
+  ["o", `from contextvars import ContextVar
+current = ContextVar("current")
+try:
+    current.get()
+except LookupError:
+    print("outside of a request", current.get("nobody"))`, ["None nobody","outside of a request None","LookupError","outside of a request nobody"], 3, "Without a value and a default, `get()` raises LookupError. Flask turns it into a RuntimeError."],
+  ["t", "Follow a request through Starlette from the server to the view.", "Uvicorn calls the application with scope, receive and send. The call goes through `ServerErrorMiddleware`, my own middleware and `ExceptionMiddleware` to the router. The router compares the path with its compiled patterns, takes the first full match, converts the values and writes them into a copy of the scope. The route wraps scope and receive in a `Request` and calls the function: awaited if it is a coroutine function, otherwise in the thread pool. The returned Response sends the start and the body through the same layers back."],
+  ["t", "Why does the order of routes matter in FastAPI but not in Flask?", "Starlette keeps a list and takes the first route whose pattern fits. A variable such as `{id}` fits any text without a slash, also “me”, so the general route hides the fixed one below it. Werkzeug gives the rules weights: fixed parts before converters, more parts before fewer, and searches with a state machine, so the most specific rule wins. In FastAPI I therefore write fixed paths first and pay attention to the order of `include_router`, and I have a test for such pairs."],
+  ["t", "How can `flask.request` be global and still belong to one request?", "It is a `LocalProxy`, a shell without data of its own. At each access to an attribute it fetches the current context from a `ContextVar` and passes the access on. The variable has its own value in each thread and each task; Flask sets it at the beginning of a request and resets it at the end. So parallel requests do not see each other. Outside there is no value, hence “Working outside of request context”. In a thread of my own I must pass the values or copy the context."],
+  ["t", "`def` or `async def` in FastAPI: how do you decide?", "If the function only calls asynchronous libraries, or does nothing that takes long, I take `async def`: it runs directly on the loop without a thread. If it uses a blocking library, such as a synchronous database driver or `requests`, I take `def`, and Starlette runs it in its thread pool. The bad mixture is `async def` with a blocking call, which stops all requests of the process. With `def` I think of the limit of 40 threads per process, shared with dependencies and file responses, and set timeouts."],
+  ["t", "Your FastAPI service hangs, CPU is idle. How do you find the reason?", "I suspect the thread pool. `py-spy dump` shows the threads: if 40 workers stand in the same call, for example in `requests.get` or while waiting for a database connection, the cause is found. First aid is a short timeout and a restart. Then I repair: asynchronous client for the slow service, a limiter of its own, the size of the pool in accordance with the database connections. The health check becomes `async def`. A metric of busy threads shows the problem earlier next time."],
+  ["t", "What must you consider when a middleware wants to read the request body?", "The body comes through `receive` and only once. If the middleware makes a `Request` and calls `body()`, it is kept in this object, while the view later creates its own `Request` and waits for data that will never come. So the middleware has to pass on its own `receive` that returns the collected bytes again. It needs a limit for the size and should not touch uploads and streams. Often a dependency or a route class is the better place, because it shares the request object of the view."],
+  ["t", "Compare the request as a parameter with a proxy.", "A parameter makes the dependency visible: the signature shows it, tests pass a value, type checkers know it, and the function can also be used outside of a request. A proxy saves the passing through many levels and is comfortable in templates and small applications, but hides the dependency, fails outside a request with a RuntimeError, and needs contexts in tests. I use context for technical data such as a request id in the log, and parameters for everything the logic depends on."],
+  ["t", "How do error handlers in Starlette work, and what does your middleware see?", "There is a table from exception classes or status codes to functions. `ExceptionMiddleware`, close to the router, catches exceptions with a registered handler, searched along the class hierarchy, and sends the answer. So my middleware outside sees an ordinary response with 404 or 409. All others fly through my middleware as exceptions up to `ServerErrorMiddleware`, which sends a 500 and raises them again for the server log. If the answer has already started, no handler can change it any more."],
+  ["t", "When do you use a mount instead of routers?", "A router belongs to the same application: common dependencies, error handlers, one documentation. A mount hands the rest of the path to an independent application with its own middleware, handlers and docs. I use it for static files, for an admin area by another team, for a second API version with its own documentation, or for a step-by-step migration, with the old Flask application behind an adapter. The outer middleware covers both, but dependencies of the outer app do not apply in the inner one, which matters for the login."],
+  ["t", "What would you show somebody who is afraid of long tracebacks of a framework?", "That the traceback is the onion from outside to inside: server, error layer, middleware, router, thread pool, view. One reads from below up to the first line in a file of one’s own; there is the mistake in most cases. The stations also exclude things: without `routing.py` the request did not reach a route, `run_in_threadpool` means a `def` view, an ExceptionGroup means a task group. And the source of Starlette is short; reading `routing.py` once for an hour takes the fear away for good."],
+  ["c", "Compile a pattern", "Write `compile_path(pattern)`: it returns `(regex, convert)`. `{name}` and `{name:str}` fit everything except `/`, `{name:int}` digits, `{name:path}` everything. `convert` is a dict name → function (`str` or `int`). Other characters stand for themselves. An unknown converter or a name used twice raises `ValueError`. Write also `match(pattern, path)`: the converted values as a dict, or None.", `import re
+
+def compile_path(pattern):
+    regex = re.sub(r"{(\\w+)}", r"(?P<\\1>.+)", pattern)
+    return re.compile(regex), {}
+
+def match(pattern, path):
+    regex, convert = compile_path(pattern)
+    m = regex.match(path)
+    return m and m.groupdict()`, `assert match("/users/{id:int}", "/users/42") == {"id": 42}
+assert match("/users/{id:int}", "/users/x") is None
+assert match("/users/{id}", "/users/a/b") is None
+assert match("/files/{p:path}", "/files/a/b.txt") == {"p": "a/b.txt"}
+assert match("/v1.0/{a}-{b:int}", "/v1.0/x-3") == {"a": "x", "b": 3}
+assert match("/v1.0/{a}", "/v1x0/y") is None, "a dot is a dot"
+assert match("/a", "/a") == {} and match("/a", "/ab") is None
+regex, convert = compile_path("/x/{n:int}/{s}")
+assert convert == {"n": int, "s": str}
+for bad in ("/x/{a:float9}", "/x/{a}/{a}"):
+    try:
+        compile_path(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(bad)`, `import re
+
+KINDS = {"str": (r"[^/]+", str), "int": (r"[0-9]+", int), "path": (r".*", str)}
+
+def compile_path(pattern):
+    regex, convert, pos = "", {}, 0
+    for m in re.finditer(r"{(\\w+)(?::(\\w+))?}", pattern):
+        name, kind = m[1], m[2] or "str"
+        if kind not in KINDS:
+            raise ValueError(f"unknown converter {kind}")
+        if name in convert:
+            raise ValueError(f"{name} is used twice")
+        regex += re.escape(pattern[pos:m.start()]) + f"(?P<{name}>{KINDS[kind][0]})"
+        convert[name] = KINDS[kind][1]
+        pos = m.end()
+    return re.compile(regex + re.escape(pattern[pos:])), convert
+
+def match(pattern, path):
+    regex, convert = compile_path(pattern)
+    m = regex.fullmatch(path)
+    return m and {k: convert[k](v) for k, v in m.groupdict().items()}`],
+  ["c", "A proxy", "Write the class `Local` (a namespace per context) and `LocalProxy(local, name)`. `local.x = 1` stores the value in a `ContextVar`, so that each task sees only its own values; a missing one raises AttributeError. `LocalProxy(local, \"user\")` passes on attributes (read and write), items (`p[\"a\"]`), `==`, `str()` and `bool()` to the current object. Without a current object an access raises `RuntimeError`, and `bool()` is False.", `class Local:
+    pass
+
+class LocalProxy:
+    def __init__(self, local, name):
+        self._obj = getattr(local, name, None)
+
+    def __getattr__(self, name):
+        return getattr(self._obj, name)`, `import asyncio
+from types import SimpleNamespace
+local = Local()
+user = LocalProxy(local, "user")
+assert not user
+try:
+    user.name
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("no current object: RuntimeError")
+async def request(name):
+    local.user = SimpleNamespace(name=name)
+    await asyncio.sleep(0.01)
+    user.seen = True
+    return user.name, local.user.seen, bool(user)
+assert await asyncio.gather(request("ann"), request("ben")) == [("ann", True, True), ("ben", True, True)]
+assert not user, "what a task sets must not come out"
+local.user = {"a": 1}
+assert user["a"] == 1 and user == {"a": 1} and str(user) == "{'a': 1}"
+local.user = {"a": 2}
+assert user["a"] == 2, "ask anew at each access"
+try:
+    local.nothing
+except AttributeError:
+    pass
+else:
+    raise AssertionError("missing: AttributeError")`, `from contextvars import ContextVar
+
+class Local:
+    def __init__(self):
+        object.__setattr__(self, "_data", ContextVar("data"))
+
+    def __setattr__(self, name, value):
+        self._data.set({**self._data.get({}), name: value})
+
+    def __getattr__(self, name):
+        try:
+            return self._data.get({})[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+class LocalProxy:
+    def __init__(self, local, name):
+        object.__setattr__(self, "_local", local)
+        object.__setattr__(self, "_name", name)
+
+    def _now(self):
+        try:
+            return getattr(self._local, self._name)
+        except AttributeError:
+            raise RuntimeError("outside of a request") from None
+
+    def __getattr__(self, name):
+        return getattr(self._now(), name)
+
+    def __setattr__(self, name, value):
+        setattr(self._now(), name, value)
+
+    def __getitem__(self, key):
+        return self._now()[key]
+
+    def __eq__(self, other):
+        return self._now() == other
+
+    __hash__ = None
+
+    def __str__(self):
+        return str(self._now())
+
+    def __bool__(self):
+        try:
+            return bool(self._now())
+        except RuntimeError:
+            return False`],
+  ["c", "Exception handlers", "Write the class `Handlers` with `add(key, f)` (key = an exception class or an int status) and `async handle(view, *args)`. It calls the view (def or async def) and returns its result. If it raises an exception, the handler is searched: for `HTTPError` first by `e.status`, then for all by the class and its bases, the nearest first. The handler (def or async def) gets the exception, its result is returned. Without a handler the exception flies on.", `class HTTPError(Exception):
+    def __init__(self, status):
+        self.status = status
+
+class Handlers:
+    def __init__(self):
+        self.table = {}
+
+    def add(self, key, f):
+        self.table[key] = f
+
+    async def handle(self, view, *args):
+        try:
+            return view(*args)
+        except Exception as e:
+            return self.table[type(e)](e)`, `class ShopError(Exception): ...
+class OutOfStock(ShopError): ...
+h = Handlers()
+h.add(ShopError, lambda e: ("shop", str(e)))
+h.add(404, lambda e: "not found")
+h.add(HTTPError, lambda e: e.status)
+async def slow(e):
+    return "value"
+h.add(ValueError, slow)
+def raiser(e):
+    raise e
+async def araiser(e):
+    raise e
+async def ok(x):
+    return x
+assert await h.handle(ok, 5) == 5 and await h.handle(lambda: 6) == 6
+assert await h.handle(raiser, OutOfStock("lamp")) == ("shop", "lamp"), "search the bases"
+assert await h.handle(araiser, OutOfStock("lamp")) == ("shop", "lamp"), "async views too"
+assert await h.handle(raiser, HTTPError(404)) == "not found"
+assert await h.handle(raiser, HTTPError(403)) == 403
+assert await h.handle(raiser, UnicodeError()) == "value", "async handlers must be awaited"
+h.add(OutOfStock, lambda e: "nearest")
+assert await h.handle(raiser, OutOfStock()) == "nearest"
+try:
+    await h.handle(raiser, KeyError("k"))
+except KeyError:
+    pass
+else:
+    raise AssertionError("no handler: the exception flies on")`, `import inspect
+
+class HTTPError(Exception):
+    def __init__(self, status):
+        self.status = status
+
+async def resolve(value):
+    return await value if inspect.isawaitable(value) else value
+
+class Handlers:
+    def __init__(self):
+        self.table = {}
+
+    def add(self, key, f):
+        self.table[key] = f
+
+    def find(self, e):
+        if isinstance(e, HTTPError) and e.status in self.table:
+            return self.table[e.status]
+        return next((self.table[c] for c in type(e).__mro__ if c in self.table), None)
+
+    async def handle(self, view, *args):
+        try:
+            return await resolve(view(*args))
+        except Exception as e:
+            handler = self.find(e)
+            if handler is None:
+                raise
+            return await resolve(handler(e))`],
+],
+/* == end starlette-internals == */
 };
