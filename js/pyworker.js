@@ -31,7 +31,7 @@ self.onmessage = async e => {
   ns.set('__name__', '__main__');
   const t0 = performance.now();
   try {
-    if (/\bzoneinfo\b/.test(code + (tests || ''))) await py.loadPackage('tzdata');   // the browser has no time zone files of its own
+    if (/\bzoneinfo\b/.test(code + (tests || ''))) await py.loadPackage('tzdata', { messageCallback: () => {} });   // the browser has no time zone files of its own
     await py.loadPackagesFromImports(code);
     await py.runPythonAsync(code, { globals: ns, filename: '<playground>' });
   } catch (err) {
