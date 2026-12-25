@@ -1,0 +1,444 @@
+export default {
+/* == celery-reliability == */
+'celery-reliability': [
+  ["m", "When does Celery confirm a message by default?", ["Before the function runs","After the function has finished","After the result was read","Never"], 0, "So a task is lost if the worker dies during it."],
+  ["m", "What does `acks_late=True` give you?", ["Exactly once","At least once","At most once","A faster start"], 1, "And therefore the task must tolerate being repeated."],
+  ["m", "Why is there no delivery exactly once?", ["Brokers are badly programmed","JSON has no numbers for it","The worker can die between the effect and the confirmation","Networks are too slow"], 2, "The broker cannot know whether the mail went out."],
+  ["m", "What does idempotent mean?", ["The task runs very fast","The task has no arguments","The task never fails","Twice has the same effect as once"], 3, "“Set status to paid” is, “stock minus one” is not."],
+  ["m", "Two workers check at the same moment `if order.sent: return` and both send. What is the right repair?", ["A unique key or conditional update, decided by the database","Check twice","`time.sleep(1)` before the check","A lock in the memory of the worker"], 0, "Checking and writing must be one step."],
+  ["m", "What is a good idempotency key for the invoice of order 17?", ["The id of the Celery task","`invoice:17`","The current time","A random UUID for each attempt"], 1, "The key names the matter, not the attempt."],
+  ["m", "With Redis as broker, what happens when a task runs longer than the visibility timeout?", ["It is killed","The result is thrown away","The message is delivered again while the first one is still running","Nothing"], 2, "Default: one hour. This also holds for long countdowns."],
+  ["m", "How does RabbitMQ notice that a worker has died?", ["By a clock of one hour","By asking Celery Beat","Not at all","The connection breaks, and unconfirmed messages are handed out again"], 3, "Redis has no such mechanism, hence the visibility timeout."],
+  ["m", "Which list belongs into `autoretry_for`?", ["`(ConnectionError, Timeout)`","`(Exception,)`","`(KeyError, ValueError)`","`(SystemExit,)`"], 0, "Only what can go away by itself."],
+  ["m", "What is the jitter in retries good for?", ["It makes the first attempt faster","Many failed tasks do not all come back at the same second","It counts the attempts","It encrypts the message"], 1, "Without it the overloaded server gets the next wave."],
+  ["m", "A 400 “invalid address” comes from the mail API. What does the task do?", ["Retry with backoff","Retry at once","Fail at once and visibly","Confirm and report success"], 2, "No repetition makes the address right."],
+  ["m", "Which order of the limits is right?", ["visibility < hard < soft < call","soft < call < hard < visibility","hard < soft < visibility < call","call < soft < hard < visibility"], 3, "The most precise net first, the coarsest last."],
+  ["m", "What does `task_soft_time_limit` do?", ["It raises SoftTimeLimitExceeded in the task, so it can tidy up","It kills the child","It delays the next task","It limits the time in the queue"], 0, "The hard limit kills shortly afterwards."],
+  ["m", "What is a poison message?", ["A message with a virus","One that kills each worker that processes it and keeps coming back","One that is too old","One without arguments"], 1, "An ordinary exception is harmless in comparison."],
+  ["m", "What protects from poison messages?", ["More workers","A longer visibility timeout","A delivery counter outside the worker process and a dead-letter queue","`ignore_result=True`"], 2, "A counter in memory dies together with the process."],
+  ["m", "What does a worker do on SIGTERM?", ["It ends at once","It gives all tasks back","It ignores it","It takes no new messages and finishes the running ones"], 3, "Warm shutdown. The platform must allow enough time."],
+  ["m", "You add a required parameter `lang` to a task and deploy. What goes wrong?", ["Messages already in the queue do not have it, and those tasks fail","The broker refuses the task","The worker does not start","Nothing"], 0, "Give it a default value for at least one release."],
+  ["m", "What is `task_retry_on_worker_lost` (Celery 5.7) for?", ["It restarts the server","A task whose child was killed is repeated as a counted retry","It repeats every failed task","It delivers messages twice"], 1, "In contrast to `task_reject_on_worker_lost` there is an end."],
+  ["m", "What does a nightly reconciliation do?", ["It deletes old messages","It restarts the workers","It looks for work that should be done and is not, and starts it again","It compares two brokers"], 2, "For example paid orders without an invoice. Harmless because of idempotency."],
+  ["m", "A payment request ran into a timeout. What do you know?", ["It was not carried out","It was carried out","The bank is down","Nothing certain: it may have been carried out"], 3, "Repeat only with the same idempotency key, or ask first."],
+  ["o", `def run(ack_early, crash):
+    queue, done = ["invoice"], []
+    for attempt in range(2):
+        if not queue: break
+        message = queue[0]
+        if ack_early: queue.pop(0)
+        if crash and attempt == 0: continue
+        done.append(message)
+        if not ack_early: queue.pop(0)
+    return done
+
+print(run(True, True), run(False, True))`, ["['invoice'] ['invoice']","[] ['invoice']","['invoice'] []","[] []"], 1, "Confirmed early the invoice is lost. Confirmed late it comes again."],
+  ["o", `sent = []
+def task(order):
+    sent.append(order)
+    if len(sent) == 1:
+        raise RuntimeError("crash after sending")
+
+for attempt in range(2):
+    try:
+        task(17); break
+    except RuntimeError:
+        pass
+print(sent)`, ["[17]","[]","[17, 17]","RuntimeError: crash after sending"], 2, "At least once: the effect was there, the confirmation was missing."],
+  ["o", `done = set()
+def once(key, func):
+    if key in done: return "skipped"
+    done.add(key)
+    return func()
+
+print(once("invoice:17", lambda: "sent"), once("invoice:17", lambda: "sent"), once("invoice:18", lambda: "sent"))`, ["sent sent sent","sent skipped skipped","skipped skipped sent","sent skipped sent"], 3, "The key names the matter. In reality this set is a table with a unique constraint."],
+  ["o", `done = set()
+def task(key, fail):
+    if key in done: return "skipped"
+    done.add(key)
+    if fail: raise ConnectionError
+    return "sent"
+
+results = []
+for fail in (True, False):
+    try: results.append(task("invoice:17", fail))
+    except ConnectionError: results.append("retry")
+print(results)`, ["['retry', 'skipped']","['retry', 'sent']","['retry', 'retry']","['sent', 'skipped']"], 0, "The classic mistake: the retry finds its own key and stops. The key needs a state."],
+  ["o", `print([min(600, 2 ** n) for n in range(4)], min(600, 2 ** 12))`, ["[2, 4, 8, 16] 4096","[1, 2, 4, 8] 600","[0, 1, 4, 9] 600","[1, 2, 4, 8] 4096"], 1, "retry_backoff=True, limited by retry_backoff_max=600."],
+  ["o", `def deliveries(runtime, visibility):
+    return 1 + (runtime - 1) // visibility
+
+print(deliveries(50, 60), deliveries(80, 60), deliveries(200, 60))`, ["1 1 1","1 2 3","1 2 4","0 1 3"], 2, "After each hour without a confirmation the message is delivered once more."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE sent (key TEXT PRIMARY KEY)")
+claim = lambda key: db.execute("INSERT INTO sent VALUES (?) ON CONFLICT DO NOTHING", [key]).rowcount
+print(claim("invoice:17"), claim("invoice:17"), claim("invoice:18"))`, ["1 1 1","True False True","1 -1 1","1 0 1"], 3, "Whoever sees 1 does the work. The database decides, also with a hundred workers."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE orders (id INTEGER, state TEXT)")
+db.execute("INSERT INTO orders VALUES (17, 'new')")
+take = lambda: db.execute("UPDATE orders SET state = 'sending' WHERE id = 17 AND state = 'new'").rowcount
+print(take(), take(), db.execute("SELECT state FROM orders").fetchone()[0])`, ["1 0 sending","1 1 sending","1 0 new","0 0 new"], 0, "The conditional update is check and write in one step."],
+  ["o", `RETRY = {429, 502, 503}
+def decide(code, attempt, limit=3):
+    if code < 400: return "ok"
+    if code not in RETRY: return "fail"
+    return "retry" if attempt < limit else "dead letter"
+
+print(decide(503, 0), decide(503, 3), decide(404, 0))`, ["retry retry fail","retry dead letter fail","retry dead letter retry","fail dead letter fail"], 1, "What passes is repeated, but with an end. What does not pass fails at once."],
+  ["o", `class Bank:
+    def __init__(self): self.payments = {}
+    def charge(self, amount, key):
+        return self.payments.setdefault(key, (len(self.payments) + 1, amount))
+
+bank = Bank()
+print(bank.charge(50, "order-17"), bank.charge(50, "order-17"), len(bank.payments))`, ["(1, 50) (2, 50) 2","(1, 50) None 1","(1, 50) (1, 50) 1","(1, 50) (1, 50) 2"], 2, "The same key: the bank gives back the first answer and charges once."],
+  ["o", `def handle(message, counter, limit=3):
+    counter[message] = counter.get(message, 0) + 1
+    if counter[message] > limit:
+        return "dead letter"
+    return "worker killed"
+
+counter = {}
+print([handle("huge.png", counter) for _ in range(4)])`, ["['worker killed', 'worker killed', 'worker killed', 'worker killed']","['worker killed', 'dead letter', 'dead letter', 'dead letter']","['dead letter', 'dead letter', 'dead letter', 'dead letter']","['worker killed', 'worker killed', 'worker killed', 'dead letter']"], 3, "The counter survives, since it is not in the worker."],
+  ["o", `def send(order_id, lang="en"):
+    return f"{order_id} {lang}"
+
+old, new = [17], [18, "de"]
+print(send(*old), "|", send(*new))`, ["17 en | 18 de","17 None | 18 de","17 de | 18 de","TypeError: missing argument"], 0, "A default value makes the new code compatible with old messages."],
+  ["t", "Is there “exactly once”? Explain with a mail task.", "Not as a delivery. The worker sends the mail and must then tell the broker that it has finished. If it dies in between, the broker sees no confirmation and hands the message out again; if we confirm earlier, a crash before the mail loses it. So there is only at most once or at least once. What I can reach is an effect that happens once: at least once as delivery, plus a business key with a state in the database that stops repetitions, and an idempotency key at the partner. A tiny gap directly after sending remains if the partner offers nothing like it."],
+  ["t", "What does `acks_late` do, and what must you consider when you switch it on?", "The message is confirmed after the function and not before it. If the worker dies, the broker delivers it again, so nothing is lost. In return the task can run twice, therefore it must be idempotent. With Redis the visibility timeout must be longer than the longest task, since otherwise it is started again while running. If only the child process is killed, Celery confirms all the same, unless `task_reject_on_worker_lost` or, since 5.7, `task_retry_on_worker_lost` is set. And a task that kills its process needs a counter, or else it comes back for ever."],
+  ["t", "How do you make a task idempotent?", "First I look whether it is so by nature, such as setting a status to a fixed value. If not, I take a key from the business, for example invoice:17, and let the database decide with a unique constraint or a conditional update who may do the work. The row has a state: sending with a time, sent, failed. So a retry after an error can go on, and a claim of a dead worker is taken over after a time limit. If the effect lies outside, I pass the same key to the partner. A check with `if` alone is not enough, as two workers can check at the same moment."],
+  ["t", "A task with Redis as broker runs several times although nothing fails. What do you check?", "First the visibility timeout. Redis does not notice when a worker dies, therefore Celery delivers each message again that is not confirmed within an hour. If the task runs longer with `acks_late`, or has a countdown or eta of more than an hour, it is delivered again. I set the timeout higher than the longest case, or better split the task and keep long delays in the database. Then I check whether it is really sent once: perhaps two beat processes are running, or a user clicked twice. And independent of that the task should tolerate it."],
+  ["t", "How do you design retries?", "I repeat only errors that can pass: timeouts, connection errors, 429 and 5xx of the kind 502 and 503. Everything else fails at once and is reported. The pause doubles with each attempt up to a maximum, and is random, so that not all tasks return at the same time. A `Retry-After` has priority. There is an end after which the task is marked as failed and lands where somebody looks. The task must be idempotent, since after a timeout I do not know whether the effect took place. And I retry on one level only, or else 3 × 3 × 3 attempts come together."],
+  ["t", "What is a poison message, and how do you protect yourself?", "A message whose processing kills the worker process, for example through memory. Since no confirmation comes, the broker delivers it again, and the next worker dies. So one message can stop all of them. The protection is a counter that survives: the delivery limit of quorum queues in RabbitMQ, `task_retry_on_worker_lost` in Celery 5.7, or a row in the database that is increased at the beginning. After some attempts the message goes to a dead-letter queue with an alarm. Apart from that I check inputs before processing, such as the size of a picture, and limit the memory of a child."],
+  ["t", "What do you pay attention to when you deploy workers?", "A worker gets SIGTERM, takes nothing new and finishes its tasks. The platform must give it more time than the longest task needs, in Kubernetes through terminationGracePeriodSeconds, since otherwise SIGKILL comes after 30 seconds. With `acks_late` and the soft shutdown unfinished work returns to the queue. The second subject is compatibility: messages of the old version are still in the queue, and for a time old and new workers run together. New parameters get default values, names stay, and a task is removed only one release after its last call."],
+  ["t", "A payment call ended in a timeout. What does your task do?", "I do not know whether the payment was carried out, so I may neither report a failure nor simply repeat it. I had stored the intention beforehand, with a key such as order-17, and passed the key to the bank. So I repeat with the same key, and the bank carries it out at most once and returns the first answer. If the partner has no such keys, I ask first whether there is a payment with my reference. If that remains unclear, the order gets the state “unclear” and a person or a later comparison settles it. The customer sees “in progress”."],
+  ["t", "Which time limits does a task need, and in which order?", "Each network call has its own timeout for connecting and reading; there I know what failed and can react. Above that is the soft limit, which raises an exception in the task and gives time to tidy up, then the hard limit, which kills the child. The visibility timeout of the broker must be longer than all of them, as otherwise the message is delivered again while the task is running. The grace period of the platform fits to the hard limit. With threads or gevent the limits of Celery do not kill reliably, so there the timeouts of the calls have to be complete."],
+  ["t", "Do all tasks need the full protection? How do you decide?", "No. I ask two questions: what does it cost if the task never runs, and what if it runs twice? A thumbnail is harmless in both cases, so the defaults are enough. An invoice mail must not be missing, twice is embarrassing: late confirmation, retries, a key with a state. With a payment both are expensive: in addition an outbox, an idempotency key at the bank and an alarm. For everything that matters there is a nightly comparison that looks for missing results. It is simple and finds mistakes that nobody has foreseen."],
+  ["c", "Once per key", "Write the class `Once(lease=300)` for tasks with a business key. `claim(key, now)` returns True if the caller may do the work: the key is new, has failed, or has been in work since at least `lease` seconds (the worker is dead). Then it is in work from `now`. `done(key)` marks it as finished for ever, `failed(key)` gives it free. `state(key)` is \"new\", \"working\", \"done\" or \"failed\".", `class Once:
+    def __init__(self, lease=300):
+        self.seen = set()
+    def claim(self, key, now):
+        if key in self.seen:
+            return False
+        self.seen.add(key)
+        return True
+    def done(self, key): pass
+    def failed(self, key): pass
+    def state(self, key): return "new"`, `o = Once(lease=300)
+assert o.state("a") == "new" and o.claim("a", 1000) and o.state("a") == "working"
+assert not o.claim("a", 1001), "somebody is working on it"
+o.failed("a")
+assert o.state("a") == "failed" and o.claim("a", 1002), "a retry must be possible"
+assert not o.claim("a", 1301) and o.claim("a", 1302), "a dead worker is replaced after the lease"
+assert not o.claim("a", 1303)
+o.done("a")
+assert o.state("a") == "done" and not o.claim("a", 10**9)
+assert o.claim("b", 0) and Once().claim("a", 0)`, `class Once:
+    def __init__(self, lease=300):
+        self.lease, self.rows = lease, {}
+
+    def claim(self, key, now):
+        state, since = self.rows.get(key, ("new", 0))
+        if state == "done" or (state == "working" and now - since < self.lease):
+            return False
+        self.rows[key] = ("working", now)
+        return True
+
+    def done(self, key):
+        self.rows[key] = ("done", None)
+
+    def failed(self, key):
+        self.rows[key] = ("failed", None)
+
+    def state(self, key):
+        return self.rows.get(key, ("new", 0))[0]`],
+  ["c", "A worker with retries", "Write `work(tasks, run, max_retries=3)`. `tasks` is a list of names. `run(name)` does the work and may raise. A `ConnectionError` is repeated: the task goes to the back of the queue, at most `max_retries` more times. Any other exception is final at once. Return a dictionary name → (result, attempts) with the result \"ok\", \"failed\" or \"gave up\". The names are unique.", `def work(tasks, run, max_retries=3):
+    result = {}
+    for name in tasks:
+        run(name)
+        result[name] = ("ok", 1)
+    return result`, `log = []
+def run(name):
+    log.append(name)
+    if name == "bad": raise ValueError
+    if name == "down": raise ConnectionError
+    if name == "shaky" and log.count("shaky") < 3: raise ConnectionError
+got = work(["shaky", "bad", "down", "fine"], run)
+assert got == {"shaky": ("ok", 3), "bad": ("failed", 1), "down": ("gave up", 4), "fine": ("ok", 1)}, got
+assert log[:4] == ["shaky", "bad", "down", "fine"], "a retry must go to the back of the queue"
+log.clear()
+assert work(["down"], run, max_retries=0) == {"down": ("gave up", 1)} and work([], run) == {}`, `from collections import deque
+
+def work(tasks, run, max_retries=3):
+    queue, result = deque((name, 1) for name in tasks), {}
+    while queue:
+        name, attempt = queue.popleft()
+        try:
+            run(name)
+        except ConnectionError:
+            if attempt > max_retries:
+                result[name] = ("gave up", attempt)
+            else:
+                queue.append((name, attempt + 1))
+        except Exception:
+            result[name] = ("failed", attempt)
+        else:
+            result[name] = ("ok", attempt)
+    return result`],
+  ["c", "Check the limits", "Write `check(config)`. `config` can have the keys \"call\", \"soft\", \"hard\", \"visibility\", \"grace\" (seconds) and \"countdown\" (longest delay), all optional. Return a list of these texts in this order, as far as they apply: \"call >= soft\", \"soft >= hard\", \"hard >= visibility\", \"hard > grace\" and \"countdown >= visibility\". A comparison is made only if both values are given. If \"call\" is missing, the first text is \"call has no timeout\".", `def check(config):
+    return []`, `good = {"call": 20, "soft": 270, "hard": 300, "visibility": 3600, "grace": 330, "countdown": 60}
+assert check(good) == []
+assert check({}) == ["call has no timeout"]
+assert check({**good, "hard": 3600}) == ["hard >= visibility", "hard > grace"]
+assert check({**good, "countdown": 7200, "soft": 20}) == ["call >= soft", "countdown >= visibility"], check({**good, "countdown": 7200, "soft": 20})
+assert check({"hard": 300, "grace": 300, "call": 5}) == [] and check({"hard": 300, "grace": 30, "soft": 300}) == ["call has no timeout", "soft >= hard", "hard > grace"]`, `import operator
+
+RULES = [("call", ">=", "soft"), ("soft", ">=", "hard"), ("hard", ">=", "visibility"),
+         ("hard", ">", "grace"), ("countdown", ">=", "visibility")]
+OPS = {">=": operator.ge, ">": operator.gt}
+
+def check(config):
+    found = [] if "call" in config else ["call has no timeout"]
+    for left, sign, right in RULES:
+        if left in config and right in config and OPS[sign](config[left], config[right]):
+            found.append(f"{left} {sign} {right}")
+    return found`],
+],
+/* == end celery-reliability == */
+/* == celery-basics == */
+'celery-basics': [
+  ["m", "What is the job of the broker?", ["It keeps messages until a worker fetches them","It runs the tasks","It stores results for a day","It decides how many workers there are"], 0, "Usually Redis or RabbitMQ. Celery itself is not a broker."],
+  ["m", "How does a worker know which function to run?", ["The code of the function is in the message","By the name of the task in the message","By the order of the queue","By the type of the arguments"], 1, "So the module with the task must be imported in the worker."],
+  ["m", "What does `send_invoice(17)` do if send_invoice is a Celery task?", ["It sends a message","It raises an error","It runs the function here, like a normal call","It waits for a worker"], 2, "Only delay and apply_async send. That is useful in tests."],
+  ["m", "Which arguments are the best choice for a task?", ["The complete ORM object","A pickle of the order","An open database connection","The id of the order"], 3, "The worker loads the fresh state."],
+  ["m", "A task finds “Order 17 does not exist”, but a second later the order is there. What is the likely reason?", ["The task was sent before the commit","The worker has old code","The broker lost the message","JSON changed the number"], 0, "`transaction.on_commit` sends only when the row is visible."],
+  ["m", "Why does Celery not use pickle by default?", ["Pickle is too slow","Whoever writes into the broker could execute code in the worker","Pickle cannot store numbers","Redis does not allow it"], 1, "JSON contains only data."],
+  ["m", "What arrives in the worker after `f.delay((1, 2), {3: \"x\"})`?", ["Exactly the same","A TypeError","`[1, 2]` and `{\"3\": \"x\"}`","`(1, 2)` and `{\"3\": \"x\"}`"], 2, "JSON has no tuples and only text keys."],
+  ["m", "Which pool suits the creation of PDFs, which needs CPU?", ["threads","gevent","solo with concurrency 100","prefork"], 3, "Processes use several cores, in spite of the GIL."],
+  ["m", "Which start option fits 300 tasks that wait for a foreign API?", ["`--pool=threads --concurrency=100`","`--pool=prefork --concurrency=300`","`--pool=solo`","`--max-tasks-per-child=300`"], 0, "Waiting threads are cheap, processes need memory."],
+  ["m", "What does `worker_prefetch_multiplier = 1` achieve with long tasks?", ["Each task runs only once","Workers do not reserve many messages that others could process","The worker has only one child","The broker keeps messages longer"], 1, "The default is 4 per child."],
+  ["m", "A new queue `reports` exists in `task_routes`, but reports never run and no error appears. Why?", ["The name must begin with celery","The broker refuses the queue","No worker was started for it with `-Q reports`","The task has no result"], 2, "The messages lie there quietly. So watch the age of each queue."],
+  ["m", "What does the state PENDING mean?", ["The task is running","The task will start within a second","The task has failed","Waiting or unknown: there is no entry for this id"], 3, "A typing mistake in the id is pending for ever."],
+  ["m", "Why is `other.delay().get()` in a task dangerous?", ["The task occupies a child and waits for one that perhaps needs the same child","It is not JSON","get deletes the result","It makes the broker slower"], 0, "With all children waiting nothing moves any more."],
+  ["m", "What is `ignore_result=True` good for?", ["Errors are swallowed","Nothing is stored that nobody reads","The task runs faster","The task is not repeated"], 1, "For mails and similar things nobody needs a return value."],
+  ["m", "What does `expires=300` in `apply_async` mean?", ["The task may run for 300 seconds","The result is deleted after 300 seconds","If it has not started after 300 seconds, it is thrown away","It starts after 300 seconds"], 2, "Useful for work that is pointless later, such as a live price."],
+  ["m", "What is the difference between `countdown=60` and `expires=60`?", ["None","countdown is for Redis only","expires is in minutes","countdown: not before 60 seconds; expires: not after 60 seconds"], 3, "The first is a delay, the second a last date."],
+  ["m", "What does `--max-tasks-per-child=500` do?", ["A child process is replaced by a new one after 500 tasks","At most 500 tasks run at the same time","A task may be repeated 500 times","The queue takes at most 500 messages"], 0, "It limits the damage by memory leaks."],
+  ["m", "Where do you keep the state of a report that a customer sees on a page?", ["In the result backend","In your own table","In the broker","In the memory of the web app"], 1, "There you have permissions, queries, and independence from the tool."],
+  ["m", "You deploy new code in which a task has moved to another module. What may happen?", ["Nothing","The broker is emptied","Old messages carry the old name, and the worker does not know the task any more","The result backend is deleted"], 2, "A fixed `name=` prevents that."],
+  ["m", "Which work should stay in the request?", ["Making an invoice as a PDF","Sending a mail","Informing the warehouse","Storing the order"], 3, "The answer depends on it. All others may come later."],
+  ["o", `import json
+args = [17, (1, 2), {3: "x"}]
+print(json.loads(json.dumps(args)))`, ["[17, [1, 2], {'3': 'x'}]","[17, (1, 2), {3: 'x'}]","[17, [1, 2], {3: 'x'}]","['17', [1, 2], {'3': 'x'}]"], 0, "That is what happens to the arguments on their way."],
+  ["o", `import json
+class Order:
+    id = 17
+try:
+    json.dumps({"args": [Order()]})
+except TypeError as e:
+    print("Order" in str(e), "serializable" in str(e))`, ["False False","True True","True False","no output"], 1, "“Object of type Order is not JSON serializable”. Send order.id."],
+  ["o", `queue, database = [], {}
+
+def checkout(order_id, commit_first):
+    if commit_first:
+        database[order_id] = "Ann"
+    queue.append(order_id)
+    found = queue.pop() in database       # a fast worker
+    database[order_id] = "Ann"
+    return found
+
+print(checkout(1, False), checkout(2, True))`, ["True True","False False","False True","True False"], 2, "The worker is faster than the commit. So send after it."],
+  ["o", `from collections import deque
+queue = deque(["newsletter"] * 3 + ["password reset"])
+done = []
+while queue:
+    done.append(queue.popleft())
+print(done.index("password reset"))`, ["0","1","2","3"], 3, "One queue is one line. The urgent mail waits behind all others."],
+  ["o", `orders = {17: "Old Street 1"}
+messages = [{"task": "send", "args": [dict(orders)]}, {"task": "send", "args": [17]}]
+orders[17] = "New Street 5"
+print(messages[0]["args"][0][17], "/", orders[messages[1]["args"][0]])`, ["Old Street 1 / New Street 5","New Street 5 / New Street 5","Old Street 1 / Old Street 1","New Street 5 / Old Street 1"], 0, "A copy in the message grows old. With the id the worker reads the current state."],
+  ["o", `backend = {"a1": "SUCCESS"}
+state = lambda task_id: backend.get(task_id, "PENDING")
+print(state("a1"), state("a2"), state("nonsense"))`, ["SUCCESS PENDING FAILURE","SUCCESS PENDING PENDING","SUCCESS None None","SUCCESS KeyError KeyError"], 1, "Nobody can tell “not yet” from “never existed”."],
+  ["o", `import math
+def minutes(tasks, seconds, children):
+    return math.ceil(tasks / children) * seconds / 60
+
+print(minutes(1200, 2, 4), minutes(1200, 2, 40))`, ["40.0 4.0","2.5 0.25","10.0 1.0","10.0 10.0"], 2, "300 rounds of 2 seconds with four, 30 rounds with forty children. For waiting tasks threads are cheap."],
+  ["o", `from fnmatch import fnmatch
+routes = [("mail.reset", "fast"), ("mail.*", "bulk"), ("report.*", "reports")]
+def queue_for(name):
+    return next((q for pattern, q in routes if fnmatch(name, pattern)), "celery")
+print(queue_for("mail.reset"), queue_for("mail.news"), queue_for("image.resize"))`, ["fast fast celery","bulk bulk celery","fast bulk reports","fast bulk celery"], 3, "The first match counts, and what has no route goes to the default queue."],
+  ["o", `children = 2
+waiting_parents = 2
+free = children - waiting_parents
+parts = ["a", "b"]
+finished = parts[:free]
+print(free, finished, "deadlock" if parts and not finished else "ok")`, ["0 [] deadlock","2 ['a', 'b'] ok","0 ['a', 'b'] ok","1 ['a'] ok"], 0, "All children wait for parts that no child can run."],
+  ["o", `registry = {"shop.tasks.send": lambda x: f"sent {x}"}
+def work(message):
+    func = registry.get(message["task"])
+    return func(*message["args"]) if func else "unregistered: " + message["task"]
+
+print(work({"task": "shop.tasks.send", "args": [17]}), "/", work({"task": "shop.mail.send", "args": [17]}))`, ["sent 17 / sent 17","sent 17 / unregistered: shop.mail.send","sent [17] / unregistered: shop.mail.send","sent 17 / None"], 1, "The name connects both sides, not the function."],
+  ["o", `now = 1000
+messages = [("price", now - 400, 300), ("mail", now - 400, None), ("price", now - 100, 300)]
+run = [name for name, sent, expires in messages if expires is None or now - sent <= expires]
+print(run)`, ["['price', 'mail', 'price']","['price']","['mail', 'price']","['mail']"], 2, "The first price is older than its 300 seconds and is thrown away."],
+  ["o", `reserved = {"A": 0, "B": 0}
+queue = 10
+for worker, prefetch in [("A", 4 * 2), ("B", 4 * 2)]:
+    take = min(queue, prefetch)
+    reserved[worker] += take
+    queue -= take
+print(reserved, queue)`, ["{'A': 5, 'B': 5} 0","{'A': 10, 'B': 0} 0","{'A': 4, 'B': 4} 2","{'A': 8, 'B': 2} 0"], 3, "Two children with a multiplier of 4 reserve eight messages. The second one gets what is left."],
+  ["t", "Describe the way of a task from `.delay()` to the result.", "delay serialises the name of the task, an id and the arguments to JSON and sends this message to the broker, into the queue that the routing determines. The web app gets an AsyncResult back at once. The main process of a worker has reserved the message, looks up the name in its registry and passes the arguments to a free child process. That runs the function. State and return value go to the result backend if there is one. The broker is told that the message is done, by default already before the function starts, which is important for reliability."],
+  ["t", "Why should you pass ids and not objects to a task?", "First, the message is JSON, and objects cannot be put into it. Second, time passes between sending and running; a copy in the message would be old, for example with the former address, while with the id the worker loads the current state. Third, messages stay small, which keeps the broker fast. Fourth, personal data does not lie around in queues and logs. The price is an additional query, and the worker must cope with the row having been deleted in the meantime. An exception is a value that must be frozen on purpose, such as the price at the time of ordering."],
+  ["t", "What goes wrong if you send a task within a database transaction, and what do you do about it?", "The worker may be faster than the commit and does not find the row. Or the transaction is rolled back afterwards, and a mail about an order goes out that does not exist. So I send after the commit, in Django with `transaction.on_commit` or `delay_on_commit`. A small gap remains: if the process dies between commit and sending, the task is lost. For a welcome mail I accept that. If it must not happen, I write the task into an outbox table in the same transaction, and a separate process passes it on."],
+  ["t", "How do you choose pool and concurrency?", "By the kind of work. For computing, such as PDFs and images, prefork with about as many children as cores, since each needs a whole core. For waiting, such as HTTP calls and mails, threads or gevent with many more, because a waiting thread costs hardly anything. Mixed work I separate into queues with their own workers. Then I measure: CPU, memory, connections to the database, and the age of the oldest message. The database is often the real limit, because fifty children also mean fifty connections. With leaks max-tasks-per-child helps."],
+  ["t", "What is the prefetch, and when do you change it?", "A worker reserves more messages than it can process at once, by default four for each child, so that it need not ask the broker after each short task. With many short tasks this is good. With long or very different ones it is unfair: one worker holds messages while another one is idle, and an urgent task sits behind a long one. Then I set `worker_prefetch_multiplier` to 1, and with late acknowledgement only the running tasks are really held. In addition I put long tasks into a queue of their own."],
+  ["t", "How do you design queues for a web shop?", "By behaviour and not by subject. Urgent and short things, such as password resets and order confirmations, get a queue whose workers always have free capacity. Mass mails get a second one that may take hours. Reports and exports that need CPU and minutes get a third with few prefork children and a prefetch of one. More than four or five I avoid. The assignment stands in `task_routes`, not at the calls. For each queue I watch length and age of the oldest message, with an alarm that fits: for resets a minute, for the newsletter some hours."],
+  ["t", "Why must a task not wait for another task with `.get()`?", "The waiting task occupies a child process. The task it waits for needs a free child as well. If as many parents arrive as there are children, all wait and none works: a deadlock that shows only under load. Even without it capacity is wasted. Celery therefore raises a RuntimeError. Instead I describe the dependency: a chain passes the result on to the next, a chord calls a function when all parts are finished. Then the broker and the backend do the waiting, and no process is occupied by it."],
+  ["t", "When do you not use Celery although something should happen in the background?", "If it is only a small thing after the answer whose loss does not matter, `BackgroundTasks` in FastAPI is enough. For one job each night cron or the scheduler of the platform suffices. If there is no broker yet and the jobs must be stored in the same transaction as the data, a PostgreSQL table with `FOR UPDATE SKIP LOCKED` is a good solution up to a considerable load. For long processes over days with many steps I would look at Temporal. Celery needs a broker, workers, monitoring and care at each deployment, and that should be worth it."],
+  ["t", "How do you show the user the progress of a long export?", "The POST creates a row in my own table with the status “waiting”, sends the task with its id after the commit, and answers with 202 and the address of the export. The worker sets “running”, updates a progress number now and then, stores the file in S3 and sets “ready” or “failed” with a reason. The page asks every few seconds or gets the change through server-sent events. I do not use the state in the Celery backend, since there PENDING also means unknown, the entries expire, and I could not check who may see them."],
+  ["t", "How do you test code that uses Celery?", "On three levels. I test the logic by calling the task function directly, without a broker; the best task is only a thin shell around a normal function. In the web code I check that the right task is sent with the right id, with a double for delay, and only after the commit. And I have a few integration tests with a real worker and a real broker in a container, since only they show serialisation, routing and names. The setting `task_always_eager` I use with care: it runs everything at once in the same process and hides these very errors."],
+  ["c", "Mini queue", "Write the class `Tasks`. `@tasks.task(\"name\")` registers a function and returns it unchanged. `tasks.send(name, *args)` puts a JSON message into the queue and returns an id (1, 2, 3 …); an unknown name is a KeyError, arguments that are not JSON a TypeError, and in both cases nothing is queued. `tasks.run_one()` executes the oldest message and returns False if there is none. `tasks.state(id)` is `(\"PENDING\", None)`, `(\"SUCCESS\", result)` or `(\"FAILURE\", \"ValueError: text\")`.", `class Tasks:
+    def __init__(self):
+        self.functions, self.queue = {}, []
+    def task(self, name):
+        return lambda func: func
+    def send(self, name, *args):
+        self.queue.append((name, args))
+        return len(self.queue)
+    def run_one(self):
+        return False
+    def state(self, id):
+        return ("PENDING", None)`, `t = Tasks()
+@t.task("add")
+def add(a, b): return a + b
+@t.task("kind")
+def kind(x): return type(x).__name__
+@t.task("bad")
+def bad(): raise ValueError("no")
+assert add(1, 2) == 3
+one, two, three = t.send("add", 1, 2), t.send("kind", (1, 2)), t.send("bad")
+assert (one, two, three) == (1, 2, 3) and t.state(one) == ("PENDING", None) == t.state(99)
+assert t.run_one() and t.state(1) == ("SUCCESS", 3) and t.state(2) == ("PENDING", None)
+assert t.run_one() and t.state(2) == ("SUCCESS", "list"), "arguments must travel as JSON"
+assert t.run_one() and t.state(3) == ("FAILURE", "ValueError: no")
+assert t.run_one() is False
+for call, error in [(("nope",), KeyError), (("add", object(), 1), TypeError)]:
+    try:
+        t.send(*call); raise SystemExit("must fail")
+    except error:
+        pass
+assert t.run_one() is False and t.send("add", 2, 2) == 4`, `import json
+from collections import deque
+
+class Tasks:
+    def __init__(self):
+        self.functions, self.queue, self.states, self.last = {}, deque(), {}, 0
+
+    def task(self, name):
+        def register(func):
+            self.functions[name] = func
+            return func
+        return register
+
+    def send(self, name, *args):
+        if name not in self.functions:
+            raise KeyError(name)
+        body = json.dumps(args)
+        self.last += 1
+        self.queue.append((self.last, name, body))
+        return self.last
+
+    def run_one(self):
+        if not self.queue:
+            return False
+        id, name, body = self.queue.popleft()
+        try:
+            self.states[id] = ("SUCCESS", self.functions[name](*json.loads(body)))
+        except Exception as e:
+            self.states[id] = ("FAILURE", f"{type(e).__name__}: {e}")
+        return True
+
+    def state(self, id):
+        return self.states.get(id, ("PENDING", None))`],
+  ["c", "Send only after the commit", "Write the context manager class `Transaction(db, send)`. In the block `tx.save(key, value)` collects changes and `tx.on_commit(name, *args)` collects tasks. At the end of the block first all changes go into the dictionary `db`, then `send(name, *args)` is called for each task in order. If the block raises, neither happens and the exception passes through. If one `send` fails with an exception, the others are still sent, and the failed ones are in the list `tx.lost` as `(name, args)`.", `class Transaction:
+    def __init__(self, db, send):
+        self.db, self.send, self.lost = db, send, []
+    def __enter__(self):
+        return self
+    def save(self, key, value):
+        self.db[key] = value
+    def on_commit(self, name, *args):
+        self.send(name, *args)
+    def __exit__(self, *exc):
+        return False`, `db, seen = {}, []
+def send(name, *args):
+    if name == "broken": raise ConnectionError
+    seen.append((name, args, args[0] in db))
+with Transaction(db, send) as tx:
+    tx.on_commit("mail", 17)
+    tx.on_commit("broken", 17)
+    tx.save(17, "Ann")
+    tx.on_commit("pdf", 17, "a4")
+    assert db == {} and seen == [], "nothing before the end of the block"
+assert db == {17: "Ann"} and seen == [("mail", (17,), True), ("pdf", (17, "a4"), True)], seen
+assert tx.lost == [("broken", (17,))]
+try:
+    with Transaction(db, send) as tx:
+        tx.save(18, "Bob"); tx.on_commit("mail", 18); raise ValueError
+except ValueError: pass
+else: raise SystemExit("the exception must pass through")
+assert 18 not in db and len(seen) == 2`, `class Transaction:
+    def __init__(self, db, send):
+        self.db, self.send, self.lost = db, send, []
+        self._changes, self._tasks = {}, []
+
+    def __enter__(self):
+        return self
+
+    def save(self, key, value):
+        self._changes[key] = value
+
+    def on_commit(self, name, *args):
+        self._tasks.append((name, args))
+
+    def __exit__(self, kind, error, trace):
+        if kind is not None:
+            return False
+        self.db.update(self._changes)
+        for name, args in self._tasks:
+            try:
+                self.send(name, *args)
+            except Exception:
+                self.lost.append((name, args))
+        return False`],
+  ["c", "Watch the queues", "Write `alarms(messages, now, limits, served)`. `messages` are tuples (queue, time of sending). `limits` maps queues to the permitted age in seconds, others have 3600. `served` is the set of queues with a worker. Return a sorted list of texts: `\"mail: oldest 90s > 60s\"` if the oldest message is older than permitted, and for queues with messages but without a worker only `\"reports: 3 waiting, no worker\"`.", `def alarms(messages, now, limits, served):
+    return sorted({queue for queue, sent in messages})`, `M = [("mail", 910), ("mail", 990), ("bulk", 100), ("reports", 995), ("reports", 996), ("reports", 997)]
+assert alarms(M, 1000, {"mail": 60}, {"mail", "bulk"}) == ["mail: oldest 90s > 60s", "reports: 3 waiting, no worker"], alarms(M, 1000, {"mail": 60}, {"mail", "bulk"})
+assert alarms(M, 1000, {"mail": 90}, {"mail", "bulk", "reports"}) == []
+assert alarms(M, 1000, {"bulk": 899}, {"mail", "bulk", "reports"}) == ["bulk: oldest 900s > 899s"]
+assert alarms([], 1000, {"mail": 1}, set()) == []
+assert alarms([("x", 0)], 4000, {}, {"x"}) == ["x: oldest 4000s > 3600s"]`, `def alarms(messages, now, limits, served):
+    queues = {}
+    for queue, sent in messages:
+        queues.setdefault(queue, []).append(sent)
+    found = []
+    for queue, times in queues.items():
+        limit, age = limits.get(queue, 3600), now - min(times)
+        if queue not in served:
+            found.append(f"{queue}: {len(times)} waiting, no worker")
+        elif age > limit:
+            found.append(f"{queue}: oldest {age}s > {limit}s")
+    return sorted(found)`],
+],
+/* == end celery-basics == */
+};
