@@ -505,4 +505,175 @@ def settings(text):
     return {"timeout": float(data.get("timeout", 5.0)), "shops": sorted(data.get("shops", {}))}`],
 ],
 /* == end python-311 == */
+/* == python-312 == */
+'python-312': [
+  ["m", "Why was `f\"{d[\"name\"]}\"` a syntax error before 3.12?", ["Dictionaries were not allowed in f-strings","The second quotation mark ended the text","The key had to be a number","f-strings were only allowed inside functions"], 1, "The text was first read like any other string. Now the parser reads the braces as normal code."],
+  ["m", "Your library supports 3.11 and newer. May you use the same quotation marks inside an f-string?", ["Yes, the file is translated during installation","Yes, if the file has a `__future__` import","No, 3.11 reports a syntax error for the file","No, only in functions that 3.11 does not call"], 2, "A syntax error concerns the whole file, whether the line is executed or not."],
+  ["m", "What does the T in `def first[T](items: list[T]) -> T:` mean?", ["Some type that is the same in all places","A global variable with the name T","Only types whose names begin with T","A parameter that must be passed in the call"], 0, "The checker finds it out from the call. At run time T has no influence on the result."],
+  ["m", "What does `class Store[T: Tour]:` say?", ["T has the default value Tour","The class inherits from Tour","Exactly the type Tour is allowed, no subclass","T must be Tour or a subclass of it"], 3, "The colon gives the upper limit. A choice between several types is written as a tuple."],
+  ["m", "What is different between `Route = list[int]` and `type Route = list[int]`?", ["The second one is faster at run time","The second one is an alias object, calculated late","The second one checks the elements","The first one is no longer allowed"], 1, "The statement says clearly that it is an alias, and the right side is only calculated when needed."],
+  ["m", "`type Node = Leaf | None` stands above `class Leaf`. What happens?", ["A NameError when the line runs","Leaf is created as an empty class","It works, the right side is calculated later","It works only with quotation marks around Leaf"], 2, "Lazy evaluation: only `Node.__value__` needs the name."],
+  ["m", "After `class Store[T]: ...` somebody writes `x: T = 5` in the module. What is right?", ["T is not known there","T is the last type that was used","T is the same as Any there","T is known, as with TypeVar"], 0, "The parameter lives only inside the class. With the old TypeVar the name was global."],
+  ["m", "A method in a subclass is mistyped and carries `@override`. Who notices it?", ["Python, when the class is created","Python, when the method is called","The base class through `__init_subclass__`","A type checker such as mypy"], 3, "At run time the decorator only sets `__override__`. Without a checker it is a comment."],
+  ["m", "What changed inside for list comprehensions in 3.12?", ["They run in a thread of their own","Their body runs inside the surrounding function","They return a generator first","The loop variable is now visible outside"], 1, "No hidden function is created and called. The loop variable stays private all the same."],
+  ["m", "A profile of 3.12 no longer shows `<listcomp>`. Why?", ["The comprehension was skipped","The profiler does not support 3.12","It is no longer a call of its own","Comprehensions are written in C now"], 2, "Its time now belongs to the surrounding function. Compare profiles of different versions with care."],
+  ["m", "What does “a GIL per interpreter” make possible?", ["Threads of one interpreter run at the same time","A program without any lock","Sharing objects between processes","Several interpreters in one process calculate at the same time"], 3, "Each one keeps a lock, but its own. Python without a GIL is a different project, which began in 3.13."],
+  ["m", "Why is coverage with `sys.monitoring` much cheaper than with `sys.settrace`?", ["Places already seen can be switched off","It only measures every tenth line","It runs in a second process","It measures only functions, not lines"], 0, "The callback answers DISABLE. After that a loop runs almost at full speed."],
+  ["m", "What does `itertools.batched(\"abcde\", 2)` give?", ["`[\"ab\", \"cd\", \"e\"]`","`[(\"a\", \"b\"), (\"c\", \"d\")]`","`(\"a\", \"b\"), (\"c\", \"d\"), (\"e\",)`","`(\"a\", \"c\", \"e\"), (\"b\", \"d\")`"], 2, "Tuples in order; the last one may be shorter. `strict=True` (3.13) would refuse that."],
+  ["m", "`sum([0.1] * 10)` is 1.0 in 3.12, but a loop with `+=` gives 0.9999999999999999. Why?", ["`sum` rounds to 15 digits at the end","`sum` carries the lost digits along","`sum` calculates with Decimal inside","The loop has one round too few"], 1, "It is a compensated summation. Every single `+=` loses a little, and nobody keeps account."],
+  ["m", "`pip install` ends with “No module named 'distutils'” on 3.12. What do you try first?", ["A newer version of the package","`pip install distutils`","Copying the folder from Python 3.11","Reinstalling Python 3.12"], 0, "Most packages have been repaired. Otherwise `setuptools` brings a replacement."],
+  ["m", "A fresh environment on 3.12 fails with `import pkg_resources`. What is the lasting solution?", ["`pip install pkg_resources`","Always creating environments with `--system-site-packages`","`importlib.metadata` and `importlib.resources`","`python -m ensurepip --upgrade`"], 2, "setuptools is no longer installed by itself, and since version 82 it does not contain pkg_resources any more."],
+  ["m", "What is dangerous about `datetime.utcnow()`?", ["It asks a server and may be slow","It returns only whole seconds","It returns the time of the last call","The object has no zone and is taken for local time"], 3, "`.timestamp()` then gives a wrong result. `datetime.now(UTC)` knows its zone."],
+  ["m", "You replace `utcnow()` by `now(UTC)` in one place, and a TypeError appears elsewhere. Why?", ["Times with and without a zone cannot be compared","UTC is a text and not a zone","`now` accepts no argument in 3.12","Subtraction of times was removed"], 0, "So change all places together, also those that read stored values."],
+  ["m", "Why does nobody see the SyntaxWarning for `\"\\d\"` in the container?", ["Warnings are not possible in containers","The files were already compiled during the build","`re` corrects the pattern silently","It is shown only on Windows"], 1, "It appears when the source is compiled. Run `python -W error -m compileall src` in the pipeline."],
+  ["m", "In which order do you upgrade a program to 3.12?", ["New syntax, packages, warnings","Warnings, new syntax, packages","Packages, warnings, new syntax","Everything in one commit"], 2, "Without packages nothing starts. New syntax is optional and would hide the reason for an error."],
+  ["o", `d = {"n": ["a", "b"]}
+print(f"{"-".join(d["n"])} {f"{len(d["n"])}"}")`, ["a-b len","a-b 2","SyntaxError","['a', 'b'] 2"], 1, "Same marks and nested f-strings are allowed since 3.12."],
+  ["o", `def first[T](x: list[T]) -> T:
+    return x[0]
+print(first([3, 4]), first("ab"), len(first.__type_params__))`, ["3 a 1","3 TypeError","3 a 0","[3] a 1"], 0, "Hints are not checked, so a text works as well. The function knows its type parameter."],
+  ["o", `type A = Missing
+print("ok", end=" ")
+try:
+    A.__value__
+except NameError:
+    print("NameError")`, ["NameError","ok None","ok NameError","ok"], 2, "The line itself calculates nothing. Only the access to `__value__` looks for the name."],
+  ["o", `type P = tuple[int, int]
+try:
+    print(isinstance((1, 2), P), end=" ")
+except TypeError:
+    print("no class", end=" ")
+print(P.__value__ == tuple[int, int])`, ["True True","False True","no class False","no class True"], 3, "The alias is an object of its own. The real type is in `__value__`."],
+  ["o", `class Box[T]:
+    kind = "box"
+try:
+    print(Box[int].kind, end=" ")
+    print(T)
+except NameError:
+    print("no T")`, ["box ~T","box no T","int no T","no T"], 1, "T is visible only inside the class. `Box[int]` still reaches the attributes of the class."],
+  ["o", `from typing import override
+class A:
+    def go(self):
+        return "A"
+class B(A):
+    @override
+    def gone(self):
+        return "B"
+print(B().go(), B().gone(), B.gone.__override__)`, ["A B True","B B True","TypeError","A B False"], 0, "Python does not check whether something is really overridden."],
+  ["o", `x = "out"
+r = [x for x in (1, 2)]
+def f():
+    a = 1
+    return [sorted(locals()) for i in (0,)][0]
+print(x, r, f())`, ["2 [1, 2] ['a', 'i']","out [1, 2] ['i']","out [1, 2] ['a', 'i']","out [1, 2] ['.0', 'i']"], 2, "The loop name does not get out. But `locals()` inside now shows the names of the function too."],
+  ["o", `from itertools import batched
+b = batched(range(5), 2)
+print(next(b), list(b))`, ["[0, 1] [[2, 3], [4]]","(0, 1) [(0, 1), (2, 3), (4,)]","(0, 1) [(2, 3)]","(0, 1) [(2, 3), (4,)]"], 3, "It is an iterator, so the first group is used up. The rest contains the short last one."],
+  ["o", `import warnings
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    a = eval(r'"\\d"')
+    b = eval(r'"\\n"')
+print(len(w), len(a), len(b))`, ["2 2 2","1 2 1","1 1 1","0 2 1"], 1, "`\\d` is no escape, so both characters stay and a warning appears. `\\n` is one character."],
+  ["o", `from datetime import datetime, UTC
+a = datetime(2026, 1, 1, tzinfo=UTC)
+b = datetime(2026, 1, 1)
+print(a == b, end=" ")
+try:
+    print(a < b)
+except TypeError:
+    print("TypeError")`, ["True False","True TypeError","False TypeError","TypeError"], 2, "Equality only answers False. An order between a time with a zone and one without does not exist."],
+  ["o", `def f[T: int](x: T) -> T:
+    return x
+t = f.__type_params__[0]
+print(t, t.__bound__.__name__, f("a"))`, ["T int a","int int a","T None a","T int TypeError"], 0, "The limit is stored for the checker. The call with a text works at run time."],
+  ["o", `n = 0.0
+for _ in range(10):
+    n += 0.1
+print(sum([0.1] * 10) == 1.0, n == 1.0)`, ["False False","True True","False True","True False"], 3, "Since 3.12 `sum` corrects the rounding errors of floats. The loop does not."],
+  ["t", "Explain the new syntax for generics to somebody who knows `TypeVar`.", "The parameter moves from a line at the top of the file to the function or class: `def first[T](items: list[T]) -> T`. No import, no `Generic[T]` as a base, and T is valid only there. A limit is written `[T: Base]`, a choice `[T: (int, str)]`. The checker finds the variance itself. For the checker both forms have the same meaning, but they cannot be mixed in one class. Ruff can convert most of it."],
+  ["t", "When do you use `type X = …`, a normal assignment, `NewType` or a class?", "`type` is for a long hint that needs a name; it is calculated late and may refer to itself. A normal assignment is right if I also need the object at run time, for example in isinstance. `NewType` makes two kinds of int different for the checker, such as UserId and OrderId, without cost. A class or dataclass is right as soon as there is behaviour or a check. I choose the smallest one that expresses the difference."],
+  ["t", "Is it a good idea to use everything that f-strings allow since 3.12?", "No. Same quotation marks and a `join` with a newline are a real gain, because helper variables disappear. But a condition, a comprehension and a nested f-string in one text are hard to read and to debug. I give the parts names in the lines before. For log messages I also keep the form with `%s`, because it is only put together when the level is active. And as long as 3.11 is supported, the old rules apply."],
+  ["t", "What does `@override` bring in a large project?", "It makes the intention visible and checkable. If somebody renames a method in the base class, the checker shows every subclass that is still using the old name. Without it these methods would silently become dead code. With mypy's `explicit-override` or the Pyright setting the decorator can even be required for every overriding method. At run time it costs nothing, but without a checker in the pipeline it protects nobody."],
+  ["t", "How do the GIL per interpreter and the free-threaded build differ?", "With several interpreters each has its own objects, modules and lock. They work in parallel because they share almost nothing, and data has to be sent between them. In the free-threaded build there is one interpreter without a lock, and threads work on the same objects, so the code must protect shared data itself. The first is similar to processes but lighter, the second is like threads in Java. Both need extensions that support them."],
+  ["t", "Many projects failed to install on 3.12. What was the technical reason, and what do you learn from it?", "`distutils` was removed, and `venv` no longer installs setuptools. Packages that imported one of them without declaring it stopped, although their own code had not changed. I learn two things. Everything that is imported belongs into the dependencies, even if it seems to be always there. And a pipeline should create a fresh environment for each run, so that such hidden dependencies show up early and not on the server."],
+  ["t", "How would you replace `utcnow()` in an application that stores times in a database?", "First I find out what the stored values mean: UTC without a zone. Then I decide on one form, times with a zone everywhere in the program. New values come from `datetime.now(UTC)`. When reading old ones I attach the zone with `replace(tzinfo=UTC)`, or let the database column do it. I change this at the border in one place, because mixing leads to TypeErrors. Tests with a fixed time in another zone find the forgotten places."],
+  ["t", "Why are comprehensions faster in 3.12, and who may notice a difference in behaviour?", "Before, each one was a function of its own that had to be created and called. Now the body is part of the surrounding function, which helps most with short lists. The loop variable is still private. Tools notice it: there is no frame `<listcomp>` in tracebacks and profiles, and `locals()` inside contains more names. Code that walks through frames by a fixed number, for example a logging helper with a stack level, can be wrong by one."],
+  ["t", "What is `sys.monitoring`, and why do you profit from it without using it yourself?", "It is an interface for tools that want to know what a program does: lines, calls, returns, exceptions. A tool chooses events and functions, and can switch off places that it has already seen. Therefore coverage and debuggers cost much less than with `sys.settrace`, which called a function for every line. I profit through shorter test runs, for example with coverage.py and `COVERAGE_CORE=sysmon`, and through debuggers with fast breakpoints."],
+  ["t", "How do you make sure that warnings about future removals are noticed early?", "Deprecation warnings are only shown for `__main__` by default, so nobody sees them in a server. In pytest I set `filterwarnings = error` and allow single known exceptions from foreign packages with a comment. Syntax warnings appear only when compiling, so the pipeline also runs `python -W error -m compileall src`. A second run uses the next Python version and may fail at first. So a removal becomes a small task months before."],
+  ["c", "Pages", "Write `pages(items, n)` as a generator for any iterable: lists with n elements each, the last one may be shorter. For n < 1 raise ValueError, already at the first `next`.", `def pages(items, n):
+    for i in range(0, len(items), n):
+        yield items[i:i + n]`, `assert list(pages([1, 2, 3, 4, 5], 2)) == [[1, 2], [3, 4], [5]]
+assert list(pages((x for x in "abc"), 3)) == [["a", "b", "c"]], "generators too"
+assert list(pages([], 3)) == []
+from itertools import count
+assert next(pages(count(), 3)) == [0, 1, 2], "endless iterables too"
+try:
+    next(pages([1], 0))
+except ValueError:
+    pass
+else:
+    raise AssertionError("n = 0 must be refused")`, `from itertools import batched
+
+def pages(items, n):
+    for group in batched(items, n):
+        yield list(group)`],
+  ["c", "A generic store", "Write `class Store[T]` with the new syntax. `Store(*items)`; `add(item)` returns the store itself; `first(default=None)` gives the first element or the default; `len(store)` works. Two stores must not share their elements.", `class Store:
+    items = []
+
+    def __init__(self, *items):
+        self.items.extend(items)
+
+    def add(self, item):
+        self.items.append(item)
+
+    def first(self, default=None):
+        return self.items[0]
+
+    def __len__(self):
+        return len(self.items)`, `s = Store("a", "b")
+assert len(s) == 2 and s.first() == "a"
+assert s.add("c") is s, "add returns the store"
+assert len(s) == 3
+e = Store()
+assert len(e) == 0, "stores must not share elements"
+assert e.first() is None and e.first(5) == 5
+assert Store(0).first(7) == 0, "0 is a real element"
+assert len(Store.__type_params__) == 1, "use class Store[T]"
+assert len(Store[int](1)) == 1`, `class Store[T]:
+    def __init__(self, *items: T):
+        self.items = list(items)
+
+    def add(self, item: T):
+        self.items.append(item)
+        return self
+
+    def first(self, default=None):
+        return self.items[0] if self.items else default
+
+    def __len__(self):
+        return len(self.items)`],
+  ["c", "Always with a zone", "Write `to_utc(value)`. It takes a `datetime` or an ISO text and returns a datetime in UTC. Without a zone the value means UTC. With another zone it is converted (same moment).", `from datetime import datetime, UTC
+
+def to_utc(value):
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value)
+    return value.replace(tzinfo=UTC)`, `from datetime import datetime as D, timedelta as TD, timezone as TZ
+r = to_utc("2026-01-02T10:00:00")
+assert r == D(2026, 1, 2, 10, tzinfo=TZ.utc) and r.utcoffset() == TD(0)
+r = to_utc("2026-01-02T10:00:00+02:00")
+assert r.hour == 8 and r.utcoffset() == TD(0), r
+r = to_utc(D(2026, 1, 2, 1, tzinfo=TZ(TD(hours=5, minutes=30))))
+assert (r.day, r.hour, r.minute) == (1, 19, 30), r
+assert to_utc(D(2026, 1, 2)).tzinfo is not None
+assert to_utc("2026-01-02T10:00:00Z").hour == 10`, `from datetime import datetime, UTC
+
+def to_utc(value):
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value)
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)`],
+],
+/* == end python-312 == */
 };

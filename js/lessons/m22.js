@@ -517,4 +517,165 @@ Exceeds the limit (4300 digits) for integer string conversion
   cheat: ["3.11 is about 25 % faster in Python code: special instructions, cheaper calls, free `try`.","Traceback marks: `~~~` the expression, `^^^` the operation that failed.","`e.add_note(\"…\")` then `raise`: same error with context, not in `str(e)`.","`ExceptionGroup(\"msg\", [e1, e2])`; `except*` takes out the fitting ones, the rest goes on.","`async with asyncio.TaskGroup() as tg`: waits for all, one error cancels the rest.","`async with asyncio.timeout(2)`: catch TimeoutError outside of the block.","`tomllib.load(open(p, \"rb\"))` reads, nothing writes.","`StrEnum` prints the value; `(str, Enum)` prints the name since 3.11."],
 }),
 /* == end python-311 == */
+/* == python-312 == */
+'python-312': lesson({
+  min: 28,
+  learn: ["Use f-strings without the old limits and know when not to","Write generic functions and classes with `[T]` and aliases with `type`","Explain why an alias is calculated late and where T is visible","Protect overriding methods with `@override`","Say what changed inside: comprehensions, a GIL per interpreter, sys.monitoring","Repair what broke: distutils, setuptools, utcnow, bad escapes"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["report","Tour report","code","prints the tours"],["lang","Syntax","doc","f-strings, [T], type"],["core","Interpreter","gear","faster lists, monitoring"],["break","What broke","x","distutils, utcnow, \\d"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The report", h: "What did 3.12 do for a program that prints tours?", 
+      p: ["A hiking club has a program that prints its tours: a name, the days, the meeting point, the length. It was written over the years. The f-strings contain helper variables that exist only because of the quotation marks. The class for the store of tours begins with a `TypeVar` that nobody can explain. And after the change to 3.12 the installation stopped with an error, although nobody had touched the code.",
+          "Python 3.12 came out in October 2023. It made two things simpler that everybody writes, f-strings and generic types, and it cleaned up the library more thoroughly than the versions before. This explains its two reputations: a pleasure to write, a trouble to install. It gets security fixes until October 2028, so you will meet it on servers for some time. We go through both sides with the report."],
+      c: ["key","3.12: free f-strings, simple generics, and a big clean-up in the library."], on: ["report"], o: {"mem":{"l":"The report","c":["a tour report","new syntax, old packages","shorter code, broken installation"],"hl":[2]}},
+      f: [["report","mem","good","new syntax, old packages"]], note: "f\"{tour[\"name\"]}: {\", \".join(tour[\"days\"])}\"", m: ["a tour report","new syntax, old packages","shorter code, broken installation"] },
+    { tag: "CONCEPT", n: "Free f-strings", h: "Why did this line fail before?", v: "Python 3.12", 
+      p: ["The report should print `f\"{tour[\"name\"]}\"`. Up to 3.11 this was a syntax error. The text of an f-string was first read like any other string, so the second quotation mark ended it. People wrote single marks inside and double ones outside, and with a third level it was over. A backslash was forbidden too: `{\"\\n\".join(days)}` needed a helper variable `newline = \"\\n\"`.",
+          "Since 3.12 the parser itself reads what is in the braces, as normal Python code. So everything is allowed there: the same marks, backslashes, line breaks, comments, even further f-strings. Errors show the exact place. That is no invitation to write whole programs into a text. If the expression needs more than one step, a name in the line before is easier to read. And if your library supports 3.11, the old rules still apply; Ruff warns when `target-version` is set."],
+      c: ["key","Inside the braces of an f-string normal Python code is allowed."], on: ["lang"], o: {"mem":{"l":"Free f-strings","c":["f\"{tour[\"name\"]}\"","the parser reads the braces","\"Lake tour\""],"hl":[2]}},
+      f: [["lang","mem","good","the parser reads the braces"]], note: "f\"{\"\\n\".join(days)}\"", m: ["f\"{tour[\"name\"]}\"","the parser reads the braces","\"Lake tour\""] },
+    { tag: "CONCEPT", n: "Types in brackets", h: "What does `def first[T]` say?", v: "Python 3.12", 
+      p: ["The report has a function that returns the first element of a list. Its hint should say: a list of anything goes in, one of these comes out. Before, you had to import `TypeVar`, write `T = TypeVar(\"T\")` at the top of the file, and then use it. For a class there was also `Generic[T]` as a base. Beginners took T for a real variable and asked where its value came from.",
+          "Now the parameter stands where it belongs: `def first[T](items: list[T]) -> T:` and `class Store[T]:`. You read it as: for some type T. A limit comes after a colon, `[T: Tour]` for “Tour or a subclass”, and `[T: (int, str)]` for “exactly one of the two”. At run time nothing is checked, as with all hints. `first(5)` fails only because 5 has no index. For the checker the new form and the old one mean the same."],
+      c: ["key","`def f[T](…)` declares the type parameter where it is used. No import, no global T."], on: ["lang"], o: {"mem":{"l":"Types in brackets","c":["[\"Mon\", \"Wed\"]","first[T](items: list[T])","T is str"],"hl":[2]}},
+      f: [["lang","mem","good","first[T](items: list[T])"]], note: "def first[T](items: list[T]) -> T:", m: ["[\"Mon\", \"Wed\"]","first[T](items: list[T])","T is str"] },
+    { tag: "CONCEPT", n: "A name for a type", h: "What is `type Tour = …`?", v: "Python 3.12", 
+      p: ["The hint `dict[str, list[tuple[float, float]]]` appears in ten places of the report. An alias gives it a name. Before, this was a normal assignment, `Route = list[tuple[float, float]]`, and neither the reader nor the checker could be sure whether it is a type or just a value. `type Route = list[tuple[float, float]]` says it. An alias may also have parameters: `type Pair[T] = tuple[T, T]`.",
+          "The right side is not calculated when the line runs, but only when somebody asks for `Route.__value__`. So an alias may refer to a class that comes later in the file, and even to itself: `type Tree = dict[str, Tree] | int`. The price: `Route` is an object of its own kind and not the list type. `isinstance(x, Route)` is a TypeError, and you cannot call it. For a new type that really exists at run time, write a class or use `NewType`."],
+      c: ["key","`type X = …` is a name for hints, calculated only when needed. It is not a class."], on: ["lang"], o: {"mem":{"l":"A name for a type","c":["type Tree = dict[str, Tree]","the right side waits","may refer to itself"],"hl":[2]}},
+      f: [["lang","mem","good","the right side waits"]], note: "type Route = list[tuple[float, float]]", m: ["type Tree = dict[str, Tree]","the right side waits","may refer to itself"] },
+    { tag: "THEORY", n: "Where T lives", h: "Why is T unknown after the class?", v: "Python 3.12", 
+      p: ["A type parameter needs a place where it is valid. With the old `T = TypeVar(\"T\")` this was the whole module. Two functions used the same T and had nothing to do with each other. Now there is a small space of its own around the function or the class. In `class Store[T]:` you can use T in all methods and hints of the body. After the class it is gone, and `print(T)` is a NameError.",
+          "The limits and the aliases are calculated only when somebody asks. Python calls this lazy evaluation, and since 3.14 it holds for all annotations. The new form also finds out the variance itself: whether a `Store[Dog]` may be used as a `Store[Animal]`. With `TypeVar` you had to declare `covariant=True` and mostly got it wrong. You cannot mix the two forms in one class. `class Store[T](Generic[K])` is an error, so change a class as a whole."],
+      c: ["key","T lives inside the function or class. Limits are calculated late, variance is found by the checker."], on: ["lang"], o: {"mem":{"l":"Where T lives","c":["class Store[T]","T in the body: fine","after it: NameError"],"hl":[2]}},
+      f: [["lang","mem","good","T in the body: fine"]], note: "Store.__type_params__   # (T,)", m: ["class Store[T]","T in the body: fine","after it: NameError"] },
+    { tag: "CONCEPT", n: "I mean to override", h: "Why does the new colour not appear?", v: "Python 3.12", 
+      p: ["The report has a base class with the method `get_color`. A subclass wants to change it and writes `get_colour`, with a u. Python has no objection: the subclass simply has one more method, and the old one is still used. The report stays black. The same happens if somebody renames the method in the base class and forgets the subclasses. There is no error and no failing import, only the wrong behaviour.",
+          "`@override` from `typing` says what is meant: this method replaces one from above. The checker looks into the base classes and reports it if there is none. At run time the decorator only sets the attribute `__override__` and lets everything through. So without mypy or Pyright in the pipeline it is a comment. With them it is a cheap insurance, above all for classes of a foreign library that may rename methods with the next version."],
+      c: ["key","`@override` lets the checker find mistyped or renamed methods. At run time it does nothing."], on: ["lang"], o: {"mem":{"l":"I mean to override","c":["@override get_colour","not in the base class","the checker reports it"],"hl":[2]}},
+      f: [["lang","mem","good","not in the base class"]], note: "from typing import override", m: ["@override get_colour","not in the base class","the checker reports it"] },
+    { tag: "THEORY", n: "Lists without a call", h: "Why did comprehensions become faster?", v: "Python 3.12", 
+      p: ["`[t[\"km\"] for t in tours]` was a hidden function until 3.11. Each time Python created a function object, called it, and threw it away. For ten thousand elements that did not matter, but for lists with three elements the call was the most expensive part. Since 3.12 the body is put directly into the surrounding function. A list, dict or set comprehension is up to twice as fast. Generator expressions still work as before.",
+          "The rule remains the same: the loop variable is not visible outside, and a variable of the same name keeps its value. Python saves it and puts it back. Only tools notice the difference. The traceback has no line `<listcomp>` any more. A profiler no longer counts the comprehension as a call. `locals()` inside now also shows the names of the function. If you compare profiles of two versions, think of this before you search for a missing function."],
+      c: ["key","Comprehensions run inside the function. No hidden call, but the loop name stays private."], on: ["core"], o: {"mem":{"l":"Lists without a call","c":["[t[\"km\"] for t in tours]","no hidden call","up to twice as fast"],"hl":[2]}},
+      f: [["core","mem","good","no hidden call"]], note: "3.11 traceback: in <listcomp>", m: ["[t[\"km\"] for t in tours]","no hidden call","up to twice as fast"] },
+    { tag: "THEORY", n: "One lock each", h: "What is a GIL per interpreter good for?", 
+      p: ["Several interpreters can live in one process, each with its own modules and objects. That has been possible since the nineties, but they all shared one GIL, so only one was running at any moment. Since 3.12 each can have its own. Then two interpreters really calculate at the same time on two cores, in one process, and an object of one can never be damaged by the other, because they share almost nothing.",
+          "In 3.12 this was only available from C, so for the report nothing changed. It was the foundation. The module `concurrent.interpreters` and `InterpreterPoolExecutor` followed in 3.14. The other way to more cores, a Python without a GIL, began in 3.13. Do not mix them up: here every interpreter keeps its lock but has its own; there one interpreter has none. For most programs `multiprocessing` is still the well-known tool."],
+      c: ["key","Every interpreter may have its own GIL. In 3.12 from C, in Python code since 3.14."], on: ["core"], o: {"mem":{"l":"One lock each","c":["two interpreters","one GIL each","two cores work"],"hl":[2]}},
+      f: [["core","mem","good","one GIL each"]], note: "from concurrent import interpreters   # 3.14", m: ["two interpreters","one GIL each","two cores work"] },
+    { tag: "CONCEPT", n: "Watching cheaply", h: "Why did coverage become faster?", v: "Python 3.12", 
+      p: ["A tool for test coverage wants to know which lines were executed. The old way was `sys.settrace`: Python calls a function for every line, a million times for a loop with a million rounds. The tests often ran several times slower. `sys.monitoring` turns this around. A tool registers for certain events, such as “line” or “function starts”, in certain functions, and everything else runs at full speed.",
+          "The best part: the function that is called can answer `DISABLE`. Then this place is not reported again. For coverage it is enough to know once that a line was reached, so in a loop only the first round costs something. Several tools can work side by side, each with its number. You will rarely call the module yourself. But your tools use it: coverage.py can do so since 3.12, and debuggers set breakpoints with it that cost nothing until they are reached."],
+      c: ["key","`sys.monitoring` reports chosen events and can switch single places off again."], on: ["core"], o: {"mem":{"l":"Watching cheaply","c":["a line in a loop","reported once, then DISABLE","almost full speed"],"hl":[2]}},
+      f: [["core","mem","good","reported once, then DISABLE"]], note: "COVERAGE_CORE=sysmon coverage run -m pytest", m: ["a line in a loop","reported once, then DISABLE","almost full speed"] },
+    { tag: "CONCEPT", n: "Small gifts", h: "What does the library save you?", v: "Python 3.12", 
+      p: ["The report prints three tours per page. For this everybody once wrote a function `chunks` with `range(0, n, 3)`. Now there is `itertools.batched(tours, 3)`. It gives tuples, takes any iterable, and the last one may be shorter; since 3.13 `strict=True` makes that an error. `Path.walk()` goes through a folder with all its subfolders and gives real paths, where `os.walk` gives texts.",
+          "Some gifts come without a changed line. `sum()` of floats now carries the lost digits along, so ten times 0.1 is exactly 1.0, while a loop with `+=` still gives 0.9999999999999999. A forgotten import gets the hint “Did you forget to import 'sys'?”. And `python -m sqlite3 tours.db` opens a small console for a database, without another program. Such things are in no headline, but they save time every week."],
+      c: ["key","`itertools.batched` for groups, `Path.walk` for folders, more exact `sum`."], on: ["report"], o: {"mem":{"l":"Small gifts","c":["7 tours","batched(tours, 3)","3, 3, 1"],"hl":[2]}},
+      f: [["report","mem","good","batched(tours, 3)"]], note: "for page in itertools.batched(tours, 3):", m: ["7 tours","batched(tours, 3)","3, 3, 1"] },
+    { tag: "CASE", n: "It does not install", h: "“No module named 'distutils'”: what now?", 
+      p: ["The club's server gets 3.12, and `pip install` of an old package ends with “No module named 'distutils'”. The package was removed after two years with a warning. In addition a new virtual environment no longer contains `setuptools`. So code that used `pkg_resources` failed as well, although it had never declared this dependency. It had always just been there. `asyncore`, `imp` and old aliases such as `assertEquals` are gone too.",
+          "First look for a newer version of the package; most have been repaired long ago. If there is none, `pip install setuptools` brings a replacement for `distutils`. `pkg_resources` was removed from setuptools itself in version 82 in February 2026. There `importlib.metadata` and `importlib.resources` are the way, and in an emergency `setuptools<82`. The lesson behind it: whatever you import must be in your list of dependencies, even if it happens to be there."],
+      c: ["warn","New environments have neither distutils nor setuptools. Declare what you import."], bad: ["break"], o: {"mem":{"l":"It does not install","c":["import distutils","removed in 3.12","ModuleNotFoundError"],"hl":[2]}},
+      f: [["break","mem","bad","removed in 3.12"]], note: "from importlib.metadata import version", m: ["import distutils","removed in 3.12","ModuleNotFoundError"] },
+    { tag: "PROBLEM", n: "Two quiet warnings", h: "What is wrong with `utcnow()` and `\"\\d\"`?", v: "Python 3.12", 
+      p: ["The report saves `datetime.utcnow()`. The value is the time in London, but the object does not know that: it has no zone. If somebody calls `.timestamp()` on it, Python takes it for local time, and the result is wrong by some hours. So it is deprecated since 3.12. `datetime.now(datetime.UTC)` gives the same time with a zone. Be careful when changing: a time with a zone and one without cannot be compared, that is a TypeError.",
+          "The second one concerns `re.compile(\"\\d+\")`. `\\d` is no escape sequence in a string, and Python has always left it unchanged. One day a new sequence could take its place, so it now gives a SyntaxWarning, and later an error. Write `r\"\\d+\"`. This warning comes when the file is compiled, thus only at the first start. In a container with ready `.pyc` files nobody sees it. A run with `python -W error -m compileall src` finds all places."],
+      c: ["warn","`utcnow()` has no zone, `\"\\d\"` needs an r. Both only warn, for now."], bad: ["break"], o: {"mem":{"l":"Two quiet warnings","c":["datetime.utcnow()","no zone in the object","read as local time"],"hl":[2]}},
+      f: [["break","mem","bad","no zone in the object"]], note: "datetime.now(UTC);  re.compile(r\"\\d+\")", m: ["datetime.utcnow()","no zone in the object","read as local time"] },
+    { tag: "RECAP", n: "The new report", h: "What does the report look like now?", 
+      p: ["The f-strings read like the sentence they print, without helper variables. `class Store[T]` says in one word what three lines said before, and `type Route` gives the long hint a name. `batched` makes the pages. The methods that replace others carry `@override`, and the checker in the pipeline makes sure that it is true. The times have a zone. The old package has been exchanged for a maintained one.",
+          "For the change itself the order was important. First the packages, because without them nothing starts. Then the warnings, made visible with `-W error`. The new syntax last, and only when no older version has to be supported any more. If you begin with the nice things, you mix two changes, and after an error you do not know which one it was. This order is right for every upgrade, not only for this one."],
+      c: ["key","Packages first, then warnings, and the new syntax at the end."], on: ["report"], o: {"mem":{"l":"The new report","c":["report for 3.11","packages, warnings, syntax","short and without warnings"],"hl":[2]}},
+      f: [["report","mem","good","packages, warnings, syntax"]], note: "ruff check --select UP --fix", m: ["report for 3.11","packages, warnings, syntax","short and without warnings"],
+      table: [["New or gone","What to do","Mind"],["free f-strings","same marks inside","short expressions only"],["def f[T], class C[T]","replaces TypeVar","not mixed with Generic"],["type X = …","names for hints","no isinstance"],["@override","with a checker","does nothing alone"],["distutils gone","newer package, setuptools","declare what you import"],["utcnow, \"\\d\"","now(UTC), r\"\\d\"","warnings only, at first"]] },
+  ],
+  code: { title: 'PYTHON', name: "report.py", src: `from itertools import batched
+from typing import override
+
+type Route = list[tuple[float, float]]
+
+class Store[T]:
+    def __init__(self, items: list[T]):
+        self.items = items
+    def pages(self, n: int):
+        return batched(self.items, n)
+
+class Style:
+    def mark(self, text: str) -> str:
+        return text
+
+class Loud(Style):
+    @override                                    # the checker compares it with Style
+    def mark(self, text: str) -> str:
+        return text.upper()
+
+def first[T](items: list[T]) -> T:
+    return items[0]
+
+tours = [{"name": "Lake", "days": ["Mon", "Wed"]}, {"name": "Ridge", "days": ["Sat"]},
+         {"name": "Forest", "days": ["Tue", "Fri"]}]
+style = Loud()
+for number, page in enumerate(Store(tours).pages(2), 1):
+    print(f"page {number}: {" | ".join(f"{style.mark(t["name"])} ({", ".join(t["days"])})" for t in page)}")
+
+print(f"{"\\n".join(
+    t["name"] for t in tours                     # line breaks and comments are allowed
+)!r}")
+print(first(tours)["name"], first.__type_params__, Store.__type_params__)
+print(Route, Route.__value__)`, out: `page 1: LAKE (Mon, Wed) | RIDGE (Sat)
+page 2: FOREST (Tue, Fri)
+'Lake\\nRidge\\nForest'
+Lake (T,) (T,)
+Route list[tuple[float, float]]
+` },
+  codes: [{ title: 'PYTHON', name: "changes.py", src: `import traceback
+import warnings
+from datetime import UTC, datetime
+
+type Tree = dict[str, Tree] | int                # may refer to itself
+print(Tree, type(Tree).__name__)
+try:
+    isinstance(5, Tree)
+except TypeError:
+    print("TypeError: an alias is not a class")
+
+t = "outside"
+squares = [t * t for t in range(4)]
+print(squares, t)                                # the loop name stays private
+
+def lengths():
+    return [1 / km for km in (4, 0)]
+try:
+    lengths()
+except ZeroDivisionError as e:
+    print("frames:", [f.name for f in traceback.extract_tb(e.__traceback__)][-1])
+
+total = 0.0
+for _ in range(10):
+    total += 0.1
+print(sum([0.1] * 10), total)
+
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    compile(r're.compile("\\d+")', "report.py", "exec")
+    old = datetime.utcnow()
+print([w.category.__name__ for w in seen], old.tzinfo)
+try:
+    old < datetime.now(UTC)
+except TypeError as e:
+    print("TypeError:", e)`, out: `Tree TypeAliasType
+TypeError: an alias is not a class
+[0, 1, 4, 9] outside
+frames: lengths
+1.0 0.9999999999999999
+['SyntaxWarning', 'DeprecationWarning'] None
+TypeError: can't compare offset-naive and offset-aware datetimes
+` }],
+  quiz: [["What does `isinstance(x, Route)` do after `type Route = list[int]`?",["It checks for a list","It raises a TypeError","It checks all elements"],1,"An alias made with `type` is an object of its own, only for hints."],["A subclass writes `@override` on a method that the base class does not have. What happens at run time?",["Nothing","A TypeError","A warning"],0,"Only a type checker reports it. The decorator just sets an attribute."],["What comes first when upgrading to 3.12?",["The new f-strings","The packages","`class Store[T]`"],1,"Without working packages nothing starts. New syntax comes at the end."]],
+  cheat: ["Inside `{ }` of an f-string: same quotes, backslashes, line breaks, comments.","`def f[T](x: list[T]) -> T:`, `class C[T: Base]:`, no TypeVar, no Generic.","`type X = …`: calculated late, may refer to itself, no isinstance.","`@override` works only together with mypy or Pyright.","Comprehensions run inside the function: up to twice as fast, no `<listcomp>` in tracebacks.","`itertools.batched(items, n)`, `Path.walk()`, exact `sum` of floats.","Gone: distutils, asyncore, imp, `assertEquals`; no setuptools in new environments.","`datetime.now(UTC)` instead of `utcnow()`; `r\"\\d\"` instead of `\"\\d\"`."],
+}),
+/* == end python-312 == */
 };
