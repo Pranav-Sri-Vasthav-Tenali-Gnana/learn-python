@@ -1223,4 +1223,168 @@ class Decisions:
         return [n for n, s in self._status.items() if s == "accepted"]`],
 ],
 /* == end documentation == */
+/* == code-review == */
+'code-review': [
+  ["m", "Which question should a reviewer answer first?", ["Does the change solve the right problem in a sensible way?","Are the names well chosen?","Is the code formatted according to PEP 8?","Could it be shorter?"], 0, "If the approach is wrong, all remarks on details are wasted."],
+  ["m", "What should no person have to comment on?", ["Missing edge cases","A gap between checking and saving","Layout, import order and unused variables","An unclear description"], 2, "Formatter and linter do that before the review begins."],
+  ["m", "What is the standard for approving a change, according to Google’s guide?", ["It is perfect","It definitely improves the health of the code, even if it is not perfect","The reviewer would have written it the same way","It has no more than 100 lines"], 1, "Waiting for perfection stops progress."],
+  ["m", "Why do you read the tests early in a review?", ["They are the shortest files","They contain most mistakes","CI does not run them","They show what the author expects, and which cases are missing"], 3, "Then you read the heart of the change with these cases in mind."],
+  ["m", "What is hardest to see in a diff?", ["What is missing: a case, a test, a place that should have been changed too","Renamed variables","New files","Deleted lines"], 0, "So search the project for other uses."],
+  ["m", "Which comment helps the author most?", ["“This is wrong.”","“I would do that differently.”","“If the list is empty, `max` raises here. Could we return None?”","“Have you thought about this?”"], 2, "Observation, consequence, proposal."],
+  ["m", "What does the prefix `nit:` mean?", ["The change may not be merged","A trifle; the author may ignore it","A question that must be answered","A security problem"], 1, "So nobody has to guess the weight."],
+  ["m", "What is the best way to get good reviews as an author?", ["Ask as many reviewers as possible","Send it on Friday","Write long comments in the code","Keep pull requests small, with one purpose"], 3, "Attention falls sharply after a few hundred lines."],
+  ["m", "You send clean-up and a new feature. How?", ["As two separate pull requests, or at least commits","As one, to save time","Only the feature, without telling of the clean-up","The clean-up without review"], 0, "In a mixture the reviewer cannot tell what is meant to change behaviour."],
+  ["m", "What belongs into the description of a pull request?", ["A list of all changed lines","The names of the reviewers","Why, what, how it was checked, and where you are unsure","Only the ticket number"], 2, "“Please look at the lock” directs the attention."],
+  ["m", "`checks = [lambda r: r[f] for f in fields]`. What do you say in the review?", ["Nothing, it is fine","All lambdas look at the last field, since they share the variable f","Lambdas may not stand in lists","f should be called field"], 1, "Late binding. Fix it with `lambda r, f=f: r[f]`."],
+  ["m", "A function reads the free seats, checks, and then saves. Which question matters most?", ["Is the list sorted?","Could the function be shorter?","Are there type annotations?","What if two requests do this at the same moment?"], 3, "Both can pass the check. A unique constraint in the database decides safely."],
+  ["m", "You write the same comment for the third time. What is sensible?", ["Turn it into a linter rule, a test or a line in the team guide","Block the pull request","Write it in capitals","Stop writing it"], 0, "People should not repeat what a machine can check."],
+  ["m", "Both solutions are fine, the reviewer prefers another one. Who decides?", ["The reviewer","The manager","The author","The first who approves"], 2, "A no needs a reason: facts or a rule of the team."],
+  ["m", "After two rounds of written comments there is no agreement. What now?", ["A third round","Talk briefly and write the result into the pull request","Merge without approval","Close the pull request"], 1, "Ten minutes of talking save days, and the result stays readable."],
+  ["m", "The author explains an unclear line in the reply to the comment. What is missing?", ["A thank you","An emoji","A second reviewer","The explanation in the code, by a better name or a comment there"], 3, "The next reader does not see the review."],
+  ["m", "Why are two reviewers not automatically better than one?", ["Each relies on the other","They cannot see each other’s comments","Git allows only one approval","It is forbidden for small changes"], 0, "For risky places name one responsible person, for example with CODEOWNERS."],
+  ["m", "Which reaction time is a good rule for a review?", ["One hour, whatever you are doing","A week","A first reaction within one working day","At the end of the sprint"], 2, "Waiting changes get conflicts, and the author loses the context."],
+  ["m", "How do you review code that an AI tool has written?", ["Not at all, it is tested","Like any other, and whoever submits it must be able to explain it","Only the formatting","Only by another AI tool"], 1, "It looks convincing, which makes mistakes harder to see."],
+  ["m", "A bug is found in the review. What makes the finding twice as valuable?", ["Naming who made it","A long discussion","A ticket for later","A test that fails without the correction"], 3, "Then the mistake cannot come back unnoticed."],
+  ["o", `fs = [lambda: n for n in range(3)]
+gs = [lambda n=n: n for n in range(3)]
+print([f() for f in fs], [g() for g in gs])`, ["[2, 2, 2] [0, 1, 2]","[0, 1, 2] [0, 1, 2]","[2, 2, 2] [2, 2, 2]","[0, 1, 2] [2, 2, 2]"], 0, "Without the default all lambdas share n, which is 2 at the end."],
+  ["o", `xs = [1, 2, 2, 3]
+for x in xs:
+    if x == 2:
+        xs.remove(x)
+print(xs)`, ["[1, 3]","[1, 2, 2, 3]","[1, 2, 3]","RuntimeError"], 2, "After the removal the next element moves up and is skipped."],
+  ["o", `d = {"a": 1, "b": 0}
+try:
+    for k in d:
+        if not d[k]:
+            del d[k]
+except RuntimeError:
+    print("RuntimeError", end=" ")
+print(d)`, ["{'a': 1}","RuntimeError {'a': 1}","RuntimeError {'a': 1, 'b': 0}","{'a': 1, 'b': 0}"], 1, "The deletion itself works. The loop notices the changed size at its next step and raises."],
+  ["o", `rows = (x for x in [1, 2, 3])
+print(max(rows), list(rows))`, ["3 [1, 2, 3]","3 [3]","1 [2, 3]","3 []"], 3, "The generator is used up after `max`."],
+  ["o", `def total(price, discount=None):
+    return price - (discount or 5)
+print(total(100), total(100, 10), total(100, 0))`, ["95 90 95","95 90 100","100 90 100","95 90 0"], 0, "0 is false, so the agreed 0 becomes the standard discount."],
+  ["o", `from datetime import datetime, timezone
+a = datetime(2026, 1, 1)
+b = datetime(2026, 1, 1, tzinfo=timezone.utc)
+try:
+    print(a == b, a < b)
+except TypeError:
+    print("TypeError")`, ["False False","TypeError","True False","False True"], 1, "Comparing for equality gives False, but `<` between naive and aware raises, before print runs."],
+  ["o", `print(0.1 * 3 == 0.3, round(0.5), round(1.5), int(0.29 * 100))`, ["True 1 2 29","False 1 2 29","False 0 2 28","False 0 1 28"], 2, "Reasons to use cents as int, or Decimal, for money."],
+  ["o", `def tag(items, prefix="x"):
+    for i, item in enumerate(items):
+        items[i] = prefix + item
+    return items
+a = ["1", "2"]
+b = tag(a)
+print(a is b, a)`, ["False ['1', '2']","False ['x1', 'x2']","True ['1', '2']","True ['x1', 'x2']"], 3, "The function changes the list of the caller. In the review ask whether that is intended."],
+  ["o", `import asyncio
+async def save():
+    return "saved"
+r = save()
+print(type(r).__name__)
+r.close()`, ["coroutine","str","Task","saved"], 0, "A forgotten `await`: nothing has been saved, there is only a coroutine object."],
+  ["o", `x = "SELECT * FROM t WHERE name = '{}'"
+name = "a' OR '1'='1"
+print(x.format(name).count("'"), "OR" in x.format(name))`, ["2 True","6 True","4 False","6 False"], 1, "The value has become part of the command. Use parameters instead."],
+  ["o", `def f(n):
+    assert (n > 0, "n must be positive")
+    return n
+print(f(-1))`, ["AssertionError: n must be positive","AssertionError","-1","SyntaxError"], 2, "A non-empty tuple is always true. Newer versions only warn about it."],
+  ["o", `tests = {"a": 1}
+def check(result):
+    try:
+        assert result == 2
+    except Exception:
+        return "passed"
+    return "ok"
+print(check(1), check(2))`, ["AssertionError","ok ok","passed passed","passed ok"], 3, "AssertionError is an Exception. This test can never fail, a point for every review."],
+  ["t", "What is the purpose of code review?", "It finds mistakes, above all in the thinking: forgotten cases, wrong assumptions. It keeps the code understandable, since the reviewer is the first reader without the author’s knowledge. It spreads knowledge, so that at least two people know each place, and it protects the structure. Studies show that finding bugs is only part of the gain. It is not an examination of the author and not a replacement for tests. The standard is whether the code base is better with the change than without it."],
+  ["t", "In which order do you review a pull request, and why?", "From the expensive to the cheap questions. First the description and the approach: is the right problem solved? If not, I say so at once. Then the tests, since they show the expectations and the missing cases. Then the heart of the change, slowly, with the cases none, one, many, twice, at the same time, and failures from outside. Then the rest: structure, names, wiring. Style last or not at all, because tools do it. So even a short review has dealt with the most important points."],
+  ["t", "What do you look for especially in Python code?", "Mutable defaults, late binding of loop variables in lambdas, `if x:` where 0 or an empty string is allowed, broad `except` that hides bugs, collections changed during iteration, generators used twice, arguments that are changed although they belong to the caller. Then money as float, datetimes without a zone, SQL built by f-strings, queries inside loops, and in asyncio missing `await` or blocking calls. A linter finds some of these; the meaning, for example whether 0 is allowed, only a person can judge."],
+  ["t", "How do you write review comments that are accepted?", "I describe the observation in the code, its consequence and, if I have one, a proposal: “If two requests come at once, both pass this check, and the second overwrites the first; could a unique constraint decide?” I speak about the code, not the person, and ask honest questions where I do not know something. I mark the weight, blocking, question, nit, so that the author does not have to guess, and I also say what I find good. For many remarks of the same kind one comment is enough."],
+  ["t", "What does a good author do before asking for a review?", "They keep the change small, with one purpose, and separate clean-up from new behaviour. Tools and tests are green. The description says why, what, how it was checked, and where they are unsure, which directs the attention. They have read their own diff from top to bottom and removed forgotten prints. Moved or generated code has its own commit so that it can be skipped. This saves at least one round, and small changes get much more careful reviews than large ones."],
+  ["t", "A pull request has 1,500 lines. What do you do?", "I do not pretend that I can review it. I ask the author for the idea, perhaps in a ten-minute talk, and check first whether the approach is right. Then I propose a cut: preparation without a change of behaviour, the core, the connections, each mergeable alone, if necessary behind a switch. If it really cannot be split, for example a mechanical renaming, I ask for separate commits and review the interesting one carefully. Above all I would talk about how the next feature can be sliced earlier."],
+  ["t", "How do you find mistakes that are not in the diff?", "The diff shows only changed lines, so I ask who else depends on them. I search the project for the changed name, the status or the field in the database. I go through a list: the empty case, very many, twice, at the same time, timeouts, wrong answers, old and new version running side by side during deployment, the way back. I look at whether there is a test that could fail, and how we would notice a failure in operation. Often a missing place or a missing time limit shows up."],
+  ["t", "How do you handle disagreement in a review?", "I find out what kind it is. Facts can be measured, for example the speed. Rules of the team decide questions of convention. If both solutions are fine, the author decides, and I approve with a remark. A no needs a reason with a consequence. After two rounds in writing I suggest a short talk and write the result into the pull request. If it is about the architecture, it goes into a decision record, and this review does not wait for it. As the author I first assume that my code was unclear."],
+  ["t", "What belongs to tools, and what to people?", "Tools: layout, import order, unused names, known traps such as mutable defaults, types, and all cases for which there are tests. They run before the commit and in CI, so a reviewer sees only green changes. People: is it the right problem, does the approach fit, what is missing, what happens at the same time or when a service fails, will the next person understand it? If a comment repeats itself, I turn it into a rule. But a tool with many false alarms trains people to ignore it."],
+  ["t", "A colleague always approves within a minute with “LGTM”. What do you do?", "I do not accuse, I change the conditions. I send smaller changes and ask for something specific: “Please check the lock in reserve(), I am unsure about two parallel requests.” I ask a question in person now and then, and show with my own reviews what helps. If it is a pattern of the team, I raise it there: perhaps there is no time planned for reviews, or nobody knows what is expected. For risky parts a responsible reviewer can be named. The aim is that approval means something again."],
+  ["c", "A linter rule", "Turn a repeated comment into a rule: `mutable_defaults(source)` returns a sorted list of `(line of the default, function name, parameter)` for each default that is a list, dict or set display, a comprehension of these, or a call to `list`, `dict` or `set`. Also for keyword-only parameters, methods and async functions. For lambdas the name is `\"<lambda>\"`.", `import ast
+def mutable_defaults(source):
+    out = []
+    for n in ast.walk(ast.parse(source)):
+        if isinstance(n, ast.FunctionDef):
+            for a, d in zip(n.args.args, n.args.defaults):
+                if isinstance(d, ast.List):
+                    out.append((d.lineno, n.name, a.arg))
+    return out`, `src = '''def a(x, y=[], *, z={}, ok=None):
+    pass
+class C:
+    async def b(self, s=set(), t=(), u=frozenset()):
+        return lambda q=[i for i in t]: q
+def c(p, q=1, r=dict(a=1)): pass
+'''
+assert mutable_defaults(src) == [(1, "a", "y"), (1, "a", "z"), (4, "b", "s"), (5, "<lambda>", "q"), (6, "c", "r")], mutable_defaults(src)
+assert mutable_defaults("def f(a, b='[]'): pass") == []`, `import ast
+BAD = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
+
+def is_mutable(d):
+    return isinstance(d, BAD) or (
+        isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id in ("list", "dict", "set"))
+
+def mutable_defaults(source):
+    out = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        a, name = node.args, getattr(node, "name", "<lambda>")
+        positional = a.posonlyargs + a.args
+        pairs = list(zip(positional[len(positional) - len(a.defaults):], a.defaults)) + list(zip(a.kwonlyargs, a.kw_defaults))
+        out += [(d.lineno, name, p.arg) for p, d in pairs if d is not None and is_mutable(d)]
+    return sorted(out)`],
+  ["c", "Three findings", "The starter passes at first sight, but a review found three mistakes: a changed argument, a discount of 0 that is ignored, and a generator that is used twice. Repair `invoice(lines, discount=None)`: `lines` is any iterable of `(name, cents)`; the result is a dict with `count`, `total` (integer cents after the discount in percent, rounded down) and `names` (sorted). Without a discount 5 percent apply. The input stays unchanged.", `def invoice(lines, discount=None):
+    if isinstance(lines, list):
+        lines.sort()
+    total = sum(c for _, c in lines)
+    names = [n for n, _ in lines]
+    return {"count": len(names), "total": total * (100 - (discount or 5)) // 100, "names": names}`, `mine = [("cup", 200), ("bag", 99)]
+assert invoice(mine, 10) == {"count": 2, "total": 269, "names": ["bag", "cup"]}
+assert mine == [("cup", 200), ("bag", 99)], "do not change the argument"
+assert invoice(mine, 0)["total"] == 299, "0 percent is a value"
+assert invoice(mine)["total"] == 284
+assert invoice(iter(mine), 0) == {"count": 2, "total": 299, "names": ["bag", "cup"]}, "a generator can be read only once"
+assert invoice([]) == {"count": 0, "total": 0, "names": []}`, `def invoice(lines, discount=None):
+    if discount is None:
+        discount = 5
+    lines = list(lines)
+    total = sum(cents for _, cents in lines)
+    return {"count": len(lines), "total": total * (100 - discount) // 100, "names": sorted(name for name, _ in lines)}`],
+  ["c", "Sort the comments", "A review tool gets comments as texts such as `\"nit: rename n\"` or `\"Blocking : two at once\"`. Write `summary(comments)`: the part before the first colon is the weight, if it is (without spaces, in any case) one of blocking, suggestion, question, nit, praise; otherwise the whole text is a question. Result: a dict with `merge` (True if nothing blocks) and `comments`, a list of `(weight, text)` sorted by weight in the order given above, with the original order inside each weight.", `ORDER = ["blocking", "suggestion", "question", "nit", "praise"]
+def summary(comments):
+    out = []
+    for c in comments:
+        weight, text = c.split(":")
+        out.append((weight, text.strip()))
+    return {"merge": "blocking" not in out, "comments": sorted(out)}`, `r = summary(["nit: rename n", "Blocking : two at once: seat 7", "Why 31.5?", "praise: nice test", "see http://x", "nit: a typo", "question: empty list?"])
+assert r["merge"] is False
+assert r["comments"] == [("blocking", "two at once: seat 7"), ("question", "Why 31.5?"), ("question", "see http://x"),
+    ("question", "empty list?"), ("nit", "rename n"), ("nit", "a typo"), ("praise", "nice test")], r["comments"]
+assert summary([]) == {"merge": True, "comments": []}
+assert summary(["nit: blocking"])["merge"] is True`, `ORDER = ["blocking", "suggestion", "question", "nit", "praise"]
+
+def parse(comment):
+    head, colon, rest = comment.partition(":")
+    weight = head.strip().lower()
+    if colon and weight in ORDER:
+        return weight, rest.strip()
+    return "question", comment.strip()
+
+def summary(comments):
+    parsed = sorted(map(parse, comments), key=lambda c: ORDER.index(c[0]))
+    return {"merge": all(weight != "blocking" for weight, _ in parsed), "comments": parsed}`],
+],
+/* == end code-review == */
 };

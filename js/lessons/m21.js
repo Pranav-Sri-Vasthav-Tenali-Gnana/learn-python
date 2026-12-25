@@ -1045,4 +1045,192 @@ end: no docstring
   cheat: ["Docstring: a command sentence, blank line, then units, limits, special cases, exceptions (PEP 257).","One style per project (Google, NumPy, Sphinx), checked by Ruff `D`; types only in annotations.","Examples as `>>> …`; run them: `python -m doctest file.py`, `pytest --doctest-modules`.","Pages: tutorial (learn), how-to (do), reference (look up), explanation (understand).","README: one sentence, one example, one command, links.","Sphinx: autodoc, intersphinx, large reference · Markdown tools: quick guides.","ADR: context, decision, consequences; numbered; superseded, never rewritten.","Changelog for people: Added, Changed, Deprecated, Removed, Fixed, Security."],
 }),
 /* == end documentation == */
+/* == code-review == */
+'code-review': lesson({
+  min: 30,
+  learn: ["Say what a review is for, and what tools should do instead","Read a change in a sensible order, from the purpose to the details","Find the mistakes that are typical of Python code","Write comments that name a consequence and say how important they are","Prepare a pull request that is easy to review","Deal with disagreement without winning or losing"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["author","Author","user","wants to merge"],["change","The change","code","small, one purpose"],["reviewer","Reviewer","search","asks questions"],["tools","Tools","gear","format, lint, types, tests"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Forty comments", h: "Why was the bug not found?", 
+      p: ["A pull request of the cinema team: 900 lines, “seat reservation and some clean-up”. The review brings forty comments: a blank line here, a better name there, single or double quotes. After three days all forty are done, two people are annoyed, and the change is merged. On Saturday evening two customers sit on the same seat. Between reading the free seats and saving there was a gap. The line was in the pull request. Nobody had said a word about it.",
+          "Studies at Microsoft and Google show that reviews find fewer functional mistakes than most people think. Their gain lies just as much in readable code and in shared knowledge. All the more it matters where you look first. In this lesson we take the order: what tools do, what you read first, which mistakes are typical in Python, how you say it, and how the author can make it easy for you."],
+      c: ["key","Attention is limited. Whoever spends it on quotes has none left for the gap."], on: ["reviewer"], o: {"mem":{"l":"Forty comments","c":["900 lines, 40 comments on style","look at the behaviour first","the double booking is found before Saturday"],"hl":[2]}},
+      f: [["reviewer","mem","good","look at the behaviour first"]], note: "# read free seats … save: what happens in between?", m: ["900 lines, 40 comments on style","look at the behaviour first","the double booking is found before Saturday"] },
+    { tag: "THEORY", n: "What it is for", h: "Is a review a search for errors?", 
+      p: ["A review has several purposes. It finds mistakes, above all in the thinking: a forgotten case, a wrong assumption. It keeps the code understandable, for the reviewer is the first person who has to read it without the author. It spreads knowledge, so that afterwards two people know the place. And it protects the structure, since somebody asks whether this belongs here at all.",
+          "What it is not: a test, an examination of the author, or a second developer who rewrites everything according to their own taste. Google’s guide for reviewers puts the standard like this: approve a change as soon as it definitely improves the health of the code, even if it is not perfect. There is no perfect code, only better code. The question is therefore not “would I have written it like that?” but “is the system better with it than without it, and do I understand it?”"],
+      c: ["key","The measure is “better than before and understandable”, not “as I would have done it”."], on: ["change"], o: {"mem":{"l":"What it is for","c":["“I would have used a class here”","does it improve the code definitely?","taste: leave it, or mark it as optional"],"hl":[2]}},
+      f: [["change","mem","good","does it improve the code definitely?"]], note: "approve = the code base gets better, not perfect", m: ["“I would have used a class here”","does it improve the code definitely?","taste: leave it, or mark it as optional"] },
+    { tag: "SOLUTION", n: "First the machines", h: "What should no person say any more?", 
+      p: ["Line length, quotes, order of imports, unused variables, missing annotations: no person should write a comment about these. `ruff format` settles the layout, `ruff check` finds unused imports and mutable defaults, mypy or Pyright checks the types, pytest the behaviour. They run before the commit, for example with pre-commit, and again in CI. The pull request reaches the reviewer only when all are green. This saves time, and it saves nerves: nobody argues with a formatter.",
+          "If you notice that you write the same comment for the third time, make a rule of it: a Ruff rule, a test, a line in the guide of the team. But do not switch on everything. A tool that reports a hundred false alarms trains people to look away. And green tools say nothing about whether the right thing was built. They only clear the view for that question."],
+      c: ["key","What a tool can say, no person should say."], on: ["tools"], o: {"mem":{"l":"First the machines","c":["comment “please sort the imports”","ruff with rule I in CI","never discussed again"],"hl":[2]}},
+      f: [["tools","mem","good","ruff with rule I in CI"]], note: "ruff format --check . && ruff check . && mypy src && pytest -q", m: ["comment “please sort the imports”","ruff with rule I in CI","never discussed again"],
+      table: [["Question","Who answers"],["layout, imports","formatter"],["unused, mutable default","linter"],["wrong type, None","type checker"],["known cases","tests"],["right problem, gap, names, structure","people"]] },
+    { tag: "SOLUTION", n: "The order", h: "Where do I start with 300 lines?", 
+      p: ["Not with line 1. First the description: which problem is being solved, and is it one? If the approach is wrong, all comments on details are wasted, so say it at once and stop. Second the tests: they tell you what the author thinks should happen, and which cases they have not thought of. Third the heart, the file with the actual decision, mostly 30 lines. There you read slowly. Only then the rest: callers, wiring, renamed things, quickly.",
+          "While reading, go through the questions by weight. Does it do the right thing, also in the edge cases? Is it safe, with secrets, with input from outside? What happens when something fails, or when two do it at the same time? Does it fit into the structure? Are the tests such that they could fail? Do I understand names and flow? And last of all the small things. If you have only ten minutes, you have still dealt with the most important ones."],
+      c: ["key","Purpose, tests, heart, rest. From the expensive questions to the cheap ones."], on: ["reviewer"], o: {"mem":{"l":"The order","c":["300 lines in 9 files","description, tests, heart of 30 lines","the big questions first"],"hl":[2]}},
+      f: [["reviewer","mem","good","description, tests, heart of 30 lines"]], note: "purpose → design → behaviour → failure → tests → names → details", m: ["300 lines in 9 files","description, tests, heart of 30 lines","the big questions first"] },
+    { tag: "PROBLEM", n: "Typical in Python", h: "Which mistakes do you look for?", 
+      p: ["Every language has its favourites, and trained eyes find them quickly. A mutable default, `def f(x, seen=[])`. A variable from a loop in a lambda, that has the last value for all. `if value:` where 0 or an empty text are allowed. `except Exception` that hides the bug. A list that is changed while the loop runs over it. `datetime.now()` without a time zone. Money as float. `is` instead of `==` for numbers and texts.",
+          "Then the ones of the second row: a generator that is used twice and is empty the second time. A dictionary or list that the function changes although it belongs to the caller. In asyncio a forgotten `await`, or a blocking call such as `time.sleep` and `requests` in a coroutine. A query inside a loop, the well-known N+1. SQL or a shell command built with an f-string. Part of this Ruff finds (`B006`, `B023`, `ASYNC`, `S608`), but by no means everything."],
+      c: ["warn","Learn the ten most frequent traps by heart. Then you see them in passing."], bad: ["change"], o: {"mem":{"l":"Typical in Python","c":["for f in fields: checks.append(lambda x: x[f])","all lambdas share the variable f","every check looks at the last field"],"hl":[2]}},
+      f: [["change","mem","bad","all lambdas share the variable f"]], note: "ruff check --select B,S,ASYNC,DTZ,PERF", m: ["for f in fields: checks.append(lambda x: x[f])","all lambdas share the variable f","every check looks at the last field"],
+      table: [["In the diff","The question"],["`=[]`, `={}` in a def","shared between calls?"],["`if x:`","are 0 and \"\" allowed values?"],["`except Exception`","which bug does it hide?"],["read, then write","who comes in between?"],["loop with a query","how many rows will there be?"],["f-string with SQL","who controls the value?"]] },
+    { tag: "CASE", n: "What is not there", h: "How do you find a missing line?", 
+      p: ["The most difficult mistakes do not stand in the diff, because they are missing. No test for the empty list. No limit for the number of tickets. No time limit for the call to the payment service. The new status is handled in three places, and a fourth place was not touched and so does not even appear in the pull request. The diff shows only what was changed. So for each change ask: who else uses this? And search the project for the name.",
+          "A small list of questions helps: what happens with nothing, with one, with very many? Twice in succession, twice at the same time? If the other side is slow, or answers nonsense? When the old version still runs during the deployment and the new one already writes into the database? Can it be undone? And: how will we notice in operation that it does not work? With the double booking, “twice at the same time” would have been enough."],
+      c: ["key","The diff shows what is there. Your task is to ask for what is missing."], on: ["reviewer"], o: {"mem":{"l":"What is not there","c":["new status in 3 places","search the project for it","the fourth place, unchanged and wrong"],"hl":[2]}},
+      f: [["reviewer","mem","good","search the project for it"]], note: "git grep -n \"Status\\.\" -- src/", m: ["new status in 3 places","search the project for it","the fourth place, unchanged and wrong"] },
+    { tag: "CONCEPT", n: "A good comment", h: "How do I say it so that it helps?", 
+      p: ["“This is wrong.” What is wrong, for whom, and what now? A good comment has three parts: observation, consequence, proposal. “If two customers book at the same moment, both see the seat as free here (line 42), and the second one overwrites the first. Could we let the database decide with a unique constraint?” The author can check that, and even disagree with it. And it is about the code, not about the person: “this function returns None” instead of “you forgot”.",
+          "Say how important it is, since the author cannot guess. Many teams use prefixes, known as Conventional Comments: `blocking:`, `suggestion:`, `question:`, `nit:` for trifles, `praise:`. A nit may be ignored, without a discussion. An honest question is often the best form: “What happens here with an empty list?” Either there is an answer, and it belongs into the code, or the author finds the mistake alone. And say what is good. That is information as well."],
+      c: ["key","Observation, consequence, proposal. And how important it is."], on: ["reviewer"], o: {"mem":{"l":"A good comment","c":["“This is wrong.”","what, for whom, what now","“blocking: two bookings at once overwrite each other, …”"],"hl":[2]}},
+      f: [["reviewer","mem","good","what, for whom, what now"]], note: "nit: `n` could be called `free_seats`", m: ["“This is wrong.”","what, for whom, what now","“blocking: two bookings at once overwrite each other, …”"] },
+    { tag: "SOLUTION", n: "Easy to review", h: "What can the author do?", 
+      p: ["The most important thing is the size. After some 400 lines attention falls sharply, an often quoted study of Cisco says, and everybody knows the joke: ten lines, ten comments, a thousand lines, “looks good to me”. So one purpose for each pull request. Clean-up and new function are separate. A large feature is cut into slices that can each be merged, if necessary behind a switch. Generated files and moved code get a commit of their own, so that they can be skipped.",
+          "Then the description: why, what, how did you check it, what are you unsure about? “Please look at `reserve()` above all, I am not sure about the lock” is worth more than a page of text. Before you ask for a review, read your own diff once from top to bottom, as if it were from somebody else. You will find the forgotten `print` yourself. That is not only politeness, it saves a whole round."],
+      c: ["key","Small, one purpose, with a why. And read it yourself first."], on: ["author"], o: {"mem":{"l":"Easy to review","c":["900 lines, three purposes","cut into three pull requests","three quick reviews instead of a slow one"],"hl":[2]}},
+      f: [["author","mem","good","cut into three pull requests"]], note: "Why · What · How checked · Where am I unsure", m: ["900 lines, three purposes","cut into three pull requests","three quick reviews instead of a slow one"] },
+    { tag: "CASE", n: "The seat", h: "What does the review of the heart look like?", 
+      p: ["Let us look at the lines. `free = load_free(show)`, then `if seat in free:`, then `save(show, seat, name)`. The names are good, the tests are green, Ruff is content. Now the questions. With one customer: fine. Twice in succession: the second one gets “taken”, fine. At the same moment: both load, both see the seat, both save. Between question and action there is a gap, just as with `exists` and `open`.",
+          "The proposal has to fit the cause. A lock in the program does not help, since four server processes run. It has to be decided by the one place that all share: a unique constraint on (show, seat), and `INSERT` either works or raises an IntegrityError. Then the check before it is only for a nicer message. Finally the reviewer asks for a test that would have failed before. A review that ends with a test is worth twice as much."],
+      c: ["key","Go through the cases: none, one, twice, at the same time. The heart deserves these four minutes."], on: ["change"], o: {"mem":{"l":"The seat","c":["seat in free, then save","two customers at once","both get seat 7; a unique constraint decides"],"hl":[2]}},
+      f: [["change","mem","good","two customers at once"]], note: "blocking: two requests can pass the check in line 42 before either saves", m: ["seat in free, then save","two customers at once","both get seat 7; a unique constraint decides"] },
+    { tag: "TRADE-OFF", n: "Different opinions", h: "What if we do not agree?", 
+      p: ["First ask what it is about. If facts decide, measure or try it: “is it slower?” has an answer. If a rule of the team decides, the rule counts. If neither, and both ways are fine, the author decides, because they have thought about it for longest and will maintain it. The sentence “I would do it differently, but it is fine” with an approval is a sign of strength. The reviewer’s no needs a reason, a yes does not.",
+          "After two rounds in writing, talk, for ten minutes, and write the result into the pull request so that others can read it. If the discussion is about the direction, it does not belong into this review but into a decision record. As the author, take a comment first as a sign that something could be misunderstood: explaining it only in the reply does not help the next reader. Improve the code or the comment in the code."],
+      c: ["key","Facts first, then team rules, then the author decides."], on: ["author"], o: {"mem":{"l":"Different opinions","c":["two rounds, no agreement","talk for ten minutes, write down the result","merged on the same day"],"hl":[2]}},
+      f: [["author","mem","good","talk for ten minutes, write down the result"]], note: "“I would do it differently, but this is fine. Approved.”", m: ["two rounds, no agreement","talk for ten minutes, write down the result","merged on the same day"] },
+    { tag: "CONCEPT", n: "Speed and culture", h: "How long may a review wait?", 
+      p: ["A change that waits gets old: conflicts, forgotten context, and the author begins two other things. Google recommends an answer within one working day, not the finished review, but a first reaction. Many teams have fixed times for it, for instance after lunch, so that nobody is torn out of their work. If many small pull requests wait for each other, the review is the bottleneck, and one more developer does not help at all.",
+          "Who reviews whom? Everybody, also beginners the experienced. A question such as “why is it done like this?” often hits the sore point. Two reviewers are not twice as good, since each relies on the other. For risky places, such as payment, login and migrations, a CODEOWNERS file names somebody who must look. And code from AI tools gets the same review. More so, because it looks convincing: whoever submits it must be able to explain it."],
+      c: ["key","First reaction within a day. Small changes flow, large ones get stuck."], on: ["author"], o: {"mem":{"l":"Speed and culture","c":["5 pull requests waiting for 3 days","conflicts, lost context","fixed review times, smaller changes"],"hl":[2]}},
+      f: [["author","mem","good","conflicts, lost context"]], note: "# CODEOWNERS:  /src/payment/  @payment-team", m: ["5 pull requests waiting for 3 days","conflicts, lost context","fixed review times, smaller changes"] },
+    { tag: "INTERVIEW", n: "Review this, please", h: "“What do you say about this code?”", 
+      p: ["You get 30 lines and the task to review them aloud. Do not begin with the names. Ask for the purpose: “What should it do, and how many calls are there?” Then say your order: “First I check whether it does the right thing, then the failure cases, then the structure, last the style.” Then name two or three real findings with their consequence and mark the weight: “This one would block for me, this one is a trifle.”",
+          "Also expected is the other direction: “How do you take criticism?” An example is best: a review in which you were wrong and what you changed. And “A colleague always writes LGTM. What do you do?” Make smaller pull requests, ask concretely: “Can you look at the lock in line 42?”, and talk about it in the team without blaming. In all three answers the interviewer listens for the same: whether people like to work with you."],
+      c: ["key","Purpose, order, two findings with consequence and weight. Friendly and clear."], on: ["reviewer"], o: {"mem":{"l":"Review this, please","c":["30 lines and ten minutes","ask, name the order, weigh","“This blocks, because … This is a nit.”"],"hl":[2]}},
+      f: [["reviewer","mem","good","ask, name the order, weigh"]], note: "“First behaviour, then failure, then structure, then style.”", m: ["30 lines and ten minutes","ask, name the order, weigh","“This blocks, because … This is a nit.”"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Machines do what machines can: format, lint, types, known cases. People ask whether the right thing is built, whether it holds when things go wrong or happen twice, and whether the next person understands it. Read the purpose, then the tests, then the heart of the change, and the rest quickly. And ask for what is missing, because the diff will not show it.",
+          "Comments name observation, consequence and proposal, and say how important they are. Authors send small changes with one purpose and read them themselves first. Approve what makes the code better, even if you would have done it differently. That was the module about clean code: idioms, functions, smells, safe changes, errors, documentation and the view of others. In all seven lessons the same question stood behind it: what will the next person need who works here?"],
+      c: ["key","Expensive questions first, small changes, and a tone that you would like to hear yourself."], on: ["change"], o: {"mem":{"l":"The rules","c":["a pull request","tools, purpose, tests, heart, what is missing","better code and two people who know it"],"hl":[2]}},
+      f: [["change","mem","good","tools, purpose, tests, heart, what is missing"]], note: "observation → consequence → proposal → weight", m: ["a pull request","tools, purpose, tests, heart, what is missing","better code and two people who know it"],
+      table: [["Situation","Do"],["style","a tool, not a comment"],["900 lines","ask to split it"],["a trifle","`nit:`, may be ignored"],["a real mistake","`blocking:` with the consequence and a test"],["matter of taste","the author decides"],["two rounds without a result","talk, write down the result"]] },
+  ],
+  code: { title: 'PYTHON', name: "traps.py", src: `# Eight lines from pull requests that look fine at first sight
+def remember(seat, seen=[]):                       # 1 mutable default
+    seen.append(seat)
+    return seen
+remember("A1")
+print("default:", remember("B2"))
+
+checks = {f: (lambda row: row[f]) for f in ("name", "mail")}      # 2 late binding
+print("lambda:", checks["name"]({"name": "Ann", "mail": "a@b"}))
+fixed = {f: (lambda row, f=f: row[f]) for f in ("name", "mail")}
+print("fixed: ", fixed["name"]({"name": "Ann", "mail": "a@b"}))
+
+def discount(percent=None):                        # 3 truth instead of None
+    return percent or 5
+print("0 percent becomes", discount(0))
+
+seats = ["A1", "A2", "A3", "B1"]                   # 4 changed during the loop
+for s in seats:
+    if s.startswith("A"):
+        seats.remove(s)
+print("left over:", seats)
+
+rows = (n for n in (3, 4))                         # 5 generator used twice
+print("sum:", sum(rows), "count:", len(list(rows)))
+
+print("float money:", 0.1 + 0.2 == 0.3, round(2.675, 2))          # 6 money as float
+
+def cheapest(prices):                              # 7 changes the caller's list
+    prices.sort()
+    return prices[0]
+mine = [9, 4, 7]
+cheapest(mine)
+print("my list:", mine)
+
+free, saved = {7}, {}                              # 8 the gap between question and action
+def reserve(name):
+    ok = 7 in free                                 # both ask …
+    yield
+    if ok:
+        saved[7] = name                            # … and both save
+a, b = reserve("Ann"), reserve("Bob")
+next(a); next(b)
+for r in (a, b):
+    next(r, None)
+print("seat 7 belongs to", saved[7], "- and Ann has a ticket too")`, out: `default: ['A1', 'B2']
+lambda: a@b
+fixed:  Ann
+0 percent becomes 5
+left over: ['A2', 'B1']
+sum: 7 count: 0
+float money: False 2.67
+my list: [4, 7, 9]
+seat 7 belongs to Bob - and Ann has a ticket too
+` },
+  codes: [{ title: 'PYTHON', name: "mini_review.py", src: `# A small reviewer: what a tool can find, no person has to say
+import ast
+
+source = '''
+def book(show, seats=[], *, cur):
+    if seats == None:
+        return
+    try:
+        cur.execute(f"INSERT INTO b VALUES ('{show}')")
+    except Exception:
+        pass
+    print("done")
+    return {s: (lambda: s) for s in seats}
+'''
+
+class Review(ast.NodeVisitor):
+    def __init__(self):
+        self.found = []
+    def say(self, node, weight, text):
+        self.found.append((node.lineno, weight, text))
+    def visit_FunctionDef(self, node):
+        for d in node.args.defaults:
+            if isinstance(d, (ast.List, ast.Dict, ast.Set)):
+                self.say(d, "blocking", "mutable default: shared between all calls")
+        self.generic_visit(node)
+    def visit_Compare(self, node):
+        if isinstance(node.ops[0], ast.Eq) and isinstance(node.comparators[0], ast.Constant) and node.comparators[0].value is None:
+            self.say(node, "nit", "use \`is None\`")
+        self.generic_visit(node)
+    def visit_ExceptHandler(self, node):
+        if len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
+            self.say(node, "blocking", "error is swallowed: nobody will notice a failure")
+        self.generic_visit(node)
+    def visit_Call(self, node):
+        name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+        if name == "execute" and isinstance(node.args[0], ast.JoinedStr):
+            self.say(node, "blocking", "SQL built with an f-string: injection")
+        if name == "print":
+            self.say(node, "question", "still needed?")
+        self.generic_visit(node)
+
+r = Review()
+r.visit(ast.parse(source))
+ORDER = ["blocking", "question", "nit"]
+for line, weight, text in sorted(r.found, key=lambda f: (ORDER.index(f[1]), f[0])):
+    print(f"{weight}: line {line}: {text}")
+print("not found by the tool: the lambda, the missing test, two bookings at once")`, out: `blocking: line 2: mutable default: shared between all calls
+blocking: line 6: SQL built with an f-string: injection
+blocking: line 7: error is swallowed: nobody will notice a failure
+question: line 9: still needed?
+nit: line 3: use \`is None\`
+not found by the tool: the lambda, the missing test, two bookings at once
+` }],
+  quiz: [["What do you read first in a pull request?",["Line 1 of the first file","The description: which problem is solved, and is the approach right?","The names of the variables"],1,"If the approach is wrong, comments on details are wasted."],["What does the prefix `nit:` tell the author?",["A trifle that may be ignored","The change must not be merged","A question about the tests"],0,"Weights save discussions."],["You and the author disagree, and both solutions are fine. Who decides?",["The more senior person","The reviewer","The author"],2,"A no needs a reason. Taste is none."]],
+  cheat: ["Tools first: format, lint, types, tests, in CI; no person comments on quotes.","Order: purpose → tests → heart → rest; behaviour, failure, structure, names, details.","Cases: none, one, many, twice, at the same time, slow or wrong answers from outside.","Ask for what is missing; `git grep` for the places that the diff does not show.","Python traps: `=[]`, late binding, `if x:`, broad `except`, float money, SQL with f-strings.","Comment: observation, consequence, proposal, weight (`blocking`, `question`, `nit`).","Author: small, one purpose, a why, own diff read first.","Approve what makes the code better; facts, team rules, then the author decides."],
+}),
+/* == end code-review == */
 };
