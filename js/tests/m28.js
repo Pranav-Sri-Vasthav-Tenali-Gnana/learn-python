@@ -1146,4 +1146,315 @@ class Calc(asyncio.Protocol):
             self.transport.write(b"%d\\n" % total)`],
 ],
 /* == end streams-protocols == */
+/* == async-iterators-context == */
+'async-iterators-context': [
+  ["m", "What does `async for x in it` do before each element?", ["It starts a new task","It calls `next(it)` in a thread","It awaits `it.__anext__()`","It awaits `it.__aiter__()`"], 2, "`__aiter__` is called once at the start and is an ordinary method. The waiting is in `__anext__`."],
+  ["m", "How do you call an async generator function `orders()`?", ["`await orders()`","`orders()` without `await`, and then `async for` over it","`asyncio.run(orders())`","`asyncio.create_task(orders())`"], 1, "The call gives you a generator, not a coroutine. `await` on it is a TypeError."],
+  ["m", "`async for o in orders(): await save(o)` with 100 orders, `save` takes 10 ms. How long does the saving take?", ["About one second, one after the other","About 10 ms, all at the same time","About 100 ms, ten at a time","It depends on the number of cores"], 0, "The body runs to its end before the next element is asked for. To overlap you need tasks."],
+  ["m", "What ends an `async for` loop normally?", ["StopIteration","GeneratorExit","CancelledError","StopAsyncIteration"], 3, "An async generator raises it by itself when its function ends."],
+  ["m", "You leave a loop over an async generator with `break`. What is true?", ["Its `finally` has run before the next line","It stays at its `yield` until somebody calls `aclose()` or the loop closes it later","It runs on in the background to its end","It raises GeneratorExit in your code"], 1, "Cleaning up may need an `await`, and the garbage collector cannot await."],
+  ["m", "What does `contextlib.aclosing(gen)` do?", ["It closes the event loop","It makes `gen` thread-safe","On leaving the `async with` block it calls `await gen.aclose()`","It prevents a `break`"], 2, "So the end of the generator happens at a place that you can see, in your own task."],
+  ["m", "How many `yield` does a function with `@asynccontextmanager` run through?", ["Exactly one","At most two","As many as you like","None"], 0, "What stands before it is the opening, what comes after it the closing. A second one raises a RuntimeError."],
+  ["m", "Why does the closing in an `@asynccontextmanager` belong in a `finally`?", ["Because `await` is allowed only there","Because the code after `yield` never runs otherwise","To make it faster","An error in the block appears at the `yield`, and without `finally` the closing would be skipped"], 3, "A CancelledError also arrives at the `yield`, so the `finally` helps there as well."],
+  ["m", "Which tool opens a number of resources that is known only at run time?", ["Nested `async with` lines","`AsyncExitStack` with `await stack.enter_async_context(cm)`","`aclosing`","`asyncio.gather`"], 1, "It closes them in reverse order, and also when opening one of them fails."],
+  ["m", "In which order does an AsyncExitStack close?", ["In the order of opening","All at the same time","The last one opened is closed first","By chance"], 2, "As with nested blocks: what was built on top goes first."],
+  ["m", "Why should an async generator not `yield` inside its own TaskGroup?", ["The code of the caller runs inside the open group and can be cancelled by it","It is a SyntaxError","The tasks of the group do not start","The results arrive in the wrong order"], 0, "The group cancels the task that is at work in its block. That is the caller, who knows nothing of it."],
+  ["m", "In which kind of function is a `yield` inside a TaskGroup all right?", ["In every async generator","In an ordinary generator","In a coroutine","In a function with `@asynccontextmanager`"], 3, "There the block of the caller really lies inside the group, with a clear start and end."],
+  ["m", "Two tasks call `anext()` on the same async generator while it is waiting. What happens?", ["Each gets every second element","RuntimeError: asynchronous generator is already running","Both get the same element","The second one waits"], 1, "A generator has one reader. For several workers put a queue in between."],
+  ["m", "How do you read only the first element, with None if there is none?", ["`next(it, None)`","`await it[0]`","`await anext(it, None)`","`it.first()`"], 2, "`anext` is a built-in since 3.10. If the generator holds something, close it afterwards."],
+  ["m", "What is NOT possible in an async generator?", ["`return value`","`await`","`try` and `finally`","a bare `return`"], 0, "It is a SyntaxError. `yield from` does not exist there either."],
+  ["m", "A pipeline of async generators: who sets the pace?", ["The source","The slowest generator in the middle","The event loop","The last consumer, which pulls one element after the other"], 3, "Nothing runs ahead. If you want to load ahead, you need a task and a queue."],
+  ["m", "You want to load two pages ahead while the report is working. What do you need?", ["`async for` twice","A second task and a `Queue(maxsize=2)`","`aclosing`","An async comprehension"], 1, "The loader puts, the report takes. The limit of the queue says how far ahead it may run."],
+  ["m", "What is `[x async for x in it if x.ok]`?", ["A SyntaxError","A list that is filled in parallel","An async comprehension: it reads `it` to the end and returns a list","A generator"], 2, "It is allowed inside a coroutine, and it waits element by element."],
+  ["m", "A class offers a connection with `async with`. Which methods does it have?", ["`__aenter__` and `__aexit__`, both awaited","`__enter__` and `__exit__`","`__aiter__` and `__anext__`","`__await__` and `close`"], 0, "They correspond to the ordinary pair but may wait when opening and closing."],
+  ["m", "Why is it often better if a generator gets the connection from outside?", ["It is faster","Because generators may not open connections","Because of the type hints","The caller owns it with `async with`, so a generator that is left open does no harm"], 3, "Context managers own things, generators hand things out."],
+  ["o", `import asyncio
+async def g():
+    for i in range(3):
+        await asyncio.sleep(0)
+        yield i * i
+print([x async for x in g()])`, ["[0, 1, 2]","[0, 1, 4]","<async_generator object g>","TypeError: 'async_generator' object is not iterable"], 1, "The comprehension awaits one element after the other."],
+  ["o", `import asyncio
+from contextlib import aclosing
+async def g():
+    try:
+        yield 1
+        yield 2
+    finally:
+        print("closed", end=" ")
+async def main():
+    async with aclosing(g()) as it:
+        async for x in it:
+            print(x, end=" ")
+            break
+    print("next")
+await main()`, ["1 next closed","1 2 closed next","1 next","1 closed next"], 3, "`aclosing` waits for the cleanup before the program goes on."],
+  ["o", `async def g():
+    yield 1
+async def main():
+    it = g()
+    print(await anext(it), await anext(it, "end"), end=" ")
+    try:
+        await anext(it)
+    except StopAsyncIteration:
+        print("stop")
+await main()`, ["1 end stop","1 None","1 1","StopIteration"], 0, "With a default there is no exception, without one it is StopAsyncIteration."],
+  ["o", `async def g():
+    yield 1
+try:
+    for x in g():
+        print(x)
+except TypeError as e:
+    print(e)`, ["1","'async for' requires an object with __aiter__ method, got list","'async_generator' object is not iterable","coroutine 'g' was never awaited"], 2, "The word `async` is missing in front of `for`."],
+  ["o", `from contextlib import asynccontextmanager
+@asynccontextmanager
+async def cm(name):
+    print("+" + name, end=" ")
+    try:
+        yield name
+    finally:
+        print("-" + name, end=" ")
+async def main():
+    try:
+        async with cm("a") as a, cm("b"):
+            print(a, end=" ")
+            raise ValueError
+    except ValueError:
+        print("E")
+await main()`, ["+a +b a E -b -a","+a +b a -b -a E","+a +b a -a -b E","+a a -a E"], 1, "Both are closed, the inner one first, and only then does the `except` get its turn."],
+  ["o", `from contextlib import asynccontextmanager
+@asynccontextmanager
+async def cm():
+    print("open", end=" ")
+    yield
+    print("close", end=" ")
+async def main():
+    try:
+        async with cm():
+            raise KeyError
+    except KeyError:
+        print("error")
+await main()`, ["open close error","open error close","KeyError","open error"], 3, "The error appears at the `yield`. Without `try` and `finally` the closing is left out."],
+  ["o", `import asyncio
+async def numbers():
+    for i in range(6):
+        yield i
+async def even(src):
+    async for x in src:
+        if x % 2 == 0:
+            yield x
+async def pairs(src):
+    buf = []
+    async for x in src:
+        buf.append(x)
+        if len(buf) == 2:
+            yield tuple(buf)
+            buf = []
+    if buf:
+        yield tuple(buf)
+print([p async for p in pairs(even(numbers()))])`, ["[(0, 2), (4,)]","[(0, 1), (2, 3), (4, 5)]","[(0, 2)]","[(0, 2, 4)]"], 0, "0, 2 and 4 get through the filter. The last group is incomplete and is handed out after the loop."],
+  ["o", `import asyncio
+log = []
+async def g():
+    for i in range(3):
+        log.append(f"g{i}")
+        yield i
+async def main():
+    async for x in g():
+        log.append(f"u{x}")
+    print(*log)
+await main()`, ["g0 g1 g2 u0 u1 u2","g0 u0 g1 u1 g2 u2","u0 g0 u1 g1 u2 g2","g0 u0 g1 g2 u1 u2"], 1, "The generator goes on only when the next element is wanted."],
+  ["o", `import asyncio
+async def g():
+    await asyncio.sleep(0.01)
+    yield 1
+async def main():
+    it = g()
+    r = await asyncio.gather(anext(it), anext(it), return_exceptions=True)
+    print([type(x).__name__ for x in r])
+await main()`, ["['int', 'int']","['int', 'StopAsyncIteration']","['int', 'RuntimeError']","['RuntimeError', 'RuntimeError']"], 2, "The first one is still waiting inside the generator when the second one wants to go in."],
+  ["o", `from contextlib import AsyncExitStack
+out = []
+async def note(x):
+    out.append(x)
+async def main():
+    async with AsyncExitStack() as s:
+        for x in "abc":
+            s.push_async_callback(note, x)
+        out.append("work")
+    print(out)
+await main()`, ["['a', 'b', 'c', 'work']","['work', 'a', 'b', 'c']","['work']","['work', 'c', 'b', 'a']"], 3, "The stack runs its callbacks when the block is left, the last one first."],
+  ["o", `class Count:
+    def __init__(self, n): self.n = n
+    def __aiter__(self): return self
+    async def __anext__(self):
+        if self.n == 0:
+            raise StopAsyncIteration
+        self.n -= 1
+        return self.n
+async def main():
+    c = Count(3)
+    print([x async for x in c], [x async for x in c])
+await main()`, ["[2, 1, 0] []","[2, 1, 0] [2, 1, 0]","[3, 2, 1] []","[0, 1, 2] []"], 0, "It is its own iterator, so after the first round it is used up."],
+  ["o", `import asyncio
+from contextlib import aclosing
+async def g():
+    try:
+        while True:
+            yield "x"
+    except GeneratorExit:
+        print("exit", end=" ")
+        raise
+    finally:
+        print("finally")
+async def main():
+    async with aclosing(g()) as it:
+        await anext(it)
+await main()`, ["nothing is printed","finally","exit finally","RuntimeError: async generator ignored GeneratorExit"], 2, "`aclose()` throws a GeneratorExit in at the `yield`. It is not an error for the caller."],
+  ["t", "What does `async for` do step by step, and in what does it differ from `for`?", "It calls `__aiter__()` once, an ordinary method that returns the iterator. Then it calls `__anext__()` for each element and awaits the result, until StopAsyncIteration is raised. Compared with `for` there is a possible pause before each element, in which the event loop can run other tasks. That does not make the loop parallel: the body runs to its end before the next element is asked for. You can use it only inside `async def`, and only on objects with these two methods, mostly async generators."],
+  ["t", "What happens to an async generator when its loop is left early, and what do you do about it?", "It stays suspended at its `yield`. Its cleanup may need an `await`, so the garbage collector cannot run it, but hands the generator to a hook of the event loop, which closes it later in a task of its own. Until then a connection or a lock stays taken, and the cleanup runs outside my time limits and with another context. So I wrap it in `async with aclosing(gen) as it`, which awaits `aclose()` on leaving. Or I change the design: the caller opens the resource with `async with`, and the generator only uses it."],
+  ["t", "Why is a `yield` inside a TaskGroup or `asyncio.timeout` of an async generator a mistake?", "Both blocks work by cancelling the task that has entered them. At the `yield` control goes to the caller while the block is still open. If a child of the group fails or the time runs out, the task is cancelled in the middle of the caller’s code, which has nothing to do with it. And if the generator is closed later by another task, the block is left in a task that never entered it, which is a RuntimeError. PEP 789 describes this. The way out is an `@asynccontextmanager` that owns the group and gives the caller a simple generator that reads from a queue."],
+  ["t", "How do you write a good async context manager?", "Mostly as a function with `@asynccontextmanager`: open, then `try: yield resource`, then `finally:` with the closing. So the closing runs after an error and after a cancel. The opening stands before the `try`, because what has not been opened need not be closed. The cleanup is short and has a time limit of its own, since it runs during a cancel too. I do not swallow errors. If it opens several things, I use nested `async with` or an AsyncExitStack, so that nothing stays open if the second opening fails."],
+  ["t", "A stream of a million rows is to be written to an API, ten at a time. How do you use an async generator here?", "As the producer only. The generator hides the pages of the database. One task reads it with `async for` and puts the rows into a `Queue(maxsize=20)`; ten workers take them out and send them, all in one TaskGroup. The limit of the queue slows the reading down to the speed of the API, so the memory stays small. At the end the producer calls `shutdown()`, and the workers return when the queue is empty. Several workers may not read the generator directly, because it can have only one reader at a time."],
+  ["t", "What is an AsyncExitStack good for?", "For a number of resources that is only known when the program runs, for example one connection per country. `enter_async_context` opens one and remembers its closing; on leaving, all are closed in reverse order, and also when one of the openings fails. I also use it in classes: in `__aenter__` I open everything into a local stack, and when all has worked, I take it over with `pop_all()` and close it in `__aexit__`. Without this, a failure of the second opening would leave the first open. For simple cleanups there is `push_async_callback`."],
+  ["t", "Compare an async generator with a coroutine that returns a list.", "The coroutine returns when everything is there: simple, but the first result comes late, and all of it lies in memory. The generator hands out element after element, so the consumer starts at once, and only one page is in memory. If the consumer stops early, the rest is never fetched. The price: the source stays open for as long as the consumer works, for example a transaction in the database, and the end needs care. For small results I return a list. For large or endless ones I take the generator, with a clear owner of the resource."],
+  ["t", "How do you merge several async sources into one stream?", "With one task per source and a common queue. A context manager opens a TaskGroup and starts for each source a loader that reads it with `async for` and puts the elements into a `Queue(maxsize=n)`. A counter or a small task that waits for all loaders calls `shutdown()` at the end. The caller gets a simple generator that reads from the queue. If he leaves early, the context manager cancels the loaders. The order between the sources is then that of arrival. If a source fails, the group ends everything, unless the loader handles the error itself."],
+  ["t", "How do you test an async generator?", "The source is an argument, so the test gives it a tiny one: an async generator over three prepared pages. The first test collects everything with an async comprehension and compares. The second leaves early inside `aclosing` and checks that the `finally` has run and that not more pages were fetched than necessary. The third lets the source fail in the middle and checks that the elements before arrive, the error comes out and everything is closed. I also test zero elements and an incomplete last group. No network and no waiting is needed for any of this."],
+  ["t", "Why does the ordinary garbage collection not suffice for async generators?", "When an ordinary generator is no longer referred to, Python calls `close()`, which runs the `finally` at once. In an async generator there may be an `await` in it, and an `await` needs a running loop that gets the turn. The garbage collector runs in the middle of any line and cannot wait. So asyncio installs hooks with `sys.set_asyncgen_hooks`: the generator is handed to the loop, which starts a task for `aclose()`. When the loop ends, `shutdown_asyncgens()` closes the rest. All this is a safety net and comes at a time that you do not control."],
+  ["c", "Page after page", "Write the async generator `rows(fetch, limit=None)`. `await fetch(n)` returns page n as a list, beginning with 1; an empty list means the end. Yield the rows one by one, at most `limit` of them, and never fetch a page that is not needed.", `async def rows(fetch, limit=None):
+    page, data = 1, []
+    while part := await fetch(page):
+        data += part
+        page += 1
+    for r in data[:limit]:
+        yield r`, `from contextlib import aclosing
+asked = []
+def source(*pages):
+    asked.clear()
+    async def fetch(n):
+        asked.append(n)
+        return pages[n - 1] if n <= len(pages) else []
+    return fetch
+async def read(*a):
+    return [r async for r in rows(*a)]
+P = ([1, 2], [3, 4], [5])
+assert await read(source(*P)) == [1, 2, 3, 4, 5] and asked == [1, 2, 3, 4]
+assert await read(source()) == [] and asked == [1]
+assert await read(source(*P), 3) == [1, 2, 3] and asked == [1, 2], asked
+assert await read(source(*P), 2) == [1, 2] and asked == [1], "page 2 was not needed"
+assert await read(source(*P), 0) == [] and asked == [], asked
+async with aclosing(rows(source(*P))) as it:
+    assert await anext(it) == 1 and asked == [1], "do not load ahead"`, `async def rows(fetch, limit=None):
+    if limit == 0:
+        return
+    page = 1
+    while part := await fetch(page):
+        for row in part:
+            yield row
+            if limit is not None:
+                limit -= 1
+                if limit == 0:
+                    return
+        page += 1`],
+  ["c", "Groups of n, closed properly", "Write the async generator `batched(source, n)`. It takes an async generator and yields lists of `n` elements, the last one may be shorter. When it is closed early, or an error happens, `source` has been closed (`aclose`) before `batched` ends.", `async def batched(source, n):
+    group = []
+    async for x in source:
+        group.append(x)
+        if len(group) == n:
+            yield group`, `from contextlib import aclosing
+closed = []
+async def numbers(k, fail=False):
+    try:
+        for i in range(k):
+            yield i
+        if fail:
+            raise ValueError("source")
+    finally:
+        closed.append(k)
+assert [g async for g in batched(numbers(5), 2)] == [[0, 1], [2, 3], [4]]
+assert [g async for g in batched(numbers(4), 2)] == [[0, 1], [2, 3]], "no empty group"
+assert [g async for g in batched(numbers(0), 2)] == []
+closed.clear()
+src = numbers(100)
+async with aclosing(batched(src, 3)) as it:
+    async for g in it:
+        break
+assert g == [0, 1, 2] and closed == [100], "the source must be closed as well"
+got = []
+try:
+    async for g in batched(numbers(3, fail=True), 2):
+        got.append(g)
+except ValueError:
+    pass
+else:
+    raise AssertionError("the error must come out")
+assert got == [[0, 1]]`, `from contextlib import aclosing
+async def batched(source, n):
+    group = []
+    async with aclosing(source):
+        async for x in source:
+            group.append(x)
+            if len(group) == n:
+                yield group
+                group = []
+        if group:
+            yield group`],
+  ["c", "Several sources, one stream", "Write the context manager `merge(*sources)`: `async with merge(a, b) as it:` gives an async iterator over the elements of all sources in the order of their arrival. The sources run side by side. When the block is left early, no task is left and all sources are closed.", `from contextlib import asynccontextmanager
+@asynccontextmanager
+async def merge(*sources):
+    async def read():
+        for s in sources:
+            async for x in s:
+                yield x
+    yield read()`, `import asyncio
+closed = []
+async def tick(name, s, n):
+    try:
+        for i in range(n):
+            await asyncio.sleep(s)
+            yield f"{name}{i}"
+    finally:
+        closed.append(name)
+async def all_of(*src):
+    async with merge(*src) as it:
+        return [x async for x in it]
+r = await asyncio.wait_for(all_of(tick("a", 0.1, 2), tick("b", 0.06, 1)), 5)
+assert r == ["b0", "a0", "a1"], r
+assert sorted(closed) == ["a", "b"]
+assert await asyncio.wait_for(all_of(), 2) == []
+closed.clear(); before = len(asyncio.all_tasks())
+async with asyncio.timeout(5):
+    async with merge(tick("x", 0.001, 10_000), tick("y", 0.001, 10_000)) as it:
+        async for v in it:
+            break
+assert len(asyncio.all_tasks()) == before, "a task is left"
+assert sorted(closed) == ["x", "y"], "the sources must be closed"`, `import asyncio
+from contextlib import aclosing, asynccontextmanager
+@asynccontextmanager
+async def merge(*sources):
+    q = asyncio.Queue(maxsize=10)
+    open_sources = len(sources)
+    async def load(source):
+        nonlocal open_sources
+        async with aclosing(source):
+            async for x in source:
+                await q.put(x)
+        open_sources -= 1
+        if not open_sources:
+            q.shutdown()
+    async def read():
+        try:
+            while True:
+                yield await q.get()
+        except asyncio.QueueShutDown:
+            return
+    if not sources:
+        q.shutdown()
+    async with asyncio.TaskGroup() as tg:
+        tasks = [tg.create_task(load(s)) for s in sources]
+        yield read()
+        for t in tasks:
+            t.cancel()`],
+],
+/* == end async-iterators-context == */
 };

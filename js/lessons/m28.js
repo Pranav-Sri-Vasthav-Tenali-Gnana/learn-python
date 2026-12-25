@@ -789,4 +789,230 @@ await main()`, out: `in order: True
   cheat: ["A race in asyncio: shared knowledge → `await` → act on it. Without an `await` in between no lock is needed.","`async with lock:` then look again. Or store the task: `self.task = asyncio.create_task(load())`, all await it.","`asyncio.Lock`: fair, not reentrant, one loop, one thread. Never `threading.Lock` across an `await`.","`BoundedSemaphore(5)`: at most 5 at once, one common object. Per second: token bucket.","`Queue(maxsize=100)`: `put` waits when it is full, so the producer is slowed down.","`q.shutdown()` (3.13): the rest still comes out, then `asyncio.QueueShutDown`. `immediate=True` throws it away.","`task_done()` in `finally`, otherwise `join()` hangs. Workers belong in a TaskGroup.","From a thread: `asyncio.run_coroutine_threadsafe(coro, loop)`."],
 }),
 /* == end async-sync-primitives == */
+/* == async-iterators-context == */
+'async-iterators-context': lesson({
+  min: 30,
+  learn: ["Say what `async for` and `async with` do step by step","Write an async generator for a paged source","Close generators in time with `aclosing`","Build context managers with `asynccontextmanager` and `AsyncExitStack`","Connect generators to a pipeline, and make it faster with a queue","Explain why a `yield` inside a TaskGroup or a timeout is dangerous"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["src","Order service","db","gives 100 orders per page"],["gen","Async generator","bolt","waits and yields"],["ctx","async with","shield","opens and closes"],["use","Report","chart","takes order after order"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The endless list", h: "How do you read what comes in portions?", 
+      p: ["A report goes over all orders of a year. The service gives them out in pages of a hundred, and each page is a request that takes 50 ms. The code that writes the report does not want to know about pages. It wants to say: for each order, do this. With an ordinary generator that is easy, but an ordinary generator cannot `await`. While it fetched the next page, the whole loop would stand still.",
+          "If you load all pages first and return a list, the report waits a minute for its first line and holds a million orders in memory. What we need is a loop that may wait between two elements. That is `async for`. And its sister, `async with`, is a block that may wait when it is entered and left, for example to open a connection. Both look harmless. The hard part is the end: who closes the connection when somebody leaves the loop early?"],
+      c: ["key","`async for`: may wait before each element. `async with`: may wait at the start and at the end."], on: ["src"], o: {"mem":{"l":"The endless list","c":["pages of 100, 50 ms each","order after order","without holding up the loop"],"hl":[2]}},
+      f: [["src","mem","good","order after order"]], note: "async for order in orders(2026):", m: ["pages of 100, 50 ms each","order after order","without holding up the loop"] },
+    { tag: "THEORY", n: "What the loop does", h: "How does `async for` work inside?", 
+      p: ["You know the ordinary `for`: it calls `iter(x)` and then `next(it)` again and again, until StopIteration comes. `async for` is the same with other names. It calls `x.__aiter__()`, which is an ordinary method, and then `await it.__anext__()` for each element, until StopAsyncIteration comes. The difference is the word `await`: before each element the task may wait, and the loop can run others.",
+          "So any class with these two methods can be used. In practice you hardly ever write them, because an async generator does it for you, as the next step shows. But you need the names to read error messages: “'async for' requires an object with __aiter__ method, got list” means that you used `async for` on something that is an ordinary list. The other way round, “'async_generator' object is not iterable” says that the `async` is missing in front of the `for`."],
+      c: ["key","`async for x in it` is a loop around `x = await it.__anext__()`."], on: ["use"], o: {"mem":{"l":"What the loop does","c":["__aiter__()","await __anext__(), again and again","StopAsyncIteration ends it"],"hl":[2]}},
+      f: [["use","mem","good","await __anext__(), again and again"]], note: "order = await anext(it)", m: ["__aiter__()","await __anext__(), again and again","StopAsyncIteration ends it"] },
+    { tag: "SOLUTION", n: "A generator that waits", h: "How do you hide the pages?", 
+      p: ["Write `async def` and use `yield` inside: this is an async generator. `async def orders(year): page = 1; while rows := await fetch(year, page): for r in rows: yield r; page += 1`. The report simply says `async for order in orders(2026)`. The generator runs up to the first `yield`, hands over an order and sleeps until the next one is wanted. Only when the hundred orders of a page are used up does it fetch the next page.",
+          "So at any moment there is only one page in memory, and the first line of the report appears after 50 ms. Note the call: `orders(2026)` has no `await`, since it gives you a generator and not a result. An `await` belongs only to coroutines. And an async generator cannot `return` a value; a bare `return` ends it. There is also no `yield from`: to pass on another async generator you write a small loop."],
+      c: ["key","`async def` with `yield` is an async generator. Call it without `await`, read it with `async for`."], on: ["gen"], o: {"mem":{"l":"A generator that waits","c":["fetch page 1","yield 100 times","fetch page 2, only when it is needed"],"hl":[2]}},
+      f: [["gen","mem","good","yield 100 times"]], note: "async def orders(year): ... yield order", m: ["fetch page 1","yield 100 times","fetch page 2, only when it is needed"] },
+    { tag: "PROBLEM", n: "It is not faster", h: "Does `async for` run in parallel?", 
+      p: ["Many people read “async” and expect speed. `async for order in orders(): await save(order)` handles one order after the other. The next element is asked for only when the body of the loop is done. If fetching takes 50 ms and saving 10 ms, a page with a hundred orders needs a bit more than a second, no matter how much `async` there is in it. Only other tasks profit, since they can run while this one waits.",
+          "That is not a mistake but the meaning of a loop: one after the other, in order. If you want to save several at the same time, you have to say so, with tasks. For a small number you can start them in a TaskGroup, for a long stream you use workers with a queue. The generator is then the producer: `async for order in orders(): await q.put(order)`. A later step does exactly this."],
+      c: ["warn","`async for` waits politely, but it handles one element after the other."], bad: ["use"], o: {"mem":{"l":"It is not faster","c":["100 orders, 10 ms each","async for ... await save()","one second, one by one"],"hl":[2]}},
+      f: [["use","mem","bad","async for ... await save()"]], note: "async for o in orders(): await save(o)   # sequential", m: ["100 orders, 10 ms each","async for ... await save()","one second, one by one"] },
+    { tag: "PROBLEM", n: "Left early", h: "Who closes the connection after a `break`?", 
+      p: ["The generator opens a connection and closes it in a `finally`. The report looks for the first unpaid order and then does `break`. Now the generator stands at its `yield`, half finished. With an ordinary generator Python closes it as soon as nobody refers to it any more. An async one needs an `await` for its cleanup, and the garbage collector cannot wait. So it hands the generator over to the event loop, which closes it some time later, in a task of its own.",
+          "“Some time later” is the trouble. Your next line runs while the connection is still open. The cleanup runs in another task, so a ContextVar has another value there, and a time limit no longer applies. If the generator is still stored in a variable, for example because of an exception with its traceback, it stays open for longer. At the end `asyncio.run` closes the rest, but in a server the end comes only with the next release."],
+      c: ["warn","After `break` an async generator is not closed at once. Its `finally` runs later, elsewhere."], bad: ["gen"], o: {"mem":{"l":"Left early","c":["break after the first hit","the generator stands at its yield","the connection stays open"],"hl":[2]}},
+      f: [["gen","mem","bad","the generator stands at its yield"]], note: "async for o in orders(): if o.unpaid: break", m: ["break after the first hit","the generator stands at its yield","the connection stays open"] },
+    { tag: "SOLUTION", n: "Close it yourself", h: "How do you make the end certain?", v: "Python 3.10", 
+      p: ["`async with aclosing(orders(2026)) as it:` from the module `contextlib` solves it. Inside you write your `async for order in it`. When the block is left, by `break`, by `return`, by an error or at its normal end, `aclosing` calls `await it.aclose()`. This throws a GeneratorExit into the generator at its `yield`, the `finally` runs, and only when it is done does your program go on. Everything happens in your own task and at a place that you can see.",
+          "Do you always need it? If the loop runs to the end, no, since the generator then cleans up after itself. If it can be left early, yes, as soon as the generator holds something: a connection, a file, a lock, a cursor. A second way is often even nicer: the generator does not open anything itself. The caller opens the connection with `async with` and hands it in. Then the owner is clear, and an open generator does no harm."],
+      c: ["key","Whoever may leave the loop early wraps the generator in `aclosing`."], on: ["ctx"], o: {"mem":{"l":"Close it yourself","c":["async with aclosing(gen) as it","break","aclose() runs now, in your task"],"hl":[2]}},
+      f: [["ctx","mem","good","break"]], note: "async with aclosing(orders(2026)) as it:", m: ["async with aclosing(gen) as it","break","aclose() runs now, in your task"] },
+    { tag: "THEORY", n: "A door that waits", h: "How does `async with` work?", 
+      p: ["`async with x as y:` calls `y = await x.__aenter__()`, runs the block, and then calls `await x.__aexit__(...)`, in the case of an error too. It is the ordinary `with`, but opening and closing may wait: getting a connection from the pool, starting a transaction, saying goodbye to a server. If `__aexit__` returns something true, the error is swallowed. You have used it already: Lock, Semaphore, TaskGroup and `timeout` are all such objects.",
+          "Mostly you write it as a function: `@asynccontextmanager` above an async generator with exactly one `yield`. What stands before it opens, what comes after it closes. The `yield` must be in a `try`, and the closing in a `finally`, or it is left out after an error. Cancelling comes in here too, as a CancelledError at the `yield`. So a well-built context manager makes cancelling harmless for everybody who uses it."],
+      c: ["key","Before the `yield` open, after it close, and the closing in a `finally`."], on: ["ctx"], o: {"mem":{"l":"A door that waits","c":["__aenter__: get a connection","your block","__aexit__: give it back, in any case"],"hl":[2]}},
+      f: [["ctx","mem","good","your block"]], note: "@asynccontextmanager", m: ["__aenter__: get a connection","your block","__aexit__: give it back, in any case"] },
+    { tag: "CONCEPT", n: "A stack of doors", h: "What if you do not know how many?", 
+      p: ["The report writes one file for each country, and which countries there are you only know when the program runs. You cannot write down the `async with` lines in advance. An `AsyncExitStack` collects them: `conn = await stack.enter_async_context(connect(c))` opens one and remembers its closing. When the block of the stack is left, everything is closed, the last one first. If opening the third fails, the first two are still closed properly.",
+          "There are more uses. `stack.push_async_callback(f, x)` remembers any cleanup, even without a context manager. `stack.pop_all()` hands everything over to a new stack, for example when the opening has succeeded and the resources should live on in an object. This is how you write a class that opens several things in its `__aenter__` without a leak: everything goes into a local stack first, and only when all has worked is it moved to `self`."],
+      c: ["key","`AsyncExitStack` opens as many as you like and closes them in reverse order."], on: ["ctx"], o: {"mem":{"l":"A stack of doors","c":["open de, fr, it","an error somewhere","close it, fr, de"],"hl":[2]}},
+      f: [["ctx","mem","good","an error somewhere"]], note: "conn = await stack.enter_async_context(connect(c))", m: ["open de, fr, it","an error somewhere","close it, fr, de"] },
+    { tag: "CASE", n: "A line of generators", h: "How do you connect small steps?", 
+      p: ["Reading, picking out, putting into groups of fifty, writing. Each step can be a small async generator that takes another one as its input: `unpaid(orders(2026))`, and around it `batched(…, 50)`. The last one, the report, pulls. It asks for a group, `batched` asks for orders until it has fifty, `unpaid` asks until one fits, `orders` fetches a page. Nothing runs ahead, and each part can be tested alone with a tiny source.",
+          "You have to write the helpers yourself, since `itertools` does not know `async for`, and `itertools.batched` works for ordinary iterables only. Short comprehensions do exist: `[o async for o in it if o.unpaid]`. Remember the closing: `aclosing` around the last generator closes only this one. The inner ones are left to the garbage collector, unless each stage closes its source itself. So long chains with resources are often better served by queues and tasks."],
+      c: ["key","Each stage pulls from the one before. The last one sets the pace."], on: ["gen"], o: {"mem":{"l":"A line of generators","c":["report wants 50","batched pulls, unpaid filters","orders fetches a page"],"hl":[2]}},
+      f: [["gen","mem","good","batched pulls, unpaid filters"]], note: "async for group in batched(unpaid(orders(2026)), 50):", m: ["report wants 50","batched pulls, unpaid filters","orders fetches a page"] },
+    { tag: "PROBLEM", n: "A yield in the wrong place", h: "Why must you not `yield` inside a TaskGroup?", 
+      p: ["An idea that nearly everybody has once: a generator that opens a TaskGroup inside, starts loaders in it and yields the results as they come. It seems to work. But at the `yield` the generator is left while the group is still open. The group believes that the code in its block is the generator. In truth the code of the caller is running at this moment. If a loader fails, the group cancels the task of the caller, somewhere, in the middle of a line that has nothing to do with it.",
+          "The same goes for `async with asyncio.timeout(5): yield x`. The clock runs on while the caller is busy with the element, and then the caller is hit by a CancelledError. If the generator is closed by the garbage collector in another task, the block is left in a task that never entered it, and you get a RuntimeError. PEP 789 describes the problem in detail. In a function with `@asynccontextmanager` it is allowed, because there the block of the caller really lies inside."],
+      c: ["warn","No `yield` inside a TaskGroup or a `timeout` of an async generator."], bad: ["gen"], o: {"mem":{"l":"A yield in the wrong place","c":["yield inside the group","the caller’s code runs","a loader fails: the caller is cancelled"],"hl":[2]}},
+      f: [["gen","mem","bad","the caller’s code runs"]], note: "async with asyncio.TaskGroup() as tg: yield x   # don’t", m: ["yield inside the group","the caller’s code runs","a loader fails: the caller is cancelled"] },
+    { tag: "SOLUTION", n: "Loading ahead", h: "How does the pipeline get faster?", 
+      p: ["While the report writes, the next page could already be on its way. For this you need a second task and a queue between the two: the loader puts, the report takes. With `Queue(maxsize=2)` it stays at most two pages ahead. And who owns the task? Not the generator, as we have just seen, but a context manager: `async with prefetch(orders(2026)) as it:`. Its block encloses the TaskGroup, and leaving it ends the loader.",
+          "Inside, the loader runs `async for x in source: await q.put(x)` and then `q.shutdown()`. The generator for the caller only reads from the queue and holds nothing. So the caller may leave early: the context manager cancels the loader, and everything is closed. The same form serves to mix several sources into one stream, one loader for each. Look at the second program: with a page time of 50 ms and work of 50 ms, the time falls nearly to half."],
+      c: ["key","A context manager owns the tasks, a simple generator hands out the results."], on: ["use"], o: {"mem":{"l":"Loading ahead","c":["loader → queue(2) → report","load and write overlap","nearly half the time"],"hl":[2]}},
+      f: [["use","mem","good","load and write overlap"]], note: "async with prefetch(orders(2026)) as it:", m: ["loader → queue(2) → report","load and write overlap","nearly half the time"] },
+    { tag: "INTERVIEW", n: "Generator or coroutine?", h: "What do they ask about it?", 
+      p: ["“What is the difference between `async def` with `return` and with `yield`?” The first is a coroutine function: you await it and get one value. The second is an async generator function: you do not await it, but walk over it. Forget the difference, and you get “'async_generator' object can't be awaited”. “And when is it cleaned up?” Now you can tell the story of the `break`, and of `aclosing`. Few candidates know it.",
+          "A third favourite: “How do you read the first element only?” With `await anext(it)`, since 3.10, or `await anext(it, None)` with a default, and then `aclose()`. And: “Can two tasks read from the same generator?” No. If one calls `anext` while another is still waiting in it, there is a RuntimeError: “asynchronous generator is already running”. Several readers need a queue in between. That is also the answer for sharing the work."],
+      c: ["key","Coroutine: one value, `await`. Async generator: many values, `async for`, one reader."], on: ["gen"], o: {"mem":{"l":"Generator or coroutine?","c":["await orders()","TypeError","async for, or anext()"],"hl":[2]}},
+      f: [["gen","mem","good","TypeError"]], note: "first = await anext(it, None)", m: ["await orders()","TypeError","async for, or anext()"] },
+    { tag: "RECAP", n: "The report is ready", h: "Which form for which purpose?", 
+      p: ["The report now reads like a sentence. `orders` hides the pages, `prefetch` loads two pages ahead, `aclosing` closes when the search ends early, and the connection belongs to the caller. In the review there are two questions. Can this loop be left before its end? Then somebody must close the generator. Is there a `yield` inside a group, a timeout or a lock? Then the caller’s code runs inside it, and that is hardly ever intended.",
+          "Remember the picture of ownership. A context manager owns things and has a clear end. A generator hands things out and may stand still for a long time. If a generator starts to own connections and tasks, turn it into a context manager that gives you a generator. This little shift solves most of the trouble with async generators, and libraries such as httpx do the same with `async with client.stream(...) as r`."],
+      c: ["key","Context managers own, generators hand out."], on: ["use"], o: {"mem":{"l":"The report is ready","c":["may the loop be left early?","who owns the connection?","aclosing, or a context manager"],"hl":[2]}},
+      f: [["use","mem","good","who owns the connection?"]], note: "async with client.stream(\"GET\", url) as r: async for line in r.aiter_lines():", m: ["may the loop be left early?","who owns the connection?","aclosing, or a context manager"],
+      table: [["You want","Use"],["element after element, with waiting","async for over an async generator"],["only the first one","await anext(it, None), then aclose()"],["leave early","async with aclosing(gen) as it"],["open and close with waiting","@asynccontextmanager"],["an unknown number of resources","AsyncExitStack"],["load ahead, mix sources","context manager + TaskGroup + Queue"]] },
+  ],
+  code: { title: 'PYTHON', name: "orders.py", src: `import asyncio
+from contextlib import aclosing
+
+log = []
+
+async def fetch(page):
+    await asyncio.sleep(0.005)
+    log.append(f"page {page}")
+    return [page * 10 + i for i in range(3)] if page <= 3 else []
+
+async def orders():
+    log.append("open")
+    try:
+        page = 1
+        while rows := await fetch(page):
+            for row in rows:
+                yield row
+            page += 1
+    finally:
+        await asyncio.sleep(0)                 # closing may wait, too
+        log.append("closed")
+
+async def main():
+    print([o async for o in orders()])
+    print(log)
+
+    log.clear()
+    async with aclosing(orders()) as it:
+        async for o in it:
+            if o == 11:
+                break
+    log.append("next line")
+    print(log)                                 # closed before the next line
+
+    log.clear()
+    it = orders()
+    async for o in it:
+        if o == 11:
+            break
+    log.append("next line")
+    print(log)                                 # still open!
+    await it.aclose()
+    print(log[-1])
+
+await main()`, out: `[10, 11, 12, 20, 21, 22, 30, 31, 32]
+['open', 'page 1', 'page 2', 'page 3', 'page 4', 'closed']
+['open', 'page 1', 'closed', 'next line']
+['open', 'page 1', 'next line']
+closed
+` },
+  codes: [{ title: 'PYTHON', name: "prefetch.py", src: `import asyncio, time
+from contextlib import asynccontextmanager
+
+async def pages(n, seconds):
+    for page in range(n):
+        await asyncio.sleep(seconds)           # the request
+        yield page
+
+@asynccontextmanager
+async def prefetch(source, ahead=2):
+    q = asyncio.Queue(maxsize=ahead)
+
+    async def load():
+        async for x in source:
+            await q.put(x)
+        q.shutdown()
+
+    async def read():                          # owns nothing, may be left early
+        try:
+            while True:
+                yield await q.get()
+        except asyncio.QueueShutDown:
+            return
+
+    async with asyncio.TaskGroup() as tg:      # yield here is fine: a context manager
+        loader = tg.create_task(load())
+        yield read()
+        loader.cancel()                        # nothing more is needed
+
+async def report(it):
+    out = []
+    async for page in it:
+        await asyncio.sleep(0.05)              # the work with one page
+        out.append(page)
+    return out
+
+async def main():
+    t = time.perf_counter()
+    print(await report(pages(6, 0.05)))
+    slow = time.perf_counter() - t
+
+    t = time.perf_counter()
+    async with prefetch(pages(6, 0.05)) as it:
+        print(await report(it))
+    fast = time.perf_counter() - t
+    print("overlapping is faster:", fast < slow * 0.8)
+
+    async with prefetch(pages(1000, 0.001)) as it:
+        async for page in it:
+            if page == 3:
+                break
+    print("left early, tasks running:", len(asyncio.all_tasks()))
+
+await main()`, out: `[0, 1, 2, 3, 4, 5]
+[0, 1, 2, 3, 4, 5]
+overlapping is faster: True
+left early, tasks running: 1
+` }, { title: 'PYTHON', name: "many_doors.py", src: `import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
+
+@asynccontextmanager
+async def connect(country):
+    if country == "xx":
+        raise ConnectionError(country)
+    print("open", country)
+    try:
+        yield country.upper()
+    finally:
+        await asyncio.sleep(0)
+        print("close", country)
+
+async def open_all(countries):
+    async with AsyncExitStack() as stack:
+        conns = [await stack.enter_async_context(connect(c)) for c in countries]
+        stack.push_async_callback(asyncio.sleep, 0)
+        print("work with", conns)
+
+async def main():
+    await open_all(["de", "fr"])
+    print("---")
+    try:
+        await open_all(["de", "fr", "xx"])     # the third one fails
+    except ConnectionError as e:
+        print("failed:", e)
+
+await main()`, out: `open de
+open fr
+work with ['DE', 'FR']
+close fr
+close de
+---
+open de
+open fr
+close fr
+close de
+failed: xx
+` }],
+  quiz: [["`async for x in gen(): await save(x)`: how many `save` calls run at the same time?",["As many as there are elements","One","Ten"],1,"The next element is asked for only when the body is done. For more you need tasks."],["A loop over an async generator is left with `break`. When does its `finally` run?",["Immediately, before the next line","Later, when the event loop closes the generator, unless you use `aclosing`","Never"],1,"The garbage collector cannot await, so it hands the generator to the loop."],["Why is `async with asyncio.TaskGroup() as tg: ... yield x` in an async generator dangerous?",["It is a SyntaxError","The caller’s code runs inside the open group and may be cancelled by it","The tasks never start"],1,"The group cancels the task that is at work in its block, and that is the caller."]],
+  cheat: ["`async for x in it` = `x = await it.__anext__()` until StopAsyncIteration. One after the other, not parallel.","Async generator: `async def` + `yield`. Call it without `await`. No `return value`, no `yield from`.","`async with aclosing(gen()) as it:` (3.10) when the loop may be left early.","`first = await anext(it, None)` · `[x async for x in it if ok(x)]`.","`@asynccontextmanager`: open, `try: yield x`, `finally:` close.","`AsyncExitStack`: `await stack.enter_async_context(cm)`, closes in reverse order.","No `yield` inside a TaskGroup or timeout, except in a context manager.","Loading ahead: context manager owns TaskGroup + `Queue(maxsize=n)`, a plain generator reads from it."],
+}),
+/* == end async-iterators-context == */
 };
