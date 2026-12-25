@@ -294,4 +294,182 @@ assert fizzbuzz(4, [(2, "Hop"), (4, "Top")]) == ["1", "Hop", "3", "HopTop"]`, `d
     return ["".join(word for d, word in rules if i % d == 0) or str(i) for i in range(1, n + 1)]`],
 ],
 /* == end coding-numbers == */
+/* == coding-collections == */
+'coding-collections': [
+  ["m", "Which expression flattens exactly one level, in linear time?", ["`sum(rows, [])`","`[x for row in rows for x in row]`","`[x for x in row for row in rows]`","`list(rows)`"], 1, "Read the loops from left to right. sum copies the growing list each time."],
+  ["m", "A recursive `flatten` tests whether an element is iterable. What happens with \"ab\"?", ["It is passed on as \"ab\"","It becomes [\"ab\"]","TypeError","Endless recursion, since \"a\" again consists of \"a\""], 3, "So test for list or tuple, not for “iterable”."],
+  ["m", "What does `defaultdict(list)` save when grouping?", ["The question whether the key already exists","Memory","The loop","Sorting afterwards"], 0, "If a key is missing, an empty list is created."],
+  ["m", "Why is `itertools.groupby` risky for grouping?", ["It is slow","It changes the input","It groups only neighbours, so the data must be sorted by the same key","It returns only counts"], 2, "Otherwise a group appears several times, and in a dict the last one wins."],
+  ["m", "How do you invert a dict whose values are not unique?", ["`{v: k for k, v in d.items()}`","`dict(reversed(d))`","`dict(zip(d.values(), d))`","`inverse[v].append(k)` with a defaultdict(list)"], 3, "The other forms silently keep only one key per value."],
+  ["m", "Second largest value in one pass: a new largest value comes. What must happen?", ["Only first = x","first moves to second, then first = x","second = x","Nothing, if second is set"], 1, "Forgetting this loses the second value with rising numbers."],
+  ["m", "Why do you not start with `first = second = 0`?", ["0 is no int","It would be too slow","With only negative numbers the result would be 0","Because of duplicates"], 2, "Start with −inf or with None."],
+  ["m", "What is the shortest way to remove duplicates and keep the order?", ["`list(dict.fromkeys(a))`","`list(set(a))`","`sorted(set(a))`","`a.unique()`"], 0, "Keys are unique, and dicts keep the order of insertion."],
+  ["m", "`a[-k:] + a[:-k]`. What must you do before for a k larger than the length?", ["Nothing","`k -= 1`","`k = min(k, len(a))`","`k %= len(a)`, and treat the empty list separately"], 3, "With k = 7 and 5 elements it is a rotation by 2. For an empty list the modulo would raise."],
+  ["m", "`a | b` with dicts: which value counts for a key that both have?", ["The left one","The right one","Both as a tuple","KeyError"], 1, "And the result is a new dict. `a |= b` changes a."],
+  ["m", "{db: {host, port}} | {db: {port: 2}}. What happens to the host?", ["It stays","It becomes None","It is gone, the inner dict is replaced as a whole","An error is raised"], 2, "For nested settings a recursive merge is needed."],
+  ["m", "What does `Counter(tea=1) - Counter(tea=3)` give?", ["An empty Counter","Counter({'tea': -2})","ValueError","Counter({'tea': 2})"], 0, "The operators throw away everything that is not positive. `subtract` keeps negative numbers."],
+  ["m", "Why does `[[0] * 3] * 3` cause problems?", ["It makes 9 lists","It is slow","The numbers are shared and changeable","All three rows are the same list"], 3, "Use `[[0] * 3 for _ in range(3)]`."],
+  ["m", "What happens with `for x in a: if x < 0: a.remove(x)`?", ["RuntimeError","All negative numbers are removed","Elements can be skipped, since the rest moves up","Nothing, a is a copy"], 2, "And each remove is O(n). Build a new list."],
+  ["m", "How do you replace the contents of a list passed to a function, so that the caller sees it?", ["`a = [...]`","`a[:] = [...]`","`return None`","`a == [...]`"], 1, "`a = …` only binds the local name anew."],
+  ["m", "Common elements of two lists, with the order of the first. What is good?", ["`list(set(a) & set(b))`","`[x for x in a if x in b]`","`[x for x in a if x in set(b)]`","Make `s = set(b)` first, then `[x for x in a if x in s]`"], 3, "Inside the comprehension the set would be built anew for each element."],
+  ["m", "Chunks of 3 from a list whose length is not divisible by 3. What does `a[i:i + 3]` do at the end?", ["It gives a shorter chunk","IndexError","It fills up with None","It leaves the rest out"], 0, "Slices may go beyond the end. Say what should happen with the rest."],
+  ["m", "Which number is missing from 1 to n? Which solution needs O(1) memory?", ["`set(range(1, n + 1)) - set(a)`","Sort and compare","`n * (n + 1) // 2 - sum(a)`","`Counter(a)`"], 2, "Exactly one number must be missing."],
+  ["m", "`x in some_list` inside a loop over another list. What does this suggest?", ["That it should be a tuple","A set is missing: O(n · m) could be O(n + m)","That recursion is needed","Nothing, it is optimal"], 1, "The most frequent hidden quadratic loop."],
+  ["m", "What do functions in Python that change their argument usually return?", ["The argument","True","A copy","None, like list.sort"], 3, "So nobody confuses it with a function that returns a new list."],
+  ["o", `rows = [[1, 2], [], [3]]
+print([x for row in rows for x in row], [len(r) for r in rows if r])`, ["[[1, 2], [3]] [2, 1]","[1, 2, 3] [2, 1]","[1, 2, 3] [2, 0, 1]","[1, 2, [], 3] [2, 0, 1]"], 1, "The empty list adds nothing, and in the second it is false."],
+  ["o", `d = {"a": 1, "b": 2, "c": 1}
+print({v: k for k, v in d.items()})`, ["{1: 'a', 2: 'b'}","{1: ['a', 'c'], 2: ['b']}","{1: 'c', 2: 'b'}","{2: 'b', 1: 'c'}"], 2, "The key 1 keeps its place, but the value is overwritten."],
+  ["o", `a = [[0] * 2] * 2
+a[0][1] = 5
+a[1] = [7, 7]
+print(a)`, ["[[0, 5], [7, 7]]","[[0, 5], [0, 5]]","[[0, 0], [7, 7]]","[[7, 7], [7, 7]]"], 0, "First one shared list changes, then the second place gets a new one."],
+  ["o", `a = [1, 2, 2, 3]
+for x in a:
+    if x == 2:
+        a.remove(x)
+print(a)`, ["[1, 3]","[1, 2, 2, 3]","RuntimeError","[1, 2, 3]"], 3, "After removing, the second 2 moves to the current place and is skipped."],
+  ["o", `from collections import Counter
+a, b = Counter("aab"), Counter("abbc")
+print(sorted((a & b).items()), sorted((b - a).items()))`, ["[('a', 2), ('b', 2)] [('c', 1)]","[('a', 1), ('b', 1)] [('b', 1), ('c', 1)]","[('a', 1), ('b', 1)] [('a', -1), ('b', 1), ('c', 1)]","[('a', 2), ('b', 1)] [('b', 1)]"], 1, "& takes the smaller number, − drops all that is not positive."],
+  ["o", `a = [1, 2, 3, 4, 5]
+k = 2
+print(a[-k:] + a[:-k], a[k:] + a[:k])`, ["[4, 5, 1, 2, 3] [3, 4, 5, 1, 2]","[3, 4, 5, 1, 2] [4, 5, 1, 2, 3]","[5, 4, 1, 2, 3] [3, 4, 5, 2, 1]","[4, 5, 1, 2, 3] [4, 5, 1, 2, 3]"], 0, "Once to the right, once to the left."],
+  ["o", `from collections import defaultdict
+d = defaultdict(list)
+if d["x"]:
+    print("yes")
+print(len(d), "y" in d, len(d))`, ["0 False 0","1 True 2","1 False 1","0 False 1"], 2, "Reading with [] creates the key. `in` does not."],
+  ["o", `def f(items):
+    items = items + [4]
+    items.append(5)
+a = [1]
+f(a)
+b = dict.fromkeys("xy", [])
+b["x"].append(1)
+print(a, b)`, ["[1, 4, 5] {'x': [1], 'y': []}","[1] {'x': [1], 'y': []}","[1, 5] {'x': [1], 'y': [1]}","[1] {'x': [1], 'y': [1]}"], 3, "+ makes a new list. fromkeys gives the same list to all keys."],
+  ["o", `first = second = float("-inf")
+for x in [7, 9, 9, 8]:
+    if x > first:
+        first, second = x, first
+    elif first > x > second:
+        second = x
+print(first, second)`, ["9 9","9 8","9 7","8 9"], 1, "The 7 moves down, the second 9 is skipped, then 8 is larger than 7."],
+  ["o", `a = {"x": {"p": 1, "q": 2}, "y": 1}
+b = {"x": {"q": 3}}
+print(a | b, len(a["x"]))`, ["{'x': {'q': 3}, 'y': 1} 2","{'x': {'p': 1, 'q': 3}, 'y': 1} 2","{'x': {'q': 3}, 'y': 1} 1","{'y': 1, 'x': {'q': 3}} 2"], 0, "The inner dict is replaced as a whole. a itself is unchanged."],
+  ["o", `print(list(dict.fromkeys("banana")), sorted(set("banana"), key="banana".index))`, ["['a', 'b', 'n'] ['a', 'b', 'n']","['b', 'n', 'a'] ['b', 'a', 'n']","['b', 'a', 'n'] ['b', 'a', 'n']","['b', 'a', 'n', 'a', 'n', 'a'] ['b', 'a', 'n']"], 2, "Both keep the order of the first occurrence. The second is slower."],
+  ["o", `a = [3, 1, 2]
+b = a
+c = a[:]
+a.sort()
+a += [4]
+print(b, c)`, ["[3, 1, 2] [3, 1, 2]","[1, 2, 3] [3, 1, 2]","[1, 2, 3, 4] [1, 2, 3]","[1, 2, 3, 4] [3, 1, 2]"], 3, "b is the same list, and += changes a list in place. c is a copy."],
+  ["t", "Write down in words how you flatten a list nested to any depth. What do you watch for?", "A generator goes through the elements. If one is a list or tuple, it hands on everything from a recursive call with yield from, otherwise it yields the element. I test for concrete types and not for “iterable”, because a string consists of strings and the recursion would never end. sum with an empty list is quadratic. For very deep nesting I replace the recursion by a stack of iterators, since Python stops at about 1,000 levels."],
+  ["t", "How do you find the second largest value? Which questions do you ask before?", "I ask whether the second largest different value is meant, and what should happen if there is none. Then I go through once with two variables that begin at minus infinity. If x is larger than first, first moves to second and x becomes first. Otherwise, if x lies strictly between second and first, it becomes second. That is O(n) and O(1) memory. sorted(set(a))[-2] is shorter, O(n log n). For the k largest I would take heapq.nlargest."],
+  ["t", "What can go wrong when a dict is inverted?", "If two keys have the same value, the simple comprehension keeps only the last one, without a message. So I ask whether the values are unique, and otherwise collect the keys in a list per value. The values have to be hashable, because they become keys; lists raise a TypeError. If a value is a list of things, usually an inverted index is meant, so each thing points to all the keys. After inverting I can compare the number of entries to notice a loss."],
+  ["t", "Explain the difference between `b = a`, `b = a[:]` and `copy.deepcopy(a)`.", "b = a gives the same list a second name, changes through one are visible through the other. a[:] or list(a) makes a new outer list, but the elements are the same objects, so changing an inner list is still visible in both. deepcopy copies all levels, keeps track of objects that occur several times, and is accordingly slow. For flat lists of numbers or strings the slice is enough. For nested settings I often build the new structure deliberately instead of copying everything."],
+  ["t", "How do you merge two nested settings dicts, and why is `|` not enough?", "| takes the value of the right one for each key, also if both values are dicts. So the inner dict is replaced as a whole and settings such as the host disappear. I write a recursive function: begin with a copy of the left one, go through the right one, and if both values are dicts, merge these, otherwise take the right value. The inputs remain unchanged, which matters for defaults. I ask what should happen with lists: replace or join. Usually replace."],
+  ["t", "Which container do you choose for which task? Give five examples.", "For “have I seen this” a set. For a value belonging to a key a dict. For counting Counter, which also has most_common. For grouping defaultdict(list). For a queue or for work at both ends deque, because pop(0) on a list is O(n). For the k largest or a priority heapq. For unique elements in order dict.fromkeys. The right container usually removes the second loop, and thereby O(n²) becomes O(n)."],
+  ["t", "Should a function change its list or return a new one? What do you say in the interview?", "I decide on one and name it. Usually I return a new list, because the caller then has no surprise and the function is easy to test. If memory is tight or in place is asked for, I change the list and return None, as list.sort does. Then I replace the contents with a[:] = …, because a = … would only bind the local name. Doing both, changing and returning, leads to errors, since the caller believes he has two lists."],
+  ["t", "Why must you not remove elements from a list while looping over it? What do you do instead?", "The loop works with an index. If an element is removed, all behind it move up by one, but the index goes on, so the next element is skipped. No error is raised for lists, only the result is wrong; for dicts and sets a RuntimeError comes. In addition each remove is O(n). Instead I build a new list with a comprehension and, if needed, write it back with a[:] =. For dicts I go through list(d) or build a new dict."],
+  ["t", "How do you rotate a list by k to the right, with and without additional memory?", "First the empty list, then k %= len(a), since k can be larger than the length. With memory: a[-k:] + a[:-k], O(n). Without: reverse the whole list, then reverse the first k and the rest on their own. That is O(n) time and O(1) memory. Moving one step k times would be O(n · k). If I have to rotate often, I use a deque with rotate, or I do not move anything and only remember the starting index."],
+  ["t", "How do you find common and additional elements of two lists? What does it depend on?", "On duplicates and order. If both do not matter, sets are right: a & b and a − b, O(n + m). If the order of the first list counts, I make a set of the second one and filter the first with a comprehension. If numbers matter, for example stock against orders, I use Counter: & takes the smaller number, − what is left over, without negative ones. The elements must be hashable; for dicts I take a key such as the id."],
+  ["c", "Three ways to reshape", "Write `flatten(items)` (list, any depth of lists and tuples, strings remain whole), `invert(d)` (value → list of keys, in the order of d; if a value is a list, each of its elements counts), and `unique(items, key=None)` (first occurrence stays, order stays).", `def flatten(items):
+    return sum(items, [])
+
+def invert(d):
+    return {v: k for k, v in d.items()}
+
+def unique(items, key=None):
+    return list(set(items))`, `assert flatten([1, [2, [3, "ab"]], (4, []), "cd"]) == [1, 2, 3, "ab", 4, "cd"]
+assert flatten([]) == [] and flatten([[[]]]) == []
+assert invert({"Ann": "Rome", "Ben": "Oslo", "Cem": "Rome"}) == {"Rome": ["Ann", "Cem"], "Oslo": ["Ben"]}
+assert invert({"Ann": ["sql", "git"], "Ben": ["git"]}) == {"sql": ["Ann"], "git": ["Ann", "Ben"]}
+assert type(invert({})) is dict, "return a normal dict"
+assert unique([3, 1, 3, 2, 1]) == [3, 1, 2]
+assert unique(["Tea", "ham", "tea"], key=str.lower) == ["Tea", "ham"]
+rows = [{"id": 1, "n": "a"}, {"id": 2, "n": "b"}, {"id": 1, "n": "c"}]
+assert unique(rows, key=lambda r: r["id"]) == rows[:2]
+assert len(unique(list(range(50_000)) * 2)) == 50_000`, `def flatten(items):
+    result = []
+    for x in items:
+        if isinstance(x, (list, tuple)):
+            result.extend(flatten(x))
+        else:
+            result.append(x)
+    return result
+
+def invert(d):
+    inverse = {}
+    for k, v in d.items():
+        for x in v if isinstance(v, list) else [v]:
+            inverse.setdefault(x, []).append(k)
+    return inverse
+
+def unique(items, key=None):
+    seen, result = set(), []
+    for x in items:
+        k = x if key is None else key(x)
+        if k not in seen:
+            seen.add(k)
+            result.append(x)
+    return result`],
+  ["c", "Merge settings", "Write `merge(*configs)`: merges any number of nested dicts, later ones win, inner dicts are merged, everything else (also lists) is replaced. No input may be changed, not even an inner dict, and changing the result later must not change the inputs’ dicts.", `def merge(*configs):
+    result = {}
+    for c in configs:
+        result.update(c)
+    return result`, `a = {"db": {"host": "local", "port": 1}, "tags": ["x"]}
+b = {"db": {"port": 2}, "debug": True}
+c = {"db": {"auth": {"user": "me"}}, "tags": ["y"]}
+r = merge(a, b, c)
+assert r == {"db": {"host": "local", "port": 2, "auth": {"user": "me"}}, "tags": ["y"], "debug": True}
+assert a == {"db": {"host": "local", "port": 1}, "tags": ["x"]} and b == {"db": {"port": 2}, "debug": True}
+r["db"]["auth"]["user"] = "you"
+r["db"]["host"] = "far"
+assert c["db"]["auth"]["user"] == "me" and a["db"]["host"] == "local", "the inputs are shared"
+assert merge() == {} and merge({"a": {"b": 1}}, {"a": 2}) == {"a": 2} and merge({"a": 2}, {"a": {"b": 1}}) == {"a": {"b": 1}}`, `def merge(*configs):
+    result = {}
+    for config in configs:
+        for key, value in config.items():
+            if isinstance(value, dict):
+                old = result.get(key)
+                result[key] = merge(old if isinstance(old, dict) else {}, value)
+            else:
+                result[key] = value
+    return result`],
+  ["c", "Rotate in place and in chunks", "Write `rotate(a, k)`: rotates the list `a` by k to the right **in place** and returns None (k may be larger than the length or negative), and `chunks(a, n)`: list of pieces of length n, the last one may be shorter; n < 1 raises a ValueError.", `def rotate(a, k):
+    a = a[-k:] + a[:-k]
+    return a
+
+def chunks(a, n):
+    return [a[i:i + n] for i in range(0, len(a) - n, n)]`, `a = [1, 2, 3, 4, 5]
+same = a
+assert rotate(a, 2) is None and a == [4, 5, 1, 2, 3] and same is a
+rotate(a, -2)
+assert a == [1, 2, 3, 4, 5]
+rotate(a, 7)
+assert a == [4, 5, 1, 2, 3]
+rotate(a, 0); rotate(a, 5)
+assert a == [4, 5, 1, 2, 3]
+empty = []
+rotate(empty, 3)
+assert empty == []
+assert chunks([1, 2, 3, 4, 5], 2) == [[1, 2], [3, 4], [5]] and chunks([1, 2], 2) == [[1, 2]] and chunks([], 3) == []
+for n in (0, -1):
+    try:
+        chunks([1], n)
+    except ValueError:
+        continue
+    raise AssertionError("n < 1 must raise a ValueError")`, `def rotate(a, k):
+    if a:
+        k %= len(a)
+        a[:] = a[-k:] + a[:-k]
+
+def chunks(a, n):
+    if n < 1:
+        raise ValueError("n must be at least 1")
+    return [a[i:i + n] for i in range(0, len(a), n)]`],
+],
+/* == end coding-collections == */
 };

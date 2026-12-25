@@ -346,4 +346,189 @@ FizzJazz FizzBuzzJazz
   cheat: ["Prime: `n > 1 and all(n % d for d in range(2, isqrt(n) + 1))`.","Sieve: cross out from `p * p` on, p up to √n; for many numbers.","Digits: `n, d = divmod(n, 10)`; back: `r = r * 10 + d`; first `abs(n)`.","Armstrong: exponent = number of digits. Happy: remember in a set.","gcd: `while b: a, b = b, a % b`; real code `math.gcd`, `math.lcm`.","Factors: divide out up to the root, append the rest if it is > 1.","Roman: smaller in front of larger is subtracted; back with a table of 13 rows.","FizzBuzz: collect words, then `text or n`; new rules are new rows."],
 }),
 /* == end coding-numbers == */
+/* == coding-collections == */
+'coding-collections': lesson({
+  min: 32,
+  learn: ["Flatten nested lists of any depth, without tearing strings apart","Group and count with `defaultdict` and `Counter`","Invert a dict without losing keys","Find the second largest in one pass","Remove duplicates and keep the order","Rotate, chunk and merge lists and nested dicts"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["data","Data","layers","lists, dicts"],["ask","Clarify","search","copy? duplicates?"],["work","Reshape","gear","one pass"],["out","New data","check","input unchanged"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The shopping data", h: "Which tasks come with lists and dicts?", 
+      p: ["A shop delivers its data in awkward form: orders nested in lists, products by category, a dict of customer to city. You are to flatten, group, turn round, find the second most expensive product, remove duplicates and merge two settings files. These are the daily tasks of every Python developer, and exactly for this reason they are asked. Here an interviewer sees at once whether somebody works with Python every day.",
+          "Two questions belong to each of these tasks. “Shall I change the list or return a new one?” Usually return a new one, and say so. And “what about duplicates?”: two equal largest prices, two customers in the same city, the same key in both files. In nearly every solution that fails, one of these two is the reason. The algorithm itself is seldom longer than three lines, because Python has the right container for each task."],
+      c: ["key","Ask two things: new list or in place? And what about duplicates?"], on: ["data"], o: {"mem":{"l":"The shopping data","c":["nested, unsorted, duplicates","reshape in one pass","a new structure, the input unchanged"],"hl":[2]}},
+      f: [["data","mem","good","reshape in one pass"]], note: "total = sum(price for order in orders for price in order)", m: ["nested, unsorted, duplicates","reshape in one pass","a new structure, the input unchanged"] },
+    { tag: "SOLUTION", n: "Flatten", h: "How do you make [1, [2, [3]]] flat?", 
+      p: ["One level is a comprehension with two loops: `[x for row in rows for x in row]`, read from left to right like nested loops. Or `list(chain.from_iterable(rows))`. For any depth you need recursion: go through the elements, and if one is a list itself, flatten it, otherwise pass it on. As a generator with `yield from` that is five lines, and nobody has to collect partial lists.",
+          "Two traps. `sum(rows, [])` looks clever but copies the growing list in each step, O(n²). And the question “what counts as nested?”: whoever tests for “can be iterated over” runs into an endless recursion with strings, for a string of length 1 consists of a string of length 1. So test for `list` or for `(list, tuple)`. For very deep nesting use a stack in place of the recursion, since Python stops at about 1,000 levels."],
+      c: ["key","One level: two `for` in a comprehension. Any depth: a generator with `yield from`. Strings are no lists."], on: ["work"], o: {"mem":{"l":"Flatten","c":["[1, [2, [3, \"ab\"]]]","list? flatten : pass on","[1, 2, 3, \"ab\"]"],"hl":[2]}},
+      f: [["work","mem","good","list? flatten : pass on"]], note: "yield from flatten(x) if isinstance(x, list) else [x]", m: ["[1, [2, [3, \"ab\"]]]","list? flatten : pass on","[1, 2, 3, \"ab\"]"] },
+    { tag: "SOLUTION", n: "Group", h: "How do I sort words into boxes?", 
+      p: ["“Group the products by category.” With an ordinary dict you need the question whether the key is there already. `defaultdict(list)` does it by itself: `groups[p.category].append(p)`. One pass, O(n). `setdefault(key, []).append(x)` does the same without an import. For counting it is `Counter(p.category for p in products)`, and for sums `defaultdict(float)` with `+=`. These three forms cover nearly all grouping.",
+          "Many answer with `itertools.groupby`, and that is a trap: it groups only neighbours. Without sorting by the same key before, a category appears several times. Sorting costs O(n log n), the dict only O(n), so the dict is better here. A last detail: a `defaultdict` creates a key even when only reading, `if groups[\"x\"]:` puts an empty list in. Return `dict(groups)`, then this can no longer happen to the caller."],
+      c: ["key","`defaultdict(list)` and `append`. `groupby` only groups neighbours, so it needs sorted data."], on: ["work"], o: {"mem":{"l":"Group","c":["tea/drinks, bread/food, milk/drinks","groups[category].append(name)","drinks: [tea, milk], food: [bread]"],"hl":[2]}},
+      f: [["work","mem","good","groups[category].append(name)"]], note: "for p in products: groups[p.category].append(p.name)", m: ["tea/drinks, bread/food, milk/drinks","groups[category].append(name)","drinks: [tea, milk], food: [bread]"] },
+    { tag: "SOLUTION", n: "Invert a dict", h: "What happens to equal values?", 
+      p: ["“Make value to key out of key to value.” The one-liner is `{v: k for k, v in d.items()}`. It is right only if all values are different. With {Ann: Rome, Ben: Oslo, Cem: Rome} Ann disappears without a message, since Rome is written twice and the last one wins. So ask: “Are the values unique?” If not, the answer must be a list per value, that is grouping again: `inverse[v].append(k)`.",
+          "The second question concerns the values themselves. They become keys, and keys must be hashable. If a value is a list, you get a TypeError. Often the list then means “each of these”: {Ann: [python, sql]} becomes {python: [Ann], sql: [Ann]}. That is a second loop inside the first, and it has a name that sounds good in an interview: inverted index. Every search engine works in this way, word to the list of documents."],
+      c: ["warn","`{v: k for …}` silently loses keys if a value occurs twice. Collect in lists."], bad: ["work"], o: {"mem":{"l":"Invert a dict","c":["Ann: Rome, Cem: Rome","the last one wins","{Rome: Cem}: Ann is lost"],"hl":[2]}},
+      f: [["work","mem","bad","the last one wins"]], note: "inverse[city].append(name)      # not inverse[city] = name", m: ["Ann: Rome, Cem: Rome","the last one wins","{Rome: Cem}: Ann is lost"] },
+    { tag: "SOLUTION", n: "Second largest", h: "Why not sorted(a)[-2]?", 
+      p: ["`sorted(a)[-2]` fails three times: with [5, 5, 3] it returns 5, although perhaps 3 is meant, with one element it raises an IndexError, and it costs O(n log n). First ask: “Is the second largest different value meant?” Usually yes. Then `sorted(set(a))[-2]` would be the short version. The good one goes through once and remembers two values: the largest and the second largest.",
+          "For each x: if it is larger than the first, the first moves down and x takes its place. Otherwise, if it is smaller than the first and larger than the second, x becomes the second. The condition “smaller than the first” prevents duplicates. The most frequent mistake is to forget moving down, then with rising numbers the second is lost. As start values take `None` or `-inf`, not 0, or the function fails with negative numbers. For the k largest: `heapq.nlargest(k, set(a))`."],
+      c: ["key","Remember two values. If a new largest comes, the old one moves down. Start with −inf, not with 0."], on: ["work"], o: {"mem":{"l":"Second largest","c":["[4, 9, 9, 7]","first 4, then 9 (4 moves down), 9 again, 7","second = 7"],"hl":[2]}},
+      f: [["work","mem","good","first 4, then 9 (4 moves down), 9 again, 7"]], note: "if x > first: first, second = x, first", m: ["[4, 9, 9, 7]","first 4, then 9 (4 moves down), 9 again, 7","second = 7"] },
+    { tag: "CONCEPT", n: "Without duplicates", h: "How do I keep the order?", 
+      p: ["`set(a)` removes duplicates but does not promise an order. `list(dict.fromkeys(a))` keeps it: a dict has unique keys and, since Python 3.7, remembers the order in which they came. That is the shortest right answer, O(n). By hand with a set of seen ones: `if x not in seen: seen.add(x); result.append(x)`. The version by hand is needed as soon as “the same” means something else, for example without regard to case, or the same id.",
+          "Then there is a second value, a key: `k = key(x)`, and the set contains the keys while the list gets the elements. If the elements are lists or dicts, they are not hashable. Make a key of them, `tuple(x)` or `x[\"id\"]`. The version with `if x not in result` needs no set but searches the list each time, O(n²). With 100,000 elements this is the difference between milliseconds and minutes."],
+      c: ["key","`list(dict.fromkeys(a))` keeps the order. With a rule of your own: a set of keys."], on: ["out"], o: {"mem":{"l":"Without duplicates","c":["[3, 1, 3, 2, 1]","first time seen: keep","[3, 1, 2]"],"hl":[2]}},
+      f: [["out","mem","good","first time seen: keep"]], note: "list(dict.fromkeys([3, 1, 3, 2, 1]))", m: ["[3, 1, 3, 2, 1]","first time seen: keep","[3, 1, 2]"] },
+    { tag: "SOLUTION", n: "Rotate and chunk", h: "How do you turn a list by k?", 
+      p: ["[1, 2, 3, 4, 5] rotated by 2 to the right is [4, 5, 1, 2, 3]. With slices: `a[-k:] + a[:-k]`. Two borders spoil it. If k is larger than the length, first `k %= len(a)`. And with k = 0, `a[-0:]` is the whole list and `a[:-0]` empty: here that gives the right result by luck. For an empty list the modulo raises a ZeroDivisionError, so test that first. `deque.rotate(k)` can do all this already.",
+          "“In place, without a second list” means turning round three times: the whole list, then the first k, then the rest. That looks like magic, but on paper it is clear at once. Chunks of n: `[a[i:i + n] for i in range(0, len(a), n)]`. The last chunk may be shorter, and a slice beyond the end is no error. Since Python 3.12 there is `itertools.batched(a, n)`, which gives tuples and works for any iterable, not only for lists."],
+      c: ["key","`k %= len(a)`, then `a[-k:] + a[:-k]`. Chunks: slices with a step of n."], on: ["work"], o: {"mem":{"l":"Rotate and chunk","c":["[1, 2, 3, 4, 5], k = 7","7 % 5 = 2","[4, 5, 1, 2, 3]"],"hl":[2]}},
+      f: [["work","mem","good","7 % 5 = 2"]], note: "a[-k:] + a[:-k]", m: ["[1, 2, 3, 4, 5], k = 7","7 % 5 = 2","[4, 5, 1, 2, 3]"] },
+    { tag: "SOLUTION", n: "Merge dicts", h: "Which value wins?", 
+      p: ["`a | b` has existed since 3.9 and gives a new dict, `{**a, **b}` does the same in older versions. With the same key the right one wins. `a |= b` changes a. For adding instead of replacing there is `Counter(a) + Counter(b)`, but beware: it throws away results that are 0 or less. `Counter.update` adds without this filter. If the values shall be collected, use a loop with `defaultdict(list)`.",
+          "The harder question is about nested settings: {db: {host: a, port: 1}} and {db: {port: 2}}. With `|` the inner dict is replaced as a whole, the host is gone. So merge recursively: if both values are dicts, merge these two, otherwise the right one wins. The input must not be changed on the way, which is why you begin with a copy. Whoever writes `result = a` in place of `dict(a)` changes the defaults of the whole program."],
+      c: ["warn","`|` replaces inner dicts as a whole. Nested settings need a recursive merge."], on: ["work"], o: {"mem":{"l":"Merge dicts","c":["{db: {host, port: 1}}","{db: {port: 2}} on top","with `|` the host is lost"],"hl":[2]}},
+      f: [["work","mem","good","{db: {port: 2}} on top"]], note: "out[k] = merge(out[k], v) if both are dicts else v", m: ["{db: {host, port: 1}}","{db: {port: 2}} on top","with `|` the host is lost"] },
+    { tag: "PROBLEM", n: "Shared references", h: "Why do all rows change at once?", 
+      p: ["`grid = [[0] * 3] * 3` looks like three rows, but it is one row, three times. `grid[0][0] = 1` then changes “all three”. Right is `[[0] * 3 for _ in range(3)]`. With numbers in the inner list `* 3` is harmless, because numbers cannot be changed. The same happens with `dict.fromkeys(names, [])`: all names share one list. Interviewers like to put this in as “what does it print?”.",
+          "The second case is copying. `b = a` is no copy, but a second name. `a[:]` and `list(a)` copy the outer list, the inner ones are shared. `copy.deepcopy(a)` copies everything and is slow. And the third case: changing a list while running through it. `for x in a: if x < 0: a.remove(x)` skips elements, because everything moves up. Build a new list with a comprehension, that is clearer and also faster."],
+      c: ["warn","`[[0] * 3] * 3` is one row with three names. Never remove from a list you are looping over."], bad: ["out"], o: {"mem":{"l":"Shared references","c":["a = [-1, -2, 3], remove negatives in the loop","the −2 moves to index 0 and is skipped","[-2, 3]"],"hl":[2]}},
+      f: [["out","mem","bad","the −2 moves to index 0 and is skipped"]], note: "grid = [[0] * 3 for _ in range(3)]", m: ["a = [-1, -2, 3], remove negatives in the loop","the −2 moves to index 0 and is skipped","[-2, 3]"] },
+    { tag: "CASE", n: "Common elements", h: "What do two orders have in common?", 
+      p: ["“Which products are in both lists?” `set(a) & set(b)` is the short answer, O(n + m), without duplicates and without order. If the order of the first counts: `[x for x in a if x in set_b]`, where the set must be made *before*. Inside the comprehension, `x in set(b)`, it would be made anew for each element. If duplicates count, for example 2 times milk here and 3 times there: `Counter(a) & Counter(b)` takes the smaller number each time.",
+          "Differences work in the same way: `Counter(new) - Counter(old)` says what has been added, with the numbers. This solves “which element was added?” and “which number is missing from 1 to n?”. For the last one there is a nice trick, `n * (n + 1) // 2 - sum(a)`, O(1) memory. Always ask first: with or without duplicates, and does the order matter? The answers decide between set, list and Counter."],
+      c: ["key","Order and duplicates do not matter: `set`. Order counts: list plus set. Number counts: `Counter`."], on: ["ask"], o: {"mem":{"l":"Common elements","c":["[milk, milk, tea], [milk, bread]","Counter & Counter","milk: 1"],"hl":[2]}},
+      f: [["ask","mem","good","Counter & Counter"]], note: "seen = set(b); common = [x for x in a if x in seen]", m: ["[milk, milk, tea], [milk, bread]","Counter & Counter","milk: 1"] },
+    { tag: "TRADE-OFF", n: "Which container?", h: "What does the choice of the container decide?", 
+      p: ["Nearly all of these questions are really the question of the container. Is there a key? dict. Only “seen or not”? set. Count? Counter. Groups? defaultdict(list). Both ends? deque. The k largest? heapq. If the right container is there, the loop becomes trivial. A second loop inside the first is nearly always a sign that a container is missing: `if x in list` within a loop is the most frequent one.",
+          "On the other side stands readability. A comprehension with one `for` and one `if` is easy to read. With two levels and conditions in both, a normal loop is better, and in the interview you may say this and write it so. Nobody deducts points for four clear lines. And if the interviewer asks for a one-liner, write the clear form first, then compress it."],
+      c: ["key","`x in list` inside a loop: a set or dict is missing. Two nested `for` with conditions: write a loop."], on: ["ask"], o: {"mem":{"l":"Which container?","c":["compare every element with every other","a dict of what was seen","O(n²) becomes O(n)"],"hl":[2]}},
+      f: [["ask","mem","good","a dict of what was seen"]], note: "from collections import Counter, defaultdict, deque", m: ["compare every element with every other","a dict of what was seen","O(n²) becomes O(n)"],
+      table: [["Task","Container"],["seen or not","`set`"],["once each, in order","`dict.fromkeys`"],["count","`Counter`"],["group","`defaultdict(list)`"],["both ends, rotate","`deque`"],["the k largest","`heapq.nlargest`"]] },
+    { tag: "INTERVIEW", n: "Change or return?", h: "What do you say about the input?", 
+      p: ["“Does the function change the list?” Many candidates cannot answer this about their own code. Decide on one of two forms, as Python itself does: `sort` changes and returns None, `sorted` returns a new list and changes nothing. Never do both. If you return a new list, say it: “The input stays as it is.” If you should work in place, `a[:] = …` is the way to replace the contents, for `a = …` only binds the name anew.",
+          "Then the tests, always the same four. Empty: `max([])` raises, `[][-2]` too. One element: is there a second largest? All equal: what is the second largest of [5, 5, 5]? And already in the target form: rotating by 0, flattening a flat list. For the case “there is no answer” decide between None and an exception, and say why. For a function that others call, a ValueError with a clear text is often the better one."],
+      c: ["key","New list or in place, never both. Test: empty, one, all equal, nothing to do."], on: ["out"], o: {"mem":{"l":"Change or return?","c":["second([5, 5, 5])","no second value","None or ValueError: decide and say so"],"hl":[2]}},
+      f: [["out","mem","good","no second value"]], note: "a[:] = [x for x in a if x >= 0]      # in place; a = [...] is not", m: ["second([5, 5, 5])","no second value","None or ValueError: decide and say so"] },
+    { tag: "RECAP", n: "The shop is tidy", h: "What do you keep?", 
+      p: ["Flatten with `yield from`, group with `defaultdict`, turn round with lists as the values, two largest in one pass, unique with `dict.fromkeys`, rotate with two slices, merge with `|` or recursively. Seven tasks, none longer than ten lines. What they have in common is the choice of the container and the two questions at the beginning: new or in place, and what about duplicates?",
+          "The errors are common to them as well. Something gets lost silently, since a key is written twice. Something changes that nobody wanted, because two names point to the same list. Something becomes quadratic, because `in` searches a list. If you look for these three in your own code before you say “finished”, you will pass such a round. The next lesson makes the same things shorter: one-liners with itertools, and where they stop being good."],
+      c: ["key","Three dangers: lost silently, shared by accident, quadratic by `in`."], on: ["out"], o: {"mem":{"l":"The shop is tidy","c":["your own solution","duplicates? shared? `in` a list?","then say “finished”"],"hl":[2]}},
+      f: [["out","mem","good","duplicates? shared? `in` a list?"]], note: "chain, defaultdict, Counter, dict.fromkeys, deque", m: ["your own solution","duplicates? shared? `in` a list?","then say “finished”"],
+      table: [["Task","Core","Danger"],["flatten","`yield from`","strings, `sum(rows, [])`"],["group","`defaultdict(list)`","`groupby` without sorting"],["invert","lists as values","lost keys"],["second largest","two values","duplicates, start with 0"],["rotate","`a[-k:] + a[:-k]`","k > length, empty"],["merge","recursive","inner dicts replaced, input changed"]] },
+  ],
+  code: { title: 'PYTHON', name: "reshape.py", src: `from collections import defaultdict, deque
+
+def flatten(items):
+    for x in items:
+        if isinstance(x, (list, tuple)):
+            yield from flatten(x)
+        else:
+            yield x
+
+def group(items, key):
+    groups = defaultdict(list)
+    for x in items:
+        groups[key(x)].append(x)
+    return dict(groups)
+
+def invert(d):
+    inverse = defaultdict(list)
+    for k, v in d.items():
+        inverse[v].append(k)
+    return dict(inverse)
+
+def second_largest(items):
+    first = second = float("-inf")
+    for x in items:
+        if x > first:
+            first, second = x, first
+        elif first > x > second:
+            second = x
+    if second == float("-inf"):
+        raise ValueError("fewer than two different values")
+    return second
+
+def rotate(a, k):
+    if not a:
+        return []
+    k %= len(a)
+    return a[-k:] + a[:-k]
+
+def unique(items, key=lambda x: x):
+    seen = set()
+    return [x for x in items if not (key(x) in seen or seen.add(key(x)))]
+
+print(list(flatten([1, [2, [3, "ab"]], (4, [])])))
+print(group(["tea", "milk", "bread", "ham"], key=len))
+cities = {"Ann": "Rome", "Ben": "Oslo", "Cem": "Rome"}
+print({v: k for k, v in cities.items()}, "|", invert(cities))
+print(second_largest([4, 9, 9, 7]), second_largest([-3, -1, -2]))
+print(rotate([1, 2, 3, 4, 5], 7), rotate([1, 2, 3], 0), rotate([], 3))
+d = deque([1, 2, 3, 4, 5]); d.rotate(7)
+print(list(d), list(dict.fromkeys([3, 1, 3, 2, 1])), unique(["Tea", "tea", "Ham"], str.lower))`, out: `[1, 2, 3, 'ab', 4]
+{3: ['tea', 'ham'], 4: ['milk'], 5: ['bread']}
+{'Rome': 'Cem', 'Oslo': 'Ben'} | {'Rome': ['Ann', 'Cem'], 'Oslo': ['Ben']}
+7 -2
+[4, 5, 1, 2, 3] [1, 2, 3] []
+[4, 5, 1, 2, 3] [3, 1, 2] ['Tea', 'Ham']
+` },
+  codes: [{ title: 'PYTHON', name: "merge_and_share.py", src: `from collections import Counter
+
+def merge(a, b):
+    """Nested dicts: b wins, inner dicts are merged. Neither input is changed."""
+    out = dict(a)
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+defaults = {"db": {"host": "local", "port": 1}, "debug": False}
+own = {"db": {"port": 2}}
+print(defaults | own)
+print(merge(defaults, own), defaults["db"])
+
+stock, sold = Counter(tea=3, milk=1), Counter(tea=3, ham=2)
+print(stock + sold, stock - sold, stock & sold)
+
+grid = [[0] * 3] * 3
+grid[0][0] = 1
+good = [[0] * 3 for _ in range(3)]
+good[0][0] = 1
+print(grid, good)
+
+a = [-1, -2, 3]
+for x in a:
+    if x < 0:
+        a.remove(x)
+print(a, "- one was skipped")
+
+def in_place(items):
+    items[:] = [x for x in items if x >= 0]
+
+def new_name(items):
+    items = [x for x in items if x >= 0]
+
+b, c = [-1, -2, 3], [-1, -2, 3]
+in_place(b), new_name(c)
+print(b, c)
+print([a for a in ([1, 2, 3, 4, 5][i:i + 2] for i in range(0, 5, 2))], 5 * 6 // 2 - sum([1, 2, 4, 5]))`, out: `{'db': {'port': 2}, 'debug': False}
+{'db': {'host': 'local', 'port': 2}, 'debug': False} {'host': 'local', 'port': 1}
+Counter({'tea': 6, 'ham': 2, 'milk': 1}) Counter({'milk': 1}) Counter({'tea': 3})
+[[1, 0, 0], [1, 0, 0], [1, 0, 0]] [[1, 0, 0], [0, 0, 0], [0, 0, 0]]
+[-2, 3] - one was skipped
+[3] [-1, -2, 3]
+[[1, 2], [3, 4], [5]] 3
+` }],
+  quiz: [["`{v: k for k, v in d.items()}` with two equal values:",["raises a KeyError","keeps the first key","keeps only the last key, silently"],2,"The same new key is written twice. Collect the old keys in lists."],["What is wrong with `sum(list_of_lists, [])` for flattening?",["It copies the growing list in each step: O(n²)","It gives a tuple","It flattens too deeply"],0,"chain.from_iterable or a comprehension is linear."],["`grid = [[0] * 3] * 3`, then `grid[0][0] = 1`. What is `grid[2]`?",["[0, 0, 0]","[1, 0, 0]","[1, 1, 1]"],1,"There is only one inner list, with three references to it."]],
+  cheat: ["Flatten: `[x for row in rows for x in row]`; any depth: `yield from`, strings are no lists.","Group: `defaultdict(list)`; `groupby` only for sorted data.","Invert: `inverse[v].append(k)`; the one-liner loses keys.","Second largest: two values, start with −inf, skip equal ones.","Unique in order: `list(dict.fromkeys(a))`.","Rotate: `k %= len(a)`; `a[-k:] + a[:-k]`; or `deque.rotate`.","Merge: `a | b`, the right one wins; nested: recursive, begin with a copy.","`[[0] * n for _ in range(m)]`; never remove inside the loop; `a[:] =` for in place."],
+}),
+/* == end coding-collections == */
 };
