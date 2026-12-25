@@ -1008,4 +1008,450 @@ def load(session, rows):
     return result`, {"lib":"SQLAlchemy 2"}],
 ],
 /* == end session-unit-of-work == */
+/* == orm-relationships == */
+'orm-relationships': [
+  ["m", "On which side does the foreign key of a one-to-many relation stand?", ["On the side of the one","On the side of the many","On both sides","In a table of its own"], 1, "Each course knows its one teacher."],
+  ["m", "Does adding a `relationship` need a migration?", ["Yes, it creates a column","Yes, it creates a table","Only for lists","No, only a new foreign key does"], 3, "The relationship exists in Python only."],
+  ["m", "What does `back_populates` do?", ["It keeps both sides in step, already before any SQL","It loads the children in advance","It deletes the children","It creates the foreign key"], 0, "`ann.courses.append(piano)` also sets `piano.teacher`."],
+  ["m", "How do you map one to one?", ["With `uselist=True`","With two foreign keys","With a unique foreign key and a type that is not a list","With `secondary`"], 2, "The unique rule prevents a second row, the type gives one object."],
+  ["m", "When is `relationship(secondary=table)` the right choice?", ["When the link has a date","When the link consists of two keys and nothing else","For one to many","For very large lists"], 1, "With data of its own the link becomes a class."],
+  ["m", "What is an association object?", ["A list with two types","The object that opens a session","A relationship without a key","A class for the link between two others, with data of its own"], 3, "For example `Enrollment` with a date and an amount."],
+  ["m", "What does `association_proxy(\"enrollments\", \"course\")` give?", ["The courses directly, through the enrollments","A second table","A copy of all courses","A join in the database"], 0, "So `pupil.courses` works although the link is a class."],
+  ["m", "A parent is deleted, and the relationship has no cascade setting. What does the ORM do with the children?", ["It deletes them","It ignores them","It sets their foreign key to NULL","It asks the user"], 2, "With a NOT NULL column this gives an IntegrityError."],
+  ["m", "What does `delete-orphan` do?", ["It deletes parents without children","It deletes a child that is taken out of the list of its parent","It deletes all children on each commit","It prevents deleting"], 1, "It fits parts that have no meaning without the whole."],
+  ["m", "Where may `cascade=\"all, delete-orphan\"` stand?", ["On both sides","On the side with the foreign key","Only in many to many","On the side of the whole, with the list of parts"], 3, "On the way back it would delete the whole together with one part."],
+  ["m", "Does `cascade=\"all\"` contain `delete-orphan`?", ["No, it has to be written as well","Yes","Only for one to one","Only with `passive_deletes`"], 0, "`all` means save-update, merge, refresh-expire, expunge and delete."],
+  ["m", "What is the difference between `cascade` and `ondelete`?", ["There is none","`cascade` is for PostgreSQL only","`cascade` is a rule of the ORM, `ondelete` a rule in the table","`ondelete` is slower"], 2, "Only the rule in the table holds for other programs and for bulk statements."],
+  ["m", "What does `passive_deletes=True` say?", ["Children are never deleted","The database deletes the children, so do not load them first","Deleting happens at night","Errors are ignored"], 1, "It belongs together with `ondelete=\"CASCADE\"`."],
+  ["m", "`session.execute(delete(Order).where(…))`. What about the ORM cascade to the lines?", ["It works as usual","It works only for the first order","It raises an error in every case","It is not used; only `ondelete` in the table helps"], 3, "The statement goes directly to the database."],
+  ["m", "What is needed for a tree in one table?", ["`remote_side=[id]` on the relationship to the parent","`secondary` with the same table","Two tables","`uselist=False` on the children"], 0, "SQLAlchemy has to know which direction is meant."],
+  ["m", "`AmbiguousForeignKeysError` appears for a relationship. What is missing?", ["An index","`back_populates`","`foreign_keys`, because two keys point to the same table","A primary key"], 2, "For example teacher and stand-in."],
+  ["m", "Why is `account.bookings.append(b)` dangerous with a normal list?", ["It commits at once","The first access loads all bookings of the account","It creates a second account","The booking gets no key"], 1, "Use `WriteOnlyMapped` or add the booking directly."],
+  ["m", "You set `course.teacher_id = 3`. What about `course.teacher`, which is already loaded?", ["It changes at once","It becomes None at once","An error is raised","It stays the old object until it is loaded again"], 3, "Better assign the object: `course.teacher = ann`."],
+  ["m", "With `delete-orphan`: a course is removed from one list, a query runs, then it is appended to another list. What can happen?", ["The autoflush deletes the course in between","Nothing, it is moved","The query fails","It is in both lists"], 0, "Set the new parent in one step."],
+  ["m", "Which foreign keys need an index in PostgreSQL?", ["None, it makes them by itself","Only unique ones","Those that you search by, so practically all of a one-to-many list","Only those with text"], 2, "`teacher.courses` is a search by `teacher_id`."],
+  ["o", `from sqlalchemy import ForeignKey
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class T(Base):
+    __tablename__ = "t"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cs: Mapped[list["C"]] = relationship(back_populates="t")
+class C(Base):
+    __tablename__ = "c"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t_id: Mapped[int] = mapped_column(ForeignKey("t.id"))
+    t: Mapped["T"] = relationship(back_populates="cs")
+a, b, c = T(), T(), C()
+a.cs.append(c)
+c.t = b
+print(len(a.cs), len(b.cs), c.t_id)`, ["1 1 None","0 1 None","1 0 None","0 1 1"], 1, "Both lists are kept in step. The number comes with the flush.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class T(Base):
+    __tablename__ = "t"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cs: Mapped[list["C"]] = relationship()
+class C(Base):
+    __tablename__ = "c"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t_id: Mapped[int] = mapped_column(ForeignKey("t.id"))
+print(C.__table__.columns.keys(), T.__table__.columns.keys())`, ["['id', 't_id', 't'] ['id', 'cs']","['id'] ['id', 'cs']","['id', 't_id'] ['id']","['id', 't_id'] ['id', 'cs']"], 2, "A relationship is not a column.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, select, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class O(Base):
+    __tablename__ = "o"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ls: Mapped[list["L"]] = relationship(cascade="all, delete-orphan")
+class L(Base):
+    __tablename__ = "l"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    o_id: Mapped[int] = mapped_column(ForeignKey("o.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    o = O(ls=[L(), L(), L()])
+    s.add(o); s.commit()
+    o.ls.pop()
+    a = s.scalar(select(func.count(L.id)))
+    s.delete(o)
+    print(a, s.scalar(select(func.count(L.id))))`, ["2 0","3 0","2 2","3 3"], 0, "The removed one is an orphan, the others go with the order. Autoflush runs before each count.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class O(Base):
+    __tablename__ = "o"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ls: Mapped[list["L"]] = relationship()
+class L(Base):
+    __tablename__ = "l"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    o_id: Mapped[int | None] = mapped_column(ForeignKey("o.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    o = O(ls=[L(id=5)])
+    s.add(o); s.commit()
+    s.delete(o); s.commit()
+    x = s.get(L, 5)
+    print(x is None, x and x.o_id)`, ["True None","False 1","True 1","False None"], 3, "Without a cascade the child stays, and its key becomes NULL.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import Column, ForeignKey, Table, create_engine, select, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+link = Table("link", Base.metadata, Column("a", ForeignKey("a.id"), primary_key=True), Column("b", ForeignKey("b.id"), primary_key=True))
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bs: Mapped[list["B"]] = relationship(secondary=link)
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    a = A(bs=[B(), B()]); s.add(a); s.commit()
+    s.delete(a); s.commit()
+    print(s.scalar(select(func.count(B.id))), s.scalar(select(func.count(link.c.a))))`, ["0 0","2 0","2 2","0 2"], 1, "The rows of the link table go, the objects on the other side stay.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey
+from sqlalchemy.orm import DeclarativeBase, Mapped, configure_mappers, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class T(Base):
+    __tablename__ = "t"
+    id: Mapped[int] = mapped_column(primary_key=True)
+class C(Base):
+    __tablename__ = "c"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    a_id: Mapped[int] = mapped_column(ForeignKey("t.id"))
+    b_id: Mapped[int] = mapped_column(ForeignKey("t.id"))
+    a: Mapped["T"] = relationship()
+try:
+    configure_mappers()
+    print("fine")
+except Exception as e:
+    print(type(e).__name__)`, ["fine","NoForeignKeysError","AmbiguousForeignKeysError","TypeError"], 2, "Two keys lead to `t`. `foreign_keys=[a_id]` gives the answer.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class N(Base):
+    __tablename__ = "n"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    p_id: Mapped[int | None] = mapped_column(ForeignKey("n.id"))
+    p: Mapped["N | None"] = relationship(back_populates="kids", remote_side=[id])
+    kids: Mapped[list["N"]] = relationship(back_populates="p")
+root = N(kids=[N(), N(kids=[N()])])
+leaf = root.kids[1].kids[0]
+print(leaf.p.p is root, root.p, len(leaf.kids))`, ["True None 0","False None 0","True None 1","True root 0"], 0, "The tree works in both directions, before anything is saved.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class T(Base):
+    __tablename__ = "t"
+    id: Mapped[int] = mapped_column(primary_key=True)
+class C(Base):
+    __tablename__ = "c"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t_id: Mapped[int] = mapped_column(ForeignKey("t.id"))
+    t: Mapped["T"] = relationship()
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    c = C(t=T(id=1)); s.add_all([c, T(id=2)]); s.commit()
+    c.t
+    c.t_id = 2
+    a = c.t.id
+    s.commit()
+    print(a, c.t.id)`, ["2 2","1 1","2 1","1 2"], 3, "The number changes the column only. After the commit the object is loaded again.", {"lib":"SQLAlchemy 2"}],
+  ["o", `class Parent:
+    def __init__(self): self.kids = []
+    def add(self, kid):
+        if kid.parent: kid.parent.kids.remove(kid)
+        kid.parent = self
+        self.kids.append(kid)
+class Kid:
+    parent = None
+a, b, k = Parent(), Parent(), Kid()
+a.add(k); b.add(k); b.add(k)
+print(len(a.kids), len(b.kids), k.parent is b)`, ["1 2 True","1 1 True","0 1 True","0 2 True"], 2, "This is what `back_populates` does for you: a child has one parent, and the lists agree."],
+  ["o", `rows = [(1, None, "Wind"), (2, 1, "Flute"), (3, 1, "Trumpet"), (4, 2, "Piccolo")]
+kids = {}
+for id, parent, name in rows:
+    kids.setdefault(parent, []).append((id, name))
+def tree(parent=None, depth=0):
+    return [d for id, name in kids.get(parent, []) for d in [(name[0], depth), *tree(id, depth + 1)]]
+print(tree())`, ["[('W', 0), ('F', 1), ('T', 1), ('P', 2)]","[('W', 0), ('F', 1), ('P', 2), ('T', 1)]","[('W', 0), ('F', 0), ('T', 0), ('P', 0)]","[('P', 2), ('F', 1), ('T', 1), ('W', 0)]"], 1, "One query for all rows, and the tree is built in Python. No query per node."],
+  ["o", `from sqlalchemy import ForeignKey, create_engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class T(Base):
+    __tablename__ = "t"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cs: Mapped[list["C"]] = relationship()
+class C(Base):
+    __tablename__ = "c"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t_id: Mapped[int] = mapped_column(ForeignKey("t.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    t = T(cs=[C()]); s.add(t); s.commit()
+    s.delete(t)
+    try:
+        s.commit()
+    except IntegrityError as x:
+        print(x.orig)`, ["FOREIGN KEY constraint failed","UNIQUE constraint failed: t.id","NOT NULL constraint failed: c.t_id","c.t_id may not be deleted"], 2, "The ORM tries to set the key of the child to NULL.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey
+from sqlalchemy.ext.associationproxy import association_proxy
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class Song(Base):
+    __tablename__ = "s"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+class Entry(Base):
+    __tablename__ = "e"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    s_id: Mapped[int] = mapped_column(ForeignKey("s.id"))
+    p_id: Mapped[int] = mapped_column(ForeignKey("p.id"))
+    song: Mapped["Song"] = relationship()
+class P(Base):
+    __tablename__ = "p"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entries: Mapped[list["Entry"]] = relationship()
+    songs = association_proxy("entries", "song", creator=lambda s: Entry(song=s))
+p = P()
+p.songs.append(Song(title="Hey"))
+print(len(p.entries), p.entries[0].song.title, len(p.songs))`, ["0 Hey 1","1 Hey 1","1 Hey 0","2 Hey 2"], 1, "The creator makes the entry, and the proxy looks through the entries.", {"lib":"SQLAlchemy 2"}],
+  ["t", "Explain what a relationship is and how it differs from a foreign key.", "The foreign key is a column in the table with a rule: the value must exist in the other table. It protects the data for every program. The relationship exists in Python only. It uses the foreign key to give me objects: course.teacher is the teacher, teacher.courses a list. It keeps both sides in step, loads what is missing and sets the numbers on the flush in the right order. Every reference needs a foreign key, but not each one needs a relationship."],
+  ["t", "What happens to the children when a parent is deleted? Name all the possibilities.", "Without a setting the ORM loads the children and sets their foreign key to NULL, and with NOT NULL there is an IntegrityError. With cascade \"all, delete-orphan\" the ORM deletes them. With ondelete CASCADE in the table the database does it, and passive_deletes tells the ORM not to load them first. SET NULL and RESTRICT are the other rules of the database. Before I choose, I ask what should happen: do they go along, live on, or must the deletion be refused?"],
+  ["t", "What is the difference between `delete` and `delete-orphan`?", "delete concerns the parent: if it is deleted, its children are deleted as well. delete-orphan concerns the link: if a child is taken out of the list, or the list is replaced, it is deleted although the parent stays. Without it, the child would only lose its key. So delete-orphan is right for true parts such as the lines of an order. The value all does not contain it, so both are written: \"all, delete-orphan\". It stands only on the side of the whole."],
+  ["t", "When do you use `secondary`, and when a class for the link?", "secondary is enough if the link consists of the two keys, such as articles and tags. The table stays invisible, and I append and remove objects. As soon as the link has something of its own, a date, an amount, a role or an order, I make a class with two foreign keys and one to many from both sides. With an association proxy the short way stays possible. Since such data nearly always comes later, I begin with the class if I am in doubt, because changing it later concerns all the code."],
+  ["t", "Explain the difference between `cascade` in the ORM and `ondelete` in the table. Which do you use?", "cascade is carried out by SQLAlchemy with session.delete: it loads the children and deletes them one after the other or in packs. It knows nothing about statements such as delete(Order) or about other programs. ondelete is part of the foreign key, so the database does it for everyone, in one statement. For true parts I use both, with passive_deletes=True so that nothing is loaded unnecessarily. In SQLite I must switch on foreign keys for each connection, otherwise ondelete has no effect."],
+  ["t", "Why can a relationship to a very large table be dangerous, and what do you do?", "A normal list is loaded completely at the first access, also for append, len or a test whether it is empty. With a hundred thousand rows this costs seconds and much memory, and it happens suddenly when the data grows. Either I leave out the list and only keep the reference from the child, with a query that has a limit. Or I use WriteOnlyMapped: I can add and remove, and for reading I get a select which I extend with where, order_by and limit."],
+  ["t", "How do you map a tree of categories, and what are the traps?", "The table has a parent_id that points to its own key and may be NULL for the root. The relationship parent gets remote_side=[id], and children is the other side with back_populates. Traps: a loop through the children sends one query per node, so for a whole branch I use a recursive CTE or load all rows and build the tree in Python. And the database does not prevent a circle, so before moving a node I check that the new parent does not lie below it."],
+  ["t", "A colleague puts `cascade=\"all, delete-orphan\"` on every relationship “so that deleting works”. What do you say?", "That is dangerous. On the way back from the part to the whole, deleting a line would delete the order, and with it all other lines. With many to many a shared object would be deleted that others still use. And where the error on deleting was right, such as for a teacher with paid courses, the cascade now removes data silently. I would go through each relation and ask whether the child is really a part. Only then does it get a cascade; the others get a check with a clear message."],
+  ["t", "You get the warning that a relationship “will copy column … which conflicts with relationship(s)”. What is behind it?", "Two relationships write the same foreign key and do not know about each other. Usually back_populates is missing, so the two sides are independent. Or a link table is mapped twice, once with secondary and once as a class. The danger is that one of them overwrites what the other has set. I add back_populates on both sides, or mark one as viewonly=True if it is only for reading. I use the parameter overlaps only when I have understood why both are needed."],
+  ["t", "How do you decide which relationships and lists a class should have?", "I ask which objects are changed and saved together. An order and its lines are such a unit, so there I have a list with a cascade. Between units, such as order and customer, a reference in one direction is enough. A list of all orders at the customer invites somebody to load thousands of rows, so I write a query with a name and a limit instead. Fewer relationships mean fewer hidden queries and shorter cascades, and a class remains readable."],
+  ["c", "Both sides in step", "Write the descriptor idea behind `back_populates` without SQLAlchemy. `Teacher(name)` has `courses`, `Course(title, teacher=None)` has `teacher`. After each of these actions both sides agree: `course.teacher = t` (also `None`), `t.courses.append(c)`, `t.courses.remove(c)`, `t.courses = [...]` (replaces the list; those left out have no teacher any more). A course is never in two lists and never twice in one. `courses` can be used like a list (length, loop, index, `in`), and `remove` of a course that is not in it raises a `ValueError`.", `class Teacher:
+    def __init__(self, name):
+        self.name = name
+        self.courses = []
+
+class Course:
+    def __init__(self, title, teacher=None):
+        self.title = title
+        self.teacher = teacher`, `ann, bob = Teacher("Ann"), Teacher("Bob")
+piano, violin, flute = Course("Piano", ann), Course("Violin"), Course("Flute")
+assert list(ann.courses) == [piano] and violin.teacher is None
+ann.courses.append(violin)
+assert violin.teacher is ann and len(ann.courses) == 2 and ann.courses[1] is violin
+violin.teacher = bob
+assert list(ann.courses) == [piano] and list(bob.courses) == [violin]
+bob.courses.append(piano)
+assert list(ann.courses) == [] and piano.teacher is bob and piano in bob.courses
+bob.courses.append(piano)
+piano.teacher = bob
+assert len(bob.courses) == 2, "never twice"
+bob.courses.remove(violin)
+assert violin.teacher is None and list(bob.courses) == [piano]
+try:
+    bob.courses.remove(violin)
+except ValueError:
+    pass
+else:
+    raise AssertionError("ValueError expected")
+ann.courses = [violin, piano]
+assert [c.title for c in ann.courses] == ["Violin", "Piano"] and list(bob.courses) == [] and piano.teacher is ann
+ann.courses = [flute, violin]
+assert piano.teacher is None and flute.teacher is ann and list(ann.courses) == [flute, violin]
+flute.teacher = None
+assert list(ann.courses) == [violin]
+ann.courses = []
+assert violin.teacher is None and len(ann.courses) == 0`, `from collections.abc import Sequence
+
+class Courses(Sequence):
+    def __init__(self, owner):
+        self._owner, self._items = owner, []
+    def __len__(self):
+        return len(self._items)
+    def __getitem__(self, i):
+        return self._items[i]
+    def append(self, course):
+        course.teacher = self._owner
+    def remove(self, course):
+        if course not in self._items:
+            raise ValueError("not in the list")
+        course.teacher = None
+
+class Teacher:
+    def __init__(self, name):
+        self.name = name
+        self._courses = Courses(self)
+    @property
+    def courses(self):
+        return self._courses
+    @courses.setter
+    def courses(self, new):
+        new = list(new)
+        for course in list(self._courses):
+            course.teacher = None
+        for course in new:
+            course.teacher = self
+
+class Course:
+    def __init__(self, title, teacher=None):
+        self.title, self._teacher = title, None
+        self.teacher = teacher
+    @property
+    def teacher(self):
+        return self._teacher
+    @teacher.setter
+    def teacher(self, new):
+        if new is self._teacher:
+            return
+        if self._teacher is not None:
+            self._teacher.courses._items.remove(self)
+        self._teacher = new
+        if new is not None:
+            new.courses._items.append(self)`],
+  ["c", "Playlist and songs", "Write the classes `Playlist` (table `playlist`: `id`, `name`), `Song` (table `song`: `id`, `title`) and `Entry` (table `entry`) for the link, with a `position`. The same song may be in a playlist more than once, but a position only once. `playlist.entries` is sorted by position, `playlist.songs` gives the songs in this order, and `playlist.add(song)` puts one at the end (positions 1, 2, …). An entry taken out of `entries` is deleted, and entries go with their playlist; songs always stay. A song that is still in a playlist cannot be deleted (`IntegrityError`).", `from sqlalchemy import Column, ForeignKey, Table
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+entry = Table("entry", Base.metadata, Column("playlist_id", ForeignKey("playlist.id"), primary_key=True), Column("song_id", ForeignKey("song.id"), primary_key=True))
+
+class Song(Base):
+    __tablename__ = "song"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+
+class Playlist(Base):
+    __tablename__ = "playlist"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    songs: Mapped[list["Song"]] = relationship(secondary=entry)
+    def add(self, song):
+        self.songs.append(song)`, `from sqlalchemy import create_engine, event, func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+engine = create_engine("sqlite://")
+event.listen(engine, "connect", lambda c, r: c.execute("PRAGMA foreign_keys = ON"))
+Base.metadata.create_all(engine)
+with Session(engine) as s:
+    a, b, c = Song(title="A"), Song(title="B"), Song(title="C")
+    p = Playlist(name="Run")
+    for song in (a, b, a, c):
+        p.add(song)
+    s.add(p)
+    s.commit()
+    titles = lambda: [x.title for x in p.songs]
+    assert titles() == ["A", "B", "A", "C"] and [e.position for e in p.entries] == [1, 2, 3, 4]
+    p.entries.remove(p.entries[1])
+    s.commit()
+    assert titles() == ["A", "A", "C"]
+    p.add(b)
+    s.commit()
+    assert titles() == ["A", "A", "C", "B"] and p.entries[-1].position == 5
+    assert s.scalar(select(func.count()).select_from(Entry)) == 4 and s.scalar(select(func.count()).select_from(Song)) == 3
+    try:
+        s.execute(text("INSERT INTO entry (playlist_id, song_id, position) VALUES (:p, :s, 1)"), {"p": p.id, "s": b.id})
+    except IntegrityError:
+        s.rollback()
+    else:
+        raise AssertionError("position 1 is taken")
+    s.delete(s.get(Song, a.id))
+    try:
+        s.commit()
+    except IntegrityError:
+        s.rollback()
+    else:
+        raise AssertionError("the song is still in use")
+    s.delete(p)
+    s.commit()
+    assert s.scalar(select(func.count()).select_from(Entry)) == 0 and s.scalar(select(func.count()).select_from(Song)) == 3`, `from sqlalchemy import ForeignKey, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+class Song(Base):
+    __tablename__ = "song"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+
+class Entry(Base):
+    __tablename__ = "entry"
+    __table_args__ = (UniqueConstraint("playlist_id", "position"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    playlist_id: Mapped[int] = mapped_column(ForeignKey("playlist.id", ondelete="CASCADE"))
+    song_id: Mapped[int] = mapped_column(ForeignKey("song.id", ondelete="RESTRICT"), index=True)
+    position: Mapped[int]
+    song: Mapped["Song"] = relationship()
+    playlist: Mapped["Playlist"] = relationship(back_populates="entries")
+
+class Playlist(Base):
+    __tablename__ = "playlist"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    entries: Mapped[list["Entry"]] = relationship(back_populates="playlist", cascade="all, delete-orphan", order_by="Entry.position")
+
+    @property
+    def songs(self):
+        return [e.song for e in self.entries]
+
+    def add(self, song):
+        last = max((e.position for e in self.entries), default=0)
+        self.entries.append(Entry(song=song, position=last + 1))`, {"lib":"SQLAlchemy 2"}],
+  ["c", "Moving in a tree", "There is the class `Node(id, name, parent_id, parent, children)`. Write `move(session, node, new_parent)`: it hangs `node` below `new_parent` (`None` makes it a root). If this would make a circle (the new parent is the node itself or lies somewhere below it), it raises a `ValueError` and changes nothing. Also write `path(node)`, which returns the names from the root to the node, joined by `\" / \"`. No commit.", `def move(session, node, new_parent):
+    node.parent = new_parent
+
+def path(node):
+    return node.name`, `from sqlalchemy import ForeignKey, create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class Node(Base):
+    __tablename__ = "node"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("node.id"))
+    parent: Mapped["Node | None"] = relationship(back_populates="children", remote_side=[id])
+    children: Mapped[list["Node"]] = relationship(back_populates="parent")
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+with Session(engine) as s:
+    s.add(Node(id=1, name="All", children=[Node(id=2, name="Wind", children=[Node(id=3, name="Flute", children=[Node(id=4, name="Piccolo")])]), Node(id=5, name="Strings")]))
+    s.commit()
+    n = {i: s.get(Node, i) for i in range(1, 6)}
+    assert path(n[4]) == "All / Wind / Flute / Piccolo" and path(n[1]) == "All"
+    for a, b in ((2, 4), (2, 2), (1, 3)):
+        old = n[a].parent
+        try:
+            move(s, n[a], n[b])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"circle: {a} below {b}")
+        assert n[a].parent is old and not s.dirty, "nothing may be changed"
+    move(s, n[3], n[5])
+    assert path(n[4]) == "All / Strings / Flute / Piccolo" and n[3] not in n[2].children
+    move(s, n[2], n[3])
+    assert path(n[2]) == "All / Strings / Flute / Wind", "Wind no longer contains Flute, so this is allowed"
+    move(s, n[3], None)
+    assert path(n[4]) == "Flute / Piccolo"
+    s.flush()
+    assert n[3].parent_id is None and n[2].parent_id == 3
+    s.rollback()
+    assert path(n[4]) == "All / Wind / Flute / Piccolo", "move must not commit"`, `def ancestors(node):
+    while node is not None:
+        yield node
+        node = node.parent
+
+def move(session, node, new_parent):
+    if any(above is node for above in ancestors(new_parent)):
+        raise ValueError(f"{node.name} cannot hang below itself")
+    node.parent = new_parent
+
+def path(node):
+    return " / ".join(n.name for n in reversed(list(ancestors(node))))`, {"lib":"SQLAlchemy 2"}],
+],
+/* == end orm-relationships == */
 };

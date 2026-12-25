@@ -692,4 +692,257 @@ already there: Soup
   cheat: ["`transient` → `add` → `pending` → flush → `persistent` → close → `detached`.","One row, one object per session; `refresh` for fresh values.","Flush sends SQL, commit makes it final. Every query flushes first.","Inserts before updates before deletes; flush in between if needed.","`sessionmaker(engine, expire_on_commit=False)`, `with SessionLocal.begin() as s:`.","After a failed flush: `rollback()`; for one step: `begin_nested()`.","`obj.n = Cls.n - 1`, `with_for_update=True` or `version_id_col`.","One session per task, never shared by threads or tasks."],
 }),
 /* == end session-unit-of-work == */
+/* == orm-relationships == */
+'orm-relationships': lesson({
+  min: 34,
+  learn: ["Map one to many from both sides","Say what is deleted together and what is not","Choose between secondary and an association object","Map trees and two keys to the same table","Handle very large collections","Find the trap in a cascade"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["one","One side","user","teacher.lessons"],["many","Many side","layers","lesson.teacher, foreign key"],["link","Link table","link","many to many"],["cas","Cascade","warning","what goes along"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The music school", h: "How do objects know each other?", 
+      p: ["A music school has teachers, courses and pupils. A teacher gives several courses. Pupils attend several courses, and for each attendance the school notes when it began and what is paid. In the tables these are foreign keys and a table in between. In Python we would like to write `teacher.courses` and `course.teacher`, without a join each time. For that there is `relationship`. It turns numbers in columns into objects and lists.",
+          "The school also has two bad memories. Once a teacher was deleted, and with them all courses, including the payments. Another time a course was taken out of a list, and it remained in the table without a teacher, invisible in every list. Both were done by the same small word, `cascade`, once too much and once too little. So this lesson shows how to map each kind of relation, and then, with great care, what happens on deleting."],
+      c: ["key","The foreign key joins rows. `relationship` joins objects. You need both."], on: ["one"], o: {"mem":{"l":"The music school","c":["course.teacher_id = 3","relationship","course.teacher is the teacher object"],"hl":[2]}},
+      f: [["one","mem","good","relationship"]], note: "courses: Mapped[list[\"Course\"]] = relationship(back_populates=\"teacher\")", m: ["course.teacher_id = 3","relationship","course.teacher is the teacher object"] },
+    { tag: "CONCEPT", n: "One to many", h: "Where does the foreign key stand?", 
+      p: ["Always on the side of the many. A course has one teacher, so `Course` gets `teacher_id: Mapped[int] = mapped_column(ForeignKey(\"teacher.id\"))`. After it come the two relationships, one in each class: `teacher: Mapped[\"Teacher\"] = relationship(back_populates=\"courses\")` and `courses: Mapped[list[\"Course\"]] = relationship(back_populates=\"teacher\")`. SQLAlchemy sees from the type whether it is one object or a list. It finds the condition from the foreign key.",
+          "`relationship` creates no column and does not appear in the table. So a new relationship needs no migration, but a new foreign key does. If a course may be without a teacher, both must allow it: `Mapped[int | None]` for the key and `Mapped[\"Teacher | None\"]` for the object. And give the foreign key an index, `index=True`. PostgreSQL does not make one by itself, and without it `teacher.courses` reads the whole table of courses."],
+      c: ["key","The key stands on the side of the many. Give it an index."], on: ["many"], o: {"mem":{"l":"One to many","c":["Course.teacher_id","ForeignKey(\"teacher.id\")","teacher.courses and course.teacher"],"hl":[2]}},
+      f: [["many","mem","good","ForeignKey(\"teacher.id\")"]], note: "teacher_id: Mapped[int] = mapped_column(ForeignKey(\"teacher.id\"), index=True)", m: ["Course.teacher_id","ForeignKey(\"teacher.id\")","teacher.courses and course.teacher"] },
+    { tag: "CONCEPT", n: "Both sides", h: "What does back_populates do?", 
+      p: ["`teacher.courses.append(course)` sets `course.teacher` in the same moment, still before any SQL. In the other direction `course.teacher = teacher` puts the course into the list. The two names refer to each other, and that is what `back_populates` declares. Without it there are two relationships that know nothing about each other. You append to the list, `course.teacher` remains `None`, and SQLAlchemy warns that relationships “overlap”, since both write the same column.",
+          "Work with objects, not with numbers. `Course(title=\"Piano\", teacher=ann)` works even if Ann has no key yet, because the flush takes care of the order. If you set `course.teacher_id = 3` instead, the column is changed, but `course.teacher` remains the old one until the object is loaded again. Both ways are allowed. But do not mix them for the same object in the same function. In old code you see `backref=\"…\"`, which makes the second side by itself, invisible to type checkers."],
+      c: ["key","`back_populates` on both sides keeps list and object in step, before any SQL."], on: ["one"], o: {"mem":{"l":"Both sides","c":["ann.courses.append(piano)","back_populates","piano.teacher is ann"],"hl":[2]}},
+      f: [["one","mem","good","back_populates"]], note: "session.add(Teacher(name=\"Ann\", courses=[Course(title=\"Piano\")]))", m: ["ann.courses.append(piano)","back_populates","piano.teacher is ann"] },
+    { tag: "CONCEPT", n: "One to one", h: "How do you prevent a list?", 
+      p: ["A teacher has exactly one contract. That is one to many with a rule: the foreign key is unique. `teacher_id: Mapped[int] = mapped_column(ForeignKey(\"teacher.id\"), unique=True)` in `Contract`, and `contract: Mapped[\"Contract | None\"] = relationship(back_populates=\"teacher\")` in `Teacher`. Since the type is not a list, SQLAlchemy gives one object. Without `unique` the database would allow two contracts, and the ORM would take one of them with a warning.",
+          "On which side does the key go? On the side that cannot exist without the other. A teacher without a contract is possible, a contract without a teacher is not. Often you should ask first whether two tables are needed at all. One to one is right if the second part is rare, large, or seen by few people, for example bank data. If it is always needed together, put the columns into the same table and save yourself the join."],
+      c: ["key","One to one = foreign key with `unique=True`, and no list in the type."], on: ["one"], o: {"mem":{"l":"One to one","c":["contract: Mapped[\"Contract or None\"]","unique foreign key","one object, not a list"],"hl":[2]}},
+      f: [["one","mem","good","unique foreign key"]], note: "teacher_id: Mapped[int] = mapped_column(ForeignKey(\"teacher.id\"), unique=True)", m: ["contract: Mapped[\"Contract or None\"]","unique foreign key","one object, not a list"] },
+    { tag: "CONCEPT", n: "Many to many", h: "When is secondary enough?", 
+      p: ["A course needs several instruments, and each instrument is used in several courses. In between lies a table with two foreign keys, which together form the key. If this table knows nothing else, you never see it in Python. You define it with Core, `Table(\"course_instrument\", Base.metadata, Column(\"course_id\", ForeignKey(\"course.id\"), primary_key=True), ...)`, and write `instruments: Mapped[list[\"Instrument\"]] = relationship(secondary=course_instrument)`.",
+          "`course.instruments.append(piano)` writes a row into the table in between, and `remove` deletes it. The instrument itself stays. For the other direction add `back_populates` with the same `secondary` there. The two keys as the common primary key prevent a double entry. A `set` often fits better than a list: `Mapped[set[\"Instrument\"]]`. This form is comfortable, but it ends as soon as somebody asks “since when?”. For then the table in between has a column of its own."],
+      c: ["key","Two keys and nothing else: `secondary`. The link table stays invisible."], on: ["link"], o: {"mem":{"l":"Many to many","c":["course.instruments.append(piano)","secondary table","a row (course 1, instrument 4)"],"hl":[2]}},
+      f: [["link","mem","good","secondary table"]], note: "instruments: Mapped[set[\"Instrument\"]] = relationship(secondary=course_instrument)", m: ["course.instruments.append(piano)","secondary table","a row (course 1, instrument 4)"] },
+    { tag: "SOLUTION", n: "Association object", h: "What if the link itself has data?", 
+      p: ["Pupils attend courses, and we want to know since when and how much was paid. The link has become a thing of its own, so it gets a class: `Enrollment` with `pupil_id`, `course_id`, `since`, `paid`. The pupil then has `enrollments`, and so does the course. You write `Enrollment(pupil=ben, course=piano, paid=40)`. It is simply one to many, twice. In practice most many-to-many relations end here sooner or later, so begin with a class if you are in doubt.",
+          "Often you still want to write `pupil.courses`. That is what the proxy is for: `courses: AssociationProxy[list[\"Course\"]] = association_proxy(\"enrollments\", \"course\")`. It goes through the enrollments and takes the course from each. With a `creator` you can even append. What you should not do: map the same table a second time with `secondary` for writing. Two relationships write the same rows then, and one of them does not know what the other has done. If you must, give it `viewonly=True`."],
+      c: ["key","The link has a date or a price: give it a class. This is the normal case."], on: ["link"], o: {"mem":{"l":"Association object","c":["Enrollment(pupil=ben, course=piano, paid=40)","association object","one row with data"],"hl":[2]}},
+      f: [["link","mem","good","association object"]], note: "courses: AssociationProxy[list[\"Course\"]] = association_proxy(\"enrollments\", \"course\")", m: ["Enrollment(pupil=ben, course=piano, paid=40)","association object","one row with data"] },
+    { tag: "PROBLEM", n: "Deleting without a cascade", h: "What happens to the courses if the teacher goes?", 
+      p: ["`session.delete(ann)`. Without further settings SQLAlchemy loads her courses and sets `teacher_id = NULL` in each. If the column allows this, the courses stay behind without a teacher, and nobody notices. If it is `NOT NULL`, you get an `IntegrityError`: “NOT NULL constraint failed: course.teacher_id”. The message points to the course although you wanted to delete the teacher. Many then look for a cascade in order to get rid of the error.",
+          "Stop here and ask first. What **should** happen? There are three honest answers. The parts belong to the whole and go with it: an order and its lines. The parts live on: a course gets a new teacher. Or it must not be deleted: a teacher with paid courses. For the third case the error is exactly right, and what you need is a friendly check before it, or a column `left_at` instead of deleting. The cascade is only the answer to the first case."],
+      c: ["warn","The error on deleting is often correct. First decide what should happen, then choose the cascade."], bad: ["cas"], o: {"mem":{"l":"Deleting without a cascade","c":["session.delete(ann)","no cascade, NOT NULL","IntegrityError on course.teacher_id"],"hl":[2]}},
+      f: [["cas","mem","bad","no cascade, NOT NULL"]], note: "# goes along?  lives on?  forbidden?", m: ["session.delete(ann)","no cascade, NOT NULL","IntegrityError on course.teacher_id"] },
+    { tag: "CONCEPT", n: "delete and delete-orphan", h: "What belongs to the whole?", 
+      p: ["`cascade=\"all, delete-orphan\"` stands on the side of the one, that is with the list. `delete` means: if the parent is deleted, so are the children. `delete-orphan` means: if a child is taken out of the list, it is deleted as well. `order.lines.remove(line)` then removes the row, instead of setting its key to `NULL`. That is what you want for true parts, which have no meaning on their own. `order.lines = new_lines` also replaces the old ones completely.",
+          "The default is `save-update, merge`: whoever hangs on a saved object is saved too. `all` contains these two and `delete`, but **not** `delete-orphan`, so you write both. Never put a cascade with `delete` on the side of the many: `course.teacher` with `cascade=\"all\"` would delete the teacher together with a course, and with them all other courses. And on many to many it would delete the instrument that other courses still use."],
+      c: ["warn","`delete` belongs only on the side of the whole, never on the reference back to it."], on: ["cas"], o: {"mem":{"l":"delete and delete-orphan","c":["order.lines.remove(line)","delete-orphan","DELETE FROM line WHERE id = 5"],"hl":[2]}},
+      f: [["cas","mem","good","delete-orphan"]], note: "lines: Mapped[list[\"Line\"]] = relationship(back_populates=\"order\", cascade=\"all, delete-orphan\")", m: ["order.lines.remove(line)","delete-orphan","DELETE FROM line WHERE id = 5"] },
+    { tag: "CONCEPT", n: "The database deletes", h: "Who does the work with 50,000 children?", 
+      p: ["The cascade of the ORM first loads all children and then sends a `DELETE` for them. With 50,000 rows this takes a long time and much memory. The database can do it by itself: `ForeignKey(\"order.id\", ondelete=\"CASCADE\")`. Then say `passive_deletes=True` in the relationship, so that SQLAlchemy does not load the children first but relies on the database. Then a single `DELETE` for the parent is enough. This rule also holds for deletions that do not come from your program.",
+          "Keep the two apart. `cascade=` is a rule of the ORM and works only with `session.delete` and on objects. `ondelete=` is a rule in the table and works for everybody, also for `session.execute(delete(Order).where(...))`, which does not know the ORM cascade at all. `ondelete=\"SET NULL\"` and `\"RESTRICT\"` are the other answers from before. And in SQLite foreign keys have to be switched on for each connection, or `ondelete` does nothing."],
+      c: ["warn","`delete(Order)` as a statement ignores the ORM cascade. Only `ondelete` in the table helps there."], on: ["cas"], o: {"mem":{"l":"The database deletes","c":["session.delete(order), 50,000 lines","ondelete + passive_deletes","one DELETE"],"hl":[2]}},
+      f: [["cas","mem","good","ondelete + passive_deletes"]], note: "relationship(cascade=\"all, delete-orphan\", passive_deletes=True)", m: ["session.delete(order), 50,000 lines","ondelete + passive_deletes","one DELETE"] },
+    { tag: "CONCEPT", n: "Trees", h: "Can a table point to itself?", 
+      p: ["Categories with subcategories, or an employee with a boss: the foreign key points to the same table. `parent_id: Mapped[int | None] = mapped_column(ForeignKey(\"category.id\"))`. SQLAlchemy cannot see which direction is meant, so you mark the side of the one with `remote_side`: `parent: Mapped[\"Category | None\"] = relationship(back_populates=\"children\", remote_side=[id])`. The list `children` needs nothing further. The root has no parent, so the key may be empty.",
+          "Going down through a tree with `node.children` in a loop sends one query per node. For a whole branch, a recursive query is better: `select(...).cte(recursive=True)`. It is shown in the lesson on queries. Nobody prevents a circle either: A below B, and B below A. The foreign key allows this, and your loop never ends. So check when moving a node that the new parent does not lie below it."],
+      c: ["key","A key to the same table, and `remote_side=[id]` on the side of `parent`."], on: ["many"], o: {"mem":{"l":"Trees","c":["Category(\"Wind\").children","the same table","[Flute, Trumpet]"],"hl":[2]}},
+      f: [["many","mem","good","the same table"]], note: "parent: Mapped[\"Category | None\"] = relationship(back_populates=\"children\", remote_side=[id])", m: ["Category(\"Wind\").children","the same table","[Flute, Trumpet]"] },
+    { tag: "PROBLEM", n: "Two ways to the same table", h: "Who is the teacher, who the stand-in?", 
+      p: ["A course has a `teacher_id` and a `standin_id`, both pointing to `teacher`. Now SQLAlchemy says `AmbiguousForeignKeysError`: “Could not determine join condition … there are multiple foreign key paths”. It wants to know which one is meant. Answer with `foreign_keys`: `teacher = relationship(foreign_keys=[teacher_id])` and `standin = relationship(foreign_keys=[standin_id])`. For the lists on the other side the same key is named, as a text: `foreign_keys=\"Course.teacher_id\"`.",
+          "For stranger conditions there is `primaryjoin`, for example “only the active courses”: `relationship(primaryjoin=\"and_(Teacher.id == Course.teacher_id, Course.active)\", viewonly=True)`. Give it `viewonly=True`, since otherwise it would also try to write. Such special lists are tempting, but each one is one more name that has to be explained. Often a normal query in a function with a good name is clearer than a fourth relationship."],
+      c: ["key","Two keys to one table: `foreign_keys` says which one. Filtered lists only with `viewonly=True`."], bad: ["link"], o: {"mem":{"l":"Two ways to the same table","c":["teacher_id and standin_id","relationship without details","AmbiguousForeignKeysError"],"hl":[2]}},
+      f: [["link","mem","bad","relationship without details"]], note: "standin: Mapped[\"Teacher | None\"] = relationship(foreign_keys=[standin_id])", m: ["teacher_id and standin_id","relationship without details","AmbiguousForeignKeysError"] },
+    { tag: "PROBLEM", n: "Very large lists", h: "What does account.bookings.append cost?", 
+      p: ["`account.bookings.append(Booking(...))` looks harmless. But the first access to `account.bookings` loads the list, all 800,000 entries, only to append one. The same happens with `len(account.bookings)`. A relationship as a list is meant for a manageable number: the lines of an order, the courses of a teacher. For bookings, measurements or log entries it is not. Simply write `Booking(account=account, ...)` and `session.add`, or do without the list completely.",
+          "If you want to keep the name, there is the write-only form: `bookings: WriteOnlyMapped[\"Booking\"] = relationship()`. Then you may `add` and `remove`, but not go through it. For reading, `account.bookings.select()` gives a statement that you extend with `where` and `limit` and execute as usual. That way nobody can load everything by accident. In old code you see `lazy=\"dynamic\"`, which had the same aim but does not fit asyncio."],
+      c: ["warn","A list relationship loads everything. For large amounts take `WriteOnlyMapped`, or no list at all."], bad: ["one"], o: {"mem":{"l":"Very large lists","c":["account.bookings.append(b)","normal list","SELECT of 800,000 rows first"],"hl":[2]}},
+      f: [["one","mem","bad","normal list"]], note: "session.scalars(account.bookings.select().order_by(Booking.id.desc()).limit(20))", m: ["account.bookings.append(b)","normal list","SELECT of 800,000 rows first"] },
+    { tag: "CASE", n: "Moving and replacing", h: "How does a course change its teacher?", 
+      p: ["With `course.teacher = bob` the course moves: it disappears from `ann.courses` and appears in `bob.courses`, and the flush sends one `UPDATE`. With `delete-orphan` this works as well, because the course has a new parent before the flush. But `ann.courses.remove(course)`, then a query, then `bob.courses.append(course)` is a trap: the query triggers the autoflush, the course is an orphan at this moment, and it is deleted. So set the new parent in one step.",
+          "Replacing a whole list deserves attention, too. `order.lines = [Line(...), ...]` with `delete-orphan` deletes all old rows and inserts new ones, even if only one number has changed. That is short, but keys change, and with a unique rule the inserts come before the deletes. For forms it is better to compare: change what is there, append what is new, remove what is missing. It is ten lines more, and history and keys remain."],
+      c: ["warn","Do not remove first and append later. Set the new parent in one step."], on: ["many"], o: {"mem":{"l":"Moving and replacing","c":["course.teacher = bob","back_populates","out of ann.courses, into bob.courses"],"hl":[2]}},
+      f: [["many","mem","good","back_populates"]], note: "course.teacher = bob   # one UPDATE, both lists are right", m: ["course.teacher = bob","back_populates","out of ann.courses, into bob.courses"] },
+    { tag: "THEORY", n: "How much of it?", h: "Does every foreign key need a relationship?", 
+      p: ["No. A foreign key belongs to every reference, since it protects the data. A relationship is a convenience for the program. Map the directions that you really use. A teacher has courses, fine. But does a country need a list of its two million customers? Each list invites somebody to load it. And each relationship can send hidden queries, as the next lesson shows. A class with fifteen of them can no longer be understood by looking at it.",
+          "A helpful question comes from the design of larger systems: what is changed and saved together? An order with its lines is a unit, so a list with `all, delete-orphan`. The customer is another unit, so a reference from the order to the customer is enough, with no list in the opposite direction. Between units you load on purpose, by a query with a name. This keeps cascades short, and nobody deletes half of the database with a single line."],
+      c: ["key","Lists and cascades inside a unit, only references between units."], on: ["one"], o: {"mem":{"l":"How much of it?","c":["order and lines / order and customer","saved together?","list with cascade / reference only"],"hl":[2]}},
+      f: [["one","mem","good","saved together?"]], note: "# Order.lines: cascade;  Order.customer: reference;  Customer.orders: usually not", m: ["order and lines / order and customer","saved together?","list with cascade / reference only"] },
+    { tag: "RECAP", n: "The school is in order", h: "What do we keep?", 
+      p: ["The teacher has a list of courses without a delete cascade. If somebody wants to delete a teacher with courses, there is a clear message. Enrollments are a class with a date and an amount, and they go with the course only if nothing has been paid, which a function checks. Instruments hang on `secondary`. The table of bookings has no list at all. And every foreign key has an index and a decision about `ondelete` that somebody has thought about.",
+          "In interviews three questions come again and again. The difference between `cascade` and `ondelete`: the ORM or the database. The difference between `delete` and `delete-orphan`: the parent goes, or the child is taken out. And `secondary` or a class: does the link have data of its own? If you then add that the default sets the key to `NULL`, and why that is seldom what one wants, you have shown that you have really worked with it."],
+      c: ["key","First decide: goes along, lives on, or forbidden. Then write the cascade."], on: ["cas"], o: {"mem":{"l":"The school is in order","c":["parent deleted","which rule?","child deleted, set to NULL, or refused"],"hl":[2]}},
+      f: [["cas","mem","good","which rule?"]], note: "cascade=\"all, delete-orphan\" + ondelete=\"CASCADE\" + passive_deletes=True", m: ["parent deleted","which rule?","child deleted, set to NULL, or refused"],
+      table: [["Relation","Mapping"],["one to many","foreign key on the many side, `back_populates`"],["one to one","foreign key with `unique=True`"],["many to many, plain","`secondary=table`"],["many to many with data","a class of its own"],["tree","`remote_side=[id]`"],["very many","`WriteOnlyMapped`"]] },
+  ],
+  code: { title: 'PYTHON', name: "school.py", lib: "SQLAlchemy 2", src: `from datetime import date
+from sqlalchemy import Column, ForeignKey, Table, create_engine, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    def __repr__(self):
+        return getattr(self, "name", None) or type(self).__name__
+
+course_instrument = Table("course_instrument", Base.metadata,      # nothing but two keys
+    Column("course_id", ForeignKey("course.id"), primary_key=True),
+    Column("instrument_id", ForeignKey("instrument.id"), primary_key=True))
+
+class Teacher(Base):
+    __tablename__ = "teacher"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    courses: Mapped[list["Course"]] = relationship(back_populates="teacher", order_by="Course.name")
+
+class Instrument(Base):
+    __tablename__ = "instrument"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+class Course(Base):
+    __tablename__ = "course"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("teacher.id"), index=True)
+    teacher: Mapped["Teacher"] = relationship(back_populates="courses")
+    instruments: Mapped[set["Instrument"]] = relationship(secondary=course_instrument)
+    enrollments: Mapped[list["Enrollment"]] = relationship(back_populates="course", cascade="all, delete-orphan")
+
+class Pupil(Base):
+    __tablename__ = "pupil"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    enrollments: Mapped[list["Enrollment"]] = relationship(back_populates="pupil", cascade="all, delete-orphan")
+    courses: AssociationProxy[list["Course"]] = association_proxy("enrollments", "course")
+
+class Enrollment(Base):                                            # the link has data of its own
+    __tablename__ = "enrollment"
+    pupil_id: Mapped[int] = mapped_column(ForeignKey("pupil.id"), primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("course.id"), primary_key=True)
+    since: Mapped[date]
+    paid: Mapped[int] = mapped_column(default=0)
+    pupil: Mapped["Pupil"] = relationship(back_populates="enrollments")
+    course: Mapped["Course"] = relationship(back_populates="enrollments")
+
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+with Session(engine) as session:
+    def count(cls):
+        return session.scalar(select(func.count()).select_from(cls))
+
+    ann, bob = Teacher(name="Ann"), Teacher(name="Bob")
+    piano, violin = Course(name="Piano", teacher=ann), Course(name="Violin")
+    ann.courses.append(violin)
+    print("before any SQL:", ann.courses, violin.teacher, violin.teacher_id)
+    piano.instruments |= {Instrument(name="Grand piano"), Instrument(name="Metronome")}
+    ben = Pupil(name="Ben")
+    for course in (piano, violin):
+        Enrollment(pupil=ben, course=course, since=date(2026, 9, 1), paid=40)
+    session.add_all([ann, bob, ben])                               # everything that hangs on them goes along
+    session.commit()
+    print("after the commit:", violin.teacher_id, ben.courses, count(Enrollment), "enrollments")
+
+    violin.teacher = bob                                           # one step: both lists are right
+    print("moved:", ann.courses, bob.courses)
+    session.commit()
+
+    ben.enrollments.remove(ben.enrollments[0])                     # delete-orphan
+    piano.instruments.clear()                                      # only the links go
+    session.commit()
+    print("removed:", count(Enrollment), "enrollment,", count(Instrument), "instruments,", session.scalar(select(func.count()).select_from(course_instrument)), "links")
+
+    try:
+        session.delete(ann)
+        session.commit()
+    except IntegrityError as e:
+        session.rollback()
+        print("teacher with courses:", e.orig)
+    session.delete(violin)
+    session.commit()
+    print("course deleted:", count(Enrollment), "enrollments,", count(Pupil), "pupil,", count(Teacher), "teachers")`, out: `before any SQL: [Piano, Violin] Ann None
+after the commit: 1 [Piano, Violin] 2 enrollments
+moved: [Piano] [Violin]
+removed: 1 enrollment, 2 instruments, 0 links
+teacher with courses: NOT NULL constraint failed: course.teacher_id
+course deleted: 0 enrollments, 1 pupil, 2 teachers
+` },
+  codes: [{ title: 'PYTHON', name: "who_deletes.py", lib: "SQLAlchemy 2", src: `from sqlalchemy import ForeignKey, create_engine, delete, event, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, WriteOnlyMapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lines: Mapped[list["Line"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
+    notes: Mapped[list["Note"]] = relationship(cascade="all, delete-orphan")
+    events: WriteOnlyMapped["Event"] = relationship(cascade="all, delete-orphan", passive_deletes=True, order_by="Event.id")
+
+class Line(Base):
+    __tablename__ = "line"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+
+class Note(Base):
+    __tablename__ = "note"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+
+class Event(Base):
+    __tablename__ = "event"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+
+class Category(Base):                                    # a tree in one table
+    __tablename__ = "category"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("category.id"))
+    parent: Mapped["Category | None"] = relationship(back_populates="children", remote_side=[id])
+    children: Mapped[list["Category"]] = relationship(back_populates="parent")
+
+engine = create_engine("sqlite://")
+event.listen(engine, "connect", lambda dbapi, record: dbapi.execute("PRAGMA foreign_keys = ON"))
+Base.metadata.create_all(engine)
+sent = []
+event.listen(engine, "before_cursor_execute", lambda c, cur, sql, *rest: sent.append(" ".join(sql.split()[:3])))
+
+with Session(engine) as session:
+    order = Order(lines=[Line() for _ in range(1000)], notes=[Note()])
+    session.add(order)
+    session.flush()
+    order.events.add_all([Event() for _ in range(5)])
+    session.commit()
+    sent.clear()
+    print("last events:", len(session.scalars(order.events.select().limit(2)).all()), "of 5 loaded")
+    session.commit(); order.id; sent.clear()
+    session.delete(order)
+    session.commit()
+    print(*sent, sep=" | ")                              # notes are loaded, lines and events are not
+    print("left:", [session.scalar(select(func.count()).select_from(t)) for t in (Line, Note, Event)])
+
+    wind = Category(name="Wind", children=[Category(name="Flute"), Category(name="Trumpet")])
+    session.add(wind)
+    session.commit()
+    print(wind.children[0].parent is wind, [c.name for c in wind.children], wind.parent)
+
+    session.add(Order(notes=[Note()]))
+    session.commit()
+    try:
+        session.execute(delete(Order))                   # a statement does not know the ORM cascade
+    except Exception as e:
+        print(type(e).__name__ + ":", e.orig)`, out: `last events: 2 of 5 loaded
+SELECT note.id AS | DELETE FROM note | DELETE FROM orders
+left: [0, 0, 0]
+True ['Flute', 'Trumpet'] None
+IntegrityError: FOREIGN KEY constraint failed
+` }],
+  quiz: [["A teacher has courses, `course.teacher_id` is NOT NULL, and the relationship has no cascade setting. What does `session.delete(teacher)` do?",["It deletes the courses as well","It fails: the ORM tries to set `teacher_id` to NULL","It deletes only the teacher"],1,"The default for a deleted parent is setting the foreign key to NULL."],["What does `delete-orphan` add to `delete`?",["The child is deleted, too, when it is taken out of the list","The parent is deleted when the list is empty","The database does the deleting"],0,"So it fits true parts such as the lines of an order."],["Pupils attend courses, and the date of the start has to be stored. How do you map it?",["`secondary` with a table of two keys","A class `Enrollment` with two foreign keys and a date","A JSON column in `Pupil`"],1,"A link with data of its own is a thing of its own."]],
+  cheat: ["Foreign key on the many side, `index=True`; `back_populates` on both sides.","One to one: `unique=True` on the key, no list in the type.","Plain link: `secondary=table`; link with data: a class, plus `association_proxy`.","Default on deleting the parent: the key becomes NULL.","True parts: `cascade=\"all, delete-orphan\"` on the side of the list.","`ondelete=\"CASCADE\"` + `passive_deletes=True`: the database deletes.","Tree: `remote_side=[id]`; two keys: `foreign_keys=[…]`.","Huge lists: `WriteOnlyMapped`, or no list."],
+}),
+/* == end orm-relationships == */
 };
