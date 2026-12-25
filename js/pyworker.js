@@ -29,18 +29,23 @@ self.onmessage = async e => {
   py.setStderr({ batched: s => out.push(s) });
   const ns = py.runPython('dict()');
   ns.set('__name__', '__main__');
+  // Text without a final newline waits in the buffer: hand it over now, or it appears in the next run.
+  const flush = () => { try { py.runPython('import sys, os\nfor s in (sys.__stdout__, sys.__stderr__):\n    s.flush(); os.fsync(s.fileno())', { globals: py.runPython('dict()') }); } catch { /* the program closed its output */ } };
   const t0 = performance.now();
   try {
     if (/\bzoneinfo\b/.test(code + (tests || ''))) await py.loadPackage('tzdata', { messageCallback: () => {} });   // the browser has no time zone files of its own
     await py.loadPackagesFromImports(code);
     await py.runPythonAsync(code, { globals: ns, filename: '<playground>' });
   } catch (err) {
+    flush();
     return postMessage({ id, type: 'done', ok: false, out: out.join('\n'), error: clean(err.message), ms: performance.now() - t0 });
   }
+  flush();
   let test = null;
   if (tests) {
     try { await py.runPythonAsync(tests, { globals: ns, filename: '<tests>' }); test = { passed: true }; }
     catch (err) { test = { passed: false, error: clean(err.message) }; }
   }
+  flush();
   postMessage({ id, type: 'done', ok: true, out: out.join('\n'), test, ms: performance.now() - t0 });
 };

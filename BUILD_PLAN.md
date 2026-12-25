@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S03 done, S04 partial. 17 parts, 66 modules, 413 lessons: 107 written, 105 live (19 modules in `READY`; m16 joins when its 7 lessons are done).
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S04 comes next.
+Status 2026-12-25: S00 to S03 done, S04 partial. 17 parts, 66 modules, 413 lessons: 112 written, all in `READY` (20 modules; m16 complete and committed, its push needs the owner’s OK).
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; m22 comes next (`python-38-39` first).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -110,7 +110,10 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Work order per lesson: 13 steps → programs run with `py -3.14` → bank → verify-python on 3.14 and 3.15 → scenes → checkplays → contact sheet in Chrome.
 - `tools/author.mjs` turns plain text files into lessons, banks and scenes (format in its first comment); keep the sources in `drafts/src/` (not committed) and run it again after every change:
   `lesson m16 drafts/src/<id>.txt`, `bank m16 drafts/src/bank-<id>.txt`, `scenes m16 drafts/src/scenes-<id>.js <id> name1,…,name13`. The lessons of m17–m20 were made before it: edit those files by hand.
+  A program the browser cannot run gets `local: why` (`#CODE name.py local: subprocess`, after `=o`, at the end of a `=c` title). Every option of an `=o` question is ONE line: print with `end=" "` instead of several lines.
 - Check facts about versions at the source first (devguide.python.org/versions, What’s New, PEPs, project pages). They change: PyPy follows 3.12, GraalPy 3.13; `optparse` is no longer soft deprecated, `re.match` is since 3.15.
 - CPython shares small ints up to 256 until 3.14 and up to 1024 in 3.15: tests of “not the same object” need numbers above 1024.
 - Two programs of one lesson share the interpreter in the playground: each must clean up global state (loggers, locale, warnings filters).
+- Browser checks: keep the tab in front. Chrome slows hidden tabs, and then asyncio timing questions fail by accident (m10 Q22, Q43, Q45 of `asyncio-internals`, Q45 of `exception-groups`); run those again alone.
+- `js/pyworker.js` flushes after each run, so text without a final newline appears (before, it slipped into the next run).
 - Run the checks in parallel in one command (`( … )& ( … )& wait`).
