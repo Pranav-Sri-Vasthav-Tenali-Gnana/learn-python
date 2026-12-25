@@ -945,4 +945,183 @@ IntegrityError: FOREIGN KEY constraint failed
   cheat: ["Foreign key on the many side, `index=True`; `back_populates` on both sides.","One to one: `unique=True` on the key, no list in the type.","Plain link: `secondary=table`; link with data: a class, plus `association_proxy`.","Default on deleting the parent: the key becomes NULL.","True parts: `cascade=\"all, delete-orphan\"` on the side of the list.","`ondelete=\"CASCADE\"` + `passive_deletes=True`: the database deletes.","Tree: `remote_side=[id]`; two keys: `foreign_keys=[…]`.","Huge lists: `WriteOnlyMapped`, or no list."],
 }),
 /* == end orm-relationships == */
+/* == loading-strategies == */
+'loading-strategies': lesson({
+  min: 32,
+  learn: ["Recognise N+1 in a log and in code","Choose between selectin and joined loading","Forbid hidden queries with raiseload","Load only a part of a relationship","Leave large columns out","Protect the number of queries with a test"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["code","Your loop","code","article.author.name"],["load","Loader","layers","lazy, selectin, joined"],["net","Round trips","route","each costs time"],["db","Database","db","rows"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The slow front page", h: "Why does a page with 50 articles take two seconds?", 
+      p: ["A news site shows its 50 latest articles, each with the name of the author and the number of comments. On the computer of the developer it takes 40 milliseconds. In production it takes two seconds, although the database is bored. The log solves the riddle: 101 queries for one page. One for the articles, 50 for the authors, 50 for the comments. Each is quick, but each travels through the network and back, 20 milliseconds in this case.",
+          "This is the N+1 problem, the most frequent reason for slow programs with an ORM. It is easily made, because the code looks innocent: `{{ article.author.name }}` in a template. And it is easily overlooked, because with SQLite on your own computer the way is so short. This lesson shows how it comes about, which ways of loading there are, and, most important, how you make sure that it does not come back unnoticed."],
+      c: ["warn","1 query for the list and N for the parts. Not the database is slow, but the travelling."], bad: ["net"], o: {"mem":{"l":"The slow front page","c":["50 articles","article.author, article.comments","101 queries"],"hl":[2]}},
+      f: [["net","mem","bad","article.author, article.comments"]], note: "for a in articles: print(a.author.name, len(a.comments))", m: ["50 articles","article.author, article.comments","101 queries"] },
+    { tag: "THEORY", n: "Lazy loading", h: "What happens on article.author?", 
+      p: ["A relationship is loaded when you touch it for the first time. This is called lazy, and it is the default. `article.author` looks in the object, finds nothing, and asks the session: `SELECT … FROM author WHERE id = 7`. After it the value is there, and the second access costs nothing. For a single article this is ideal, since only what is needed gets loaded. In a loop over many it becomes one query per round.",
+          "A small consolation: with a reference to one object, the session looks into the identity map first. If ten articles have the same author, only one query is sent for them. So the damage is N queries for N **different** authors. With lists, such as `comments`, there is no such help, and each article asks for its own. And if the session is closed, lazy loading cannot work at all: then you get the `DetachedInstanceError` from the lesson on the session."],
+      c: ["key","Lazy means: load on first access. Good for one object, bad in a loop."], on: ["load"], o: {"mem":{"l":"Lazy loading","c":["article.author","not loaded yet","SELECT … WHERE author.id = 7"],"hl":[2]}},
+      f: [["load","mem","good","not loaded yet"]], note: "relationship()   # lazy=\"select\" is the default", m: ["article.author","not loaded yet","SELECT … WHERE author.id = 7"] },
+    { tag: "SOLUTION", n: "selectinload", h: "How do you load all comments with one query?", 
+      p: ["`select(Article).options(selectinload(Article.comments))`. First the articles are loaded. Then a second query follows: `SELECT … FROM comment WHERE article_id IN (1, 2, 3, …)` with all the keys. SQLAlchemy distributes the comments among the articles, and the loop sends nothing more. 51 queries have become two, no matter how many articles there are. With more than 500 keys it makes several portions, which hardly matters.",
+          "This is the best choice for lists, and a good one for everything else. The first query remains as it is, so `limit`, `order_by` and conditions work without surprises. No row comes twice. The options may be chained along a path: `selectinload(Article.comments).selectinload(Comment.author)` loads the authors of the comments as well, with a third query. One query per level, not one per object, that is the rule to remember."],
+      c: ["key","`selectinload`: one more query per level, with `IN`. The first choice for lists."], on: ["load"], o: {"mem":{"l":"selectinload","c":["50 articles + comments","selectinload","2 queries instead of 51"],"hl":[2]}},
+      f: [["load","mem","good","selectinload"]], note: "select(Article).options(selectinload(Article.comments).selectinload(Comment.author))", m: ["50 articles + comments","selectinload","2 queries instead of 51"] },
+    { tag: "CONCEPT", n: "joinedload", h: "When is a join better?", 
+      p: ["`joinedload(Article.author)` fetches the author in the same query, with a `LEFT OUTER JOIN`. For a reference to one object this is ideal: there is exactly one author per article, so the number of rows stays the same, and there is only a single trip. If the reference must not be empty, `innerjoin=True` makes a normal join, which the database can plan more freely. The join is anonymous, so you cannot use it in `where`. It only serves for loading.",
+          "With a list the picture changes. An article with 300 comments then comes 300 times, each time with its whole text. SQLAlchemy sorts that out again, but the rows have travelled. That is why 2.0 demands `.unique()` before the result, so that you notice. With two lists it is worse: 300 comments and 10 tags give 3,000 rows for one article. So joined for “one”, selectin for “many”. This rule fits in nearly all cases."],
+      c: ["warn","`joinedload` for a list multiplies the rows. With two lists they are multiplied by each other."], on: ["load"], o: {"mem":{"l":"joinedload","c":["1 article, 300 comments, 10 tags","two joinedloads","3,000 rows"],"hl":[2]}},
+      f: [["load","mem","good","two joinedloads"]], note: "select(Article).options(joinedload(Article.author), selectinload(Article.comments))", m: ["1 article, 300 comments, 10 tags","two joinedloads","3,000 rows"] },
+    { tag: "CASE", n: "In numbers", h: "What does the front page cost with each way?", 
+      p: ["With 20 milliseconds per trip: lazy needs 101 trips, so two seconds. With `joinedload` for the author and `selectinload` for the comments it is two trips, 40 milliseconds. If you load everything with joins, it is a single trip, but 50 articles with 40 comments each are 2,000 rows, each with the full text of the article. That can be slower than two trips. What counts is not the number of queries alone, but trips **and** amount of data.",
+          "And one question should come first: do we need the comments at all? The page only shows their **number**. For this a query with `count` and `group_by` is right, or a column that is kept up to date. Loading 2,000 comments to call `len` is the wrong work, even if it is done with two queries. So before you choose a way of loading, look at what the page really shows. The quickest row is the one that is not loaded."],
+      c: ["key","Trips times distance plus amount of data. And only load what is shown."], on: ["net"], o: {"mem":{"l":"In numbers","c":["50 × 40 comments","len(article.comments)","better: count(*) … GROUP BY"],"hl":[2]}},
+      f: [["net","mem","good","len(article.comments)"]], note: "select(Article, func.count(Comment.id)).outerjoin(Article.comments).group_by(Article.id)", m: ["50 × 40 comments","len(article.comments)","better: count(*) … GROUP BY"] },
+    { tag: "SOLUTION", n: "raiseload", h: "How do you forbid hidden queries?", 
+      p: ["`select(Article).options(joinedload(Article.author), raiseload(\"*\"))`: what is not named explicitly may not be loaded. An access to `article.comments` then raises an `InvalidRequestError` instead of silently sending a query. That sounds strict, and it is a relief. The error shows up while writing, in the first test, at the line that causes it. Without it, it shows up after months, as a slow page that nobody can explain.",
+          "You can set this as the default in the mapping, too: `relationship(lazy=\"raise\")`. Then each query has to say what it needs. For new projects many teams do this, and for asyncio it is practically necessary, since lazy loading does not work there anyway. `lazy=\"raise_on_sql\"` is a milder form. It allows what is already in the identity map and only refuses if a query would really be needed. For old code start with the queries of the slowest pages."],
+      c: ["key","Better an error while writing than a hundred queries in production."], bad: ["load"], o: {"mem":{"l":"raiseload","c":["article.comments, not named","raiseload(\"*\")","InvalidRequestError at this line"],"hl":[2]}},
+      f: [["load","mem","bad","raiseload(\"*\")"]], note: "comments: Mapped[list[\"Comment\"]] = relationship(lazy=\"raise\")", m: ["article.comments, not named","raiseload(\"*\")","InvalidRequestError at this line"] },
+    { tag: "CONCEPT", n: "Where do you set it?", h: "In the mapping or in the query?", 
+      p: ["In the mapping, `relationship(lazy=\"selectin\")`, it holds for every query from now on. That is tempting: written once, and N+1 is gone. But then the comments are loaded on every occasion, also when somebody only wants to change the title. And if the comments load their authors in the same way, and these their articles, one `get` pulls half of the database with it. Such chains grow over the years, and nobody dares to remove them.",
+          "So decide in the query, since only there it is known what is needed. The mapping keeps the careful default, lazy or raise. An exception are small references that are really always needed, such as the currency of an account, there `lazy=\"joined\"` is all right. So that the options do not stand in thirty places, give them a name: `FOR_LIST = (joinedload(Article.author),)`, or write a function `latest_articles(session)` that contains the whole query."],
+      c: ["key","The query knows what is needed, so the options belong there. The mapping stays careful."], on: ["load"], o: {"mem":{"l":"Where do you set it?","c":["lazy=\"selectin\" everywhere","session.get(Article, 1)","six queries for one title"],"hl":[2]}},
+      f: [["load","mem","good","session.get(Article, 1)"]], note: "FOR_LIST = (joinedload(Article.author).load_only(Author.name), raiseload(\"*\"))", m: ["lazy=\"selectin\" everywhere","session.get(Article, 1)","six queries for one title"] },
+    { tag: "CONCEPT", n: "Only a part", h: "How do you load only the approved comments?", 
+      p: ["Conditions can be given to the loader: `selectinload(Article.comments.and_(Comment.approved))`. The list then contains only the approved ones. That is practical, but consider: the list in the object is now incomplete, and the object does not know it. If the same object is used elsewhere in the session, `len(article.comments)` is wrong. So use such lists for showing, not for calculating or changing. With `delete-orphan` and an assignment it would even be dangerous.",
+          "The second way is `contains_eager`. If you join yourself in order to filter, `select(Article).join(Article.author).where(Author.country == \"NO\")`, then the author is already in the join. `.options(contains_eager(Article.author))` says: take it from there, do not load it again. That avoids a double join. For a whole program there is `with_loader_criteria`, for example “never deleted rows”. It is powerful, and it is invisible, so write it down where everybody finds it."],
+      c: ["warn","A filtered list is incomplete, and the object does not know it. Only for showing."], on: ["load"], o: {"mem":{"l":"Only a part","c":["comments.and_(approved)","selectinload","only 2 of 5 comments in the list"],"hl":[2]}},
+      f: [["load","mem","good","selectinload"]], note: "select(Article).join(Article.author).options(contains_eager(Article.author)).where(Author.country == \"NO\")", m: ["comments.and_(approved)","selectinload","only 2 of 5 comments in the list"] },
+    { tag: "CONCEPT", n: "Columns", h: "Why load the text for a list of titles?", 
+      p: ["An article has a title of 60 characters and a text of 30,000. For the front page only the title is needed. `load_only(Article.title, Article.published)` loads these columns and the key, the rest on access. The other way round, `defer(Article.text)` leaves out one. In the mapping, `mapped_column(deferred=True)` makes this the default for a column, and `undefer(Article.text)` fetches it where it is needed. But here the same trap waits: a loop over `article.text` then sends one query per article.",
+          "Against that, `load_only(..., raiseload=True)` helps. If you only want to show something, do not load objects at all: `select(Article.id, Article.title)` gives rows, without identity map, without tracking changes. That is noticeably quicker with thousands of rows, and nothing can be loaded by accident. For everything that is only read, lists, exports, reports, this is often the best way, and it is surprisingly often forgotten."],
+      c: ["key","For showing, select columns instead of objects. Then nothing can be loaded later."], on: ["db"], o: {"mem":{"l":"Columns","c":["select(Article) / select(Article.id, Article.title)","50 rows","1.5 MB / 4 KB"],"hl":[2]}},
+      f: [["db","mem","good","50 rows"]], note: "select(Article).options(load_only(Article.title, raiseload=True))", m: ["select(Article) / select(Article.id, Article.title)","50 rows","1.5 MB / 4 KB"] },
+    { tag: "PROBLEM", n: "limit and lists", h: "Why does the page show only three articles?", 
+      p: ["You want ten articles with their comments and write your own join: `select(Article).join(Article.comments).limit(10)`. The join makes one row per comment. If the first article has eight comments, then ten rows are only two or three articles. The `limit` counts rows, not articles. With `selectinload` this cannot happen, for the first query only knows articles. `joinedload` is careful too: SQLAlchemy puts the `limit` into a subquery and joins outside.",
+          "Your own join is right if you want to **filter**, “articles with a comment by Ann”. But then use `.where(Article.comments.any(Comment.author == \"Ann\"))`, which becomes an `EXISTS` and doubles nothing. Or `.distinct()`, which is more work for the database. The rule: a join to a list changes the number of rows. If you only want to know whether something exists, ask with `any`. If you want to load it, take a loader. If you want to count, `group_by`."],
+      c: ["warn","`limit` counts rows. A join to a list turns ten articles into three."], bad: ["db"], o: {"mem":{"l":"limit and lists","c":["join(comments).limit(10)","8 comments per article","2 articles"],"hl":[2]}},
+      f: [["db","mem","bad","8 comments per article"]], note: "select(Article).where(Article.comments.any(Comment.author == \"Ann\")).limit(10)", m: ["join(comments).limit(10)","8 comments per article","2 articles"] },
+    { tag: "CASE", n: "Hidden places", h: "Where does N+1 hide?", 
+      p: ["Rarely in a loop that you see. Often in the template, far away from the query. In a `__repr__` that prints `self.author.name`, so that every log line sends a query. In a property such as `article.is_popular`, which counts the comments. In a Pydantic schema with a nested list, which touches every attribute while it is being built. And in a helper function called per article which does `session.get` for the category.",
+          "The last kind has nothing to do with relationships, and no loader helps. There you collect the keys first and load all of them with one query: `select(Category).where(Category.id.in_(ids))`, then a dictionary. In GraphQL this pattern is called a data loader. In a review, ask of each attribute with a dot in a loop: where does it come from? And of each function that takes an id and a session: is it called in a loop? These two questions find most of it."],
+      c: ["warn","Templates, `__repr__`, properties, schemas, helpers with an id: look there."], bad: ["code"], o: {"mem":{"l":"Hidden places","c":["for a in articles: category_of(a.category_id)","one get each","collect ids, one query with IN"],"hl":[2]}},
+      f: [["code","mem","bad","one get each"]], note: "by_id = {c.id: c for c in session.scalars(select(Category).where(Category.id.in_(ids)))}", m: ["for a in articles: category_of(a.category_id)","one get each","collect ids, one query with IN"] },
+    { tag: "SOLUTION", n: "Counting in tests", h: "How do you prevent it from coming back?", 
+      p: ["A test that only looks at the result does not notice N+1, since the result is right. So count the queries. An event `before_cursor_execute` on the engine collects each statement. A small context manager wraps this: `with count_queries(engine) as sent:`, call the function, `assert len(sent) <= 3`. It is important that the test has several articles with **different** authors and comments. With one article N+1 looks like 1+1.",
+          "Better still, run it with 2 and with 20 articles and require the same number. This says exactly what you want: the number of queries must not depend on the number of rows. In production, measure as well: write the number of queries per request into the log or into the traces and set an alarm for more than 30. Tools such as the Django debug toolbar have shown how helpful a visible number is. What is visible gets repaired."],
+      c: ["key","The number of queries must not grow with the number of rows. That can be tested."], on: ["net"], o: {"mem":{"l":"Counting in tests","c":["2 articles, 20 articles","count_queries","3 queries both times"],"hl":[2]}},
+      f: [["net","mem","good","count_queries"]], note: "with count_queries(engine) as sent: front_page(session); assert len(sent) <= 3", m: ["2 articles, 20 articles","count_queries","3 queries both times"] },
+    { tag: "PROBLEM", n: "After a commit and across sessions", h: "Why is a loaded list loaded again?", 
+      p: ["Loading in advance holds for the objects of this query. After a `commit` everything is expired, columns as well as lists, and the next access is lazy again. For a web service `expire_on_commit=False` helps. If the object was in the session before, a loader option does fill in a list that was missing, but does not renew one that is already loaded. For this there is `populate_existing`. And `session.refresh(article, [\"comments\"])` loads a single list anew.",
+          "If you already have objects and only notice now that you need the comments, you do not have to go through them one by one: run a query with `selectinload` for the same keys. Because of the identity map you get the same objects, now with their lists. In a cache, for example Redis, do not put mapped objects but plain data. An object from a cache has no session, and each attribute that was not loaded becomes an error at a place where nobody expects it."],
+      c: ["key","A loader belongs to one query. After a commit the lists are expired as well."], on: ["load"], o: {"mem":{"l":"After a commit and across sessions","c":["selectinload, then commit","expired","the next access is lazy again"],"hl":[2]}},
+      f: [["load","mem","good","expired"]], note: "session.scalars(select(Article).where(Article.id.in_(ids)).options(selectinload(Article.comments))).all()", m: ["selectinload, then commit","expired","the next access is lazy again"] },
+    { tag: "RECAP", n: "The page in 40 milliseconds", h: "What do we keep?", 
+      p: ["The front page now selects title, date and the name of the author, and a number from `count`. That is one query with 50 small rows. The detail page loads the article with `joinedload` for the author and `selectinload` for comments and their authors: three queries, for five comments or five hundred. The relationships are set to `raise`, so a forgotten option is an error in the test. And two tests hold the number of queries.",
+          "In an interview, explain N+1 with a small calculation: trips times distance. Then name the two ways and when each fits: joined for one, selectin for many. Then what most people leave out: that a join on two lists multiplies, that `limit` counts rows, and that one should first ask whether the objects are needed at all. If you then say how you prevent it, with `raiseload` and a test that counts, the subject is dealt with."],
+      c: ["key","One: joined. Many: selectin. Only showing: columns. Forgotten: raise."], on: ["load"], o: {"mem":{"l":"The page in 40 milliseconds","c":["what is shown?","choose the way in the query","the number of queries stays the same"],"hl":[2]}},
+      f: [["load","mem","good","choose the way in the query"]], note: "options(joinedload(Article.author), selectinload(Article.comments), raiseload(\"*\"))", m: ["what is shown?","choose the way in the query","the number of queries stays the same"],
+      table: [["You need","Take"],["one object per row","`joinedload`"],["a list per row","`selectinload`"],["only a number","`count` with `group_by`"],["only to know if there is one","`any(…)`"],["some columns","`select(A.id, A.title)`"],["no surprises","`raiseload(\"*\")`, `lazy=\"raise\"`"]] },
+  ],
+  code: { title: 'PYTHON', name: "news.py", lib: "SQLAlchemy 2", src: `from contextlib import contextmanager
+from sqlalchemy import ForeignKey, create_engine, event, func, select
+from sqlalchemy.exc import InvalidRequestError
+from sqlalchemy.orm import (DeclarativeBase, Mapped, Session, contains_eager, joinedload, load_only, mapped_column, raiseload,
+                            relationship, selectinload)
+
+class Base(DeclarativeBase):
+    pass
+
+class Author(Base):
+    __tablename__ = "author"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+class Article(Base):
+    __tablename__ = "article"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    text: Mapped[str]
+    author_id: Mapped[int] = mapped_column(ForeignKey("author.id"), index=True)
+    author: Mapped["Author"] = relationship()
+    comments: Mapped[list["Comment"]] = relationship(order_by="Comment.id")
+
+class Comment(Base):
+    __tablename__ = "comment"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("article.id"), index=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("author.id"))
+    approved: Mapped[bool]
+    author: Mapped["Author"] = relationship()
+
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+with Session(engine) as s:
+    people = [Author(name=f"P{i}") for i in range(50)]
+    s.add_all([Article(title=f"A{i}", text="x" * 5000, author=people[i],
+                       comments=[Comment(author=people[-k], approved=k % 2 == 0) for k in range(5)]) for i in range(50)])
+    s.commit()
+
+@contextmanager
+def count_queries(engine):
+    sent = []
+    def remember(conn, cursor, sql, *rest):
+        sent.append(sql)
+    event.listen(engine, "before_cursor_execute", remember)
+    try:
+        yield sent
+    finally:
+        event.remove(engine, "before_cursor_execute", remember)
+
+def page(*options, n=50):
+    with Session(engine) as session, count_queries(engine) as sent:
+        articles = session.scalars(select(Article).options(*options).limit(n)).unique().all()
+        for a in articles:
+            a.author.name, len(a.comments)
+    return len(sent)
+
+print("lazy:                ", page(), "queries")
+print("joined + selectin:   ", page(joinedload(Article.author), selectinload(Article.comments)), "queries")
+print("the same for 2 and 50:", page(joinedload(Article.author), selectinload(Article.comments), n=2))
+
+with Session(engine) as session:
+    rows = session.connection().execute(select(Article.id).join(Article.comments)).all()
+    print("rows with a join over the list:", len(rows), "for 50 articles")
+    print("own join with limit 10:", len(set(session.scalars(select(Article).join(Article.comments).limit(10)))), "articles")
+    print("any with limit 10:", len(session.scalars(select(Article).where(Article.comments.any()).limit(10)).all()), "articles")
+
+with Session(engine) as session:
+    a = session.scalars(select(Article).options(joinedload(Article.author), raiseload("*")).limit(1)).one()
+    print(a.author.name, end=" ")
+    try:
+        a.comments
+    except InvalidRequestError as e:
+        print("| InvalidRequestError:", e)
+
+with Session(engine) as session, count_queries(engine) as sent:      # only a part of the list
+    a = session.scalars(select(Article).where(Article.id == 1).options(
+        selectinload(Article.comments.and_(Comment.approved)).joinedload(Comment.author))).one()
+    print(len(a.comments), "approved,", [c.author.name for c in a.comments], len(sent), "queries")
+
+with Session(engine) as session, count_queries(engine) as sent:      # what the front page really needs
+    stmt = (select(Article.title, Author.name, func.count(Comment.id).label("comments"))
+            .join(Article.author).outerjoin(Article.comments).group_by(Article.id, Author.name).order_by(Article.id.desc()).limit(50))
+    first = session.execute(stmt).first()
+    print(first.title, first.name, first.comments, "|", len(sent), "query")`, out: `lazy:                 101 queries
+joined + selectin:    2 queries
+the same for 2 and 50: 2
+rows with a join over the list: 250 for 50 articles
+own join with limit 10: 2 articles
+any with limit 10: 10 articles
+P0 | InvalidRequestError: 'Article.comments' is not available due to lazy='raise'
+3 approved, ['P0', 'P48', 'P46'] 2 queries
+A49 P49 5 | 1 query
+` },
+  codes: [],
+  quiz: [["50 articles by 50 different authors are loaded, and the loop prints `a.author.name`. How many queries are sent with lazy loading?",["1","2","51"],2,"One for the list and one for each author."],["Which way of loading fits a list such as `article.comments` best?",["`joinedload`","`selectinload`","`lazy=\"select\"`"],1,"One more query with `IN`, and no row comes twice."],["What does `raiseload(\"*\")` do?",["It loads everything in advance","An access to something that was not loaded raises an error","It repeats a query that has failed"],1,"So a forgotten option shows itself in the first test."]],
+  cheat: ["N+1: 1 query for the list, N for the parts. Trips cost time.","`selectinload(A.items)`: one more query per level, for lists.","`joinedload(A.owner)`: a join, for one object per row.","Two joined lists multiply their rows.","`raiseload(\"*\")` or `relationship(lazy=\"raise\")`: no hidden queries.","`load_only`, `defer`; for showing: `select(A.id, A.title)`.","`limit` counts rows: filter with `A.items.any(…)`.","Test: the number of queries does not grow with the number of rows."],
+}),
+/* == end loading-strategies == */
 };

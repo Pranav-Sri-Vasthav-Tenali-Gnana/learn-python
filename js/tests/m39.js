@@ -1454,4 +1454,328 @@ def path(node):
     return " / ".join(n.name for n in reversed(list(ancestors(node))))`, {"lib":"SQLAlchemy 2"}],
 ],
 /* == end orm-relationships == */
+/* == loading-strategies == */
+'loading-strategies': [
+  ["m", "What is the N+1 problem?", ["A list with one entry too many","One query for a list and then one more for each of its N entries","N users who send one query each","A key that was given twice"], 1, "Each query is quick, but every one has to travel."],
+  ["m", "What does the default `lazy=\"select\"` do?", ["It loads everything with the first query","It never loads anything","It raises an error on access","It loads the relationship on the first access"], 3, "Good for a single object, bad in a loop."],
+  ["m", "How does `selectinload` load the comments of 50 articles?", ["With one second query that uses `IN` with the keys","With 50 queries at the same time","With a join in the first query","With a subquery per row"], 0, "So one more query per level."],
+  ["m", "How does `joinedload` load the author?", ["With a second query","From the identity map only","With a LEFT OUTER JOIN in the same query","With a view"], 2, "For a reference to one object the number of rows stays the same."],
+  ["m", "Which rule for choosing is right in most cases?", ["Always joined","Joined for one object, selectin for lists","Selectin for one object, joined for lists","Always lazy"], 1, "A join over a list repeats the parent for each child."],
+  ["m", "Two lists with 300 and 10 entries are loaded with `joinedload`. How many rows come for one article?", ["300","310","10","3,000"], 3, "The two lists are combined with each other."],
+  ["m", "Why does SQLAlchemy 2.0 demand `.unique()` after a joined list?", ["Because the parent comes once per child, and you should notice it","Because keys may be missing","For sorting","Because of the types"], 0, "With `selectinload` no row comes twice."],
+  ["m", "What does `raiseload(\"*\")` do?", ["It loads all relationships","It raises the limit of rows","An access to anything that was not loaded raises an error","It repeats failed queries"], 2, "A forgotten option shows itself at once."],
+  ["m", "What is the advantage of `lazy=\"raise\"` in the mapping?", ["Queries become shorter","Nobody can cause hidden queries by accident","Lists are sorted","Objects need less memory"], 1, "Each query has to say what it needs."],
+  ["m", "Why is `lazy=\"selectin\"` in the mapping often a bad idea?", ["It does not work with lists","It is slower than lazy for lists","It needs an index","It loads the relationship on every occasion, also when nobody needs it"], 3, "And such settings form chains. Decide in the query."],
+  ["m", "A page only shows the number of comments. What is best?", ["`count` with `group_by`, or a stored number","`selectinload` and `len`","`joinedload` and `len`","One `count` query per article"], 0, "Do not load rows that you only count."],
+  ["m", "What does `selectinload(A.comments.and_(Comment.approved))` give?", ["All comments, the approved ones first","Only articles with approved comments","All articles, with only the approved comments in the list","An error"], 2, "The list is incomplete then, so use it only for showing."],
+  ["m", "What is `contains_eager` for?", ["It checks whether a list contains something","It says that your own join already contains the related object","It loads everything in the background","It replaces `where`"], 1, "So the author is not joined twice."],
+  ["m", "`select(Article).join(Article.comments).limit(10)` gives fewer than ten different articles. Why?", ["`limit` is only a hint","Some articles are deleted","The session forgets some","The join makes one row per comment, and `limit` counts rows"], 3, "Use `Article.comments.any(…)` for filtering."],
+  ["m", "What does `Article.comments.any(Comment.author == \"Ann\")` become in SQL?", ["An EXISTS with a subquery","A LEFT OUTER JOIN","A GROUP BY","A UNION"], 0, "So no article comes twice."],
+  ["m", "For a list that is only shown, what is quickest?", ["Objects with `defer`","Objects with `lazy=\"joined\"`","`select(Article.id, Article.title)`: rows instead of objects","`session.get` for each"], 2, "No identity map, no tracking, no hidden loading."],
+  ["m", "Why does a test with a single article not find N+1?", ["The test is too quick","With one article it is only one additional query","Tests do not send queries","The identity map is switched off"], 1, "Test with several articles by different authors."],
+  ["m", "What should a test for N+1 check?", ["That the page takes less than a second","That no query is sent","That the result is right","That the number of queries does not grow with the number of rows"], 3, "For example the same number for 2 and for 20 articles."],
+  ["m", "Ten articles have the same author and are loaded lazily. How many queries are sent for the authors?", ["1","10","0","11"], 0, "After the first one the author is in the identity map."],
+  ["m", "A helper `category_of(session, id)` is called in a loop. What helps?", ["`selectinload` on the helper","A larger pool","Collect the ids, load all with one `IN`, and use a dictionary","`raiseload` in the helper"], 2, "No relationship is involved, so no loader can help."],
+  ["o", `trips = lambda n: 1 + n
+print(trips(50) * 20, "ms", 2 * 20, "ms")`, ["1000 ms 40 ms","1020 ms 40 ms","1020 ms 20 ms","50 ms 2 ms"], 1, "51 trips of 20 ms against two."],
+  ["o", `comments = [(1, "a"), (3, "b"), (1, "c")]
+by = {}
+for article, text in comments:
+    by.setdefault(article, []).append(text)
+print([by.get(i, []) for i in (1, 2, 3)])`, ["[['a'], [], ['b']]","[['a', 'c'], ['b']]","[['a', 'c'], [], ['b']]","[['a', 'c'], None, ['b']]"], 2, "This is what `selectinload` does with the rows of the second query."],
+  ["o", `articles = {1: ["c1", "c2", "c3"], 2: ["c4"], 3: []}
+rows = [(a, c) for a, cs in articles.items() for c in cs]
+print(len(rows), len({a for a, c in rows[:3]}))`, ["4 1","4 3","3 1","5 2"], 0, "An inner join drops article 3, and the first three rows are all article 1."],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, selectinload
+class Base(DeclarativeBase): pass
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bs: Mapped[list["B"]] = relationship()
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    a_id: Mapped[int] = mapped_column(ForeignKey("a.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([A(bs=[B()]) for _ in range(6)]); s.commit()
+n = []
+event.listen(e, "before_cursor_execute", lambda *a: n.append(1))
+def count(*opts):
+    n.clear()
+    with Session(e) as s:
+        sum(len(a.bs) for a in s.scalars(select(A).options(*opts)))
+    return len(n)
+print(count(), count(selectinload(A.bs)))`, ["6 1","7 1","12 2","7 2"], 3, "Lazy: 1 + 6. With `selectinload`: one per level.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class P(Base):
+    __tablename__ = "p"
+    id: Mapped[int] = mapped_column(primary_key=True)
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    p_id: Mapped[int] = mapped_column(ForeignKey("p.id"))
+    p: Mapped["P"] = relationship()
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    x, y = P(), P()
+    s.add_all([A(p=x), A(p=x), A(p=x), A(p=y)]); s.commit()
+n = []
+event.listen(e, "before_cursor_execute", lambda *a: n.append(1))
+with Session(e) as s:
+    [a.p.id for a in s.scalars(select(A))]
+print(len(n))`, ["5","3","1","2"], 1, "One for the list and one for each different person.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, select
+from sqlalchemy.exc import InvalidRequestError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bs: Mapped[list["B"]] = relationship(lazy="raise")
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    a_id: Mapped[int] = mapped_column(ForeignKey("a.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add(A(id=1)); s.commit()
+    a = s.get(A, 1)
+    try:
+        print(a.id, len(a.bs))
+    except InvalidRequestError:
+        print("not loaded")`, ["1 0","1 None","not loaded","0"], 2, "After the commit the list is expired, and loading it lazily is forbidden.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bs: Mapped[list["B"]] = relationship()
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    a_id: Mapped[int] = mapped_column(ForeignKey("a.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([A(bs=[B(), B(), B()]), A(bs=[B()]), A()]); s.commit()
+    j = s.scalars(select(A).join(A.bs)).all()
+    w = s.scalars(select(A).where(A.bs.any())).all()
+    print(len(j), len(w))`, ["4 2","2 2","3 3","4 4"], 0, "The join gives a row per child, `any` a row per parent.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, joinedload, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bs: Mapped[list["B"]] = relationship()
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    a_id: Mapped[int] = mapped_column(ForeignKey("a.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([A(bs=[B(), B()]), A()]); s.commit()
+    q = select(A).options(joinedload(A.bs))
+    try:
+        print(len(s.scalars(q).all()))
+    except Exception as x:
+        print(type(x).__name__, len(s.scalars(q).unique().all()))`, ["3","2","InvalidRequestError 3","InvalidRequestError 2"], 3, "A joined list must be made unique, and then there are two parents.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, selectinload
+class Base(DeclarativeBase): pass
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bs: Mapped[list["B"]] = relationship()
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ok: Mapped[bool]
+    a_id: Mapped[int] = mapped_column(ForeignKey("a.id"))
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([A(bs=[B(ok=True), B(ok=False)]), A(bs=[B(ok=False)])]); s.commit()
+with Session(e) as s:
+    print([len(a.bs) for a in s.scalars(select(A).options(selectinload(A.bs.and_(B.ok))).order_by(A.id))])`, ["[2, 1]","[1, 0]","[1]","[1, 1]"], 1, "All parents stay, only the lists are filtered.", {"lib":"SQLAlchemy 2"}],
+  ["o", `class Lazy:
+    def __init__(self, f): self.f = f
+    def __set_name__(self, o, n): self.n = n
+    def __get__(self, obj, t=None):
+        obj.__dict__[self.n] = v = self.f(obj)
+        return v
+log = []
+class A:
+    author = Lazy(lambda self: log.append("load") or "Ann")
+a, b = A(), A()
+print(a.author, a.author, b.author, len(log))`, ["Ann Ann Ann 3","Ann Ann Ann 1","Ann Ann Ann 2","Ann None Ann 2"], 2, "The first access loads and keeps the value in the object. Each object loads for itself."],
+  ["o", `from sqlalchemy import create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, load_only, mapped_column
+class Base(DeclarativeBase): pass
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t: Mapped[str]
+    text: Mapped[str]
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add_all([A(t="x", text="y") for _ in range(3)]); s.commit()
+n = []
+event.listen(e, "before_cursor_execute", lambda *a: n.append(1))
+with Session(e) as s:
+    xs = s.scalars(select(A).options(load_only(A.t))).all()
+    a = len(n); [x.t for x in xs]
+    b = len(n); [x.text for x in xs]
+    print(a, b, len(n))`, ["1 1 4","1 1 1","1 4 4","1 1 2"], 0, "The column that was left out is loaded on access, one query per object.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import ForeignKey, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, joinedload, mapped_column, relationship, selectinload
+class Base(DeclarativeBase): pass
+class P(Base):
+    __tablename__ = "p"
+    id: Mapped[int] = mapped_column(primary_key=True)
+class A(Base):
+    __tablename__ = "a"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    p_id: Mapped[int] = mapped_column(ForeignKey("p.id"))
+    p: Mapped["P"] = relationship()
+q = select(A)
+print(["JOIN" in str(x) for x in (q, q.options(selectinload(A.p)), q.options(joinedload(A.p)))])`, ["[False, True, True]","[True, True, True]","[False, False, True]","[False, False, False]"], 2, "Only `joinedload` changes the first query. `selectinload` sends a second one.", {"lib":"SQLAlchemy 2"}],
+  ["t", "Explain the N+1 problem and how you find it.", "One query fetches a list of N objects, and then an access to a relationship in the loop sends one more query for each. Every single query is quick, but each has to travel to the server and back, so 101 trips of 20 milliseconds are two seconds. On my own computer I do not notice it. I find it by echo=True or by the number of queries per request in log and traces: many equal statements with different keys. In a test I count the queries for 2 and for 20 rows; the number has to be the same."],
+  ["t", "Compare `selectinload` and `joinedload`.", "selectinload sends a second query with the keys of the parents in an IN. No row comes twice, limit and order of the first query stay as they are, and it costs one more trip per level. joinedload fetches everything in one query with an outer join. For a reference to one object this is ideal, since the number of rows does not change. For lists the parent is repeated for each child, and two lists multiply each other. So: joined for one, selectin for many."],
+  ["t", "What is `raiseload` good for, and where would you use it?", "It forbids lazy loading: an access to something that was not loaded raises an error instead of silently sending a query. So a forgotten option is noticed in the first test, at the line that causes it, and not months later as a slow page. In new projects I set lazy=\"raise\" for the relationships in the mapping, so that every query says what it needs. In old projects I begin with raiseload on the slowest pages. For asyncio it is useful anyway, because lazy loading fails there."],
+  ["t", "Should the way of loading be set in the mapping or in the query?", "In the query, because only there it is known what is needed: the list needs the author, the detail page the comments, and renaming needs nothing. A setting in the mapping holds for every query from now on, and several of them form chains that pull half of the database along. The mapping stays careful with lazy or raise. An exception are small references that are always needed. To avoid repeating options, I give them a name or put the whole query into a function."],
+  ["t", "A page shows articles with the number of their comments. Which ways are there, and which do you choose?", "Loading all comments and calling len is the worst, even with selectinload, since thousands of rows travel only to be counted. A count query per article is N+1. Good is one query with an outer join, count and group_by, or a subquery for the number. If the page is called very often, I keep the number in a column of the article, which is changed in the same transaction as the comments. A column_property or a hybrid can make the count available as an attribute."],
+  ["t", "Why can a join together with `limit` give wrong pages, and how do you do it right?", "A join to a list makes one row per child, and limit counts rows. So ten rows may be only two articles, and the second page repeats some of them. If I join only to filter, I use any, which becomes EXISTS and keeps one row per article. If I want to load the list, I use selectinload, which leaves the first query alone; joinedload puts the limit into a subquery by itself. For counting I group by the article. distinct also works but gives the database more work."],
+  ["t", "In which places does N+1 hide, apart from visible loops?", "In templates, which are far away from the query. In __repr__ methods that print a related object, so that each log line sends a query. In properties that look like columns but count or load something. In schemas for JSON with nested objects, which touch every attribute. And in helpers that get an id and call session.get, used in a loop. For these no loader helps: I collect the ids, load all rows with one IN, and look them up in a dictionary."],
+  ["t", "When is it better to select columns instead of objects?", "Whenever something is only read: lists, exports, reports, numbers. select(Article.id, Article.title) gives rows, which are quicker to make than objects and need less memory, as there is no identity map and no tracking of changes. Large columns such as the text stay in the database. And nothing can be loaded later, so N+1 is impossible. Objects are right when I want to change something or need the methods of the class. In between there is load_only with raiseload=True."],
+  ["t", "What are the risks of a filtered relationship, such as only approved comments?", "The list in the object is incomplete, but the object looks the same as always. If another function in the same session calculates with len or a sum, the result is wrong without an error. Because of the identity map it really is the same object. Replacing or changing such a list with a delete-orphan cascade is worse still. So I use it only for showing, in a session of its own, or I query the comments separately and pass them to the template as a value with a clear name."],
+  ["t", "How do you write a test that protects against N+1 for good?", "I use an event before_cursor_execute on the engine to collect all statements, wrapped in a context manager. The test makes data with several parents, different references and several children each, in a separate session, so that the identity map is empty. Then it calls the function with 2 and with 20 parents and requires the same number of queries. A fixed upper limit is also good, since it shows new queries in the review. It is important to use the result completely, including the JSON, because loading happens on access."],
+  ["c", "Load in packs", "Write `load_children(fetch, ids, size=500)`, the core of `selectinload`. `fetch(list_of_ids)` returns rows `(parent_id, child)` for at most `size` ids; call it as seldom as possible, never with an empty list, and never twice for the same id. The result is a dictionary in which every id from `ids` has a list, in the order of the rows, also an empty one. `ids` may be any iterable and contain duplicates; the order of the keys is that of the first occurrence.", `def load_children(fetch, ids, size=500):
+    return {i: [c for p, c in fetch([i])] for i in ids}`, `calls = []
+data = {i: [f"c{i}{k}" for k in range(i % 3)] for i in range(2000)}
+def fetch(ids):
+    calls.append(list(ids))
+    return ((i, c) for i in reversed(ids) for c in data[i])
+assert load_children(fetch, [4, 2, 3, 2]) == {4: ["c40"], 2: ["c20", "c21"], 3: []}
+assert calls == [[4, 2, 3]], calls
+assert list(load_children(fetch, iter([5, 1, 5]))) == [5, 1]
+calls.clear()
+got = load_children(fetch, range(1200))
+assert [len(c) for c in calls] == [500, 500, 200] and got[1199] == data[1199] and len(got) == 1200
+calls.clear()
+assert load_children(fetch, []) == {} and calls == []
+assert load_children(fetch, range(4), size=2)[2] == ["c20", "c21"] and len(calls) == 2`, `from itertools import batched
+
+def load_children(fetch, ids, size=500):
+    result = {i: [] for i in ids}
+    for pack in batched(list(result), size):
+        for parent, child in fetch(list(pack)):
+            result[parent].append(child)
+    return result`],
+  ["c", "The front page", "There are the classes `Author(id, name)`, `Article(id, title, text, author_id, author, comments)` and `Comment(id, article_id, text)`. Write `front_page(session, limit=10)`: a list of dictionaries `{\"title\", \"author\", \"comments\"}` for the latest articles (highest `id` first), where `comments` is the **number** of comments (also 0). Only one query may be sent, and the column `text` must not be loaded.", `def front_page(session, limit=10):
+    articles = session.scalars(select(Article).order_by(Article.id.desc()).limit(limit))
+    return [{"title": a.title, "author": a.author.name, "comments": len(a.comments)} for a in articles]`, `from sqlalchemy import ForeignKey, create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+class Base(DeclarativeBase): pass
+class Author(Base):
+    __tablename__ = "author"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+class Article(Base):
+    __tablename__ = "article"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    text: Mapped[str]
+    author_id: Mapped[int] = mapped_column(ForeignKey("author.id"))
+    author: Mapped["Author"] = relationship()
+    comments: Mapped[list["Comment"]] = relationship()
+class Comment(Base):
+    __tablename__ = "comment"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("article.id"))
+    text: Mapped[str]
+globals().update(Author=Author, Article=Article, Comment=Comment, select=select)
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+with Session(engine) as s:
+    s.add_all([Article(id=i, title=f"T{i % 4}", text="long", author=Author(name=f"P{i}"), comments=[Comment(text="c") for _ in range(i % 3)]) for i in range(1, 15)])
+    s.commit()
+sent = []
+event.listen(engine, "before_cursor_execute", lambda c, cu, q, *a: sent.append(q))
+with Session(engine) as s:
+    got = front_page(s)
+assert len(sent) == 1, f"{len(sent)} queries"
+assert "article.text" not in sent[0]
+assert got == [{"title": f"T{i % 4}", "author": f"P{i}", "comments": i % 3} for i in range(14, 4, -1)], got
+with Session(engine) as s:
+    assert [d["author"] for d in front_page(s, limit=2)] == ["P14", "P13"]`, `from sqlalchemy import func, select
+
+def front_page(session, limit=10):
+    stmt = (select(Article.title, Author.name.label("author"), func.count(Comment.id).label("comments"))
+            .join(Article.author)
+            .outerjoin(Article.comments)
+            .group_by(Article.id, Article.title, Author.name)
+            .order_by(Article.id.desc())
+            .limit(limit))
+    return [dict(row) for row in session.execute(stmt).mappings()]`, {"lib":"SQLAlchemy 2"}],
+  ["c", "Count and compare", "Write two tools for tests. `count_queries(engine)` is a context manager that gives a list, into which every SQL statement sent on this engine is put; after the block nothing more is collected, also after an exception. `grows(engine, small, large)` calls the functions `small()` and `large()` one after the other and returns `True` if `large` sent more queries than `small`, that is, if there is a suspicion of N+1.", `from sqlalchemy import event
+
+def count_queries(engine):
+    sent = []
+    event.listen(engine, "before_cursor_execute", lambda *a: sent.append(a[2]))
+    return sent
+
+def grows(engine, small, large):
+    return False`, `from sqlalchemy import create_engine, text
+engine, other = create_engine("sqlite://"), create_engine("sqlite://")
+def ask(n, e=engine):
+    with e.connect() as c:
+        for i in range(n):
+            c.execute(text(f"SELECT {i}"))
+with count_queries(engine) as sent:
+    ask(2)
+    ask(3, other)
+    assert sent == ["SELECT 0", "SELECT 1"], sent
+ask(1)
+assert len(sent) == 2, "after the block nothing is collected"
+with count_queries(engine) as outer:
+    ask(1)
+    with count_queries(engine) as inner:
+        ask(2)
+    ask(1)
+assert len(outer) == 4 and len(inner) == 2
+try:
+    with count_queries(engine) as failed:
+        ask(1)
+        raise KeyError
+except KeyError:
+    pass
+ask(1)
+assert len(failed) == 1
+assert grows(engine, lambda: ask(3), lambda: ask(21)) is True
+assert grows(engine, lambda: ask(3), lambda: ask(3)) is False and grows(engine, lambda: ask(3), lambda: ask(1)) is False`, `from contextlib import contextmanager
+from sqlalchemy import event
+
+@contextmanager
+def count_queries(engine):
+    sent = []
+    def remember(conn, cursor, statement, parameters, context, executemany):
+        sent.append(statement)
+    event.listen(engine, "before_cursor_execute", remember)
+    try:
+        yield sent
+    finally:
+        event.remove(engine, "before_cursor_execute", remember)
+
+def grows(engine, small, large):
+    with count_queries(engine) as few:
+        small()
+    with count_queries(engine) as many:
+        large()
+    return len(many) > len(few)`, {"lib":"SQLAlchemy 2"}],
+],
+/* == end loading-strategies == */
 };
