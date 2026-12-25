@@ -6,7 +6,7 @@
 //
 // Lesson text:  #META {json: id, min, learn[], boxes[[key, label, icon, sub]…]}
 //   #STEP TAG | short name | title question | box key (!key = red) | version (optional, “Python 3.12”)
-//   two paragraph lines, then  K: key point  or  W: warning,  M: input | operation | result,  N: code note,  T: table | row (first row = head)
+//   two paragraph lines, then  K: key point  or  W: warning,  M: input | operation | result,  N: code note,  T: table | row (first row = head),  H: rest:contract-testing | sql:indexes (links to other courses)
 //   #CODE name.py [3.15] [local: why]   program      #QUIZ [json]      #CHEAT  one line each
 // Bank text:  %bank <id>, then blocks  =m  =o [3.15]  (question or code, four lines “- wrong” / “* right”, “! why”),  =t (question, “! answer” ≥ 200 characters),
 //   =c Title  (goal, starter, tests, solution, separated by lines with ---)
@@ -48,10 +48,10 @@ if (cmd === 'bank') {
     const nl = s.indexOf('\n'), h = s.slice(0, nl), b = s.slice(nl + 1).trimEnd();
     if (h.startsWith('STEP')) {
       const [tag, n, title, bx, v] = h.slice(5).split(' | ').map(x => x.trim()), L = b.split('\n').filter(Boolean), g = k => L.find(x => x.startsWith(k + ': '))?.slice(3);
-      const p = L.filter(x => !/^[KWMNT]: /.test(x)), bad = bx[0] === '!', key = bx.replace('!', ''), m = g('M').split(' | '), c = g('K') ? ['key', g('K')] : ['warn', g('W')], t = L.filter(x => x.startsWith('T: ')).map(x => x.slice(3).split(' | '));
+      const p = L.filter(x => !/^[KWMNTH]: /.test(x)), bad = bx[0] === '!', key = bx.replace('!', ''), m = g('M').split(' | '), c = g('K') ? ['key', g('K')] : ['warn', g('W')], t = L.filter(x => x.startsWith('T: ')).map(x => x.slice(3).split(' | '));
       if (p.length !== 2 || m.length !== 3) throw `${n}: ${p.length} paragraphs, ${m.length} state boxes`;
       p.forEach((x, i) => { const w = x.split(/\s+/).length; if (w < 55 || w > 112) console.log('words:', n, i + 1, w); });
-      steps.push(`    { tag: ${J(tag)}, n: ${J(n)}, h: ${J(title)}, ${v ? `v: ${J(v)}, ` : ''}\n      p: [${J(p[0])},\n          ${J(p[1])}],\n      c: ${J(c)}, ${bad ? 'bad' : 'on'}: ${J([key])}, o: ${J({ mem: { l: n, c: m, hl: [2] } })},\n      f: ${J([[key, 'mem', bad ? 'bad' : 'good', m[1]]])}, note: ${J(g('N'))}, m: ${J(m)}${t.length ? `,\n      table: ${J(t)}` : ''} },`);
+      steps.push(`    { tag: ${J(tag)}, n: ${J(n)}, h: ${J(title)}, ${v ? `v: ${J(v)}, ` : ''}\n      p: [${J(p[0])},\n          ${J(p[1])}],\n      c: ${J(c)}, ${bad ? 'bad' : 'on'}: ${J([key])}, o: ${J({ mem: { l: n, c: m, hl: [2] } })},\n      f: ${J([[key, 'mem', bad ? 'bad' : 'good', m[1]]])}, note: ${J(g('N'))}, m: ${J(m)}${t.length ? `,\n      table: ${J(t)}` : ''}${g('H') ? `, hub: ${J(g('H').split(' | ').map(x => x.split(':')))}` : ''} },`);
     } else if (h.startsWith('CODE')) {
       const [, name, more] = h.slice(5).trim().match(/^(\S+)\s*(.*)$/), norun = more.trim() === "norun", { py, local, lib } = opts(more)[1], f = path.join(os.tmpdir(), `_author_run_${process.pid}.py`); fs.writeFileSync(f, b);
       if (norun) { codes.push(`{ title: 'PYTHON', name: ${J(name)}, norun: true, src: ${tl(b)} }`); continue; }

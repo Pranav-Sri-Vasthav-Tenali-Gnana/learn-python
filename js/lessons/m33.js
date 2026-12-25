@@ -858,4 +858,226 @@ def test_length_is_never_negative(period):
   cheat: ["A property holds for all inputs: `assert sum(split(total, people)) == total`.","Patterns: there and back, invariant, twice is like once, two ways, a known relation, no crash.","`@given(st.integers(0, 100))` runs the body 100 times. Strategies: `lists`, `text`, `sampled_from`, `builds`, `|`, `.map`.","Dependent parts: `@st.composite` and `draw`. Build valid inputs, filter only rare exceptions.","Shrinking shows the smallest failing input. Then decide: code, rule or strategy wrong?","Keep a found input with `@example(…)`. Hypothesis tries stored failures first.","State: random steps against a simple model, `RuleBasedStateMachine`.","Ask which lazy function would pass the rule. Keep two or three examples for the reader."],
 }),
 /* == end property-based-testing == */
+/* == integration-testing == */
+'integration-testing': lesson({
+  min: 32,
+  learn: ["Say what an integration test can find that a unit test cannot","Start a real database for tests and wait until it is ready","Keep tests apart, also when the code commits by itself","Answer HTTP calls without a network and test the unpleasant answers","Check the agreement between two services with contract tests","Decide how many tests of which kind you need"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["test","Test","check","pytest"],["app","Your app","code","code, routes, SQL"],["db","Database","db","the same as in production"],["ext","Other service","cloud","HTTP, not yours"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "All green, nothing works", h: "What do unit tests not see?", 
+      p: ["The shop has 400 unit tests, all green. After the release no order can be saved. The model says `customer_id`, the table in the database says `customer`. The repository was a fake in the tests, a dict, and a dict has no columns. Each part was right by itself. The error sat between the parts: in the SQL, in the mapping, in the configuration, in the format of the time stamp that the other service expects.",
+          "**Integration tests** run several real parts together: your code with a real database, your routes with real serialisation, your HTTP client with real responses. They are slower and need a server, so there are fewer of them. But they find what no unit test can find. This lesson shows how to start such partners, how tests stay independent of each other, and what to do with services that do not belong to you."],
+      c: ["key","Unit tests check the parts, integration tests the joints. Many errors sit in the joints."], on: ["app"], o: {"mem":{"l":"All green, nothing works","c":["model: customer_id, table: customer","the fake repository was a dict","400 green tests, no order saved"],"hl":[2]}},
+      f: [["app","mem","good","the fake repository was a dict"]], note: "pytest -m integration   # fewer, slower, with a real database", m: ["model: customer_id, table: customer","the fake repository was a dict","400 green tests, no order saved"] },
+    { tag: "TRADE-OFF", n: "How many of which?", h: "Why not only integration tests?", 
+      p: ["A unit test takes a millisecond and shows the place of the error. An integration test takes 20 to 200 milliseconds and shows that something is wrong somewhere between the route and the table. An end-to-end test with a browser takes seconds and fails for many reasons, including some that have nothing to do with you. So the old picture of the pyramid still holds: many small ones below, fewer in the middle, a handful at the top.",
+          "But the shape follows from the program. A price calculation has much logic: many unit tests. A service that reads JSON, stores a row and answers has little logic and many joints: here the middle is the most important layer, and unit tests with five mocks per function would only repeat the code. Ask of each risk: what is the smallest test that would notice it? A wrong sum: unit. A wrong column: integration. The button does nothing: end to end."],
+      c: ["key","For each risk the smallest test that would notice it. The shape follows from the program."], on: ["test"], o: {"mem":{"l":"How many of which?","c":["“the discount is wrong” or “the column is missing”","which is the smallest test that notices it?","unit; integration"],"hl":[2]}},
+      f: [["test","mem","good","which is the smallest test that notices it?"]], note: "300 unit tests: 2 s;  60 integration tests: 9 s;  5 end to end: 40 s", m: ["“the discount is wrong” or “the column is missing”","which is the smallest test that notices it?","unit; integration"],
+      table: [["Test","Finds","Costs"],["unit","wrong logic","1 ms"],["integration","wrong SQL, mapping, format","20 to 200 ms"],["contract","another service has changed","few seconds"],["end to end","nothing is connected","seconds, often fragile"]] },
+    { tag: "PROBLEM", n: "SQLite as a stand-in", h: "Why not simply take SQLite for the tests?", 
+      p: ["It is tempting: no server, always there, fast. But SQLite is a different database. By default it accepts a text in an integer column. `LIKE` ignores upper and lower case for ASCII letters, in PostgreSQL it does not. Foreign keys are not checked unless you switch them on. There is no `SELECT … FOR UPDATE`, no `jsonb`, and two writers block each other differently. So the test checks a program that will never run in production.",
+          "The errors go in both directions. What is green with SQLite breaks with PostgreSQL. And you avoid good features of your database, since the tests could not run them. The rule is: test with the same database in the same major version as in production. SQLite is right if production uses SQLite. For logic without SQL take a fake. What used to be an argument, that a server is troublesome, has been solved by containers."],
+      c: ["warn","Another database is another program. Test with the one that production uses, in the same major version."], bad: ["db"], o: {"mem":{"l":"SQLite as a stand-in","c":["INSERT 'abc' into an INT column","SQLite accepts it, PostgreSQL refuses","green in the test, an error in production"],"hl":[2]}},
+      f: [["db","mem","bad","SQLite accepts it, PostgreSQL refuses"]], note: "postgres:18 in production means postgres:18 in the tests", m: ["INSERT 'abc' into an INT column","SQLite accepts it, PostgreSQL refuses","green in the test, an error in production"] },
+    { tag: "SOLUTION", n: "Testcontainers", h: "Where does the real database come from?", 
+      p: ["The library testcontainers starts a Docker container from the test and removes it at the end. `with PostgresContainer(\"postgres:18\") as pg: yield pg.get_connection_url()` in a session fixture is all. The port is chosen freely, so two runs on one machine do not disturb each other. There are ready classes for Redis, Kafka, MongoDB and many more. A small helper container clears up even if the test process is killed.",
+          "Two details decide whether it works reliably. First waiting: “the container has started” does not mean “the database answers”. The ready classes know when it does; for your own images give a condition, such as a line in the log or a port that answers, and never `sleep(5)`. Second the time: starting takes some seconds, so do it once per session. In CI you may instead use a service that the pipeline starts. Then the fixture only reads the address from an environment variable."],
+      c: ["key","One container per run, a free port, wait for readiness and not for a time."], on: ["db"], o: {"mem":{"l":"Testcontainers","c":["PostgresContainer(\"postgres:18\")","session fixture, about 3 s","a real, empty database with a free port"],"hl":[2]}},
+      f: [["db","mem","good","session fixture, about 3 s"]], note: "with PostgresContainer(\"postgres:18\") as pg: yield pg.get_connection_url()", m: ["PostgresContainer(\"postgres:18\")","session fixture, about 3 s","a real, empty database with a free port"] },
+    { tag: "CONCEPT", n: "The schema", h: "Who creates the tables?", 
+      p: ["Two ways are usual. `metadata.create_all(engine)` creates the tables from the models. That is fast, but it checks the models only against themselves. If the migration is missing, the test does not notice it, and that was exactly the error at the beginning. The other way: run the real migrations, `alembic upgrade head`, once per session. This costs a second or two and tests at each run that an empty database can be built from the migrations.",
+          "Then let one more test compare both: `alembic check` reports if the models and the migrated database differ. With this a forgotten migration is red in CI and not at night in production. If there are hundreds of migrations and it takes too long, build a template database once, and let PostgreSQL copy it: `CREATE DATABASE test_3 TEMPLATE base`. That takes a fraction of a second and also gives each xdist worker a database of its own."],
+      c: ["key","Build the test database with the real migrations, once per run. `create_all` hides a missing one."], on: ["db"], o: {"mem":{"l":"The schema","c":["new field, migration forgotten","create_all: green; alembic upgrade head: the column is missing","noticed in CI"],"hl":[2]}},
+      f: [["db","mem","good","create_all: green; alembic upgrade head: the column is missing"]], note: "command.upgrade(alembic_config, \"head\")   # in the session fixture", m: ["new field, migration forgotten","create_all: green; alembic upgrade head: the column is missing","noticed in CI"] },
+    { tag: "SOLUTION", n: "Rollback after each test", h: "And if the code commits by itself?", 
+      p: ["The pattern from the first lesson: open a transaction before the test, roll back afterwards. It costs a millisecond. The problem: `checkout` calls `commit()` itself. Then the row is stored for good, and the next test finds it. The way out is a **savepoint**. The test opens the outer transaction. What the code takes for its transaction is only a savepoint within it, and its `commit` only releases this savepoint. At the end the outer one is rolled back, and everything is gone.",
+          "SQLAlchemy does this with `Session(bind=connection, join_transaction_mode=\"create_savepoint\")`. Where this does not work, for example if the code opens several connections, or if you want to see what another connection sees, empty the tables after the test: `TRUNCATE a, b RESTART IDENTITY CASCADE`. That takes some milliseconds more. Sequences are not rolled back, by the way: the next id may be 8 although the table is empty. So never compare with fixed ids."],
+      c: ["key","The commit of the code becomes the release of a savepoint. The outer rollback clears everything."], on: ["app"], o: {"mem":{"l":"Rollback after each test","c":["checkout() calls commit()","inside: RELEASE SAVEPOINT","after the test: ROLLBACK, the table is empty"],"hl":[2]}},
+      f: [["app","mem","good","inside: RELEASE SAVEPOINT"]], note: "Session(bind=connection, join_transaction_mode=\"create_savepoint\")", m: ["checkout() calls commit()","inside: RELEASE SAVEPOINT","after the test: ROLLBACK, the table is empty"] },
+    { tag: "CONCEPT", n: "Through the front door", h: "How do I test a route without a server?", 
+      p: ["A web app in Python is a callable object. WSGI and ASGI define how it is called, and so the test can do it directly, without a port and without a network. FastAPI and Starlette have `TestClient(app)`, Flask has `app.test_client()`, Django its `Client`. `client.post(\"/orders\", json={…})` runs through routing, validation, your code, the database and the serialisation. That is much for one line, and it takes a few milliseconds.",
+          "Check what the caller sees: status, body, important headers, and then the state, whether the order is there. For FastAPI you replace dependencies with `app.dependency_overrides[get_db] = lambda: session`, so that the route uses the session with the rollback. Test the refusals too: missing field 422, not signed in 401, not allowed 403, unknown 404. These paths are the ones that attackers and clumsy clients take, and they are forgotten most often."],
+      c: ["key","The app is a callable object. A test client calls it directly: all layers, no network."], on: ["app"], o: {"mem":{"l":"Through the front door","c":["client.post(\"/orders\", json={})","routing, validation, code, database","422 and no new row"],"hl":[2]}},
+      f: [["app","mem","good","routing, validation, code, database"]], note: "client = TestClient(app);  app.dependency_overrides[get_db] = lambda: session", m: ["client.post(\"/orders\", json={})","routing, validation, code, database","422 and no new row"] },
+    { tag: "CONCEPT", n: "HTTP to others", h: "How do I test my client without the other service?", 
+      p: ["Your code asks an exchange rate service with httpx. The test must not depend on whether it is available. You could mock your function `get_rate`, but then you do not test the address, the parameters and the reading of the JSON, where the errors are. Better cut directly above the network: your real code builds a real request, and a transport of yours answers. In httpx this is built in, `httpx.Client(transport=httpx.MockTransport(handler))`. The handler gets the request and returns a response.",
+          "The library **respx** makes it more comfortable: `respx.get(\"https://rates.example/EUR\").mock(return_value=httpx.Response(200, json={…}))`. A request that nobody has announced is an error, and so no test sneaks into the network. For `requests` there is the library `responses`. Now you can produce what the real service hardly ever does at your wish: a 503, an empty body, HTML instead of JSON, a timeout. With `side_effect=[httpx.ConnectTimeout, httpx.Response(200, …)]` you test the retry."],
+      c: ["key","Cut directly above the network. Your code builds real requests, you invent the answers."], on: ["ext"], o: {"mem":{"l":"HTTP to others","c":["GET /EUR?to=USD","MockTransport or respx answers 503","your code must raise RatesUnavailable"],"hl":[2]}},
+      f: [["ext","mem","good","MockTransport or respx answers 503"]], note: "respx.get(\"https://rates.example/EUR\").mock(return_value=httpx.Response(503))", m: ["GET /EUR?to=USD","MockTransport or respx answers 503","your code must raise RatesUnavailable"] },
+    { tag: "PROBLEM", n: "The answer is invented", h: "What if the real service answers differently?", 
+      p: ["In your test the service returns `{\"rate\": 1.08}`, because you wrote it so. In reality it has returned `{\"rates\": {\"USD\": \"1.08\"}}` since the last version. All tests are green, as you have tested your own idea. Recorded answers are better: the library vcrpy calls the real service once, stores request and response in a file, and plays them back from then on. Look into such files before the commit, they like to contain tokens and names.",
+          "But a recording grows old as well. So a few tests must ask the real service or its sandbox from time to time, not at each commit but every night, and not blocking the others. If such a test turns red, the message is: the world has changed, renew the recording and adapt the client. In this way you have fast tests for each commit and an alarm for the drift. The next step shows a stricter solution for services within one company."],
+      c: ["warn","A test with an invented answer checks your idea of the service. Record it, and compare regularly."], bad: ["ext"], o: {"mem":{"l":"The answer is invented","c":["service returns {\"rates\": …} since Monday","your mock still says {\"rate\": …}","green, and broken in production"],"hl":[2]}},
+      f: [["ext","mem","bad","your mock still says {\"rate\": …}"]], note: "@pytest.mark.live   # nightly against the sandbox", m: ["service returns {\"rates\": …} since Monday","your mock still says {\"rate\": …}","green, and broken in production"] },
+    { tag: "CONCEPT", n: "Contract tests", h: "How do two teams notice that they no longer fit?", 
+      p: ["The shop calls the warehouse service of another team. Common end-to-end tests of both would be slow and fragile. Instead the consumer writes down what it needs: “if I ask for GET /stock/7, I expect 200 and a JSON with `amount` as a whole number”. This is the **contract**. In the shop’s tests a stand-in answers according to the contract. In the warehouse’s pipeline the same contract is played against the real service. If somebody there renames `amount`, their pipeline turns red, before the release.",
+          "The well-known tool for this is Pact, which also has a library for Python. The contract contains only what the consumer uses, so the warehouse may add fields as it likes. A simpler relative is a common OpenAPI description: the provider checks with a tool such as Schemathesis that the service keeps to it, and the consumer generates its client from it. Both need agreement between the teams more than technology."],
+      c: ["key","The consumer writes down what it needs. The provider plays it against the real service, in its own pipeline."], on: ["ext"], o: {"mem":{"l":"Contract tests","c":["warehouse renames amount to quantity","the shop’s contract runs in their CI","red there, before anybody notices it"],"hl":[2]}},
+      f: [["ext","mem","good","the shop’s contract runs in their CI"]], note: "GET /stock/7 → 200, {\"amount\": int}", m: ["warehouse renames amount to quantity","the shop’s contract runs in their CI","red there, before anybody notices it"], hub: [["rest","contract-testing"]] },
+    { tag: "CASE", n: "A test folder that works", h: "What does it look like in a real project?", 
+      p: ["The shop has three folders. `tests/unit` needs nothing and runs at each save in two seconds. `tests/integration` has a `conftest.py` with `engine` (container and migrations, session), `db` (transaction, function) and `client` (test client with the session put in). `tests/live` has four tests against sandboxes and runs at night. A hook gives each test in the integration folder its mark, so nobody forgets it.",
+          "One test there reads like this: `make_customer()` stores a customer, `client.post(\"/orders\", …)` is the action, and then status, body and row in the table are checked. The test sees nothing of containers and savepoints. That is the aim: all the effort sits in three fixtures, and a new test costs five lines. When it is that cheap, people write it. If one needs thirty lines of preparation, nobody does, whatever the rules of the team say."],
+      c: ["key","The effort goes into three fixtures: engine, db, client. A single test then takes five lines."], on: ["test"], o: {"mem":{"l":"A test folder that works","c":["a new route","make_customer, client.post, three asserts","five lines, 30 ms, real database"],"hl":[2]}},
+      f: [["test","mem","good","make_customer, client.post, three asserts"]], note: "tests/unit, tests/integration, tests/live", m: ["a new route","make_customer, client.post, three asserts","five lines, 30 ms, real database"] },
+    { tag: "INTERVIEW", n: "“How do you test against a database?”", h: "What do they want to hear?", 
+      p: ["“With the same database as in production, from a container that starts once per run. The tables come from the migrations. Each test runs in a transaction that is rolled back; as the code commits itself, it works in a savepoint.” In four sentences you have shown that you know the three difficulties: the wrong stand-in, the time and the independence. The question “why not SQLite?” is almost certain, so have one example ready, such as `LIKE` or the types.",
+          "The second subject is foreign services: “How do you test the call to a payment provider?” Cut above the network, test errors and timeouts, a few nightly tests against the sandbox, contracts between your own teams. Do not say that you mock everything, and do not say that you test everything end to end. What counts is the sentence with the smallest test that would notice the risk. It shows that you decide and not only follow a picture of a pyramid."],
+      c: ["key","Same database, container once, migrations, savepoint. For others: cut above the network, plus contracts."], on: ["db"], o: {"mem":{"l":"“How do you test against a database?”","c":["“Why not SQLite?”","types, LIKE, locks","another database is another program"],"hl":[2]}},
+      f: [["db","mem","good","types, LIKE, locks"]], note: "“the smallest test that would notice this risk”", m: ["“Why not SQLite?”","types, LIKE, locks","another database is another program"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Test the joints with the real parts that belong to you: database, routes, serialisation. Take the same database as in production, start it once per run, build it with the migrations, and clear each test away with a rollback, with a savepoint if the code commits. Go through the front door with a test client, and check status, body and state, also for the refusals.",
+          "What does not belong to you is answered directly above the network, with httpx’s MockTransport or respx, and there you test above all the bad days: 503, timeout, nonsense in the body. Since invented answers grow old, compare them regularly with the real service, or agree on a contract. And choose for each risk the smallest test that would notice it. How you find out whether your tests notice anything at all is the subject of the next lesson."],
+      c: ["key","Real where it is yours, answered above the network where it is not, and a contract in between."], on: ["test"], o: {"mem":{"l":"The rules","c":["a new risk","the smallest test that would notice it","unit, integration, contract or end to end"],"hl":[2]}},
+      f: [["test","mem","good","the smallest test that would notice it"]], note: "engine (session) → db (rollback) → client → five lines of test", m: ["a new risk","the smallest test that would notice it","unit, integration, contract or end to end"],
+      table: [["Situation","Take"],["real database","testcontainers, session fixture"],["the code commits itself","savepoint in an outer transaction"],["your own routes","`TestClient(app)`"],["HTTP to others","`httpx.MockTransport`, respx"],["another team’s service","contract test"]] },
+  ],
+  code: { title: 'PYTHON', name: "savepoint.py", src: `import sqlite3
+
+def checkout(db, customer, total):
+    """Application code: it commits and rolls back by itself."""
+    db.begin()
+    db.execute("INSERT INTO orders (customer, total) VALUES (?, ?)", (customer, total))
+    if total <= 0:
+        db.rollback()
+        return False
+    db.commit()
+    return True
+
+class Inner:
+    """What the code takes for its transaction is only a savepoint."""
+    def __init__(self, connection):
+        self.connection, self.depth = connection, 0
+    def execute(self, sql, args=()):
+        return self.connection.execute(sql, args)
+    def begin(self):
+        self.depth += 1
+        self.execute(f"SAVEPOINT s{self.depth}")
+    def commit(self):
+        self.execute(f"RELEASE s{self.depth}")
+        self.depth -= 1
+    def rollback(self):
+        self.execute(f"ROLLBACK TO s{self.depth}")
+        self.commit()
+
+engine = sqlite3.connect(":memory:", isolation_level=None)                    # once per run
+engine.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, total INT CHECK (total < 1000000))")
+
+def count(db):
+    return db.execute("SELECT count(*) FROM orders").fetchone()[0]
+
+def test_order_is_saved(db):
+    assert checkout(db, "Ann", 90) and count(db) == 1
+
+def test_refused_order_leaves_nothing(db):
+    assert not checkout(db, "Bob", 0) and count(db) == 0
+
+def test_starts_empty_although_others_committed(db):
+    assert count(db) == 0
+
+for test in test_order_is_saved, test_refused_order_leaves_nothing, test_starts_empty_although_others_committed:
+    engine.execute("BEGIN")                                                   # the fixture: before …
+    try:
+        test(Inner(engine))
+        print("passed", test.__name__)
+    finally:
+        engine.execute("ROLLBACK")                                            # … and after
+print("rows at the end:", count(engine))`, out: `passed test_order_is_saved
+passed test_refused_order_leaves_nothing
+passed test_starts_empty_although_others_committed
+rows at the end: 0
+` },
+  codes: [{ title: 'PYTHON', name: "rates_client.py", lib: "httpx", src: `import httpx
+
+class RatesUnavailable(Exception): ...
+
+def get_rate(client, base, to):
+    """The code under test: address, parameters, status, JSON. All of this runs for real."""
+    for attempt in 1, 2:
+        try:
+            response = client.get(f"https://rates.example/{base}", params={"to": to})
+            response.raise_for_status()
+            return float(response.json()["rate"])
+        except httpx.TimeoutException:
+            continue
+        except (httpx.HTTPStatusError, ValueError, KeyError) as error:
+            raise RatesUnavailable(type(error).__name__) from error
+    raise RatesUnavailable("timeout, twice")
+
+def client_with(*answers):
+    """Answers in place of the network, one after the other. Notes the requests."""
+    seen, queue = [], list(answers)
+    def handler(request):
+        seen.append(f"{request.method} {request.url.raw_path.decode()}")
+        answer = queue.pop(0)
+        if isinstance(answer, type):
+            raise answer("no answer", request=request)
+        return answer
+    return httpx.Client(transport=httpx.MockTransport(handler)), seen
+
+DAYS = {
+    "good day": [httpx.Response(200, json={"rate": "1.08"})],
+    "slow, then good": [httpx.ReadTimeout, httpx.Response(200, json={"rate": 1.08})],
+    "service is down": [httpx.Response(503)],
+    "HTML in place of JSON": [httpx.Response(200, text="<h1>Welcome to the hotel Wi-Fi</h1>")],
+    "new format": [httpx.Response(200, json={"rates": {"USD": "1.08"}})],
+    "never an answer": [httpx.ReadTimeout, httpx.ReadTimeout],
+}
+for day, answers in DAYS.items():
+    client, seen = client_with(*answers)
+    try:
+        result = get_rate(client, "EUR", "USD")
+    except RatesUnavailable as error:
+        result = f"RatesUnavailable: {error}"
+    print(f"{day:22} {len(seen)} x {seen[0]}  ->  {result}")`, out: `good day               1 x GET /EUR?to=USD  ->  1.08
+slow, then good        2 x GET /EUR?to=USD  ->  1.08
+service is down        1 x GET /EUR?to=USD  ->  RatesUnavailable: HTTPStatusError
+HTML in place of JSON  1 x GET /EUR?to=USD  ->  RatesUnavailable: JSONDecodeError
+new format             1 x GET /EUR?to=USD  ->  RatesUnavailable: KeyError
+never an answer        2 x GET /EUR?to=USD  ->  RatesUnavailable: timeout, twice
+` }, { title: 'PYTHON', name: "conftest.py", norun: true, src: `import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from testcontainers.postgres import PostgresContainer
+
+from shop.api import app, get_db
+
+@pytest.fixture(scope="session")
+def engine():
+    with PostgresContainer("postgres:18", driver="psycopg") as pg:       # free port, waits until it answers
+        url = pg.get_connection_url()
+        config = Config("alembic.ini")
+        config.set_main_option("sqlalchemy.url", url)
+        command.upgrade(config, "head")                                  # the real migrations
+        engine = create_engine(url)
+        yield engine
+        engine.dispose()
+
+@pytest.fixture
+def db(engine):
+    with engine.connect() as connection, connection.begin() as outer:
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+            yield session
+        outer.rollback()
+
+@pytest.fixture
+def client(db):
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if "integration" in item.path.parts:
+            item.add_marker(pytest.mark.integration)` }],
+  quiz: [["The column is called differently in the model and in the table. Which test finds it?",["A unit test with a fake repository","An integration test with the migrated database","A type checker"],1,"The error sits in the joint. A dict has no columns."],["The code under test calls `commit()`. How does the test still leave nothing behind?",["That is impossible","It waits until the end of the session","The commit only releases a savepoint, the outer transaction is rolled back"],2,"In SQLAlchemy: `join_transaction_mode=\"create_savepoint\"`."],["Where do you cut when testing a client for a foreign HTTP service?",["Directly above the network, with a transport of your own","At your function `get_rate`","Not at all, the test calls the service"],0,"So address, parameters and the reading of the answer run for real."]],
+  cheat: ["Unit tests check parts, integration tests joints: SQL, mapping, serialisation, configuration.","Same database and major version as in production. SQLite is another program.","testcontainers: `with PostgresContainer(\"postgres:18\") as pg`, once per session. Wait for readiness, never `sleep`.","Tables from the real migrations: `alembic upgrade head`. `alembic check` finds a forgotten one.","Each test in a transaction with rollback; own commits become savepoints: `join_transaction_mode=\"create_savepoint\"`.","`TestClient(app)` runs through all layers without a network. Check status, body and state, also 401, 403, 404, 422.","HTTP to others: `httpx.MockTransport` or respx. Test 503, timeouts and nonsense. Compare regularly with the real service.","Contract test: the consumer writes down what it needs, the provider checks it in its own CI."],
+}),
+/* == end integration-testing == */
 };

@@ -952,4 +952,261 @@ def broken(split_function):
     return sorted(found)`],
 ],
 /* == end property-based-testing == */
+/* == integration-testing == */
+'integration-testing': [
+  ["m", "What do integration tests find that unit tests with fakes cannot?", ["Errors between the parts, such as a wrong column name","Errors in a formula","Slow algorithms","Unused imports"], 0, "A dict as a repository has no columns."],
+  ["m", "Production uses PostgreSQL. Which database do the integration tests use best?", ["SQLite in memory","PostgreSQL in the same major version","Whatever is installed","A dict"], 1, "Types, locks, `LIKE` and JSON behave differently elsewhere."],
+  ["m", "What does testcontainers do?", ["It tests Docker images for errors","It packs the tests into an image","It starts containers from the test and removes them afterwards","It replaces Docker"], 2, "For example a real database with a free port."],
+  ["m", "A container has started, but the first query fails now and then. What is the right repair?", ["`time.sleep(10)`","Ignore the first test","Start two containers","Wait for a condition: the database answers"], 3, "A fixed time is too long on good days and too short on bad ones."],
+  ["m", "Which scope suits the fixture that starts the database container?", ["session","function","class","autouse"], 0, "Starting takes seconds, and no test changes the server itself."],
+  ["m", "Why build the test database with migrations and not with `create_all`?", ["It is faster","A forgotten migration is noticed","`create_all` does not work with PostgreSQL","Migrations create test data"], 1, "`create_all` compares the models only with themselves."],
+  ["m", "The code under test commits by itself. How do you still isolate the tests cheaply?", ["Restart the container after each test","Forbid commits","Let the commit be the release of a savepoint in an outer transaction","Run the tests in a fixed order"], 2, "At the end the outer transaction is rolled back."],
+  ["m", "When is emptying the tables better than a rollback?", ["Always","When the tests are few","When SQLite is used","When the code uses several connections of its own"], 3, "What is not committed cannot be seen by another connection."],
+  ["m", "Why should a test not check `order.id == 1`?", ["Sequences are not rolled back, so the next id may be any","Ids are text","pytest changes the ids","Ids are secret"], 0, "Compare with the id that was returned."],
+  ["m", "What does `TestClient(app)` do?", ["It starts a server on port 8000","It calls the app directly, without a network, through all layers","It creates mocks for all routes","It opens a browser"], 1, "WSGI and ASGI apps are callable objects."],
+  ["m", "How do you make a FastAPI route use the test session in the test?", ["By changing the import","With `monkeypatch.setenv`","With `app.dependency_overrides[get_db]`","With a global variable"], 2, "Remember to clear it afterwards."],
+  ["m", "What is the advantage of `httpx.MockTransport` over mocking your function `get_rate`?", ["It is shorter","It uses the real service","It needs no response","Address, parameters, status handling and reading of the JSON run for real"], 3, "The cut is directly above the network."],
+  ["m", "What does respx do with a request that no route was announced for?", ["It fails the test","It sends it to the network","It returns 200 with an empty body","It waits for a timeout"], 0, "So no test talks to the network by accident."],
+  ["m", "Your mock returns `{\"rate\": 1.08}`, the real service now something else. How do you notice it?", ["Through more unit tests","Through a regular test against the sandbox, or a contract","Through autospec","Through coverage"], 1, "The invented answer only confirms your idea."],
+  ["m", "What must you do with recorded HTTP answers before the commit?", ["Compress them","Convert them to YAML","Remove tokens and personal data","Sign them"], 2, "They contain real requests with real headers."],
+  ["m", "Who writes the contract in consumer-driven contract testing?", ["The provider alone","The architect","A tool, from the source","The consumer: what it needs from the answer"], 3, "The provider plays it against its real service."],
+  ["m", "The warehouse adds a field to its answer. What happens to the contract of the shop?", ["Nothing, it contains only what the shop uses","It breaks","It is extended by itself","The shop must release first"], 0, "Renaming or removing a used field would break it."],
+  ["m", "“The discount is calculated wrongly for 50 euros.” What is the smallest test that notices it?", ["End to end","A unit test","A contract test","An integration test"], 1, "Logic without a joint."],
+  ["m", "Which test run belongs to every commit, and which to the night?", ["Commit: live tests; night: unit","All at each commit","Commit: unit and integration; night: tests against foreign sandboxes","All only at night"], 2, "Foreign services must not block your commits."],
+  ["m", "What is a good sign that your test fixtures are well built?", ["They are long","A new integration test needs about five lines","Each test has its own container","There are more fixtures than tests"], 1, "If tests are cheap, they get written."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE t (n INTEGER)")
+db.execute("INSERT INTO t VALUES ('abc')")
+print(db.execute("SELECT n, typeof(n) FROM t").fetchone())`, ["(0, 'integer')","(None, 'null')","('abc', 'text')","sqlite3.IntegrityError: datatype mismatch"], 2, "PostgreSQL would refuse it. A reason not to use SQLite as a stand-in."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+print(db.execute("SELECT 'Ann' LIKE 'ann', 'Ann' = 'ann'").fetchone())`, ["(0, 0)","(1, 0)","(1, 1)","(0, 1)"], 1, "In SQLite LIKE ignores the case of ASCII letters. In PostgreSQL the first would be false too."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE t (n INT)")
+db.execute("BEGIN")
+db.execute("SAVEPOINT s")
+db.execute("INSERT INTO t VALUES (1)")
+db.execute("RELEASE s")
+a = db.execute("SELECT count(*) FROM t").fetchone()[0]
+db.execute("ROLLBACK")
+print(a, db.execute("SELECT count(*) FROM t").fetchone()[0])`, ["1 0","1 1","0 0","0 1"], 0, "RELEASE looks like a commit to the code, but the outer transaction still decides."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE t (n INT)")
+db.execute("BEGIN")
+db.execute("INSERT INTO t VALUES (1)")
+db.execute("COMMIT")
+try:
+    db.execute("ROLLBACK")
+except sqlite3.OperationalError:
+    print("too late,", db.execute("SELECT count(*) FROM t").fetchone()[0], "row")`, ["too late, 0 row","1 row","Nothing is printed","too late, 1 row"], 3, "If the code really commits, the rollback of the test has nothing left to do."],
+  ["o", `def app(environ, start_response):
+    if environ["PATH_INFO"] == "/orders" and environ["REQUEST_METHOD"] == "GET":
+        start_response("200 OK", [])
+        return [b"[]"]
+    start_response("404 Not Found", [])
+    return [b""]
+
+def get(path):
+    seen = []
+    body = b"".join(app({"PATH_INFO": path, "REQUEST_METHOD": "GET"}, lambda status, headers: seen.append(status)))
+    return seen[0][:3], body
+
+print(get("/orders"), get("/nope")[0])`, ["('200 OK', b'[]') 404 Not Found","('200', b'[]') 404","('200', '[]') 404","('200', b'[]') 200"], 1, "No server and no port: a WSGI app is a function that a test can call."],
+  ["o", `answers = [TimeoutError, 503, 200]
+
+def send():
+    a = answers.pop(0)
+    if isinstance(a, type):
+        raise a
+    return a
+
+def fetch(tries):
+    for n in range(1, tries + 1):
+        try:
+            status = send()
+        except TimeoutError:
+            continue
+        if status == 200:
+            return f"ok after {n}"
+    return "gave up"
+
+print(fetch(2), "/", fetch(2))`, ["ok after 3 / gave up","gave up / gave up","gave up / ok after 1","ok after 2 / ok after 1"], 2, "The first call uses up timeout and 503. The second gets the 200."],
+  ["o", `import json
+
+def read_rate(body):
+    try:
+        return float(json.loads(body)["rate"])
+    except (ValueError, KeyError) as e:
+        return type(e).__name__
+
+print(read_rate('{"rate": "1.08"}'), read_rate("<html>"), read_rate('{"rates": {}}'))`, ["1.08 JSONDecodeError KeyError","1.08 ValueError KeyError","1.08 JSONDecodeError JSONDecodeError","ValueError JSONDecodeError KeyError"], 0, "JSONDecodeError is a subclass of ValueError, therefore it is caught, but the name is its own."],
+  ["o", `contract = {"amount": int, "unit": str}
+
+def fits(answer):
+    return all(isinstance(answer.get(k), t) for k, t in contract.items())
+
+print(fits({"amount": 3, "unit": "pcs", "shelf": "A7"}), fits({"quantity": 3, "unit": "pcs"}), fits({"amount": "3", "unit": "pcs"}))`, ["True True False","False False False","True False True","True False False"], 3, "More fields are fine. A renamed field or another type breaks the agreement."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE customer (id INTEGER PRIMARY KEY)")
+db.execute("CREATE TABLE orders (customer INT REFERENCES customer(id))")
+db.execute("INSERT INTO orders VALUES (99)")
+print(db.execute("SELECT count(*) FROM orders").fetchone()[0], db.execute("PRAGMA foreign_keys").fetchone()[0])`, ["0 1","1 0","1 1","sqlite3.IntegrityError: FOREIGN KEY constraint failed"], 1, "Foreign keys are not checked by default here. PostgreSQL would have refused the row."],
+  ["o", `overrides = {}
+
+def get_db():
+    return "production"
+
+def resolve(dependency):
+    return overrides.get(dependency, dependency)()
+
+a = resolve(get_db)
+overrides[get_db] = lambda: "test"
+b = resolve(get_db)
+overrides.clear()
+print(a, b, resolve(get_db))`, ["production production production","test test production","production test production","production test test"], 2, "That is the idea of `dependency_overrides`: the function itself is the key."],
+  ["o", `ready_after = 3
+calls = 0
+
+def answers():
+    global calls
+    calls += 1
+    return calls >= ready_after
+
+def wait_until(check, tries):
+    for n in range(1, tries + 1):
+        if check():
+            return n
+    raise TimeoutError
+
+print(wait_until(answers, 10))`, ["3","10","2","TimeoutError"], 0, "It stops as soon as the condition holds. A fixed sleep would always wait for the worst case."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE orders (customer TEXT)")           # as the migration says
+model = {"table": "orders", "columns": ["customer_id"]}     # as the code says
+try:
+    db.execute(f"SELECT {', '.join(model['columns'])} FROM {model['table']}")
+except sqlite3.OperationalError as e:
+    print(e)`, ["no such table: orders","customer","no such column: customer_id","Nothing is printed"], 2, "Exactly the error of the first step. Only a real database can report it."],
+  ["t", "Why not use SQLite in the tests if production uses PostgreSQL?", "Because the tests then check another program. SQLite accepts text in integer columns, does not check foreign keys by default, and compares differently with LIKE. It has no jsonb, no FOR UPDATE and other locks. So errors remain hidden that appear only in production, and good features of PostgreSQL cannot be used since the tests would fail. A container starts the right database in a few seconds, once per run. SQLite is right if production uses it. For logic without SQL I take a fake, that is faster still."],
+  ["t", "How do you keep integration tests independent when the code commits by itself?", "I open a transaction on a connection before the test and give the code a session on it that works with savepoints. In SQLAlchemy this is `join_transaction_mode=\"create_savepoint\"`. The commit of the code only releases the savepoint, so it sees its own data, and at the end I roll back the outer transaction. If the code uses several connections or background workers, this does not work, since they do not see uncommitted data. Then I empty the tables after each test. With xdist each worker gets its own database."],
+  ["t", "How do you test code that calls a foreign HTTP service?", "In three layers. For each commit I cut directly above the network, with httpx.MockTransport or respx. My code builds real requests and reads real responses, and I test above all the bad cases: timeout, 503, invalid JSON, a missing field, and what the retry does. The answers come from a recording, without secrets. Second, a few tests go to the sandbox every night, so that I notice when the service changes; they do not block commits. Third, if it is a service of our own company, a contract that runs in the provider’s pipeline."],
+  ["t", "What is consumer-driven contract testing, and which problem does it solve?", "Two services are developed separately, and common end-to-end tests are slow and fragile. The consumer describes which requests it sends and which parts of the answers it needs. This contract serves as a stand-in in its own tests. The provider plays the same contract against its real service in its pipeline. If a used field is renamed there, the build turns red before the release, and one knows which consumer is affected. Additional fields disturb nobody. It checks form and agreement, not the business logic, and the teams must want it."],
+  ["t", "Test pyramid: do you follow it?", "As a starting point. Small tests are fast and show the place of an error, large ones are slow and fail for many reasons, so there should be fewer of them. But the shape depends on the program. A calculation with many rules needs many unit tests. A service that mainly moves data between HTTP and a table has its risks in the joints, and there integration tests are worth most, while unit tests with many mocks only repeat the code. For each risk I ask what the smallest test is that would notice it. From this the shape follows by itself."],
+  ["t", "How do you make sure that a forgotten migration is noticed before the release?", "The test database is not created from the models but with the real migrations, `alembic upgrade head` in a session fixture. If a column is missing there, the first integration test that uses it fails. In addition `alembic check` runs in CI and reports differences between models and migrations. A further test can go down one step and up again, if the team wants to use downgrades. For large tables the duration and the locks of the migration also matter; that is tested with a copy of realistic size and not with an empty database."],
+  ["t", "A container-based test suite is slow. What do you look at?", "First whether the container really starts only once per run and not per module. Then the migrations: if there are many, I build a template database and copy it. For cleaning, a rollback is cheaper than emptying tables. I measure with `--durations=20`, and often a few tests take most of the time, with sleeps or large test data. Then parallel runs with xdist, each worker with its own database. Finally I ask whether each of these tests must be an integration test, or whether part of the logic can be tested without a database."],
+  ["t", "What do you check in a test of an HTTP route?", "What the caller sees and what remains. So the status, the body in its important fields and headers such as Location, and then the state: is the order in the table, exactly once? I do not check which inner functions were called. For each route the refusals belong to it: invalid data 422, not signed in 401, no permission 403, not found 404, and that nothing was stored in these cases. The foreign data of another customer deserves a test of its own, since a forgotten check of ownership is one of the most frequent security holes."],
+  ["t", "Why is `sleep` in integration tests a problem, and what do you do instead?", "A fixed time is wrong in both directions: on a fast machine it wastes time, on a loaded one it is not enough, and the test fails now and then. I wait for a condition with an upper limit: the port answers, the query succeeds, the message has arrived. That ends as soon as possible and reports clearly what was missing if the limit is reached. For containers the ready classes know the condition. For my own background work I prefer to call the worker directly in the test, so there is nothing to wait for."],
+  ["t", "What belongs into recorded HTTP answers, and what does not?", "Method, address, status and body belong in, so that the test can play them back. Secrets do not: tokens in headers, cookies, keys in the address, names and mail addresses of real customers. vcrpy can filter headers and parameters, and still I look at the file before the commit. I keep recordings small, and delete what the test does not need. They carry a date, since they grow old, and a job renews them regularly. If a recording changes in this process, that is a message about the service and not a nuisance."],
+  ["c", "Play back the answers", "Write a class `Replay(routes)` that stands in for the network. `routes` maps `(method, url)` to a list of answers: each is a tuple (status, body) or an exception instance. `replay.send(method, url)` returns or raises the next answer; the last one is repeated for ever. An unknown request raises a LookupError. `replay.unused()` returns the sorted keys that were never asked for.", `class Replay:
+    def __init__(self, routes):
+        self.routes = routes
+    def send(self, method, url):
+        return self.routes[(method, url)][0]
+    def unused(self):
+        return []`, `routes = {("GET", "/a"): [TimeoutError("slow"), (200, "ok")], ("POST", "/b"): [(201, "")], ("DELETE", "/c"): [(204, "")]}
+r = Replay(routes)
+try:
+    r.send("GET", "/a"); assert False
+except TimeoutError:
+    pass
+assert [r.send("GET", "/a") for _ in range(3)] == [(200, "ok")] * 3
+assert r.send("POST", "/b") == (201, "") and r.unused() == [("DELETE", "/c")]
+try:
+    r.send("PUT", "/a"); assert False
+except LookupError:
+    pass
+assert len(routes[("GET", "/a")]) == 2, "the routes were changed"
+assert Replay(routes).unused() == [("DELETE", "/c"), ("GET", "/a"), ("POST", "/b")]`, `class Replay:
+    def __init__(self, routes):
+        self.routes = routes
+        self.asked = dict.fromkeys(routes, 0)
+
+    def send(self, method, url):
+        key = (method, url)
+        if key not in self.routes:
+            raise LookupError(f"unexpected request {method} {url}")
+        answers = self.routes[key]
+        answer = answers[min(self.asked[key], len(answers) - 1)]
+        self.asked[key] += 1
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    def unused(self):
+        return sorted(key for key, n in self.asked.items() if n == 0)`],
+  ["c", "Check a contract", "Write `problems(contract, answer)`. A contract is a dict from names to a type, a nested contract (dict), or a list with exactly one such description for all elements. Return a sorted list of texts: `missing: a.b` or `wrong type: a.b`. Elements of lists are named `a[0]`. Additional fields are allowed, and a bool is not accepted for int.", `def problems(contract, answer):
+    return [f"missing: {k}" for k in contract if k not in answer]`, `C = {"amount": int, "place": {"shelf": str}, "tags": [str], "moves": [{"n": int}]}
+good = {"amount": 3, "place": {"shelf": "A"}, "tags": [], "moves": [{"n": 1, "x": 0}], "new": 1}
+assert problems(C, good) == []
+assert problems(C, {**good, "amount": "3"}) == ["wrong type: amount"]
+assert problems(C, {**good, "amount": True}) == ["wrong type: amount"]
+assert problems(C, {**good, "place": {}}) == ["missing: place.shelf"]
+assert problems(C, {**good, "tags": ["a", 1], "moves": [{"n": 1}, {}]}) == ["missing: moves[1].n", "wrong type: tags[1]"]
+assert problems(C, {**good, "place": None, "tags": "a"}) == ["wrong type: place", "wrong type: tags"]
+assert len(problems(C, {})) == 4`, `def problems(contract, answer):
+    found = []
+
+    def check(want, got, path):
+        if isinstance(want, dict):
+            if not isinstance(got, dict):
+                found.append(f"wrong type: {path}")
+                return
+            for key, inner in want.items():
+                name = f"{path}.{key}" if path else key
+                if key not in got:
+                    found.append(f"missing: {name}")
+                else:
+                    check(inner, got[key], name)
+        elif isinstance(want, list):
+            if not isinstance(got, list):
+                found.append(f"wrong type: {path}")
+                return
+            for i, item in enumerate(got):
+                check(want[0], item, f"{path}[{i}]")
+        elif not isinstance(got, want) or (want is int and isinstance(got, bool)):
+            found.append(f"wrong type: {path}")
+
+    check(contract, answer, "")
+    return sorted(found)`],
+  ["c", "Wait for readiness", "Write `wait_until(check, *, now, sleep, limit=30, pause=0.1)`. Call `check()` again and again until it returns something true, and return that. An exception in `check` counts as “not yet”. Between two attempts call `sleep(pause)`, and double the pause up to at most 1 second. After `limit` seconds (measured with `now()`) raise a TimeoutError whose text contains the last exception, if there was one. There is at least one attempt.", `import time
+
+def wait_until(check, *, now, sleep, limit=30, pause=0.1):
+    time.sleep(5)
+    return check()`, `class Clock:
+    def __init__(self): self.t, self.naps = 0.0, []
+    def now(self): return self.t
+    def sleep(self, s): self.t += s; self.naps.append(round(s, 3))
+c = Clock()
+answers = [ConnectionError("refused"), None, "ready"]
+def check():
+    a = answers.pop(0)
+    if isinstance(a, Exception): raise a
+    return a
+assert wait_until(check, now=c.now, sleep=c.sleep) == "ready" and c.naps == [0.1, 0.2], c.naps
+c = Clock()
+def never(): raise ConnectionError("port closed")
+try:
+    wait_until(never, now=c.now, sleep=c.sleep, limit=5); assert False
+except TimeoutError as e:
+    assert "port closed" in str(e)
+assert c.naps[:5] == [0.1, 0.2, 0.4, 0.8, 1] and max(c.naps) == 1 and 4 <= c.t <= 6.5
+c = Clock()
+assert wait_until(lambda: 7, now=c.now, sleep=c.sleep, limit=0) == 7 and c.naps == []`, `def wait_until(check, *, now, sleep, limit=30, pause=0.1):
+    end, last = now() + limit, None
+    while True:
+        try:
+            if result := check():
+                return result
+        except Exception as error:
+            last = error
+        if now() >= end:
+            raise TimeoutError(f"not ready after {limit} s, last error: {last!r}")
+        sleep(pause)
+        pause = min(pause * 2, 1)`],
+],
+/* == end integration-testing == */
 };
