@@ -523,4 +523,424 @@ True
   ],
   cheat: ['Read the for clauses from left to right.', 'A trailing `if` selects entries.', 'A conditional expression fills each retained position.', 'Dictionary duplicates keep the latest value.', 'Nested list expressions preserve groups.', 'The loop target stays isolated.', 'A callback default saves a reference.', 'Generators are single-pass iterators.'],
   }),
+'pattern-matching': lesson({
+  min: 26,
+  learn: ['Route token lists', 'Distinguish tests from captures', 'Use starred tails', 'Read saved moves', 'Prioritize overlapping cases', 'Choose a dispatch strategy'],
+  met: ['Command', 'Test', 'Action'],
+  boxes: [['cmd', 'Command', 'doc', 'split words'], ['move', 'Movement', 'user', 'room exits'], ['save', 'Replay', 'layers', 'saved turns'], ['turn', 'Turn', 'clock', 'one action']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'COMMAND', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Two words', h: 'Why does going north take three checks?',
+      p: ['The adventure already splits each command into words. A player at the gate types “go north” and the game receives `["go", "north"]`. The movement branch starts with `if len(cmd) == 2 and cmd[0] == "go":`. Only inside that branch can the game safely read `cmd[1]`. Testing the first word before checking the length would turn a blank line into an `IndexError`.',
+          'The next player types “take brass key”. A second branch needs a different length check and a slice to keep both words of the item. Now the tests describe part of the grammar and the indexing inside each branch describes the rest. With `case ["go", direction]:` the same line requires two words, checks the verb and gives the second word a useful name.'],
+      c: ['key', 'The shape that admits a move also identifies its direction.'], on: ['cmd'], o: { mem: { l: 'Two words', c: ['go north', 'two words'], hl: [1] } },
+      f: [['cmd', 'mem', 'good', 'split']], note: 'if len(cmd) == 2 and cmd[0] == "go":', m: ['go north', 'split', 'two words'] },
+    { tag: 'THEORY', n: 'One turn', h: 'Can a move also trigger a second case?',
+      p: ['Suppose the game reads commands from a queue with `match pending.pop(0):`. Python evaluates that subject expression once. Each case tries the same result in source order until one succeeds and its guard, if present, passes. Trying a second pattern after the movement pattern fails never removes another command from the queue. A chain of tests that each call `pop` would consume several turns.',
+          'After a successful case runs, control resumes below the entire statement. The movement code needs no `break` to prevent a later case from also opening the gate. If every case misses, Python simply continues below the statement too. Put `case _:` last to report an unknown command. Otherwise a miss can reach an unconditional turn counter and charge the player for doing nothing.'],
+      c: ['key', 'One subject can face many tests but at most one case body runs.'], on: ['turn'], o: { mem: { l: 'One turn', c: ['one command', 'at most one action'], hl: [1] } },
+      f: [['turn', 'mem', 'good', 'select']], note: 'match pending.pop(0):', m: ['one command', 'select', 'at most one action'] },
+    { tag: 'CONCEPT', n: 'Aliases', h: 'How can two verbs share a move?',
+      p: ['The gate accepts both “go north” and “walk north”. In `case ["go" | "walk", direction]:` the alternative applies to the verb alone. A literal string checks equality, so “Walk” still fails unless the tokenizer normalizes case. Both accepted spellings reach one movement handler. Writing `"go" or "walk"` there would be invalid because a pattern has its own grammar for alternatives.',
+          'A replay command can include a decoded numeric switch alongside the words. Numeric literal patterns use `==`, so `case 1:` accepts both `1.0` and `True`. The singleton patterns `None`, `True` and `False` use identity instead. If the replay distinguishes automatic movement from exit number one, test `True` first. Reversing those tests silently sends an automatic move through the numbered exit.'],
+      c: ['warn', 'The order of `True` and `1` matters when a switch and an exit share a field.'], on: ['move'], o: { mem: { l: 'Aliases', c: ['walk north', 'move north'], hl: [1] } },
+      f: [['move', 'mem', 'good', 'accept alias']], note: 'case ["go" | "walk", direction]:', m: ['walk north', 'accept alias', 'move north'] },
+    { tag: 'PROBLEM', n: 'Bare names', h: 'Why does every exit lead north?',
+      p: ['The game defines `NORTH = "north"` above the direction handler. Inside `match direction:`, writing `case NORTH:` creates a capture. Python binds the incoming direction to `NORTH` even if that name already holds a value. Capital letters carry no special meaning in the pattern grammar. With no guard, this case succeeds for every direction, including a player’s accidental misspelling like “nroth”.',
+          'Add a west case below that capture and Python reports a `SyntaxError` before the game starts. The unguarded name makes the following case unreachable. Move the capture to the end and the program compiles, but every unhandled direction now takes the north branch. In a function the new binding can also hide the module constant throughout the function, including earlier reads.'],
+      c: ['warn', 'An unqualified name in a pattern usually receives the subject.'], bad: ['move'], o: { mem: { l: 'Bare names', c: ['west', 'NORTH holds west'], hl: [1] } },
+      f: [['move', 'mem', 'bad', 'capture']], note: 'case NORTH:', m: ['west', 'capture', 'NORTH holds west'] },
+    { tag: 'SOLUTION', n: 'Qualified values', h: 'How does the game compare with a named direction?',
+      p: ['Group the string constants in a class called `Exit` with `NORTH = "north"`. The dot in `case Exit.NORTH:` makes this a value pattern. Python looks up the attribute and compares the direction with its value using equality. A module attribute like `directions.NORTH` works the same way. An unexpected string can now reach the fallback without overwriting the original direction name.',
+          'If the engine converts words to ordinary `Enum` members before moving, use `case Direction.NORTH:` against those members. A plain enum member with value `"north"` normally compares unequal to the raw string. Decide where the conversion happens and test the handler with the representation it really receives. A test using only prebuilt members can miss a parser that still sends strings.'],
+      c: ['tip', 'Use a qualified constant whose value compares equal to the incoming representation.'], on: ['move'], o: { mem: { l: 'Qualified values', c: ['north', 'north exit'], hl: [1] } },
+      f: [['move', 'mem', 'good', 'compare']], note: 'case Exit.NORTH:', m: ['north', 'compare', 'north exit'] },
+    { tag: 'CONCEPT', n: 'Sequence shape', h: 'Does a bracket pattern require a list?',
+      p: ['The pattern `["go", direction]` requires a sequence of exactly two elements in that order. A tuple saved by the replay engine works too. The brackets describe the positions and impose no requirement that the subject itself be a list. The command `["go", "north", "quietly"]` fails even though its prefix describes a move. That protects the player from silently losing a modifier.',
+          'The tokenizer still has a job. Sequence patterns exclude `str`, `bytes` and `bytearray`, even though each supports indexing and has a length. A raw string `"go"` therefore misses `[a, b]` despite having two characters. A generator of words also fails because iteration alone is insufficient. Materialize the words at the input boundary if the parser produces a stream instead of a sequence.'],
+      c: ['key', 'A two-position pattern checks the whole eligible sequence.'], on: ['cmd'], o: { mem: { l: 'Sequence shape', c: ['go north quietly', 'three words miss'], hl: [1] } },
+      f: [['cmd', 'mem', 'good', 'check length']], note: 'case ["go", direction]:', m: ['go north quietly', 'check length', 'three words miss'] },
+    { tag: 'CONCEPT', n: 'Variable tails', h: 'How many words belong to the item?',
+      p: ['The player can take a key or a very old brass key. In `case [first, *rest]:` the first position must exist and `rest` receives a list of all remaining words. A command containing only `"take"` gives an empty list. Require `["take", first, *rest]` to collect at least one word of the item before calling the inventory handler for the current room.',
+          'For a hint about an incomplete command, the game might only need to know whether any target was supplied. The pattern `["take", _, *_]` requires one target word and ignores any further words. Each `_` is a wildcard and binds nothing. Replacing the required wildcard with just `*_` would also admit the bare verb and incorrectly claim the player had named an item.'],
+      c: ['tip', 'Put a required position before the star when an empty tail is invalid.'], on: ['cmd'], o: { mem: { l: 'Variable tails', c: ['take brass key', 'brass and key'], hl: [1] } },
+      f: [['cmd', 'mem', 'good', 'capture tail']], note: 'case ["take", first, *rest]:', m: ['take brass key', 'capture tail', 'brass and key'] },
+    { tag: 'CONCEPT', n: 'Saved commands', h: 'Will a new replay field break older games?',
+      p: ['A saved turn wraps the words in `{"cmd": ["go", "north"], "room": 7}`. The pattern `{"cmd": words}` requires the command key and accepts additional keys. To forward the other fields to the replay display, use `{"cmd": words, **rest}`. The capture receives a new dictionary containing the room entry. Removing an entry from that dictionary leaves the saved turn’s original keys intact.',
+          'A missing command key makes this case fail. Mapping patterns use the two-argument form of `get` to distinguish absence from a stored value such as `None`. Even a `defaultdict` with a list factory will supply no invented command through `__missing__` here. Direct indexing could insert an empty list and make a corrupted replay look like a deliberate blank turn during the next inspection.'],
+      c: ['key', 'A mapping pattern requests specific existing keys and tolerates extra metadata.'], on: ['save'], o: { mem: { l: 'Saved commands', c: ['cmd and room', 'room remains'], hl: [1] } },
+      f: [['save', 'mem', 'good', 'extract cmd']], note: 'case {"cmd": words, **rest}:', m: ['cmd and room', 'extract cmd', 'room remains'] },
+    { tag: 'CONCEPT', n: 'Move objects', h: 'What do the parentheses in a case do?',
+      p: ['After parsing, the game queues a `Move` object. The pattern `Move(direction=d)` checks whether the subject is an instance of `Move` or a subclass and matches its `direction` attribute against `d`. This syntax never constructs a move. The keyword names the attribute to read, so using the constructor parameter name by mistake can make every queued move in the game miss the case.',
+          'For a numbered exit, `case int():` checks the type without giving the value a new name. Certain built-ins support one special positional pattern. In `case int(n):` the integer itself binds to `n`, including a boolean if one reaches that branch. Omit the parentheses in `case int:` and the name captures any subject, shadowing the built-in that converts the player’s text.'],
+      c: ['warn', 'Parentheses distinguish the integer class test from a capture named `int`.'], on: ['move'], o: { mem: { l: 'Move objects', c: ['queued move', 'd holds north'], hl: [1] } },
+      f: [['move', 'mem', 'good', 'read direction']], note: 'case Move(direction=d):', m: ['queued move', 'read direction', 'd holds north'] },
+    { tag: 'THEORY', n: 'Whole commands', h: 'How can the log keep the original spelling?',
+      p: ['The movement handler needs the destination but the transcript must preserve whether the player said “walk” or “go”. Write `case ["go" | "walk", direction] as original:` to bind the whole successful subject as well as the destination. The name `original` refers to the same sequence. If the handler edits that list later, a transcript holding the reference will show the edit.',
+          'An alternative can cover complete shapes too. The pattern `["go", d] | ["move", "to", d]` leaves `d` available whichever spelling succeeds. Python requires every alternative to bind the same set of names. Changing the second `d` to `target` produces a `SyntaxError`. If a handler needs different information for each spelling, separate cases can call a shared function with explicit arguments.'],
+      c: ['key', 'Use `as` for the complete match and consistent captures for alternatives.'], on: ['cmd'], o: { mem: { l: 'Whole commands', c: ['move to gate', 'gate'], hl: [1] } },
+      f: [['cmd', 'mem', 'good', 'bind d']], note: 'case ["go", d] | ["move", "to", d]:', m: ['move to gate', 'bind d', 'gate'] },
+    { tag: 'PROBLEM', n: 'Stale directions', h: 'Why did a failed command repeat the last move?',
+      p: ['A loop handles `["go", "north"]` and then `["look"]`. The first successful pattern binds `direction` in the surrounding scope. A later match that never assigns that name can leave the previous value in place. Printing `direction` below the statement then reports another move north. On a first turn with no earlier binding, the same read inside a function can raise `UnboundLocalError`.',
+          'A pattern can also bind a part before another part fails. Python leaves those partial bindings unspecified. Use each capture only on a path where its pattern succeeded. Put `["go", "north"]` before `["go", direction]` when the north gate requires a key. Both patterns accept the attempted move and Python gives the earlier one priority, even when the later one is more specific.'],
+      c: ['warn', 'Handle a direction inside the successful case and put the locked exit first.'], bad: ['turn'], o: { mem: { l: 'Stale directions', c: ['look after go', 'false move'], hl: [1] } },
+      f: [['turn', 'mem', 'bad', 'reuse old value']], note: 'case ["go", "north"]:', m: ['look after go', 'reuse old value', 'false move'] },
+    { tag: 'INTERVIEW', n: 'Choosing dispatch', h: 'When is match better than if or a dict of functions?',
+      p: ['Compare three changes to the game. Adding “move to gate” changes the number and position of words. A `match` can display that grammar next to the existing two-word move and extract the destination from either spelling. An `if` chain that repeats length checks and indexes across branches makes it easier to update the test and forget to change the index.',
+          'Once the parser has produced a single verb and uniform arguments, a dictionary of functions lets extensions register commands by key. A long match would require editing the central dispatcher for each extension. Checking whether the player carries a key and has enough stamina is a different decision. An `if` expresses those conditions directly after the movement case has identified the attempted exit.'],
+      c: ['tip', 'Match the command grammar, look up registered verbs and test game rules directly.'], on: ['turn'], o: { mem: { l: 'Choosing dispatch', c: ['variable syntax', 'one destination'], hl: [1] } },
+      f: [['turn', 'mem', 'good', 'match shapes']], note: 'case ["move", "to", target]:', m: ['variable syntax', 'match shapes', 'one destination'] },
+    { tag: 'RECAP', n: 'Gate replay', h: 'What should happen on the last three turns?',
+      p: ['Replay a saved turn containing “walk north”, followed by “take brass key” and a blank command. Extract the words from the mapping while leaving room metadata available for the transcript. The specific north pattern must recognize both movement verbs before the general movement case. Otherwise “walk north” could bypass the lock even though “go north” correctly asks the player for a key.',
+          'The inventory pattern needs one required word and a starred remainder to preserve “brass key”. The empty list reaches a separate hint or the final wildcard. Returning a result directly from each case keeps that last turn independent of earlier captures. Check the transcript for a blocked move, a single complete item name and a prompt, with no extra movement on the blank line.'],
+      c: ['key', 'Test a special move, a multiword target and an empty command in sequence.'], on: ['turn'], o: { mem: { l: 'Gate replay', c: ['three turns', 'block, take, prompt'], hl: [1] } },
+      f: [['turn', 'mem', 'good', 'dispatch']], note: 'case []:', m: ['three turns', 'dispatch', 'block, take, prompt'],
+      table: [['Parser decision', 'Rule'], ['Exact move', '`["go", d]` requires two positions.'], ['Verb alias', '`"go" | "walk"` accepts either spelling.'], ['Constant', '`Exit.NORTH` compares a value.'], ['Target', '`[first, *rest]` requires a first element.'], ['Replay', '`{"cmd": words}` permits extra fields.'], ['Object', '`Move(direction=d)` reads an attribute.'], ['Transcript', '`as original` keeps the matched object.'], ['Overlap', 'Place the locked exit before general movement.']] },
+  ],
+  code: { title: 'PYTHON', name: 'commands.py', src: `class Exit:
+    NORTH = "north"
+
+
+def act(cmd):
+    match cmd:
+        case ["go" | "walk", Exit.NORTH]:
+            return "locked"
+        case ["go" | "walk", direction]:
+            return f"move {direction}"
+        case ["take", first, *rest]:
+            return "take " + " ".join([first, *rest])
+        case []:
+            return "prompt"
+        case _:
+            return "unknown"
+
+
+turns = [["walk", "north"], ["take", "brass", "key"], [],
+         ["go", "west"], ["take"], ["go", "east", "fast"]]
+for words in turns:
+    print(act(words))`, out: `locked
+take brass key
+prompt
+move west
+unknown
+unknown
+` },
+  codes: [{ title: 'PYTHON', name: 'replay.py', src: `from dataclasses import dataclass
+
+
+@dataclass
+class Move:
+    direction: str
+
+
+def replay(turn):
+    match turn:
+        case {"cmd": ["go", d] | ["walk", d], **meta}:
+            print("room", meta.get("room"), "to", d)
+        case {"cmd": Move(direction=d)}:
+            print("queued", d)
+        case {"cmd": ["take", _, *_] as words}:
+            print("item", *words[1:])
+        case _:
+            print("unreadable")
+
+
+replay({"cmd": ["walk", "west"], "room": 7})
+replay({"cmd": Move("east")})
+replay({"cmd": ["take", "old", "map"]})
+replay({"room": 9})`, out: `room 7 to west
+queued east
+item old map
+unreadable
+` }],
+  quiz: [
+    ['Which pattern requires a target after take?', ['`["take", *_]`', '`["take", _, *_]`', '`["take"]`'], 1, 'The middle wildcard needs one word before the optional tail.'],
+    ['Which case compares a named constant?', ['`case Exit.NORTH:`', '`case NORTH:`', '`case north:`'], 0, 'The dotted name triggers a value lookup.'],
+    ['Which subject misses `[a, b]`?', ['`(1, 2)`', '`[1, 2]`', '`"go"`'], 2, 'Strings are excluded from sequence patterns.'],
+  ],
+  cheat: ['`["go", d]` requires two positions.', '`"go" | "walk"` accepts either spelling.', '`Exit.NORTH` compares a value.', '`[first, *rest]` requires a first element.', '`{"cmd": words}` permits extra fields.', '`Move(direction=d)` reads an attribute.', '`as original` keeps the matched object.', 'Place the locked exit before general movement.'],
+}),
+'pattern-matching-deep': lesson({
+  min: 30,
+  learn: ['Decode nested payment data', 'Keep positional patterns stable', 'Separate guards from effects', 'Check a closed union', 'Evaluate fee expressions', 'Retain unknown events'],
+  met: ['Input', 'Decision', 'Result'],
+  boxes: [['wire', 'Webhook', 'doc', 'decoded JSON'], ['pay', 'Payment', 'user', 'typed event'], ['fee', 'Fees', 'layers', 'expression tree'], ['log', 'Review', 'clock', 'retained events']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'WEBHOOK', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Broken envelope', h: 'Which payment field was actually missing?',
+      p: ['A payment service receives JSON from a provider and decodes each delivery into Python objects. Its first handler reads `event["data"]["object"]["amount"]` to credit the account. A test payment supplies every key, but a version notice arrives with only a type and a version. Indexing the notice raises `KeyError` before the handler can even decide whether the delivery represents money moving into the account.',
+          'Someone replaces the first two lookups with chained calls to `get` using empty dictionaries as defaults. A provider can still send an explicit JSON null for `data`. The next call then reaches `None` and raises `AttributeError`. Catching all lookup errors around the entire handler would also hide a missing account in the service’s own ledger. Separate recognition of the incoming shape from the work that follows.'],
+      c: ['warn', 'Decode the envelope before the ledger starts looking up accounts.'], bad: ['wire'], o: { mem: { l: 'Broken envelope', c: ['version notice', 'KeyError'], hl: [1] } },
+      f: [['wire', 'mem', 'bad', 'index data']], note: 'event["data"]["object"]["amount"]', m: ['version notice', 'index data', 'KeyError'] },
+    { tag: 'CONCEPT', n: 'Nested patterns', h: 'How does a payment earn a place in the ledger?',
+      p: ['Start the outer mapping pattern with `"type": "paid"` and `"version": 1`. Inside the same pattern require `"data": {"object": {"id": str(pid), "amount": int(amount)}}`. Each pair of braces checks a mapping at that depth. Only a complete match reaches the body with a string identifier and an integer amount. A null object or missing amount sends the delivery on to the next case.',
+          'A provider can add a receipt URL beside the amount without breaking this decoder. Mapping patterns allow unmentioned keys at every level. They also leave business questions open. The empty string satisfies `str(pid)`, and a negative number satisfies `int(amount)`. Even JSON true can pass an integer check. Treat the captures as candidates for further checks before constructing a payment the ledger will accept.'],
+      c: ['key', 'Nested patterns check the path and extract values in one pass through the case.'], on: ['wire'], o: { mem: { l: 'Nested patterns', c: ['paid envelope', 'pid and amount'], hl: [1] } },
+      f: [['wire', 'mem', 'good', 'match fields']], note: 'case {"data": {"object": {"amount": int(amount)}}}:', m: ['paid envelope', 'match fields', 'pid and amount'] },
+    { tag: 'THEORY', n: 'Positional fields', h: 'Where does the second payment argument come from?',
+      p: ['The decoder produces a dataclass `Paid` with fields `pid` and `amount`. In `case Paid(pid, cents):` the class supplies `__match_args__`, normally `("pid", "amount")` for this definition. Python translates the two positional patterns into attribute tests using those strings. The local capture `cents` therefore receives the value of the attribute named `amount`, regardless of what the ledger handler calls its own local variable.',
+          'Dataclasses generate this tuple by default from the non-keyword-only parameters of the generated initializer signature. Named tuples also publish their field names for positional matching. A handwritten event class can define its own tuple of strings. Python never infers that tuple by inspecting an arbitrary constructor. Asking for two positions when the class advertises only one raises `TypeError` during matching.'],
+      c: ['key', 'The class advertises which attribute belongs to each positional pattern.'], on: ['pay'], o: { mem: { l: 'Positional fields', c: ['Paid event', 'amount'], hl: [1] } },
+      f: [['pay', 'mem', 'good', 'resolve position 2']], note: 'Paid.__match_args__', m: ['Paid event', 'resolve position 2', 'amount'] },
+    { tag: 'PROBLEM', n: 'Field drift', h: 'How did the currency become the amount?',
+      p: ['A provider adds a currency code. The team inserts `currency` between `pid` and `amount` in the dataclass and updates construction sites to use keywords. Existing `Paid(pid, cents)` patterns still compile. Positional matching permits a prefix of the advertised attributes, so the second capture now holds `"EUR"`. The ledger might discover the mistake only when it adds the string to a running balance.',
+          'Write `Paid(pid=pid, amount=cents)` where the posting handler depends on named business fields. Another option for a new field is `field(kw_only=True)`. The generated `__match_args__` excludes that field, preserving the two original positions while allowing `Paid(currency=code)` in reports. Test the public tuple if other services rely on positional matching. A constructor test alone can pass while every reader extracts the wrong value.'],
+      c: ['warn', 'A shorter positional pattern can silently change meaning after a field insertion.'], bad: ['pay'], o: { mem: { l: 'Field drift', c: ['pid, currency, amount', 'EUR in cents'], hl: [1] } },
+      f: [['pay', 'mem', 'bad', 'read second']], note: 'case Paid(pid=pid, amount=cents):', m: ['pid, currency, amount', 'read second', 'EUR in cents'] },
+    { tag: 'CONCEPT', n: 'Positive amounts', h: 'Where should the decoder reject a zero payment?',
+      p: ['After the payment shape matches, `case Paid(amount=amount) if amount > 0:` evaluates the guard with the captured amount already available. For a zero payment the comparison returns false. Python continues at the next case with the same subject and the same amount. A second `Paid()` case can now give the provider a precise explanation instead of reporting an unknown event type.',
+          'The order protects the comparison in the payment decoder too. A nested pattern that first checks `int(amount)` avoids comparing a string from JSON with zero. An untyped `amount` capture alone accepts a string and can turn the guard into a `TypeError`. Place each prerequisite in the pattern or earlier in a short-circuit condition so malformed input can reach a deliberate rejection path.'],
+      c: ['tip', 'Place the positive payment case before the broader payment rejection.'], on: ['pay'], o: { mem: { l: 'Positive amounts', c: ['zero cents', 'reject payment'], hl: [1] } },
+      f: [['pay', 'mem', 'good', 'test amount']], note: 'case Paid(amount=amount) if amount > 0:', m: ['zero cents', 'test amount', 'reject payment'] },
+    { tag: 'PROBLEM', n: 'Guard effects', h: 'Can a declined payment consume its retry token?',
+      p: ['Imagine a guard that calls `reserve(pid)` before checking the amount. The reservation succeeds and the amount check fails. Python moves to the next case without undoing the reservation. A retry may now look like a duplicate even though the ledger received no credit. A timeout raised by the reservation function also escapes the match instead of behaving like a false result.',
+          'The pattern itself succeeded before the guard ran, so the captured `pid` remains bound after a false guard unless another assignment replaces it. Its presence cannot prove that credit succeeded. Keep guards limited to checks such as comparing an amount with a limit. Perform the reservation and the credit in the chosen body with an explicit transaction policy for errors and retries.'],
+      c: ['warn', 'A false guard reverses neither completed bindings nor external effects.'], bad: ['pay'], o: { mem: { l: 'Guard effects', c: ['reserve then reject', 'token already used'], hl: [1] } },
+      f: [['pay', 'mem', 'bad', 'retry']], note: 'case Paid(pid=p, amount=a) if a > 0:', m: ['reserve then reject', 'retry', 'token already used'] },
+    { tag: 'THEORY', n: 'Attribute access', h: 'Why did class matching contact the payment provider?',
+      p: ['The ledger wraps a provider response in a `Receipt` class. For `case Receipt(amount=a):` Python first checks `isinstance(subject, Receipt)`. An unrelated object with its own amount attribute fails that test. For a receipt, Python then reads the requested attribute. A property getter really executes, so a property that fetches settlement data can turn an innocent classification step into a network request.',
+          'An `AttributeError` during that attribute lookup makes the pattern fail. Even an accidental `AttributeError` inside the getter can send a genuine receipt to the fallback. A `RuntimeError` from the same getter propagates instead. Decode provider data into plain fields before dispatch if failures need distinct handling. That keeps a broken property from masquerading as an event with no amount in the original payload.'],
+      c: ['key', 'Class patterns read real attributes and treat AttributeError as a failed lookup.'], on: ['pay'], o: { mem: { l: 'Attribute access', c: ['receipt instance', 'amount or miss'], hl: [1] } },
+      f: [['pay', 'mem', 'good', 'read property']], note: 'case Receipt(amount=a):', m: ['receipt instance', 'read property', 'amount or miss'] },
+    { tag: 'SOLUTION', n: 'Closed events', h: 'Who notices a forgotten refund handler?',
+      p: ['Inside the service, annotate the posting function with the union `Paid | Refunded`. Handle `Paid()` and end with `case _ as unexpected:` followed by `assert_never(unexpected)` from `typing`. With the refund branch missing, a type checker such as mypy can report the diagnostic `Argument 1 to "assert_never" has incompatible type "Refunded"; expected "Never"`. The remaining type identifies the event that needs a decision.',
+          'Add a `Refunded()` branch and the checker can narrow the remaining possibilities to `Never`. At runtime `assert_never` raises `AssertionError` if execution reaches it. An annotation alone cannot stop a caller from supplying an unrelated object. Keep this check inside the service where the union is meant to be complete. Raw provider JSON still needs a real path for unfamiliar deliveries.'],
+      c: ['tip', 'Use `assert_never` to expose a missing branch in a closed internal union.'], on: ['pay'], o: { mem: { l: 'Closed events', c: ['Paid or Refunded', 'Refunded remains'], hl: [1] } },
+      f: [['pay', 'mem', 'good', 'handle Paid']], note: 'assert_never(unexpected)', m: ['Paid or Refunded', 'handle Paid', 'Refunded remains'] },
+    { tag: 'PROBLEM', n: 'Boolean amounts', h: 'Could true become a one-cent payment?',
+      p: ['A JSON decoder turns `true` into Python `True`. Since `bool` is a subclass of `int`, the pattern `int(amount)` accepts that value. The guard `amount > 0` also succeeds because true compares like one. A webhook that should be rejected for using a flag instead of money can therefore create a real one-cent discrepancy when the ledger sums its credits for the day.',
+          'A decoder matching the amount alone can put `case bool():` before `case int(n):` and reject the first branch. Inside a nested payment pattern, a guard such as `type(amount) is int and amount > 0` restricts the value to ordinary positive integers. Apply the same care to numeric version tags. The literal pattern `1` also compares equal to true and to a floating-point one.'],
+      c: ['warn', 'A positive integer check needs an explicit decision about booleans.'], bad: ['wire'], o: { mem: { l: 'Boolean amounts', c: ['JSON true', 'passes positive test'], hl: [1] } },
+      f: [['wire', 'mem', 'bad', 'match int']], note: 'case int(n) if type(n) is int and n > 0:', m: ['JSON true', 'match int', 'passes positive test'] },
+    { tag: 'CONCEPT', n: 'Fee expressions', h: 'How does one match evaluate a nested fee?',
+      p: ['The service represents the fee for a settled payment as a small expression tree. A `Cents` leaf stores an integer and an `Add` node stores two smaller fee expressions. Match the current node in `evaluate(expr)`. The branch `case Cents(value=n):` returns the leaf value immediately. The branch `case Add(left=l, right=r):` returns `evaluate(l) + evaluate(r)` so the same rules apply at every depth.',
+          'A base fee of twenty cents plus two adjustments of three and four cents gives a nested sum. The inner call returns seven and the outer call returns twenty-seven. Each descent must lead toward a leaf. Build these finite trees from validated data and limit their depth when accepting external rules. A cycle or excessive nesting can exhaust Python’s recursion limit before a fee reaches the ledger.'],
+      c: ['key', 'The leaf ends recursion and each addition combines two evaluated children.'], on: ['fee'], o: { mem: { l: 'Fee expressions', c: ['20 plus (3 plus 4)', '27 cents'], hl: [1] } },
+      f: [['fee', 'mem', 'good', 'evaluate']], note: 'return evaluate(left) + evaluate(right)', m: ['20 plus (3 plus 4)', 'evaluate', '27 cents'] },
+    { tag: 'CASE', n: 'Unknown versions', h: 'Which deliveries belong in the review queue?',
+      p: ['A new webhook arrives with type `"paid"` and version two. The current decoder recognizes only version one. Its final `case _:` records the type and version and retains the original delivery for later replay. Preserving only the captured amount would lose the new fields needed to understand the revised format. Use the provider delivery identifier to track which retained items have already been replayed.',
+          'Keep a separate rejection case for a recognized version with malformed payment data. The provider needs to hear about an invalid amount even when the service also receives unfamiliar events. Keep ledger calls outside any broad exception handler that labels errors as unknown input. A database failure while posting a valid payment should trigger its own recovery path and remain visible to the operator.'],
+      c: ['tip', 'Retain unfamiliar envelopes and distinguish them from invalid known payments.'], on: ['log'], o: { mem: { l: 'Unknown versions', c: ['paid version 2', 'available for replay'], hl: [1] } },
+      f: [['log', 'mem', 'good', 'retain']], note: 'pending.append(event)', m: ['paid version 2', 'retain', 'available for replay'] },
+    { tag: 'INTERVIEW', n: 'Operations or types', h: 'Should posting live in a match or on each event?',
+      p: ['Suppose the internal event family stays small while teams add operations for settlement, reporting and fee simulation. A separate function with a match for each operation keeps the complete accounting rule in one place. Adding a report requires no edits to the event classes. Exhaustiveness checks help identify every function that needs attention when a new refund variant eventually joins the union.',
+          'Now suppose providers frequently introduce new payment instruments while the only stable operation is posting. A common method on each instrument can place its posting rule beside its data. A new instrument then implements the method without changing a central dispatcher. Keep a decoder for incoming JSON either way. The choice concerns how trusted objects behave after the service has recognized their wire format.'],
+      c: ['key', 'Compare the cost of adding an operation with the cost of adding an event type.'], on: ['pay'], o: { mem: { l: 'Operations or types', c: ['new report', 'one report function'], hl: [1] } },
+      f: [['pay', 'mem', 'good', 'match variants']], note: 'def report(event: Paid | Refunded):', m: ['new report', 'match variants', 'one report function'] },
+    { tag: 'RECAP', n: 'Reconcile a batch', h: 'Which events should change the balance?',
+      p: ['A batch contains a version-one payment for 500 cents, a boolean amount and a payment from the next protocol version. The first delivery passes the nested shape test and the strict positive integer guard. Convert it to a typed payment and post it once. The boolean takes the rejection path. The unfamiliar version stays available for review with its original payload.',
+          'Reconcile the batch by checking all three outcomes separately. A correct balance alone would miss a discarded future payment. A review count alone could hide a valid payment misclassified by a broken property. Within the typed posting function, use keyword patterns for business fields and an exhaustive fallback. When refunds join the service, a missing ledger rule should surface during type checking.'],
+      c: ['key', 'Account for every delivery through posting, explicit rejection or retention.'], on: ['log'], o: { mem: { l: 'Reconcile a batch', c: ['three deliveries', 'one credit'], hl: [1] } },
+      f: [['log', 'mem', 'good', 'reconcile']], note: 'case Paid(amount=cents):', m: ['three deliveries', 'reconcile', 'one credit'],
+      table: [['Decision', 'Rule'], ['Envelope', 'Nested mappings require each named key.'], ['Positions', '`__match_args__` maps positions to attributes.'], ['Evolution', 'Keyword patterns survive field reordering.'], ['Guard', 'A false guard continues to the next case.'], ['Money', '`type(a) is int` excludes boolean amounts.'], ['Internal union', '`assert_never` exposes a forgotten variant.'], ['Fee tree', 'Evaluate children until a leaf supplies cents.'], ['External events', 'Log and retain unfamiliar versions.']] },
+  ],
+  code: { title: 'PYTHON', name: 'decode.py', src: `def decode(event, pending):
+    match event:
+        case {"type": "paid", "version": 1 as v,
+              "data": {"object": {"id": str(pid),
+                                  "amount": int(a)}}} if (
+                type(v) is int and type(a) is int and a > 0 and pid):
+            return f"credit {pid} {a}"
+        case {"type": "paid", "version": 1 as v} if type(v) is int:
+            return "invalid payment"
+        case _:
+            pending.append(event)
+            info = event if isinstance(event, dict) else {}
+            print("review", info.get("type"), info.get("version"))
+            return "retained"
+
+
+pending = []
+for version, value in [(1, 500), (1, True), (2, 700)]:
+    obj = {"id": "p7", "amount": value}
+    event = {"type": "paid", "version": version,
+             "data": {"object": obj}}
+    print(decode(event, pending))
+print("pending", len(pending))`, out: `credit p7 500
+invalid payment
+review paid 2
+retained
+pending 1
+` },
+  codes: [{ title: 'PYTHON', name: 'fees.py', src: `from dataclasses import dataclass
+from typing import assert_never
+
+
+@dataclass
+class Cents:
+    value: int
+
+
+@dataclass
+class Add:
+    left: "Cents | Add"
+    right: "Cents | Add"
+
+
+def evaluate(expr: Cents | Add) -> int:
+    match expr:
+        case Cents(value=n):
+            return n
+        case Add(left=left, right=right):
+            return evaluate(left) + evaluate(right)
+        case _ as unexpected:
+            assert_never(unexpected)
+
+
+fee = Add(Cents(20), Add(Cents(3), Cents(4)))
+print(Cents.__match_args__)
+print(Add.__match_args__)
+print(evaluate(fee))`, out: `('value',)
+('left', 'right')
+27
+` }],
+  quiz: [
+    ['Which amount passes `int(a)` and `a > 0`?', ['`True`', '`"5"`', '`0`'], 0, 'True belongs to the integer family and compares greater than zero.'],
+    ['What happens when a matching property raises AttributeError?', ['The case body runs', 'The pattern fails', 'The value becomes None'], 1, 'Missing attributes cause a class pattern to miss.'],
+    ['Where should a new provider version go?', ['Into the old ledger', 'Into a silent return', 'Into retained review'], 2, 'Keeping the original payload allows replay after the decoder changes.'],
+  ],
+  cheat: ['Nested mappings require each named key.', '`__match_args__` maps positions to attributes.', 'Keyword patterns survive field reordering.', 'A false guard continues to the next case.', '`type(a) is int` excludes boolean amounts.', '`assert_never` exposes a forgotten variant.', 'Evaluate children until a leaf supplies cents.', 'Log and retain unfamiliar versions.'],
+}),
+'assert-del-pass': lesson({
+  min: 27,
+  learn: ['Validate stock rows', 'Explain optimized assertions', 'Trace deletion through aliases', 'Handle missing entries narrowly', 'Recognize empty bodies', 'Keep imports predictable'],
+  met: ['Stock', 'Operation', 'Outcome'],
+  boxes: [['row', 'Row', 'doc', 'SKU and count'], ['stock', 'Stock', 'layers', 'warehouse totals'], ['job', 'Import job', 'clock', 'batch processing'], ['mod', 'Module', 'user', 'shared definitions']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'ROW', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Negative stock', h: 'Why did production accept a damaged shipment row?',
+      p: ['A warehouse receives a batch of stock additions. Each row contains a product code and the number of units delivered. The importer converts the count to an integer and uses `assert count >= 0, "negative delivery"` before adding it to stock. A test row for minus four lamps stops the development run with `AssertionError`. The team assumes the same row can never reduce inventory.',
+          'The scheduled warehouse job starts Python with `-O`. Under that setting the interpreter omits the assertion, so the addition runs with minus four. A warehouse with twelve lamps now reports eight even though nobody shipped anything out. The row came from an external supplier. Its validity must be checked on every run, including the production configuration that exposed the mistake.'],
+      c: ['warn', 'A supplier can send a negative count under any interpreter setting.'], bad: ['row'], o: { mem: { l: 'Negative stock', c: ['12 lamps', '8 lamps'], hl: [1] } },
+      f: [['row', 'mem', 'bad', 'add minus four']], note: 'assert count >= 0, "negative delivery"', m: ['12 lamps', 'add minus four', '8 lamps'] },
+    { tag: 'THEORY', n: 'Optimization', h: 'What work disappears from the compiled importer?',
+      p: ['For a simple assertion, think of an outer `if __debug__:` and an inner test that raises `AssertionError` when the condition is false. With a message, Python evaluates the message expression only on failure and passes the result to the exception. A successful stock check can therefore skip an expensive diagnostic that formats the entire shipment, even in a normal development run.',
+          'In CPython, compiling the importer with `-O` sets `__debug__` to false and emits no code for the assertion. The condition itself disappears along with its failure message. The `-OO` level also discards docstrings, so a help screen reading the importer’s `__doc__` may lose its description. Ordinary validation branches and explicit raises still run at both optimization levels. Assigning to `__debug__` in the job is illegal.'],
+      c: ['key', 'Optimization can remove the entire test, including computation of its condition.'], on: ['job'], o: { mem: { l: 'Optimization', c: ['optimized importer', 'assertion omitted'], hl: [1] } },
+      f: [['job', 'mem', 'good', 'compile']], note: 'if __debug__:', m: ['optimized importer', 'compile', 'assertion omitted'] },
+    { tag: 'PROBLEM', n: 'Hidden work', h: 'Why is a verified row missing from the batch?',
+      p: ['A helper called `record(row)` appends the delivery to a staging list and returns whether the product is known. Calling it inside `assert record(row)` ties the append to debug mode. An optimized run can finish with an empty staging list even when every product is valid. Perform the append to the staging list explicitly after validation so the job’s essential work always happens.',
+          'Another developer writes `assert (count >= 0, "negative delivery")`. The parentheses and comma create a nonempty tuple, which is truthy even when its first element is false. CPython issues a `SyntaxWarning` for this form, but the assertion can still let the row through. Put the comma outside the condition’s parentheses to supply a separate failure message for a genuine internal check.'],
+      c: ['warn', 'A tuple containing False still passes a truth test.'], bad: ['job'], o: { mem: { l: 'Hidden work', c: ['record inside assert', 'staging empty'], hl: [1] } },
+      f: [['job', 'mem', 'bad', 'optimize']], note: 'assert (count >= 0, "negative delivery")', m: ['record inside assert', 'optimize', 'staging empty'] },
+    { tag: 'SOLUTION', n: 'Two contracts', h: 'Which check belongs at the receiving dock?',
+      p: ['After converting the supplier’s raw delivery count, use `if count < 0:` and explicitly `raise ValueError("negative delivery")` before changing the stock dictionary. Include the row number or product code when the operator needs to locate the bad entry. The caller can catch that error around validation, record a rejection and continue with the next row. The rule survives both optimization levels.',
+          'Inside the job, suppose a private helper groups accepted deliveries by product. The sum of grouped counts must equal the sum of accepted counts. An assertion comparing those two totals can expose a programming mistake such as overwriting an earlier delivery of the same item. Removing that diagnostic should leave the grouping algorithm and all supplier checks intact. Keep any mandatory reconciliation in ordinary control flow.'],
+      c: ['key', 'Reject invalid deliveries explicitly and reserve assertions for internal assumptions.'], on: ['row'], o: { mem: { l: 'Two contracts', c: ['negative delivery', 'stock unchanged'], hl: [1] } },
+      f: [['row', 'mem', 'good', 'raise ValueError']], note: 'raise ValueError("negative delivery")', m: ['negative delivery', 'raise ValueError', 'stock unchanged'] },
+    { tag: 'THEORY', n: 'Shared stock', h: 'What survives when the importer deletes a name?',
+      p: ['The warehouse importer builds `stock = {"lamp": 12}` and hands the same dictionary to a report using `report = stock`. Executing `del stock` removes that binding from its namespace. A later read of the deleted name can fail, yet `report["lamp"]` still returns twelve. The report holds another reference to the dictionary and can continue to update the quantity it displays.',
+          'In ordinary CPython builds, reference counting often releases an object promptly when the last strong reference disappears. Cycles and other implementation details can delay reclamation. Python makes no general promise that deleting a name immediately runs cleanup code. If the warehouse job needs to close an input stream at a particular point, use a context manager. An unnoticed reference in a report could otherwise keep the stream alive.'],
+      c: ['key', 'Deleting a binding leaves every other reference to the inventory usable.'], on: ['stock'], o: { mem: { l: 'Shared stock', c: ['two aliases', 'report remains'], hl: [1] } },
+      f: [['stock', 'mem', 'good', 'del stock']], note: 'del stock', m: ['two aliases', 'del stock', 'report remains'] },
+    { tag: 'CONCEPT', n: 'Deletion targets', h: 'How does the report see a removed product?',
+      p: ['The statement `del stock["lamp"]` operates on the shared dictionary, so every report using that dictionary sees the lamp entry disappear from its view. Python uses the item deletion protocol, `__delitem__`, on the container. A missing dictionary key raises `KeyError`. For a list of staged rows, `del staged[:3]` sends a slice to the same protocol and removes up to three entries in place.',
+          'The job object also carries a temporary preview attribute. Executing `del job.preview` uses the attribute deletion protocol, `__delattr__`. A custom implementation or a property deleter can reject that operation or perform additional cleanup. Clearing a local variable called `preview` would leave the object’s attribute alone. Choose the target according to which owner should lose access to the staged delivery data after cleanup.'],
+      c: ['tip', 'An item, a slice and an attribute belong to the object named before the brackets or dot.'], on: ['stock'], o: { mem: { l: 'Deletion targets', c: ['shared dictionary', 'all views updated'], hl: [1] } },
+      f: [['stock', 'mem', 'good', 'delete lamp']], note: 'del stock["lamp"]', m: ['shared dictionary', 'delete lamp', 'all views updated'] },
+    { tag: 'PROBLEM', n: 'Vanishing names', h: 'Why can the error report no longer read e?',
+      p: ['A rejected row enters `except ValueError as e:` and the importer prints the error. Python clears the exception target when the handler finishes, even if `e` held an older value before the handler ran. This helps break a cycle through the exception, its traceback and the frame’s local variables. Save `reason = str(e)` inside the handler when the report needs the message later.',
+          'A different surprise appears when a cleanup function reads the module’s `staged` list and later executes `del staged`. The deletion makes the name local throughout that function unless a scope declaration says otherwise. The earlier read therefore raises `UnboundLocalError` before cleanup starts. Passing the list as a parameter and deleting a slice mutates the intended list without trying to delete its module binding.'],
+      c: ['warn', 'Save exception details while the handler still owns the exception name.'], bad: ['job'], o: { mem: { l: 'Vanishing names', c: ['handler ends', 'reason needed'], hl: [1] } },
+      f: [['job', 'mem', 'bad', 'clear e']], note: 'reason = str(e)', m: ['handler ends', 'clear e', 'reason needed'] },
+    { tag: 'CONCEPT', n: 'Empty bodies', h: 'Which placeholder will a warehouse hook execute?',
+      p: ['The warehouse supplies an optional callback for accepted rows. A function body containing only `pass` performs no operation and falls through to an implicit return of `None`. A body containing only `...` also falls through. The expression denotes the singleton `Ellipsis`, but evaluating an expression statement does not return its value. Only `return ...` would hand that object back to the caller.',
+          'A docstring alone also satisfies the requirement for a function body and documents the hook in a normal build. In a `.pyi` stub, an ellipsis commonly stands in for an implementation supplied elsewhere. In a type hint such as `tuple[str, ...]` it describes a variable number of string fields. A real importer that requires a subclass to implement posting can raise `NotImplementedError` to expose an unfinished hook.'],
+      c: ['key', 'A placeholder body silently returns None when the hook is called.'], on: ['job'], o: { mem: { l: 'Empty bodies', c: ['empty hook', 'None'], hl: [1] } },
+      f: [['job', 'mem', 'good', 'call']], note: 'pass', m: ['empty hook', 'call', 'None'] },
+    { tag: 'PROBLEM', n: 'Silent failures', h: 'Why did the importer ignore the stop request?',
+      p: ['A cleanup loop tries to remove an optional product from a temporary stock dictionary. A bare `except:` followed by `pass` swallows the expected missing key, but it also catches `KeyboardInterrupt` and `SystemExit`. An operator pressing Ctrl+C could watch the job continue. A spelling mistake inside the same block would disappear too, leaving a partially cleared inventory with no useful explanation.',
+          'For a plain stock dictionary where an absent product is harmless, wrap just `del stock[sku]` in `with suppress(KeyError):` from `contextlib`. That handles the named exception type and its subclasses while allowing unrelated failures to propagate. Compute the product code before entering the block. Otherwise a missing key during row decoding could disappear under the same suppression intended for optional cleanup.'],
+      c: ['tip', 'Keep the suppression block small enough to identify the operation allowed to fail.'], bad: ['stock'], o: { mem: { l: 'Silent failures', c: ['optional removal', 'interrupt still visible'], hl: [1] } },
+      f: [['stock', 'mem', 'bad', 'suppress KeyError']], note: 'with suppress(KeyError):', m: ['optional removal', 'suppress KeyError', 'interrupt still visible'] },
+    { tag: 'THEORY', n: 'Module cache', h: 'How often does importing the stock module run its body?',
+      p: ['Both the receiving job and the summary report execute `import warehouse`. On the first ordinary import, Python creates a module object and places it in `sys.modules` under its import name before executing its top-level code. Function definitions create function objects during that execution. The bodies of those functions wait until something calls them, unless the module itself makes the call.',
+          'After a successful load, the second import normally finds the cached module and binds the same object in the report’s namespace. A stock dictionary created at module level is therefore shared within that interpreter. Deleting a local `warehouse` binding leaves the cache entry in place. An explicit reload can run the body again, so the cache cannot guarantee that a shipment is applied only once across all runs.'],
+      c: ['key', 'Ordinary imports reuse a successfully loaded module under the same name.'], on: ['mod'], o: { mem: { l: 'Module cache', c: ['second import', 'same module'], hl: [1] } },
+      f: [['mod', 'mem', 'good', 'check cache']], note: 'sys.modules["warehouse"]', m: ['second import', 'check cache', 'same module'] },
+    { tag: 'PROBLEM', n: 'Startup work', h: 'Why does a report import apply a delivery?',
+      p: ['If `warehouse` calls `apply_batch(rows)` at module level, even a report importing only its formatting helper can update inventory at startup. Reading deliveries there also slows every fresh interpreter that loads the module. During a circular import another module can observe `warehouse` in the cache before its stock variable exists. Which import begins the cycle can then determine whether startup succeeds.',
+          'Move batch processing into a function that accepts the rows and inventory explicitly. A script can call it under `if __name__ == "__main__":`. Inside a function, `global stock` directs assignments and deletions of that name to the defining module. Mutating an existing dictionary entry needs no such declaration. An explicit inventory parameter lets each test start with fresh quantities without resetting shared module state.'],
+      c: ['warn', 'Importing a formatting helper should leave warehouse quantities unchanged.'], bad: ['mod'], o: { mem: { l: 'Startup work', c: ['report import', 'unexpected stock change'], hl: [1] } },
+      f: [['mod', 'mem', 'bad', 'run top-level batch']], note: 'if __name__ == "__main__":', m: ['report import', 'run top-level batch', 'unexpected stock change'] },
+    { tag: 'INTERVIEW', n: 'Trust boundary', h: 'Why should an assert never check input?',
+      p: ['A supplier can send a negative quantity regardless of how Python was launched. The requirement to reject it belongs to the job’s public contract. An assertion makes that behavior depend on compilation settings. I would raise `ValueError` during row validation and include enough information to locate the delivery. The caller can then report a supplier error without treating it as a defect in the grouping algorithm.',
+          'I would demonstrate the difference by compiling the same small validation function at optimization levels zero and one. A check written with `assert` disappears at level one. The explicit exception remains and protects the stock in both runs. I would also verify that the rejected row leaves the old quantity unchanged. Checking only the exception could miss a function that updates stock before it validates.'],
+      c: ['tip', 'Test the failure signal and the inventory after rejection.'], on: ['row'], o: { mem: { l: 'Trust boundary', c: ['supplier input', 'same rule under -O'], hl: [1] } },
+      f: [['row', 'mem', 'good', 'validate explicitly']], note: 'if count < 0:', m: ['supplier input', 'validate explicitly', 'same rule under -O'] },
+    { tag: 'RECAP', n: 'Receiving report', h: 'Where did the twelve lamps and three new units go?',
+      p: ['Start with twelve lamps and keep a report pointing at the inventory dictionary. The job receives three new lamps followed by a row for minus four. Validate each count before updating the dictionary. The first row brings the quantity to fifteen. The second produces a rejection message that the handler saves immediately. A report built through the shared reference should still show fifteen after cleanup.',
+          'Delete the processed slice of the staging list so another view sees the queue empty. Removing the importer’s local list name alone would leave both rows visible elsewhere. Keep the optional notification hook empty only when silence is part of its contract. Finally, import the reporting helpers in a fresh interpreter without calling the job. The inventory must receive no second delivery merely because the report started.'],
+      c: ['key', 'One valid update, one recorded rejection and an empty shared queue account for the batch.'], on: ['stock'], o: { mem: { l: 'Receiving report', c: ['12 plus 3', '15 lamps'], hl: [1] } },
+      f: [['stock', 'mem', 'good', 'reject minus 4']], note: 'del staged[:]', m: ['12 plus 3', 'reject minus 4', '15 lamps'],
+      table: [['Warehouse task', 'Rule'], ['Supplier input', 'Raise `ValueError` before updating stock.'], ['Invariant', '`assert` can disappear under `-O`.'], ['Diagnostic', '`-OO` also removes docstrings.'], ['Name', '`del stock` removes one binding.'], ['Queue', '`del staged[:]` empties the shared list.'], ['Rejection', 'Copy the error message inside the handler.'], ['Optional cleanup', 'Suppress only the expected exception around the relevant operation.'], ['Startup', 'Keep delivery processing behind an explicit call.']] },
+  ],
+  code: { title: 'PYTHON', name: 'receiving.py', src: `def parse(row):
+    sku, raw = row
+    count = int(raw)
+    if count < 0:
+        raise ValueError(f"{sku}: negative delivery")
+    return sku, count
+
+
+stock = {"lamp": 12}
+report = stock
+staged = [("lamp", "3"), ("lamp", "-4")]
+queue = staged
+errors = []
+for row in staged:
+    try:
+        sku, count = parse(row)
+    except ValueError as error:
+        errors.append(str(error))
+        continue
+    stock[sku] = stock.get(sku, 0) + count
+
+del staged[:]
+del stock
+print(report)
+print(errors)
+print(queue)`, out: `{'lamp': 15}
+['lamp: negative delivery']
+[]
+` },
+  codes: [{ title: 'PYTHON', name: 'optimization.py', src: `source = """
+def receive(count):
+    'Check a delivery'
+    assert count >= 0, "negative"
+    return count
+
+def validate(count):
+    if count < 0:
+        raise ValueError("negative")
+    return count
+"""
+
+for level in (0, 1, 2):
+    namespace = {}
+    code = compile(source, "<warehouse>", "exec", optimize=level)
+    exec(code, namespace)
+    receive = namespace["receive"]
+    print("level", level, "doc", bool(receive.__doc__))
+    for check in (receive, namespace["validate"]):
+        try:
+            print(check(-4))
+        except (AssertionError, ValueError) as error:
+            print(type(error).__name__)`, out: `level 0 doc True
+AssertionError
+ValueError
+level 1 doc True
+-4
+ValueError
+level 2 doc False
+-4
+ValueError
+` }],
+  quiz: [
+    ['Which check rejects a negative count under optimization?', ['An explicit ValueError branch', 'An assertion with a message', 'An assertion with a tuple'], 0, 'Explicit control flow remains present under optimization.'],
+    ['Which deletion empties the staging list for its aliases?', ['`del staged`', '`del staged[:]`', '`del staged[0]`'], 1, 'The full slice removes all entries from the same list.'],
+    ['Which name is cleared on leaving `except ValueError as error`?', ['`ValueError`', '`row`', '`error`'], 2, 'The handler clears its exception target on exit.'],
+  ],
+  cheat: ['Raise `ValueError` before updating stock.', '`assert` can disappear under `-O`.', '`-OO` also removes docstrings.', '`del stock` removes one binding.', '`del staged[:]` empties the shared list.', 'Copy the error message inside the handler.', 'Suppress only the expected exception around the relevant operation.', 'Keep delivery processing behind an explicit call.'],
+})
 };
