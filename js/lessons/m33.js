@@ -250,4 +250,207 @@ def make_order(db):
   cheat: ["A test names its fixtures as parameters. pytest builds the dependencies first, each one once per scope.","Before `yield` is setup, after it teardown. It runs after failed tests too, in the opposite order.","If the setup fails before the `yield`, this fixture is not cleaned. One fixture, one thing.","Scopes: `function`, `class`, `module`, `package`, `session`. A wide one cannot use a narrower one: ScopeMismatch.","Never share what tests change. Share server and tables, give each test its own transaction.","A factory fixture returns a function with defaults: `make_customer(blocked=True)`.","`conftest.py` serves its folder and all below, without an import. The nearest fixture wins and may override.","`pytest --setup-show` shows the order, `--fixtures-per-test` the origin, `@pytest.mark.usefixtures` asks for the effect only."],
 }),
 /* == end pytest-fixtures == */
+/* == parametrize-marks == */
+'parametrize-marks': lesson({
+  min: 28,
+  learn: ["Turn one test into many cases, each with its own result","Give cases readable names, marks and reasons","Send parameters through a fixture with `indirect`","Tell `skip`, `skipif` and `xfail` apart, and keep them honest","Register markers and choose tests with `-m` and `-k`","Write a small plugin with hooks"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cases","Cases","table","input and expected value"],["collect","Collection","search","one function, many items"],["mark","Marks","tag","slow, skip, xfail"],["plugin","Plugin","gear","hooks: pytest_…"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A loop in the test", h: "What does a loop hide?", 
+      p: ["Shipping is free from 50 euros, costs 4.99 below that, and an empty cart is refused. Somebody writes a test with a list of six carts and a `for` loop. The third one is wrong. The test stops there, and the report says `assert 0 == 4.99`. Which cart was it? And what about the fourth, fifth and sixth? They were never tried. You repair the third, start again, and find the next one. The loop has packed six questions into one answer.",
+          "Six copied functions would give six answers, but six times the same text, and copies drift apart. pytest offers the middle way: one function and a table of cases. Each line of the table becomes a test of its own, with a name, a result and a place in the report. This lesson is about such tables, about the marks you can attach to tests, and about the hooks with which you extend pytest itself."],
+      c: ["key","A loop stops at the first error and hides which case it was. A table gives each case its own result."], on: ["cases"], o: {"mem":{"l":"A loop in the test","c":["six carts in a for loop","the third one fails","cases four to six were never tried"],"hl":[2]}},
+      f: [["cases","mem","good","the third one fails"]], note: "for total, price in CASES: assert shipping(total) == price   # better not", m: ["six carts in a for loop","the third one fails","cases four to six were never tried"] },
+    { tag: "CONCEPT", n: "parametrize", h: "How does one function become six tests?", 
+      p: ["`@pytest.mark.parametrize(\"total, price\", [(10, 4.99), (50, 0), (49.99, 4.99)])` stands above `def test_shipping(total, price)`. The first argument names the parameters, the second gives one tuple per case. While collecting, pytest makes an item from each: `test_shipping[10-4.99]`, `test_shipping[50-0]` and so on. The text in the brackets is the id. Each item gets its own fixtures, its own result, and can be started alone: `pytest \"test_shop.py::test_shipping[50-0]\"`.",
+          "With one parameter no tuples are needed: `parametrize(\"word\", [\"a\", \"b\"])`. Two details save time later. The table is read when the file is imported, before any fixture exists, so it must not need a database. And give it a list, not a generator: since pytest 9.1 other iterables than collections are deprecated here, because a generator is empty after the first use. The rest of the test stays as it was."],
+      c: ["key","The table is read at collection. Each line becomes a test with an id, its own fixtures and its own result."], on: ["collect"], o: {"mem":{"l":"parametrize","c":["3 tuples","pytest collects the function","test_shipping[10-4.99], [50-0], [49.99-4.99]"],"hl":[2]}},
+      f: [["collect","mem","good","pytest collects the function"]], note: "@pytest.mark.parametrize(\"total, price\", [(10, 4.99), (50, 0)])", m: ["3 tuples","pytest collects the function","test_shipping[10-4.99], [50-0], [49.99-4.99]"] },
+    { tag: "SOLUTION", n: "Names for the cases", h: "What does test_shipping[cart3-None] mean?", 
+      p: ["For numbers and short texts the automatic id is good. For objects pytest can only count: `cart0`, `cart1`, `cart2`. In the report of the night that is worth nothing. With `pytest.param(50, 0, id=\"exactly at the limit\")` a case gets a name that says why it exists. For many cases of the same kind take `ids=` with a list or a function: `ids=lambda cart: f\"{len(cart)} items\"`.",
+          "The id is more than decoration. With it you repeat a single case, `--lf` stores it for the next run, and CI compares it with yesterday. So it should be stable: no dates, no memory addresses, no random numbers. Duplicate ids get a number at the end, and in the strict mode of pytest 9 they are an error. A good rule: if you cannot find a name for a case, you do not know why it is in the table, and then it can go."],
+      c: ["key","`pytest.param(…, id=\"why this case exists\")`. The name stands in the report and starts a single case."], on: ["cases"], o: {"mem":{"l":"Names for the cases","c":["a Cart object as parameter","pytest cannot name it","cart3; with id= “exactly at the limit”"],"hl":[2]}},
+      f: [["cases","mem","good","pytest cannot name it"]], note: "pytest.param(50, 0, id=\"exactly at the limit\")", m: ["a Cart object as parameter","pytest cannot name it","cart3; with id= “exactly at the limit”"] },
+    { tag: "TRADE-OFF", n: "A good table", h: "When does a table become a trap?", 
+      p: ["A table is right if all lines ask the same question with other values. The body then has two or three lines and no `if`. The trap begins with a parameter such as `should_fail`. Then the body says `if should_fail: with pytest.raises(…)`, and two tests live in one function. Split them: `test_shipping` for the prices and `test_shipping_refuses` for the errors. Each table gets simpler, and the names say more.",
+          "The second trap is the calculated expectation: `price = 0 if total >= 50 else 4.99` in the test repeats the code, and with it the mistake. Write the results as plain values, worked out by hand. The third is the pointless mass. Ten values between 1 and 49 check one path ten times. Better are the borders: 0, 49.99, 50, 50.01. Which values are worth it is a topic of the lessons about property-based tests and test design."],
+      c: ["warn","An `if` in the body of a parametrized test means: these are two tests."], on: ["cases"], o: {"mem":{"l":"A good table","c":["parametrize(\"total, price, should_fail\")","if in the body","two tables: prices and refusals"],"hl":[2]}},
+      f: [["cases","mem","good","if in the body"]], note: "assert shipping(total) == price   # the whole body", m: ["parametrize(\"total, price, should_fail\")","if in the body","two tables: prices and refusals"] },
+    { tag: "THEORY", n: "Two decorators", h: "What happens with several tables at once?", 
+      p: ["If you put two `parametrize` above a function, pytest forms the product. Three currencies and four amounts give twelve tests. That is right if every combination is really of interest. It grows fast, though: with a third table of five values there are sixty, and each costs time. If only certain combinations matter, write them down as tuples in one table. A mark on a whole class applies to all its methods, and `pytestmark = pytest.mark.parametrize(…)` to a whole module.",
+          "There is one more trap in the values themselves. pytest passes the objects of the table directly and does not copy them. If a test appends to a list from the table, the next test that uses the same object finds it changed, for example in a product with a second table. So use tuples and other immutable values, or let the table hold a function that builds the object: `parametrize(\"make_cart\", [empty_cart, full_cart])`."],
+      c: ["key","Two tables give the product. The values are not copied, so take immutable ones."], on: ["collect"], o: {"mem":{"l":"Two decorators","c":["3 currencies × 4 amounts","two decorators","12 tests"],"hl":[2]}},
+      f: [["collect","mem","good","two decorators"]], note: "@pytest.mark.parametrize(\"currency\", [\"EUR\", \"USD\"]);  @pytest.mark.parametrize(\"total\", [0, 50])", m: ["3 currencies × 4 amounts","two decorators","12 tests"] },
+    { tag: "CONCEPT", n: "indirect", h: "How does a parameter reach a fixture?", 
+      p: ["Sometimes the parameter is not the value itself but an instruction for a fixture. The test shall run with SQLite and PostgreSQL, and a fixture must open and close the database. With `indirect=True` pytest does not give the value to the test but to the fixture of the same name, as `request.param`. The fixture builds what is needed, yields it and cleans up. The test gets the finished object: `parametrize(\"db\", [\"sqlite\", \"postgres\"], indirect=True)`.",
+          "If only some of the names go through a fixture, give a list: `indirect=[\"db\"]`. The alternative is `params=` at the fixture itself. The difference is who decides. With `params` every test that uses the fixture runs in all variants. With `indirect` the single test chooses. A frequent use is a fixture `user` that gets a role: `parametrize(\"user\", [\"admin\", \"guest\"], indirect=True)`. The table holds simple words, the fixture knows how such a user is made."],
+      c: ["key","`indirect=True`: the value goes to the fixture as `request.param`, the test gets what the fixture yields."], on: ["cases"], o: {"mem":{"l":"indirect","c":["\"postgres\"","fixture db reads request.param","the test gets an open connection"],"hl":[2]}},
+      f: [["cases","mem","good","fixture db reads request.param"]], note: "@pytest.mark.parametrize(\"db\", [\"sqlite\", \"postgres\"], indirect=True)", m: ["\"postgres\"","fixture db reads request.param","the test gets an open connection"] },
+    { tag: "CONCEPT", n: "skip and skipif", h: "When may a test be left out?", 
+      p: ["`@pytest.mark.skip(reason=\"…\")` leaves a test out, always. `@pytest.mark.skipif(sys.platform == \"win32\", reason=\"needs fork\")` does it under a condition that is known at collection. Inside a test or a fixture there is `pytest.skip(\"no Docker here\")`, if you find out only at run time. And `pytest.importorskip(\"numpy\")` skips a file whose library is missing. In a table a mark can be attached to one line: `pytest.param(…, marks=pytest.mark.skip(…))`.",
+          "A skipped test tests nothing, but the line in CI is green. That is the danger. Say you skip all database tests if the server does not answer. One day the server in CI is configured wrongly, 300 tests are skipped, and nobody notices it for weeks. So the reason must be printed, `-ra` shows it, and in CI a missing service should be an error: `if os.environ.get(\"CI\"): pytest.fail(…)`. An unconditional skip needs a ticket number, or else it stays for ever."],
+      c: ["warn","Skipped is not passed. Show the reasons with `-ra`, and let CI fail if a needed service is missing."], on: ["mark"], o: {"mem":{"l":"skip and skipif","c":["Docker is not running","skip in the fixture","300 tests green without having run"],"hl":[2]}},
+      f: [["mark","mem","good","skip in the fixture"]], note: "@pytest.mark.skipif(sys.platform == \"win32\", reason=\"needs fork\")", m: ["Docker is not running","skip in the fixture","300 tests green without having run"] },
+    { tag: "CONCEPT", n: "xfail", h: "How do I write a test for a known error?", 
+      p: ["Someone reports a bug that you cannot repair today. You write the test for it and mark it with `@pytest.mark.xfail(reason=\"#512\", raises=ZeroDivisionError)`. The test runs and is expected to fail. If it does, it counts as `xfailed` and does not disturb the run. So the bug is documented by a program and not only in a ticket. `raises=` says which error is expected; any other is a real failure.",
+          "If the test passes unexpectedly, it is called `xpassed`. By default that is no failure, and so nobody notices that the bug is gone. With `strict=True` it becomes one, and you must remove the mark. Set this for the whole project: `strict_xfail = true`, or the strict mode of pytest 9, which switches on this and other checks together. For a flaky test, one that sometimes fails, xfail is the wrong tool. It only hides that you do not know the reason."],
+      c: ["key","xfail runs the test and expects the error. With `strict` an unexpected success is a failure."], on: ["mark"], o: {"mem":{"l":"xfail","c":["bug #512 is repaired","the xfail test passes","strict: FAILED, please remove the mark"],"hl":[2]}},
+      f: [["mark","mem","good","the xfail test passes"]], note: "@pytest.mark.xfail(reason=\"#512\", raises=ZeroDivisionError, strict=True)", m: ["bug #512 is repaired","the xfail test passes","strict: FAILED, please remove the mark"],
+      table: [["Mark","Runs?","Meaning"],["`skip`","no","does not make sense here"],["`skipif`","depends","not on this system"],["`xfail`","yes","known error, expected to fail"],["`xfail(run=False)`","no","would crash the process"]] },
+    { tag: "CONCEPT", n: "Your own marks", h: "How do I start only the fast tests?", 
+      p: ["A mark is a label: `@pytest.mark.slow`. It does nothing alone, but you can choose with it. `pytest -m \"not slow\"` leaves out the slow ones, `-m \"db and not slow\"` combines. `-k \"shipping and not refuses\"` searches in the names instead. Many teams have three groups: everything without a mark runs at each save, `db` needs a service, and `slow` runs in CI. Marks can carry arguments, `@pytest.mark.timeout(5)`, which a fixture or a plugin reads.",
+          "A slip such as `@pytest.mark.solw` would silently make a new label, and the test would run in the wrong group. So register your marks in the configuration: `markers = [\"slow: takes longer than a second\"]` below `[tool.pytest]` (pytest 9; before `[tool.pytest.ini_options]`). With `strict_markers = true` an unknown one is an error. `pytest --markers` lists all of them with their descriptions, which serves as documentation for the team."],
+      c: ["key","Marks are labels to choose by: `-m \"not slow\"`. Register them, and let unknown ones be errors."], on: ["mark"], o: {"mem":{"l":"Your own marks","c":["@pytest.mark.solw","strict_markers = true","error at collection, not a wrong group"],"hl":[2]}},
+      f: [["mark","mem","good","strict_markers = true"]], note: "markers = [\"slow: takes longer than a second\", \"db: needs PostgreSQL\"]", m: ["@pytest.mark.solw","strict_markers = true","error at collection, not a wrong group"] },
+    { tag: "VERSION", n: "subtests", h: "And if the cases are known only at run time?", v: "Pytest 9.0", 
+      p: ["A table must be ready at collection. Sometimes the cases come only later: all products from a fixture, all files in an archive that the test itself has unpacked. For this pytest 9.0 has the fixture `subtests`, which was a plugin before. `with subtests.test(msg=\"price\", product=p.name):` surrounds a check. If it fails, the failure is noted with its label, and the loop goes on. At the end the test counts as failed, and the report shows each failed part.",
+          "Subtests do not replace tables. They share the fixtures and the state of the one test, they cannot be started alone, and `--lf` knows only the whole test. If the cases are known beforehand, take `parametrize`. A second good use is one expensive result with many independent checks: status, header and body of a single response. unittest has had the same as `self.subTest(…)` for a long time, and pytest now understands this one too."],
+      c: ["key","`parametrize` for cases known beforehand, `subtests` for those found at run time."], on: ["collect"], o: {"mem":{"l":"subtests","c":["for p in catalogue:","with subtests.test(product=p.name)","all failures are reported, not only the first"],"hl":[2]}},
+      f: [["collect","mem","good","with subtests.test(product=p.name)"]], note: "with subtests.test(product=p.name): assert p.price > 0", m: ["for p in catalogue:","with subtests.test(product=p.name)","all failures are reported, not only the first"] },
+    { tag: "CONCEPT", n: "Hooks", h: "How can I change pytest itself?", 
+      p: ["pytest is made of plugins, and each step of a run calls hooks: functions with fixed names that begin with `pytest_`. Put one into your `conftest.py`, and it is called too. `pytest_addoption(parser)` adds an option. `pytest_collection_modifyitems(config, items)` gets the list of all collected tests and may sort it, shorten it or add marks. `pytest_runtest_makereport` sees each result. As with fixtures you name only the arguments you need.",
+          "A classic: slow tests shall run only on request. `pytest_addoption` adds `--slow`. In `pytest_collection_modifyitems` you walk through the items, and those with `item.get_closest_marker(\"slow\")` get a skip mark if the option is missing. That is ten lines. With `pytest_generate_tests(metafunc)` you can even create the table by program, for example one case for each JSON file in a folder. Hooks are powerful and invisible, so keep them few and write a sentence above each."],
+      c: ["key","Functions named `pytest_…` in conftest.py are hooks. pytest calls them at fixed points of the run."], on: ["plugin"], o: {"mem":{"l":"Hooks","c":["pytest without --slow","pytest_collection_modifyitems","tests marked slow get a skip"],"hl":[2]}},
+      f: [["plugin","mem","good","pytest_collection_modifyitems"]], note: "def pytest_collection_modifyitems(config, items): ...", m: ["pytest without --slow","pytest_collection_modifyitems","tests marked slow get a skip"] },
+    { tag: "CASE", n: "A plugin for all projects", h: "How do three projects get the same hooks?", 
+      p: ["The hooks for `--slow` and the fixture `no_network` are useful in three repositories. Copying `conftest.py` means three versions within a year. Make a package instead: the module `pytest_shop.py` with hooks and fixtures, and in its `pyproject.toml` an entry point in the group `pytest11`. After the installation pytest finds it by itself, in each project. The name of the group is historical and must be written exactly so.",
+          "Plugins are tested with pytest too. The built-in plugin `pytester` provides a fixture of the same name: it writes a small test file, runs pytest on it and lets you check the numbers, `result.assert_outcomes(passed=1, skipped=1)`. Before you write something, look whether it exists: there are more than a thousand plugins. But each one is a dependency that must keep up with new versions of pytest. `pytest --trace-config` shows what is loaded, and `-p no:name` switches one off."],
+      c: ["key","A package with an entry point in the group `pytest11` is a plugin. Test it with `pytester`."], on: ["plugin"], o: {"mem":{"l":"A plugin for all projects","c":["pytest_shop is installed","entry point pytest11","--slow and no_network exist in every project"],"hl":[2]}},
+      f: [["plugin","mem","good","entry point pytest11"]], note: "[project.entry-points.pytest11];  shop = \"pytest_shop\"", m: ["pytest_shop is installed","entry point pytest11","--slow and no_network exist in every project"] },
+    { tag: "INTERVIEW", n: "“skip or xfail?”", h: "Which questions come about this?", 
+      p: ["The most frequent one is about the difference. “`skip` does not run the test, because it makes no sense here, such as a Unix test on Windows. `xfail` runs it and expects a failure, because the bug is known. With `strict` I notice when the bug has gone.” Whoever adds that skipped tests make the line green although nothing was checked has understood the danger and not only the words.",
+          "The second is: “How do you test ten inputs?” Not only “with parametrize”, but also: with ids that give the reason, borders instead of any ten numbers, errors in a table of their own, results written by hand. The third concerns the size: “Your suite takes twenty minutes, what do you do?” Marks to separate fast from slow are the first answer, and the last lesson of this module gives the others. For seniors there is often: “Have you written a plugin?” The option `--slow` is a good small example."],
+      c: ["key","skip: does not make sense here. xfail: known bug. And: green does not mean that it ran."], on: ["mark"], o: {"mem":{"l":"“skip or xfail?”","c":["“Why is the suite green?”","-ra shows 300 skipped","nobody had started the database"],"hl":[2]}},
+      f: [["mark","mem","good","-ra shows 300 skipped"]], note: "pytest -ra   # a short reason for everything that did not simply pass", m: ["“Why is the suite green?”","-ra shows 300 skipped","nobody had started the database"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Several inputs for the same question: a table with `parametrize`. Each line gets an id that says why it exists. No `if` in the body, no calculated results, no mutable values. If the cases appear only at run time, take `subtests`. If a parameter needs building and cleaning, send it through a fixture with `indirect`.",
+          "Marks sort tests into groups. Register them and let unknown ones fail. Skip only with a reason and look at the skipped ones; write xfail with a ticket number and `strict`. If you need a rule for all tests, write a hook in `conftest.py`, and if several projects need it, a plugin. pytest 9 has a strict mode that switches on the sensible checks together; use it in new projects. The next lesson is about the parts of a test that are not real: mocks and other doubles."],
+      c: ["key","One question, one table, one name per case. And honest marks."], on: ["cases"], o: {"mem":{"l":"The rules","c":["a new input to check","same question?","a line in the table; otherwise a new test"],"hl":[2]}},
+      f: [["cases","mem","good","same question?"]], note: "[tool.pytest];  strict = true   # pytest 9", m: ["a new input to check","same question?","a line in the table; otherwise a new test"],
+      table: [["You want","You write"],["many inputs","`@pytest.mark.parametrize`"],["a name for a case","`pytest.param(…, id=\"…\")`"],["parameter for a fixture","`indirect=True`"],["known bug","`xfail(reason=…, strict=True)`"],["only fast tests","`pytest -m \"not slow\"`"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_parametrize.py", src: `import itertools
+
+def parametrize(names, cases):
+    names = [n.strip() for n in names.split(",")]
+    def mark(func):
+        func.__dict__.setdefault("tables", []).append((names, cases))
+        return func
+    return mark
+
+def param(*values, id=None):
+    return {"values": values, "id": id}
+
+def collect(func):
+    """One function with tables becomes many items: (name, arguments)."""
+    tables = []
+    for names, cases in func.tables:
+        lines = []
+        for case in cases:
+            case = case if isinstance(case, dict) else param(*(case if len(names) > 1 else [case]))
+            label = case["id"] or "-".join(map(str, case["values"]))
+            lines.append((label, dict(zip(names, case["values"], strict=True))))
+        tables.append(lines)
+    for combination in itertools.product(*tables):                 # several tables: every combination
+        label = "-".join(name for name, _ in combination)
+        yield f"{func.__name__}[{label}]", {k: v for _, args in combination for k, v in args.items()}
+
+def shipping(total):
+    if total <= 0:
+        raise ValueError("empty cart")
+    return 0 if total > 50 else 4.99                               # the mistake: > instead of >=
+
+@parametrize("total, price", [(10, 4.99), param(50, 0, id="exactly at the limit"), (50.01, 0)])
+def test_shipping(total, price):
+    assert shipping(total) == price
+
+@parametrize("currency", ["EUR", "USD"])
+@parametrize("total", [0, 50])
+def test_product(total, currency): ...
+
+for name, args in collect(test_shipping):
+    try:
+        test_shipping(**args)
+        print("passed", name)
+    except AssertionError:
+        print("FAILED", name)
+print(*[name for name, _ in collect(test_product)], sep="\\n")`, out: `passed test_shipping[10-4.99]
+FAILED test_shipping[exactly at the limit]
+passed test_shipping[50.01-0]
+test_product[0-EUR]
+test_product[0-USD]
+test_product[50-EUR]
+test_product[50-USD]
+` },
+  codes: [{ title: 'PYTHON', name: "slow_option.py", lib: "pytest", src: `import pathlib, tempfile, pytest
+
+TESTS = '''
+import pytest
+
+@pytest.fixture
+def user(request):
+    return {"name": "Ann", "role": request.param}
+
+@pytest.mark.parametrize("user, allowed", [("admin", True), ("guest", False)], indirect=["user"])
+def test_delete(user, allowed):
+    assert (user["role"] == "admin") == allowed
+
+@pytest.mark.slow
+def test_everything(): ...
+
+@pytest.mark.xfail(reason="#512", raises=ZeroDivisionError, strict=True)
+def test_average_of_nothing():
+    sum([]) / len([])
+
+@pytest.mark.xfail(reason="#98", strict=True)
+def test_already_repaired(): ...
+'''
+
+class Plugin:
+    """The same functions could stand in conftest.py."""
+    def pytest_addoption(self, parser):
+        parser.addoption("--slow", action="store_true", help="run slow tests too")
+    def pytest_configure(self, config):
+        config.addinivalue_line("markers", "slow: takes longer than a second")
+    def pytest_collection_modifyitems(self, config, items):
+        if not config.getoption("--slow"):
+            for item in items:
+                if item.get_closest_marker("slow"):
+                    item.add_marker(pytest.mark.skip(reason="needs --slow"))
+    def pytest_runtest_logreport(self, report):
+        if report.when == "call" or report.skipped:
+            word = ("xfailed" if report.skipped else "xpassed") if hasattr(report, "wasxfail") else report.outcome
+            print(f"  {word:8}{report.nodeid.split('::')[-1]}")
+
+with tempfile.TemporaryDirectory() as folder:
+    file = pathlib.Path(folder, "test_shop.py")
+    file.write_text(TESTS, encoding="utf-8")
+    for extra in [], ["--slow", "-k", "everything"]:
+        print("pytest", *extra)
+        pytest.main(["-s", "-p", "no:terminal", "-p", "no:cacheprovider", *extra, str(file)], plugins=[Plugin()])`, out: `pytest
+  passed  test_delete[admin-True]
+  passed  test_delete[guest-False]
+  skipped test_everything
+  xfailed test_average_of_nothing
+  failed  test_already_repaired
+pytest --slow -k everything
+  passed  test_everything
+` }, { title: 'PYTHON', name: "pyproject.toml", norun: true, src: `[tool.pytest]                          # pytest 9; before: [tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = ["-ra"]                      # show the reason for everything that was skipped or xfailed
+strict = true                          # unknown marks, xpassed tests, duplicate ids: all errors
+markers = [
+    "slow: takes longer than a second",
+    "db: needs PostgreSQL",
+]
+
+[project.entry-points.pytest11]        # only in the package that is a plugin
+shop = "pytest_shop"` }],
+  quiz: [["A test loops over six cases, and the third fails. What do you know about the last three?",["They are right","Nothing, they were not tried","They fail as well"],1,"The assert ends the function. With `parametrize` each case gets its own result."],["An `xfail` test with `strict=True` passes. What does pytest report?",["passed","xpassed, no failure","FAILED"],2,"The bug is gone, so the mark must go too. Without strict nobody would notice."],["Two `parametrize` decorators with 3 and 4 values. How many tests?",["12","7","4"],0,"Every combination. If only some matter, write them as tuples in one table."]],
+  cheat: ["`@pytest.mark.parametrize(\"a, b\", [(1, 2), …])`: each line becomes a test with an id, fixtures and a result of its own.","`pytest.param(…, id=\"reason\", marks=…)` names a case or marks it. No `if` in the body, no calculated results.","Two tables give the product. Values are not copied, so use immutable ones.","`indirect=True` sends the value to the fixture as `request.param`.","`skip`/`skipif`: does not run. `xfail`: runs, expects the known error; with `strict` a success is a failure.","Register marks, `strict = true` (pytest 9). Choose with `-m \"not slow\"` and `-k name`. `-ra` shows reasons.","`subtests.test(…)` (pytest 9) for cases that are found only at run time.","Hooks named `pytest_…` in conftest.py change the run. Entry point group `pytest11` makes a package a plugin."],
+}),
+/* == end parametrize-marks == */
 };
