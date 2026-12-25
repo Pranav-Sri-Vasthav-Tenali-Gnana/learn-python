@@ -173,4 +173,197 @@ assert why("rich", ["httpx", "a"], needs) == []`, `def why(package, roots, needs
     return sorted(found)`],
 ],
 /* == end uv-workflow == */
+/* == pyproject-deep == */
+'pyproject-deep': [
+  ["m", "Who reads the table `[build-system]`?", ["Tools that build the package, such as pip and uv","Only PyPI","The Python interpreter at every import","Ruff and mypy"], 0, "It names the backend and what must be installed for the build."],
+  ["m", "What does a build tool do with `requires`?", ["It adds it to the dependencies of the users","It installs it into a separate, empty environment for the build","It checks that it is already installed","It writes it into the lock"], 1, "So the build does not depend on what you happen to have."],
+  ["m", "A project managed by uv has no `[build-system]`. What follows?", ["It cannot have dependencies","uv uses Poetry","The tests do not run","The project itself is not installed, and its commands do not exist"], 3, "Its dependencies are installed, but not your own code."],
+  ["m", "Which entries of `[project]` are always needed?", ["name, version, license","name and dependencies","name and version (the version may be dynamic)","name, description, readme"], 2, "Everything else is optional, although much of it is useful."],
+  ["m", "Are `Post_Card` and `post-card` two projects on PyPI?", ["No, names are compared in a normalised form","Yes, capital letters count","Yes, `_` and `-` are different","Only if the version differs"], 0, "Lower case, and runs of `-`, `_`, `.` become one `-`."],
+  ["m", "What does pip do on Python 3.11 when the newest version says `requires-python = \">=3.12\"`?", ["It installs it with a warning","It takes the newest version that still allows 3.11","It installs Python 3.12","It always fails"], 1, "That is why the entry protects users of old Pythons."],
+  ["m", "Why should a library not write `requires-python = \">=3.12,<3.15\"`?", ["The syntax is not allowed","It makes the wheel larger","PyPI refuses it","On 3.15 installers go back to an old release without the limit, and all dependents inherit it"], 3, "State what you test as the lower bound, and leave the top open."],
+  ["m", "What is an extra?", ["An optional set of dependencies that users ask for, such as `postcard[pdf]`","A list for developers only","A second package on PyPI","A setting of the build backend"], 0, "It stands in the published metadata."],
+  ["m", "What is the difference between an extra and a dependency group?", ["None, only the name","Groups are faster","An extra is published for users, a group stays in the repository for developers","Extras can contain only one package"], 2, "Groups come from PEP 735 and do not get into the wheel."],
+  ["m", "What does pip do with an extra that does not exist, `postcard[pfd]`?", ["It stops with an error","It warns and installs postcard without the extra","It installs all extras","It asks which one is meant"], 1, "A typing error is easily overlooked."],
+  ["m", "What does `dev = [{include-group = \"test\"}, \"ruff\"]` mean?", ["test is installed into another environment","ruff is part of test","dev replaces test","dev contains everything from test, and ruff"], 3, "Groups may include each other, circles are an error."],
+  ["m", "What happens at `[project.scripts] postcard = \"postcard.cli:main\"`?", ["The file `cli.py` is copied into the path","`main` runs once during installation","Python looks for `postcard.sh`","The installer creates a command that calls `main` and passes the result to `sys.exit`"], 3, "So `main` returns None or 0 when all is well."],
+  ["m", "How does a program find plug-ins of other packages?", ["It searches all folders for Python files","It reads PyPI","It asks `importlib.metadata.entry_points(group=\"…\")`","The plug-ins have to be imported by hand"], 2, "The names stand in the metadata; `.load()` imports the object."],
+  ["m", "All tests are green, but the user misses a subpackage. What was probably the cause?", ["pytest was too old","With a flat layout the tests imported the folder instead of the installed package","The version was wrong","The licence was missing"], 1, "With `src/` and a test of the finished wheel this is noticed."],
+  ["m", "What is an editable installation?", ["A copy that you may change","A pointer to the source, so that changes are effective at once","An installation without dependencies","An installation for all users"], 1, "uv does this for your own project by default."],
+  ["m", "How do you write the licence today?", ["`license = \"MIT\"`, an SPDX expression","`license = {text = \"MIT\"}`","Only as a classifier","Only in the README"], 0, "PEP 639. The table form and the licence classifiers are deprecated."],
+  ["m", "What does the classifier `Private :: Do Not Upload` do?", ["It hides the package on PyPI","It encrypts the wheel","PyPI refuses the upload","It has no effect at all"], 2, "Good protection for internal packages."],
+  ["m", "Which version bound belongs into the `dependencies` of a library?", ["A range, for example `requests>=2.31`","`requests==2.31.0`","None at all, never","The one from the lock"], 0, "Pins in two libraries can hardly be combined. Exact versions belong into the lock."],
+  ["m", "The version comes from the Git tag. What can go wrong in CI?", ["Tags are not allowed there","The wheel gets no name","Nothing","A shallow clone without tags gives a wrong version"], 3, "Fetch the history and tags for the build."],
+  ["m", "Who defines the content of `[tool.ruff]`?", ["The Python Packaging Authority","The build backend","Ruff alone","PEP 621"], 2, "The standard only reserves the table for the project of that name."],
+  ["o", `import tomllib
+d = tomllib.loads("""
+[project]
+name = "a"
+[project.scripts]
+run = "a.cli:main"
+[tool.ruff.lint]
+select = ["B"]
+""")
+print(list(d), list(d["project"]))`, ["['project', 'tool'] ['name', 'scripts']","['project', 'project.scripts', 'tool.ruff.lint'] ['name']","['project', 'tool'] ['name']","['project', 'scripts', 'tool'] ['name']"], 0, "Dots in the table name mean nesting."],
+  ["o", `import tomllib
+try:
+    tomllib.loads('[project]\\nname = "a"\\nname = "b"')
+except tomllib.TOMLDecodeError:
+    print("error")
+else:
+    print("b wins")`, ["b wins","error","a","['a', 'b']"], 1, "In TOML a key may be set only once."],
+  ["o", `import re
+def normal(n): return re.sub(r"[-_.]+", "-", n).lower()
+print(normal("Post__Card"), normal("zope.interface") == normal("Zope_Interface"))`, ["post--card True","post_card False","Post-Card True","post-card True"], 3, "So nobody can register a name that differs only in signs."],
+  ["o", `target = "postcard.cli:main"
+module, sep, attr = target.partition(":")
+print(module, attr, "postcard.cli".rpartition("."))`, ["postcard cli:main ('postcard', '.', 'cli')","postcard.cli main ('postcard.cli', '', '')","postcard.cli main ('postcard', '.', 'cli')","postcard.cli main ['postcard', 'cli']"], 2, "The colon separates the module from the object."],
+  ["o", `import sys
+def main():
+    print("sent", end=" ")
+try:
+    sys.exit(main())
+except SystemExit as e:
+    print(e.code)`, ["sent 0","sent None","sent 1","None"], 1, "None counts as success; the process then ends with 0."],
+  ["o", `import tomllib
+g = tomllib.loads('dev = [{include-group = "test"}, "ruff"]')["dev"]
+print([type(x).__name__ for x in g], g[0])`, ["['dict', 'str'] {'include-group': 'test'}","['str', 'str'] test","['dict', 'str'] test","['list', 'str'] ['test']"], 0, "That is how a tool recognises the include."],
+  ["o", `import tomllib
+t = tomllib.loads("""
+version = "1.10"
+num = 1.10
+""")
+print(t["version"], t["num"])`, ["1.10 1.10","1.1 1.1","1.1 1.10","1.10 1.1"], 3, "Therefore versions stand in quotes. As a number 1.10 becomes 1.1."],
+  ["o", `from importlib.metadata import version, PackageNotFoundError
+try:
+    print(version("postcard-not-there"))
+except PackageNotFoundError as e:
+    print(isinstance(e, ImportError), "missing")`, ["False missing","0.0.0","True missing","None"], 2, "PackageNotFoundError inherits from ModuleNotFoundError, and that is an ImportError."],
+  ["o", `from importlib.metadata import EntryPoint
+ep = EntryPoint(name="up", value="textwrap:dedent", group="demo")
+print(ep.module, ep.attr, repr(ep.load()("  a")))`, ["textwrap dedent 'a'","textwrap:dedent None 'a'","demo up '  a'","textwrap dedent '  a'"], 0, "`.load()` imports the module and returns the object."],
+  ["o", `data = {"dynamic": ["version"], "name": "a", "version": "1"}
+print([k for k in data["dynamic"] if k in data])`, ["[]","['version']","['name', 'version']","['dynamic']"], 1, "Static and dynamic at once: a backend reports an error here."],
+  ["o", `fits = lambda py, low: tuple(map(int, py.split("."))) >= tuple(map(int, low.split(".")))
+print(fits("3.9", "3.12"), "3.9" >= "3.12")`, ["False False","True True","True False","False True"], 3, "As text “9” is greater than “1”. Versions are compared number by number."],
+  ["o", `extras = {"pdf": ["reportlab"], "sms": ["twilio"], "all": ["postcard[pdf,sms]"]}
+def get(name):
+    out = []
+    for r in extras[name]:
+        if r.startswith("postcard["):
+            for e in r[9:-1].split(","):
+                out += get(e)
+        else:
+            out.append(r)
+    return out
+print(get("all"))`, ["['postcard[pdf,sms]']","['pdf', 'sms']","['reportlab', 'twilio']","[]"], 2, "An extra may refer to others of the same package."],
+  ["t", "What are the parts of `pyproject.toml`, and who reads them?", "`[build-system]` is read by tools that build, such as pip and uv: which backend, and what it needs. `[project]` is the standard description of the package, understood by every backend and most tools: name, version, Python range, dependencies, extras, commands, links. `[dependency-groups]` holds lists for developers. `[tool.x]` belongs to the tool x alone. If a setting has no effect, I first check whether it stands in the table of the tool that should read it, since TOML does not complain about a wrong place."],
+  ["t", "Explain dependencies, extras and dependency groups.", "I ask who needs the package. Every user: `dependencies`, such as httpx for a library that sends requests. Some users: an extra in `[project.optional-dependencies]`, installed with `postcard[pdf]`; it is published and therefore a promise, and the code should name the extra when the import fails. Only the developers: a group in `[dependency-groups]`, for tests, linting and documentation; it is not part of the wheel. A `dev` extra was the old workaround, because groups were standardised only with PEP 735."],
+  ["t", "Why do many projects use the `src` layout?", "With a flat layout the package folder lies in the project folder, which is often at the front of `sys.path` during tests. So the tests import the source and not what was installed, and a subpackage or data file missing in the wheel goes unnoticed. With `src/` nothing can be imported by accident; the package must be installed. An editable installation still points to the source, therefore CI should additionally build the wheel, install it into a fresh environment and run the tests against it."],
+  ["t", "Why did Python move from `setup.py` to `pyproject.toml`?", "`setup.py` is a program. To learn the dependencies, a tool had to execute foreign code, and to execute it, it already needed setuptools and perhaps other packages, a circle. The result could also differ from one computer to the next. `pyproject.toml` is data: readable without execution, it says first what the build needs, and allows other backends than setuptools. In addition, the tools share one file. `setup.py` is still possible, mostly for compiled extensions, but not for metadata."],
+  ["t", "How do you choose `requires-python`?", "As a lower bound for the versions that I test, for example `>=3.12`. Installers respect it: users of older Pythons get the last release that fits them. It must be right in every release, since a missing entry lets old Pythons install a package that breaks. I do not set an upper bound. A new Python mostly works, and with the limit installers go back to an old release that did not have it, while every project that depends on mine inherits the limit. I raise the lower bound with a normal release and mention it in the changelog."],
+  ["t", "What are entry points?", "Names in the metadata of an installed package that point to an object in the code, sorted in groups. `[project.scripts]` is the best-known case: from `postcard = \"postcard.cli:main\"` the installer makes a command that imports `main`, calls it and hands the result to `sys.exit`. With groups of one’s own a program offers plug-ins: other packages register themselves, and the host finds them with `importlib.metadata.entry_points(group=…)` without knowing them. The import happens only with `load()`. pytest uses this for its plug-ins."],
+  ["t", "Where should the version of a package stand?", "In exactly one place. Mostly I write it statically into `[project]`, since every tool can then read it without a build, and I raise it with a command such as `uv version --bump minor`. Alternatively it comes from the Git tag with a plug-in of the backend, declared under `dynamic`; then the tag is the only truth, but the build needs the history and the tags, which a shallow clone in CI does not have. In the code I do not repeat it, but ask `importlib.metadata.version`."],
+  ["t", "How do you offer an optional feature with a heavy dependency?", "I define an extra, for instance `pdf = [\"reportlab>=4\"]`, and import the library only in the function or module that needs it, so that `import postcard` works without it. If the import fails, I raise an error that names the command: `pip install \"postcard[pdf]\"`. In the tests I check both, with the extra and without it, since the case without is easily forgotten. An extra can only add, so the core has to be small from the beginning. The extra is public; renaming it is a breaking change."],
+  ["t", "What is an isolated build, and which mistakes does it find?", "The tool creates an empty environment, installs only what stands in `[build-system] requires`, and calls the backend there. If the build needs something that is not listed, such as Cython or NumPy, it fails, even if I have it installed. That is good, since it would fail at every user’s as well. In addition, the build does not depend on the versions in my environment. For a reproducible release I also give the backend a range, since another version of it could produce another package."],
+  ["t", "You open an unknown project. What do you learn from its `pyproject.toml`?", "First the backend and `requires-python`: how is it built, for which versions. Then the dependencies and their bounds: pins in a library or upper limits everywhere point to later conflicts, test tools among the dependencies to disorder. Extras and groups show which parts there are and how the developers work. `[project.scripts]` leads me to the beginning of the program. The tables of Ruff, mypy and pytest show how strict the project is. Then I look whether there is a lock, and what CI does with it."],
+  ["c", "Put the groups together", "Write `group(groups, name)` for `[dependency-groups]`: `groups` is a dict name → list whose entries are texts or `{\"include-group\": other}`. Return all requirements in order without repetitions. Group names are compared normalised (lower case, runs of `-_.` as one `-`). An unknown group is a LookupError, a circle a ValueError. The same group may be included twice in different places.", `def group(groups, name):
+    out = []
+    for entry in groups[name]:
+        if isinstance(entry, dict):
+            out += groups[entry["include-group"]]
+        else:
+            out.append(entry)
+    return out`, `g = {"Test": ["pytest>=8", "coverage"], "docs": ["sphinx"], "dev": [{"include-group": "test"}, "ruff", {"include-group": "all_docs"}, {"include-group": "TEST"}],
+     "all-docs": [{"include-group": "docs"}, "coverage"], "a": [{"include-group": "b"}], "b": ["x", {"include-group": "a"}]}
+assert group(g, "dev") == ["pytest>=8", "coverage", "ruff", "sphinx"], group(g, "dev")
+assert group(g, "ALL.docs") == ["sphinx", "coverage"]
+for bad, error in (("nope", LookupError), ("a", ValueError)):
+    try:
+        group(g, bad)
+    except error:
+        pass
+    else:
+        raise AssertionError(bad)`, `import re
+def group(groups, name):
+    normal = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+    table = {normal(k): v for k, v in groups.items()}
+    def walk(key, path):
+        key = normal(key)
+        if key in path:
+            raise ValueError("circle: " + " > ".join((*path, key)))
+        if key not in table:
+            raise LookupError(key)
+        for entry in table[key]:
+            if isinstance(entry, dict):
+                yield from walk(entry["include-group"], (*path, key))
+            else:
+                yield entry
+    return list(dict.fromkeys(walk(name, ())))`],
+  ["c", "Check the file", "Write `problems(text)` for the text of a `pyproject.toml`. Return a sorted list with these codes: `\"no-name\"` (no `[project] name`), `\"no-version\"` (version neither static nor in `dynamic`), `\"version-twice\"` (both), `\"python-upper\"` (`requires-python` contains `<`), `\"pin:NAME\"` for each dependency with `==`, NAME as written before the first sign that is not part of a name, and `\"bad-script:NAME\"` for each entry in `[project.scripts]` which is not of the form `module.path:object`, with identifiers separated by dots.", `import tomllib
+def problems(text):
+    p = tomllib.loads(text)["project"]
+    out = []
+    if "name" not in p:
+        out.append("no-name")
+    if "version" not in p:
+        out.append("no-version")
+    return out`, `assert problems('[project]\\nname="a"\\nversion="1"') == []
+assert problems('[project]\\nname="a"\\ndynamic=["version"]') == []
+assert problems('[tool.x]\\na=1') == ["no-name", "no-version"]
+r = problems("""[project]
+name = "a"
+version = "1"
+dynamic = ["version"]
+requires-python = ">=3.12,<4"
+dependencies = ["requests[socks] == 2.31", "httpx>=0.27", "idna==3.10"]
+[project.scripts]
+good = "a.cli:main"
+deep = "a.cli:App.run"
+bad = "a/cli.py"
+worse = "a.cli"
+""")
+assert r == ["bad-script:bad", "bad-script:worse", "pin:idna", "pin:requests", "python-upper", "version-twice"], r`, `import re
+import tomllib
+def problems(text):
+    p = tomllib.loads(text).get("project", {})
+    out = []
+    if "name" not in p:
+        out.append("no-name")
+    static, dynamic = "version" in p, "version" in p.get("dynamic", [])
+    if static and dynamic:
+        out.append("version-twice")
+    elif not static and not dynamic:
+        out.append("no-version")
+    if "<" in p.get("requires-python", ""):
+        out.append("python-upper")
+    out += ["pin:" + re.match(r"[\\w.-]+", d)[0] for d in p.get("dependencies", []) if "==" in d]
+    path = r"[^\\W\\d]\\w*(\\.[^\\W\\d]\\w*)*"
+    out += ["bad-script:" + n for n, t in p.get("scripts", {}).items() if not re.fullmatch(f"{path}:{path}", t)]
+    return sorted(out)`],
+  ["c", "Load an entry point", "Write `load(value)` for values such as `\"textwrap:dedent\"`, `\"collections:OrderedDict.fromkeys\"` and `\"json\"` (only the module). Surrounding spaces are allowed, also around the colon. If the module or the object does not exist, raise a `LookupError` whose text contains the whole value and whose `__cause__` is the original error.", `def load(value):
+    module, name = value.split(":")
+    return getattr(__import__(module), name)`, `import textwrap, json, collections, os.path
+assert load("textwrap:dedent") is textwrap.dedent
+assert load(" textwrap : dedent ") is textwrap.dedent
+assert load("json") is json
+assert load("os.path:join") is os.path.join
+assert load("collections:OrderedDict.fromkeys")("ab") == collections.OrderedDict.fromkeys("ab")
+for bad, cause in (("textwrap:nope", AttributeError), ("no_such_module_x:main", ImportError)):
+    try:
+        load(bad)
+    except LookupError as e:
+        assert bad in str(e) and isinstance(e.__cause__, cause)
+    else:
+        raise AssertionError(bad)`, `import importlib
+from functools import reduce
+def load(value):
+    module, _, path = value.partition(":")
+    try:
+        target = importlib.import_module(module.strip())
+        return reduce(getattr, path.strip().split("."), target) if path.strip() else target
+    except (ImportError, AttributeError) as e:
+        raise LookupError(f"cannot load {value!r}") from e`],
+],
+/* == end pyproject-deep == */
 };

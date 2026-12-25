@@ -195,4 +195,243 @@ uv python install 3.14` }],
   cheat: ["Wish `pyproject.toml` · choice `uv.lock` · installation `.venv` (never in Git).","`uv add`, `uv remove`, `uv add --dev`: wish, lock and environment change together.","`uv run cmd`: checks lock and environment, then starts; no activating.","CI: `uv sync --locked`; `--frozen` does not check; `uv lock --check` only checks.","Renew on purpose: `uv lock --upgrade`, `--upgrade-package name`; `uv tree --outdated`.","Tools: `uvx name`, `uv tool install`; scripts: `# /// script` (PEP 723), `uv add --script`.","Python: `uv python install`, `uv python pin`; `requires-python` is the promise to users.","Way out: `[project]` is a standard, `uv export --format requirements.txt` or `pylock.toml`."],
 }),
 /* == end uv-workflow == */
+/* == pyproject-deep == */
+'pyproject-deep': lesson({
+  min: 30,
+  learn: ["Name the three parts of the file: build system, project, tools","Fill in the metadata that users and tools really read","Tell apart dependencies, extras and dependency groups","Define commands and plug-ins with entry points","Say why the src folder finds mistakes early","Read a foreign pyproject.toml from top to bottom"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["build","[build-system]","gear","who builds it"],["project","[project]","doc","what it is and needs"],["groups","[dependency-groups]","layers","what developers need"],["tool","[tool.*]","filter","settings of the tools"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Seven files", h: "Where does it say what the project needs?", 
+      p: ["The project `postcard` has become a library that others install. In its folder lie `setup.py`, `setup.cfg`, `requirements.txt`, `requirements-dev.txt`, `MANIFEST.in`, `mypy.ini` and `pytest.ini`. The version stands in three of them, and in two it is wrong. Whoever wants to know what the project needs has to execute `setup.py`, a program that can do anything. And a colleague has just installed the package and gets `pytest` along with it, because somebody put it in the wrong list.",
+          "Today one file is enough: `pyproject.toml`. It is not a program but data, readable for every tool without running foreign code. It has three kinds of tables: who builds the package, what the package is, and how the tools are set. In this lesson we go through it from top to bottom, and at each line we ask who reads it. Most confusion disappears with this question."],
+      c: ["key","Data instead of a program, one file instead of seven."], on: ["project"], o: {"mem":{"l":"Seven files","c":["version in three files","one place in pyproject.toml","nobody has to run code to read it"],"hl":[2]}},
+      f: [["project","mem","good","one place in pyproject.toml"]], note: "pyproject.toml = [build-system] + [project] + [tool.*]", m: ["version in three files","one place in pyproject.toml","nobody has to run code to read it"] },
+    { tag: "THEORY", n: "Three kinds of tables", h: "Who reads which part?", 
+      p: ["`[build-system]` is read by the tool that wants to build your package, for instance pip or uv. It names the build backend and what this backend needs. `[project]` describes the package itself: name, version, dependencies, commands. Its keys are laid down in a standard, so every backend understands them, whether Hatchling, setuptools or uv_build. Since these are common, you can change the backend by changing three lines.",
+          "`[tool.something]` belongs to the tool with this name. The standard says nothing about the content, only that the name `tool.x` belongs to the project x on PyPI. So Ruff reads `[tool.ruff]`, pytest `[tool.pytest]`, and nobody else does. A fourth table is newer, `[dependency-groups]`: lists for developers that never get into the package. If a key does not work, first check whether it stands in the right table. TOML does not complain about a wrong place."],
+      c: ["key","The builder reads the first part, everybody the second, each tool its own."], on: ["build"], o: {"mem":{"l":"Three kinds of tables","c":["[tool.ruff] line-length = 100","only Ruff reads it","pip and uv ignore it"],"hl":[2]}},
+      f: [["build","mem","good","only Ruff reads it"]], note: "[build-system]  [project]  [dependency-groups]  [tool.ruff]", m: ["[tool.ruff] line-length = 100","only Ruff reads it","pip and uv ignore it"],
+      table: [["Table","Read by","Standard"],["`[build-system]`","pip, uv, build","PEP 517, 518"],["`[project]`","backend, tools, PyPI","PEP 621"],["`[dependency-groups]`","uv, pip, others","PEP 735"],["`[tool.x]`","only x","decided by x"]] },
+    { tag: "CONCEPT", n: "The build system", h: "What happens if these three lines are missing?", 
+      p: ["`requires` lists what must be installed in order to build, and `build-backend` names the object that is called. pip and uv create a separate, empty environment for this, install only `requires` into it, call the backend, and get a wheel. So the build does not depend on what happens to be installed at your place. If your build code imports something that is not listed, it fails at the user’s, even though it works for you.",
+          "If the table is missing, pip assumes setuptools, the old habit. uv in contrast takes a project without a build system as something that is not installed at all: the dependencies come into the environment, but your own code does not, and `[project.scripts]` has no effect. That is a common surprise. Give the backend a limit as well, since it is foreign code that decides what your package looks like. uv itself writes `uv_build>=0.14.0,<0.15`."],
+      c: ["key","The build runs in an empty environment with exactly what stands in `requires`."], on: ["build"], o: {"mem":{"l":"The build system","c":["no [build-system] under uv","the project itself is not installed","the command postcard does not exist"],"hl":[2]}},
+      f: [["build","mem","good","the project itself is not installed"]], note: "requires = [\"hatchling>=1.27\"]   build-backend = \"hatchling.build\"", m: ["no [build-system] under uv","the project itself is not installed","the command postcard does not exist"] },
+    { tag: "CONCEPT", n: "Who you are", h: "Which metadata does anyone read?", 
+      p: ["Only `name` and `version` are compulsory. The name on PyPI is compared in a normalised form: `Post_Card`, `post.card` and `post-card` are the same project. And it need not be the import name: you install `pillow` and import `PIL`. Users are grateful if you do not do this without need. `description` is the one line in the search results, `readme` becomes the page on PyPI, and `[project.urls]` gives the links at the side, where people look for the changelog and the bug tracker.",
+          "The licence has been a short expression since PEP 639: `license = \"MIT\"`, and `license-files = [\"LICENSE*\"]` names the files. The old form with a table, `{text = \"MIT\"}`, and the `License ::` classifiers are deprecated. Classifiers such as `Programming Language :: Python :: 3.14` are for people and for the search. They prevent nothing. Only one classifier has power: `Private :: Do Not Upload`, for PyPI refuses such a package. Good for everything internal."],
+      c: ["key","`name` and `version` are compulsory. The rest is written for people, except `requires-python`."], on: ["project"], o: {"mem":{"l":"Who you are","c":["internal package, somebody types publish","“Private :: Do Not Upload”","PyPI refuses it"],"hl":[2]}},
+      f: [["project","mem","good","“Private :: Do Not Upload”"]], note: "license = \"MIT\"   license-files = [\"LICENSE*\"]", m: ["internal package, somebody types publish","“Private :: Do Not Upload”","PyPI refuses it"] },
+    { tag: "CONCEPT", n: "requires-python", h: "What does one line decide for old Pythons?", 
+      p: ["`requires-python = \">=3.12\"` is the only one of the metadata that installers obey. pip on Python 3.11 looks at all versions of postcard, skips those that do not fit, and takes the last one that does. So users of old versions keep a working package although you go on. This works only if the entry is there from the beginning. If you forget it, 3.11 gets the new package and breaks at the first new syntax.",
+          "Now a temptation: `>=3.12,<3.15`, as protection against the future. Do not do it. When 3.15 appears, pip does not say “not supported”, it goes back to an old version of your package that did not have the limit yet, and installs that. In addition the resolver of every project that uses you gets this limit as well. So state the lower bound that you test, and no upper one."],
+      c: ["key","Lower bound yes, it protects old users. Upper bound no, it leads new ones to old packages."], on: ["project"], o: {"mem":{"l":"requires-python","c":["Python 3.11, postcard 2.0 needs 3.12","pip takes 1.9","the old user keeps a working version"],"hl":[2]}},
+      f: [["project","mem","good","pip takes 1.9"]], note: "requires-python = \">=3.12\"", m: ["Python 3.11, postcard 2.0 needs 3.12","pip takes 1.9","the old user keeps a working version"] },
+    { tag: "PROBLEM", n: "Which list?", h: "Why does every user get pytest?", 
+      p: ["Three lists look alike and mean different things. `dependencies`: without these the package does not run, every user gets them. `[project.optional-dependencies]`, called extras: a part for users who want more, `pip install postcard[pdf]`. They stand in the metadata of the wheel, are public, and are a promise. `[dependency-groups]`: what developers need, tests, linters, documentation. They do not get into the wheel, no user ever sees them.",
+          "In our project pytest stood in `dependencies`, so every user got it, with the risk of a conflict. For years people used an extra called `dev` instead, since there was nothing better. Then `pip install postcard[dev]` is publicly possible, and PyPI shows it. Since PEP 735 the group is the right place. `uv add --dev pytest` puts it there, `uv sync` installs the group `dev` by default, and pip knows `--group dev` since 25.1."],
+      c: ["warn","Ask: who needs it? Every user, some users, or only we?"], bad: ["groups"], o: {"mem":{"l":"Which list?","c":["pytest in dependencies","who needs it? only we","[dependency-groups] dev"],"hl":[2]}},
+      f: [["groups","mem","bad","who needs it? only we"]], note: "uv add httpx  ·  uv add --optional pdf reportlab  ·  uv add --dev pytest", m: ["pytest in dependencies","who needs it? only we","[dependency-groups] dev"],
+      table: [["List","Who gets it","In the wheel"],["`dependencies`","every user","yes"],["`optional-dependencies`","whoever writes `[pdf]`","yes, as an extra"],["`dependency-groups`","developers","no"]] },
+    { tag: "CONCEPT", n: "Extras", h: "How do I offer a part that not everybody wants?", 
+      p: ["postcard can produce PDF files, for which it needs `reportlab`, a large package. Most users only send e-mail. So `pdf = [\"reportlab>=4\"]` under `[project.optional-dependencies]`. In the code you import it only where it is used, and catch the error with a helpful sentence: `PDF needs an extra: pip install \"postcard[pdf]\"`. Without this sentence the user sees only `No module named 'reportlab'` and does not know what to do.",
+          "An extra may refer to others: `all = [\"postcard[pdf,sms]\"]`, with its own name, saves double lists. Two traps: an extra that does not exist is only a warning in pip, not an error, so `postcard[pfd]` installs without PDF. And extras can only add. There is no way today to leave something out by an extra. A proposal for default extras, PEP 771, is still a draft. So keep the core small from the beginning."],
+      c: ["key","An extra adds something. The code has to say which one is missing."], on: ["project"], o: {"mem":{"l":"Extras","c":["import reportlab fails","catch it, name the extra","the user knows the command"],"hl":[2]}},
+      f: [["project","mem","good","catch it, name the extra"]], note: "[project.optional-dependencies]   pdf = [\"reportlab>=4\"]", m: ["import reportlab fails","catch it, name the extra","the user knows the command"] },
+    { tag: "CONCEPT", n: "Dependency groups", h: "How do I avoid repeating myself in groups?", 
+      p: ["A group is a list with a name: `test = [\"pytest>=8\", \"coverage\"]`, `docs = [\"sphinx\"]`. A group can include another one: `dev = [{include-group = \"test\"}, \"ruff\"]`. The tool puts them together, and a circle is an error. In CI the job for the documentation installs only what it needs: `uv sync --only-group docs`, without your project. That saves time, and it works for projects without a build system too, for example a folder with scripts.",
+          "Before this, each tool had its own table: Poetry `[tool.poetry.group.dev]`, PDM another, uv `[tool.uv] dev-dependencies`. If you find these in older projects, they mean the same. The group is not a lock: it contains ranges, as `dependencies` does, and the exact versions stand in the lock. And whoever installs your package from PyPI cannot reach the groups. They exist only in the source code."],
+      c: ["key","Groups are lists for developers, may include each other, and stay in the repository."], on: ["groups"], o: {"mem":{"l":"Dependency groups","c":["dev = [{include-group = \"test\"}, \"ruff\"]","put together, circle = error","pytest, coverage, ruff"],"hl":[2]}},
+      f: [["groups","mem","good","put together, circle = error"]], note: "uv sync --group docs   ·   uv sync --only-group docs   ·   pip install --group test", m: ["dev = [{include-group = \"test\"}, \"ruff\"]","put together, circle = error","pytest, coverage, ruff"] },
+    { tag: "CONCEPT", n: "Entry points", h: "How does a function become a command?", 
+      p: ["`[project.scripts]` with `postcard = \"postcard.cli:main\"` means: when installing, make a small program `postcard` that imports `main` from `postcard.cli`, calls it, and hands its return value to `sys.exit`. So `main` returns None or 0 when all is well, otherwise a number or a text. On Windows a real `postcard.exe` is made. If you write the target wrongly, nobody notices when building, only at the first start.",
+          "Behind it there is a general mechanism. An entry point is a name in a group which points to an object, and it stands in the metadata of the installed package. `[project.entry-points.\"postcard.senders\"]` with `sms = \"postcard_sms:Sender\"` registers a plug-in. The host asks `importlib.metadata.entry_points(group=\"postcard.senders\")` and gets all that are installed, without knowing them. pytest finds its plug-ins exactly like this. The import only happens with `.load()`, so asking costs little."],
+      c: ["key","An entry point is a name in the metadata that points to an object in the code."], on: ["project"], o: {"mem":{"l":"Entry points","c":["postcard = \"postcard.cli:main\"","the installer writes a small program","sys.exit(main())"],"hl":[2]}},
+      f: [["project","mem","good","the installer writes a small program"]], note: "for ep in entry_points(group=\"postcard.senders\"): ep.load()", m: ["postcard = \"postcard.cli:main\"","the installer writes a small program","sys.exit(main())"] },
+    { tag: "PROBLEM", n: "The src folder", h: "Why did the tests find nothing?", 
+      p: ["A new subpackage `postcard/templates` was forgotten in the wheel. All tests are green, and the user gets a `ModuleNotFoundError`. The reason is the flat layout: the folder `postcard/` lies at the top, next to `tests/`. `python -m pytest` puts the current folder at the front of `sys.path`, so the tests import the folder and never the installed package. They test something the user will not get.",
+          "With the layout `src/postcard/` this is not possible, for the top folder contains nothing that could be imported. The tests only run if the package is installed, and it comes from the installation. For daily work it is installed as editable: a small entry points to `src`, and changes are effective at once. Honestly, an editable installation also sees the forgotten folder. So CI should build the wheel once, install it, and test that."],
+      c: ["warn","Test what the user gets: src folder, and once the finished wheel."], bad: ["project"], o: {"mem":{"l":"The src folder","c":["flat layout, templates missing in the wheel","tests import the folder","green, and broken at the user’s"],"hl":[2]}},
+      f: [["project","mem","bad","tests import the folder"]], note: "src/postcard/__init__.py   tests/test_send.py", m: ["flat layout, templates missing in the wheel","tests import the folder","green, and broken at the user’s"] },
+    { tag: "TRADE-OFF", n: "One place for the version", h: "Where does the version stand?", 
+      p: ["Three ways. Static in the file: `version = \"1.4.0\"`, readable for everybody, `uv version --bump minor` changes it. Simple, and enough for most. Or `dynamic = [\"version\"]`: the backend finds it, for example from `__version__` in the code. Or from the Git tag with a plug-in such as hatch-vcs or setuptools-scm: then no commit is needed for a version, but the build needs the Git history, and a shallow clone in CI gives `0.1.dev1`.",
+          "Whichever you take, there must be only one source. In the code you then ask the metadata of the installed package: `importlib.metadata.version(\"postcard\")`. A key must stand either statically or in `dynamic`; both at once is an error for `version`. In general the rule is: as much static as possible, since what is static every tool can read without building the package. This makes resolving quicker too."],
+      c: ["key","One source for the version. Static, if nothing speaks against it."], on: ["build"], o: {"mem":{"l":"One place for the version","c":["version in three files","one source, the code asks the metadata","never two different numbers"],"hl":[2]}},
+      f: [["build","mem","good","one source, the code asks the metadata"]], note: "from importlib.metadata import version;  __version__ = version(\"postcard\")", m: ["version in three files","one source, the code asks the metadata","never two different numbers"] },
+    { tag: "INTERVIEW", n: "Read this file", h: "“What does this pyproject.toml tell you?”", 
+      p: ["A good way through a foreign file: first the backend, then `requires-python`, then the dependencies, looking at the bounds: are there upper limits, are there exact pins with `==`? In a library pins are a mistake, since two such libraries can hardly be installed together. Then extras and groups, and whether test tools have strayed into `dependencies`. Then the commands, since they show where the program begins. Last the tool tables: how strict are Ruff and mypy?",
+          "Typical questions: “What is the difference between an extra and a group?” The extra is for users and stands in the published metadata, the group is for developers and does not. “Why not setup.py?” It has to be executed to learn the dependencies, and its result can differ from one computer to the next. It is not forbidden, for C extensions with setuptools one still finds it. “What is an editable install?” A pointer to the source instead of a copy."],
+      c: ["key","Backend, Python range, dependencies with bounds, extras and groups, commands, tools."], on: ["project"], o: {"mem":{"l":"Read this file","c":["requests==2.31.0 in a library","cannot be combined with others","a range in the library, the pin in the lock"],"hl":[2]}},
+      f: [["project","mem","good","cannot be combined with others"]], note: "“Who needs this line: every user, some, or only the developers?”", m: ["requests==2.31.0 in a library","cannot be combined with others","a range in the library, the pin in the lock"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["One file, three kinds of tables. `[build-system]` says who builds, `[project]` says what the package is and needs, `[tool.x]` belongs to the tool x. Of the metadata, installers obey the name, the dependencies and `requires-python`, the latter with a lower bound and without an upper one. Everything else is for people, and they are grateful for it.",
+          "Sort every dependency with the question who needs it. Every user: `dependencies`. Some: an extra, with an error message that names it. Only you: a group. Commands and plug-ins are entry points. The code lies under `src`, so that the tests test the installed package, and the version has one source. Next we look at what the entries `>=2,<3` mean exactly, and how a resolver finds a solution from hundreds of them."],
+      c: ["key","Who reads this line, and who needs this package? Two questions for the whole file."], on: ["build"], o: {"mem":{"l":"The rules","c":["seven files","three kinds of tables","one file every tool can read"],"hl":[2]}},
+      f: [["build","mem","good","three kinds of tables"]], note: "[build-system] · [project] · [dependency-groups] · [tool.*]", m: ["seven files","three kinds of tables","one file every tool can read"],
+      table: [["I want","Entry"],["a command","`[project.scripts] postcard = \"postcard.cli:main\"`"],["something optional for users","`[project.optional-dependencies]`"],["pytest and Ruff","`[dependency-groups] dev`"],["no old Pythons","`requires-python = \">=3.12\"`"],["never on PyPI","classifier `Private :: Do Not Upload`"],["settings of Ruff","`[tool.ruff]`"]] },
+  ],
+  code: { title: 'PYTHON', name: "read_project.py", src: `# Read a pyproject.toml like an installer, a builder and a reviewer
+import re
+import tomllib
+
+TEXT = '''
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "Post_Card"
+version = "1.4.0"
+description = "Send newsletters"
+requires-python = ">=3.12,<3.15"
+license = "MIT"
+dependencies = ["httpx>=0.27", "requests==2.31.0", "pytest>=8"]
+classifiers = ["License :: OSI Approved :: MIT License"]
+
+[project.optional-dependencies]
+pdf = ["reportlab>=4"]
+all = ["post-card[pdf]"]
+
+[project.scripts]
+postcard = "postcard.cli:main"
+
+[dependency-groups]
+test = ["pytest>=8", "coverage"]
+dev = [{include-group = "test"}, "ruff"]
+
+[tool.ruff]
+line-length = 100
+'''
+data = tomllib.loads(TEXT)
+project = data["project"]
+
+def normal(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+def package(requirement):
+    return normal(re.match(r"[A-Za-z0-9._-]+", requirement)[0])
+
+def group(name, path=()):
+    if name in path:
+        raise ValueError("circle: " + " > ".join((*path, name)))
+    out = []
+    for entry in data["dependency-groups"][name]:
+        out += group(entry["include-group"], (*path, name)) if isinstance(entry, dict) else [entry]
+    return out
+
+def extra(name):
+    out = []
+    for r in project["optional-dependencies"][name]:
+        inner = re.search(r"\\[(.*?)\\]", r)
+        if package(r) == normal(project["name"]) and inner:      # an extra of the package itself
+            for e in inner[1].split(","):
+                out += extra(e.strip())
+        else:
+            out.append(r)
+    return out
+
+print("on PyPI:", normal(project["name"]), "| built by:", data["build-system"]["build-backend"])
+print("user of [all] gets:", project["dependencies"] + extra("all"))
+print("developer gets also:", group("dev"))
+module, _, function = project["scripts"]["postcard"].partition(":")
+print(f"command postcard: from {module} import {function}; sys.exit({function}())")
+
+print("review:")
+for r in project["dependencies"]:
+    if "==" in r:
+        print("  pin in a library:", r)
+    if package(r) in {"pytest", "ruff", "mypy", "coverage"}:
+        print("  only developers need:", r)
+if "<" in project["requires-python"]:
+    print("  upper bound for Python leads new users to old versions")
+if any(c.startswith("License ::") for c in project["classifiers"]):
+    print("  licence classifiers are deprecated, \`license\` is enough")`, out: `on PyPI: post-card | built by: hatchling.build
+user of [all] gets: ['httpx>=0.27', 'requests==2.31.0', 'pytest>=8', 'reportlab>=4']
+developer gets also: ['pytest>=8', 'coverage', 'ruff']
+command postcard: from postcard.cli import main; sys.exit(main())
+review:
+  pin in a library: requests==2.31.0
+  only developers need: pytest>=8
+  upper bound for Python leads new users to old versions
+  licence classifiers are deprecated, \`license\` is enough
+` },
+  codes: [{ title: 'PYTHON', name: "flat_or_src.py", src: `# Why the src folder finds a forgotten subpackage: tests must see what the user gets
+import importlib
+import pathlib
+import sys
+import tempfile
+
+root = pathlib.Path(tempfile.mkdtemp())
+
+def write(path, text=""):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+def try_import(label, *paths):
+    for name in [m for m in sys.modules if m.split(".")[0] == "postcard"]:
+        del sys.modules[name]
+    importlib.invalidate_caches()
+    old = sys.path[:]
+    sys.path[:0] = [str(p) for p in paths]
+    try:
+        module = importlib.import_module("postcard.templates")
+        print(f"{label}: green, from {pathlib.Path(module.__file__).relative_to(root).parts[0]}/")
+    except ModuleNotFoundError as e:
+        print(f"{label}: {e}")
+    finally:
+        sys.path[:] = old
+
+for base in (root / "flat", root / "withsrc" / "src"):           # the source code
+    write(base / "postcard" / "__init__.py")
+    write(base / "postcard" / "templates" / "__init__.py", "HELLO = 'Dear reader'")
+write(root / "installed" / "postcard" / "__init__.py")          # the wheel: templates forgotten
+
+# pytest starts in the project folder, which stands at the front of sys.path
+try_import("flat layout", root / "flat", root / "installed")
+try_import("src layout ", root / "withsrc", root / "installed")
+print("the user sees the second line")`, out: `flat layout: green, from flat/
+src layout : No module named 'postcard.templates'
+the user sees the second line
+` }, { title: 'PYTHON', name: "pyproject.toml", norun: true, src: `# shown only: a complete file for a small library
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[project]
+name = "postcard"
+version = "1.4.0"
+description = "Send newsletters by e-mail, SMS or PDF"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE*"]
+dependencies = ["httpx>=0.27"]
+
+[project.optional-dependencies]
+pdf = ["reportlab>=4"]
+
+[project.scripts]
+postcard = "postcard.cli:main"
+
+[project.entry-points."postcard.senders"]
+email = "postcard.email:Sender"
+
+[project.urls]
+Changelog = "https://example.org/postcard/changelog"
+
+[dependency-groups]
+test = ["pytest>=8", "coverage"]
+dev = [{include-group = "test"}, "ruff", "mypy"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+strict = true` }],
+  quiz: [["Where does pytest belong?",["In dependencies","In [dependency-groups]","In [build-system] requires"],1,"Only developers need it, and groups do not get into the wheel."],["What happens with `requires-python = \">=3.12,<3.15\"` on Python 3.15?",["pip may take an older version of the package without this limit","pip always reports a clear error","Nothing, the entry is only for people"],0,"So give a lower bound only."],["What is the advantage of the src folder?",["Python starts faster","It is required by PyPI","Tests cannot import the source folder by accident"],2,"They see the installed package, as the user does."]],
+  cheat: ["`[build-system]`: requires + build-backend; builds run in an empty environment.","`[project]`: name, version compulsory; names are compared normalised (`Post_Card` = `post-card`).","`requires-python = \">=3.12\"`: lower bound yes, upper bound no.","`dependencies` every user · `optional-dependencies` whoever asks · `dependency-groups` only developers.","Groups: `{include-group = \"test\"}`; `uv sync --only-group docs`; `pip install --group test`.","`[project.scripts] name = \"module:function\"`; plug-ins: `[project.entry-points.\"group\"]`.","`src/` layout: tests see the installed package; in CI test the finished wheel once.","One source for the version; in the code `importlib.metadata.version(\"postcard\")`."],
+}),
+/* == end pyproject-deep == */
 };
