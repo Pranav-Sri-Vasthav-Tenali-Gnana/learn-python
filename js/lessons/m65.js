@@ -631,4 +631,260 @@ hidden error: ValueError
   cheat: ["First question: does it wait or calculate?","GIL: one thread runs bytecode, released while waiting, does not protect your data.","Calculates: processes (pickle, `__main__`). Few waits: threads. Many waits: asyncio. Must survive: job queue.","Race: read, switch, write. Lock around all three. Also possible with an `await` in between.","A blocking call in `async def` stops all: async library, `asyncio.to_thread`, process pool.","TaskGroup cancels the rest at an error; `gather` lets it run. Pass on `CancelledError`.","Memory: counting, `gc` for cycles, `weakref`. Leak: a cache without a limit, `tracemalloc`.","Faster: target, measure, do less, better algorithm, in one go, more cores."],
 }),
 /* == end interview-concurrency-internals == */
+/* == interview-web-python == */
+'interview-web-python': lesson({
+  min: 40,
+  learn: ["Tell the path of a request from the browser to the database and back","Recognise N+1 and repair it in Django and SQLAlchemy","Explain sessions, transactions and lost updates in a web application","Say when FastAPI uses a thread and what Depends does","Describe what a job queue guarantees and why tasks must be idempotent","Choose between Django, FastAPI and Flask with a reason"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["web","Request","route","server, middleware, view"],["db","Data","db","ORM, session, transaction"],["job","Jobs","loop","queue and worker"],["safe","Security","lock","login, CSRF, SQL"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One request", h: "What happens after the click?", 
+      p: ["“A user clicks on Buy. Tell me everything that happens until the answer is there.” This question suits every framework. The browser sends HTTP to a reverse proxy, such as nginx, which ends TLS and delivers static files. An application server, gunicorn or uvicorn, passes the request to your code by WSGI or ASGI. Middlewares run, the router finds the function, the input is checked, a session talks to the database, the answer is written as JSON or HTML, and middlewares see it on the way back.",
+          "Whoever tells this path calmly offers the interviewer ten places for the next question. So this lesson follows it: the server, the framework, the database, the jobs behind it, and security. The tables hold the short questions. You need not know all three frameworks equally well. Say honestly which one you have worked with, and explain the ideas, which are the same in all of them. The programs here run without any installed package, so that the ideas can be seen bare."],
+      c: ["key","Tell the path: proxy, server, middleware, router, check, database, answer."], on: ["web"], o: {"mem":{"l":"One request","c":["POST /orders","through six stations","201 Created and a job for the e-mail"],"hl":[2]}},
+      f: [["web","mem","good","through six stations"]], note: "browser → nginx → uvicorn → middleware → route → service → database", m: ["POST /orders","through six stations","201 Created and a job for the e-mail"] },
+    { tag: "THEORY", n: "WSGI and ASGI", h: "What lies between server and framework?", 
+      p: ["WSGI is an agreement from the year 2003: the application is a function `app(environ, start_response)`, which returns the body. One call handles one request, and the worker is occupied until the end. Flask uses it, and Django can. ASGI is the successor for async: `async def app(scope, receive, send)`. Here messages are received and sent, so that WebSockets and long streams work, and one worker can serve many waiting requests. FastAPI and Starlette build upon it, and Django offers it too.",
+          "The agreement has one big advantage: every server can run every framework. Gunicorn starts several worker processes, so that more than one core works and a crash hits only one of them. The rule of thumb for the number of synchronous workers is two times the cores plus one, then measure. The development server of a framework is never used in production, it is neither fast nor safe enough. With a memory leak in a library `--max-requests` restarts workers from time to time."],
+      c: ["key","WSGI: one call per request. ASGI: messages, so also WebSockets and many waiting requests."], on: ["web"], o: {"mem":{"l":"WSGI and ASGI","c":["4 cores, synchronous","2 × 4 + 1","9 workers as a starting point"],"hl":[2]}},
+      f: [["web","mem","good","2 × 4 + 1"]], note: "gunicorn shop.wsgi -w 9     uvicorn shop:app --workers 4", m: ["4 cores, synchronous","2 × 4 + 1","9 workers as a starting point"],
+      table: [["Question","Answer"],["WSGI or ASGI?","A synchronous call per request, or async messages with WebSockets."],["Why nginx in front?","TLS, static files, slow clients, limits, several servers."],["Why several workers?","Several cores, and one crash does not stop all."],["What is a middleware?","A layer around the application: sees each request and each answer."]] },
+    { tag: "CONCEPT", n: "Django", h: "What does Django bring, and how does a request run?", 
+      p: ["Django comes complete: ORM with migrations, admin, forms, templates, users and permissions, protection against the usual attacks. A request goes through the list `MIDDLEWARE` from top to bottom, then `urls.py` finds the view, the view uses models and templates, and the answer goes through the same middlewares from bottom to top. Therefore their order matters: the authentication needs the session, so it stands after it. Django calls its structure model, template, view, where the view is what others call a controller.",
+          "Often asked is where the logic belongs. Not into the view, since then it cannot be reused by a command or a job, and not into signals, since nobody sees them in the code. Good places are methods of the model or its manager, or simple functions in a `services.py`. Migrations are files that belong into git. In a running system a change goes in small steps: add a column that may be empty, deploy code that fills it, later demand it."],
+      c: ["key","Middlewares: down in the order of the list, back up in the opposite one. Logic into services, not into views."], on: ["web"], o: {"mem":{"l":"Django","c":["new required column","nullable, fill, then NOT NULL","no downtime"],"hl":[2]}},
+      f: [["web","mem","good","nullable, fill, then NOT NULL"]], note: "python manage.py makemigrations     python manage.py migrate", m: ["new required column","nullable, fill, then NOT NULL","no downtime"],
+      table: [["Question","Answer"],["What is a QuerySet?","A lazy query. It runs when it is looped over, counted, sliced with a step or printed."],["`null=True` or `blank=True`?","The database allows NULL, or the form allows empty."],["What do signals do?","Call functions at save and other events. Use them rarely, they are hidden."],["ForeignKey `on_delete`?","CASCADE, PROTECT, SET_NULL: what happens to the children."],["`get()` with no hit?","`DoesNotExist`; with several `MultipleObjectsReturned`."]] },
+    { tag: "PROBLEM", n: "N+1", h: "Why does one page need 101 queries?", 
+      p: ["`for order in Order.objects.all()[:100]: print(order.customer.name)`. The first query fetches 100 orders. Then each access to `customer` sends one more, so 101. On your own computer with ten rows nobody notices it, in production the page takes seconds. That is the N+1 problem, and it is asked in nearly every interview about web applications, because it exists with each ORM. You see it in the Django Debug Toolbar, or with `echo=True` in SQLAlchemy.",
+          "The repair in Django: `select_related(\"customer\")` for a single object, that is a JOIN in the same query. `prefetch_related(\"items\")` for many, that is a second query with `IN (…)`, joined in Python. In SQLAlchemy they are called `joinedload` and `selectinload`. Do not take a JOIN for two lists at the same time, since the rows multiply. And as a guard a test with `assertNumQueries(2)`, so that the error does not come back with the next template."],
+      c: ["warn","One object: `select_related` (JOIN). Many: `prefetch_related` (second query)."], bad: ["db"], o: {"mem":{"l":"N+1","c":["100 orders with customer","1 + 100 queries","1 with JOIN"],"hl":[2]}},
+      f: [["db","mem","bad","1 + 100 queries"]], note: "Order.objects.select_related(\"customer\").prefetch_related(\"items\")", m: ["100 orders with customer","1 + 100 queries","1 with JOIN"],
+      table: [["Question","Answer"],["How do you find N+1?","Count queries: toolbar, log, `assertNumQueries`."],["Why not always a JOIN?","With lists the parent’s data are repeated for each child."],["`only()` and `defer()`?","Fetch fewer columns. An access to a missing one sends a query."],["Why is `len(qs)` bad?","It fetches all rows. `qs.count()` lets the database count."]] },
+    { tag: "CONCEPT", n: "Transactions", h: "Two customers buy the last piece. And now?", 
+      p: ["Without care both read stock 1, both write 0, and two parcels are to be sent. A transaction alone does not prevent this at the usual isolation level read committed. There are three ways. Let the database calculate in one statement: `UPDATE … SET stock = stock - 1 WHERE id = 7 AND stock > 0` and look whether a row was changed; in Django `F(\"stock\") - 1` with a filter. Or lock the row: `select_for_update()`. Or a version number and trying again.",
+          "The second trap is the border between database and the outside. `transaction.atomic()` takes back the database, but no e-mail and no job that has already been started. If you start the job inside the block, the worker may look for the order before it is visible. So use `transaction.on_commit(lambda: send_mail.delay(order.id))`. Whoever wants to be completely safe writes the job into a table in the same transaction, the outbox, and a separate process sends it."],
+      c: ["warn","Reading, checking and writing in Python loses updates. Let the database calculate or lock the row."], on: ["db"], o: {"mem":{"l":"Transactions","c":["UPDATE … WHERE stock > 0","1 row or 0 rows","the second buyer hears “sold out”"],"hl":[2]}},
+      f: [["db","mem","good","1 row or 0 rows"]], note: "transaction.on_commit(lambda: send_mail.delay(order.id))", m: ["UPDATE … WHERE stock > 0","1 row or 0 rows","the second buyer hears “sold out”"],
+      table: [["Question","Answer"],["What does ACID mean?","All or nothing, valid rules, separated from others, permanent."],["Optimistic or pessimistic?","Check a version when writing, or lock when reading."],["Is `get_or_create` safe?","Only with a UNIQUE constraint in the database."],["What helps against a double click?","An idempotency key with UNIQUE."],["Which isolation level is usual?","Read committed in PostgreSQL, repeatable read in MySQL."]] },
+    { tag: "CONCEPT", n: "FastAPI", h: "`def` or `async def`: what is the difference?", 
+      p: ["An `async def` route runs directly in the event loop. If you call something blocking in it, all requests stand still. A normal `def` route is put by FastAPI into a thread pool, so blocking code does no harm there, but the pool is limited, 40 threads by default. So the rule is: async only if everything inside is awaited, otherwise `def`. The worst mixture is `async def` with a synchronous database session, and it is the most frequent one.",
+          "`Depends` is dependency injection: the route declares what it needs, and FastAPI calls these functions first, once per request, even if several ask for the same one. With `yield` there is a part before and one after, ideal for a session. In tests `app.dependency_overrides` replaces it. Types control the rest: path, query and body are read and checked, an error gives 422 with a precise description, and from the same types comes the documentation at `/docs`."],
+      c: ["key","async only with awaited calls. Otherwise `def`, FastAPI then uses a thread."], on: ["web"], o: {"mem":{"l":"FastAPI","c":["async def + requests.get","the loop stands still","def, or httpx with await"],"hl":[2]}},
+      f: [["web","mem","good","the loop stands still"]], note: "def get_db(): db = Session();  try: yield db  finally: db.close()", m: ["async def + requests.get","the loop stands still","def, or httpx with await"],
+      table: [["Question","Answer"],["What does `Depends` do?","Calls the function first, gives in the result, once per request."],["What does `response_model` do?","Filters and documents the output: no password hash gets out."],["Where do start and end belong?","Into the `lifespan` function: open pools, close pools."],["`BackgroundTasks` or Celery?","Small things after the answer, or work that must not be lost."],["Which code for wrong input?","422 by default, with the place of the error."]] },
+    { tag: "CONCEPT", n: "Validating", h: "Why three models for one user?", 
+      p: ["`UserIn` with a password, `UserOut` without, and the class of the database table. One model for all looks shorter, but it leads to two well-known holes. If the output uses the table class, a new column such as `password_hash` appears in the API by itself. If the input uses it, a client can send `is_admin: true` and it gets stored: mass assignment. Separate models say exactly what may come in and what may go out.",
+          "Pydantic converts while it validates: “5” becomes 5, unless you demand `strict`. Rules for a field stand in `Field(gt=0, max_length=50)`, those for several fields in a `model_validator`. By default unknown fields are ignored, with `extra=\"forbid\"` they are refused. The checking belongs to the border of the system. Inside, trust your types, and do not check the same thing on each level. The database keeps its constraints anyway, since not every write comes through your API."],
+      c: ["key","One model for input, one for output, one for the table. So no field slips through."], on: ["web"], o: {"mem":{"l":"Validating","c":["{\"name\": \"Ada\", \"is_admin\": true}","UserIn knows no is_admin","the field is dropped or refused"],"hl":[2]}},
+      f: [["web","mem","good","UserIn knows no is_admin"]], note: "class UserOut(BaseModel): id: int; name: str", m: ["{\"name\": \"Ada\", \"is_admin\": true}","UserIn knows no is_admin","the field is dropped or refused"],
+      table: [["Question","Answer"],["Pydantic or dataclass?","Checks and converts data from outside, or only holds data."],["DRF: what is a serializer?","The same task in Django: checks input, shapes output."],["What is mass assignment?","A client sets fields that it should not be able to set."],["400, 409 or 422?","Malformed, in conflict with the state, or understood but invalid."]] },
+    { tag: "CONCEPT", n: "Flask", h: "What are these contexts?", 
+      p: ["Flask is small: routes, requests, templates, and the rest by extensions. The strange thing is `from flask import request`: a global name, but different in every request. Behind it is a proxy that looks for the current request in a context variable. For each request Flask opens a request context, with `request` and `session`, and an application context, with `current_app` and `g`. Outside a request you get “Working outside of application context”. Then `with app.app_context():` helps.",
+          "Bigger applications are built with a function `create_app(config)`, the application factory, and with blueprints, which gather routes of a topic. The factory makes it possible to create an application with a test configuration for each test, and avoids circular imports, because extensions are created without an application and connected later with `init_app`. The `session` of Flask lies in the cookie, signed but not encrypted: the user can read it, but not change it. So no secrets in it."],
+      c: ["key","`request` is a proxy to the present request. `g` lives for one request, not longer."], on: ["web"], o: {"mem":{"l":"Flask","c":["current_app in a script","no context","with app.app_context():"],"hl":[2]}},
+      f: [["web","mem","good","no context"]], note: "def create_app(config): app = Flask(__name__); db.init_app(app); return app", m: ["current_app in a script","no context","with app.app_context():"],
+      table: [["Question","Answer"],["What is `g` for?","Things for the length of one request, for example a connection."],["What is a blueprint?","A group of routes that is registered on the application."],["Is the session cookie secret?","No, only signed. Everybody can read the content."],["Can Flask do `async def`?","Yes, but one worker stays occupied per request."]] },
+    { tag: "TRADE-OFF", n: "Which framework?", h: "“Django, FastAPI or Flask for a new project?”", 
+      p: ["Do not answer with a name but with the project. A shop with an admin area, users, forms and one team: Django, because everything fits together and a new colleague finds his way at once. A pure API with many waiting calls to other services, WebSockets, or a model for machine learning: FastAPI, since types, checks and documentation come from one source. A small internal tool or a very unusual structure: Flask, you add only what you need, but you also decide everything yourself.",
+          "Then the price. With Django one swims against the current if one does not want its ORM. FastAPI brings no ORM, no admin and no users, that is work which is easily forgotten in a comparison. And speed is nearly never the reason: the database takes 50 milliseconds, the framework one. The best sentence at the end is: “What does the team know?” Experience in the team weighs more than a benchmark, and that is what an experienced interviewer wants to hear."],
+      c: ["key","Django: complete. FastAPI: APIs with types and async. Flask: small and free. The team decides too."], on: ["web"], o: {"mem":{"l":"Which framework?","c":["50 ms database, 1 ms framework","which part decides?","not the benchmark of the framework"],"hl":[2]}},
+      f: [["web","mem","good","which part decides?"]], note: "Django + DRF | FastAPI + SQLAlchemy | Flask + extensions", m: ["50 ms database, 1 ms framework","which part decides?","not the benchmark of the framework"],
+      table: [["Situation","Choice"],["Admin, users, forms, one database","Django"],["API gateway in front of ten services","FastAPI"],["Webhook receiver with two routes","Flask or FastAPI"],["Existing Django, new API","Django REST Framework or Django Ninja, no second system"]] },
+    { tag: "CONCEPT", n: "SQLAlchemy", h: "What does the Session do?", 
+      p: ["The Engine holds the pool of connections, once per process. The Session is a workplace for one task, in the web for one request. It has an identity map: if you load row 7 twice, you get the same object. It is a unit of work: it notices changes and writes them together at `flush`, which happens by itself before queries and at `commit`. Flush sends SQL, but the transaction is still open. Only commit makes it permanent.",
+          "From this come the usual errors. A Session is not made for several threads or tasks at the same time. After `commit` the objects are expired and are loaded again at the next access. If the Session is closed by then, there is a `DetachedInstanceError`; load what you need before, or set `expire_on_commit=False`. With the async version lazy loading does not work at all, so write `selectinload`. In version 2 one writes `session.scalars(select(User).where(…))` instead of `session.query`."],
+      c: ["key","Engine once per process, Session once per request. flush sends, commit makes permanent."], on: ["db"], o: {"mem":{"l":"SQLAlchemy","c":["user.orders after the session is closed","lazy loading has no connection","DetachedInstanceError"],"hl":[2]}},
+      f: [["db","mem","good","lazy loading has no connection"]], note: "with Session(engine) as s, s.begin(): s.add(order)", m: ["user.orders after the session is closed","lazy loading has no connection","DetachedInstanceError"],
+      table: [["Question","Answer"],["flush or commit?","SQL is sent within the transaction, or the transaction is ended."],["What is the identity map?","One object for each row within a Session."],["Core or ORM?","SQL as Python expressions, or objects on top of it."],["Why Alembic?","Changes of the schema as files in git, forwards and backwards."],["How big is the pool?","5 plus 10 more by default, per process."]] },
+    { tag: "CONCEPT", n: "Celery", h: "What does a job queue guarantee?", 
+      p: ["The web process writes a message into a broker, Redis or RabbitMQ, and answers at once. A worker takes it and does the work. So slow and unreliable things leave the request: e-mails, reports, calls to other services. By default a message is confirmed before the task starts: if the worker dies, the task is lost. With `acks_late=True` it is confirmed afterwards: then it can run twice. “Exactly once” does not exist, you choose between at most once and at least once.",
+          "So the most important sentence is: tasks must be idempotent, running twice must do no harm. Check first whether it is already done, or use a UNIQUE key. Further rules: pass ids, not objects, since the object may have changed and must be readable as JSON. Repeat with growing pauses and some chance in them, `retry_backoff=True`, and only for errors that go away. Set time limits. And watch the length of the queue, it shows trouble first."],
+      c: ["warn","At least once means: sometimes twice. Make tasks idempotent and pass ids."], on: ["job"], o: {"mem":{"l":"Celery","c":["worker dies after the payment, before the ack","the message comes again","already paid: do nothing"],"hl":[2]}},
+      f: [["job","mem","good","the message comes again"]], note: "@app.task(acks_late=True, autoretry_for=(ConnectionError,), retry_backoff=True)", m: ["worker dies after the payment, before the ack","the message comes again","already paid: do nothing"],
+      table: [["Question","Answer"],["Broker or result backend?","Carries the messages, or keeps the results."],["What does `beat` do?","Sends tasks at fixed times. Only one may run."],["Why ids and not objects?","Small, readable, and the worker sees the present state."],["What about a task that always fails?","Limit the attempts, then a dead letter queue and an alarm."],["Is there something smaller?","RQ, Dramatiq, or tasks in Django itself since 6.0, with a worker of your choice."]] },
+    { tag: "THEORY", n: "Security", h: "Session or token, CSRF or CORS?", 
+      p: ["A session keeps the state on the server and gives the browser only a random number in a cookie. It can be ended at once. A JWT contains the data itself, signed, so that several services can check it without a database, but it is valid until it expires. So give it a short life, and add a refresh token that can be blocked. For an ordinary website the session cookie with `HttpOnly`, `Secure` and `SameSite` is the simpler and safer choice.",
+          "CSRF: a foreign page lets the browser send a request, and the cookie goes along by itself. A secret token in the form helps, which the foreign page does not know. CORS is something different: it permits the JavaScript of another origin to read answers, so it loosens a protection of the browser. It protects no server. SQL injection is prevented by parameters, never by string formatting, and XSS by the automatic escaping of the templates. Passwords are stored with Argon2 or bcrypt."],
+      c: ["key","CSRF: the cookie comes along by itself. CORS: a permission, no protection. SQL: only parameters."], on: ["safe"], o: {"mem":{"l":"Security","c":["f\"… WHERE name = '{name}'\"","name = \"' OR 1=1 --\"","all rows; with parameters none"],"hl":[2]}},
+      f: [["safe","mem","good","name = \"' OR 1=1 --\""]], note: "cur.execute(\"SELECT … WHERE name = ?\", (name,))", m: ["f\"… WHERE name = '{name}'\"","name = \"' OR 1=1 --\"","all rows; with parameters none"],
+      table: [["Question","Answer"],["401 or 403?","Not logged in, or logged in but not allowed."],["Where does the browser keep a JWT?","Best in an HttpOnly cookie. localStorage can be read by every script."],["What is IDOR?","`/orders/8` shows a foreign order, since nobody checks the owner."],["Why bcrypt and not SHA-256?","It is slow on purpose and has a salt."],["Where do secrets live?","In the environment or a vault, never in git."]] },
+    { tag: "INTERVIEW", n: "Calculating", h: "“Too many connections.” Why?", 
+      p: ["Give a calculation, not a guess. Four servers, each with nine gunicorn workers, each worker is a process with its own pool of up to 15 connections: 4 × 9 × 15 = 540. PostgreSQL allows 100 by default. It worked in the test, because there was one server. The repair: smaller pools, since a synchronous worker needs hardly more than one connection, or a pooler such as PgBouncer in front of the database. More `max_connections` costs memory and only moves the problem.",
+          "The same way of thinking answers “How many requests can we serve?” A synchronous worker with 100 milliseconds per request manages ten per second. 36 workers manage 360 at best. If the request falls to 50 milliseconds, because an index was missing, it doubles, without a new server. And for paging: `OFFSET 100000` reads and throws away 100,000 rows. Better `WHERE id > last_seen ORDER BY id LIMIT 20`. Such small calculations convince more than names of products."],
+      c: ["key","Servers × workers × pool size = connections. Calculate before you turn a knob."], on: ["db"], o: {"mem":{"l":"Calculating","c":["4 × 9 × 15","540 wanted, 100 allowed","pool of 2, or PgBouncer"],"hl":[2]}},
+      f: [["db","mem","good","540 wanted, 100 allowed"]], note: "requests per second ≈ workers / seconds per request", m: ["4 × 9 × 15","540 wanted, 100 allowed","pool of 2, or PgBouncer"],
+      table: [["Question","Answer"],["What does PgBouncer do?","Many clients share few real connections."],["Why is a big OFFSET slow?","The rows before are read and thrown away."],["How do you cache in the web?","HTTP headers, then Redis with an expiry, and a plan for deleting."],["How do you test a view?","With the test client, a real test database, and replaced foreign services."]] },
+    { tag: "RECAP", n: "The map", h: "What must sit?", 
+      p: ["Tell the path of a request: proxy, server, middleware, router, validation, service, database, answer. WSGI is one call per request, ASGI is messages. In FastAPI `async def` only with awaited calls. In Flask `request` is a proxy to the context. In Django QuerySets are lazy, and N+1 is repaired with `select_related` and `prefetch_related`. In SQLAlchemy the Session belongs to one request, flush sends and commit makes permanent.",
+          "Then the three sentences that show experience. “Reading and writing in Python loses updates, so I let the database calculate.” “The queue delivers at least once, so my tasks are idempotent.” “Servers times workers times pool is the number of connections.” Each of them invites a story from your own project; prepare it. The next lesson turns to something completely different: one hundred small programs whose output you must predict, from simple to nasty."],
+      c: ["key","Path, N+1, lost update, Session, idempotent, connections."], on: ["web"], o: {"mem":{"l":"The map","c":["a web question","place it on the path","mechanism, trap, repair"],"hl":[2]}},
+      f: [["web","mem","good","place it on the path"]], note: "select_related · F() · on_commit · Depends · acks_late · SameSite", m: ["a web question","place it on the path","mechanism, trap, repair"],
+      table: [["Keyword","One sentence"],["N+1","one query for the list, one more for each row"],["Depends","declared needs, called once per request"],["flush","sends SQL, the transaction stays open"],["idempotent","twice does the same as once"],["CORS","a permission for foreign origins, no protection of the server"]] },
+  ],
+  code: { title: 'PYTHON', name: "queries.py", src: `"""N+1, the lost update, and paging, counted with sqlite3."""
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+    CREATE TABLE customer(id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INT, total INT);
+    CREATE TABLE product(id INTEGER PRIMARY KEY, stock INT CHECK (stock >= 0));
+    INSERT INTO product VALUES (7, 1);
+""")
+db.executemany("INSERT INTO customer VALUES (?, ?)", [(i, f"c{i}") for i in range(1, 11)])
+db.executemany("INSERT INTO orders VALUES (?, ?, ?)", [(i, i % 10 + 1, i * 5) for i in range(1, 101)])
+
+count = 0
+def ask(sql, *args):
+    global count
+    count += 1
+    return db.execute(sql, args).fetchall()
+
+lazy = []
+for oid, cid in ask("SELECT id, customer_id FROM orders"):
+    lazy.append((oid, ask("SELECT name FROM customer WHERE id = ?", cid)[0][0]))
+print("lazy loading:", count, "queries")
+
+count = 0
+joined = ask("SELECT o.id, c.name FROM orders o JOIN customer c ON c.id = o.customer_id ORDER BY o.id")
+print("JOIN (select_related):", count, "query, same result:", joined == lazy)
+
+count = 0
+rows = ask("SELECT id, customer_id FROM orders")
+ids = sorted({cid for _, cid in rows})
+names = dict(ask(f"SELECT id, name FROM customer WHERE id IN ({','.join('?' * len(ids))})", *ids))
+print("IN (prefetch_related):", count, "queries, same result:", [(o, names[c]) for o, c in rows] == lazy)
+
+# two buyers read before one of them writes
+seen = [ask("SELECT stock FROM product WHERE id = 7")[0][0] for _ in range(2)]
+print("both saw", seen, "-> two parcels, one piece")
+for buyer in ("Ada", "Bob"):
+    done = db.execute("UPDATE product SET stock = stock - 1 WHERE id = 7 AND stock > 0").rowcount
+    print(f"  {buyer}:", "bought" if done else "sold out")
+
+last, pages = 0, []
+while page := ask("SELECT id FROM orders WHERE id > ? ORDER BY id LIMIT 40", last):
+    last = page[-1][0]
+    pages.append(len(page))
+print("pages without OFFSET:", pages)
+
+evil = "' OR 1=1 --"
+print("formatted:", len(ask(f"SELECT * FROM customer WHERE name = '{evil}'")),
+      "rows | parameter:", len(ask("SELECT * FROM customer WHERE name = ?", evil)), "rows")`, out: `lazy loading: 101 queries
+JOIN (select_related): 1 query, same result: True
+IN (prefetch_related): 2 queries, same result: True
+both saw [1, 1] -> two parcels, one piece
+  Ada: bought
+  Bob: sold out
+pages without OFFSET: [40, 40, 20]
+formatted: 10 rows | parameter: 0 rows
+` },
+  codes: [{ title: 'PYTHON', name: "tiny_wsgi.py", src: `"""A web framework in a few lines: WSGI, routes, middleware, validation."""
+import io
+import json
+
+routes = {}
+def route(method, path):
+    def add(f):
+        routes[method, path] = f
+        return f
+    return add
+
+@route("GET", "/health")
+def health(body):
+    return 200, {"ok": True}
+
+@route("POST", "/users")
+def create_user(body):
+    allowed = {"name"}                           # the input model: no is_admin
+    if not isinstance(body.get("name"), str) or not body["name"]:
+        return 422, {"field": "name", "error": "text expected"}
+    return 201, {"id": 1, **{k: v for k, v in body.items() if k in allowed}}
+
+def app(environ, start_response):                # this is all that WSGI demands
+    key = environ["REQUEST_METHOD"], environ["PATH_INFO"]
+    if key in routes:
+        raw = environ["wsgi.input"].read() or b"{}"
+        status, data = routes[key](json.loads(raw))
+    else:
+        known = any(path == key[1] for _, path in routes)
+        status, data = (405, {"error": "method"}) if known else (404, {"error": "path"})
+    start_response(str(status), [("Content-Type", "application/json")])
+    return [json.dumps(data).encode()]
+
+def middleware(name, inner):                     # an onion: down and up again
+    def layer(environ, start_response):
+        trace.append(f">{name}")
+        answer = inner(environ, start_response)
+        trace.append(f"<{name}")
+        return answer
+    return layer
+
+trace = []
+app = middleware("log", middleware("auth", app))
+
+def call(method, path, body=None):
+    seen = []
+    env = {"REQUEST_METHOD": method, "PATH_INFO": path,
+           "wsgi.input": io.BytesIO(json.dumps(body).encode() if body else b"")}
+    out = b"".join(app(env, lambda status, headers: seen.append(status)))
+    print(method, path, "->", seen[0], out.decode())
+
+call("GET", "/health")
+print(" ".join(trace))
+call("POST", "/users", {"name": "Ada", "is_admin": True})
+call("POST", "/users", {"name": ""})
+call("GET", "/users")
+call("GET", "/nothing")`, out: `GET /health -> 200 {"ok": true}
+>log >auth <auth <log
+POST /users -> 201 {"id": 1, "name": "Ada"}
+POST /users -> 422 {"field": "name", "error": "text expected"}
+GET /users -> 405 {"error": "method"}
+GET /nothing -> 404 {"error": "path"}
+` }, { title: 'PYTHON', name: "worker.py", src: `"""At least once: why a task must be idempotent."""
+from collections import deque
+
+class Crash(Exception): ...
+
+def run(task, messages, acks_late):
+    queue, crashed = deque(messages), False
+    while queue:
+        message = queue.popleft()
+        try:
+            task(message)
+            if message == "order-2" and not crashed:
+                crashed = True
+                raise Crash                      # after the work, before the late ack
+        except Crash:
+            if acks_late:
+                queue.append(message)            # nobody confirmed: it comes again
+
+charged = []
+def naive(order):
+    charged.append(order)
+
+keys = set()                                     # in reality a UNIQUE column
+def idempotent(order):
+    if order in keys:
+        return
+    keys.add(order)
+    charged.append(order)
+
+orders = ["order-1", "order-2", "order-3"]
+for task in (naive, idempotent):
+    charged.clear()
+    run(task, orders, acks_late=True)
+    print(f"{task.__name__:<11}", charged)
+
+pause = [min(60, 2 ** n) for n in range(8)]
+print("pauses before new attempts:", pause)`, out: `naive       ['order-1', 'order-2', 'order-3', 'order-2']
+idempotent  ['order-1', 'order-2', 'order-3']
+pauses before new attempts: [1, 2, 4, 8, 16, 32, 60, 60]
+` }],
+  quiz: [["100 orders are listed with the name of the customer. The log shows 101 queries. What helps in Django?",["`select_related(\"customer\")`","A bigger connection pool","`Order.objects.all().cache()`"],0,"One object per row: a JOIN in the same query."],["A FastAPI route is `async def` and uses a synchronous database driver. What happens under load?",["FastAPI puts the call into a thread by itself","Each query stops all other requests of this worker","Nothing special"],1,"Only normal `def` routes go into the thread pool."],["A queue delivers at least once. What follows for the task?",["It must be fast","It must be idempotent","It must return a result"],1,"It can run twice, for example if the worker dies before the confirmation."]],
+  cheat: ["Path: proxy → WSGI/ASGI server → middleware → router → validation → service → database.","N+1: `select_related` / `joinedload` for one, `prefetch_related` / `selectinload` for many.","Last piece: `UPDATE … WHERE stock > 0`, `F()`, `select_for_update()`. Jobs with `on_commit`.","FastAPI: `async def` only if everything is awaited, otherwise `def` (thread pool). `Depends` with `yield`.","Session per request, Engine per process. flush sends, commit makes permanent.","Celery: at least once, so idempotent; ids instead of objects; retries with growing pauses.","401 not logged in, 403 not allowed, 409 conflict, 422 invalid. CORS is a permission, no protection.","Connections = servers × workers × pool. Paging: `WHERE id > last` instead of OFFSET."],
+}),
+/* == end interview-web-python == */
 };

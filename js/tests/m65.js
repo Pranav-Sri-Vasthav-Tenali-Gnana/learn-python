@@ -827,4 +827,329 @@ assert find_deadlock(holds, waits) is None`, `def find_deadlock(holds, waits):
     return None`],
 ],
 /* == end interview-concurrency-internals == */
+/* == interview-web-python == */
+'interview-web-python': [
+  ["m", "What is the main difference between WSGI and ASGI?", ["WSGI is faster","WSGI is one synchronous call per request, ASGI works with async messages","ASGI works only with FastAPI","WSGI cannot send JSON"], 1, "That is why ASGI can do WebSockets and hold many waiting requests in one worker."],
+  ["m", "In which order do the middlewares of Django see the answer?", ["In the opposite order of the list","In the order of the list","Only the first one sees it","In the order of the alphabet"], 0, "Like an onion: on the way in from top to bottom, on the way back from bottom to top."],
+  ["m", "When does `qs = User.objects.filter(active=True)` send a query?", ["At once","At the import of the model","Only when the result is needed, for example in a loop","When the transaction ends"], 2, "QuerySets are lazy. So you can go on filtering without a query."],
+  ["m", "A page shows 50 authors, each with a list of books. What fits in Django?", ["`select_related(\"books\")`","`only(\"books\")`","`defer(\"books\")`","`prefetch_related(\"books\")`"], 3, "For many children a second query with IN. select_related can only follow single objects."],
+  ["m", "Two requests decrease the stock at the same time. What is safe?", ["`p.stock -= 1; p.save()`","`filter(id=7, stock__gt=0).update(stock=F(\"stock\") - 1)` and checking the number of rows","The first line within `atomic()`","`time.sleep` between them"], 1, "The database checks and calculates in one statement. The second request changes 0 rows."],
+  ["m", "Why `transaction.on_commit(…)` when starting a job?", ["The job becomes faster","It makes the job idempotent","Otherwise the worker could look for the order before it is visible","Celery demands it"], 2, "And if the transaction is taken back, no job is started for something that does not exist."],
+  ["m", "A normal `def` route in FastAPI: where does it run?", ["In a thread pool","In the event loop","In a new process","It is not allowed"], 0, "That is why blocking code is harmless there. The pool is limited, however."],
+  ["m", "What does `response_model=UserOut` do?", ["It checks the input","It creates a table","It makes the route faster","It limits the output to the declared fields and documents them"], 3, "So a password hash does not get out, even if the function returns the whole object."],
+  ["m", "`Depends(get_db)` occurs three times in the dependencies of one request. How often does get_db run?", ["Three times","Once, the result is kept for the request","Once per process","Not at all"], 1, "With `use_cache=False` it would run each time."],
+  ["m", "What does `request` in Flask really refer to?", ["A global variable that is overwritten at each request","The last request of the process","A proxy that finds the request of the current context","A copy of the environment"], 2, "That is why two requests at the same time do not get mixed up."],
+  ["m", "The content of the Flask session cookie: what is true?", ["It is encrypted","It lies on the server","The user can change it without being noticed","It is signed: readable for the user, but not changeable"], 3, "So put no secrets into it."],
+  ["m", "What does `session.flush()` do in SQLAlchemy?", ["It sends the pending SQL, the transaction stays open","It makes the changes permanent","It empties the Session","It closes the connection"], 0, "Only commit makes permanent. After a flush you already know the new id, for example."],
+  ["m", "“DetachedInstanceError” when reading `user.orders`. What is the cause?", ["The table is missing","The user has no orders","Lazy loading was wanted after the Session was closed","The pool is too big"], 2, "Load what you need while the Session is open, for example with selectinload."],
+  ["m", "What does Celery do with `acks_late=True` if the worker dies in the middle of a task?", ["The task is lost","The message is delivered again, so the task can run twice","The task goes on at the same line","The broker finishes it"], 1, "At least once. Hence the demand that tasks are idempotent."],
+  ["m", "Why does one pass `order.id` and not the order to a task?", ["Celery only knows numbers","Ids are secret","It saves a database query","The message stays small, and the worker reads the present state"], 3, "An object sent along could be out of date and would have to be serialized."],
+  ["m", "What does CSRF protection prevent?", ["That a foreign page sends requests with the user’s cookie","That JavaScript reads answers of other origins","That SQL is injected","That passwords are guessed"], 0, "The foreign page does not know the secret token in the form."],
+  ["m", "What does CORS do?", ["It protects the server from attacks","It encrypts the connection","It lets the browser allow scripts of certain other origins to read answers","It replaces the login"], 2, "It loosens a rule of the browser. curl does not care about it."],
+  ["m", "A logged-in user opens an order of somebody else. Which status fits?", ["401","400","500","403, or 404 if its existence shall stay hidden"], 3, "401 means: not logged in."],
+  ["m", "3 servers, 8 workers each, pool of up to 15 per process. How many connections at most?", ["24","45","360","120"], 2, "3 × 8 × 15. PostgreSQL allows 100 by default."],
+  ["m", "Why is `OFFSET 100000 LIMIT 20` slow?", ["OFFSET locks the table","The database reads 100,000 rows and throws them away","LIMIT is not allowed with OFFSET","It sends 100,020 rows to the client"], 1, "Better: `WHERE id > last ORDER BY id LIMIT 20`."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE p(id INT, stock INT)")
+db.execute("INSERT INTO p VALUES (1, 2)")
+out = []
+for _ in range(3):
+    c = db.execute("UPDATE p SET stock = stock - 1 WHERE id = 1 AND stock > 0")
+    out.append(c.rowcount)
+print(out, db.execute("SELECT stock FROM p").fetchone())`, ["[1, 1, 1] (-1,)","[1, 1, 0] 0","[1, 1, 0] (0,)","[2, 1, 0] (0,)"], 2, "The third finds no row that fits. fetchone returns a tuple."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE t(x INT)")
+db.commit()
+try:
+    with db:
+        db.execute("INSERT INTO t VALUES (1)")
+        raise ValueError
+except ValueError:
+    pass
+with db:
+    db.execute("INSERT INTO t VALUES (2)")
+print(db.execute("SELECT x FROM t").fetchall())`, ["[(2,)]","[(1,), (2,)]","[]","[2]"], 0, "The with block takes back the first insert because of the exception and confirms the second."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE u(name TEXT)")
+db.executemany("INSERT INTO u VALUES (?)", [("ada",), ("bob",)])
+n = "x' OR '1'='1"
+a = db.execute(f"SELECT * FROM u WHERE name = '{n}'").fetchall()
+b = db.execute("SELECT * FROM u WHERE name = ?", (n,)).fetchall()
+print(len(a), len(b))`, ["0 0","2 2","0 2","2 0"], 3, "Formatted into the text, the input becomes SQL. As a parameter it stays a value."],
+  ["o", `def mw(name, app):
+    def layer(x):
+        return f"{name}({app(x)})"
+    return layer
+app = lambda x: x.upper()
+for n in ["gzip", "auth", "log"]:
+    app = mw(n, app)
+print(app("hi"))`, ["gzip(auth(log(HI)))","log(auth(gzip(HI)))","LOG(AUTH(GZIP(HI)))","log(auth(gzip(hi)))"], 1, "The one wrapped last is on the outside and sees the request first."],
+  ["o", `def get_db():
+    print("open", end=" ")
+    try:
+        yield "db"
+    finally:
+        print("close")
+gen = get_db()
+db = next(gen)
+print("route uses", db, end=" ")
+gen.close()`, ["open close route uses db","route uses db open close","open route uses db close","open route uses db"], 2, "A dependency with yield: the part before, the route, then finally."],
+  ["o", `import json
+class User:
+    def __init__(self):
+        self.name, self.password_hash = "ada", "x9"
+def out(u, fields=("name",)):
+    return json.dumps({k: v for k, v in vars(u).items() if k in fields})
+u = User()
+u.is_admin = True
+print(out(u))`, ["{\"name\": \"ada\"}","{\"name\": \"ada\", \"is_admin\": true}","{\"name\": \"ada\", \"password_hash\": \"x9\"}","{'name': 'ada'}"], 0, "A list of allowed fields lets nothing new slip through. JSON has double quotes."],
+  ["o", `from contextvars import ContextVar, copy_context
+request = ContextVar("request", default=None)
+def handle(path):
+    request.set(path)
+    return view()
+def view():
+    return request.get()
+a = copy_context().run(handle, "/a")
+b = copy_context().run(handle, "/b")
+print(a, b, request.get())`, ["/a /b /b","/b /b None","None None None","/a /b None"], 3, "This is how `flask.request` works: one value per context, and nothing remains outside."],
+  ["o", `done = set()
+sent = []
+def mail(order):
+    if order in done:
+        return "skip"
+    sent.append(order)
+    done.add(order)
+    return "sent"
+print([mail(o) for o in (1, 2, 1, 1)], sent)`, ["['sent', 'sent', 'sent', 'sent'] [1, 2, 1, 1]","['sent', 'sent', 'skip', 'skip'] [1, 2]","['sent', 'sent', 'skip', 'skip'] [1, 2, 1]","['skip', 'skip', 'sent', 'sent'] [1, 1]"], 1, "Idempotent: repeated deliveries do no harm."],
+  ["o", `import base64, json
+payload = base64.urlsafe_b64encode(json.dumps({"sub": 7}).encode()).rstrip(b"=")
+token = b"header." + payload + b".signature"
+part = token.split(b".")[1]
+print(json.loads(base64.urlsafe_b64decode(part + b"=" * (-len(part) % 4))))`, ["an error, the key is missing","b'{\"sub\": 7}'","{'sub': 7}","{\"sub\": 7}"], 2, "A JWT is signed, not encrypted. Everybody can read the content without a key."],
+  ["o", `queries = []
+class Order:
+    def __init__(self, i): self.i = i
+    @property
+    def customer(self):
+        queries.append(self.i)
+        return f"c{self.i}"
+orders = [Order(i) for i in range(3)]
+names = [o.customer for o in orders if o.customer != "c1"]
+print(len(queries), names)`, ["3 ['c0', 'c2']","2 ['c0', 'c2']","6 ['c0', 'c2']","5 ['c0', 'c2']"], 3, "Three times for the condition and twice for the result. Lazy access hides queries."],
+  ["o", `from urllib.parse import urlencode, parse_qs
+q = urlencode({"q": "a&b", "tag": ["x", "y"]}, doseq=True)
+print(q, parse_qs(q)["tag"])`, ["q=a%26b&tag=x&tag=y ['x', 'y']","q=a&b&tag=x&tag=y ['x', 'y']","q=a%26b&tag=x,y ['x,y']","q=a%26b&tag=x&tag=y y"], 0, "The & in the value is encoded. A name may occur several times, so parse_qs gives lists."],
+  ["o", `from http import HTTPStatus as H
+def status(user, owner):
+    if user is None:
+        return H.UNAUTHORIZED
+    return H.OK if user == owner else H.FORBIDDEN
+print(status(None, 1).value, status(2, 1).value, status(1, 1) == 200)`, ["403 401 True","401 403 False","401 403 True","401 404 True"], 2, "HTTPStatus is an IntEnum, so it is equal to the number."],
+  ["t", "“What happens from the click on Buy until the answer?”", "The browser sends a POST over HTTPS. A reverse proxy ends TLS and passes it to an application server such as uvicorn, which calls my application by ASGI. Middlewares give it an id, look at the login and measure the time. The router finds the function, the body is validated. A service opens a transaction, decreases the stock with a condition and stores the order. After the commit a job for the e-mail is put into the queue. The answer 201 with the new address goes back through the middlewares."],
+  ["t", "“What is the N+1 problem, how do you find it, how do you repair it?”", "One query fetches a list, and then each row sends one more because a related object is loaded only at the access. With 100 rows it is 101. I find it by counting queries: Debug Toolbar, `echo=True`, the tracing, or a test with `assertNumQueries`. In Django I use `select_related` for single objects, that is a JOIN, and `prefetch_related` for lists, that is a second query with IN. In SQLAlchemy `joinedload` and `selectinload`. A test then guards the number."],
+  ["t", "“When do you write async def in FastAPI and when def?”", "async def if everything that waits is awaited: httpx, an async database driver. The function then runs in the event loop, and a blocking call would stop all requests of the worker. With synchronous libraries I write def, FastAPI then runs the function in a thread pool of limited size. Mixing is the usual mistake: async def with a synchronous Session. If I need one synchronous call in an async route, I use `run_in_threadpool` or `asyncio.to_thread`. Calculations belong into a worker."],
+  ["t", "“How do you prevent the last piece from being sold twice?”", "Not by reading, checking and writing in Python, since two requests can read the same stock, even inside a transaction at read committed. The simplest way is one statement: UPDATE stock minus 1 WHERE stock is greater than 0, then I look at the number of changed rows. If more logic is needed, I lock the row with SELECT FOR UPDATE, `select_for_update()` in Django. With rare conflicts a version column works, and the loser tries again. In addition a CHECK constraint stands in the table."],
+  ["t", "“Explain the Session of SQLAlchemy.”", "It is the workplace for one task, in the web for one request. It holds objects in the identity map, so each row exists once as an object. It collects changes and sends them at flush, sorted by their dependencies. flush happens by itself before queries and at commit. commit makes permanent and marks the objects as expired, so the next access loads again. It is not made for several threads. The Engine with the pool, on the other hand, exists once per process and is shared."],
+  ["t", "“Django, FastAPI or Flask?”", "It depends on the project and the team. With users, admin, forms and one relational database I take Django, since all this is ready and fits together. For an API with much waiting for other services or with WebSockets I take FastAPI, where validation and documentation come from the types; but ORM, login and admin I must choose myself. Flask for small services with an unusual structure. Speed of the framework is hardly ever decisive, the database takes much longer. What the team knows weighs heavily."],
+  ["t", "“What does a job queue guarantee? How do you write good tasks?”", "Depending on the time of the confirmation: at most once, if the message is confirmed before the work, or at least once, if after it. Exactly once does not exist for effects outside. So I write idempotent tasks: check whether it is done, or a UNIQUE key. I pass ids, not objects, start the job only after the commit, set time limits and repeat only temporary errors with growing pauses and some chance in them. What fails finally goes to a dead letter queue, and I watch the length of the queue."],
+  ["t", "“Session cookie or JWT?”", "With a session the state lies on the server, the browser has only a random key. I can end it at once, and that is why I take it for a normal website, with HttpOnly, Secure and SameSite, plus CSRF protection. A JWT carries signed data and can be checked by several services without a shared store. In return it stays valid until it expires, so it lives for a few minutes and is renewed with a refresh token that can be blocked. It is readable by everybody, so no secrets in it. For APIs between services it fits."],
+  ["t", "“How do you change a table in a running system?”", "In steps that fit the old and the new code, since both run at the same time during a deployment. For renaming a column: add the new one, allowed to be empty; deploy code that writes both; copy the old rows in small blocks; deploy code that reads the new one; then remove the old. An index in PostgreSQL I create with CONCURRENTLY, so that writing is not blocked. Migrations are files in git and are tested with a copy of realistic size. A lock timeout protects against long waiting."],
+  ["t", "“The database reports too many connections. How do you go about it?”", "I calculate: servers times workers times pool size including overflow. That is quickly several hundred, and PostgreSQL allows 100 by default. Then I look at `pg_stat_activity`: how many are active, how many are “idle in transaction”? The latter are a mistake in the code, for example a call to another service while a transaction is open. I make the pools smaller, since a synchronous worker needs hardly more than one, and put PgBouncer in front. Raising the limit costs memory and only postpones the problem."],
+  ["c", "A small router", "Write `class Router` with `add(method, path, handler)` and `handle(method, path)`. Paths may contain `<name>` and `<int:name>`. `handle` returns `(200, result)`, the handler gets the parts as keyword arguments. Unknown path: `(404, None)`. Known path with another method: `(405, sorted list of allowed methods)`. Fixed parts win against placeholders, regardless of the order of adding.", `class Router:
+    def __init__(self):
+        self.routes = {}
+    def add(self, method, path, handler):
+        self.routes[method, path] = handler
+    def handle(self, method, path):
+        if (method, path) in self.routes:
+            return 200, self.routes[method, path]()
+        return 404, None`, `r = Router()
+r.add("GET", "/users/<int:id>", lambda id: ("user", id))
+r.add("DELETE", "/users/<int:id>", lambda id: ("gone", id))
+r.add("GET", "/users/me", lambda: "me")
+r.add("GET", "/files/<name>/lines/<int:n>", lambda name, n: (name, n))
+r.add("GET", "/files/<name>", lambda name: name)
+r.add("GET", "/files/readme", lambda: "fixed")
+r.add("GET", "/", lambda: "home")
+assert r.handle("GET", "/") == (200, "home")
+assert r.handle("GET", "/users/7") == (200, ("user", 7)), "int, not text"
+assert r.handle("GET", "/users/me") == (200, "me")
+assert r.handle("GET", "/users/abc") == (404, None), "no number"
+assert r.handle("DELETE", "/users/7") == (200, ("gone", 7))
+assert r.handle("POST", "/users/7") == (405, ["DELETE", "GET"])
+assert r.handle("GET", "/files/a.txt/lines/3") == (200, ("a.txt", 3))
+assert r.handle("GET", "/files/a.txt") == (200, "a.txt")
+assert r.handle("GET", "/files/readme") == (200, "fixed"), "fixed parts win"
+assert r.handle("GET", "/files") == (404, None)
+assert r.handle("GET", "/files/a/b") == (404, None)`, `class Router:
+    def __init__(self):
+        self.routes = []
+
+    def add(self, method, path, handler):
+        parts = path.strip("/").split("/")
+        self.routes.append((method, parts, handler))
+        self.routes.sort(key=lambda r: [p.startswith("<") for p in r[1]])
+
+    @staticmethod
+    def _match(pattern, parts):
+        if len(pattern) != len(parts):
+            return None
+        found = {}
+        for want, got in zip(pattern, parts):
+            if not want.startswith("<"):
+                if want != got:
+                    return None
+            elif want.startswith("<int:"):
+                if not (got.isascii() and got.isdigit()):
+                    return None
+                found[want[5:-1]] = int(got)
+            elif not got:
+                return None
+            else:
+                found[want[1:-1]] = got
+        return found
+
+    def handle(self, method, path):
+        parts, allowed = path.strip("/").split("/"), set()
+        for m, pattern, handler in self.routes:
+            args = self._match(pattern, parts)
+            if args is None:
+                continue
+            if m == method:
+                return 200, handler(**args)
+            allowed.add(m)
+        return (405, sorted(allowed)) if allowed else (404, None)`],
+  ["c", "Dependencies with an end", "Write `solve(handler, providers)`: the parameter names of `handler` are looked up in `providers` (name → function), whose own parameters are resolved in the same way. Each provider runs at most once per call. If a provider is a generator function, the yielded value counts, and after the handler it is finished, in the opposite order, even if the handler raises. An unknown name raises `LookupError(name)`.", `import inspect
+
+def solve(handler, providers):
+    args = {n: providers[n]() for n in inspect.signature(handler).parameters}
+    return handler(**args)`, `log = []
+def config():
+    log.append("config")
+    return {"url": "db"}
+def db(config):
+    log.append("open")
+    try:
+        yield config["url"] + "!"
+    finally:
+        log.append("close")
+def cache():
+    log.append("cache on")
+    yield {}
+    log.append("cache off")
+def user(db, config):
+    return "ada@" + db
+P = {"config": config, "db": db, "cache": cache, "user": user}
+def handler(user, db, cache):
+    log.append("handler")
+    return user, db, cache
+assert solve(handler, P) == ("ada@db!", "db!", {})
+assert log == ["config", "open", "cache on", "handler", "cache off", "close"], log
+log.clear()
+def bad(db):
+    raise ValueError("x")
+try:
+    solve(bad, P)
+    raise SystemExit("the error must come out")
+except ValueError:
+    pass
+assert log == ["config", "open", "close"], "closed despite the error"
+log.clear()
+def unknown(db, nothing): ...
+try:
+    solve(unknown, P)
+    raise SystemExit("LookupError")
+except LookupError as e:
+    assert e.args == ("nothing",)
+assert log[-1] == "close", "what was opened gets closed"
+assert solve(lambda: 5, P) == 5`, `import inspect
+
+def solve(handler, providers):
+    values, open_ones = {}, []
+
+    def args(f):
+        return {n: value(n) for n in inspect.signature(f).parameters}
+
+    def value(name):
+        if name not in values:
+            if name not in providers:
+                raise LookupError(name)
+            f = providers[name]
+            result = f(**args(f))
+            if inspect.isgeneratorfunction(f):
+                open_ones.append(result)
+                result = next(result)
+            values[name] = result
+        return values[name]
+
+    try:
+        return handler(**args(handler))
+    finally:
+        for gen in reversed(open_ones):
+            next(gen, None)`],
+  ["c", "Retry only what helps", "Write the decorator `retry(times, on, sleep, base=1, limit=30)`: the function is tried at most `times` times. Only exceptions of the types in `on` lead to a new attempt, all others come out at once. Before attempt 2, 3, 4 … call `sleep(min(limit, base * 2 ** k))` with k = 0, 1, 2 … After the last attempt the exception comes out, without sleeping again. An exception with an attribute `retry_after` uses this pause instead (without the limit). Name and docstring stay.", `import time
+
+def retry(times, on, sleep, base=1, limit=30):
+    def deco(f):
+        def inner(*args):
+            for _ in range(times):
+                try:
+                    return f(*args)
+                except Exception:
+                    sleep(base)
+        return inner
+    return deco`, `pauses, calls = [], []
+def make(errors, **kw):
+    pauses.clear(); calls.clear()
+    it = iter(errors)
+    @retry(4, (ConnectionError, TimeoutError), pauses.append, **kw)
+    def fetch(x, *, y=0):
+        "Fetches."
+        calls.append((x, y))
+        e = next(it, None)
+        if e:
+            raise e
+        return x + y
+    return fetch
+f = make([])
+assert f(1, y=2) == 3 and pauses == [] and f.__name__ == "fetch" and f.__doc__ == "Fetches."
+f = make([ConnectionError(), TimeoutError()])
+assert f(5) == 5 and pauses == [1, 2] and calls == [(5, 0)] * 3
+f = make([ConnectionError(str(i)) for i in range(9)], base=10, limit=15)
+try:
+    f(1)
+    raise SystemExit("must raise at the end")
+except ConnectionError as e:
+    assert str(e) == "3", "the last error"
+assert len(calls) == 4 and pauses == [10, 15, 15], pauses
+f = make([ValueError("bad input")])
+try:
+    f(1)
+    raise SystemExit("must raise")
+except ValueError:
+    assert len(calls) == 1 and pauses == [], "no second attempt"
+slow = TimeoutError(); slow.retry_after = 90
+f = make([slow, TimeoutError()])
+assert f(1) == 1 and pauses == [90, 2], pauses`, `import functools
+
+def retry(times, on, sleep, base=1, limit=30):
+    def deco(f):
+        @functools.wraps(f)
+        def inner(*args, **kw):
+            for k in range(times):
+                try:
+                    return f(*args, **kw)
+                except on as e:
+                    if k == times - 1:
+                        raise
+                    pause = getattr(e, "retry_after", None)
+                    sleep(min(limit, base * 2 ** k) if pause is None else pause)
+        return inner
+    return deco`],
+],
+/* == end interview-web-python == */
 };
