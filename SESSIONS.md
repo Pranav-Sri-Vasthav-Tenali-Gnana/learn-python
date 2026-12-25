@@ -21,7 +21,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S02** · O · m19 Built-in Collections in Depth + m17 Numbers, Text & Bytes (18): 18 lessons, 234 hand-made scenes; text and open questions by ChatGPT, reviewed · done 2026-12-25
 - [x] **S03** · O · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15): 195 hand-made scenes; the last three lessons (logging, argparse, statistics) written by Claude · done 2026-12-25
 - [x] **S04** · O · m16 The Python Platform & Toolchain + m22 Python Version by Version (15): 15 lessons, 195 hand-made scenes, everything written by Claude · done 2026-12-25
-- [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13)
+- [ ] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13) · ⏸ partial: m26 done 2026-12-25 (6 lessons, 78 scenes); remaining: all 7 lessons of m28 (structured-concurrency … anyio-trio-uvloop)
 - [ ] **S06** · O · m27 Processes & Parallelism + m29 CPython from the Inside (12)
 - [ ] **S07** · S · m32 Advanced Typing + m33 Testing in Depth (15)
 - [ ] **S08** · S · m35 Data Structures & Algorithms: Foundations + m37 Classic Python Coding Questions (17)

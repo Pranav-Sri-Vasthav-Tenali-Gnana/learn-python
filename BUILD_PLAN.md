@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S04 done. 17 parts, 66 modules, 413 lessons: 120 written, all in `READY` (21 modules; m22 pushed and live since 2026-12-25). Not finished: the browser check of all question banks (`verify-tests.js`) was skipped on the owner’s wish; m22 passed on its own. Run it again later; give it file names (`files(m)`), because m15 is split over several files.
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; S05 comes next (m26, then m28; add both to PLAYS in js/course.js).
+Status 2026-12-25: S00 to S04 done, S05 half done (m26). 17 parts, 66 modules, 413 lessons: 126 written, all in `READY` (22 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 passed on its own (51).
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is the rest of S05: m28 Professional asyncio (add it to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -120,3 +120,6 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Browser checks: keep the tab in front. Chrome slows hidden tabs, and then asyncio timing questions fail by accident (m10 Q22, Q43, Q45 of `asyncio-internals`, Q45 of `exception-groups`); run those again alone.
 - `js/pyworker.js` flushes after each run, so text without a final newline appears (before, it slipped into the next run).
 - Run the checks in parallel in one command (`( … )& ( … )& wait`).
+- Local helpers, not committed: `bash drafts/bin/one.sh <module> <lesson>` (lesson, bank, scenes and all checks), `bash drafts/bin/again.sh "<lessons>" 3` (repeats the programs under load).
+- Thread questions can depend on luck: run `again.sh` before a module is READY. A starter must fail every time, so force the gap with a `Barrier`, never with a short `sleep` or a hope for a switch.
+- CPython 3.10+ switches threads only at function starts, loop jumps and calls: `n += 1` never loses updates in a test, `n += f()` does. The free-threaded build is not installed here, so give no measured numbers for it.
