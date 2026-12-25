@@ -737,4 +737,219 @@ class strict_double:
         return call`],
 ],
 /* == end mocking-deep == */
+/* == property-based-testing == */
+'property-based-testing': [
+  ["m", "What is a property in the sense of property-based testing?", ["A rule that holds for all permitted inputs","An attribute with `@property`","A list of examples with results","A setting of the test run"], 0, "The library looks for an input that breaks it."],
+  ["m", "What does `@given(st.integers())` do?", ["It gives the test one fixed number","It calls the test many times with different integers","It checks the type of the argument","It creates one test per integer in the report"], 1, "By default a hundred times, reported as one test."],
+  ["m", "What is a strategy?", ["A plan for the order of tests","A mock for random numbers","A description of how values look and are generated","A list of all possible values"], 2, "`st.lists(st.integers())` describes lists; values are drawn from it."],
+  ["m", "A test fails with 40 numbers, and Hypothesis reports `[0, 0]`. What happened?", ["The report was cut off","The first two numbers were zero","The test was run with two numbers only","The input was shrunk to the simplest one that still fails"], 3, "And it already hints at the reason: duplicates."],
+  ["m", "“The result of sort is ordered.” Why is this rule not enough?", ["A function that always returns [] fulfils it","It cannot be checked","It is wrong for duplicates","It needs a second sort"], 0, "You also need: the same elements, the same number of times."],
+  ["m", "Which pattern fits for `save` and `load`?", ["Twice is like once","There and back","A changed input has a known effect","No crash"], 1, "`load(save(x)) == x`."],
+  ["m", "You rewrite a slow, right function as a fast one. Which property helps?", ["The fast one is faster","Both have the same signature","Both give the same result for all inputs","The fast one does not raise"], 2, "Two ways, one result. The old version is the judge."],
+  ["m", "What does the health check `filter_too_much` tell you?", ["The test is too slow","There are too many tests","The rule is wrong","Nearly all generated inputs are thrown away"], 3, "Build valid inputs with `.map` or `composite` instead."],
+  ["m", "How do you keep an input that failed once as a lasting test?", ["With `@example(…)`","With `assume(…)`","With `max_examples=1`","With `@settings(deadline=None)`"], 0, "It is then tried at each run, on every machine."],
+  ["m", "The end date must not lie before the start. How do you generate both best?", ["Two independent dates and `assume`","A composite strategy: draw start, then end from start on","Fixed dates","One date for both"], 1, "Dependent parts are drawn one after the other."],
+  ["m", "What is compared in a stateful test?", ["Two runs with the same seed","The time of two versions","The real object and a simple model, after each of many random steps","The object before and after pickling"], 2, "In Hypothesis with `RuleBasedStateMachine`."],
+  ["m", "Does Hypothesis choose all values with the same probability?", ["Yes, that is required","Yes, unless a seed is given","No, it takes only borders","No, it likes borders, empty and unusual values"], 3, "Errors sit there more often."],
+  ["m", "Where are failing inputs stored?", ["In the folder `.hypothesis`, and they are tried first next time","In the test file","In `pyproject.toml`","Nowhere"], 0, "In CI the folder is usually missing, so note them as `@example`."],
+  ["m", "A counterexample appears. What are the possible conclusions?", ["Always: the code is wrong","The code, the rule or the strategy is wrong","Always: the test is flaky","Hypothesis has an error"], 1, "Each of the three teaches you something about what is wanted."],
+  ["m", "Why should you not calculate the expected value with the same formula as the code?", ["It is slow","Hypothesis forbids it","Both contain the same mistake, and the test is always green","The numbers get too large"], 2, "Take a relation, an inverse or an obviously right slow way."],
+  ["m", "Which function is least suitable for property-based tests?", ["A parser","A price calculation","A compression","A controller that only calls three services"], 3, "It has hardly a rule of its own, and each call is slow."],
+  ["m", "What does a function-scoped pytest fixture do together with `@given`?", ["It is built once for all inputs, so state can leak between them","It is built for each input","It raises a TypeError","It is ignored"], 0, "Hypothesis reports this as a health check. Build such things in the body."],
+  ["m", "What does `st.integers().map(lambda n: 2 * n)` generate?", ["Integers and their doubles as pairs","Only the number 2","Even numbers","Positive numbers"], 2, "Built right, so nothing is thrown away."],
+  ["m", "“Adding a product never lowers the total.” What kind of property is this?", ["There and back","A known relation between two results","An example","Twice is like once"], 1, "You need not know the total itself."],
+  ["m", "How do you have more inputs tried in a nightly job?", ["More copies of the test","`pytest -n 100`","A longer strategy","A profile with a higher `max_examples`"], 3, "`settings.register_profile(\"nightly\", max_examples=5000)`."],
+  ["o", `def split(total, people):
+    return [round(total / people)] * people
+
+print(sum(split(90, 3)) == 90, sum(split(100, 3)) == 100, sum(split(1, 2)) == 1)`, ["True True False","True False False","True False True","False False False"], 1, "The examples of the author were right. The others were not tried."],
+  ["o", `name = "Straße"
+print(name.upper().lower() == name.lower(), name.casefold() == name.upper().casefold())`, ["True True","True False","False True","False False"], 2, "upper makes SS from ß. casefold is made for comparing."],
+  ["o", `import json
+data = {1: "a", "t": (1, 2)}
+back = json.loads(json.dumps(data))
+print(back == data, back)`, ["True {1: 'a', 't': (1, 2)}","False {1: 'a', 't': [1, 2]}","True {'1': 'a', 't': [1, 2]}","False {'1': 'a', 't': [1, 2]}"], 3, "“There and back” finds it: keys become str, tuples become lists."],
+  ["o", `from collections import Counter
+
+def lazy_sort(xs):
+    return sorted(set(xs))
+
+xs = [3, 1, 3]
+r = lazy_sort(xs)
+print(all(a <= b for a, b in zip(r, r[1:])), Counter(r) == Counter(xs))`, ["True False","True True","False False","False True"], 0, "Ordered, but one 3 is missing. Only the second rule notices it."],
+  ["o", `def fails(xs):
+    return len(xs) != len(set(xs))
+
+xs = [7, 3, 9, 3, 5]
+i = 0
+while i < len(xs):
+    shorter = xs[:i] + xs[i + 1:]
+    if fails(shorter):
+        xs = shorter
+    else:
+        i += 1
+print(xs)`, ["[]","[3, 3]","[3]","[7, 3, 3]"], 1, "Everything that is not needed for the failure is left out."],
+  ["o", `def fails(n):
+    return n >= 100
+
+n = 8000
+while True:
+    smaller = next((c for c in (0, n // 2, n - 1) if fails(c)), None)
+    if smaller is None or smaller == n:
+        break
+    n = smaller
+print(n)`, ["0","125","100","8000"], 2, "First in halves, then in steps of one. The border itself remains."],
+  ["o", `def clean(text):
+    return text.replace("  ", " ")
+
+once = clean("a    b")
+print(clean(once) == once, len(once))`, ["True 3","True 4","False 3","False 4"], 3, "Four spaces become two, and a second call would make one. The rule “twice is like once” finds it."],
+  ["o", `def total(xs):
+    result = 0
+    for x in xs:
+        result += x
+    return result
+
+print(total([0.1, 0.2, 0.3]) == total([0.3, 0.2, 0.1]), total([1, 2, 3]) == total([3, 2, 1]))`, ["True True","False True","False False","True False"], 1, "“The order does not matter” is right for int but not for float. (`sum` itself corrects this since Python 3.12.)"],
+  ["o", `import random
+
+def integers(low, high):
+    return lambda rng: rng.randint(low, high)
+
+def mapped(strategy, f):
+    return lambda rng: f(strategy(rng))
+
+even = mapped(integers(0, 50), lambda n: 2 * n)
+rng = random.Random(3)
+values = [even(rng) for _ in range(200)]
+print(all(v % 2 == 0 for v in values), max(values) <= 100, len(values))`, ["True True 200","True False 200","False True 200","True True 100"], 0, "With map every drawn value is usable."],
+  ["o", `def discount(total):
+    return total - 10 if total >= 100 else total
+
+pairs = [(t, t + 1) for t in range(200) if discount(t + 1) < discount(t)]
+print(pairs)`, ["[]","[(100, 101)]","[(99, 100)]","[(109, 110)]"], 2, "“Who buys more never pays less” is broken: at 100 the price falls from 99 to 90."],
+  ["o", `def encode(s):
+    out, i = "", 0
+    while i < len(s):
+        j = i
+        while j < len(s) and s[j] == s[i]:
+            j += 1
+        out += s[i] + str(j - i)
+        i = j
+    return out
+
+print(encode("aab"), encode("a11") == encode("a1" + "1"), encode(""))`, ["a2b1 False","a2b1 True 0","2a1b True","a2b1 True "], 3, "The last part is the empty text. Whether decoding works for digits is what “there and back” would ask next."],
+  ["o", `model, real = [], set()
+for step, x in [("add", 1), ("add", 1), ("remove", 1)]:
+    if step == "add":
+        model.append(x); real.add(x)
+    else:
+        model.remove(x); real.discard(x)
+print(len(model), len(real))`, ["0 0","1 0","1 1","2 1"], 1, "Three steps show it: a set forgets how often something was added."],
+  ["t", "What is property-based testing, and how does it differ from examples?", "With an example I choose an input and write down the result. With a property I describe the permitted inputs and a rule that holds for all of them, for instance that the parts of a bill add up to the total. The library generates hundreds of inputs, prefers unusual ones, and simplifies a failing one. So it finds cases that I did not think of, while examples only confirm what I had in mind. In return a rule says less about the exact value. I use both: a few examples for the reader and a property for the width."],
+  ["t", "How do you find properties for a function?", "I go through patterns. Is there an inverse? Then encoding and decoding must give the original. Does something stay the same, such as the sum or the number of elements? Is doing it twice the same as once, as with cleaning? Is there a slow but obvious version, or the old implementation? Do I know how the result changes when the input changes, for example more goods never cost less? If nothing fits, at least that only documented errors are raised. Then I ask which lazy function would pass, and add a rule against it."],
+  ["t", "What is shrinking, and why is it so valuable?", "The first failing input is large and full of accidental detail. Shrinking leaves out parts and makes values smaller, runs the test after each step, and keeps the step if the test still fails. What remains is needed for the failure. Instead of a list of forty numbers I see `[0, 0]` and know at once that it is about duplicates. Hypothesis shrinks the choices from which a value was generated, so it works for composed and own strategies, and the result always obeys the rules of the strategy."],
+  ["t", "Are property-based tests flaky? How do you deal with it in CI?", "The inputs change from run to run, so a test may turn red without a change in the code. But then it shows an error that had been there before. Failing inputs are stored and tried first next time, so red stays red locally. In CI the storage is usually missing; I copy the printed input into `@example`, and from then on it is always tried. Who wants stable CI runs uses a profile with `derandomize=True` and searches in a nightly job with many more examples. I set the deadline generously because of slow machines."],
+  ["t", "How do you test a class with a state, such as a cache?", "I compare it with a model. The model does the same in a slow and obvious way, for a cache a list of pairs. Random sequences of steps, put and get with few different keys, are applied to both, and after each step the answers must agree. With Hypothesis I write a RuleBasedStateMachine: rules are the steps, invariants are checked after each one. If they differ, the sequence is shortened, and I get about five steps that show the error. Few keys are important, or else the interesting repetitions hardly occur."],
+  ["t", "When would you not use property-based testing?", "When there is no rule beyond the concrete values, for example with a table of prices that the business has set. When the code mainly connects others: a controller has little logic of its own, there integration tests are better. When each call is slow, since a hundred calls against a database take too long; then I take out the pure part and test this. And when the only rule I find repeats the code. For a team that has never done it I begin with one clear case, such as a parser or a codec."],
+  ["t", "What is a property that is too weak? Give an example and the remedy.", "A rule that a wrong function fulfils as well. “The result of sort is ordered” is also true of a function that returns an empty list or removes duplicates. Together with “the same elements the same number of times” it is complete. For splitting a bill the sum is right with `[100, 0, 0]` too, so I add that the parts differ by at most one cent. I look for the laziest wrong function that passes. Mutation testing does the same by machine: a surviving mutant shows that a rule is missing."],
+  ["t", "Filter or build: how do you generate valid inputs?", "I build them if I can. A sorted list comes from `.map(sorted)`, an even number from doubling, a period by drawing the start and then an end from the start on in a composite strategy. A filter or `assume` throws unsuitable values away; that is fine if it rarely happens, such as two equal numbers. If most are thrown away, Hypothesis stops with a health check, and before that it is slow. And I take care not to make the strategy too tame: empty texts and duplicates belong in if they can really occur."],
+  ["t", "A counterexample turns up in production-like code: a name with “ß”. How do you proceed?", "I first understand the small input: `\"ß\".upper()` gives `\"SS\"`, so the way through upper and lower changes the text. Then I decide which of the three is wrong. If such names may occur, the code is wrong, and `casefold` is the right comparison. If the rule demanded something nobody needs, I change it. If such an input can never arrive, I narrow the strategy and make sure that the border really refuses it. In any case I keep the input as `@example`, so that the decision stays visible."],
+  ["t", "How do examples and properties work together in one test file?", "At the top stand two or three examples with exact values. They explain the function to the reader and fix what the business has decided, for instance free shipping from 50 euros. Below them stands the property for the width, with known failures as `@example`. If the property fails, I look at the small input and often write a new example with a telling name. In that way the examples remain readable, and the search takes over what I cannot think of. For an error in production I first write the example, then I ask which rule would have found it."],
+  ["c", "Shrink a list", "Write `shrink(xs, fails)`. `xs` is a list of whole numbers ≥ 0 for which `fails(xs)` is true. Return the simplest list that still fails: first leave out elements as long as possible, then make each number smaller (try 0, half, minus one). Repeat both until nothing changes any more. `xs` itself must not be changed.", `def shrink(xs, fails):
+    for i in range(len(xs)):
+        if fails(xs[:i] + xs[i + 1:]):
+            return xs[:i] + xs[i + 1:]
+    return xs`, `dup = lambda xs: len(xs) != len(set(xs))
+xs = [7, 3, 9, 3, 5]
+assert shrink(xs, dup) == [3, 3] or shrink(xs, dup) == [0, 0], shrink(xs, dup)
+assert xs == [7, 3, 9, 3, 5]
+assert shrink([500, 3, 80], lambda xs: any(x >= 42 for x in xs)) == [42]
+assert shrink([4, 5, 6, 7], lambda xs: len(xs) >= 2) == [0, 0]
+assert shrink([9], lambda xs: True) == []
+assert shrink([60, 70], lambda xs: sum(xs) >= 100 and len(xs) >= 2)[0] + shrink([60, 70], lambda xs: sum(xs) >= 100 and len(xs) >= 2)[1] == 100`, `def shrink(xs, fails):
+    def simpler(xs):
+        for i in range(len(xs)):
+            yield xs[:i] + xs[i + 1:]
+        for i, x in enumerate(xs):
+            for smaller in (0, x // 2, x - 1):
+                if 0 <= smaller < x:
+                    yield xs[:i] + [smaller] + xs[i + 1:]
+
+    while True:
+        better = next((s for s in simpler(xs) if fails(s)), None)
+        if better is None:
+            return list(xs)
+        xs = better`],
+  ["c", "Search for a counterexample", "Write `find(rule, make, tries=200, seed=0)`. `make(rng)` makes one input from a `random.Random`. Call `rule(value)` for each; a rule is broken if it raises an AssertionError or returns False (None counts as fulfilled). Return the first broken input, or None if there is none. Other exceptions go through to the caller. The same seed must give the same inputs, and the global random generator must not be touched.", `import random
+
+def find(rule, make, tries=200, seed=0):
+    random.seed(seed)
+    for _ in range(tries):
+        value = make(random)
+        if not rule(value):
+            return value`, `import random
+digit = lambda rng: rng.randint(0, 9)
+def small(n): assert n < 9
+assert find(small, digit) == 9
+assert find(lambda n: n < 9, digit) == 9 and find(lambda n: None, digit) is None
+seen = []
+state = random.getstate()
+find(lambda n: seen.append(n), digit, tries=5, seed=4)
+first = list(seen); seen.clear()
+find(lambda n: seen.append(n), digit, tries=5, seed=4)
+assert first == seen and len(seen) == 5
+assert random.getstate() == state, "global generator was used"
+try:
+    find(lambda n: 1 // 0, digit)
+    assert False
+except ZeroDivisionError:
+    pass`, `import random
+
+def find(rule, make, tries=200, seed=0):
+    rng = random.Random(seed)
+    for _ in range(tries):
+        value = make(rng)
+        try:
+            if rule(value) is False:
+                return value
+        except AssertionError:
+            return value
+    return None`],
+  ["c", "Split a bill and prove it", "Write `split(total, people)`: whole cents, the parts add up to `total`, differ by at most 1, and the larger ones stand first. `people < 1` is a ValueError. Negative totals (refunds) must obey the same rules. Then write `broken(split_function)`, which tries all totals from -20 to 20 with 1 to 6 people and returns a sorted list of the names of the broken rules: \"sum\", \"fair\", \"order\", \"count\" (number of parts).", `def split(total, people):
+    return [round(total / people)] * people
+
+def broken(split_function):
+    return []`, `assert split(100, 3) == [34, 33, 33] and split(1, 2) == [1, 0] and split(0, 2) == [0, 0]
+assert split(-1, 2) == [0, -1], split(-1, 2)
+try:
+    split(5, 0); assert False
+except ValueError:
+    pass
+assert broken(split) == []
+assert broken(lambda t, p: [round(t / p)] * p) == ["sum"]
+assert broken(lambda t, p: [t] + [0] * (p - 1)) == ["fair", "order"]
+assert broken(lambda t, p: [t]) == ["count"]
+assert broken(lambda t, p: split(t, p)[::-1]) == ["order"]`, `def split(total, people):
+    if people < 1:
+        raise ValueError("at least one person")
+    part, rest = divmod(total, people)
+    return [part + 1] * rest + [part] * (people - rest)
+
+def broken(split_function):
+    found = set()
+    for total in range(-20, 21):
+        for people in range(1, 7):
+            parts = split_function(total, people)
+            if sum(parts) != total:
+                found.add("sum")
+            if max(parts) - min(parts) > 1:
+                found.add("fair")
+            if parts != sorted(parts, reverse=True):
+                found.add("order")
+            if len(parts) != people:
+                found.add("count")
+    return sorted(found)`],
+],
+/* == end property-based-testing == */
 };

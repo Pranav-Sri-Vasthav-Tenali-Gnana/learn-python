@@ -640,4 +640,222 @@ def test_unknown_id_gives_none(orders):
   cheat: ["Stub: fixed answers. Fake: works, but simply. Spy: notes calls. Mock: checks calls. Prefer checking the state.","Patch the name where it is looked up: `from mail import send` in shop.py means `patch(\"shop.send\")`.","`create_autospec(Cls, instance=True)` or `patch(…, autospec=True)`: slips in names and arguments are errors.","`side_effect`: an exception is raised, a list gives one after the other, a function is called.","Better than patching: pass it in. A Protocol keeps the real thing and the double alike.","Time and chance are parameters: `now`, a clock, `random.Random(42)`. No `sleep` in tests.","Do not mock what you do not own: thin adapter in front, fake the adapter, test it once for real.","`monkeypatch.setattr / setenv` and `patch` restore the old value; an assignment does not."],
 }),
 /* == end mocking-deep == */
+/* == property-based-testing == */
+'property-based-testing': lesson({
+  min: 30,
+  learn: ["Say what a property is and find one for your own functions","Describe test data with strategies","Read a shrunk counterexample and turn it into a lasting test","Compare a class with a simple model through random steps","Keep such tests fast and repeatable","Know when plain examples are better"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["prop","Property","check","true for every input"],["gen","Strategy","shuffle","how the inputs look"],["shrink","Shrinking","filter","the smallest failing case"],["code","Code under test","code","split(total, people)"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The bill for three", h: "Which inputs did I not think of?", 
+      p: ["`split(total, people)` divides a bill in cents. The tests say: 90 for 3 gives 30 each, 100 for 4 gives 25 each. All green. Then three friends pay 100 cents, each gets 33, and one cent is missing in the books. Nobody had tried a sum that cannot be divided evenly. That is the weakness of examples: they come from the same head as the code. What the author forgot in one place is forgotten in the other as well.",
+          "A **property-based test** does not name inputs. It names a rule that must hold for all of them: “the parts add up to the total”. A library then invents hundreds of inputs, also unpleasant ones, such as zero, huge numbers and empty lists. If one breaks the rule, it looks for the smallest that still does, and shows you this one. In Python the library is called Hypothesis. This lesson uses it and builds a small one, so that you see how it works."],
+      c: ["key","An example says: this input, this result. A property says: whatever the input, this holds."], on: ["code"], o: {"mem":{"l":"The bill for three","c":["split(100, 3)","rule: the parts add up to the total","99 is not 100, a cent is missing"],"hl":[2]}},
+      f: [["code","mem","good","rule: the parts add up to the total"]], note: "assert sum(split(total, people)) == total", m: ["split(100, 3)","rule: the parts add up to the total","99 is not 100, a cent is missing"] },
+    { tag: "CONCEPT", n: "A first test", h: "What does it look like with Hypothesis?", 
+      p: ["`@given(total=st.integers(0, 10**6), people=st.integers(1, 50))` stands above `def test_split(total, people)`. The body checks the rule for one pair. At each run Hypothesis calls it a hundred times with other values. `st` is the module `hypothesis.strategies`. A strategy is not a value but a description of values. For pytest it is a single test: one line in the report, however many inputs were tried.",
+          "If one fails, the output says `Falsifying example: test_split(total=1, people=2)`. It is not the first input that failed, which was perhaps `total=771203, people=38`, but a simplified one. You can calculate it in your head: 0.5 is rounded to 0, twice 0 is 0, one cent is gone. With `@example(total=100, people=3)` you add inputs that shall always be tried. So known bugs stay in the same place as the rule."],
+      c: ["key","`@given` describes the inputs, the body checks the rule for one of them, and it runs a hundred times."], on: ["prop"], o: {"mem":{"l":"A first test","c":["@given(integers, integers)","100 calls","Falsifying example: total=1, people=2"],"hl":[2]}},
+      f: [["prop","mem","good","100 calls"]], note: "@given(st.integers(0, 10**6), st.integers(1, 50))", m: ["@given(integers, integers)","100 calls","Falsifying example: total=1, people=2"] },
+    { tag: "CONCEPT", n: "Finding properties", h: "How do I test without knowing the result?", 
+      p: ["That is the real difficulty, and there are patterns for it. **There and back**: `decode(encode(x)) == x`, for all pairs that save and load. **Invariant**: something stays the same, such as the length and the elements when sorting. **Doing it twice** changes nothing: `clean(clean(text)) == clean(text)`. **Two ways, one result**: the fast version against a slow, obvious one, or the new against the old before a rewrite.",
+          "Two more help if nothing else fits. **A changed input has a known effect**: whoever adds a product must not get a lower total. You do not know the total, but you know the relation. And the weakest: **it does not crash**, or only with the errors you have promised. For a parser this is already valuable. Never calculate the expected value with the same formula as the code, since then both make the same mistake. If you find no rule at all, perhaps it is not clear what the function should do."],
+      c: ["key","There and back, invariant, twice is like once, two ways, a known relation, no crash."], on: ["prop"], o: {"mem":{"l":"Finding properties","c":["sort(xs)","ordered, and the same elements","complete, without a second sort"],"hl":[2]}},
+      f: [["prop","mem","good","ordered, and the same elements"]], note: "assert json.loads(json.dumps(x)) == x", m: ["sort(xs)","ordered, and the same elements","complete, without a second sort"],
+      table: [["Pattern","Example"],["there and back","`decode(encode(x)) == x`"],["invariant","the parts add up to the total"],["twice is like once","`clean(clean(t)) == clean(t)`"],["two ways","fast version against the obvious one"],["relation","more goods, never a lower price"],["no crash","only `ParseError`, nothing else"]] },
+    { tag: "PROBLEM", n: "A property that is too weak", h: "When does a rule let nonsense through?", 
+      p: ["For `sort` somebody writes: “the result is ordered”. A function that always returns an empty list fulfils this perfectly. So one rule is often not enough. The second is “the same elements as before, the same number of times”, `Counter(result) == Counter(xs)`. Only both together describe sorting. For `split` too: the sum alone is also right for `[100, 0, 0]`. The second rule says that no two parts differ by more than one cent.",
+          "A good test for your rules: think of the laziest wrong function that still passes. Returns the input unchanged? Returns nothing? Always the same? If you find one, a rule is missing. Mutation testing, two lessons further on, does this by machine. And look at the inputs as well: if your strategy only makes lists without duplicates, the rule about duplicates was never tested. `hypothesis.event(…)` or `--hypothesis-show-statistics` tells you what was really tried."],
+      c: ["warn","Ask which lazy function would pass your rule. If there is one, a second rule is missing."], bad: ["prop"], o: {"mem":{"l":"A property that is too weak","c":["“the result is ordered”","def sort(xs): return []","passes; so also compare the elements"],"hl":[2]}},
+      f: [["prop","mem","bad","def sort(xs): return []"]], note: "assert Counter(result) == Counter(xs)", m: ["“the result is ordered”","def sort(xs): return []","passes; so also compare the elements"] },
+    { tag: "CONCEPT", n: "Strategies", h: "How do I describe an order?", 
+      p: ["Small strategies are built into larger ones. `st.lists(st.integers(1, 9), min_size=1)` makes lists, `st.text()` texts from all of Unicode, `st.sampled_from([\"EUR\", \"USD\"])` chooses. `st.none() | st.integers()` allows both. `st.builds(Order, customer=st.text(min_size=1), lines=…)` calls a class with generated arguments, and `st.from_type(Order)` reads them from the annotations. `.map(f)` changes each value: `st.integers().map(lambda n: 2 * n)` gives only even numbers.",
+          "If parts depend on each other, such as an end after the start, write a function with `@st.composite`. It gets `draw` and draws one value after the other: `start = draw(st.dates())`, then `end = draw(st.dates(min_value=start))`. Hypothesis does not choose evenly. It likes borders, zero, empty texts, duplicates and strange characters, as errors sit there. So it often finds in a hundred attempts what a million evenly drawn numbers would miss."],
+      c: ["key","Strategies are building blocks: `lists`, `builds`, `|`, `.map`, and `composite` for dependent parts."], on: ["gen"], o: {"mem":{"l":"Strategies","c":["end must not be before start","draw start first, then end from start on","only valid periods"],"hl":[2]}},
+      f: [["gen","mem","good","draw start first, then end from start on"]], note: "st.lists(st.sampled_from([\"lamp\", \"chair\"]), min_size=1, max_size=5)", m: ["end must not be before start","draw start first, then end from start on","only valid periods"] },
+    { tag: "TRADE-OFF", n: "Filter or build?", h: "Why does Hypothesis complain about my filter?", 
+      p: ["You need two different numbers. `assume(a != b)` in the body, or `.filter(…)` at the strategy, throws unsuitable inputs away. That is fine as long as few are thrown away. If you demand a sorted list with a filter, nearly all are wrong, and Hypothesis stops with the health check `filter_too_much`. In the time in which it looks for suitable inputs it does not test.",
+          "Better build the right thing at once. A sorted list: `st.lists(st.integers()).map(sorted)`. An even number: draw any one and double it. Different numbers: `st.lists(…, unique=True, min_size=2, max_size=2)`. A valid tax number: draw the digits and calculate the check digit. Behind this is a general thought: generating is easier than checking. And do not make the strategy too tame. If you leave out empty texts because they are annoying, you hide the very bug you were looking for."],
+      c: ["key","Filter only the rare exception. Otherwise build the input so that it is right."], on: ["gen"], o: {"mem":{"l":"Filter or build?","c":["lists(integers()).filter(is_sorted)","almost everything is thrown away",".map(sorted) hits every time"],"hl":[2]}},
+      f: [["gen","mem","good","almost everything is thrown away"]], note: "st.lists(st.integers()).map(sorted)", m: ["lists(integers()).filter(is_sorted)","almost everything is thrown away",".map(sorted) hits every time"] },
+    { tag: "THEORY", n: "Shrinking", h: "How does 771203 become 1?", 
+      p: ["The first input that fails is usually large and full of accidents. A list of forty numbers says little about the reason. So Hypothesis begins to simplify: leave out half of the list, leave out single elements, make numbers smaller, replace letters by “a”. After each attempt it runs the test again. If it still fails, the smaller input is the new starting point. If not, the step is taken back. When no step works any more, you see the result.",
+          "What is left contains only what is needed for the error, and often it names the reason. `[0, 0]` means: duplicates. `\"\"` means: the empty case. `\"ß\"` means: upper case makes two letters of it. Older tools needed a shrinking function for each type. Hypothesis simplifies the sequence of choices from which the value was built. Therefore it works for your own strategies as well, and a simplified value always obeys the rules by which it was built."],
+      c: ["key","Make it smaller, run again, keep it if it still fails. What remains shows the reason."], on: ["shrink"], o: {"mem":{"l":"Shrinking","c":["a list of 40 numbers fails","leave out, make smaller, try again","[0, 0]: it is the duplicates"],"hl":[2]}},
+      f: [["shrink","mem","good","leave out, make smaller, try again"]], note: "Falsifying example: test_unique(xs=[0, 0])", m: ["a list of 40 numbers fails","leave out, make smaller, try again","[0, 0]: it is the duplicates"] },
+    { tag: "CASE", n: "A real find", h: "What turns up in ordinary code?", 
+      p: ["A shop makes a key from a name: `key = name.upper().lower()`, and compares keys to find duplicate customers. The rule is: `key(name) == key(name.lower())`. It looks harmless, and with Ann and Bob it is right. Hypothesis tries all of Unicode and shows after a moment a name with a German “ß”: `\"ß\".upper()` is `\"SS\"`, and from this `lower` makes `\"ss\"`. Two spellings of one customer get different keys.",
+          "The answer is not always “repair the code”. There are three possibilities. The code is wrong: here `casefold()` is right, which was made for comparing. The rule is wrong: perhaps you demanded something that nobody needs. Or the input can never occur: then the strategy is too wide, and the check at the border should be written down. Each of the three teaches something. That is why teams report that such tests often find gaps in the specification and not only in the code."],
+      c: ["key","A counterexample means: code wrong, rule wrong, or input not permitted. Decide which it is."], on: ["code"], o: {"mem":{"l":"A real find","c":["name = \"ß\"","upper gives SS, lower gives ss","two keys for one customer; casefold() repairs it"],"hl":[2]}},
+      f: [["code","mem","good","upper gives SS, lower gives ss"]], note: "assert key(name) == key(name.lower())", m: ["name = \"ß\"","upper gives SS, lower gives ss","two keys for one customer; casefold() repairs it"] },
+    { tag: "SOLUTION", n: "Compare with a model", h: "How do I test something with a state?", 
+      p: ["A cache, a cart, a file system: here the error does not lie in one call but in the order of several. The idea: do the same random steps with the real thing and with a model that is so simple that it is obviously right. For a cache with 1000 fast lines of code, a dict and a list are enough as a model. After each step both must give the same answer. If they differ, shrinking finds the shortest sequence of steps.",
+          "In Hypothesis you write a class based on `RuleBasedStateMachine`. Methods with `@rule(key=…)` are the possible steps, `@invariant()` is checked after each one, and `@precondition` says when a step is allowed. The result reads like a small program: put a, put b, get a, put c, get a. The second program below builds this by hand and finds a typical error in an LRU cache. Such tests have found bugs in databases that had been in use for years."],
+      c: ["key","Random steps, once in the real thing and once in a simple model. After each step both agree."], on: ["prop"], o: {"mem":{"l":"Compare with a model","c":["put a, put b, get a, put c, get a","cache says None, model says 1","reading did not refresh a"],"hl":[2]}},
+      f: [["prop","mem","good","cache says None, model says 1"]], note: "class CacheMachine(RuleBasedStateMachine): @rule(key=keys) ...", m: ["put a, put b, get a, put c, get a","cache says None, model says 1","reading did not refresh a"] },
+    { tag: "CONCEPT", n: "Repeatable", h: "Is a test with random values not flaky?", 
+      p: ["The fear is justified: today green, tomorrow red, although nobody has changed anything. But the red one is then a real error that was there all the time. Hypothesis stores each failing input in the folder `.hypothesis` and tries it first at the next run. So a red test stays red until it is repaired. For CI, where the folder is missing, it prints the input, and you put it into the code as `@example(…)`. From then on it is an ordinary test.",
+          "Whoever wants the same inputs in each CI run sets `derandomize=True` in a profile, and lets a nightly job search with other values and `max_examples=5000`. Profiles are registered in `conftest.py` with `settings.register_profile(\"nightly\", …)`. The `deadline` of 200 milliseconds per input can fail on a slow machine; set it higher or to None. Really flaky it becomes only if your code itself uses time or chance. Then Hypothesis reports that the same input gave different results."],
+      c: ["key","Failing inputs are stored and tried first. For good, put them into `@example`."], on: ["shrink"], o: {"mem":{"l":"Repeatable","c":["red in CI: total=1, people=2","@example(total=1, people=2)","tried at every run from now on"],"hl":[2]}},
+      f: [["shrink","mem","good","@example(total=1, people=2)"]], note: "settings.register_profile(\"ci\", derandomize=True)", m: ["red in CI: total=1, people=2","@example(total=1, people=2)","tried at every run from now on"] },
+    { tag: "TRADE-OFF", n: "Limits", h: "When are plain examples better?", 
+      p: ["Properties do not replace examples. `assert shipping(50) == 0` tells the reader more than any rule, and it checks the exact number that the business has decided on. Good is both together: two or three examples to understand, one property for the width. For code that mainly calls others, a controller or a form, there is hardly a rule, and there examples and integration tests are better.",
+          "Then the cost. A hundred calls per test mean that each one must be fast. So test the pure function and not the way through the database. pytest fixtures with function scope are built once for all hundred calls and not each time; Hypothesis reports this as a health check, since the state would leak from one input into the next. Build such things in the body. And the first property in a project takes half a day, since you must learn to think in rules. After the third it goes quickly."],
+      c: ["key","Examples explain, properties search. Best for pure functions with clear rules."], on: ["gen"], o: {"mem":{"l":"Limits","c":["a parser, a price calculation, a codec","clear rules, fast","properties; a controller: examples"],"hl":[2]}},
+      f: [["gen","mem","good","clear rules, fast"]], note: "two examples for the reader + one property for the width", m: ["a parser, a price calculation, a codec","clear rules, fast","properties; a controller: examples"] },
+    { tag: "INTERVIEW", n: "“What is property-based testing?”", h: "Which example convinces?", 
+      p: ["Have a small one ready that you can explain in a minute. “For splitting a bill I do not test 90 by 3 but the rule: the parts add up to the total, and no two differ by more than a cent. The library tries hundreds of inputs and shows me the smallest that fails, here one cent for two people.” In this there are property, generating and shrinking, and nobody needs a definition any more.",
+          "Then expect: “How do you find properties?” Name three patterns: there and back, invariants, comparison with a slow version. “Are such tests not flaky?” Failing inputs are stored, and I add them as `@example`. “When do you not use it?” Where there is no rule or each call is slow. Seniors are often asked about stateful tests: the comparison with a model. And if you say that one property is often too weak, “ordered” is fulfilled by an empty list too, you show that you have done it."],
+      c: ["key","A small example with rule, search and simplification. Then three patterns."], on: ["prop"], o: {"mem":{"l":"“What is property-based testing?”","c":["“Give me a property of sort”","ordered and the same elements","one of them alone is not enough"],"hl":[2]}},
+      f: [["prop","mem","good","ordered and the same elements"]], note: "sum(parts) == total and max(parts) - min(parts) <= 1", m: ["“Give me a property of sort”","ordered and the same elements","one of them alone is not enough"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Look for a rule that holds for all inputs. Take the patterns as a help: there and back, invariants, twice is like once, two ways, relations. Ask which lazy function would pass, and add a rule against it. Describe inputs with strategies, and build them right instead of filtering. Do not leave out the unpleasant ones.",
+          "Read the simplified counterexample slowly, it usually names the reason. Then decide whether the code, the rule or the strategy is wrong, and keep the input as `@example`. For things with a state compare random steps with a simple model. And keep examples for the reader. In the next lesson the opposite of all this comes: not one pure function with a thousand inputs, but many real parts together."],
+      c: ["key","Rule instead of result, search instead of guess, and the smallest failure as a gift."], on: ["prop"], o: {"mem":{"l":"The rules","c":["a function with a clear rule","@given and one assert","hundreds of inputs that you did not invent"],"hl":[2]}},
+      f: [["prop","mem","good","@given and one assert"]], note: "@given(st.text());  def test_round_trip(t): assert decode(encode(t)) == t", m: ["a function with a clear rule","@given and one assert","hundreds of inputs that you did not invent"],
+      table: [["You want","You write"],["whole numbers in a range","`st.integers(0, 100)`"],["objects of a class","`st.builds(Order, …)`"],["dependent parts","`@st.composite` with `draw`"],["a fixed input as well","`@example(…)`"],["more attempts","`@settings(max_examples=1000)`"],["a state","`RuleBasedStateMachine`"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_hypothesis.py", src: `import random
+
+def integers(low, high):
+    return lambda rng: rng.choice([low, high, rng.randint(low, high)])        # likes the borders
+
+def smaller(args):
+    """Simpler versions of the arguments: one number at a time."""
+    for i, n in enumerate(args):
+        for candidate in (0, 1, n // 2, n - 1):
+            if 0 <= candidate < n:
+                yield (*args[:i], candidate, *args[i + 1:])
+
+def fails(rule, args, allowed):
+    if not allowed(*args):
+        return False
+    try:
+        rule(*args)
+        return False
+    except AssertionError:
+        return True
+
+def check(rule, *strategies, allowed=lambda *a: True, examples=100):
+    rng = random.Random(1)
+    for _ in range(examples):
+        args = tuple(draw(rng) for draw in strategies)
+        if fails(rule, args, allowed):
+            steps = 0
+            while simpler := next((s for s in smaller(args) if fails(rule, s, allowed)), None):
+                args, steps = simpler, steps + 1
+            return f"{rule.__name__}: falsified by {args}" + " after shrinking" * (steps > 0)
+    return f"{rule.__name__}: held for {examples} inputs"
+
+def split_wrong(total, people):
+    return [round(total / people)] * people
+
+def split_lazy(total, people):
+    return [total] + [0] * (people - 1)
+
+def split(total, people):
+    part, rest = divmod(total, people)
+    return [part + 1] * rest + [part] * (people - rest)
+
+BILL = integers(0, 1_000_000), integers(1, 50)
+at_least_one = lambda total, people: people >= 1
+
+for function in split_wrong, split_lazy, split:
+    def adds_up(total, people):
+        assert sum(function(total, people)) == total
+    def is_fair(total, people):
+        parts = function(total, people)
+        assert max(parts) - min(parts) <= 1
+    print(function.__name__)
+    for rule in adds_up, is_fair:
+        print("  ", check(rule, *BILL, allowed=at_least_one))`, out: `split_wrong
+   adds_up: falsified by (1, 2) after shrinking
+   is_fair: held for 100 inputs
+split_lazy
+   adds_up: held for 100 inputs
+   is_fair: falsified by (2, 2) after shrinking
+split
+   adds_up: held for 100 inputs
+   is_fair: held for 100 inputs
+` },
+  codes: [{ title: 'PYTHON', name: "model_test.py", src: `import random
+from collections import OrderedDict
+
+class Cache:
+    """Keeps the last \`size\` keys that were used. Contains a typical mistake."""
+    def __init__(self, size):
+        self.size, self.data = size, OrderedDict()
+    def put(self, key, value):
+        self.data[key] = value
+        self.data.move_to_end(key)
+        if len(self.data) > self.size:
+            self.data.popitem(last=False)
+    def get(self, key):
+        return self.data.get(key)                      # forgot: self.data.move_to_end(key)
+
+class Model:
+    """The same, slow and obvious: a list of pairs, the newest at the end."""
+    def __init__(self, size):
+        self.size, self.pairs = size, []
+    def put(self, key, value):
+        self.pairs = [p for p in self.pairs if p[0] != key] + [(key, value)]
+        self.pairs = self.pairs[-self.size:]
+    def get(self, key):
+        for pair in self.pairs:
+            if pair[0] == key:
+                self.pairs.remove(pair)
+                self.pairs.append(pair)
+                return pair[1]
+
+def differ(steps):
+    real, model = Cache(2), Model(2)
+    return any(getattr(real, name)(*args) != getattr(model, name)(*args) for name, *args in steps)
+
+def shrink(steps):
+    i = 0
+    while i < len(steps):
+        shorter = steps[:i] + steps[i + 1:]
+        steps, i = (shorter, 0) if differ(shorter) else (steps, i + 1)
+    return steps
+
+rng = random.Random(7)
+for attempt in range(1000):
+    steps = [rng.choice([("put", rng.choice("abc"), 1), ("get", rng.choice("abc"))]) for _ in range(30)]
+    if differ(steps):
+        break
+short = shrink(steps)
+print(f"{len(steps)} steps fail, {len(short)} are enough:")
+kinds = [name for name, *_ in short]
+print(kinds, "- keys used:", len({key for _, key, *_ in short}))`, out: `30 steps fail, 5 are enough:
+['put', 'put', 'get', 'put', 'get'] - keys used: 3
+` }, { title: 'PYTHON', name: "test_shop.py", norun: true, src: `from hypothesis import assume, example, given, settings, strategies as st
+
+@given(total=st.integers(0, 10**6), people=st.integers(1, 50))
+@example(total=100, people=3)                        # the bug from last spring
+def test_split(total, people):
+    parts = split(total, people)
+    assert sum(parts) == total
+    assert max(parts) - min(parts) <= 1
+
+lines = st.builds(Line, name=st.text(min_size=1), price=st.integers(1, 99_999), amount=st.integers(1, 20))
+
+@given(st.lists(lines), lines)
+def test_more_goods_never_cost_less(cart, extra):
+    assert total([*cart, extra]) >= total(cart)
+
+@st.composite
+def periods(draw):
+    start = draw(st.dates())
+    return start, draw(st.dates(min_value=start))
+
+@given(periods())
+@settings(max_examples=500)
+def test_length_is_never_negative(period):
+    start, end = period
+    assert nights(start, end) >= 0` }],
+  quiz: [["Which rules describe sorting completely?",["The result is ordered","Ordered, and the same elements as before","The first element is the smallest"],1,"An empty list is ordered too. Only with the elements is the lazy solution excluded."],["What does shrinking do?",["It shortens the running time","It removes unnecessary tests","It looks for the simplest input that still fails"],2,"So you see `total=1, people=2` in place of two large random numbers."],["You need sorted lists as input. What do you write?",["`st.lists(st.integers()).map(sorted)`","`st.lists(st.integers()).filter(is_sorted)`","`assume(xs == sorted(xs))`"],0,"Build the input right. The other two throw nearly everything away."]],
+  cheat: ["A property holds for all inputs: `assert sum(split(total, people)) == total`.","Patterns: there and back, invariant, twice is like once, two ways, a known relation, no crash.","`@given(st.integers(0, 100))` runs the body 100 times. Strategies: `lists`, `text`, `sampled_from`, `builds`, `|`, `.map`.","Dependent parts: `@st.composite` and `draw`. Build valid inputs, filter only rare exceptions.","Shrinking shows the smallest failing input. Then decide: code, rule or strategy wrong?","Keep a found input with `@example(…)`. Hypothesis tries stored failures first.","State: random steps against a simple model, `RuleBasedStateMachine`.","Ask which lazy function would pass the rule. Keep two or three examples for the reader."],
+}),
+/* == end property-based-testing == */
 };
