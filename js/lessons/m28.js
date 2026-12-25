@@ -1015,4 +1015,200 @@ failed: xx
   cheat: ["`async for x in it` = `x = await it.__anext__()` until StopAsyncIteration. One after the other, not parallel.","Async generator: `async def` + `yield`. Call it without `await`. No `return value`, no `yield from`.","`async with aclosing(gen()) as it:` (3.10) when the loop may be left early.","`first = await anext(it, None)` · `[x async for x in it if ok(x)]`.","`@asynccontextmanager`: open, `try: yield x`, `finally:` close.","`AsyncExitStack`: `await stack.enter_async_context(cm)`, closes in reverse order.","No `yield` inside a TaskGroup or timeout, except in a context manager.","Loading ahead: context manager owns TaskGroup + `Queue(maxsize=n)`, a plain generator reads from it."],
 }),
 /* == end async-iterators-context == */
+/* == asyncio-debugging == */
+'asyncio-debugging': lesson({
+  min: 30,
+  learn: ["Find a forgotten `await` and a lost error","Switch on debug mode and read its messages","Measure how long the event loop stands still","See with `asyncio ps` and `pstree` where each task is waiting","Write tests that await, with `AsyncMock` for the partners","Test time limits and races without `sleep`"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["svc","Order service","user","slow, sometimes hangs"],["loop","Event loop","clock","runs one step at a time"],["tool","Tools","tool","debug mode, ps, pstree"],["test","Tests","check","await, fakes, events"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "It just stands there", h: "Where do you begin to look?", 
+      p: ["The order service answers slowly, and now and then a request never comes back. The processor has nothing to do, the log shows no error, and a restart helps for some hours. With threads you would look at the stacks of all threads. Here there is one thread, and its stack shows only that the event loop is waiting. The two hundred tasks that are waiting for something do not appear in it, because a waiting task is not on any stack.",
+          "So asyncio needs its own tools. This lesson goes through the typical diseases one by one: a forgotten `await`, a call that holds up everybody, a task that waits for ever, an error that nobody sees. For each there is a tool that shows it in a minute, if you know it. The second half is about tests, for the best moment to find such a mistake is before the customer does."],
+      c: ["key","A waiting task is on no stack. You need tools that know the tasks."], on: ["svc"], o: {"mem":{"l":"It just stands there","c":["200 tasks are waiting","the stack of the thread","shows only the event loop"],"hl":[2]}},
+      f: [["svc","mem","good","the stack of the thread"]], note: "the loop waits in select()", m: ["200 tasks are waiting","the stack of the thread","shows only the event loop"] },
+    { tag: "PROBLEM", n: "The forgotten word", h: "What happens if you forget `await`?", 
+      p: ["`save(order)` without `await` runs without an error, and nothing is saved. The call of a coroutine function only makes a coroutine object, and as nobody uses it, it is thrown away. Python notices this when the object is deleted, and prints “RuntimeWarning: coroutine 'save' was never awaited”. A warning, not an error, somewhere among other lines of the log. The program goes on, and the tests are green if they do not look into the database.",
+          "A sister of it is even quieter: `if is_paid(order):` with a coroutine function. A coroutine object is always true, so every order counts as paid. A type checker finds both, mypy with the rule `unused-coroutine` and Pyright with `reportUnusedCoroutine`. In the tests turn the warning into an error, in pytest with `filterwarnings = [\"error\"]`. So a forgotten `await` can no longer reach the main branch, and you never have to search for it again."],
+      c: ["warn","A coroutine without `await` does nothing, and an `if` takes it for True."], bad: ["svc"], o: {"mem":{"l":"The forgotten word","c":["save(order)","only an object","“was never awaited”, and nothing is saved"],"hl":[2]}},
+      f: [["svc","mem","bad","only an object"]], note: "if is_paid(order):   # always true!", m: ["save(order)","only an object","“was never awaited”, and nothing is saved"] },
+    { tag: "SOLUTION", n: "The strict mode", h: "What does debug mode tell you?", 
+      p: ["`asyncio.run(main(), debug=True)` or the variable `PYTHONASYNCIODEBUG=1` switches it on; `python -X dev` does it too, together with other checks. Now the loop looks more closely. It reports each step that has held it up for more than 100 ms, with the name of the task and the line. It remembers where each coroutine was created, so the warning about the forgotten `await` also shows the place. And it raises an error if another thread calls `loop.call_soon` directly.",
+          "The threshold is an attribute: `loop.slow_callback_duration = 0.05`. Debug mode costs speed, since it notes a stack for every task. So it belongs on your own computer, in the tests, and perhaps for an hour on one server of many, but not everywhere for ever. The messages come through the logger `asyncio`. If you have set your log level to ERROR, you do not see them, because slow steps are reported as a warning."],
+      c: ["key","Debug mode reports slow steps, forgotten awaits with their origin, and calls from a foreign thread."], on: ["tool"], o: {"mem":{"l":"The strict mode","c":["PYTHONASYNCIODEBUG=1","a step takes 151 ms","“Executing <Task name='report' …> took 0.151 seconds”"],"hl":[2]}},
+      f: [["tool","mem","good","a step takes 151 ms"]], note: "python -X dev app.py", m: ["PYTHONASYNCIODEBUG=1","a step takes 151 ms","“Executing <Task name='report' …> took 0.151 seconds”"] },
+    { tag: "THEORY", n: "One holds up all", h: "Why does a health check time out?", 
+      p: ["The loop runs one step after the other: a step goes from one `await` to the next. While `json.loads` works on 40 MB, or `requests.get` waits for an answer, or a password is hashed, nobody else gets a turn. A hundred requests that would need 2 ms each now wait for half a second. The health check does not get through either, the platform takes the server for dead and restarts it. The one who caused it looks harmless in the statistics: one slow request among many.",
+          "The usual culprits: a library without asyncio such as `requests` or an old database driver, `time.sleep`, large JSON files, regular expressions with an explosion of attempts, hashing, templates with thousands of rows, and also a `print` or log into a slow terminal. The way out is `await asyncio.to_thread(f)` for blocking calls, a process pool for calculations, and small portions with `await asyncio.sleep(0)` for long loops. First find the place, then repair it."],
+      c: ["warn","From one `await` to the next the loop belongs to one task alone."], bad: ["loop"], o: {"mem":{"l":"One holds up all","c":["one step takes 500 ms","100 others wait","the health check times out"],"hl":[2]}},
+      f: [["loop","mem","bad","100 others wait"]], note: "requests.get(url)   # in a coroutine: all stand still", m: ["one step takes 500 ms","100 others wait","the health check times out"] },
+    { tag: "CONCEPT", n: "The pulse", h: "How do you measure it in production?", 
+      p: ["A small task can feel the pulse of the loop. It sleeps for 100 ms, looks at the clock, and compares. If 140 ms have passed, the loop was 40 ms late, because others held it up. This number is called loop lag, and it belongs into your monitoring beside the response time. A healthy service stays below a few milliseconds. If the lag rises together with the response time, the cause is in your own process. If only the response time rises, it is outside, for example in the database.",
+          "The code is five lines long, and the cost is nothing. When the lag is high, a second step helps: a watcher in an ordinary thread, which notices that the pulse has stopped, and at this very moment writes down the stack of the main thread with `faulthandler.dump_traceback()` or `sys._current_frames()`. So you see the guilty line at work, and not only that something was slow. Profilers such as py-spy do the same from outside."],
+      c: ["key","Loop lag: how much later than planned a sleeping task wakes up."], on: ["loop"], o: {"mem":{"l":"The pulse","c":["sleep(0.1)","140 ms have passed","40 ms lag: somebody blocks"],"hl":[2]}},
+      f: [["loop","mem","good","140 ms have passed"]], note: "lag = loop.time() - start - 0.1", m: ["sleep(0.1)","140 ms have passed","40 ms lag: somebody blocks"] },
+    { tag: "SOLUTION", n: "Looking in from outside", h: "What is every task waiting for?", v: "Python 3.14", 
+      p: ["A request hangs in production, and you have built in nothing. Since Python 3.14 you can still look inside: `python -m asyncio ps 4711` lists all tasks of the running process with number 4711. For each you see its name, the chain of coroutines in which it stands, and who is waiting for it. `python -m asyncio pstree 4711` shows the same as a tree. The process need not be prepared or stopped for it, and it goes on working.",
+          "Three conditions. The command must be run with the same version of Python as the process. You need the right to read the memory of the other process: root on Linux or the ptrace right, in a container often an extra permission, administrator or the same user on Windows. And the names help only if you give some: `create_task(handle(r), name=f\"request-{r.id}\")`. A list with two hundred times “Task-183” tells you little, one with “request-7” tells you a lot."],
+      c: ["key","`python -m asyncio ps PID` shows every task and what it is waiting for, without a restart."], on: ["tool"], o: {"mem":{"l":"Looking in from outside","c":["process 4711 hangs","python -m asyncio pstree 4711","request-7 → order → query → sleep"],"hl":[2]}},
+      f: [["tool","mem","good","python -m asyncio pstree 4711"]], note: "python -m asyncio pstree 4711", m: ["process 4711 hangs","python -m asyncio pstree 4711","request-7 → order → query → sleep"] },
+    { tag: "CONCEPT", n: "From the inside", h: "How does a program describe itself?", 
+      p: ["The same can be had from within. `asyncio.all_tasks()` returns the set of all tasks that are not yet done, `task.get_name()` and `task.get_coro()` say who it is, and `task.print_stack()` where it is waiting. Since 3.14 `asyncio.print_call_graph(task)` also shows the chain of those who are waiting for it, across tasks. A hidden page in your service, open only from inside, that prints all tasks with their age, has saved many a night.",
+          "For the age keep a note of the start: a ContextVar or a dict from task to time, filled by a task factory. `loop.set_task_factory(f)` calls your function for every new task, so nobody has to think of it. A simpler watch is a time limit in the log: if a request has been running for more than thirty seconds, write its call graph into the log once. Then the trace of the hang is there already when somebody asks you about it the next morning."],
+      c: ["key","`all_tasks()` lists, names identify, `print_call_graph` shows who waits for whom."], on: ["tool"], o: {"mem":{"l":"From the inside","c":["asyncio.all_tasks()","request-7, for 42 s","print_call_graph: it waits for a lock"],"hl":[2]}},
+      f: [["tool","mem","good","request-7, for 42 s"]], note: "for t in asyncio.all_tasks(): print(t.get_name())", m: ["asyncio.all_tasks()","request-7, for 42 s","print_call_graph: it waits for a lock"] },
+    { tag: "CASE", n: "Reading the tree", h: "Which task is guilty?", 
+      p: ["The tree shows forty requests, and all of them stand at `Lock.acquire`. They are victims, not culprits. One task holds the lock, so look for the one that stands somewhere else. There it is: “refresh-token”, in `StreamReader.read`, in a call to the login service. Beside it no `timeout` is to be seen in the chain. The login service has accepted the connection and never answered. One missing time limit holds up forty requests, and tomorrow all of them.",
+          "Read such pictures in this order. First group: how many stand at the same place? Then ask what this place is waiting for: a lock, a queue, a pool, the network. Then find the one who should fulfil the wish. If all workers wait at `queue.get` and the producer at `queue.join`, nobody has work, and a counter is wrong. If everybody waits for a connection of the pool, look for the ones that hold a connection and wait for something else."],
+      c: ["key","Where many are waiting, there are the victims. Look for the one who stands elsewhere."], on: ["tool"], o: {"mem":{"l":"Reading the tree","c":["40 × Lock.acquire","1 × StreamReader.read","it holds the lock, without a time limit"],"hl":[2]}},
+      f: [["tool","mem","good","1 × StreamReader.read"]], note: "refresh-token: read ← login ← refresh", m: ["40 × Lock.acquire","1 × StreamReader.read","it holds the lock, without a time limit"] },
+    { tag: "PROBLEM", n: "The error that nobody sees", h: "Where do exceptions of tasks go?", 
+      p: ["A background task has died with a KeyError. The exception lies in the task object. When the object is deleted, the loop calls its exception handler, and this writes “Task exception was never retrieved” into the log. If somebody keeps the task in a list for ever, not even that happens. The service then runs without its background task, and nobody notices until the data are three days old.",
+          "So make it loud. Best is a TaskGroup, for there an error cannot stay hidden. For single tasks add a callback that looks at `task.exception()` and logs it at once. `loop.set_exception_handler(f)` replaces the last safety net, for example to send the message to Sentry with all details. And in the health check of a service look at the long-lived tasks too: if `task.done()` is true for something that should run for ever, the service is not healthy."],
+      c: ["warn","The error of a task stays in the task until somebody asks for it."], bad: ["svc"], o: {"mem":{"l":"The error that nobody sees","c":["a background task dies","nobody asks","data three days old"],"hl":[2]}},
+      f: [["svc","mem","bad","nobody asks"]], note: "loop.set_exception_handler(report)", m: ["a background task dies","nobody asks","data three days old"] },
+    { tag: "SOLUTION", n: "Tests that can wait", h: "How do you test a coroutine?", 
+      p: ["An ordinary test function cannot `await`. If you write `async def test_x()` without help, the test program only creates the coroutine and never runs it. unittest even reports it as green, with a warning; pytest skipped it for a long time and lets it fail since 8.4. In the standard library there is `unittest.IsolatedAsyncioTestCase`: each test method may be `async def`, gets a fresh event loop, and `asyncSetUp` and `asyncTearDown` prepare and clean up. It switches debug mode on by itself.",
+          "With pytest you take the plugin pytest-asyncio. In its strict mode you mark each test with `@pytest.mark.asyncio`, with `asyncio_mode = \"auto\"` in the configuration all async tests run by themselves. Each test has a loop of its own. A connection that was opened in a fixture for the whole session therefore belongs to another loop, and you see “attached to a different loop”. Then give both the same scope with `loop_scope=\"session\"`. Those who use AnyIO have a plugin of its own with `@pytest.mark.anyio`."],
+      c: ["key","Each test gets its own loop. What lives longer than a test needs the same `loop_scope`."], on: ["test"], o: {"mem":{"l":"Tests that can wait","c":["async def test_x()","plugin or IsolatedAsyncioTestCase","runs in a fresh loop"],"hl":[2]}},
+      f: [["test","mem","good","plugin or IsolatedAsyncioTestCase"]], note: "class TestShop(unittest.IsolatedAsyncioTestCase):", m: ["async def test_x()","plugin or IsolatedAsyncioTestCase","runs in a fresh loop"] },
+    { tag: "CONCEPT", n: "Fake partners", h: "How do you replace the slow service?", 
+      p: ["`unittest.mock.AsyncMock` is a mock whose call you can await. `fetch = AsyncMock(return_value={\"id\": 7})` answers at once, `side_effect=[ConnectionError, {\"id\": 7}]` fails the first time and works the second time, which is just right for a test of a retry. Afterwards you check with `fetch.assert_awaited_once_with(7)`. Note the word “awaited”: `assert_called` is also satisfied if somebody has forgotten the `await`, `assert_awaited` is not.",
+          "`patch` recognises coroutine functions and puts an AsyncMock in their place by itself. For whole services a small hand-written class is often clearer than a mock: `class FakeShop: async def order(self, id): ...`. It has a dict inside and behaves like the real one, including its errors. Mocks that answer at once hide one thing, though: with them no `await` ever waits, so other tasks never come in between, and races remain invisible. The next step helps with that."],
+      c: ["key","`AsyncMock` can be awaited. Check with `assert_awaited…`, not only with `assert_called…`."], on: ["test"], o: {"mem":{"l":"Fake partners","c":["side_effect=[ConnectionError, order]","the retry calls twice","await_count == 2"],"hl":[2]}},
+      f: [["test","mem","good","the retry calls twice"]], note: "fetch.assert_awaited_with(7)", m: ["side_effect=[ConnectionError, order]","the retry calls twice","await_count == 2"] },
+    { tag: "PROBLEM", n: "Tests that sleep", h: "Why are they slow and still fail?", 
+      p: ["`await asyncio.sleep(0.1)` in a test means “until then the other task will surely have done it”. On your computer that is right, on the busy build server now and then not, and the test fails once a week. If you raise it to a second, the test suite takes ten minutes. Sleeping is a guess. Replace it by a signal: the fake service sets an Event when it has been reached, and waits at a second one until the test lets it go on.",
+          "So you decide the order yourself: start A, wait until it is in the middle, start B, let A go on. A race happens every time, or never again. For time limits and waiting times pass the clock in as a parameter, `sleep=asyncio.sleep`, and give the test a function that only notes the numbers. So a test of “wait 1, 2, 4 seconds” takes a millisecond. And put `asyncio.timeout(5)` around the whole test, so that a hang becomes a failure and not an endless build."],
+      c: ["warn","`sleep` in a test is a guess. An Event is knowledge."], bad: ["test"], o: {"mem":{"l":"Tests that sleep","c":["started.set() in the fake","the test acts now","go.set(): on it goes"],"hl":[2]}},
+      f: [["test","mem","bad","the test acts now"]], note: "await started.wait(); task.cancel()", m: ["started.set() in the fake","the test acts now","go.set(): on it goes"] },
+    { tag: "RECAP", n: "The service is awake again", h: "In which order do you search?", 
+      p: ["The guilty one was the refresh of the token without a time limit, found with `pstree` in two minutes. Since then the service has names for its tasks, a pulse in the monitoring, a TaskGroup for the background work, and a test in which the login service never answers. Debug mode is on in all tests, and warnings are errors. The next forgotten `await` did not survive its first pull request.",
+          "In an interview they like to ask: “Your async service has become slow, what do you do?” Begin with the question whether the loop is late or whether the tasks are waiting. If it is late, look for the blocking step with debug mode or py-spy. If the tasks are waiting, look with `asyncio ps` at what they are waiting for. If nothing is waiting and nothing is running, a task has died, and the exception handler knows about it."],
+      c: ["key","Is the loop late, are the tasks waiting, or has one of them died? Three questions, three tools."], on: ["svc"], o: {"mem":{"l":"The service is awake again","c":["slow or hanging","lag, ps, exception handler","the line of code"],"hl":[2]}},
+      f: [["svc","mem","good","lag, ps, exception handler"]], note: "python -m asyncio ps PID", m: ["slow or hanging","lag, ps, exception handler","the line of code"],
+      table: [["You see","Cause","Tool"],["“was never awaited”","forgotten await","type checker, warnings as errors"],["all requests slow, lag high","a blocking step","debug mode, py-spy"],["requests hang, lag low","waiting without a limit","asyncio ps, pstree (3.14)"],["background work is missing","a task has died","TaskGroup, exception handler"],["a test fails once a week","sleep instead of a signal","Event, clock as a parameter"]] },
+  ],
+  code: { title: 'PYTHON', name: "debug_mode.py", local: "needs its own event loop", src: `import asyncio, logging, re, time, warnings
+
+class Short(logging.Handler):                      # the messages, without addresses
+    def emit(self, record):
+        text = record.getMessage()
+        name = re.search(r"name='([^']+)'", text)
+        what = "slow step" if "took" in text else text.splitlines()[0]
+        print(f"[{record.levelname}] {what}: {name and name[1]}")
+
+log = logging.getLogger("asyncio")
+log.addHandler(Short())
+log.propagate = False
+warnings.showwarning = lambda message, *a, **k: print("[warning]", str(message).splitlines()[0])
+
+async def save(order):
+    pass
+
+async def report():
+    time.sleep(0.15)                               # blocks everybody
+
+async def cleanup():
+    raise KeyError("old data")
+
+async def lag(seconds):
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    await asyncio.sleep(seconds)
+    return loop.time() - start - seconds
+
+async def main():
+    pulse = asyncio.create_task(lag(0.02), name="pulse")
+    await asyncio.sleep(0)
+    await asyncio.create_task(report(), name="report")
+    print("the loop was late:", await pulse > 0.1)
+    save(7)                                        # await is missing
+    task = asyncio.create_task(cleanup(), name="cleanup")
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    del task                                       # nobody has asked for the error
+
+asyncio.run(main(), debug=True)`, out: `[WARNING] slow step: report
+the loop was late: True
+[warning] coroutine 'save' was never awaited
+[ERROR] Task exception was never retrieved: cleanup
+` },
+  codes: [{ title: 'PYTHON', name: "who_waits.py", py: "3.14", local: "needs its own event loop", src: `import asyncio
+
+async def read_answer():
+    await asyncio.sleep(60)                        # the login service never answers
+
+async def refresh(lock):
+    async with lock:
+        await read_answer()
+
+async def request(lock):
+    async with lock:
+        pass
+
+def chain(task):                                   # what \`asyncio ps\` shows, in short
+    graph = asyncio.capture_call_graph(task)
+    names = [f.frame.f_code.co_qualname for f in graph.call_stack]
+    return " <- ".join(names)
+
+async def main():
+    lock = asyncio.Lock()
+    tasks = [asyncio.create_task(refresh(lock), name="refresh-token")]
+    await asyncio.sleep(0)
+    tasks += [asyncio.create_task(request(lock), name=f"request-{i}") for i in range(3)]
+    await asyncio.sleep(0.01)
+    for t in sorted(asyncio.all_tasks() - {asyncio.current_task()}, key=lambda t: t.get_name()):
+        print(f"{t.get_name():14}", chain(t))
+    for t in tasks:
+        t.cancel()
+
+asyncio.run(main())`, out: `refresh-token  sleep <- read_answer <- refresh
+request-0      Lock.acquire <- _ContextManagerMixin.__aenter__ <- request
+request-1      Lock.acquire <- _ContextManagerMixin.__aenter__ <- request
+request-2      Lock.acquire <- _ContextManagerMixin.__aenter__ <- request
+` }, { title: 'PYTHON', name: "test_retry.py", local: "runs a test suite", src: `import asyncio, io, unittest
+from unittest.mock import AsyncMock
+
+async def load(fetch, id, tries=3, sleep=asyncio.sleep):
+    for n in range(tries):
+        try:
+            return await fetch(id)
+        except ConnectionError:
+            if n == tries - 1:
+                raise
+            await sleep(2 ** n)
+
+class TestLoad(unittest.IsolatedAsyncioTestCase):
+    async def test_second_try(self):
+        fetch = AsyncMock(side_effect=[ConnectionError, ConnectionError, "order 7"])
+        sleep = AsyncMock()                        # no real waiting
+        self.assertEqual(await load(fetch, 7, sleep=sleep), "order 7")
+        fetch.assert_awaited_with(7)
+        self.assertEqual([c.args[0] for c in sleep.await_args_list], [1, 2])
+
+    async def test_cancel_in_the_middle(self):
+        started = asyncio.Event()
+        async def fetch(id):
+            started.set()
+            await asyncio.Event().wait()           # never answers
+        task = asyncio.create_task(load(fetch, 7))
+        async with asyncio.timeout(5):             # a hang becomes a failure
+            await started.wait()                   # no guessing with sleep
+            task.cancel()
+            await asyncio.wait([task])
+        self.assertTrue(task.cancelled())
+
+    async def test_debug_mode_is_on(self):
+        self.assertTrue(asyncio.get_running_loop().get_debug())
+
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestLoad)
+result = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+print("tests:", result.testsRun, "failures:", len(result.failures) + len(result.errors))`, out: `tests: 3 failures: 0
+` }],
+  quiz: [["`if is_paid(order):` where `is_paid` is a coroutine function. What happens?",["TypeError","The condition is always true","The coroutine runs in the background"],1,"A coroutine object is true, like most objects. The `await` is missing."],["All requests get slow at the same time, and the loop lag is 400 ms. What do you look for?",["A slow database","A step that blocks the loop","A missing index"],1,"A slow database makes tasks wait, but the loop stays on time. Lag means that a step runs for too long."],["How do you see what the tasks of a running process are waiting for (3.14)?",["`python -m asyncio ps PID`","`python -m pdb PID`","Only with a restart in debug mode"],0,"It reads the tasks from outside. `pstree` shows who is waiting for whom."]],
+  cheat: ["Debug mode: `asyncio.run(main(), debug=True)`, `PYTHONASYNCIODEBUG=1` or `python -X dev`; `loop.slow_callback_duration = 0.1`.","Forgotten await: “was never awaited”; type checker, and warnings as errors in the tests.","Lag: `start = loop.time(); await asyncio.sleep(0.1); lag = loop.time() - start - 0.1`.","3.14: `python -m asyncio ps PID` · `pstree PID` · `asyncio.print_call_graph(task)`.","Give names: `create_task(f(), name=\"request-7\")` · `asyncio.all_tasks()`.","Lost errors: TaskGroup, `loop.set_exception_handler(f)`, watch long-lived tasks with `task.done()`.","Tests: `IsolatedAsyncioTestCase`, or pytest-asyncio with `asyncio_mode = \"auto\"`.","`AsyncMock(side_effect=[ConnectionError, 7])` · `assert_awaited_once_with(...)`.","No `sleep` in tests: Events decide the order, the clock is a parameter, `asyncio.timeout(5)` around it."],
+}),
+/* == end asyncio-debugging == */
 };
