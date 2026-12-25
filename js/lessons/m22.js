@@ -173,4 +173,181 @@ CycleError: nodes are in a cycle
   cheat: ["`while (block := f.read(256)):` stores and tests. Put brackets around the walrus.","A walrus name in a comprehension lives on in the function around it.","`def f(a, /, b, *, c)`: a by position, b both, c by name.","`f\"{x=}\"` prints name and repr; with a format the format is used.","`a | b` makes a new dict, the right side wins, one level only. `|=` changes a.","`list[str]`, `dict[str, int]` since 3.9; `str | None` since 3.10.","`removeprefix` for texts, `lstrip` for sets of characters.","Removed: `time.clock` in 3.8, `collections.Mapping` in 3.10."],
 }),
 /* == end python-38-39 == */
+/* == python-310 == */
+'python-310': lesson({
+  min: 28,
+  learn: ["Describe the shape of data with `match` and avoid the capture trap","Write `X | None` and know where it still fails","Stop `zip` from dropping data silently","Read the new error messages and find the real place of a mistake","Use `slots`, `kw_only`, `pairwise` and `bisect` with a key","Say what 3.10 removed and why jumps to it were painful"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["robot","The robot","gear","gets commands"],["lang","Syntax","doc","match, |, with"],["msg","Messages","chat","errors that help"],["lib","Library","db","zip, dataclass, bisect"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The robot", h: "What did 3.10 change for a small robot?", 
+      p: ["A delivery robot drives through a hospital. It receives commands as lists: `[\"move\", 3, 4]`, `[\"wait\", 10]`, `[\"say\", \"hello\"]`. The program looks at the first element, then at the length, then at the types, and then takes the values out with an index. This gives a long chain of `if` and `elif`, and in every branch there are numbers in brackets such as `cmd[2]`, which say nothing to the reader.",
+          "Python 3.10 came out in October 2021. Its new parser, prepared in 3.9, made larger changes to the syntax possible. The best known one is `match`. For daily work the smaller ones are at least as important: a bar between types, a strict `zip`, and error messages that show the place of the mistake and not the line after it. Support for 3.10 ended in October 2026, so today it is the past, and everything in this lesson may be used everywhere."],
+      c: ["key","3.10: `match`, `X | Y`, strict `zip`, and much better error messages."], on: ["robot"], o: {"mem":{"l":"The robot","c":["[\"move\", 3, 4]","name, then values","one command"],"hl":[2]}},
+      f: [["robot","mem","good","name, then values"]], note: "if cmd[0] == \"move\" and len(cmd) == 3:", m: ["[\"move\", 3, 4]","name, then values","one command"] },
+    { tag: "CONCEPT", n: "Shape and values", h: "What does `match` do with a command?", v: "Python 3.10", 
+      p: ["`match cmd:` takes the value once. Then the cases are tried from top to bottom. `case [\"move\", x, y]:` describes a shape: a sequence with three elements, the first one equal to `\"move\"`. If it fits, the other two are bound to the names `x` and `y`, and the block runs. After that `match` is finished. There is no falling through into the next case, as in C or Java, and no `break`.",
+          "The same idea works for dictionaries, `case {\"type\": \"light\", \"on\": on}:`, where additional keys do no harm, and for objects, `case Point(x=0, y=y):`. With `|` several patterns share one block, with `if` behind the pattern you add a condition. `case _:` takes everything that is left. Without it nothing happens if no case fits, and there is no error either. The lesson “match in Depth” goes through all kinds of patterns."],
+      c: ["key","A pattern tests the shape and takes the values out in one line."], on: ["lang"], o: {"mem":{"l":"Shape and values","c":["[\"move\", 3, 4]","case [\"move\", x, y]","x = 3, y = 4"],"hl":[2]}},
+      f: [["lang","mem","good","case [\"move\", x, y]"]], note: "match cmd: case [\"move\", x, y]: ...", m: ["[\"move\", 3, 4]","case [\"move\", x, y]","x = 3, y = 4"] },
+    { tag: "PROBLEM", n: "The name that takes all", h: "Why does the robot always stop?", v: "Python 3.10", 
+      p: ["A colleague defines `STOP = \"stop\"` and writes `case STOP:`. From now on the robot stops at every command. A bare name in a pattern does not compare. It captures: the value is bound to the name, and that always works. So `case STOP:` fits everything and even overwrites the variable `STOP`. If another case follows, Python notices it: “SyntaxError: name capture 'STOP' makes remaining patterns unreachable”. As the last case it goes through without a word.",
+          "A name with a dot compares. `case Command.STOP:` with an enum, or `case settings.STOP:`, looks up the value and tests it for equality. Literals such as `\"stop\"` or `0` also compare. The habit is simple: constants for patterns belong into an enum or a module. Capturing must be the default, since the whole point of a pattern is to take values out under new names."],
+      c: ["warn","A bare name captures everything. Only literals and names with a dot compare."], bad: ["lang"], o: {"mem":{"l":"The name that takes all","c":["[\"wait\", 10]","case STOP:","fits, and STOP is overwritten"],"hl":[2]}},
+      f: [["lang","mem","bad","case STOP:"]], note: "case Command.STOP:", m: ["[\"wait\", 10]","case STOP:","fits, and STOP is overwritten"] },
+    { tag: "THEORY", n: "A word on trial", h: "Why did old programs with `match` survive?", v: "Python 3.10", 
+      p: ["Thousands of programs use `match` as a variable: `match = re.search(...)`. If it had become a normal keyword such as `if`, they would all have stopped with a syntax error. So `match`, `case` and `_` became soft keywords. They have a special meaning only where a match statement can begin. Everywhere else they are ordinary names, even in the same file. `print(match)` and `match (x):` can stand side by side.",
+          "The old parser could not decide this. It looked only one word ahead, and after `match (x)` it is still open whether this is a call or a statement. The new parser, in CPython since 3.9, can try one reading, go back, and try another. That is why 3.9 brought it without visible changes, and 3.10 used it. `type` in 3.12 and `lazy` in 3.15 went the same way. A highlighter that is not up to date can colour such words wrongly. Python is right in this case."],
+      c: ["key","Soft keywords have a meaning only in one place. Elsewhere they are names."], on: ["lang"], o: {"mem":{"l":"A word on trial","c":["match = re.search(…)","not a match statement","an ordinary name"],"hl":[2]}},
+      f: [["lang","mem","good","not a match statement"]], note: "import keyword; keyword.softkwlist", m: ["match = re.search(…)","not a match statement","an ordinary name"] },
+    { tag: "CONCEPT", n: "A bar between types", h: "How do you write “a number or nothing”?", v: "Python 3.10", 
+      p: ["The battery sends its level as a number, or `None` if the sensor is silent. The hint used to be `Optional[int]`, and many people read it as “this argument is optional”, which it does not say. Now it is `int | None`: exactly what can come. For several types you write `int | str | None` instead of `Union[int, str, None]`. The imports from `typing` go away, and the order does not matter.",
+          "The bar creates a real object at run time. `isinstance(level, int | float)` therefore works, as before with a tuple. The union can be compared and printed. The border is where element types appear: `isinstance(x, list[int] | None)` raises a TypeError for a list, because Python does not look into the elements. For old code Ruff changes `Optional` and `Union` into the new form by itself, as soon as the project says that it needs at least 3.10."],
+      c: ["key","`int | None` says exactly which values can come. It also works in `isinstance`."], on: ["lang"], o: {"mem":{"l":"A bar between types","c":["level = None","hint allows int or None","fits"],"hl":[2]}},
+      f: [["lang","mem","good","hint allows int or None"]], note: "def show(level: int | None) -> str:", m: ["level = None","hint allows int or None","fits"] },
+    { tag: "PROBLEM", n: "The bar and the text", h: "Why does the import fail with a TypeError?", 
+      p: ["The class `Robot` has a method that returns another robot or nothing. Inside the class the name does not exist yet, so somebody writes it as text: `def next(self) -> \"Robot\" | None:`. In 3.10 the module does not even load: “unsupported operand type(s) for |: 'str' and 'NoneType'”. The bar is calculated, and a text has no such operator. The right way is to put everything into the quotation marks: `\"Robot | None\"`.",
+          "Two other ways lead out. `from __future__ import annotations` keeps all hints as text and calculates none of them. Since Python 3.14 this is hardly needed, because annotations are only calculated when somebody asks for them. Then `Robot | None` works without any marks. But code that must run on older versions still meets the problem. The same is true for `X = int | None` outside of a hint on Python 3.9: there it is a TypeError at once."],
+      c: ["warn","`\"Robot\" | None` is a TypeError. Put the whole hint into the marks."], bad: ["lang"], o: {"mem":{"l":"The bar and the text","c":["a text and None","text has no bar for types","TypeError"],"hl":[2]}},
+      f: [["lang","mem","bad","text has no bar for types"]], note: "def next(self) -> \"Robot | None\":", m: ["a text and None","text has no bar for types","TypeError"] },
+    { tag: "CONCEPT", n: "Zip that checks", h: "Where did the last room go?", v: "Python 3.10", 
+      p: ["The robot has a list of rooms and a list of parcels. `for room, parcel in zip(rooms, parcels)` runs through both. One morning there are four rooms and three parcels. `zip` stops at the shorter one, and the fourth room gets nothing. There is no error, no message, only a nurse who waits. This behaviour is right for endless iterators, for example with `count()`. For two lists that belong together it hides mistakes.",
+          "`zip(rooms, parcels, strict=True)` raises a ValueError as soon as one side ends before the other: “zip() argument 2 is shorter than argument 1”. Note when that happens. The pairs before it have already been delivered, because `zip` works step by step and does not know the lengths. If nothing may happen in case of an error, make a list first or compare the lengths. The default is still the silent way. Ruff's rule B905 asks you to decide. Since 3.14 `map` knows `strict` as well."],
+      c: ["key","`strict=True` turns silent loss into a ValueError, but only at the end of the shorter side."], on: ["lib"], o: {"mem":{"l":"Zip that checks","c":["4 rooms, 3 parcels","zip(…, strict=True)","ValueError after 3 pairs"],"hl":[2]}},
+      f: [["lib","mem","good","zip(…, strict=True)"]], note: "for room, parcel in zip(rooms, parcels, strict=True):", m: ["4 rooms, 3 parcels","zip(…, strict=True)","ValueError after 3 pairs"] },
+    { tag: "CONCEPT", n: "Two in one with", h: "How do you open two files without a backslash?", v: "Python 3.10", 
+      p: ["The robot copies its log: it opens one file for reading and one for writing. In one `with` the line became too long, and Python did not allow brackets there. The ways out were a backslash at the end of the line, which breaks if a space follows it, or two nested blocks with twice the indentation. Since 3.10 brackets around the whole list are allowed, one file per line, with a comma after the last one.",
+          "The meaning has not changed. The managers are entered from top to bottom and left from bottom to top. If the second `open` fails, the first file is still closed. A later entry may use an earlier one. The formatter in Ruff uses this form automatically when the target version is high enough. Strictly speaking 3.9 could already read it, because it had the new parser, but only 3.10 made it an official part of the language."],
+      c: ["key","Brackets around several managers. Entered from the top, left from the bottom."], on: ["lang"], o: {"mem":{"l":"Two in one with","c":["read and write","with ( …, … ):","both closed, in reverse order"],"hl":[2]}},
+      f: [["lang","mem","good","with ( …, … ):"]], note: "with (open(\"a\") as src, open(\"b\", \"w\") as dst):", m: ["read and write","with ( …, … ):","both closed, in reverse order"] },
+    { tag: "CONCEPT", n: "Errors that help", h: "Which line is really wrong?", v: "Python 3.10", 
+      p: ["In the route table somebody forgets a bracket: `route = [1, 2`. Up to 3.9 the message was “invalid syntax”, and the arrow pointed to the next line, which was completely innocent. Beginners looked for the mistake there for hours. Since 3.10 it says: “'[' was never closed”, and the arrow points at the bracket itself. The parser remembers what is open and asks what is missing before it reports.",
+          "There are many more such cases. `if x = 3:` asks “Maybe you meant '==' or ':=' instead of '='?”. `if ready` without a colon says “expected ':'”. A forgotten comma leads to “Perhaps you forgot a comma?”. For names and attributes the traceback looks for similar ones: “Did you mean: 'battery'?”. This suggestion is made when the traceback is printed, not when the error is created. So it is missing from `str(e)` in your log file."],
+      c: ["key","Since 3.10 the message points to the cause, not to the place where the parser gave up."], on: ["msg"], o: {"mem":{"l":"Errors that help","c":["route = [1, 2","the bracket is remembered","'[' was never closed"],"hl":[2]}},
+      f: [["msg","mem","good","the bracket is remembered"]], note: "SyntaxError: '[' was never closed", m: ["route = [1, 2","the bracket is remembered","'[' was never closed"] },
+    { tag: "CONCEPT", n: "Better dataclasses", h: "What do `slots` and `kw_only` prevent?", v: "Python 3.10", 
+      p: ["The robot stores thousands of positions as dataclass objects. A normal object keeps its fields in a dictionary. This costs memory, and a wrong name such as `pos.lable = \"x\"` quietly creates a new field. With `@dataclass(slots=True)` there are only the declared fields. The object becomes smaller, and the typing mistake is an AttributeError. Slots existed before, but together with default values in a dataclass they did not work without tricks.",
+          "`kw_only=True` makes the fields available only by name. `Position(3, 4, True, False)` says nothing; `Position(x=3, y=4, indoor=True, locked=False)` does. It also solves an old problem with inheritance: a field without a default could not follow one with a default, so base classes with defaults were a dead end. For fields given by name the order does not matter. You can set it for one field or use the marker `_: KW_ONLY` from a certain line on."],
+      c: ["key","`slots=True` forbids unknown fields and saves memory. `kw_only=True` makes calls readable."], on: ["lib"], o: {"mem":{"l":"Better dataclasses","c":["pos.lable = \"x\"","slots=True","AttributeError"],"hl":[2]}},
+      f: [["lib","mem","good","slots=True"]], note: "@dataclass(slots=True, kw_only=True)", m: ["pos.lable = \"x\"","slots=True","AttributeError"] },
+    { tag: "CONCEPT", n: "Small helpers", h: "Which loops can you delete?", v: "Python 3.10", 
+      p: ["The robot measures the way between two neighbouring stops. The loop with `range(len(stops) - 1)` and `stops[i + 1]` is a classic place for a mistake by one. `itertools.pairwise(stops)` gives the pairs directly: first and second, second and third. It works with every iterable, also with a generator, and with one element it gives nothing. For larger windows there is a recipe in the documentation of itertools.",
+          "The functions in `bisect` got a `key`. To find a place in a sorted list of stops by distance, you no longer need a second list with only the distances. Note that the searched value is compared as it is; the key is applied only to the elements of the list. `int.bit_count()` counts the ones in the binary form, for example for flags of sensors. And `statistics` now offers `correlation` and `linear_regression`, for which many people installed a big package."],
+      c: ["key","`pairwise` for neighbours, `bisect` with `key`, `bit_count` for flags."], on: ["lib"], o: {"mem":{"l":"Small helpers","c":["stops 0, 4, 9","pairwise","(0, 4), (4, 9)"],"hl":[2]}},
+      f: [["lib","mem","good","pairwise"]], note: "for a, b in itertools.pairwise(stops):", m: ["stops 0, 4, 9","pairwise","(0, 4), (4, 9)"] },
+    { tag: "CASE", n: "The hard jump", h: "Why did so many programs stop at 3.10?", 
+      p: ["The robot uses an old package that calls `collections.Mapping`. It had warned since Python 3.3, for nine years, and in 3.10 the name was gone. In `asyncio` most functions lost the parameter `loop`, so `asyncio.sleep(1, loop=loop)` was a TypeError. `distutils` began to warn and disappeared in 3.12. Together with the removals of 3.9 this was the end of many bridges to Python 2.",
+          "In addition there was a mistake that had nothing to do with removals. Many scripts compared versions as texts, and as a text `\"3.10\"` is smaller than `\"3.9\"`, because the 1 comes before the 9. Others read `sys.version[:3]` and saw `3.1`. In YAML files `python: 3.10` without quotation marks became the number 3.1. All three were repaired once and work since then. Compare `sys.version_info >= (3, 10)`, and write versions as texts in configuration files."],
+      c: ["warn","`\"3.10\" < \"3.9\"` is True for texts. Compare `sys.version_info` with a tuple."], bad: ["lib"], o: {"mem":{"l":"The hard jump","c":["\"3.10\" / \"3.9\"","compared as texts","3.10 is “older”"],"hl":[2]}},
+      f: [["lib","mem","bad","compared as texts"]], note: "if sys.version_info >= (3, 10):", m: ["\"3.10\" / \"3.9\"","compared as texts","3.10 is “older”"] },
+    { tag: "RECAP", n: "The robot today", h: "What remains of the long chain?", 
+      p: ["The chain of `if` and `elif` is now a `match` with four cases, and each one shows how its command looks. The constants are in an enum, so nothing is captured by mistake. The battery level is `int | None`. Rooms and parcels go through a strict `zip`, and a missing parcel is reported. The positions are dataclasses with slots. When somebody forgets a bracket, the message shows it.",
+          "Do not turn every `if` into a `match`. For a simple comparison of one value with two others, `if` is shorter, and a dictionary with functions is often better if commands are added by plugins. `match` is good where the shape decides: messages, syntax trees, answers in JSON. In an interview name this border, and the trap with the bare name. It shows more than knowing the syntax."],
+      c: ["key","`match` where the shape decides, `if` for a simple comparison."], on: ["robot"], o: {"mem":{"l":"The robot today","c":["long if chain","match, enum, strict zip","shape is visible, loss is reported"],"hl":[2]}},
+      f: [["robot","mem","good","match, enum, strict zip"]], note: "requires-python = \">=3.11\"   # 3.10 ended in October 2026", m: ["long if chain","match, enum, strict zip","shape is visible, loss is reported"],
+      table: [["New","Helps with","Mind"],["match","shapes of data","a bare name captures"],["Union with a bar","clear hints","not with a text on one side"],["zip(strict=True)","lists that belong together","error only at the end"],["with ( … )","several files","entered from the top"],["slots, kw_only","dataclasses","no new fields"],["pairwise, bisect key","neighbours, sorted lists","value is compared without key"]] },
+  ],
+  code: { title: 'PYTHON', name: "robot.py", src: `from dataclasses import dataclass
+from enum import Enum
+from itertools import pairwise
+
+class Word(Enum):
+    STOP = "stop"
+
+@dataclass(slots=True, kw_only=True)
+class Position:
+    x: int = 0
+    y: int = 0
+
+def run(cmd, pos):
+    match cmd:
+        case ["move", int(x), int(y)]:
+            pos.x, pos.y = x, y
+            return f"moved to {pos.x}/{pos.y}"
+        case ["wait", seconds] if seconds > 60:
+            return "too long"
+        case ["wait", seconds]:
+            return f"waiting {seconds}"
+        case {"say": text, "loud": True}:        # additional keys do no harm
+            return text.upper()
+        case Word.STOP | []:                     # with a dot: compared, not captured
+            return "stopped"
+        case _:
+            return f"unknown: {cmd!r}"
+
+pos = Position()
+for cmd in [["move", 3, 4], ["move", "a", 4], ["wait", 90], ["wait", 5],
+            {"say": "hello", "loud": True, "id": 7}, Word.STOP, "move"]:
+    print(run(cmd, pos))
+
+def battery(level: int | None) -> str:
+    return "silent" if level is None else f"{level} %"
+
+print(battery(80), battery(None), isinstance(80, int | None))
+print([b - a for a, b in pairwise([0, 4, 9])])
+try:
+    pos.lable = "ward"
+except AttributeError as e:
+    print("AttributeError:", str(e).split(" and")[0])`, out: `moved to 3/4
+unknown: ['move', 'a', 4]
+too long
+waiting 5
+HELLO
+stopped
+unknown: 'move'
+80 % silent True
+[4, 5]
+AttributeError: 'Position' object has no attribute 'lable'
+` },
+  codes: [{ title: 'PYTHON', name: "surprises.py", src: `from bisect import bisect_left
+
+STOP = "stop"
+match ["wait", 10]:
+    case STOP:                                   # a bare name captures everything
+        print("stopped, STOP is now", STOP)
+
+rooms, parcels, done = ["A", "B", "C", "D"], [1, 2, 3], []
+try:
+    for room, parcel in zip(rooms, parcels, strict=True):
+        done.append(room)
+except ValueError as e:
+    print(e, "| already delivered:", done)
+
+def message(source):
+    try:
+        compile(source, "x", "exec")
+    except SyntaxError as e:
+        return f"line {e.lineno}: {e.msg}"
+
+print(message("route = [1, 2\\nspeed = 3"))
+print(message("if speed = 3:\\n    pass"))
+print(message("if speed\\n    pass"))
+print(message("d = {'a': 1 'b': 2}"))
+
+try:
+    "Robot" | None
+except TypeError as e:
+    print("TypeError:", e)
+
+stops = [("ward", 5), ("lab", 12), ("kitchen", 30)]
+print(bisect_left(stops, 12, key=lambda stop: stop[1]), (0b1011).bit_count())
+print("3.10" < "3.9", (3, 10) < (3, 9))
+
+match = "still a name"                           # soft keyword
+print(match)`, out: `stopped, STOP is now ['wait', 10]
+zip() argument 2 is shorter than argument 1 | already delivered: ['A', 'B', 'C']
+line 1: '[' was never closed
+line 1: invalid syntax. Maybe you meant '==' or ':=' instead of '='?
+line 1: expected ':'
+line 1: invalid syntax. Perhaps you forgot a comma?
+TypeError: unsupported operand type(s) for |: 'str' and 'NoneType'
+1 3
+True False
+still a name
+` }],
+  quiz: [["What does `case STOP:` do, if STOP is a variable?",["It compares with its value","It captures any value","It raises a NameError"],1,"A bare name is a capture pattern. Use an enum or another name with a dot."],["`zip([1, 2, 3], [1, 2], strict=True)` in a loop: what happens?",["An error before the first pair","Two pairs, then an error","Three pairs, the last with None"],1,"zip does not know the lengths. It notices the difference at the end of the shorter side."],["Which hint works on Python 3.10 inside the class Robot itself?",["\"Robot\" | None","Robot | None","\"Robot | None\""],2,"The whole hint as text is not calculated. The other two fail while the class is created."]],
+  cheat: ["`match` tests the shape and binds names; no falling through, no error without a fitting case.","A bare name captures. Compare with literals or names with a dot (`Word.STOP`).","`int | None` instead of `Optional[int]`; also in isinstance.","`\"Robot\" | None` fails; write `\"Robot | None\"`.","`zip(a, b, strict=True)`: ValueError when one side ends early.","Several managers: `with (open(a) as x, open(b) as y):`","`@dataclass(slots=True, kw_only=True)`, `itertools.pairwise`, `bisect(..., key=)`, `int.bit_count()`.","Removed: `collections.Mapping`, `loop=` in asyncio. Never compare versions as texts."],
+}),
+/* == end python-310 == */
 };

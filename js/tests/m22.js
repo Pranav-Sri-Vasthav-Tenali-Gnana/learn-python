@@ -128,4 +128,181 @@ else:
     return {"code": code, "quantity": quantity, "fields": fields}`],
 ],
 /* == end python-38-39 == */
+/* == python-310 == */
+'python-310': [
+  ["m", "`LIMIT = 5`, then `match n: case LIMIT: print(\"limit\")`. For which n is “limit” printed?", ["Only for 5","For 5 and for 5.0","For every n","For no n, it is a SyntaxError"], 2, "A bare name captures the value. It also overwrites LIMIT. A name with a dot would compare."],
+  ["m", "What happens in a `match` without `case _` if no case fits?", ["Nothing, the program goes on after the block","A MatchError is raised","The last case is executed","The value None is returned from the function"], 0, "There is no error. If an unknown value is a mistake, write `case _:` and raise one yourself."],
+  ["m", "What is different from `switch` in C?", ["The cases are tried from bottom to top","Every case needs a `break`","Only whole numbers are allowed","Only the first fitting case runs"], 3, "There is no falling through. Several values in one case are joined with `|`."],
+  ["m", "`case {\"type\": \"light\"}:` meets `{\"type\": \"light\", \"room\": \"hall\"}`. What happens?", ["It does not fit because of the additional key","It fits, additional keys are ignored","It fits, and room is removed","It raises a KeyError for room"], 1, "Mapping patterns test only the named keys. With `**rest` you can collect the others."],
+  ["m", "Why is `match = re.search(p, s)` still allowed?", ["`match` is a soft keyword","Keywords may be assigned if they are lower case","The module re is an exception for the parser","It is allowed only in files without a match statement"], 0, "It has a meaning only where a match statement can begin. Everywhere else it is an ordinary name."],
+  ["m", "Which change made statements such as `match` possible for the parser?", ["The faster interpreter of 3.11","The end of support for Python 2","The PEG parser of 3.9, which can go back","The removal of the module `parser`"], 2, "The old one looked only one word ahead. The new one can try a reading and take another."],
+  ["m", "What does the hint `level: int | None` say?", ["The argument may be left out in the call","The value is a number or None","None is converted to 0","The value is checked when the function is called"], 1, "Only a default value makes an argument optional. The hint names the possible values."],
+  ["m", "Which line fails on Python 3.10 while the class `Robot` is created?", ["`def a(self) -> \"Robot | None\": ...`","`def b(self) -> \"Robot\": ...`","`def c(self) -> int | None: ...`","`def d(self) -> \"Robot\" | None: ...`"], 3, "The bar is calculated between a text and None. That is a TypeError."],
+  ["m", "`isinstance(x, int | str)` was not possible in 3.9. What was written instead?", ["`isinstance(x, Union[int, str])`","`isinstance(x, [int, str])`","`isinstance(x, (int, str))`","`isinstance(x, \"int, str\")`"], 2, "A tuple of types has always worked and still does. A list does not."],
+  ["m", "Two lists belong together, and one is shorter by mistake. What does `zip(a, b)` do?", ["It raises a ValueError at the end","It drops the additional elements silently","It fills the gaps with None","It starts the shorter list again"], 1, "That is why `strict=True` exists. Filling is the job of `itertools.zip_longest`."],
+  ["m", "When does `zip(a, b, strict=True)` report different lengths?", ["When zip is called","Before the first pair is delivered","When one side ends and the other does not","Only if both have the method `__len__`"], 2, "zip works step by step. The pairs before it have already been processed."],
+  ["m", "In which order does `with (A() as a, B() as b):` work?", ["A in, B in, then B out, A out","A in, B in, then A out, B out","B in, A in, then A out, B out","Both at the same time, in threads"], 0, "As with nested blocks: the last one in is the first one out."],
+  ["m", "`data = [1, 2` is followed by `x = 5`. What does Python report since 3.10?", ["invalid syntax, with the arrow at x","unexpected EOF while parsing","NameError: name 'x' is not defined","'[' was never closed, with the arrow at the bracket"], 3, "The parser remembers what is open. Before, the innocent next line was shown."],
+  ["m", "Your log contains `AttributeError: 'Robot' object has no attribute 'batery'` without “Did you mean”. Why?", ["The suggestion exists only for functions","It is added when the traceback is printed","The log removes everything after a point","Suggestions are only made in the REPL"], 1, "`str(e)` contains only the message. Log with `logger.exception` to get the whole traceback."],
+  ["m", "What does `@dataclass(slots=True)` change?", ["Only declared fields exist, and objects are smaller","The fields can no longer be changed","The fields are checked against their types","The class can no longer have methods"], 0, "Without a dictionary per object there is no place for a mistyped name. Unchangeable objects need `frozen=True`."],
+  ["m", "Why does `kw_only=True` help with inheritance of dataclasses?", ["The child class can forget fields of the parent","The parent is created faster","A field without default may follow one with default","Fields of the parent become private"], 2, "By position the order matters. For arguments passed by name it does not."],
+  ["m", "What does `itertools.pairwise([7])` give?", ["`[(7, None)]`","`[(7, 7)]`","A ValueError","An iterator without elements"], 3, "One element has no neighbour. The loop simply does not run."],
+  ["m", "`bisect_left(items, 12, key=lambda s: s.dist)`: what is the key applied to?", ["To the value 12 and to the elements","Only to the elements of the list","Only to the value 12","To the result"], 1, "So the searched value has to be a distance and not an object. This differs from `insort`, where the new element goes through the key."],
+  ["m", "An old package fails in 3.10 with “module 'collections' has no attribute 'Mapping'”. What is the best way?", ["Update the package, or import from `collections.abc`","Set `collections.Mapping = dict` at the start","Install collections with pip","Start Python with `-W ignore`"], 0, "The name lives in `collections.abc` since 3.3. A newer version of the package usually has the repair."],
+  ["m", "A pipeline has `python-version: 3.10` in a YAML file and installs Python 3.1. Why?", ["The server has no newer version","YAML rounds to one digit after the point","Without quotation marks it is a number, 3.1","The last zero means “oldest version”"], 2, "As a number 3.10 and 3.1 are the same. Write `\"3.10\"`."],
+  ["o", `def f(c):
+    match c:
+        case ["go", x]:
+            return x
+        case ["go", *rest]:
+            return rest
+        case _:
+            return "?"
+print(f(["go", 1]), f(["go", 1, 2]), f(["go"]), f("go"))`, ["1 [1, 2] [] ?","1 [1, 2] ? ?","[1] [1, 2] [] g","1 (1, 2) () ?"], 0, "The star takes any number, also none. A text is no sequence for a pattern."],
+  ["o", `RED = "red"
+match "blue":
+    case RED:
+        print("fits", RED, end=" ")
+print(RED)`, ["red","fits blue red","fits blue blue","NameError"], 2, "The name captures \"blue\" and is overwritten, also after the statement."],
+  ["o", `class C:
+    RED = "red"
+def f(v):
+    match v:
+        case C.RED:
+            return "red!"
+        case str() as s:
+            return s
+        case int() | float():
+            return "number"
+print(f("red"), f("blue"), f(2.5), f(None))`, ["red! red! number None","red! blue number error","red blue number None","red! blue number None"], 3, "The name with a dot compares. For None no case fits, so the function ends without return."],
+  ["o", `def f(v):
+    match v:
+        case {"on": True, **rest}:
+            return rest
+        case {}:
+            return "dict"
+print(f({"on": True, "a": 1}), f({"on": 1}), f({}))`, ["{'a': 1} {} dict","{'a': 1} dict dict","{'a': 1} dict None","{'on': True, 'a': 1} dict dict"], 1, "True, False and None are compared with `is`, so 1 does not fit. `{}` as a pattern fits every mapping."],
+  ["o", `print(int | str == str | int, isinstance(None, int | None), isinstance(True, int | str))`, ["True True True","False True False","False False True","True False True"], 0, "The order does not matter for unions. True is an int, since bool is a subclass."],
+  ["o", `seen = []
+try:
+    for a, b in zip("abc", [1, 2], strict=True):
+        seen.append(a)
+except ValueError:
+    seen.append("!")
+print(seen)`, ["['!']","['a', 'b']","['a', 'b', '!']","['a', 'b', 'c', '!']"], 2, "Two pairs come through, then the difference is noticed."],
+  ["o", `from contextlib import contextmanager
+@contextmanager
+def m(n):
+    print("+" + n, end=" ")
+    yield
+    print("-" + n, end=" ")
+with (
+    m("a"),
+    m("b"),
+):
+    print("x", end=" ")`, ["+a +b x -a -b","+a -a +b -b x","+b +a x -a -b","+a +b x -b -a"], 3, "Brackets change nothing in the order. The last one in goes out first."],
+  ["o", `from dataclasses import dataclass
+@dataclass(slots=True)
+class P:
+    x: int = 1
+p = P()
+p.x = "text"
+try:
+    p.y = 2
+    print("ok", p.x)
+except AttributeError:
+    print("AttributeError", p.x)`, ["AttributeError 1","AttributeError text","ok text","TypeError"], 1, "The type is not checked, but an unknown field is refused."],
+  ["o", `from dataclasses import dataclass, KW_ONLY
+@dataclass
+class P:
+    x: int
+    _: KW_ONLY
+    size: int = 1
+print(P(3, size=2), end=" ")
+try:
+    P(3, 2)
+except TypeError:
+    print("TypeError")`, ["P(x=3, size=2) TypeError","P(x=3, _=2, size=1) TypeError","P(x=3, size=2) P(x=3, size=2)","TypeError"], 0, "`_: KW_ONLY` is only a marker. All fields after it have to be named."],
+  ["o", `from itertools import pairwise
+print([b - a for a, b in pairwise([2, 5, 11])], list(pairwise("ab")), list(pairwise("a")))`, ["[3, 6] ['ab'] ['a']","[3] [('a', 'b')] [('a',)]","[3, 6] [('a', 'b')] []","[3, 6, 0] [('a', 'b')] []"], 2, "n elements have n − 1 neighbouring pairs."],
+  ["o", `def msg(s):
+    try:
+        compile(s, "f", "exec")
+        return "fine"
+    except SyntaxError as e:
+        return e.lineno
+print(msg("a = (1,\\nb = 2"), msg("match = 1\\nmatch match:\\n    case 1: pass"))`, ["2 2","1 2","2 fine","1 fine"], 3, "The error is reported at the open bracket in line 1. `match` may be a name and a statement in the same file."],
+  ["o", `print("3.10" > "3.9", (3, 10) > (3, 9), float("3.10") == 3.1)`, ["True True True","False True True","False False False","True True False"], 1, "Texts are compared character by character, tuples number by number. As a number the zero disappears."],
+  ["t", "When do you choose `match` and when `if` or a dictionary with functions?", "`match` is good when the shape of the data decides: messages with different fields, nested JSON, syntax trees. The pattern tests and takes the values out at once. For one simple comparison `if` is shorter. If commands are to be added without changing the function, a dictionary from name to function or a registry is better. And if each class has its own behaviour, a method is the natural way."],
+  ["t", "Explain the capture trap in `match` and how you avoid it in a team.", "A bare name in a pattern binds the value and does not compare. So `case STOP:` fits everything and overwrites STOP. Python reports it only if further cases follow, not if it is the last one. I keep constants in enums or modules, so that they are written with a dot. Linters and type checkers warn about unused or overwritten names. And a test with an unknown value finds it at once."],
+  ["t", "Why is `Optional[int]` a misleading name, and what is better about `int | None`?", "Many people read it as “the argument may be left out”. But it only says that None is a possible value; the argument is still required if there is no default. `int | None` says exactly this without a word that can be misunderstood. It needs no import, and it is the same for more types. For the checker both are identical, so I can change them step by step or let Ruff do it."],
+  ["t", "A nightly job lost records for weeks, and `zip` was the reason. How do you repair this and prevent it?", "First I compare the lengths of both sources, to see how much is missing, and repair the data. Then the call gets `strict=True`. Since it reports only at the end of the shorter side, I collect the pairs in a list before I write anything, or I use a transaction. Ruff's rule B905 shows every other `zip` without a decision. If the records have a key, joining by key is better than by position."],
+  ["t", "What did the new parser change for people who write Python?", "First nothing: 3.9 only replaced it, and the result was the same. But it can try several readings, so soft keywords such as `match` became possible, as well as brackets in `with`. The other gain are the error messages. The parser has special rules for common mistakes, for example `=` in a condition or a missing comma, and names them. For beginners this is probably the greatest improvement of 3.10."],
+  ["t", "What do you gain and lose with `slots=True` in a dataclass?", "The objects need less memory, access is a little faster, and a mistyped attribute is an error. That matters with many small objects. On the other side I can no longer add attributes, `cached_property` does not work without a dictionary, and weak references need `weakref_slot=True`. The decorator also creates a new class, so in rare cases things that refer to the old class behave strangely."],
+  ["t", "How do you write type hints that refer to a class which is not finished yet?", "Up to 3.13 the name does not exist while its body runs. I put the whole hint into quotation marks, for example `\"Node | None\"`, or use `from __future__ import annotations`. For methods that return their own type, `Self` since 3.11 is the best answer, because it is also right for subclasses. From 3.14 on annotations are calculated only when needed, so the plain name works."],
+  ["t", "A script reads `sys.version[:3]` to choose a function. What is wrong with it and what do you write?", "For 3.10 it reads `3.1`, and comparing texts puts 3.10 before 3.9. I compare `sys.version_info >= (3, 11)`, which compares number by number and is also understood by type checkers. Even better is often to ask for the ability itself, for example `try: import tomllib` with a replacement in `except ImportError`. If the package says `requires-python`, many of these questions disappear."],
+  ["t", "How would you prepare a program for the removals of a new Python version?", "I run the tests on the present version with `-W error::DeprecationWarning`, first for my own code and then for the packages. I read the sections “Removed” and “Porting” in What's New. Then I add the new version to the pipeline as a second run which may fail at first. Old packages without a new release are the real risk, so I check them early. When everything is green, I change one server first."],
+  ["t", "Compare `zip`, `zip(strict=True)` and `zip_longest`. When is each right?", "`zip` stops at the shortest side. That is right if one side is endless or if I really want only the common part. `strict=True` is right for data that belong together, since a different length is a mistake there. `zip_longest` fills the gaps with a value I choose, for example when I print two columns. The important thing is to make the decision visible in the code, because the reader cannot see it otherwise."],
+  ["c", "Commands of the robot", "Write `run(cmd)` with `match`. `[\"move\", x, y]` with two int → `(x, y)`. `[\"wait\", n]` with an int n ≥ 0 → `n`. `[\"say\", *words]` with at least one word → the words joined by spaces. Everything else → None.", `def run(cmd):
+    if cmd[0] == "move":
+        return cmd[1], cmd[2]
+    if cmd[0] == "wait":
+        return cmd[1]
+    if cmd[0] == "say":
+        return " ".join(cmd[1:])`, `assert run(["move", 3, 4]) == (3, 4)
+assert run(["move", "a", 4]) is None
+assert run(["move", 3]) is None
+assert run(["wait", 0]) == 0
+assert run(["wait", -1]) is None
+assert run(["say", "good", "morning"]) == "good morning"
+assert run(["say"]) is None
+assert run([]) is None
+assert run("move") is None
+assert run(None) is None`, `def run(cmd):
+    match cmd:
+        case ["move", int(x), int(y)]:
+            return x, y
+        case ["wait", int(n)] if n >= 0:
+            return n
+        case ["say", first, *more]:
+            return " ".join([first, *more])
+        case _:
+            return None`],
+  ["c", "All or nothing", "Write `deliver(rooms, parcels, send)`. It calls `send(room, parcel)` for each pair and returns the number. If the lengths differ, it raises ValueError and must not have sent anything. Both arguments may be generators.", `def deliver(rooms, parcels, send):
+    n = 0
+    for room, parcel in zip(rooms, parcels, strict=True):
+        send(room, parcel)
+        n += 1
+    return n`, `log = []
+assert deliver(["A", "B"], [1, 2], lambda r, p: log.append((r, p))) == 2
+assert log == [("A", 1), ("B", 2)]
+for a, b in ((["A", "B"], [1]), (["A"], [1, 2])):
+    log.clear()
+    try:
+        deliver(iter(a), iter(b), lambda r, p: log.append((r, p)))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("different lengths need a ValueError")
+    assert log == [], "nothing may be sent"
+assert deliver([], [], None) == 0
+assert deliver((x for x in "ab"), (x for x in (1, 2)), lambda r, p: None) == 2`, `def deliver(rooms, parcels, send):
+    pairs = list(zip(rooms, parcels, strict=True))
+    for room, parcel in pairs:
+        send(room, parcel)
+    return len(pairs)`],
+  ["c", "Longest gap", "Write `longest_gap(times)`: the largest difference between two neighbouring values of a sorted iterable (also a generator), or None if there are fewer than two.", `def longest_gap(times):
+    best = 0
+    for i in range(len(times)):
+        best = max(best, times[i + 1] - times[i])
+    return best`, `assert longest_gap([0, 4, 9, 10]) == 5
+assert longest_gap(iter([1, 2])) == 1, "a generator has no index"
+assert longest_gap([5]) is None
+assert longest_gap([]) is None
+assert longest_gap([3, 3]) == 0, "0 is a real gap"`, `from itertools import pairwise
+
+def longest_gap(times):
+    return max((b - a for a, b in pairwise(times)), default=None)`],
+],
+/* == end python-310 == */
 };
