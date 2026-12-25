@@ -1405,164 +1405,6 @@ class History:
         return self.prices[i - 1] if i else None`],
 ],
 /* == end binary-search-patterns == */
-/* == sorting-algorithms == */
-'sorting-algorithms': [
-  ["m", "Where does merge sort do its real work?", ["When dividing","When merging, on the way back from the recursion","In the base case","When choosing the pivot"], 1, "Dividing only calculates a middle. With quicksort it is the other way round."],
-  ["m", "How much additional memory does the usual merge sort for lists need?", ["O(n)","O(1)","O(log n)","O(n log n)"], 0, "For merging a second list is needed. For linked lists it is not."],
-  ["m", "What does a stable sort promise?", ["It always needs the same time","It never raises an error","Equal elements keep their former order","It needs no additional memory"], 2, "So you can sort by several criteria one after the other."],
-  ["m", "When does quicksort become O(n²)?", ["With random data","With an odd length","If all elements are different","If the pivot is again and again the smallest or the largest element"], 3, "For example with the first element as the pivot and a sorted list."],
-  ["m", "How do you protect quicksort from the bad case?", ["Sort the list before","Choose the pivot at random","Always choose the last element","Raise the recursion limit"], 1, "Then no particular input triggers it any more."],
-  ["m", "Which method has a guaranteed O(n log n) and needs only O(1) additional memory?", ["Merge sort","Quicksort","Heapsort","Timsort"], 2, "Its price: it is not stable and jumps about in memory."],
-  ["m", "Why is insertion sort used inside of Timsort?", ["It is stable, and all others are not","It needs no comparisons","It is O(n log n) for short lists","For short pieces it has the least overhead"], 3, "O(n²) does not matter with 40 elements. The constant decides."],
-  ["m", "How many comparisons does any comparison sort need at least in the worst case, roughly?", ["log₂(n!), about n log n","n","n²","log n"], 0, "There are n! orders, and each comparison gives one bit."],
-  ["m", "When is counting sort a good choice?", ["With floats","With arbitrary 64-bit numbers","With whole numbers in a small range","With long strings"], 2, "O(n + k): with a huge k the counters would be larger than the data."],
-  ["m", "Python’s `sorted` gets a list that is already in order. What does it cost?", ["O(n log n) as always","O(n), n − 1 comparisons","O(1), it is recognised at once","O(n²)"], 1, "Timsort finds a single run."],
-  ["m", "How often is the key function called in `sorted(items, key=f)`?", ["For each comparison twice","n log n times","Only for equal elements","Once per element"], 3, "The keys are calculated before. That is why key is better than cmp_to_key."],
-  ["m", "Sort by points falling, with equal points by name rising. Which way is right?", ["`sort(key=name)`, then `sort(key=points, reverse=True)`","`sort(key=points, reverse=True)`, then `sort(key=name)`","`sort(key=(points, name), reverse=True)`","Only possible with cmp_to_key"], 0, "The less important one first. The second sort is stable, also with reverse."],
-  ["m", "You need the 10 smallest of 10 million numbers. What is best?", ["`sorted(a)[:10]`","Quicksort of your own","`heapq.nsmallest(10, a)`","`min(a)` ten times"], 2, "O(n log 10), and only ten elements are held in memory."],
-  ["m", "What does `heapq.heapify` cost for n elements?", ["O(n log n)","O(n)","O(log n)","O(n²)"], 1, "Most elements stand near the bottom and sink only a little."],
-  ["m", "A file is 50 GB, the memory 8 GB. How do you sort it?", ["Quicksort on the file","Heapsort in place","Read it line by line and insert with insort","Sort pieces that fit into memory, write them away, merge them"], 3, "External merge sort. `heapq.merge` reads all pieces at the same time, line by line."],
-  ["m", "What is quickselect?", ["Partition, then go on only in the side that contains the k-th element","Quicksort for short lists","A heap with k elements","Binary search in a sorted list"], 0, "O(n) on average, since the remaining part halves each time: n + n/2 + n/4 …"],
-  ["m", "What does `items.sort()` return?", ["The sorted list","A copy","None","An iterator"], 2, "It sorts in place. `items = items.sort()` loses the list."],
-  ["m", "Quicksort with many equal elements: what prevents the bad case?", ["Stability","A partition into three regions: smaller, equal, larger","A second list","Sorting the equal ones first"], 1, "All equal ones are finished at once and do not go into the recursion."],
-  ["m", "Counting inversions with merge sort: an element is taken from the right half. What is added?", ["1","The number of elements left on the right","The index of the element","The number of elements still waiting on the left"], 3, "All of them are larger and stood in front of it."],
-  ["m", "Which of these is NOT stable?", ["Merge sort","Insertion sort","Heapsort","Python’s `sorted`"], 2, "It swaps over long distances, so equal ones can overtake each other."],
-  ["o", `a = [3, 1, 2]
-b = a.sort()
-print(a, b)`, ["[3, 1, 2] [1, 2, 3]","[1, 2, 3] [1, 2, 3]","[1, 2, 3] None","[3, 1, 2] None"], 2, "sort works in place and returns None. sorted returns a new list."],
-  ["o", `words = ["bb", "a", "cc", "d"]
-print(sorted(words, key=len), sorted(words, key=len, reverse=True))`, ["['a', 'd', 'bb', 'cc'] ['bb', 'cc', 'a', 'd']","['a', 'd', 'bb', 'cc'] ['cc', 'bb', 'd', 'a']","['d', 'a', 'cc', 'bb'] ['bb', 'cc', 'a', 'd']","['a', 'bb', 'cc', 'd'] ['d', 'cc', 'bb', 'a']"], 0, "With reverse=True equal ones keep their order too: it is not simply turned round."],
-  ["o", `a = [4, 3, 2, 1]
-moves = 0
-for i in range(1, 4):
-    x, j = a[i], i
-    while j and a[j - 1] > x:
-        a[j] = a[j - 1]
-        j -= 1
-        moves += 1
-    a[j] = x
-print(a, moves)`, ["[1, 2, 3, 4] 3","[1, 2, 3, 4] 4","[1, 2, 3, 4] 12","[1, 2, 3, 4] 6"], 3, "1 + 2 + 3: the worst case of insertion sort, n(n − 1)/2."],
-  ["o", `def parts(a):
-    p = a[0]
-    return [x for x in a if x < p], [x for x in a if x == p], [x for x in a if x > p]
-print(parts([4, 7, 4, 1, 9]))`, ["([1, 4], [4], [7, 9])","([1], [4, 4], [7, 9])","([1], [4], [4, 7, 9])","([], [4, 4], [1, 7, 9])"], 1, "Three regions: the equal ones are already in their final place."],
-  ["o", `data = [("b", 2), ("a", 2), ("c", 1)]
-print(sorted(data, key=lambda t: t[1]))`, ["[('c', 1), ('a', 2), ('b', 2)]","[('b', 2), ('a', 2), ('c', 1)]","[('c', 1), ('b', 2), ('a', 2)]","[('a', 2), ('b', 2), ('c', 1)]"], 2, "Stable: b stood before a and stays there. Without a key a would come first."],
-  ["o", `from heapq import merge
-print(list(merge([1, 5], [2, 3], [4])), list(merge([3, 1], [2])))`, ["[1, 2, 3, 4, 5] [2, 3, 1]","[1, 2, 3, 4, 5] [1, 2, 3]","[1, 5, 2, 3, 4] [3, 1, 2]","[1, 2, 3, 4, 5] ValueError"], 0, "merge trusts that its inputs are sorted. With [3, 1] the result is wrong, without an error."],
-  ["o", `import heapq
-h = [5, 3, 8, 1]
-heapq.heapify(h)
-print(h[0], heapq.heappop(h), heapq.heappop(h), len(h))`, ["5 5 3 2","1 1 3 4","1 1 5 2","1 1 3 2"], 3, "h[0] only looks. Both pops take the smallest one each time."],
-  ["o", `counts = [0] * 5
-for x in [3, 1, 3, 0]:
-    counts[x] += 1
-print(counts, [v for v, n in enumerate(counts) for _ in range(n)])`, ["[1, 1, 2, 0, 0] [0, 1, 3, 3]","[1, 1, 0, 2, 0] [0, 1, 3, 3]","[1, 1, 0, 2, 0] [0, 1, 3]","[3, 1, 3, 0, 0] [0, 1, 3, 3]"], 1, "The place in the list is the value, the number in it says how often."],
-  ["o", `try:
-    print(sorted([3, "1", 2]))
-except TypeError as e:
-    print("TypeError", sorted([3, "1", 2], key=int))`, ["[1, 2, 3]","TypeError [1, 2, 3]","TypeError ['1', 2, 3]","['1', 2, 3]"], 2, "int and str cannot be compared. The key makes them comparable, the elements themselves stay as they are."],
-  ["o", `from functools import cmp_to_key
-nums = [3, 30, 34, 5, 9]
-s = sorted(map(str, nums), key=cmp_to_key(lambda a, b: -1 if a + b > b + a else 1))
-print("".join(s))`, ["9534330","9534303","3430953","3303459"], 0, "The largest number: a stands before b if a + b is larger than b + a. Here a comparison of two is really needed."],
-  ["o", `def f(a):
-    if len(a) < 2:
-        return 0
-    m = len(a) // 2
-    return 1 + max(f(a[:m]), f(a[m:]))
-print(f(range(8)), f(range(9)), f(range(1000)))`, ["8 9 1000","3 3 9","4 5 11","3 4 10"], 3, "The number of levels in merge sort: log₂ n, rounded up."],
-  ["o", `a = [1, 2, 3]
-print(sorted(a, reverse=True) == a[::-1], sorted(a) is a, a.sort() is None)`, ["True True True","True False True","False False True","True False False"], 1, "sorted always makes a new list, even if nothing had to be changed."],
-  ["t", "Explain merge sort: idea, cost, advantages and disadvantages.", "Halve the list, sort both halves in the same way, and merge the two sorted halves by comparing their first elements. A list with fewer than two elements is the base case. There are log n levels, and on each level n elements are merged, so O(n log n) in every case. It is stable if I use <= when merging. Its weakness is the second list, O(n) memory. It is ideal for linked lists and for data on disk, since it only reads forward."],
-  ["t", "Explain quicksort and its worst case. How do you avoid it?", "I choose a pivot, bring smaller elements to the left and larger ones to the right, and then the pivot stands in its final place. Both sides are sorted in the same way. On average each division halves roughly, O(n log n), in place. If the pivot is always the smallest or largest, one side is empty and it becomes O(n²), for example with the first element in a sorted list. I choose the pivot at random, use three regions for equal elements, and recurse only into the smaller side, so that the depth stays log n."],
-  ["t", "Why can no comparison sort be faster than n log n in the worst case?", "A list of n different elements can be in n! orders, and the program must distinguish all of them, or it would do the same for two orders, and one result would be wrong. A comparison has two possible results, so k comparisons distinguish at most 2ᵏ cases. So 2ᵏ >= n! and k >= log₂(n!), which is about n log₂ n. Methods such as counting sort are not affected, because they do not compare but calculate the place from the value itself."],
-  ["t", "What is stability, and where do you use it?", "Equal elements keep the order they had before. I use it to sort by several criteria: first by the less important one, then by the more important one. For example by name, and then by points falling; people with equal points remain in order of their names. With one key as a tuple that would only work if both directions were equal or the value can be negated. Users notice it too: in a table one clicks on “date” and then on “customer” and expects the date order within each customer."],
-  ["t", "What does Python do when you call `sorted`? What follows for your code?", "It runs Timsort: it looks for runs that are already in order, extends short ones with insertion sort, and merges them, stable. The key is calculated once per element in advance. In the worst case it is O(n log n), for sorted or nearly sorted data about O(n). So sorting again after a few additions is cheap, and joining sorted lists with sorted(a + b) is fine. I choose key functions instead of cmp_to_key, and I avoid sorting if I only need min, max or the k smallest."],
-  ["t", "When would you write a sorting algorithm yourself in Python?", "Practically never for production: the built-in one runs in C and is far faster than anything written in Python. Exceptions are not about sorting as such but about its parts: merging sorted files that do not fit into memory, for which there is heapq.merge, counting for tiny ranges of values, or quickselect for a k-th element, for which numpy.partition exists. In interviews I write it to show recursion and invariants, and I say that I would take sorted in real life."],
-  ["t", "Compare heapsort with merge sort and quicksort.", "Heapsort builds a heap in O(n) and takes the smallest or largest n times, each O(log n). So it has a guaranteed O(n log n) like merge sort and needs no second list like quicksort. In practice it is slower than both, because it jumps between parents and children far apart in memory, and it is not stable. The heap itself is more useful than the sort: for the k smallest elements, for merging many sorted streams and as a priority queue. Some libraries change from quicksort to heapsort when the depth gets too large."],
-  ["t", "How do you find the k-th smallest element, and what does it cost?", "Sorting and indexing costs O(n log n) and is the simplest. With a heap of size k, heapq.nsmallest(k, a)[-1], it is O(n log k), good for small k and for streams. Quickselect partitions around a random pivot and then goes on only in the part that contains position k: n + n/2 + n/4 and so on, O(n) on average, O(n²) in the worst case. It changes the order of the list. In the interview I name all three and write quickselect if asked."],
-  ["t", "How would you sort 50 GB of log lines by time on a machine with 8 GB of memory?", "External merge sort. I read pieces of perhaps 2 GB, sort each in memory with a key for the time stamp, and write it to a file. Then I open all 25 files and merge them with heapq.merge, which holds only one line per file, and write the result line by line. That is two passes over the data. If the logs are already nearly in order per server, I only need the merge. On Linux the program sort does the same, and a database or Spark works by this principle too."],
-  ["t", "How do you count the inversions of a list in O(n log n), and what are they good for?", "An inversion is a pair in the wrong order: i < j, but a[i] > a[j]. I extend merge sort: while merging, whenever an element is taken from the right half, it is smaller than all that are still waiting in the left half, so I add their number. The results of both halves are added. The number measures how disordered a list is, 0 for sorted, n(n − 1)/2 for reversed. One uses it to compare rankings, for example the taste of two people in films."],
-  ["c", "Merge sort, stable", "Write `merge_sort(items, key=lambda x: x)`: returns a new sorted list, stable, without `sorted`, `sort` or `heapq`. The input stays as it is.", `def merge_sort(items, key=lambda x: x):
-    if len(items) < 2:
-        return items
-    mid = len(items) // 2
-    left, right = merge_sort(items[:mid], key), merge_sort(items[mid:], key)
-    result = []
-    while left and right:
-        result.append(left.pop(0) if key(left[0]) < key(right[0]) else right.pop(0))
-    return result + left + right`, `import random, inspect
-data = [5, 2, 9, 1, 5]
-assert merge_sort(data) == [1, 2, 5, 5, 9] and data == [5, 2, 9, 1, 5]
-assert merge_sort([]) == [] and merge_sort([1]) == [1]
-one = [1]
-assert merge_sort(one) is not one, "a new list, also for one element"
-runners = [("Ann", 2), ("Ben", 1), ("Cem", 2), ("Dora", 1), ("Eva", 2)]
-assert merge_sort(runners, key=lambda r: r[1]) == sorted(runners, key=lambda r: r[1]), "not stable"
-rnd = random.Random(8)
-big = [(rnd.randrange(50), i) for i in range(3000)]
-assert merge_sort(big, key=lambda t: t[0]) == sorted(big, key=lambda t: t[0])`, `def merge_sort(items, key=lambda x: x):
-    if len(items) < 2:
-        return list(items)
-    mid = len(items) // 2
-    left, right = merge_sort(items[:mid], key), merge_sort(items[mid:], key)
-    result, i, j = [], 0, 0
-    while i < len(left) and j < len(right):
-        if key(left[i]) <= key(right[j]):
-            result.append(left[i])
-            i += 1
-        else:
-            result.append(right[j])
-            j += 1
-    return result + left[i:] + right[j:]`],
-  ["c", "The k-th smallest", "Write `kth(items, k)`: the k-th smallest element (k counts from 1), with quickselect and a random pivot. No sorting, no heap. The input must not be changed. O(n) on average, also with many equal elements.", `def kth(items, k):
-    items.sort()
-    return items[k - 1]`, `import random, time
-class NoSort(list):
-    def sort(self, *a, **kw): raise AssertionError("no sorting")
-data = NoSort([7, 1, 5, 5, 3])
-assert [kth(data, k) for k in range(1, 6)] == [1, 3, 5, 5, 7]
-assert list(data) == [7, 1, 5, 5, 3], "the input was changed"
-rnd = random.Random(9)
-for _ in range(100):
-    a = [rnd.randrange(10) for _ in range(rnd.randrange(1, 20))]
-    k = rnd.randrange(1, len(a) + 1)
-    assert kth(NoSort(a), k) == sorted(a)[k - 1], (a, k)
-start = time.perf_counter()
-assert kth(NoSort([1] * 50_000), 25_000) == 1
-assert kth(NoSort(range(50_000)), 100) == 99
-assert time.perf_counter() - start < 3, "too slow"`, `import random
-
-def kth(items, k):
-    items = list(items)
-    while True:
-        pivot = random.choice(items)
-        small = [x for x in items if x < pivot]
-        equal = items.count(pivot)
-        if k <= len(small):
-            items = small
-        elif k <= len(small) + equal:
-            return pivot
-        else:
-            k -= len(small) + equal
-            items = [x for x in items if x > pivot]`],
-  ["c", "Results list", "Write `ranking(runners)`: `runners` is a list of tuples `(name, club, points)`. Sort by points falling, with equal points by club rising, then by name rising. Return a list of `(place, name)`; runners with equal points share the place, and the next place is skipped (1, 2, 2, 4).", `def ranking(runners):
-    ordered = sorted(runners, key=lambda r: r[2], reverse=True)
-    return [(i, r[0]) for i, r in enumerate(ordered, 1)]`, `r = [("Zoe", "B", 10), ("Ann", "B", 20), ("Ben", "A", 10), ("Cem", "B", 30), ("Dora", "A", 5)]
-assert ranking(r) == [(1, "Cem"), (2, "Ann"), (3, "Ben"), (3, "Zoe"), (5, "Dora")]
-assert ranking([]) == []
-assert ranking([("B", "X", 1), ("A", "X", 1)]) == [(1, "A"), (1, "B")]
-assert r[0] == ("Zoe", "B", 10), "the input was changed"`, `def ranking(runners):
-    ordered = sorted(runners, key=lambda r: (-r[2], r[1], r[0]))
-    result, place, last = [], 0, None
-    for i, (name, _, points) in enumerate(ordered, 1):
-        if points != last:
-            place, last = i, points
-        result.append((place, name))
-    return result`],
-],
-/* == end sorting-algorithms == */
 /* == complexity-python == */
 'complexity-python': [
   ["m", "A function is O(n²). The input becomes ten times as large. What happens to the time, roughly?", ["It becomes ten times as long","It stays the same","It becomes a hundred times as long","It becomes twenty times as long"], 2, "10² = 100. That is why the small test was quick and the real data is not."],
@@ -1745,4 +1587,162 @@ assert growth(lambda n: 0, 100) == "?"`, `def growth(steps, n):
     return "?"`],
 ],
 /* == end complexity-python == */
+/* == sorting-algorithms == */
+'sorting-algorithms': [
+  ["m", "Where does merge sort do its real work?", ["When dividing","When merging, on the way back from the recursion","In the base case","When choosing the pivot"], 1, "Dividing only calculates a middle. With quicksort it is the other way round."],
+  ["m", "How much additional memory does the usual merge sort for lists need?", ["O(n)","O(1)","O(log n)","O(n log n)"], 0, "For merging a second list is needed. For linked lists it is not."],
+  ["m", "What does a stable sort promise?", ["It always needs the same time","It never raises an error","Equal elements keep their former order","It needs no additional memory"], 2, "So you can sort by several criteria one after the other."],
+  ["m", "When does quicksort become O(n²)?", ["With random data","With an odd length","If all elements are different","If the pivot is again and again the smallest or the largest element"], 3, "For example with the first element as the pivot and a sorted list."],
+  ["m", "How do you protect quicksort from the bad case?", ["Sort the list before","Choose the pivot at random","Always choose the last element","Raise the recursion limit"], 1, "Then no particular input triggers it any more."],
+  ["m", "Which method has a guaranteed O(n log n) and needs only O(1) additional memory?", ["Merge sort","Quicksort","Heapsort","Timsort"], 2, "Its price: it is not stable and jumps about in memory."],
+  ["m", "Why is insertion sort used inside of Timsort?", ["It is stable, and all others are not","It needs no comparisons","It is O(n log n) for short lists","For short pieces it has the least overhead"], 3, "O(n²) does not matter with 40 elements. The constant decides."],
+  ["m", "How many comparisons does any comparison sort need at least in the worst case, roughly?", ["log₂(n!), about n log n","n","n²","log n"], 0, "There are n! orders, and each comparison gives one bit."],
+  ["m", "When is counting sort a good choice?", ["With floats","With arbitrary 64-bit numbers","With whole numbers in a small range","With long strings"], 2, "O(n + k): with a huge k the counters would be larger than the data."],
+  ["m", "Python’s `sorted` gets a list that is already in order. What does it cost?", ["O(n log n) as always","O(n), n − 1 comparisons","O(1), it is recognised at once","O(n²)"], 1, "Timsort finds a single run."],
+  ["m", "How often is the key function called in `sorted(items, key=f)`?", ["For each comparison twice","n log n times","Only for equal elements","Once per element"], 3, "The keys are calculated before. That is why key is better than cmp_to_key."],
+  ["m", "Sort by points falling, with equal points by name rising. Which way is right?", ["`sort(key=name)`, then `sort(key=points, reverse=True)`","`sort(key=points, reverse=True)`, then `sort(key=name)`","`sort(key=(points, name), reverse=True)`","Only possible with cmp_to_key"], 0, "The less important one first. The second sort is stable, also with reverse."],
+  ["m", "You need the 10 smallest of 10 million numbers. What is best?", ["`sorted(a)[:10]`","Quicksort of your own","`heapq.nsmallest(10, a)`","`min(a)` ten times"], 2, "O(n log 10), and only ten elements are held in memory."],
+  ["m", "What does `heapq.heapify` cost for n elements?", ["O(n log n)","O(n)","O(log n)","O(n²)"], 1, "Most elements stand near the bottom and sink only a little."],
+  ["m", "A file is 50 GB, the memory 8 GB. How do you sort it?", ["Quicksort on the file","Heapsort in place","Read it line by line and insert with insort","Sort pieces that fit into memory, write them away, merge them"], 3, "External merge sort. `heapq.merge` reads all pieces at the same time, line by line."],
+  ["m", "What is quickselect?", ["Partition, then go on only in the side that contains the k-th element","Quicksort for short lists","A heap with k elements","Binary search in a sorted list"], 0, "O(n) on average, since the remaining part halves each time: n + n/2 + n/4 …"],
+  ["m", "What does `items.sort()` return?", ["The sorted list","A copy","None","An iterator"], 2, "It sorts in place. `items = items.sort()` loses the list."],
+  ["m", "Quicksort with many equal elements: what prevents the bad case?", ["Stability","A partition into three regions: smaller, equal, larger","A second list","Sorting the equal ones first"], 1, "All equal ones are finished at once and do not go into the recursion."],
+  ["m", "Counting inversions with merge sort: an element is taken from the right half. What is added?", ["1","The number of elements left on the right","The index of the element","The number of elements still waiting on the left"], 3, "All of them are larger and stood in front of it."],
+  ["m", "Which of these is NOT stable?", ["Merge sort","Insertion sort","Heapsort","Python’s `sorted`"], 2, "It swaps over long distances, so equal ones can overtake each other."],
+  ["o", `a = [3, 1, 2]
+b = a.sort()
+print(a, b)`, ["[3, 1, 2] [1, 2, 3]","[1, 2, 3] [1, 2, 3]","[1, 2, 3] None","[3, 1, 2] None"], 2, "sort works in place and returns None. sorted returns a new list."],
+  ["o", `words = ["bb", "a", "cc", "d"]
+print(sorted(words, key=len), sorted(words, key=len, reverse=True))`, ["['a', 'd', 'bb', 'cc'] ['bb', 'cc', 'a', 'd']","['a', 'd', 'bb', 'cc'] ['cc', 'bb', 'd', 'a']","['d', 'a', 'cc', 'bb'] ['bb', 'cc', 'a', 'd']","['a', 'bb', 'cc', 'd'] ['d', 'cc', 'bb', 'a']"], 0, "With reverse=True equal ones keep their order too: it is not simply turned round."],
+  ["o", `a = [4, 3, 2, 1]
+moves = 0
+for i in range(1, 4):
+    x, j = a[i], i
+    while j and a[j - 1] > x:
+        a[j] = a[j - 1]
+        j -= 1
+        moves += 1
+    a[j] = x
+print(a, moves)`, ["[1, 2, 3, 4] 3","[1, 2, 3, 4] 4","[1, 2, 3, 4] 12","[1, 2, 3, 4] 6"], 3, "1 + 2 + 3: the worst case of insertion sort, n(n − 1)/2."],
+  ["o", `def parts(a):
+    p = a[0]
+    return [x for x in a if x < p], [x for x in a if x == p], [x for x in a if x > p]
+print(parts([4, 7, 4, 1, 9]))`, ["([1, 4], [4], [7, 9])","([1], [4, 4], [7, 9])","([1], [4], [4, 7, 9])","([], [4, 4], [1, 7, 9])"], 1, "Three regions: the equal ones are already in their final place."],
+  ["o", `data = [("b", 2), ("a", 2), ("c", 1)]
+print(sorted(data, key=lambda t: t[1]))`, ["[('c', 1), ('a', 2), ('b', 2)]","[('b', 2), ('a', 2), ('c', 1)]","[('c', 1), ('b', 2), ('a', 2)]","[('a', 2), ('b', 2), ('c', 1)]"], 2, "Stable: b stood before a and stays there. Without a key a would come first."],
+  ["o", `from heapq import merge
+print(list(merge([1, 5], [2, 3], [4])), list(merge([3, 1], [2])))`, ["[1, 2, 3, 4, 5] [2, 3, 1]","[1, 2, 3, 4, 5] [1, 2, 3]","[1, 5, 2, 3, 4] [3, 1, 2]","[1, 2, 3, 4, 5] ValueError"], 0, "merge trusts that its inputs are sorted. With [3, 1] the result is wrong, without an error."],
+  ["o", `import heapq
+h = [5, 3, 8, 1]
+heapq.heapify(h)
+print(h[0], heapq.heappop(h), heapq.heappop(h), len(h))`, ["5 5 3 2","1 1 3 4","1 1 5 2","1 1 3 2"], 3, "h[0] only looks. Both pops take the smallest one each time."],
+  ["o", `counts = [0] * 5
+for x in [3, 1, 3, 0]:
+    counts[x] += 1
+print(counts, [v for v, n in enumerate(counts) for _ in range(n)])`, ["[1, 1, 2, 0, 0] [0, 1, 3, 3]","[1, 1, 0, 2, 0] [0, 1, 3, 3]","[1, 1, 0, 2, 0] [0, 1, 3]","[3, 1, 3, 0, 0] [0, 1, 3, 3]"], 1, "The place in the list is the value, the number in it says how often."],
+  ["o", `try:
+    print(sorted([3, "1", 2]))
+except TypeError as e:
+    print("TypeError", sorted([3, "1", 2], key=int))`, ["[1, 2, 3]","TypeError [1, 2, 3]","TypeError ['1', 2, 3]","['1', 2, 3]"], 2, "int and str cannot be compared. The key makes them comparable, the elements themselves stay as they are."],
+  ["o", `from functools import cmp_to_key
+nums = [3, 30, 34, 5, 9]
+s = sorted(map(str, nums), key=cmp_to_key(lambda a, b: -1 if a + b > b + a else 1))
+print("".join(s))`, ["9534330","9534303","3430953","3303459"], 0, "The largest number: a stands before b if a + b is larger than b + a. Here a comparison of two is really needed."],
+  ["o", `def f(a):
+    if len(a) < 2:
+        return 0
+    m = len(a) // 2
+    return 1 + max(f(a[:m]), f(a[m:]))
+print(f(range(8)), f(range(9)), f(range(1000)))`, ["8 9 1000","3 3 9","4 5 11","3 4 10"], 3, "The number of levels in merge sort: log₂ n, rounded up."],
+  ["o", `a = [1, 2, 3]
+print(sorted(a, reverse=True) == a[::-1], sorted(a) is a, a.sort() is None)`, ["True True True","True False True","False False True","True False False"], 1, "sorted always makes a new list, even if nothing had to be changed."],
+  ["t", "Explain merge sort: idea, cost, advantages and disadvantages.", "Halve the list, sort both halves in the same way, and merge the two sorted halves by comparing their first elements. A list with fewer than two elements is the base case. There are log n levels, and on each level n elements are merged, so O(n log n) in every case. It is stable if I use <= when merging. Its weakness is the second list, O(n) memory. It is ideal for linked lists and for data on disk, since it only reads forward."],
+  ["t", "Explain quicksort and its worst case. How do you avoid it?", "I choose a pivot, bring smaller elements to the left and larger ones to the right, and then the pivot stands in its final place. Both sides are sorted in the same way. On average each division halves roughly, O(n log n), in place. If the pivot is always the smallest or largest, one side is empty and it becomes O(n²), for example with the first element in a sorted list. I choose the pivot at random, use three regions for equal elements, and recurse only into the smaller side, so that the depth stays log n."],
+  ["t", "Why can no comparison sort be faster than n log n in the worst case?", "A list of n different elements can be in n! orders, and the program must distinguish all of them, or it would do the same for two orders, and one result would be wrong. A comparison has two possible results, so k comparisons distinguish at most 2ᵏ cases. So 2ᵏ >= n! and k >= log₂(n!), which is about n log₂ n. Methods such as counting sort are not affected, because they do not compare but calculate the place from the value itself."],
+  ["t", "What is stability, and where do you use it?", "Equal elements keep the order they had before. I use it to sort by several criteria: first by the less important one, then by the more important one. For example by name, and then by points falling; people with equal points remain in order of their names. With one key as a tuple that would only work if both directions were equal or the value can be negated. Users notice it too: in a table one clicks on “date” and then on “customer” and expects the date order within each customer."],
+  ["t", "What does Python do when you call `sorted`? What follows for your code?", "It runs Timsort: it looks for runs that are already in order, extends short ones with insertion sort, and merges them, stable. The key is calculated once per element in advance. In the worst case it is O(n log n), for sorted or nearly sorted data about O(n). So sorting again after a few additions is cheap, and joining sorted lists with sorted(a + b) is fine. I choose key functions instead of cmp_to_key, and I avoid sorting if I only need min, max or the k smallest."],
+  ["t", "When would you write a sorting algorithm yourself in Python?", "Practically never for production: the built-in one runs in C and is far faster than anything written in Python. Exceptions are not about sorting as such but about its parts: merging sorted files that do not fit into memory, for which there is heapq.merge, counting for tiny ranges of values, or quickselect for a k-th element, for which numpy.partition exists. In interviews I write it to show recursion and invariants, and I say that I would take sorted in real life."],
+  ["t", "Compare heapsort with merge sort and quicksort.", "Heapsort builds a heap in O(n) and takes the smallest or largest n times, each O(log n). So it has a guaranteed O(n log n) like merge sort and needs no second list like quicksort. In practice it is slower than both, because it jumps between parents and children far apart in memory, and it is not stable. The heap itself is more useful than the sort: for the k smallest elements, for merging many sorted streams and as a priority queue. Some libraries change from quicksort to heapsort when the depth gets too large."],
+  ["t", "How do you find the k-th smallest element, and what does it cost?", "Sorting and indexing costs O(n log n) and is the simplest. With a heap of size k, heapq.nsmallest(k, a)[-1], it is O(n log k), good for small k and for streams. Quickselect partitions around a random pivot and then goes on only in the part that contains position k: n + n/2 + n/4 and so on, O(n) on average, O(n²) in the worst case. It changes the order of the list. In the interview I name all three and write quickselect if asked."],
+  ["t", "How would you sort 50 GB of log lines by time on a machine with 8 GB of memory?", "External merge sort. I read pieces of perhaps 2 GB, sort each in memory with a key for the time stamp, and write it to a file. Then I open all 25 files and merge them with heapq.merge, which holds only one line per file, and write the result line by line. That is two passes over the data. If the logs are already nearly in order per server, I only need the merge. On Linux the program sort does the same, and a database or Spark works by this principle too."],
+  ["t", "How do you count the inversions of a list in O(n log n), and what are they good for?", "An inversion is a pair in the wrong order: i < j, but a[i] > a[j]. I extend merge sort: while merging, whenever an element is taken from the right half, it is smaller than all that are still waiting in the left half, so I add their number. The results of both halves are added. The number measures how disordered a list is, 0 for sorted, n(n − 1)/2 for reversed. One uses it to compare rankings, for example the taste of two people in films."],
+  ["c", "Merge sort, stable", "Write `merge_sort(items, key=lambda x: x)`: returns a new sorted list, stable, without `sorted`, `sort` or `heapq`. The input stays as it is.", `def merge_sort(items, key=lambda x: x):
+    if len(items) < 2:
+        return items
+    mid = len(items) // 2
+    left, right = merge_sort(items[:mid], key), merge_sort(items[mid:], key)
+    result = []
+    while left and right:
+        result.append(left.pop(0) if key(left[0]) < key(right[0]) else right.pop(0))
+    return result + left + right`, `import random, inspect
+data = [5, 2, 9, 1, 5]
+assert merge_sort(data) == [1, 2, 5, 5, 9] and data == [5, 2, 9, 1, 5]
+assert merge_sort([]) == [] and merge_sort([1]) == [1]
+one = [1]
+assert merge_sort(one) is not one, "a new list, also for one element"
+runners = [("Ann", 2), ("Ben", 1), ("Cem", 2), ("Dora", 1), ("Eva", 2)]
+assert merge_sort(runners, key=lambda r: r[1]) == sorted(runners, key=lambda r: r[1]), "not stable"
+rnd = random.Random(8)
+big = [(rnd.randrange(50), i) for i in range(3000)]
+assert merge_sort(big, key=lambda t: t[0]) == sorted(big, key=lambda t: t[0])`, `def merge_sort(items, key=lambda x: x):
+    if len(items) < 2:
+        return list(items)
+    mid = len(items) // 2
+    left, right = merge_sort(items[:mid], key), merge_sort(items[mid:], key)
+    result, i, j = [], 0, 0
+    while i < len(left) and j < len(right):
+        if key(left[i]) <= key(right[j]):
+            result.append(left[i])
+            i += 1
+        else:
+            result.append(right[j])
+            j += 1
+    return result + left[i:] + right[j:]`],
+  ["c", "The k-th smallest", "Write `kth(items, k)`: the k-th smallest element (k counts from 1), with quickselect and a random pivot. No sorting, no heap. The input must not be changed. O(n) on average, also with many equal elements.", `def kth(items, k):
+    items.sort()
+    return items[k - 1]`, `import random, time
+class NoSort(list):
+    def sort(self, *a, **kw): raise AssertionError("no sorting")
+data = NoSort([7, 1, 5, 5, 3])
+assert [kth(data, k) for k in range(1, 6)] == [1, 3, 5, 5, 7]
+assert list(data) == [7, 1, 5, 5, 3], "the input was changed"
+rnd = random.Random(9)
+for _ in range(100):
+    a = [rnd.randrange(10) for _ in range(rnd.randrange(1, 20))]
+    k = rnd.randrange(1, len(a) + 1)
+    assert kth(NoSort(a), k) == sorted(a)[k - 1], (a, k)
+start = time.perf_counter()
+assert kth(NoSort([1] * 50_000), 25_000) == 1
+assert kth(NoSort(range(50_000)), 100) == 99
+assert time.perf_counter() - start < 3, "too slow"`, `import random
+
+def kth(items, k):
+    items = list(items)
+    while True:
+        pivot = random.choice(items)
+        small = [x for x in items if x < pivot]
+        equal = items.count(pivot)
+        if k <= len(small):
+            items = small
+        elif k <= len(small) + equal:
+            return pivot
+        else:
+            k -= len(small) + equal
+            items = [x for x in items if x > pivot]`],
+  ["c", "Results list", "Write `ranking(runners)`: `runners` is a list of tuples `(name, club, points)`. Sort by points falling, with equal points by club rising, then by name rising. Return a list of `(place, name)`; runners with equal points share the place, and the next place is skipped (1, 2, 2, 4).", `def ranking(runners):
+    ordered = sorted(runners, key=lambda r: r[2], reverse=True)
+    return [(i, r[0]) for i, r in enumerate(ordered, 1)]`, `r = [("Zoe", "B", 10), ("Ann", "B", 20), ("Ben", "A", 10), ("Cem", "B", 30), ("Dora", "A", 5)]
+assert ranking(r) == [(1, "Cem"), (2, "Ann"), (3, "Ben"), (3, "Zoe"), (5, "Dora")]
+assert ranking([]) == []
+assert ranking([("B", "X", 1), ("A", "X", 1)]) == [(1, "A"), (1, "B")]
+assert r[0] == ("Zoe", "B", 10), "the input was changed"`, `def ranking(runners):
+    ordered = sorted(runners, key=lambda r: (-r[2], r[1], r[0]))
+    result, place, last = [], 0, None
+    for i, (name, _, points) in enumerate(ordered, 1):
+        if points != last:
+            place, last = i, points
+        result.append((place, name))
+    return result`],
+],
+/* == end sorting-algorithms == */
 };

@@ -1256,6 +1256,160 @@ float root wrong by True
   cheat: ["Template: `while low < high`; yes → `high = mid`; no → `low = mid + 1`; result `low`.","Invariant: left of `low` only no, from `high` on only yes.","`bisect_left`: first `>= x`. `bisect_right`: first `> x`. `key=` since 3.10.","Check afterwards: `i < len(a) and a[i] == x`.","Rotated list: first `a[i] <= a[-1]` is the smallest element.","“Smallest k that is enough”, “largest as small as possible”: search the answer.","Floats: a fixed number of rounds. Integer root: `math.isqrt`.","`insort` finds in O(log n) but inserts in O(n)."],
 }),
 /* == end binary-search-patterns == */
+/* == complexity-python == */
+'complexity-python': lesson({
+  min: 30,
+  learn: ["Read the Big O of a Python function off its loops and calls","Name the cost of `in`, `append`, `pop(0)`, `insert`, slices and `sorted`","Explain amortised cost with the growth of a list","Find a hidden loop inside a loop and remove it with a set or dict","Judge memory as well as time","Work out from the size of the input which solution is fast enough"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["n","Input","layers","n addresses"],["loop","Your loop","code","runs n times"],["call","Call inside it","search","may loop as well"],["cost","Total cost","chart","n × cost of the call"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The slow import", h: "Why does twice the data take four times as long?", 
+      p: ["A shop imports e-mail addresses and must drop the duplicates. The script is four lines long: for each address, `if mail not in seen: seen.append(mail)`. With 1,000 addresses nobody notices it. With 100,000 it takes minutes, and the night job no longer finishes. The machine is the same, the code is the same. Only the number of addresses has changed, and the time has grown much faster than the data.",
+          "The reason stands in the short word `in`. On a list it is a loop: Python compares the address with one element after the other. So there is a loop inside the loop, although you see only one. This lesson teaches you to notice such things while reading. You need no stopwatch for it, only one question at each line: how many steps does this take if the input is ten times as large?"],
+      c: ["key","Do not ask how long a line takes. Ask how its time grows with the input."], on: ["cost"], o: {"mem":{"l":"The slow import","c":["100,000 addresses","seen is a list","up to 5 billion comparisons"],"hl":[2]}},
+      f: [["cost","mem","good","seen is a list"]], note: "if mail not in seen: seen.append(mail)   # seen = []", m: ["100,000 addresses","seen is a list","up to 5 billion comparisons"] },
+    { tag: "THEORY", n: "Big O", h: "What does O(n) really say?", 
+      p: ["Big O describes growth. If a function takes 3 steps per element and 20 steps at the start, that is 3n + 20. For large n the 20 no longer matters, and the 3 depends on the machine. So one says O(n): twice the input, twice the time. A loop over all pairs has n × n steps, O(n²): twice the input, four times the time. A step whose cost does not depend on n is O(1).",
+          "The common classes in order are O(1), O(log n), O(n), O(n log n), O(n²) and O(2ⁿ). For a million elements log n is about 20, and n² is a million million. Between these two lies the difference between “at once” and “never”. Big O says nothing about small inputs: there a list with five elements often beats a set. It answers what happens when the data grows, and data always grows."],
+      c: ["key","Drop constants and smaller terms. What stays is how the work grows."], on: ["n"], o: {"mem":{"l":"Big O","c":["3n + 20 steps","n doubles","the time doubles: O(n)"],"hl":[2]}},
+      f: [["n","mem","good","n doubles"]], note: "1,000,000 elements:   log n = 20   n log n = 20,000,000   n² = 1,000,000,000,000", m: ["3n + 20 steps","n doubles","the time doubles: O(n)"],
+      table: [["Class","n = 1,000","n = 1,000,000"],["O(log n)","10 steps","20 steps"],["O(n)","1,000","1 million"],["O(n log n)","10,000","20 million"],["O(n²)","1 million","1 million million"]] },
+    { tag: "CONCEPT", n: "in: list or set", h: "Why is the same word fast here and slow there?", 
+      p: ["`x in some_list` starts at the front and compares until it finds x. If x is missing, it has looked at everything: O(n). `x in some_set` works out the hash of x, goes to that place in the table and compares usually one element: O(1) on average. The word is the same, the container decides. A dict looks up its keys in the same way, while `x in d.values()` is again a walk through everything.",
+          "“On average” is said for a reason. If many objects have the same hash, the set must compare them one after the other, and in the worst case it is as slow as a list. With str and int this does not happen in practice. A second condition is that elements must be hashable, so lists and dicts cannot go in. For the shop one word is enough: `seen = set()` and `add` in place of `append`."],
+      c: ["key","`in` is O(n) for list, tuple and `values()`, and O(1) on average for set and dict keys."], on: ["call"], o: {"mem":{"l":"in: list or set","c":["“zoe@x.in” in seen","list: compare all, set: compute the hash","100,000 steps or about 1"],"hl":[2]}},
+      f: [["call","mem","good","list: compare all, set: compute the hash"]], note: "seen = set() ... if mail not in seen: seen.add(mail)", m: ["“zoe@x.in” in seen","list: compare all, set: compute the hash","100,000 steps or about 1"] },
+    { tag: "PROBLEM", n: "The hidden loop", h: "Which calls contain a loop that nobody sees?", 
+      p: ["`for w in words: counts[w] = words.count(w)` looks like one loop. But `count` walks through the whole list, and it does so for each word: O(n²). The same holds for `words.index(w)`, `min(items)`, `sum(row)`, `list.remove(x)` and `x in items`. A comprehension is no excuse either: `[x for x in a if x in b]` with a list `b` costs len(a) × len(b). In reviews this is the most common reason for slow Python code.",
+          "So read the body of a loop once more and ask at each call whether it has to look at everything. If it does, there are three cures. Work the value out once before the loop. Build a set or a dict before the loop, so that asking is cheap. Or keep the value up to date while you walk, as with a running total. For counting, `Counter(words)` does it in one pass."],
+      c: ["warn","A call inside a loop costs its own O, multiplied by the number of rounds."], bad: ["call"], o: {"mem":{"l":"The hidden loop","c":["words.count(w) in the loop","n rounds × n comparisons","O(n²), and Counter needs O(n)"],"hl":[2]}},
+      f: [["call","mem","bad","n rounds × n comparisons"]], note: "counts = {w: words.count(w) for w in words}   # one line, two loops", m: ["words.count(w) in the loop","n rounds × n comparisons","O(n²), and Counter needs O(n)"] },
+    { tag: "THEORY", n: "The ends of a list", h: "Why is pop() cheap and pop(0) dear?", 
+      p: ["A list keeps its addresses side by side in one block. Reading `items[500]` is O(1): start plus 500 × 8 bytes. `append` and `pop()` work at the end, where nobody has to move. But `pop(0)` takes the first one away, and all others must move one place to the left, because a list has no holes. The same holds for `insert(0, x)` and `del items[0]`. These are O(n).",
+          "A queue made with `items.pop(0)` in a `while` loop is therefore O(n²) in total. The cure is `collections.deque`: `popleft()` and `appendleft()` are O(1), because a deque consists of linked blocks. It pays for this in the middle, since `d[500]` is slower there. If you only want to walk through the elements once, you do not need to take anything out at all: a plain `for` loop or an index does it."],
+      c: ["key","The end of a list is cheap, the front is dear. A queue is a `deque`."], on: ["call"], o: {"mem":{"l":"The ends of a list","c":["items.pop(0)","all others move one place","O(n); deque.popleft() is O(1)"],"hl":[2]}},
+      f: [["call","mem","good","all others move one place"]], note: "queue = deque(jobs); job = queue.popleft()", m: ["items.pop(0)","all others move one place","O(n); deque.popleft() is O(1)"],
+      table: [["Operation","list","deque"],["`x[i]`","O(1)","O(n) in the middle"],["`append`, `pop`","O(1)","O(1)"],["`insert(0, x)`, `pop(0)`, `popleft`","O(n)","O(1)"],["`x in …`","O(n)","O(n)"]] },
+    { tag: "THEORY", n: "Amortised", h: "append sometimes copies everything. Why is it still O(1)?", 
+      p: ["When the block of a list is full, `append` needs a larger one, and CPython may have to copy all addresses. This single call is O(n). But the new block is larger than needed, about one eighth on top, so the next calls find a free place. The larger the list, the more free places it gets, and the rarer the move becomes. Spread over all calls, a constant amount of work remains for each.",
+          "This is called amortised O(1): not each call is cheap, but any long series of them is. Think of a monthly ticket. The first day is dear, the others cost nothing, and what counts is the price per trip. The important detail is that the reserve grows with the list. With a fixed reserve of ten places, there would be a move every ten calls, and n calls would cost O(n²). The dict and the set grow by the same idea."],
+      c: ["key","Amortised: a rare dear step, shared by many cheap ones. The reserve must grow in proportion."], on: ["call"], o: {"mem":{"l":"Amortised","c":["1,000 × append","the list moves about 30 times","a constant cost per append"],"hl":[2]}},
+      f: [["call","mem","good","the list moves about 30 times"]], note: "capacity: 4, 8, 16, 24, 32, 40, 52, 64, 76, 92, ...", m: ["1,000 × append","the list moves about 30 times","a constant cost per append"] },
+    { tag: "PROBLEM", n: "+ makes a copy", h: "Why does result = result + [x] become so slow?", 
+      p: ["`result = result + [x]` looks like appending, but `+` always builds a new list with everything that was there, and one more. In round 1 one address is copied, in round 1,000 it is a thousand. Together that is 1 + 2 + … + n, about n²/2. `result += [x]` or `result.append(x)` changes the list itself and is cheap. A small sign, a different class. `sum(lists, [])` falls into the same trap.",
+          "Strings cannot be changed, so `text += part` has to build a new string by the rules of the language. CPython has a shortcut if nobody else refers to the string, and then it is often fast. Do not rely on it: an attribute like `self.text += part` misses it, and other implementations do not have it. The clean way is to collect the parts in a list and to call `\"\".join(parts)` once at the end. That is O(total length), always."],
+      c: ["warn","`+` in a loop copies everything so far, each time. Collect, then join once."], bad: ["call"], o: {"mem":{"l":"+ makes a copy","c":["result = result + [x], n = 1,000","1 + 2 + … + 1,000 copies","about 500,000 instead of 1,000"],"hl":[2]}},
+      f: [["call","mem","bad","1 + 2 + … + 1,000 copies"]], note: "\"\".join(parts)      list(chain.from_iterable(lists))", m: ["result = result + [x], n = 1,000","1 + 2 + … + 1,000 copies","about 500,000 instead of 1,000"] },
+    { tag: "CONCEPT", n: "Slices cost too", h: "What does items[1:] do in a recursion?", 
+      p: ["A slice is a new list. `items[a:b]` copies b − a addresses, so it is O(k) with k as the length of the slice. That is fine once. In a recursion it becomes dear: `def total(items): return items[0] + total(items[1:])` copies n − 1, then n − 2, then n − 3 addresses. The function looks linear and is O(n²) in time, and all these copies are alive at the same moment, so in memory too.",
+          "Instead hand over positions: `total(items, i)` with `i + 1` for the next call. In interviews this is a favourite question about binary search with `items[mid + 1:]`: it copies half of the list and so loses the whole advantage, O(n) instead of O(log n). Other places with quiet copies are `list(x)`, `sorted(x)`, `x[::-1]`, `x.copy()` and `*args`. `reversed(x)` and `itertools.islice` do not copy."],
+      c: ["key","`items[a:b]` copies b − a addresses. Pass indexes if you cut again and again."], on: ["call"], o: {"mem":{"l":"Slices cost too","c":["total(items[1:]) for 1,000 elements","999 + 998 + … copies","half a million copies"],"hl":[2]}},
+      f: [["call","mem","good","999 + 998 + … copies"]], note: "def total(items, i=0): return 0 if i == len(items) else items[i] + total(items, i + 1)", m: ["total(items[1:]) for 1,000 elements","999 + 998 + … copies","half a million copies"] },
+    { tag: "CONCEPT", n: "Several inputs", h: "Is a loop after a loop n²?", 
+      p: ["Loops one after the other are added, loops inside each other are multiplied. Two passes over the same list are O(n) + O(n) = O(2n) = O(n). So do not press everything into one loop: two clear passes are in the same class. If a sort comes first, then O(n log n) + O(n) = O(n log n), since the larger term wins. That is why “sort first” is often a cheap start for something better.",
+          "With two inputs keep two letters. Comparing `orders` with `customers` is O(n × m), not O(n²), and the difference matters if one of them is tiny. With a set of the customers it becomes O(n + m): once through the customers to build it, once through the orders to ask. Say it like this in an interview, with the letters explained. Whoever says “n” without saying what n is has not yet answered the question."],
+      c: ["key","One after the other: add. Inside each other: multiply. Say what n stands for."], on: ["loop"], o: {"mem":{"l":"Several inputs","c":["n orders, m customers","a set of m, then n questions","O(n + m) instead of O(n × m)"],"hl":[2]}},
+      f: [["loop","mem","good","a set of m, then n questions"]], note: "known = set(customers); late = [o for o in orders if o.customer in known]", m: ["n orders, m customers","a set of m, then n questions","O(n + m) instead of O(n × m)"] },
+    { tag: "TRADE-OFF", n: "Time for space", h: "What does the fast solution cost?", 
+      p: ["The set that makes the import fast must be stored. For a million addresses a set needs about 32 MB for its table alone, a list 8 MB. Space complexity counts this additional memory with the same O: the version with the set is O(n) time and O(n) space. The version that sorts in place and compares neighbours is O(n log n) in time and needs little additional space, but it changes the order of the list.",
+          "Often you may choose. If data does not fit into memory, a generator that holds one line at a time is O(1) in space, but you can walk through it only once. In an interview name both numbers without being asked: “linear in time, linear in space, because of the set”. The recursion counts as well. Each open call has a frame, so a recursion of depth n is O(n) in space even if it stores nothing itself."],
+      c: ["key","Always name both: time and additional space. The stack of a recursion counts."], on: ["n"], o: {"mem":{"l":"Time for space","c":["remove duplicates","set: O(n) time","and O(n) space, about 32 MB per million"],"hl":[2]}},
+      f: [["n","mem","good","set: O(n) time"]], note: "sorted in place: O(n log n) time, little space, but the order is lost", m: ["remove duplicates","set: O(n) time","and O(n) space, about 32 MB per million"] },
+    { tag: "CASE", n: "Read the limits", h: "Which solution is fast enough?", 
+      p: ["Coding tasks state how large n may be, and this is a hint. Python does roughly ten to fifty million simple steps per second. With n ≤ 1,000 a solution with n² has a million steps: fine. With n ≤ 100,000 it has ten thousand million: hopeless. There you need O(n) or O(n log n). With n ≤ 20 even all subsets are possible, 2²⁰ is a million, and that points to backtracking.",
+          "At work it is the same estimate. How many rows today, how many in two years, and how often does it run? An O(n²) comparison of 50 opening hours is perfectly all right, and a clever version would only be harder to read. But the same loop over orders is an incident with a date in the future. Write down the estimate in one line, choose the simplest solution that survives it, and then measure with real data."],
+      c: ["key","Take n, put it into the class, and compare with some ten million steps per second."], on: ["cost"], o: {"mem":{"l":"Read the limits","c":["n ≤ 100,000","n² = 10,000,000,000 steps","too slow: look for O(n log n) or O(n)"],"hl":[2]}},
+      f: [["cost","mem","good","n² = 10,000,000,000 steps"]], note: "n ≤ 20: 2ⁿ     n ≤ 1,000: n²     n ≤ 1,000,000: n log n or n", m: ["n ≤ 100,000","n² = 10,000,000,000 steps","too slow: look for O(n log n) or O(n)"] },
+    { tag: "INTERVIEW", n: "“What is the complexity?”", h: "How do you answer without guessing?", 
+      p: ["Go through the code aloud. “n is the number of addresses. The loop runs n times. Inside, the question to the set is O(1) on average, and so is add. Together O(n) time. The set may hold all addresses, so O(n) space.” That takes twenty seconds and shows that you did not guess. If you have written `in` on a list, you notice it at exactly this point and can repair it yourself before anybody asks.",
+          "Then come the follow-up questions. “Can it be better?” Every address has to be read at least once, so O(n) is the limit for time. “And the worst case?” If all hashes collide, the set falls back to O(n) per question. “Does `sorted` change anything?” Yes, O(n log n), though it uses runs that are already in order: for a sorted list Timsort needs only n − 1 comparisons."],
+      c: ["key","Say what n is, go line by line, name time and space, then the worst case."], on: ["loop"], o: {"mem":{"l":"“What is the complexity?”","c":["for mail in mails: … in seen","n rounds × O(1) on average","O(n) time, O(n) space"],"hl":[2]}},
+      f: [["loop","mem","good","n rounds × O(1) on average"]], note: "# time O(n) on average, space O(n)", m: ["for mail in mails: … in seen","n rounds × O(1) on average","O(n) time, O(n) space"] },
+    { tag: "RECAP", n: "The price list", h: "Which costs do you know by heart?", 
+      p: ["The import now runs in under a second. The change was one word, and you found it by reading, not by measuring. Keep the price list of the containers in your head: the end of a list is cheap, the front and the search are dear, set and dict answer in one step, slices and `+` copy. With these few lines you can judge nearly every function that you will meet in an interview or in a review.",
+          "And keep the order of work. First a correct and simple solution. Then its class, line by line. Then the question whether the real n can bear it. Only if not, look for the hidden loop, and mostly a set, a dict, a sort or a running total removes it. The next lessons are exactly these tools: two pointers, sliding windows, hashing, stacks and binary search, each one a way to save a loop."],
+      c: ["key","Loop × call. Find the call that loops, and replace it by a question to a set or dict."], on: ["cost"], o: {"mem":{"l":"The price list","c":["100,000 addresses","list → set","5 billion comparisons → 100,000 questions"],"hl":[2]}},
+      f: [["cost","mem","good","list → set"]], note: "unique = list(dict.fromkeys(mails))   # O(n), keeps the order", m: ["100,000 addresses","list → set","5 billion comparisons → 100,000 questions"],
+      table: [["Operation","Cost"],["`items[i]`, `append`, `pop()`, `len`","O(1)"],["`x in list`, `insert(0, x)`, `pop(0)`, `remove`","O(n)"],["`x in set`, `d[key]`, `add`","O(1) on average"],["`items[a:b]`, `a + b`","O(length of the result)"],["`sorted(items)`","O(n log n)"]] },
+  ],
+  code: { title: 'PYTHON', name: "duplicates.py", src: `class Mail:
+    """An address that counts how often it is compared."""
+    compared = 0
+
+    def __init__(self, text):
+        self.text = text
+
+    def __hash__(self):
+        return hash(self.text)
+
+    def __eq__(self, other):
+        Mail.compared += 1
+        return self.text == other.text
+
+def with_list(mails):
+    seen = []
+    for mail in mails:
+        if mail not in seen:       # a loop inside the loop
+            seen.append(mail)
+    return seen
+
+def with_dict(mails):
+    return list(dict.fromkeys(mails))
+
+for n in (100, 200, 400):
+    line = f"n = {n}:"
+    for f in (with_list, with_dict):
+        mails = [Mail(f"user{i:03}@shop.in") for i in range(n // 2)] * 2   # each address twice
+        Mail.compared = 0
+        found = f(mails)
+        line += f"  {f.__name__} {Mail.compared}"
+        assert len(found) == n // 2
+    print(line)
+print("twice the data, four times the comparisons")`, out: `n = 100:  with_list 2450  with_dict 0
+n = 200:  with_list 9900  with_dict 0
+n = 400:  with_list 39800  with_dict 0
+twice the data, four times the comparisons
+` },
+  codes: [{ title: 'PYTHON', name: "growth.py", src: `import struct
+import sys
+
+# When does a growing list have to move to a larger block?
+items, moves, last = [], [], sys.getsizeof([])
+for i in range(1000):
+    items.append(i)
+    size = sys.getsizeof(items)
+    if size != last:
+        moves.append((size - sys.getsizeof([])) // struct.calcsize("P"))
+        last = size
+print("capacities:", moves[:10])
+print("moves for 1000 appends:", len(moves))
+
+# How many addresses does \`result = result + [x]\` copy?
+def copied(n):
+    return sum(length for length in range(n))
+
+for n in (10, 100, 1000):
+    print(f"n = {n:4}: append writes {n}, result + [x] copies {copied(n)} more")
+
+def total_slices(items):
+    return items[0] + total_slices(items[1:]) if items else 0
+
+def total_index(items, i=0):
+    return items[i] + total_index(items, i + 1) if i < len(items) else 0
+
+numbers = list(range(200))
+print(total_slices(numbers), total_index(numbers), "- same result, O(n²) and O(n)")`, out: `capacities: [4, 8, 16, 24, 32, 40, 52, 64, 76, 92]
+moves for 1000 appends: 28
+n =   10: append writes 10, result + [x] copies 45 more
+n =  100: append writes 100, result + [x] copies 4950 more
+n = 1000: append writes 1000, result + [x] copies 499500 more
+19900 19900 - same result, O(n²) and O(n)
+` }],
+  quiz: [["What is the cost of `x in items` for a list?",["O(1)","O(log n)","O(n)"],2,"It compares one element after the other. For a set it is O(1) on average."],["Why is `append` called amortised O(1)?",["Rare moves of the whole list are spread over many cheap calls","It never copies anything","Python knows the final length"],0,"The reserve grows with the list, so moves become rarer and rarer."],["`for w in words: words.count(w)` costs",["O(n)","O(n²)","O(n log n)"],1,"count is itself a loop over all words. Counter does it in one pass."]],
+  cheat: ["Loops one after the other: add. Loops inside each other: multiply.","`in` on list, tuple, `values()`: O(n). On set and dict keys: O(1) on average.","`append`, `pop()`: O(1) amortised. `insert(0, x)`, `pop(0)`: O(n), so use `deque`.","`items[a:b]`, `list(x)`, `a + b`: a copy, O(length).","`count`, `index`, `min`, `sum`, `remove`: hidden loops.","`sorted`: O(n log n), and only n − 1 comparisons if already in order.","Strings: collect the parts, then `\"\".join(parts)`.","Always name both: time and additional space, and say what n is."],
+}),
+/* == end complexity-python == */
 /* == sorting-algorithms == */
 'sorting-algorithms': lesson({
   min: 34,
@@ -1287,8 +1441,8 @@ float root wrong by True
     { tag: "SOLUTION", n: "Quicksort", h: "How does sorting work without a second list?", 
       p: ["Choose one element, the pivot. Bring all smaller ones to its left and all larger ones to its right. Now the pivot stands in its final place. Do the same with both sides. Here the work happens when dividing, and there is nothing to put together, since the parts already lie right. The dividing is the partition from the lesson “Arrays & Two Pointers”, done by swapping in place. So no second list is needed, only O(log n) for the recursion.",
           "The popular three-line version with comprehensions, `quick(small) + equal + quick(large)`, is good for explaining, but it needs additional lists and so loses the very advantage. Say this in the interview. On average quicksort is O(n log n), and in C mostly faster than merge sort, because it walks through memory in order and copies nothing. That is why many languages use it for simple numbers. In pure Python this advantage does not show."],
-      c: ["key","Put the pivot in its place, smaller to the left, larger to the right, then both sides."], on: ["split"], o: {"mem":{"l":"Quicksort","c":["[6, 2, 8, 1, 7], pivot 6","smaller 2, 1, larger 8, 7","the 6 is at its final place"],"hl":[2]}},
-      f: [["split","mem","good","smaller 2, 1, larger 8, 7"]], note: "quick(a, low, p - 1); quick(a, p + 1, high)", m: ["[6, 2, 8, 1, 7], pivot 6","smaller 2, 1, larger 8, 7","the 6 is at its final place"] },
+      c: ["key","Put the pivot in its place, smaller to the left, larger to the right, then both sides."], on: ["split"], o: {"mem":{"l":"Quicksort","c":["[6, 2, 8, 1, 7, 3], pivot 6","smaller 2, 1, 3, larger 8, 7","the 6 is at its final place"],"hl":[2]}},
+      f: [["split","mem","good","smaller 2, 1, 3, larger 8, 7"]], note: "quick(a, low, p - 1); quick(a, p + 1, high)", m: ["[6, 2, 8, 1, 7, 3], pivot 6","smaller 2, 1, 3, larger 8, 7","the 6 is at its final place"] },
     { tag: "PROBLEM", n: "Bad pivots", h: "When does quicksort become quadratic?", 
       p: ["If the pivot is always the smallest or the largest element, one side is empty and the other only one shorter. Then the tree has n levels in place of log n, and it becomes O(n²). With the first element as the pivot this happens for a list that is already sorted, so in one of the most frequent cases of all. In Python a second damage comes on top: the recursion is n deep, and from 1,000 elements on you get a RecursionError.",
           "The cure is a random pivot. The worst case is still possible, but no particular input triggers it any more, and nobody can construct one. Many equal elements are a second trap: with a simple partition all of them land on one side. Three regions, smaller, equal, larger, solve this, and the equal ones are finished at once. And always sort the smaller side first in the recursion and the larger one in a loop: then the depth is at most log n."],
@@ -1455,158 +1609,4 @@ mixed: below n log n? True
   cheat: ["Insertion: push into the sorted left part; O(n²), nearly sorted O(n).","Merge: halve, sort, merge with `<=`; always O(n log n), O(n) memory, stable.","Quick: random pivot, three regions, both sides; O(n log n) on average, worst O(n²), not stable.","Heap: heapify O(n), n times pop O(log n); not stable.","Counting: small range of values, O(n + k).","Limit for comparing: log₂(n!) ≈ n log n.","`sorted` is Timsort: finds runs, stable, sorted input O(n), key once per element.","Only the k smallest: `heapq.nsmallest`; k-th smallest: quickselect."],
 }),
 /* == end sorting-algorithms == */
-/* == complexity-python == */
-'complexity-python': lesson({
-  min: 30,
-  learn: ["Read the Big O of a Python function off its loops and calls","Name the cost of `in`, `append`, `pop(0)`, `insert`, slices and `sorted`","Explain amortised cost with the growth of a list","Find a hidden loop inside a loop and remove it with a set or dict","Judge memory as well as time","Work out from the size of the input which solution is fast enough"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["n","Input","layers","n addresses"],["loop","Your loop","code","runs n times"],["call","Call inside it","search","may loop as well"],["cost","Total cost","chart","n × cost of the call"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "The slow import", h: "Why does twice the data take four times as long?", 
-      p: ["A shop imports e-mail addresses and must drop the duplicates. The script is four lines long: for each address, `if mail not in seen: seen.append(mail)`. With 1,000 addresses nobody notices it. With 100,000 it takes minutes, and the night job no longer finishes. The machine is the same, the code is the same. Only the number of addresses has changed, and the time has grown much faster than the data.",
-          "The reason stands in the short word `in`. On a list it is a loop: Python compares the address with one element after the other. So there is a loop inside the loop, although you see only one. This lesson teaches you to notice such things while reading. You need no stopwatch for it, only one question at each line: how many steps does this take if the input is ten times as large?"],
-      c: ["key","Do not ask how long a line takes. Ask how its time grows with the input."], on: ["cost"], o: {"mem":{"l":"The slow import","c":["100,000 addresses","seen is a list","up to 5 billion comparisons"],"hl":[2]}},
-      f: [["cost","mem","good","seen is a list"]], note: "if mail not in seen: seen.append(mail)   # seen = []", m: ["100,000 addresses","seen is a list","up to 5 billion comparisons"] },
-    { tag: "THEORY", n: "Big O", h: "What does O(n) really say?", 
-      p: ["Big O describes growth. If a function takes 3 steps per element and 20 steps at the start, that is 3n + 20. For large n the 20 no longer matters, and the 3 depends on the machine. So one says O(n): twice the input, twice the time. A loop over all pairs has n × n steps, O(n²): twice the input, four times the time. A step whose cost does not depend on n is O(1).",
-          "The common classes in order are O(1), O(log n), O(n), O(n log n), O(n²) and O(2ⁿ). For a million elements log n is about 20, and n² is a million million. Between these two lies the difference between “at once” and “never”. Big O says nothing about small inputs: there a list with five elements often beats a set. It answers what happens when the data grows, and data always grows."],
-      c: ["key","Drop constants and smaller terms. What stays is how the work grows."], on: ["n"], o: {"mem":{"l":"Big O","c":["3n + 20 steps","n doubles","the time doubles: O(n)"],"hl":[2]}},
-      f: [["n","mem","good","n doubles"]], note: "1,000,000 elements:   log n = 20   n log n = 20,000,000   n² = 1,000,000,000,000", m: ["3n + 20 steps","n doubles","the time doubles: O(n)"],
-      table: [["Class","n = 1,000","n = 1,000,000"],["O(log n)","10 steps","20 steps"],["O(n)","1,000","1 million"],["O(n log n)","10,000","20 million"],["O(n²)","1 million","1 million million"]] },
-    { tag: "CONCEPT", n: "in: list or set", h: "Why is the same word fast here and slow there?", 
-      p: ["`x in some_list` starts at the front and compares until it finds x. If x is missing, it has looked at everything: O(n). `x in some_set` works out the hash of x, goes to that place in the table and compares usually one element: O(1) on average. The word is the same, the container decides. A dict looks up its keys in the same way, while `x in d.values()` is again a walk through everything.",
-          "“On average” is said for a reason. If many objects have the same hash, the set must compare them one after the other, and in the worst case it is as slow as a list. With str and int this does not happen in practice. A second condition is that elements must be hashable, so lists and dicts cannot go in. For the shop one word is enough: `seen = set()` and `add` in place of `append`."],
-      c: ["key","`in` is O(n) for list, tuple and `values()`, and O(1) on average for set and dict keys."], on: ["call"], o: {"mem":{"l":"in: list or set","c":["“zoe@x.in” in seen","list: compare all, set: compute the hash","100,000 steps or about 1"],"hl":[2]}},
-      f: [["call","mem","good","list: compare all, set: compute the hash"]], note: "seen = set() ... if mail not in seen: seen.add(mail)", m: ["“zoe@x.in” in seen","list: compare all, set: compute the hash","100,000 steps or about 1"] },
-    { tag: "PROBLEM", n: "The hidden loop", h: "Which calls contain a loop that nobody sees?", 
-      p: ["`for w in words: counts[w] = words.count(w)` looks like one loop. But `count` walks through the whole list, and it does so for each word: O(n²). The same holds for `words.index(w)`, `min(items)`, `sum(row)`, `list.remove(x)` and `x in items`. A comprehension is no excuse either: `[x for x in a if x in b]` with a list `b` costs len(a) × len(b). In reviews this is the most common reason for slow Python code.",
-          "So read the body of a loop once more and ask at each call whether it has to look at everything. If it does, there are three cures. Work the value out once before the loop. Build a set or a dict before the loop, so that asking is cheap. Or keep the value up to date while you walk, as with a running total. For counting, `Counter(words)` does it in one pass."],
-      c: ["warn","A call inside a loop costs its own O, multiplied by the number of rounds."], bad: ["call"], o: {"mem":{"l":"The hidden loop","c":["words.count(w) in the loop","n rounds × n comparisons","O(n²), and Counter needs O(n)"],"hl":[2]}},
-      f: [["call","mem","bad","n rounds × n comparisons"]], note: "counts = {w: words.count(w) for w in words}   # one line, two loops", m: ["words.count(w) in the loop","n rounds × n comparisons","O(n²), and Counter needs O(n)"] },
-    { tag: "THEORY", n: "The ends of a list", h: "Why is pop() cheap and pop(0) dear?", 
-      p: ["A list keeps its addresses side by side in one block. Reading `items[500]` is O(1): start plus 500 × 8 bytes. `append` and `pop()` work at the end, where nobody has to move. But `pop(0)` takes the first one away, and all others must move one place to the left, because a list has no holes. The same holds for `insert(0, x)` and `del items[0]`. These are O(n).",
-          "A queue made with `items.pop(0)` in a `while` loop is therefore O(n²) in total. The cure is `collections.deque`: `popleft()` and `appendleft()` are O(1), because a deque consists of linked blocks. It pays for this in the middle, since `d[500]` is slower there. If you only want to walk through the elements once, you do not need to take anything out at all: a plain `for` loop or an index does it."],
-      c: ["key","The end of a list is cheap, the front is dear. A queue is a `deque`."], on: ["call"], o: {"mem":{"l":"The ends of a list","c":["items.pop(0)","all others move one place","O(n); deque.popleft() is O(1)"],"hl":[2]}},
-      f: [["call","mem","good","all others move one place"]], note: "queue = deque(jobs); job = queue.popleft()", m: ["items.pop(0)","all others move one place","O(n); deque.popleft() is O(1)"],
-      table: [["Operation","list","deque"],["`x[i]`","O(1)","O(n) in the middle"],["`append`, `pop`","O(1)","O(1)"],["`insert(0, x)`, `pop(0)`, `popleft`","O(n)","O(1)"],["`x in …`","O(n)","O(n)"]] },
-    { tag: "THEORY", n: "Amortised", h: "append sometimes copies everything. Why is it still O(1)?", 
-      p: ["When the block of a list is full, `append` needs a larger one, and CPython may have to copy all addresses. This single call is O(n). But the new block is larger than needed, about one eighth on top, so the next calls find a free place. The larger the list, the more free places it gets, and the rarer the move becomes. Spread over all calls, a constant amount of work remains for each.",
-          "This is called amortised O(1): not each call is cheap, but any long series of them is. Think of a monthly ticket. The first day is dear, the others cost nothing, and what counts is the price per trip. The important detail is that the reserve grows with the list. With a fixed reserve of ten places, there would be a move every ten calls, and n calls would cost O(n²). The dict and the set grow by the same idea."],
-      c: ["key","Amortised: a rare dear step, shared by many cheap ones. The reserve must grow in proportion."], on: ["call"], o: {"mem":{"l":"Amortised","c":["1,000 × append","the list moves about 30 times","a constant cost per append"],"hl":[2]}},
-      f: [["call","mem","good","the list moves about 30 times"]], note: "capacity: 4, 8, 16, 24, 32, 40, 52, 64, 76, 92, ...", m: ["1,000 × append","the list moves about 30 times","a constant cost per append"] },
-    { tag: "PROBLEM", n: "+ makes a copy", h: "Why does result = result + [x] become so slow?", 
-      p: ["`result = result + [x]` looks like appending, but `+` always builds a new list with everything that was there, and one more. In round 1 one address is copied, in round 1,000 it is a thousand. Together that is 1 + 2 + … + n, about n²/2. `result += [x]` or `result.append(x)` changes the list itself and is cheap. A small sign, a different class. `sum(lists, [])` falls into the same trap.",
-          "Strings cannot be changed, so `text += part` has to build a new string by the rules of the language. CPython has a shortcut if nobody else refers to the string, and then it is often fast. Do not rely on it: an attribute like `self.text += part` misses it, and other implementations do not have it. The clean way is to collect the parts in a list and to call `\"\".join(parts)` once at the end. That is O(total length), always."],
-      c: ["warn","`+` in a loop copies everything so far, each time. Collect, then join once."], bad: ["call"], o: {"mem":{"l":"+ makes a copy","c":["result = result + [x], n = 1,000","1 + 2 + … + 1,000 copies","about 500,000 instead of 1,000"],"hl":[2]}},
-      f: [["call","mem","bad","1 + 2 + … + 1,000 copies"]], note: "\"\".join(parts)      list(chain.from_iterable(lists))", m: ["result = result + [x], n = 1,000","1 + 2 + … + 1,000 copies","about 500,000 instead of 1,000"] },
-    { tag: "CONCEPT", n: "Slices cost too", h: "What does items[1:] do in a recursion?", 
-      p: ["A slice is a new list. `items[a:b]` copies b − a addresses, so it is O(k) with k as the length of the slice. That is fine once. In a recursion it becomes dear: `def total(items): return items[0] + total(items[1:])` copies n − 1, then n − 2, then n − 3 addresses. The function looks linear and is O(n²) in time, and all these copies are alive at the same moment, so in memory too.",
-          "Instead hand over positions: `total(items, i)` with `i + 1` for the next call. In interviews this is a favourite question about binary search with `items[mid + 1:]`: it copies half of the list and so loses the whole advantage, O(n) instead of O(log n). Other places with quiet copies are `list(x)`, `sorted(x)`, `x[::-1]`, `x.copy()` and `*args`. `reversed(x)` and `itertools.islice` do not copy."],
-      c: ["key","`items[a:b]` copies b − a addresses. Pass indexes if you cut again and again."], on: ["call"], o: {"mem":{"l":"Slices cost too","c":["total(items[1:]) for 1,000 elements","999 + 998 + … copies","half a million copies"],"hl":[2]}},
-      f: [["call","mem","good","999 + 998 + … copies"]], note: "def total(items, i=0): return 0 if i == len(items) else items[i] + total(items, i + 1)", m: ["total(items[1:]) for 1,000 elements","999 + 998 + … copies","half a million copies"] },
-    { tag: "CONCEPT", n: "Several inputs", h: "Is a loop after a loop n²?", 
-      p: ["Loops one after the other are added, loops inside each other are multiplied. Two passes over the same list are O(n) + O(n) = O(2n) = O(n). So do not press everything into one loop: two clear passes are in the same class. If a sort comes first, then O(n log n) + O(n) = O(n log n), since the larger term wins. That is why “sort first” is often a cheap start for something better.",
-          "With two inputs keep two letters. Comparing `orders` with `customers` is O(n × m), not O(n²), and the difference matters if one of them is tiny. With a set of the customers it becomes O(n + m): once through the customers to build it, once through the orders to ask. Say it like this in an interview, with the letters explained. Whoever says “n” without saying what n is has not yet answered the question."],
-      c: ["key","One after the other: add. Inside each other: multiply. Say what n stands for."], on: ["loop"], o: {"mem":{"l":"Several inputs","c":["n orders, m customers","a set of m, then n questions","O(n + m) instead of O(n × m)"],"hl":[2]}},
-      f: [["loop","mem","good","a set of m, then n questions"]], note: "known = set(customers); late = [o for o in orders if o.customer in known]", m: ["n orders, m customers","a set of m, then n questions","O(n + m) instead of O(n × m)"] },
-    { tag: "TRADE-OFF", n: "Time for space", h: "What does the fast solution cost?", 
-      p: ["The set that makes the import fast must be stored. For a million addresses a set needs about 32 MB for its table alone, a list 8 MB. Space complexity counts this additional memory with the same O: the version with the set is O(n) time and O(n) space. The version that sorts in place and compares neighbours is O(n log n) in time and needs little additional space, but it changes the order of the list.",
-          "Often you may choose. If data does not fit into memory, a generator that holds one line at a time is O(1) in space, but you can walk through it only once. In an interview name both numbers without being asked: “linear in time, linear in space, because of the set”. The recursion counts as well. Each open call has a frame, so a recursion of depth n is O(n) in space even if it stores nothing itself."],
-      c: ["key","Always name both: time and additional space. The stack of a recursion counts."], on: ["n"], o: {"mem":{"l":"Time for space","c":["remove duplicates","set: O(n) time","and O(n) space, about 32 MB per million"],"hl":[2]}},
-      f: [["n","mem","good","set: O(n) time"]], note: "sorted in place: O(n log n) time, little space, but the order is lost", m: ["remove duplicates","set: O(n) time","and O(n) space, about 32 MB per million"] },
-    { tag: "CASE", n: "Read the limits", h: "Which solution is fast enough?", 
-      p: ["Coding tasks state how large n may be, and this is a hint. Python does roughly ten to fifty million simple steps per second. With n ≤ 1,000 a solution with n² has a million steps: fine. With n ≤ 100,000 it has ten thousand million: hopeless. There you need O(n) or O(n log n). With n ≤ 20 even all subsets are possible, 2²⁰ is a million, and that points to backtracking.",
-          "At work it is the same estimate. How many rows today, how many in two years, and how often does it run? An O(n²) comparison of 50 opening hours is perfectly all right, and a clever version would only be harder to read. But the same loop over orders is an incident with a date in the future. Write down the estimate in one line, choose the simplest solution that survives it, and then measure with real data."],
-      c: ["key","Take n, put it into the class, and compare with some ten million steps per second."], on: ["cost"], o: {"mem":{"l":"Read the limits","c":["n ≤ 100,000","n² = 10,000,000,000 steps","too slow: look for O(n log n) or O(n)"],"hl":[2]}},
-      f: [["cost","mem","good","n² = 10,000,000,000 steps"]], note: "n ≤ 20: 2ⁿ     n ≤ 1,000: n²     n ≤ 1,000,000: n log n or n", m: ["n ≤ 100,000","n² = 10,000,000,000 steps","too slow: look for O(n log n) or O(n)"] },
-    { tag: "INTERVIEW", n: "“What is the complexity?”", h: "How do you answer without guessing?", 
-      p: ["Go through the code aloud. “n is the number of addresses. The loop runs n times. Inside, the question to the set is O(1) on average, and so is add. Together O(n) time. The set may hold all addresses, so O(n) space.” That takes twenty seconds and shows that you did not guess. If you have written `in` on a list, you notice it at exactly this point and can repair it yourself before anybody asks.",
-          "Then come the follow-up questions. “Can it be better?” Every address has to be read at least once, so O(n) is the limit for time. “And the worst case?” If all hashes collide, the set falls back to O(n) per question. “Does `sorted` change anything?” Yes, O(n log n), though it uses runs that are already in order: for a sorted list Timsort needs only n − 1 comparisons."],
-      c: ["key","Say what n is, go line by line, name time and space, then the worst case."], on: ["loop"], o: {"mem":{"l":"“What is the complexity?”","c":["for mail in mails: … in seen","n rounds × O(1) on average","O(n) time, O(n) space"],"hl":[2]}},
-      f: [["loop","mem","good","n rounds × O(1) on average"]], note: "# time O(n) on average, space O(n)", m: ["for mail in mails: … in seen","n rounds × O(1) on average","O(n) time, O(n) space"] },
-    { tag: "RECAP", n: "The price list", h: "Which costs do you know by heart?", 
-      p: ["The import now runs in under a second. The change was one word, and you found it by reading, not by measuring. Keep the price list of the containers in your head: the end of a list is cheap, the front and the search are dear, set and dict answer in one step, slices and `+` copy. With these few lines you can judge nearly every function that you will meet in an interview or in a review.",
-          "And keep the order of work. First a correct and simple solution. Then its class, line by line. Then the question whether the real n can bear it. Only if not, look for the hidden loop, and mostly a set, a dict, a sort or a running total removes it. The next lessons are exactly these tools: two pointers, sliding windows, hashing, stacks and binary search, each one a way to save a loop."],
-      c: ["key","Loop × call. Find the call that loops, and replace it by a question to a set or dict."], on: ["cost"], o: {"mem":{"l":"The price list","c":["100,000 addresses","list → set","5 billion comparisons → 100,000 questions"],"hl":[2]}},
-      f: [["cost","mem","good","list → set"]], note: "unique = list(dict.fromkeys(mails))   # O(n), keeps the order", m: ["100,000 addresses","list → set","5 billion comparisons → 100,000 questions"],
-      table: [["Operation","Cost"],["`items[i]`, `append`, `pop()`, `len`","O(1)"],["`x in list`, `insert(0, x)`, `pop(0)`, `remove`","O(n)"],["`x in set`, `d[key]`, `add`","O(1) on average"],["`items[a:b]`, `a + b`","O(length of the result)"],["`sorted(items)`","O(n log n)"]] },
-  ],
-  code: { title: 'PYTHON', name: "duplicates.py", src: `class Mail:
-    """An address that counts how often it is compared."""
-    compared = 0
-
-    def __init__(self, text):
-        self.text = text
-
-    def __hash__(self):
-        return hash(self.text)
-
-    def __eq__(self, other):
-        Mail.compared += 1
-        return self.text == other.text
-
-def with_list(mails):
-    seen = []
-    for mail in mails:
-        if mail not in seen:       # a loop inside the loop
-            seen.append(mail)
-    return seen
-
-def with_dict(mails):
-    return list(dict.fromkeys(mails))
-
-for n in (100, 200, 400):
-    line = f"n = {n}:"
-    for f in (with_list, with_dict):
-        mails = [Mail(f"user{i:03}@shop.in") for i in range(n // 2)] * 2   # each address twice
-        Mail.compared = 0
-        found = f(mails)
-        line += f"  {f.__name__} {Mail.compared}"
-        assert len(found) == n // 2
-    print(line)
-print("twice the data, four times the comparisons")`, out: `n = 100:  with_list 2450  with_dict 0
-n = 200:  with_list 9900  with_dict 0
-n = 400:  with_list 39800  with_dict 0
-twice the data, four times the comparisons
-` },
-  codes: [{ title: 'PYTHON', name: "growth.py", src: `import struct
-import sys
-
-# When does a growing list have to move to a larger block?
-items, moves, last = [], [], sys.getsizeof([])
-for i in range(1000):
-    items.append(i)
-    size = sys.getsizeof(items)
-    if size != last:
-        moves.append((size - sys.getsizeof([])) // struct.calcsize("P"))
-        last = size
-print("capacities:", moves[:10])
-print("moves for 1000 appends:", len(moves))
-
-# How many addresses does \`result = result + [x]\` copy?
-def copied(n):
-    return sum(length for length in range(n))
-
-for n in (10, 100, 1000):
-    print(f"n = {n:4}: append writes {n}, result + [x] copies {copied(n)} more")
-
-def total_slices(items):
-    return items[0] + total_slices(items[1:]) if items else 0
-
-def total_index(items, i=0):
-    return items[i] + total_index(items, i + 1) if i < len(items) else 0
-
-numbers = list(range(200))
-print(total_slices(numbers), total_index(numbers), "- same result, O(n²) and O(n)")`, out: `capacities: [4, 8, 16, 24, 32, 40, 52, 64, 76, 92]
-moves for 1000 appends: 28
-n =   10: append writes 10, result + [x] copies 45 more
-n =  100: append writes 100, result + [x] copies 4950 more
-n = 1000: append writes 1000, result + [x] copies 499500 more
-19900 19900 - same result, O(n²) and O(n)
-` }],
-  quiz: [["What is the cost of `x in items` for a list?",["O(1)","O(log n)","O(n)"],2,"It compares one element after the other. For a set it is O(1) on average."],["Why is `append` called amortised O(1)?",["Rare moves of the whole list are spread over many cheap calls","It never copies anything","Python knows the final length"],0,"The reserve grows with the list, so moves become rarer and rarer."],["`for w in words: words.count(w)` costs",["O(n)","O(n²)","O(n log n)"],1,"count is itself a loop over all words. Counter does it in one pass."]],
-  cheat: ["Loops one after the other: add. Loops inside each other: multiply.","`in` on list, tuple, `values()`: O(n). On set and dict keys: O(1) on average.","`append`, `pop()`: O(1) amortised. `insert(0, x)`, `pop(0)`: O(n), so use `deque`.","`items[a:b]`, `list(x)`, `a + b`: a copy, O(length).","`count`, `index`, `min`, `sum`, `remove`: hidden loops.","`sorted`: O(n log n), and only n − 1 comparisons if already in order.","Strings: collect the parts, then `\"\".join(parts)`.","Always name both: time and additional space, and say what n is."],
-}),
-/* == end complexity-python == */
 };
