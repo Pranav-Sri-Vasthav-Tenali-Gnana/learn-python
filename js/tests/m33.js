@@ -1433,4 +1433,172 @@ assert not alive, f"survived: {alive}"`, `CASES = [
 ]`],
 ],
 /* == end coverage-mutation == */
+/* == tdd-test-design == */
+'tdd-test-design': [
+  ["m", "What is the order of the steps in TDD?", ["Failing test, simplest code, tidy up","Code, test, tidy up","Tidy up, test, code","Test, tidy up, code"], 0, "Red, green, refactor."],
+  ["m", "What is not allowed in the refactor step?", ["Renaming","Adding new behaviour","Changing the tests","Splitting functions"], 1, "New behaviour needs a red test first."],
+  ["m", "Why is `return 180` allowed in the green step?", ["Because it is efficient","Because the first test is unimportant","It is the shortest way, and the next test will force the real calculation","It is not allowed"], 2, "Small steps. The second example makes the constant impossible."],
+  ["m", "A new test is green at once, although the behaviour does not exist yet. What does that suggest?", ["You are lucky","The code is good","pytest has a cache","The test cannot fail as it is written"], 3, "For example there is no assert, or it checks the wrong thing."],
+  ["m", "Free delivery from 50 euros. Which test values form a good set?", ["49.99, 50, 50.01, and one clearly below and above","1, 2, 3, 4, 5","10 random values","51 to 60"], 0, "Classes and borders."],
+  ["m", "What is an equivalence class?", ["A class with `__eq__`","A set of inputs for which the program should do the same","A group of tests in one file","Two tests with the same name"], 1, "One representative per class is enough."],
+  ["m", "Three yes/no conditions act together. What helps to find all cases?", ["Coverage","A mock","A decision table with eight rows","A longer name"], 2, "While filling it in you often find rows that nobody has decided."],
+  ["m", "Which name helps most when a test fails at night?", ["`test_voucher_2`","`test_reduce_works`","`test_bug`","`test_expired_voucher_is_refused`"], 3, "Situation and expected behaviour."],
+  ["m", "What does “act” mean in arrange, act, assert?", ["The one call whose behaviour is tested","The preparation of the data","The comparison","The cleaning up"], 0, "If you need two acts, you have two tests."],
+  ["m", "You rename a private function, and twenty tests fail. What is wrong?", ["The new name","The tests hang on the implementation","The tests are too slow","Private functions must not be renamed"], 1, "Test through the public interface."],
+  ["m", "A bug is reported. What is the best first step?", ["Look for the line and change it","Raise the coverage","Write a test that shows the bug","Ask for a new release"], 2, "Then you know that you have understood it, and it cannot come back unnoticed."],
+  ["m", "You repaired a bug first and wrote the test afterwards. How do you check the test?", ["With coverage","By reading it again","It needs no check","Take the repair back for a moment, the test must turn red"], 3, "Otherwise it may be green for any reason."],
+  ["m", "What is a flaky test?", ["One that gives different results without a change in the code","One that is very slow","One without assertions","One that fails since the requirement has changed"], 0, "Reasons: time, order, chance, network, threads."],
+  ["m", "`assert list({\"Ann\", \"Bob\"}) == [\"Ann\", \"Bob\"]` fails now and then. Why?", ["Lists cannot be compared","A set of strings has no fixed order from process to process","Set literals are lazy","The test is too fast"], 1, "Compare the sets, or sort the result."],
+  ["m", "A flaky test cannot be repaired today. What is the best interim solution?", ["Repeat it automatically until it is green","Delete the assertion","Quarantine: own job, a ticket with owner and date","`time.sleep(10)`"], 2, "It does not block anybody and is not forgotten."],
+  ["m", "What is a spike?", ["A test for high load","A failing test","A sudden rise of the coverage","Throw-away code to learn something, before the real work begins"], 3, "Afterwards you delete it and start with a test."],
+  ["m", "Why is “100 euros, 50 percent off, result 50” a weak test?", ["“Percent off” and “percent remaining” give the same result","The numbers are too large","50 is not a border","Percentages need Decimal"], 0, "Take values at which wrong versions differ, such as 200 and 10."],
+  ["m", "How do you compare floats in pytest?", ["`==`","`== pytest.approx(0.3)`","`is`","`str(a) == str(b)`"], 1, "For money take Decimal or whole cents."],
+  ["m", "The test for a new function needs three patches and a clock. What does TDD tell you with this?", ["Write fewer tests","Use more mocks","The design has hidden dependencies: pass them in","Test only the good case"], 2, "An awkward test is a hint about the code."],
+  ["m", "What is right about repetition in tests?", ["It must be avoided at any price","It makes tests faster","It is forbidden by pytest","A little of it is fine if the test becomes easier to read"], 3, "A test should be understood from top to bottom without searching."],
+  ["o", `def reduce(total):
+    return 180
+
+print(reduce(200) == 180, reduce(100) == 90)`, ["True True","True False","False True","False False"], 1, "The second test makes the constant impossible. That is how it forces the calculation."],
+  ["o", `def free(total):
+    return total > 50
+
+cases = {10: False, 49.99: False, 50: True, 200: True}
+print([t for t, want in cases.items() if free(t) != want])`, ["[]","[49.99]","[50]","[50, 200]"], 2, "Only the value exactly at the border shows the mistake."],
+  ["o", `def off(total, percent):
+    return total * percent / 100          # wrong: this is the discount and not the rest
+
+print(off(100, 50) == 50, off(200, 10) == 180)`, ["True True","False False","False True","True False"], 3, "With 100 and 50 the mistake cannot be seen. The choice of the numbers matters."],
+  ["o", `def test_vip():
+    price = 100 * 0.9
+    price == 95
+
+try:
+    test_vip()
+    print("green")
+except AssertionError:
+    print("red")`, ["green","red","95","False"], 0, "The word assert is missing. This test can never fail, therefore see it red once."],
+  ["o", `print(0.1 + 0.2 == 0.3, round(0.1 + 0.2, 9) == 0.3, abs(0.1 + 0.2 - 0.3) < 1e-9)`, ["True True True","False True True","False False True","False True False"], 1, "`pytest.approx` works like the last expression, with a relative tolerance."],
+  ["o", `import itertools
+rows = list(itertools.product([True, False], repeat=3))
+decided = {(True, True, True): 0, (True, False, True): 0, (False, False, False): 5}
+print(len(rows), len([r for r in rows if r not in decided]))`, ["6 3","8 3","8 5","9 6"], 2, "Three conditions give eight rows. Five of them nobody has decided yet."],
+  ["o", `state = []
+
+def test_a():
+    state.append(1)
+    return True
+
+def test_b():
+    return state == []
+
+def run(*tests):
+    state.clear()
+    return [t() for t in tests]
+
+print(run(test_a, test_b), run(test_b, test_a))`, ["[True, True] [True, True]","[True, True] [True, False]","[False, True] [True, True]","[True, False] [True, True]"], 3, "test_b depends on the order. In random order it would be flaky."],
+  ["o", `def find(code, vouchers={"SUMMER": 10}):
+    return vouchers.get(code.strip().upper())
+
+print(find("SUMMER"), find(" summer "), find("summer x"))`, ["10 10 None","10 None None","10 10 10","None 10 None"], 0, "The regression test for the copied space, and one beside it that must stay refused."],
+  ["o", `from datetime import date
+until = date(2026, 12, 26)
+expired = lambda today: today > until
+print(expired(date(2026, 12, 25)), expired(date(2026, 12, 26)), expired(date(2026, 12, 27)))`, ["False True True","False False True","True False False","False False False"], 1, "Three tests at the border: is the last day still valid? The code must decide it, and the test writes it down."],
+  ["o", `def roman(n):
+    result = ""
+    for value, sign in [(10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]:
+        while n >= value:
+            result += sign
+            n -= value
+    return result
+
+print(roman(4), roman(8), roman(19))`, ["IIII VIII XIX","IV IIX XIX","IV VIII XIX","IV VIII XVIV"], 2, "The result of many small steps: each new case has added one pair to the table."],
+  ["o", `import random
+
+def flaky(rng):
+    return rng.random() < 0.9
+
+rng = random.Random(0)
+runs = [flaky(rng) for _ in range(1000)]
+print(all(runs), 850 < sum(runs) < 950)`, ["True True","True False","False False","False True"], 3, "One run is green nine times out of ten. Only repeating shows what is going on."],
+  ["o", `names = ["test_expired_voucher_is_refused", "test_1", "test_total_is_never_negative", "test_works"]
+vague = {"works", "correct", "ok"}
+bad = [n for n in names if len(n.split("_")) < 4 or vague & set(n.split("_"))]
+print(bad)`, ["['test_1', 'test_works']","['test_1']","['test_works']","['test_total_is_never_negative', 'test_works']"], 0, "A name should contain situation and behaviour."],
+  ["t", "Describe the TDD cycle and what each step is good for.", "Red: I write one small test for a behaviour that is missing and see it fail. So I know that it can fail, and that the message is understandable; at the same time I design the interface as its first user. Green: I write the simplest code that makes it pass, even if it is ugly, so that I quickly get back to a safe state. Refactor: with the tests as a net I improve names and structure and add no behaviour. A round takes minutes. The strict separation keeps only one thing in my head at a time."],
+  ["t", "How do you choose test cases for a function?", "I divide the inputs into classes for which the same should happen, and take one representative of each. Then I add the borders between the classes, exactly at and just beside them, since `<` and `<=` are confused there. If several conditions act together, I make a decision table and look for rows that nobody has decided. In the end come the usual suspects: empty, one, many, duplicates, zero, negative, None, special characters. For rules without exceptions I also write a property. I stop when no further test could surprise me."],
+  ["t", "What is the difference between testing behaviour and testing the implementation?", "A behaviour test uses the public interface and checks the result: this voucher and this total give this price. It stays green if I rebuild everything inside. An implementation test calls private functions or checks which inner functions were called in which order. It turns red with every refactoring although nothing is broken, and it can stay green although the result is wrong. I ask: when should this test turn red? Only if the behaviour is wrong. Exceptions are calls that are themselves the result, such as a mail or a payment."],
+  ["t", "How do you deal with a flaky test?", "I do not simply repeat it. First I reproduce it: many runs, random order, under load. Then I go through the usual reasons: time and time zone, sleeps, shared state, results without a fixed order, chance without a seed, network, threads. The repair is mostly to pass time and chance in, to give each test fresh objects, to sort, or to wait for a condition. It may also be a real race in the program, therefore I look closely. If it takes longer, the test goes into quarantine with a ticket, an owner and a date."],
+  ["t", "A bug report comes in. Describe your steps until the release.", "I reproduce it and write the smallest test that shows the bug, at the lowest level where that is possible. I see it red, with the message I expect. Then I repair the cause and not the symptom, and the test turns green together with all others. I look for other places with the same mistake and perhaps add border cases to the table. The test gets a telling name and a reference to the ticket. If I had written the repair first, I would take it back once to see the test fail."],
+  ["t", "When do you not use TDD?", "When I do not know yet what I want. With a new library, a layout or an algorithm that I first have to understand, I write a spike without tests, learn from it, throw it away and then begin properly. With simple glue code an integration test afterwards is often enough. For visual things I look at the result. What I keep in any case: the tests come on the same day, I have seen each one red at least once, and bugs always begin with a test. The order is a tool and not a question of faith."],
+  ["t", "What makes a test readable?", "The name says the situation and the expected behaviour. The body has three visible parts: arrange, act, assert, with only one act. In it stands only what matters for this case; everything else comes from a factory with defaults. The numbers can be checked in the head. There is no logic, no if and no loop. The failure message shows expected and actual values. I accept a little repetition, since whoever reads the test at night does not want to open four other files. If I need a comment to explain it, the name is usually bad."],
+  ["t", "“An awkward test is a hint about the design.” Explain with an example.", "Suppose I want to test that an expired voucher is refused, and must patch `datetime.now`, create a database and replace a mail server. Then the function does too much and fetches its dependencies itself. If I write the test first, I notice this before the code exists, and choose `reduce(total, voucher, today)`: values in, value out. The loading and sending stand outside. This function is not only easier to test but also easier to use elsewhere. So I do not fight against an awkward test with more mocks but change the interface."],
+  ["t", "How many assertions may a test have?", "As many as are needed for one behaviour. If `checkout` returns an order, I may check total, status and number of lines together, since they describe the same result. It becomes a problem if after the first check another action follows and then more checks: these are several tests, and the later part is not reached when the first fails. A sign is a name with “and”. Conversely it makes no sense to split one result over five tests with the same preparation. pytest shows for each assert the values, so a failure stays clear."],
+  ["t", "Does TDD take more time? What do you say to a sceptical manager?", "The first version often takes somewhat longer, studies and experience agree on this. In return fewer errors get into later stages, where they are much more expensive, and the code can be changed later without fear. The effect depends on the team and on the kind of work. I would not promise a percentage but try it: one module with rules, a few weeks, and then compare the errors reported and the time for changes. And I would add that small steps and tests on the same day are the larger part of the benefit."],
+  ["c", "Roman numerals, step by step", "Write `roman(n)` for 1 to 3999. `n` outside of the range is a ValueError, a value that is not an int (also a bool) a TypeError. Work in small steps: 1, 2, 4, 5, 9, 40, 1994, and then the refusals.", `def roman(n):
+    return "I" * n`, `for n, want in {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 8: "VIII", 9: "IX", 14: "XIV", 40: "XL", 90: "XC", 400: "CD", 1994: "MCMXCIV", 2026: "MMXXVI", 3999: "MMMCMXCIX"}.items():
+    assert roman(n) == want, (n, roman(n))
+def kind(x):
+    try:
+        roman(x)
+    except Exception as e:
+        return type(e).__name__
+assert kind(0) == kind(4000) == kind(-1) == "ValueError"
+assert kind("X") == kind(2.0) == kind(True) == "TypeError"`, `SIGNS = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"),
+         (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+
+def roman(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise TypeError("whole number expected")
+    if not 1 <= n <= 3999:
+        raise ValueError(f"{n} is not between 1 and 3999")
+    result = ""
+    for value, sign in SIGNS:
+        count, n = divmod(n, value)
+        result += sign * count
+    return result`],
+  ["c", "Find the values at the borders", "Write `border_values(limits, step=1)`. `limits` are the borders of a function in any order, for example `[50, 0]`. Return the sorted list of test values without duplicates: for each limit the value just below, exactly at, and just above it; and between two neighbouring limits one representative from the middle, as well as one below all and one above all (10 steps away from the outer limits). Without limits the result is `[0]`.", `def border_values(limits, step=1):
+    return sorted(limits)`, `assert border_values([50]) == [40, 49, 50, 51, 60], border_values([50])
+assert border_values([50, 0]) == [-10, -1, 0, 1, 25, 49, 50, 51, 60]
+assert border_values([]) == [0]
+assert border_values([0, 1]) == [-10, -1, 0, 0.5, 1, 2, 11] or border_values([0, 1]) == [-10, -1, 0, 1, 2, 11], border_values([0, 1])
+assert border_values([500], step=10) == [400, 490, 500, 510, 600]
+assert border_values([5, 5]) == border_values([5])`, `def border_values(limits, step=1):
+    limits = sorted(set(limits))
+    if not limits:
+        return [0]
+    found = {limits[0] - 10 * step, limits[-1] + 10 * step}
+    for limit in limits:
+        found |= {limit - step, limit, limit + step}
+    for low, high in zip(limits, limits[1:]):
+        found.add((low + high) / 2)
+    return sorted(found)`],
+  ["c", "Find the polluter", "Some test destroys a state on which `victim` depends. Write `polluter(before, victim, run)`. `run(tests)` runs the given names in this order in a fresh state and returns the set of those that failed. `before` is the list of tests that ran before the victim, and with all of them it fails. Return the one test that alone is enough, with at most about 2·log2(n) + 2 calls of `run`. If the victim fails alone, return None.", `def polluter(before, victim, run):
+    for name in before:
+        if victim in run([name, victim]):
+            return name`, `def make(bad):
+    calls = []
+    def run(tests):
+        calls.append(tests)
+        i = tests.index("v")
+        return {"v"} if bad is None or bad in tests[:i] else set()
+    return run, calls
+names = [f"t{i}" for i in range(64)]
+for bad in ("t0", "t37", "t63"):
+    run, calls = make(bad)
+    assert polluter(names, "v", run) == bad
+    assert len(calls) <= 14, f"{len(calls)} calls"
+run, calls = make(None)
+assert polluter(names, "v", run) is None and len(calls) <= 2
+run, _ = make("only")
+assert polluter(["only"], "v", run) == "only"`, `def polluter(before, victim, run):
+    if victim in run([victim]):
+        return None
+    suspects = list(before)
+    while len(suspects) > 1:
+        half = suspects[:len(suspects) // 2]
+        suspects = half if victim in run([*half, victim]) else suspects[len(suspects) // 2:]
+    return suspects[0]`],
+],
+/* == end tdd-test-design == */
 };

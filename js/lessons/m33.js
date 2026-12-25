@@ -1288,4 +1288,193 @@ mutate_only_covered_lines = true` }],
   cheat: ["Coverage counts what ran, not what was checked. Low means a gap for sure, high means nothing for sure.","Always with branches: `pytest --cov=shop --cov-branch --cov-report=term-missing`.","Read the missing lines: missing test, dead code, forgotten case, justified exception (`# pragma: no cover`).","In CI: do not let the total fall, look at changed lines, `coverage combine` over all jobs.","A mutant is the code with one small mistake. Killed: a test turned red. Survived: nobody notices.","Survivors: border not tested, weak assertion, superfluous code, or equivalent (does the same).","`mutmut run`, `mutmut results`, `mutmut show`: first for the module with the money, not for everything.","Without a tool: break a line, run the tests, put it back."],
 }),
 /* == end coverage-mutation == */
+/* == tdd-test-design == */
+'tdd-test-design': lesson({
+  min: 30,
+  learn: ["Work in small steps: red, green, refactor","Find the few inputs that are worth a test","Give tests names and a form that explain a failure","Tell a test of behaviour from a test of the implementation","Find the reason of a flaky test and repair it","Say honestly when TDD helps and when it does not"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["red","Red","bolt","a test that fails"],["green","Green","check","the simplest code"],["refac","Refactor","gear","tidy up, tests stay green"],["design","Test design","layers","which inputs, which name"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Tests at the end", h: "Why is testing afterwards so tiresome?", 
+      p: ["The voucher function is finished, 60 lines, and now “only the tests” are missing. It opens the database itself, looks at the clock, and calculates in the middle of it. Each test needs three patches. So two tests are written, for the case that works, and the rest is postponed. A test that is written afterwards also has a quiet weakness: the author knows the code and tests what it does, not what it should do.",
+          "**Test-driven development** turns the order round. First you write a test for a behaviour that does not exist yet. It fails. Then you write just enough code for it to pass. Then you tidy up. The result is not only a set of tests. Whoever begins with the test begins as the user of the function: what is it called, what does it need, what does it return? In this lesson you do this with a voucher and learn which tests are worth writing at all."],
+      c: ["key","The test first: you become the first user of your function before you write it."], on: ["design"], o: {"mem":{"l":"Tests at the end","c":["60 finished lines with database and clock","write tests now","three patches per test, only the good case"],"hl":[2]}},
+      f: [["design","mem","good","write tests now"]], note: "def test_voucher_of_ten_percent(): assert reduce(200, TEN_PERCENT) == 180", m: ["60 finished lines with database and clock","write tests now","three patches per test, only the good case"] },
+    { tag: "CONCEPT", n: "Red, green, refactor", h: "How small is one step?", 
+      p: ["**Red**: write one small test and see it fail. That is important. A test that you have never seen red may be unable to fail at all, for example because of a wrong name. Also look at the message: is it understandable? **Green**: make it pass, by the shortest way, even if it is ugly. `return 180` is allowed. **Refactor**: now that everything is green, tidy up, code and tests, and stay green. Then the next test.",
+          "A round takes one to ten minutes. The strict separation of the last two steps is what helps. In green you may not beautify, in refactor you may not add any behaviour. So there is always only one thing in your head. If something goes wrong, the last green state is a few minutes away, and `git checkout` costs less than searching. If a step takes half an hour, it was too large: take the test back and look for a smaller one."],
+      c: ["key","Red: fails for the right reason. Green: shortest way. Refactor: only the form, never new behaviour."], on: ["red"], o: {"mem":{"l":"Red, green, refactor","c":["a new behaviour","test, code, tidy up","a few minutes, then the next one"],"hl":[2]}},
+      f: [["red","mem","good","test, code, tidy up"]], note: "pytest -x --lf   # the last failure first, stop at once", m: ["a new behaviour","test, code, tidy up","a few minutes, then the next one"] },
+    { tag: "CASE", n: "The voucher, step by step", h: "What does this look like in real life?", 
+      p: ["First test: 10 percent of 200 leaves 180. The function does not exist, red. `def reduce(total, voucher): return 180`, green. Silly? The second test, 100 becomes 90, forces the calculation: `total * (100 - voucher.percent) / 100`. Third test: a voucher of 5 euros. An `if` for the kind is added. Fourth: 5 euros off 3 euros gives 0 and not -2. `max(0, …)`. Each test has demanded exactly one line.",
+          "Now the tidying: two kinds with an `if` are fine, but the date is still missing. Fifth test: an expired voucher raises `VoucherExpired`. Here you notice while writing that the test needs a date, and so you give it to the function: `reduce(total, voucher, today)`. Nobody has to patch a clock later. That is the design effect of TDD, a function that is easy to test since the test was there first. The first program below runs through all these states."],
+      c: ["key","Each test demands exactly one new line. And what is awkward in the test is changed in the design."], on: ["green"], o: {"mem":{"l":"The voucher, step by step","c":["test 5: expired voucher","the test needs a date","today becomes a parameter, no patch needed"],"hl":[2]}},
+      f: [["green","mem","good","the test needs a date"]], note: "with pytest.raises(VoucherExpired): reduce(200, OLD, today=date(2026, 12, 26))", m: ["test 5: expired voucher","the test needs a date","today becomes a parameter, no patch needed"] },
+    { tag: "THEORY", n: "Which inputs?", h: "How many tests does a function need?", 
+      p: ["You cannot try all totals from 0 to a million, and you need not. Divide the inputs into **classes** for which the function should do the same: below 50 euros, from 50 on, negative, not a number. One representative per class is enough, as the others would only confirm it. Then take the **borders** between the classes, since `<` and `<=` are confused there: 49.99, 50, 50.01. Together that makes six or seven cases and not a million.",
+          "If several conditions act together, a **decision table** helps: one column per condition, one row per combination, and the last column says what shall happen. VIP or not, voucher or not, from 50 or below, that makes eight rows. While filling it in, people regularly find that nobody has decided one of the rows. The table goes straight into `parametrize`. And do not forget the usual suspects: empty, one, many, duplicates, `None`, zero, very long, umlauts and emoji."],
+      c: ["key","One value per class, all borders, and a table if conditions act together."], on: ["design"], o: {"mem":{"l":"Which inputs?","c":["free shipping from 50","classes: below, from 50, invalid","10, 49.99, 50, 200, 0, -1"],"hl":[2]}},
+      f: [["design","mem","good","classes: below, from 50, invalid"]], note: "empty, one, many, duplicate, zero, negative, None, \"ß\", very long", m: ["free shipping from 50","classes: below, from 50, invalid","10, 49.99, 50, 200, 0, -1"],
+      table: [["Technique","Question","Finds"],["classes","where does it behave the same?","superfluous tests"],["borders","exactly at, just beside","`<` or `<=`"],["decision table","which combinations are there?","undecided cases"],["experience","what broke last time?","the usual suspects"]] },
+    { tag: "CONCEPT", n: "Names and form", h: "What does a failure at three in the night tell you?", 
+      p: ["`test_voucher_2 FAILED` says nothing. `test_expired_voucher_is_refused FAILED` says what is broken before you have opened a file. A good name contains the situation and the expected behaviour, not the name of the function and not “works” or “correct”. If you cannot find a name without “and”, there are two tests in it. The list of names then reads like a description of the voucher: `pytest --collect-only -q` prints it.",
+          "The form is always the same: **arrange**, prepare what is needed; **act**, one call; **assert**, look at the result. With an empty line between them everybody finds their way. One act per test: if after the check another call follows and another check, the second part is never reached when the first fails. Several asserts about the same result are fine. And no logic in the test, no `if`, no loop with calculations, because who tests the test?"],
+      c: ["key","Name = situation + expected behaviour. Form = arrange, act, assert, with only one act."], on: ["design"], o: {"mem":{"l":"Names and form","c":["test_expired_voucher_is_refused FAILED","you read only the name","and know already where to look"],"hl":[2]}},
+      f: [["design","mem","good","you read only the name"]], note: "test_voucher_never_makes_the_total_negative", m: ["test_expired_voucher_is_refused FAILED","you read only the name","and know already where to look"] },
+    { tag: "PROBLEM", n: "Tests that hinder", h: "Why does each refactoring break twenty tests?", 
+      p: ["You rename a private helper and split a function in two. The behaviour is the same, but twenty tests are red. They had called `_apply_percent` directly, or checked with mocks which inner function was called in which order. Such tests hang on the **implementation**. They cost twice: at each change they must be adapted, and whoever adapts them each time soon does so without thinking. Then they find nothing any more.",
+          "Test the **behaviour** through the public interface: this voucher and this total give this result. Then you can rebuild everything inside. If a private function is so complicated that you want to test it directly, it perhaps deserves to be a module of its own, with a public interface. The practical question for each test: when should it turn red? If the answer is “when the behaviour is wrong”, it is good. If it is “when somebody changes the code”, it is a brake."],
+      c: ["warn","A test should turn red when the behaviour is wrong, and not when somebody tidies up."], bad: ["refac"], o: {"mem":{"l":"Tests that hinder","c":["_apply_percent is renamed","behaviour the same","20 red tests that hang on the inside"],"hl":[2]}},
+      f: [["refac","mem","bad","behaviour the same"]], note: "assert reduce(200, TEN_PERCENT, today) == 180   # and not: _apply_percent was called", m: ["_apply_percent is renamed","behaviour the same","20 red tests that hang on the inside"] },
+    { tag: "CONCEPT", n: "A bug is a missing test", h: "What do you do first with a bug report?", 
+      p: ["A customer reports that the voucher “SUMMER” does not work. Do not look for the line at once. First write a test that shows the bug: `reduce_by_code(\"summer \", …)`, with the space the customer copied along. See it fail. Now you know that you have understood the error and not something similar. Then repair it, green. The test stays, and this bug cannot come back unnoticed. That is called a **regression test**.",
+          "The order matters. If you repair first and write the test afterwards, you do not know whether it would have noticed the bug at all. You can still check it: take the repair back for a moment, `git stash` for the source file, and the test must turn red. Afterwards ask one more question: which other places have the same problem? Perhaps the codes for gift cards are compared with spaces too. A bug seldom comes alone, and now you know what to look for."],
+      c: ["key","First a test that shows the bug, then the repair. A test never seen red proves nothing."], on: ["red"], o: {"mem":{"l":"A bug is a missing test","c":["code \"summer \" with a space","test red, repair, test green","the bug cannot come back unnoticed"],"hl":[2]}},
+      f: [["red","mem","good","test red, repair, test green"]], note: "def test_code_with_spaces_and_lower_case_is_accepted(): ...", m: ["code \"summer \" with a space","test red, repair, test green","the bug cannot come back unnoticed"] },
+    { tag: "PROBLEM", n: "Flaky tests", h: "Why does it fail only sometimes?", 
+      p: ["A test that turns out differently without any change in the code is called **flaky**. The usual reasons: time, for example midnight, time zones, or a `sleep` that is just too short. Order and shared state. Unsorted results, from a set or from SQL without `ORDER BY`. Chance without a seed. Network. Parallel threads. And floating-point numbers compared with `==`. A real error may be behind it too: a race that sometimes happens to customers as well.",
+          "The damage goes beyond this test. After the third “just run it again” nobody believes a red build any more, and the real error is waved through with the rest. So take it seriously. Repeat the test a hundred times and in random order in order to see it, with time and chance passed in. If you cannot repair it today, move it into **quarantine**: a mark, a ticket with a name and a date, its own job. Automatic repetition hides it, and with it perhaps the race."],
+      c: ["warn","“Just run it again” trains everybody to ignore red. Look for the reason or put it into quarantine with a date."], bad: ["design"], o: {"mem":{"l":"Flaky tests","c":["red once in thirty runs","time, order, chance, network, threads?","pass it in, sort it, wait for a condition"],"hl":[2]}},
+      f: [["design","mem","bad","time, order, chance, network, threads?"]], note: "assert sorted(names) == [\"Ann\", \"Bob\"]   # a set has no order", m: ["red once in thirty runs","time, order, chance, network, threads?","pass it in, sort it, wait for a condition"] },
+    { tag: "TRADE-OFF", n: "When does TDD help?", h: "Must I always write the test first?", 
+      p: ["It helps most where the expected result is clear and the way there is not: rules, prices, parsers, algorithms, and with each bug. There you win twice, a safety net and a good interface. It helps less when you do not know yet what you want. If you try out a new library or a layout, write a **spike**: throw-away code to learn something. Then delete it and start properly, with a test.",
+          "Studies find fewer errors with TDD and a somewhat longer time for the first version; how much depends on the team. Some of the benefit comes from the small steps and not from the order. So you need not be dogmatic. What remains right in any case: no behaviour is finished without a test, you have seen each test red once, and the test does not come a week later. Whether it was written two minutes before or two minutes after the code matters less than people argue."],
+      c: ["key","Clear expectation: test first. Unclear one: spike, throw away, then test. Never a week later."], on: ["green"], o: {"mem":{"l":"When does TDD help?","c":["“how does this API behave at all?”","spike without tests","learned, deleted, then red, green, refactor"],"hl":[2]}},
+      f: [["green","mem","good","spike without tests"]], note: "small steps + seen red + the same day", m: ["“how does this API behave at all?”","spike without tests","learned, deleted, then red, green, refactor"] },
+    { tag: "CONCEPT", n: "Testing refusals", h: "How do I check that something must fail?", 
+      p: ["Half of a function is what it refuses. `with pytest.raises(VoucherExpired):` is green only if exactly this error or a subclass of it comes. Two slips make it worthless. The first: `pytest.raises(Exception)` also accepts the NameError of your own typing mistake. So name the most precise type, and with `match=\"expired on\"` a part of the message. The second: too many lines in the block. If the preparation already raises a ValueError, the test is green, and the function was never called. Only the one call belongs inside.",
+          "After a refusal check the state as well: was nothing stored, no mail sent, is the cart as before? A function that raises and has done half of its work is worse than one that does not raise at all. And test the neighbour that must **not** be refused, the voucher on its last valid day. Otherwise a function that refuses everything would pass all your tests for refusals. For warnings there is `pytest.warns` with the same rules."],
+      c: ["key","The precise type, only the one call in the block, afterwards the state, and the neighbour that is allowed."], on: ["red"], o: {"mem":{"l":"Testing refusals","c":["with pytest.raises(Exception): redcue(…)","NameError by a slip","green, although nothing was tested"],"hl":[2]}},
+      f: [["red","mem","good","NameError by a slip"]], note: "with pytest.raises(VoucherExpired, match=\"expired on\"): reduce(200, OLD, today)", m: ["with pytest.raises(Exception): redcue(…)","NameError by a slip","green, although nothing was tested"] },
+    { tag: "CONCEPT", n: "Good test data", h: "Which numbers do you put into a test?", 
+      p: ["Numbers tell something or hide something. `reduce(200, 10 percent) == 180` can be checked in your head; `reduce(1734.56, …)` cannot. But beware of values with which a mistake makes no difference: with 100 euros and 50 percent, “percent off” and “percent remaining” give the same result. With 2 the operations `x + x`, `x * x` and `x ** 2` agree. Choose values that tell wrong versions apart: 200 and 10.",
+          "Only what matters belongs in the test. If the name of the customer is irrelevant, it should not appear, so use a factory with defaults. If it is relevant, name it in a telling way: `expired`, `vip`, not `c1`, `c2`. Repeating a few lines is fine: in tests readability is worth more than avoiding repetition. For money take `Decimal` or whole cents, for floats `pytest.approx(0.3)`. And never real customer data, not even “for the moment”."],
+      c: ["key","Values you can check in your head and that tell wrong versions apart. Nothing superfluous in the test."], on: ["design"], o: {"mem":{"l":"Good test data","c":["100 euros, 50 percent off","percent off and percent remaining give 50","the mistake stays hidden; take 200 and 10"],"hl":[2]}},
+      f: [["design","mem","good","percent off and percent remaining give 50"]], note: "assert total == pytest.approx(0.3)   # floats never with ==", m: ["100 euros, 50 percent off","percent off and percent remaining give 50","the mistake stays hidden; take 200 and 10"] },
+    { tag: "INTERVIEW", n: "Pair programming in the interview", h: "What do they look at in a TDD exercise?", 
+      p: ["Often it is a small task with 45 minutes: a price calculator, bowling, Roman numerals. It is not about finishing. It is about how you work. Ask first, two or three questions about unclear cases. Write a list of the tests that you see. Start with the simplest one, let it fail visibly, make it green, and say aloud when you tidy up. Large leaps are the usual mistake: a complete solution with one test afterwards.",
+          "Questions for this: “Why see it red first?” Since otherwise you do not know whether the test can fail. “How many tests are enough?” One per class of input, the borders, and each bug; I stop when no new test would surprise me. “What about private methods?” Through the public interface. “What do you do with a flaky test?” Reason, repair, or quarantine with a date. And if you say when you do not use TDD, you sound like someone who has really used it."],
+      c: ["key","Ask, make a list, small steps, tidy up aloud. The way counts, not the finished solution."], on: ["red"], o: {"mem":{"l":"Pair programming in the interview","c":["45 minutes, Roman numerals","I → 1, II → 2, IV → 4 …","five small rounds and one tidy-up beat a big leap"],"hl":[2]}},
+      f: [["red","mem","good","I → 1, II → 2, IV → 4 …"]], note: "TODO list: 1, 2, 4, 9, 40, invalid, empty", m: ["45 minutes, Roman numerals","I → 1, II → 2, IV → 4 …","five small rounds and one tidy-up beat a big leap"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Small steps: a test that fails, the shortest code, tidy up. Whatever is awkward in the test is a hint about the design, so listen to it. Choose inputs with classes, borders and tables and not by feeling. Name each test after situation and behaviour, build it as arrange, act, assert, and check what comes out and not how it is made.",
+          "A bug first gets a test and then a repair. A flaky test gets a reason or a quarantine with a date, never just a second attempt. And stay relaxed about the order, as long as you have seen each test red and it is written on the same day. Now you have many good tests. If the run takes twenty minutes, nobody starts it any more. How it becomes fast again is the last lesson of this module."],
+      c: ["key","Red, green, tidy up. Behaviour and not implementation. And no test without having seen it red."], on: ["refac"], o: {"mem":{"l":"The rules","c":["a new requirement","list of cases: classes, borders","one small test after the other"],"hl":[2]}},
+      f: [["refac","mem","good","list of cases: classes, borders"]], note: "test_<situation>_<expected behaviour>", m: ["a new requirement","list of cases: classes, borders","one small test after the other"],
+      table: [["Situation","Do"],["new rule","red, green, refactor"],["bug report","test that shows it, then repair"],["many conditions","decision table → `parametrize`"],["unknown library","spike, delete, then test"],["fails sometimes","find the reason or quarantine with a date"]] },
+  ],
+  code: { title: 'PYTHON', name: "voucher_tdd.py", src: `from datetime import date
+from typing import NamedTuple
+
+class Voucher(NamedTuple):
+    kind: str
+    value: int
+    until: date
+
+class VoucherExpired(Exception): ...
+
+TODAY = date(2026, 12, 26)
+TEN = Voucher("percent", 10, TODAY)                       # the last valid day is a border: today
+FIVE = Voucher("euro", 5, TODAY)
+OLD = Voucher("percent", 10, date(2026, 12, 25))
+
+def refused(reduce, *args):
+    try:
+        reduce(*args)
+    except VoucherExpired:
+        return True
+
+TESTS = [
+    ("ten percent off", lambda f: f(200, TEN, TODAY) == 180),
+    ("percentage depends on the total", lambda f: f(100, TEN, TODAY) == 90),
+    ("fixed amount off", lambda f: f(30, FIVE, TODAY) == 25),
+    ("total never becomes negative", lambda f: f(3, FIVE, TODAY) == 0),
+    ("expired voucher is refused", lambda f: refused(f, 200, OLD, TODAY)),
+]
+
+def v0(total, voucher, today): return None
+def v1(total, voucher, today): return 180
+def v2(total, voucher, today): return total * (100 - voucher.value) / 100
+def v3(total, voucher, today):
+    return total - voucher.value if voucher.kind == "euro" else v2(total, voucher, today)
+def v4(total, voucher, today): return max(0, v3(total, voucher, today))
+def v5(total, voucher, today):
+    if today > voucher.until:
+        raise VoucherExpired(voucher.until)
+    off = total * voucher.value / 100 if voucher.kind == "percent" else voucher.value    # tidied up
+    return max(0, total - off)
+
+for step, code in enumerate([v0, v1, v2, v3, v4, v5]):
+    marks = "".join("." if test(code) else "F" for _, test in TESTS[:step + 1])
+    now = TESTS[step][0] if step < len(TESTS) else "all green, tidied up"
+    print(f"{code.__name__}  {marks:6}  {'red:  ' if 'F' in marks else 'green:'} {now}")`, out: `v0  F       red:   ten percent off
+v1  .F      red:   percentage depends on the total
+v2  ..F     red:   fixed amount off
+v3  ...F    red:   total never becomes negative
+v4  ....F   red:   expired voucher is refused
+v5  .....   green: all green, tidied up
+` },
+  codes: [{ title: 'PYTHON', name: "find_polluter.py", src: `import random
+
+STATE = {"currency": "EUR"}
+
+def test_total(): assert STATE["currency"] == "EUR"
+def test_names(): assert sorted({"Bob", "Ann"}) == ["Ann", "Bob"]
+def test_dollar():
+    STATE["currency"] = "USD"                             # forgets to put it back
+    assert STATE["currency"] == "USD"
+def test_empty(): assert sum([]) == 0
+
+TESTS = [test_total, test_names, test_dollar, test_empty]
+
+def failures(tests):
+    STATE["currency"] = "EUR"                             # like a fresh process
+    failed = []
+    for test in tests:
+        try:
+            test()
+        except AssertionError:
+            failed.append(test)
+    return failed
+
+print("usual order:", [t.__name__ for t in failures(TESTS)] or "all green")
+
+rng, runs, red = random.Random(3), 200, 0
+for _ in range(runs):
+    order = rng.sample(TESTS, len(TESTS))
+    if bad := failures(order):
+        red, victim, before = red + 1, bad[0], order[:order.index(bad[0])]
+print(f"random order: red in {red / runs:.0%} of the runs, victim: {victim.__name__}")
+
+while len(before) > 1:                                    # halve the tests that ran before the victim
+    half = before[:len(before) // 2]
+    before = half if victim in failures([*half, victim]) else before[len(before) // 2:]
+print("polluter:", before[0].__name__)`, out: `usual order: all green
+random order: red in 45% of the runs, victim: test_total
+polluter: test_dollar
+` }, { title: 'PYTHON', name: "test_shipping.py", norun: true, src: `import pytest
+
+@pytest.mark.parametrize("vip, voucher, total, expected", [
+    # VIP    voucher  total   what the shop has decided
+    (False, False,   49.99,  4.99),
+    (False, False,   50,     0),
+    (False, True,    49.99,  4.99),
+    (False, True,    50,     4.99),      # with a voucher: only from 60 (nobody had decided this)
+    (True,  False,   0.01,   0),
+    (True,  True,    0.01,   0),
+])
+def test_shipping_follows_the_decision_table(vip, voucher, total, expected):
+    assert shipping(total, vip=vip, voucher=voucher) == expected
+
+def test_voucher_code_ignores_spaces_and_case():
+    code = " summer "                                    # arrange: as copied from the mail (bug 512)
+
+    voucher = find_voucher(code)                         # act
+
+    assert voucher.value == 10                           # assert` }],
+  quiz: [["Why should you see a new test fail first?",["So that the statistics are right","Since otherwise you do not know whether it can fail at all","pytest demands it"],1,"A wrong name or a missing assert makes a test that is always green."],["Free shipping from 50 euros. Which values are most important?",["10, 20, 30","0 to 100 in steps of one","49.99, 50, 50.01"],2,"At the border `<` and `<=` differ. In addition one value from each class."],["A test fails once in thirty runs. What is the worst reaction?",["Run it again each time until it is green","Move it into quarantine with a date","Look for shared state"],0,"Then everybody learns to ignore red, and a real race stays hidden."]],
+  cheat: ["Red: one small test, see it fail. Green: shortest way. Refactor: tidy up, no new behaviour.","Inputs: one value per class, all borders, a decision table for combined conditions, the usual suspects.","Name: situation + expected behaviour. Form: arrange, act, assert, one act per test.","Test the behaviour through the public interface, not private functions and orders of calls.","Bug: first a test that shows it, then the repair. Take the repair back to check the test.","Flaky: time, order, unsorted results, chance, network, threads. Repair, or quarantine with a date.","Values you can check in your head and that tell wrong versions apart: 200 and 10 %, not 100 and 50 %.","Unclear task: spike, throw away, then begin with a test."],
+}),
+/* == end tdd-test-design == */
 };
