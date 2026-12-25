@@ -144,4 +144,151 @@ print(player[:])`, out: `[]
   ],
   cheat: ['Stop is exclusive.', 'An omitted reverse stop lies before zero.', 'Use `range(*s.indices(n))` for positions.', 'List reads copy references.', 'Only step 1 permits resizing by assignment.', 'Use `del a[::2]` for scattered removal.'],
 }),
+'tuples-namedtuples': lesson({
+  min: 28,
+  learn: ['Explain why a coordinate pair works as a key', 'Trace a failed tuple assignment', 'Unpack a route with a starred target', 'Replace positional fields with names', 'Choose equality rules for delivery records', 'Spot constant folding in a benchmark'],
+  met: ['Input', 'Operation', 'Result'],
+  boxes: [['pair', 'Coordinates', 'globe', 'latitude, longitude'], ['slots', 'Tuple', 'layers', 'fixed positions'], ['parcels', 'Parcels', 'doc', 'parcel numbers'], ['stops', 'Stop lookup', 'db', 'location keys']],
+  extra: { mem: { k: 'chips', x: 500, y: 300, w: 800, l: 'STOPS', c: [] } },
+  steps: [
+    { tag: 'SETUP', n: 'Stop lookup', h: 'Why can a tuple be a key when a list cannot?',
+      p: ['A delivery app keeps two stops in a dictionary called `stops`. The key `(51.5, -0.1)` maps to `"Depot"` and `(51.6, -0.2)` maps to `"Bakery"`. The driver’s phone sends the bakery coordinates as a list. Looking up that list raises `TypeError`. Convert the same two numbers with `tuple(coords)` and the lookup finds the bakery. Why does the list fail before Python can even compare its numbers with the bakery’s coordinates?',
+          'The dictionary starts its search with the **hash** of the coordinate pair. Equal pairs must have equal hashes, and each key’s hash must stay stable throughout its lifetime. If the phone could insert a list and then edit its latitude, a hash based on its contents could change. Python makes lists unhashable. The tuple of two floats has a stable hash, so the phone can build a fresh pair and retrieve the bakery without holding the original key.'],
+      c: ['key', 'The phone needs a hashable pair equal to the stored coordinates.'], on: ['pair', 'stops'], o: { mem: { l: 'Stop lookup', c: ['(51.6, -0.2)', 'Bakery', 'Depot'], hl: [0, 1] } },
+      f: [['pair', 'stops', 'good', 'same key']], note: 'stops[tuple(coords)]', m: ['2 floats', 'key lookup', 'Bakery'] },
+    { tag: 'THEORY', n: 'Fixed slots', h: 'Where does CPython keep the two references?',
+      p: ['In CPython, picture the depot tuple as a header followed by a **fixed row of references**. The first slot points to the latitude object. The next points to the longitude object. Both slots live inside the tuple’s own allocation. There is no separate array to follow and no spare position for a third coordinate. The two float objects themselves live outside that row.',
+          'A CPython list of the same coordinates holds a pointer to a separate array. That array can have room beyond the current length, so an append may fit without moving it. Both containers can locate longitude directly by index. Only the list can grow to include altitude. Python guarantees that the tuple keeps its length and its items. Another Python implementation can provide those guarantees with a different layout.'],
+      c: ['key', 'CPython stores the references for a coordinate tuple in the tuple itself.'], on: ['slots'], o: { mem: { l: 'Tuple storage', c: ['header', '0: lat', '1: lon'], hl: [1, 2] } },
+      f: [['slots', 'mem', 'good', '2 slots']], note: 'depot = (lat, lon)', m: ['2 values', 'inline slots', '0 spare'] },
+    { tag: 'CONCEPT', n: 'One stop', h: 'A route with one stop needs a comma',
+      p: ['The route builder returns a tuple of stop numbers. In a return expression, `(1)` groups the integer and `(1,)` packs it into a tuple of length one. The **comma** does the packing. For a route with two stops, `return 1, 2` works without parentheses. The empty route is the exception. Write `()` because there is no first stop number to put before a comma.',
+          'The depot is already a pair, so a missing comma can escape a test that checks only the return type. A function that returns `(depot)` hands its caller the coordinates themselves. A loop over that result visits two floats. With `return (depot,)`, the loop visits one stop and can unpack both coordinates from it. Check that the first item of a one-stop route equals `depot`.'],
+      c: ['tip', 'Use `(depot,)` to put a coordinate pair inside a one-stop route.'], on: ['pair', 'slots'], o: { mem: { l: 'Route length', c: ['() empty', '(depot,) one', 'depot, bakery two'], hl: [1] } },
+      f: [['pair', 'slots', 'good', 'one item']], note: 'route = (depot,)', m: ['1 pair', 'pack', '1 stop'] },
+    { tag: 'THEORY', n: 'Shared manifest', h: 'A fixed slot can point to a growing list',
+      p: ['At the depot, the dispatcher starts a list of parcel numbers with `parcels = [1]`. The app pairs it with the coordinates in `manifest = (depot, parcels)`. Tuple immutability fixes which object occupies each position. Python rejects `manifest[1] = []` with `TypeError` because the assignment would redirect the second slot. Calling `manifest[1].append(2)` reads that slot and asks the list itself to add a parcel. The tuple still points to the original list.',
+          'An invoice saved as `saved = manifest` now shows two parcels even if the driver signed for just one. Check `saved[1] is parcels` to see why. For a record of the numbers at signing time, build `(depot, tuple(parcels))` before the next scan. The inner tuple keeps the numbers in scan order, including repeats. If each entry were an editable parcel record, that conversion would still share those records.'],
+      c: ['key', 'Freezing the manifest’s positions leaves the parcel list editable.'], on: ['slots', 'parcels'], o: { mem: { l: 'After the scan', c: ['0: depot', '1: parcels', '[1, 2]'], hl: [1, 2] } },
+      f: [['slots', 'parcels', 'good', 'same list']], note: 'manifest[1].append(2)', m: ['1 parcel', 'append', '2 parcels'] },
+    { tag: 'PROBLEM', n: 'Failed assignment', h: 'Why did parcel 2 survive a TypeError?',
+      p: ['Keep just the parcel field in `t = ([1],)`. The scanner runs `t[0] += [2]`. First Python evaluates the target once and retrieves the list at index zero. It then evaluates the right side to get a second list, `[2]`. For the addition, Python calls the first list’s `__iadd__` method. That method extends the first list in place and returns it. Before Python tries to store the result, the scanner’s list already reads `[1, 2]`.',
+          'Augmented assignment still has to store the result back into `t[0]`. The tuple rejects that write with `TypeError`, even though the result is the very list already in the slot. Python does not undo the extension. One retry leaves the scanner with `[1, 2, 2]`. If the intent is to add a batch to the existing list, `t[0].extend([2])` performs the edit without assigning to the tuple.'],
+      c: ['warn', 'Retrying the failed `+=` can duplicate a scan.'], on: ['parcels'], bad: ['slots'], o: { mem: { l: 'Augmented assignment', c: ['read [1]', 'extend [1, 2]', 'store fails'], hl: [1, 2] } },
+      f: [['parcels', 'slots', 'bad', 'write back']], note: 't[0] += [2]', m: ['[1]', 'in-place add', 'TypeError'] },
+    { tag: 'CONCEPT', n: 'Composite keys', h: 'One list can disqualify the whole key',
+      p: ['The dispatcher now wants to look up a trip by location and parcel numbers. Hashing a tuple requires a hash for **every element**. With `(depot, [1, 2])`, the coordinate pair hashes successfully, but the parcel list raises `TypeError`. Nesting the list inside another tuple only moves the failure one level deeper. With integer parcel numbers, `(depot, tuple(parcels))` gives the dictionary a usable key. A set of completed trips also needs each trip key to be hashable.',
+          'In `trips[depot, (1, 2)]`, the comma inside the brackets builds one key with two parts. A scan in the opposite order produces a different key because `(2, 1)` differs from `(1, 2)`. For a separate lookup by handling tags such as “cold” and “fragile”, only membership matters. Use `frozenset(tags)` with string tags. Applying that conversion to a scan history would discard both order and duplicate scans.'],
+      c: ['tip', 'Use `hash(key)` to test the complete trip key, including nested fields.'], on: ['slots', 'stops'], o: { mem: { l: 'Trip key', c: ['depot', '(1, 2)', 'hashable pair'], hl: [0, 1] } },
+      f: [['slots', 'stops', 'good', 'nested key']], note: 'trips[depot, (1, 2)]', m: ['2 tuples', 'hash fields', '1 key'] },
+    { tag: 'CONCEPT', n: 'Route unpacking', h: 'Which stops go into the starred target?',
+      p: ['The dispatcher packs the endpoints with `route = depot, bakery`. Unpacking with `start, end = route` binds one name per stop. Asking for a third name in `start, via, end = route` raises `ValueError` because the pair runs out of stops. For the return trip, `start, end = end, start` swaps the names. Python reads both old values before assigning either target, so the original depot becomes the destination.',
+          'When the bakery run includes extra stops, unpack it with `start, *via, end = route`. Python reserves a stop at each end and gathers the middle stops into a new **list**, even when the route is a tuple. On the direct run, `via` is `[]`. On a one-stop route the assignment raises `ValueError` because both endpoints are required. The star allows zero intermediate stops, but it cannot supply a missing destination.'],
+      c: ['key', 'A starred target collects the stops left over after the required positions are filled.'], on: ['slots'], o: { mem: { l: 'Direct route', c: ['start: depot', 'via: []', 'end: bakery'], hl: [1] } },
+      f: [['slots', 'mem', 'good', 'unpack']], note: 'start, *via, end = route', m: ['2 stops', 'reserve ends', 'empty list'] },
+    { tag: 'PROBLEM', n: 'Swapped fields', h: 'Does `stop[2]` count parcels or minutes?',
+      p: ['The route planner now receives `stop = (51.5, -0.1, 3, 12)`. The depot has three parcels and needs twelve minutes for unloading. A developer reads `stop[2]` as the duration and `stop[3]` as the parcel count. Both values are positive integers. The planner books three minutes and prints twelve labels without raising an exception. A test with five parcels and five minutes would pass with either interpretation.',
+          'The bakery needs only two minutes, yet `sorted(stops_to_visit)` puts the depot first. Python compares tuples from left to right. The latitudes decide the order because `51.5 < 51.6`. Python never compares the durations, even if one is `None`. If the depot’s bare coordinate pair also appears in the input, it sorts ahead of the full depot row because the shorter tuple comes first when all shared positions match. For numeric durations, `key=lambda stop: stop[3]` works only while minutes stay in that position.'],
+      c: ['warn', 'Use different counts and durations in tests so a field swap changes the answer.'], on: ['pair'], bad: ['slots'], o: { mem: { l: 'Depot booking', c: ['2: 3 parcels', '3: 12 minutes', 'booked 3 minutes'], hl: [0, 2] } },
+      f: [['slots', 'mem', 'bad', 'wrong index']], note: 'minutes = stop[2]', m: ['4 fields', 'read slot 2', '9 min short'] },
+    { tag: 'SOLUTION', n: 'Named stops', h: 'Give the planner a `stop.minutes` field',
+      p: ['In `records.py`, `class Stop(NamedTuple)` uses `typing.NamedTuple` to give each position a name and a type annotation. Pass `parcels=3` and `minutes=12` by name. The planner can now sort by `key=lambda stop: stop.minutes`. The `location()` method returns just the coordinate key. The final fields default to one parcel and five minutes. Annotations help a type checker, but the constructor will still accept `minutes="12"` and keep the string. Parse incoming times before construction.',
+          'For a longer visit, `stop._replace(minutes=15)` creates a new stop and shares the untouched field values. An exporter reads column names from `Stop._fields`. The dictionary from `stop._asdict()` follows that order. Both `_replace` and `_asdict` are shallow, so a list in an unchanged field would remain shared. The `collections.namedtuple` factory also builds a tuple subclass. With `defaults=(1, 5)`, the last two fields get those defaults in order. Calling the parcel field `count` in either form would hide the inherited `count()` method.'],
+      c: ['tip', 'Read `stop.minutes` when scheduling and call `stop.location()` when looking up the depot.'], on: ['pair', 'slots'], o: { mem: { l: 'Stop fields', c: ['lat, lon', 'parcels=3', 'minutes=12'], hl: [2] } },
+      f: [['slots', 'mem', 'good', 'by name']], note: 'later = stop._replace(minutes=15)', m: ['12 minutes', '_replace', '15 minutes'] },
+    { tag: 'THEORY', n: 'Tuple compatibility', h: 'Names leave tuple equality and unpacking intact',
+      p: ['A partner sends `row = (51.5, -0.1, 3, 12)`. The call `Stop._make(row)` takes an iterable and requires exactly four values. The resulting stop equals `row` and has the same hash. Tuple equality compares values by position and ignores field names. Even a different named tuple class for pickups would compare equal with those four values. A set of pickups and deliveries could silently lose a visit.',
+          'Now consider an older version of `Stop` with only `lat` and `lon`. The driver’s app could unpack each record with `lat, lon = stop`. Adding `parcels` with a default of one keeps `Stop(51.5, -0.1)` valid, but every new instance now yields three values. The old unpacking statement raises `ValueError`. Unpacking `stop.location()` instead lets the driver’s app keep receiving two numbers as more fields join the record.'],
+      c: ['warn', 'A default can keep an old constructor call working while breaking its caller’s unpacking.'], on: ['pair'], bad: ['slots'], o: { mem: { l: 'Adding parcels', c: ['lat', 'lon', 'parcels=1'], hl: [2] } },
+      f: [['slots', 'mem', 'bad', '3 fields']], note: 'lat, lon = stop', m: ['3 fields', 'unpack 2', 'ValueError'] },
+    { tag: 'TRADE-OFF', n: 'Record choices', h: 'Should a delivery equal its export row?',
+      p: ['The dispatcher wants a delivery and a pickup to survive as separate entries even when all their values match. Give them distinct classes with `@dataclass(frozen=True, slots=True)`. By default, generated equality compares fields only between instances of the same concrete class. In `records.py`, a `Delivery` and the plain export row remain separate set members. The `Stop` named tuple and that row account for just one member between them.',
+          'On `Delivery`, `frozen=True` blocks ordinary field assignment. A parcel list stored in a field could still grow. The `slots=True` option gives this class fixed attribute storage without a per-instance dictionary. Neither option supplies tuple unpacking. A scheduler can read `delivery.minutes` and the class can reject negative durations in a custom `__post_init__` method. For a partner feed with optional keys that vary per visit, a dictionary can preserve extra fields until the app knows how to interpret them.'],
+      c: ['key', 'Use a named tuple when matching the exported row is part of the delivery API.'], on: ['slots', 'stops'], o: { mem: { l: 'Set membership', c: ['Stop equals row', 'Delivery distinct', '2 entries'], hl: [2] } },
+      f: [['slots', 'mem', 'good', 'compare']], note: 'len({stop, row, Delivery(*row)})', m: ['3 objects', 'set', '2 entries'],
+      table: [['Form', 'Use in the delivery app', 'What callers rely on'], ['Plain tuple', 'Coordinate key', 'Two values in a fixed order'], ['NamedTuple', 'Stop shared with a row reader', 'Names and positional unpacking'], ['Frozen slotted dataclass', 'Delivery distinct from pickup', 'Attributes and same-class equality'], ['dict', 'Partner feed with optional fields', 'Keys can appear or change']] },
+    { tag: 'INTERVIEW', n: 'Tuple speed', h: 'Are tuples faster than lists?',
+      p: ['A benchmark repeatedly evaluates `(51.5, -0.1)` and `[51.5, -0.1]`. CPython 3.14 can fold the literal pair into a constant when compiling the code. Each evaluation then loads the same tuple. The list expression must produce a fresh list because a caller could edit the previous one. A large timing gap here says little about the cost of packing two coordinates that just arrived from a driver’s phone.',
+          'For a fairer construction test, pass `lat` and `lon` into a function and return `(lat, lon)` or `[lat, lon]`. CPython can build the tuple and its slots in one allocation. A nonempty list has separate storage for its slots. Both support constant-time indexing, and Python promises no universal speed advantage. In a full route import, parsing the coordinates may cost more than packing them. Keep each pair in a tuple and append it to a list as the route grows.'],
+      c: ['tip', 'Check for `LOAD_CONST` versus `BUILD_TUPLE` with `dis` before interpreting a CPython timing.'], on: ['pair', 'slots'], o: { mem: { l: 'CPython 3.14', c: ['literal: LOAD_CONST', 'variables: BUILD_TUPLE'], hl: [1] } },
+      f: [['pair', 'slots', 'good', 'runtime pair']], note: 'return (lat, lon)', m: ['2 arguments', 'build tuple', '1 block'] },
+    { tag: 'RECAP', n: 'Delivery rules', h: 'Which parts of a stop belong in the key?',
+      p: ['The depot calls to extend unloading from twelve minutes to fifteen. If the app keyed its directions by the whole `Stop`, the revised record would miss the old entry. Its fourth value changed. Key directions by `stop.location()` and the revised visit finds the same depot. Keep the full record for the schedule, where treating the old and new durations as equal would hide the delay.',
+          'A dispatch test can check that `directions[later.location()]` still finds the depot route saved under `stop.location()`. Check the schedule separately with `later.minutes - stop.minutes == 3`. Finally, send the revised coordinates to the driver’s app and unpack them with `lat, lon = later.location()`. The route should still start at latitude `51.5`. Passing the whole named tuple there would raise `ValueError` even though its first two fields are exactly the numbers the driver needs.'],
+      c: ['key', 'Use the coordinates to identify the place and the named fields to describe the visit.'], on: ['pair', 'stops'], o: { mem: { l: 'Revised visit', c: ['12 min', '15 min', 'same depot'], hl: [2] } },
+      f: [['pair', 'stops', 'good', 'same place']], note: 'directions[later.location()]', m: ['2 visits', 'location key', '1 depot'],
+      table: [['Operation', 'Rule'], ['Pack one stop', 'Include the trailing comma in `(depot,)`.'], ['Edit a parcel list', 'The tuple fixes the reference. The list can change.'], ['Use `+=` on a slot', 'An in-place edit can survive a failed store.'], ['Hash a key', 'Every element must be hashable.'], ['Unpack a route', 'Required positions must fit. A star collects a list.'], ['Compare named tuples', 'Values and order count. Field names do not.'], ['Add a defaulted field', 'Check callers that unpack a fixed number of values.'], ['Time pair creation', 'Use runtime coordinates to avoid constant folding.']] },
+  ],
+  code: { title: 'PYTHON', name: 'stops.py', src: `depot = (51.5, -0.1)
+bakery = (51.6, -0.2)
+stops = {depot: "Depot", bakery: "Bakery"}
+
+lat, lon = depot
+print(stops[lat, lon])
+coords = [51.6, -0.2]
+print(stops[tuple(coords)])
+
+t = ([1],)
+parcels = t[0]
+try:
+    t[0] += [2]
+except TypeError as error:
+    print(type(error).__name__, error)
+print(t)
+print(t[0] is parcels)
+
+try:
+    stops[t] = "Depot"
+except TypeError as error:
+    print(type(error).__name__, error)`, out: `Depot
+Bakery
+TypeError 'tuple' object does not support item assignment
+([1, 2],)
+True
+TypeError cannot use 'tuple' as a dict key (unhashable type: 'list')
+` },
+  codes: [{ title: 'PYTHON', name: 'records.py', src: `from dataclasses import dataclass
+from typing import NamedTuple
+
+class Stop(NamedTuple):
+    lat: float
+    lon: float
+    parcels: int = 1
+    minutes: int = 5
+
+    def location(self):
+        return self.lat, self.lon
+
+@dataclass(frozen=True, slots=True)
+class Delivery:
+    lat: float
+    lon: float
+    parcels: int = 1
+    minutes: int = 5
+
+original = Stop(lat=51.5, lon=-0.1)
+stop = original._replace(parcels=3, minutes=12)
+print(original.parcels, stop.parcels)
+print(stop.location())
+print(Stop._fields)
+print(stop._asdict())
+
+row = (51.5, -0.1, 3, 12)
+print(Stop._make(row) == row)
+print(Delivery(*row) == row)
+print(len({stop, row, Delivery(*row)}))`, out: `1 3
+(51.5, -0.1)
+('lat', 'lon', 'parcels', 'minutes')
+{'lat': 51.5, 'lon': -0.1, 'parcels': 3, 'minutes': 12}
+True
+False
+2
+` }],
+  quiz: [
+    ['Which route makes `for lat, lon in route` visit the depot exactly once?', ['`(depot)`', '`(depot,)`', '`tuple(depot)`'], 1, 'The trailing comma wraps the entire coordinate pair in one outer slot.'],
+    ['The scanner retries `t[0] += [2]` once after the first failure. Starting with `t = ([1],)`, what does the list contain after both attempts?', ['`[1]`', '`[1, 2]`', '`[1, 2, 2]`'], 2, 'Each attempt extends the list before the tuple rejects the store.'],
+    ['A twelve-minute stop becomes `later = stop._replace(minutes=15)`. Which comparison is true?', ['`stop.location() == later.location()`', '`stop == later`', '`tuple(stop) == tuple(later)`'], 0, 'Only the location pair leaves the revised duration out of the key.'],
+  ],
+  cheat: ['`(depot,)` contains one coordinate pair.', 'A tuple fixes its slots. Nested lists can still change.', 'List `+=` mutates before the tuple rejects assignment.', 'A tuple key needs hashable elements throughout.', '`start, *via, end` collects a list in `via`.', '`_replace` returns a revised record. `_asdict` is shallow.', 'Named tuples compare by position and unpack every field.', 'Generated dataclass equality requires the same concrete class.'],
+}),
 };

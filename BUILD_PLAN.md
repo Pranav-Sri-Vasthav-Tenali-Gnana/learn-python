@@ -103,3 +103,7 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 2. Validate: `node tools/check.mjs`.
 3. Verify code tabs in Chrome: load a page, create a Worker('/learn-python/js/pyworker.js'), post {id, code} and {id, code, kind:'trace'} per lesson (helper used before: window.__pyCheck).
 4. Lesson text: single-quoted JS strings, use ’ instead of raw apostrophes; never write `''` inside them (broke m04 once). Code tabs are template literals: no backticks or ${ in Python code; "\\n" inside Python strings.
+
+## Working with ChatGPT (since 2026-12-25)
+- ChatGPT (Codex in the ChatGPT app, thinking level High, new chat in the learn-python project) writes lesson text from a brief in `drafts/BRIEF-*.md`. It creates files in `drafts/` only.
+- Claude designs the 13 steps, reviews every paragraph, checks facts, runs the programs, merges the draft and makes all the scenes. Wait until the draft no longer changes before merging.
