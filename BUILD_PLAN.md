@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S05 done, S06 half (m27 ready, m29 open). 17 parts, 66 modules, 413 lessons: 138 written, all in `READY` (24 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88) and m27 (17, the rest is `local`) passed on their own.
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is the rest of S06: m29 CPython from the Inside, 7 lessons (add it to PLAYS and READY in js/course.js).
+Status 2026-12-25: S00 to S06 done. 17 parts, 66 modules, 413 lessons: 145 written, all in `READY` (25 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is S07: m32 Advanced Typing and m33 Testing in Depth, 15 lessons (add them to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -134,4 +134,10 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Pyodide has no `multiprocessing.shared_memory` and no `concurrent.interpreters`: `local`, even for one-liners.
 - Subinterpreters: an object whose class stands in the main file cannot be returned (`<fake __main__>`); inner functions cannot be sent. `interp.call` raises ExecutionFailed, the pool the original type.
 - Garbage collector (for m29): 3.14.0 to 3.14.4 had the incremental one, 3.14.5 and later and 3.15 have the generational one of 3.13 again. JIT in 3.15: 7–8 % on x86-64 Linux, off by default (`sys._jit`).
+- Very deep nesting in tests: a list nested 50,000 deep made a later `gc.collect()` hang in Pyodide in 9 of 20 runs (5,000: 0 of 20). Stay at 5,000, that is still above the recursion limit.
+- `verify-tests.js` that stops counting means a hang: the 20 s limit reports it, but a background tab can take much longer. Rerun it in its own page (`/tools/verify-tests.js`). A hang can come from an earlier snippet, because all share one worker.
+- Object sizes, arenas and thresholds are those of 64-bit CPython; Pyodide is 32-bit and its 3.14.2 has the incremental collector: `local`.
+- `sys.set_lazy_imports` in 3.15.3 accepts only `normal` and `all`; `none` is a ValueError.
+- `py -X help` opens a REPL and hangs a script: use `--help-xoptions` and `</dev/null`.
+- Programs that walk up the callers must stop at `<module>`, or they print the frames of the verifier.
 - Browser preview: the sign-in is remembered at `http://localhost:5181` (not at 127.0.0.1:5181).
