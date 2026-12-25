@@ -186,4 +186,208 @@ for n, q in enumerate(order, 1):
   cheat: ["Answer: what, why, example, stop.","Names are labels: assignment moves them, methods change the object.","`is` identity, `==` equality; `is` only for None, sentinels, enums.","Defaults are made once at `def`; closures hold the variable, not the value.","Key: hashable, equal objects have equal hashes. Dicts keep insertion order (3.7).","Generator: starts at the first `next`, usable once.","`finally` always runs; `raise … from e` keeps the cause; `__exit__` returning True swallows.","Second import: from `sys.modules`, no code runs."],
 }),
 /* == end interview-core-python == */
+/* == interview-oop-patterns == */
+'interview-oop-patterns': lesson({
+  min: 40,
+  learn: ["Say in which order Python looks for an attribute","Work out an MRO on paper and explain what super() really calls","Explain descriptors with property as the example","Choose between dataclass, slots, ABC and Protocol with a reason","Answer metaclass questions with the simpler alternative","Name patterns by the problem, and show their Python form"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["obj","Object","layers","its own dict"],["cls","Class","code","methods, descriptors"],["mro","MRO","route","the order of the search"],["pat","Patterns","tool","problem before name"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One line, five questions", h: "What is behind `user.name`?", 
+      p: ["An interviewer writes `print(user.name)` on the board and asks: “Where does Python look?” Out of this one line come nearly all questions of the topic. Is the name in the object? In the class? In a parent class, and in which one if there are several? Is it a property, so that code runs? What happens if nothing is found? Whoever can walk this path aloud has already answered questions about inheritance, descriptors and `__getattr__`.",
+          "This lesson follows the path from the object to the class, along the MRO, into descriptors and up to the metaclass. After that come the design patterns, since the two topics are usually asked together. Each step explains the mechanism first and then gives short questions with answers in a table. Cover the right column and answer aloud. The outputs of the programs at the end were made with a real Python, so you can check your guesses."],
+      c: ["key","Walk the path aloud: object, class, parents, and the special cases on the way."], on: ["obj"], o: {"mem":{"l":"One line, five questions","c":["user.name","where does Python look?","one path answers ten questions"],"hl":[2]}},
+      f: [["obj","mem","good","where does Python look?"]], note: "user.name → type(user).__mro__ → user.__dict__ → __getattr__", m: ["user.name","where does Python look?","one path answers ten questions"] },
+    { tag: "THEORY", n: "Class and instance", h: "What is `self`, really?", 
+      p: ["A class is itself an object, made when the `class` statement runs. It has a dict with the methods and class attributes. An instance has a dict of its own and a reference to its class. Methods are normal functions in the dict of the class. In `user.greet()` Python finds the function in the class and binds it to the object, so that `user` is passed as the first argument. `User.greet(user)` does the same. `self` is no keyword, only a custom.",
+          "The classic trap is a class attribute that can be changed. `class Cart: items = []` gives all carts the same list, because `self.items.append(x)` finds the list in the class and changes it. An assignment, however, `self.count = 5`, always creates an entry in the instance and covers the one of the class. So reading falls back to the class, writing does not. With `self.count += 1` both happen: read from the class, written into the instance."],
+      c: ["warn","Reading falls back to the class, assignment goes into the instance. A list in the class body is shared."], on: ["obj"], o: {"mem":{"l":"Class and instance","c":["self.count += 1","read from the class, written into the object","the class keeps its 0"],"hl":[2]}},
+      f: [["obj","mem","good","read from the class, written into the object"]], note: "user.greet()  ==  User.greet(user)", m: ["self.count += 1","read from the class, written into the object","the class keeps its 0"],
+      table: [["Question","Answer"],["What is `self`?","The object before the dot, passed as the first argument. A custom, no keyword."],["`__init__` or `__new__`?","`__new__` creates the object, `__init__` fills it."],["Class or instance attribute?","One for all, or one per object. An assignment by `self.` makes the second."],["`_x` and `__x`?","A custom “internal”, or renamed to `_Class__x` against clashes in subclasses."],["classmethod for what?","Alternative constructors: `User.from_json(text)`; `cls` may be a subclass."],["staticmethod for what?","A function that belongs to the topic but needs neither object nor class."],["What is a bound method?","An object with `__self__` and `__func__`."]] },
+    { tag: "THEORY", n: "The order of the search", h: "What wins: the object or the class?", 
+      p: ["For `obj.x` this happens. Python looks for `x` along the MRO of the class. If what it finds there is a data descriptor, that is, it has `__set__` or `__delete__`, it wins at once: that is how `property` works. Otherwise the dict of the object is asked. If the name is there, it is used. If not, what was found in the class is taken: a function becomes a bound method, a normal value is returned. If nothing was found, `__getattr__` is called, if it exists, otherwise there is an AttributeError.",
+          "So the short formula is: data descriptor, instance, class, `__getattr__`. Remember the difference between two similar names. `__getattribute__` is called at each access and contains this whole path. `__getattr__` is only the last resort. Whoever overrides the first and writes `self.x` in it ends in an endless recursion. And special methods such as `__len__` are looked for by `len(obj)` only in the class, never in the object."],
+      c: ["key","Data descriptor, then the instance, then the class, at last `__getattr__`."], on: ["cls"], o: {"mem":{"l":"The order of the search","c":["property x, and \"x\" in obj.__dict__","data descriptor first","the property wins"],"hl":[2]}},
+      f: [["cls","mem","good","data descriptor first"]], note: "type(obj).__mro__ → obj.__dict__ → class value → __getattr__", m: ["property x, and \"x\" in obj.__dict__","data descriptor first","the property wins"],
+      table: [["Question","Answer"],["What wins, property or instance dict?","The property: it is a data descriptor."],["Method or instance dict?","The instance: functions have only `__get__`."],["`__getattr__` or `__getattribute__`?","Only if nothing was found, or always."],["Why does `obj.__len__ = f` not help `len(obj)`?","Special methods are looked up in the type."],["What does `__slots__` change?","Fixed places instead of a dict: less memory, no new names."],["What do `getattr(o, n, d)` and `hasattr` do?","A default for a missing name; hasattr tries it and catches AttributeError."]] },
+    { tag: "CONCEPT", n: "Special methods", h: "Which ones must I know?", 
+      p: ["Special methods connect your class with the syntax of the language: `len(x)` calls `__len__`, `x[k]` calls `__getitem__`, `x + y` calls `__add__`, `with x` calls `__enter__`. For an interview take five groups: text (`__repr__`, `__str__`), comparison (`__eq__`, `__hash__`, `__lt__`), container (`__len__`, `__getitem__`, `__iter__`, `__contains__`), call (`__call__`) and context (`__enter__`, `__exit__`). Write `__repr__` first: it is used in the debugger, in logs and inside lists.",
+          "The detail that separates good answers is `NotImplemented`. If your `__eq__` or `__add__` does not know the other type, do not return False and do not raise, but return the value `NotImplemented`. Then Python asks the other side, for example with `__radd__`, and only if both decline is there a TypeError, or, with `==`, a comparison by identity. The name resembles the exception NotImplementedError, but it is something completely different. And equal objects need equal hashes, otherwise they get lost in a dict."],
+      c: ["key","Unknown type in `__eq__` or `__add__`: return `NotImplemented`, and Python asks the other side."], on: ["cls"], o: {"mem":{"l":"Special methods","c":["money + 5","__add__ returns NotImplemented","then int.__radd__, then TypeError"],"hl":[2]}},
+      f: [["cls","mem","good","__add__ returns NotImplemented"]], note: "if not isinstance(other, Money): return NotImplemented", m: ["money + 5","__add__ returns NotImplemented","then int.__radd__, then TypeError"],
+      table: [["Question","Answer"],["`__repr__` or `__str__`?","For developers, or for users. Without `__str__`, `__repr__` is used."],["`__eq__` without `__hash__`?","The class becomes unhashable."],["What does `if obj:` ask?","`__bool__`, then `__len__`, otherwise True."],["What makes an object loopable?","`__iter__`, or the old way `__getitem__` from 0 on."],["When is `__radd__` called?","If the left side has no answer; first if the right type is a subclass with its own."],["Why not rely on `__del__`?","One does not know when it runs. Use `with`."]] },
+    { tag: "THEORY", n: "MRO", h: "In which order are the parents asked?", 
+      p: ["With `class D(B, C)`, and B and C both inheriting from A, there are two ways to A. Python calculates one line out of it, the method resolution order: D, B, C, A, object. Three rules lie behind the algorithm, which is called C3: children before their parents, the order in the brackets is kept, and each class appears once. You can see it with `D.__mro__` or `D.mro()`. If the rules contradict each other, the class cannot be created: “Cannot create a consistent method resolution order”.",
+          "On paper it goes like this. Write down the lists of the parents, `[B, A, object]`, `[C, A, object]`, and then `[B, C]`. Always take the first head that does not stand in the tail of another list. B is free. Then A? No, it still stands behind C. So C, then A, then object. Do this once with your own example, and you will never fear this question again. In practice one needs it with mixins, which therefore stand on the left."],
+      c: ["key","Children before parents, order of the brackets, each class once."], on: ["mro"], o: {"mem":{"l":"MRO","c":["class D(B, C), both from A","C3","D B C A object"],"hl":[2]}},
+      f: [["mro","mem","good","C3"]], note: "D.__mro__   # A comes only after both B and C", m: ["class D(B, C), both from A","C3","D B C A object"],
+      table: [["Question","Answer"],["What is the MRO?","The order in which classes are searched, calculated by C3."],["What is the diamond problem?","Two ways to one base. The MRO visits it only once."],["When does creating a class fail?","`class X(A, B)` if B is a subclass of A: contradiction."],["Where does a mixin stand?","On the left, before the base class, so that it can override."],["`type(x) == A` or `isinstance`?","Exactly this class, or subclasses too. Mostly the second."]] },
+    { tag: "CONCEPT", n: "super()", h: "Does super() call the parent class?", 
+      p: ["Not necessarily. `super().save()` means: the next class after mine in the MRO of the actual object. With simple inheritance this is the parent. With several parents it can be a sibling that my class does not even know. In the diamond `D(B, C)` the `super()` in B calls C, if the object is a D, and A, if it is a B. This is called cooperative inheritance, and it works only if each class in the chain calls `super()` too.",
+          "From this follows a rule for `__init__` with mixins: take `**kwargs`, use what belongs to you, and pass on the rest with `super().__init__(**kwargs)`. If one class calls its parent by name, `A.__init__(self)`, the chain breaks: A runs twice or C not at all. If the interviewer asks what you do in practice: avoid deep trees, use few small mixins, and otherwise a field instead of a parent."],
+      c: ["warn","`super()` is the next one in the MRO of the object, not “my parent”."], on: ["mro"], o: {"mem":{"l":"super()","c":["super() in B, object is a D","next after B in D’s MRO","C, not A"],"hl":[2]}},
+      f: [["mro","mem","good","next after B in D’s MRO"]], note: "def __init__(self, **kw): super().__init__(**kw)", m: ["super() in B, object is a D","next after B in D’s MRO","C, not A"],
+      table: [["Question","Answer"],["What does `super()` return?","A proxy that searches from the next class in the MRO."],["How does it know class and object?","From the cell `__class__` and the first argument."],["What if `__init__` lacks super()?","The attributes of the parents are missing."],["Why `**kwargs` in mixins?","Each takes its part and passes on the rest."],["`Parent.method(self)`: when?","Hardly ever. It skips the chain."]] },
+    { tag: "CONCEPT", n: "Descriptors", h: "What do property, methods and Django fields have in common?", 
+      p: ["All are descriptors: objects in the class with a method `__get__`, perhaps also `__set__` and `__delete__`. If Python finds one in the class when looking for an attribute, it does not return the object but calls `__get__(obj, type)`. That is how a function becomes a bound method, how `property` calls your function, and how a field of an ORM loads its value. `__set_name__(owner, name)` tells the descriptor at the creation of the class under which name it lies there.",
+          "Write one by heart that checks a value: `Positive` with `__set_name__`, `__get__` and `__set__`. Store the value in the object, for example under `\"_\" + name`, never in the descriptor itself, since it exists only once for all objects. This is the mistake that is waited for. With `__set__` it is a data descriptor and wins against the instance dict. With only `__get__` the instance wins, and `functools.cached_property` uses exactly that: it stores the result there and is never asked again."],
+      c: ["warn","A descriptor exists once per class. Store values in the object, not in `self` of the descriptor."], on: ["cls"], o: {"mem":{"l":"Descriptors","c":["order.price = -5","Positive.__set__(order, -5)","ValueError"],"hl":[2]}},
+      f: [["cls","mem","good","Positive.__set__(order, -5)"]], note: "class Positive: def __set__(self, obj, value): …  obj.__dict__[self.name] = value", m: ["order.price = -5","Positive.__set__(order, -5)","ValueError"],
+      table: [["Question","Answer"],["What is a descriptor?","An object in the class with `__get__`, `__set__` or `__delete__`."],["Data or non-data?","With `__set__`/`__delete__`, or only `__get__`. The first beats the instance."],["Property or descriptor?","One attribute, or a rule that is reused for many."],["How does `cached_property` work?","Without `__set__`: the result in the instance dict covers it."],["What does `__set_name__` do?","It gets class and name when the class is created."]] },
+    { tag: "CONCEPT", n: "ABC and Protocol", h: "How do I demand methods?", 
+      p: ["An `ABC` with `@abstractmethod` demands at run time: whoever inherits and lacks a method cannot create an object, and the TypeError comes at the creation and not at the call. An ABC may also contain finished methods that use the abstract ones. A `Protocol` demands nothing at run time. It describes what an object must be able to do, and the type checker compares. The class need not know the Protocol, which fits classes from other libraries. This is called structural typing, or duck typing with a check.",
+          "The choice in one sentence: ABC if you own the family and share code, Protocol if you only want to say what a parameter needs. With `@runtime_checkable` `isinstance` also works with a Protocol, but it only looks whether the names exist, not at the signatures. And a third way is often enough: nothing at all, simply call the method. In small scripts that is right, at the border of a module better say it with a type."],
+      c: ["key","ABC: family with shared code, checked at creation. Protocol: ability, checked by the tool."], on: ["cls"], o: {"mem":{"l":"ABC and Protocol","c":["class Csv(Export) without write()","Csv()","TypeError at creation"],"hl":[2]}},
+      f: [["cls","mem","good","Csv()"]], note: "class Export(ABC): @abstractmethod  def write(self, rows): ...", m: ["class Csv(Export) without write()","Csv()","TypeError at creation"],
+      table: [["Question","Answer"],["When does an ABC complain?","When an object is created, not at the class statement."],["Is there an interface in Python?","No keyword. ABC or Protocol take the role."],["What is duck typing?","What counts is what an object can do, not its class."],["What does `register` do on an ABC?","Declares a class as a subclass, without checking its methods."],["What does `runtime_checkable` check?","Only that the names exist."]] },
+    { tag: "CONCEPT", n: "dataclass, slots, enum", h: "Which kind of class do I take?", 
+      p: ["`@dataclass` writes `__init__`, `__repr__` and `__eq__` from the annotated fields. With `frozen=True` assignments raise an error, and together with `eq` the object becomes hashable. Changeable defaults need `field(default_factory=list)`. `slots=True` saves the dict of each object, which can halve the memory with millions of small objects, and typing errors in attribute names are noticed. For checking and converting data from outside a dataclass is not enough, it checks nothing. There Pydantic is the usual choice.",
+          "`NamedTuple` is a tuple with names: small, cannot be changed, can be unpacked, but equal to every tuple with the same content, which is sometimes a surprise. An `Enum` is for a fixed set of values, compared with `is`. `Flag` allows combinations. So if somebody asks “dataclass or normal class?”, the answer is: dataclass for data with little behaviour, a normal class if rules protect the inside, since then a free `__init__` and public fields are in the way."],
+      c: ["key","Data: dataclass, best frozen. Fixed set: Enum. Input from outside: Pydantic. Rules: a normal class."], on: ["obj"], o: {"mem":{"l":"dataclass, slots, enum","c":["@dataclass class A: xs: list = []","refused at the definition","ValueError: use default_factory"],"hl":[2]}},
+      f: [["obj","mem","good","refused at the definition"]], note: "@dataclass(frozen=True, slots=True)  class Point: x: int; y: int", m: ["@dataclass class A: xs: list = []","refused at the definition","ValueError: use default_factory"],
+      table: [["Question","Answer"],["What does `@dataclass` generate?","`__init__`, `__repr__`, `__eq__`, on request order, slots, frozen."],["Does it check types?","No. The annotations only name the fields."],["frozen and a list inside?","The list can still be changed."],["Where do calculated fields go?","Into `__post_init__`, with `field(init=False)`."],["Is a dataclass hashable?","With `eq=True` only if it is frozen."]] },
+    { tag: "THEORY", n: "Metaclasses", h: "“What is a metaclass, and when do you need one?”", 
+      p: ["A class is an object too, so it has a type: `type(User)` is `type`. This type of a class is called its metaclass. The `class` statement collects the names of the body and then calls `type(name, bases, namespace)`. With `class Base(metaclass=Meta)` it calls your Meta instead, and you can look at the class or change it while it is created. Django models, Enum and ABC use this. So the answer has two parts: what it is, and that you nearly never need one yourself.",
+          "Since Python 3.6 there is an easier way for most cases: `__init_subclass__` in the base class runs for each new subclass, for example to register plugins, and `__set_name__` tells descriptors their name. A class decorator is the third possibility. A metaclass is inherited and must fit those of all other parents, otherwise there is a conflict of metaclasses. The good closing sentence is: “I would first try `__init_subclass__` or a decorator.”"],
+      c: ["key","A metaclass is the class of a class. Mostly `__init_subclass__` or a class decorator is enough."], on: ["cls"], o: {"mem":{"l":"Metaclasses","c":["class Csv(Plugin)","Plugin.__init_subclass__ runs","Csv is registered, without a metaclass"],"hl":[2]}},
+      f: [["cls","mem","good","Plugin.__init_subclass__ runs"]], note: "type(\"Point\", (), {\"x\": 0})   # a class without a class statement", m: ["class Csv(Plugin)","Plugin.__init_subclass__ runs","Csv is registered, without a metaclass"],
+      table: [["Question","Answer"],["What is `type(int)`?","`type`. And `type(type)` is `type` too."],["When does the body of a class run?","Once, at the class statement."],["What does `__init_subclass__` do?","Runs in the base class for each new subclass."],["What does `__call__` of `type` do?","Calls `__new__` and then `__init__`."],["Who uses metaclasses?","ABCMeta, EnumType, ORMs such as Django."]] },
+    { tag: "CONCEPT", n: "Creating patterns", h: "“Write a singleton in Python.”", 
+      p: ["The best answer begins with a question: “What for?” A module is already a singleton, since it is loaded only once. So `settings = Settings()` in a module, imported by the others, is enough nearly always. For creation at the first use there is `@functools.cache` above a function without parameters. If the task is meant as an exercise, override `__new__`, and mention the trap: `__init__` runs again at each call. And with threads two can arise if both ask at the same time.",
+          "Factory: in Python often a function or a dict from name to class, or a `classmethod` such as `from_json`. Classes are objects, so one can pass them on, and no factory class is needed. Builder: mostly replaced by keyword parameters with defaults and `dataclasses.replace`. It is still useful if an object is built in steps, such as a query in SQLAlchemy. Prototype is `copy.copy` or `replace`. Always name first the problem and then the small Python form."],
+      c: ["key","Singleton: a module or `@cache`. Factory: a function, a dict, a classmethod."], on: ["pat"], o: {"mem":{"l":"Creating patterns","c":["@cache def get_settings()","first call creates","every other call gives the same object"],"hl":[2]}},
+      f: [["pat","mem","good","first call creates"]], note: "PARSERS = {\"csv\": CsvParser, \"json\": JsonParser};  PARSERS[kind]()", m: ["@cache def get_settings()","first call creates","every other call gives the same object"],
+      table: [["Question","Answer"],["Singleton in Python?","A module, or a function with `@cache`."],["What is bad about it?","Hidden global state, tests influence each other."],["Factory without a class?","A dict from key to class or function."],["Alternative constructors?","`@classmethod`, since there is no overloading."],["Builder?","Mostly keyword arguments. In steps: methods that return `self`."]] },
+    { tag: "CONCEPT", n: "Behaviour patterns", h: "Strategy, observer, state: what remains of them in Python?", 
+      p: ["Many patterns were made for languages in which functions cannot be passed on. In Python they become smaller. Strategy: a function as a parameter, `sorted(key=…)` is one. Command: a function with its arguments, `partial` or a closure, and a class only if `undo` is needed. Template method: a base class with a finished process and gaps for the subclasses, or a function with callbacks. Iterator: built into the language, a generator. Observer: a list of functions that are called.",
+          "State: a class for each state if the behaviour differs, or an enum with a table if only the changes matter. Chain of responsibility: the middlewares of a web framework. Do not confuse the similar pairs. Strategy is chosen from outside and does not know the others, a state changes to the next by itself. Adapter changes an interface, decorator keeps it and adds something, proxy keeps it and controls access, facade makes a simple one for many."],
+      c: ["key","Strategy is a function, observer a list of functions, iterator a generator. The problem remains, the class goes."], on: ["pat"], o: {"mem":{"l":"Behaviour patterns","c":["pay(order, method=card)","a function as a parameter","a strategy without a class"],"hl":[2]}},
+      f: [["pat","mem","good","a function as a parameter"]], note: "for listener in self._listeners: listener(event)", m: ["pay(order, method=card)","a function as a parameter","a strategy without a class"],
+      table: [["Question","Answer"],["Strategy or State?","Chosen from outside, or changes itself."],["Adapter or Decorator?","Another interface, or the same with more behaviour."],["Proxy or Decorator?","Controls access (lazy, remote), or adds something."],["Pattern decorator or `@decorator`?","Wraps an object at run time, or a function at the definition."],["The trap of Observer?","Listeners that are never removed keep objects alive: weak references."],["Template method or Strategy?","By inheritance, or by passing in."]] },
+    { tag: "INTERVIEW", n: "“Inheritance or composition?”", h: "How do I answer the design question?", 
+      p: ["Say the rule and its reason: “I start with composition, since a part can be exchanged at run time and only its public methods are visible. I inherit if it is really a kind of the base and can replace it everywhere.” Then an example of a mistake: `class Stack(list)` inherits `insert` and `sort`, which a stack must not have. With a field `self._items` it offers only push and pop. A sentence like this shows that you have already suffered from the wrong choice.",
+          "The next question is often: “Where did you use a pattern in your project?” Prepare one story with four sentences: the problem, the first attempt, the pattern, what became better. “We had an `if` with nine ways to send. Each new one broke a test. Now each is a function in a dict. A new one takes ten minutes.” Do not name more than two patterns, but be able to draw them. And be ready to say where you removed one because it was too much."],
+      c: ["key","Composition first. Inheritance only if the subclass can replace the base everywhere."], on: ["pat"], o: {"mem":{"l":"“Inheritance or composition?”","c":["class Stack(list)","inherits insert and sort","the promise of a stack is broken"],"hl":[2]}},
+      f: [["pat","mem","good","inherits insert and sort"]], note: "class Stack: def __init__(self): self._items = []", m: ["class Stack(list)","inherits insert and sort","the promise of a stack is broken"] },
+    { tag: "RECAP", n: "The map", h: "What must sit?", 
+      p: ["Seven things carry this round. The path of an attribute: data descriptor, instance, class, `__getattr__`. Reading falls back to the class, writing does not. The MRO by C3, and `super()` as the next one in it. `NotImplemented` for foreign types, equal hashes for equal objects. Descriptors store in the object. ABC for families, Protocol for abilities. And a metaclass only after `__init_subclass__` and a class decorator.",
+          "For patterns the order is always the same: the problem, the smallest Python form, the limit. If you are asked for a pattern that you do not know, ask which problem it solves, and design a solution of your own. That is worth more than a name. Practise by writing the second program of this lesson without looking: a checking descriptor, a registry and a cooperative chain. The next lesson goes to the inside of the machine: GIL, asyncio, memory and speed."],
+      c: ["key","Path, MRO, super, NotImplemented, descriptor, ABC or Protocol, no metaclass."], on: ["mro"], o: {"mem":{"l":"The map","c":["a class question","walk the path aloud","the answer comes out of the mechanism"],"hl":[2]}},
+      f: [["mro","mem","good","walk the path aloud"]], note: "data descriptor → instance → class → __getattr__", m: ["a class question","walk the path aloud","the answer comes out of the mechanism"],
+      table: [["Keyword","One sentence"],["super()","the next class in the MRO of the object"],["property","a data descriptor, so it beats the instance"],["metaclass","the class of a class; first try `__init_subclass__`"],["singleton","a module"],["strategy","a function as a parameter"]] },
+  ],
+  code: { title: 'PYTHON', name: "lookup.py", src: `"""The path of an attribute, and the path of super()."""
+
+class Loud:                                      # a data descriptor
+    def __get__(self, obj, owner=None):
+        return "descriptor"
+    def __set__(self, obj, value):
+        obj.__dict__["x"] = value
+
+class Quiet:                                     # only __get__
+    def __get__(self, obj, owner=None):
+        return "descriptor"
+
+class Demo:
+    x = Loud()
+    y = Quiet()
+    z = "class"
+    def __getattr__(self, name):                 # only if nothing was found
+        return f"__getattr__({name})"
+
+d = Demo()
+print("empty instance:", d.x, d.y, d.z, d.nothing)
+d.__dict__.update(x="instance", y="instance", z="instance")
+print("filled instance:", d.x, d.y, d.z)
+
+class A:
+    def path(self):
+        return ["A"]
+class B(A):
+    def path(self):
+        return ["B", *super().path()]
+class C(A):
+    def path(self):
+        return ["C", *super().path()]
+class D(B, C):
+    def path(self):
+        return ["D", *super().path()]
+
+print("B alone:", B().path(), "| in D:", D().path())
+print([c.__name__ for c in D.__mro__])
+try:
+    class Wrong(A, B): ...
+except TypeError as e:
+    print("TypeError:", str(e).split("\\n")[0].split("(")[0].strip())`, out: `empty instance: descriptor descriptor class __getattr__(nothing)
+filled instance: descriptor instance instance
+B alone: ['B', 'A'] | in D: ['D', 'B', 'C', 'A']
+['D', 'B', 'C', 'A', 'object']
+TypeError: Cannot create a consistent method resolution order
+` },
+  codes: [{ title: 'PYTHON', name: "toolbox.py", src: `"""A checking descriptor, a registry and small patterns."""
+from functools import cache
+from dataclasses import dataclass, field
+
+class Positive:
+    def __set_name__(self, owner, name):
+        self.name = name
+    def __get__(self, obj, owner=None):
+        return self if obj is None else obj.__dict__[self.name]
+    def __set__(self, obj, value):
+        if value <= 0:
+            raise ValueError(f"{self.name} must be positive, got {value}")
+        obj.__dict__[self.name] = value          # in the object, not in the descriptor
+
+class Export:
+    kinds: dict[str, type] = {}
+    def __init_subclass__(cls, kind, **kw):      # instead of a metaclass
+        super().__init_subclass__(**kw)
+        Export.kinds[kind] = cls
+
+class Csv(Export, kind="csv"):
+    def write(self, row):
+        return ",".join(map(str, row))
+
+class Tab(Export, kind="tab"):
+    def write(self, row):
+        return "\\t".join(map(str, row)).expandtabs(6)
+
+class Item:
+    price, count = Positive(), Positive()
+    def __init__(self, price, count):
+        self.price, self.count = price, count
+
+@dataclass
+class Cart:                                      # observer: a list of functions
+    listeners: list = field(default_factory=list)
+    def add(self, item, discount=lambda total: total):      # strategy: a function
+        total = discount(item.price * item.count)
+        for tell in self.listeners:
+            tell(total)
+        return total
+
+@cache
+def get_cart():                                  # singleton: created at the first call
+    return Cart()
+
+a, b = Item(5, 2), Item(7, 1)
+print(a.price, b.price, Item.price is Item.__dict__["price"])
+try:
+    a.count = 0
+except ValueError as e:
+    print("ValueError:", e, "| still", a.count)
+print({k: c().write([1, 2]) for k, c in Export.kinds.items()})
+get_cart().listeners.append(lambda t: print("told:", t))
+print(get_cart().add(a), get_cart().add(a, lambda t: t * 0.9), get_cart() is get_cart())`, out: `5 7 True
+ValueError: count must be positive, got 0 | still 2
+{'csv': '1,2', 'tab': '1     2'}
+told: 10
+told: 9.0
+10 9.0 True
+` }],
+  quiz: [["A name lies in the instance dict and as a property in the class. What does `obj.x` give?",["The value of the instance dict","The result of the property","AttributeError"],1,"property is a data descriptor and is asked before the instance."],["`super().save()` in class B, the object is a D(B, C). Which method runs?",["The one of A, the parent of B","The one of C, the next in the MRO","The one of D"],1,"super() goes along the MRO of the object."],["“Write a singleton.” What is the best beginning?",["A metaclass","The question what for, and the hint that a module is one","A global variable with a lock"],1,"A module is loaded only once. `@cache` creates at the first use."]],
+  cheat: ["Lookup: data descriptor → instance → class → `__getattr__`.","Reading falls back to the class, `self.x = …` writes into the instance.","MRO (C3): children first, order of the brackets, each class once. `super()` = next in it.","Unknown type in an operator: `return NotImplemented`. `__eq__` needs `__hash__`.","Descriptor: `__get__`, `__set__`, `__set_name__`; store in the object.","ABC: TypeError when the object is created. Protocol: only the type checker.","Before a metaclass: `__init_subclass__`, class decorator.","Singleton = module or `@cache`, strategy = function, observer = list of functions, factory = dict or classmethod."],
+}),
+/* == end interview-oop-patterns == */
 };

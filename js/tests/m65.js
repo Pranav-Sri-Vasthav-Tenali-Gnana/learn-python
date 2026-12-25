@@ -240,4 +240,296 @@ def remember(size):
     return deco`],
 ],
 /* == end interview-core-python == */
+/* == interview-oop-patterns == */
+'interview-oop-patterns': [
+  ["m", "In which order does Python look for `obj.x`?", ["Instance, class, data descriptor, `__getattr__`","Class, instance, `__getattr__`, data descriptor","Data descriptor in the class, instance, other values of the class, `__getattr__`","`__getattr__`, instance, class"], 2, "That is why a property cannot be covered by an entry in the instance dict."],
+  ["m", "`class Cart: items = []` and `self.items.append(x)`. What goes wrong?", ["All carts share the one list of the class","AttributeError at the append","The list is copied at each access","Nothing, each object gets its own list"], 0, "Reading finds the list in the class, and append changes it. Create it in `__init__`."],
+  ["m", "`count = 0` stands in the class. What does `self.count += 1` do?", ["It changes the class for all objects","It reads from the class and writes 1 into the instance","It raises an AttributeError","It changes both"], 1, "An assignment by `self.` always goes into the object."],
+  ["m", "What is the difference between `__getattr__` and `__getattribute__`?", ["None, they are two names for the same","The first is for classes, the second for modules","The first is called always","The first runs only if the normal search finds nothing, the second at each access"], 3, "In `__getattribute__` a careless `self.x` leads to endless recursion."],
+  ["m", "What does `super()` in a method refer to?", ["To the next class after this one in the MRO of the object","Always to the parent in the brackets","To `object`","To all parents, one after the other"], 0, "In a diamond this can be a sibling class."],
+  ["m", "`class D(B, C)`, B and C inherit from A. What is the MRO?", ["D, B, A, C, object","D, A, B, C, object","D, B, C, A, object","D, C, B, A, object"], 2, "A comes only after all its children. The order in the brackets is kept."],
+  ["m", "Your `__add__` meets a type that it does not know. What do you return?", ["None","`NotImplemented`","False","An object of NotImplementedError"], 1, "Then Python tries `__radd__` of the other side. Only afterwards is there a TypeError."],
+  ["m", "You write `__eq__` but no `__hash__`. What is the effect?", ["`==` does not work","Python makes a hash from all attributes","The old hash stays","Objects cannot be keys or members of a set any more"], 3, "Python sets `__hash__` to None. A frozen dataclass provides both."],
+  ["m", "What makes a descriptor a data descriptor?", ["It has `__set__` or `__delete__`","It stores data in a file","It has `__get__`","It inherits from `dict`"], 0, "Data descriptors are asked before the instance dict."],
+  ["m", "A descriptor stores the value in `self.value`. What is the mistake?", ["`self` does not exist in descriptors","The value must be a string","The descriptor exists once per class, so all objects share the value","Descriptors must not store anything anywhere"], 2, "Store it in the object, for example in `obj.__dict__[self.name]`."],
+  ["m", "How does `functools.cached_property` avoid being asked again?", ["With a lock","With a global dict","It replaces the class","It has no `__set__`, so the value in the instance dict covers it"], 3, "It writes the result under its own name into the instance."],
+  ["m", "When does an ABC with a missing method raise a TypeError?", ["At the `class` statement of the subclass","When an object of the subclass is created","When the method is called","When the module is imported"], 1, "The incomplete subclass itself is allowed, it may be abstract too."],
+  ["m", "What does `isinstance(x, P)` check with a `@runtime_checkable` Protocol?", ["Signatures and types","Whether the class inherits from P","Only whether the names exist","Nothing, it raises"], 2, "A method with other parameters passes too. The full check is done by the type checker."],
+  ["m", "Which statement about `@dataclass` is wrong?", ["It checks at run time that the values have the annotated types","It generates `__init__` and `__repr__`","It refuses a list as a default","With `frozen=True` it is hashable if the fields are"], 0, "`Point(\"a\", None)` works without an error. For input from outside take Pydantic."],
+  ["m", "What is a metaclass?", ["The first parent of a class","The class of a class; it controls how classes are created","A class with only class methods","An abstract base class"], 1, "`type` is the usual one. ABCMeta and EnumType are others."],
+  ["m", "Plugins should register themselves when their class is defined. What is the simplest way?", ["A metaclass with `__new__`","A global list that each file changes by hand","`gc.get_objects()`","`__init_subclass__` in the base class"], 3, "It runs for each new subclass and may even take arguments from the class line."],
+  ["m", "What is usually the best singleton in Python?", ["A class with `__new__` and a lock","A metaclass","A module, or a function with `@functools.cache`","A class with only static methods"], 2, "A module is loaded once. And it is easier to replace in tests."],
+  ["m", "Which built-in feature is a strategy pattern?", ["`len(x)`","`sorted(xs, key=f)`","`with open(p)`","`import x as y`"], 1, "The behaviour is passed in as a function."],
+  ["m", "Adapter, decorator, proxy: what does the adapter do?", ["Adds behaviour with the same interface","Controls the access","Combines many classes behind a simple one","Changes an interface into the one that is expected"], 3, "The one that combines many is the facade."],
+  ["m", "Why is `class Stack(list)` a bad idea?", ["It inherits `insert`, `sort` and slices, which a stack must not offer","list cannot be a base class","It is slower than composition","`append` does not work in subclasses"], 0, "With a field `_items` only push and pop are visible."],
+  ["o", `class A:
+    n = 0
+    def up(self):
+        self.n += 1
+a, b = A(), A()
+a.up(); a.up()
+print(a.n, b.n, A.n, "n" in a.__dict__, "n" in b.__dict__)`, ["2 2 2 False False","2 0 2 True False","2 0 0 True False","1 0 0 True True"], 2, "The first `+=` reads 0 from the class and writes 1 into a."],
+  ["o", `class A:
+    def hi(self): return "A"
+class B(A):
+    def hi(self): return "B" + super().hi()
+class C(A):
+    def hi(self): return "C" + super().hi()
+class D(B, C):
+    def hi(self): return "D" + super().hi()
+print(D().hi(), B().hi())`, ["DBCA BA","DBA BA","DBACA BA","DBCA BCA"], 0, "In a D the super() in B leads to C. In a plain B it leads to A."],
+  ["o", `class P:
+    @property
+    def x(self):
+        return "property"
+    def y(self):
+        return "method"
+p = P()
+p.__dict__["x"] = "dict"
+p.__dict__["y"] = "dict"
+print(p.x, p.y)`, ["dict dict","property method","dict method","property dict"], 3, "property is a data descriptor and wins. A function is not, so the instance wins."],
+  ["o", `class Cached:
+    def __init__(self, f):
+        self.f, self.name = f, f.__name__
+    def __get__(self, obj, owner):
+        print("calc", end=" ")
+        v = obj.__dict__[self.name] = self.f(obj)
+        return v
+class C:
+    @Cached
+    def x(self):
+        return 5
+c = C()
+print(c.x, c.x, C().x)`, ["calc 5 5 calc 5","calc calc 5 5 5","calc 5 5 5","calc calc calc 5 5 5"], 1, "The arguments are calculated before print writes. The second c.x comes from the instance dict."],
+  ["o", `class M:
+    def __init__(self, v):
+        self.v = v
+    def __add__(self, o):
+        if isinstance(o, M):
+            return M(self.v + o.v)
+        return NotImplemented
+    def __radd__(self, o):
+        return M(o + self.v)
+print((1 + M(2)).v, sum([M(1), M(2)]).v, end=" ")
+try:
+    M(1) + 1
+except TypeError:
+    print("TypeError")`, ["3 3 TypeError","3 TypeError 2","TypeError TypeError TypeError","3 3 2"], 0, "`sum` begins with 0 + M(1), so it needs `__radd__`. M(1) + 1 gets no answer from either side."],
+  ["o", `class E:
+    def __eq__(self, o):
+        return True
+try:
+    print(E() == 5, 5 == E(), E() != 5, end=" ")
+    {E()}
+except TypeError:
+    print("unhashable")`, ["True False False unhashable","True True True unhashable","True True False unhashable","True True False"], 2, "int answers NotImplemented, so E is asked. `!=` is the opposite of `==` by default."],
+  ["o", `class Meta(type):
+    def __call__(cls, *a):
+        print("call", end=" ")
+        return super().__call__(*a)
+class X(metaclass=Meta):
+    def __new__(cls, *a):
+        print("new", end=" ")
+        return super().__new__(cls)
+    def __init__(self, n):
+        print("init", n)
+X(7)`, ["new init 7","call init 7","new call init 7","call new init 7"], 3, "`X(7)` calls `__call__` of the metaclass, and that calls new and init."],
+  ["o", `class S:
+    one = None
+    def __new__(cls, v):
+        if cls.one is None:
+            cls.one = super().__new__(cls)
+        return cls.one
+    def __init__(self, v):
+        self.v = v
+a, b = S(1), S(2)
+print(a is b, a.v, b.v)`, ["True 1 1","True 2 2","False 1 2","True 1 2"], 1, "The trap of this singleton: `__init__` runs at each call and overwrites."],
+  ["o", `class Base:
+    kinds = []
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        Base.kinds.append(cls.__name__)
+class A(Base): ...
+class B(A): ...
+print(Base.kinds, type(A).__name__)`, ["['A', 'B'] type","['Base', 'A', 'B'] type","['A'] type","['A', 'B'] Base"], 0, "It runs for subclasses of subclasses too, but not for Base itself. No metaclass is needed."],
+  ["o", `class A:
+    def __init__(self):
+        self.__x = 1
+class B(A):
+    def __init__(self):
+        super().__init__()
+        self.__x = 2
+print(sorted(B().__dict__.items()))`, ["[('__x', 2)]","[('_A__x', 2)]","[('_A__x', 1), ('_B__x', 2)]","[('_B__x', 1), ('_B__x', 2)]"], 2, "Two leading underscores add the name of the class, so the two do not collide."],
+  ["o", `class Box:
+    def __init__(self, xs):
+        self.xs = xs
+    def __len__(self):
+        return len(self.xs)
+b = Box([])
+b.__len__ = lambda: 5
+print(bool(b), len(b), b.__len__())`, ["True 5 5","False 0 0","True 0 5","False 0 5"], 3, "`len` and `bool` look only in the class. The direct call finds the instance attribute."],
+  ["o", `from dataclasses import dataclass, field
+@dataclass(frozen=True)
+class T:
+    a: int
+    xs: list = field(default_factory=list, compare=False)
+t, u = T(1), T(1)
+t.xs.append(9)
+print(t == u, hash(t) == hash(u), t)`, ["False False T(a=1, xs=[9])","True True T(a=1, xs=[9])","True True T(a=1, xs=[])","TypeError: unhashable type: 'list'"], 1, "compare=False takes the list out of `==` and hash. Frozen does not protect the inside of the list."],
+  ["t", "“Explain the path of an attribute access in Python.”", "For `obj.x` Python first searches the classes of the MRO. If it finds a data descriptor there, for example a property, this decides at once. Otherwise it looks into `obj.__dict__`. If the name is not there, it takes what was found in the class: a function is bound to the object by its `__get__`, other values are returned as they are. If nothing was found at all, `__getattr__` is called, if there is one, otherwise AttributeError. Special methods such as `__len__` are looked up only in the type."],
+  ["t", "“What does super() do, and why is it not simply the parent?”", "It returns a proxy that goes on searching from the next class after the present one in the MRO of the object. With single inheritance this is the parent. With `class D(B, C)` the `super()` in B leads to C if the object is a D, although B does not know C. So each class of a diamond runs exactly once, provided that all call `super()`. For `__init__` in mixins one passes on unknown keywords with `**kwargs`. Whoever calls `A.__init__(self)` by name breaks this chain."],
+  ["t", "“What is a descriptor? Where do you meet one every day?”", "An object that lies in a class and has `__get__`, `__set__` or `__delete__`. When the attribute is accessed, Python calls these instead of giving out the object. Functions are descriptors, that is why `obj.method` gives a bound method. `property`, `classmethod`, `cached_property` and the fields of ORMs work in the same way. I write one if the same rule holds for several attributes, for example `Positive`. The value must be stored in the object, because the descriptor exists only once per class."],
+  ["t", "“ABC or Protocol: when do you use which?”", "An ABC fits a family that I own: subclasses inherit, share finished methods, and Python refuses to create an object if an abstract method is missing. A Protocol describes only what a parameter must be able to do. The class need not know it, so it fits foreign classes and small roles with one or two methods, and the type checker does the check. At run time it is not there, except with `runtime_checkable`, and then only names are compared. In application code I use Protocols more often."],
+  ["t", "“What is a metaclass, and did you ever need one?”", "The class of a class. The class statement collects the body and calls the metaclass, normally `type`, with name, parents and namespace. With one of my own I can check, change or register classes when they are created. ABCMeta, EnumType and the ORM of Django use this. In application code I have practically never needed one: `__init_subclass__` covers registration and checks, `__set_name__` tells descriptors their name, and a class decorator changes a finished class. Metaclasses also cause conflicts with several parents."],
+  ["t", "“How do you implement a singleton in Python?”", "First I ask what for. Mostly one shared object is wanted, and a module does that: it is loaded once, so `settings = Settings()` in it is unique. If it should be created only at the first use, I write a function with `@functools.cache`. The version with `__new__` works, but `__init__` runs again at each call and overwrites, and with threads two objects can arise without a lock. In any case it is global state, so I prefer to pass the object in as a parameter; then tests can use another one."],
+  ["t", "“Which design patterns do you use in Python, and what do they look like?”", "Strategy as a function that is passed in, like `key` in sorted. Factory as a dict from name to class or as a classmethod such as `from_json`. Decorator as the syntax with @, for logging, caching and permissions. Observer as a list of functions, with weak references if listeners live shorter. Adapter as a thin class around a foreign client, so that my code does not know its interface. I describe the problem first. Many patterns shrink in Python, because functions and classes are objects."],
+  ["t", "“Inheritance or composition?”", "Composition first. The class holds another object, uses only its public methods and can exchange it, also in a test. Inheritance binds tightly: the subclass depends on the inside of the base and takes over all its methods, even unsuitable ones. `class Stack(list)` suddenly has `insert`. I inherit if the subclass is a kind of the base in every respect and can replace it, or if a framework demands it, and I keep the tree flat. For shared small abilities there are mixins, for shared roles Protocols."],
+  ["t", "“What do `__eq__` and `__hash__` have to do with each other?”", "Dicts and sets first look for the place by the hash and then compare with `==`. So equal objects must have equal hashes, otherwise the same key lies there twice or is not found. If I define only `__eq__`, Python sets `__hash__` to None, and the objects are not hashable. The hash must be calculated from fields that never change and that are part of the comparison. The simplest way is `@dataclass(frozen=True)`. In `__eq__` I return `NotImplemented` for foreign types."],
+  ["t", "“What does `@dataclass` do, and when do you not use it?”", "It reads the annotated fields and generates `__init__`, `__repr__` and `__eq__`, on request also order, slots and frozen. It checks no types. I use it for values and simple data, mostly frozen. I do not use it if the class protects rules, since a generated constructor and public fields let everything through; if data come from outside and must be checked and converted, then Pydantic; or if identity counts, then at least `eq=False`. Lists as defaults need `field(default_factory=list)`."],
+  ["c", "A checking descriptor", "Write the descriptor `Between(low, high)` for class attributes: assignments outside `low … high` raise `ValueError` with the text `\"<name> must be between <low> and <high>\"`, the old value stays. Each object has its own value. Reading before the first assignment raises `AttributeError`. Access through the class returns the descriptor itself.", `class Between:
+    def __init__(self, low, high):
+        self.low, self.high = low, high
+    def __get__(self, obj, owner):
+        return self.value
+    def __set__(self, obj, value):
+        self.value = value`, `class Player:
+    level = Between(1, 10)
+    age = Between(0, 120)
+    def __init__(self, level):
+        self.level = level
+a, b = Player(3), Player(7)
+assert (a.level, b.level) == (3, 7), "one value per object"
+try:
+    a.level = 11
+    raise SystemExit("must raise")
+except ValueError as e:
+    assert str(e) == "level must be between 1 and 10", e
+assert a.level == 3
+a.level = 10
+assert a.level == 10
+try:
+    a.age
+    raise SystemExit("never assigned")
+except AttributeError:
+    pass
+a.age = 0
+assert a.age == 0
+assert Player.level is Player.__dict__["level"]
+try:
+    Player(0)
+    raise SystemExit("in __init__ too")
+except ValueError:
+    pass`, `class Between:
+    def __init__(self, low, high):
+        self.low, self.high = low, high
+
+    def __set_name__(self, owner, name):
+        self.name = name
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        try:
+            return obj.__dict__[self.name]
+        except KeyError:
+            raise AttributeError(self.name) from None
+
+    def __set__(self, obj, value):
+        if not self.low <= value <= self.high:
+            raise ValueError(f"{self.name} must be between {self.low} and {self.high}")
+        obj.__dict__[self.name] = value`],
+  ["c", "Work out the MRO", "Write `mro(cls, parents)` without using Python’s own: `parents` is a dict name → list of parent names in order. Return the C3 order as a list of names, `cls` first. If there is no consistent order, raise `TypeError`.", `def mro(cls, parents):
+    out = [cls]
+    for p in parents[cls]:
+        out += mro(p, parents)
+    return out`, `d = {"O": [], "A": ["O"], "B": ["A"], "C": ["A"], "D": ["B", "C"]}
+assert mro("O", d) == ["O"]
+assert mro("D", d) == ["D", "B", "C", "A", "O"], mro("D", d)
+big = {"O": [], "A": ["O"], "B": ["O"], "C": ["O"], "D": ["O"], "E": ["O"],
+       "K1": ["A", "B", "C"], "K2": ["D", "B", "E"], "K3": ["D", "A"], "Z": ["K1", "K2", "K3"]}
+assert mro("Z", big) == ["Z", "K1", "K2", "K3", "D", "A", "B", "C", "E", "O"], mro("Z", big)
+bad = {"O": [], "A": ["O"], "B": ["A"], "X": ["A", "B"]}
+try:
+    mro("X", bad)
+    raise SystemExit("must raise TypeError")
+except TypeError:
+    pass`, `def mro(cls, parents):
+    lists = [mro(p, parents) for p in parents[cls]] + [list(parents[cls])]
+    out = [cls]
+    while lists := [x for x in lists if x]:
+        for head in (x[0] for x in lists):
+            if not any(head in x[1:] for x in lists):
+                break
+        else:
+            raise TypeError(f"no consistent order for {cls}")
+        out.append(head)
+        lists = [x[1:] if x[0] == head else x for x in lists]
+    return out`],
+  ["c", "Events with weak listeners", "Write `class Signal` with `connect(f)` (also usable as a decorator, so it returns f), `disconnect(f)` and `emit(*args)`, which calls the listeners in the order of connecting and returns the list of their results. Bound methods are held weakly: when their object is gone, the listener disappears by itself. Normal functions (also lambdas) are held strongly. A listener may disconnect itself while `emit` runs.", `class Signal:
+    def __init__(self):
+        self.listeners = []
+    def connect(self, f):
+        self.listeners.append(f)
+    def disconnect(self, f):
+        self.listeners.remove(f)
+    def emit(self, *args):
+        return [f(*args) for f in self.listeners]`, `import gc
+s = Signal()
+@s.connect
+def one(x):
+    return x + 1
+assert one(1) == 2, "connect returns the function"
+class View:
+    def show(self, x):
+        return f"view {x}"
+v = View()
+s.connect(v.show)
+s.connect(lambda x: "lambda")
+gc.collect()
+assert s.emit(1) == [2, "view 1", "lambda"]
+del v
+gc.collect()
+assert s.emit(1) == [2, "lambda"], "the view is gone"
+w = View()
+s.connect(w.show)
+s.disconnect(w.show)
+assert s.emit(1) == [2, "lambda"]
+def once(x):
+    s.disconnect(once)
+    return "once"
+s.connect(once)
+s.connect(one)
+assert s.emit(5) == [6, "lambda", "once", 6]
+assert s.emit(5) == [6, "lambda", 6]`, `import inspect
+import weakref
+
+class Signal:
+    def __init__(self):
+        self._refs = []
+
+    @staticmethod
+    def _ref(f):
+        return weakref.WeakMethod(f) if inspect.ismethod(f) else (lambda: f)
+
+    def connect(self, f):
+        self._refs.append(self._ref(f))
+        return f
+
+    def disconnect(self, f):
+        for i, ref in enumerate(self._refs):
+            if ref() == f:
+                self._refs = self._refs[:i] + self._refs[i + 1:]
+                return
+
+    def emit(self, *args):
+        out = []
+        for ref in list(self._refs):
+            f = ref()
+            if f is None:
+                self._refs = [r for r in self._refs if r is not ref]
+            else:
+                out.append(f(*args))
+        return out`],
+],
+/* == end interview-oop-patterns == */
 };
