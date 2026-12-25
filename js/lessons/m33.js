@@ -1477,4 +1477,211 @@ def test_voucher_code_ignores_spaces_and_case():
   cheat: ["Red: one small test, see it fail. Green: shortest way. Refactor: tidy up, no new behaviour.","Inputs: one value per class, all borders, a decision table for combined conditions, the usual suspects.","Name: situation + expected behaviour. Form: arrange, act, assert, one act per test.","Test the behaviour through the public interface, not private functions and orders of calls.","Bug: first a test that shows it, then the repair. Take the repair back to check the test.","Flaky: time, order, unsorted results, chance, network, threads. Repair, or quarantine with a date.","Values you can check in your head and that tell wrong versions apart: 200 and 10 %, not 100 and 50 %.","Unclear task: spike, throw away, then begin with a test."],
 }),
 /* == end tdd-test-design == */
+/* == test-speed-ci == */
+'test-speed-ci': lesson({
+  min: 30,
+  learn: ["Find out where the time of a test run goes","Remove the usual brakes: sleeps, imports, setup","Run tests in parallel with xdist, and know what must be separate","Choose the right tests while working, without losing any in CI","Test several Python versions with nox or tox","Build a CI pipeline that reports errors in minutes"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["suite","Test suite","check","1,200 tests"],["time","Time","timer","--durations=20"],["workers","Workers","cpu","pytest -n auto"],["ci","CI","cloud","each push"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Twenty minutes", h: "What happens when tests are slow?", 
+      p: ["The shop has 1,200 tests, and the run takes twenty minutes. So nobody starts it any more before a push. Errors appear in CI, when you are already busy with something else. You repair, push, and wait another twenty minutes. Because waiting is annoying, changes get larger, and in large changes errors are harder to find. Slow tests thus cost more than the time on the clock. They change how a team works.",
+          "Two times are worth a goal. While working, the tests for the module you are changing should take under ten seconds, since then you start them by yourself. In CI a push should have an answer in under ten minutes. The way there is always the same: measure, remove the largest brakes, then run in parallel, and only then choose. Who begins with parallel runs spreads the sleeps over eight processors."],
+      c: ["key","Under ten seconds while working, under ten minutes in CI. First measure, then speed up."], on: ["suite"], o: {"mem":{"l":"Twenty minutes","c":["20 minutes per run","nobody starts it locally","errors come late, changes get larger"],"hl":[2]}},
+      f: [["suite","mem","good","nobody starts it locally"]], note: "pytest --durations=20", m: ["20 minutes per run","nobody starts it locally","errors come late, changes get larger"] },
+    { tag: "CONCEPT", n: "Measure", h: "Where do the twenty minutes go?", 
+      p: ["`pytest --durations=20` lists the twenty slowest parts, separated into `setup`, `call` and `teardown`. Nearly always the same picture appears: a few tests take most of the time. If there is much under `setup`, a fixture is built too often. If `call` is long, look for sleeps, real network and large test data. Add `--durations-min=0.5` to hide the small ones.",
+          "What does not appear in the list is the start. If pytest is silent for eight seconds before the first dot, collecting is slow: `pytest --collect-only -q` measures it. The reason is usually an import, since each test file imports the program, and this imports pandas although only one function needs it. `python -X importtime -c \"import shop\"` shows which module costs how much. For everything else a profiler helps: a slow test is a normal slow program."],
+      c: ["key","`--durations` for tests and fixtures, `--collect-only` and `-X importtime` for the start."], on: ["time"], o: {"mem":{"l":"Measure","c":["1,200 tests, 20 minutes","--durations=20","15 tests take 11 minutes of it"],"hl":[2]}},
+      f: [["time","mem","good","--durations=20"]], note: "python -X importtime -c \"import shop\"", m: ["1,200 tests, 20 minutes","--durations=20","15 tests take 11 minutes of it"] },
+    { tag: "SOLUTION", n: "The usual brakes", h: "What can I remove without losing anything?", 
+      p: ["First **sleeps**. `time.sleep(2)` until something is finished becomes waiting for a condition, or time is passed in and nobody waits. Second **setup that is repeated**: a container or a client per test instead of per session. Third **real network**: answers above the network. Fourth **oversized data**: 10,000 rows, although three show the same. Fifth **expensive functions with a purpose**: hashing passwords is slow on purpose, so take a lower cost in the test settings.",
+          "Sixth, tests on the wrong level. If thirty cases of a price rule run through HTTP and database, one integration test is enough for the way, and thirty unit tests check the rule in a tenth of a second. That is often the largest gain, and the tests even become clearer. Go through the list from the top and measure after each step. In most suites half of the time disappears within a day, without a single test being lost."],
+      c: ["key","Sleeps, repeated setup, network, large data, costly hashes, and tests on the wrong level."], on: ["time"], o: {"mem":{"l":"The usual brakes","c":["30 price cases through HTTP: 9 s","1 through HTTP, 30 directly","0.4 s, and the same is checked"],"hl":[2]}},
+      f: [["time","mem","good","1 through HTTP, 30 directly"]], note: "PASSWORD_ROUNDS = 4   # only in the test settings", m: ["30 price cases through HTTP: 9 s","1 through HTTP, 30 directly","0.4 s, and the same is checked"],
+      table: [["Brake","Instead"],["`sleep(2)`","wait for a condition, or a fake clock"],["container per module","per session, plus rollback"],["real network","respx, MockTransport"],["10,000 rows","three"],["30 cases through HTTP","1 through HTTP, 30 unit tests"]] },
+    { tag: "CONCEPT", n: "In parallel with xdist", h: "How do eight cores help me?", 
+      p: ["`pytest -n auto` from the plugin pytest-xdist starts one worker process per core. Each collects all tests, and the main process hands them out. Twenty minutes do not become two and a half, though. Starting the workers costs time, each builds its own session fixtures, and the database is the same for all. A factor of three to five with eight cores is a good result. For a suite of five seconds it is not worth it: it becomes slower.",
+          "How the tests are handed out is decided by `--dist`. `load` gives work to whoever is free. `loadscope` and `loadfile` keep the tests of a class, a module or a file together, so that an expensive module fixture is built only once. `worksteal` begins with equal parts, and whoever is finished takes from the others, which is good for very different durations. The longest single test sets the limit: if one takes three minutes, the run cannot be shorter."],
+      c: ["key","One process per core. The gain is limited by setup per worker, shared resources and the longest test."], on: ["workers"], o: {"mem":{"l":"In parallel with xdist","c":["8 workers, 20 minutes","handed out by --dist","about 5 minutes, not 2.5"],"hl":[2]}},
+      f: [["workers","mem","good","handed out by --dist"]], note: "pytest -n auto --dist worksteal", m: ["8 workers, 20 minutes","handed out by --dist","about 5 minutes, not 2.5"] },
+    { tag: "PROBLEM", n: "What workers share", h: "Why does it fail only with -n 8?", 
+      p: ["Workers are processes, so they do not share variables. But they share everything outside: the database, files, ports, the Redis. Test A in worker 1 empties the table in which test B in worker 3 has just written. Alone everything is green. Such errors depend on chance and are therefore flaky. The remedy: each worker gets its own things. The fixture `worker_id` contains `gw0`, `gw1` and so on, and from it a name is made, `test_gw3`.",
+          "Then write only into `tmp_path`, never into a fixed file. Let the system choose ports: port 0 means “any free one”. And if something may really be done only once for all, such as building a template database, protect it with a file lock; the documentation of xdist shows a recipe for it. If your tests are already independent in random order, only this outer part is missing. If they are not, xdist will tell you so, because the order is different every time."],
+      c: ["warn","A session fixture exists once per worker. Database, files and ports must be separate too."], bad: ["workers"], o: {"mem":{"l":"What workers share","c":["gw1 empties orders, gw3 counts orders","the same database","red now and then; test_gw1 and test_gw3 separate them"],"hl":[2]}},
+      f: [["workers","mem","bad","the same database"]], note: "def database(worker_id): name = f\"test_{worker_id}\"", m: ["gw1 empties orders, gw3 counts orders","the same database","red now and then; test_gw1 and test_gw3 separate them"] },
+    { tag: "CONCEPT", n: "Choosing while you work", h: "Must I always run everything?", 
+      p: ["No, while working you choose. `pytest tests/test_price.py` or `-k voucher` for the subject. `--lf` runs only those that failed last time, `--ff` these first and then the rest. `-x` stops at the first error, and `--sw` (stepwise) stops too and goes on there next time. Together, `pytest -x --ff`, this gives the shortest way from a repair to an answer. A watcher such as pytest-watcher starts the run at each save.",
+          "A step further goes the selection by change. pytest-testmon remembers which test ran through which lines and runs only those that are touched by your change. That works very well locally. In CI be careful: a change in a configuration file, a template or a dependency is not seen by such tools. So at least before the merge everything runs. The second program below shows the idea with the import graph: who imports the changed module, directly or through others?"],
+      c: ["key","Locally choose, `-x --ff`. Before the merge everything runs."], on: ["suite"], o: {"mem":{"l":"Choosing while you work","c":["changed: shop/price.py","which tests reach it?","40 of 1,200 at once, all before the merge"],"hl":[2]}},
+      f: [["suite","mem","good","which tests reach it?"]], note: "pytest -x --ff -k voucher", m: ["changed: shop/price.py","which tests reach it?","40 of 1,200 at once, all before the merge"] },
+    { tag: "CONCEPT", n: "nox and tox", h: "How do I test on five Python versions?", 
+      p: ["A library promises Python 3.11 to 3.15. So its tests must run on each, in a fresh environment, with the installed package and not with the source folder. **tox** describes this in a configuration file: a list of environments and the commands for each. **nox** does the same with a Python file: functions with `@nox.session(python=[\"3.11\", \"3.15\"])` that install and run. Both create virtual environments, reuse them, and can use uv for it, which makes it much faster.",
+          "The second benefit is the same command everywhere. `nox -s tests` does on your laptop what CI does. Thus “it works on my machine” disappears, and the CI file becomes short. Further sessions are for linting, types and documentation. For an application that runs on exactly one version you hardly need it; there `uv run pytest` is enough. But one job with the lowest permitted versions of the dependencies is valuable for every library."],
+      c: ["key","tox: configuration, nox: Python code. Both: fresh environments, several versions, the same command as CI."], on: ["ci"], o: {"mem":{"l":"nox and tox","c":["nox -s tests","one environment per Python version","3.11 to 3.15, each with the installed package"],"hl":[2]}},
+      f: [["ci","mem","good","one environment per Python version"]], note: "@nox.session(python=[\"3.11\", \"3.14\", \"3.15\"], venv_backend=\"uv\")", m: ["nox -s tests","one environment per Python version","3.11 to 3.15, each with the installed package"] },
+    { tag: "CONCEPT", n: "The pipeline", h: "What runs in CI, and in which order?", 
+      p: ["Order by speed and by probability. First linting and format, 10 seconds: whoever forgot a comma should not wait for ten minutes. At the same time types and unit tests. Then integration tests with a database as a service. Last, only on the main branch or at night, end-to-end tests, all Python versions and live tests. Each stage that fails saves the following ones. But let the tests within one stage run to the end, so that you see all errors at once and not only the first.",
+          "Then the small things that save minutes each time. Cache the packages, with the lock file as the key. Cancel the old run when a new push to the same branch arrives. Set a time limit, `timeout-minutes: 15`, or else a hanging test blocks a machine for hours. Store reports as artifacts even after a failure. And let the main branch be green always: whoever breaks it repairs it at once or takes the change back."],
+      c: ["key","Fast and frequent errors first. Cache by lock file, cancel old runs, set a time limit."], on: ["ci"], o: {"mem":{"l":"The pipeline","c":["git push","lint 10 s, unit 40 s, integration 4 min","the usual error is reported in under a minute"],"hl":[2]}},
+      f: [["ci","mem","good","lint 10 s, unit 40 s, integration 4 min"]], note: "concurrency: {group: ci-${{ github.ref }}, cancel-in-progress: true}", m: ["git push","lint 10 s, unit 40 s, integration 4 min","the usual error is reported in under a minute"] },
+    { tag: "TRADE-OFF", n: "Split over machines", h: "What if one machine is no longer enough?", 
+      p: ["If the suite is still too slow in parallel, distribute it over several machines. CI starts four jobs, each gets a number and runs a quarter. By file names it is unfair: one gets all slow ones and the others wait. So divide by measured time, with pytest-split: `pytest --splits 4 --group 1` reads the durations of earlier runs and makes groups of equal length. The first program below shows how large the difference is.",
+          "Each machine costs money and its own start: fetching the source, installing packages, starting the database, often a minute. With four machines you pay this four times. So it is worth it only if the tests themselves clearly take longer than the start. The coverage must be put together afterwards, `coverage combine`. And ask first whether a suite that needs ten machines contains tests that nobody would miss. Deleting is also a way of speeding up."],
+      c: ["key","Divide by measured time and not by file name. Every machine pays for its own start."], on: ["workers"], o: {"mem":{"l":"Split over machines","c":["4 machines, sorted by name","one gets all slow ones: 9 min","by time: 5 min each"],"hl":[2]}},
+      f: [["workers","mem","good","one gets all slow ones: 9 min"]], note: "pytest --splits 4 --group ${{ matrix.group }}", m: ["4 machines, sorted by name","one gets all slow ones: 9 min","by time: 5 min each"] },
+    { tag: "PROBLEM", n: "Red without a reason", h: "How do I keep CI trustworthy?", 
+      p: ["CI is only useful if red means “something is broken”. Three things destroy this. **Flaky tests**: count them, and put them into quarantine with a date, as in the last lesson. **Foreign services**: a package server that does not answer, a sandbox with maintenance; so a cache, recorded answers, and live tests in a job that does not block. **Updates by themselves**: yesterday green, today red without a commit, because a dependency released a new version. A lock file prevents this.",
+          "Automatic repetition, `--reruns 2`, is tempting. It makes the line green and hides that every tenth order gets lost in a race. If you use it, then only for marked tests, and write a report of what was repeated. And look once a month at the numbers: how long does the run take, how often is it red without a cause, which tests have never failed in two years and take a minute? A test suite needs care like any other program."],
+      c: ["warn","Red must mean “broken”. Quarantine, lock file, no foreign services, no silent repetition."], bad: ["ci"], o: {"mem":{"l":"Red without a reason","c":["--reruns 2 for everything","green at the second attempt","the race in production stays undiscovered"],"hl":[2]}},
+      f: [["ci","mem","bad","green at the second attempt"]], note: "uv sync --locked   # the same versions as yesterday", m: ["--reruns 2 for everything","green at the second attempt","the race in production stays undiscovered"] },
+    { tag: "CASE", n: "From twenty minutes to four", h: "Which step brought how much?", 
+      p: ["The shop goes through it in two days. Measuring: 15 tests take 11 minutes, eight of them with sleeps. Fake clock and waiting for conditions: minus 7 minutes. The database container started per module, now per session with rollback: minus 4. Thirty price cases moved from HTTP to unit tests, and a lower cost for password hashes: minus 1.5. The import of pandas moved into the one function that needs it: minus half a minute. Seven minutes are left, without parallel runs.",
+          "Then `-n 4` on the CI machine: a database per worker, two hidden dependencies found by the way and repaired. Three minutes, and with installation from the cache four in all. Locally the unit tests take six seconds and run at each save. The order was right: whoever had begun with `-n 4` would have had six minutes, with sleeps in four processes, and would have believed that nothing more was possible."],
+      c: ["key","20 → 7 by tidying up, 7 → 3 by parallel runs. In this order."], on: ["time"], o: {"mem":{"l":"From twenty minutes to four","c":["20 min","sleeps −7, container −4, level −1.5, import −0.5","7 min, then -n 4: 3 min"],"hl":[2]}},
+      f: [["time","mem","good","sleeps −7, container −4, level −1.5, import −0.5"]], note: "measure → remove → parallel → choose", m: ["20 min","sleeps −7, container −4, level −1.5, import −0.5","7 min, then -n 4: 3 min"] },
+    { tag: "INTERVIEW", n: "“The tests take an hour”", h: "What do you do first?", 
+      p: ["Do not begin with “xdist”. Begin with “I measure”. “With `--durations` I see whether it is a few tests, the fixtures or the start. Typical are sleeps, containers per module, and rules that are tested through HTTP. Only then do I run in parallel, with a database per worker, and then over several machines, divided by time.” The order shows that you have done it. If you add that locally ten seconds count, and in CI ten minutes, there is a goal as well.",
+          "Follow-up questions: “What goes wrong with xdist?” Shared databases, files, ports, and hidden dependencies between tests. “What does your pipeline look like?” Fast checks first, cache, cancelled old runs, time limit. “How do you deal with flaky tests in CI?” Quarantine instead of repetition. “Would you run only the affected tests in CI?” On a branch yes, for a quick answer, but everything before the merge. For seniors the cost counts too: which test would you delete?"],
+      c: ["key","Measure, remove brakes, then parallel, then machines. And a goal: 10 seconds, 10 minutes."], on: ["time"], o: {"mem":{"l":"“The tests take an hour”","c":["“xdist makes it flaky, why?”","shared database, files, ports","one of each per worker"],"hl":[2]}},
+      f: [["time","mem","good","shared database, files, ports"]], note: "“First I would look at --durations=20.”", m: ["“xdist makes it flaky, why?”","shared database, files, ports","one of each per worker"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Measure first, and take the largest brakes away: sleeps, repeated setup, network, data, wrong level. Then use all cores, with a database, files and ports of its own for each worker. While working you choose with `-x --ff` and `-k`, before the merge everything runs. In CI the fast checks come first, versions are locked, old runs are cancelled, and each job has a time limit.",
+          "With this the module ends. You can build fixtures, turn one test into many, use doubles honestly, let the computer search for inputs, test joints for real, measure whether the tests notice anything, and work in small steps. All of it serves one aim: that you can change code without fear. The next module is about how this code gets to others: packages, versions and dependencies, and releases that nobody has to be afraid of."],
+      c: ["key","Fast tests get started. Tests that get started find errors."], on: ["suite"], o: {"mem":{"l":"The rules","c":["a suite that is too slow","measure → remove → parallel → choose","10 seconds locally, 10 minutes in CI"],"hl":[2]}},
+      f: [["suite","mem","good","measure → remove → parallel → choose"]], note: "pytest -x --ff   locally;   pytest -n auto --cov   in CI", m: ["a suite that is too slow","measure → remove → parallel → choose","10 seconds locally, 10 minutes in CI"],
+      table: [["Question","Command"],["what is slow?","`pytest --durations=20`"],["slow start?","`python -X importtime -c \"import shop\"`"],["all cores","`pytest -n auto`"],["last failures first","`pytest -x --ff`"],["several Python versions","`nox -s tests`"]] },
+  ],
+  code: { title: 'PYTHON', name: "spread.py", src: `import heapq
+
+FILES = {                                                   # seconds per test, as measured by --durations
+    "test_a_checkout.py": [60, 55, 50, 45],
+    "test_b_import.py": [90],
+    "test_c_price.py": [1] * 30,
+    "test_d_search.py": [20, 20, 20],
+    "test_e_users.py": [5] * 12,
+    "test_f_mail.py": [30, 10],
+}
+TESTS = [seconds for tests in FILES.values() for seconds in tests]
+
+def by_name(tests, workers):
+    """The list cut into pieces with the same number of tests."""
+    size = -(-len(tests) // workers)
+    return [sum(tests[i:i + size]) for i in range(0, len(tests), size)]
+
+def load(tests, workers):
+    """Whoever is free gets the next one."""
+    free = [0] * workers
+    for seconds in tests:
+        heapq.heappush(free, heapq.heappop(free) + seconds)
+    return free
+
+def report(name, times):
+    print(f"{name:32} ready after {max(times):3} s, idle {sum(max(times) - t for t in times):3} s")
+
+print(f"{len(TESTS)} tests, one after the other: {sum(TESTS)} s")
+report("4 parts of equal number", by_name(TESTS, 4))
+report("whole files, to whoever is free", load([sum(t) for t in FILES.values()], 4))
+report("single tests, to whoever is free", load(TESTS, 4))
+report("the longest first", load(sorted(TESTS, reverse=True), 4))
+report("16 workers", load(sorted(TESTS, reverse=True), 16))
+print("The longest single test is the limit:", max(TESTS), "s")`, out: `52 tests, one after the other: 490 s
+4 parts of equal number          ready after 308 s, idle 742 s
+whole files, to whoever is free  ready after 210 s, idle 350 s
+single tests, to whoever is free ready after 135 s, idle  50 s
+the longest first                ready after 123 s, idle   2 s
+16 workers                       ready after  90 s, idle 950 s
+The longest single test is the limit: 90 s
+` },
+  codes: [{ title: 'PYTHON', name: "affected.py", src: `import ast
+
+FILES = {
+    "shop.price": "from decimal import Decimal",
+    "shop.cart": "from shop.price import total\\nimport json",
+    "shop.mail": "import smtplib",
+    "shop.api": "from shop import cart, mail",
+    "tests.test_price": "from shop.price import total",
+    "tests.test_cart": "from shop.cart import Cart",
+    "tests.test_api": "from shop.api import app",
+    "tests.test_mail": "import shop.mail",
+}
+
+def imports(source):
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            yield from (alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            yield node.module
+            yield from (f"{node.module}.{alias.name}" for alias in node.names)
+
+USED_BY = {name: set() for name in FILES}
+for name, source in FILES.items():
+    for used in imports(source):
+        if used in FILES:
+            USED_BY[used].add(name)
+
+def affected(changed):
+    """Tests that reach a changed module, directly or through others."""
+    if not set(changed) <= FILES.keys():
+        return sorted(n for n in FILES if n.startswith("tests."))     # pyproject.toml & co.: run everything
+    seen, todo = set(changed), list(changed)
+    while todo:
+        new = USED_BY[todo.pop()] - seen
+        seen |= new
+        todo += new
+    return sorted(n for n in seen if n.startswith("tests."))
+
+for change in ["shop.mail"], ["shop.price"], ["tests.test_cart"], ["pyproject.toml"]:
+    print(f"{change[0]:16} -> {', '.join(n.removeprefix('tests.') for n in affected(change))}")`, out: `shop.mail        -> test_api, test_mail
+shop.price       -> test_api, test_cart, test_price
+tests.test_cart  -> test_cart
+pyproject.toml   -> test_api, test_cart, test_mail, test_price
+` }, { title: 'PYTHON', name: "noxfile.py", norun: true, src: `import nox
+
+nox.options.default_venv_backend = "uv"
+nox.options.sessions = ["lint", "tests"]
+
+@nox.session
+def lint(session):
+    session.install("ruff")
+    session.run("ruff", "check", ".")
+    session.run("ruff", "format", "--check", ".")
+
+@nox.session(python=["3.11", "3.12", "3.13", "3.14", "3.15"])
+def tests(session):
+    session.install(".[test]")                       # the built package, not the source folder
+    session.run("pytest", "-n", "auto", *session.posargs)` }, { title: 'PYTHON', name: "ci.yml", norun: true, src: `name: ci
+on: [push, pull_request]
+concurrency:
+  group: ci-\${{ github.ref }}
+  cancel-in-progress: true                           # a new push makes the old run pointless
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with: { enable-cache: true }                 # key: uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run pytest tests/unit -n auto
+  integration:
+    needs: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false                               # show all errors, not only the first
+      matrix: { group: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with: { enable-cache: true }
+      - run: uv sync --locked
+      - run: uv run pytest tests/integration --splits 3 --group \${{ matrix.group }} --durations=20` }],
+  quiz: [["The suite takes twenty minutes. What do you do first?",["`pytest -n auto`","`pytest --durations=20`","Rent more machines"],1,"Measure first. Otherwise you spread the sleeps over all cores."],["With `-n 8` tests fail now and then that are green alone. What is the likely reason?",["xdist is broken","Too little memory","Workers share a database, files or ports"],2,"Give each worker its own, with the fixture `worker_id`."],["May CI run only the tests affected by a change?",["For a quick answer yes, but everything before the merge","Yes, always","No, never"],0,"Changes in configuration, data or dependencies are not seen by the selection."]],
+  cheat: ["First measure: `--durations=20`, `--collect-only`, `python -X importtime`.","Brakes: sleeps, setup per test, real network, large data, costly hashes, rules tested through HTTP.","`pytest -n auto` (xdist): one process per core; `--dist loadfile`, `loadscope`, `worksteal`.","Separate per worker: database (`worker_id`), files (`tmp_path`), ports (0). Session fixtures exist once per worker.","While working: `-x --ff`, `--lf`, `--sw`, `-k name`. Before the merge everything.","nox (Python) or tox (configuration): fresh environments for several versions, the same command as CI.","CI: fast checks first, cache by lock file, cancel old runs, `timeout-minutes`, `fail-fast: false`.","Red must mean broken: quarantine, `uv sync --locked`, no silent `--reruns`."],
+}),
+/* == end test-speed-ci == */
 };

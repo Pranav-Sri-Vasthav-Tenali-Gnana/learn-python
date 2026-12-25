@@ -1601,4 +1601,168 @@ assert polluter(["only"], "v", run) == "only"`, `def polluter(before, victim, ru
     return suspects[0]`],
 ],
 /* == end tdd-test-design == */
+/* == test-speed-ci == */
+'test-speed-ci': [
+  ["m", "A test suite has become slow. What is the first step?", ["Measure with `pytest --durations=20`","Install xdist","Delete integration tests","Buy a faster machine"], 0, "Usually a few tests or one fixture take most of the time."],
+  ["m", "pytest is silent for eight seconds before the first test. What do you look at?", ["The database","Imports and collection, with `python -X importtime`","The teardown of fixtures","The number of assertions"], 1, "Each test file imports the program and everything it needs."],
+  ["m", "`--durations` shows long times under `setup`. What is the likely reason?", ["The assertions are slow","The tests are too long","An expensive fixture is built too often","Python is too old"], 2, "Look at its scope: one container per session instead of one per test."],
+  ["m", "What does `pytest -n auto` do?", ["It runs each test several times","It chooses the number of tests by itself","It uses threads","It starts one worker process per core and hands out the tests"], 3, "From the plugin pytest-xdist."],
+  ["m", "Eight cores, and the run is only four times faster. Why is that normal?", ["Start-up, session fixtures per worker, shared resources and long single tests limit it","xdist uses only four cores","Half of the tests are skipped","The GIL"], 0, "And no run is shorter than its longest test."],
+  ["m", "What does `--dist loadfile` do?", ["It loads the tests from a file","All tests of one file go to the same worker","Each file runs in its own container","It sorts files by size"], 1, "So module fixtures are built once."],
+  ["m", "How do you give each xdist worker its own database?", ["With `scope=\"function\"`","With a random sleep","With the fixture `worker_id` in the name","xdist does that by itself"], 2, "`test_gw0`, `test_gw1` and so on."],
+  ["m", "Two workers want to start a server on port 8000. What is the best solution?", ["One of them waits","`--dist loadfile`","Turn xdist off","Port 0: the system chooses a free one"], 3, "Then ask the server for its real port."],
+  ["m", "What does `pytest --ff` do?", ["It runs the tests that failed last time first, then the rest","It stops at the first failure","It runs only failed tests","It switches off the fixtures"], 0, "Only the failed ones is `--lf`, stopping is `-x`."],
+  ["m", "What does pytest-testmon use to select tests?", ["The names of the tests","Which test ran through which code","The date of the files","The size of the change"], 1, "Changes outside of the Python code remain invisible to it."],
+  ["m", "When must all tests run in any case?", ["At each save","Never, if the selection is good","Before the merge into the main branch","Only before a release"], 2, "A selection may miss configuration, templates or dependencies."],
+  ["m", "What is the difference between tox and nox?", ["tox is only for Windows","nox cannot create environments","tox is faster","tox is described in a configuration file, nox in Python code"], 3, "Both create environments and run commands in them."],
+  ["m", "Why should a library be tested in an installed form and not from the source folder?", ["So that missing files and dependencies in the package are noticed","It is faster","pytest requires it","Otherwise coverage does not work"], 0, "In the source folder everything is always there."],
+  ["m", "In which order do the stages of a pipeline stand best?", ["End to end, integration, unit, lint","Lint and unit, integration, end to end","All in one job, one after the other","By the alphabet"], 1, "Fast and frequent errors first."],
+  ["m", "What is a suitable key for the cache of packages in CI?", ["The date","The name of the branch","The hash of the lock file","The number of the run"], 2, "If the lock file changes, the packages change."],
+  ["m", "CI was green yesterday and is red today, without a commit. What do you suspect?", ["pytest has an error","The tests are too fast","The cache is too large","A dependency without a fixed version has been updated"], 3, "A lock file and `uv sync --locked` prevent it."],
+  ["m", "What is wrong with `--reruns 2` for all tests?", ["Real races are hidden, since the second attempt is green","It does not work with xdist","It makes fixtures slower","Nothing"], 0, "If at all, then for marked tests and with a report."],
+  ["m", "How do you divide tests over four machines most fairly?", ["By file name","By measured duration","By number","At random"], 1, "pytest-split does so with the durations of earlier runs."],
+  ["m", "What is `cancel-in-progress` good for?", ["It stops at the first failed test","It deletes old artifacts","A new push cancels the outdated run of the same branch","It cancels slow tests"], 2, "That saves machines and waiting."],
+  ["m", "Thirty cases of a price rule run through HTTP and database. What do you suggest?", ["Run them at night","Mark them as slow","Parallelise them","One test through HTTP, the thirty cases as unit tests"], 3, "The rule is checked as well, a hundred times faster."],
+  ["o", `import heapq
+def finish(tests, workers):
+    free = [0] * workers
+    for t in tests:
+        heapq.heappush(free, heapq.heappop(free) + t)
+    return max(free)
+
+tests = [1, 1, 1, 1, 8]
+print(finish(tests, 2), finish(sorted(tests, reverse=True), 2))`, ["8 8","10 8","12 6","10 6"], 1, "If the long one comes last, one worker waits. The longest first is better."],
+  ["o", `def finish(tests, workers):
+    size = -(-len(tests) // workers)
+    return max(sum(tests[i:i + size]) for i in range(0, len(tests), size))
+
+tests = [30, 30, 1, 1]
+print(sum(tests), finish(tests, 2))`, ["62 31","62 32","62 60","60 60"], 2, "Both slow ones land in the same half. An equal number is not an equal time."],
+  ["o", `def speedup(serial, parallel, workers):
+    return round((serial + parallel) / (serial + parallel / workers), 1)
+
+print(speedup(0, 80, 8), speedup(20, 80, 8))`, ["8.0 8.0","8.0 6.4","6.4 3.3","8.0 3.3"], 3, "20 percent that cannot be shared, such as the start, reduce the gain from 8 to 3.3."],
+  ["o", `users = {"shop.price": ["shop.cart"], "shop.cart": ["shop.api", "tests.cart"], "shop.api": ["tests.api"]}
+
+def affected(name):
+    found = set()
+    for user in users.get(name, []):
+        found |= {user} | affected(user)
+    return found
+
+print(sorted(n for n in affected("shop.price") if n.startswith("tests")))`, ["['tests.api', 'tests.cart']","['tests.cart']","[]","['shop.cart', 'tests.cart']"], 0, "Price is used by cart, cart by api. So both tests are affected."],
+  ["o", `import socket
+with socket.socket() as a:
+    a.bind(("127.0.0.1", 0))
+    port = a.getsockname()[1]
+print(port != 0, 0 < port < 65536)`, ["False False","True False","True True","OSError: [Errno 98] Address already in use"], 2, "Port 0 means: give me any free one. Afterwards you can ask for its number.", {"local":"opens a socket"}],
+  ["o", `def database(worker_id):
+    return "test" if worker_id == "master" else f"test_{worker_id}"
+
+print([database(w) for w in ("master", "gw0", "gw1")])`, ["['test_master', 'test_gw0', 'test_gw1']","['test', 'test_gw0', 'test_gw1']","['test', 'test', 'test']","['master', 'gw0', 'gw1']"], 1, "Without `-n` the fixture worker_id contains the text master."],
+  ["o", `failed_last = {"test_c", "test_a"}
+tests = ["test_a", "test_b", "test_c", "test_d"]
+ff = sorted(tests, key=lambda t: t not in failed_last)
+lf = [t for t in tests if t in failed_last]
+print(ff, len(lf))`, ["['test_b', 'test_d', 'test_a', 'test_c'] 2","['test_a', 'test_b', 'test_c', 'test_d'] 2","['test_c', 'test_a', 'test_b', 'test_d'] 2","['test_a', 'test_c', 'test_b', 'test_d'] 2"], 3, "`--ff` runs all, the failed ones first; `--lf` only these. sorted is stable, so the order within the groups stays."],
+  ["o", `durations = {"setup": 0.0, "call": 0.0}
+for phase, seconds in [("setup", 2.0), ("call", 0.1)] * 30:
+    durations[phase] += seconds
+once = durations["setup"] / 30 + durations["call"]
+print(round(sum(durations.values())), round(once))`, ["63 5","63 33","60 3","63 2"], 0, "A fixture with 2 seconds, built once instead of thirty times."],
+  ["o", `import hashlib
+def key(lock):
+    return hashlib.sha256(lock.encode()).hexdigest()[:8]
+
+monday, tuesday, wednesday = "httpx==0.28.1", "httpx==0.28.1", "httpx==0.28.2"
+print(key(monday) == key(tuesday), key(tuesday) == key(wednesday))`, ["True True","False False","True False","False True"], 2, "The cache is valid as long as the lock file is the same."],
+  ["o", `p = 0.01
+suite = lambda n: round(100 * (1 - (1 - p) ** n))
+print(suite(1), suite(10), suite(100))`, ["1 10 100","1 10 63","1 1 1","1 5 50"], 1, "A hundred tests that each fail in one of a hundred runs: two of three runs are red without a reason."],
+  ["o", `stages = [("lint", 10, True), ("unit", 40, False), ("integration", 240, True)]
+waited = 0
+for name, seconds, ok in stages:
+    waited += seconds
+    if not ok:
+        break
+print(name, waited)`, ["integration 290","unit 40","lint 10","unit 50"], 3, "The error is known after 50 seconds, and nobody pays for the four minutes behind it."],
+  ["o", `class Clock:
+    now = 0
+    def sleep(self, s): self.now += s
+
+def poll(done, clock, limit=60):
+    while not done():
+        if clock.now >= limit:
+            return "gave up"
+        clock.sleep(5)
+    return "done"
+
+c = Clock()
+print(poll(lambda: c.now >= 20, c), c.now, poll(lambda: False, Clock()))`, ["done 20 gave up","done 25 gave up","done 60 gave up","gave up 60 gave up"], 0, "A minute of waiting is tested in microseconds, since the clock was passed in."],
+  ["t", "The test suite takes an hour. How do you proceed?", "I measure first: `--durations=20` shows the slowest tests and fixtures, `--collect-only` and `-X importtime` the start. Then I remove the largest brakes: sleeps, containers per module instead of per session, real network, too much data, rules that are tested through HTTP. That often halves the time without losing a test. Then I run in parallel with xdist, with a database, files and ports per worker. If that is not enough, I divide over several machines by measured duration. In between I measure again and again. The goal is ten seconds locally and ten minutes in CI."],
+  ["t", "What can go wrong with pytest-xdist, and how do you prevent it?", "The workers are separate processes, so everything outside is shared: database, files, ports, Redis. Without care the tests disturb each other and fail now and then. I give each worker its own database through `worker_id`, write only into `tmp_path` and use port 0. Session fixtures run once per worker; what may happen only once is protected by a file lock. The order is different, so hidden dependencies between tests appear; I find them beforehand with random order. And for small suites xdist is slower, since the start costs more than it saves."],
+  ["t", "Describe a good CI pipeline for a Python web application.", "At each push first the fast things: format, linting, types and unit tests, in about a minute. If they are green, the integration tests follow with a database of the same version as in production, in parallel. End-to-end tests and tests against foreign sandboxes run on the main branch or at night. Packages come from a cache with the lock file as key and are installed exactly as locked. An old run is cancelled by a new push, each job has a time limit, and reports are kept after failures too. All commands can be run locally in the same way."],
+  ["t", "Should CI run only the tests that a change affects?", "For the first answer on a branch it is sensible: a tool such as testmon knows which test runs through which code, and forty tests in place of twelve hundred answer within seconds. But the selection does not see everything: configuration, templates, SQL files, data and new versions of dependencies. Dynamic imports deceive it as well. So everything runs before the merge or in a merge queue. If the whole suite is fast, I leave the selection out, since it is one more part that can be wrong."],
+  ["t", "How do you keep red builds meaningful?", "Red must mean that something is broken. So I treat flaky tests as errors: find the reason, or quarantine with an owner and a date. Foreign services do not take part in blocking jobs. Versions are fixed by a lock file, and updates come as pull requests of their own, so that I see which one breaks something. I do not use automatic repetition for everything, as it hides races. If the main branch is red, repairing it has priority, or the change is taken back. And I count how often a run was red without a cause."],
+  ["t", "What do nox and tox do, and when do you need them?", "They create fresh virtual environments, install the package and its test dependencies and run commands, for several Python versions or variants of dependencies. tox describes this in a configuration, nox in Python functions, which is easier with conditions. For a library this is important, since it promises to work on many versions, and a job with the lowest permitted dependencies belongs to it. A second advantage is one command for laptop and CI. For an application with exactly one Python version and a lock file, `uv run pytest` is usually enough."],
+  ["t", "Why should you tidy up first and only then parallelise?", "Because parallel running does not remove waste but spreads it. A sleep of two seconds remains two seconds in each worker, and a badly chosen fixture is now built in every process. The gain is limited by the longest test and by everything that cannot be shared. If I first remove sleeps, repeated setup and wrong levels, the serial run may already be a third. Parallel running then multiplies this gain. Besides, each additional worker brings complexity, such as separate databases, which I would like to need as little as possible."],
+  ["t", "Which tests would you delete?", "Tests that would not turn red if the code were wrong: without assertions, or those that only check their mocks. Tests that say the same as others, for example the tenth value of the same class. Tests that hang on the implementation and break with each refactoring although nothing is wrong. Expensive end-to-end tests for something that a unit test checks more precisely. And flaky ones that nobody has repaired for months. Before deleting I ask what risk the test covers and whether another one covers it. A smaller suite that is trusted is worth more than a large one that is ignored."],
+  ["t", "How do you divide a suite over several CI machines, and what does it cost?", "I start several jobs with a number and give each a part. A division by names or by number is unfair, because slow tests stand together. pytest-split stores the measured durations and makes groups of equal length. Each machine pays for its own start: source, packages, database, often a minute, so more machines help only as long as the tests take clearly longer. Coverage files are collected and combined afterwards. I set `fail-fast: false`, so that all errors are visible, and look first whether fewer or faster tests would solve the problem."],
+  ["t", "How do you keep tests fast while you work on one module?", "I run only what belongs to it: the file or `-k`, with `-x --ff`, so that the last failure comes first and the run stops there. The unit tests need no database and no network, and heavy imports sit in the functions that need them, so that the start is quick. A watcher starts them at each save. The integration tests of the module I run before the commit, and everything runs in CI. If the quick run takes more than ten seconds, I look at `--durations` at once, before it becomes a habit not to run it."],
+  ["c", "Divide by duration", "Write `split(durations, groups)`. `durations` maps test names to seconds. Give each test, the longest first, to the group with the smallest sum so far (the first one if equal); equal durations in the order of the names. Return a list of `groups` lists of names. Tests with the duration None (never measured) count as the average of the known ones, or 1 if none is known.", `def split(durations, groups):
+    names = sorted(durations)
+    return [names[i::groups] for i in range(groups)]`, `D = {"a": 9, "b": 5, "c": 4, "d": 3, "e": 3}
+assert split(D, 2) == [["a", "d"], ["b", "c", "e"]], split(D, 2)
+assert split({"x": 1, "y": 1, "z": 1}, 2) == [["x", "z"], ["y"]]
+assert split({}, 3) == [[], [], []]
+assert split({"slow": 10, "new": None, "fast": 2}, 2) == [["slow"], ["new", "fast"]]
+assert split({"p": None, "q": None}, 2) == [["p"], ["q"]]
+got = split({f"t{i}": i for i in range(40)}, 4)
+sums = [sum(int(n[1:]) for n in g) for g in got]
+assert max(sums) - min(sums) <= 3 and sum(map(len, got)) == 40, sums`, `import heapq
+
+def split(durations, groups):
+    known = [s for s in durations.values() if s is not None]
+    average = sum(known) / len(known) if known else 1
+    tests = sorted((-(average if s is None else s), name) for name, s in durations.items())
+    result = [[] for _ in range(groups)]
+    free = [(0, i) for i in range(groups)]
+    for negative, name in tests:
+        total, i = heapq.heappop(free)
+        result[i].append(name)
+        heapq.heappush(free, (total - negative, i))
+    return result`],
+  ["c", "Which tests are affected?", "Write `affected(imports, changed)`. `imports` maps each module to the set of modules it imports. Return the sorted list of modules whose last part begins with `test_` and that reach one of the changed modules, directly or through others, or are changed themselves. Circular imports must not lead to an endless loop. If something was changed that is not in `imports` (such as \"pyproject.toml\"), return all tests.", `def affected(imports, changed):
+    return sorted(m for m, used in imports.items() if used & set(changed))`, `I = {"shop.price": set(), "shop.cart": {"shop.price", "json"}, "shop.api": {"shop.cart", "shop.mail"}, "shop.mail": {"shop.api"},
+     "tests.test_price": {"shop.price"}, "tests.test_api": {"shop.api"}, "tests.test_mail": {"shop.mail"}, "tests.helper": {"shop.price"}, "tests.test_misc": {"tests.helper"}, "tests.test_none": set()}
+assert affected(I, ["shop.price"]) == ["tests.test_api", "tests.test_mail", "tests.test_misc", "tests.test_price"], affected(I, ["shop.price"])
+assert affected(I, ["shop.mail"]) == ["tests.test_api", "tests.test_mail"]
+assert affected(I, ["tests.test_none"]) == ["tests.test_none"] and affected(I, []) == []
+assert len(affected(I, ["pyproject.toml"])) == 5`, `def affected(imports, changed):
+    is_test = lambda name: name.rpartition(".")[2].startswith("test_")
+    if not set(changed) <= imports.keys():
+        return sorted(filter(is_test, imports))
+    used_by = {name: set() for name in imports}
+    for name, used in imports.items():
+        for other in used & imports.keys():
+            used_by[other].add(name)
+    seen, todo = set(changed), list(changed)
+    while todo:
+        new = used_by[todo.pop()] - seen
+        seen |= new
+        todo += new
+    return sorted(filter(is_test, seen))`],
+  ["c", "Where does the time go?", "Write `slowest(records, n=3, at_least=0.005)`. `records` are tuples (test, phase, seconds). Return the `n` slowest single records as texts `\"1.50s call     test_a\"` (seconds with two digits, the phase padded to 8 characters), the longest first, equal ones in the given order. Leave out those below `at_least`. Add as the last line `\"total 3.20s, setup 40%\"` for all records, also those left out; without records `\"total 0.00s, setup 0%\"`.", `def slowest(records, n=3, at_least=0.005):
+    return [f"{s}s {phase} {test}" for test, phase, s in records[:n]]`, `R = [("test_a", "setup", 1.0), ("test_a", "call", 0.5), ("test_a", "teardown", 0.001), ("test_b", "call", 1.0), ("test_c", "setup", 0.25)]
+assert slowest(R) == ["1.00s setup    test_a", "1.00s call     test_b", "0.50s call     test_a", "total 2.75s, setup 45%"], slowest(R)
+assert slowest(R, n=10)[:-1] == ["1.00s setup    test_a", "1.00s call     test_b", "0.50s call     test_a", "0.25s setup    test_c"]
+assert slowest(R, n=1, at_least=2) == ["total 2.75s, setup 45%"]
+assert slowest([]) == ["total 0.00s, setup 0%"]`, `def slowest(records, n=3, at_least=0.005):
+    shown = sorted((r for r in records if r[2] >= at_least), key=lambda r: -r[2])[:n]
+    total = sum(s for *_, s in records)
+    setup = sum(s for _, phase, s in records if phase == "setup")
+    share = setup / total if total else 0
+    return [f"{s:.2f}s {phase:8} {test}" for test, phase, s in shown] + [f"total {total:.2f}s, setup {share:.0%}"]`],
+],
+/* == end test-speed-ci == */
 };
