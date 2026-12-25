@@ -593,4 +593,419 @@ assert count(d.clear) == 1 and count(d.clear) == 0 and d == {}`, `class Tracked(
             self.on_change()`],
 ],
 /* == end orm-mapping == */
+/* == session-unit-of-work == */
+'session-unit-of-work': [
+  ["m", "What is the identity map?", ["A table with all keys of the database","A dictionary in the session: one object for each loaded row","A cache for the whole program","A list of all sessions"], 1, "So two queries in one session give the same object for the same row."],
+  ["m", "What does `session.add(obj)` send to the database?", ["Nothing, the object is only noted","An INSERT","An INSERT and a COMMIT","A SELECT for the key"], 0, "The INSERT comes with the flush."],
+  ["m", "What is the difference between flush and commit?", ["There is none","Flush makes changes final, commit sends them","Flush sends SQL in the open transaction, commit makes it final","Flush is only for deletes"], 2, "A commit always flushes first."],
+  ["m", "When does autoflush send your changes?", ["Every second","After each `add`","Only at the end of the program","Before each query of the session"], 3, "So the query sees your own changes."],
+  ["m", "An object was made with `Dish(…)` and not added. What is its state?", ["pending","transient","persistent","detached"], 1, "The session knows nothing about it."],
+  ["m", "Which state has an object after the session was closed?", ["transient","pending","detached","deleted"], 2, "The row still exists, but no session looks after the object."],
+  ["m", "Why does `print(dish.name)` after a commit send a SELECT?", ["The commit expired the object, so its values are loaded again","`print` always asks the database","The name was never stored","The connection was closed"], 0, "`expire_on_commit=False` keeps the values."],
+  ["m", "What causes a `DetachedInstanceError`?", ["Two objects with the same key","A wrong password","A missing primary key","A value has to be loaded, but the object has no session any more"], 3, "Expired columns and relationships that were never loaded are the usual cases."],
+  ["m", "You catch an `IntegrityError` from a flush and go on with a query. What happens?", ["The query works","`PendingRollbackError`, until you call `rollback()`","The insert is repeated","The session is closed"], 1, "The session demands a decision, since part of the changes did not get through."],
+  ["m", "Which kind of statement does a flush send first?", ["Deletes","Updates","Inserts, parents before children","In the order of your lines"], 2, "So replacing a unique value by delete and add needs a flush in between."],
+  ["m", "How do you let only one risky step fail?", ["`with session.begin_nested():` around it","`session.commit()` before and after it","`except: pass`","With a second engine"], 0, "A savepoint takes back this step only."],
+  ["m", "What does `session.merge(obj)` return?", ["None","The same object, now added","A copy without a key","The object of this session, onto which the values were copied"], 3, "The object that you passed stays outside."],
+  ["m", "Who should call `commit`?", ["Every function that adds something","Whoever opened the session","The mapped class","The database"], 1, "Then a task is one transaction."],
+  ["m", "May two threads share one session?", ["Yes, it has a lock","Yes, if they only write","No, each needs its own","Only with PostgreSQL"], 2, "It has one connection and one list of changes. The engine may be shared."],
+  ["m", "`dish.stock -= 1` in two requests at once. What is the danger?", ["One of the changes is lost","The row is deleted","The session merges them","Both fail in every case"], 0, "Both read the same number and write the same result."],
+  ["m", "What does `dish.stock = Dish.stock - 1` do on the flush?", ["It writes the number from Python","It raises a TypeError","It reads the row twice","It sends `SET stock = stock - 1`"], 3, "The database calculates, so no sale is lost."],
+  ["m", "What does a `StaleDataError` tell you when a version column is used?", ["The table is old","Somebody changed the row since you loaded it","The migration is missing","The connection was idle"], 1, "The UPDATE with the old version number hit no row."],
+  ["m", "Another program changed a price. You run the same `select` again in your session. What do you see in the loaded object?", ["The new price","An error","The old price, unless you refresh","None"], 2, "Loaded values are not overwritten. Use `refresh` or `populate_existing`."],
+  ["m", "Why is `commit()` inside a loop over rows usually wrong?", ["A failure in the middle leaves half of the data, and it is slow","Only one commit is allowed per session","The loop ends after it","The objects lose their keys"], 0, "The rows belong together, so commit once at the end."],
+  ["m", "When does a new session take a connection from the pool?", ["When it is created","With `add`","Only on commit","With the first SQL that is sent"], 3, "And it gives it back on commit, rollback or close."],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    d = Dish()
+    s.add(d)
+    a = d.id
+    s.flush()
+    print(a, d.id)`, ["1 1","None 1","None None","0 1"], 1, "The key comes with the INSERT, so with the flush.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add(Dish(id=7)); s.commit()
+    x = s.get(Dish, 7)
+    y = s.scalars(select(Dish)).one()
+with Session(e) as t:
+    z = t.get(Dish, 7)
+print(x is y, x is z)`, ["True False","True True","False False","False True"], 0, "One object per row and session. Another session has its own.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add(Dish(id=1))
+    s.flush()
+with Session(e) as s:
+    print(s.get(Dish, 1))`, ["1","Dish(id=1)","sqlalchemy.exc.NoResultFound","None"], 3, "The first session was closed without a commit, so the row was rolled back.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    n: Mapped[int]
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    a, b = Dish(n=1), Dish(n=2)
+    s.add(a)
+    print(len(s.new), len(s.dirty), end=" ")
+    s.commit()
+    a.n = 5
+    s.add(b)
+    print(len(s.new), len(s.dirty))`, ["1 0 2 0","1 1 1 1","1 0 1 1","0 0 1 1"], 2, "After the commit `a` is persistent and changed, `b` is new.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm.exc import DetachedInstanceError
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+for keep in (True, False):
+    with Session(e, expire_on_commit=keep) as s:
+        d = Dish(); s.add(d); s.commit()
+    try:
+        print(d.id, end=" ")
+    except DetachedInstanceError:
+        print("detached", end=" ")`, ["1 2","detached 2","detached detached","1 detached"], 1, "With `expire_on_commit=False` the values stay in the object.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add(Dish(id=1, name="Soup")); s.commit()
+    mine = Dish(id=1, name="Stew")
+    m = s.merge(mine)
+    print(m is mine, mine in s, s.get(Dish, 1).name)`, ["False False Stew","True True Stew","False True Soup","False False Soup"], 0, "The values are copied onto the object of the session.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    old = Dish(name="Soup"); s.add(old); s.commit()
+    s.delete(old)
+    s.add(Dish(name="Soup"))
+    try:
+        s.commit(); print("fine")
+    except IntegrityError:
+        print("IntegrityError")`, ["fine","None","StaleDataError","IntegrityError"], 3, "The insert is sent before the delete. A flush in between helps.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, inspect
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    d = Dish(); s.add(d); s.flush()
+    a = inspect(d).persistent
+    s.rollback()
+    print(a, inspect(d).persistent, inspect(d).transient)`, ["True True False","False False True","True False True","True False False"], 2, "The rollback took the row back, so the object is as it was before `add`.", {"lib":"SQLAlchemy 2"}],
+  ["o", `class Session:
+    def __init__(self): self.map, self.loads = {}, 0
+    def get(self, key):
+        if key not in self.map:
+            self.loads += 1
+            self.map[key] = {"id": key}
+        return self.map[key]
+s = Session()
+a, b, c = s.get(1), s.get(1), s.get(2)
+print(s.loads, a is b, a == {"id": 1})`, ["3 False True","2 True True","1 True True","2 False True"], 1, "The idea of the identity map: load once, then give the same object."],
+  ["o", `log = []
+class Tx:
+    def __enter__(self): log.append("begin"); return self
+    def __exit__(self, t, e, tb): log.append("rollback" if t else "commit")
+try:
+    with Tx():
+        log.append("a")
+        with Tx():
+            1 / 0
+except ZeroDivisionError:
+    pass
+print(log)`, ["['begin', 'a', 'begin', 'rollback', 'rollback']","['begin', 'a', 'begin', 'rollback', 'commit']","['begin', 'a', 'begin', 'commit', 'rollback']","['begin', 'a', 'rollback']"], 0, "The exception leaves both blocks. To save the outer one, catch it inside."],
+  ["o", `from sqlalchemy import create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    n: Mapped[int]
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+sent = []
+with Session(e) as s:
+    d = Dish(n=1); s.add(d); s.commit(); d.n
+    event.listen(e, "before_cursor_execute", lambda c, cu, q, *a: sent.append(q.split()[0]))
+    d.n = 2; d.n = 3
+    s.flush()
+    d.n = 3
+    s.flush()
+print(sent)`, ["['UPDATE', 'UPDATE', 'UPDATE']","['UPDATE', 'UPDATE']","[]","['UPDATE']"], 3, "One UPDATE with the last value, and none if nothing is different.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    n: Mapped[int]
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+with Session(e) as s:
+    d = Dish(n=5); s.add(d); s.commit()
+    d.n = Dish.n - 1
+    print(type(d.n).__name__, end=" ")
+    s.commit()
+    print(d.n)`, ["int 4","Dish 4","BinaryExpression 4","BinaryExpression 5"], 2, "Until the flush the attribute holds an expression. Then the new value is loaded.", {"lib":"SQLAlchemy 2"}],
+  ["t", "What does a session do, and why is it not simply a connection?", "It is a workspace for one task. It keeps an identity map, so each row has exactly one object, and it remembers which objects are new, changed or deleted. On a flush it writes these changes in the right order, inside one transaction. It takes a connection from the pool with the first SQL and gives it back on commit, rollback or close. A connection only sends statements and knows nothing about objects. So a session is cheap, short-lived and belongs to one request or job."],
+  ["t", "Describe the life of a mapped object with its states.", "After creating it is transient: an ordinary object. With add it is pending, noted but without a row and key. The flush writes the INSERT, then it is persistent, has its key and stands in the identity map; loaded objects start here. After a commit it is still persistent, but expired. delete marks it, and the flush removes the row. When the session closes, it is detached: the row exists, but nothing can be loaded any more. After a rollback a new object is transient again."],
+  ["t", "Flush and commit: explain the difference, and when do you call flush yourself?", "A flush sends the collected changes as SQL, but the transaction stays open: others do not see them, and rollback is possible. A commit flushes and then makes everything final, and by default it expires the objects. Usually I do not call flush, because it happens before each query and in the commit. I call it when I need a new key, when I want to learn about a broken rule while I can still react, or between a delete and an insert with the same unique value."],
+  ["t", "What is behind `DetachedInstanceError`, and how do you avoid it in a web service?", "An attribute has to be loaded, but the object no longer has a session. Usually the commit expired its values, or a relationship was never loaded, and then the session was closed. In a web service I keep one session open for the whole request, set expire_on_commit=False, load the relationships that the answer needs in advance, and turn the objects into output schemas while the session is still there. I do not solve it with a global session, because this brings old values and problems with threads."],
+  ["t", "Why does a query fail with `PendingRollbackError` although it is correct?", "An earlier flush has failed, for example because of a unique rule, and the exception was caught without a rollback. The transaction is broken, and the session does not know whether the rest should be saved without the failed part. So it refuses everything until I decide with rollback. After it, all changes since the last commit are gone and objects are loaded again. If only one step may fail, I put it into begin_nested, so that only the savepoint is taken back."],
+  ["t", "Where should a session be opened and closed in a web application?", "At the edge: one per request, by a dependency or a middleware, with a sessionmaker that was made once. The functions of the business logic get the session as an argument, load, change, add and at most flush. The place that opened it commits at the end or rolls back on an exception. So one request is one transaction, and the functions can be combined. Never one session for all requests, since it is not safe for threads and tasks, keeps old values, and holds its transaction open."],
+  ["t", "How do you prevent lost updates when working with the ORM?", "The normal way obj.n -= 1 reads in Python and writes a number, so two requests can overwrite each other. For simple counting I assign an expression, obj.n = Cls.n - 1, and the database calculates; a CHECK rule prevents negative values. If I need to decide in Python, I load the row with with_for_update, so the second one waits. For forms that stay open for minutes I use a version column: the UPDATE checks the version, and a StaleDataError tells me that somebody was quicker."],
+  ["t", "What is autoflush, why does it exist, and when does it disturb?", "Before each query the session writes its open changes, so that the result includes them. Without it I would add a dish and not find it in the next query. It disturbs when an unfinished object is already in the session: a lookup query then writes it, and a NOT NULL rule fails, with a message that seems to come from the query. The remedy is order: load what is needed, build the object, add it last. If this is not possible, no_autoflush for these few lines."],
+  ["t", "Compare the unit of work of SQLAlchemy with an active record such as in Django.", "In Django each object saves itself: save sends SQL at once, and I decide about order and transactions with atomic. In SQLAlchemy objects know nothing about saving. The session notices changes, sorts them, joins equal inserts and writes everything at the flush. That saves statements and makes a task one transaction by nature, and one row is always one object. The price is that one has to know when SQL is sent, and what expired and detached mean. With Django this is more direct, but two objects can stand for the same row."],
+  ["t", "A nightly job loads 500,000 rows with one session and gets slower and uses more and more memory. Why, and what do you do?", "The session keeps what I hold on to and everything that has changed or is new, and each autoflush looks through the changed objects. So the work grows with the number of objects. I would go through the rows in portions, with yield_per or by key, commit after each portion and clear the session with expunge_all, or use a new session per portion. If only a calculation is needed, an UPDATE in the database is better. For writing many rows I pass lists of dictionaries to insert instead of making objects."],
+  ["c", "A tiny session", "Write `Session(db)` for a dictionary `db` of the form `{id: {\"name\": …}}`. `get(id)` returns an `Obj` with `id` and the fields as attributes, always the same object for the same id, or `None`. `add(obj)` notes a new `Obj(name=\"…\")`. `flush()` writes new objects (id = highest id + 1, starting at 1) and changed ones to `db` and returns the list of what was written, such as `[\"INSERT 3\", \"UPDATE 1\"]`, inserts first. Objects without a real difference are not written. `rollback()` takes back everything since the last `commit()`, also what has been flushed; loaded objects then have their old values again, and new ones have `id = None`. `commit()` flushes.", `class Obj:
+    def __init__(self, **fields):
+        self.id = None
+        self.__dict__.update(fields)
+
+class Session:
+    def __init__(self, db):
+        self.db = db
+    def get(self, id):
+        return Obj(**self.db[id])`, `db = {1: {"name": "Soup", "n": 5}, 2: {"name": "Bread", "n": 9}}
+s = Session(db)
+soup = s.get(1)
+assert soup is s.get(1) and soup.id == 1 and soup.name == "Soup" and s.get(99) is None
+assert s.flush() == []
+soup.n = 4; soup.n = 3
+cake = Obj(name="Cake", n=1)
+s.add(cake)
+assert cake.id is None and 3 not in db and db[1]["n"] == 5, "nothing is written before the flush"
+assert s.flush() == ["INSERT 3", "UPDATE 1"]
+assert cake.id == 3 and db[3] == {"name": "Cake", "n": 1} and db[1] == {"name": "Soup", "n": 3}
+assert s.get(3) is cake and s.flush() == []
+soup.n = 3
+assert s.flush() == [], "no difference"
+s.rollback()
+assert db == {1: {"name": "Soup", "n": 5}, 2: {"name": "Bread", "n": 9}}, db
+assert soup.n == 5 and cake.id is None and s.get(3) is None
+s.add(cake)
+soup.n = 0
+s.commit()
+assert db[3]["name"] == "Cake" and db[1]["n"] == 0
+soup.n = 77
+s.rollback()
+assert soup.n == 0 and db[1]["n"] == 0 and s.get(3) is cake, "the rollback goes back to the commit"
+empty = {}
+t = Session(empty)
+t.add(Obj(name="first"))
+assert t.flush() == ["INSERT 1"] and empty == {1: {"name": "first"}}`, `class Obj:
+    def __init__(self, **fields):
+        self.id = None
+        self.__dict__.update(fields)
+
+def fields(obj):
+    return {k: v for k, v in vars(obj).items() if k != "id"}
+
+class Session:
+    def __init__(self, db):
+        self.db, self.map, self.new = db, {}, []
+        self._remember()
+
+    def _remember(self):
+        self.saved = {key: dict(row) for key, row in self.db.items()}
+
+    def get(self, id):
+        if id not in self.map:
+            if id not in self.db:
+                return None
+            obj = Obj(**self.db[id])
+            obj.id = id
+            self.map[id] = obj
+        return self.map[id]
+
+    def add(self, obj):
+        if obj.id is None and obj not in self.new:
+            self.new.append(obj)
+
+    def flush(self):
+        log = []
+        for obj in self.new:
+            obj.id = max(self.db, default=0) + 1
+            self.db[obj.id] = fields(obj)
+            self.map[obj.id] = obj
+            log.append(f"INSERT {obj.id}")
+        self.new = []
+        for id, obj in self.map.items():
+            if self.db[id] != fields(obj):
+                self.db[id] = fields(obj)
+                log.append(f"UPDATE {id}")
+        return log
+
+    def commit(self):
+        self.flush()
+        self._remember()
+
+    def rollback(self):
+        self.db.clear()
+        self.db.update({key: dict(row) for key, row in self.saved.items()})
+        self.new = []
+        for id, obj in list(self.map.items()):
+            if id in self.db:
+                for name in fields(obj):
+                    delattr(obj, name)
+                obj.__dict__.update(self.db[id])
+            else:
+                del self.map[id]
+                obj.id = None`],
+  ["c", "Selling tickets", "There are the classes `Show(id, title, free)` and `Ticket(id, show_id, guest)`. Write `sell(session, show_id, guests)`: it sells one ticket for each name in the list and returns the list of the new ticket numbers. If the show does not exist, it raises a `LookupError`, and if there are not enough seats, a `ValueError`; then nothing is changed. The seats must be calculated **in the database** (`free = free - n`, and only if enough are free), so that two sessions do not sell a seat twice. The function does **not** commit.", `def sell(session, show_id, guests):
+    show = session.get(Show, show_id)
+    show.free -= len(guests)
+    tickets = [Ticket(show_id=show_id, guest=g) for g in guests]
+    session.add_all(tickets)
+    session.commit()
+    return [t.id for t in tickets]`, `import os, tempfile
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Show(Base):
+    __tablename__ = "show"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    free: Mapped[int]
+class Ticket(Base):
+    __tablename__ = "ticket"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    show_id: Mapped[int]
+    guest: Mapped[str]
+globals().update(Show=Show, Ticket=Ticket)
+engine = create_engine("sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db"))
+Base.metadata.create_all(engine)
+with Session(engine) as s:
+    s.add(Show(id=1, title="Hamlet", free=5)); s.commit()
+def state():
+    with Session(engine) as x:
+        return x.get(Show, 1).free, x.scalar(select(func.count()).select_from(Ticket))
+with Session(engine) as s:
+    ids = sell(s, 1, ["Ann", "Bob"])
+    assert len(set(ids)) == 2 and all(isinstance(i, int) for i in ids), ids
+    assert s.get(Show, 1).free == 3, "the session sees the new number"
+    s.rollback()
+assert state() == (5, 0), "sell must not commit"
+with Session(engine) as a, Session(engine) as b:
+    a.get(Show, 1); old = b.get(Show, 1)      # both have seen 5 free seats
+    sell(a, 1, ["Ann", "Bob"]); a.commit()
+    sell(b, 1, ["Cem"]); b.commit()
+assert state() == (2, 3), f"a sale was lost: {state()}"
+with Session(engine) as s:
+    for args, error in (((1, ["x"] * 3), ValueError), ((9, ["x"]), LookupError)):
+        try:
+            sell(s, *args)
+        except error:
+            s.commit()
+        else:
+            raise AssertionError(f"{error.__name__} expected")
+assert state() == (2, 3)
+engine.dispose()`, `from sqlalchemy import update
+
+def sell(session, show_id, guests):
+    n = len(guests)
+    hit = session.execute(update(Show).where(Show.id == show_id, Show.free >= n).values(free=Show.free - n))
+    show = session.get(Show, show_id, populate_existing=True)
+    if show is None:
+        raise LookupError(f"no show {show_id}")
+    if hit.rowcount == 0:
+        raise ValueError(f"only {show.free} seats left")
+    tickets = [Ticket(show_id=show_id, guest=g) for g in guests]
+    session.add_all(tickets)
+    session.flush()
+    return [t.id for t in tickets]`, {"lib":"SQLAlchemy 2"}],
+  ["c", "Import with savepoints", "The class `Dish(id, name, price)` has a unique `name`, and `price` must be positive in the database. Write `load(session, rows)`: for each dictionary of `rows` a dish is saved. If the name already exists, its price is changed. A row that breaks a rule of the database is skipped, the others stay. Return `{\"new\": …, \"changed\": …, \"failed\": [positions]}`; a row with the same price as before counts neither as new nor as changed. Do not commit.", `def load(session, rows):
+    for row in rows:
+        session.add(Dish(**row))
+        session.commit()
+    return {"new": len(rows), "changed": 0, "failed": []}`, `from sqlalchemy import CheckConstraint, create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Dish(Base):
+    __tablename__ = "dish"
+    __table_args__ = (CheckConstraint("price > 0"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    price: Mapped[int]
+globals().update(Dish=Dish)
+engine = create_engine("sqlite://")
+@event.listens_for(engine, "connect")
+def _c(dbapi, rec): dbapi.isolation_level = None
+@event.listens_for(engine, "begin")
+def _b(conn): conn.exec_driver_sql("BEGIN")
+Base.metadata.create_all(engine)
+with Session(engine) as s:
+    s.add_all([Dish(name="Soup", price=5), Dish(name="Bread", price=2)]); s.commit()
+    rows = [{"name": "Cake", "price": 4}, {"name": "Soup", "price": 6}, {"name": "Tea", "price": -1}, {"name": "Bread", "price": 2}, {"name": "Bread", "price": 0}, {"name": None, "price": 3}, {"name": "Cake", "price": 7}]
+    result = load(s, rows)
+    assert result == {"new": 1, "changed": 2, "failed": [2, 4, 5]}, result
+    now = {d.name: d.price for d in s.scalars(select(Dish))}
+    assert now == {"Soup": 6, "Bread": 2, "Cake": 7}, now
+    s.rollback()
+    assert {d.name: d.price for d in s.scalars(select(Dish))} == {"Soup": 5, "Bread": 2}, "load must not commit"
+    assert load(s, []) == {"new": 0, "changed": 0, "failed": []}`, `from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+def load(session, rows):
+    result = {"new": 0, "changed": 0, "failed": []}
+    for i, row in enumerate(rows):
+        dish = session.scalars(select(Dish).where(Dish.name == row["name"])).one_or_none()
+        if dish and dish.price == row["price"]:
+            continue
+        try:
+            with session.begin_nested():
+                if dish:
+                    dish.price = row["price"]
+                else:
+                    session.add(Dish(**row))
+        except IntegrityError:
+            result["failed"].append(i)
+        else:
+            result["changed" if dish else "new"] += 1
+    return result`, {"lib":"SQLAlchemy 2"}],
+],
+/* == end session-unit-of-work == */
 };

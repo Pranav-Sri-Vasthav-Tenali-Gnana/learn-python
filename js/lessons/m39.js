@@ -431,4 +431,265 @@ one table: ['id', 'kind', 'name', 'visits', 'tax_number', 'words']
   cheat: ["`class Base(DeclarativeBase)` with `metadata` and `type_annotation_map`.","`Mapped[str]` is NOT NULL, `Mapped[str | None]` may be NULL.","`Annotated[int, mapped_column(primary_key=True)]` for repeated columns.","`naming_convention` before the first migration.","`__table_args__ = (UniqueConstraint(…), CheckConstraint(…, name=…))`.","`default` on saving, `server_default` in the table, `onupdate` on changing.","`MutableDict.as_mutable(JSON)` or assign a new dictionary.","`MappedAsDataclass`: `init=False`, `kw_only=True`, `eq=False`."],
 }),
 /* == end orm-mapping == */
+/* == session-unit-of-work == */
+'session-unit-of-work': lesson({
+  min: 34,
+  learn: ["Say what a session remembers","Name the state of any object","Keep flush and commit apart","Predict when SQL is sent","Avoid DetachedInstanceError","Give each request its own session"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["obj","Objects","user","transient, pending, persistent"],["sess","Session","layers","identity map, changes"],["tx","Transaction","lock","flush, commit, rollback"],["db","Database","db","rows"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The restaurant", h: "Who carries the order to the kitchen?", 
+      p: ["In a restaurant the waiter does not run to the kitchen for each word of a guest. They write everything on a pad, correct it, and take it there in one go. The kitchen gets a list in a sensible order. The session of SQLAlchemy is such a waiter. You change objects, and it remembers what has changed. At the right moment it writes all of it to the database, in the right order and in one transaction.",
+          "Our program keeps dishes with price and stock, and orders. The first version works, but it puzzles its authors. A `print` after the commit sends a query. Two queries give the same object. After the block, `dish.name` raises an error with a long name. An error in one place makes the next, quite innocent query fail. None of this is accidental. If you know what the session remembers and when it writes, all four can be explained."],
+      c: ["key","The session collects changes and writes them together. This is the unit of work."], on: ["sess"], o: {"mem":{"l":"The restaurant","c":["dish.stock -= 1, a new Order","session.commit()","UPDATE and INSERT in one transaction"],"hl":[2]}},
+      f: [["sess","mem","good","session.commit()"]], note: "with Session(engine) as session: …; session.commit()", m: ["dish.stock -= 1, a new Order","session.commit()","UPDATE and INSERT in one transaction"] },
+    { tag: "THEORY", n: "What is in a session", h: "What does this object remember?", 
+      p: ["Three things. First the **identity map**, a dictionary from key to object: `(Dish, 7)` gives this one `Dish`. Second the list of changes: which objects are new, which have changed, which are to be deleted. You see them in `session.new`, `session.dirty` and `session.deleted`. Third a transaction with a connection from the pool. It is not taken when the session is made but with the first SQL, and it is given back on commit, rollback or close.",
+          "So a session is not a connection and not a cache for the whole program. It is a workspace for one task: a request, a job, a command. It is cheap to make, so make a new one each time. If it lives too long, it holds old values, and its open transaction disturbs the database. If two threads use it at once, everything gets mixed up. Remember it as a pad for one table in the restaurant, not as the book of the house."],
+      c: ["key","Identity map, list of changes, transaction. A workspace for one task, not a store for the program."], on: ["sess"], o: {"mem":{"l":"What is in a session","c":["Session(engine)","first query","takes a connection and begins a transaction"],"hl":[2]}},
+      f: [["sess","mem","good","first query"]], note: "session.new, session.dirty, session.deleted, session.identity_map", m: ["Session(engine)","first query","takes a connection and begins a transaction"] },
+    { tag: "CONCEPT", n: "Identity map", h: "Why do two queries give the same object?", 
+      p: ["`a = session.get(Dish, 7)` and, somewhere else, `b = session.scalars(select(Dish).where(Dish.name == \"Soup\")).one()`. If it is the same row, then `a is b`. In one session there is exactly one object for each row. That is important, because otherwise you could change the price in one and the stock in the other, and the second save would overwrite the first. `session.get` even looks in the map first and saves the query if the object is there.",
+          "A `select` always goes to the database, for only there can it be decided which rows fit. But if a row belongs to an object that is already loaded, the object **keeps its values**, and the fresh ones from the row are ignored. So within a session you do not see what others have changed in the meantime. If you need the new state: `session.refresh(dish)`, or `.execution_options(populate_existing=True)` for a whole query."],
+      c: ["warn","One row, one object. A second query does not overwrite loaded values."], on: ["sess"], o: {"mem":{"l":"Identity map","c":["get(Dish, 7) twice","identity map","one SELECT, the same object"],"hl":[2]}},
+      f: [["sess","mem","good","identity map"]], note: "session.get(Dish, 7) is session.get(Dish, 7)   # True", m: ["get(Dish, 7) twice","identity map","one SELECT, the same object"] },
+    { tag: "CONCEPT", n: "Four states", h: "Does this object belong to the session?", 
+      p: ["`Dish(name=\"Soup\")` is **transient**: an ordinary object of which nobody knows. After `session.add(dish)` it is **pending**: noted, but without a row and without a key. After the flush it is **persistent**: it has a row and a key and stands in the identity map. Objects from a query are persistent from the start. And when the session is closed, they become **detached**: the row exists, but nobody looks after the object any more.",
+          "With `session.delete(dish)` an object is marked, and with the flush the row disappears. `inspect(dish)` shows the state: `.transient`, `.pending`, `.persistent`, `.detached`. You rarely need this in the program, but in your head always. Almost every strange message of the ORM comes down to the question of the state. “Why is `dish.id` still `None`?” It is pending. “Why is my change not saved?” It is detached, or was never added."],
+      c: ["key","transient → add → pending → flush → persistent → close → detached."], on: ["obj"], o: {"mem":{"l":"Four states","c":["Dish(\"Soup\"), session.add","pending","id is None until the flush"],"hl":[2]}},
+      f: [["obj","mem","good","pending"]], note: "from sqlalchemy import inspect; inspect(dish).persistent", m: ["Dish(\"Soup\"), session.add","pending","id is None until the flush"] },
+    { tag: "CONCEPT", n: "Flush", h: "When is SQL sent?", 
+      p: ["A flush writes the noted changes to the database, but inside the open transaction. Others do not see them yet, and they can still be rolled back. After it, new objects have their key. You seldom call `session.flush()` yourself. It happens by itself in the commit and also **before every query**, which is called autoflush. That makes sense: if you have just added a dish and then ask for all dishes, it should be among them.",
+          "Call flush yourself when you need something from the database now: the new key, a value filled in by it, or the certainty that a unique rule is not broken while you can still react. If you change an attribute three times between two flushes, only one `UPDATE` with the last value is sent. And if you set it to the value it had before, none at all. The session compares and only writes what is really different."],
+      c: ["key","Flush = send SQL in the open transaction. Commit = flush and then make it final."], on: ["tx"], o: {"mem":{"l":"Flush","c":["session.add(dish), then a select","autoflush","INSERT first, then SELECT"],"hl":[2]}},
+      f: [["tx","mem","good","autoflush"]], note: "session.add(order); session.flush(); print(order.id)", m: ["session.add(dish), then a select","autoflush","INSERT first, then SELECT"] },
+    { tag: "THEORY", n: "The right order", h: "Who sorts the INSERTs?", 
+      p: ["You add an order with three items, change the stock of two dishes and delete a table reservation, in any order. On the flush the session sorts: first inserts, parents before children, since the item needs the key of the order. Then updates, then deletes, children before parents. It takes the new key of the order and puts it into the items. Equal inserts are sent together as a pack. You write down what should be, and not in which order it has to happen.",
+          "This also has a limit that surprises people. If you delete an object with a unique name and add a new one with the same name, then the insert comes first and fails with an `IntegrityError`. In such a case a `session.flush()` after the delete helps, or simply change the old object. And as soon as you use `session.execute(update(...))`, you bypass this sorting: that is sent at once, after an autoflush."],
+      c: ["warn","Inserts come before deletes. Delete and new with the same unique value: flush in between."], on: ["sess"], o: {"mem":{"l":"The right order","c":["order + 3 items + stock","flush","INSERT order, INSERT items, UPDATE dish"],"hl":[2]}},
+      f: [["sess","mem","good","flush"]], note: "session.delete(old); session.flush(); session.add(new)", m: ["order + 3 items + stock","flush","INSERT order, INSERT items, UPDATE dish"] },
+    { tag: "PROBLEM", n: "After the commit", h: "Why does a print send a query?", 
+      p: ["After `session.commit()` all objects are **expired**: their values are thrown away. The next access to `dish.name` loads the row again. This is careful, for after the end of the transaction others may have changed the row. But it is often a surprise. A loop over 100 objects after a commit sends 100 queries. And an access after the end of the session fails, because no session is there that could load anything.",
+          "With `expire_on_commit=False` the values stay. For web services this is the usual choice: change, commit, build the answer from the object, done. The session ends directly afterwards anyway, so old values are no danger. For asyncio it is even necessary, because a hidden query is not allowed there. In a long-running session, however, the default is right. Values that the database calculated in an `UPDATE` have to be loaded in any case."],
+      c: ["key","Commit throws away the loaded values. For web requests set `expire_on_commit=False`."], bad: ["sess"], o: {"mem":{"l":"After the commit","c":["commit, then dish.name","expired","a new SELECT for this row"],"hl":[2]}},
+      f: [["sess","mem","bad","expired"]], note: "SessionLocal = sessionmaker(engine, expire_on_commit=False)", m: ["commit, then dish.name","expired","a new SELECT for this row"] },
+    { tag: "PROBLEM", n: "DetachedInstanceError", h: "Why does the object not work any more outside?", 
+      p: ["“Instance <Dish> is not bound to a Session; attribute refresh operation cannot proceed.” A function opens a session, loads a dish, commits, closes and returns the object. Outside, `dish.name` wants to load the row again, but the session is gone. With a relationship it is the same: `order.items` was never loaded, and nobody can do it now. The object is not broken. It is only detached, and what was not loaded is missing.",
+          "Three ways out. Do the work with the object while the session is open; that is the best one, so open the session further out, around the whole request. Or load everything that is needed in advance and set `expire_on_commit=False`. Or return no mapped object at all but a small dataclass with the values. A bad way is making the session global “so that it stays open”. This exchanges a clear error for unclear ones."],
+      c: ["warn","Not loaded and no session: error. Open the session further out, or return plain values."], bad: ["obj"], o: {"mem":{"l":"DetachedInstanceError","c":["return dish, session closed","dish.name (expired)","DetachedInstanceError"],"hl":[2]}},
+      f: [["obj","mem","bad","dish.name (expired)"]], note: "with SessionLocal() as session: return DishOut(name=dish.name, price=dish.price)", m: ["return dish, session closed","dish.name (expired)","DetachedInstanceError"] },
+    { tag: "PROBLEM", n: "After an error", h: "Why does the next query fail as well?", 
+      p: ["An `INSERT` breaks a unique rule. The flush raises an `IntegrityError`, you catch it and go on. The next query says `PendingRollbackError`: “This Session's transaction has been rolled back due to a previous exception during flush.” The session is protecting you here. Part of your changes did not get through, and the rest would now be saved without them. So it demands a decision: call `session.rollback()`.",
+          "After that the workspace is clean. New objects are transient again, loaded ones are expired and get their values from the database. All changes since the last commit are gone, not just the last one. If only one step may fail, put it into a savepoint: `with session.begin_nested():`. Then only this step is taken back. And never catch exceptions of the database in the middle of a function without a rollback or a savepoint."],
+      c: ["warn","After a failed flush, `rollback()` is needed. For a single risky step take `begin_nested()`."], bad: ["tx"], o: {"mem":{"l":"After an error","c":["IntegrityError caught, go on","next query","PendingRollbackError"],"hl":[2]}},
+      f: [["tx","mem","bad","next query"]], note: "with session.begin_nested(): session.add(Dish(name=\"Soup\"))", m: ["IntegrityError caught, go on","next query","PendingRollbackError"] },
+    { tag: "CONCEPT", n: "Autoflush", h: "Why is there an INSERT in the middle of a query?", 
+      p: ["`order = Order(guest=\"Ann\"); session.add(order)`, and before setting `order.table` you look up the table with a query. Autoflush now writes the half-finished order first, `table_id` is missing, `IntegrityError`. The message even says it: “raised as a result of Query-invoked autoflush”. The cause is not the query but the order of your lines. First collect what you need, then build the object, and add it last.",
+          "If that is not possible, there is `with session.no_autoflush:` for a few lines. Turning autoflush off altogether is seldom a good idea, for then queries do not see your own changes, and you calculate with old numbers. By the way, an object can get into the session without `add`: if you hang a new item on a loaded order, it is noted as well. That is the cascade of the relationship, and it is useful, but it also explains some inserts that nobody has written."],
+      c: ["warn","Load first, then build, then `add`. An unfinished object in the session is written by the next query."], on: ["tx"], o: {"mem":{"l":"Autoflush","c":["add(unfinished), then a select","autoflush","IntegrityError from a query"],"hl":[2]}},
+      f: [["tx","mem","good","autoflush"]], note: "with session.no_autoflush: table = session.scalars(stmt).one()", m: ["add(unfinished), then a select","autoflush","IntegrityError from a query"] },
+    { tag: "CONCEPT", n: "get, refresh, merge", h: "Which tool for which wish?", 
+      p: ["`session.get(Dish, 7)` loads by key and gives `None` if nothing is there. `session.refresh(dish)` reads the row again and throws away changes that were not saved. `session.expire(dish)` only marks it, and loading happens at the next access. `session.expunge(dish)` takes the object out of the session, for example before handing it on. And `session.expunge_all()` empties the pad, which helps in long imports.",
+          "`session.merge(obj)` is for objects from outside: detached, or built by you with a known key. It loads the row, copies **all** set values to the object of this session, and returns this one. The object that you passed stays outside. The most frequent mistake is going on with the old one. And if your object has only half of the fields, take care with what is `None`. Usually it is clearer to load the row and set the fields that really should change."],
+      c: ["key","`merge` returns another object, and only this one belongs to the session."], on: ["sess"], o: {"mem":{"l":"get, refresh, merge","c":["merged = session.merge(foreign)","copy onto the loaded object","merged is not foreign"],"hl":[2]}},
+      f: [["sess","mem","good","copy onto the loaded object"]], note: "dish = session.get(Dish, 7); dish.price = data.price", m: ["merged = session.merge(foreign)","copy onto the loaded object","merged is not foreign"] },
+    { tag: "SOLUTION", n: "One session per task", h: "Where do you make it, and who closes it?", 
+      p: ["`SessionLocal = sessionmaker(engine, expire_on_commit=False)` once, next to the engine. Then for each task `with SessionLocal() as session:`, or `with SessionLocal.begin() as session:`, which commits at the end and rolls back on an exception. In a web program a dependency or a middleware does that, once per request. The functions below get the session as an argument. They add, load and change, and at most flush, but they do **not** commit. Whoever opened the session ends it.",
+          "A session must not be used by two threads, nor by two asyncio tasks at the same time. It has one connection and one list of changes. In older code you find `scoped_session`, which gives each thread its own, hidden behind a global name. That works, but it hides who opens and who closes. In a script or a worker, make a new one per job, not one for the whole night. Otherwise the transaction stays open and the identity map grows."],
+      c: ["key","Whoever opens the session ends it. The functions below only work with it."], on: ["sess"], o: {"mem":{"l":"One session per task","c":["a request","SessionLocal.begin()","one transaction, commit or rollback at the end"],"hl":[2]}},
+      f: [["sess","mem","good","SessionLocal.begin()"]], note: "def order_dish(session: Session, dish_id: int) -> Order: …   # no commit here", m: ["a request","SessionLocal.begin()","one transaction, commit or rollback at the end"] },
+    { tag: "CONCEPT", n: "Two at the same time", h: "What if two waiters sell the last soup?", 
+      p: ["`dish.stock -= 1` reads in Python and writes a number: `UPDATE dish SET stock = 0`. If two requests do this at once, one sale is lost, exactly as in the lesson on transactions. The session does not protect you here. Three tools do. `dish.stock = Dish.stock - 1` makes an expression, so the database calculates. `session.get(Dish, 7, with_for_update=True)` locks the row until the commit. Both are short and clear.",
+          "The third is a version number: `__mapper_args__ = {\"version_id_col\": version}`. Then each `UPDATE` has `WHERE id = 7 AND version = 3`, and if nobody is hit, there is a `StaleDataError`. This suits forms in which a person thinks for ten minutes. For a change of many rows, `session.execute(update(Dish).where(...))` is right. It tries to bring the loaded objects into line as well, and `synchronize_session=False` turns this off."],
+      c: ["warn","`dish.stock -= 1` can lose a sale. Let the database calculate, lock, or use a version number."], on: ["db"], o: {"mem":{"l":"Two at the same time","c":["dish.stock = Dish.stock - 1","flush","UPDATE dish SET stock = stock - 1"],"hl":[2]}},
+      f: [["db","mem","good","flush"]], note: "dish = session.get(Dish, 7, with_for_update=True)", m: ["dish.stock = Dish.stock - 1","flush","UPDATE dish SET stock = stock - 1"] },
+    { tag: "CASE", n: "Watch it work", h: "How do you see what the session does?", 
+      p: ["Set `echo=True` once and run a small task slowly. You see `BEGIN (implicit)` with the first query, not when the session is made. You see that `add` sends nothing. You see the `INSERT` just before the `SELECT`, and after the commit a `SELECT` for a single `print`. Ten minutes of this teach more than any text. In tests you can count: an event `before_cursor_execute` collects each statement, and an `assert len(sent) == 2` protects against later surprises.",
+          "Look at three things in a review. Does a `commit` stand deep inside a helper? Then the caller has lost control of their transaction. Is there a `commit` in a loop? Then half of the data is saved if the seventh row fails, and it is slow. Is a session kept in an object that lives long, or in a global variable? Then somebody will sooner or later see old values and a connection that is “idle in transaction”."],
+      c: ["key","`echo=True` shows when SQL is sent. In tests count the statements."], on: ["tx"], o: {"mem":{"l":"Watch it work","c":["commit in a loop","row 7 fails","six are saved, the rest is missing"],"hl":[2]}},
+      f: [["tx","mem","good","row 7 fails"]], note: "event.listen(engine, \"before_cursor_execute\", remember)", m: ["commit in a loop","row 7 fails","six are saved, the rest is missing"] },
+    { tag: "RECAP", n: "Four riddles solved", h: "What do we keep?", 
+      p: ["The `print` with a query: the commit had expired the object. The same object twice: the identity map. The error outside: detached, and nothing there to load with. The innocent query that fails: the transaction had been broken before. And the general picture is short. The session remembers objects and changes, the flush writes them in a sensible order, the commit makes it final, and at the end the workspace is cleared.",
+          "In an interview you can tell this along the life of an object: transient, pending, persistent, detached. Say at each step what is sent. Then add the rules of the house: one session per task, whoever opens commits, no sharing between threads, `expire_on_commit=False` for web services with the reason why. If you are asked about the difference to an active record as in Django: there each object saves itself with `save()`, here one place saves all of them together."],
+      c: ["key","Objects change, the session remembers, the flush writes, the commit decides."], on: ["sess"], o: {"mem":{"l":"Four riddles solved","c":["transient → pending","flush, commit","persistent → detached"],"hl":[2]}},
+      f: [["sess","mem","good","flush, commit"]], note: "with SessionLocal.begin() as session: order_dish(session, 7)", m: ["transient → pending","flush, commit","persistent → detached"],
+      table: [["Message or effect","Reason"],["`DetachedInstanceError`","expired or not loaded, no session"],["`PendingRollbackError`","a flush failed, `rollback()` is missing"],["SELECT after commit","`expire_on_commit=True`"],["INSERT before a SELECT","autoflush"],["old values in a query","identity map keeps them, `refresh`"],["`StaleDataError`","version number no longer fits"]] },
+  ],
+  code: { title: 'PYTHON', name: "restaurant.py", lib: "SQLAlchemy 2", src: `from sqlalchemy import create_engine, event, inspect, select, update
+from sqlalchemy.exc import IntegrityError, PendingRollbackError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm.exc import DetachedInstanceError
+
+class Base(DeclarativeBase):
+    pass
+
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    stock: Mapped[int]
+
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+sent = []
+event.listen(engine, "before_cursor_execute", lambda conn, cur, sql, *rest: sent.append(sql.split()[0]))
+
+def show(title):
+    print(f"{title:32}", " ".join(sent) or "-")
+    sent.clear()
+
+def state(obj):
+    i = inspect(obj)
+    return next(s for s in ("transient", "pending", "persistent", "deleted", "detached") if getattr(i, s))
+
+soup = Dish(name="Soup", stock=5)
+print(state(soup), soup.id)
+session = Session(engine)
+session.add(soup)
+print(state(soup), soup.id)
+show("add sends")
+session.scalars(select(Dish)).all()
+show("a query flushes first")
+print(state(soup), soup.id)
+
+soup.stock = 4; soup.stock = 3
+session.flush()
+show("two changes, one flush")
+soup.stock = 3
+session.commit()
+show("commit without a difference")
+soup.name
+show("reading after the commit")
+print("same object:", session.get(Dish, 1) is soup, session.scalars(select(Dish)).one() is soup)
+show("get and select")
+
+with engine.begin() as other:                             # somebody else
+    session.commit()
+    soup.stock
+    other.execute(update(Dish).values(stock=1)); sent.clear()
+    session.scalars(select(Dish)).one()
+    print("loaded values stay:", soup.stock, end="; ")
+    session.refresh(soup)
+    print("after refresh:", soup.stock)
+
+session.add(Dish(name="Soup", stock=1))
+try:
+    session.flush()
+except IntegrityError as e:
+    print("IntegrityError:", e.orig)
+try:
+    session.scalars(select(Dish)).all()
+except PendingRollbackError:
+    print("PendingRollbackError: decide first")
+session.rollback()
+print("after rollback:", len(session.scalars(select(Dish)).all()), "dish")
+session.commit()
+session.close()
+print(state(soup), end=": ")
+try:
+    soup.name
+except DetachedInstanceError as e:
+    print("DetachedInstanceError")`, out: `transient None
+pending None
+add sends                        -
+a query flushes first            INSERT SELECT
+persistent 1
+two changes, one flush           UPDATE
+commit without a difference      -
+reading after the commit         SELECT
+same object: True True
+get and select                   SELECT
+loaded values stay: 3; after refresh: 1
+IntegrityError: UNIQUE constraint failed: dish.name
+PendingRollbackError: decide first
+after rollback: 1 dish
+detached: DetachedInstanceError
+` },
+  codes: [{ title: 'PYTHON', name: "per_task.py", lib: "SQLAlchemy 2", src: `import os, tempfile
+from sqlalchemy import ForeignKey, create_engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm.exc import StaleDataError
+
+class Base(DeclarativeBase):
+    pass
+
+class Dish(Base):
+    __tablename__ = "dish"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    stock: Mapped[int]
+    version: Mapped[int] = mapped_column()
+    __mapper_args__ = {"version_id_col": version}
+
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    guest: Mapped[str]
+    dish_id: Mapped[int] = mapped_column(ForeignKey("dish.id"))
+
+class SoldOut(Exception):
+    pass
+
+def order_dish(session, guest, dish_id):                 # works with the session, does not commit
+    dish = session.get(Dish, dish_id)
+    if dish is None or dish.stock == 0:
+        raise SoldOut(dish_id)
+    dish.stock -= 1
+    order = Order(guest=guest, dish_id=dish.id)
+    session.add(order)
+    session.flush()                                      # the key is needed now
+    return order
+
+path = os.path.join(tempfile.mkdtemp(), "kitchen.db")
+engine = create_engine(f"sqlite:///{path}")
+Base.metadata.create_all(engine)
+SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+with SessionLocal.begin() as session:
+    session.add_all([Dish(name="Soup", stock=1), Dish(name="Bread", stock=9)])
+
+with SessionLocal.begin() as session:                    # commit at the end
+    order = order_dish(session, "Ann", 1)
+print("outside:", order.id, order.guest)                 # no error: the values have stayed
+
+try:
+    with SessionLocal.begin() as session:
+        order_dish(session, "Bob", 2)
+        order_dish(session, "Bob", 1)
+except SoldOut:
+    with SessionLocal() as session:
+        print("all or nothing: bread", session.get(Dish, 2).stock, "| orders", session.query(Order).count())
+
+with SessionLocal() as a, SessionLocal() as b:           # two at the same time
+    da, db = a.get(Dish, 2), b.get(Dish, 2)
+    da.stock -= 1
+    a.commit()
+    db.stock -= 1
+    try:
+        b.commit()
+    except StaleDataError:
+        b.rollback()
+        print("StaleDataError: start again with", db.stock)
+
+with SessionLocal.begin() as session:
+    for name in ("Salad", "Soup", "Cake"):
+        try:
+            with session.begin_nested():                 # a savepoint for each risky step
+                session.add(Dish(name=name, stock=3))
+        except IntegrityError:
+            print("already there:", name)
+with SessionLocal() as session:
+    print(sorted(d.name for d in session.query(Dish)))
+engine.dispose()`, out: `outside: 1 Ann
+all or nothing: bread 9 | orders 1
+StaleDataError: start again with 8
+already there: Soup
+['Bread', 'Cake', 'Salad', 'Soup']
+` }],
+  quiz: [["What does `session.flush()` do?",["It makes the changes final","It sends the changes to the database in the open transaction","It empties the identity map"],1,"Others do not see it yet, and a rollback is still possible."],["After `session.commit()` you print 100 loaded objects. How many queries are sent with the default settings?",["None","One","Up to 100"],2,"The commit expires all objects, and each is loaded again on access."],["A helper function adds an object to the session it was given. Who should commit?",["The helper, directly after `add`","Whoever opened the session","Nobody, the engine does it"],1,"Otherwise the caller loses control of what belongs together."]],
+  cheat: ["`transient` → `add` → `pending` → flush → `persistent` → close → `detached`.","One row, one object per session; `refresh` for fresh values.","Flush sends SQL, commit makes it final. Every query flushes first.","Inserts before updates before deletes; flush in between if needed.","`sessionmaker(engine, expire_on_commit=False)`, `with SessionLocal.begin() as s:`.","After a failed flush: `rollback()`; for one step: `begin_nested()`.","`obj.n = Cls.n - 1`, `with_for_update=True` or `version_id_col`.","One session per task, never shared by threads or tasks."],
+}),
+/* == end session-unit-of-work == */
 };
