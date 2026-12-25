@@ -779,4 +779,223 @@ assert missing("k3") and calls == [1000, 1060, 1200], "a failed attempt counts t
         return self.keys[kid]`],
 ],
 /* == end jwt-python == */
+/* == oauth-oidc-python == */
+'oauth-oidc-python': [
+  ["m", "What does OAuth 2 regulate?", ["How passwords are stored","That an app gets a limited permission without seeing the password","How a certificate is renewed","That every user has a second factor"], 1, "Who the person is, is said only by the layer above it, OpenID Connect."],
+  ["m", "What does OpenID Connect add to OAuth 2?", ["Encryption of all requests","A database for users","The ID token, which says who has logged in, when and at which provider","Passkeys"], 2, "It is requested with the scope `openid`."],
+  ["m", "For whom is an access token meant?", ["For the API that is called with it","For the browser","For your app, so that it knows the name","For the user"], 0, "Your app only passes it on. Its content is a matter between provider and API."],
+  ["m", "Why does the browser get only a code and not the tokens?", ["Because tokens are too long for an address","Because the browser cannot store tokens","To save a request","The address line stands in logs and in the history, and a code alone is worthless"], 3, "It is valid once, briefly, and can only be exchanged with secret and verifier."],
+  ["m", "What does `state` prevent?", ["That the code expires","That a browser is given a callback of a login which it did not start","That the token is read","That the provider fails"], 1, "The value lies in the session and is compared when the person returns."],
+  ["m", "What does PKCE prevent?", ["Weak passwords","A foreign callback without a session","That somebody who has only got hold of the code can exchange it","An expired ID token"], 2, "For the exchange the verifier is needed, and only its hash was sent at the start."],
+  ["m", "How is the `code_challenge` calculated with `S256`?", ["As the SHA-256 value of the verifier in Base64 for URLs, without `=`","As an HMAC with the client secret","As the MD5 value of the code","It is equal to the verifier"], 0, "Nobody can calculate back from the hash to the verifier."],
+  ["m", "What is `nonce` in OpenID Connect?", ["The number of the user","The name of the key","The time of the login","A random value that returns in the ID token and ties it to this login"], 3, "So an old or foreign ID token cannot be used again."],
+  ["m", "Why must a phone app not rely on a `client_secret`?", ["Phones cannot store text","What is delivered to everybody can be read out of the app by everybody","The provider forbids secrets","It would expire every day"], 1, "Such clients are called public. PKCE protects them."],
+  ["m", "What must be true of the `redirect_uri`?", ["It may contain wildcards","It must be the same for all clients","It must agree exactly with the registered address","It must use http"], 2, "Otherwise the code could be sent to a foreign address."],
+  ["m", "By which key do you store a person who logs in through a provider?", ["`(iss, sub)`","`email`","`name`","The access token"], 0, "`sub` is stable and unique within this provider, so the provider belongs to it."],
+  ["m", "A login delivers `email` with `email_verified: false`. An account with this address exists. What do you do?", ["Join both","Delete the old account","Log in as the old account","Do not join; treat it as an unknown person or ask for the old login first"], 3, "Otherwise anybody could enter a foreign address and take over the account."],
+  ["m", "Which flow is right for a nightly job without a person?", ["Authorisation code with PKCE","`client_credentials`","Implicit","Password"], 1, "The service logs in with its own identity, and the token has the service as `sub`."],
+  ["m", "Why is the password flow (`grant_type=password`) out of date?", ["It is too slow","It works only with http","The app sees the password, and second factor or passkeys are impossible","It gives no token"], 2, "This was exactly what OAuth wanted to avoid."],
+  ["m", "What does the scope `orders:read` in Ann’s token mean?", ["The app may read those orders that Ann herself may see","The app may read all orders","Ann is an administrator","Ann may write orders"], 0, "A scope limits the app. The rights of the person are checked in addition."],
+  ["m", "The token is valid, but the scope is missing. What does the API answer?", ["200 with an empty list","401","302 to the login","403 with `insufficient_scope`"], 3, "A new login with the same scopes would not help. The app has to ask for more rights."],
+  ["m", "Why is an access token no proof of identity for your app?", ["It is encrypted","It does not say for which app it was issued, so another app could show it to you","It is too short","It contains the password"], 1, "The ID token names your app in `aud`. This is why OIDC exists."],
+  ["m", "What stands at `/.well-known/openid-configuration`?", ["The secrets of all clients","The list of users","The addresses of the provider, its methods and the address of its keys","The source code"], 2, "With it a library needs only one address in the settings."],
+  ["m", "What does your app do after a successful login with a provider?", ["It creates its own session with a new number","It stores the ID token in localStorage","It sends the ID token with each request to the API","It asks the provider at each page view"], 0, "The ID token has done its work after the check."],
+  ["m", "A user logs out of your app. What about the session at Google?", ["It ends automatically","It is transferred","It is blocked","It continues, unless you send the browser to the provider’s logout address"], 3, "Your app only ends its own session."],
+  ["o", `import base64, hashlib
+v = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+c = base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).rstrip(b"=").decode()
+print(len(v), len(c), c[:5])`, ["43 44 E9Mel","43 43 E9Mel","43 64 E9Mel","32 43 dBjft"], 1, "32 bytes become 43 characters without the `=`. This is the example from RFC 7636."],
+  ["o", `from urllib.parse import urlencode
+print(urlencode({"scope": "openid email", "redirect_uri": "https://a.example/cb"}))`, ["scope=openid email&redirect_uri=https://a.example/cb","scope=openid%20email&redirect_uri=https://a.example/cb","scope=openid+email&redirect_uri=https%3A%2F%2Fa.example%2Fcb","openid+email&https%3A%2F%2Fa.example%2Fcb"], 2, "Spaces, colons and slashes are coded. Never put addresses together by hand."],
+  ["o", `from urllib.parse import parse_qs, urlsplit
+q = parse_qs(urlsplit("https://a.example/cb?code=K1&state=S1").query)
+print(q["code"], q.get("error"))`, ["['K1'] None","K1 None","['K1'] ['']","KeyError"], 0, "`parse_qs` always gives lists, since a name can occur several times."],
+  ["o", `scopes = "orders:read-stats profile"
+print("orders:read" in scopes, "orders:read" in scopes.split())`, ["True True","False False","False True","True False"], 3, "In a str `in` also finds parts of words. Split first, then compare."],
+  ["o", `session = {"state": "S1"}
+def callback(state):
+    want = session.pop("state", None)
+    return want is not None and want == state
+print(callback("S1"), callback("S1"), callback(None))`, ["True True False","True False False","True False True","False False False"], 1, "The value is good for one use. And None must never equal None."],
+  ["o", `codes = {"K1": "ann"}
+def exchange(code):
+    return codes.pop(code, "invalid_grant")
+print(exchange("K1"), exchange("K1"))`, ["ann ann","invalid_grant ann","ann invalid_grant","ann KeyError"], 2, "A code is valid exactly once. Reading and deleting happen in one step."],
+  ["o", `registered = "https://shop.example/callback"
+tests = ["https://shop.example/callback", "https://shop.example/callback/", "https://shop.example/callback.evil.example"]
+print([t == registered for t in tests], [t.startswith(registered) for t in tests])`, ["[True, False, False] [True, True, True]","[True, True, False] [True, True, True]","[True, False, False] [True, True, False]","[True, True, True] [True, True, True]"], 0, "A comparison of the beginning would let the third one through. Compare exactly."],
+  ["o", `users = {("google", "17"): "Ann"}
+def find(iss, sub):
+    return users.get((iss, sub), "new")
+print(find("google", "17"), find("small-idp", "17"))`, ["Ann Ann","new new","Ann None","Ann new"], 3, "The same number at another provider is another person."],
+  ["o", `def check(token):
+    if token.get("aud") != "orders-api":
+        return 401
+    return 200 if "orders:write" in token["scope"].split() else 403
+print(check({"aud": "planner"}), check({"aud": "orders-api", "scope": "orders:read"}))`, ["403 401","401 403","401 401","403 403"], 1, "First: is the token for me? Then: may the app do this?"],
+  ["o", `def may_join(claims, trusted):
+    return claims.get("email_verified") is True and claims["iss"] in trusted
+t = {"google"}
+print(may_join({"iss": "google", "email_verified": True}, t),
+      may_join({"iss": "x", "email_verified": True}, t),
+      may_join({"iss": "google", "email_verified": "false"}, t))`, ["True False True","True True False","True False False","False False False"], 2, "`is True` also refuses the text \"false\", which would count as true in an `if`."],
+  ["o", `requested = {"openid", "email", "calendar"}
+granted = set("openid email".split())
+print(sorted(requested - granted), granted <= requested)`, ["['calendar'] True","[] True","['calendar'] False","['email', 'openid'] True"], 0, "The person can agree to less. So check what the token really contains."],
+  ["o", `now = 1000
+token = {"access": "A1", "expires_in": 60, "got": 950}
+def usable(t, margin=30):
+    return now < t["got"] + t["expires_in"] - margin
+print(usable(token), usable(token, margin=0))`, ["True True","True False","False False","False True"], 3, "Renew a little before the end, or the token expires on its way to the API."],
+  ["t", "Explain “Log in with Google” from the click to the session.", "My app creates `state`, `nonce` and a PKCE verifier, stores them in the session, and sends the browser to Google with the client id, the exact return address, the scopes and the challenge. Google checks the person and asks for consent. The browser returns with a code and the state. My app compares the state, and exchanges the code from server to server with secret and verifier. It checks the ID token, finds the user by issuer and subject, and starts its own session with a new number."],
+  ["t", "What is the difference between OAuth 2 and OpenID Connect?", "OAuth 2 gives an app the permission to call an API on somebody’s behalf. The result is an access token, whose receiver is the API and which says nothing reliable about the person to my app. OpenID Connect builds on it and answers who has logged in: an ID token as a signed JWT with issuer, subject, audience, time and nonce, meant for my app. For “connect my calendar” I need OAuth, for a login OIDC. Whoever uses a pure access token as a login accepts tokens of foreign apps."],
+  ["t", "What do `state`, `nonce` and PKCE do, and why do you need all three?", "`state` is compared by my app at the callback and ties it to the browser that started; it prevents somebody from slipping in their own code. PKCE is checked by the provider at the exchange and makes a stolen code useless, since the verifier never went through the browser. `nonce` stands in the ID token and ties it to this login, so that an old one cannot be played again. They act at different places and are checked by different parties. With a library all three cost nothing."],
+  ["t", "How do you connect a login by a provider with accounts that already exist?", "Not simply by the e-mail address, because it may not have been checked or may belong to somebody else today. The key is the pair of issuer and subject in a table of its own. If a new pair comes and an account with the same address exists, I ask the person to log in the old way once, and then I store the link. An automatic connection is justified only if the provider says `email_verified` and is responsible for this domain, for example the company’s own provider."],
+  ["t", "What does an API have to check that receives access tokens?", "First the token: signature with the keys of the provider, a fixed method, issuer, expiry, and that `aud` names this API; otherwise 401. If the token is not a JWT, it asks the provider through introspection. Then the scope that this route demands; otherwise 403 with `insufficient_scope`. Then its own rule: may this person touch this object? A scope only limits the app, so it is no permission for foreign data. ID tokens and tokens for other APIs are refused."],
+  ["t", "Which flows do you use today, and which are out of date?", "For people, whether on the web, on a phone or in a single-page application, the authorisation code flow with PKCE. For services without a person, client credentials. For devices without a keyboard and for command-line tools, the device flow. The implicit flow is out of date because tokens travel through the address line, and the password flow because the app sees the password and a second factor is not possible. RFC 9700 advises against both, and the draft for OAuth 2.1 no longer contains them."],
+  ["t", "How do you keep tokens in a single-page application?", "Best not at all in the browser. A small backend belongs to the page; it is the OAuth client, carries out the flow, keeps access and refresh tokens on the server, and passes API requests on. The browser has only a session cookie with `HttpOnly`, `Secure` and `SameSite`. So no script can carry away a token. If there is no backend, the access token stays in memory, is short-lived, and refresh tokens are exchanged at each use. `localStorage` is the worst place."],
+  ["t", "“redirect_uri_mismatch”: what do you check?", "The address my app sends must agree character for character with a registered one: scheme, host, port, path, and also the slash at the end. The most common cause is the proxy: TLS ends there, the application sees http and builds `http://…`. Then the forwarded headers or `ProxyFix` are missing. Other causes: `127.0.0.1` instead of `localhost`, a test address that was not registered, or a prefix that the proxy has cut off. I look at the parameter in the address line of the browser. I never solve it with a wildcard."],
+  ["t", "When would you use a finished identity service instead of your own login?", "If several applications share the users, if company customers want to log in with their own accounts, or if second factor, passkeys, password reset and protocols are to be there quickly and correctly. The costs: money per user, dependence, and less freedom in the forms. With a single web application, passwords and sessions of the framework are enough. If data must not leave the house, I take Keycloak and accept its operation. I would not write my own provider, because each forgotten rule is a gap."],
+  ["t", "What does the person see and decide, and how do you ask for the right scopes?", "The provider shows which app wants what, and the person can refuse. If I ask for everything at the first login, many leave, and a stolen token can do more. So I begin with `openid email` and ask for the calendar only when somebody uses this function. I check in the answer which scopes were really granted, and the app must work without the refused ones. A refresh token I request only if I need access without the person being present, and I delete it when they disconnect."],
+  ["c", "PKCE on both sides", "Write `start(session, base, client_id, redirect_uri, scope)` → the complete address: it stores a new `state` (at least 16 characters) and `verifier` (43 to 128 characters) in `session` and builds the parameters `response_type=code`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method=S256`. Write `verify(verifier, challenge)` for the provider: True if it fits; a verifier with a wrong length is refused. Compare in constant time.", `from urllib.parse import urlencode
+
+def start(session, base, client_id, redirect_uri, scope):
+    session["state"] = session["verifier"] = "x"
+    return base + "?client_id=" + client_id + "&redirect_uri=" + redirect_uri
+
+def verify(verifier, challenge):
+    return verifier == challenge`, `from urllib.parse import parse_qs, urlsplit
+s1, s2 = {}, {}
+url = start(s1, "https://idp.example/auth", "planner", "https://a.example/cb?x=1", "openid email")
+q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+assert url.startswith("https://idp.example/auth?")
+assert q["redirect_uri"] == "https://a.example/cb?x=1" and q["scope"] == "openid email"
+assert (q["response_type"], q["client_id"], q["code_challenge_method"]) == ("code", "planner", "S256")
+assert q["state"] == s1["state"] and len(s1["state"]) >= 16
+assert 43 <= len(s1["verifier"]) <= 128
+assert s1["verifier"] not in url, "the verifier must not go through the browser"
+assert len(q) == 7
+start(s2, "https://idp.example/auth", "planner", "u", "s")
+assert s1["state"] != s2["state"] and s1["verifier"] != s2["verifier"]
+assert verify(s1["verifier"], q["code_challenge"]) and not verify(s2["verifier"], q["code_challenge"])
+assert verify("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+import base64, hashlib
+short = "abc"
+assert not verify(short, base64.urlsafe_b64encode(hashlib.sha256(b"abc").digest()).rstrip(b"=").decode())
+assert not verify("x" * 43, "")`, `import base64
+import hashlib
+import hmac
+import secrets
+from urllib.parse import urlencode
+
+def s256(verifier):
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+
+def start(session, base, client_id, redirect_uri, scope):
+    session["state"] = secrets.token_urlsafe(16)
+    session["verifier"] = secrets.token_urlsafe(32)
+    return base + "?" + urlencode({
+        "response_type": "code", "client_id": client_id, "redirect_uri": redirect_uri, "scope": scope,
+        "state": session["state"], "code_challenge": s256(session["verifier"]), "code_challenge_method": "S256"})
+
+def verify(verifier, challenge):
+    if not 43 <= len(verifier) <= 128:
+        return False
+    return hmac.compare_digest(s256(verifier).encode(), challenge.encode())`],
+  ["c", "The callback", "Write `callback(session, params, exchange, client_id)` → `(iss, sub)` or `ValueError`. `session` contains `state`, `nonce` and `verifier`; all three are removed in any case, also after an error. If `params` has `error`, or `state` is missing or does not fit, `exchange` must not be called. Otherwise `exchange(code, verifier)` returns the checked claims of the ID token; `aud` must be `client_id` and `nonce` must fit.", `def callback(session, params, exchange, client_id):
+    claims = exchange(params["code"], session["verifier"])
+    return claims["iss"], claims["sub"]`, `calls = []
+def ex(aud="app", nonce="N"):
+    def exchange(code, verifier):
+        calls.append((code, verifier))
+        return {"iss": "idp", "sub": "7", "aud": aud, "nonce": nonce}
+    return exchange
+def new(): return {"state": "S", "nonce": "N", "verifier": "V", "basket": ["tea"]}
+s = new()
+assert callback(s, {"code": "K", "state": "S"}, ex(), "app") == ("idp", "7")
+assert calls == [("K", "V")] and s == {"basket": ["tea"]}, "used values disappear, the rest stays"
+def fails(s, params, exchange=None, called=0):
+    calls.clear()
+    try:
+        callback(s, params, exchange or ex(), "app")
+    except ValueError:
+        assert len(calls) == called, "exchange must not be called"
+        assert not {"state", "nonce", "verifier"} & s.keys(), "valid once, also after an error"
+        return
+    raise AssertionError(params)
+fails(s, {"code": "K", "state": "S"})
+fails(new(), {"code": "K", "state": "other"})
+fails(new(), {"code": "K"})
+fails({}, {"code": "K"})
+fails({"state": "", "nonce": "N", "verifier": "V"}, {"code": "K", "state": ""})
+fails(new(), {"error": "access_denied", "state": "S"})
+fails(new(), {"state": "S"})
+fails(new(), {"code": "K", "state": "S"}, ex(aud="other"), 1)
+fails(new(), {"code": "K", "state": "S"}, ex(nonce="old"), 1)`, `import hmac
+
+def callback(session, params, exchange, client_id):
+    state, nonce, verifier = (session.pop(k, None) for k in ("state", "nonce", "verifier"))
+    if not state or not hmac.compare_digest(state.encode(), params.get("state", "").encode()):
+        raise ValueError("this browser did not start this login")
+    if "error" in params or "code" not in params:
+        raise ValueError(params.get("error", "no code"))
+    claims = exchange(params["code"], verifier)
+    if claims.get("aud") != client_id or not nonce or claims.get("nonce") != nonce:
+        raise ValueError("ID token is not for this login")
+    return claims["iss"], claims["sub"]`],
+  ["c", "Join accounts safely", "Write the class `Accounts(trusted)` with `users` (id → e-mail) and `links` ((iss, sub) → id). `login(claims, current=None)` returns the user’s id: (1) a known pair → its user; (2) if somebody is logged in (`current`), link the new pair with `current`; (3) an account with the same address (without regard to capitals): link only if `email_verified is True` and `iss` is in `trusted`, otherwise `PermissionError`; (4) otherwise create a new user (ids 1, 2, 3 …). If a known pair belongs to someone other than `current`, `PermissionError`.", `class Accounts:
+    def __init__(self, trusted):
+        self.trusted, self.users, self.links = trusted, {}, {}
+
+    def login(self, claims, current=None):
+        for id, email in self.users.items():
+            if email == claims["email"]:
+                return id
+        self.users[len(self.users) + 1] = claims["email"]
+        return len(self.users)`, `def c(iss, sub, email, ok=True):
+    return {"iss": iss, "sub": sub, "email": email, "email_verified": ok}
+a = Accounts({"google"})
+ann = a.login(c("google", "1", "ann@x.example"))
+assert ann == 1 and a.links == {("google", "1"): 1}
+assert a.login(c("google", "1", "new@x.example")) == 1, "the address may change"
+assert a.login(c("other", "1", "ben@x.example")) == 2, "same sub, other provider, other person"
+def refused(*args):
+    before = dict(a.links), dict(a.users)
+    try:
+        a.login(*args)
+    except PermissionError:
+        assert (a.links, a.users) == before
+        return
+    raise AssertionError(args)
+refused(c("other", "9", "ann@x.example"))
+refused(c("google", "9", "ann@x.example", False))
+refused(c("google", "9", "ANN@x.example", "true"))
+assert a.login(c("google", "9", "Ann@X.example")) == 1, "verified and trusted"
+assert a.login(c("other", "5", "ann@x.example"), current=1) == 1, "logged in: she proves it herself"
+assert a.login(c("other", "5", "ann@x.example")) == 1
+refused(c("other", "1", "ben@x.example"), 1)
+assert a.login(c("other", "77", "eve@x.example", False)) == 3`, `class Accounts:
+    def __init__(self, trusted):
+        self.trusted, self.users, self.links = trusted, {}, {}
+
+    def login(self, claims, current=None):
+        pair = claims["iss"], claims["sub"]
+        if pair in self.links:
+            if current is not None and self.links[pair] != current:
+                raise PermissionError("belongs to somebody else")
+            return self.links[pair]
+        user = current
+        if user is None:
+            same = [i for i, e in self.users.items() if e.lower() == claims["email"].lower()]
+            if same:
+                if claims.get("email_verified") is not True or claims["iss"] not in self.trusted:
+                    raise PermissionError("log in the old way first")
+                user = same[0]
+            else:
+                user = len(self.users) + 1
+                self.users[user] = claims["email"]
+        self.links[pair] = user
+        return user`],
+],
+/* == end oauth-oidc-python == */
 };

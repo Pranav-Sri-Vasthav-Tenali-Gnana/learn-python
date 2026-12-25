@@ -666,4 +666,225 @@ the phone goes on:    True
   cheat: ["`jwt.decode(t, key, algorithms=[\"ES256\"], audience=\"orders\", issuer=ISS, options={\"require\": [\"exp\", \"sub\", \"aud\", \"iss\"]})`","Catch `jwt.InvalidTokenError` → 401. One function for the whole project.","Signed, not encrypted: everybody can read the payload.","HS256: one application, 32 random bytes. RS256 / ES256 / EdDSA: only the login service can sign.","Never: `alg` from the token, `none`, HS and RS in one list, keys from `jku`.","Access 5–15 min; refresh: looked up, exchanged at each use, second use = theft.","Key change: publish, wait, sign with the new `kid`, wait, remove the old one.","Revoke: short `exp`, blocklist of `jti` until `exp`, or version number. One application: better a session."],
 }),
 /* == end jwt-python == */
+/* == oauth-oidc-python == */
+'oauth-oidc-python': lesson({
+  min: 32,
+  learn: ["Tell OAuth (may do) from OpenID Connect (is who)","Follow the authorisation code flow step by step","Say what `state`, `nonce` and PKCE each prevent","Build “Log in with Google” with Authlib","Protect an API as a resource server with scopes","Join accounts without letting a stranger in"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["br","Browser","user","carries the code"],["app","Your app","server","the client"],["idp","Provider","key","Google, Keycloak, Entra"],["api","API","db","the resource server"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Without giving away the password", h: "How can an app read your calendar?", 
+      p: ["A planning tool wants to read your Google calendar. Around 2007 it asked for your Google password, stored it, and logged in as you. So it could also read all mails and delete the account; you could not take anything back without changing the password, and a theft at the planning tool was a theft at Google. OAuth 2 replaced this with a hotel key card: valid for one room, until Sunday, and the reception can block it.",
+          "The tool sends you to Google. There, at the real Google, you log in and agree: “may read the calendar”. The tool gets a token that can do exactly this and nothing more, and never sees the password. “Log in with Google” uses the same route but asks a different question. In this lesson we build both sides with some lines of Python, attack the route, and then let Authlib do the work."],
+      c: ["key","The password is typed only at the provider. The app gets a limited token that can be taken back."], on: ["app"], o: {"mem":{"l":"Without giving away the password","c":["planning tool","consent at Google: “read calendar”","token for exactly this"],"hl":[2]}},
+      f: [["app","mem","good","consent at Google: “read calendar”"]], note: "scope=calendar.readonly      # one room, not the whole hotel", m: ["planning tool","consent at Google: “read calendar”","token for exactly this"] },
+    { tag: "CONCEPT", n: "OAuth or OpenID Connect?", h: "What is the difference between “may” and “is”?", 
+      p: ["OAuth 2 is about permission: this app may read the calendar. It says nothing about who the person is. OpenID Connect, OIDC for short, is a thin layer on top and is about identity: this is Ann, she logged in five minutes ago, at this provider. It adds the scope `openid` and a second token, the ID token, a JWT with `sub`, `iss`, `aud` and the time. So a login needs OIDC, not OAuth alone.",
+          "The two tokens have different receivers, and mixing them up is the most common mistake. The ID token is meant for your app: it reads it once, checks it, creates its own session, and then no longer needs it. The access token is meant for the API: your app only passes it on and does not look into it, for its format is a matter between provider and API. An API that accepts ID tokens opens its door with the wrong key."],
+      c: ["key","Access token: for the API, what may be done. ID token: for your app, who it is."], on: ["idp"], o: {"mem":{"l":"OAuth or OpenID Connect?","c":["scope=openid email","the provider answers with two tokens","ID token → login, access token → API"],"hl":[2]}},
+      f: [["idp","mem","good","the provider answers with two tokens"]], note: "{\"iss\": \"https://accounts.google.com\", \"sub\": \"1097…\", \"aud\": \"<your client id>\", \"exp\": …}", m: ["scope=openid email","the provider answers with two tokens","ID token → login, access token → API"],
+      table: [["Token","Receiver","Says"],["ID token","your app","who has logged in"],["access token","an API","what may be done"],["refresh token","the provider","give me a new access token"]] },
+    { tag: "CONCEPT", n: "The route of the code", h: "What happens between the click and the login?", 
+      p: ["Your app sends the browser to the provider, with its `client_id`, the return address `redirect_uri`, the scopes, and two or three random values. The person logs in there and agrees. The provider sends the browser back to the return address, with a short-lived code in the address line. Your server takes this code and exchanges it, directly with the provider and without the browser, for the tokens. For this it proves itself with its `client_secret`.",
+          "Why the detour over a code? The address line is a bad place: it stands in the history, in logs, and perhaps in the header `Referer`. So only something passes there that is worthless alone, valid once and for about a minute. The valuable tokens travel over the direct connection between two servers. The older “implicit” flow, which put tokens straight into the address, is no longer recommended for this reason, and the draft for OAuth 2.1 leaves it out."],
+      c: ["key","Through the browser goes only a code. The tokens go from server to server."], on: ["br"], o: {"mem":{"l":"The route of the code","c":["code=Kx9… in the address, 60 s, once","exchange with secret and verifier","tokens, never seen by the browser"],"hl":[2]}},
+      f: [["br","mem","good","exchange with secret and verifier"]], note: "GET /callback?code=Kx9…&state=q2f…", m: ["code=Kx9… in the address, 60 s, once","exchange with secret and verifier","tokens, never seen by the browser"] },
+    { tag: "PROBLEM", n: "The foreign code", h: "What does the state parameter prevent?", 
+      p: ["An attacker starts a login at your app with their own Google account, and stops at the last step: they have a valid return address with a code but do not open it. Instead they bring you to click on it. Your browser delivers the foreign code, and your app logs you in, as the attacker. Now you enter your card or upload documents, all into their account. Or, if you were connecting accounts: their Google login now opens your account.",
+          "So the app must know whether this browser started this login. It creates a random `state`, puts it into its session and sends it along. When the person comes back, the provider returns it unchanged, and the app compares: same browser, same login. If it does not fit or is missing, stop. The value is valid once. It is the same idea as the CSRF token, for the callback is a request which somebody else can trigger."],
+      c: ["warn","No callback without comparing `state` with the session of this browser."], bad: ["br"], o: {"mem":{"l":"The foreign code","c":["foreign code, no fitting state in the session","compare","400, no login"],"hl":[2]}},
+      f: [["br","mem","bad","compare"]], note: "if not hmac.compare_digest(session.pop(\"state\", \"\"), args[\"state\"]): abort(400)", m: ["foreign code, no fitting state in the session","compare","400, no login"] },
+    { tag: "SOLUTION", n: "PKCE", h: "What if somebody intercepts the code?", 
+      p: ["On a phone another app can register for the same return address and catch the code; on a server it can turn up in a log. A public client, such as a phone app or a page with only JavaScript, has no secret that would protect the exchange, for whatever is delivered to everybody is not secret. PKCE, spoken “pixy”, helps: before the start the app creates a random `code_verifier` and sends only its SHA-256 value, the `code_challenge`, along to the provider.",
+          "At the exchange it shows the verifier itself. The provider calculates the hash and compares. Whoever has only the code cannot exchange it, and from the challenge nobody can calculate back. It was made for phones, but it also stops foreign codes from being slipped in, so the security guideline of OAuth (RFC 9700) recommends it for all clients, also those with a secret. Always take the method `S256`, never `plain`."],
+      c: ["key","First show the hash, later the original. Only who started the flow can finish it."], on: ["app"], o: {"mem":{"l":"PKCE","c":["verifier stays in the session","challenge = SHA-256(verifier)","a stolen code cannot be exchanged"],"hl":[2]}},
+      f: [["app","mem","good","challenge = SHA-256(verifier)"]], note: "code_challenge=E9Melhoa2Owv…&code_challenge_method=S256", m: ["verifier stays in the session","challenge = SHA-256(verifier)","a stolen code cannot be exchanged"],
+      table: [["Value","Who checks","Prevents"],["`state`","your app","a foreign callback (CSRF)"],["PKCE","the provider","use of a stolen code"],["`nonce`","your app, in the ID token","an old ID token played again"]] },
+    { tag: "CONCEPT", n: "Metadata and keys", h: "How does your app know the provider?", 
+      p: ["A provider has half a dozen addresses: for the login, for the exchange, for the keys, for the logout. Nobody types them in. OIDC fixes one place, `/.well-known/openid-configuration` below the issuer, and there stands a JSON document with everything: `authorization_endpoint`, `token_endpoint`, `jwks_uri`, the supported scopes and methods. A library fetches it once, keeps it, and thus also notices when the provider moves something or changes its keys.",
+          "Two rules make this safe. The issuer stands in your settings and never comes from the request, or an attacker would name their own provider. And the `issuer` in the document must be exactly the one from the settings, letter by letter, also the slash at the end; the `iss` in each ID token is compared with it. If you offer several providers, remember in the session with which one the login began, so that the answer of one is never sent to another."],
+      c: ["key","One address in the settings, all others from the metadata. The issuer is never taken from the request."], on: ["idp"], o: {"mem":{"l":"Metadata and keys","c":["https://idp.example","/.well-known/openid-configuration","addresses, methods, keys"],"hl":[2]}},
+      f: [["idp","mem","good","/.well-known/openid-configuration"]], note: "{\"issuer\": \"https://idp.example\", \"token_endpoint\": \"…/token\", \"jwks_uri\": \"…/keys\", …}", m: ["https://idp.example","/.well-known/openid-configuration","addresses, methods, keys"] },
+    { tag: "CASE", n: "Log in with Google", h: "What does it look like with Authlib?", 
+      p: ["You register your app at the provider and get `client_id` and `client_secret`. In the code one address is enough: `server_metadata_url`, the document `/.well-known/openid-configuration`, in which the provider lists all its addresses and keys. Then there are two routes. `/login` calls `authorize_redirect`, and Authlib creates `state` and `nonce` and puts them into the session. `/callback` calls `authorize_access_token`, which compares, exchanges the code, and checks the ID token with signature, `iss`, `aud`, `exp` and `nonce`.",
+          "After that it is your turn: find or create the user, start a new session with a new number, and forget the tokens if you do not need Google’s APIs. PKCE has to be switched on with `code_challenge_method: S256`. The return address must be registered exactly, with scheme and path; behind a proxy it is often `http` by mistake, and the provider answers `redirect_uri_mismatch`. The secret belongs in the secret manager, not in the repository."],
+      c: ["key","Two routes and one metadata address. The library checks, you create the session."], on: ["app"], o: {"mem":{"l":"Log in with Google","c":["/login → Google → /callback","Authlib: state, code, ID token","userinfo[\"sub\"], then your own session"],"hl":[2]}},
+      f: [["app","mem","good","Authlib: state, code, ID token"]], note: "token = oauth.google.authorize_access_token(); user = token[\"userinfo\"]", m: ["/login → Google → /callback","Authlib: state, code, ID token","userinfo[\"sub\"], then your own session"] },
+    { tag: "PROBLEM", n: "Whose account is this?", h: "Which value do you use to recognise the person?", 
+      p: ["After the login you have `iss`, `sub`, and perhaps an e-mail address. The tempting way: look for a user with this address and log them in. But addresses change, are given to somebody else after a dismissal, and not every provider checks them. If anybody can enter `boss@shop.example` at some small provider without confirmation, they are logged in as the boss. The stable key is the pair `(iss, sub)`: this provider, this person. It never changes and is never given out twice.",
+          "What if a customer registered with a password years ago, and now clicks on “Log in with Google” with the same address? Do not join them silently. Only if `email_verified` is true and you trust this provider for this domain, or, safer, let the person log in the old way once and confirm the link. Store the links in a table of their own, so that one person can have several."],
+      c: ["warn","Recognise people by `(iss, sub)`, never by the e-mail address alone."], bad: ["app"], o: {"mem":{"l":"Whose account is this?","c":["a small provider says email = boss@shop.example, not verified","look up by (iss, sub)","unknown person, not the boss"],"hl":[2]}},
+      f: [["app","mem","bad","look up by (iss, sub)"]], note: "UNIQUE (issuer, subject)      # table user_identities", m: ["a small provider says email = boss@shop.example, not verified","look up by (iss, sub)","unknown person, not the boss"] },
+    { tag: "CONCEPT", n: "The API side", h: "What does a resource server check?", 
+      p: ["Your API gets `Authorization: Bearer …` and is itself a resource server. If the token is a JWT, it checks as in the previous lesson: a fixed method, the signature with the provider’s JWKS, `iss`, `exp`, and `aud`, which must name this API. If the token is only a random text, it asks the provider: this is called introspection, and it costs a request but also notices a revocation. Which of the two applies is decided by the provider.",
+          "Then come the scopes, `\"scope\": \"orders:read orders:write\"`, a text separated by spaces. Each route demands one, and if it is missing, it answers 403 with `insufficient_scope`. A scope says what the person has allowed the app to do, and not what the person may do. So `orders:read` never means “all orders”, but “those that Ann may see anyway”. Both questions have to be asked: may the app, and may the person?"],
+      c: ["key","Token valid → 401. Scope of the app → 403. Rights of the person → 403 or 404."], on: ["api"], o: {"mem":{"l":"The API side","c":["scope orders:read, order belongs to Ben","app may, Ann may not","404"],"hl":[2]}},
+      f: [["api","mem","good","app may, Ann may not"]], note: "WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"orders:write\"", m: ["scope orders:read, order belongs to Ben","app may, Ann may not","404"] },
+    { tag: "THEORY", n: "Which flow for whom?", h: "What do machines, phones and televisions do?", 
+      p: ["A person in a browser, a phone or a single-page app: authorisation code with PKCE, always. A server without a person, such as a nightly job: `client_credentials`, where the service logs in with its own identity and gets a token for itself. A television or a program in the terminal: the device flow, which shows a short code that you type in on your phone. That is all you need today. Whoever offers something else has to give a good reason.",
+          "Two flows are out of date. The implicit one sends the tokens through the address line. And the password flow, in which the app takes the password itself and exchanges it, destroys the whole idea: the app sees the password, and a second factor or a passkey is impossible. Both are missing in the draft for OAuth 2.1. If you find them in an old project, note it as a debt that has to be paid."],
+      c: ["key","Person: code + PKCE. Machine: client credentials. Device without a keyboard: device flow."], on: ["idp"], o: {"mem":{"l":"Which flow for whom?","c":["nightly report, no person there","client_credentials","token with sub = the service"],"hl":[2]}},
+      f: [["idp","mem","good","client_credentials"]], note: "grant_type=client_credentials&scope=reports:write", m: ["nightly report, no person there","client_credentials","token with sub = the service"],
+      table: [["Who","Flow"],["web, phone, single page","authorisation code + PKCE"],["service, cron","client credentials"],["television, terminal","device code"],["never again","implicit, password"]] },
+    { tag: "TRADE-OFF", n: "Build or buy?", h: "Should you run your own login service?", 
+      p: ["There are three levels. You use a provider only for the login, Google or GitHub, and keep users yourself: some hours of work with Authlib, or `django-allauth` in Django. You let a service manage the users completely, such as Auth0, Cognito or Entra: second factor, passkeys, forgotten passwords and company logins are ready, but it costs per user and binds you. Or you run Keycloak or a similar server yourself, with full control and full duty of care.",
+          "What you should not do is write your own OAuth provider for production, although Authlib offers the parts. The number of rules is large, and each forgotten one is a gap. As a client, too, you should use a library, for you have seen how many comparisons are needed. For a single web application with a password login none of this is necessary: sessions are enough. OIDC pays off with several applications, with company customers, or if you do not want to store passwords at all."],
+      c: ["key","Use a library as a client, a finished server as a provider. Never write the provider yourself."], on: ["idp"], o: {"mem":{"l":"Build or buy?","c":["customer wants login with their company account","OIDC with their provider","no new passwords, off when they leave"],"hl":[2]}},
+      f: [["idp","mem","good","OIDC with their provider"]], note: "one app with passwords: sessions are enough", m: ["customer wants login with their company account","OIDC with their provider","no new passwords, off when they leave"] },
+    { tag: "INTERVIEW", n: "“Explain Log in with Google”", h: "How do you tell it in one minute?", 
+      p: ["“My app sends the browser to Google with its id, the return address, the scope `openid email`, a state, a nonce and the PKCE challenge. Google checks the password and asks for consent, I never see it. The browser comes back with a code. I compare the state and exchange the code on the server, with secret and verifier. I check the ID token: signature, issuer, audience, expiry, nonce. I find the user by issuer and subject and start my own session.” Whoever can say why each piece is there has understood it.",
+          "Follow-ups: “Why not send the token directly?” The address line stands in logs. “What does PKCE add to state?” State protects my app against a foreign callback, PKCE makes a stolen code useless. “OAuth for a login?” Only with OIDC: an access token does not say for which app it was given. “Logout?” My session ends; Google’s does not, unless I send the browser to the logout address of the provider."],
+      c: ["key","Name for each value the attack that it prevents: state, nonce, verifier, redirect_uri."], on: ["br"], o: {"mem":{"l":"“Explain Log in with Google”","c":["an access token as proof of identity","it could have been given to another app","anyone’s app could log in as you"],"hl":[2]}},
+      f: [["br","mem","good","it could have been given to another app"]], note: "state: CSRF · PKCE: stolen code · nonce: replay · exact redirect_uri: code sent to a stranger", m: ["an access token as proof of identity","it could have been given to another app","anyone’s app could log in as you"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["OAuth gives an app a limited permission; OpenID Connect says who has logged in. The browser carries only a code, and the tokens go from server to server. `state` ties the callback to the browser, PKCE ties the code to the one who started, `nonce` ties the ID token to this login, and the return address is registered exactly.",
+          "In your app a library does this. Your part is what comes afterwards: recognise the person by issuer and subject, join accounts only with proof, create an own session with a new number. In your API you check token, scope and the right of the person, in this order. And keep the scopes small: ask for the calendar when somebody opens the calendar, and not for everything at the first login."],
+      c: ["key","Code + PKCE + state + nonce, (iss, sub) as the key, then your own session."], on: ["app"], o: {"mem":{"l":"The rules","c":["a new login is finished","test: foreign state, old code, foreign aud","three times no login"],"hl":[2]}},
+      f: [["app","mem","good","test: foreign state, old code, foreign aud"]], note: "tests: wrong state → 400, code used twice → error, unverified e-mail → no join", m: ["a new login is finished","test: foreign state, old code, foreign aud","three times no login"],
+      table: [["Mistake","Consequence"],["`state` not compared","login into a foreign account"],["e-mail as the key","takeover of accounts"],["access token as proof of identity","tokens of other apps work"],["`redirect_uri` with wildcards","the code goes to a stranger"]] },
+  ],
+  code: { title: 'PYTHON', name: "code_flow.py", src: `import base64
+import hashlib
+import hmac
+import secrets
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+def s256(verifier):
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+
+class Provider:                                          # toy: what Google does
+    def __init__(self):
+        self.clients = {"planner": ("s3cret", "https://planner.example/callback")}
+        self.codes = {}
+
+    def authorize(self, url, person):                    # the person has logged in and agreed
+        q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        if q["redirect_uri"] != self.clients[q["client_id"]][1]:     # exactly, no wildcards
+            return "error page: redirect_uri_mismatch"
+        code = secrets.token_urlsafe(16)
+        self.codes[code] = {**q, "sub": person}
+        return q["redirect_uri"] + "?" + urlencode({"code": code, "state": q["state"]})
+
+    def token(self, client_id, secret, code, verifier):  # server to server
+        saved = self.codes.pop(code, None)               # once only
+        if saved is None or saved["client_id"] != client_id or secret != self.clients[client_id][0]:
+            return {"error": "invalid_grant"}
+        if not hmac.compare_digest(s256(verifier), saved["code_challenge"]):
+            return {"error": "invalid_grant (PKCE)"}
+        return {"id_token": {"iss": "https://idp.example", "sub": saved["sub"], "aud": client_id,
+                             "nonce": saved["nonce"]}}   # in reality a signed JWT
+
+idp = Provider()
+
+def login(session, redirect_uri="https://planner.example/callback"):
+    session.update(state=secrets.token_urlsafe(16), nonce=secrets.token_urlsafe(16),
+                   verifier=secrets.token_urlsafe(32))
+    return "https://idp.example/authorize?" + urlencode({
+        "response_type": "code", "client_id": "planner", "redirect_uri": redirect_uri, "scope": "openid email",
+        "state": session["state"], "nonce": session["nonce"],
+        "code_challenge": s256(session["verifier"]), "code_challenge_method": "S256"})
+
+def callback(session, url):
+    q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+    saved = {k: session.pop(k, "") for k in ("state", "nonce", "verifier")}      # valid once
+    if not saved["state"] or not hmac.compare_digest(saved["state"], q.get("state", "")):
+        return "400: this browser did not start this login"
+    answer = idp.token("planner", "s3cret", q["code"], saved["verifier"])
+    if "error" in answer:
+        return "400: " + answer["error"]
+    claims = answer["id_token"]
+    if claims["aud"] != "planner" or claims["nonce"] != saved["nonce"]:
+        return "400: ID token is not for this login"
+    session["user"] = (claims["iss"], claims["sub"])
+    return "logged in as " + claims["sub"]
+
+print("PKCE example of the RFC:", s256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+ann = {}
+back = idp.authorize(login(ann), "ann")
+print("normal:       ", callback(ann, back))
+print("again:        ", callback(ann, back))
+eve, ann = {}, {}
+trap = idp.authorize(login(eve), "eve")                  # Eve stops here and sends Ann the link
+print("foreign code: ", callback(ann, trap))
+stolen = parse_qs(urlsplit(idp.authorize(login(ann), "ann")).query)["code"][0]
+print("stolen code:  ", idp.token("planner", "s3cret", stolen, "guessed verifier"))
+print("foreign goal: ", idp.authorize(login({}, "https://evil.example/callback"), "ann"))`, out: `PKCE example of the RFC: E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+normal:        logged in as ann
+again:         400: this browser did not start this login
+foreign code:  400: this browser did not start this login
+stolen code:   {'error': 'invalid_grant (PKCE)'}
+foreign goal:  error page: redirect_uri_mismatch
+` },
+  codes: [{ title: 'PYTHON', name: "resource_server.py", src: `ORDERS = {1: "ann", 2: "ben"}
+
+def problem(status, error, scope=None):
+    header = f'Bearer error="{error}"' + (f', scope="{scope}"' if scope else "")
+    return status, {"WWW-Authenticate": header}
+
+def needs(scope):                                        # decorator for a route
+    def wrap(view):
+        def route(claims, *args):
+            if claims is None or claims["aud"] != "orders-api":
+                return problem(401, "invalid_token")
+            if scope not in claims.get("scope", "").split():         # split: no parts of words
+                return problem(403, "insufficient_scope", scope)
+            return view(claims["sub"], *args)
+        return route
+    return wrap
+
+@needs("orders:read")
+def show(user, number):
+    if ORDERS.get(number) != user:                       # the app may, but may the person?
+        return 404, {}
+    return 200, {"order": number}
+
+@needs("orders:write")
+def cancel(user, number):
+    return 200, {"cancelled": number}
+
+ann = {"sub": "ann", "aud": "orders-api", "scope": "orders:read profile"}
+print("own order:     ", show(ann, 1))
+print("Ben’s order:   ", show(ann, 2))
+print("cancel:        ", cancel(ann, 1))
+print("part of a word:", show({**ann, "scope": "orders:read-stats"}, 1))
+print("ID token:      ", show({"sub": "ann", "aud": "planner"}, 1))`, out: `own order:      (200, {'order': 1})
+Ben’s order:    (404, {})
+cancel:         (403, {'WWW-Authenticate': 'Bearer error="insufficient_scope", scope="orders:write"'})
+part of a word: (403, {'WWW-Authenticate': 'Bearer error="insufficient_scope", scope="orders:read"'})
+ID token:       (401, {'WWW-Authenticate': 'Bearer error="invalid_token"'})
+` }, { title: 'PYTHON', name: "google_login.py", norun: true, src: `# Flask and Authlib (not installed here: shown, not run)
+import os
+
+from authlib.integrations.flask_client import OAuth
+from flask import Flask, redirect, session, url_for
+
+app = Flask(__name__)
+app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE="Lax")
+
+oauth = OAuth(app)
+oauth.register(
+    name="google",
+    client_id=os.environ["GOOGLE_CLIENT_ID"],
+    client_secret=os.environ["GOOGLE_CLIENT_SECRET"],
+    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid email", "code_challenge_method": "S256"},
+)
+
+@app.get("/login")
+def login():                                             # state and nonce go into the session
+    return oauth.google.authorize_redirect(url_for("callback", _external=True))
+
+@app.get("/callback")
+def callback():
+    token = oauth.google.authorize_access_token()        # checks state, exchanges, checks the ID token
+    info = token["userinfo"]
+    user = find_or_create(info["iss"], info["sub"])      # not by the e-mail address
+    session.clear()                                      # nothing from before the login stays
+    session["user_id"] = user.id
+    return redirect("/")` }],
+  quiz: [["What is the ID token for?",["Your app: it says who has logged in","The API: it says what may be done","The provider: it renews the login"],0,"The access token is meant for the API. An API must not accept ID tokens."],["Somebody sends you a finished callback link with their own code. What protects you?",["HTTPS","The `client_secret`","`state`, compared with the session of this browser"],2,"Your browser did not start this login, so there is no fitting state in its session."],["By what do you recognise a person after a login with a provider?",["By the e-mail address","By the pair `(iss, sub)`","By the name"],1,"Addresses change, are given out again and are not always checked."]],
+  cheat: ["OAuth 2 = may do (access token → API). OpenID Connect = is who (ID token → your app).","Flow: authorize → code in the browser → exchange on the server → tokens. Always with PKCE `S256`.","`state`: foreign callback · `nonce`: replayed ID token · PKCE: stolen code · exact `redirect_uri`.","Authlib: `authorize_redirect(…)`, `authorize_access_token()[\"userinfo\"]`, `server_metadata_url`.","Person = `(iss, sub)`. Join by e-mail only if verified and trusted, better after the old login.","API: 401 token, 403 scope (`split()`!), 403/404 right of the person.","Machine: `client_credentials`. Television, terminal: device flow. Never: implicit, password.","Afterwards your own session with a new number; do not write your own provider."],
+}),
+/* == end oauth-oidc-python == */
 };
