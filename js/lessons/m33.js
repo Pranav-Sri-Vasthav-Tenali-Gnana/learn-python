@@ -453,4 +453,191 @@ shop = "pytest_shop"` }],
   cheat: ["`@pytest.mark.parametrize(\"a, b\", [(1, 2), …])`: each line becomes a test with an id, fixtures and a result of its own.","`pytest.param(…, id=\"reason\", marks=…)` names a case or marks it. No `if` in the body, no calculated results.","Two tables give the product. Values are not copied, so use immutable ones.","`indirect=True` sends the value to the fixture as `request.param`.","`skip`/`skipif`: does not run. `xfail`: runs, expects the known error; with `strict` a success is a failure.","Register marks, `strict = true` (pytest 9). Choose with `-m \"not slow\"` and `-k name`. `-ra` shows reasons.","`subtests.test(…)` (pytest 9) for cases that are found only at run time.","Hooks named `pytest_…` in conftest.py change the run. Entry point group `pytest11` makes a package a plugin."],
 }),
 /* == end parametrize-marks == */
+/* == mocking-deep == */
+'mocking-deep': lesson({
+  min: 30,
+  learn: ["Name the five kinds of doubles and say what each is for","Patch a name where it is looked up, and explain why","Keep mocks honest with `autospec`","Replace time, randomness and the network without tricks","Decide between a fake and a mock","Recognise a test that only repeats the code"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["code","Code under test","code","checkout(cart, mailer)"],["double","Double","copy","stub, fake, spy, mock"],["patch","patch","gear","swaps a name for a while"],["real","Real thing","server","mail, time, bank"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A test that sends mail", h: "How do I test checkout without a customer getting mail?", 
+      p: ["`checkout(cart)` calculates the total, charges a card, saves the order and sends a mail. You want to test that a refused card saves no order. But running the function charges a real card, needs the network, takes three seconds, and the bank does not refuse on request. So the test needs something that stands in for the bank: it behaves as the test needs it, and it remembers what was asked of it.",
+          "Such a stand-in is called a **test double**, like the stunt double in a film. Python makes it very easy, since every name can be replaced at run time. That is the danger as well. A mock agrees to everything. If you misspell a method, it answers politely, and the test is green while the program is broken. This lesson shows how to use doubles so that a green test still means something."],
+      c: ["key","A double stands in for what is slow, expensive or not controllable. It must not agree to nonsense."], on: ["code"], o: {"mem":{"l":"A test that sends mail","c":["checkout(cart) with a refusing bank","the double raises CardRefused","we check: no order was saved"],"hl":[2]}},
+      f: [["code","mem","good","the double raises CardRefused"]], note: "def test_refused(): checkout(cart, bank=RefusingBank(), orders=orders)", m: ["checkout(cart) with a refusing bank","the double raises CardRefused","we check: no order was saved"] },
+    { tag: "CONCEPT", n: "Five kinds of doubles", h: "Is everything a mock?", 
+      p: ["In everyday speech all are called mock, but the words mean different things. A **dummy** only fills a parameter. A **stub** gives fixed answers: this bank always refuses. A **fake** really works, only more simply: a dict in place of the database. A **spy** notes what happened, and the test asks it afterwards. A **mock** in the strict sense knows in advance which calls it expects, and fails by itself if they do not come.",
+          "Behind this stands a more important difference. You can check a **state**: after `checkout` there is one order in the store. Or you can check an **interaction**: `mailer.send` was called once with this address. State is the better evidence, since it does not ask how the code got there. Interaction is right if the call itself is the result, as with a mail or a payment. `unittest.mock.Mock` can be stub, spy and dummy at the same time, therefore the confusion."],
+      c: ["key","Stub: gives answers. Fake: works more simply. Spy: remembers. Check state where you can."], on: ["double"], o: {"mem":{"l":"Five kinds of doubles","c":["after checkout()","orders.all() == [order] is state, mailer.send.assert_called_once() is interaction","state survives a refactoring"],"hl":[2]}},
+      f: [["double","mem","good","orders.all() == [order] is state, mailer.send.assert_called_once() is interaction"]], note: "class RefusingBank: def charge(self, card, amount): raise CardRefused", m: ["after checkout()","orders.all() == [order] is state, mailer.send.assert_called_once() is interaction","state survives a refactoring"],
+      table: [["Double","Can do","Example"],["dummy","nothing","`object()` as a logger that is not used"],["stub","fixed answers","a bank that always refuses"],["fake","works, but simply","a repository made of a dict"],["spy","notes the calls","a mailer with a list `sent`"]] },
+    { tag: "CONCEPT", n: "What a Mock does", h: "Why can it do everything?", 
+      p: ["`Mock()` is an object with two abilities. Each attribute you ask for appears at once and is a Mock itself. And it can be called, notes the arguments, and returns `return_value`, by default a Mock again. So `bank.charge(\"4242\", 90).receipt.number` works without any preparation. With `side_effect` you control more: an exception is raised, a list gives one answer after the other, and a function is called with the same arguments.",
+          "Afterwards you ask: `bank.charge.assert_called_once_with(\"4242\", 90)`, `call_count`, `call_args`, `mock_calls`. With `ANY` you say that a value does not matter. `MagicMock` can also do the special methods, such as `len()`, `with` and `[]`, and is what `patch` puts in. `AsyncMock` returns something for `await`. A detail that surprises: the arguments are stored by reference. If the code changes a list after the call, the mock shows the changed list."],
+      c: ["key","Every attribute and every call exists. `side_effect`: raise, give in turn, or calculate."], on: ["double"], o: {"mem":{"l":"What a Mock does","c":["bank.charge.side_effect = [Timeout, \"ok\"]","first call, second call","raises Timeout, then returns \"ok\""],"hl":[2]}},
+      f: [["double","mem","good","first call, second call"]], note: "bank = Mock();  bank.charge.side_effect = CardRefused(\"no money\")", m: ["bank.charge.side_effect = [Timeout, \"ok\"]","first call, second call","raises Timeout, then returns \"ok\""] },
+    { tag: "PROBLEM", n: "The obliging mock", h: "Why is the test green and production broken?", 
+      p: ["The test says `mailer.send_mail.assert_called_once()`. In the real class the method was renamed to `send` last week. The code still calls `send_mail`, the mock accepts it, the test is green, and in production there is an AttributeError. The same with arguments: `bank.charge(90)` without a card is fine for a mock. It knows nothing about the class it stands for. The more you replace, the more your tests describe a world that does not exist.",
+          "`create_autospec(Mailer, instance=True)` builds a mock from the real class. It has only the attributes of the class, and it checks the signature of each call: `send_mail` gives an AttributeError, too few arguments a TypeError. With `patch` you write `autospec=True`. The weaker `spec=Mailer` checks only the names. Attributes that are created in `__init__` are not visible on the class, and so autospec does not know them; annotate them in a dataclass or set them on the mock by hand."],
+      c: ["warn","A bare `Mock()` accepts every slip. Take `create_autospec` or `patch(…, autospec=True)`."], bad: ["double"], o: {"mem":{"l":"The obliging mock","c":["mailer.send_mail(…) after the renaming","Mock() accepts it, autospec looks at the class","AttributeError in the test instead of in production"],"hl":[2]}},
+      f: [["double","mem","bad","Mock() accepts it, autospec looks at the class"]], note: "mailer = create_autospec(Mailer, instance=True)", m: ["mailer.send_mail(…) after the renaming","Mock() accepts it, autospec looks at the class","AttributeError in the test instead of in production"] },
+    { tag: "THEORY", n: "Patch where it is looked up", h: "Why does my patch have no effect?", 
+      p: ["`shop.py` begins with `from mail import send`. The test patches `\"mail.send\"`, and still the real mail goes out. The import has made a second name: `shop.send` and `mail.send` point to the same function. `patch` does not change the function, it changes where one name points. If you turn `mail.send`, `shop.send` still points to the old one. And `checkout` looks for `send` in its own module.",
+          "So the rule is: patch the name in the module that uses it, `\"shop.send\"`. If the code says `import mail` and calls `mail.send(…)`, the name is looked up in `mail` at each call, and then `\"mail.send\"` is right. Think of the line that makes the call: which name does it look up, and in which namespace? There it must be swapped. The same thought explains why a default value such as `def f(now=time.time)` cannot be patched: it was evaluated at the definition."],
+      c: ["key","Patch the name where the code looks it up, not where the function was defined."], on: ["patch"], o: {"mem":{"l":"Patch where it is looked up","c":["shop.py: from mail import send","patch(\"mail.send\") turns the wrong name","patch(\"shop.send\")"],"hl":[2]}},
+      f: [["patch","mem","good","patch(\"mail.send\") turns the wrong name"]], note: "with patch(\"shop.send\", autospec=True) as send: checkout(cart)", m: ["shop.py: from mail import send","patch(\"mail.send\") turns the wrong name","patch(\"shop.send\")"],
+      table: [["The code says","You patch"],["`from mail import send` … `send()`","`\"shop.send\"`"],["`import mail` … `mail.send()`","`\"mail.send\"`"],["`self.mailer.send()`","nothing: pass a double"]] },
+    { tag: "CONCEPT", n: "patch in detail", h: "How long does the swap last?", 
+      p: ["`patch` replaces an attribute and puts the old one back afterwards, also after an error. As a `with` block it applies inside the block, as a decorator during the test. Several decorators are applied from the bottom up, so the lowest one is the first parameter, which is a classic for confusion. `patch.object(shop, \"send\")` takes the object and not a text, so a renaming tool finds it. `patch.dict(os.environ, {\"DEBUG\": \"1\"})` changes a dict for a while.",
+          "pytest has `monkeypatch` for the same purpose: `monkeypatch.setattr(shop, \"send\", fake)`, `setenv`, `delenv`, `chdir`. It creates no mock but puts in what you give it, and it cleans up at the end of the test. For values and simple functions this is clearer. For calls you want to check, use `patch` with autospec, or the plugin pytest-mock, whose fixture `mocker` saves the nesting. Never swap by simple assignment, `shop.send = fake`: nobody turns it back."],
+      c: ["key","`patch` and `monkeypatch` restore the old value, always. An assignment does not."], on: ["patch"], o: {"mem":{"l":"patch in detail","c":["monkeypatch.setenv(\"DEBUG\", \"1\")","the test ends or fails","the environment is as before"],"hl":[2]}},
+      f: [["patch","mem","good","the test ends or fails"]], note: "monkeypatch.setattr(shop, \"send\", sent.append)", m: ["monkeypatch.setenv(\"DEBUG\", \"1\")","the test ends or fails","the environment is as before"] },
+    { tag: "SOLUTION", n: "Pass it in", h: "Must I patch at all?", 
+      p: ["Every `patch(\"shop.mail.client.send\")` in a test says something about the code: the dependency is hidden. If `checkout(cart, bank, mailer)` receives its helpers as parameters, the test simply passes others. No text with a path that breaks when a file is moved, no question about the right namespace. This is dependency injection, and in Python it needs no framework: a parameter, perhaps with a sensible default, or an attribute set in `__init__`.",
+          "So that both fit, describe what the code needs with a Protocol: `class Mailer(Protocol): def send(self, to: str, text: str) -> None: ...`. The real class and the double both fulfil it, and the type checker reports it if one of them drifts away. That is autospec for the hand-written double. `patch` stays the tool for places you cannot change: old code, a library, `os.environ`. A test that needs five patches is a review comment on the code."],
+      c: ["key","What comes in as a parameter need not be patched. A Protocol keeps the real one and the double alike."], on: ["code"], o: {"mem":{"l":"Pass it in","c":["checkout(cart, bank, mailer)","the test passes a fake","no patch, no paths as text"],"hl":[2]}},
+      f: [["code","mem","good","the test passes a fake"]], note: "def checkout(cart: Cart, bank: Bank, mailer: Mailer) -> Order: ...", m: ["checkout(cart, bank, mailer)","the test passes a fake","no patch, no paths as text"] },
+    { tag: "CONCEPT", n: "Time", h: "How do I test “expires after 30 days”?", 
+      p: ["`if datetime.now(UTC) - token.created > timedelta(days=30)` can hardly be tested: you would have to wait a month. The best repair is to let the time come in. Either as a value, `is_expired(token, now)`, which makes the function pure, or as a clock, `now: Callable[[], datetime]`, for objects that need the time again and again. In the test the clock is a small object with a method `tick(days=31)`. No patch, no surprise.",
+          "`patch(\"datetime.datetime.now\")` does not work, since `datetime` is written in C and its attributes cannot be set. If the code cannot be changed, libraries such as time-machine or freezegun move the time for everything in the process. With `asyncio` the event loop has its own clock. And never write `time.sleep(1)` into a test in order to see something expire: it is slow and still fails on a loaded machine. Test the borders: just before, exactly at, just after."],
+      c: ["key","Let the time come in, as a value or as a clock. Then a month passes in a microsecond."], on: ["real"], o: {"mem":{"l":"Time","c":["is_expired(token, now=created + 30 days)","exactly at the border","the test decides what time it is"],"hl":[2]}},
+      f: [["real","mem","good","exactly at the border"]], note: "def is_expired(token, now: datetime) -> bool: return now - token.created > MONTH", m: ["is_expired(token, now=created + 30 days)","exactly at the border","the test decides what time it is"] },
+    { tag: "CONCEPT", n: "Randomness", h: "How do I test what is different each time?", 
+      p: ["A voucher code comes from `random`, an order number from `uuid4()`. For chance the same holds as for time: let it come in. `def make_code(rng: random.Random)` gets a generator, and the test passes `random.Random(42)`. With the same seed it gives the same sequence. Do not call `random.seed(42)` for the whole process: every other user of `random` then moves the sequence, and the test depends on what ran before.",
+          "Better than comparing one exact code is checking the property: ten characters, only allowed ones, no two equal among a thousand. That stays true if somebody changes the algorithm, whereas a fixed expected value breaks. Python guarantees the same sequence for a seed only for `random()` itself, not for methods such as `shuffle` in all versions. For ids pass a function: `new_id=lambda: \"order-1\"`. And for secrets the real code takes `secrets`, never a generator with a seed."],
+      c: ["key","Pass in `random.Random(seed)`, and check properties rather than one lucky value."], on: ["real"], o: {"mem":{"l":"Randomness","c":["make_code(random.Random(42))","same seed","same code each time, without touching the global generator"],"hl":[2]}},
+      f: [["real","mem","good","same seed"]], note: "def make_code(rng): return \"\".join(rng.choices(ALPHABET, k=10))", m: ["make_code(random.Random(42))","same seed","same code each time, without touching the global generator"] },
+    { tag: "TRADE-OFF", n: "Fake or mock?", h: "What is better for a repository?", 
+      p: ["With mocks a test for `checkout` looks so: `orders.get.return_value = None`, `orders.add.assert_called_once_with(ANY)`, `orders.commit.assert_called_once()`. It writes down which methods are called in which order. If you turn two calls into one, `add_all`, the behaviour is the same and the test is red. A fake, a class with a dict and the methods `add` and `get`, needs fifteen lines once. Afterwards all tests read like the program: put in, call, look at what is there.",
+          "The risk of a fake: it can behave differently from the real one. The dict accepts two orders with the same number, the database does not. The answer is a common test for both, a contract test: the same test function runs with the fake and with the real thing, by a parametrized fixture. In general: a fake for what you own and use often, a stub for a certain answer, a mock for calls that are themselves the result."],
+      c: ["key","A fake costs fifteen lines once, and all tests read better. A shared test keeps it honest."], on: ["double"], o: {"mem":{"l":"Fake or mock?","c":["refactoring: add() twice becomes add_all()","mock test red, fake test green","the fake checks results and not steps"],"hl":[2]}},
+      f: [["double","mem","good","mock test red, fake test green"]], note: "class FakeOrders: def __init__(self): self.rows = {}", m: ["refactoring: add() twice becomes add_all()","mock test red, fake test green","the fake checks results and not steps"] },
+    { tag: "CASE", n: "Do not mock what you do not own", h: "How do I test code that uses a payment library?", 
+      p: ["The library `payments` has forty methods, and you use three. If you mock it in fifty tests, you write down fifty times how you believe it behaves. Perhaps the real `charge` returns an object with a status `\"declined\"` and raises nothing at all. All tests are green, and the first refused card counts as paid. The mock has only confirmed your belief. That is the meaning of the rule “do not mock what you do not own”.",
+          "Instead put a thin class of your own in front, an adapter: `Bank.charge(card, amount)` returns a receipt or raises `CardRefused`. The program knows only this one, and in the tests you replace it with a fake. The adapter itself is tested for real, against the sandbox of the provider or a recorded answer, with few tests that may be slow. If the library changes, one class changes. This is also the pattern that makes changing the provider possible."],
+      c: ["key","Your own thin adapter in front. Fake the adapter, test the adapter itself against the real thing."], on: ["code"], o: {"mem":{"l":"Do not mock what you do not own","c":["payments.charge returns status \"declined\"","the mock was told to raise","all green, and refused cards count as paid"],"hl":[2]}},
+      f: [["code","mem","good","the mock was told to raise"]], note: "class StripeBank: def charge(self, card, amount) -> Receipt: ...   # the only place that knows Stripe", m: ["payments.charge returns status \"declined\"","the mock was told to raise","all green, and refused cards count as paid"] },
+    { tag: "INTERVIEW", n: "“What do you mock?”", h: "Which answer shows experience?", 
+      p: ["“As little as possible, and at the edges.” That is a good beginning. The program’s own logic runs for real, including its own small classes. What is replaced is what is slow, costs money, or cannot be controlled: network, mail, payment, time. “I prefer to pass doubles in rather than to patch, and a fake rather than a mock. If I use a mock, then with autospec.” In four sentences you have named the edge, injection, fakes and honesty.",
+          "Then practical questions follow. “The patch has no effect, why?” Wrong namespace; explain it with the two names after `from … import`. “What is the danger of too many mocks?” Tests that repeat the implementation: green although it is broken, and red although it is right. “How do you test a retry?” `side_effect` with a list: two errors and then a success, and in addition a fake `sleep`, so that the test does not wait. This last one is worth practising, it comes often."],
+      c: ["key","At the edges, passed in, rather a fake, with autospec. And know why a patch has no effect."], on: ["double"], o: {"mem":{"l":"“What do you mock?”","c":["“How do you test a retry?”","side_effect = [Timeout, Timeout, \"ok\"]","three calls, and sleep is passed in too"],"hl":[2]}},
+      f: [["double","mem","good","side_effect = [Timeout, Timeout, \"ok\"]"]], note: "fetch = Mock(side_effect=[TimeoutError, TimeoutError, \"ok\"])", m: ["“How do you test a retry?”","side_effect = [Timeout, Timeout, \"ok\"]","three calls, and sleep is passed in too"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Replace what lies outside of your program, and let the inside run for real. First pass the double in, and only if that is impossible patch, and then the name where it is looked up. Check the state where there is one, and the call only if the call is the result. Mocks are made from the real class with `create_autospec`, so that slips are noticed.",
+          "Time and chance are parameters. For your own interfaces a fake pays off, with a common test against the real one. Do not mock foreign libraries directly but put an adapter in front. And read each test once with this question: could it be green although the program is broken? If it checks only that the mock returns what you told it, delete it. In the next lesson the computer invents the test data itself."],
+      c: ["key","Double at the edge, honest through autospec, rather a fake than a mock."], on: ["double"], o: {"mem":{"l":"The rules","c":["a test full of return_value and assert_called","would it notice a bug?","if not, away with it"],"hl":[2]}},
+      f: [["double","mem","good","would it notice a bug?"]], note: "create_autospec(Mailer, instance=True)", m: ["a test full of return_value and assert_called","would it notice a bug?","if not, away with it"],
+      table: [["Situation","Double"],["needs a certain answer","stub or `side_effect`"],["own repository, many tests","fake with a dict"],["the mail is the result","spy with a list, or autospec mock"],["time and chance","parameter: clock, `random.Random(seed)`"],["foreign library","adapter, and fake the adapter"]] },
+  ],
+  code: { title: 'PYTHON', name: "where_to_patch.py", src: `import types
+from unittest.mock import create_autospec, patch
+
+mail = types.ModuleType("mail")
+exec('''
+class Mailer:
+    def send(self, to: str, text: str) -> None:
+        print("  REAL mail to", to)
+
+def send(to, text):
+    print("  REAL mail to", to)
+''', mail.__dict__)
+
+shop = types.ModuleType("shop")                       # as if shop.py began with: from mail import send
+shop.send = mail.send
+exec('''
+def checkout(customer):
+    send(customer, "Thank you")                       # looked up in shop, at every call
+''', shop.__dict__)
+
+print("patch mail.send:")
+with patch.object(mail, "send"):
+    shop.checkout("ann@example.org")
+
+print("patch shop.send:")
+with patch.object(shop, "send", autospec=True) as send:
+    shop.checkout("ann@example.org")
+send.assert_called_once_with("ann@example.org", "Thank you")
+print("  nothing sent,", send.call_count, "call noted")
+print("restored:", shop.send is mail.send)
+
+mailer = create_autospec(mail.Mailer, instance=True)
+mailer.send("ann@example.org", "hi")
+for slip in lambda: mailer.send_mail("ann@example.org", "hi"), lambda: mailer.send("hi"):
+    try:
+        slip()
+    except (AttributeError, TypeError) as error:
+        print(f"{type(error).__name__}: {error}")`, out: `patch mail.send:
+  REAL mail to ann@example.org
+patch shop.send:
+  nothing sent, 1 call noted
+restored: True
+AttributeError: Mock object has no attribute 'send_mail'
+TypeError: missing a required argument: 'text'
+` },
+  codes: [{ title: 'PYTHON', name: "retry_fake.py", src: `from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
+
+class Clock:
+    """A fake for time: sleep moves the clock, nobody waits."""
+    def __init__(self):
+        self.now = datetime(2026, 12, 24, tzinfo=UTC)
+        self.naps = []
+    def __call__(self):
+        return self.now
+    def sleep(self, seconds):
+        self.naps.append(seconds)
+        self.now += timedelta(seconds=seconds)
+
+def fetch_with_retry(fetch, *, now, sleep, limit=timedelta(seconds=20)):
+    end, pause = now() + limit, 1
+    while True:
+        try:
+            return fetch()
+        except TimeoutError:
+            if now() + timedelta(seconds=pause) > end:
+                raise
+            sleep(pause)
+            pause *= 2
+
+clock = Clock()
+fetch = Mock(side_effect=[TimeoutError, TimeoutError, "price list"])
+print(fetch_with_retry(fetch, now=clock, sleep=clock.sleep), fetch.call_count, clock.naps)
+
+clock = Clock()
+fetch = Mock(side_effect=TimeoutError("no answer"))
+try:
+    fetch_with_retry(fetch, now=clock, sleep=clock.sleep)
+except TimeoutError as error:
+    print("gave up:", error, "after", fetch.call_count, "calls and", sum(clock.naps), "seconds that nobody waited")`, out: `price list 3 [1, 2]
+gave up: no answer after 5 calls and 15 seconds that nobody waited
+` }, { title: 'PYTHON', name: "test_contract.py", norun: true, src: `import pytest
+
+class FakeOrders:
+    def __init__(self):
+        self.rows = {}
+    def add(self, order):
+        if order.id in self.rows:
+            raise DuplicateOrder(order.id)       # the fake must be as strict as the database
+        self.rows[order.id] = order
+    def get(self, order_id):
+        return self.rows.get(order_id)
+
+@pytest.fixture(params=["fake", "sql"])
+def orders(request):
+    if request.param == "fake":
+        return FakeOrders()
+    return SqlOrders(request.getfixturevalue("db"))
+
+def test_same_id_twice_is_refused(orders):       # runs for both: the contract
+    orders.add(Order(1))
+    with pytest.raises(DuplicateOrder):
+        orders.add(Order(1))
+
+def test_unknown_id_gives_none(orders):
+    assert orders.get(99) is None` }],
+  quiz: [["shop.py says `from mail import send`. What do you patch?",["`mail.send`","`shop.send`","both, to be sure"],1,"`checkout` looks up the name `send` in its own module. The import has made a second name."],["A method was renamed, and the test with `Mock()` is still green. What would have helped?",["`return_value`","`assert_called_once`","`create_autospec`"],2,"The mock then has only the methods of the real class and checks their signatures."],["Which double suits a repository used by fifty tests?",["A fake with a dict","A Mock with return_value in each test","The production database"],0,"It checks results rather than steps. A shared contract test keeps it honest."]],
+  cheat: ["Stub: fixed answers. Fake: works, but simply. Spy: notes calls. Mock: checks calls. Prefer checking the state.","Patch the name where it is looked up: `from mail import send` in shop.py means `patch(\"shop.send\")`.","`create_autospec(Cls, instance=True)` or `patch(…, autospec=True)`: slips in names and arguments are errors.","`side_effect`: an exception is raised, a list gives one after the other, a function is called.","Better than patching: pass it in. A Protocol keeps the real thing and the double alike.","Time and chance are parameters: `now`, a clock, `random.Random(42)`. No `sleep` in tests.","Do not mock what you do not own: thin adapter in front, fake the adapter, test it once for real.","`monkeypatch.setattr / setenv` and `patch` restore the old value; an assignment does not."],
+}),
+/* == end mocking-deep == */
 };

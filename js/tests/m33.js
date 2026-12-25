@@ -490,4 +490,251 @@ def select(tests, expression):
     return [name for name, marks in tests.items() if fits(tree, marks)]`],
 ],
 /* == end parametrize-marks == */
+/* == mocking-deep == */
+'mocking-deep': [
+  ["m", "shop.py contains `from mail import send`. Which target do you patch to test `shop.checkout`?", ["`\"shop.send\"`","`\"mail.send\"`","`\"send\"`","`\"builtins.send\"`"], 0, "The code looks the name up in the module shop."],
+  ["m", "shop.py contains `import mail` and calls `mail.send(…)`. Which target works?", ["`\"shop.send\"`","`\"mail.send\"`","`\"shop.mail_send\"`","None, this cannot be patched"], 1, "The attribute is looked up in the module mail at each call."],
+  ["m", "What is a fake?", ["A Mock without a spec","An object that notes its calls","A simple implementation that really works, such as a dict as a repository","An object that fills a parameter"], 2, "It can be used by many tests, and they check results."],
+  ["m", "What does `create_autospec(Mailer, instance=True)` give you?", ["A real Mailer","A mock that is faster","A Mailer whose methods return None","A mock with the methods and signatures of Mailer"], 3, "Unknown names raise an AttributeError, wrong arguments a TypeError."],
+  ["m", "What does a bare `Mock()` do if you call a misspelled method?", ["It returns another Mock, without a complaint","It raises an AttributeError","It returns None","It warns"], 0, "This is why tests stay green although the program is broken."],
+  ["m", "`bank.charge.side_effect = [TimeoutError, \"ok\"]`. What happens at the calls?", ["Both raise","It returns the list","The first raises TimeoutError, the second returns \"ok\"","The first returns \"ok\""], 2, "A list gives one element per call, and exceptions are raised."],
+  ["m", "When is it right to check an interaction and not a state?", ["Always","If the call itself is the result, such as sending a mail","If the function has a return value","If the test shall be fast"], 1, "Otherwise the test writes down how the code works inside."],
+  ["m", "A test needs five patches. What does this most likely say?", ["pytest is badly configured","Mocks are too slow","autospec is missing","The code under test hides its dependencies"], 3, "Pass them in, and the patches disappear."],
+  ["m", "How do you test “the token expires after 30 days” best?", ["Pass the time in and check just before, at and after the border","`time.sleep` with a short limit","Change the clock of the computer","Patch `datetime.datetime.now`"], 0, "The last one does not even work, as the type is written in C."],
+  ["m", "Why is `random.seed(42)` in a test worse than `random.Random(42)`?", ["It is slower","It does not work with pytest","It changes the global generator, which others use too","It gives real randomness"], 2, "An own generator depends on nobody."],
+  ["m", "What does “do not mock what you do not own” recommend?", ["Mock only builtins","Put an adapter of your own in front of the library and replace that","Never test code with foreign libraries","Copy the library into the project"], 1, "The mock of a foreign library only confirms what you believe about it."],
+  ["m", "How do you keep a fake and the real implementation alike?", ["With comments","With `spec`","By generating the fake","The same contract tests run for both"], 3, "For example with a fixture that has `params=[\"fake\", \"sql\"]`."],
+  ["m", "What is the difference between `monkeypatch.setattr(shop, \"send\", f)` and `shop.send = f`?", ["monkeypatch restores the old value after the test","monkeypatch copies the function","The assignment works only for modules","There is none"], 0, "An assignment stays and spoils other tests."],
+  ["m", "Two decorators, `@patch(\"a.x\")` above `@patch(\"a.y\")`. Which mock is the first parameter?", ["That of a.x","That of a.y","Both in a tuple","It is random"], 1, "Decorators are applied from the bottom up."],
+  ["m", "Which class do you use as a double for an `async def` method?", ["`MagicMock` with return_value","`Mock`","`AsyncMock`","`asyncio.Mock`"], 2, "Its call gives something you can await. autospec chooses it by itself for async functions."],
+  ["m", "What does `ANY` mean in `assert_called_once_with(\"ann\", ANY)`?", ["Any number of calls","An argument may be missing","The type is not checked","The second argument must be there, but its value does not matter"], 3, "`unittest.mock.ANY` is equal to everything."],
+  ["m", "Why does patching `time.time` not help with `def f(now=time.time)`?", ["The default value was evaluated when the function was defined","`time` is written in C","Defaults are private","patch works only with classes"], 0, "Pass the clock in the test, that is what the parameter is for."],
+  ["m", "What does `patch.dict(os.environ, {\"DEBUG\": \"1\"})` do?", ["It replaces os.environ by a mock","It sets the entry for a while and restores the dict afterwards","It checks that DEBUG is set","It deletes all other variables"], 1, "With `clear=True` it would also remove the others for that time."],
+  ["m", "What does a Mock store as the arguments of a call?", ["Deep copies","Their repr","References to the objects","Nothing, only the number of calls"], 2, "If the code changes the list afterwards, the mock shows the changed list."],
+  ["m", "A test sets `repo.get.return_value = 5` and then checks `repo.get(1) == 5`. What does it test?", ["The repository","The database","The type of 5","Only the Mock"], 3, "No line of the program runs. Such a test can go."],
+  ["o", `from unittest.mock import Mock
+
+bank = Mock()
+bank.charge.return_value = "ok"
+print(bank.charge(90), bank.refund(90) == "ok", bank.charge.call_count)`, ["ok False 1","ok True 1","ok False 2","90 False 1"], 0, "refund exists too, but returns just another Mock."],
+  ["o", `from unittest.mock import Mock
+
+fetch = Mock(side_effect=[TimeoutError, "data"])
+seen = []
+for _ in range(2):
+    try:
+        seen.append(fetch())
+    except TimeoutError:
+        seen.append("timeout")
+print(seen)`, ["['data', 'timeout']","['timeout', 'data']","['timeout', 'timeout']","[<class 'TimeoutError'>, 'data']"], 1, "Exceptions in the list are raised, other values are returned."],
+  ["o", `from unittest.mock import create_autospec
+
+class Mailer:
+    def send(self, to, text): ...
+
+mailer = create_autospec(Mailer, instance=True)
+try:
+    mailer.send("ann")
+except TypeError as e:
+    print(type(e).__name__, mailer.send.call_count)`, ["TypeError 1","AttributeError 0","TypeError 0","Nothing is printed"], 2, "The signature is checked before the call is noted."],
+  ["o", `from unittest.mock import Mock
+
+class Mailer:
+    def send(self): ...
+
+plain, strict = Mock(), Mock(spec=Mailer)
+print(hasattr(plain, "sendd"), hasattr(strict, "sendd"), isinstance(strict, Mailer))`, ["True True True","False False True","True False False","True False True"], 3, "With a spec only the names of the class exist, and even isinstance fits."],
+  ["o", `from unittest.mock import Mock
+
+save = Mock()
+cart = ["lamp"]
+save(cart)
+cart.clear()
+print(save.call_args.args)`, ["([],)","(['lamp'],)","[]","None"], 0, "The mock holds a reference. The list was emptied after the call."],
+  ["o", `import types
+from unittest.mock import patch
+
+mail = types.SimpleNamespace(send=lambda: "real")
+shop = types.SimpleNamespace(send=mail.send)
+with patch.object(mail, "send", lambda: "fake"):
+    print(mail.send(), shop.send(), end=" ")
+print(mail.send())`, ["fake fake real","fake real real","real fake real","fake real fake"], 1, "Two names for one function. Only one of them was turned, and afterwards it was restored."],
+  ["o", `import os
+from unittest.mock import patch
+
+os.environ.pop("SHOP_MODE", None)
+with patch.dict(os.environ, {"SHOP_MODE": "test"}):
+    inside = os.environ.get("SHOP_MODE")
+print(inside, os.environ.get("SHOP_MODE"))`, ["test test","None None","test None","None test"], 2, "After the block the environment is as before."],
+  ["o", `import random
+
+a, b = random.Random(42), random.Random(42)
+random.seed(1)
+x = [a.randint(1, 6) for _ in range(5)]
+random.random()
+y = [b.randint(1, 6) for _ in range(5)]
+print(x == y)`, ["False","True","It is different each time","None"], 1, "Own generators do not care about the global one."],
+  ["o", `from unittest.mock import Mock, ANY
+
+send = Mock()
+send("ann", "Order 7")
+try:
+    send.assert_called_once_with("bob", ANY)
+    print("fine")
+except AssertionError:
+    print("wrong person")`, ["fine","Order 7","ann","wrong person"], 3, "ANY is equal to everything, but the first argument must still fit."],
+  ["o", `from unittest.mock import MagicMock, Mock
+
+m = MagicMock()
+m.__len__.return_value = 3
+try:
+    len(Mock())
+except TypeError:
+    print(len(m), "Mock has no len")`, ["3 Mock has no len","0 Mock has no len","3","TypeError"], 0, "Only MagicMock is prepared for special methods."],
+  ["o", `class FakeOrders:
+    def __init__(self):
+        self.rows = {}
+    def add(self, id, item):
+        self.rows[id] = item
+
+def checkout(orders, items):
+    for i, item in enumerate(items):
+        orders.add(i, item)
+
+orders = FakeOrders()
+checkout(orders, ["lamp", "chair"])
+print(list(orders.rows.values()))`, ["[0, 1]","[]","['lamp', 'chair']","{0: 'lamp', 1: 'chair'}"], 2, "The test looks at what is stored and not at the number of calls."],
+  ["o", `from unittest.mock import Mock
+
+m = Mock()
+try:
+    m.assert_called_onec()
+    print("green")
+except AttributeError:
+    print("slip found")`, ["green","slip found","None","AssertionError"], 1, "Names that begin with assert are refused, since such slips were frequent. Other slips are still accepted."],
+  ["t", "Explain “patch where it is looked up”.", "`from mail import send` in shop.py makes a new name in shop that points to the same function. `patch` changes where one name points, not the function itself. If I patch `mail.send`, the name in shop still points to the real one, and `checkout` looks for `send` in its own module. So the target is `shop.send`. If the code uses `import mail` and calls `mail.send()`, the attribute is looked up in mail at each call, and then `mail.send` is right. I look at the calling line and ask in which namespace its name is found."],
+  ["t", "What are the differences between stub, fake, spy and mock?", "A stub gives fixed answers, so that the test reaches a certain path, such as a bank that always refuses. A fake is a working but simple implementation, for example a repository made of a dict. A spy notes calls so that the test can check them later. A mock in the strict sense has expectations and fails if they are not met. `unittest.mock.Mock` can play several of these roles. More important is what I check: with stubs and fakes the state or the result, with spies and mocks the interaction. I prefer the former."],
+  ["t", "What is the danger of too many mocks?", "Tests then describe the implementation: which method is called in which order with what. They become red at a refactoring although the behaviour is the same, and stay green when the real partner has changed, since the mock still answers as told. Both make them worthless. In addition the preparation is longer than the test. I replace only the edges: network, payment, mail, time. Inside the program the real objects work together. For my own interfaces I use fakes with contract tests, and where a mock is needed, autospec."],
+  ["t", "How does `autospec` protect you, and what does it not see?", "It builds the mock from the real class or function. Only existing attributes are allowed, and each call is checked against the signature, so a renamed method or a missing argument fails in the test. It does not see attributes that are created only in `__init__`, as it looks at the class. It knows nothing about values and behaviour: a wrong return value that I have set stays unnoticed. And it costs some time for large classes, as it walks through the attributes. So it checks the form and not the meaning; contract tests do the latter."],
+  ["t", "How do you test code that depends on the current time?", "I make time an input. A pure function gets `now` as a value: `is_expired(token, now)`. An object that needs the time repeatedly gets a clock, a function that returns the time, with the real one as default. In tests I use a fake clock that I can move forward, and `sleep` is passed in as well and only moves this clock. Then I check the borders without waiting. If the code cannot be changed, a library such as time-machine moves the time. A real `sleep` in a test is slow, and it fails sometimes on a loaded machine."],
+  ["t", "How do you test a function with retries?", "I pass in what is called, and also the `sleep`. The double has `side_effect=[TimeoutError, TimeoutError, \"ok\"]`, so I check that the result comes after three calls and that the pauses were 1 and 2 seconds, without waiting. The second test lets it fail always and checks that the last error comes through after the permitted number of attempts. The third raises an error that must not be repeated, such as a refused card, and checks that there was exactly one call. In that way success, giving up and not repeating are covered."],
+  ["t", "What does “do not mock what you do not own” mean in practice?", "If I mock a foreign library, I write down how I think it behaves. If my idea is wrong, all tests are green and production fails. So I put a thin adapter in front that contains only what I need, in the language of my program: `charge` returns a receipt or raises CardRefused. The program is tested with a fake of this adapter. The adapter itself gets a few tests against the real thing, a sandbox or a recorded answer. If the library changes its interface, only this one class has to be changed."],
+  ["t", "`patch` or dependency injection: how do you decide?", "If I can change the code, I pass the dependency in: as a parameter or in `__init__`. The signature then shows what is needed, the test needs no paths as text, and moving a module breaks nothing. A Protocol describes what is expected, so that the type checker looks at both sides. `patch` I use where that is not possible or not worth it: old code, environment variables, a function of the standard library in a small script. Many patches in new code are a sign to me that dependencies are hidden."],
+  ["t", "How do you make sure that a fake behaves like the real thing?", "With contract tests. I write tests against the interface, such as “the same number twice is refused” and “an unknown number gives None”, and let them run through a parametrized fixture once with the fake and once with the real implementation. If the database is stricter than my dict, a test fails, and I make the fake stricter. The tests with the real one are slower, but there are only few of them. The hundreds of tests of the program then use the fake and may trust it. Without this a fake slowly drifts away."],
+  ["t", "How do you recognise a test that tests nothing?", "I ask: would it become red if I broke the code? A test that sets a `return_value` and then checks exactly this value only tests the mock. The same holds if everything is replaced and only `assert_called` remains, or if there is no assert at all. I try it out: delete a line or turn a comparison and run the tests. Mutation testing does that systematically. A second sign is that the test has the same structure as the code, line for line. I either rewrite it with real objects and a result, or I delete it."],
+  ["c", "A spy for functions", "Write `Spy(func)`. Calling the spy calls `func` with the same arguments and returns its result or lets its exception through. `spy.calls` is a list of tuples `(args, kwargs)` with deep copies of the arguments as they were **before** the call, so that later changes are not visible. `spy.called_with(*args, **kwargs)` says whether one call had exactly these arguments.", `class Spy:
+    def __init__(self, func):
+        self.func, self.calls = func, []
+    def __call__(self, *args, **kwargs):
+        result = self.func(*args, **kwargs)
+        self.calls.append((args, kwargs))
+        return result`, `def drain(cart, *, note=""):
+    n = len(cart); cart.clear(); return n
+spy = Spy(drain)
+cart = ["lamp", "chair"]
+assert spy(cart, note="x") == 2 and cart == []
+assert spy.calls == [((["lamp", "chair"],), {"note": "x"})], spy.calls
+assert spy.called_with(["lamp", "chair"], note="x") and not spy.called_with(["lamp", "chair"]) and not spy.called_with([], note="x")
+def boom(x): raise KeyError(x)
+s = Spy(boom)
+try:
+    s(1); assert False
+except KeyError:
+    pass
+assert s.called_with(1)`, `import copy
+
+class Spy:
+    def __init__(self, func):
+        self.func, self.calls = func, []
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append(copy.deepcopy((args, kwargs)))
+        return self.func(*args, **kwargs)
+
+    def called_with(self, *args, **kwargs):
+        return (args, kwargs) in self.calls`],
+  ["c", "Swap for a while", "Write a context manager `swap(target, **changes)`. It sets the given attributes on `target` and restores the old state at the end, also after an exception. An attribute that did not exist is an AttributeError before anything has been changed. Attributes that `target` had only through its class must not remain on the instance afterwards.", `from contextlib import contextmanager
+
+@contextmanager
+def swap(target, **changes):
+    for name, value in changes.items():
+        setattr(target, name, value)
+    yield target`, `class Shop:
+    tax = 19
+    def __init__(self): self.name = "main"
+s = Shop()
+with swap(s, tax=7, name="test") as t:
+    assert t is s and (s.tax, s.name) == (7, "test")
+assert (s.tax, s.name) == (19, "main") and vars(s) == {"name": "main"}, vars(s)
+try:
+    with swap(s, name="x"):
+        raise ValueError
+except ValueError:
+    pass
+assert s.name == "main"
+try:
+    with swap(s, name="y", nmae="z"):
+        assert False
+except AttributeError:
+    pass
+assert vars(s) == {"name": "main"}`, `from contextlib import contextmanager
+
+@contextmanager
+def swap(target, **changes):
+    for name in changes:
+        getattr(target, name)                 # AttributeError before anything has changed
+    own = vars(target)
+    old = {name: own[name] for name in changes if name in own}
+    try:
+        for name, value in changes.items():
+            setattr(target, name, value)
+        yield target
+    finally:
+        for name in changes:
+            if name in old:
+                setattr(target, name, old[name])
+            elif name in vars(target):
+                delattr(target, name)`],
+  ["c", "A strict stand-in", "Write `strict_double(cls, **answers)`. It returns an object that has only the public methods of `cls`. Calling a method checks the arguments against its signature (TypeError), notes `(name, args, kwargs)` in the list `double.calls` and returns `answers[name]`, or None. If the answer is an exception, it is raised. Unknown names, also in `answers`, give an AttributeError.", `class strict_double:
+    def __init__(self, cls, **answers):
+        self.answers, self.calls = answers, []
+    def __getattr__(self, name):
+        return lambda *a, **k: self.answers.get(name)`, `class Bank:
+    def charge(self, card, amount, *, note=""): ...
+    def refund(self, receipt): ...
+    def _secret(self): ...
+b = strict_double(Bank, charge="r-1", refund=ValueError("too late"))
+assert b.charge("4242", 90) == "r-1" and b.charge("1", amount=2, note="n") == "r-1"
+assert b.calls == [("charge", ("4242", 90), {}), ("charge", ("1",), {"amount": 2, "note": "n"})], b.calls
+def kind(f):
+    try:
+        f()
+    except Exception as e:
+        return type(e).__name__
+assert kind(lambda: b.charge(90)) == "TypeError" and len(b.calls) == 2
+assert kind(lambda: b.refund("r-1")) == "ValueError" and len(b.calls) == 3
+assert kind(lambda: b.pay()) == "AttributeError" and kind(lambda: b._secret()) == "AttributeError"
+assert kind(lambda: strict_double(Bank, chrage=1)) == "AttributeError"
+assert strict_double(Bank).refund(1) is None`, `import inspect
+
+class strict_double:
+    def __init__(self, cls, **answers):
+        self.calls = []
+        methods = {n: f for n, f in inspect.getmembers(cls, inspect.isfunction) if not n.startswith("_")}
+        for name in answers:
+            if name not in methods:
+                raise AttributeError(f"{cls.__name__} has no method {name}")
+        for name, func in methods.items():
+            setattr(self, name, self._method(name, inspect.signature(func), answers.get(name)))
+
+    def _method(self, name, signature, answer):
+        def call(*args, **kwargs):
+            signature.bind(None, *args, **kwargs)          # None stands for self
+            self.calls.append((name, args, kwargs))
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
+        return call`],
+],
+/* == end mocking-deep == */
 };

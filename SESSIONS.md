@@ -23,7 +23,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S04** · O · m16 The Python Platform & Toolchain + m22 Python Version by Version (15): 15 lessons, 195 hand-made scenes, everything written by Claude · done 2026-12-25
 - [x] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13): 13 lessons, 169 hand-made scenes · done 2026-12-25
 - [x] **S06** · O · m27 Processes & Parallelism + m29 CPython from the Inside (12): 12 lessons, 156 hand-made scenes · done 2026-12-25
-- [ ] **S07** · S · m32 Advanced Typing + m33 Testing in Depth (15)
+- [ ] **S07** · S · m32 Advanced Typing + m33 Testing in Depth (15) ⏸ partial: m32 is ready; m33 has 3 of 8 lessons (next: property-based-testing), then browser check and READY
 - [ ] **S08** · S · m35 Data Structures & Algorithms: Foundations + m37 Classic Python Coding Questions (17)
 - [ ] **S09** · S · m38 Databases from Python + m39 SQLAlchemy 2 & Alembic (17)
 - [ ] **S10** · S · m43a Django: Core (9)
