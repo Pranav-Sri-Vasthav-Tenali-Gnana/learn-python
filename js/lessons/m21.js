@@ -510,174 +510,186 @@ depth: 4 1
   cheat: ["Smell → what does it cost at the next change? → smallest cure.","Flag that switches behaviour: keyword-only, then two functions or an Enum.","Fixed set of texts: `StrEnum` (3.11); amounts, dates, addresses: own types, converted at the edge.","Nesting: guard clauses, `continue`, a function with `return`, a dict instead of `elif`.","Module level: only constants; `MappingProxyType` protects a dict; state gets an owner.","God class: table “method × attribute”, move out one group at a time.","DRY is about knowledge; the wrong abstraction is dearer than a copy.","Clean where `git log` shows many changes; never mix clean-up and feature."],
 }),
 /* == end code-smells == */
-/* == refactoring-legacy == */
-'refactoring-legacy': lesson({
-  min: 35,
-  learn: ["Say what refactoring is, and what it is not","Record the present behaviour with characterisation tests","Find a seam and use it to get rid of clock, network and files","Work in steps so small that you can go back at any time","Change an interface with parallel change, without a big day","Replace a whole system piece by piece with a strangler"],
+/* == documentation == */
+'documentation': lesson({
+  min: 30,
+  learn: ["Write docstrings that say what the signature cannot say","Know the three docstring styles and stay with one","Keep examples true with doctest","Separate tutorial, how-to, reference and explanation","Choose between Sphinx and the Markdown tools","Record decisions in short ADRs that explain the why"],
   met: ["Input", "Operation", "Result"],
-  boxes: [["legacy","Old code","doc","works, no tests"],["net","Safety net","shield","tests of what it does now"],["seam","Seam","filter","a place to put something else in"],["new","New code","check","small, tested, clear"]],
+  boxes: [["reader","Reader","user","has a question"],["docstring","Docstring","code","beside the function"],["site","Pages","doc","README, guides, reference"],["adr","Decision","clock","why it is like this"]],
   extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
   steps: [
-    { tag: "SETUP", n: "The taxi bill", h: "How do you change what nobody understands?", 
-      p: ["A taxi company calculates its fares with `fare.py`: 400 lines, twelve years old, no tests, the author has left. It runs every day, and it is right, or at least everybody has got used to it. Now a night surcharge is to be added. The first idea is always the same: “We write it anew.” Three months later the new version is missing eleven special cases that nobody had written down, because they stood only in the old code.",
-          "Michael Feathers calls legacy code simply code without tests. Not the age is the problem, but that after a change nobody can say whether everything still works. This gives us the order of this lesson. First we stretch a net under the code: tests that record what it does today. Then we find a place where we can take hold of it. Then we change it in small steps. And only at the end we add the surcharge."],
-      c: ["key","Legacy code is code without a net. So stretch the net first, then climb."], on: ["legacy"], o: {"mem":{"l":"The taxi bill","c":["fare.py, 400 lines, no tests","record, find a seam, small steps","the surcharge, without a surprise"],"hl":[2]}},
-      f: [["legacy","mem","good","record, find a seam, small steps"]], note: "python -m pytest tests/test_fare_today.py", m: ["fare.py, 400 lines, no tests","record, find a seam, small steps","the surcharge, without a surprise"] },
-    { tag: "THEORY", n: "What refactoring means", h: "Is every clean-up a refactoring?", 
-      p: ["Refactoring means: change the structure, keep the behaviour. Nobody outside notices anything, except that the next change is easier. This is a strict word. If you also correct a mistake while you are at it, that is no refactoring, but a change of behaviour, and it belongs into a commit of its own. Kent Beck speaks of two hats: you wear either the one for restructuring or the one for new functions. You may change hats often, but never wear both.",
-          "What belongs to the behaviour? Results, side effects such as files and mails, exceptions, and often also the order of the output or the text of a message that another program evaluates. Hyrum’s law puts it like this: with enough users, somebody depends on every observable property, whatever you promised. The speed may count as well. So before you begin, write down who uses the code and what they get from it."],
-      c: ["key","Refactoring: other structure, same behaviour. A bug fix is another commit."], on: ["net"], o: {"mem":{"l":"What refactoring means","c":["clean up and fix a rounding error together","two hats, two commits","each one can be checked and undone"],"hl":[2]}},
-      f: [["net","mem","good","two hats, two commits"]], note: "git commit -m \"refactor: extract base_fare, no change of behaviour\"", m: ["clean up and fix a rounding error together","two hats, two commits","each one can be checked and undone"] },
-    { tag: "SOLUTION", n: "Characterisation tests", h: "What do I test if nobody knows the rules?", 
-      p: ["A normal test says what the code should do. A characterisation test says what it does. You call the old function with an input, write a nonsense value as the expectation, `assert fare(3.2, \"day\") == -1`, run it and read in the failure what really comes out: 12.22. This number goes into the test. You do not judge whether 12.22 is right. You only hold it, so that you notice when it changes.",
-          "It goes faster with a table. Take many inputs, among them the edges: 0, exactly at the limit, just beside it, negative, very large, None, and run the old code over them all. Store the results in a file, the golden master. After each step you compare. Which inputs are missing is shown by coverage: `coverage run --branch` marks the lines and branches that no input has reached so far. A line without cover is a hole in the net."],
-      c: ["key","Do not ask what is right. Record what is, including the strange parts."], on: ["net"], o: {"mem":{"l":"Characterisation tests","c":["assert fare(3.2, \"day\") == -1","run it, read the real value","== 12.22 goes into the test"],"hl":[2]}},
-      f: [["net","mem","good","run it, read the real value"]], note: "golden = {args: old_fare(*args) for args in product(KMS, TIMES)}", m: ["assert fare(3.2, \"day\") == -1","run it, read the real value","== 12.22 goes into the test"] },
-    { tag: "PROBLEM", n: "You find a mistake", h: "Do I correct it at once?", 
-      p: ["While recording you notice that a ride of 0 km costs 5.5, and that at 30 km the price falls by 20 cents. Clearly wrong! Your fingers itch. But perhaps the accounting corrects these 20 cents by hand every month, or a customer has it in the contract. In twelve years a mistake becomes a rule that others have built on. If you change it quietly while cleaning up, the search begins later in the wrong place.",
-          "So: record it in the test, with a comment, `# strange: cheaper than 29 km, see ticket 812`, and ask somebody who knows the business. Then decide, and correct it in a separate step with its own commit. The test that held the old value is changed in the same commit, so that everybody can see in the history on which day the behaviour changed and why. The rest of the net stays untouched."],
-      c: ["warn","Never correct a mistake silently inside a refactoring. Somebody may rely on it."], bad: ["legacy"], o: {"mem":{"l":"You find a mistake","c":["fare(30) < fare(29)","record, ask, own commit","the change of behaviour is visible"],"hl":[2]}},
-      f: [["legacy","mem","bad","record, ask, own commit"]], note: "assert fare(30, \"day\") == 56.7   # strange, ticket 812: cheaper than 29 km", m: ["fare(30) < fare(29)","record, ask, own commit","the change of behaviour is visible"] },
-    { tag: "CONCEPT", n: "The seam", h: "How do I test it without the network?", 
-      p: ["In the middle of `fare()` stands `datetime.now().hour`, and `requests.get(…)` fetches the fuel price. So the result is different every hour, and without a network nothing works. You need a seam, a place where you can change the behaviour without changing the code there. Python has many of them, because names are looked up only when the program runs. With `unittest.mock.patch(\"fare.get_fuel_price\", return_value=1.8)` the test puts something else in the place of the name.",
-          "Patching gives the first foothold, since not a single line of the old code has to be touched. But it knows the inside, “in this module, under this name”, and breaks with every restructuring. So use it only to get the first tests. Then make a real seam: a parameter with the old value as the default, `def fare(km, *, now=datetime.now, fuel=get_fuel_price)`. Old callers notice nothing, and tests pass in what they need."],
-      c: ["key","First patch to get a test at all. Then a parameter with a default, and the patch goes."], on: ["seam"], o: {"mem":{"l":"The seam","c":["datetime.now() in the middle","def fare(km, *, now=datetime.now)","the test passes a fixed time"],"hl":[2]}},
-      f: [["seam","mem","good","def fare(km, *, now=datetime.now)"]], note: "assert fare(5, now=lambda: datetime(2026, 1, 1, 23)) == 17.0", m: ["datetime.now() in the middle","def fare(km, *, now=datetime.now)","the test passes a fixed time"],
-      table: [["Seam","What the old code notices"],["`mock.patch` on a name","nothing, but the test knows the inside"],["parameter with a default","one line in the signature"],["extracted method, overwritten in a subclass","one new method"],["environment variable, configuration","nothing, for whole services"]] },
-    { tag: "CONCEPT", n: "Sprout and wrap", h: "What if there is no time for all this?", 
-      p: ["The surcharge is needed on Friday, and `fare()` cannot be tested by then. Two techniques of Feathers help. Sprout: write the new part as a new function, `night_surcharge(start, km)`, with its own tests, and call it from the old code in a single line. The old code does not get better, but it does not grow either, and what is new is clean from the first day.",
-          "Wrap: rename the old function to `_fare_core` and write a new `fare` with the old name, which calls it and does something before or after: `return _fare_core(km) + night_surcharge(…)`. The callers notice nothing. In Python a decorator can do that too. Both are no excuse for never cleaning up. But they stop the decline, and after a year of such changes a good part of the logic stands in small tested functions."],
-      c: ["key","New logic never goes into the untested block. It sprouts beside it, or wraps it."], on: ["new"], o: {"mem":{"l":"Sprout and wrap","c":["surcharge needed on Friday","new function with tests, one line in the old code","the old block does not grow"],"hl":[2]}},
-      f: [["new","mem","good","new function with tests, one line in the old code"]], note: "total = old_total + night_surcharge(start, km)", m: ["surcharge needed on Friday","new function with tests, one line in the old code","the old block does not grow"] },
-    { tag: "CONCEPT", n: "Small steps", h: "How small is small?", 
-      p: ["A step is small enough if you can be sure of it at a glance, and if undoing it does not hurt. Rename a variable. Run the tests. Extract five lines into a function. Run the tests. Replace the text by a constant. Run the tests. Each takes a minute, and after each one you could commit. If the tests turn red, you do not search. You go back to the last green state, `git restore .`, and take a smaller step.",
-          "This sounds slow and is the fastest way. The dangerous state is the other one: for three days nothing runs, forty files are open, and you do not know which of the changes was wrong. Let the editor do the mechanical steps, rename, extract, inline, move: PyCharm and VS Code do them safely in most cases. But not everywhere, since Python finds names at run time. After renaming, search for the old name as a text, in `getattr`, templates and configuration."],
-      c: ["key","One step, tests green, commit. Red means go back, not search."], on: ["net"], o: {"mem":{"l":"Small steps","c":["extract, rename and move at once, tests red","git restore .","three steps, each of them green"],"hl":[2]}},
-      f: [["net","mem","good","git restore ."]], note: "git commit -am \"extract base_fare\"   # every few minutes", m: ["extract, rename and move at once, tests red","git restore .","three steps, each of them green"] },
-    { tag: "SOLUTION", n: "From block to functions", h: "In which order do I take it apart?", 
-      p: ["First make the code readable without moving it: rename `x2` to `night`, replace `5.5` by `BASE_FEE`. This gives understanding, and nearly nothing can break. Then separate what is mixed, “split phase”: first all input, then calculation, then output. Then extract the pure calculation, piece by piece from the inside to the outside. A block with a comment above it, `# discount`, already has its name.",
-          "How do you see which parameters a piece needs? Everything that it reads and that was created before it becomes a parameter. Everything that it creates and that is used after it becomes the result. If that is six things, the cut is in the wrong place. Move code first so that lines that belong together stand together. What remains at the end is a `fare()` that names the steps. The new surcharge is now one more line and one more small function."],
-      c: ["key","Names first, then phases, then extract. What is read becomes a parameter, what is needed later the result."], on: ["new"], o: {"mem":{"l":"From block to functions","c":["a block with # discount above it","reads km and kind, creates rate","def discount(km, kind) → rate"],"hl":[2]}},
-      f: [["new","mem","good","reads km and kind, creates rate"]], note: "return round((BASE_FEE + distance_price(km)) * discount(km, kind), 2)", m: ["a block with # discount above it","reads km and kind, creates rate","def discount(km, kind) → rate"] },
-    { tag: "SOLUTION", n: "Parallel change", h: "How do I change a signature with 60 callers?", 
-      p: ["`fare(km, kind)` is to become `fare(ride)`. Sixty callers in five projects. Changing all at once is a big day with a big risk. Parallel change, also “expand, migrate, contract”, has three phases. Expand: the new form is added, the old one still works and calls the new one. Migrate: the callers move over one by one, in many small commits, for as long as it takes. Contract: when nobody uses the old form, it is deleted.",
-          "So that nobody forgets it, the old function warns: `warnings.warn(\"use fare_for(ride)\", DeprecationWarning, stacklevel=2)`. `stacklevel=2` names the line of the caller instead of the warning itself. Since 3.13 there is a decorator, `@warnings.deprecated(\"use fare_for(ride)\")`, which type checkers and editors understand too. In the tests you switch the warning to an error, `-W error::DeprecationWarning`, and so find the remaining callers. The same three phases work for columns in a database."],
-      c: ["key","Expand, migrate, contract. In between, old and new both work."], on: ["seam"], o: {"mem":{"l":"Parallel change","c":["60 callers of fare(km, kind)","the old form calls the new one and warns","move one by one, then delete"],"hl":[2]}},
-      f: [["seam","mem","good","the old form calls the new one and warns"]], note: "@warnings.deprecated(\"use fare_for(ride)\")   # Python 3.13", m: ["60 callers of fare(km, kind)","the old form calls the new one and warns","move one by one, then delete"] },
-    { tag: "CASE", n: "The strangler", h: "And if it is a whole system?", 
-      p: ["The entire old billing is to be replaced. A big switch on 1 January, old off, new on, has often gone wrong. Martin Fowler’s picture is the strangler fig, a plant that grows around an old tree until it stands alone. Put a facade in front of the old system, at first it passes everything through. Then take one small, whole part, for example the airport rides, build it new, and let the facade send this part to the new code. Then the next one.",
-          "Before you switch over, let both run: the old result counts, the new one is only calculated and compared. This is called a shadow run, or “branch by abstraction” with comparison. Differences go into the log. In the first week you will find the rules that nobody told you about. When a week has passed without a difference, you switch over, with a switch that takes a second to turn back. And at the end, really delete the old part."],
-      c: ["key","Replace piece by piece behind a facade. Let both calculate, compare, then switch."], on: ["new"], o: {"mem":{"l":"The strangler","c":["ride → facade","old result counts, new one is compared","differences in the log, before any customer sees them"],"hl":[2]}},
-      f: [["new","mem","good","old result counts, new one is compared"]], note: "if new != old: log.warning(\"differs: %s old=%s new=%s\", ride, old, new)", m: ["ride → facade","old result counts, new one is compared","differences in the log, before any customer sees them"] },
-    { tag: "TRADE-OFF", n: "Rewrite, or not at all", h: "When is a new start right?", 
-      p: ["Joel Spolsky called the complete rewrite the worst mistake a software company can make: old code looks ugly because it contains the corrections of many years. During the rewrite the old system goes on changing, so you run after a moving target, and customers get nothing new for a year. In favour of a rewrite speak only a few things: the platform is dead, the code is small enough for two weeks, or the requirements are really different now.",
-          "And there is the third possibility: do nothing. If the code runs, is seldom changed and nobody complains, any restructuring is a cost without a return. Refactoring needs a reason, and the best one is a change that is due. Then you clean exactly what is in the way of this change, not the whole module. The explanation for the boss is not “technical debt” but: “With one day of preparation the surcharge takes two days, without it five.”"],
-      c: ["key","Refactor what is in the way of the next change. No more."], on: ["legacy"], o: {"mem":{"l":"Rewrite, or not at all","c":["“We should rewrite it all”","which change is due?","clean this path, leave the rest"],"hl":[2]}},
-      f: [["legacy","mem","good","which change is due?"]], note: "preparation 1 day + feature 2 days < feature 5 days", m: ["“We should rewrite it all”","which change is due?","clean this path, leave the rest"] },
-    { tag: "INTERVIEW", n: "The old monster", h: "“You get 2,000 lines without tests. What do you do?”", 
-      p: ["The weak answer is “I would refactor it” or “rewrite it”. Begin with a question: “Which change is due, and who uses it?” Then the order: read and run it, record the behaviour with characterisation tests at the outer edge, look at the coverage, open a seam where clock, network or database are in the way, small steps with commits, and only then the change itself. Say why: because nobody knows which behaviour others rely on.",
-          "Then the follow-ups come. “There is no time for tests.” Sprout: write the new part separately and tested. “The tests need the database.” Start with it, a slow net is better than none. “How do you know that you are done?” When the change that was due is easy. And tell a real case, with something that went wrong. Whoever has done it once can say which special case they only found because of the net."],
-      c: ["key","Which change is due? Record, seam, small steps, then the change."], on: ["net"], o: {"mem":{"l":"The old monster","c":["“I would rewrite it”","first a question, then an order","“I record what it does today, because …”"],"hl":[2]}},
-      f: [["net","mem","good","first a question, then an order"]], note: "characterise → seam → small steps → change", m: ["“I would rewrite it”","first a question, then an order","“I record what it does today, because …”"] },
+    { tag: "SETUP", n: "The bike library", h: "Why does everybody ask the same questions?", 
+      p: ["Your team has written `bikerent`, a small library for bike rental. Five other teams use it. Every week the same messages arrive. How do I start? Does `price` take minutes or seconds? Why does it round up? Why do you use SQLite and not Postgres? The answers exist, in the heads of two people and in a chat from last spring. One of the two is leaving in March.",
+          "Documentation is an answer to a question that somebody will ask when you are not there. So do not begin with “we have to document everything”, but with the reader: who is it, and what do they want to know at this moment? The four questions above have four different places: README, docstring, a guide, a decision record. This lesson shows what belongs where, how little is enough, and how you prevent that it becomes wrong."],
+      c: ["key","Good documentation answers a question that will really be asked, in the place where it is searched."], on: ["reader"], o: {"mem":{"l":"The bike library","c":["“Minutes or seconds?” asked every week","write it where the question arises","the docstring of price()"],"hl":[2]}},
+      f: [["reader","mem","good","write it where the question arises"]], note: "help(bikerent.price)", m: ["“Minutes or seconds?” asked every week","write it where the question arises","the docstring of price()"] },
+    { tag: "CONCEPT", n: "The docstring", h: "What does it contain that the name does not say?", 
+      p: ["A docstring is a string as the first statement in a module, class or function. Python stores it in `__doc__`, and `help()`, the editor and the documentation tools show it. The first line is a sentence of its own in the form of a command: “Return the price of a ride in cents.” Then a blank line, then the rest, if there is one. PEP 257 describes this form. Since 3.13 the compiler removes the common indentation, so the stored text is clean.",
+          "What belongs in it? Not what the signature already says. `:param minutes: the minutes` is noise. Valuable are units, limits, special cases, side effects and exceptions: “Started quarters of an hour count in full. Raises ValueError if minutes is negative.” Ask what a caller could do wrong if they saw only the name and the types. For an internal helper of three lines with a clear name, the answer is often: nothing. Then leave the docstring out."],
+      c: ["key","Units, limits, special cases, exceptions. Not the signature once more in words."], on: ["docstring"], o: {"mem":{"l":"The docstring","c":["def price(minutes: int) -> int","what could a caller do wrong?","“in cents; started quarters count in full”"],"hl":[2]}},
+      f: [["docstring","mem","good","what could a caller do wrong?"]], note: "\"\"\"Return the price of a ride in cents.\"\"\"", m: ["def price(minutes: int) -> int","what could a caller do wrong?","“in cents; started quarters count in full”"] },
+    { tag: "CONCEPT", n: "Three styles", h: "Google, NumPy or Sphinx?", 
+      p: ["Longer docstrings have sections for parameters, result and exceptions. Three notations are common. Google style writes `Args:`, `Returns:`, `Raises:` with indented lines, and reads well as plain text. NumPy style underlines the headings with dashes, needs more lines, and is at home in science. The Sphinx style uses fields such as `:param minutes:` and `:raises ValueError:`, it is compact for machines and tiring for people.",
+          "Which one you take matters little. That all in the project take the same one matters a lot, since tools read them. Ruff checks it: the rule group `D` with `convention = \"google\"` in pyproject.toml. The types stand in the annotations and not in the text a second time, or the two will contradict each other one day. And `Args:` only if there is something to say. An empty list of all parameters with their names is worse than one good sentence."],
+      c: ["key","One style for the whole project, types only in the annotation."], on: ["docstring"], o: {"mem":{"l":"Three styles","c":["“minutes (int): the minutes”","the annotation already says int","“minutes: Length of the ride, rounded up”"],"hl":[2]}},
+      f: [["docstring","mem","good","the annotation already says int"]], note: "[tool.ruff.lint.pydocstyle]  convention = \"google\"", m: ["“minutes (int): the minutes”","the annotation already says int","“minutes: Length of the ride, rounded up”"],
+      table: [["Style","Looks like","Common in"],["Google","`Args:` and indented lines","applications, many libraries"],["NumPy","`Parameters` underlined with dashes","NumPy, pandas, SciPy"],["Sphinx","`:param name:`","older projects"]] },
+    { tag: "SOLUTION", n: "Examples that run", h: "Who tells me that the example is wrong?", 
+      p: ["An example says more than three paragraphs. Write it as in the REPL: `>>> price(20)` and below it `150`. The module `doctest` finds these places, runs them and compares the output. `python -m doctest bikerent.py` prints nothing if all is well, and with pytest it is `--doctest-modules`. If somebody changes the price and forgets the docstring, the build is red. So the example is the only part of the documentation that cannot get old unnoticed.",
+          "The comparison is literal: `'a'` is not `\"a\"`, and spaces count. For exceptions you write the line `Traceback (most recent call last):` and the last line, and leave out the middle. With `# doctest: +ELLIPSIS` the three dots `...` stand for any text. Sets, times and addresses in memory do not belong in it. And doctest is not a replacement for your tests: three examples for the reader, the forty special cases go to pytest."],
+      c: ["key","An example in the docstring that is run in CI cannot lie."], on: ["docstring"], o: {"mem":{"l":"Examples that run","c":[">>> price(20) then 150","python -m doctest","a changed price makes the build red"],"hl":[2]}},
+      f: [["docstring","mem","good","python -m doctest"]], note: "pytest --doctest-modules src/", m: [">>> price(20) then 150","python -m doctest","a changed price makes the build red"] },
+    { tag: "PROBLEM", n: "Comments that lie", h: "What is worse than no documentation?", 
+      p: ["`\"\"\"Return the price in euros.\"\"\"` above a function that has returned cents for two years. The reader believes the text, calculates, and is wrong by a factor of 100. Missing documentation makes you look into the code. Wrong documentation prevents exactly that. It becomes wrong because nothing happens when you forget it: no test, no error, no message.",
+          "Three things help. Keep the text near the code, in the same repository and the same pull request, so that the review sees both. Write less, for each sentence needs care: what can be expressed by a name, a type or a test should be there, because these are checked. `price_cents` or a type `Cents` makes the sentence superfluous. And let machines check as much as possible: doctest for examples, a check for dead links, a build of the pages that treats warnings as errors, `sphinx-build -W`."],
+      c: ["warn","Wrong documentation costs more than missing documentation, since the reader stops looking."], bad: ["docstring"], o: {"mem":{"l":"Comments that lie","c":["“Return the price in euros”, but it is cents","name, type, test, doctest","the statement is checked, not only written"],"hl":[2]}},
+      f: [["docstring","mem","bad","name, type, test, doctest"]], note: "def price_cents(minutes: int) -> int: ...", m: ["“Return the price in euros”, but it is cents","name, type, test, doctest","the statement is checked, not only written"] },
+    { tag: "THEORY", n: "Four kinds", h: "Why is this page no help although it is all in there?", 
+      p: ["The framework Diátaxis, by Daniele Procida, separates four kinds by the situation of the reader. A tutorial takes a beginner by the hand: do this, now you see that. A how-to guide solves a task of somebody who knows the basics: “How do I give a discount?” The reference describes everything completely and dryly: each function, each parameter. An explanation gives the background: why prices are rounded up.",
+          "Pages become useless when they mix this. A tutorial that explains all options at step two loses the beginner. A reference that tells stories delays the expert, who only looks for the name of a parameter. For a small library that means: a README with a tutorial of five minutes, three or four how-tos for the usual tasks, the reference generated from the docstrings, and one page of background. You do not need more to begin with, and that order is good too."],
+      c: ["key","Learning, doing, looking up, understanding: four situations, four kinds of pages."], on: ["site"], o: {"mem":{"l":"Four kinds","c":["“How do I give a discount?”","a task, not a lesson","how-to guide, five lines"],"hl":[2]}},
+      f: [["site","mem","good","a task, not a lesson"]], note: "docs/tutorial.md  docs/how-to/  docs/reference/  docs/explanation/", m: ["“How do I give a discount?”","a task, not a lesson","how-to guide, five lines"],
+      table: [["Kind","The reader wants to","Example"],["tutorial","learn","your first ride in five minutes"],["how-to","get a task done","give a discount"],["reference","look something up","`price(minutes)`"],["explanation","understand","why we round up"]] },
+    { tag: "CONCEPT", n: "The README", h: "What must stand on the first screen?", 
+      p: ["The README is the entrance. Somebody comes from a search, has thirty seconds and asks: what is this, is it for me, how do I start? So: one sentence that says what it does and for whom. An example of five lines with its output. The command for the installation. Then links: documentation, licence, how to report a problem. If the project is dead or an experiment, say so at the top. On PyPI the same file appears as the project page, if `readme = \"README.md\"` stands in pyproject.toml.",
+          "For an internal service the questions are others: how do I start it on my computer, how do I run the tests, where does it run, who is responsible, what do I do when it fails at night? Try it out: let a new colleague go by the README alone, and do not help. Each place where they stop is a missing line. An hour of this is worth more than a week of writing."],
+      c: ["key","One sentence, one example, one command. The rest are links."], on: ["site"], o: {"mem":{"l":"The README","c":["thirty seconds of a visitor","what, for whom, how to start","they try it out, or know that it does not fit"],"hl":[2]}},
+      f: [["site","mem","good","what, for whom, how to start"]], note: "# bikerent: prices and bookings for bike rental, without a server", m: ["thirty seconds of a visitor","what, for whom, how to start","they try it out, or know that it does not fit"] },
+    { tag: "TRADE-OFF", n: "Sphinx or Markdown", h: "Which tool builds the pages?", 
+      p: ["Sphinx is the older and more powerful one. The documentation of Python itself is made with it. `autodoc` imports your modules and builds the reference from the docstrings, `intersphinx` links to the documentation of other projects, so that `Path` leads to docs.python.org. It is written in reStructuredText, or in Markdown with the extension MyST. It is the right choice for a library with a large reference, for PDF output, and for scientific projects.",
+          "MkDocs starts from Markdown files and one YAML file, and is ready in ten minutes. `mkdocstrings` brings the docstrings in. The most popular theme, Material for MkDocs, went into maintenance in November 2025. Its authors now build a successor, Zensical, which reads the same projects. So look at the present state of a tool before you start something new. For most teams, by the way, a folder `docs/` with Markdown, readable directly in the repository, is quite enough for a long time."],
+      c: ["key","Sphinx for a large reference, a Markdown tool for guides, a plain folder to begin with."], on: ["site"], o: {"mem":{"l":"Sphinx or Markdown","c":["200 functions, links to other libraries","autodoc, intersphinx","Sphinx"],"hl":[2]}},
+      f: [["site","mem","good","autodoc, intersphinx"]], note: "sphinx-build -W -b html docs build/html", m: ["200 functions, links to other libraries","autodoc, intersphinx","Sphinx"] },
+    { tag: "CONCEPT", n: "The why", h: "What does no code tell you?", 
+      p: ["“Why SQLite?” The code shows that it is SQLite. It does not show that Postgres was tested, that the shops have no network in the cellar, and that everybody agreed to change it from 50 shops on. Without this knowledge two bad things happen: somebody changes it and runs into the old problem again, or nobody dares to touch it although the reason is long gone. For this there are Architecture Decision Records, ADRs, an idea of Michael Nygard from 2011.",
+          "An ADR is one page, a Markdown file with a number: `docs/adr/0007-sqlite-in-the-shops.md`. Title, date, status. Context: which forces were at work? Decision: one or two sentences, “We use …”. Consequences: what gets easier, and what gets harder? The last one is the most valuable part, since it shows that the price was known. It is written when the decision is made, in twenty minutes, and goes through the normal review."],
+      c: ["key","Code shows what. An ADR keeps why, and what you gave up for it."], on: ["adr"], o: {"mem":{"l":"The why","c":["“Why SQLite?” three years later","context, decision, consequences","ADR 0007 answers in one minute"],"hl":[2]}},
+      f: [["adr","mem","good","context, decision, consequences"]], note: "docs/adr/0007-sqlite-in-the-shops.md", m: ["“Why SQLite?” three years later","context, decision, consequences","ADR 0007 answers in one minute"] },
+    { tag: "SOLUTION", n: "Records are not rewritten", h: "What happens when we decide anew?", 
+      p: ["Three years later there are 80 shops, all with a network. The team changes to Postgres. ADR 7 is not deleted and not corrected. It gets the status “superseded by 0031”, and number 31 begins with “In ADR 7 we chose SQLite, because the shops had no network. This is no longer so.” The folder is a diary, not a description of the present state. Whoever reads it from top to bottom understands how the system became what it is.",
+          "What deserves a record? Decisions that are expensive to take back, or about which you argued: the database, the framework, one repository or many, how services talk to each other. Not the name of a variable. As a rule of thumb: if you had to explain it twice, write it down. Ten to thirty in the life of a service are normal. If you have two hundred, you are recording too much, and nobody reads them any more."],
+      c: ["key","A decision is replaced, never rewritten. The old reason stays readable."], on: ["adr"], o: {"mem":{"l":"Records are not rewritten","c":["ADR 7: SQLite","the reason is gone after three years","status “superseded by 0031”, new record"],"hl":[2]}},
+      f: [["adr","mem","good","the reason is gone after three years"]], note: "Status: superseded by 0031", m: ["ADR 7: SQLite","the reason is gone after three years","status “superseded by 0031”, new record"] },
+    { tag: "CONCEPT", n: "Changes and errors", h: "What do users of a library need on top?", 
+      p: ["A changelog is written for people, not generated from the commit messages. “Keep a Changelog” proposes sections: Added, Changed, Deprecated, Removed, Fixed, Security. The reader wants to know: do I have to do something? “`price()` now raises ValueError for negative minutes, before it returned 0” is an entry. “refactor pricing” is not. Write the line in the same pull request as the change, when you still know what it means to others.",
+          "Further things belong to the promise of a library. Which exceptions can come, since Python does not show them in the signature. What is public and what may change: names in the documentation and in `__all__` are, those with an underscore are not. From which version something exists, `versionadded`. And how long an old form will still work. Exactly these lines are read when somebody updates on a Friday afternoon."],
+      c: ["key","The changelog answers one question: do I have to do something?"], on: ["site"], o: {"mem":{"l":"Changes and errors","c":["“refactor pricing”","from the view of the user","“price() raises ValueError for negative minutes”"],"hl":[2]}},
+      f: [["site","mem","good","from the view of the user"]], note: "## [2.0.0] - 2026-03-01  ### Changed", m: ["“refactor pricing”","from the view of the user","“price() raises ValueError for negative minutes”"] },
+    { tag: "INTERVIEW", n: "Do you document?", h: "“How do you document your code?”", 
+      p: ["“I write docstrings for all functions” is an answer, but a weak one. Better go by the reader: “First names and types, since they are checked. Docstrings for what they cannot say: units, special cases, exceptions, with an example that doctest runs. A README with which a new colleague can start. And ADRs for the why of large decisions.” This shows that you know what effort each sentence causes afterwards.",
+          "Likely follow-ups: “Is good code not self-documenting?” For the what, mostly yes. Never for the why, and not for the start. “How do you keep it up to date?” Same repository, same pull request, examples in CI, and less text. “What about AI tools that write docstrings?” They describe what the code does, so mostly what you can see anyway. The reason, the limit from the contract, the rejected alternative, they do not know. Exactly that is your part."],
+      c: ["key","Names for the what, docstrings for the limits, ADRs for the why."], on: ["reader"], o: {"mem":{"l":"Do you document?","c":["“Is good code self-documenting?”","the what: yes, the why: never","names plus ADRs"],"hl":[2]}},
+      f: [["reader","mem","good","the what: yes, the why: never"]], note: "“Which question will the next person ask?”", m: ["“Is good code self-documenting?”","the what: yes, the why: never","names plus ADRs"] },
     { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["Refactoring changes the structure and keeps the behaviour. Old code first gets a net of characterisation tests that record what it does today, with all its oddities. Seams get you past clock, network and files: first by patching, then by a parameter with a default. Then come small steps, each green, each in a commit of its own. Red means go back.",
-          "Mistakes that you find are recorded and corrected separately. Interfaces change by expanding, migrating and contracting, whole systems by a strangler with a comparison run. New logic sprouts beside the old block if there is no time. And do only as much as the next change needs. In the next lesson we deal with a question that old code often answers badly: what should happen when something goes wrong?"],
-      c: ["key","Net, seam, small steps. Structure and behaviour are never changed together."], on: ["new"], o: {"mem":{"l":"The rules","c":["old code without tests","record, open, take apart","code in which the next change is easy"],"hl":[2]}},
-      f: [["new","mem","good","record, open, take apart"]], note: "green → small step → green → commit", m: ["old code without tests","record, open, take apart","code in which the next change is easy"],
-      table: [["Situation","Technique"],["nobody knows the rules","characterisation tests, golden master"],["clock, network, files in the way","seam: patch, then a parameter"],["no time","sprout or wrap"],["many callers","expand, migrate, contract"],["a whole system","strangler with a shadow run"],["a mistake found","record it, ask, own commit"]] },
+      p: ["Begin with the reader’s question and answer it where it is asked. In the docstring stand units, limits, special cases and exceptions, in one style, with the types in the annotations. Examples are run by doctest. The README has one sentence, one example, one command. Pages are for learning, doing, looking up or understanding, but not for all at once.",
+          "Write little, near the code, and let machines check it, for wrong documentation is worse than none. Keep the why of expensive decisions in ADRs that are replaced and never rewritten. And write the changelog for those who have to update. In the last lesson of this module others look at your work, and you at theirs: the code review, where most of what we have learned here comes together."],
+      c: ["key","Few sentences, in the right place, checked where possible. And always the why."], on: ["adr"], o: {"mem":{"l":"The rules","c":["a question that comes every week","README, docstring, guide or ADR","answered once, for all"],"hl":[2]}},
+      f: [["adr","mem","good","README, docstring, guide or ADR"]], note: "what → names · limits → docstring · start → README · why → ADR", m: ["a question that comes every week","README, docstring, guide or ADR","answered once, for all"],
+      table: [["Question","Place"],["how do I start?","README"],["minutes or seconds?","docstring, or a better name"],["how do I give a discount?","how-to guide"],["why SQLite?","ADR"],["do I have to change something?","changelog"]] },
   ],
-  code: { title: 'PYTHON', name: "fare_net.py", src: `from itertools import product
+  code: { title: 'PYTHON', name: "bikerent.py", src: `import doctest
+import inspect
 
-def old_fare(km, kind, x2=False):                 # twelve years old, nobody knows the rules
-    p = 5.5
-    if km > 0:
-        if km <= 10:
-            p = p + km * 2.1
-        else:
-            p = p + 21 + (km - 10) * 1.6
-    if kind == "k":
-        p = p * 0.9
-    if x2:
-        p = p + 4
-    if km >= 30:
-        p = p - 1.8                               # strange, ticket 812
-    return round(p, 2)
+def price(minutes: int) -> int:
+    """Return the price of a ride in cents.
 
-# 1. the net: record what it does today, not what it should do
-CASES = list(product([0, 1, 9.99, 10, 10.01, 29, 30, 100, -3], ["", "k"], [False, True]))
-golden = {c: old_fare(*c) for c in CASES}
-print(len(golden), "cases,", golden[29, "", False], golden[30, "", False])
+    Started quarters of an hour count in full. The first quarter
+    costs 100 cents, every further one 50.
 
-def check(new):
-    return [(c, want, got) for c, want in golden.items() if (got := new(*c)) != want]
+    Raises:
+        ValueError: if minutes is negative.
 
-# 2. new structure in small steps, same behaviour
-BASE_FEE, NEAR, FAR, LIMIT = 5.5, 2.1, 1.6, 10
+    >>> price(20)
+    150
+    >>> price(0)
+    0
+    >>> price(-1)
+    Traceback (most recent call last):
+        ...
+    ValueError: minutes must not be negative, got -1
+    """
+    if minutes < 0:
+        raise ValueError(f"minutes must not be negative, got {minutes}")
+    quarters = -(-minutes // 15)
+    return 100 + 50 * (quarters - 1) if quarters else 0
 
-def distance_price(km):
-    near = min(max(km, 0), LIMIT)
-    return near * NEAR + max(km - LIMIT, 0) * FAR
+def run_examples(function):
+    test = doctest.DocTestParser().get_doctest(function.__doc__, {function.__name__: function}, function.__name__, None, 0)
+    report = []
+    result = doctest.DocTestRunner(verbose=False).run(test, out=report.append)
+    return result, "".join(report)
 
-def fare(km, kind, luggage=False):
-    price = (BASE_FEE + distance_price(km)) * (0.9 if kind == "k" else 1)
-    return round(price + (4 if luggage else 0) - (1.8 if km >= 30 else 0), 2)
+print(inspect.getdoc(price).splitlines()[0])
+result, text = run_examples(price)
+print("examples:", result.attempted, "failed:", result.failed)
 
-print("differences:", check(fare))
+def price_changed(minutes):                     # somebody makes it dearer and forgets the docstring
+    return price(minutes) + 10
 
-# 3. somebody "corrects" the strange line while cleaning up: the net notices
-def fare_too_clever(km, kind, luggage=False):
-    return round(fare(km, kind, luggage) + (1.8 if km >= 30 else 0), 2)
-
-bad = check(fare_too_clever)
-print("differences:", len(bad), "first:", bad[0])`, out: `36 cases, 56.9 56.7
-differences: []
-differences: 8 first: ((30, '', False), 56.7, 58.5)
+price_changed.__doc__ = ">>> price_changed(20)\\n150\\n"
+result, text = run_examples(price_changed)
+print("examples:", result.attempted, "failed:", result.failed)
+print(*text.splitlines()[4:], sep="\\n")`, out: `Return the price of a ride in cents.
+examples: 3 failed: 0
+examples: 1 failed: 1
+Expected:
+    150
+Got:
+    160
 ` },
-  codes: [{ title: 'PYTHON', name: "seam_strangler.py", src: `import warnings
-from datetime import datetime
+  codes: [{ title: 'PYTHON', name: "check_docs.py", src: `# A small documentation check, like the rule group D of Ruff: what is missing, what contradicts the code?
+import ast
 
-# seam: a parameter whose default is the old behaviour
-def is_night(now=datetime.now):
-    return now().hour >= 22 or now().hour < 6
+source = '''
+def price(minutes: int) -> int:
+    """Return the price in cents.
 
-print(is_night(lambda: datetime(2026, 1, 1, 23)), is_night(lambda: datetime(2026, 1, 1, 12)))
+    Args:
+        minute: Length of the ride.
+    """
 
-# parallel change: the old form calls the new one and warns
-def fare_for(ride):
-    return round(5.5 + ride["km"] * 2.1, 2)
+def discount(cents, percent):
+    """discount"""
 
-def fare(km):
-    warnings.warn("use fare_for(ride)", DeprecationWarning, stacklevel=2)
-    return fare_for({"km": km})
+def _round(x):
+    return x
 
-with warnings.catch_warnings(record=True) as seen:
-    warnings.simplefilter("always")
-    print(fare(4), "|", seen[0].category.__name__, seen[0].message)
+class Ride:
+    def end(self, when):
+        raise RuntimeError("already ended")
+'''
 
-# strangler: both calculate, the old result counts, differences are written down
-def old_airport(ride):
-    return 40 if ride["km"] < 25 else 55
+def problems(node):
+    doc = ast.get_docstring(node)
+    if node.name.startswith("_"):
+        return                                  # internal: no docstring demanded
+    if doc is None:
+        yield "no docstring"
+        return
+    first = doc.splitlines()[0]
+    if not (first[0].isupper() and first.endswith(".")):
+        yield "first line is no sentence"
+    if isinstance(node, ast.FunctionDef) and "Args:" in doc:
+        real = {a.arg for a in node.args.args} - {"self"}
+        told = {line.split(":")[0].strip() for line in doc.split("Args:")[1].splitlines() if ":" in line}
+        for name in sorted(told - real):
+            yield f"documents {name!r}, which does not exist"
+        for name in sorted(real - told):
+            yield f"{name!r} is not documented"
 
-def new_airport(ride):
-    return 40 if ride["km"] <= 25 else 55
-
-differences, SWITCHED = [], set()
-def billing(ride):
-    if ride["kind"] in SWITCHED:
-        return new_airport(ride)
-    old = old_airport(ride)
-    if (new := new_airport(ride)) != old:
-        differences.append((ride["km"], old, new))
-    return old
-
-print([billing({"kind": "airport", "km": k}) for k in (10, 25, 40)], "differences:", differences)`, out: `True False
-13.9 | DeprecationWarning use fare_for(ride)
-[40, 55, 55] differences: [(25, 55, 40)]
+for node in ast.walk(ast.parse(source)):
+    if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+        for p in problems(node):
+            print(f"{node.name}: {p}")`, out: `price: documents 'minute', which does not exist
+price: 'minutes' is not documented
+discount: first line is no sentence
+Ride: no docstring
+end: no docstring
 ` }],
-  quiz: [["What does a characterisation test record?",["What the code should do","What the code does today","How fast the code is"],1,"Also the strange parts. It is a net, not a judgement."],["You find a mistake while refactoring. What now?",["Record it, ask, and correct it in a commit of its own","Correct it quietly at once","Ignore it"],0,"Somebody may rely on it. The change must be visible."],["What are the phases of a parallel change?",["Plan, build, test","Red, green, refactor","Expand, migrate, contract"],2,"In between the old and the new form both work."]],
-  cheat: ["Refactoring: other structure, same behaviour; a bug fix is a commit of its own.","Characterisation test: call it, read the real value, put it into the test.","Golden master: many inputs with edges, stored results, compare after each step.","Seam: `mock.patch` for the first test, then a parameter with a default.","Small step → green → commit; red → `git restore .`, not a search.","No time: sprout (new function beside it) or wrap (new function around it).","Many callers: expand, migrate, contract, with a `DeprecationWarning`.","Whole system: facade, strangler, shadow run, then switch over and delete."],
+  quiz: [["What belongs into a docstring first of all?",["Units, limits, special cases and exceptions","The types of the parameters","The name of the author"],0,"What the signature cannot say. The types stand in the annotations."],["The team decides against the database of ADR 7. What happens to ADR 7?",["It is deleted","It is corrected","It gets the status “superseded”, and a new ADR is written"],2,"The old reason stays readable."],["What does doctest check?",["Whether each function has a docstring","Whether the examples give the output that stands there","The spelling"],1,"So examples cannot get old unnoticed."]],
+  cheat: ["Docstring: a command sentence, blank line, then units, limits, special cases, exceptions (PEP 257).","One style per project (Google, NumPy, Sphinx), checked by Ruff `D`; types only in annotations.","Examples as `>>> …`; run them: `python -m doctest file.py`, `pytest --doctest-modules`.","Pages: tutorial (learn), how-to (do), reference (look up), explanation (understand).","README: one sentence, one example, one command, links.","Sphinx: autodoc, intersphinx, large reference · Markdown tools: quick guides.","ADR: context, decision, consequences; numbered; superseded, never rewritten.","Changelog for people: Added, Changed, Deprecated, Removed, Fixed, Security."],
 }),
-/* == end refactoring-legacy == */
+/* == end documentation == */
 /* == error-design == */
 'error-design': lesson({
   min: 30,
@@ -865,186 +877,174 @@ seats must be between 1 and 8, got 12 | in row 3
   cheat: ["Bug → let it fly and log · expected case → answer · trouble outside → repeat or postpone.","`None` if absence is ordinary (`find`), exception if the promise fails (`get`), never `-1` or `\"\"`.","Fail fast: check in `__post_init__` and at the start; `assert` only for your own assumptions.","Library: one base class from `Exception`, a subclass per different reaction, facts in attributes.","Translate: `raise Mine(x) from e`; only context: `e.add_note(…)`, then `raise`.","Message: expected, got (`{value!r}`), way out; no secrets.","Handle or pass on, not both; `except Exception` + `log.exception` only at the border.","Collect the mistakes of a form and raise once; `ExceptionGroup` and `except*` for parallel tasks."],
 }),
 /* == end error-design == */
-/* == documentation == */
-'documentation': lesson({
-  min: 30,
-  learn: ["Write docstrings that say what the signature cannot say","Know the three docstring styles and stay with one","Keep examples true with doctest","Separate tutorial, how-to, reference and explanation","Choose between Sphinx and the Markdown tools","Record decisions in short ADRs that explain the why"],
+/* == refactoring-legacy == */
+'refactoring-legacy': lesson({
+  min: 35,
+  learn: ["Say what refactoring is, and what it is not","Record the present behaviour with characterisation tests","Find a seam and use it to get rid of clock, network and files","Work in steps so small that you can go back at any time","Change an interface with parallel change, without a big day","Replace a whole system piece by piece with a strangler"],
   met: ["Input", "Operation", "Result"],
-  boxes: [["reader","Reader","user","has a question"],["docstring","Docstring","code","beside the function"],["site","Pages","doc","README, guides, reference"],["adr","Decision","clock","why it is like this"]],
+  boxes: [["legacy","Old code","doc","works, no tests"],["net","Safety net","shield","tests of what it does now"],["seam","Seam","filter","a place to put something else in"],["new","New code","check","small, tested, clear"]],
   extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
   steps: [
-    { tag: "SETUP", n: "The bike library", h: "Why does everybody ask the same questions?", 
-      p: ["Your team has written `bikerent`, a small library for bike rental. Five other teams use it. Every week the same messages arrive. How do I start? Does `price` take minutes or seconds? Why does it round up? Why do you use SQLite and not Postgres? The answers exist, in the heads of two people and in a chat from last spring. One of the two is leaving in March.",
-          "Documentation is an answer to a question that somebody will ask when you are not there. So do not begin with “we have to document everything”, but with the reader: who is it, and what do they want to know at this moment? The four questions above have four different places: README, docstring, a guide, a decision record. This lesson shows what belongs where, how little is enough, and how you prevent that it becomes wrong."],
-      c: ["key","Good documentation answers a question that will really be asked, in the place where it is searched."], on: ["reader"], o: {"mem":{"l":"The bike library","c":["“Minutes or seconds?” asked every week","write it where the question arises","the docstring of price()"],"hl":[2]}},
-      f: [["reader","mem","good","write it where the question arises"]], note: "help(bikerent.price)", m: ["“Minutes or seconds?” asked every week","write it where the question arises","the docstring of price()"] },
-    { tag: "CONCEPT", n: "The docstring", h: "What does it contain that the name does not say?", 
-      p: ["A docstring is a string as the first statement in a module, class or function. Python stores it in `__doc__`, and `help()`, the editor and the documentation tools show it. The first line is a sentence of its own in the form of a command: “Return the price of a ride in cents.” Then a blank line, then the rest, if there is one. PEP 257 describes this form. Since 3.13 the compiler removes the common indentation, so the stored text is clean.",
-          "What belongs in it? Not what the signature already says. `:param minutes: the minutes` is noise. Valuable are units, limits, special cases, side effects and exceptions: “Started quarters of an hour count in full. Raises ValueError if minutes is negative.” Ask what a caller could do wrong if they saw only the name and the types. For an internal helper of three lines with a clear name, the answer is often: nothing. Then leave the docstring out."],
-      c: ["key","Units, limits, special cases, exceptions. Not the signature once more in words."], on: ["docstring"], o: {"mem":{"l":"The docstring","c":["def price(minutes: int) -> int","what could a caller do wrong?","“in cents; started quarters count in full”"],"hl":[2]}},
-      f: [["docstring","mem","good","what could a caller do wrong?"]], note: "\"\"\"Return the price of a ride in cents.\"\"\"", m: ["def price(minutes: int) -> int","what could a caller do wrong?","“in cents; started quarters count in full”"] },
-    { tag: "CONCEPT", n: "Three styles", h: "Google, NumPy or Sphinx?", 
-      p: ["Longer docstrings have sections for parameters, result and exceptions. Three notations are common. Google style writes `Args:`, `Returns:`, `Raises:` with indented lines, and reads well as plain text. NumPy style underlines the headings with dashes, needs more lines, and is at home in science. The Sphinx style uses fields such as `:param minutes:` and `:raises ValueError:`, it is compact for machines and tiring for people.",
-          "Which one you take matters little. That all in the project take the same one matters a lot, since tools read them. Ruff checks it: the rule group `D` with `convention = \"google\"` in pyproject.toml. The types stand in the annotations and not in the text a second time, or the two will contradict each other one day. And `Args:` only if there is something to say. An empty list of all parameters with their names is worse than one good sentence."],
-      c: ["key","One style for the whole project, types only in the annotation."], on: ["docstring"], o: {"mem":{"l":"Three styles","c":["“minutes (int): the minutes”","the annotation already says int","“minutes: Length of the ride, rounded up”"],"hl":[2]}},
-      f: [["docstring","mem","good","the annotation already says int"]], note: "[tool.ruff.lint.pydocstyle]  convention = \"google\"", m: ["“minutes (int): the minutes”","the annotation already says int","“minutes: Length of the ride, rounded up”"],
-      table: [["Style","Looks like","Common in"],["Google","`Args:` and indented lines","applications, many libraries"],["NumPy","`Parameters` underlined with dashes","NumPy, pandas, SciPy"],["Sphinx","`:param name:`","older projects"]] },
-    { tag: "SOLUTION", n: "Examples that run", h: "Who tells me that the example is wrong?", 
-      p: ["An example says more than three paragraphs. Write it as in the REPL: `>>> price(20)` and below it `150`. The module `doctest` finds these places, runs them and compares the output. `python -m doctest bikerent.py` prints nothing if all is well, and with pytest it is `--doctest-modules`. If somebody changes the price and forgets the docstring, the build is red. So the example is the only part of the documentation that cannot get old unnoticed.",
-          "The comparison is literal: `'a'` is not `\"a\"`, and spaces count. For exceptions you write the line `Traceback (most recent call last):` and the last line, and leave out the middle. With `# doctest: +ELLIPSIS` the three dots `...` stand for any text. Sets, times and addresses in memory do not belong in it. And doctest is not a replacement for your tests: three examples for the reader, the forty special cases go to pytest."],
-      c: ["key","An example in the docstring that is run in CI cannot lie."], on: ["docstring"], o: {"mem":{"l":"Examples that run","c":[">>> price(20) then 150","python -m doctest","a changed price makes the build red"],"hl":[2]}},
-      f: [["docstring","mem","good","python -m doctest"]], note: "pytest --doctest-modules src/", m: [">>> price(20) then 150","python -m doctest","a changed price makes the build red"] },
-    { tag: "PROBLEM", n: "Comments that lie", h: "What is worse than no documentation?", 
-      p: ["`\"\"\"Return the price in euros.\"\"\"` above a function that has returned cents for two years. The reader believes the text, calculates, and is wrong by a factor of 100. Missing documentation makes you look into the code. Wrong documentation prevents exactly that. It becomes wrong because nothing happens when you forget it: no test, no error, no message.",
-          "Three things help. Keep the text near the code, in the same repository and the same pull request, so that the review sees both. Write less, for each sentence needs care: what can be expressed by a name, a type or a test should be there, because these are checked. `price_cents` or a type `Cents` makes the sentence superfluous. And let machines check as much as possible: doctest for examples, a check for dead links, a build of the pages that treats warnings as errors, `sphinx-build -W`."],
-      c: ["warn","Wrong documentation costs more than missing documentation, since the reader stops looking."], bad: ["docstring"], o: {"mem":{"l":"Comments that lie","c":["“Return the price in euros”, but it is cents","name, type, test, doctest","the statement is checked, not only written"],"hl":[2]}},
-      f: [["docstring","mem","bad","name, type, test, doctest"]], note: "def price_cents(minutes: int) -> int: ...", m: ["“Return the price in euros”, but it is cents","name, type, test, doctest","the statement is checked, not only written"] },
-    { tag: "THEORY", n: "Four kinds", h: "Why is this page no help although it is all in there?", 
-      p: ["The framework Diátaxis, by Daniele Procida, separates four kinds by the situation of the reader. A tutorial takes a beginner by the hand: do this, now you see that. A how-to guide solves a task of somebody who knows the basics: “How do I give a discount?” The reference describes everything completely and dryly: each function, each parameter. An explanation gives the background: why prices are rounded up.",
-          "Pages become useless when they mix this. A tutorial that explains all options at step two loses the beginner. A reference that tells stories delays the expert, who only looks for the name of a parameter. For a small library that means: a README with a tutorial of five minutes, three or four how-tos for the usual tasks, the reference generated from the docstrings, and one page of background. You do not need more to begin with, and that order is good too."],
-      c: ["key","Learning, doing, looking up, understanding: four situations, four kinds of pages."], on: ["site"], o: {"mem":{"l":"Four kinds","c":["“How do I give a discount?”","a task, not a lesson","how-to guide, five lines"],"hl":[2]}},
-      f: [["site","mem","good","a task, not a lesson"]], note: "docs/tutorial.md  docs/how-to/  docs/reference/  docs/explanation/", m: ["“How do I give a discount?”","a task, not a lesson","how-to guide, five lines"],
-      table: [["Kind","The reader wants to","Example"],["tutorial","learn","your first ride in five minutes"],["how-to","get a task done","give a discount"],["reference","look something up","`price(minutes)`"],["explanation","understand","why we round up"]] },
-    { tag: "CONCEPT", n: "The README", h: "What must stand on the first screen?", 
-      p: ["The README is the entrance. Somebody comes from a search, has thirty seconds and asks: what is this, is it for me, how do I start? So: one sentence that says what it does and for whom. An example of five lines with its output. The command for the installation. Then links: documentation, licence, how to report a problem. If the project is dead or an experiment, say so at the top. On PyPI the same file appears as the project page, if `readme = \"README.md\"` stands in pyproject.toml.",
-          "For an internal service the questions are others: how do I start it on my computer, how do I run the tests, where does it run, who is responsible, what do I do when it fails at night? Try it out: let a new colleague go by the README alone, and do not help. Each place where they stop is a missing line. An hour of this is worth more than a week of writing."],
-      c: ["key","One sentence, one example, one command. The rest are links."], on: ["site"], o: {"mem":{"l":"The README","c":["thirty seconds of a visitor","what, for whom, how to start","they try it out, or know that it does not fit"],"hl":[2]}},
-      f: [["site","mem","good","what, for whom, how to start"]], note: "# bikerent: prices and bookings for bike rental, without a server", m: ["thirty seconds of a visitor","what, for whom, how to start","they try it out, or know that it does not fit"] },
-    { tag: "TRADE-OFF", n: "Sphinx or Markdown", h: "Which tool builds the pages?", 
-      p: ["Sphinx is the older and more powerful one. The documentation of Python itself is made with it. `autodoc` imports your modules and builds the reference from the docstrings, `intersphinx` links to the documentation of other projects, so that `Path` leads to docs.python.org. It is written in reStructuredText, or in Markdown with the extension MyST. It is the right choice for a library with a large reference, for PDF output, and for scientific projects.",
-          "MkDocs starts from Markdown files and one YAML file, and is ready in ten minutes. `mkdocstrings` brings the docstrings in. The most popular theme, Material for MkDocs, went into maintenance in November 2025. Its authors now build a successor, Zensical, which reads the same projects. So look at the present state of a tool before you start something new. For most teams, by the way, a folder `docs/` with Markdown, readable directly in the repository, is quite enough for a long time."],
-      c: ["key","Sphinx for a large reference, a Markdown tool for guides, a plain folder to begin with."], on: ["site"], o: {"mem":{"l":"Sphinx or Markdown","c":["200 functions, links to other libraries","autodoc, intersphinx","Sphinx"],"hl":[2]}},
-      f: [["site","mem","good","autodoc, intersphinx"]], note: "sphinx-build -W -b html docs build/html", m: ["200 functions, links to other libraries","autodoc, intersphinx","Sphinx"] },
-    { tag: "CONCEPT", n: "The why", h: "What does no code tell you?", 
-      p: ["“Why SQLite?” The code shows that it is SQLite. It does not show that Postgres was tested, that the shops have no network in the cellar, and that everybody agreed to change it from 50 shops on. Without this knowledge two bad things happen: somebody changes it and runs into the old problem again, or nobody dares to touch it although the reason is long gone. For this there are Architecture Decision Records, ADRs, an idea of Michael Nygard from 2011.",
-          "An ADR is one page, a Markdown file with a number: `docs/adr/0007-sqlite-in-the-shops.md`. Title, date, status. Context: which forces were at work? Decision: one or two sentences, “We use …”. Consequences: what gets easier, and what gets harder? The last one is the most valuable part, since it shows that the price was known. It is written when the decision is made, in twenty minutes, and goes through the normal review."],
-      c: ["key","Code shows what. An ADR keeps why, and what you gave up for it."], on: ["adr"], o: {"mem":{"l":"The why","c":["“Why SQLite?” three years later","context, decision, consequences","ADR 0007 answers in one minute"],"hl":[2]}},
-      f: [["adr","mem","good","context, decision, consequences"]], note: "docs/adr/0007-sqlite-in-the-shops.md", m: ["“Why SQLite?” three years later","context, decision, consequences","ADR 0007 answers in one minute"] },
-    { tag: "SOLUTION", n: "Records are not rewritten", h: "What happens when we decide anew?", 
-      p: ["Three years later there are 80 shops, all with a network. The team changes to Postgres. ADR 7 is not deleted and not corrected. It gets the status “superseded by 0031”, and number 31 begins with “In ADR 7 we chose SQLite, because the shops had no network. This is no longer so.” The folder is a diary, not a description of the present state. Whoever reads it from top to bottom understands how the system became what it is.",
-          "What deserves a record? Decisions that are expensive to take back, or about which you argued: the database, the framework, one repository or many, how services talk to each other. Not the name of a variable. As a rule of thumb: if you had to explain it twice, write it down. Ten to thirty in the life of a service are normal. If you have two hundred, you are recording too much, and nobody reads them any more."],
-      c: ["key","A decision is replaced, never rewritten. The old reason stays readable."], on: ["adr"], o: {"mem":{"l":"Records are not rewritten","c":["ADR 7: SQLite","the reason is gone after three years","status “superseded by 0031”, new record"],"hl":[2]}},
-      f: [["adr","mem","good","the reason is gone after three years"]], note: "Status: superseded by 0031", m: ["ADR 7: SQLite","the reason is gone after three years","status “superseded by 0031”, new record"] },
-    { tag: "CONCEPT", n: "Changes and errors", h: "What do users of a library need on top?", 
-      p: ["A changelog is written for people, not generated from the commit messages. “Keep a Changelog” proposes sections: Added, Changed, Deprecated, Removed, Fixed, Security. The reader wants to know: do I have to do something? “`price()` now raises ValueError for negative minutes, before it returned 0” is an entry. “refactor pricing” is not. Write the line in the same pull request as the change, when you still know what it means to others.",
-          "Further things belong to the promise of a library. Which exceptions can come, since Python does not show them in the signature. What is public and what may change: names in the documentation and in `__all__` are, those with an underscore are not. From which version something exists, `versionadded`. And how long an old form will still work. Exactly these lines are read when somebody updates on a Friday afternoon."],
-      c: ["key","The changelog answers one question: do I have to do something?"], on: ["site"], o: {"mem":{"l":"Changes and errors","c":["“refactor pricing”","from the view of the user","“price() raises ValueError for negative minutes”"],"hl":[2]}},
-      f: [["site","mem","good","from the view of the user"]], note: "## [2.0.0] - 2026-03-01  ### Changed", m: ["“refactor pricing”","from the view of the user","“price() raises ValueError for negative minutes”"] },
-    { tag: "INTERVIEW", n: "Do you document?", h: "“How do you document your code?”", 
-      p: ["“I write docstrings for all functions” is an answer, but a weak one. Better go by the reader: “First names and types, since they are checked. Docstrings for what they cannot say: units, special cases, exceptions, with an example that doctest runs. A README with which a new colleague can start. And ADRs for the why of large decisions.” This shows that you know what effort each sentence causes afterwards.",
-          "Likely follow-ups: “Is good code not self-documenting?” For the what, mostly yes. Never for the why, and not for the start. “How do you keep it up to date?” Same repository, same pull request, examples in CI, and less text. “What about AI tools that write docstrings?” They describe what the code does, so mostly what you can see anyway. The reason, the limit from the contract, the rejected alternative, they do not know. Exactly that is your part."],
-      c: ["key","Names for the what, docstrings for the limits, ADRs for the why."], on: ["reader"], o: {"mem":{"l":"Do you document?","c":["“Is good code self-documenting?”","the what: yes, the why: never","names plus ADRs"],"hl":[2]}},
-      f: [["reader","mem","good","the what: yes, the why: never"]], note: "“Which question will the next person ask?”", m: ["“Is good code self-documenting?”","the what: yes, the why: never","names plus ADRs"] },
+    { tag: "SETUP", n: "The taxi bill", h: "How do you change what nobody understands?", 
+      p: ["A taxi company calculates its fares with `fare.py`: 400 lines, twelve years old, no tests, the author has left. It runs every day, and it is right, or at least everybody has got used to it. Now a night surcharge is to be added. The first idea is always the same: “We write it anew.” Three months later the new version is missing eleven special cases that nobody had written down, because they stood only in the old code.",
+          "Michael Feathers calls legacy code simply code without tests. Not the age is the problem, but that after a change nobody can say whether everything still works. This gives us the order of this lesson. First we stretch a net under the code: tests that record what it does today. Then we find a place where we can take hold of it. Then we change it in small steps. And only at the end we add the surcharge."],
+      c: ["key","Legacy code is code without a net. So stretch the net first, then climb."], on: ["legacy"], o: {"mem":{"l":"The taxi bill","c":["fare.py, 400 lines, no tests","record, find a seam, small steps","the surcharge, without a surprise"],"hl":[2]}},
+      f: [["legacy","mem","good","record, find a seam, small steps"]], note: "python -m pytest tests/test_fare_today.py", m: ["fare.py, 400 lines, no tests","record, find a seam, small steps","the surcharge, without a surprise"] },
+    { tag: "THEORY", n: "What refactoring means", h: "Is every clean-up a refactoring?", 
+      p: ["Refactoring means: change the structure, keep the behaviour. Nobody outside notices anything, except that the next change is easier. This is a strict word. If you also correct a mistake while you are at it, that is no refactoring, but a change of behaviour, and it belongs into a commit of its own. Kent Beck speaks of two hats: you wear either the one for restructuring or the one for new functions. You may change hats often, but never wear both.",
+          "What belongs to the behaviour? Results, side effects such as files and mails, exceptions, and often also the order of the output or the text of a message that another program evaluates. Hyrum’s law puts it like this: with enough users, somebody depends on every observable property, whatever you promised. The speed may count as well. So before you begin, write down who uses the code and what they get from it."],
+      c: ["key","Refactoring: other structure, same behaviour. A bug fix is another commit."], on: ["net"], o: {"mem":{"l":"What refactoring means","c":["clean up and fix a rounding error together","two hats, two commits","each one can be checked and undone"],"hl":[2]}},
+      f: [["net","mem","good","two hats, two commits"]], note: "git commit -m \"refactor: extract base_fare, no change of behaviour\"", m: ["clean up and fix a rounding error together","two hats, two commits","each one can be checked and undone"] },
+    { tag: "SOLUTION", n: "Characterisation tests", h: "What do I test if nobody knows the rules?", 
+      p: ["A normal test says what the code should do. A characterisation test says what it does. You call the old function with an input, write a nonsense value as the expectation, `assert fare(3.2, \"day\") == -1`, run it and read in the failure what really comes out: 12.22. This number goes into the test. You do not judge whether 12.22 is right. You only hold it, so that you notice when it changes.",
+          "It goes faster with a table. Take many inputs, among them the edges: 0, exactly at the limit, just beside it, negative, very large, None, and run the old code over them all. Store the results in a file, the golden master. After each step you compare. Which inputs are missing is shown by coverage: `coverage run --branch` marks the lines and branches that no input has reached so far. A line without cover is a hole in the net."],
+      c: ["key","Do not ask what is right. Record what is, including the strange parts."], on: ["net"], o: {"mem":{"l":"Characterisation tests","c":["assert fare(3.2, \"day\") == -1","run it, read the real value","== 12.22 goes into the test"],"hl":[2]}},
+      f: [["net","mem","good","run it, read the real value"]], note: "golden = {args: old_fare(*args) for args in product(KMS, TIMES)}", m: ["assert fare(3.2, \"day\") == -1","run it, read the real value","== 12.22 goes into the test"] },
+    { tag: "PROBLEM", n: "You find a mistake", h: "Do I correct it at once?", 
+      p: ["While recording you notice that a ride of 0 km costs 5.5, and that at 30 km the price falls by 20 cents. Clearly wrong! Your fingers itch. But perhaps the accounting corrects these 20 cents by hand every month, or a customer has it in the contract. In twelve years a mistake becomes a rule that others have built on. If you change it quietly while cleaning up, the search begins later in the wrong place.",
+          "So: record it in the test, with a comment, `# strange: cheaper than 29 km, see ticket 812`, and ask somebody who knows the business. Then decide, and correct it in a separate step with its own commit. The test that held the old value is changed in the same commit, so that everybody can see in the history on which day the behaviour changed and why. The rest of the net stays untouched."],
+      c: ["warn","Never correct a mistake silently inside a refactoring. Somebody may rely on it."], bad: ["legacy"], o: {"mem":{"l":"You find a mistake","c":["fare(30) < fare(29)","record, ask, own commit","the change of behaviour is visible"],"hl":[2]}},
+      f: [["legacy","mem","bad","record, ask, own commit"]], note: "assert fare(30, \"day\") == 56.7   # strange, ticket 812: cheaper than 29 km", m: ["fare(30) < fare(29)","record, ask, own commit","the change of behaviour is visible"] },
+    { tag: "CONCEPT", n: "The seam", h: "How do I test it without the network?", 
+      p: ["In the middle of `fare()` stands `datetime.now().hour`, and `requests.get(…)` fetches the fuel price. So the result is different every hour, and without a network nothing works. You need a seam, a place where you can change the behaviour without changing the code there. Python has many of them, because names are looked up only when the program runs. With `unittest.mock.patch(\"fare.get_fuel_price\", return_value=1.8)` the test puts something else in the place of the name.",
+          "Patching gives the first foothold, since not a single line of the old code has to be touched. But it knows the inside, “in this module, under this name”, and breaks with every restructuring. So use it only to get the first tests. Then make a real seam: a parameter with the old value as the default, `def fare(km, *, now=datetime.now, fuel=get_fuel_price)`. Old callers notice nothing, and tests pass in what they need."],
+      c: ["key","First patch to get a test at all. Then a parameter with a default, and the patch goes."], on: ["seam"], o: {"mem":{"l":"The seam","c":["datetime.now() in the middle","def fare(km, *, now=datetime.now)","the test passes a fixed time"],"hl":[2]}},
+      f: [["seam","mem","good","def fare(km, *, now=datetime.now)"]], note: "assert fare(5, now=lambda: datetime(2026, 1, 1, 23)) == 17.0", m: ["datetime.now() in the middle","def fare(km, *, now=datetime.now)","the test passes a fixed time"],
+      table: [["Seam","What the old code notices"],["`mock.patch` on a name","nothing, but the test knows the inside"],["parameter with a default","one line in the signature"],["extracted method, overwritten in a subclass","one new method"],["environment variable, configuration","nothing, for whole services"]] },
+    { tag: "CONCEPT", n: "Sprout and wrap", h: "What if there is no time for all this?", 
+      p: ["The surcharge is needed on Friday, and `fare()` cannot be tested by then. Two techniques of Feathers help. Sprout: write the new part as a new function, `night_surcharge(start, km)`, with its own tests, and call it from the old code in a single line. The old code does not get better, but it does not grow either, and what is new is clean from the first day.",
+          "Wrap: rename the old function to `_fare_core` and write a new `fare` with the old name, which calls it and does something before or after: `return _fare_core(km) + night_surcharge(…)`. The callers notice nothing. In Python a decorator can do that too. Both are no excuse for never cleaning up. But they stop the decline, and after a year of such changes a good part of the logic stands in small tested functions."],
+      c: ["key","New logic never goes into the untested block. It sprouts beside it, or wraps it."], on: ["new"], o: {"mem":{"l":"Sprout and wrap","c":["surcharge needed on Friday","new function with tests, one line in the old code","the old block does not grow"],"hl":[2]}},
+      f: [["new","mem","good","new function with tests, one line in the old code"]], note: "total = old_total + night_surcharge(start, km)", m: ["surcharge needed on Friday","new function with tests, one line in the old code","the old block does not grow"] },
+    { tag: "CONCEPT", n: "Small steps", h: "How small is small?", 
+      p: ["A step is small enough if you can be sure of it at a glance, and if undoing it does not hurt. Rename a variable. Run the tests. Extract five lines into a function. Run the tests. Replace the text by a constant. Run the tests. Each takes a minute, and after each one you could commit. If the tests turn red, you do not search. You go back to the last green state, `git restore .`, and take a smaller step.",
+          "This sounds slow and is the fastest way. The dangerous state is the other one: for three days nothing runs, forty files are open, and you do not know which of the changes was wrong. Let the editor do the mechanical steps, rename, extract, inline, move: PyCharm and VS Code do them safely in most cases. But not everywhere, since Python finds names at run time. After renaming, search for the old name as a text, in `getattr`, templates and configuration."],
+      c: ["key","One step, tests green, commit. Red means go back, not search."], on: ["net"], o: {"mem":{"l":"Small steps","c":["extract, rename and move at once, tests red","git restore .","three steps, each of them green"],"hl":[2]}},
+      f: [["net","mem","good","git restore ."]], note: "git commit -am \"extract base_fare\"   # every few minutes", m: ["extract, rename and move at once, tests red","git restore .","three steps, each of them green"] },
+    { tag: "SOLUTION", n: "From block to functions", h: "In which order do I take it apart?", 
+      p: ["First make the code readable without moving it: rename `x2` to `night`, replace `5.5` by `BASE_FEE`. This gives understanding, and nearly nothing can break. Then separate what is mixed, “split phase”: first all input, then calculation, then output. Then extract the pure calculation, piece by piece from the inside to the outside. A block with a comment above it, `# discount`, already has its name.",
+          "How do you see which parameters a piece needs? Everything that it reads and that was created before it becomes a parameter. Everything that it creates and that is used after it becomes the result. If that is six things, the cut is in the wrong place. Move code first so that lines that belong together stand together. What remains at the end is a `fare()` that names the steps. The new surcharge is now one more line and one more small function."],
+      c: ["key","Names first, then phases, then extract. What is read becomes a parameter, what is needed later the result."], on: ["new"], o: {"mem":{"l":"From block to functions","c":["a block with # discount above it","reads km and kind, creates rate","def discount(km, kind) → rate"],"hl":[2]}},
+      f: [["new","mem","good","reads km and kind, creates rate"]], note: "return round((BASE_FEE + distance_price(km)) * discount(km, kind), 2)", m: ["a block with # discount above it","reads km and kind, creates rate","def discount(km, kind) → rate"] },
+    { tag: "SOLUTION", n: "Parallel change", h: "How do I change a signature with 60 callers?", 
+      p: ["`fare(km, kind)` is to become `fare(ride)`. Sixty callers in five projects. Changing all at once is a big day with a big risk. Parallel change, also “expand, migrate, contract”, has three phases. Expand: the new form is added, the old one still works and calls the new one. Migrate: the callers move over one by one, in many small commits, for as long as it takes. Contract: when nobody uses the old form, it is deleted.",
+          "So that nobody forgets it, the old function warns: `warnings.warn(\"use fare_for(ride)\", DeprecationWarning, stacklevel=2)`. `stacklevel=2` names the line of the caller instead of the warning itself. Since 3.13 there is a decorator, `@warnings.deprecated(\"use fare_for(ride)\")`, which type checkers and editors understand too. In the tests you switch the warning to an error, `-W error::DeprecationWarning`, and so find the remaining callers. The same three phases work for columns in a database."],
+      c: ["key","Expand, migrate, contract. In between, old and new both work."], on: ["seam"], o: {"mem":{"l":"Parallel change","c":["60 callers of fare(km, kind)","the old form calls the new one and warns","move one by one, then delete"],"hl":[2]}},
+      f: [["seam","mem","good","the old form calls the new one and warns"]], note: "@warnings.deprecated(\"use fare_for(ride)\")   # Python 3.13", m: ["60 callers of fare(km, kind)","the old form calls the new one and warns","move one by one, then delete"] },
+    { tag: "CASE", n: "The strangler", h: "And if it is a whole system?", 
+      p: ["The entire old billing is to be replaced. A big switch on 1 January, old off, new on, has often gone wrong. Martin Fowler’s picture is the strangler fig, a plant that grows around an old tree until it stands alone. Put a facade in front of the old system, at first it passes everything through. Then take one small, whole part, for example the airport rides, build it new, and let the facade send this part to the new code. Then the next one.",
+          "Before you switch over, let both run: the old result counts, the new one is only calculated and compared. This is called a shadow run, or “branch by abstraction” with comparison. Differences go into the log. In the first week you will find the rules that nobody told you about. When a week has passed without a difference, you switch over, with a switch that takes a second to turn back. And at the end, really delete the old part."],
+      c: ["key","Replace piece by piece behind a facade. Let both calculate, compare, then switch."], on: ["new"], o: {"mem":{"l":"The strangler","c":["ride → facade","old result counts, new one is compared","differences in the log, before any customer sees them"],"hl":[2]}},
+      f: [["new","mem","good","old result counts, new one is compared"]], note: "if new != old: log.warning(\"differs: %s old=%s new=%s\", ride, old, new)", m: ["ride → facade","old result counts, new one is compared","differences in the log, before any customer sees them"] },
+    { tag: "TRADE-OFF", n: "Rewrite, or not at all", h: "When is a new start right?", 
+      p: ["Joel Spolsky called the complete rewrite the worst mistake a software company can make: old code looks ugly because it contains the corrections of many years. During the rewrite the old system goes on changing, so you run after a moving target, and customers get nothing new for a year. In favour of a rewrite speak only a few things: the platform is dead, the code is small enough for two weeks, or the requirements are really different now.",
+          "And there is the third possibility: do nothing. If the code runs, is seldom changed and nobody complains, any restructuring is a cost without a return. Refactoring needs a reason, and the best one is a change that is due. Then you clean exactly what is in the way of this change, not the whole module. The explanation for the boss is not “technical debt” but: “With one day of preparation the surcharge takes two days, without it five.”"],
+      c: ["key","Refactor what is in the way of the next change. No more."], on: ["legacy"], o: {"mem":{"l":"Rewrite, or not at all","c":["“We should rewrite it all”","which change is due?","clean this path, leave the rest"],"hl":[2]}},
+      f: [["legacy","mem","good","which change is due?"]], note: "preparation 1 day + feature 2 days < feature 5 days", m: ["“We should rewrite it all”","which change is due?","clean this path, leave the rest"] },
+    { tag: "INTERVIEW", n: "The old monster", h: "“You get 2,000 lines without tests. What do you do?”", 
+      p: ["The weak answer is “I would refactor it” or “rewrite it”. Begin with a question: “Which change is due, and who uses it?” Then the order: read and run it, record the behaviour with characterisation tests at the outer edge, look at the coverage, open a seam where clock, network or database are in the way, small steps with commits, and only then the change itself. Say why: because nobody knows which behaviour others rely on.",
+          "Then the follow-ups come. “There is no time for tests.” Sprout: write the new part separately and tested. “The tests need the database.” Start with it, a slow net is better than none. “How do you know that you are done?” When the change that was due is easy. And tell a real case, with something that went wrong. Whoever has done it once can say which special case they only found because of the net."],
+      c: ["key","Which change is due? Record, seam, small steps, then the change."], on: ["net"], o: {"mem":{"l":"The old monster","c":["“I would rewrite it”","first a question, then an order","“I record what it does today, because …”"],"hl":[2]}},
+      f: [["net","mem","good","first a question, then an order"]], note: "characterise → seam → small steps → change", m: ["“I would rewrite it”","first a question, then an order","“I record what it does today, because …”"] },
     { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["Begin with the reader’s question and answer it where it is asked. In the docstring stand units, limits, special cases and exceptions, in one style, with the types in the annotations. Examples are run by doctest. The README has one sentence, one example, one command. Pages are for learning, doing, looking up or understanding, but not for all at once.",
-          "Write little, near the code, and let machines check it, for wrong documentation is worse than none. Keep the why of expensive decisions in ADRs that are replaced and never rewritten. And write the changelog for those who have to update. In the last lesson of this module others look at your work, and you at theirs: the code review, where most of what we have learned here comes together."],
-      c: ["key","Few sentences, in the right place, checked where possible. And always the why."], on: ["adr"], o: {"mem":{"l":"The rules","c":["a question that comes every week","README, docstring, guide or ADR","answered once, for all"],"hl":[2]}},
-      f: [["adr","mem","good","README, docstring, guide or ADR"]], note: "what → names · limits → docstring · start → README · why → ADR", m: ["a question that comes every week","README, docstring, guide or ADR","answered once, for all"],
-      table: [["Question","Place"],["how do I start?","README"],["minutes or seconds?","docstring, or a better name"],["how do I give a discount?","how-to guide"],["why SQLite?","ADR"],["do I have to change something?","changelog"]] },
+      p: ["Refactoring changes the structure and keeps the behaviour. Old code first gets a net of characterisation tests that record what it does today, with all its oddities. Seams get you past clock, network and files: first by patching, then by a parameter with a default. Then come small steps, each green, each in a commit of its own. Red means go back.",
+          "Mistakes that you find are recorded and corrected separately. Interfaces change by expanding, migrating and contracting, whole systems by a strangler with a comparison run. New logic sprouts beside the old block if there is no time. And do only as much as the next change needs. In the next lesson we deal with a question that old code often answers badly: what should happen when something goes wrong?"],
+      c: ["key","Net, seam, small steps. Structure and behaviour are never changed together."], on: ["new"], o: {"mem":{"l":"The rules","c":["old code without tests","record, open, take apart","code in which the next change is easy"],"hl":[2]}},
+      f: [["new","mem","good","record, open, take apart"]], note: "green → small step → green → commit", m: ["old code without tests","record, open, take apart","code in which the next change is easy"],
+      table: [["Situation","Technique"],["nobody knows the rules","characterisation tests, golden master"],["clock, network, files in the way","seam: patch, then a parameter"],["no time","sprout or wrap"],["many callers","expand, migrate, contract"],["a whole system","strangler with a shadow run"],["a mistake found","record it, ask, own commit"]] },
   ],
-  code: { title: 'PYTHON', name: "bikerent.py", src: `import doctest
-import inspect
+  code: { title: 'PYTHON', name: "fare_net.py", src: `from itertools import product
 
-def price(minutes: int) -> int:
-    """Return the price of a ride in cents.
+def old_fare(km, kind, x2=False):                 # twelve years old, nobody knows the rules
+    p = 5.5
+    if km > 0:
+        if km <= 10:
+            p = p + km * 2.1
+        else:
+            p = p + 21 + (km - 10) * 1.6
+    if kind == "k":
+        p = p * 0.9
+    if x2:
+        p = p + 4
+    if km >= 30:
+        p = p - 1.8                               # strange, ticket 812
+    return round(p, 2)
 
-    Started quarters of an hour count in full. The first quarter
-    costs 100 cents, every further one 50.
+# 1. the net: record what it does today, not what it should do
+CASES = list(product([0, 1, 9.99, 10, 10.01, 29, 30, 100, -3], ["", "k"], [False, True]))
+golden = {c: old_fare(*c) for c in CASES}
+print(len(golden), "cases,", golden[29, "", False], golden[30, "", False])
 
-    Raises:
-        ValueError: if minutes is negative.
+def check(new):
+    return [(c, want, got) for c, want in golden.items() if (got := new(*c)) != want]
 
-    >>> price(20)
-    150
-    >>> price(0)
-    0
-    >>> price(-1)
-    Traceback (most recent call last):
-        ...
-    ValueError: minutes must not be negative, got -1
-    """
-    if minutes < 0:
-        raise ValueError(f"minutes must not be negative, got {minutes}")
-    quarters = -(-minutes // 15)
-    return 100 + 50 * (quarters - 1) if quarters else 0
+# 2. new structure in small steps, same behaviour
+BASE_FEE, NEAR, FAR, LIMIT = 5.5, 2.1, 1.6, 10
 
-def run_examples(function):
-    test = doctest.DocTestParser().get_doctest(function.__doc__, {function.__name__: function}, function.__name__, None, 0)
-    report = []
-    result = doctest.DocTestRunner(verbose=False).run(test, out=report.append)
-    return result, "".join(report)
+def distance_price(km):
+    near = min(max(km, 0), LIMIT)
+    return near * NEAR + max(km - LIMIT, 0) * FAR
 
-print(inspect.getdoc(price).splitlines()[0])
-result, text = run_examples(price)
-print("examples:", result.attempted, "failed:", result.failed)
+def fare(km, kind, luggage=False):
+    price = (BASE_FEE + distance_price(km)) * (0.9 if kind == "k" else 1)
+    return round(price + (4 if luggage else 0) - (1.8 if km >= 30 else 0), 2)
 
-def price_changed(minutes):                     # somebody makes it dearer and forgets the docstring
-    return price(minutes) + 10
+print("differences:", check(fare))
 
-price_changed.__doc__ = ">>> price_changed(20)\\n150\\n"
-result, text = run_examples(price_changed)
-print("examples:", result.attempted, "failed:", result.failed)
-print(*text.splitlines()[4:], sep="\\n")`, out: `Return the price of a ride in cents.
-examples: 3 failed: 0
-examples: 1 failed: 1
-Expected:
-    150
-Got:
-    160
+# 3. somebody "corrects" the strange line while cleaning up: the net notices
+def fare_too_clever(km, kind, luggage=False):
+    return round(fare(km, kind, luggage) + (1.8 if km >= 30 else 0), 2)
+
+bad = check(fare_too_clever)
+print("differences:", len(bad), "first:", bad[0])`, out: `36 cases, 56.9 56.7
+differences: []
+differences: 8 first: ((30, '', False), 56.7, 58.5)
 ` },
-  codes: [{ title: 'PYTHON', name: "check_docs.py", src: `# A small documentation check, like the rule group D of Ruff: what is missing, what contradicts the code?
-import ast
+  codes: [{ title: 'PYTHON', name: "seam_strangler.py", src: `import warnings
+from datetime import datetime
 
-source = '''
-def price(minutes: int) -> int:
-    """Return the price in cents.
+# seam: a parameter whose default is the old behaviour
+def is_night(now=datetime.now):
+    return now().hour >= 22 or now().hour < 6
 
-    Args:
-        minute: Length of the ride.
-    """
+print(is_night(lambda: datetime(2026, 1, 1, 23)), is_night(lambda: datetime(2026, 1, 1, 12)))
 
-def discount(cents, percent):
-    """discount"""
+# parallel change: the old form calls the new one and warns
+def fare_for(ride):
+    return round(5.5 + ride["km"] * 2.1, 2)
 
-def _round(x):
-    return x
+def fare(km):
+    warnings.warn("use fare_for(ride)", DeprecationWarning, stacklevel=2)
+    return fare_for({"km": km})
 
-class Ride:
-    def end(self, when):
-        raise RuntimeError("already ended")
-'''
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    print(fare(4), "|", seen[0].category.__name__, seen[0].message)
 
-def problems(node):
-    doc = ast.get_docstring(node)
-    if node.name.startswith("_"):
-        return                                  # internal: no docstring demanded
-    if doc is None:
-        yield "no docstring"
-        return
-    first = doc.splitlines()[0]
-    if not (first[0].isupper() and first.endswith(".")):
-        yield "first line is no sentence"
-    if isinstance(node, ast.FunctionDef) and "Args:" in doc:
-        real = {a.arg for a in node.args.args} - {"self"}
-        told = {line.split(":")[0].strip() for line in doc.split("Args:")[1].splitlines() if ":" in line}
-        for name in sorted(told - real):
-            yield f"documents {name!r}, which does not exist"
-        for name in sorted(real - told):
-            yield f"{name!r} is not documented"
+# strangler: both calculate, the old result counts, differences are written down
+def old_airport(ride):
+    return 40 if ride["km"] < 25 else 55
 
-for node in ast.walk(ast.parse(source)):
-    if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-        for p in problems(node):
-            print(f"{node.name}: {p}")`, out: `price: documents 'minute', which does not exist
-price: 'minutes' is not documented
-discount: first line is no sentence
-Ride: no docstring
-end: no docstring
+def new_airport(ride):
+    return 40 if ride["km"] <= 25 else 55
+
+differences, SWITCHED = [], set()
+def billing(ride):
+    if ride["kind"] in SWITCHED:
+        return new_airport(ride)
+    old = old_airport(ride)
+    if (new := new_airport(ride)) != old:
+        differences.append((ride["km"], old, new))
+    return old
+
+print([billing({"kind": "airport", "km": k}) for k in (10, 25, 40)], "differences:", differences)`, out: `True False
+13.9 | DeprecationWarning use fare_for(ride)
+[40, 55, 55] differences: [(25, 55, 40)]
 ` }],
-  quiz: [["What belongs into a docstring first of all?",["Units, limits, special cases and exceptions","The types of the parameters","The name of the author"],0,"What the signature cannot say. The types stand in the annotations."],["The team decides against the database of ADR 7. What happens to ADR 7?",["It is deleted","It is corrected","It gets the status “superseded”, and a new ADR is written"],2,"The old reason stays readable."],["What does doctest check?",["Whether each function has a docstring","Whether the examples give the output that stands there","The spelling"],1,"So examples cannot get old unnoticed."]],
-  cheat: ["Docstring: a command sentence, blank line, then units, limits, special cases, exceptions (PEP 257).","One style per project (Google, NumPy, Sphinx), checked by Ruff `D`; types only in annotations.","Examples as `>>> …`; run them: `python -m doctest file.py`, `pytest --doctest-modules`.","Pages: tutorial (learn), how-to (do), reference (look up), explanation (understand).","README: one sentence, one example, one command, links.","Sphinx: autodoc, intersphinx, large reference · Markdown tools: quick guides.","ADR: context, decision, consequences; numbered; superseded, never rewritten.","Changelog for people: Added, Changed, Deprecated, Removed, Fixed, Security."],
+  quiz: [["What does a characterisation test record?",["What the code should do","What the code does today","How fast the code is"],1,"Also the strange parts. It is a net, not a judgement."],["You find a mistake while refactoring. What now?",["Record it, ask, and correct it in a commit of its own","Correct it quietly at once","Ignore it"],0,"Somebody may rely on it. The change must be visible."],["What are the phases of a parallel change?",["Plan, build, test","Red, green, refactor","Expand, migrate, contract"],2,"In between the old and the new form both work."]],
+  cheat: ["Refactoring: other structure, same behaviour; a bug fix is a commit of its own.","Characterisation test: call it, read the real value, put it into the test.","Golden master: many inputs with edges, stored results, compare after each step.","Seam: `mock.patch` for the first test, then a parameter with a default.","Small step → green → commit; red → `git restore .`, not a search.","No time: sprout (new function beside it) or wrap (new function around it).","Many callers: expand, migrate, contract, with a `DeprecationWarning`.","Whole system: facade, strangler, shadow run, then switch over and delete."],
 }),
-/* == end documentation == */
+/* == end refactoring-legacy == */
 /* == code-review == */
 'code-review': lesson({
   min: 30,

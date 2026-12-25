@@ -526,485 +526,6 @@ else:
         return tuple(sorted(self._prices))`],
 ],
 /* == end code-smells == */
-/* == refactoring-legacy == */
-'refactoring-legacy': [
-  ["m", "What is refactoring in the strict sense?", ["A change of the structure that keeps the observable behaviour","Any change that makes code shorter","Correcting mistakes in old code","A rewrite with modern syntax"], 0, "Corrections and new functions change behaviour. They belong into other commits."],
-  ["m", "How does Michael Feathers define legacy code?", ["Code older than ten years","Code in an old language version","Code without tests","Code whose author has left"], 2, "Without a net nobody can say whether a change broke something."],
-  ["m", "You write `assert fare(3.2) == -1` for old code. Why such a nonsense value?", ["To document a mistake","The failure shows the real value, which you then put into the test","Because negative values are allowed","So that the test is skipped"], 1, "That is how a characterisation test is born."],
-  ["m", "What does a characterisation test say about correctness?", ["The code is right","The code is wrong","The code meets the specification","Nothing, it only records what happens today"], 3, "It tells you when something changes, not whether it was good."],
-  ["m", "Which inputs belong into a golden master?", ["Typical ones and the edges: 0, limits, just beside them, negative, None","Only random ones","Only the ones that work","One is enough"], 0, "Special cases live at the edges."],
-  ["m", "What does branch coverage tell you before a refactoring?", ["That the code is free of errors","Which branches your recorded inputs have never reached","How many tests are too many","Which code is slow"], 1, "There the net has a hole."],
-  ["m", "You notice an obvious mistake during a refactoring. What is the right order?", ["Correct it at once and go on","Delete the test that shows it","Record it, ask about it, correct it in a commit of its own","Start again from zero"], 2, "Others may have built on it, and the change must be visible in the history."],
-  ["m", "What is a seam?", ["A gap in the test coverage","The border between two commits","An interface that is deprecated","A place where behaviour can be exchanged without changing the code there"], 3, "For example a name that can be patched, or a parameter with a default."],
-  ["m", "What speaks against keeping `mock.patch(\"fare.get_price\")` for ever?", ["The test knows the inside, module and name, and breaks when the code is restructured","It is slow","It works only with classes","It changes the production code"], 0, "It is a first foothold. A parameter is the lasting seam."],
-  ["m", "What does “sprout” mean?", ["To delete unused code","To split a class","To write new logic as a separate, tested function and call it from the old code","To create a branch in Git"], 2, "The old block does not grow, and the new part is clean from the start."],
-  ["m", "How does “wrap” work?", ["The code is put into a try block","The old function gets another name, and a new one with the old name calls it and adds something","All lines are wrapped at 79 characters","The old module becomes a package"], 1, "The callers notice nothing."],
-  ["m", "The tests are red after a step. What do you do first?", ["Look for the mistake with the debugger","Adapt the tests","Go on, it will be fine","Go back to the last green state and take a smaller step"], 3, "The step was a minute of work. Searching often costs more."],
-  ["m", "In which order do you take a long block apart?", ["Improve names, separate phases, then extract pure parts","Extract everything at once, then the names","First make classes, then tests","Begin with the new feature"], 0, "Names give understanding and hardly any risk."],
-  ["m", "You extract five lines into a function. What becomes its parameters?", ["All variables of the old function","Only the global ones","What the lines read and what was created before them","What is used after them"], 2, "What they create and what is needed later becomes the result."],
-  ["m", "What happens in the “expand” phase of a parallel change?", ["All callers are changed","The new form is added, and the old one still works","The old form is deleted","The tests are extended"], 1, "Migrate and contract follow."],
-  ["m", "What is `stacklevel=2` in `warnings.warn` for?", ["The warning is shown twice","The warning becomes an error","Only every second warning is shown","The warning names the line of the caller"], 3, "There the change has to be made."],
-  ["m", "What does the strangler pattern do?", ["It replaces an old system piece by piece behind a facade","It stops the old system on a fixed day","It limits the memory of a process","It copies the old code into a new language"], 0, "At the end the old part can be deleted."],
-  ["m", "What is a shadow run?", ["A test without output","A run at night","Old and new code both calculate, the old result counts, and differences are logged","A rehearsal with invented data"], 2, "So you find the unwritten rules before customers do."],
-  ["m", "Which reason speaks most for a complete rewrite?", ["The code is ugly","The platform it runs on is no longer supported","A new framework is popular","The author has left"], 1, "Even then the piecewise way should be examined first."],
-  ["m", "How much should be refactored before a new feature?", ["The whole module","Nothing at all","As much as time allows","What is in the way of this change"], 3, "That can be explained and pays off at once."],
-  ["o", `def old(n):
-    if n > 10:
-        return n * 2
-    return n + 10
-def new(n):
-    return n * 2 if n >= 10 else n + 10
-print([n for n in range(8, 13) if old(n) != new(n)])`, ["[10]","[]","[11]","[10, 11]"], 1, "At 10 both give 20. The comparison shows it, looking at the code does not."],
-  ["o", `def fare(km):
-    return round(5.5 + km * 2.1 - (1.8 if km >= 30 else 0), 2)
-golden = {km: fare(km) for km in (0, 29, 30)}
-print(golden[30] > golden[29], golden[0])`, ["False 0","False 5.5","True 5.5","True 0"], 2, "66.7 against 66.4: here the strange line does not yet make it cheaper."],
-  ["o", `from unittest.mock import patch
-import time
-def stamp():
-    return time.time()
-with patch("time.time", return_value=5):
-    print(stamp(), end=" ")
-print(stamp() == 5)`, ["5 False","5 True","5.0 True","AttributeError"], 0, "The name is exchanged only inside the with block."],
-  ["o", `import warnings
-def old():
-    warnings.warn("use new()", DeprecationWarning, stacklevel=2)
-    return 1
-warnings.simplefilter("error")
-try:
-    print(old())
-except DeprecationWarning as e:
-    print("stop:", e)`, ["1","stop: 1","use new() 1","stop: use new()"], 3, "As an error the warning finds the remaining callers."],
-  ["o", `def _core(km):
-    return km * 2
-def fare(km, night=False):
-    return _core(km) + (3 if night else 0)
-print(fare(5), fare(5, night=True), _core(5))`, ["10 10 10","10 13 10","13 13 10","10 13 13"], 1, "Wrap: the new function has the old name and adds something."],
-  ["o", `from itertools import product
-cases = list(product([0, 1, 10], ["", "k"], [False, True]))
-print(len(cases), cases[0], cases[-1])`, ["7 (0, '', False) (10, 'k', True)","12 (0, 0, 0) (10, 'k', True)","12 (0, '', False) (10, 'k', True)","12 (0, '', False) (1, 'k', True)"], 2, "3 × 2 × 2 combinations, the last position changes fastest."],
-  ["o", `def price(x, now=lambda: 12):
-    return x + (1 if now() >= 22 else 0)
-print(price(5), price(5, now=lambda: 23), price(5, lambda: 22))`, ["5 6 6","5 6 5","6 6 6","TypeError"], 0, "The default keeps the old behaviour, the test passes its own clock."],
-  ["o", `log = []
-def old(n): return n // 2
-def new(n): return round(n / 2)
-def both(n):
-    a, b = old(n), new(n)
-    if a != b:
-        log.append((n, a, b))
-    return a
-print([both(n) for n in (1, 2, 3, 5)], log)`, ["[0, 1, 2, 2] [(3, 1, 2)]","[0, 1, 1, 2] []","[0, 1, 1, 2] [(1, 0, 1), (3, 1, 2), (5, 2, 3)]","[0, 1, 1, 2] [(3, 1, 2)]"], 3, "round goes to the even number: 0.5 → 0, 1.5 → 2, 2.5 → 2. The shadow run finds it."],
-  ["o", `class Bill:
-    def today(self):
-        return 31
-    def text(self):
-        return f"day {self.today()}"
-class TestBill(Bill):
-    def today(self):
-        return 1
-print(Bill().text(), TestBill().text())`, ["day 31 day 31","day 1 day 1","day 31 day 1","AttributeError"], 2, "An extracted method is a seam: a subclass for the test overwrites it."],
-  ["o", `def total(xs):
-    s = 0
-    for x in xs:
-        s += x
-        if s > 10:
-            s = 10
-    return s
-print(total([8, 5, -4]), min(sum([8, 5, -4]), 10))`, ["9 9","6 9","10 9","6 6"], 1, "“Simplified” is not the same: the limit is applied after every step."],
-  ["o", `def f(a, b):
-    return a or b
-def g(a, b):
-    return a if a is not None else b
-cases = [(0, 1), (None, 1), (2, 1), ("", 1)]
-print([c for c in cases if f(*c) != g(*c)])`, ["[(0, 1), ('', 1)]","[]","[(None, 1)]","[(0, 1), (None, 1), ('', 1)]"], 0, "0 and \"\" are false but not None. Such a step changes the behaviour."],
-  ["o", `def rename(d):
-    if "km" not in d and "dist" in d:
-        d = {**d, "km": d["dist"]}
-    return d["km"]
-print(rename({"dist": 3}), rename({"km": 4, "dist": 9}))`, ["3 9","KeyError: 'km'","9 4","3 4"], 3, "Expand phase for data: both names are accepted, the new one wins."],
-  ["t", "What is refactoring, and why should it be separated from other changes?", "Refactoring changes the structure of code while its observable behaviour stays the same: results, side effects, exceptions, often also formats that others read. If I fix a bug or add a feature in the same commit, nobody can tell whether a changed result is intended. Separate commits can be reviewed quickly, since the promise of one is “nothing changes”, and each can be undone alone. Kent Beck’s picture is two hats: I may change them often, but I never wear both at once."],
-  ["t", "How do you write characterisation tests for a function nobody understands?", "I call it with an input and an expectation that is surely wrong, and read the real result from the failure; this goes into the test. For many inputs I make a table with typical values and the edges, run the old code over it and store the results as a golden master. Branch coverage shows which parts no input has reached. Hidden inputs such as clock or network are fixed by patching. I do not judge the results: strange ones are recorded with a comment and clarified later."],
-  ["t", "What is a seam, and which ones does Python offer?", "A place where I can alter behaviour without editing the code at that place. Python looks names up at run time, so `unittest.mock.patch` can replace a function in a module without touching a line; that gives the first tests. More lasting is a parameter whose default is the old behaviour, such as `now=datetime.now`. Others are a method extracted so that a test subclass can override it, or a setting for the address of a service. I begin with patching and replace it by parameters."],
-  ["t", "You find a bug while cleaning up. What do you do and why?", "I do not fix it in passing. I record the present result in a test with a remark, and ask somebody who knows the business, because others may rely on it: accounting may correct it by hand, or another program expects it. Then I fix it in a commit of its own, which also changes the expected value in the test. So the history shows when and why the behaviour changed. If I hid the fix in a refactoring, a later search for the cause would skip that commit."],
-  ["t", "Explain sprout and wrap. When do you use them?", "Both add behaviour to code that I cannot bring under test in time. Sprout: the new logic becomes a function of its own with tests, and the old code calls it in one line. Wrap: the old function is renamed, and a new function with the old name calls it and does something before or after, in Python also as a decorator. The old block does not improve, but it stops growing, and the new part is clean. They are for real time pressure, not a substitute for later clean-up."],
-  ["t", "How do you change a function signature that is used in many places?", "With a parallel change in three phases. Expand: I add the new function or parameter, and the old form calls the new one and issues a DeprecationWarning with `stacklevel=2`, or uses `warnings.deprecated` from 3.13. Migrate: the callers are moved one after the other in small commits; in the tests the warning is turned into an error so that I find them. Contract: when no one uses it any more, the old form is removed. At every moment the program works and can be released."],
-  ["t", "Describe the strangler pattern with an example.", "The old billing of a taxi company is to be replaced. In front of it I put a facade through which all calls go, at first unchanged. Then I rebuild one whole slice, for example the airport rides, and let old and new calculate side by side: the old result counts, differences are logged. When there are none for some time, the facade sends this slice to the new code, with a switch to go back. Slice by slice the old system loses its work, and finally it is deleted. There is no big switch-over day."],
-  ["t", "Why do complete rewrites often fail?", "The old code contains the corrections and special cases of many years, mostly written down nowhere else. The rewrite leaves them out and has to learn them again from angry customers. Meanwhile the old system keeps changing, so the target moves, and for months there is nothing to deliver and nothing to learn from. I would consider it if the platform is dead, the requirements are truly new, or the code is small. Otherwise I replace piece by piece, with comparison runs."],
-  ["t", "How do you convince a manager of refactoring?", "Not with words like clean or debt, but with the next change. For example: “With one day of preparation the night surcharge takes two days, without it five, and the change after that is cheaper too.” I refactor what is in the way of the feature that was ordered, as part of its estimate, not as a project of its own. I can also show numbers from the history: which files cause most of the changes and bugs. And I say honestly which ugly code I would leave alone, because nobody touches it."],
-  ["t", "What does working in small steps look like, and why is it faster?", "Rename, run the tests, commit. Extract five lines, run the tests, commit. Each step takes a minute or two, and I am always at most one step from a working state. If a test turns red I do not search but restore the last commit and take a smaller step. That is faster because I never face a broken state with forty open changes in which the error could be anywhere. It requires quick tests, so I first make sure that the relevant ones run in seconds."],
-  ["c", "Golden master", "Write `record(f, cases)`: a dict from each case (a tuple of arguments) to `(\"ok\", result)` or, if f raises an Exception, `(\"error\", name of the class)`. And `compare(golden, g)`: a list of `(case, old, new)` for all differing cases, in the order of golden. `1` and `True` count as different results, and so do `1` and `1.0` (compare the type too).", `def record(f, cases):
-    return {c: f(*c) for c in cases}
-
-def compare(golden, g):
-    return [(c, golden[c], g(*c)) for c in golden if golden[c] != g(*c)]`, `def old(a, b):
-    return a // b
-cases = [(4, 2), (1, 0), (7, 2)]
-gold = record(old, cases)
-assert gold == {(4, 2): ("ok", 2), (1, 0): ("error", "ZeroDivisionError"), (7, 2): ("ok", 3)}
-assert compare(gold, old) == []
-assert compare(gold, lambda a, b: a // b if b else 0) == [((1, 0), ("error", "ZeroDivisionError"), ("ok", 0))]
-assert compare(gold, lambda a, b: a / b if a == 4 else a // b) == [((4, 2), ("ok", 2), ("ok", 2.0))], "2 and 2.0 differ in type"
-assert compare(record(lambda x: 1, [(0,)]), lambda x: True) == [((0,), ("ok", 1), ("ok", True))]`, `def outcome(f, case):
-    try:
-        return "ok", f(*case)
-    except Exception as e:
-        return "error", type(e).__name__
-
-def record(f, cases):
-    return {c: outcome(f, c) for c in cases}
-
-def compare(golden, g):
-    found = []
-    for case, old in golden.items():
-        new = outcome(g, case)
-        if new != old or type(new[1]) is not type(old[1]):
-            found.append((case, old, new))
-    return found`],
-  ["c", "Take it apart, change nothing", "`old_bill` must stay as it is. Write `bill(rides, member)` with the same results for every input, but without its nesting: put the price of one ride into a function `ride_price(km)`. The strange parts are behaviour too.", `def old_bill(rides, member):
-    t = 0
-    for r in rides:
-        if r is not None:
-            if r > 0:
-                t = t + 5 + r * 2
-            else:
-                t = t + 5
-        if member:
-            if t > 100:
-                t = 100
-    return t
-
-def ride_price(km):
-    return 5 + km * 2
-
-def bill(rides, member):
-    t = sum(ride_price(r) for r in rides if r)
-    return min(t, 100) if member else t`, `from itertools import product
-for n in range(4):
-    for rides in product([None, 0, -2, 1, 30, 60], repeat=n):
-        for m in (True, False):
-            assert bill(list(rides), m) == old_bill(list(rides), m), (rides, m)
-assert ride_price(1) == 7 and ride_price(0) == 5 and ride_price(-2) == 5`, `def old_bill(rides, member):
-    t = 0
-    for r in rides:
-        if r is not None:
-            if r > 0:
-                t = t + 5 + r * 2
-            else:
-                t = t + 5
-        if member:
-            if t > 100:
-                t = 100
-    return t
-
-def ride_price(km):
-    return 5 + max(km, 0) * 2
-
-def bill(rides, member):
-    total = sum(ride_price(km) for km in rides if km is not None)
-    return min(total, 100) if member else total`],
-  ["c", "The strangler facade", "Write a class `Facade(old, new)`. Calling `facade(kind, x)`: if `kind` has been switched over, only `new(kind, x)` runs and counts. Otherwise `old(kind, x)` counts, and `new` is run for comparison: differences are appended to `facade.differences` as `(kind, x, old, new)`; if new raises an exception, the class name stands in place of the new result, and the caller notices nothing. `switch(kind)` switches over, but raises a RuntimeError if there are differences for this kind. `back(kind)` switches back.", `class Facade:
-    def __init__(self, old, new):
-        self.old, self.new, self.switched, self.differences = old, new, set(), []
-    def __call__(self, kind, x):
-        return self.new(kind, x)
-    def switch(self, kind):
-        self.switched.add(kind)
-    def back(self, kind):
-        self.switched.remove(kind)`, `calls = []
-def old(k, x):
-    calls.append("old")
-    return x * 2
-def new(k, x):
-    calls.append("new")
-    if k == "air" and x == 0:
-        raise ZeroDivisionError
-    return x * 2 + (k == "city" and x > 9)
-f = Facade(old, new)
-assert f("air", 3) == 6 and f("city", 10) == 20 and f.differences == [("city", 10, 20, 21)]
-f.switch("air")
-calls.clear()
-assert f("air", 4) == 8 and calls == ["new"], "after the switch only new runs"
-try:
-    f.switch("city")
-except RuntimeError:
-    pass
-else:
-    raise AssertionError("city still has differences")
-f.back("air")
-f.back("air")
-assert f("air", 0) == 0, "an error in new must not reach the caller"
-assert f.differences[-1] == ("air", 0, 0, "ZeroDivisionError")`, `class Facade:
-    def __init__(self, old, new):
-        self.old, self.new, self.switched, self.differences = old, new, set(), []
-
-    def __call__(self, kind, x):
-        if kind in self.switched:
-            return self.new(kind, x)
-        result = self.old(kind, x)
-        try:
-            other = self.new(kind, x)
-        except Exception as e:
-            other = type(e).__name__
-        if other != result:
-            self.differences.append((kind, x, result, other))
-        return result
-
-    def switch(self, kind):
-        if any(d[0] == kind for d in self.differences):
-            raise RuntimeError(f"{kind} still has differences")
-        self.switched.add(kind)
-
-    def back(self, kind):
-        self.switched.discard(kind)`],
-],
-/* == end refactoring-legacy == */
-/* == error-design == */
-'error-design': [
-  ["m", "Which reaction fits a bug such as an exchanged index?", ["Return None","Repeat the call","Let the exception fly, log the trace, repair the code","Show the user the traceback"], 2, "Nobody can handle it sensibly at run time. It must be loud."],
-  ["m", "A payment service times out. Which kind of error is it?", ["Trouble outside: repeating or postponing may help","A bug in the shop","An expected case that the customer must correct","No error at all"], 0, "Neither the program nor the customer did anything wrong."],
-  ["m", "What does “fail fast” mean?", ["The program should end quickly","Exceptions should be cheap","Tests should stop at the first failure","Report a wrong value where it enters, not where it does damage later"], 3, "The nearer the message to the cause, the shorter the search."],
-  ["m", "Why should user input not be checked with `assert`?", ["assert cannot take a message","`python -O` removes assert statements","AssertionError cannot be caught","assert is slow"], 1, "assert is for assumptions about your own code. For input raise ValueError."],
-  ["m", "When is returning `None` a good way to report failure?", ["When absence is ordinary and there is only one possible reason","When several things may have failed","When the caller must not notice","Always, exceptions are expensive"], 0, "For example `find_voucher(code) -> Voucher | None`."],
-  ["m", "Why is −1 as “not found” dangerous in Python?", ["Negative numbers are slow","−1 is false","−1 is a valid index, so the program goes on with the last element","−1 cannot be compared with `is`"], 2, "A failure that looks like a value will be calculated with."],
-  ["m", "`return False, \"no seat\"`. What goes wrong with `if book():`?", ["SyntaxError","The tuple is not empty and therefore true: failure counts as success","The text is printed","The condition is always false"], 1, "Raise an exception, or return a proper result type."],
-  ["m", "What is the purpose of a base class such as `TicketError`?", ["It makes raising faster","It logs by itself","Python demands it","Callers can catch everything from the library without catching bugs"], 3, "`except TicketError` lets a TypeError from a mistake through."],
-  ["m", "When does an error deserve a class of its own?", ["When a caller would react to it differently","For each message","When it occurs more than once","When it is a bug"], 0, "Three to seven classes are enough for most libraries."],
-  ["m", "Why inherit from `Exception` and not from `BaseException`?", ["BaseException is private","Exception is faster","`except Exception` would not catch it, as with KeyboardInterrupt and SystemExit","BaseException takes no message"], 2, "BaseException is meant for things that should end the program."],
-  ["m", "Why put facts into attributes of an exception?", ["To save memory","So that programs need not take the message text apart","Because `str(e)` is slow","Because messages are limited in length"], 1, "Then the text can be changed or translated without breaking anybody."],
-  ["m", "An exception with `__init__(self, code, on)` calls `super().__init__(\"finished text\")`. What can break?", ["Nothing","str(e) is empty","It cannot be raised","Pickling between processes: it is rebuilt with `e.args`, one argument instead of two"], 3, "Pass all arguments to super and build the text in `__str__`."],
-  ["m", "What does `from e` in `raise A(x) from e` do?", ["It stores e in `__cause__`, and the traceback shows it as the direct cause","It raises e again afterwards","It copies the message of e","It hides e"], 0, "`from None` hides the context instead."],
-  ["m", "Why translate a KeyError into an exception of your own at the layer border?", ["KeyError has no message","KeyError may not leave a module","Callers would otherwise depend on how the data is stored inside","To hide the error"], 2, "Tomorrow the dict is a database, and `except KeyError` would no longer work."],
-  ["m", "You only want to add “while importing row 7” to an exception. What is simplest?", ["A new exception class","`e.add_note(\"while importing row 7\")` and `raise`","`raise Exception(str(e) + …)`","`print` before `raise`"], 1, "Since 3.11. Type and trace stay as they are."],
-  ["m", "Which message helps most?", ["`Invalid input`","`Error 17`","`seats is wrong`","`seats must be between 1 and 8, got 12`"], 3, "Expected, received, and so also the way out."],
-  ["m", "Why `{code!r}` in a message?", ["Quotation marks make spaces and empty texts visible","It is translated automatically","It hides secrets","It is faster"], 0, "`'X7 '` with a space at the end would otherwise look right."],
-  ["m", "What is wrong with logging an error at each level and raising it again?", ["raise does not work after logging","The trace gets lost","One error appears many times in the log","The log level is changed"], 2, "Handle it or pass it on. Log once, at the border."],
-  ["m", "Which operation may be repeated without further thought after a timeout?", ["Transfer money","Read a price","Send a mail","Reserve a seat"], 1, "After a timeout you do not know whether it happened. Others need an idempotency key."],
-  ["m", "A form has five wrong fields. What is best?", ["Report the first one","Report the last one","Replace wrong values by defaults","Collect all mistakes and report them together"], 3, "Then the user corrects them in one go."],
-  ["o", `class AppError(Exception): pass
-class Missing(AppError, LookupError): pass
-try:
-    raise Missing("x")
-except KeyError:
-    print("key")
-except LookupError:
-    print("lookup")
-except AppError:
-    print("app")`, ["key","lookup","app","lookup app"], 1, "The first fitting clause wins. Missing is a LookupError, but no KeyError."],
-  ["o", `class E(Exception):
-    def __init__(self, code):
-        self.code = code
-e = E("X7")
-print(repr(str(e)), e.args)`, ["'X7' ('X7',)","'' ()","'X7' ()","'' ('X7',)"], 0, "`BaseException.__new__` already stores the arguments, also without `super().__init__`."],
-  ["o", `try:
-    try:
-        {}["a"]
-    except KeyError as e:
-        raise ValueError("bad") from e
-except ValueError as v:
-    print(repr(v.__cause__), v.__suppress_context__)`, ["None False","KeyError('a') False","ValueError('bad') True","KeyError('a') True"], 3, "`from` sets `__cause__` and suppresses the automatic context in the output."],
-  ["o", `try:
-    try:
-        1 / 0
-    except ZeroDivisionError:
-        raise ValueError("bad")
-except ValueError as v:
-    print(v.__cause__, type(v.__context__).__name__)`, ["ZeroDivisionError ZeroDivisionError","None NoneType","None ZeroDivisionError","division by zero ZeroDivisionError"], 2, "Without `from` there is no cause, but the context is kept automatically."],
-  ["o", `e = ValueError("seats")
-e.add_note("row 7")
-print(e, e.__notes__)`, ["seats row 7 ['row 7']","seats ['row 7']","seats ('row 7',)","row 7 ['seats']"], 1, "Notes appear in the traceback, not in `str(e)`."],
-  ["o", `def f():
-    try:
-        return int("x")
-    except ValueError:
-        return -1
-seats = ["Ann", "Bob", "Cem"]
-print(seats[f()])`, ["IndexError: list index out of range","Ann","ValueError","Cem"], 3, "−1 is a valid index. The failure looks like a value."],
-  ["o", `def book():
-    return False, "sold out"
-print("ok" if book() else "failed")`, ["ok","failed","False","sold out"], 0, "A tuple with two entries is true."],
-  ["o", `def f(xs):
-    done = []
-    for x in xs:
-        try:
-            done.append(10 // x)
-        except ZeroDivisionError:
-            continue
-        finally:
-            done.append("|")
-    return done
-print(f([5, 0]))`, ["[2, '|']","[2, '|', 0, '|']","[2, '|', '|']","ZeroDivisionError"], 2, "`finally` runs in every case, also before `continue`."],
-  ["o", `try:
-    raise ExceptionGroup("g", [ValueError(1), KeyError("a"), ValueError(2)])
-except* ValueError as g:
-    print(len(g.exceptions), end=" ")
-except* KeyError as g:
-    print(type(g).__name__)`, ["1 KeyError","2 ExceptionGroup","3 ExceptionGroup","2 KeyError"], 1, "Several `except*` clauses may run, and each gets a group."],
-  ["o", `import pickle
-class E(Exception):
-    def __init__(self, a, b):
-        super().__init__(f"{a}/{b}")
-try:
-    pickle.loads(pickle.dumps(E(1, 2)))
-except TypeError as e:
-    print("TypeError")
-else:
-    print("fine")`, ["TypeError","fine","E: 1/2","PicklingError"], 0, "It is rebuilt as `E(\"1/2\")`: one argument is missing."],
-  ["o", `from dataclasses import dataclass
-@dataclass
-class Order:
-    seats: int
-    def __post_init__(self):
-        if self.seats < 1:
-            raise ValueError(f"at least 1, got {self.seats}")
-o = Order(2)
-o.seats = -5
-print(o)`, ["ValueError: at least 1, got -5","Order(seats=2)","FrozenInstanceError","Order(seats=-5)"], 3, "`__post_init__` checks only at creation. Use `frozen=True` so that it stays valid."],
-  ["o", `code = "X7 "
-print(f"unknown {code}!", f"unknown {code!r}!")`, ["unknown X7! unknown 'X7'!","unknown X7 ! unknown X7 !","unknown X7 ! unknown 'X7 '!","unknown 'X7 '! unknown 'X7 '!"], 2, "With `!r` the space at the end can be seen."],
-  ["t", "How do you classify errors, and why does it matter?", "I separate three kinds by who can do something about it. Bugs are wrong code: nobody can repair them at run time, so they fly to the border, are logged with the trace, and a programmer acts. Expected cases, such as an expired voucher, belong to the business: the caller gets a clear type and the user a clear answer. Trouble outside, such as a timeout, can be cured by time: repeat, use a substitute, postpone. If all three are caught the same way, bugs stay hidden and users get useless messages."],
-  ["t", "Exception, None or result object: how do you choose?", "If a function cannot do what its name promises, it raises: that cannot be overlooked and travels to the place that can act. If absence is ordinary and has only one reason, None is fine, with a name like `find_…` and the type `X | None`, so that the checker demands the test. A result type `Ok | Err` suits places where failures are as normal as successes and are to be collected, such as the import of many rows. I never use values such as −1 or an empty string, since they are calculated with."],
-  ["t", "Design the exceptions of a library for voucher codes.", "One base class `VoucherError(Exception)`, so callers can catch everything of mine without catching bugs. Below it only the cases with different reactions: `UnknownVoucher`, which also inherits from LookupError, `VoucherExpired` with the attributes code and date, `VoucherStoreUnavailable` for trouble with the storage. Foreign errors are translated with `raise … from e`. Texts are for people, attributes for programs. The classes are documented, since they belong to the public interface as much as the functions."],
-  ["t", "What does `raise A from e` do, and when do you use `from None`?", "It sets `__cause__` of the new exception to e, and the traceback shows both with the sentence that the first was the direct cause of the second. So the caller gets an exception in my vocabulary, while the original evidence remains. Without `from` Python still keeps the context, but the text sounds as if the handler had failed. `from None` suppresses the display; I use it when the inner error is a pure implementation detail that would only confuse, for example a KeyError behind a clear “unknown option”."],
-  ["t", "What makes a good error message?", "It says what was expected, what came instead and, if possible, what to do: “seats must be between 1 and 8, got 12”. The value is shown with `!r`, so that spaces and empty strings are visible. It names the thing, such as the file and line or the order number. It contains no secrets. For users there is a separate friendly text with a reference number, while the log gets the class, the trace and the context under the same number. “Invalid input” fails all of these points."],
-  ["t", "Where should exceptions be caught in a program?", "Where somebody can do something about them. Most functions let them pass and use `with` or `finally` only for cleaning up. Expected cases are caught by the caller who has an answer. Trouble such as timeouts is handled where it is known whether a repetition is safe. At the outermost border, the web handler, the command line, the worker loop, stands one `except Exception` that logs with the trace and answers politely, so that one bad request does not end the process. Catching in the middle to calm things down hides bugs."],
-  ["t", "When may an operation be repeated after an error?", "Only when the error is temporary, a timeout or “too busy”, never for bugs or expected cases, which fail again in the same way. And only if the repetition is harmless: reading always, writing if it is idempotent. After a timeout I do not know whether the payment happened, so I need an idempotency key by which the service recognises the second attempt. The pauses grow, get some randomness so that not all clients come back at the same moment, and there is an upper limit, after which the error is reported."],
-  ["t", "Why is `except Exception: pass` so harmful? What do you write instead?", "It removes every trace: the expected case, the bug and the trouble all look like success. The program goes on with half-finished data, and the damage shows up later somewhere else. Instead I catch the narrow class that I expect and say what then holds. If it can really be ignored, `contextlib.suppress(FileNotFoundError)` shows the intention. At the border, where a broad `except` is needed, there is always a `log.exception` with the trace, and the result says that it failed."],
-  ["t", "What is fail fast, and how do you do it in Python?", "Wrong values are refused where they enter. For objects I check in `__post_init__` of a frozen dataclass, so that no invalid object can exist and the code behind needs no checks. For the program I read and check all settings at the start and end with one message that names everything missing. For assumptions about my own code I use `assert`, knowing that `-O` removes it, so never for input. The gain is that the message appears near the cause and not three modules later."],
-  ["t", "Compare exceptions in Python with error values in Go or Rust.", "In Go and Rust an error is part of the return type: you see in the signature that a call can fail, and the compiler or a habit makes you deal with it at once. The price is much handling code on every level. Python’s exceptions travel up by themselves, so the normal path stays readable, and ignoring one is loud. But the signature does not show them, therefore docstrings have to name them and tests have to cover them. A result type in Python makes sense locally, for collecting failures, not as a general style."],
-  ["c", "An error with data", "Write `SeatError(Exception)` and below it `SeatTaken(seat, by)` with the attributes `seat` and `by`; `str(e)` is `\"seat 'A1' is taken by 'Ann'\"`. It must survive pickle with its attributes. `book(plan, seat, name)`: writes the name into the dict `plan`; a seat already taken raises SeatTaken and changes nothing; a seat that is not in the plan raises `UnknownSeat(SeatError, LookupError)` with the KeyError as its cause. Free seats have the value None.", `class SeatError(Exception):
-    pass
-class SeatTaken(SeatError):
-    def __init__(self, seat, by):
-        super().__init__(f"seat {seat!r} is taken by {by!r}")
-class UnknownSeat(SeatError):
-    pass
-def book(plan, seat, name):
-    plan[seat] = name`, `import pickle
-plan = {"A1": None, "A2": "Ann"}
-book(plan, "A1", "Bob")
-assert plan == {"A1": "Bob", "A2": "Ann"}
-try:
-    book(plan, "A2", "Cem")
-except SeatTaken as e:
-    assert (e.seat, e.by, str(e)) == ("A2", "Ann", "seat 'A2' is taken by 'Ann'")
-    c = SeatTaken.__reduce__(e)
-    again = c[0](*c[1])
-    assert (again.seat, again.by, str(again)) == ("A2", "Ann", str(e)), "must survive pickle"
-else:
-    raise AssertionError("A2 is taken")
-assert plan["A2"] == "Ann"
-try:
-    book(plan, "Z9", "Cem")
-except SeatError as e:
-    assert isinstance(e, LookupError) and isinstance(e.__cause__, KeyError) and "Z9" in str(e)
-else:
-    raise AssertionError("unknown seat")
-assert "Z9" not in plan`, `class SeatError(Exception):
-    pass
-
-class SeatTaken(SeatError):
-    def __init__(self, seat, by):
-        super().__init__(seat, by)
-        self.seat, self.by = seat, by
-    def __str__(self):
-        return f"seat {self.seat!r} is taken by {self.by!r}"
-
-class UnknownSeat(SeatError, LookupError):
-    pass
-
-def book(plan, seat, name):
-    try:
-        owner = plan[seat]
-    except KeyError as e:
-        raise UnknownSeat(f"no seat {seat!r}") from e
-    if owner is not None:
-        raise SeatTaken(seat, owner)
-    plan[seat] = name`],
-  ["c", "Repeat only what may help", "Write `retry(f, *, times, on, sleep)`: call `f()` up to `times` times. Only exceptions of the class (or tuple) `on` are repeated, all others fly at once. Before attempt 2, 3, 4 … call `sleep(1)`, `sleep(2)`, `sleep(4)` …, but not after the last failure. If the last attempt fails, its exception flies, with the note `\"after 3 attempts\"` (the number of attempts). `times < 1` is a ValueError.", `def retry(f, *, times, on, sleep):
-    for i in range(times):
-        try:
-            return f()
-        except Exception:
-            sleep(1)`, `def failing(*errors):
-    todo = list(errors)
-    def f():
-        if todo:
-            raise todo.pop(0)
-        return "ok"
-    return f
-naps = []
-assert retry(failing(TimeoutError(), TimeoutError()), times=3, on=TimeoutError, sleep=naps.append) == "ok"
-assert naps == [1, 2]
-naps.clear()
-try:
-    retry(failing(*[TimeoutError("t") for _ in range(9)]), times=3, on=(TimeoutError, ConnectionError), sleep=naps.append)
-except TimeoutError as e:
-    assert e.__notes__ == ["after 3 attempts"] and naps == [1, 2], "no sleep after the last one"
-else:
-    raise AssertionError("must raise")
-naps.clear()
-try:
-    retry(failing(KeyError("bug")), times=3, on=TimeoutError, sleep=naps.append)
-except KeyError as e:
-    assert naps == [] and not hasattr(e, "__notes__")
-else:
-    raise AssertionError("a bug is not repeated")
-try:
-    retry(failing(), times=0, on=OSError, sleep=naps.append)
-except ValueError:
-    pass
-else:
-    raise AssertionError("times < 1")`, `def retry(f, *, times, on, sleep):
-    if times < 1:
-        raise ValueError(f"times must be at least 1, got {times}")
-    for attempt in range(1, times + 1):
-        try:
-            return f()
-        except on as e:
-            if attempt == times:
-                e.add_note(f"after {times} attempts")
-                raise
-        sleep(2 ** (attempt - 1))`],
-  ["c", "All mistakes at once", "Write `Invalid(Exception)` with the attribute `errors` (a list of pairs field, text) and `check(form)`: `name` must be a text that is not blank (`\"required\"`), `seats` an int, not a bool, (`\"must be a number\"`) from 1 to 8 (`\"must be 1 to 8, got 12\"`), `mail` contains an `@` (`\"no @\"`). Missing fields count as None. All mistakes are collected in the order name, seats, mail. If all is well, return a dict with exactly these three fields, the name stripped.", `class Invalid(Exception):
-    pass
-def check(form):
-    if not form["name"]:
-        raise Invalid("required")
-    if form["seats"] > 8:
-        raise Invalid("seats")
-    return form`, `assert check({"name": " Ann ", "seats": 2, "mail": "a@b", "x": 1}) == {"name": "Ann", "seats": 2, "mail": "a@b"}
-def errors(**form):
-    try:
-        check(form)
-    except Invalid as e:
-        return e.errors
-    raise AssertionError(f"should be refused: {form}")
-assert errors() == [("name", "required"), ("seats", "must be a number"), ("mail", "no @")]
-assert errors(name="  ", seats=12, mail="ab") == [("name", "required"), ("seats", "must be 1 to 8, got 12"), ("mail", "no @")]
-assert errors(name="A", seats=True, mail="a@b") == [("seats", "must be a number")]
-assert errors(name="A", seats=0, mail=5) == [("seats", "must be 1 to 8, got 0"), ("mail", "no @")]
-assert errors(name=3, seats=1, mail="a@b") == [("name", "required")]`, `class Invalid(Exception):
-    def __init__(self, errors):
-        super().__init__(errors)
-        self.errors = errors
-
-def check(form):
-    name, seats, mail = form.get("name"), form.get("seats"), form.get("mail")
-    errors = []
-    if not isinstance(name, str) or not name.strip():
-        errors.append(("name", "required"))
-    if not isinstance(seats, int) or isinstance(seats, bool):
-        errors.append(("seats", "must be a number"))
-    elif not 1 <= seats <= 8:
-        errors.append(("seats", f"must be 1 to 8, got {seats}"))
-    if not isinstance(mail, str) or "@" not in mail:
-        errors.append(("mail", "no @"))
-    if errors:
-        raise Invalid(errors)
-    return {"name": name.strip(), "seats": seats, "mail": mail}`],
-],
-/* == end error-design == */
 /* == documentation == */
 'documentation': [
   ["m", "What should a docstring contain before anything else?", ["What the signature cannot say: units, limits, special cases, exceptions","The names and types of all parameters","The author and the date","The algorithm line by line"], 0, "Types stand in the annotations, history in Git."],
@@ -1223,6 +744,486 @@ class Decisions:
         return [n for n, s in self._status.items() if s == "accepted"]`],
 ],
 /* == end documentation == */
+/* == error-design == */
+'error-design': [
+  ["m", "Which reaction fits a bug such as an exchanged index?", ["Return None","Repeat the call","Let the exception fly, log the trace, repair the code","Show the user the traceback"], 2, "Nobody can handle it sensibly at run time. It must be loud."],
+  ["m", "A payment service times out. Which kind of error is it?", ["Trouble outside: repeating or postponing may help","A bug in the shop","An expected case that the customer must correct","No error at all"], 0, "Neither the program nor the customer did anything wrong."],
+  ["m", "What does “fail fast” mean?", ["The program should end quickly","Exceptions should be cheap","Tests should stop at the first failure","Report a wrong value where it enters, not where it does damage later"], 3, "The nearer the message to the cause, the shorter the search."],
+  ["m", "Why should user input not be checked with `assert`?", ["assert cannot take a message","`python -O` removes assert statements","AssertionError cannot be caught","assert is slow"], 1, "assert is for assumptions about your own code. For input raise ValueError."],
+  ["m", "When is returning `None` a good way to report failure?", ["When absence is ordinary and there is only one possible reason","When several things may have failed","When the caller must not notice","Always, exceptions are expensive"], 0, "For example `find_voucher(code) -> Voucher | None`."],
+  ["m", "Why is −1 as “not found” dangerous in Python?", ["Negative numbers are slow","−1 is false","−1 is a valid index, so the program goes on with the last element","−1 cannot be compared with `is`"], 2, "A failure that looks like a value will be calculated with."],
+  ["m", "`return False, \"no seat\"`. What goes wrong with `if book():`?", ["SyntaxError","The tuple is not empty and therefore true: failure counts as success","The text is printed","The condition is always false"], 1, "Raise an exception, or return a proper result type."],
+  ["m", "What is the purpose of a base class such as `TicketError`?", ["It makes raising faster","It logs by itself","Python demands it","Callers can catch everything from the library without catching bugs"], 3, "`except TicketError` lets a TypeError from a mistake through."],
+  ["m", "When does an error deserve a class of its own?", ["When a caller would react to it differently","For each message","When it occurs more than once","When it is a bug"], 0, "Three to seven classes are enough for most libraries."],
+  ["m", "Why inherit from `Exception` and not from `BaseException`?", ["BaseException is private","Exception is faster","`except Exception` would not catch it, as with KeyboardInterrupt and SystemExit","BaseException takes no message"], 2, "BaseException is meant for things that should end the program."],
+  ["m", "Why put facts into attributes of an exception?", ["To save memory","So that programs need not take the message text apart","Because `str(e)` is slow","Because messages are limited in length"], 1, "Then the text can be changed or translated without breaking anybody."],
+  ["m", "An exception with `__init__(self, code, on)` calls `super().__init__(\"finished text\")`. What can break?", ["Nothing","str(e) is empty","It cannot be raised","Pickling between processes: it is rebuilt with `e.args`, one argument instead of two"], 3, "Pass all arguments to super and build the text in `__str__`."],
+  ["m", "What does `from e` in `raise A(x) from e` do?", ["It stores e in `__cause__`, and the traceback shows it as the direct cause","It raises e again afterwards","It copies the message of e","It hides e"], 0, "`from None` hides the context instead."],
+  ["m", "Why translate a KeyError into an exception of your own at the layer border?", ["KeyError has no message","KeyError may not leave a module","Callers would otherwise depend on how the data is stored inside","To hide the error"], 2, "Tomorrow the dict is a database, and `except KeyError` would no longer work."],
+  ["m", "You only want to add “while importing row 7” to an exception. What is simplest?", ["A new exception class","`e.add_note(\"while importing row 7\")` and `raise`","`raise Exception(str(e) + …)`","`print` before `raise`"], 1, "Since 3.11. Type and trace stay as they are."],
+  ["m", "Which message helps most?", ["`Invalid input`","`Error 17`","`seats is wrong`","`seats must be between 1 and 8, got 12`"], 3, "Expected, received, and so also the way out."],
+  ["m", "Why `{code!r}` in a message?", ["Quotation marks make spaces and empty texts visible","It is translated automatically","It hides secrets","It is faster"], 0, "`'X7 '` with a space at the end would otherwise look right."],
+  ["m", "What is wrong with logging an error at each level and raising it again?", ["raise does not work after logging","The trace gets lost","One error appears many times in the log","The log level is changed"], 2, "Handle it or pass it on. Log once, at the border."],
+  ["m", "Which operation may be repeated without further thought after a timeout?", ["Transfer money","Read a price","Send a mail","Reserve a seat"], 1, "After a timeout you do not know whether it happened. Others need an idempotency key."],
+  ["m", "A form has five wrong fields. What is best?", ["Report the first one","Report the last one","Replace wrong values by defaults","Collect all mistakes and report them together"], 3, "Then the user corrects them in one go."],
+  ["o", `class AppError(Exception): pass
+class Missing(AppError, LookupError): pass
+try:
+    raise Missing("x")
+except KeyError:
+    print("key")
+except LookupError:
+    print("lookup")
+except AppError:
+    print("app")`, ["key","lookup","app","lookup app"], 1, "The first fitting clause wins. Missing is a LookupError, but no KeyError."],
+  ["o", `class E(Exception):
+    def __init__(self, code):
+        self.code = code
+e = E("X7")
+print(repr(str(e)), e.args)`, ["'X7' ('X7',)","'' ()","'X7' ()","'' ('X7',)"], 0, "`BaseException.__new__` already stores the arguments, also without `super().__init__`."],
+  ["o", `try:
+    try:
+        {}["a"]
+    except KeyError as e:
+        raise ValueError("bad") from e
+except ValueError as v:
+    print(repr(v.__cause__), v.__suppress_context__)`, ["None False","KeyError('a') False","ValueError('bad') True","KeyError('a') True"], 3, "`from` sets `__cause__` and suppresses the automatic context in the output."],
+  ["o", `try:
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        raise ValueError("bad")
+except ValueError as v:
+    print(v.__cause__, type(v.__context__).__name__)`, ["ZeroDivisionError ZeroDivisionError","None NoneType","None ZeroDivisionError","division by zero ZeroDivisionError"], 2, "Without `from` there is no cause, but the context is kept automatically."],
+  ["o", `e = ValueError("seats")
+e.add_note("row 7")
+print(e, e.__notes__)`, ["seats row 7 ['row 7']","seats ['row 7']","seats ('row 7',)","row 7 ['seats']"], 1, "Notes appear in the traceback, not in `str(e)`."],
+  ["o", `def f():
+    try:
+        return int("x")
+    except ValueError:
+        return -1
+seats = ["Ann", "Bob", "Cem"]
+print(seats[f()])`, ["IndexError: list index out of range","Ann","ValueError","Cem"], 3, "−1 is a valid index. The failure looks like a value."],
+  ["o", `def book():
+    return False, "sold out"
+print("ok" if book() else "failed")`, ["ok","failed","False","sold out"], 0, "A tuple with two entries is true."],
+  ["o", `def f(xs):
+    done = []
+    for x in xs:
+        try:
+            done.append(10 // x)
+        except ZeroDivisionError:
+            continue
+        finally:
+            done.append("|")
+    return done
+print(f([5, 0]))`, ["[2, '|']","[2, '|', 0, '|']","[2, '|', '|']","ZeroDivisionError"], 2, "`finally` runs in every case, also before `continue`."],
+  ["o", `try:
+    raise ExceptionGroup("g", [ValueError(1), KeyError("a"), ValueError(2)])
+except* ValueError as g:
+    print(len(g.exceptions), end=" ")
+except* KeyError as g:
+    print(type(g).__name__)`, ["1 KeyError","2 ExceptionGroup","3 ExceptionGroup","2 KeyError"], 1, "Several `except*` clauses may run, and each gets a group."],
+  ["o", `class E(Exception):
+    def __init__(self, a, b):
+        super().__init__(f"{a}/{b}")
+e = E(1, 2)
+try:
+    E(*e.args)            # this is what pickle does
+except TypeError as e:
+    print("TypeError")
+else:
+    print("fine")`, ["TypeError","fine","E: 1/2","AttributeError"], 0, "It is rebuilt as `E(\"1/2\")`: one argument is missing."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Order:
+    seats: int
+    def __post_init__(self):
+        if self.seats < 1:
+            raise ValueError(f"at least 1, got {self.seats}")
+o = Order(2)
+o.seats = -5
+print(o)`, ["ValueError: at least 1, got -5","Order(seats=2)","FrozenInstanceError","Order(seats=-5)"], 3, "`__post_init__` checks only at creation. Use `frozen=True` so that it stays valid."],
+  ["o", `code = "X7 "
+print(f"unknown {code}!", f"unknown {code!r}!")`, ["unknown X7! unknown 'X7'!","unknown X7 ! unknown X7 !","unknown X7 ! unknown 'X7 '!","unknown 'X7 '! unknown 'X7 '!"], 2, "With `!r` the space at the end can be seen."],
+  ["t", "How do you classify errors, and why does it matter?", "I separate three kinds by who can do something about it. Bugs are wrong code: nobody can repair them at run time, so they fly to the border, are logged with the trace, and a programmer acts. Expected cases, such as an expired voucher, belong to the business: the caller gets a clear type and the user a clear answer. Trouble outside, such as a timeout, can be cured by time: repeat, use a substitute, postpone. If all three are caught the same way, bugs stay hidden and users get useless messages."],
+  ["t", "Exception, None or result object: how do you choose?", "If a function cannot do what its name promises, it raises: that cannot be overlooked and travels to the place that can act. If absence is ordinary and has only one reason, None is fine, with a name like `find_…` and the type `X | None`, so that the checker demands the test. A result type `Ok | Err` suits places where failures are as normal as successes and are to be collected, such as the import of many rows. I never use values such as −1 or an empty string, since they are calculated with."],
+  ["t", "Design the exceptions of a library for voucher codes.", "One base class `VoucherError(Exception)`, so callers can catch everything of mine without catching bugs. Below it only the cases with different reactions: `UnknownVoucher`, which also inherits from LookupError, `VoucherExpired` with the attributes code and date, `VoucherStoreUnavailable` for trouble with the storage. Foreign errors are translated with `raise … from e`. Texts are for people, attributes for programs. The classes are documented, since they belong to the public interface as much as the functions."],
+  ["t", "What does `raise A from e` do, and when do you use `from None`?", "It sets `__cause__` of the new exception to e, and the traceback shows both with the sentence that the first was the direct cause of the second. So the caller gets an exception in my vocabulary, while the original evidence remains. Without `from` Python still keeps the context, but the text sounds as if the handler had failed. `from None` suppresses the display; I use it when the inner error is a pure implementation detail that would only confuse, for example a KeyError behind a clear “unknown option”."],
+  ["t", "What makes a good error message?", "It says what was expected, what came instead and, if possible, what to do: “seats must be between 1 and 8, got 12”. The value is shown with `!r`, so that spaces and empty strings are visible. It names the thing, such as the file and line or the order number. It contains no secrets. For users there is a separate friendly text with a reference number, while the log gets the class, the trace and the context under the same number. “Invalid input” fails all of these points."],
+  ["t", "Where should exceptions be caught in a program?", "Where somebody can do something about them. Most functions let them pass and use `with` or `finally` only for cleaning up. Expected cases are caught by the caller who has an answer. Trouble such as timeouts is handled where it is known whether a repetition is safe. At the outermost border, the web handler, the command line, the worker loop, stands one `except Exception` that logs with the trace and answers politely, so that one bad request does not end the process. Catching in the middle to calm things down hides bugs."],
+  ["t", "When may an operation be repeated after an error?", "Only when the error is temporary, a timeout or “too busy”, never for bugs or expected cases, which fail again in the same way. And only if the repetition is harmless: reading always, writing if it is idempotent. After a timeout I do not know whether the payment happened, so I need an idempotency key by which the service recognises the second attempt. The pauses grow, get some randomness so that not all clients come back at the same moment, and there is an upper limit, after which the error is reported."],
+  ["t", "Why is `except Exception: pass` so harmful? What do you write instead?", "It removes every trace: the expected case, the bug and the trouble all look like success. The program goes on with half-finished data, and the damage shows up later somewhere else. Instead I catch the narrow class that I expect and say what then holds. If it can really be ignored, `contextlib.suppress(FileNotFoundError)` shows the intention. At the border, where a broad `except` is needed, there is always a `log.exception` with the trace, and the result says that it failed."],
+  ["t", "What is fail fast, and how do you do it in Python?", "Wrong values are refused where they enter. For objects I check in `__post_init__` of a frozen dataclass, so that no invalid object can exist and the code behind needs no checks. For the program I read and check all settings at the start and end with one message that names everything missing. For assumptions about my own code I use `assert`, knowing that `-O` removes it, so never for input. The gain is that the message appears near the cause and not three modules later."],
+  ["t", "Compare exceptions in Python with error values in Go or Rust.", "In Go and Rust an error is part of the return type: you see in the signature that a call can fail, and the compiler or a habit makes you deal with it at once. The price is much handling code on every level. Python’s exceptions travel up by themselves, so the normal path stays readable, and ignoring one is loud. But the signature does not show them, therefore docstrings have to name them and tests have to cover them. A result type in Python makes sense locally, for collecting failures, not as a general style."],
+  ["c", "An error with data", "Write `SeatError(Exception)` and below it `SeatTaken(seat, by)` with the attributes `seat` and `by`; `str(e)` is `\"seat 'A1' is taken by 'Ann'\"`. It must survive pickle with its attributes. `book(plan, seat, name)`: writes the name into the dict `plan`; a seat already taken raises SeatTaken and changes nothing; a seat that is not in the plan raises `UnknownSeat(SeatError, LookupError)` with the KeyError as its cause. Free seats have the value None.", `class SeatError(Exception):
+    pass
+class SeatTaken(SeatError):
+    def __init__(self, seat, by):
+        super().__init__(f"seat {seat!r} is taken by {by!r}")
+class UnknownSeat(SeatError):
+    pass
+def book(plan, seat, name):
+    plan[seat] = name`, `import pickle
+plan = {"A1": None, "A2": "Ann"}
+book(plan, "A1", "Bob")
+assert plan == {"A1": "Bob", "A2": "Ann"}
+try:
+    book(plan, "A2", "Cem")
+except SeatTaken as e:
+    assert (e.seat, e.by, str(e)) == ("A2", "Ann", "seat 'A2' is taken by 'Ann'")
+    c = SeatTaken.__reduce__(e)
+    again = c[0](*c[1])
+    assert (again.seat, again.by, str(again)) == ("A2", "Ann", str(e)), "must survive pickle"
+else:
+    raise AssertionError("A2 is taken")
+assert plan["A2"] == "Ann"
+try:
+    book(plan, "Z9", "Cem")
+except SeatError as e:
+    assert isinstance(e, LookupError) and isinstance(e.__cause__, KeyError) and "Z9" in str(e)
+else:
+    raise AssertionError("unknown seat")
+assert "Z9" not in plan`, `class SeatError(Exception):
+    pass
+
+class SeatTaken(SeatError):
+    def __init__(self, seat, by):
+        super().__init__(seat, by)
+        self.seat, self.by = seat, by
+    def __str__(self):
+        return f"seat {self.seat!r} is taken by {self.by!r}"
+
+class UnknownSeat(SeatError, LookupError):
+    pass
+
+def book(plan, seat, name):
+    try:
+        owner = plan[seat]
+    except KeyError as e:
+        raise UnknownSeat(f"no seat {seat!r}") from e
+    if owner is not None:
+        raise SeatTaken(seat, owner)
+    plan[seat] = name`],
+  ["c", "Repeat only what may help", "Write `retry(f, *, times, on, sleep)`: call `f()` up to `times` times. Only exceptions of the class (or tuple) `on` are repeated, all others fly at once. Before attempt 2, 3, 4 … call `sleep(1)`, `sleep(2)`, `sleep(4)` …, but not after the last failure. If the last attempt fails, its exception flies, with the note `\"after 3 attempts\"` (the number of attempts). `times < 1` is a ValueError.", `def retry(f, *, times, on, sleep):
+    for i in range(times):
+        try:
+            return f()
+        except Exception:
+            sleep(1)`, `def failing(*errors):
+    todo = list(errors)
+    def f():
+        if todo:
+            raise todo.pop(0)
+        return "ok"
+    return f
+naps = []
+assert retry(failing(TimeoutError(), TimeoutError()), times=3, on=TimeoutError, sleep=naps.append) == "ok"
+assert naps == [1, 2]
+naps.clear()
+try:
+    retry(failing(*[TimeoutError("t") for _ in range(9)]), times=3, on=(TimeoutError, ConnectionError), sleep=naps.append)
+except TimeoutError as e:
+    assert e.__notes__ == ["after 3 attempts"] and naps == [1, 2], "no sleep after the last one"
+else:
+    raise AssertionError("must raise")
+naps.clear()
+try:
+    retry(failing(KeyError("bug")), times=3, on=TimeoutError, sleep=naps.append)
+except KeyError as e:
+    assert naps == [] and not hasattr(e, "__notes__")
+else:
+    raise AssertionError("a bug is not repeated")
+try:
+    retry(failing(), times=0, on=OSError, sleep=naps.append)
+except ValueError:
+    pass
+else:
+    raise AssertionError("times < 1")`, `def retry(f, *, times, on, sleep):
+    if times < 1:
+        raise ValueError(f"times must be at least 1, got {times}")
+    for attempt in range(1, times + 1):
+        try:
+            return f()
+        except on as e:
+            if attempt == times:
+                e.add_note(f"after {times} attempts")
+                raise
+        sleep(2 ** (attempt - 1))`],
+  ["c", "All mistakes at once", "Write `Invalid(Exception)` with the attribute `errors` (a list of pairs field, text) and `check(form)`: `name` must be a text that is not blank (`\"required\"`), `seats` an int, not a bool, (`\"must be a number\"`) from 1 to 8 (`\"must be 1 to 8, got 12\"`), `mail` contains an `@` (`\"no @\"`). Missing fields count as None. All mistakes are collected in the order name, seats, mail. If all is well, return a dict with exactly these three fields, the name stripped.", `class Invalid(Exception):
+    pass
+def check(form):
+    if not form["name"]:
+        raise Invalid("required")
+    if form["seats"] > 8:
+        raise Invalid("seats")
+    return form`, `assert check({"name": " Ann ", "seats": 2, "mail": "a@b", "x": 1}) == {"name": "Ann", "seats": 2, "mail": "a@b"}
+def errors(**form):
+    try:
+        check(form)
+    except Invalid as e:
+        return e.errors
+    raise AssertionError(f"should be refused: {form}")
+assert errors() == [("name", "required"), ("seats", "must be a number"), ("mail", "no @")]
+assert errors(name="  ", seats=12, mail="ab") == [("name", "required"), ("seats", "must be 1 to 8, got 12"), ("mail", "no @")]
+assert errors(name="A", seats=True, mail="a@b") == [("seats", "must be a number")]
+assert errors(name="A", seats=0, mail=5) == [("seats", "must be 1 to 8, got 0"), ("mail", "no @")]
+assert errors(name=3, seats=1, mail="a@b") == [("name", "required")]`, `class Invalid(Exception):
+    def __init__(self, errors):
+        super().__init__(errors)
+        self.errors = errors
+
+def check(form):
+    name, seats, mail = form.get("name"), form.get("seats"), form.get("mail")
+    errors = []
+    if not isinstance(name, str) or not name.strip():
+        errors.append(("name", "required"))
+    if not isinstance(seats, int) or isinstance(seats, bool):
+        errors.append(("seats", "must be a number"))
+    elif not 1 <= seats <= 8:
+        errors.append(("seats", f"must be 1 to 8, got {seats}"))
+    if not isinstance(mail, str) or "@" not in mail:
+        errors.append(("mail", "no @"))
+    if errors:
+        raise Invalid(errors)
+    return {"name": name.strip(), "seats": seats, "mail": mail}`],
+],
+/* == end error-design == */
+/* == refactoring-legacy == */
+'refactoring-legacy': [
+  ["m", "What is refactoring in the strict sense?", ["A change of the structure that keeps the observable behaviour","Any change that makes code shorter","Correcting mistakes in old code","A rewrite with modern syntax"], 0, "Corrections and new functions change behaviour. They belong into other commits."],
+  ["m", "How does Michael Feathers define legacy code?", ["Code older than ten years","Code in an old language version","Code without tests","Code whose author has left"], 2, "Without a net nobody can say whether a change broke something."],
+  ["m", "You write `assert fare(3.2) == -1` for old code. Why such a nonsense value?", ["To document a mistake","The failure shows the real value, which you then put into the test","Because negative values are allowed","So that the test is skipped"], 1, "That is how a characterisation test is born."],
+  ["m", "What does a characterisation test say about correctness?", ["The code is right","The code is wrong","The code meets the specification","Nothing, it only records what happens today"], 3, "It tells you when something changes, not whether it was good."],
+  ["m", "Which inputs belong into a golden master?", ["Typical ones and the edges: 0, limits, just beside them, negative, None","Only random ones","Only the ones that work","One is enough"], 0, "Special cases live at the edges."],
+  ["m", "What does branch coverage tell you before a refactoring?", ["That the code is free of errors","Which branches your recorded inputs have never reached","How many tests are too many","Which code is slow"], 1, "There the net has a hole."],
+  ["m", "You notice an obvious mistake during a refactoring. What is the right order?", ["Correct it at once and go on","Delete the test that shows it","Record it, ask about it, correct it in a commit of its own","Start again from zero"], 2, "Others may have built on it, and the change must be visible in the history."],
+  ["m", "What is a seam?", ["A gap in the test coverage","The border between two commits","An interface that is deprecated","A place where behaviour can be exchanged without changing the code there"], 3, "For example a name that can be patched, or a parameter with a default."],
+  ["m", "What speaks against keeping `mock.patch(\"fare.get_price\")` for ever?", ["The test knows the inside, module and name, and breaks when the code is restructured","It is slow","It works only with classes","It changes the production code"], 0, "It is a first foothold. A parameter is the lasting seam."],
+  ["m", "What does “sprout” mean?", ["To delete unused code","To split a class","To write new logic as a separate, tested function and call it from the old code","To create a branch in Git"], 2, "The old block does not grow, and the new part is clean from the start."],
+  ["m", "How does “wrap” work?", ["The code is put into a try block","The old function gets another name, and a new one with the old name calls it and adds something","All lines are wrapped at 79 characters","The old module becomes a package"], 1, "The callers notice nothing."],
+  ["m", "The tests are red after a step. What do you do first?", ["Look for the mistake with the debugger","Adapt the tests","Go on, it will be fine","Go back to the last green state and take a smaller step"], 3, "The step was a minute of work. Searching often costs more."],
+  ["m", "In which order do you take a long block apart?", ["Improve names, separate phases, then extract pure parts","Extract everything at once, then the names","First make classes, then tests","Begin with the new feature"], 0, "Names give understanding and hardly any risk."],
+  ["m", "You extract five lines into a function. What becomes its parameters?", ["All variables of the old function","Only the global ones","What the lines read and what was created before them","What is used after them"], 2, "What they create and what is needed later becomes the result."],
+  ["m", "What happens in the “expand” phase of a parallel change?", ["All callers are changed","The new form is added, and the old one still works","The old form is deleted","The tests are extended"], 1, "Migrate and contract follow."],
+  ["m", "What is `stacklevel=2` in `warnings.warn` for?", ["The warning is shown twice","The warning becomes an error","Only every second warning is shown","The warning names the line of the caller"], 3, "There the change has to be made."],
+  ["m", "What does the strangler pattern do?", ["It replaces an old system piece by piece behind a facade","It stops the old system on a fixed day","It limits the memory of a process","It copies the old code into a new language"], 0, "At the end the old part can be deleted."],
+  ["m", "What is a shadow run?", ["A test without output","A run at night","Old and new code both calculate, the old result counts, and differences are logged","A rehearsal with invented data"], 2, "So you find the unwritten rules before customers do."],
+  ["m", "Which reason speaks most for a complete rewrite?", ["The code is ugly","The platform it runs on is no longer supported","A new framework is popular","The author has left"], 1, "Even then the piecewise way should be examined first."],
+  ["m", "How much should be refactored before a new feature?", ["The whole module","Nothing at all","As much as time allows","What is in the way of this change"], 3, "That can be explained and pays off at once."],
+  ["o", `def old(n):
+    if n > 10:
+        return n * 2
+    return n + 10
+def new(n):
+    return n * 2 if n >= 10 else n + 10
+print([n for n in range(8, 13) if old(n) != new(n)])`, ["[10]","[]","[11]","[10, 11]"], 1, "At 10 both give 20. The comparison shows it, looking at the code does not."],
+  ["o", `def fare(km):
+    return round(5.5 + km * 2.1 - (1.8 if km >= 30 else 0), 2)
+golden = {km: fare(km) for km in (0, 29, 30)}
+print(golden[30] > golden[29], golden[0])`, ["False 0","False 5.5","True 5.5","True 0"], 2, "66.7 against 66.4: here the strange line does not yet make it cheaper."],
+  ["o", `from unittest.mock import patch
+import time
+def stamp():
+    return time.time()
+with patch("time.time", return_value=5):
+    print(stamp(), end=" ")
+print(stamp() == 5)`, ["5 False","5 True","5.0 True","AttributeError"], 0, "The name is exchanged only inside the with block."],
+  ["o", `import warnings
+def old():
+    warnings.warn("use new()", DeprecationWarning, stacklevel=2)
+    return 1
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    try:
+        print(old())
+    except DeprecationWarning as e:
+        print("stop:", e)`, ["1","stop: 1","use new() 1","stop: use new()"], 3, "As an error the warning finds the remaining callers."],
+  ["o", `def _core(km):
+    return km * 2
+def fare(km, night=False):
+    return _core(km) + (3 if night else 0)
+print(fare(5), fare(5, night=True), _core(5))`, ["10 10 10","10 13 10","13 13 10","10 13 13"], 1, "Wrap: the new function has the old name and adds something."],
+  ["o", `from itertools import product
+cases = list(product([0, 1, 10], ["", "k"], [False, True]))
+print(len(cases), cases[0], cases[-1])`, ["7 (0, '', False) (10, 'k', True)","12 (0, 0, 0) (10, 'k', True)","12 (0, '', False) (10, 'k', True)","12 (0, '', False) (1, 'k', True)"], 2, "3 × 2 × 2 combinations, the last position changes fastest."],
+  ["o", `def price(x, now=lambda: 12):
+    return x + (1 if now() >= 22 else 0)
+print(price(5), price(5, now=lambda: 23), price(5, lambda: 22))`, ["5 6 6","5 6 5","6 6 6","TypeError"], 0, "The default keeps the old behaviour, the test passes its own clock."],
+  ["o", `log = []
+def old(n): return n // 2
+def new(n): return round(n / 2)
+def both(n):
+    a, b = old(n), new(n)
+    if a != b:
+        log.append((n, a, b))
+    return a
+print([both(n) for n in (1, 2, 3, 5)], log)`, ["[0, 1, 2, 2] [(3, 1, 2)]","[0, 1, 1, 2] []","[0, 1, 1, 2] [(1, 0, 1), (3, 1, 2), (5, 2, 3)]","[0, 1, 1, 2] [(3, 1, 2)]"], 3, "round goes to the even number: 0.5 → 0, 1.5 → 2, 2.5 → 2. The shadow run finds it."],
+  ["o", `class Bill:
+    def today(self):
+        return 31
+    def text(self):
+        return f"day {self.today()}"
+class TestBill(Bill):
+    def today(self):
+        return 1
+print(Bill().text(), TestBill().text())`, ["day 31 day 31","day 1 day 1","day 31 day 1","AttributeError"], 2, "An extracted method is a seam: a subclass for the test overwrites it."],
+  ["o", `def total(xs):
+    s = 0
+    for x in xs:
+        s += x
+        if s > 10:
+            s = 10
+    return s
+print(total([8, 5, -4]), min(sum([8, 5, -4]), 10))`, ["9 9","6 9","10 9","6 6"], 1, "“Simplified” is not the same: the limit is applied after every step."],
+  ["o", `def f(a, b):
+    return a or b
+def g(a, b):
+    return a if a is not None else b
+cases = [(0, 1), (None, 1), (2, 1), ("", 1)]
+print([c for c in cases if f(*c) != g(*c)])`, ["[(0, 1), ('', 1)]","[]","[(None, 1)]","[(0, 1), (None, 1), ('', 1)]"], 0, "0 and \"\" are false but not None. Such a step changes the behaviour."],
+  ["o", `def rename(d):
+    if "km" not in d and "dist" in d:
+        d = {**d, "km": d["dist"]}
+    return d["km"]
+print(rename({"dist": 3}), rename({"km": 4, "dist": 9}))`, ["3 9","KeyError: 'km'","9 4","3 4"], 3, "Expand phase for data: both names are accepted, the new one wins."],
+  ["t", "What is refactoring, and why should it be separated from other changes?", "Refactoring changes the structure of code while its observable behaviour stays the same: results, side effects, exceptions, often also formats that others read. If I fix a bug or add a feature in the same commit, nobody can tell whether a changed result is intended. Separate commits can be reviewed quickly, since the promise of one is “nothing changes”, and each can be undone alone. Kent Beck’s picture is two hats: I may change them often, but I never wear both at once."],
+  ["t", "How do you write characterisation tests for a function nobody understands?", "I call it with an input and an expectation that is surely wrong, and read the real result from the failure; this goes into the test. For many inputs I make a table with typical values and the edges, run the old code over it and store the results as a golden master. Branch coverage shows which parts no input has reached. Hidden inputs such as clock or network are fixed by patching. I do not judge the results: strange ones are recorded with a comment and clarified later."],
+  ["t", "What is a seam, and which ones does Python offer?", "A place where I can alter behaviour without editing the code at that place. Python looks names up at run time, so `unittest.mock.patch` can replace a function in a module without touching a line; that gives the first tests. More lasting is a parameter whose default is the old behaviour, such as `now=datetime.now`. Others are a method extracted so that a test subclass can override it, or a setting for the address of a service. I begin with patching and replace it by parameters."],
+  ["t", "You find a bug while cleaning up. What do you do and why?", "I do not fix it in passing. I record the present result in a test with a remark, and ask somebody who knows the business, because others may rely on it: accounting may correct it by hand, or another program expects it. Then I fix it in a commit of its own, which also changes the expected value in the test. So the history shows when and why the behaviour changed. If I hid the fix in a refactoring, a later search for the cause would skip that commit."],
+  ["t", "Explain sprout and wrap. When do you use them?", "Both add behaviour to code that I cannot bring under test in time. Sprout: the new logic becomes a function of its own with tests, and the old code calls it in one line. Wrap: the old function is renamed, and a new function with the old name calls it and does something before or after, in Python also as a decorator. The old block does not improve, but it stops growing, and the new part is clean. They are for real time pressure, not a substitute for later clean-up."],
+  ["t", "How do you change a function signature that is used in many places?", "With a parallel change in three phases. Expand: I add the new function or parameter, and the old form calls the new one and issues a DeprecationWarning with `stacklevel=2`, or uses `warnings.deprecated` from 3.13. Migrate: the callers are moved one after the other in small commits; in the tests the warning is turned into an error so that I find them. Contract: when no one uses it any more, the old form is removed. At every moment the program works and can be released."],
+  ["t", "Describe the strangler pattern with an example.", "The old billing of a taxi company is to be replaced. In front of it I put a facade through which all calls go, at first unchanged. Then I rebuild one whole slice, for example the airport rides, and let old and new calculate side by side: the old result counts, differences are logged. When there are none for some time, the facade sends this slice to the new code, with a switch to go back. Slice by slice the old system loses its work, and finally it is deleted. There is no big switch-over day."],
+  ["t", "Why do complete rewrites often fail?", "The old code contains the corrections and special cases of many years, mostly written down nowhere else. The rewrite leaves them out and has to learn them again from angry customers. Meanwhile the old system keeps changing, so the target moves, and for months there is nothing to deliver and nothing to learn from. I would consider it if the platform is dead, the requirements are truly new, or the code is small. Otherwise I replace piece by piece, with comparison runs."],
+  ["t", "How do you convince a manager of refactoring?", "Not with words like clean or debt, but with the next change. For example: “With one day of preparation the night surcharge takes two days, without it five, and the change after that is cheaper too.” I refactor what is in the way of the feature that was ordered, as part of its estimate, not as a project of its own. I can also show numbers from the history: which files cause most of the changes and bugs. And I say honestly which ugly code I would leave alone, because nobody touches it."],
+  ["t", "What does working in small steps look like, and why is it faster?", "Rename, run the tests, commit. Extract five lines, run the tests, commit. Each step takes a minute or two, and I am always at most one step from a working state. If a test turns red I do not search but restore the last commit and take a smaller step. That is faster because I never face a broken state with forty open changes in which the error could be anywhere. It requires quick tests, so I first make sure that the relevant ones run in seconds."],
+  ["c", "Golden master", "Write `record(f, cases)`: a dict from each case (a tuple of arguments) to `(\"ok\", result)` or, if f raises an Exception, `(\"error\", name of the class)`. And `compare(golden, g)`: a list of `(case, old, new)` for all differing cases, in the order of golden. `1` and `True` count as different results, and so do `1` and `1.0` (compare the type too).", `def record(f, cases):
+    return {c: f(*c) for c in cases}
+
+def compare(golden, g):
+    return [(c, golden[c], g(*c)) for c in golden if golden[c] != g(*c)]`, `def old(a, b):
+    return a // b
+cases = [(4, 2), (1, 0), (7, 2)]
+gold = record(old, cases)
+assert gold == {(4, 2): ("ok", 2), (1, 0): ("error", "ZeroDivisionError"), (7, 2): ("ok", 3)}
+assert compare(gold, old) == []
+assert compare(gold, lambda a, b: a // b if b else 0) == [((1, 0), ("error", "ZeroDivisionError"), ("ok", 0))]
+assert compare(gold, lambda a, b: a / b if a == 4 else a // b) == [((4, 2), ("ok", 2), ("ok", 2.0))], "2 and 2.0 differ in type"
+assert compare(record(lambda x: 1, [(0,)]), lambda x: True) == [((0,), ("ok", 1), ("ok", True))]`, `def outcome(f, case):
+    try:
+        return "ok", f(*case)
+    except Exception as e:
+        return "error", type(e).__name__
+
+def record(f, cases):
+    return {c: outcome(f, c) for c in cases}
+
+def compare(golden, g):
+    found = []
+    for case, old in golden.items():
+        new = outcome(g, case)
+        if new != old or type(new[1]) is not type(old[1]):
+            found.append((case, old, new))
+    return found`],
+  ["c", "Take it apart, change nothing", "`old_bill` must stay as it is. Write `bill(rides, member)` with the same results for every input, but without its nesting: put the price of one ride into a function `ride_price(km)`. The strange parts are behaviour too.", `def old_bill(rides, member):
+    t = 0
+    for r in rides:
+        if r is not None:
+            if r > 0:
+                t = t + 5 + r * 2
+            else:
+                t = t + 5
+        if member:
+            if t > 100:
+                t = 100
+    return t
+
+def ride_price(km):
+    return 5 + km * 2
+
+def bill(rides, member):
+    t = sum(ride_price(r) for r in rides if r)
+    return min(t, 100) if member else t`, `from itertools import product
+for n in range(4):
+    for rides in product([None, 0, -2, 1, 30, 60], repeat=n):
+        for m in (True, False):
+            assert bill(list(rides), m) == old_bill(list(rides), m), (rides, m)
+assert ride_price(1) == 7 and ride_price(0) == 5 and ride_price(-2) == 5`, `def old_bill(rides, member):
+    t = 0
+    for r in rides:
+        if r is not None:
+            if r > 0:
+                t = t + 5 + r * 2
+            else:
+                t = t + 5
+        if member:
+            if t > 100:
+                t = 100
+    return t
+
+def ride_price(km):
+    return 5 + max(km, 0) * 2
+
+def bill(rides, member):
+    total = sum(ride_price(km) for km in rides if km is not None)
+    return min(total, 100) if member else total`],
+  ["c", "The strangler facade", "Write a class `Facade(old, new)`. Calling `facade(kind, x)`: if `kind` has been switched over, only `new(kind, x)` runs and counts. Otherwise `old(kind, x)` counts, and `new` is run for comparison: differences are appended to `facade.differences` as `(kind, x, old, new)`; if new raises an exception, the class name stands in place of the new result, and the caller notices nothing. `switch(kind)` switches over, but raises a RuntimeError if there are differences for this kind. `back(kind)` switches back.", `class Facade:
+    def __init__(self, old, new):
+        self.old, self.new, self.switched, self.differences = old, new, set(), []
+    def __call__(self, kind, x):
+        return self.new(kind, x)
+    def switch(self, kind):
+        self.switched.add(kind)
+    def back(self, kind):
+        self.switched.remove(kind)`, `calls = []
+def old(k, x):
+    calls.append("old")
+    return x * 2
+def new(k, x):
+    calls.append("new")
+    if k == "air" and x == 0:
+        raise ZeroDivisionError
+    return x * 2 + (k == "city" and x > 9)
+f = Facade(old, new)
+assert f("air", 3) == 6 and f("city", 10) == 20 and f.differences == [("city", 10, 20, 21)]
+f.switch("air")
+calls.clear()
+assert f("air", 4) == 8 and calls == ["new"], "after the switch only new runs"
+try:
+    f.switch("city")
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("city still has differences")
+f.back("air")
+f.back("air")
+assert f("air", 0) == 0, "an error in new must not reach the caller"
+assert f.differences[-1] == ("air", 0, 0, "ZeroDivisionError")`, `class Facade:
+    def __init__(self, old, new):
+        self.old, self.new, self.switched, self.differences = old, new, set(), []
+
+    def __call__(self, kind, x):
+        if kind in self.switched:
+            return self.new(kind, x)
+        result = self.old(kind, x)
+        try:
+            other = self.new(kind, x)
+        except Exception as e:
+            other = type(e).__name__
+        if other != result:
+            self.differences.append((kind, x, result, other))
+        return result
+
+    def switch(self, kind):
+        if any(d[0] == kind for d in self.differences):
+            raise RuntimeError(f"{kind} still has differences")
+        self.switched.add(kind)
+
+    def back(self, kind):
+        self.switched.discard(kind)`],
+],
+/* == end refactoring-legacy == */
 /* == code-review == */
 'code-review': [
   ["m", "Which question should a reviewer answer first?", ["Does the change solve the right problem in a sensible way?","Are the names well chosen?","Is the code formatted according to PEP 8?","Could it be shorter?"], 0, "If the approach is wrong, all remarks on details are wasted."],
@@ -1291,9 +1292,10 @@ r.close()`, ["coroutine","str","Task","saved"], 0, "A forgotten `await`: nothing
 name = "a' OR '1'='1"
 print(x.format(name).count("'"), "OR" in x.format(name))`, ["2 True","6 True","4 False","6 False"], 1, "The value has become part of the command. Use parameters instead."],
   ["o", `def f(n):
-    assert (n > 0, "n must be positive")
+    check = (n > 0, "n must be positive")
+    assert check
     return n
-print(f(-1))`, ["AssertionError: n must be positive","AssertionError","-1","SyntaxError"], 2, "A non-empty tuple is always true. Newer versions only warn about it."],
+print(f(-1))`, ["AssertionError: n must be positive","AssertionError","-1","SyntaxError"], 2, "A tuple with two entries is always true, so this assert can never fail. No brackets around the pair."],
   ["o", `tests = {"a": 1}
 def check(result):
     try:

@@ -141,3 +141,5 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `py -X help` opens a REPL and hangs a script: use `--help-xoptions` and `</dev/null`.
 - Programs that walk up the callers must stop at `<module>`, or they print the frames of the verifier.
 - Browser preview: the sign-in is remembered at `http://localhost:5181` (not at 127.0.0.1:5181).
+- `warnings.simplefilter("error")` in a question must stand inside `warnings.catch_warnings()`: all questions share one browser worker, and a later one fails.
+- Pickling a class of a question fails in the browser: show the effect with `E(*e.args)` instead. A program that causes a SyntaxWarning prints it there.

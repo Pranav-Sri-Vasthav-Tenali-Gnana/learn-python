@@ -35,7 +35,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [ ] **S14b** · O · Hand-made scenes for the 72 older lessons (they play automatic animations until then); S27–S30 may do them together with the deepening
 
 ## Tier 2: everything else
-- [ ] **S15** · S · m21 Clean Code & Refactoring + m34 Packaging, Dependencies & Release (14)
+- [ ] **S15** · S · m21 Clean Code & Refactoring + m34 Packaging, Dependencies & Release (14) · ⏸ partial: m21 is ready; m34 (7 lessons) remains
 - [ ] **S16** · S · m36 Data Structures & Algorithms: Advanced + m24 Serialization & Data Formats (16)
 - [ ] **S17** · S · m23 Files, Processes & the Operating System + m25 Networking & HTTP Clients (13)
 - [ ] **S18** · O · m30 Native Extensions + m31 Profiling & Troubleshooting (11)
