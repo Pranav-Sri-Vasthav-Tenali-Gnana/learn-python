@@ -1,7 +1,7 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-25: S00 to S05 done. 17 parts, 66 modules, 413 lessons: 133 written, all in `READY` (23 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51) and m28 (88) passed on their own.
-Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is S06: m27 Processes & Parallelism + m29 CPython from the Inside (add both to PLAYS and READY in js/course.js).
+Status 2026-12-25: S00 to S05 done, S06 half (m27 ready, m29 open). 17 parts, 66 modules, 413 lessons: 138 written, all in `READY` (24 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88) and m27 (17, the rest is `local`) passed on their own.
+Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; next is the rest of S06: m29 CPython from the Inside, 7 lessons (add it to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
 1. **Read only**: this file down to “History”, `SESSIONS.md`, `STYLE.md` and the `SYLLABUS.md` lines for your modules. Do not read old lessons or other courses.
@@ -128,3 +128,10 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Pyodide’s event loop is not asyncio’s own: `time.sleep` does not make it late, and it prints unhandled task errors itself. Questions about slow callbacks or the exception handler are `local`.
 - asyncio timing: keep at least 0.2 s between two moments a program compares, or it fails under load.
 - Third-party code (AnyIO): `lib: anyio` in the header. `author.mjs` runs it with the Python in the env variable `LIBPY`; `verify-python.mjs --lib=<python.exe> <ids>` checks it (anaconda3 has AnyIO 4.7), without `--lib` it is skipped. `#CODE name norun` shows code that is never run (Trio, uvloop are not installed).
+- Long files (lesson, bank, scenes) go through the Write tool: the shell on Windows refuses very long commands.
+- Programs with processes or interpreters: everything that starts them under `if __name__ == "__main__":`, also in tests. `tools/pyrun_one.py` writes such programs to a real file, so that children can import them. Mark them `local`.
+- Do not run several `verify-python` of process lessons at the same time (each starts six programs with children): they time out by overload and leave orphans. One lesson after the other, `again.sh` only for lessons without processes.
+- Pyodide has no `multiprocessing.shared_memory` and no `concurrent.interpreters`: `local`, even for one-liners.
+- Subinterpreters: an object whose class stands in the main file cannot be returned (`<fake __main__>`); inner functions cannot be sent. `interp.call` raises ExecutionFailed, the pool the original type.
+- Garbage collector (for m29): 3.14.0 to 3.14.4 had the incremental one, 3.14.5 and later and 3.15 have the generational one of 3.13 again. JIT in 3.15: 7–8 % on x86-64 Linux, off by default (`sys._jit`).
+- Browser preview: the sign-in is remembered at `http://localhost:5181` (not at 127.0.0.1:5181).

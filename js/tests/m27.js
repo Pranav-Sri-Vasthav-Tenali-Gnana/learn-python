@@ -464,6 +464,230 @@ def best_size(jobs, workers, per_worker=10):
     return max(1, -(-jobs // (workers * per_worker)))`],
 ],
 /* == end process-pools == */
+/* == parallel-frameworks == */
+'parallel-frameworks': [
+  ["m", "20 percent of a program cannot be divided. What is the largest gain that any number of cores can bring?", ["20 times","5 times","80 times","There is no limit"], 1, "Amdahl’s law: 1 / 0.2 = 5. So first make the part smaller that cannot be divided."],
+  ["m", "What does `delayed(f)(x)` of joblib return?", ["The result of `f(x)`","A running process","A note: function, arguments and keyword arguments","A Future"], 2, "`Parallel` takes these notes and carries them out."],
+  ["m", "What can joblib send to its workers that a ProcessPoolExecutor cannot?", ["Lambdas and functions defined in a notebook","Open files","Database connections","Running threads"], 0, "It uses cloudpickle, which packs the code itself and not only its name."],
+  ["m", "What does `n_jobs=-2` mean in joblib?", ["Two workers with low priority","No parallel work","Two threads for each core","All cores but one"], 3, "`-1` is all cores. One free core keeps the computer usable."],
+  ["m", "What is `joblib.Memory` good for?", ["It limits the memory of the workers","It stores results of function calls on disk, so they survive a new start","It shares variables between workers","It measures the use of memory"], 1, "After a crash the finished calls are read from disk."],
+  ["m", "`@memory.cache` stands above `train`, and `train` calls `clean`. You change `clean`. What happens?", ["The cache is cleared by itself","An error is raised","The old results are still used","Only new arguments raise an error"], 2, "Only the source of `train` itself is checked. Clear the cache or pass a version as an argument."],
+  ["m", "A worker of joblib gets a large NumPy array and writes into it: `ValueError: assignment destination is read-only`. Why?", ["joblib has put the array into a common file and opened it read-only","NumPy arrays cannot be changed in processes","The array has been deleted","The worker has no rights on the disk"], 0, "So all workers share one copy. Make a copy if you must change it."],
+  ["m", "What has happened after `total = add(load(1), load(2))` with Dask’s `delayed` functions?", ["Both files are loaded","The sum is calculated in the background","One of two loads is running","Nothing but a graph of the calls has been built"], 3, "Only `compute()` starts the work."],
+  ["m", "What is the most frequent mistake with Dask in notebooks?", ["Too few partitions","Calling `compute()` in a loop, so that the common beginning runs again each time","Forgetting the import","Using lambdas"], 1, "Collect the goals and call `dask.compute(*goals)` once."],
+  ["m", "What does a Dask dataframe consist of?", ["One large pandas table on disk","A list of Python rows","Many pandas tables, the partitions","A table in a database"], 2, "Each partition is small enough for the memory of a worker."],
+  ["m", "Which operation on a partitioned table is expensive?", ["A join of two large tables that are not sorted by the key","A filter on one column","A sum of one column","Counting rows"], 0, "Rows with the same key lie in different partitions and have to travel. This is a shuffle."],
+  ["m", "What is `scheduler=\"synchronous\"` for in Dask?", ["For the highest speed","For clusters","For asyncio","For debugging: everything runs in one thread, in order"], 3, "Breakpoints and tracebacks work as in a normal program."],
+  ["m", "What does `train.remote(\"north\")` return in Ray?", ["The result","A reference to a result that will come","A Dask graph","True or False"], 1, "The task starts at once. `ray.get(ref)` waits for the result."],
+  ["m", "What is an actor in Ray?", ["A function with several return values","The machine that plans the work","An object with state that lives in a worker process","A task with high priority"], 2, "Such as a loaded model. Its method calls are carried out one after the other."],
+  ["m", "8 processes run on 8 cores, and each calls NumPy with 8 BLAS threads. What helps?", ["`OMP_NUM_THREADS=1` before the start, or fewer processes","More processes","A larger chunk size","`n_jobs=64`"], 0, "64 threads for 8 cores disturb each other. Divide at one level only."],
+  ["m", "Data of 50 GB in Parquet files, one query, a computer with 32 GB. What do you try first?", ["A Spark cluster","Ray with ten machines","pandas with `read_parquet` for everything","Polars or DuckDB on this one machine"], 3, "They read only the needed columns and can work through the data in pieces."],
+  ["m", "Work of 33 core hours has to be done once tonight. What is usually the simplest way?", ["Build a cluster with 8 machines","Rent one machine with 64 cores for an hour and use a process pool","Rewrite everything in C","Use asyncio"], 1, "The code stays as it is. No network, no distributed logs."],
+  ["m", "What does a Dask cluster do when a worker is lost?", ["It stops with an error in every case","It ignores the missing results","It calculates the lost results again, since the graph knows how","It asks the user"], 2, "So tasks should be repeatable and have no side effects."],
+  ["m", "Where do the results of Ray tasks lie?", ["In the object store, a shared memory on each machine","In the main program","In a database","In a file for each task"], 0, "Workers on the same machine can read NumPy arrays from it without a copy."],
+  ["m", "What should you measure before you choose a framework?", ["The number of stars on GitHub","The size of the source code","The version of Python","The time of one job, the number of jobs and the size of the data"], 3, "With three numbers you can say how many core hours you need and whether one machine is enough."],
+  ["o", `def gain(p, n):
+    return 1 / ((1 - p) + p / n)
+print(round(gain(0.5, 2), 2), round(gain(0.5, 1_000_000), 2))`, ["2.0 1000000.0","1.33 2.0","1.5 500000.0","1.33 1000000.0"], 1, "If half of the work cannot be divided, twice as quick is the limit."],
+  ["o", `jobs, seconds = 7200, 10
+print(jobs * seconds / 3600, jobs * seconds / 3600 / 8)`, ["72.0 9.0","2.0 0.25","20.0 2.5","20.0 160.0"], 2, "20 core hours. With 8 cores that is two and a half hours, plus some transport."],
+  ["o", `def delayed(f):
+    return lambda *a, **k: (f, a, k)
+notes = [delayed(pow)(x, 2) for x in (3, 4)]
+print(len(notes), [f(*a, **k) for f, a, k in notes])`, ["2 [9, 16]","2 [8, 16]","0 []","2 [3, 4]"], 0, "This is all that joblib’s `delayed` does: it notes down a call."],
+  ["o", `calls = []
+def load():
+    calls.append("load")
+    return 5
+goals = [lambda: load() + 1, lambda: load() + 2]
+print([g() for g in goals], len(calls))`, ["[6, 7] 1","[5, 5] 2","[6, 7] 0","[6, 7] 2"], 3, "Each goal begins from the start, as with `compute()` in a loop. A common graph would load once."],
+  ["o", `parts = [[3, 1], [2, 2, 2], [4]]
+means = [sum(p) / len(p) for p in parts]
+pairs = [(sum(p), len(p)) for p in parts]
+print(round(sum(means) / 3, 2), round(sum(s for s, _ in pairs) / sum(n for _, n in pairs), 2))`, ["2.33 2.33","2.67 2.33","2.33 2.67","2.67 2.67"], 1, "The average of averages is wrong if the parts have different sizes. Send sum and count."],
+  ["o", `from graphlib import TopologicalSorter
+plan = {"clean": {"load"}, "train": {"clean"}, "report": {"train", "load"}}
+print(*TopologicalSorter(plan).static_order())`, ["clean train report load","report train clean load","load clean train report","load train clean report"], 2, "A task may only run when all those before it are done. Here there is only one order."],
+  ["o", `from joblib import Parallel, delayed
+print(Parallel(n_jobs=2)(delayed(lambda x: x * 2)(i) for i in range(3)))`, ["[0, 2, 4]","PicklingError","[0, 1, 2]","the order is random"], 0, "loky sends lambdas with cloudpickle. The results keep the order of the input.", {"lib":"joblib"}],
+  ["o", `import tempfile
+from joblib import Memory
+calls = []
+memory = Memory(tempfile.mkdtemp(), verbose=0)
+@memory.cache
+def f(x):
+    calls.append(x)
+    return x + 1
+print(f(1), f(1), f(2), calls)`, ["2 2 3 [1, 1, 2]","2 2 3 []","2 3 3 [1, 2]","2 2 3 [1, 2]"], 3, "The second call with 1 reads the result from disk. The body does not run.", {"lib":"joblib"}],
+  ["o", `import dask
+seen = []
+@dask.delayed
+def load(x):
+    seen.append(x)
+    return x
+a = load(7)
+print(len(seen), a.compute(scheduler="synchronous"), len(seen))`, ["1 7 1","0 7 1","0 7 0","1 7 2"], 1, "The call only builds a node. The work happens at `compute()`.", {"lib":"Dask"}],
+  ["o", `import dask
+seen = []
+@dask.delayed
+def load(x):
+    seen.append(x)
+    return x
+@dask.delayed
+def add(a, b):
+    return a + b
+d = load(5)
+print(add(d, d).compute(scheduler="synchronous"), seen)`, ["10 [5, 5]","5 [5]","10 [5]","10 []"], 2, "The node is used twice but stands in the graph only once.", {"lib":"Dask"}],
+  ["o", `import dask.bag as db
+bag = db.from_sequence(range(6), npartitions=3)
+total = bag.filter(lambda x: x % 2).map(lambda x: x * 10).sum()
+print(bag.npartitions, total.compute(scheduler="synchronous"))`, ["3 90","6 90","3 150","1 60"], 0, "1, 3 and 5 remain. Each partition adds up its part, then the partial sums are added.", {"lib":"Dask"}],
+  ["o", `from concurrent.futures import Future
+ref = Future()
+print(ref.done(), end=" ")
+ref.set_result(42)
+print(ref.done(), ref.result())`, ["True True 42","False False 42","False True None","False True 42"], 3, "A reference in Ray works like this: it exists at once, the value comes later."],
+  ["t", "When do you choose joblib instead of ProcessPoolExecutor?", "When I work on one machine and near to science or machine learning: it sends lambdas and functions from notebooks, chooses the size of the parcels by itself, shares large NumPy arrays through memory mapping, and has a cache on disk, so that a second run goes on where the first one stopped. scikit-learn uses it, so it is often installed. In a web service or a library without scientific packages I stay with the standard library, since it needs no dependency and works with asyncio."],
+  ["t", "Explain Amdahl’s law and what follows from it in practice.", "The gain is 1 / ((1 - p) + p / n), with p the share that can be divided and n the number of cores. With 95 percent the limit is 20, however many cores I buy; 64 cores already give 15. So first I make the serial part smaller: reading, putting together, writing. Then I check whether the algorithm is good. And I measure with 1, 2, 4 and 8 workers; the curve shows early where the end is. Transport between workers makes it even worse than the formula."],
+  ["t", "What is the difference between the graphs of Dask and the tasks of Ray?", "Dask builds a graph first and carries it out at `compute()`. It knows the whole plan, so it can combine steps, calculate common nodes once and free memory early. That fits tables and arrays in partitions. Ray starts each task at the moment of the call, and the graph grows while the program runs. This fits programs in which the next step depends on a result, such as a search for good parameters. Ray also has actors with state and handles GPUs, which Dask does less naturally."],
+  ["t", "Somebody wants a Spark or Dask cluster for 100 GB of data. What do you ask?", "What is the question to the data, and how often? In which format does it lie? 100 GB of CSV may be 20 GB in Parquet, and a query often needs only a few columns. DuckDB or Polars can do this on one machine in minutes. Then I ask about growth, about large joins, and about who will run the cluster. If the data grows to many terabytes, or a platform is already there, a cluster is right. Otherwise a larger machine is cheaper and simpler."],
+  ["t", "What is a shuffle, and how do you avoid it?", "For a join, a sort or a groupby with many keys, rows with the same key must come together in one worker. As they lie in different partitions, nearly all data travels over the network and through the disk. I avoid it by filtering rows and columns first, by joining with a small table that is sent to every worker, by storing the data already divided by the key, and by reducing early to partial sums. The dashboard shows it: much red means transport."],
+  ["t", "Why can more processes make a NumPy program slower?", "NumPy uses BLAS libraries for matrix operations, and these start threads by themselves, one per core. If I start 8 processes on 8 cores, there are 64 threads. They take turns, and their data pushes that of the others out of the caches. Memory traffic can also be the limit: all cores wait for the same memory. I limit the inner threads with OMP_NUM_THREADS=1, or use one process and let BLAS divide the work, and I measure both."],
+  ["t", "How do you design a run of 30 hours so that a crash is not a disaster?", "I cut the work into jobs with a clear key, make each job repeatable, and store each result at once under its key: in a file, a table, or with joblib’s Memory. At the start the program looks which keys are missing. Files are written under a temporary name and renamed when they are complete. Failed jobs go into a list with their error and do not stop the others. I log the progress and the time left, and test the restart on purpose by killing the program."],
+  ["t", "What does a cluster cost besides the price of the machines?", "Transport over the network, which makes small tasks useless. The same environment on every machine, usually with containers. Failures that must be handled, so tasks have to be repeatable. Harder debugging, since logs and tracebacks lie in many places. Rights and access to the data from every machine. Time to start, and money when nobody switches it off. And knowledge in the team. So I use it only when one large machine is not enough."],
+  ["t", "How do you parallelise a calculation on many partitions so that the result is right, for example an average or a median?", "The operation must be possible in two steps: a partial result per partition, then putting them together. For the average each partition returns sum and count, never its own average. Counts, sums, minimum and maximum are simple. A median cannot be put together from medians; one needs a sort, which is a shuffle, or an approximate method such as t-digest. The putting together should not depend on the order, because partitions are ready in any order."],
+  ["t", "50 million documents, 20 ms each. How do you plan it?", "50 million times 0.02 seconds is one million seconds, 278 core hours. With 64 cores that is about 4.3 hours, if reading the documents is quick enough. If it is a single run, I take one large machine for a night. I first profile one document, since a factor of two saves half the money. Then a sample of ten thousand with 1, 4 and 16 workers. Results are written in parts, so that a restart goes on. If it has to be ready within ten minutes every day, then a cluster is worth it."],
+  ["c", "A small Dask", "Write `class Node`: `Node(f, *args)` notes down a call; arguments may be other nodes. `node.compute()` calculates it, each node at most once per `compute()`, even if it is used several times. A second `compute()` begins again. Write also `compute(*nodes)`, which returns a list and calculates common nodes only once.", `class Node:
+    def __init__(self, f, *args):
+        self.value = f(*args)
+    def compute(self):
+        return self.value
+
+def compute(*nodes):
+    return [n.compute() for n in nodes]`, `calls = []
+def load(x):
+    calls.append(x)
+    return x
+def add(a, b): return a + b
+n = Node(load, 5)
+total = Node(add, n, Node(add, n, 1))
+assert calls == [], "nothing may run before compute()"
+assert total.compute() == 11 and calls == [5], calls
+assert total.compute() == 11 and calls == [5, 5], "a second compute begins again"
+calls.clear()
+assert compute(Node(add, n, 1), Node(add, n, 2), n) == [6, 7, 5] and calls == [5]
+empty = Node(load, None)
+calls.clear()
+assert compute(empty, empty) == [None, None] and calls == [None], "None is a result, too"
+chain = Node(load, 0)
+for _ in range(100):
+    chain = Node(add, chain, chain)
+assert chain.compute() == 0, "a chain of doubled nodes must be quick"`, `class Node:
+    def __init__(self, f, *args):
+        self.f, self.args = f, args
+    def _run(self, done):
+        if self not in done:
+            done[self] = self.f(*[a._run(done) if isinstance(a, Node) else a for a in self.args])
+        return done[self]
+    def compute(self):
+        return self._run({})
+
+def compute(*nodes):
+    done = {}
+    return [n._run(done) for n in nodes]`],
+  ["c", "Go on after a crash", "Write a decorator factory `remember(folder)`. The result of a call is stored in a file in `folder` (use pickle), and a later call with equal arguments, also from a new program, reads it. Positional and keyword arguments and the name of the function belong to the key. An exception is not stored. A broken file, left by a crash, counts as missing. Write files so that a crash cannot leave half a result under the final name.", `def remember(folder):
+    def deco(f):
+        return f
+    return deco`, `import os, tempfile
+folder = tempfile.mkdtemp()
+calls = []
+def make():
+    @remember(folder)
+    def f(x, *, k=1):
+        calls.append((x, k))
+        if x == "bad": raise ValueError(x)
+        return None if x == "none" else [x, k]
+    return f
+f = make()
+assert f("a") == ["a", 1] and f("a") == ["a", 1] and calls == [("a", 1)], calls
+g = make()                                        # like a new start of the program
+assert g("a") == ["a", 1] and len(calls) == 1, "read it from disk"
+assert g("a", k=2) == ["a", 2] and len(calls) == 2
+assert f("none") is None and f("none") is None and len(calls) == 3, "None is a result, too"
+for _ in range(2):
+    try: f("bad")
+    except ValueError: pass
+assert len(calls) == 5, "errors are not stored"
+@remember(folder)
+def other(x): return "other"
+assert other("a") == "other", "the function name belongs to the key"
+for name in os.listdir(folder):
+    open(os.path.join(folder, name), "wb").close()     # broken files
+assert f("a") == ["a", 1] and len(calls) == 6
+assert f.__name__ == "f"`, `import functools
+import hashlib
+import os
+import pickle
+
+def remember(folder):
+    def deco(f):
+        @functools.wraps(f)
+        def inner(*args, **kwargs):
+            key = pickle.dumps((f.__qualname__, args, sorted(kwargs.items())))
+            path = os.path.join(folder, hashlib.sha256(key).hexdigest())
+            try:
+                with open(path, "rb") as file:
+                    return pickle.load(file)
+            except (OSError, EOFError, pickle.UnpicklingError):
+                pass
+            value = f(*args, **kwargs)
+            temporary = f"{path}.{os.getpid()}.tmp"
+            with open(temporary, "wb") as file:
+                pickle.dump(value, file)
+            os.replace(temporary, path)              # all or nothing
+            return value
+        return inner
+    return deco`],
+  ["c", "Average over partitions", "Write `reduce_parts(parts, first, combine)`: `first(part)` gives a partial result for each partition, then partial results are combined in pairs like in a tree: neighbours first, level by level, until one is left. An empty input raises a `ValueError`. Then write `mean_and_max(parts)` with it, which returns `(mean, maximum)` over all numbers; empty partitions are allowed, but if there are no numbers at all, raise a `ValueError`.", `def reduce_parts(parts, first, combine):
+    return [first(p) for p in parts]
+
+def mean_and_max(parts):
+    means = [sum(p) / len(p) for p in parts]
+    return sum(means) / len(means), max(map(max, parts))`, `seen = []
+def both(a, b):
+    seen.append((a, b))
+    return a + b
+assert reduce_parts(["a", "b", "c", "d", "e"], str.upper, both) == "ABCDE"
+assert seen == [("A", "B"), ("C", "D"), ("AB", "CD"), ("ABCD", "E")], seen
+assert reduce_parts([[1, 2]], sum, both) == 3
+assert mean_and_max([[3, 1], [2, 2, 2], [4]]) == (14 / 6, 4)
+assert mean_and_max([[], [-5], []]) == (-5.0, -5)
+for wrong in ([], [[], []]):
+    try:
+        mean_and_max(wrong)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("ValueError expected")`, `def reduce_parts(parts, first, combine):
+    level = [first(p) for p in parts]
+    if not level:
+        raise ValueError("no partitions")
+    while len(level) > 1:
+        pairs = [level[i:i + 2] for i in range(0, len(level), 2)]
+        level = [combine(*p) if len(p) == 2 else p[0] for p in pairs]
+    return level[0]
+
+def mean_and_max(parts):
+    nothing = float("-inf")
+    total, count, largest = reduce_parts(
+        parts,
+        lambda p: (sum(p), len(p), max(p, default=nothing)),
+        lambda a, b: (a[0] + b[0], a[1] + b[1], max(a[2], b[2])))
+    if not count:
+        raise ValueError("no numbers")
+    return total / count, largest`],
+],
+/* == end parallel-frameworks == */
 /* == shared-memory == */
 'shared-memory': [
   ["m", "A table of 800 MB is passed as an argument to eight pool jobs. What is expensive?", ["The creation of the Futures","Pickling, moving and rebuilding the table for each job","The search for the function name","The GIL of the main program"], 1, "Each worker gets its own copy. Shared memory or a file avoids that."],
@@ -490,7 +714,7 @@ def best_size(jobs, workers, per_worker=10):
 shm = SharedMemory(create=True, size=8)
 shm.buf[0] = 65
 print(bytes(shm.buf[:2]))
-shm.close(); shm.unlink()`, ["b'65'","b'AA'","b'A\\x00'","b'A'"], 2, "A new block is filled with zeros. 65 is the letter A."],
+shm.close(); shm.unlink()`, ["b'65'","b'AA'","b'A\\x00'","b'A'"], 2, "A new block is filled with zeros. 65 is the letter A.", {"local":"needs shared memory of the system"}],
   ["o", `from multiprocessing.shared_memory import SharedMemory
 a = SharedMemory(create=True, size=8)
 b = SharedMemory(name=a.name)
@@ -817,7 +1041,7 @@ if __name__ == "__main__":
         except ZeroDivisionError as e:
             print("caught", type(e.__cause__).__name__)`, ["caught ExecutionFailed","caught NoneType","caught ZeroDivisionError","nothing is printed"], 0, "The pool gives you the original type, unlike `interp.call`.", {"py":"3.14","local":"starts other interpreters"}],
   ["o", `from concurrent import interpreters
-print([interpreters.is_shareable(x) for x in (1, "a", (1, "a"), [1], None)])`, ["[True, True, True, True, True]","[True, True, True, False, True]","[True, True, False, False, True]","[True, True, True, False, False]"], 1, "False does not mean impossible. A list is sent with pickle.", {"py":"3.14"}],
+print([interpreters.is_shareable(x) for x in (1, "a", (1, "a"), [1], None)])`, ["[True, True, True, True, True]","[True, True, True, False, True]","[True, True, False, False, True]","[True, True, True, False, False]"], 1, "False does not mean impossible. A list is sent with pickle.", {"py":"3.14","local":"starts other interpreters"}],
   ["o", `import json
 from concurrent import interpreters
 i = interpreters.create()

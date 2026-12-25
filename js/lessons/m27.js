@@ -668,4 +668,203 @@ KeyError('lamp') from ExecutionFailed
   cheat: ["Subinterpreter: own modules, globals and GIL (3.12), in the same process.","`InterpreterPoolExecutor(4)` (3.14): same interface as the other two pools.","`interp = interpreters.create()` · `interp.call(f, x)` runs in your thread · `call_in_thread`.","Simple values and tuples cross quickly, the rest with pickle, as a copy.","Common: `memoryview` (own regions!) and `interpreters.create_queue()`.","`interp.call` → `ExecutionFailed` · the pool → the original exception.","First test: `interp.exec(\"import mylib\")`.","Classes that travel belong in a module. It is no sandbox."],
 }),
 /* == end subinterpreters == */
+/* == parallel-frameworks == */
+'parallel-frameworks': lesson({
+  min: 30,
+  learn: ["Say what joblib, Dask and Ray add to the standard library","Run a loop in parallel with joblib and cache its results","Describe work as a graph of tasks with Dask","Use partitions for data that does not fit into memory","Explain tasks, actors and the object store of Ray","Count the costs of a cluster before you build one"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["one","One machine","server","8 to 128 cores"],["joblib","joblib","bolt","a loop in parallel"],["dask","Dask","graph","graphs and large tables"],["ray","Ray","globe","tasks and actors on many machines"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The long night", h: "When is the process pool no longer enough?", 
+      p: ["A team predicts the sales of 3,000 shops. For each shop a model is trained, which takes 40 seconds on one core. Together that is 33 hours. A computer with 8 cores needs a little more than four hours, one with 64 cores about half an hour. The `ProcessPoolExecutor` can do all this. So why do joblib, Dask and Ray exist? Because the team soon has further wishes, which the pool does not fulfil.",
+          "After a crash in the third hour the finished shops should not be calculated again. The steps depend on each other: first load, then clean, then train, then compare. The table of all sales has 200 GB, the computer 32 GB. And in December the result is needed in ten minutes, so more machines have to help. Each of the three libraries answers some of these wishes. This lesson shows which, and what they cost."],
+      c: ["key","First ask what the pool is missing. The answer names the tool."], on: ["one"], o: {"mem":{"l":"The long night","c":["3,000 models, 40 s each","1, 8, 64 cores","33 h, 4.2 h, 31 min"],"hl":[2]}},
+      f: [["one","mem","good","1, 8, 64 cores"]], note: "3000 * 40 / 3600 / 8   # hours on 8 cores", m: ["3,000 models, 40 s each","1, 8, 64 cores","33 h, 4.2 h, 31 min"] },
+    { tag: "THEORY", n: "The limit of dividing", h: "How much quicker can it get at all?", 
+      p: ["Before you buy machines, do a small calculation. A program has parts that can be divided and parts that cannot: reading the list, putting the results together, writing the report. If 5 percent of the time cannot be divided, the program can never be more than 20 times quicker, even with a thousand cores. This is Amdahl’s law: with a share `p` that can be divided and `n` cores, the gain is `1 / ((1 - p) + p / n)`.",
+          "With 95 percent and 8 cores the gain is 5.9, with 64 cores 15.4, and with 1,000 cores 19.6. The step from 64 to 1,000 cores costs a lot and brings almost nothing. So first make the part smaller that cannot be divided, and look at the algorithm. A profiler often finds a factor of ten in one evening, for free. One more limit is not in the formula: the transport between processes and machines grows with their number."],
+      c: ["key","The part that cannot be divided sets the limit. 5 percent means at most 20 times."], on: ["one"], o: {"mem":{"l":"The limit of dividing","c":["p = 0.95, n = 8 / 64 / 1000","1 / ((1 - p) + p / n)","5.9 / 15.4 / 19.6"],"hl":[2]}},
+      f: [["one","mem","good","1 / ((1 - p) + p / n)"]], note: "gain = 1 / ((1 - p) + p / n)", m: ["p = 0.95, n = 8 / 64 / 1000","1 / ((1 - p) + p / n)","5.9 / 15.4 / 19.6"] },
+    { tag: "CONCEPT", n: "A loop in parallel", h: "What does joblib make easier?", 
+      p: ["joblib is a small library for one machine. scikit-learn is built on it, so you probably have it already. The loop `[train(s) for s in shops]` becomes `Parallel(n_jobs=8)(delayed(train)(s) for s in shops)`. `delayed(train)(s)` does not call the function. It only notes down the function and its arguments, as a tuple. `Parallel` gives these notes to its workers and returns the results as a list, in the order of the input.",
+          "What is better than in the pool? The workers come from the library loky. It uses `cloudpickle`, which can also send lambdas and functions from a notebook. The size of the parcels is adapted while running: if the jobs are short, joblib puts more of them together. `n_jobs=-1` means all cores, `-2` all but one. With `prefer=\"threads\"` it uses threads, which is right if the work happens in NumPy. And `return_as=\"generator\"` gives you results during the run."],
+      c: ["key","`Parallel(n_jobs=8)(delayed(f)(x) for x in items)`: a loop, notebooks included."], on: ["joblib"], o: {"mem":{"l":"A loop in parallel","c":["delayed(train)(\"north\")","only a note","(train, (\"north\",), {})"],"hl":[2]}},
+      f: [["joblib","mem","good","only a note"]], note: "results = Parallel(n_jobs=-1)(delayed(train)(s) for s in shops)", m: ["delayed(train)(\"north\")","only a note","(train, (\"north\",), {})"] },
+    { tag: "CONCEPT", n: "Not a second time", h: "How do you go on after a crash?", 
+      p: ["The second gift of joblib is `Memory`, a cache on disk. `memory = Memory(\"cache\")`, and above the function stands `@memory.cache`. The first call with certain arguments calculates and stores the result in a file. Every later call with equal arguments reads the file, even after a new start of the program. If the program crashes after 2,000 shops, the second run finds these 2,000 at once and calculates only the rest. No code for “where was I?” is needed.",
+          "The key is made from the arguments and the source text of the function itself. If you change the function, its old results are no longer used. But joblib does not notice when a helper function changes that is called inside, or a file that is read. Then you delete the cache by hand, `memory.clear()`. Pass a version or the date of the file as an argument, and the problem is solved. Do not cache things that must be fresh, nor functions that write something."],
+      c: ["warn","The cache knows arguments and the function itself, not its helpers and not the files it reads."], on: ["joblib"], o: {"mem":{"l":"Not a second time","c":["train(\"north\") a second time","cache on disk","read, not calculated"],"hl":[2]}},
+      f: [["joblib","mem","good","cache on disk"]], note: "@memory.cache", m: ["train(\"north\") a second time","cache on disk","read, not calculated"] },
+    { tag: "CONCEPT", n: "Large arrays", h: "How does joblib avoid copies?", 
+      p: ["All 3,000 models need the same array with 500 MB of weather data. With a process pool you would now write the code of the lesson before last: shared memory, name, attach, unlink. joblib does it by itself. If an argument is a NumPy array of more than 1 MB, it is written once into a temporary file, and all workers open this file with memory mapping. The system loads each page only once. After the run joblib removes the file.",
+          "You notice it only by one detail: in the worker the array is read-only. Whoever writes into it gets a `ValueError: assignment destination is read-only`. This protects you, since otherwise workers would change each other’s data. If a function needs to change the array, it makes a copy first. With `mmap_mode` and `max_nbytes` you can change the behaviour, but the normal setting is nearly always right. For results there is no such help, so return small ones."],
+      c: ["key","Large NumPy arguments become a common file, opened read-only in the workers."], on: ["joblib"], o: {"mem":{"l":"Large arrays","c":["array of 500 MB, 8 workers","Parallel(...)(delayed(f)(a, s) ...)","one copy, read-only"],"hl":[2]}},
+      f: [["joblib","mem","good","Parallel(...)(delayed(f)(a, s) ...)"]], note: "ValueError: assignment destination is read-only", m: ["array of 500 MB, 8 workers","Parallel(...)(delayed(f)(a, s) ...)","one copy, read-only"] },
+    { tag: "CONCEPT", n: "First the plan", h: "What is a graph of tasks?", 
+      p: ["Dask begins with another idea: first write down the whole plan, then carry it out. `load = dask.delayed(load)` makes a function that calculates nothing when it is called. It returns a `Delayed` object, a node in a graph. If you give this object to the next function, an arrow is created. In this way a net grows: load, clean, train, compare. Only `result.compute()` starts the work, and now Dask sees what depends on what.",
+          "The advantage: all that does not depend on each other can run at the same time, without any planning by you. A node that is used twice is calculated once. A result that nobody needs any more is removed from memory. The danger: each `compute()` starts from the beginning. Whoever calls `compute()` in a loop, once for each shop, loads the same table 3,000 times. Collect the goals and call `dask.compute(*goals)` once. In notebooks this is the most frequent mistake."],
+      c: ["warn","One `compute()` for everything. Each call begins again from the start."], on: ["dask"], o: {"mem":{"l":"First the plan","c":["total = add(load(1), load(2))","nothing has run yet","total.compute() → 3"],"hl":[2]}},
+      f: [["dask","mem","good","nothing has run yet"]], note: "dask.compute(*goals)", m: ["total = add(load(1), load(2))","nothing has run yet","total.compute() → 3"] },
+    { tag: "CONCEPT", n: "Larger than memory", h: "How do 200 GB fit into 32 GB?", 
+      p: ["`dask.dataframe` looks like pandas, but a table consists of many pandas tables, the partitions. `df = dd.read_parquet(\"sales/\")` reads nothing but the description. `df.groupby(\"shop\").amount.sum()` extends the plan. At `compute()` each worker takes one partition of perhaps 100 MB, calculates its partial sums, and forgets the partition. At the end the partial results are put together. At no time is more than a few partitions in memory. `dask.array` does the same for NumPy.",
+          "This works well for everything that can be put together from parts: sums, counts, filters. It is expensive when rows have to meet that lie in different partitions, for a join or a sort. Then nearly all data moves between the workers, and this is called a shuffle. Before you take this road, try the simple one: Polars or DuckDB on one machine often work through 200 GB in Parquet files, because they read only the needed columns. More on that in the module “Polars, Arrow & Visualisation”."],
+      c: ["key","Partitions: calculate each part, then put the partial results together. A shuffle is expensive."], on: ["dask"], o: {"mem":{"l":"Larger than memory","c":["2,000 partitions of 100 MB","groupby().sum()","some partitions in memory, a small result"],"hl":[2]}},
+      f: [["dask","mem","good","groupby().sum()"]], note: "dd.read_parquet(\"sales/\").groupby(\"shop\").amount.sum().compute()", m: ["2,000 partitions of 100 MB","groupby().sum()","some partitions in memory, a small result"] },
+    { tag: "CONCEPT", n: "On many machines", h: "What changes with a cluster?", 
+      p: ["Up to now Dask was a library in your process. It has several schedulers: threads as a rule for tables and arrays, processes for bags of Python objects, and `scheduler=\"synchronous\"`, which runs everything in one thread and is perfect for debugging. The fourth is `distributed`: `client = Client()` starts a scheduler and workers on your computer, `Client(\"tcp://10.0.0.5:8786\")` connects to a cluster. The rest of the program remains as it is.",
+          "Even on one machine this fourth way is worth it, because of its dashboard. In the browser you see each task as a coloured bar: work, waiting, transport, and red for data on its way. You see at a glance whether the workers calculate or only send. On a cluster new questions come. Does each machine have the same Python and the same packages? Can all see the files? What happens when one falls out? Dask calculates its lost results again, since the graph knows how."],
+      c: ["key","The same code, another scheduler. And look at the dashboard."], on: ["dask"], o: {"mem":{"l":"On many machines","c":["Client() / Client(\"tcp://…\")","same graph","this computer / a cluster"],"hl":[2]}},
+      f: [["dask","mem","good","same graph"]], note: "total.compute(scheduler=\"synchronous\")   # for debugging", m: ["Client() / Client(\"tcp://…\")","same graph","this computer / a cluster"] },
+    { tag: "CONCEPT", n: "Tasks and actors", h: "What is the idea of Ray?", 
+      p: ["Ray was made for machine learning and thinks in single calls. `@ray.remote` above a function makes it a task: `ref = train.remote(\"north\")` starts at once, somewhere in the cluster, and returns a reference. `ray.get(ref)` fetches the result. If you give a reference to another task, Ray waits for it by itself. So a graph is created here too, but step by step while the program is running, not in advance. This is good if the next step depends on the last result.",
+          "`@ray.remote` above a class makes an actor: an object that lives in a worker process and keeps its state, such as a loaded model or a counter. Calls to it are carried out one after the other. Large results lie in the object store, a shared memory on each machine. Workers on the same machine read NumPy arrays from it without a copy. You say what a task needs, `@ray.remote(num_gpus=1)`, and Ray finds a place for it. That is why it is popular with GPUs."],
+      c: ["key","Function → task, class → actor, results lie in the common object store."], on: ["ray"], o: {"mem":{"l":"Tasks and actors","c":["train.remote(\"north\")","a reference at once","ray.get(ref) waits for the result"],"hl":[2]}},
+      f: [["ray","mem","good","a reference at once"]], note: "@ray.remote(num_cpus=2)", m: ["train.remote(\"north\")","a reference at once","ray.get(ref) waits for the result"],
+      table: [["Idea","Dask","Ray"],["unit","graph, table in partitions","single task, actor"],["when is it planned","in advance, at `compute()`","while running, at `.remote()`"],["strong at","large tables and arrays","machine learning, GPUs, state"]] },
+    { tag: "PROBLEM", n: "Too many cooks", h: "Why do 8 workers use 64 threads?", 
+      p: ["The team starts 8 processes on 8 cores, and it gets slower than with 4. In the task manager the computer is at 100 percent. The reason is hidden in the libraries: NumPy calls a mathematics library such as OpenBLAS or MKL, and this starts as many threads as there are cores. Eight processes with eight threads each are 64 threads for 8 cores. They push each other out, and the caches of the processor are emptied again and again.",
+          "This is called oversubscription. The answer is to divide at only one level. Either few processes with many threads inside, or many processes with one thread each. The environment variables `OMP_NUM_THREADS=1` and `OPENBLAS_NUM_THREADS=1`, set before the start, limit the inner threads. joblib and Dask do this partly by themselves for their workers. With your own process pool you have to do it. The package `threadpoolctl` can show and change the number while the program is running."],
+      c: ["warn","Processes times inner threads must not be larger than the number of cores."], bad: ["one"], o: {"mem":{"l":"Too many cooks","c":["8 processes × 8 BLAS threads","8 cores","64 threads that disturb each other"],"hl":[2]}},
+      f: [["one","mem","bad","8 cores"]], note: "OMP_NUM_THREADS=1 python train.py", m: ["8 processes × 8 BLAS threads","8 cores","64 threads that disturb each other"] },
+    { tag: "TRADE-OFF", n: "What a cluster costs", h: "When is a second machine worth it?", 
+      p: ["A cluster is not just more cores. Data travels over the network, about ten times slower than from memory or worse. The same versions must be installed everywhere. Machines fail, and with fifty of them that happens every week. Logs are spread over fifty places. Somebody has to pay when it is forgotten and runs over the weekend. An error that you find on your computer in a minute takes an hour there.",
+          "On the other side, single machines have become very large. In the cloud you can rent one with 64 or 128 cores and hundreds of gigabytes of memory by the hour, and your process pool runs there without a change. Our 33 hours of training become half an hour. So first larger, then more. A cluster is worth it if the data does not fit into one machine, if you need many GPUs, if the work comes all day long, or if a platform for it already exists in the company."],
+      c: ["key","First a better algorithm, then a larger machine, and only then more machines."], on: ["ray"], o: {"mem":{"l":"What a cluster costs","c":["33 core hours","one machine with 64 cores, one hour","done, without a cluster"],"hl":[2]}},
+      f: [["ray","mem","good","one machine with 64 cores, one hour"]], note: "1 × 64 cores before 8 × 8 cores", m: ["33 core hours","one machine with 64 cores, one hour","done, without a cluster"],
+      table: [["Situation","Tool"],["a function over a list, one machine","`ProcessPoolExecutor`"],["the same in science or a notebook, with cache","joblib"],["tables larger than memory","Polars, DuckDB, then Dask or Spark"],["many steps that depend on each other","Dask"],["GPUs, models with state, many machines","Ray"],["jobs around the clock in a web service","Celery and similar queues"]] },
+    { tag: "INTERVIEW", n: "Small samples", h: "How do you find out before you spend money?", 
+      p: ["In an interview they give you a large number and look at how you proceed. “We have 50 million documents, and each takes 20 milliseconds.” Calculate aloud: one million seconds, so about 278 hours on one core, and with 64 cores a little more than four hours. Is it needed once or every hour? Once: one large machine for a night. Every hour: a cluster, or a quicker algorithm. This small calculation impresses more than a list of tools.",
+          "Then describe how you work: first one document with a profiler. Then a hundred, one after the other. Then a thousand with the pool, to see whether four workers are nearly four times quicker. If not, find out why, before you add more of them. Write results in parts, so that a second run can go on. Make each job repeatable. And say what you would measure in operation: jobs per second, the share of failed ones, and the price for a million."],
+      c: ["key","Calculate first: number × time ÷ cores. Then a sample, then the tool."], on: ["one"], o: {"mem":{"l":"Small samples","c":["50,000,000 × 20 ms","÷ 3600 ÷ 64 cores","278 h ÷ 64 = 4.3 h"],"hl":[2]}},
+      f: [["one","mem","good","÷ 3600 ÷ 64 cores"]], note: "50e6 * 0.020 / 3600 / 64", m: ["50,000,000 × 20 ms","÷ 3600 ÷ 64 cores","278 h ÷ 64 = 4.3 h"] },
+    { tag: "RECAP", n: "The long night again", h: "What do we keep?", 
+      p: ["The team decides like this. The training becomes a joblib loop with `Memory`, so that a crash costs only the last shop. The weather array is passed as an argument and shared by itself. The table of 200 GB is first reduced by a query with DuckDB to what the models need, 4 GB. In December a machine with 64 cores is rented for an hour. Dask and Ray stay in the drawer, and the plan says at which number they would come out of it.",
+          "You have now seen the whole ladder of parallel Python: threads, processes, interpreters, shared memory, and frameworks. Every step brings more power and more things that can break. The best engineers stand on the lowest step that is enough, and can say why. For this you need no love for a certain tool, but three numbers: the time of one job, the number of jobs, and the size of the data."],
+      c: ["key","The lowest step that is enough. Three numbers decide: time per job, number, data size."], on: ["joblib"], o: {"mem":{"l":"The long night again","c":["40 s, 3,000 jobs, 4 GB","one machine, joblib with cache","half an hour, no cluster"],"hl":[2]}},
+      f: [["joblib","mem","good","one machine, joblib with cache"]], note: "Parallel(n_jobs=64)(delayed(train)(s) for s in shops)", m: ["40 s, 3,000 jobs, 4 GB","one machine, joblib with cache","half an hour, no cluster"],
+      table: [["Wish","Answer"],["a parallel loop with little code","joblib `Parallel`"],["go on after a crash","joblib `Memory`, or results in files"],["steps with dependencies","Dask `delayed`"],["data larger than memory","partitions, or Polars and DuckDB"],["state and GPUs on many machines","Ray actors"]] },
+  ],
+  code: { title: 'PYTHON', name: "night.py", src: `def gain(p, n):
+    """Amdahl: share p can be divided, n cores."""
+    return 1 / ((1 - p) + p / n)
+
+for n in (8, 64, 1000):
+    print(n, "cores:", round(gain(0.95, n), 1), "times quicker")
+
+hours = 3000 * 40 / 3600
+print("one core:", round(hours, 1), "h, 8 cores:", round(hours / 8, 1), "h")
+
+class Task:                                  # Dask in twenty lines: a call that is only noted down
+    def __init__(self, f, *args):
+        self.f, self.args = f, args
+
+    def compute(self, done=None):
+        done = {} if done is None else done
+        if id(self) not in done:             # a node that is used twice is calculated once
+            values = [a.compute(done) if isinstance(a, Task) else a for a in self.args]
+            done[id(self)] = self.f(*values)
+        return done[id(self)]
+
+loaded = []
+
+def load(name):
+    loaded.append(name)
+    return {"north": 10, "south": 5}[name]
+
+north, south = Task(load, "north"), Task(load, "south")
+total = Task(lambda a, b: a + b, north, south)
+share = Task(lambda a, t: round(a / t, 2), north, total)
+print("planned, loaded so far:", loaded)
+print("share of the north:", share.compute(), "loaded:", loaded)
+total.compute()
+print("a second compute() begins again:", loaded)`, out: `8 cores: 5.9 times quicker
+64 cores: 15.4 times quicker
+1000 cores: 19.6 times quicker
+one core: 33.3 h, 8 cores: 4.2 h
+planned, loaded so far: []
+share of the north: 0.67 loaded: ['north', 'south']
+a second compute() begins again: ['north', 'south', 'north', 'south']
+` },
+  codes: [{ title: 'PYTHON', name: "shops.py", lib: "joblib and Dask", src: `import tempfile
+
+import dask
+from joblib import Memory, Parallel, delayed
+
+def train(shop):
+    if shop == "torn":
+        raise ValueError(f"{shop}: no data")
+    return shop.upper()
+
+if __name__ == "__main__":
+    print(delayed(train)("north")[1:])                       # only a note
+    print(Parallel(n_jobs=2)(delayed(train)(s) for s in ["north", "south"]))
+    factor = 3
+    print(Parallel(n_jobs=2)(delayed(lambda x: x * factor)(i) for i in range(3)))   # lambdas, too
+    try:
+        Parallel(n_jobs=2)(delayed(train)(s) for s in ["north", "torn"])
+    except ValueError as e:
+        print("error:", e)
+
+    calls = []
+    memory = Memory(tempfile.mkdtemp(), verbose=0)
+
+    @memory.cache
+    def slow(x):
+        calls.append(x)
+        return x * 2
+
+    print(slow(2), slow(2), slow(5), "calculated:", calls)   # the second one comes from disk
+
+    @dask.delayed
+    def load(x):
+        calls.append(f"load {x}")
+        return x
+
+    @dask.delayed
+    def add(a, b):
+        return a + b
+
+    calls.clear()
+    data = load(5)
+    goals = [add(data, 1), add(data, 2)]
+    print("planned:", type(goals[0]).__name__, calls)
+    print(dask.compute(*goals, scheduler="synchronous"), calls)   # loaded once
+    calls.clear()
+    for g in goals:
+        g.compute(scheduler="synchronous")
+    print("compute in a loop:", calls)                             # loaded twice`, out: `(('north',), {})
+['NORTH', 'SOUTH']
+[0, 3, 6]
+error: torn: no data
+4 4 10 calculated: [2, 5]
+planned: Delayed []
+(6, 7) ['load 5']
+compute in a loop: ['load 5', 'load 5']
+` }, { title: 'PYTHON', name: "cluster.py", norun: true, src: `import ray
+
+ray.init()                              # this computer; with an address: a cluster
+
+@ray.remote(num_cpus=2)                 # a task: starts at once, somewhere
+def train(shop, weather):
+    return shop, len(weather)
+
+@ray.remote                             # an actor: an object with a state in a worker
+class Progress:
+    def __init__(self):
+        self.done = 0
+    def add(self):
+        self.done += 1
+        return self.done
+
+weather = ray.put(list(range(1000)))    # once into the object store
+progress = Progress.remote()
+refs = [train.remote(s, weather) for s in ("north", "south")]
+while refs:
+    ready, refs = ray.wait(refs)        # the first one that is ready
+    print(ray.get(ready[0]), ray.get(progress.add.remote()))` }],
+  quiz: [["10 percent of a program cannot be divided. What is the greatest possible gain?",["10 times","90 times","No limit with enough cores"],0,"Amdahl: 1 / 0.1 = 10, even with endless cores."],["What does `delayed(f)(x)` do in joblib?",["It starts `f(x)` in a process","It notes down function and arguments","It waits a moment and calls `f(x)`"],1,"Only `Parallel` carries out the notes."],["A loop calls `g.compute()` for 100 Dask goals that use the same table. What happens?",["The table is loaded once","The table is loaded 100 times","An error is raised"],1,"Each `compute()` begins from the start. `dask.compute(*goals)` loads it once."]],
+  cheat: ["Amdahl: `1 / ((1 - p) + p / n)`; 5 % not divisible → at most 20 times.","joblib: `Parallel(n_jobs=-1)(delayed(f)(x) for x in items)`, lambdas and notebooks included.","`Memory(\"cache\").cache`: results on disk, go on after a crash.","Dask: plan first, `dask.compute(*goals)` once; `scheduler=\"synchronous\"` for debugging.","Partitions for data larger than memory; a shuffle is expensive.","Ray: `f.remote(x)` → reference → `ray.get`; class → actor with state.","`OMP_NUM_THREADS=1` if there are many processes.","Better algorithm → larger machine → more machines."],
+}),
+/* == end parallel-frameworks == */
 };

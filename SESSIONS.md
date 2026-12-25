@@ -22,7 +22,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S03** · O · m18 Control Flow & Everyday Syntax + m20 The Standard Library Toolbox (15): 195 hand-made scenes; the last three lessons (logging, argparse, statistics) written by Claude · done 2026-12-25
 - [x] **S04** · O · m16 The Python Platform & Toolchain + m22 Python Version by Version (15): 15 lessons, 195 hand-made scenes, everything written by Claude · done 2026-12-25
 - [x] **S05** · O · m26 Threads in Depth + m28 Professional asyncio (13): 13 lessons, 169 hand-made scenes · done 2026-12-25
-- [ ] **S06** · O · m27 Processes & Parallelism + m29 CPython from the Inside (12)
+- [ ] **S06** · O · m27 Processes & Parallelism + m29 CPython from the Inside (12) · ⏸ partial: m27 done 2026-12-25 (5 lessons, 65 scenes); remaining m29: `pyobject-layout`, `eval-loop-frames`, `adaptive-interpreter-jit`, `memory-allocator`, `gc-internals`, `ast-tools`, `import-hooks`
 - [ ] **S07** · S · m32 Advanced Typing + m33 Testing in Depth (15)
 - [ ] **S08** · S · m35 Data Structures & Algorithms: Foundations + m37 Classic Python Coding Questions (17)
 - [ ] **S09** · S · m38 Databases from Python + m39 SQLAlchemy 2 & Alembic (17)
