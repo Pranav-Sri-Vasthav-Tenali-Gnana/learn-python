@@ -4,7 +4,7 @@
 export async function sheet(mod, id, from = 0, count = 9, at = 1) {
   const [{ Scene }, { fold }, L, P] = await Promise.all([import('/js/scene.js'), import('/js/play.js'), import(`/js/lessons/${mod}.js?` + Date.now()), import(`/js/plays/${mod}.js?` + Date.now())]);
   await document.fonts.ready; document.getElementById('sheet')?.remove();
-  const root = document.createElement('div'); root.id = 'sheet'; root.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0d1017;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;overflow:auto'; document.body.append(root);
+  const root = document.createElement('div'); root.id = 'sheet'; root.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0d1017;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;overflow:auto'; document.body.append(root);
   L.default[id].steps.slice(from, from + count).forEach(s => {
     const sc = P.default[id]?.[s.n]; if (!sc) return; const k = Math.round((sc.frames.length - 1) * at);
     const d = document.createElement('div'); d.style.cssText = 'border:1px solid #333;color:#ddd;font:11px sans-serif'; d.innerHTML = `<div style="position:relative;width:100%;aspect-ratio:1000/520"><svg viewBox="0 0 1000 520" style="width:100%;height:100%"></svg></div><div></div>`; root.append(d);
