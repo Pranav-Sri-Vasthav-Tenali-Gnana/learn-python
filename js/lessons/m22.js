@@ -1065,4 +1065,193 @@ NotImplemented should not be used in a boolean context
   cheat: ["`t\"…{x}…\"` → `Template` with `.strings`, `.interpolations`; iterate over it for the parts.","`Interpolation`: `.value`, `.expression`, `.conversion`, `.format_spec` (nothing is applied by itself).","`annotationlib.get_annotations(obj, format=Format.VALUE | FORWARDREF | STRING)`.","`InterpreterPoolExecutor(4)`: own GIL for each, data is copied.","Linux: the default is `forkserver`; pass data on with arguments or `initializer=`.","`python -m pdb -p PID`, `python -m asyncio ps PID`, `python -m asyncio pstree PID`.","`except A, B:` · `return` in `finally` → SyntaxWarning.","`from compression import zstd` · `uuid.uuid7()` · `map(…, strict=True)` · `Path.copy`, `Path.move` · `heapq.heappush_max`.","Incremental GC: only 3.14.0 to 3.14.4."],
 }),
 /* == end python-314 == */
+/* == python-315 == */
+'python-315': lesson({
+  min: 30,
+  learn: ["Make a slow tool start quickly with `lazy import`","Say what a lazy import postpones, errors included","Use `frozendict` and `sentinel` in the right places","Know what the change to UTF-8 does to old files","Measure a running program with the new profiler","Find the places that break before the upgrade"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["tool","Travel tool","code","a command for the terminal"],["start","Start and speed","gear","lazy import, JIT, profiler"],["lang","New built-ins","type","frozendict, sentinel, [*x for …]"],["file","Files","db","UTF-8 is the default"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The travel tool", h: "Why does `--help` take half a second?", 
+      p: ["`tour` is a command for the terminal. `tour show rome` prints a plan, `tour serve` starts a small website, `tour mail` sends it. At the top of the file are ten imports: asyncio, sqlite3, tkinter, a web server, mail. Every call loads all of them, even `tour --help`, which only prints one line. Measured on an ordinary computer, this takes 492 milliseconds. The users notice it at each call.",
+          "Python 3.15 came out on 9 October 2026. Its most important addition is made exactly for this case: imports that load only when they are needed. It also brings two new built-in types, `frozendict` and `sentinel`, UTF-8 as the default for files, and a profiler that can look into running programs. It gets bugfixes until October 2028 and security fixes until October 2031. In December 2026 some packages are not ready for it yet."],
+      c: ["key","3.15: `lazy import`, `frozendict`, `sentinel`, UTF-8 for files, a new profiler."], on: ["tool"], o: {"mem":{"l":"The travel tool","c":["tour --help","10 imports","492 ms for one line"],"hl":[2]}},
+      f: [["tool","mem","good","10 imports"]], note: "py -3.15 tour.py --help", m: ["tour --help","10 imports","492 ms for one line"] },
+    { tag: "THEORY", n: "Load it later", h: "What does `lazy import` do?", v: "Python 3.15", 
+      p: ["`lazy import sqlite3` binds the name `sqlite3` to a small placeholder. No file is searched and nothing is executed. The first use of the name, for example `sqlite3.connect(…)`, loads the module as usual and puts it in the place of the placeholder. From then on it is an ordinary module, without extra cost. The same works with `lazy from pathlib import Path`. The imports stay at the top of the file, where everybody looks for them.",
+          "In the travel tool the word was put in front of all ten imports, and `--help` now takes 35 milliseconds instead of 492. Nothing else was changed. Before, people wrote the import inside the function for this. That works too, but it spreads the imports over the whole file. `lazy` is a soft keyword: a variable may still have this name. It is only allowed at the level of the module, not in functions, classes or `try` blocks, and not with `*`."],
+      c: ["key","`lazy import x` loads the module at the first use of the name."], on: ["start"], o: {"mem":{"l":"Load it later","c":["lazy import sqlite3","placeholder, nothing loaded","first use loads the module"],"hl":[2]}},
+      f: [["start","mem","good","placeholder, nothing loaded"]], note: "lazy import sqlite3", m: ["lazy import sqlite3","placeholder, nothing loaded","first use loads the module"] },
+    { tag: "PROBLEM", n: "The error comes later", h: "What else is postponed?", v: "Python 3.15", 
+      p: ["Not only the time is postponed but everything that happens during an import. If the package is missing, `lazy import pdfkit` says nothing. The ModuleNotFoundError appears in the middle of the work, when `pdfkit` is used for the first time. The traceback shows both places, the use and the import line. For a tool this is often fine. For a server it is not: it should fail at the start and not with the first customer at night.",
+          "The second trap are modules that do something when they are imported: a plugin that enters itself in a list, a module that sets up logging. If nobody touches the name, it never happens. Such imports stay ordinary. And `try: import x except ImportError:` cannot be lazy, which is a SyntaxError on purpose. The option `-X lazy_imports=all` makes the imports of all modules lazy, also those of packages. It is good for an experiment, but then test everything."],
+      c: ["warn","A missing package shows up only at the first use. Do not make imports with side effects lazy."], bad: ["start"], o: {"mem":{"l":"The error comes later","c":["lazy import pdfkit","not installed, no error","error at pdfkit.from_file(…)"],"hl":[2]}},
+      f: [["start","mem","bad","not installed, no error"]], note: "python -X lazy_imports=all tour.py --help", m: ["lazy import pdfkit","not installed, no error","error at pdfkit.from_file(…)"] },
+    { tag: "CONCEPT", n: "Settings that stay", h: "Why a dictionary that nobody can change?", v: "Python 3.15", 
+      p: ["The defaults of the tool are in a dictionary at module level: `{\"days\": 3, \"hotel\": True}`. One function wrote `options = DEFAULTS` and then `options[\"days\"] = 7`. After that every plan had seven days. With `DEFAULTS = frozendict(days=3, hotel=True)` the second line is a TypeError, right at the place of the mistake. Reading works as with a dict, the order is kept, and `json.dumps` can handle it. A changed version is made with `DEFAULTS | {\"days\": 7}`, which is again a frozendict.",
+          "If all values are hashable, it is hashable too. So it may be a key in a dict, an element of a set, or an argument of a function with `@cache`. Two traps: it is not a subclass of dict, so `isinstance(x, dict)` says False; ask for `collections.abc.Mapping`. And it is frozen only on the outside. A list inside can still be changed, and then there is no hash either. Use tuples inside."],
+      c: ["key","`frozendict` cannot be changed, can be a key, and is no `dict`."], on: ["lang"], o: {"mem":{"l":"Settings that stay","c":["DEFAULTS = frozendict(days=3)","DEFAULTS[\"days\"] = 7","TypeError"],"hl":[2]}},
+      f: [["lang","mem","good","DEFAULTS[\"days\"] = 7"]], note: "options = DEFAULTS | {\"days\": 7}", m: ["DEFAULTS = frozendict(days=3)","DEFAULTS[\"days\"] = 7","TypeError"] },
+    { tag: "CONCEPT", n: "A value for “nothing”", h: "How do you tell None from “not given”?", v: "Python 3.15", 
+      p: ["`change(plan, hotel=None)` should mean: without a hotel. But if the caller gives nothing at all, the old hotel should stay. So None cannot be the default at the same time. People wrote `_MISSING = object()`, and the help showed `hotel=<object object at 0x7f…>`. After a copy with `deepcopy` or through pickle the test with `is` failed as well. Now there is a type for this: `MISSING = sentinel(\"MISSING\")`.",
+          "Its repr is simply `MISSING`. It stays the same object when copied, and pickle works too if the name can be imported from the module. It can be written in hints: `hotel: str | None | MISSING = MISSING`. Always compare it with `is`. Two calls with the same name give two different objects, so create it once at module level. And watch out: a sentinel counts as true. `if hotel:` is therefore not a test for whether something was given."],
+      c: ["key","`MISSING = sentinel(\"MISSING\")`, once in the module, and compared with `is`."], on: ["lang"], o: {"mem":{"l":"A value for “nothing”","c":["change(plan)","hotel is MISSING","the old hotel stays"],"hl":[2]}},
+      f: [["lang","mem","good","hotel is MISSING"]], note: "if hotel is not MISSING: ...", m: ["change(plan)","hotel is MISSING","the old hotel stays"] },
+    { tag: "PROBLEM", n: "The broken letters", h: "Why does the old file fail on Windows?", v: "Python 3.15", 
+      p: ["`open(\"notes.txt\")` without an encoding used to take the one of the system. On Linux and macOS this has long been UTF-8, on a German or Indian Windows usually cp1252. So the same program read the same file differently. On one computer “Köln” was right, on the other it said “KÃ¶ln”. Since 3.15 the default is UTF-8 everywhere. Files that come from the internet, from Git or from an editor are now read correctly on Windows as well.",
+          "The other side are old files that your own program wrote on Windows. The ö is one byte in them, 0xF6, which is not valid UTF-8. So reading ends with a UnicodeDecodeError. Say `encoding=\"cp1252\"` for these files, or convert them once. `encoding=\"locale\"` means: the one of the system, as before. Best write the encoding every time. `python -X warn_default_encoding` shows on the old version all the places where it is missing."],
+      c: ["warn","Without `encoding=` 3.15 reads and writes UTF-8. Old Windows files need `encoding=\"cp1252\"`."], bad: ["file"], o: {"mem":{"l":"The broken letters","c":["old file: K\\xf6ln","open() reads UTF-8","UnicodeDecodeError"],"hl":[2]}},
+      f: [["file","mem","bad","open() reads UTF-8"]], note: "open(\"notes.txt\", encoding=\"cp1252\")", m: ["old file: K\\xf6ln","open() reads UTF-8","UnicodeDecodeError"] },
+    { tag: "CONCEPT", n: "Stars in the comprehension", h: "How do you flatten a list of lists?", v: "Python 3.15", 
+      p: ["Each day of the trip has a list of places, and you want one list of all. Until now it was `[p for day in days for p in day]`, and at every use you have to think which `for` comes first. Now it is `[*day for day in days]`: take each day and unpack it. It also works in sets, `{*day for day in days}`, in generator expressions, and for dictionaries with two stars: `{**d for d in parts}`, where later values win.",
+          "It is only a shorter way to write the same thing. The result, the order and the time are as before. Exactly one level is unpacked, not all of them. Strings are iterable too: `[*w for w in words]` gives single letters, which is seldom wanted. And if the list should be filtered inside, for example only places in Rome, the old form with two `for` is still right. For very large data `itertools.chain.from_iterable` remains a good choice on all versions."],
+      c: ["key","`[*x for x in lists]` unpacks one level. `{**d for d in dicts}` merges."], on: ["lang"], o: {"mem":{"l":"Stars in the comprehension","c":["[[\"Colosseum\", \"Forum\"], [\"Vatican\"]]","[*day for day in days]","3 places in one list"],"hl":[2]}},
+      f: [["lang","mem","good","[*day for day in days]"]], note: "places = [*day for day in days]", m: ["[[\"Colosseum\", \"Forum\"], [\"Vatican\"]]","[*day for day in days]","3 places in one list"] },
+    { tag: "CONCEPT", n: "Look while it runs", h: "Where does `tour serve` spend its time?", v: "Python 3.15", 
+      p: ["The old `cProfile` notes every single call. This slows the program down and distorts the picture, since small functions pay the most. The new `profiling.sampling`, called Tachyon, works from outside. It looks into the process a thousand times a second and writes down which function is running. The program itself does not notice. `python -m profiling.sampling attach 4711` connects to a running server, and `run tour.py` starts a program with it.",
+          "In a test program that waited for 0.3 seconds and then calculated, it showed 47.8 per cent for `load` and 35.9 for `distance`. With `--mode cpu` it leaves out waiting, with `--mode gil` it shows who holds the GIL. `--flamegraph -o out.html` makes a picture, `dump 4711` prints one single stack. It counts samples, not calls; for exact numbers of calls there is the old way, now called `profiling.tracing`. The module `profile` will disappear in 3.17."],
+      c: ["key","`python -m profiling.sampling attach PID` measures from outside, without slowing down."], on: ["start"], o: {"mem":{"l":"Look while it runs","c":["tour serve, process 4711","1000 looks per second","load 47.8 %, distance 35.9 %"],"hl":[2]}},
+      f: [["start","mem","good","1000 looks per second"]], note: "python -m profiling.sampling run --flamegraph -o out.html tour.py", m: ["tour serve, process 4711","1000 looks per second","load 47.8 %, distance 35.9 %"] },
+    { tag: "CONCEPT", n: "Help for newcomers", h: "What if somebody writes `push`?", v: "Python 3.15", 
+      p: ["A colleague comes from JavaScript and writes `places.push(\"Forum\")`. Now the answer is: “'list' object has no attribute 'push'. Did you mean '.append'?”. The interpreter knows a table of the usual names from JavaScript, Java, Ruby and C#. For `{}.put(\"a\", 1)` it says “Use d[k] = v”, for `[1].contains(1)` “Use 'x in list'”, and for `(1, 2).append(3)` it asks whether you meant a list.",
+          "The second improvement looks inside. If `tour.area` does not exist but `tour.inner.area` does, the message says “Did you mean '.inner.area' instead of '.area'?”. This helps when one object wraps another. Many tools of the standard library are now in colour, and `argparse` suggests the right spelling for a mistyped choice by default. As always: read the last line first, and do not write tests that compare the text of such messages."],
+      c: ["key","Names from other languages get the right Python answer."], on: ["tool"], o: {"mem":{"l":"Help for newcomers","c":["places.push(\"Forum\")","'list' has no 'push'","Did you mean '.append'?"],"hl":[2]}},
+      f: [["tool","mem","good","'list' has no 'push'"]], note: "AttributeError: … Did you mean '.append'?", m: ["places.push(\"Forum\")","'list' has no 'push'","Did you mean '.append'?"] },
+    { tag: "THEORY", n: "Faster again", h: "How much do the JIT and the new interpreter give?", v: "Python 3.15", 
+      p: ["The JIT was rebuilt. It no longer guesses the way through the code but records what is really executed, and it keeps values in registers. The notes speak of 7 to 8 per cent more speed on Linux with x86-64, and 11 to 12 per cent on a Mac with Apple chips, on average over many test programs. Single programs lie between 15 per cent slower and twice as fast. It is still called experimental and is off by default: `PYTHON_JIT=1`.",
+          "On Windows the official 64-bit version now uses the interpreter with tail calls, and you get this gain without doing anything. For the free-threaded build there is now a stable interface for C extensions, called `abi3t`. A package can offer one file for several versions, and this will make many more packages available. For the travel tool all of this hardly matters. Its problem was the start, and there one word brought more than any JIT."],
+      c: ["key","JIT: 7 to 12 per cent on average, still off. The start is a matter of `lazy import`."], on: ["start"], o: {"mem":{"l":"Faster again","c":["--help: 492 ms","JIT: hardly anything","lazy import: 35 ms"],"hl":[2]}},
+      f: [["start","mem","good","JIT: hardly anything"]], note: "PYTHON_JIT=1 python tour.py show rome", m: ["--help: 492 ms","JIT: hardly anything","lazy import: 35 ms"] },
+    { tag: "CONCEPT", n: "Small additions", h: "What else belongs in the travel tool?", v: "Python 3.15", 
+      p: ["`re.match` surprises everybody once, because it only looks at the beginning of the text. The same function is now also called `re.prefixmatch`, which says what it does. `TaskGroup.cancel()` ends a group of tasks early, for example as soon as the first of three weather services has answered; before, you needed an exception of your own for it. `threading.serialize_iterator` wraps a generator so that several threads can take from it.",
+          "Checkers understand more, too. `class Plan(TypedDict, closed=True)` allows no further keys, and `extra_items=int` allows them if they are of type int. `TypeForm[T]` is for functions that receive a type, such as `int | None`. `json.loads` can return unchangeable data with `object_pairs_hook=frozendict, array_hook=tuple`. And functions for whole numbers, such as `gcd` and `isqrt`, have a home of their own in `math.integer`; the old names in `math` still work."],
+      c: ["key","`re.prefixmatch`, `TaskGroup.cancel`, closed TypedDicts: small, but useful."], on: ["lang"], o: {"mem":{"l":"Small additions","c":["re.prefixmatch(\"rome\", \"to rome\")","looks only at the start","None"],"hl":[2]}},
+      f: [["lang","mem","good","looks only at the start"]], note: "json.loads(text, object_pairs_hook=frozendict, array_hook=tuple)", m: ["re.prefixmatch(\"rome\", \"to rome\")","looks only at the start","None"] },
+    { tag: "PROBLEM", n: "What breaks", h: "Which lines must change before the upgrade?", v: "Python 3.15", 
+      p: ["The date of a trip was read with `strptime(\"24.12.\", \"%d.%m.\")`. Now this is a ValueError. A day without a year is not clear, because 29 February exists only in some years. Add a year to both the text and the format. `sqlite3.connect(path, 5)` fails, since everything after the path must be given by name: `timeout=5`. The modules `sre_parse`, `sre_compile` and `sre_constants`, which some packages used for regular expressions, are gone.",
+          "Also gone are `http.server.CGIHTTPRequestHandler`, `load_module()` in import tools and `NamedTuple(\"P\", x=int)` with keywords. All of these gave a DeprecationWarning in the versions before, only nobody looked. So the way is always the same: let your tests run on 3.14 with `-W error::DeprecationWarning` and repair what appears. Then change to 3.15. And in December 2026 first check whether your packages already offer files for it."],
+      c: ["warn","`%d` without a year is a ValueError. Run the tests on 3.14 with warnings as errors first."], bad: ["tool"], o: {"mem":{"l":"What breaks","c":["strptime(\"24.12.\", \"%d.%m.\")","day without a year","ValueError"],"hl":[2]}},
+      f: [["tool","mem","bad","day without a year"]], note: "datetime.strptime(\"24.12.2026\", \"%d.%m.%Y\")", m: ["strptime(\"24.12.\", \"%d.%m.\")","day without a year","ValueError"] },
+    { tag: "RECAP", n: "What we take", h: "What does the tool look like on 3.15?", 
+      p: ["The heavy imports of the tool are lazy, only the one that sets up logging is not. `--help` answers in 35 milliseconds. The defaults are a frozendict, “not given” is a sentinel, and every `open` names its encoding, so the version of Python no longer matters there. When the website is slow, somebody attaches the profiler for ten seconds. Because the tool is only used inside the company, it may demand `requires-python = \">=3.15\"`.",
+          "A library that others install must wait longer: `lazy import` is a SyntaxError on 3.14, already when the file is read. For this case there is `__lazy_modules__ = [\"sqlite3\"]` at the top of the file, before ordinary imports. Old versions ignore it, 3.15 loads these modules late. In an interview lazy imports will be the usual question. Explain also what is postponed with them: the errors, and everything that a module does while it is imported."],
+      c: ["key","Tools gain at once from 3.15. Libraries use `__lazy_modules__` until 3.14 is no longer supported."], on: ["tool"], o: {"mem":{"l":"What we take","c":["library for 3.13 to 3.15","__lazy_modules__ = [\"sqlite3\"]","lazy on 3.15, ordinary before"],"hl":[2]}},
+      f: [["tool","mem","good","__lazy_modules__ = [\"sqlite3\"]"]], note: "__lazy_modules__ = [\"sqlite3\"]", m: ["library for 3.13 to 3.15","__lazy_modules__ = [\"sqlite3\"]","lazy on 3.15, ordinary before"],
+      table: [["Subject","New in 3.15","Watch out"],["lazy import","loads at the first use","errors and side effects come later"],["frozendict","cannot be changed, can be a key","no dict, lists inside stay changeable"],["sentinel(\"X\")","clear “not given”","compare with is; counts as true"],["open() without encoding","UTF-8 everywhere","old files in cp1252"],["[*x for x in xs]","unpacks one level","strings become letters"],["profiling.sampling","measures from outside","samples, not numbers of calls"]] },
+  ],
+  code: { title: 'PYTHON', name: "tour.py", py: "3.15", src: `import re
+import sys
+import traceback
+from datetime import datetime
+lazy import colorsys
+lazy import pdfkit                               # not installed, and still no error here
+
+print("loaded:", "colorsys" in sys.modules)
+print(colorsys.rgb_to_hsv(1, 0, 0), "loaded:", "colorsys" in sys.modules)
+try:
+    pdfkit.from_file("plan.html", "plan.pdf")
+except ModuleNotFoundError as e:
+    print("only now:", e)
+
+DEFAULTS = frozendict(days=3, hotel=True)
+try:
+    DEFAULTS["days"] = 7
+except TypeError as e:
+    print(e)
+print(DEFAULTS | {"days": 7}, isinstance(DEFAULTS, dict), {DEFAULTS: "a key"}[frozendict(hotel=True, days=3)])
+
+MISSING = sentinel("MISSING")
+
+def change(plan, hotel=MISSING):
+    if hotel is not MISSING:                     # None is a real value here
+        plan = plan | {"hotel": hotel}
+    return plan
+
+plan = {"city": "Rome", "hotel": "Sole"}
+print(MISSING, change(plan), change(plan, hotel=None))
+
+days = [["Colosseum", "Forum"], ["Vatican"]]
+print([*day for day in days], {**d for d in [{"a": 1, "b": 1}, {"b": 2}]})
+
+for action in (lambda: days.push("x"), lambda: {}.put("a", 1), lambda: "a".toUpperCase()):
+    try:
+        action()
+    except AttributeError as e:
+        print(traceback.format_exception_only(e)[-1].strip())
+
+print(re.prefixmatch("rome", "to rome"), re.search("rome", "to rome").span())
+try:
+    datetime.strptime("24.12.", "%d.%m.")
+except ValueError as e:
+    print(str(e)[:58])`, out: `loaded: False
+(0.0, 1.0, 1) loaded: True
+only now: No module named 'pdfkit'
+'frozendict' object does not support item assignment
+frozendict({'days': 7, 'hotel': True}) False a key
+MISSING {'city': 'Rome', 'hotel': 'Sole'} {'city': 'Rome', 'hotel': None}
+['Colosseum', 'Forum', 'Vatican'] {'a': 1, 'b': 2}
+AttributeError: 'list' object has no attribute 'push'. Did you mean '.append'?
+AttributeError: 'dict' object has no attribute 'put'. Use d[k] = v.
+AttributeError: 'str' object has no attribute 'toUpperCase'. Did you mean '.upper'?
+None (3, 7)
+Day of month directive '%d' may not be used without a year
+` },
+  codes: [{ title: 'PYTHON', name: "letters.py", src: `import tempfile
+from pathlib import Path
+
+old = Path(tempfile.gettempdir()) / "tour_notes.txt"
+old.write_bytes("Köln".encode("cp1252"))         # written long ago on Windows
+try:
+    old.read_text(encoding="utf-8")              # what 3.15 does if no encoding is given
+except UnicodeDecodeError as e:
+    print("byte", hex(e.object[e.start]), "is not UTF-8")
+
+def convert(path, source="cp1252"):
+    """Rewrite an old file in UTF-8. A file that is already UTF-8 stays as it is."""
+    data = path.read_bytes()
+    try:
+        data.decode("utf-8")
+        return "already UTF-8"
+    except UnicodeDecodeError:
+        path.write_text(data.decode(source), encoding="utf-8")
+        return "converted"
+
+print(convert(old), convert(old), old.read_text(encoding="utf-8"))
+print("Köln".encode("utf-8").decode("cp1252"))   # the opposite mistake
+old.unlink()
+
+# The same ideas for versions before 3.15
+from itertools import chain
+from types import MappingProxyType
+
+DEFAULTS = MappingProxyType({"days": 3})         # a view that cannot be written to
+try:
+    DEFAULTS["days"] = 7
+except TypeError as e:
+    print(e)
+
+days = [["Colosseum", "Forum"], ["Vatican"]]
+print([p for day in days for p in day] == list(chain.from_iterable(days)))
+
+class Missing:
+    def __repr__(self):
+        return "MISSING"
+    def __copy__(self):
+        return self
+    def __deepcopy__(self, memo):
+        return self
+
+MISSING = Missing()
+print(MISSING, bool(MISSING), MISSING is None)`, out: `byte 0xf6 is not UTF-8
+converted already UTF-8 Köln
+KÃ¶ln
+'mappingproxy' object does not support item assignment
+True
+MISSING True False
+` }],
+  quiz: [["`lazy import pdfkit`, and the package is not installed. What happens?",["ModuleNotFoundError in this line","ModuleNotFoundError at the first use of the name","pdfkit becomes None"],1,"The search for the module is postponed too. The traceback shows both places."],["What does `isinstance(frozendict(a=1), dict)` give?",["True","False","TypeError"],1,"frozendict inherits directly from object. For all kinds of dictionaries ask for collections.abc.Mapping."],["On 3.15 a program on Windows reads an old file from 2019 with `open(\"notes.txt\")` and gets a UnicodeDecodeError. Why?",["The file is damaged","The default is now UTF-8, and the file is in cp1252","open needs a mode since 3.15"],1,"Give encoding=\"cp1252\" for this file, or convert it once."]],
+  cheat: ["`lazy import x` / `lazy from x import y`: only at module level; loads at the first use.","`__lazy_modules__ = [\"x\"]`: the same for code that must also run on older versions.","`python -X lazy_imports=all`: everything lazy, for experiments.","`frozendict(a=1)`: cannot be changed, hashable if its values are; `d | {…}` gives a new one.","`MISSING = sentinel(\"MISSING\")`, compare with `is`.","`[*x for x in xs]`, `{**d for d in ds}`.","Text files: UTF-8 is the default; `encoding=\"locale\"` for the one of the system.","`python -m profiling.sampling run | attach PID | dump PID`, `--flamegraph -o out.html`, `--mode cpu`.","Broken: `%d` without a year, `sqlite3.connect(path, 5)`, `sre_parse`, `CGIHTTPRequestHandler`."],
+}),
+/* == end python-315 == */
 };

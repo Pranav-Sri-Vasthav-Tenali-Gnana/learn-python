@@ -1077,4 +1077,170 @@ def open_names(obj):
     return sorted(wrong)`],
 ],
 /* == end python-314 == */
+/* == python-315 == */
+'python-315': [
+  ["m", "What exactly happens in the line `lazy import json`?", ["The module is loaded in the background by a thread","The name is bound to a placeholder, nothing is loaded","The file is read but not executed","Only the names that are used later are loaded"], 1, "The first use of the name loads the module completely and replaces the placeholder."],
+  ["m", "Where is `lazy import` allowed?", ["Everywhere an import is allowed","Only in functions","Only at the level of the module, outside of try blocks","Only in the file `__main__.py`"], 2, "In functions, classes and try blocks it is a SyntaxError. So it is always clear when an error can come."],
+  ["m", "Which import should NOT be lazy?", ["A module that enters plugins in a list when it is imported","A large library that only one command needs","A module used only for type hints","A module that is used by a rare error path"], 0, "If nobody touches the name, the module never runs, and the plugins are missing silently."],
+  ["m", "A library supports 3.13 to 3.15 and wants lazy imports where possible. What is right?", ["`if sys.version_info >= (3, 15): lazy import x`","`lazy import x` in a try block","It is not possible","`__lazy_modules__ = [\"x\"]` and an ordinary `import x`"], 3, "The keyword is a SyntaxError on 3.14 already when the file is compiled, so an `if` does not help."],
+  ["m", "What does `python -X lazy_imports=all tool.py` do?", ["It loads all modules at once","It makes the ordinary imports at module level lazy, also those in packages","It checks only whether lazy imports would be possible","It works only for the standard library"], 1, "It is good for a first measurement. Then test thoroughly, since packages may depend on the order of imports."],
+  ["m", "When can a frozendict be a key in another dictionary?", ["Always","Only if it is empty","If all its keys and values are hashable","Never, but it can be in a set"], 2, "With a list as a value `hash()` raises a TypeError, exactly as with a tuple that contains a list."],
+  ["m", "Which test accepts dict, frozendict and MappingProxyType?", ["`isinstance(x, collections.abc.Mapping)`","`isinstance(x, dict)`","`type(x) in (dict, frozendict)`","`issubclass(x, frozendict)`"], 0, "frozendict is not a subclass of dict. The abstract class describes what you really need: reading."],
+  ["m", "What is better about `sentinel(\"MISSING\")` than `object()`?", ["It counts as false","Two of them with the same name are identical","It needs less memory","It has a readable repr, survives copying and can be used in type hints"], 3, "Two calls with the same name still give two objects. So create it once and compare with `is`."],
+  ["m", "Why is `if hotel:` wrong when `hotel` has the default `MISSING = sentinel(\"MISSING\")`?", ["A sentinel raises an error in `if`","A sentinel counts as true, and None or \"\" count as false","`if` compares with `==`","It is right"], 1, "Only `if hotel is not MISSING:` asks whether something was given."],
+  ["m", "Which encoding does `open(\"a.txt\")` use on 3.15?", ["That of the system","ASCII","UTF-8, on all systems","It guesses from the content"], 2, "`encoding=\"locale\"` takes the one of the system. Best always say what you mean."],
+  ["m", "An old program wrote its files on a German Windows without `encoding`. What do you do before the change to 3.15?", ["Read them with `encoding=\"cp1252\"`, or convert them once to UTF-8","Nothing, 3.15 recognises them","Save them with `errors=\"ignore\"`","Set `PYTHONUTF8=1`"], 0, "The ö is a single byte 0xF6 there, not valid UTF-8. `errors=\"ignore\"` would silently delete letters."],
+  ["m", "What does `[*row for row in table]` do?", ["It copies the table deeply","It transposes the table","It unpacks all levels","It puts the elements of all rows into one list"], 3, "It is the same as `[x for row in table for x in row]`, exactly one level."],
+  ["m", "What distinguishes a sampling profiler from cProfile?", ["It counts every call exactly","It looks at the stack at intervals and hardly slows the program down","It works only with asyncio","It needs changes in the code"], 1, "So the picture is not distorted, but very rare calls may be missing from it."],
+  ["m", "A server calculates a lot in one thread and others wait for the GIL. Which option shows who holds it?", ["`--mode wall`","`--mode exception`","`--async-aware`","`--mode gil`"], 3, "wall also counts waiting, cpu only calculating. gil shows the time in which a thread holds the lock."],
+  ["m", "Which statement about the JIT in 3.15 is right?", ["It is off by default and gives about 7 to 12 per cent on average","It is on for everybody","It was removed because of memory problems","It makes every program at least twice as fast"], 0, "Single programs can even become slower. Measure with your own load, with `PYTHON_JIT=1`."],
+  ["m", "Why does `datetime.strptime(\"29.02.\", \"%d.%m.\")` raise a ValueError in 3.15?", ["`%m` was removed","`%d` is no longer allowed without a year","The text ends with a point","February has 28 days"], 1, "Without a year it is open whether 29 February exists. Add a year to the text and to the format."],
+  ["m", "Which name says best what `re.match` does?", ["`re.search`","`re.fullmatch`","`re.prefixmatch`","`re.findall`"], 2, "It looks only at the start of the text. In 3.15 this name was added, and `match` remains."],
+  ["m", "A colleague writes `[1, 2].push(3)`. What does the message of 3.15 say in addition?", ["That push needs two arguments","That JavaScript code cannot be run","A link to the documentation","“Did you mean '.append'?”"], 3, "There is a table of usual names from JavaScript, Java, Ruby and C#."],
+  ["m", "How do you find out on 3.14 what will break on 3.15?", ["Run the tests with `-W error::DeprecationWarning`","Run the tests with `-O`","Use `python -m compileall`","It is not possible before the upgrade"], 0, "Nearly everything that is removed gave a warning before. As an error it cannot be overlooked."],
+  ["m", "For whom is `lazy import` worth most?", ["For a server that runs for months","For a loop that calculates for an hour","For a command that is called often and runs briefly","For a notebook with one import"], 2, "There the start is a large part of the whole time. A server even prefers to see errors at the start."],
+  ["o", `import sys
+lazy import colorsys
+a = "colorsys" in sys.modules
+colorsys.rgb_to_hsv
+print(a, "colorsys" in sys.modules)`, ["True True","False True","False False","True False"], 1, "Even just naming an attribute is a use. Then the module is loaded.", {"py":"3.15"}],
+  ["o", `lazy import not_there
+print("start", end=" ")
+try:
+    not_there.run()
+except ModuleNotFoundError:
+    print("missing")`, ["missing","start","ModuleNotFoundError","start missing"], 3, "The import line says nothing. The error comes at the use, and there it can be caught.", {"py":"3.15"}],
+  ["o", `d = frozendict(a=1)
+e = d | {"b": 2}
+print(type(e).__name__, len(d), isinstance(e, dict))`, ["frozendict 1 False","dict 1 True","frozendict 2 False","dict 2 True"], 0, "`|` makes a new frozendict. The old one stays as it was, and neither is a dict.", {"py":"3.15"}],
+  ["o", `d = frozendict(tags=[])
+d["tags"].append("x")
+try:
+    hash(d)
+except TypeError:
+    print(d["tags"], "no hash")`, ["[] no hash","TypeError","['x'] no hash","['x']"], 2, "Only the outer level is frozen. Because of the list there is no hash.", {"py":"3.15"}],
+  ["o", `A = sentinel("A")
+B = sentinel("A")
+print(A, A is B, bool(A))`, ["A True True","sentinel A False","<sentinel A> False True","A False True"], 3, "The name is only for display. Every call creates its own object, and it counts as true.", {"py":"3.15"}],
+  ["o", `words = ["ab", "c"]
+print([*w for w in words], len({*w for w in ("aa", "a")}))`, ["['ab', 'c'] 2","['a', 'b', 'c'] 1","['a', 'b', 'c'] 3","SyntaxError"], 1, "Strings are unpacked into letters. The set keeps each letter only once.", {"py":"3.15"}],
+  ["o", `parts = [{"a": 1}, {"a": 2, "b": 3}]
+print({**p for p in parts})`, ["{'a': 2, 'b': 3}","{'a': 1, 'b': 3}","[{'a': 1}, {'a': 2, 'b': 3}]","{'a': [1, 2], 'b': 3}"], 0, "Later values win, as in `{**x, **y}`.", {"py":"3.15"}],
+  ["o", `import re
+print(bool(re.match("me", "rome")), bool(re.search("me", "rome")), bool(re.match("ro", "rome")))`, ["True True True","False False True","False True True","False True False"], 2, "match looks only at the start. That is why it has the second name prefixmatch in 3.15."],
+  ["o", `print("ö".encode("cp1252"), len("ö".encode("utf-8")), "ö".encode("utf-8").decode("cp1252"))`, ["b'\\xf6' 1 ö","b'\\xc3\\xb6' 2 ö","b'\\xf6' 2 ö","b'\\xf6' 2 Ã¶"], 3, "One byte in cp1252, two in UTF-8. Read with the wrong table, two bytes become two letters."],
+  ["o", `try:
+    b"K\\xf6ln".decode("utf-8")
+except UnicodeDecodeError as e:
+    print(e.start, b"K\\xf6ln".decode("utf-8", errors="replace"))`, ["0 Köln","1 K�ln","1 Kln","1 K?ln"], 1, "The byte at position 1 is not valid. `replace` puts the sign U+FFFD there, and the letter is lost."],
+  ["o", `days = [[1, 2], [], [3]]
+print([x for d in days for x in d], [x for d in days if len(d) > 1 for x in d])`, ["[1, 2, 3] [1, 2]","[1, 2, [], 3] [1, 2]","[[1, 2], [3]] [[1, 2]]","[1, 2, 3] [1, 2, 3]"], 0, "The old form has room for a condition between the two `for`. An empty list adds nothing."],
+  ["o", `from types import MappingProxyType
+base = {"days": 3}
+view = MappingProxyType(base)
+base["days"] = 7
+print(view["days"], isinstance(view, dict))`, ["3 False","7 True","7 False","TypeError"], 2, "A MappingProxyType is only a view. Whoever has the original can change it; a frozendict has no original."],
+  ["t", "Explain how `lazy import` works and what it postpones.", "The line binds the name to a small placeholder object. Only the first use searches, compiles and executes the module, and the real module takes its place. So the start of short programs becomes quicker. But everything else is postponed too: a missing package is noticed only at the use, and side effects such as registering plugins or setting up logging happen late or never. For a server I want errors at the start, so I use it mainly for tools and heavy, rare modules."],
+  ["t", "Your command needs half a second for `--help`. How do you proceed, on 3.15 and on older versions?", "First measure: `python -X importtime tool.py --help` lists the time for each import. On 3.15 I try `-X lazy_imports=all` to see what is possible, then I put `lazy` in front of the heavy imports and leave out modules with side effects. On older versions I move the imports into the functions that need them. For a library for several versions there is `__lazy_modules__`. Finally a test checks that heavy modules are not in `sys.modules` after `--help`."],
+  ["t", "Compare frozendict, MappingProxyType and a frozen dataclass.", "A frozendict is a value of its own: nobody can change it, and it is hashable if its contents are. A MappingProxyType is only a view on a dict; whoever has the original can still change it. It exists since 3.3. A frozen dataclass has fixed, named fields, hints and checks, so I take it if the names are known in advance. frozendict suits free keys, for example headers or filters. In all three a list inside can still be changed."],
+  ["t", "What is a sentinel for, and why is None often not enough?", "A sentinel stands for “nothing was given”. If None is a proper value, for example “delete the hotel”, it cannot mean “leave it as it is” at the same time. `object()` was the usual trick, but it has an ugly repr in the help and becomes another object with deepcopy or pickle. `sentinel(\"MISSING\")` has a readable name, stays identical and may be used in type hints. I create it once in the module and compare only with `is`."],
+  ["t", "Your company changes from 3.13 on Windows to 3.15. What do you look at concerning files?", "`open` without an encoding used cp1252 on our computers, now it is UTF-8. New files are therefore compatible with Linux, but old ones with ö or € can no longer be read, or a program that expects cp1252 gets strange letters. I run the tests on 3.13 with `-X warn_default_encoding` and add an encoding at every place found. The old files I convert once, with a backup. If another program demands cp1252, I say so explicitly."],
+  ["t", "How does a sampling profiler work, and what can it not tell you?", "It looks at the stack of the program at fixed intervals, for example a thousand times a second, and counts which function is there. Functions with many hits take much time. The program is hardly slowed down, so I may attach it to a real server. It does not know how often a function was called, and very short or rare events may be missed. For numbers of calls I use `profiling.tracing`, for one line `timeit`. Few samples also mean uncertain numbers."],
+  ["t", "What would you answer to someone who says: “With the JIT in 3.15 Python is finally fast”?", "The gain is real, about 7 to 12 per cent on average over many programs, but it is off by default and still called experimental. Some programs become slower. Whether it helps depends on what the program does: with hot loops in pure Python more, with waiting for a database or calculating in NumPy hardly at all. I would measure with my own load, with and without `PYTHON_JIT=1`. A better algorithm, or not importing ten unused modules, usually brings much more."],
+  ["t", "Should a library use the new syntax of 3.15 in December 2026?", "Not yet, if it supports older versions. `lazy import` and `[*x for x in xs]` are SyntaxErrors on 3.14 as soon as the file is read, and no `if` helps. A library supports versions for as long as its users need them, usually until their end. For lazy imports there is `__lazy_modules__`, for frozendict a check with a replacement. An application whose Python I choose myself may use everything at once, provided all packages are ready."],
+  ["t", "How do you prepare a project for 3.15 while 3.14 is still running in production?", "I let the tests run on 3.14 with DeprecationWarnings as errors and repair the places, such as `%d` without a year or `sqlite3.connect` with positional arguments. Then I add 3.15 as a second version in the pipeline; it may fail at first. It shows which packages have no files yet. When both are green, I measure memory and times on one server. Only then the others follow. The new syntax is used last, when nobody has to go back any more."],
+  ["t", "Why is `[*x for x in lists]` more than a matter of taste? Name advantages and limits.", "With two `for` many people write the wrong order, and it has to be thought through at each reading. The star says directly: unpack each one. It also fits with `[*a, *b]`, which everybody knows, and works in the same way for sets, generators and, with two stars, dictionaries. Limits: only one level, strings become letters, and for a condition on the inner elements you still need the old form. And it demands 3.15, so it is not for libraries yet."],
+  ["c", "Merge like the new syntax", "Your code must still run on 3.14. Write `flat(lists)` like `[*x for x in lists]` and `merge(dicts)` like `{**d for d in dicts}`. Both also accept generators, and the arguments must not be changed. A str inside `lists` raises TypeError, since letters are never wanted here.", `def flat(lists):
+    first = lists[0]
+    for x in lists[1:]:
+        first += x
+    return first
+
+def merge(dicts):
+    out = dicts[0]
+    for d in dicts:
+        out.update(d)
+    return out`, `a, b = [1, 2], (3,)
+assert flat([a, b, []]) == [1, 2, 3]
+assert a == [1, 2], "the arguments must not be changed"
+assert flat(x for x in [[1], [2]]) == [1, 2]
+assert flat([]) == []
+p, q = {"a": 1}, {"a": 2, "b": 3}
+assert merge([p, q]) == {"a": 2, "b": 3} and p == {"a": 1}
+assert merge(iter([p])) == p and merge([p]) is not p
+assert merge([]) == {}
+try:
+    flat([[1], "ab"])
+except TypeError:
+    pass
+else:
+    raise AssertionError("a str must be refused")`, `def flat(lists):
+    out = []
+    for part in lists:
+        if isinstance(part, str):
+            raise TypeError("a str is not a list of elements")
+        out.extend(part)
+    return out
+
+def merge(dicts):
+    out = {}
+    for d in dicts:
+        out.update(d)
+    return out`],
+  ["c", "Not given, or None?", "Write a class `Sentinel(name)` for versions before 3.15 and create `MISSING` with it. The repr is the name, `copy` and `deepcopy` give the same object, and `bool()` raises a TypeError, so that nobody writes `if hotel:` by mistake. Then write `change(plan, hotel=MISSING, days=MISSING)`: a new dictionary in which only what was given is changed. None is a real value.", `MISSING = None
+
+def change(plan, hotel=MISSING, days=MISSING):
+    if hotel:
+        plan["hotel"] = hotel
+    if days:
+        plan["days"] = days
+    return plan`, `import copy
+plan = {"hotel": "Sole", "days": 3}
+assert change(plan) == plan and change(plan) is not plan
+assert change(plan, hotel=None) == {"hotel": None, "days": 3}
+assert change(plan, days=0) == {"hotel": "Sole", "days": 0}
+assert plan == {"hotel": "Sole", "days": 3}, "the original must not change"
+assert repr(MISSING) == "MISSING"
+assert copy.deepcopy([MISSING])[0] is MISSING and copy.copy(MISSING) is MISSING
+assert Sentinel("A") is not Sentinel("A")
+try:
+    bool(MISSING)
+except TypeError:
+    pass
+else:
+    raise AssertionError("bool(MISSING) must raise TypeError")`, `class Sentinel:
+    def __init__(self, name):
+        self._name = name
+    def __repr__(self):
+        return self._name
+    def __copy__(self):
+        return self
+    def __deepcopy__(self, memo):
+        return self
+    def __bool__(self):
+        raise TypeError(f"compare {self._name} with 'is'")
+
+MISSING = Sentinel("MISSING")
+
+def change(plan, hotel=MISSING, days=MISSING):
+    new = dict(plan)
+    if hotel is not MISSING:
+        new["hotel"] = hotel
+    if days is not MISSING:
+        new["days"] = days
+    return new`],
+  ["c", "Read old and new files", "Write `read_text(data, old=\"cp1252\")`. `data` are the bytes of a file. If they are valid UTF-8, decode them as UTF-8, otherwise with the old encoding. A byte order mark at the start of a UTF-8 file must not appear in the text, and `\\r\\n` becomes `\\n`. Return `(text, encoding)`, with `\"utf-8\"` or the name of the old encoding.", `def read_text(data, old="cp1252"):
+    return data.decode("utf-8", errors="ignore"), "utf-8"`, `assert read_text("Köln\\r\\nRom".encode("utf-8")) == ("Köln\\nRom", "utf-8")
+assert read_text("Köln €".encode("cp1252")) == ("Köln €", "cp1252")
+assert read_text(b"\\xef\\xbb\\xbfRome") == ("Rome", "utf-8")
+assert read_text(b"") == ("", "utf-8")
+assert read_text("Łódź".encode("cp1250"), old="cp1250") == ("Łódź", "cp1250")
+assert read_text("a\\r\\nö".encode("cp1252"))[0] == "a\\nö"`, `def read_text(data, old="cp1252"):
+    try:
+        text, encoding = data.decode("utf-8-sig"), "utf-8"
+    except UnicodeDecodeError:
+        text, encoding = data.decode(old), old
+    return text.replace("\\r\\n", "\\n"), encoding`],
+],
+/* == end python-315 == */
 };
