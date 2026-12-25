@@ -78,5 +78,6 @@ node tools/checktests.mjs <ids>       # 45 = 20/12/10/3, options, explanations, 
 node tools/verify-python.mjs <ids>    # runs lesson code, o answers, c starter and solution on CPython
 node tools/checkplays.mjs <modules>   # scenes: step names, captions, overlaps, text width
 node tools/serve.mjs 5181             # local preview
+#   browser console: (await import("/tools/sheet.js")).sheet("m19", "dict-internals", 0, 9, .6) shows nine scenes at once
 #   browser console: (await import('/tools/walkplays.js')).walk(['m19']) draws every beat with the real fonts; no ids = all
 ```
