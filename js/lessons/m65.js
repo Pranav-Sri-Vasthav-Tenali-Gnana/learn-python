@@ -1056,4 +1056,190 @@ print("4:", [len(surprising()) for _ in range(3)], [len(clear()) for _ in range(
   cheat: ["`//` rounds down, `round` to the even one, `-2 ** 2` is −4, comparisons are chained.","`and`/`or` return one of the values. `[] == False` is False, `not []` is True.","Strings: every method gives a new one. `strip(\"abc\")` removes characters, not a word.","`sort`, `append`, `reverse` return None. `[[0] * 2] * 2` is one list twice.","`{1: …, True: …}` is one key: first key, last value. `{}` is a dict.","Assignment never copies. `+=` changes lists in place, `+` makes a new one.","Defaults once at `def`. Closures look at the variable late: `lambda i=i: i`.","finally always runs, the return value is fixed before. Reading falls back to the class, writing does not."],
 }),
 /* == end interview-python-output == */
+/* == interview-python-vs-java == */
+'interview-python-vs-java': lesson({
+  min: 40,
+  learn: ["Compare how Java and Python run, type and store","Avoid the false friends: ==, /, private, overloading, checked exceptions","Translate streams, interfaces and builders into good Python","Compare threads, virtual threads and asyncio fairly","Map the tools of one world to those of the other","Answer “Java or Python?” with the project in mind"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["java","Java","code","JVM, static types"],["py","Python","code","CPython, dynamic types"],["false","False friends","bug","looks the same, is not"],["pick","Choice","scale","which one for what"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two languages, one head", h: "What does an interviewer want from a comparison?", 
+      p: ["“You know Java and Python. What is the difference?” Many candidates answer “Python is slower and shorter”. That is not wrong, but it ends the talk. A good answer names three axes: when types are checked, how the program is executed, and how work at the same time is organised. To each belongs a consequence for daily work. Java finds a wrong type before the start, Python with a type checker or at run time. The JVM gets fast while running, CPython starts at once.",
+          "This lesson goes through both worlds in pairs. Each table has Java on the left and Python on the right. If you come from Java, look for the false friends, that is, things which look the same and behave differently. If you come from Python, read the tables from right to left. The programs are Python, but they imitate Java where this shows the difference. The sister course on Java covers its side in depth."],
+      c: ["key","Three axes: when are types checked, how does it run, how does work at the same time look."], on: ["java"], o: {"mem":{"l":"Two languages, one head","c":["“the difference?”","types, running, concurrency","a consequence for each"],"hl":[2]}},
+      f: [["java","mem","good","types, running, concurrency"]], note: "javac Shop.java → Shop.class → JVM      shop.py → bytecode → CPython", m: ["“the difference?”","types, running, concurrency","a consequence for each"],
+      table: [["Question","Java","Python"],["When are types checked?","when compiling","by a checker, or at run time"],["What runs?","bytecode, then machine code by JIT","bytecode in an interpreter"],["Smallest program?","`void main()` in a file (since 25)","one line"]] },
+    { tag: "BRIDGE", n: "Running", h: "Both have bytecode. Why is Java faster?", 
+      p: ["Java is translated by `javac` into class files, and the JVM starts by interpreting them. It counts which methods run often and turns these into machine code, with knowledge from the run: which types really occur, which branch is hardly ever taken. After some seconds a loop over numbers is about as fast as in C. CPython translates while importing and mostly stays with interpreting. Since 3.11 the instructions adapt to the types they see, and a JIT is included only as an experiment.",
+          "Therefore for a pure loop Java is often ten to fifty times faster; the number depends strongly on the program. But most programs are not pure loops. A web service waits for the database, and a data analysis runs in NumPy or Polars, that is, in C or Rust. In return Python starts in some hundredths of a second, while a big Java application needs seconds to start and to warm up. With GraalVM native images Java closes this gap, at the price of long builds."],
+      c: ["key","The JVM compiles hot code to machine code. CPython interprets, and leaves heavy work to libraries."], on: ["java"], o: {"mem":{"l":"Running","c":["a loop over a billion numbers","JVM: machine code · CPython: bytecode","Java far ahead"],"hl":[2]}},
+      f: [["java","mem","good","JVM: machine code · CPython: bytecode"]], note: "heavy work in Python: numpy, polars, or a Rust extension", m: ["a loop over a billion numbers","JVM: machine code · CPython: bytecode","Java far ahead"],
+      table: [["Topic","Java","Python"],["Start","slower, then warms up","quick, no warming up"],["Pure loops","fast by JIT","slow, use a library"],["Distribution","JAR plus JVM","wheel plus interpreter"],["Other implementations","OpenJ9, GraalVM","PyPy, GraalPy"]] },
+    { tag: "BRIDGE", n: "Types", h: "Is Python without types?", 
+      p: ["No. In Python the object has a type, not the name. `x = 5; x = \"a\"` is allowed, but `\"a\" + 5` raises a TypeError: dynamic, but strong. Java binds the type to the variable and checks when compiling. With type hints and mypy or pyright Python gets a similar check, but as a separate step, and at run time nobody looks at it. Generics exist in both: `List<String>` and `list[str]`. Both forget them mostly at run time, in Java this is called type erasure.",
+          "The bigger difference lies in the idea. In Java a class must say `implements Payable`. In Python it is enough to have a fitting method: duck typing, and with `Protocol` the checker can test it. So a function takes foreign classes without an adapter. Null is similar: Java has `Optional` and NullPointerException, Python has None and AttributeError. With `str or None` written as a type, though, the checker demands the test for None, which Java itself still does not do."],
+      c: ["key","Java: the variable has a type. Python: the object has one, hints are checked separately."], on: ["py"], o: {"mem":{"l":"Types","c":["class Foreign with pay()","Java: does not implement Payable · Python: fits","duck typing"],"hl":[2]}},
+      f: [["py","mem","good","Java: does not implement Payable · Python: fits"]], note: "class Payable(Protocol): def pay(self, amount: int) -> bool: ...", m: ["class Foreign with pay()","Java: does not implement Payable · Python: fits","duck typing"],
+      table: [["Topic","Java","Python"],["Local variable","`var x = 5;`","`x = 5`"],["Interface","`interface`, `implements`","`Protocol` or ABC"],["Data class","`record Point(int x, int y)`","`@dataclass(frozen=True)`"],["Closed set","`sealed`, `enum`","union of types, `Enum`"],["Match","`switch` with patterns","`match`, not checked for completeness"]] },
+    { tag: "PROBLEM", n: "False friend ==", h: "Why is `==` the most frequent trap?", 
+      p: ["In Java `==` compares objects by identity and only primitive values by content. For strings one writes `a.equals(b)`. In Python it is the other way round: `==` calls `__eq__` and compares content, `is` compares identity. A Java developer in Python writes too little by mistake, a Python developer in Java writes `if (name == \"ada\")`, which works in the test, because literals are shared, and fails with a string from outside.",
+          "The numbers make it worse. `Integer a = 127, b = 127` are the same object, with 128 they are not, since Java keeps −128 to 127 ready. CPython does something similar with small numbers, and that is why `is` seems to work there. In both the same contract holds: equal objects need equal hashes. In Java you override `equals` and `hashCode` together, in Python `__eq__` and `__hash__`. If you forget the second one, Java silently loses entries in a HashMap, Python refuses the object as a key."],
+      c: ["warn","Java `==` is Python `is`. Java `equals` is Python `==`."], bad: ["false"], o: {"mem":{"l":"False friend ==","c":["Integer 128 == 128","two objects","false, with 127 true"],"hl":[2]}},
+      f: [["false","mem","bad","two objects"]], note: "Java: a.equals(b)   Python: a == b", m: ["Integer 128 == 128","two objects","false, with 127 true"],
+      table: [["Question","Java","Python"],["Same content?","`a.equals(b)`","`a == b`"],["Same object?","`a == b`","`a is b`"],["Null-safe?","`Objects.equals(a, b)`","`a == b`, None is an object"],["equals without hash?","entries get lost","TypeError as a key"],["Order","`Comparable`, `Comparator`","`__lt__`, `key=`"]] },
+    { tag: "BRIDGE", n: "Memory", h: "How do the two clean up?", 
+      p: ["Java has a garbage collector that looks for reachable objects from the roots, copies the living ones and forgets the rest. It works by generations and mostly beside the program, G1 by default, ZGC for very short pauses. When an object goes, nobody knows. CPython counts references and frees an object at once when nobody points at it. Only for cycles is there a collector in addition. So cleaning up is spread evenly, but every assignment costs a little counting.",
+          "From this come different troubles. In Java one sets the heap with `-Xmx`, reads GC logs and gets an OutOfMemoryError when it is full. In Python there is no such limit, the process grows until the operating system ends it. An int in Java needs 4 bytes, in Python an object of 28. An array of a million ints is therefore 4 MB there, a list of a million different big numbers more than 30 MB here, unless you take `array` or NumPy. Leaks look the same in both: a forgotten static map or a global dict."],
+      c: ["key","Java: tracing, sometime later. CPython: counting, at once, plus a collector for cycles."], on: ["py"], o: {"mem":{"l":"Memory","c":["last reference gone","Java: sometime · CPython: now","never rely on it, use with / try-with-resources"],"hl":[2]}},
+      f: [["py","mem","good","Java: sometime · CPython: now"]], note: "java -Xmx2g      ·      no such switch in Python", m: ["last reference gone","Java: sometime · CPython: now","never rely on it, use with / try-with-resources"],
+      table: [["Topic","Java","Python"],["Method","reachable from the roots","counting plus cycles"],["Size of an int","4 bytes, Integer 16","28 bytes"],["Find a leak","heap dump, Eclipse MAT","tracemalloc, objgraph"],["Weak references","`WeakReference`, `WeakHashMap`","`weakref`, `WeakKeyDictionary`"]] },
+    { tag: "BRIDGE", n: "Numbers and text", h: "Why does -7 / 2 give something else?", 
+      p: ["In Java `/` between ints cuts off the fraction, −7 / 2 is −3 and −7 % 2 is −1. In Python `/` always gives a float, −3.5, and `//` rounds down: −4, with the remainder 1. Whoever translates an algorithm with negative numbers must look here. The second trap: an int in Java overflows silently, 2,147,483,647 + 1 becomes negative. Python’s int grows as large as needed. So the well-known bug in `(low + high) / 2` does not exist in Python.",
+          "Rounding differs as well. `Math.round(2.5)` gives 3, `round(2.5)` gives 2, since Python takes the even number. Strings cannot be changed in either language. In both, joining in a loop is slow, so `StringBuilder` here and `\"\".join(parts)` there. Java’s char is a unit of UTF-16, an emoji needs two of them and `length()` counts 2. Python counts code points, so `len` gives 1. Java has primitive types beside objects, in Python everything is an object."],
+      c: ["warn","Java: −7 / 2 = −3 and ints overflow. Python: −7 // 2 = −4 and ints grow."], on: ["false"], o: {"mem":{"l":"Numbers and text","c":["2147483647 + 1","Java: −2147483648 · Python: 2147483648","no overflow"],"hl":[2]}},
+      f: [["false","mem","good","Java: −2147483648 · Python: 2147483648"]], note: "Java: Math.floorDiv(-7, 2) == -4", m: ["2147483647 + 1","Java: −2147483648 · Python: 2147483648","no overflow"],
+      table: [["Expression","Java","Python"],["7 / 2","3","3.5"],["-7 % 2","-1","1"],["round(2.5)","3","2"],["int maximum","2³¹ − 1, overflows","no limit"],["Length of 😀","2","1"],["Money","`BigDecimal`","`Decimal`"]] },
+    { tag: "BRIDGE", n: "Collections and streams", h: "How do I translate a stream?", 
+      p: ["`orders.stream().filter(o -> o.total() > 100).map(Order::name).toList()` becomes `[o.name for o in orders if o.total > 100]`. The comprehension reads from left to right: what, from where, under which condition. If you want it lazy like a stream, take round brackets: a generator. A stream and a generator can both be used only once. For `Collectors.groupingBy` there is a `defaultdict(list)` with a loop, for `counting` a `Counter`, and for `flatMap` two `for` in one comprehension.",
+          "The containers match closely: ArrayList is list, HashMap is dict, HashSet is set, ArrayDeque is deque, PriorityQueue is heapq. But: a dict keeps the order of insertion, a HashMap does not, there you need LinkedHashMap. Java has sorted trees, `TreeMap`, Python has none in the standard library, only `bisect` or the package sortedcontainers. And `List.of(…)` cannot be changed, as with a tuple. Changing a list during a loop raises a ConcurrentModificationException in Java, Python skips entries silently."],
+      c: ["key","filter and map become a comprehension, lazy with round brackets. groupingBy becomes defaultdict."], on: ["py"], o: {"mem":{"l":"Collections and streams","c":["stream().filter().map().toList()","[f(x) for x in xs if p(x)]","the same list"],"hl":[2]}},
+      f: [["py","mem","good","[f(x) for x in xs if p(x)]"]], note: "groups[o.city].append(o)    # groupingBy", m: ["stream().filter().map().toList()","[f(x) for x in xs if p(x)]","the same list"],
+      table: [["Task","Java","Python"],["List, map","`ArrayList`, `HashMap`","`list`, `dict`"],["Keeps the order","`LinkedHashMap`","every `dict`"],["Sorted map","`TreeMap`","none, `bisect` or a package"],["Unchangeable list","`List.of(1, 2)`","`(1, 2)`"],["Changed in the loop","exception","list: skipped entries, dict: RuntimeError"]] },
+    { tag: "BRIDGE", n: "Classes", h: "Where are private, overloading and interfaces?", 
+      p: ["Python has no `private`. An underscore, `_balance`, says “internal”, and everybody keeps to it. Getters and setters are not written in advance: begin with a public attribute, and if a rule is needed later, a `property` replaces it without changing the callers. In Java that would change every call, hence the habit there. The constructor is `__init__`, `self` stands visibly in the head, and there is no `new`.",
+          "Overloading does not exist: a second `def` with the same name replaces the first. Instead there are default values, keyword arguments, and `functools.singledispatch` by type. That also makes most builders superfluous: `Pizza(size=30, cheese=True)` is readable. Several base classes are allowed, with a fixed order, the MRO; Java allows only several interfaces, which may contain default methods. Static methods are often simply functions in a module, since not everything must be in a class. A file may hold as many classes as fit together."],
+      c: ["key","No private, no getters in advance, no overloading. Attributes, property, keyword arguments."], on: ["false"], o: {"mem":{"l":"Classes","c":["two def with the same name","the second replaces the first","default values instead of overloading"],"hl":[2]}},
+      f: [["false","mem","good","the second replaces the first"]], note: "@property  def total(self): return self.net + self.tax", m: ["two def with the same name","the second replaces the first","default values instead of overloading"],
+      table: [["Java","Python"],["`private int x`","`self._x`, a custom"],["`getX()`, `setX()`","`obj.x`, later `@property`"],["overloading","defaults, `singledispatch`, `@classmethod`"],["builder","keyword arguments, `dataclasses.replace`"],["static utility class","a module with functions"],["`toString()`, `this`, `null`","`__repr__`, `self`, `None`"]] },
+    { tag: "BRIDGE", n: "Exceptions", h: "Must I declare what I throw?", 
+      p: ["In Java some exceptions are checked: whoever calls `Files.readString` must catch the IOException or declare it with `throws`. Python has no such thing. No checker tells you what a function raises, so it belongs into the docstring, and tests must cover it. The attitude is different too. In Python one often tries and catches: `try: d[k] except KeyError`. That is called EAFP, easier to ask forgiveness than permission. Java tends to look first, `if (map.containsKey(k))`.",
+          "`try-with-resources` is `with`. Java demands `AutoCloseable`, Python `__enter__` and `__exit__`, and with `@contextmanager` a generator is enough. `finally` behaves the same in both, including the trap that a `return` in it swallows the exception. Python’s `else` after `except` does not exist in Java. The cause is passed on with `raise X from e` or `new X(msg, e)`. And in both the same mistake is the worst: an empty catch block. Exceptions are cheaper in Python than one thinks, and in Java building the stack trace is the expensive part."],
+      c: ["key","No checked exceptions: write them in the docstring. `with` is try-with-resources."], on: ["java"], o: {"mem":{"l":"Exceptions","c":["try (var in = open()) { }","with open(p) as f:","closed in both, even after an error"],"hl":[2]}},
+      f: [["java","mem","good","with open(p) as f:"]], note: "raise OrderError(\"no stock\") from e", m: ["try (var in = open()) { }","with open(p) as f:","closed in both, even after an error"],
+      table: [["Java","Python"],["`throws IOException`","docstring, no check"],["try-with-resources","`with`"],["`catch (A or B e)`, with a bar","`except (A, B) as e`"],["`new X(\"…\", cause)`","`raise X(\"…\") from cause`"],["`NullPointerException`","`AttributeError: 'NoneType' object …`"]] },
+    { tag: "BRIDGE", n: "Concurrency", h: "Virtual threads or asyncio?", 
+      p: ["Java threads really run at the same time on several cores. Therefore Java has a rich toolbox: `synchronized`, `volatile`, `ConcurrentHashMap`, `CompletableFuture`, and a memory model. In CPython the GIL lets one thread at a time calculate; for calculations one takes processes, or since 3.14 the separate free-threaded build. For waiting, threads work in both. A `ThreadPoolExecutor` exists in both, even with nearly the same name and with futures.",
+          "For very many waiting tasks the ways part. Java 21 brought virtual threads: ordinary blocking code, but the JVM parks the thread cheaply when it waits. Python has asyncio: the switch is visible at each `await`, and functions fall into two colours, async and normal. The advantage of await: between two of them nobody interferes. The advantage of virtual threads: old code goes on working. Spring and FastAPI thus reach the same goal by different ways, and the database behind them limits both."],
+      c: ["key","Java: real parallel threads, virtual threads since 21. Python: GIL, processes, asyncio."], on: ["java"], o: {"mem":{"l":"Concurrency","c":["10,000 waiting requests","Java: a virtual thread each · Python: a task each","both hold it in few system threads"],"hl":[2]}},
+      f: [["java","mem","good","Java: a virtual thread each · Python: a task each"]], note: "Executors.newVirtualThreadPerTaskExecutor()   ·   asyncio.TaskGroup()", m: ["10,000 waiting requests","Java: a virtual thread each · Python: a task each","both hold it in few system threads"],
+      table: [["Topic","Java","Python"],["Calculate in parallel","threads, parallel streams","processes, NumPy, free-threaded build"],["Lock","`synchronized`, `ReentrantLock`","`with lock:`, RLock"],["Result later","`CompletableFuture`","`Future`, `Task`"],["Many waits","virtual threads","asyncio"],["Safe map","`ConcurrentHashMap`","dict plus lock"]] },
+    { tag: "BRIDGE", n: "Tools", h: "What is Maven called over here?", 
+      p: ["Maven or Gradle fetch, build, test and pack. In Python this was long spread over several tools, today `uv` or Poetry take on most of it, and `pyproject.toml` is the `pom.xml`. Instead of the local repository in `~/.m2` each project has a virtual environment, since Python can load only one version of a package per interpreter. Instead of Maven Central there is PyPI. A lock file fixes the versions, which many Maven projects do without.",
+          "Spring Boot corresponds most closely to Django as a complete framework, or to FastAPI for APIs with dependency injection. Hibernate is SQLAlchemy, with the same questions: session, lazy loading, N+1. Flyway or Liquibase is Alembic. JUnit is pytest, Mockito is `unittest.mock`, and Checkstyle plus SpotBugs is ruff with mypy. Dependency injection by a container is rare in Python: one passes parameters, and because functions and modules can be replaced easily in tests, the need is smaller."],
+      c: ["key","Maven → uv, Spring → Django or FastAPI, Hibernate → SQLAlchemy, JUnit → pytest."], on: ["py"], o: {"mem":{"l":"Tools","c":["pom.xml","pyproject.toml plus uv.lock","the same dependencies everywhere"],"hl":[2]}},
+      f: [["py","mem","good","pyproject.toml plus uv.lock"]], note: "mvn test   ·   uv run pytest", m: ["pom.xml","pyproject.toml plus uv.lock","the same dependencies everywhere"],
+      table: [["Java","Python"],["Maven, Gradle","uv, Poetry"],["Spring Boot","Django, FastAPI"],["Hibernate, Flyway","SQLAlchemy, Alembic"],["JUnit, Mockito","pytest, `unittest.mock`"],["SLF4J, Logback","`logging`, structlog"],["Checkstyle, SpotBugs","ruff, mypy"]] },
+    { tag: "TRADE-OFF", n: "Which one for what?", h: "“Why not write everything in Java?”", 
+      p: ["Name the kind of work. Python is strong where people try things out and where libraries do the calculating: data, machine learning, automation, glue between systems, APIs that must be ready soon. Java is strong where many teams work for years on one large system, where each millisecond of calculating counts, or where the company already has a hundred services with Spring. The compiler then takes over part of the talking between teams. Python can do large systems too, but it needs discipline: types, tests, clear borders.",
+          "Do not play one against the other. In many companies both live side by side: a Java system for orders, a Python service for recommendations, and an HTTP or message border between them. Say honestly what you would miss in each case. In Python: a compiler that finds the forgotten place after a rename. In Java: the short way from an idea to a program that runs. An interviewer remembers such a sentence longer than a table of speeds."],
+      c: ["key","Python: data, automation, quick APIs. Java: large long-lived systems, much own calculating."], on: ["pick"], o: {"mem":{"l":"Which one for what?","c":["recommendation model for a Java shop","Python service behind HTTP","both do what they are good at"],"hl":[2]}},
+      f: [["pick","mem","good","Python service behind HTTP"]], note: "border between them: OpenAPI, gRPC or messages", m: ["recommendation model for a Java shop","Python service behind HTTP","both do what they are good at"],
+      table: [["Situation","Tends to"],["Train a model, clean data","Python"],["60 developers, 10 years, one domain","Java"],["Script that renames 5000 files","Python"],["Trading with 50 microseconds","Java, C++ or Rust"],["New API, 3 people, 2 months","what the team knows"]] },
+    { tag: "INTERVIEW", n: "Unlearning", h: "“I can see that you come from Java.”", 
+      p: ["This is not a compliment. It is said when a Python program has getters for every field, a class `StringUtils` with only static methods, an `AbstractOrderFactory`, loops with `for i in range(len(xs))`, and files with one class each. All of it runs, but nobody at the new place writes like this. Good Python is flat: functions, a dataclass, a comprehension, a module. Say it in the interview: “I had to unlearn getters.” That shows you know both.",
+          "The other way round it is noticed too. A Python developer in Java passes `Map<String, Object>` around instead of a record, avoids types with `var` everywhere, catches `Exception`, and is surprised that `==` does not compare strings. The best preparation is a small exercise: write the same program, a bank account with a history and tests, in both languages, each in its own style. After that you can give an example for every row of these tables."],
+      c: ["warn","Getters, utility classes, factories, `range(len(xs))`: Java in Python’s clothes."], on: ["false"], o: {"mem":{"l":"Unlearning","c":["class with 6 getters and equals","@dataclass(frozen=True)","4 lines"],"hl":[2]}},
+      f: [["false","mem","good","@dataclass(frozen=True)"]], note: "for i, x in enumerate(xs):    # not range(len(xs))", m: ["class with 6 getters and equals","@dataclass(frozen=True)","4 lines"],
+      table: [["Java habit","In Python"],["`for i in range(len(xs))`","`for x in xs`, `enumerate`, `zip`"],["`if len(xs) == 0`","`if not xs`"],["class with one method","a function"],["getter and setter","attribute"],["`if key in d: d[key]`","`d.get(key)` or try"]] },
+    { tag: "RECAP", n: "The map", h: "What must sit?", 
+      p: ["Three axes: types, running, concurrency. Java checks when compiling, Python by a separate tool. The JVM compiles hot code, CPython interprets and gives heavy work to libraries. Java threads calculate in parallel, Python takes processes, and for waiting one has virtual threads, the other asyncio. Memory: tracing sometime later, or counting at once. And the false friends: `==`, `/` with negative numbers, overflow, overloading, private.",
+          "As a finish have one sentence for each direction ready: what you like about it, and what you miss. Do not speak badly about a language, the interviewer may have worked with it for ten years. If you have experience with only one of them, say so and use the tables to show that you know where your habits will mislead you. The next lesson leaves the languages: the API is slow, the worker hangs, the customer is angry. How do you go about it?"],
+      c: ["key","Types, running, concurrency, and five false friends."], on: ["pick"], o: {"mem":{"l":"The map","c":["a comparison question","axis, consequence, example","no contest"],"hl":[2]}},
+      f: [["pick","mem","good","axis, consequence, example"]], note: "equals ↔ ==   ·   == ↔ is   ·   / ↔ //   ·   with ↔ try-with-resources", m: ["a comparison question","axis, consequence, example","no contest"],
+      table: [["Keyword","Java","Python"],["Types","compiler","checker, duck typing"],["Speed","JIT","libraries"],["Many waits","virtual threads","asyncio"],["Memory","tracing","counting"],["Equality","`equals`","`==`"]] },
+  ],
+  code: { title: 'PYTHON', name: "java_numbers.py", src: `"""How Java calculates, imitated in Python."""
+
+def java_int(x):                                 # 32 bits, overflows silently
+    return (x + 2**31) % 2**32 - 2**31
+
+def java_div(a, b):                              # cuts off towards zero
+    q = abs(a) // abs(b)
+    return q if (a < 0) == (b < 0) else -q
+
+def java_mod(a, b):
+    return a - b * java_div(a, b)
+
+print(f"{'':<10}{'Java':>14}{'Python':>14}")
+for text, java, python in [
+    ("-7 / 2", java_div(-7, 2), -7 // 2),
+    ("-7 % 2", java_mod(-7, 2), -7 % 2),
+    ("max + 1", java_int(2**31 - 1 + 1), 2**31 - 1 + 1),
+    ("50000²", java_int(50_000 ** 2), 50_000 ** 2),
+    ("len 😀", len("😀".encode("utf-16-le")) // 2, len("😀")),
+]:
+    print(f"{text:<10}{java:>14}{python:>14}")
+
+def java_hash(s):                                # String.hashCode()
+    h = 0
+    for c in s:
+        h = java_int(31 * h + ord(c))
+    return h
+print("hashCode of 'Aa' and 'BB':", java_hash("Aa"), java_hash("BB"))`, out: `                    Java        Python
+-7 / 2                -3            -4
+-7 % 2                -1             1
+max + 1      -2147483648    2147483648
+50000²       -1794967296    2500000000
+len 😀                  2             1
+hashCode of 'Aa' and 'BB': 2112 2112
+` },
+  codes: [{ title: 'PYTHON', name: "same_task.py", src: `"""One task, twice: Java habits, then Python."""
+from collections import defaultdict
+from dataclasses import dataclass
+
+class JavaOrder:                                 # it runs, but nobody writes it like this
+    def __init__(self, city, total):
+        self.__city = city
+        self.__total = total
+    def get_city(self):
+        return self.__city
+    def get_total(self):
+        return self.__total
+    def equals(self, other):
+        return self.__city == other.get_city() and self.__total == other.get_total()
+
+class OrderUtils:
+    @staticmethod
+    def group_by_city(orders):
+        result = {}
+        for i in range(len(orders)):
+            order = orders[i]
+            if order.get_city() not in result:
+                result[order.get_city()] = []
+            result[order.get_city()].append(order.get_total())
+        return result
+
+@dataclass(frozen=True)                          # the record of Python
+class Order:
+    city: str
+    total: int
+
+def by_city(orders):                             # Collectors.groupingBy
+    groups = defaultdict(list)
+    for o in orders:
+        groups[o.city].append(o.total)
+    return dict(groups)
+
+data = [("Oslo", 120), ("Rome", 80), ("Oslo", 40)]
+old, new = [JavaOrder(*d) for d in data], [Order(*d) for d in data]
+print(by_city(new), OrderUtils.group_by_city(old) == by_city(new))
+print("==:", JavaOrder("Oslo", 1) == JavaOrder("Oslo", 1), Order("Oslo", 1) == Order("Oslo", 1))
+print("as a key:", {Order("Oslo", 1): "found"}[Order("Oslo", 1)])
+print("filter, map:", [o.city for o in new if o.total > 50])
+print("lazy, stops early:", next(o.total for o in new if o.city == "Rome"))
+
+def area(w, h=None):                             # instead of two overloaded methods
+    return w * (w if h is None else h)
+print(area(3), area(3, h=4))`, out: `{'Oslo': [120, 40], 'Rome': [80]} True
+==: False True
+as a key: found
+filter, map: ['Oslo', 'Rome']
+lazy, stops early: 80
+9 12
+` }],
+  quiz: [["In Java `a == b` for two strings compares …",["the content","the identity, like Python’s `is`","the hash"],1,"For the content one writes `a.equals(b)`."],["What does `-7 / 2` give in Java, and `-7 // 2` in Python?",["−3 and −4","−4 and −4","−3 and −3"],0,"Java cuts off towards zero, Python rounds down."],["What is closest to Java’s virtual threads in Python?",["Processes","asyncio, but with a visible `await`","The GIL"],1,"Both hold many waiting tasks in few system threads."]],
+  cheat: ["Java `equals` = Python `==`. Java `==` = Python `is`.","−7 / 2: Java −3, Python −3.5; −7 // 2 = −4. Java ints overflow, Python’s grow.","Types: the compiler, or mypy/pyright plus `Protocol` (duck typing).","Running: JVM with a JIT, CPython interprets, heavy work in NumPy & Co.","Memory: tracing sometime later, or counting at once. Close with `with` / try-with-resources.","No private, no overloading, no checked exceptions: `_x`, defaults, docstring.","Many waits: virtual threads (21), or asyncio. Parallel calculating: threads, or processes.","Maven → uv, Spring → Django/FastAPI, Hibernate → SQLAlchemy, JUnit → pytest."],
+}),
+/* == end interview-python-vs-java == */
 };

@@ -1371,4 +1371,331 @@ assert shared(1, "x") == 0`, `def shared(a, b):
     return len(reach(a) & reach(b))`],
 ],
 /* == end interview-python-output == */
+/* == interview-python-vs-java == */
+'interview-python-vs-java': [
+  ["m", "What is the counterpart of Java’s `a.equals(b)` in Python?", ["`a is b`","`a == b`","`a.equals(b)`","`id(a) == id(b)`"], 1, "`==` calls `__eq__`. Java’s `==` for objects corresponds to `is`."],
+  ["m", "Why is a pure loop over numbers usually much faster in Java?", ["Java has no bytecode","Python has no loops in C","The JVM compiles hot code to machine code while running","Java does not check any types"], 2, "CPython interprets bytecode, each number is an object. PyPy with its JIT is closer to Java."],
+  ["m", "What does `-7 % 3` give in Java and in Python?", ["−1 and 2","2 and 2","−1 and −1","1 and −2"], 0, "In Java the remainder has the sign of the left number, in Python that of the right one."],
+  ["m", "What happens in Java with `int x = 2147483647; x++;`?", ["An exception","x becomes a long","x stays the same","x silently becomes −2147483648"], 3, "Python’s int has no upper limit."],
+  ["m", "What is closest to a Java `record`?", ["A normal class with getters","`@dataclass(frozen=True)`","A dict","An ABC"], 1, "Both generate the constructor, comparison, hash and a readable text."],
+  ["m", "How is overloading replaced in Python?", ["By several `def` with the same name","By checked types","By default values, keyword arguments or `singledispatch`","It is available in the same way"], 2, "A second def with the same name replaces the first one."],
+  ["m", "What is the counterpart of `try (var in = …)`?", ["`with … as f:`","`try … else`","`del f`","`finally: gc.collect()`"], 0, "AutoCloseable corresponds to `__enter__` and `__exit__`."],
+  ["m", "Which kind of exception exists in Java but not in Python?", ["Exceptions with a cause","Exceptions of one’s own","Several types in one catch","Checked exceptions that must be caught or declared"], 3, "In Python the docstring and tests say what a function raises."],
+  ["m", "A class from a foreign package has a fitting method `pay`. Your function wants a `Payable`. What is needed in Python?", ["An adapter that implements the interface","Nothing; with a Protocol the checker accepts it as well","A subclass of both","A cast"], 1, "Structural typing: the ability counts, not the declaration."],
+  ["m", "Which statement about the memory is right?", ["Both count references","Java frees at once, CPython later","CPython mostly frees at once by counting, Java sometime later by tracing","Python has no garbage collector"], 2, "CPython additionally has a collector for cycles."],
+  ["m", "What does a HashMap not guarantee, but a dict does?", ["Quick lookup","Unique keys","Any key type","The order of insertion"], 3, "In Java LinkedHashMap does this."],
+  ["m", "What replaces `TreeMap` in Python’s standard library?", ["Nothing directly; `bisect` on a sorted list, or a package","`dict`","`OrderedDict`","`heapq`"], 0, "OrderedDict keeps the insertion order, not the sorted one. sortedcontainers is the usual package."],
+  ["m", "`stream().filter(p).map(f).toList()` is in good Python …", ["`map(f, filter(p, xs))`","a class with two methods","`[f(x) for x in xs if p(x)]`","`for i in range(len(xs))`"], 2, "map and filter exist too, but give lazy objects and read less well."],
+  ["m", "What do virtual threads and asyncio have in common?", ["Both need `await`","Many waiting tasks share a few system threads","Both make calculations parallel","Both need the GIL"], 1, "With virtual threads one writes ordinary blocking code, in asyncio the switch is visible."],
+  ["m", "How do you use eight cores for a calculation in ordinary CPython?", ["With eight threads","With eight virtual threads","With asyncio","With processes, or a library that calculates outside the interpreter"], 3, "In Java threads or a parallel stream would be enough."],
+  ["m", "What does one write in Python instead of prepared getters and setters?", ["A public attribute, later a `property` if a rule is needed","`get_x` and `set_x`","`__x` with a method for each","Nothing can be read from outside"], 0, "The callers still write `obj.x`, so nothing has to be prepared."],
+  ["m", "What corresponds most closely to `pom.xml`?", ["`requirements.txt` in the home directory","`__init__.py`","`pyproject.toml`","`setup.exe`"], 2, "uv or Poetry read it, and a lock file fixes the exact versions."],
+  ["m", "`Integer a = 128, b = 128; a == b` gives in Java …", ["true","false, since they are two objects","an exception","it does not compile"], 1, "Only −128 to 127 are kept ready. Always use equals."],
+  ["m", "A Java shop needs recommendations from a machine learning model. What is reasonable?", ["Rewrite the shop in Python","Train the model in Java at any price","Copy the Python code into Java","A small Python service with a clear border, for example HTTP"], 3, "Each language does what it is good at. The border is described by a contract."],
+  ["m", "What typically betrays a Java habit in Python code?", ["Comprehensions","A class `StringUtils` with only static methods","Functions in a module","`with open(…)`"], 1, "A module with functions does the same without the class around it."],
+  ["o", `def java_mod(a, b):
+    r = abs(a) % abs(b)
+    return -r if a < 0 else r
+print(java_mod(-7, 3), -7 % 3, java_mod(7, -3), 7 % -3)`, ["-1 2 -1 -2","2 2 1 -2","-1 2 1 -2","-1 -1 1 1"], 2, "Java takes the sign of the left number, Python that of the right one."],
+  ["o", `class P:
+    def area(self, w):
+        return w * w
+    def area(self, w, h):
+        return w * h
+try:
+    print(P().area(2, 3), end=" ")
+    print(P().area(2))
+except TypeError:
+    print("TypeError")`, ["6 TypeError","6 4","TypeError","4 TypeError"], 0, "The second def replaces the first. There is no overloading."],
+  ["o", `class A:
+    def __init__(self):
+        self.__pin = 7
+a = A()
+print(hasattr(a, "__pin"), a._A__pin)`, ["True 7","False AttributeError","True None","False 7"], 3, "Two underscores only rename. It is a protection against clashes, not against access."],
+  ["o", `def i32(x):
+    return (x + 2**31) % 2**32 - 2**31
+low, high = 1_500_000_000, 1_600_000_000
+print((low + high) // 2 == i32(low + high) // 2, i32(low + high) < 0)`, ["True False","False True","True True","False False"], 1, "In Java this sum overflows. That was a famous bug in the binary search."],
+  ["o", `from functools import singledispatch
+@singledispatch
+def show(x):
+    return "other"
+@show.register
+def _(x: int):
+    return "int"
+@show.register
+def _(x: list):
+    return "list"
+print(show(1), show([]), show("a"), show(True))`, ["int list other other","other other other other","int list other int","int list str bool"], 2, "bool is a subclass of int. The choice is made by the first argument, at run time."],
+  ["o", `from collections import defaultdict
+words = ["ant", "bee", "ape", "cat", "bat"]
+g = defaultdict(list)
+for w in words:
+    g[w[0]].append(w)
+print({k: len(v) for k, v in g.items()}, "z" in g)`, ["{'a': 2, 'b': 2, 'c': 1} False","{'a': 2, 'b': 2, 'c': 1} True","{'b': 2, 'a': 2, 'c': 1} False","{'a': 3, 'b': 1, 'c': 1} False"], 0, "Like groupingBy with counting. `in` does not create an entry, only `g[\"z\"]` would."],
+  ["o", `from dataclasses import dataclass, replace
+@dataclass(frozen=True)
+class P:
+    x: int
+    y: int = 0
+p = P(1)
+q = replace(p, y=5)
+print(p == P(1, 0), p is P(1, 0), q, hash(p) == hash(P(1)))`, ["True True P(x=1, y=5) True","False False P(x=1, y=5) False","True False P(1, 5) True","True False P(x=1, y=5) True"], 3, "Like a record: compared by content, equal hash, and replace instead of a “wither”."],
+  ["o", `def read(d, k):
+    try:
+        v = d[k]
+    except KeyError:
+        return "none"
+    else:
+        return v * 2
+    finally:
+        print("done", end=" ")
+print(read({"a": 2}, "a"), read({}, "a"))`, ["4 none done done","done done 4 none","done 4 done none","done done 2 none"], 1, "finally runs in each call, and both calls are finished before the outer print writes."],
+  ["o", `class Temp:
+    def __init__(self, c):
+        self.c = c
+    @property
+    def f(self):
+        return self.c * 9 / 5 + 32
+t = Temp(100)
+t.c = 0
+try:
+    print(t.f, end=" ")
+    t.f = 5
+except AttributeError:
+    print("read only")`, ["212.0 read only","32 read only","32.0 read only","32.0 5"], 2, "A property without a setter can only be read. `/` always gives a float."],
+  ["o", `names = ["Bo", "al", "Cy"]
+print(sorted(names), sorted(names, key=str.lower), max(names, key=len))`, ["['Bo', 'Cy', 'al'] ['al', 'Bo', 'Cy'] Bo","['al', 'Bo', 'Cy'] ['al', 'Bo', 'Cy'] Bo","['Bo', 'Cy', 'al'] ['al', 'Bo', 'Cy'] Cy","['Bo', 'Cy', 'al'] ['Bo', 'Cy', 'al'] al"], 0, "`key=` corresponds to Comparator.comparing. With equal keys max takes the first."],
+  ["o", `class Money:
+    def __init__(self, c): self.c = c
+    def __eq__(self, o): return isinstance(o, Money) and self.c == o.c
+a, b = Money(5), Money(5)
+print(a == b, a in [b], end=" ")
+try:
+    print({a: 1}[b])
+except TypeError:
+    print("unhashable")`, ["True True 1","False False unhashable","True False unhashable","True True unhashable"], 3, "Java would silently lose the entry without hashCode. Python refuses the key."],
+  ["o", `xs = [1, 2, 3, 4]
+s = (x * x for x in xs if x % 2 == 0)
+xs.append(6)
+print(sum(s), list(s), len("😀"))`, ["20 [] 1","56 [] 1","56 [4, 16, 36] 1","20 [] 2"], 1, "Lazy like a stream: the 6 is still seen. And it can be used only once."],
+  ["t", "“You know Java and Python. What is the most important difference?”", "I name three axes. Types: Java binds them to the variable and checks when compiling, Python binds them to the object, and a separate tool checks the hints. Running: the JVM turns hot code into machine code, CPython interprets and leaves heavy work to libraries in C or Rust. Concurrency: Java threads calculate in parallel, in Python the GIL prevents that, so processes for calculating and asyncio for waiting. In daily work this means: Python gets quicker to a first result, Java gives more safety when a big system is rebuilt."],
+  ["t", "“Compare `==` in Java and in Python.”", "In Java `==` compares primitive values by content, but objects by identity; for the content there is `equals`. In Python `==` calls `__eq__`, that is, compares content, and `is` compares identity, which I use only for None and other unique objects. Both have a cache for small numbers which makes the wrong operator seem to work: Integer from −128 to 127 in Java, small ints in CPython. If I override equality, I need the fitting hash as well, in both languages."],
+  ["t", "“How does memory management differ?”", "The JVM follows references from the roots and frees everything it does not reach, by generations and mostly beside the program. When this happens is open, and the heap has an upper limit, `-Xmx`. CPython counts references and frees at once at zero; only for cycles there is an additional collector. This is predictable, but costs something at each assignment and needs a lock, one reason for the GIL. In both I close files and connections explicitly, with `with` or try-with-resources, and leaks are mostly forgotten maps."],
+  ["t", "“Virtual threads or asyncio: compare them.”", "Both solve the same problem: very many tasks that mostly wait, with few system threads. With virtual threads, since Java 21, I write ordinary blocking code, and the JVM takes the thread off its carrier while it waits. Old libraries work mostly without a change, but races are possible everywhere. In asyncio the switch is visible at each await, so between two awaits nobody interferes. In return all code on the way must be async, and a single blocking call stops the loop. Neither makes calculations faster."],
+  ["t", "“How do you translate a Java interface into Python?”", "It depends on the purpose. If I only want to say what a parameter must be able to do, I take a Protocol: classes fit without declaring it, and the type checker tests it. If I own a family of classes and want to share code or make sure at run time that no method is missing, I take an ABC with abstractmethod; it corresponds more to an abstract class. If there is only one method, a function as a parameter is often enough, like a functional interface with a lambda. In small scripts I do without all of it."],
+  ["t", "“What did you have to unlearn when changing from Java to Python?”", "Getters and setters: I begin with attributes and take a property when a rule appears. Classes around everything: functions in a module are normal. Overloading and builders: keyword arguments with defaults replace them. Loops with an index: enumerate, zip and comprehensions. Looking first: often I try and catch the exception. On the other hand I had to learn to replace what the compiler did for me: type hints with a checker in the CI, and tests also for simple paths, because a typing error is noticed only when the line runs."],
+  ["t", "“Why is Python used for machine learning although it is slow?”", "Because the slow part does not run in Python. NumPy, PyTorch and Polars calculate in C, C++, Rust or on the graphics card; Python only describes what is to be done. One call works on millions of numbers, so the time of the interpreter hardly counts. In addition there is quick trying out in notebooks, a short syntax and a very large ecosystem that has grown over years. It becomes slow only when someone writes a Python loop over single elements. Trained models can be exported, for example as ONNX, and used from Java."],
+  ["t", "“When would you advise against Python?”", "If much calculation of one’s own is needed that no library offers, with fixed limits below a millisecond, or on small devices with little memory. If a very large team works for many years on one system and is not ready to keep up type checking and tests strictly, I consider Java, Kotlin or Go safer. On mobile phones Python is not the usual choice. And if the company has a hundred services with Spring, with monitoring and knowledge for them, a single Python service must have a good reason. For most APIs and data tasks it is enough."],
+  ["t", "“How do you deal with the missing compiler?”", "I put several nets one behind the other. Type hints on all public functions, and mypy or pyright in the strict mode in the CI, so that a rename is noticed. ruff for errors such as unused names or changeable defaults. Pydantic at the borders, where data come from outside. Tests that execute at least each important path, since an error in a line shows only when it runs. In the editor I see most of it at once. Existing projects I convert module by module, beginning with the most used ones."],
+  ["t", "“Two teams, one with Java, one with Python, must work together. What do you suggest?”", "A clear border instead of shared code. A contract in a neutral form: OpenAPI for HTTP, protobuf for gRPC, or a schema for messages, kept in git and with versions. From it both sides generate clients or types. Details must be laid down where the languages differ: large numbers, money as text or in cents, times in UTC by ISO 8601, null or a missing field. Contract tests run in both pipelines. Fields are only added, never changed in their meaning, so that both can deploy independently of each other."],
+  ["c", "Java integers", "Write `class Int32` for Java’s int: `Int32(n)` wraps around to 32 bits. Support `+`, `-`, `*`, `//` (Java’s `/`, cuts off towards zero) and `%` (Java’s remainder) between Int32 and with int, also with int on the left for `+` and `*`. `int(x)`, `==` (also with int) and hash work, and `repr` gives `Int32(5)`. Division by zero raises ZeroDivisionError.", `class Int32:
+    def __init__(self, n):
+        self.n = n
+    def __add__(self, other):
+        return Int32(self.n + other.n)
+    def __floordiv__(self, other):
+        return Int32(self.n // other.n)`, `M = Int32(2**31 - 1)
+assert int(M + 1) == -2**31 and int(1 + M) == -2**31
+assert repr(M + Int32(1)) == "Int32(-2147483648)"
+assert Int32(-7) // 2 == -3 and Int32(-7) % 2 == -1
+assert Int32(7) // Int32(-2) == -3 and Int32(7) % Int32(-2) == 1
+assert Int32(50_000) * 50_000 == -1794967296
+assert 3 * Int32(4) == 12 and Int32(4) - 5 == Int32(-1)
+assert Int32(-2**31) // -1 == -2**31, "this one overflows in Java too"
+assert Int32(2**32 + 5) == Int32(5)
+assert len({Int32(1), Int32(1), 1}) == 1, "equal needs an equal hash"
+assert Int32(1) != "1"
+h = Int32(0)
+for c in "hello":
+    h = h * 31 + ord(c)
+assert h == 99162322
+try:
+    Int32(1) // 0
+    raise SystemExit("must raise")
+except ZeroDivisionError:
+    pass
+try:
+    Int32(1) + "a"
+    raise SystemExit("must raise TypeError")
+except TypeError:
+    pass`, `class Int32:
+    def __init__(self, n):
+        self.n = (int(n) + 2**31) % 2**32 - 2**31
+
+    def __int__(self):
+        return self.n
+
+    def __repr__(self):
+        return f"Int32({self.n})"
+
+    def __eq__(self, other):
+        return self.n == int(other) if isinstance(other, (int, Int32)) else NotImplemented
+
+    def __hash__(self):
+        return hash(self.n)
+
+    def _do(self, other, f):
+        if not isinstance(other, (int, Int32)):
+            return NotImplemented
+        return Int32(f(self.n, Int32(other).n))
+
+    @staticmethod
+    def _div(a, b):
+        q = abs(a) // abs(b)
+        return q if (a < 0) == (b < 0) else -q
+
+    def __add__(self, other):
+        return self._do(other, lambda a, b: a + b)
+
+    def __sub__(self, other):
+        return self._do(other, lambda a, b: a - b)
+
+    def __mul__(self, other):
+        return self._do(other, lambda a, b: a * b)
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __floordiv__(self, other):
+        return self._do(other, self._div)
+
+    def __mod__(self, other):
+        return self._do(other, lambda a, b: a - b * self._div(a, b))`],
+  ["c", "A stream for Python", "Write `class Stream` for an iterable: `filter(p)`, `map(f)`, `flat_map(f)`, `limit(n)` and `peek(f)` return streams and are lazy. `to_list()`, `count()`, `first(default=None)` and `grouping_by(f)` (dict of lists) end it. Nothing may run before the end is asked for, and `limit` must not take more elements than needed. A stream can be used only once: a second use, also of an earlier stage, raises `ValueError`.", `class Stream:
+    def __init__(self, xs):
+        self.xs = list(xs)
+    def filter(self, p):
+        return Stream(x for x in self.xs if p(x))
+    def map(self, f):
+        return Stream(f(x) for x in self.xs)
+    def to_list(self):
+        return self.xs`, `import itertools
+assert Stream(range(6)).filter(lambda x: x % 2).map(lambda x: x * 10).to_list() == [10, 30, 50]
+seen = []
+s = Stream(itertools.count()).peek(seen.append).map(lambda x: x * x)
+assert seen == [], "nothing runs before the end"
+assert s.limit(3).to_list() == [0, 1, 4]
+assert seen == [0, 1, 2], f"limit took {seen}"
+assert Stream([[1, 2], [], [3]]).flat_map(lambda x: x).to_list() == [1, 2, 3]
+assert Stream("abc").count() == 3
+assert Stream([]).first() is None and Stream([]).first(9) == 9 and Stream([5, 6]).first() == 5
+assert Stream(["ant", "bee", "ape"]).grouping_by(lambda w: w[0]) == {"a": ["ant", "ape"], "b": ["bee"]}
+assert Stream([1, 2]).limit(0).to_list() == []
+s = Stream([1, 2, 3])
+t = s.map(str)
+for again in (s.to_list, lambda: s.filter(bool)):
+    try:
+        again()
+        raise SystemExit("s was already used")
+    except ValueError:
+        pass
+assert t.to_list() == ["1", "2", "3"]
+try:
+    t.count()
+    raise SystemExit("t is used up")
+except ValueError:
+    pass`, `import itertools
+
+class Stream:
+    def __init__(self, xs):
+        self._xs, self._used = xs, False
+
+    def _take(self):
+        if self._used:
+            raise ValueError("stream has already been used")
+        self._used = True
+        return self._xs
+
+    def filter(self, p):
+        return Stream(filter(p, self._take()))
+
+    def map(self, f):
+        return Stream(map(f, self._take()))
+
+    def flat_map(self, f):
+        return Stream(itertools.chain.from_iterable(map(f, self._take())))
+
+    def limit(self, n):
+        return Stream(itertools.islice(self._take(), n))
+
+    def peek(self, f):
+        def look(x):
+            f(x)
+            return x
+        return self.map(look)
+
+    def to_list(self):
+        return list(self._take())
+
+    def count(self):
+        return sum(1 for _ in self._take())
+
+    def first(self, default=None):
+        return next(iter(self._take()), default)
+
+    def grouping_by(self, f):
+        groups = {}
+        for x in self._take():
+            groups.setdefault(f(x), []).append(x)
+        return groups`],
+  ["c", "From bean to dataclass", "A Java habit wrote this class. Write `Account` anew as good Python: keyword `owner` and `cents=0`, `==` by content, readable `repr` as `Account(owner='Ada', cents=5)`. `cents` may be set, but a negative or non-int value (also bool) raises ValueError, in the constructor too. `account.euros` gives a text such as `\"12.05\"`. `Account.parse(\"Ada:1205\")` creates an account, also for subclasses. Accounts are changeable, thus not hashable.", `class Account:
+    def __init__(self, owner, cents):
+        self.setOwner(owner)
+        self.setCents(cents)
+    def getOwner(self):
+        return self.__owner
+    def setOwner(self, owner):
+        self.__owner = owner
+    def getCents(self):
+        return self.__cents
+    def setCents(self, cents):
+        self.__cents = cents`, `a = Account("Ada", 5)
+assert repr(a) == "Account(owner='Ada', cents=5)", repr(a)
+assert a == Account(owner="Ada", cents=5) and a != Account("Bob", 5)
+assert Account("Bob").cents == 0
+a.cents = 1205
+assert a.cents == 1205 and a.euros == "12.05"
+assert Account("x", 7).euros == "0.07"
+for bad in (-1, "5", 1.5, True, None):
+    try:
+        a.cents = bad
+        raise SystemExit(f"{bad!r} must raise")
+    except ValueError:
+        pass
+    try:
+        Account("x", bad)
+        raise SystemExit(f"{bad!r} in the constructor")
+    except ValueError:
+        pass
+assert a.cents == 1205, "the old value stays"
+class Savings(Account): ...
+s = Savings.parse("Ada:1205")
+assert type(s) is Savings and s.cents == 1205 and s.owner == "Ada"
+assert Account.parse("a:b:3").owner == "a:b", "the last colon separates"
+try:
+    hash(a)
+    raise SystemExit("not hashable")
+except TypeError:
+    pass`, `from dataclasses import dataclass
+
+@dataclass
+class Account:
+    owner: str
+    cents: int = 0
+
+    def __setattr__(self, name, value):
+        if name == "cents" and (type(value) is not int or value < 0):
+            raise ValueError(f"cents must be an int from 0 on, got {value!r}")
+        super().__setattr__(name, value)
+
+    @property
+    def euros(self):
+        return f"{self.cents // 100}.{self.cents % 100:02}"
+
+    @classmethod
+    def parse(cls, text):
+        owner, _, cents = text.rpartition(":")
+        return cls(owner, int(cents))`],
+],
+/* == end interview-python-vs-java == */
 };
