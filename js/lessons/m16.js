@@ -775,4 +775,181 @@ restart and run all:
   cheat: ["The prompt shows repr(value) of expressions; a script shows only what you print.","`_` is the last result, only at the prompt.","Since 3.13: edit whole blocks, F2 history, F3 paste, exit without brackets.","Unknown object: type, dir, help, vars. After an error: python -i file.py.","IPython: name?, %timeit, %run, %debug, !command. Not valid in .py files.","A second import does not reload: importlib.reload or a new session.","Notebook = page + kernel. The kernel keeps names of deleted cells.","Trust a notebook only after “Restart and run all”. Move lasting code to modules."],
 }),
 /* == end repl-notebooks == */
+/* == debugging-pdb == */
+'debugging-pdb': lesson({
+  min: 32,
+  learn: ["Read a traceback from the bottom to the top","Stop a program with breakpoint() and look at its values","Step, go up and down, and set conditional breakpoints","Examine a crash after it has happened","Attach to a running process since Python 3.14"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["bug","The wrong total","x","140, not 180"],["stop","Breakpoint","clock","the program waits"],["look","Prompt (Pdb)","search","ask for values"],["live","Running process","server","attach by number"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "140 or 180?", h: "Where do you begin when a result is wrong?", 
+      p: ["A library charges for books that come back late: 20 cents per day, and the first three days are free. Three books were 5, 1 and 10 days late. That makes 40, 0 and 140, together 180 cents. The program says 140. There is no error message, no red line, only a wrong number. The code consists of two small functions, `fee(days)` and `total(loans)`, and at first sight both look right.",
+          "Now many people begin to change things: a different sign here, a bracket there, run it again. That is guessing. Debugging is a search. You know that the input is right and the result is wrong. Somewhere between them a value stops being what you expect. Look at a point in the middle, decide whether it is still right there, and you have halved the distance. Then you do it again."],
+      c: ["key","Do not guess. Find the first place where a value is not what you expect."], bad: ["bug"], o: {"mem":{"l":"140 or 180?","c":["5, 1, 10 days late","total(loans)","140, expected 180"],"hl":[2]}},
+      f: [["bug","mem","bad","total(loans)"]], note: "print(total([5, 1, 10]))   # 140", m: ["5, 1, 10 days late","total(loans)","140, expected 180"] },
+    { tag: "THEORY", n: "Read it upwards", h: "What does a traceback tell you?", 
+      p: ["When Python reports an error, it has already done half of the search. The last line names the kind of error and the reason, for example `TypeError: unsupported operand type(s) for -: 'str' and 'int'`. The line above shows where it happened, and since 3.11 small marks under the line point to the exact part. Above that stand the callers, one below the other, the oldest at the top.",
+          "So read from the bottom to the top. At the bottom is the place where it broke, often in the middle of a library. The mistake usually lies further up, in the first line of your own code: there the wrong value was handed over. If you see “During handling of the above exception, another exception occurred”, there are two errors, and the first one is the interesting one. Reading the text carefully solves more cases than any tool."],
+      c: ["key","The bottom says what broke. The cause is often a few lines higher, in your own code."], on: ["bug"], o: {"mem":{"l":"Read it upwards","c":["fee(\"5\")","days - 3","TypeError at the bottom"],"hl":[2]}},
+      f: [["bug","mem","good","days - 3"]], note: "TypeError: unsupported operand type(s) for -: 'str' and 'int'", m: ["fee(\"5\")","days - 3","TypeError at the bottom"] },
+    { tag: "CONCEPT", n: "The honest print", h: "When is print enough?", 
+      p: ["For a small case `print` is a good tool. `print(f\"{days=} {cost=}\")` shows names and values at once, `days=1 cost=-40`, thanks to the equals sign in the f-string. The one line in `fee` is enough here: a book that was returned one day late gets a fee of minus 40 cents. The free days are subtracted even when fewer than three were used.",
+          "But every print answers only the question that you had before the start. If the answer raises a new question, you change the code, start again and wait until the program reaches the place once more. After ten rounds the file is full of prints, and one of them is forgotten and goes to production. If you want to keep the information, use `logging`. If you want to look around, stop the program instead."],
+      c: ["key","print answers one question per start. A debugger answers as many as you like."], on: ["look"], o: {"mem":{"l":"The honest print","c":["days = 1","print(f\"{days=} {cost=}\")","days=1 cost=-40"],"hl":[2]}},
+      f: [["look","mem","good","print(f\"{days=} {cost=}\")"]], note: "print(f\"{days=} {cost=}\")", m: ["days = 1","print(f\"{days=} {cost=}\")","days=1 cost=-40"] },
+    { tag: "CONCEPT", n: "Stop here", h: "What happens at `breakpoint()`?", 
+      p: ["Write `breakpoint()` in a line of `fee` and start the program as usual. When it reaches this line, it stops and shows the prompt `(Pdb)`. The program has not ended. All names have their values, all callers are waiting. `p days` prints a value, `a` shows the arguments of the function, `ll` its source text with an arrow at the current line. You can type any Python expression, even call functions.",
+          "`c` lets the program go on until the next stop, `q` ends it. Behind `breakpoint()` stands the module `pdb`, which belongs to Python, so it works on a server and in a container without any installation. With `PYTHONBREAKPOINT=0` all these stops are ignored. Still, none of them should get into the repository, because a web server would then stop in the middle of a request and wait for a keyboard that nobody has."],
+      c: ["key","`breakpoint()` pauses the program, and you ask it questions."], on: ["stop"], o: {"mem":{"l":"Stop here","c":["fee(1) reaches breakpoint()","the program waits","(Pdb) p days → 1"],"hl":[2]}},
+      f: [["stop","mem","good","the program waits"]], note: "breakpoint()", m: ["fee(1) reaches breakpoint()","the program waits","(Pdb) p days → 1"] },
+    { tag: "THEORY", n: "Small steps, big steps", h: "What is the difference between `n` and `s`?", 
+      p: ["The program stands at `result += fee(days)`. With `n`, next, it carries out this line completely, including the call, and stops at the next line of the same function. With `s`, step, it goes into `fee` and stops at its first line. So you use `n` as long as you trust the called function, and `s` when you want to see inside. With `r`, return, it runs to the end of the current function.",
+          "Most time is lost by stepping without a question. Before each step say to yourself what you expect: “after this line `cost` must be 0”. If it is right, go on quickly. If not, you have found the place. In our example a single step shows `cost` as −40, and the search is over. An empty Enter repeats the last command, which is comfortable with `n` and surprising with others."],
+      c: ["key","`n` goes over a call, `s` goes into it, `r` runs to the end of the function."], on: ["look"], o: {"mem":{"l":"Small steps, big steps","c":["result += fee(days)","s goes into fee","cost = -40"],"hl":[2]}},
+      f: [["look","mem","good","s goes into fee"]], note: "(Pdb) n   (Pdb) s   (Pdb) r", m: ["result += fee(days)","s goes into fee","cost = -40"] },
+    { tag: "CONCEPT", n: "Up to the caller", h: "Who passed this strange value?", 
+      p: ["You are standing in `fee` and see `days` with the value 1. That is allowed, but where does it come from? Every waiting function has its frame, and the debugger can go to each of them. `w` shows the whole pile, the current frame marked with an arrow. `u` goes one frame up, to `total`. Now `p result` and `p loans` show the names of the caller at the moment of the call.",
+          "`d` goes down again. The program itself does not move while you do this; you only change the window through which you look. This is the greatest advantage over `print`, which only sees its own function. A typical finding looks like this: the value is already wrong in the caller, so go up once more, until you reach the place where it was still right. The mistake lies exactly between the two."],
+      c: ["key","`u` and `d` change the frame you look at. The program stays where it is."], on: ["look"], o: {"mem":{"l":"Up to the caller","c":["in fee(1)","u, then p result","40, the total so far"],"hl":[2]}},
+      f: [["look","mem","good","u, then p result"]], note: "(Pdb) w   (Pdb) u   (Pdb) p loans", m: ["in fee(1)","u, then p result","40, the total so far"] },
+    { tag: "CONCEPT", n: "Only the strange ones", h: "How do you avoid pressing `c` a thousand times?", 
+      p: ["In reality there are not three books but 40 000, and only a few give a negative fee. A stop in every call is useless. So give the breakpoint a condition: `b fee, days < 3` stops at the beginning of `fee`, but only if the expression is true. In the code the same is a simple `if days < 3: breakpoint()`. Then the first strange case stands before you, with all its values.",
+          "`b` alone lists the breakpoints with their numbers, `cl 1` deletes the first, `tbreak` sets one that works only once. `display cost` shows a value again each time it has changed. Such conditions cost some time, since they are checked at each call. Since 3.14 `breakpoint()` uses the newer `sys.monitoring`, so the rest of the program runs nearly at full speed. Before, a debugged program could be many times slower."],
+      c: ["key","A condition stops only at the case that interests you."], on: ["stop"], o: {"mem":{"l":"Only the strange ones","c":["40 000 books","b fee, days < 3","stops at the first strange one"],"hl":[2]}},
+      f: [["stop","mem","good","b fee, days < 3"]], note: "(Pdb) b fee, days < 3", m: ["40 000 books","b fee, days < 3","stops at the first strange one"] },
+    { tag: "CASE", n: "After the crash", h: "Can you look at a program that is already dead?", 
+      p: ["The library’s import runs for an hour and then fails with `ValueError: invalid literal for int()`. Starting again with a breakpoint would cost another hour. But an exception carries its frames with it, and in them are all local names as they were at the moment of the crash. `python -m pdb import_books.py` runs a program and opens the debugger exactly there if an exception is not caught.",
+          "At the prompt it is even simpler: after an error `import pdb; pdb.pm()` leads into it, in IPython `%debug`. In tests `pytest --pdb` stops at the first failing test. This is called post-mortem. You can look at everything, go up and down, call functions, but you cannot go on: `n` has no meaning any more. The program has ended, only its last picture is still there. For most questions that is enough."],
+      c: ["key","An exception keeps the frames, so you can examine a crash afterwards."], on: ["look"], o: {"mem":{"l":"After the crash","c":["ValueError after an hour","pdb.pm()","the values at the crash"],"hl":[2]}},
+      f: [["look","mem","good","pdb.pm()"]], note: "python -m pdb import_books.py", m: ["ValueError after an hour","pdb.pm()","the values at the crash"] },
+    { tag: "PROBLEM", n: "It looks different when you watch", h: "Why does the error disappear in the debugger?", 
+      p: ["Some errors do not like to be watched. Two threads change the same number, and the mistake appears once in a thousand runs. In the debugger one of them stands still, the order is different, and everything is right. A timeout is the opposite: while you are reading, the other side gives up, and you see an error that did not exist before. For such cases write a log with times and look at it afterwards.",
+          "There are smaller traps too. Typing the name `n` or `c` at the prompt runs a command and does not show your variable; write `p n` or `!n`. A generator that you look at with `list(rows)` is used up, and the program goes on with nothing. The debugger works on the real objects, so looking can change them. In code with `await` use `await pdb.set_trace_async()`, new in 3.14, if you want to wait for something at the prompt."],
+      c: ["warn","Stopping changes the timing, and an expression can change the objects."], bad: ["stop"], o: {"mem":{"l":"It looks different when you watch","c":["p list(rows)","the generator is used up","the program finds no rows"],"hl":[2]}},
+      f: [["stop","mem","bad","the generator is used up"]], note: "(Pdb) p n   # n alone means “next”", m: ["p list(rows)","the generator is used up","the program finds no rows"] },
+    { tag: "CONCEPT", n: "The same with a mouse", h: "What does the editor add?", 
+      p: ["VS Code and PyCharm use the same idea. A click beside the line number sets a red point, F5 starts, and the program stops there. On the left you see all names, below them the frames, and a click takes you into the caller. A right click on the point sets a condition. There are also log points: they write a line each time without stopping and without a change in the code.",
+          "So the words that you have learned are the same: step over is `n`, step into is `s`, step out is `r`. The editor is more comfortable for big objects and long searches. `pdb` works where there is no editor, in a container or over SSH. Many editors skip library code by default; “justMyCode” is the setting in VS Code. Switch it off if you want to go into Django or requests."],
+      c: ["key","The buttons of the editor are the commands of pdb."], on: ["stop"], o: {"mem":{"l":"The same with a mouse","c":["red point at line 2","step over = n, step into = s","the same search"],"hl":[2]}},
+      f: [["stop","mem","good","step over = n, step into = s"]], note: "\"justMyCode\": false", m: ["red point at line 2","step over = n, step into = s","the same search"] },
+    { tag: "VERSION", n: "A program that is already running", h: "How do you look into a process that hangs?", v: "Python 3.14", 
+      p: ["A service on the server does not answer any more. Restarting it would help, but then nobody would know why. Since 3.14 there is a way in: `python -m pdb -p 1234` connects to the running process with this number, and you get the prompt inside it. `w` shows where it is, `p` shows values, `q` lets it go again. No line had to be prepared in the code beforehand.",
+          "There are conditions. Both sides need the same Python version, 3.14 or newer, and you need the right to access the process, often as administrator. While you look, the program stands still, so be brief. If it hangs inside C code or waits for the network, the prompt appears only when it returns to Python. For a quick look without stopping, `python -m asyncio ps 1234` shows the tasks of asyncio. `PYTHON_DISABLE_REMOTE_DEBUG=1` closes this door."],
+      c: ["key","Since 3.14 you can attach to a running Python without having prepared it."], on: ["live"], o: {"mem":{"l":"A program that is already running","c":["service hangs, number 1234","python -m pdb -p 1234","(Pdb) inside the process"],"hl":[2]}},
+      f: [["live","mem","good","python -m pdb -p 1234"]], note: "python -m pdb -p 1234", m: ["service hangs, number 1234","python -m pdb -p 1234","(Pdb) inside the process"] },
+    { tag: "INTERVIEW", n: "How do you search?", h: "“Tell me how you found a difficult bug.”", 
+      p: ["“First I make it repeatable: the smallest input with which it happens. For the library that was a single book, one day late. Then I say what I expect and look at the middle of the way, with a breakpoint or a log line. When I have found the first wrong value, I ask why it was possible. And before I repair it, I write a test that fails.” This order is more convincing than any heroic story.",
+          "Add what you do if it cannot be repeated: logs with times and an identifier per request, the versions, the difference between the two environments. `git bisect` finds the commit with which it began, by halving again. The interviewer wants to see that you change one thing at a time and know why. The end belongs to the answer as well: where else could the same mistake be hiding?"],
+      c: ["key","Repeat, narrow down, understand, test, repair. One change at a time."], on: ["bug"], o: {"mem":{"l":"How do you search?","c":["total([1]) gives -40","smallest case, then a test","the cause, not a guess"],"hl":[2]}},
+      f: [["bug","mem","good","smallest case, then a test"]], note: "assert fee(1) == 0", m: ["total([1]) gives -40","smallest case, then a test","the cause, not a guess"] },
+    { tag: "RECAP", n: "Found", h: "What have you done?", 
+      p: ["The search took four steps. The smallest case was `total([1])`. A stop in `fee` with the condition `days < 3` showed the first strange call, and one step showed `cost` with −40. The first three days are free, but the formula gave money back for unused ones. The repair is `max(0, days - 3) * 20`, and the test `assert fee(1) == 0` stays forever. The total is now 180.",
+          "The commands fit on a small card, and after a week they are in your fingers. More important is the attitude: every stop answers a question, and every question halves the way. A traceback answers the first one for free. `print` is good for one, the debugger for many, a log for those that come up at night. And for the program that must not be stopped there is attaching."],
+      c: ["key","Repair the cause, and keep the smallest case as a test."], on: ["look"], o: {"mem":{"l":"Found","c":["fee(1) == -40","max(0, days - 3) * 20","total 180"],"hl":[2]}},
+      f: [["look","mem","good","max(0, days - 3) * 20"]], note: "return max(0, days - 3) * 20", m: ["fee(1) == -40","max(0, days - 3) * 20","total 180"],
+      table: [["Command","Does","In the editor"],["n","next line, over calls","step over"],["s","into the call","step into"],["r / c","end of function / go on","step out / continue"],["u, d, w","caller, back, where am I","click on a frame"],["b f, cond","stop if true","conditional breakpoint"],["p x, a, ll","value, arguments, source","variables, text"]] },
+  ],
+  code: { title: 'PYTHON', name: "pdb_session.py", src: `import importlib
+import io
+import pdb
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+LOANS = '''def fee(days):
+    cost = (days - 3) * 20
+    return cost
+
+def total(loans):
+    result = 0
+    for days in loans:
+        result += fee(days)
+    return result
+'''
+
+def debug(commands, func, *args):
+    """Types the commands into a real pdb and prints the conversation."""
+    screen = io.StringIO()
+    d = pdb.Pdb(stdin=io.StringIO("\\n".join(commands) + "\\n"), stdout=screen, nosigint=True, readrc=False)
+    d.use_rawinput = False
+    result = d.runcall(func, *args)
+    answers = screen.getvalue().split("(Pdb) ")
+    for command, answer in zip(["(start)", *commands], answers):
+        answer = re.sub(r"> .*\\((\\d+)\\)(\\w+)\\(\\)", r"> line \\1 in \\2", answer)
+        answer = re.sub(r" at .*?:(\\d+)", r" at line \\1", answer)
+        print(f"{command:<18}", " ".join(answer.split()))
+    return result
+
+with tempfile.TemporaryDirectory() as folder:
+    Path(folder, "loans.py").write_text(LOANS)
+    sys.path.insert(0, folder)
+    importlib.invalidate_caches()
+    loans = importlib.import_module("loans")
+    result = debug(["b fee, days < 3", "c", "p days", "n", "p cost", "u", "p result", "c"],
+                   loans.total, [5, 1, 10])
+    print("total:", result)
+    sys.path.remove(folder)
+    del sys.modules["loans"]`, out: `(start)            > line 6 in total -> result = 0
+b fee, days < 3    Breakpoint 1 at line 2
+c                  > line 2 in fee -> cost = (days - 3) * 20
+p days             1
+n                  > line 3 in fee -> return cost
+p cost             -40
+u                  > line 8 in total -> result += fee(days)
+p result           40
+c                  
+total: 140
+` },
+  codes: [{ title: 'PYTHON', name: "after_the_crash.py", src: `import sys
+
+def fee(days):
+    return max(0, days - 3) * 20
+
+def total(loans):
+    result = 0
+    for days in loans:
+        result += fee(days)
+    return result
+
+def look(error):
+    """What pdb.pm() uses: the exception keeps every frame with its names."""
+    tb = error.__traceback__
+    while tb:
+        names = {k: v for k, v in tb.tb_frame.f_locals.items() if k in ("loans", "days", "result")}
+        if tb.tb_frame.f_code.co_name != "<module>":
+            print(" ", tb.tb_frame.f_code.co_name, names)
+        tb = tb.tb_next
+
+print("total:", total([5, 1, 10]))
+try:
+    total([5, "1", 10])
+except TypeError as e:
+    print(e)
+    look(e)
+
+old_hook = sys.breakpointhook
+def only_note(*args, **kwargs):              # what an editor does: its own hook
+    frame = sys._getframe(1)
+    print("stop in", frame.f_code.co_name, dict(frame.f_locals))
+sys.breakpointhook = only_note
+
+def fee_checked(days):
+    if days < 0:
+        breakpoint()
+    return fee(days)
+
+print(fee_checked(4), fee_checked(-2))
+sys.breakpointhook = old_hook`, out: `total: 180
+unsupported operand type(s) for -: 'str' and 'int'
+  total {'loans': [5, '1', 10], 'result': 40, 'days': '1'}
+  fee {'days': '1'}
+stop in fee_checked {'days': -2}
+20 0
+` }],
+  quiz: [["The program stands at `result += fee(days)`. Which command goes into `fee`?",["n","s","c"],1,"s is step into. n carries out the whole line, c runs to the next stop."],["What does `u` do?",["It undoes the last line","It runs until the caller","It shows the caller’s frame while the program stands still"],2,"You only change the window. Nothing is carried out."],["A job crashed after an hour. How do you look at its values without a new start?",["In the exception’s frames, for example with pdb.pm()","That is impossible","With breakpoint() in the last line"],0,"The traceback keeps the frames with their local names."]],
+  cheat: ["Traceback: read from the bottom up, stop at your own code.","`print(f\"{x=}\")` for one question, `breakpoint()` for many.","n over, s into, r to the end of the function, c on, q quit.","w where, u to the caller, d back. p value, a arguments, ll source.","b fee, days < 3 stops only if true. tbreak works once.","After a crash: pdb.pm(), %debug, python -m pdb file.py, pytest --pdb.","Running process (3.14): python -m pdb -p PID, same version on both sides.","Smallest case first, then a failing test, then the repair."],
+}),
+/* == end debugging-pdb == */
 };

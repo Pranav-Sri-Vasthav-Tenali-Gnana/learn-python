@@ -59,7 +59,7 @@ if (cmd === 'bank') {
 } else if (cmd === 'scenes') {
   const F = `js/plays/${mod}.js`, L = (await import(url(`js/lessons/${mod}.js`))).default[sid], v = names.split(',');
   if (v.length !== L.steps.length) throw `${v.length} scenes for ${L.steps.length} steps`;
-  let m = fs.existsSync(F) ? rd(F) : `// Hand-made scenes for ${mod}: one play() per step. See js/plays/lib.js.\nimport { play, cell, box, inn, say, bars, bits, obj, choose, results, rows, GREEN, GREY, AMB, VIO, RED, S, BAD } from './lib.js';\n\nconst name = (r, id, x, y, w = 110) => cell(r, id, id, x, y, w, 'acc2', 40);\nconst line = (r, p, v, x, y, { w = 60, gap = 10, s = '' } = {}) => { v.forEach((c, i) => cell(r, p + i, c, x + i * (w + gap), y, w, s)); };\n\nexport default {\n};\n`;
+  let m = fs.existsSync(F) ? rd(F) : `// Hand-made scenes for ${mod}: one play() per step. See js/plays/lib.js.\nimport { play, cell, box, inn, say, bars, bits, obj, choose, results, rows, lanes, seq, GREEN, GREY, AMB, VIO, RED, S, BAD } from './lib.js';\n\nconst name = (r, id, x, y, w = 110) => cell(r, id, id, x, y, w, 'acc2', 40);\nconst line = (r, p, v, x, y, { w = 60, gap = 10, s = '' } = {}) => { v.forEach((c, i) => cell(r, p + i, c, x + i * (w + gap), y, w, s)); };\n\nexport default {\n};\n`;
   const a = m.indexOf(`/* ---------- ${sid} `); if (a >= 0) { const rest = m.slice(a + 10); m = m.slice(0, a) + rest.slice(rest.search(/\/\* ---------- |export default \{/)); }
   const s = rd(file).trim(); m = m.replace('export default {', () => (s.startsWith('/* ---------- ' + sid) ? '' : `/* ---------- ${sid} ---------- */\n`) + s + '\n\nexport default {');
   const row = `  '${sid}': { ${L.steps.map((x, i) => `${J(x.n)}: ${v[i]}`).join(', ')} },\n`, old = new RegExp(`^  '${sid}': \\{.*\\n`, 'm');

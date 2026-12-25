@@ -832,4 +832,178 @@ assert outdated([]) == []`, `def outdated(runs):
     return result`],
 ],
 /* == end repl-notebooks == */
+/* == debugging-pdb == */
+'debugging-pdb': [
+  ["m", "In which direction do you read a traceback?", ["From the top, because the error happened there","From the bottom: error first, then the callers above it","Only the first line is of interest","From the middle, where the own code usually stands"], 1, "The last line names the error, the line above the place. Further up stand the callers, among them the one with the wrong value."],
+  ["m", "The lowest lines of a traceback lie in a library. Where do you look first?", ["In the source text of the library","In the installation of Python","In the nearest line of your own code above them","In the oldest line at the top"], 2, "The library usually got a value that it cannot use. Your own code handed it over."],
+  ["m", "What does the program do when it reaches `breakpoint()`?", ["It waits, with all values and callers still there","It ends and shows a traceback","It writes its values to a file","It starts again from the first line"], 0, "At the prompt you can ask for values and then continue with `c`."],
+  ["m", "The current line is `price = net(cart) + 5`. You trust `net`. Which command do you choose?", ["s","u","r","n"], 3, "`n` carries out the whole line including the call and stops at the next one. `s` would go into `net`."],
+  ["m", "You have gone into a long function by mistake. What is the quickest way out?", ["u","r","q","d"], 1, "`r` runs to the end of the current function. `u` only shows the caller, the program does not move."],
+  ["m", "What does `u` change?", ["The value of the last variable","The line that is carried out next","The frame whose names you see","The number of the breakpoint"], 2, "The program stands still. After `u` the names of the caller are visible, `d` leads back."],
+  ["m", "Among 40 000 calls only negative values are interesting. What do you do?", ["`b fee, days < 0`","`b fee` and then `c` until it appears","`tbreak fee`","`n` until the value is negative"], 0, "The condition is checked at each call, and the program stops only if it is true. `tbreak` stops once at the first call, whatever the value."],
+  ["m", "A variable is called `n`. At the prompt you type `n` and the program moves on. Why?", ["The variable was deleted by the debugger","Short names are not allowed in pdb","The variable belongs to another frame","`n` is a command of the debugger; use `p n`"], 3, "Commands come before names. `p n` or `!n` shows the variable."],
+  ["m", "How can you look at the values of a crash that has already happened?", ["Not at all, the names are gone","With `pdb.pm()`, because the exception keeps the frames","With `breakpoint()` in the last line of the file","By reading the .pyc file"], 1, "The traceback refers to the frames, and these keep the local names. In tests `pytest --pdb` does the same."],
+  ["m", "What is not possible in post-mortem debugging?", ["Showing local names","Going to the caller with `u`","Letting the program continue with the next line","Calculating expressions with the values"], 2, "The program has ended. Only its last state can be examined."],
+  ["m", "An error disappears as soon as you use the debugger. What is a likely cause?", ["The order or timing of threads or requests","A missing type hint","An outdated .pyc file","A syntax error in another module"], 0, "Stopping changes the timing. A log with times disturbs less and can be read afterwards."],
+  ["m", "At the prompt you type `p list(rows)`, and afterwards the program finds no rows. Why?", ["`p` deletes what it shows","Lists cannot be shown in pdb","The program was restarted","`rows` was a generator and is used up now"], 3, "The debugger works with the real objects. An expression that reads a generator changes the program."],
+  ["m", "What does `PYTHONBREAKPOINT=0` do?", ["It sets a breakpoint in line 0","All calls of `breakpoint()` do nothing","The program stops at every line","It deletes the calls from the source text"], 1, "It is a safety net. The calls should still not get into the repository; Ruff can report them."],
+  ["m", "Which button in the editor is the same as `s`?", ["Step over","Step out","Step into","Continue"], 2, "Over is `n`, out is `r`, continue is `c`. The ideas are the same everywhere."],
+  ["m", "What is a log point in the editor?", ["A place that writes a line without stopping the program","A copy of the log file in the editor","A breakpoint that works only once","A line in the code with `logging.debug`"], 0, "It needs no change of the code. That is useful when stopping would disturb the timing."],
+  ["m", "What is needed for `python -m pdb -p 1234`?", ["A line `breakpoint()` in the running program","The source text must be changed and loaded again","The program must have been started by an editor","The same version, 3.14 or newer, and rights to the process"], 3, "With another version pdb refuses to connect. The program itself need not be prepared."],
+  ["m", "A web server hangs in production. Why is attaching a delicate matter?", ["The process loses its memory","All requests of this process wait while you look","The server must be restarted afterwards","Attaching deletes the breakpoints of the others"], 1, "The process stands still at the prompt. Look briefly, or only take a list of the frames and let it go."],
+  ["m", "What should come first when you want to repair a bug?", ["Changing the line that looks suspicious","Switching to a newer Python version","Finding the smallest input with which it happens","Rewriting the function"], 2, "A small case that can be repeated makes every further question cheap. Later it becomes the test."],
+  ["m", "What does `git bisect` do?", ["It finds the commit with which an error began, by halving","It splits a commit into two smaller ones","It compares two files line by line","It undoes the last change"], 0, "With 1000 commits about ten tests are enough. It is the same idea as looking at the middle of the way."],
+  ["m", "Why should you write the failing test before the repair?", ["Because tests may not be changed later","Because the repair is then unnecessary","Because the debugger needs a test","Because it shows that the test really catches this bug"], 3, "A test that was never red may test something else. Afterwards it guards against the same mistake."],
+  ["o", `def fee(days):
+    return (days - 3) * 20
+print([fee(d) for d in (5, 1, 3)], sum(fee(d) for d in (5, 1, 3)))`, ["[40, 0, 0] 40","[40, -40, 0] 0","[40, 40, 0] 80","[100, 20, 60] 180"], 1, "The negative fee hides the positive one in the sum. Looking at the single values shows it at once."],
+  ["o", `days, cost = 1, -40
+print(f"{days=} {cost=}")`, ["1 -40","days cost","days=1 cost=-40","{days=1} {cost=-40}"], 2, "The equals sign in an f-string shows the expression and its `repr`. It is made for quick looks."],
+  ["o", `def inner(x):
+    return 10 / x
+def outer(y):
+    return inner(y - 2)
+try:
+    outer(2)
+except ZeroDivisionError as e:
+    tb, names = e.__traceback__, []
+    while tb:
+        names.append(tb.tb_frame.f_code.co_name)
+        tb = tb.tb_next
+print(names[1:])`, ["['outer', 'inner']","['inner', 'outer']","['inner']","['outer']"], 0, "The traceback goes from the oldest frame to the place of the error, exactly as it is printed."],
+  ["o", `def f(a):
+    b = a * 2
+    return b / 0
+try:
+    f(4)
+except ZeroDivisionError as e:
+    tb = e.__traceback__.tb_next
+    print(sorted(tb.tb_frame.f_locals.items()))`, ["[]","[('a', 4)]","[('b', 8)]","[('a', 4), ('b', 8)]"], 3, "The frame of the failed call still has its local names. This is what post-mortem debugging shows."],
+  ["o", `import sys
+calls = []
+old = sys.breakpointhook
+sys.breakpointhook = lambda *a, **k: calls.append("stop")
+for d in (5, 1, 0):
+    if d < 3:
+        breakpoint()
+sys.breakpointhook = old
+print(calls)`, ["['stop']","['stop', 'stop']","['stop', 'stop', 'stop']","[]"], 1, "`breakpoint()` calls `sys.breakpointhook`, which editors replace. The condition is true for 1 and 0."],
+  ["o", `rows = (r for r in [3, 4, 5])
+print(list(rows), end=" ")
+print(sum(rows))`, ["[3, 4, 5] 12","[3, 4, 5] TypeError","[3, 4, 5] 0","[] 12"], 2, "Looking at the generator has used it up. In the debugger this happens with `p list(rows)`."],
+  ["o", `try:
+    try:
+        {}["price"]
+    except KeyError as e:
+        raise ValueError("no price") from e
+except ValueError as e:
+    print(type(e.__cause__).__name__, "|", e)`, ["KeyError | no price","ValueError | no price","NoneType | no price","KeyError | 'price'"], 0, "`from` keeps the first error as the cause. The traceback shows both, and the upper one is where it began."],
+  ["o", `try:
+    try:
+        int("x")
+    except ValueError:
+        {}["a"]
+except KeyError as e:
+    print(type(e.__context__).__name__, e.__cause__)`, ["KeyError None","NoneType None","ValueError invalid literal","ValueError None"], 3, "A new error while handling the first keeps it in `__context__`. The traceback then says “During handling of the above exception”."],
+  ["o", `def f():
+    x = 1
+    try:
+        return x
+    finally:
+        x = 5
+        print("cleanup", end=" ")
+print(f())`, ["cleanup 5","cleanup 1","1 cleanup","cleanup None"], 1, "The value to return was fixed before `finally` ran. Stepping with `n` shows this order very nicely."],
+  ["o", `def total(loans):
+    result = 0
+    for d in loans:
+        result = max(0, d - 3) * 20
+    return result
+print(total([5, 1, 10]))`, ["180","40","140","0"], 2, "`=` instead of `+=`: only the last book counts. At a stop in the second round `result` would be 0 instead of 40."],
+  ["o", `import bdb, pdb
+print(issubclass(pdb.Pdb, bdb.Bdb), callable(breakpoint))`, ["False True","True False","True True","False False"], 2, "`pdb` is an ordinary class of the standard library on top of `bdb`. So editors can build their own debuggers in the same way."],
+  ["o", `def find(values, bad):
+    lo, hi, looks = 0, len(values), 0
+    while lo < hi:
+        mid = (lo + hi) // 2
+        looks += 1
+        if bad(values[mid]):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo, looks
+print(find(list(range(1000)), lambda v: v >= 700))`, ["(700, 10)","(700, 700)","(699, 10)","(700, 1000)"], 0, "Halving finds the first wrong one among 1000 with 10 looks. `git bisect` works like this with commits."],
+  ["t", "How do you proceed when a function returns a wrong number without an error message?", "I look for the smallest input that shows it and write down what I expect. Then I stop in the middle of the calculation, with a breakpoint or a print, and decide whether the values are still right there. If they are, I look later, otherwise earlier. When I have found the first wrong value, I understand why it arises, write a failing test and repair the cause, not the place where it became visible."],
+  ["t", "When do you use print, when logging and when a debugger?", "`print` with `f\"{x=}\"` is good for one quick question in a small program. A debugger is right when I do not yet know what to ask: I look at many values and at the callers without a new start. Logging is for everything that I cannot watch, such as production or errors at night, and it stays in the code with levels. For problems of timing a log is better too, because a stop changes the order."],
+  ["t", "Explain `n`, `s`, `r` and `u` to someone who has never used pdb.", "`n` carries out the current line completely and stops at the next. `s` does the same but goes into a function that is called in it. `r` lets the program run to the end of the current function. `u` moves nothing: it only shows the frame of the caller, so that I see its names and the line of the call. `d` leads back. The buttons step over, step into and step out in the editor are the first three."],
+  ["t", "What is post-mortem debugging and how do you start it?", "An uncaught exception carries a traceback, and this keeps the frames with all local names. So the state at the crash can be examined although the program has ended. `python -m pdb script.py` opens the prompt by itself at an uncaught error, `pdb.pm()` does it at the interactive prompt, `%debug` in IPython and `pytest --pdb` in tests. I can look and go up and down, but not continue."],
+  ["t", "A bug appears only in production. What are your options?", "First I look at the logs, with a request identifier, the version and the input, and try to repeat it locally with the same data. If that fails, I compare the environments: version, settings, amount of data, load. I add precise log lines at the suspicious place and release them. Since Python 3.14 I can also attach to the process for a moment, or take the stacks with a sampling profiler. Changing things on suspicion comes last."],
+  ["t", "Why should `breakpoint()` never be committed, and how do you prevent it?", "In a server the process would stop in the middle of a request and wait for input that never comes; without a terminal pdb ends with an error. Ruff has the rule T100 for it, which runs in the pre-commit hook and in the pipeline. `PYTHONBREAKPOINT=0` in the production environment is an additional safety net. In the editor I prefer red points, because they are not in the source text at all."],
+  ["t", "What does attaching with `python -m pdb -p PID` make possible, and what are its limits?", "Since 3.14 I can open a debugger inside a running process without having prepared it, for example when a service hangs. I see where it is and which values it has. The version must be the same on both sides, and I need rights to the process. The program stands still meanwhile. If it is blocked in C code or waiting for the network, the prompt appears only when the next Python instruction runs. The feature can be switched off."],
+  ["t", "Why can observing a program change its behaviour? Give examples.", "A stop changes the timing: threads run in a different order, timeouts expire, a lock is held longer. An expression at the prompt can also change objects: `list(rows)` uses up a generator, a property may load data, a lazy query goes to the database. And printing in a loop makes it slower. So I look with as little effect as possible, for example with a log point, and I am suspicious if the error disappears."],
+  ["t", "How do conditional breakpoints work, and what do they cost?", "A breakpoint gets an expression, for example `b fee, days < 3`. At each pass the debugger calculates it in the frame of the function and stops only if it is true. So I land directly at the strange case among thousands. The cost is one calculation per pass, which can be felt in very hot code. Then I write the condition as an `if` with `breakpoint()` into the code, or I reduce the data first."],
+  ["t", "What do you do after the bug has been found and repaired?", "The smallest case stays as a test, which was red before the repair and is green after it. I look for the same pattern in other places, because a mistake rarely comes alone. I ask why it was not noticed earlier: a missing test, an unclear name, an error that was swallowed. If users were affected, the wrong data must be corrected as well. In the commit message I explain the cause and not only the change."],
+  ["c", "The fee, repaired", "Write `fee(days)` and `total(loans)`. Each day costs 20 cents, the first three are free, and a fee is never negative. A negative number of days raises `ValueError`.", `def fee(days):
+    return (days - 3) * 20
+
+def total(loans):
+    return sum(fee(days) for days in loans)`, `assert fee(5) == 40
+assert fee(1) == 0, "unused free days give no money back"
+assert fee(3) == 0
+assert total([5, 1, 10]) == 180
+assert total([]) == 0
+try:
+    fee(-1)
+except ValueError:
+    pass
+else:
+    raise AssertionError("negative days")`, `def fee(days):
+    if days < 0:
+        raise ValueError("days must not be negative")
+    return max(0, days - 3) * 20
+
+def total(loans):
+    return sum(fee(days) for days in loans)`],
+  ["c", "Where did it break?", "Write `crash_site(func, *args)`. It calls the function. Without an exception it returns None. Otherwise it returns a tuple: name of the function in which the error arose, and a dictionary with its local names at that moment.", `def crash_site(func, *args):
+    try:
+        func(*args)
+    except Exception as e:
+        return func.__name__, {}`, `def half(n):
+    rest = n % 2
+    return n / 0 if rest else n // 2
+def run(values):
+    return [half(v) for v in values]
+assert crash_site(run, [2, 4]) is None
+assert crash_site(run, [2, 5]) == ("half", {"n": 5, "rest": 1}), crash_site(run, [2, 5])
+assert crash_site(half, 3) == ("half", {"n": 3, "rest": 1})`, `def crash_site(func, *args):
+    try:
+        func(*args)
+    except Exception as e:
+        tb = e.__traceback__
+        while tb.tb_next:
+            tb = tb.tb_next
+        return tb.tb_frame.f_code.co_name, dict(tb.tb_frame.f_locals)
+    return None`],
+  ["c", "Halve the way", "Write `first_bad(versions, is_bad)`. From some place on all versions are bad, before that all are good. Return the first bad one or None. With 1000 versions `is_bad` may be called at most 11 times.", `def first_bad(versions, is_bad):
+    for v in versions:
+        if is_bad(v):
+            return v
+    return None`, `calls = []
+def bad(v):
+    calls.append(v)
+    return v >= 700
+assert first_bad(list(range(1000)), bad) == 700
+assert len(calls) <= 11, f"{len(calls)} calls"
+assert first_bad([1, 2, 3], lambda v: False) is None
+assert first_bad([1, 2, 3], lambda v: True) == 1
+assert first_bad([], bad) is None`, `def first_bad(versions, is_bad):
+    lo, hi = 0, len(versions)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if is_bad(versions[mid]):
+            hi = mid
+        else:
+            lo = mid + 1
+    return versions[lo] if lo < len(versions) else None`],
+],
+/* == end debugging-pdb == */
 };
