@@ -13,6 +13,8 @@ Animations use the learn-java engine. Work queue: `SESSIONS.md`, run in order; n
 6. **Finish**: `node tools/balance.mjs` for each new bank, add module ids to `READY` (or `DEEP`) in js/course.js, bump the hub card (`lessons`/`modules` of
    `id:'py'` in ../pranav-sri-vasthav-tenali-gnana.github.io/index.html counts READY lessons only; commit + push there too), commit and push with Git Bash,
    tick the line in SESSIONS.md, add new gotchas below (one line each). Report in 3–5 lines: what was built, checks passed, the next session.
+7. **End every report with the prompt for the next session**, in its own code block, ready to paste into a new chat. It is always the same, because SESSIONS.md knows what is next:
+   `Python course: read BUILD_PLAN.md and do the next unticked session in SESSIONS.md.`
 
 ## Decisions (2026-12-24)
 - 2026-12-25: rolled back the ChatGPT commits of 24 December (all kept on the local branch backup/chatgpt-2026-12-24). Kept: `list-internals`, `slicing`, the banks of m17 and m19,
