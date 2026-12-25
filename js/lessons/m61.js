@@ -717,4 +717,451 @@ Gift   refuses_zero      ok
   cheat: ["S: one reason to change = one group of people that wants the change.","O: open one place: parameter, list or dict of functions. With the third case, not on suspicion.","L: a variant keeps the whole promise: exceptions, results, no additional calls.","Contract tests: `@pytest.fixture(params=[Card, Invoice, GiftCard])`.","I: a narrow Protocol next to the function that uses it.","D: pass in network, database, files, clock, chance. `main()` builds the real ones.","Too much: `IService` + `ServiceImpl`, a class per verb, five mocks in one test.","In the round: first the reason from the task, then perhaps the letter."],
 }),
 /* == end solid-lld == */
+/* == thread-safe-design == */
+'thread-safe-design': lesson({
+  min: 35,
+  learn: ["Say what thread-safe means with an invariant instead of a feeling","Put one private lock into each aggregate and choose its size","Return snapshots, and call foreign code only outside the lock","Change two aggregates without a deadlock","Avoid locks with immutable data, a version number or a single owner","Decide in async code where a lock is needed and where not"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["buyers","Buyers","user","many threads"],["sale","Sale","layers","seats and sold"],["lock","Lock","lock","one per aggregate"],["free","No lock","sparkle","immutable, owner, version"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The last seat", h: "Two people buy the same seat. Which line is to blame?", 
+      p: ["A concert has one seat left. Ida and Ben press “buy” in the same second. The server has a thread for each of them, and both run the same method: `if self.free > 0: self.free -= 1; return Ticket()`. Both get a ticket, and `free` is now −1. If you read the method line by line, each line is right. The error is between the lines, in the time that nobody wrote down.",
+          "“What happens if two come at the same time?” is the most frequent additional question in design rounds. Many answer “I put a lock around it”, and then come the real questions: which lock, where does it live, what else must be inside, and what if two objects are concerned? This lesson does not explain how a lock works, the module “Threads in Depth” does that. It shows how one designs classes so that the answer stays short."],
+      c: ["key","The error is not in a line but between two lines. So it is a matter of design."], on: ["buyers"], o: {"mem":{"l":"The last seat","c":["free = 1, two buyers","both check, then both take","free = −1 and two tickets"],"hl":[2]}},
+      f: [["buyers","mem","good","both check, then both take"]], note: "if self.free > 0: self.free -= 1   # two steps with a gap", m: ["free = 1, two buyers","both check, then both take","free = −1 and two tickets"] },
+    { tag: "THEORY", n: "What thread-safe means", h: "How do you say it precisely?", 
+      p: ["“Thread-safe” alone says nothing. Say it with an invariant: for the sale, “sold plus free is always the number of seats, and no seat is sold twice”. A class is thread-safe if this sentence is true after every public method, no matter how the calls of several threads are mixed. So the first step is not a lock but the sentence. Whoever cannot say it does not know what has to be protected, and puts the lock around the wrong lines.",
+          "Two conditions must come together for there to be danger: several threads can reach the same object, and at least one changes it. If one of them is missing, there is nothing to do. This gives the plan of this lesson: remove the sharing, remove the changing, or, if both must stay, let only one in at a time. The GIL is no answer to this. It protects the inside of the interpreter, but it can hand over between any two of your steps."],
+      c: ["key","Shared and changeable: only both together are dangerous. Remove one, or lock."], on: ["sale"], o: {"mem":{"l":"What thread-safe means","c":["sold + free = seats","true after each method, with any mixture","thread-safe"],"hl":[2]}},
+      f: [["sale","mem","good","true after each method, with any mixture"]], note: "# invariant: len(sold) + free == seats, no seat twice", m: ["sold + free = seats","true after each method, with any mixture","thread-safe"] },
+    { tag: "PROBLEM", n: "Check, then act", h: "Which places in a design are suspicious?", 
+      p: ["There are three shapes that you should recognise in code in seconds. Check, then act: `if seat not in sold: sold.add(seat)`. Read, change, write: `self.count += 1`, or `balance = get(); set(balance - 10)`. And several fields that belong together: `self.total` and `self.items`, of which one is already new and the other still old. In all three another thread can look or write in the gap. A dict or a list with atomic single operations does not help, since the gap is between two operations.",
+          "The gap also exists across method borders, and there it is harder to see: `if sale.is_free(5): sale.buy(5)`. Even if both methods have a lock inside, the caller has none between them. So thread safety influences the interface. Offer one method that does the whole step: `buy(seat)` returns a ticket or raises `Sold`. `is_free` may exist for the display, but its answer is already old when it arrives. This is a thought that interviewers like to hear."],
+      c: ["warn","Two safe calls one after the other are not one safe step. The interface must offer the whole step."], bad: ["sale"], o: {"mem":{"l":"Check, then act","c":["is_free(5), then buy(5)","somebody else in between","the caller cannot repair it"],"hl":[2]}},
+      f: [["sale","mem","bad","somebody else in between"]], note: "ticket = sale.buy(5)   # one step: works or raises Sold", m: ["is_free(5), then buy(5)","somebody else in between","the caller cannot repair it"] },
+    { tag: "SOLUTION", n: "The lock lives in the object", h: "Who takes the lock, the caller or the class?", 
+      p: ["The lock is a private field: `self._lock = threading.Lock()` in `__init__`, and each public method that touches the state begins with `with self._lock:`. So no caller can forget it, and nobody outside can hold it for long. The state and the lock that protects it stand next to each other, and a comment says which fields belong to it. A lock as a global variable or as a parameter of each call is a sign that the responsibility is not clear.",
+          "A small habit helps with methods that call each other. `threading.Lock` is not reentrant: if `buy` holds it and calls the public `is_free`, which wants it too, the thread waits for itself for ever. An `RLock` would allow it but often hides an unclear structure. Better have two layers: public methods take the lock and then call private ones such as `_is_free`, which expect that it is held. The name with the underscore says: only with the lock."],
+      c: ["key","Private lock next to the state. Public methods take it, private helpers expect it."], on: ["lock"], o: {"mem":{"l":"The lock lives in the object","c":["buy() holds the lock and calls is_free()","Lock is not reentrant","waits for itself for ever"],"hl":[2]}},
+      f: [["lock","mem","good","Lock is not reentrant"]], note: "with self._lock:  return self._buy(seat)      # _buy expects the lock", m: ["buy() holds the lock and calls is_free()","Lock is not reentrant","waits for itself for ever"] },
+    { tag: "CONCEPT", n: "One lock per aggregate", h: "How large should the locked area be?", 
+      p: ["One lock for the whole shop is right but slow: a buyer for Rome waits for a buyer for Oslo. A lock for each seat is fast but complicated: “three seats side by side” needs three locks, and the number of free ones concerns all of them. The right size lies in the invariant. It speaks of one concert, of its seats and its counter. So one lock per concert. In the language of design this group is called an aggregate: what must be right together is changed together.",
+          "So the rule is short: one aggregate, one lock. Different concerts then run side by side without a thought. The shop itself has only a dict from name to concert, and it needs a small lock of its own for adding concerts. If one concert is so popular that its lock becomes the bottleneck, measure first. Usually the locked part takes a few microseconds, and the slow part, the payment, never belongs inside it anyway."],
+      c: ["key","The invariant tells the size of the lock: what must be right together has one lock."], on: ["lock"], o: {"mem":{"l":"One lock per aggregate","c":["“sold + free = seats” of one concert","one lock per concert","Rome does not wait for Oslo"],"hl":[2]}},
+      f: [["lock","mem","good","one lock per concert"]], note: "class Sale: def __init__(self, seats): self._lock = Lock(); self._sold = {}", m: ["“sold + free = seats” of one concert","one lock per concert","Rome does not wait for Oslo"],
+      table: [["Size","Good","Bad"],["one for everything","simple","all wait for all"],["one per aggregate","the invariant is safe, others run on","the usual choice"],["one per field or seat","hardly any waiting","steps over several need several locks"]] },
+    { tag: "CONCEPT", n: "Reading counts too", h: "Why does the report show numbers that never existed?", 
+      p: ["A report reads `sale.free` and then `sale.sold`. Between the two somebody buys, and the sum is wrong by one. Nothing is destroyed, but a number was shown that was never true at any time. So methods that read take the lock too, and they return everything that belongs together at once: `def snapshot(self) -> Snapshot` with free and sold in a frozen dataclass. The caller can look at it for as long as it likes, it does not change any more.",
+          "The second mistake with reading is giving away the inside. `return self._sold` hands out the real dict, and the caller loops over it without a lock while another thread sells: “dictionary changed size during iteration”. Return a copy, `dict(self._sold)` or `tuple(…)`, made while the lock is held. That costs a little time, but it draws a clean border: what leaves the object belongs to the caller, what stays inside is protected."],
+      c: ["warn","Never hand out the changeable inside. Copy it under the lock, and return what belongs together at once."], on: ["sale"], o: {"mem":{"l":"Reading counts too","c":["return self._sold","the caller loops, others sell","RuntimeError in the caller"],"hl":[2]}},
+      f: [["sale","mem","good","the caller loops, others sell"]], note: "with self._lock: return Snapshot(self._free, tuple(self._sold))", m: ["return self._sold","the caller loops, others sell","RuntimeError in the caller"] },
+    { tag: "PROBLEM", n: "Foreign code in the lock", h: "Why does the whole sale stand still?", 
+      p: ["After each purchase a mail should go out, so somebody writes `self._on_sold(ticket)` inside the locked block. The mail server needs three seconds, and for three seconds nobody can buy. Worse: the callback itself asks `sale.free` for the text of the mail, and that wants the same lock. Now everything stands still for ever. You do not know what foreign code does, how long it takes or which locks it needs. So it must not run while you hold yours.",
+          "The cure has a fixed form. Inside the lock you change the state and collect what has happened in a local variable. After the block, without the lock, you tell the others. The same goes for payments, database calls and logging to slow targets. As a rule: inside the lock only memory, no waiting. If you have to wait for something in the middle, such as the payment, split it: reserve the seat, release the lock, pay, then confirm or give it back."],
+      c: ["warn","Inside the lock only quick work in memory. No callback, no network, no waiting."], bad: ["lock"], o: {"mem":{"l":"Foreign code in the lock","c":["on_sold(ticket) in the lock","3 s mail server","nobody can buy for 3 s"],"hl":[2]}},
+      f: [["lock","mem","bad","3 s mail server"]], note: "with self._lock: ticket = self._take(seat)   # then, outside: self._on_sold(ticket)", m: ["on_sold(ticket) in the lock","3 s mail server","nobody can buy for 3 s"] },
+    { tag: "CONCEPT", n: "Two aggregates", h: "How do I move money without a deadlock?", 
+      p: ["A customer wants to swap a ticket for Rome for one for Oslo. Now two sales are concerned, with two locks. Thread one locks Rome and then wants Oslo, thread two the other way round, and both wait for ever. The well-known cure is a fixed order: always lock the one with the smaller key first, for example `for s in sorted({a, b}, key=lambda s: s.id)`. Then no circle can arise. Do not forget the case that both are the same, otherwise a normal Lock blocks itself.",
+          "Before you do that, ask whether it has to be one step at all. Often two small ones with an intermediate state are enough: buy Oslo, and if that worked, give Rome back. If the second fails, you give Oslo back. In between somebody can see that the customer has two tickets, and for most shops that is fine. This idea also works when the two sales live on two servers, where no lock can help. It is called a saga there."],
+      c: ["key","Several locks: always in the same order. Often two steps with a way back are better."], on: ["lock"], o: {"mem":{"l":"Two aggregates","c":["swap(Rome, Oslo) and swap(Oslo, Rome)","sorted by id","no circle, no deadlock"],"hl":[2]}},
+      f: [["lock","mem","good","sorted by id"]], note: "first, second = sorted((a, b), key=lambda s: s.id)", m: ["swap(Rome, Oslo) and swap(Oslo, Rome)","sorted by id","no circle, no deadlock"] },
+    { tag: "SOLUTION", n: "Nothing changes", h: "How do I do without locks for reading?", 
+      p: ["Prices are read ten thousand times a second and changed twice a day. A lock for each reading would be a waste. Make the price list immutable: a frozen dataclass or a `MappingProxyType` around a dict that nobody touches. To change it you build a completely new one and then replace the reference: `self._prices = new`. This assignment is one step. A reader sees either the old list or the new one as a whole, and never a mixture.",
+          "The reader must only take the reference once: `prices = self._prices` at the start, and then use only the local name. Whoever reads `self._prices` twice may get two versions. Writers still need a lock among themselves, otherwise one overwrites the change of the other, because each starts from its old copy. This pattern is called copy on write. It fits for configuration, routing tables and feature flags: everything that is small, read a lot and changed seldom."],
+      c: ["key","Read often, change seldom: an immutable object and one new reference."], on: ["free"], o: {"mem":{"l":"Nothing changes","c":["self._prices = new","one assignment","readers see old or new, never half"],"hl":[2]}},
+      f: [["free","mem","good","one assignment"]], note: "prices = self._prices   # take it once, then use only this name", m: ["self._prices = new","one assignment","readers see old or new, never half"] },
+    { tag: "CONCEPT", n: "Try and check", h: "What is optimistic locking?", 
+      p: ["Sometimes a long time lies between reading and writing: a person looks at a form for two minutes. You cannot hold a lock for that long. So give the state a number, `version`. Whoever reads gets data and version 7. Whoever writes says: “change this, but only if it is still version 7”. In the class this is a short method under the lock that compares, writes and adds one. If the number no longer fits, it raises `Conflict`, and the caller reads again and decides.",
+          "This is called optimistic, because it hopes that conflicts are rare. If they are, almost nobody ever waits. If ten people constantly change the same thing, most of them start again and again, and a normal lock is better. The great advantage is that the idea works beyond one process: in SQL it is `UPDATE … WHERE id = ? AND version = ?`, in HTTP the header `If-Match`. Mentioning that shows that you do not think only about threads."],
+      c: ["key","Long time between reading and writing: a version number instead of a lock."], on: ["free"], o: {"mem":{"l":"Try and check","c":["save(data, version=7)","in the meantime it is 8","Conflict: read again"],"hl":[2]}},
+      f: [["free","mem","good","in the meantime it is 8"]], note: "def save(self, data, version): …  if version != self._version: raise Conflict", m: ["save(data, version=7)","in the meantime it is 8","Conflict: read again"] },
+    { tag: "CONCEPT", n: "One owner", h: "What if only one thread may touch the state?", 
+      p: ["The third way to remove the danger is to stop sharing. One worker thread owns the sale, all others put wishes into a `queue.Queue`, and the worker handles them one after the other. Inside the worker the code is as simple as without threads: no lock, no gap. The answer travels back in a `Future` that the buyer waits for. This is the idea behind the actor model, and Redis works in the same way: one thread carries out the commands.",
+          "It fits if the state is complicated and the work on it short, or if the order matters, for example with the lines of a log file. The price is that everything goes through one place, and that a buyer has to wait for the answer in a queue. Set a limit for the queue, `Queue(maxsize=1000)`, otherwise it grows without end under load. Similar in spirit is `threading.local`: each thread has its own object, and nobody shares anything."],
+      c: ["key","One owner, one queue: no lock in the state, and the order is clear."], on: ["free"], o: {"mem":{"l":"One owner","c":["100 buyers → Queue → 1 worker","wishes one after the other","logic without any lock"],"hl":[2]}},
+      f: [["free","mem","good","wishes one after the other"]], note: "wishes.put((seat, future));  ticket = future.result()", m: ["100 buyers → Queue → 1 worker","wishes one after the other","logic without any lock"] },
+    { tag: "CONCEPT", n: "The async variant", h: "Do I need a lock with asyncio?", 
+      p: ["In asyncio one thread runs all tasks, and it changes only at an `await`. So `if seat not in self._sold: self._sold[seat] = buyer` is safe without a lock, since there is no await between the two halves. As soon as one is there, for example `await pay()`, the gap is back, and other tasks run in it. The best cure is again the design: first take the seat in memory, then `await` the payment, and give it back on failure.",
+          "If the await has to be in the middle, take an `asyncio.Lock` per aggregate with `async with self._lock:`. Never use a `threading.Lock` around an await: it would block the whole loop as soon as a second task wants it, and then the first can never go on. And an `asyncio.Lock` does not protect against threads. If your class should serve both worlds, write the logic without any waiting and put a thin sync and a thin async shell around it."],
+      c: ["key","No await between check and change: no lock. An await in between: reserve first, or `asyncio.Lock`."], on: ["sale"], o: {"mem":{"l":"The async variant","c":["check, await pay(), take","others run at the await","two buyers, one seat"],"hl":[2]}},
+      f: [["sale","mem","good","others run at the await"]], note: "self._sold[seat] = buyer;  try: await pay()  except: del self._sold[seat]; raise", m: ["check, await pay(), take","others run at the await","two buyers, one seat"] },
+    { tag: "TRADE-OFF", n: "Several processes", h: "What is a lock worth with four servers?", 
+      p: ["A `threading.Lock` lives in the memory of one process. With gunicorn and four workers, or with three pods, there are several copies of the sale, and each has a lock of its own. So the last seat is sold four times, although the class is perfect. The truth must then lie where all can see it, mostly in the database: a unique key on `(concert, seat)`, a `SELECT … FOR UPDATE`, or the version number from before. The database is the lock.",
+          "Say this in a design round before you are asked: “In one process I take a lock per sale. If there are several servers, this decision moves into the database, with a unique key.” And one more point belongs here. Whoever clicks twice or whose network breaks sends the same wish again. So each purchase carries a key of its own, and a second call with the same key returns the first ticket. This is called idempotent, and no lock in the world replaces it."],
+      c: ["warn","A lock in memory protects one process. With several, a unique key in the database decides."], on: ["lock"], o: {"mem":{"l":"Several processes","c":["4 workers, 4 locks","each sells the last seat","UNIQUE (concert, seat)"],"hl":[2]}},
+      f: [["lock","mem","good","each sells the last seat"]], note: "UNIQUE (concert_id, seat)   -- the database is the lock", m: ["4 workers, 4 locks","each sells the last seat","UNIQUE (concert, seat)"] },
+    { tag: "CASE", n: "How do I test it?", h: "Can one prove that a class is thread-safe?", 
+      p: ["No, a test can only show that it is not. But you can greatly raise the chance of finding an error. Start twenty threads, let them wait at a `threading.Barrier` so that all begin at the same time, and then check the invariant: exactly as many tickets as seats, no seat twice. Checking single results is of no use, since the order differs each time. To make a gap visible for certain, put a `Barrier` or an `Event` into the suspicious place, by means of a parameter or a subclass.",
+          "More important than the test is the talk about the code. Go through each method and ask: which fields does it touch, and is the lock held? Which foreign code runs inside? What leaves the object? With these three questions you find more than with a thousand runs. In an interview do this aloud with your own class. It takes one minute and shows exactly what is wanted: that you do not hope but know why it holds."],
+      c: ["key","Test the invariant with many threads at once. And go through the code with three questions."], on: ["buyers"], o: {"mem":{"l":"How do I test it?","c":["20 threads at a Barrier, 5 seats","count the tickets","5, each seat once"],"hl":[2]}},
+      f: [["buyers","mem","good","count the tickets"]], note: "assert len(sold) == 5 and len(set(sold)) == 5", m: ["20 threads at a Barrier, 5 seats","count the tickets","5, each seat once"] },
+    { tag: "RECAP", n: "The order of the questions", h: "What do you ask of each class?", 
+      p: ["Which sentence must always be true? Who can reach the object at the same time, and who changes it? Can the sharing go, with one owner and a queue, or the changing, with immutable data? If both must stay: one private lock per aggregate, each public method takes it, reading included. Inside only quick work in memory. Whole steps as methods, copies for the outside, foreign code after the block.",
+          "With two aggregates a fixed order, or better two steps with a way back. With a long time in between a version number. In asyncio look at each `await` between checking and changing. With several processes the decision moves into the database, and each wish gets a key against sending it twice. The next lesson changes the point of view: your class is good and safe, and now strangers are to use it. How do you design an interface that others like and that you can still change in two years?"],
+      c: ["key","Sentence, sharing, changing, lock: in this order. The lock is the last means, not the first."], on: ["lock"], o: {"mem":{"l":"The order of the questions","c":["“two at the same time?”","invariant first","then the smallest cure that keeps it"],"hl":[2]}},
+      f: [["lock","mem","good","invariant first"]], note: "with self._lock:   # quick, in memory, one aggregate", m: ["“two at the same time?”","invariant first","then the smallest cure that keeps it"],
+      table: [["Situation","Means"],["read often, change seldom","immutable object, new reference"],["complicated state, short work","one owner with a queue"],["one aggregate, many writers","one private lock"],["long time between reading and writing","version number"],["await in the middle","reserve first, `asyncio.Lock`"],["several processes","unique key or row lock in the database"]] },
+  ],
+  code: { title: 'PYTHON', name: "sale.py", local: "threads", src: `import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+
+class Sold(Exception): ...
+
+@dataclass(frozen=True)
+class Snapshot:                                  # belongs to the caller, never changes
+    free: int
+    sold: tuple[int, ...]
+
+class Sale:
+    """Invariant: free + len(sold) == seats, and no seat is sold twice."""
+
+    def __init__(self, seats: int, on_sold: Callable[[int, str], None] = lambda seat, who: None) -> None:
+        self._seats, self._on_sold = seats, on_sold
+        self._lock = threading.Lock()            # protects _sold
+        self._sold: dict[int, str] = {}
+
+    def buy(self, seat: int, who: str) -> int:   # the whole step in one method
+        with self._lock:
+            self._take(seat, who)
+        self._on_sold(seat, who)                 # foreign code: after the lock
+        return seat
+
+    def buy_any(self, who: str) -> int:
+        with self._lock:
+            seat = next((s for s in range(1, self._seats + 1) if s not in self._sold), None)
+            if seat is None:
+                raise Sold("no seat left")
+            self._take(seat, who)
+        self._on_sold(seat, who)
+        return seat
+
+    def snapshot(self) -> Snapshot:
+        with self._lock:                         # reading takes the lock too
+            return Snapshot(self._seats - len(self._sold), tuple(sorted(self._sold)))
+
+    def _take(self, seat: int, who: str) -> None:   # only with the lock held
+        if seat in self._sold:
+            raise Sold(f"seat {seat}")
+        self._sold[seat] = who
+
+class Careless(Sale):
+    """Check and act without a lock. The barrier makes the gap visible every time."""
+    gap = threading.Barrier(2)
+
+    def buy(self, seat, who):
+        if seat not in self._sold:
+            self.gap.wait()                      # both have checked, nobody has acted
+            self._sold[seat] = who
+            return seat
+        raise Sold(f"seat {seat}")
+
+def rush(sale, buyers, call):
+    start = threading.Barrier(buyers)
+    def one(n):
+        start.wait()                             # all at the same time
+        try:
+            return call(sale, f"buyer {n}")
+        except Sold:
+            return None
+    with ThreadPoolExecutor(buyers) as pool:
+        return [s for s in pool.map(one, range(buyers)) if s is not None]
+
+print("careless:", rush(Careless(1), 2, lambda s, who: s.buy(1, who)), "tickets for one seat")
+
+mails = []
+sale = Sale(5, on_sold=lambda seat, who: mails.append((seat, sale.snapshot().free)))
+tickets = rush(sale, 20, lambda s, who: s.buy_any(who))
+print("safe:", sorted(tickets), "|", sale.snapshot(), "| mails:", len(mails))`, out: `careless: [1, 1] tickets for one seat
+safe: [1, 2, 3, 4, 5] | Snapshot(free=0, sold=(1, 2, 3, 4, 5)) | mails: 5
+` },
+  codes: [{ title: 'PYTHON', name: "async_sale.py", src: `import asyncio
+
+class Sold(Exception): ...
+
+class Sale:
+    def __init__(self, seats):
+        self._seats, self._sold = seats, {}
+
+    async def careless(self, seat, who, pay):
+        if seat in self._sold:
+            raise Sold(seat)
+        await pay(who)                           # here other tasks run
+        self._sold[seat] = who
+
+    async def buy(self, seat, who, pay):
+        if seat in self._sold:                   # no await between these two:
+            raise Sold(seat)
+        self._sold[seat] = who                   # no lock needed
+        try:
+            await pay(who)
+        except BaseException:                    # also when the task is cancelled
+            del self._sold[seat]                 # give the seat back
+            raise
+
+paid = []
+
+async def pay(who):
+    await asyncio.sleep(0.01)
+    if who == "Eve":
+        raise ValueError("card refused")
+    paid.append(who)
+
+async def rush(method, *people):
+    results = await asyncio.gather(*(method(1, p, pay) for p in people), return_exceptions=True)
+    return [type(r).__name__ if r else "ok" for r in results]
+
+async def main():
+    sale = Sale(1)
+    print("careless:", await rush(sale.careless, "Ida", "Ben"), "paid:", paid)
+    paid.clear()
+    sale = Sale(1)
+    print("reserved first:", await rush(sale.buy, "Ida", "Ben"), "paid:", paid)
+    sale = Sale(1)
+    print("payment fails:", await rush(sale.buy, "Eve"), "sold:", sale._sold)
+
+await main()`, out: `careless: ['ok', 'ok'] paid: ['Ida', 'Ben']
+reserved first: ['ok', 'Sold'] paid: ['Ida']
+payment fails: ['ValueError'] sold: {}
+` }],
+  quiz: [["`if sale.is_free(5): sale.buy(5)`. Both methods have a lock inside. Is that safe?",["Yes, each call is locked","No, somebody can buy between the two calls","Only with an RLock"],1,"The interface must offer the whole step: buy(5) works or raises."],["Where do you call the callback that sends a mail?",["Inside the lock, so that nothing gets lost","After the locked block","In __init__"],1,"You do not know how long foreign code takes and which locks it wants."],["When does an asyncio class need no lock?",["Never","If no await lies between check and change","If it has only one method"],1,"Tasks change only at an await. Without one the two lines are one step."]],
+  cheat: ["Thread-safe = the invariant holds after each public method, with any mixture of calls.","Danger only if shared AND changeable: remove one of the two, otherwise lock.","One private lock per aggregate; public methods take it, `_helpers` expect it.","Whole steps as methods: `buy(seat)` instead of `is_free` + `buy`.","Reading takes the lock too; return copies or a frozen snapshot.","In the lock only quick work in memory: no callback, no network, no waiting.","Two locks: always in the same order. Long gap: version number.","asyncio: reserve before the `await`, otherwise `asyncio.Lock`. Several processes: unique key in the database."],
+}),
+/* == end thread-safe-design == */
+/* == api-of-a-library == */
+'api-of-a-library': lesson({
+  min: 33,
+  learn: ["Design an interface from the call of the user, not from the inside","Choose names, parameters and defaults that make wrong use difficult","Decide which exceptions and results are part of the promise","Separate public from private and keep the public part small","Offer extension points as functions, Protocols and hooks","Know which changes break users, and deprecate in an orderly way"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["user","User","user","writes one line"],["api","Interface","code","names, defaults, errors"],["inside","Inside","gear","may change at any time"],["future","In two years","clock","compatible changes"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Others will use it", h: "What changes when strangers import your code?", 
+      p: ["In your team there is a function that repeats a failed network call. It is good, and three other teams want it. So it becomes a library called `again`. From this day everything is different. The users cannot ask you, they read an example and guess the rest. They put your function into places you do not know. And whatever you change, somebody’s program breaks on a Monday morning, without you being there.",
+          "Code for your own team you can improve at any time. An interface for others is a promise: names, parameters, order, defaults, exceptions, even the text that `repr` gives. That is why experienced people think longer about the ten lines that are seen than about the two hundred behind them. In this lesson `again` gets its interface, step by step, and at the end version 2 comes out without hurting anybody. The same thoughts help in any design round: public methods are an interface too."],
+      c: ["key","You can change the inside every day. What others see is a promise."], on: ["user"], o: {"mem":{"l":"Others will use it","c":["retry() for your team","three teams import it","every name is now a promise"],"hl":[2]}},
+      f: [["user","mem","good","three teams import it"]], note: "from again import retry", m: ["retry() for your team","three teams import it","every name is now a promise"] },
+    { tag: "CONCEPT", n: "The call first", h: "Where does one begin?", 
+      p: ["Do not start with the class but with the README. Write the three calls that a user will write most often, as if everything already existed: `data = retry(fetch)`, then `retry(fetch, attempts=5)`, then the decorator `@retrying(on=TimeoutError)`. Read them aloud. Is it clear what happens, without a comment? Is there something you have to look up? Only when these lines please you do you write the inside that makes them possible.",
+          "The opposite happens by itself if you start inside. Then the user must first create a `BackoffPolicy`, put it into a `RetryConfiguration` and give this to a `RetryExecutor`, because these are the classes that you happen to have. The measure is simple: the most frequent case must be one line and work without reading. Unusual cases may take more effort. This is called progressive disclosure, and `requests.get(url)` became famous for it, while the same with `urllib` needed several objects."],
+      c: ["key","Write the three most frequent calls before the first class. The inside follows them."], on: ["user"], o: {"mem":{"l":"The call first","c":["data = retry(fetch)","one line, no object before it","works without reading"],"hl":[2]}},
+      f: [["user","mem","good","one line, no object before it"]], note: "retry(fetch)   retry(fetch, attempts=5)   @retrying(on=TimeoutError)", m: ["data = retry(fetch)","one line, no object before it","works without reading"] },
+    { tag: "CONCEPT", n: "Names", h: "How does a name save a page of documentation?", 
+      p: ["A function that does something is a verb: `retry`, `connect`, `parse`. A thing is a noun: `Policy`, `Session`. A question begins with `is_` or `has_`. Then the same word for the same idea everywhere. If it is called `timeout` in one function, it must not be `max_wait` in the next and `ttl` in the third. And take over the words that people know from the standard library: `encoding`, `key`, `default`, `timeout`, `maxsize`. Then they guess right.",
+          "Two traps. Do not name anything after its implementation: `ThreadedHttp2Retry` can never do without threads again. And do not repeat the module: `again.AgainRetryError` reads badly, `again.GaveUp` is fine, since the user sees the module name anyway. Say units in the name if the type does not: `timeout` in seconds is the custom in Python, but `wait_ms` says what a bare number hides. A test for a name: could a colleague guess it before looking it up?"],
+      c: ["key","Verbs for functions, one word per idea, words from the standard library, no implementation in the name."], on: ["api"], o: {"mem":{"l":"Names","c":["timeout, max_wait, ttl","three words for one idea","everybody has to look it up"],"hl":[2]}},
+      f: [["api","mem","good","three words for one idea"]], note: "again.GaveUp   # not: again.AgainRetryFailedException", m: ["timeout, max_wait, ttl","three words for one idea","everybody has to look it up"] },
+    { tag: "CONCEPT", n: "Parameters", h: "Why the star in the signature?", 
+      p: ["`retry(fetch, 5, 0.5, True)`: nobody can read this, and you can never change the order again. Put a star after the obvious parameter: `def retry(func, /, *, attempts=3, wait=0.5)`. Everything behind `*` has to be named at the call. So the calls can be read, and you can add, sort and rename without fear of positions. The slash before it makes `func` positional only, so its name is not part of the promise either, and a keyword called `func` stays free.",
+          "Look twice at booleans. `retry(fetch, jitter=True)` is fine by name, but as soon as there are three kinds, True and False are not enough, and a second flag is added that contradicts the first. Better a value that can grow: `wait=\"fixed\"` with `Literal`, or an object such as `wait=backoff(0.5)`. And take general types: `Iterable[str]` rather than `list[str]`, `str | PathLike[str]` for paths. A user who has a tuple should not have to convert it."],
+      c: ["key","One or two positional parameters, everything else after `*`. No flags that will need a third value."], on: ["api"], o: {"mem":{"l":"Parameters","c":["retry(fetch, 5, 0.5, True)","what is True?","with * the call must say it"],"hl":[2]}},
+      f: [["api","mem","good","what is True?"]], note: "def retry(func, /, *, attempts=3, on=(OSError,), wait=backoff(0.5)): ...", m: ["retry(fetch, 5, 0.5, True)","what is True?","with * the call must say it"] },
+    { tag: "CONCEPT", n: "Defaults", h: "What should happen if the user says nothing?", 
+      p: ["Most users never change a default. So it is the most important decision of all: it must be safe, not impressive. Three attempts, not endless ones. A pause between them that grows, otherwise a weak server gets the final blow. Only network errors are repeated, not `Exception`, or a typing error in `fetch` is repeated three times and hidden. `requests` waits for ever without a timeout, a default that cannot be changed today without breaking programs. It is a warning to all others.",
+          "Distinguish “not given” from “None”. If `None` means “without a limit”, then it cannot at the same time mean “take the default”. Use a sentinel for this: `_MISSING = object()` as the default, and since 3.15 the built-in `sentinel(\"MISSING\")`. And never a changeable default such as `on=[]`: it exists once for all calls. A tuple does the job. Defaults are evaluated once at the definition, this holds for `time.time()` too."],
+      c: ["warn","The default is what nearly everybody will use. Safe is better than fast, and a limit better than none."], on: ["api"], o: {"mem":{"l":"Defaults","c":["retry(fetch)","3 attempts, growing pause, only network errors","does no harm without reading"],"hl":[2]}},
+      f: [["api","mem","good","3 attempts, growing pause, only network errors"]], note: "_MISSING = object()   # “not given” is something other than None", m: ["retry(fetch)","3 attempts, growing pause, only network errors","does no harm without reading"] },
+    { tag: "THEORY", n: "Results and errors", h: "What can the user rely on?", 
+      p: ["A function should always return the same kind of thing. `retry` returns the result of the function or raises, never “the result, or False if it did not work”. Whoever has to look at the type of a result will forget it. The library raises exceptions of its own with one common base: `class AgainError(Exception)`, below it `GaveUp`. So the user can catch everything of the library with one line, and you can add more precise classes later without breaking that line.",
+          "Keep the real cause: `raise GaveUp(attempts) from last_error`. Then the traceback shows both, and `e.__cause__` is available. Let programming mistakes of the user pass through as they are: `TypeError` or `ValueError` for a wrong argument, at once and with a sentence that says what is expected: “attempts must be at least 1, got 0”. Internal errors such as a `KeyError` from your cache should never come out, since they tell the user nothing and change with each rewrite."],
+      c: ["key","Always the same type or an exception. One base class, the cause behind `from`, clear texts."], on: ["api"], o: {"mem":{"l":"Results and errors","c":["3 attempts failed","raise GaveUp(3) from last","the user sees both errors"],"hl":[2]}},
+      f: [["api","mem","good","raise GaveUp(3) from last"]], note: "except AgainError as e: log(e, e.__cause__)", m: ["3 attempts failed","raise GaveUp(3) from last","the user sees both errors"] },
+    { tag: "PROBLEM", n: "What is public?", h: "A user imports a helper of yours. Whose fault is it?", 
+      p: ["In version 1.0 there is a module `again/utils.py` with `clamp()`. In 1.1 you rename it, and a program of a stranger breaks. “That was internal!” Was it? It had no underscore, was not in a list and was found by the completion of the editor. There is an observation about this, called Hyrum’s Law: with enough users somebody depends on everything that can be seen, no matter what you promised. So make the visible part small.",
+          "The means are simple. Private modules and names get an underscore: `again/_backoff.py`, `_clamp`. Everything public is imported in `again/__init__.py` and listed in `__all__`: this is the front door, and only it is documented. So you can move files around inside as you like. When in doubt, leave something private. Making it public later takes a minute, taking it back takes a year. Also the order of a result, a text or a `repr` is relied on by somebody, so document what may change."],
+      c: ["warn","Everything that can be seen will be used by somebody. Underscore first, public only on purpose."], bad: ["inside"], o: {"mem":{"l":"What is public?","c":["again.utils.clamp renamed","no underscore, so somebody used it","breaks a strange program"],"hl":[2]}},
+      f: [["inside","mem","bad","no underscore, so somebody used it"]], note: "__all__ = [\"retry\", \"retrying\", \"Policy\", \"backoff\", \"AgainError\", \"GaveUp\"]", m: ["again.utils.clamp renamed","no underscore, so somebody used it","breaks a strange program"] },
+    { tag: "CONCEPT", n: "Extension points", h: "How do users add what you did not foresee?", 
+      p: ["One user wants to log each failed attempt, another one waits exactly as long as the header `Retry-After` says, a third repeats only for status 503. Three more parameters? Better offer three places at which a function can be passed in: `on` takes exception classes or a function that decides, `wait` is any function from the number of the attempt to seconds, `before_sleep` is called with an event object before each pause. So you never have to know what the users do with it.",
+          "The event should be one object and not five parameters: `before_sleep(event)` with `event.attempt`, `event.error`, `event.pause`. A new field later breaks nobody, a sixth parameter would break all. Three sizes of extension are usual: a function for one question, a Protocol for a part with several methods, and entry points for plugins that are found when they are installed, as pytest does. Take the smallest that is enough. Inheriting from your class is the worst extension point, since then its inside becomes public."],
+      c: ["key","Functions as parameters, one event object as their argument. Inheritance makes your inside public."], on: ["api"], o: {"mem":{"l":"Extension points","c":["before_sleep(event)","a new field in 1.2","no user has to change anything"],"hl":[2]}},
+      f: [["api","mem","good","a new field in 1.2"]], note: "retry(fetch, before_sleep=lambda e: log.warning(\"attempt %s: %r\", e.attempt, e.error))", m: ["before_sleep(event)","a new field in 1.2","no user has to change anything"] },
+    { tag: "SOLUTION", n: "Two layers", h: "One function or a class with settings?", 
+      p: ["Both, and one on top of the other. The lower layer is an object that holds the settings: `Policy(attempts=5, on=TimeoutError)`, a frozen dataclass with `call(func)`. One can create it once, name it, pass it on and test it. The upper layer is comfortable: `retry(func, **settings)` creates a Policy and calls it, `retrying(…)` gives a decorator. Both are three lines long. In the standard library `subprocess.run` stands like that on `Popen`, and `json.dumps` on `JSONEncoder`.",
+          "The simple layer carries 90 percent of the users, the lower one the rest, and nobody has to leave the library because it is “too simple”. The condition is that the upper one uses only the public part of the lower one. Then you know at the same time that the lower one is sufficient for others. And a user who outgrows the function finds the same names again in the class: `attempts` stays `attempts`. This is a small thing and saves many questions."],
+      c: ["key","Comfortable functions on top, an object with settings below, the same names in both."], on: ["api"], o: {"mem":{"l":"Two layers","c":["retry(f, attempts=5)","builds Policy(attempts=5).call(f)","two entrances, one logic"],"hl":[2]}},
+      f: [["api","mem","good","builds Policy(attempts=5).call(f)"]], note: "def retry(func, /, **settings): return Policy(**settings).call(func)", m: ["retry(f, attempts=5)","builds Policy(attempts=5).call(f)","two entrances, one logic"] },
+    { tag: "CONCEPT", n: "A good guest", h: "What must a library never do?", 
+      p: ["A library lives in a strange house. It must not do anything on import: no connection, no file, no thread, since an import should be fast and have no consequences. It does not configure logging, it only writes to `logging.getLogger(\"again\")` with a `NullHandler`, and the application decides what happens with it. It does not call `sys.exit`, does not print, does not set a locale or a global timeout for sockets. Every global thing belongs to the application.",
+          "The same goes for state of your own. A global `again.settings.attempts = 5` looks comfortable until two parts of one program want different values, or two tests influence each other. Put settings into objects. If you open something, offer `with` and `close()`. If you wait, accept a function for sleeping or offer an async version: `retry` with `time.sleep` in an event loop stops everything. And say in the documentation whether an object may be used by several threads. A frozen Policy may, for free."],
+      c: ["warn","Nothing on import, no global settings, no print, no logging setup: that is all the business of the application."], on: ["inside"], o: {"mem":{"l":"A good guest","c":["import again","opens a connection","every test and every tool pays for it"],"hl":[2]}},
+      f: [["inside","mem","good","opens a connection"]], note: "logging.getLogger(\"again\").addHandler(logging.NullHandler())", m: ["import again","opens a connection","every test and every tool pays for it"] },
+    { tag: "THEORY", n: "What breaks users?", h: "Which changes may I make in a small version?", 
+      p: ["A rule for functions: you may accept more and promise more, never less. A new parameter with a default at the end or after the star is harmless. A new function is harmless. A parameter without a default breaks everyone. Renaming a parameter breaks everyone who names it. A new default changes behaviour without a word, and this is the worst kind, since no error appears. Removing something is of course a break, and raising an exception of another class is one too, even if hardly anybody thinks of it.",
+          "With classes there is one more trap. If you publish a Protocol or an ABC that users implement, then each new method in it breaks all their classes. For objects that you give out, a new field is harmless; for those that users build, only with a default. A good means against accidents is a test that compares the signatures of the public names with a stored list. Tools such as griffe do that against the last version on their own."],
+      c: ["key","Accept more, promise more: compatible. Demand more, promise less, or change silently: a break."], on: ["future"], o: {"mem":{"l":"What breaks users?","c":["default attempts from 3 to 5","no error, other behaviour","the most dangerous kind of change"],"hl":[2]}},
+      f: [["future","mem","good","no error, other behaviour"]], note: "def retry(func, /, *, attempts=3, on=…, wait=…, budget=None): ...   # 1.2: harmless", m: ["default attempts from 3 to 5","no error, other behaviour","the most dangerous kind of change"],
+      table: [["Change","For users who call","For users who implement"],["new parameter with a default","fine","they must accept it: a break"],["new method in a Protocol","fine","a break"],["rename a keyword parameter","a break","a break"],["other default","silent change","silent change"],["new subclass of an exception","fine","fine"]] },
+    { tag: "VERSION", n: "An orderly farewell", h: "How do I get rid of a name?", v: "Python 3.13", 
+      p: ["In 1.0 the parameter was called `tries`, and now it should be `attempts`. Never do that in one step. In 1.3 both work, and the old one gives a `DeprecationWarning` that says what to write instead and when the old one goes. In 2.0 it disappears. For whole functions and classes there is a decorator since 3.13: `@warnings.deprecated(\"use retry()\")`. It warns at run time, and type checkers cross out the name in the editor as well. For older versions it is in `typing_extensions`.",
+          "Two details decide whether the warning is of any use. `stacklevel=2` makes it point to the line of the user and not to yours. And Python shows a DeprecationWarning by default only if it arises in `__main__`, otherwise it is silent, while pytest shows it always. So write it into the changelog as well. The version number carries the rest: in Semantic Versioning the first number says “something breaks”, the second “something new”, the third “only corrections”. And 0.x says “everything may still change”."],
+      c: ["key","Old and new side by side, a warning with the replacement and a date, only then remove it."], on: ["future"], o: {"mem":{"l":"An orderly farewell","c":["retry(f, tries=5) in 1.3","works and warns","the user has a year"],"hl":[2]}},
+      f: [["future","mem","good","works and warns"]], note: "warnings.warn(\"tries is now attempts, removed in 2.0\", DeprecationWarning, stacklevel=2)", m: ["retry(f, tries=5) in 1.3","works and warns","the user has a year"] },
+    { tag: "TRADE-OFF", n: "Small or complete?", h: "What do I leave out on purpose?", 
+      p: ["Each wish on its own is reasonable: a metric, a statistics page, a cache, a circuit breaker. After two years the library has forty parameters and nobody understands it any more. Every feature costs three times: when building, when explaining and when changing. A good answer to a wish is often an extension point: “You can do this with `before_sleep` in four lines, I put an example into the documentation.” Saying no is part of the design.",
+          "The same with dependencies. Each package that you require can cause conflicts in strange projects, so a small library should have as few as possible and set only lower limits, not `==`. What only some need goes into an extra: `pip install again[prometheus]`. What always belongs to it: type hints with a file `py.typed` in the package, so that checkers use them, examples that are run as tests, and the statement of which Python versions are supported. These help more users than the next feature."],
+      c: ["key","Every feature costs for ever. An extension point plus an example is often the better yes."], on: ["inside"], o: {"mem":{"l":"Small or complete?","c":["“please add metrics”","before_sleep and 4 lines in the docs","no new parameter, no new dependency"],"hl":[2]}},
+      f: [["inside","mem","good","before_sleep and 4 lines in the docs"]], note: "dependencies = []   optional: again[prometheus]   py.typed", m: ["“please add metrics”","before_sleep and 4 lines in the docs","no new parameter, no new dependency"] },
+    { tag: "INTERVIEW", n: "A review", h: "“What would you change in this signature?”", 
+      p: ["A popular short task. On the screen stands `def fetch(url, retry, t=0, cache=[], verify=False, raw=None): …`. Go through it from left to right and give a reason each time. `retry` has no default, so the simplest call is not possible. `t` says neither what it is nor in which unit, and does 0 mean at once or never? `cache=[]` is shared by all calls. `verify=False` is unsafe by default. `raw` is a flag that changes the type of the result, so there should be two functions.",
+          "Then offer a version of your own: `def fetch(url, /, *, timeout=10.0, retry=Policy(), cache=None, verify=True) -> Response` and `fetch_bytes(url, …) -> bytes`. End with the question that is easily forgotten: “Is this already published?” If it is, then I may not simply change it. I add the new names, warn about the old ones and remove them in the next large version. With this sentence you show that you have already maintained something that others use."],
+      c: ["key","From left to right, with a reason each time: missing default, unclear unit, shared state, unsafe default, changing type."], on: ["api"], o: {"mem":{"l":"A review","c":["cache=[]","one list for all calls","cache=None and a new one inside"],"hl":[2]}},
+      f: [["api","mem","good","one list for all calls"]], note: "def fetch(url, /, *, timeout=10.0, retry=Policy(), verify=True) -> Response: ...", m: ["cache=[]","one list for all calls","cache=None and a new one inside"] },
+    { tag: "RECAP", n: "The checklist", h: "What do you check before publishing?", 
+      p: ["Write the call first. One line for the most frequent case, safe defaults, everything else by name. One word per idea, verbs for functions, words from the standard library. Always the same type as a result, exceptions of your own with one base and the real cause. The public part in `__init__` with `__all__`, everything else with an underscore. Functions as extension points, called with one event object.",
+          "Then think two years ahead. Accept more and promise more, never the opposite. Never change a default silently. Rename in two steps with a warning that names the replacement. Say no to features that an extension point can cover. This also closes the module: a method for the round, a drawing, principles, threads and an interface. In the next module, the case studies, you use all five at once, beginning with the parking lot that everybody is asked about."],
+      c: ["key","The best interface is one that a user guesses right and that you can still extend in two years."], on: ["future"], o: {"mem":{"l":"The checklist","c":["a function for others","call, names, defaults, errors, future","a promise you can keep"],"hl":[2]}},
+      f: [["future","mem","good","call, names, defaults, errors, future"]], note: "__all__ · * · safe defaults · one base error · DeprecationWarning", m: ["a function for others","call, names, defaults, errors, future","a promise you can keep"],
+      table: [["Question","Good sign"],["Can the first call be one line?","`retry(fetch)`"],["Can one read the call without the docs?","names after `*`"],["What if one says nothing?","safe, with a limit"],["What can go wrong?","one base class, `__cause__` set"],["Can I add something?","a field in the event, a parameter with a default"]] },
+  ],
+  code: { title: 'PYTHON', name: "again.py", src: `"""again: repeat a call that fails for a moment."""
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import wraps
+
+__all__ = ["retry", "retrying", "Policy", "Event", "backoff", "AgainError", "GaveUp"]
+_log = logging.getLogger("again")
+_log.addHandler(logging.NullHandler())           # the application decides about output
+
+class AgainError(Exception):
+    """Base of all errors of this library."""
+
+class GaveUp(AgainError):
+    def __init__(self, attempts: int) -> None:
+        super().__init__(f"gave up after {attempts} attempts")
+        self.attempts = attempts
+
+@dataclass(frozen=True)
+class Event:                                     # one object: new fields break nobody
+    attempt: int
+    error: Exception
+    pause: float
+
+def backoff(first: float = 0.5, factor: float = 2, limit: float = 30) -> Callable[[int], float]:
+    return lambda attempt: min(limit, first * factor ** (attempt - 1))
+
+@dataclass(frozen=True, kw_only=True)
+class Policy:                                    # the lower layer: settings as an object
+    attempts: int = 3
+    on: type[Exception] | tuple[type[Exception], ...] = (ConnectionError, TimeoutError)
+    wait: Callable[[int], float] = backoff()
+    before_sleep: Callable[[Event], None] | None = None
+    sleep: Callable[[float], None] = time.sleep
+
+    def __post_init__(self) -> None:
+        if self.attempts < 1:
+            raise ValueError(f"attempts must be at least 1, got {self.attempts}")
+
+    def call[T](self, func: Callable[[], T], /) -> T:
+        for attempt in range(1, self.attempts + 1):
+            try:
+                return func()
+            except self.on as error:
+                if attempt == self.attempts:
+                    raise GaveUp(attempt) from error           # keep the real cause
+                event = Event(attempt, error, self.wait(attempt))
+                _log.info("attempt %s failed", attempt)
+                if self.before_sleep:
+                    self.before_sleep(event)
+                self.sleep(event.pause)
+        raise AssertionError("not reachable")
+
+def retry[T](func: Callable[[], T], /, **settings) -> T:       # the comfortable layer
+    return Policy(**settings).call(func)
+
+def retrying(**settings):
+    policy = Policy(**settings)                  # wrong settings are noticed at once
+    def decorate(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            return policy.call(lambda: func(*args, **kwargs))
+        return wrapper
+    return decorate
+
+if __name__ == "__main__":
+    answers = iter([ConnectionError("no route"), TimeoutError("too slow"), "data"])
+
+    def fetch():
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    quick = {"sleep": lambda s: None}            # an example must not wait
+    print(retry(fetch, before_sleep=lambda e: print(f"  {e.attempt}: {e.error!r}, pause {e.pause}"), **quick))
+
+    @retrying(attempts=2, on=KeyError, **quick)
+    def broken(key):
+        """Always fails."""
+        return {}[key]
+
+    try:
+        broken("ida")
+    except AgainError as e:
+        print(e, "| cause:", repr(e.__cause__), "|", broken.__name__, broken.__doc__)
+    for call in (lambda: retry(fetch, attempts=0), lambda: retry(fetch, 5), lambda: retry(lambda: 1 / 0)):
+        try:
+            call()
+        except Exception as e:
+            print(f"{type(e).__name__}: {e}")`, out: `  1: ConnectionError('no route'), pause 0.5
+  2: TimeoutError('too slow'), pause 1.0
+data
+gave up after 2 attempts | cause: KeyError('ida') | broken Always fails.
+ValueError: attempts must be at least 1, got 0
+TypeError: retry() takes 1 positional argument but 2 were given
+ZeroDivisionError: division by zero
+` },
+  codes: [{ title: 'PYTHON', name: "farewell.py", py: "3.13", src: `import inspect
+import warnings
+
+_MISSING = object()                              # “not given” is not None
+
+def retry(func, /, *, attempts=3, tries=_MISSING):
+    """1.3: \`tries\` still works, but warns."""
+    if tries is not _MISSING:
+        warnings.warn("tries is now called attempts and goes away in 2.0", DeprecationWarning, stacklevel=2)
+        attempts = tries
+    return f"{func()} with {attempts}"
+
+@warnings.deprecated("use retry() instead")      # new in 3.13, checkers know it too
+def run_again(func):
+    return retry(func)
+
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    print(retry(lambda: "ok"), "|", retry(lambda: "ok", tries=5), "|", run_again(lambda: "ok"))
+for w in seen:
+    print(w.category.__name__, "->", w.message)
+
+def breaks(old, new):
+    """What does a new signature break for people who call the function?"""
+    a, b = inspect.signature(old).parameters, inspect.signature(new).parameters
+    found = [f"{n}: gone" for n in a if n not in b]
+    for n, p in b.items():
+        if n not in a and p.default is p.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+            found.append(f"{n}: new and required")
+        elif n in a and p.default != a[n].default:
+            found.append(f"{n}: other default ({a[n].default} -> {p.default})")
+    return found or ["nothing"]
+
+def v1(func, /, *, attempts=3, wait=1): ...
+def v1_1(func, /, *, attempts=3, wait=1, budget=None): ...
+def v1_2(func, /, *, attempts=5, pause=1): ...
+def v1_3(func, name, /, *, attempts=3, wait=1): ...
+for new in (v1_1, v1_2, v1_3):
+    print(f"{new.__name__:5}", breaks(v1, new))`, out: `ok with 3 | ok with 5 | ok with 3
+DeprecationWarning -> tries is now called attempts and goes away in 2.0
+DeprecationWarning -> use retry() instead
+v1_1  ['nothing']
+v1_2  ['wait: gone', 'attempts: other default (3 -> 5)']
+v1_3  ['name: new and required']
+` }],
+  quiz: [["What do you write first when you design a library?",["The class with the settings","The calls that users will write most often","The exceptions"],1,"The most frequent case must be one line. The inside follows."],["Which change is harmless in a small version?",["A new keyword parameter with a default","Another default for an old parameter","A parameter renamed for more clarity"],0,"Accepting more is compatible. The other two break callers, one of them silently."],["Why `raise GaveUp(3) from error`?",["It is faster","The user sees and can read the real cause","Otherwise it is a syntax error"],1,"The traceback shows both, and `e.__cause__` holds the original."]],
+  cheat: ["First write the three most frequent calls, then the inside.","`def f(main, /, *, option=safe_default)`: one or two positional, the rest by name.","Defaults: safe, with a limit, never changeable; “not given” needs a sentinel.","Always the same result type or an exception; one base class; `raise … from error`.","Public: `__init__.py` + `__all__`. Everything else gets an underscore.","Extension: a function as a parameter, called with one event object.","Compatible: accept more, promise more. Never change a default silently.","Rename: old + new, `DeprecationWarning` with `stacklevel=2` or `@warnings.deprecated` (3.13), remove in the next large version."],
+}),
+/* == end api-of-a-library == */
 };

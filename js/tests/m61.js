@@ -900,4 +900,684 @@ assert log == [("charge", 7), ("add", "r1", 7)]`, `class Checkout:
         return receipt`],
 ],
 /* == end solid-lld == */
+/* == thread-safe-design == */
+'thread-safe-design': [
+  ["m", "How do you say precisely that a class is thread-safe?", ["It uses a lock","It is used by only one thread","Its invariant is true after each public method, however the calls are mixed","It has no global variables"], 2, "First the sentence, then the lock. Without the sentence you do not know what to protect."],
+  ["m", "Which two conditions together make an object dangerous?", ["It is shared by threads, and at least one changes it","It is large, and it has many methods","It is global, and it has a `__del__`","It is slow, and it uses files"], 0, "Remove one of them, and no lock is needed."],
+  ["m", "`if seat not in sold: sold.add(seat)`. What is this pattern called?", ["Double dispatch","Copy on write","Read-only access","Check, then act"], 3, "In the gap between the two steps another thread can do the same."],
+  ["m", "Why does the GIL not make `if self.free > 0: self.free -= 1` safe?", ["The GIL exists only on Windows","The thread can be changed between the check and the change","The GIL protects only lists","It does make it safe"], 1, "The GIL protects the inside of the interpreter, not a step that consists of several."],
+  ["m", "Both `is_free` and `buy` take the lock. Why is `if s.is_free(5): s.buy(5)` still a problem?", ["The lock is taken twice, which is forbidden","`is_free` returns a copy","Between the two calls nobody holds the lock","It is no problem"], 2, "So `buy` must check itself and raise. The answer of `is_free` is only good for a display."],
+  ["m", "Where does the lock belong?", ["As a private field in the object whose state it protects","As a global variable for the whole program","As a parameter of each method","In the class that calls"], 0, "Then no caller can forget it, and nobody outside can hold it."],
+  ["m", "`buy` holds a `threading.Lock` and calls the public `is_free`, which takes the same lock. What happens?", ["Nothing, the same thread may enter again","RuntimeError at once","The second `with` is skipped","The thread waits for itself for ever"], 3, "Lock is not reentrant. Better a private `_is_free` that expects the lock."],
+  ["m", "How do you find the right size of a lock?", ["As small as possible, one per field","It covers what the invariant speaks of: one per aggregate","One for the whole program","By the number of CPU cores"], 1, "What must be right together is changed together. Other aggregates run on side by side."],
+  ["m", "Why should a method that only reads take the lock as well?", ["Otherwise Python raises an error","So that it gets slower","Otherwise it can see fields that do not belong to the same moment","Reading destroys data"], 2, "`free` from before and `sold` from after a purchase: a sum that never existed."],
+  ["m", "What is wrong with `return self._sold` in a locked class?", ["The dict is copied","The type is not clear","The lock is not released","The caller gets the real dict and uses it without the lock"], 3, "Return a copy made under the lock, or a frozen snapshot."],
+  ["m", "Why must a callback not run inside the lock?", ["You do not know how long it takes and which locks it wants","Callbacks cannot raise exceptions","Python forbids calls in a `with` block","It would run twice"], 0, "Collect what has happened, leave the lock, then tell the others."],
+  ["m", "A payment takes two seconds and lies between checking and selling. What is the best design?", ["Hold the lock for two seconds","Reserve the seat, release the lock, pay, then confirm or give back","Pay first, then look whether a seat is free","Use one lock per customer"], 1, "A state in between, reserved, replaces the long lock."],
+  ["m", "Two threads swap tickets between two sales, in opposite directions. How do you avoid a deadlock?", ["With an RLock per sale","With a `time.sleep` between the locks","Take the locks always in the same order, for example by id","With two callbacks"], 2, "Without a circle nobody waits for ever. The case of twice the same sale needs a thought too."],
+  ["m", "A price list is read 10,000 times a second and changed twice a day. What fits best?", ["A lock around each reading","A queue with a worker","One list per customer","An immutable object; for a change a new one is built and the reference replaced"], 3, "Readers need no lock and see either the old or the new list as a whole."],
+  ["m", "Copy on write: why should a reader store `prices = self._prices` in a local name first?", ["Otherwise two readings can get two different versions","Local names are immutable","To copy the list","Because attributes cannot be read twice"], 0, "The reference can be replaced at any time. One name, one version."],
+  ["m", "What is optimistic locking?", ["A lock with a timeout","Writing with a version number: it only works if nobody has changed the data since reading","A lock that is always free","Two locks at the same time"], 1, "It fits if a long time lies between reading and writing and conflicts are rare."],
+  ["m", "One worker owns the state, all others put wishes into a queue. What is the advantage?", ["Everything runs in parallel","The queue can never get full","The logic needs no lock, and the order is clear","No thread is needed"], 2, "It is the idea of actors. Give the queue a maximum size, or it grows without end."],
+  ["m", "In asyncio: when is check-then-act safe without a lock?", ["Always, since there is only one thread","Never","Only with `gather`","If there is no `await` between the check and the change"], 3, "Tasks change only at an await. With one in the middle the gap is back."],
+  ["m", "What happens with `with threading.Lock():` around an `await`, if a second task wants the same lock?", ["The whole event loop blocks, and the first task can never go on","The second task waits politely","Python changes it into an asyncio.Lock","The await is skipped"], 0, "The thread that should wake up the first task is waiting itself. Use `asyncio.Lock`."],
+  ["m", "Your class has a perfect lock. The application runs with four worker processes. What about the last seat?", ["It is sold exactly once","It can be sold once per process","The second process gets an error","The lock is shared automatically"], 1, "The decision must move to where all can see it, for example a unique key in the database."],
+  ["o", `class Sale:
+    def __init__(self):
+        self.free = 1
+    def check(self):
+        return self.free > 0
+    def take(self):
+        self.free -= 1
+s = Sale()
+ida, ben = s.check(), s.check()
+if ida:
+    s.take()
+if ben:
+    s.take()
+print(s.free)`, ["0","1","-1","ValueError"], 2, "Played by hand: both check first, then both act. That is exactly what two threads can do."],
+  ["o", `import threading
+lock = threading.Lock()
+with lock:
+    print(lock.locked(), lock.acquire(blocking=False), end=" ")
+print(lock.locked())`, ["True False False","True True False","False True True","RuntimeError"], 0, "The second acquire does not get it, not even in the same thread. With blocking it would wait for ever."],
+  ["o", `import threading
+lock = threading.RLock()
+with lock:
+    with lock:
+        print("inner", end=" ")
+    print("outer", end=" ")
+print("done")`, ["inner done","outer done","nothing, it blocks","inner outer done"], 3, "An RLock may be taken several times by the same thread. It counts and is free after the last release."],
+  ["o", `class Sale:
+    def __init__(self):
+        self._sold = {}
+    def sold(self):
+        return self._sold
+s = Sale()
+view = s.sold()
+s._sold[1] = "Ida"
+try:
+    for seat in view:
+        s._sold[seat + 1] = "Ben"
+except RuntimeError as e:
+    print(e)`, ["nothing is printed","dictionary changed size during iteration","maximum recursion depth exceeded","list changed size during iteration"], 1, "The caller loops over the real inside. A copy would have saved it."],
+  ["o", `import threading
+lock = threading.Lock()
+def work():
+    with lock:
+        raise ValueError("broken")
+try:
+    work()
+except ValueError:
+    print(lock.locked())`, ["True","ValueError: broken","False","it blocks"], 2, "`with` releases the lock on an exception too. With acquire and release by hand you would need `finally`."],
+  ["o", `from types import MappingProxyType
+class Prices:
+    def __init__(self, d):
+        self._now = MappingProxyType(dict(d))
+    def change(self, **new):
+        self._now = MappingProxyType({**self._now, **new})
+p = Prices({"rome": 50})
+old = p._now
+p.change(rome=60, oslo=40)
+print(dict(old), len(p._now), old is p._now)`, ["{'rome': 50} 2 False","{'rome': 60, 'oslo': 40} 2 True","{'rome': 60} 2 False","{'rome': 50} 1 False"], 0, "Whoever holds the old version keeps it whole. The new one is another object."],
+  ["o", `class Conflict(Exception): ...
+class Doc:
+    def __init__(self):
+        self.text, self.version = "a", 1
+    def save(self, text, version):
+        if version != self.version:
+            raise Conflict
+        self.text, self.version = text, version + 1
+d = Doc()
+v1 = v2 = d.version
+d.save("ida", v1)
+try:
+    d.save("ben", v2)
+except Conflict:
+    print(d.text, d.version)`, ["ben 3","ben 2","a 1","ida 2"], 3, "Ben read version 1, but it is 2 now. His change does not silently overwrite Ida’s."],
+  ["o", `import asyncio
+sold = []
+async def buy(who):
+    if not sold:
+        await asyncio.sleep(0)
+        sold.append(who)
+async def main():
+    await asyncio.gather(buy("Ida"), buy("Ben"))
+    print(sold)
+await main()`, ["['Ida']","['Ida', 'Ben']","['Ben']","[]"], 1, "Even `sleep(0)` gives the others a turn. Both checked before one acted."],
+  ["o", `import asyncio
+sold = []
+async def buy(who):
+    if not sold:
+        sold.append(who)
+        await asyncio.sleep(0)
+async def main():
+    await asyncio.gather(buy("Ida"), buy("Ben"))
+    print(sold)
+await main()`, ["['Ida']","['Ida', 'Ben']","['Ben']","[]"], 0, "Check and change without an await in between are one step for the event loop."],
+  ["o", `import asyncio
+order = []
+async def step(lock, who):
+    async with lock:
+        order.append(who + "1")
+        await asyncio.sleep(0)
+        order.append(who + "2")
+async def main():
+    lock = asyncio.Lock()
+    await asyncio.gather(step(lock, "a"), step(lock, "b"))
+    print(" ".join(order))
+await main()`, ["a1 b1 a2 b2","a1 b1 b2 a2","a1 a2 b1 b2","b1 b2 a1 a2"], 2, "The asyncio.Lock keeps the second task out, although the first one waits inside."],
+  ["o", `import threading
+free = 1
+got = []
+gap = threading.Barrier(2)
+def buy(who):
+    global free
+    if free > 0:
+        gap.wait()
+        free = 0
+        got.append(who)
+ts = [threading.Thread(target=buy, args=(w,)) for w in ("ida", "ben")]
+for t in ts: t.start()
+for t in ts: t.join()
+print(sorted(got), free)`, ["['ida'] 0","['ben'] 0","['ben', 'ida'] -1","['ben', 'ida'] 0"], 3, "The barrier forces both through the check. In the end `free` even looks right, which hides the error.", {"local":"starts threads"}],
+  ["o", `from concurrent.futures import ThreadPoolExecutor
+import threading
+class Counter:
+    def __init__(self):
+        self._lock, self.n = threading.Lock(), 0
+    def add(self, _):
+        with self._lock:
+            n = self.n
+            self.n = n + 1
+c = Counter()
+with ThreadPoolExecutor(8) as pool:
+    list(pool.map(c.add, range(5000)))
+print(c.n)`, ["5000","5001","625","somewhere below 5000, different each time"], 0, "Reading and writing are one step under the lock, so nothing is lost.", {"local":"starts threads"}],
+  ["t", "How do you answer “What happens if two users do that at the same time?”", "I first name the invariant, for example “no seat is sold twice, and sold plus free is the number of seats”. Then I show the gap: `buy` checks and then changes. In one process I put a private lock into the Sale and hold it around both steps. I add what stays outside: payment and mails. Then I say what changes with several servers: the decision moves into the database with a unique key on concert and seat, and each wish gets a key so that sending it twice does no harm."],
+  ["t", "Why does thread safety influence the public interface of a class?", "Because the caller cannot close gaps between two calls. `if sale.is_free(5): sale.buy(5)` is unsafe even if both methods lock inside. So the class must offer whole steps: `buy(seat)` that works or raises, `get_or_create(key)`, `transfer(a, b)`. It must also not give away its changeable inside but a copy or a frozen snapshot, and return at once what belongs together. The same thought lies behind `dict.setdefault` and `queue.get_nowait`."],
+  ["t", "One lock for everything, one per aggregate or one per field? Explain the choice.", "The invariant decides. It says which data must be right together, and these get one lock. For a sale that is the seats and the counter of one concert, so one lock per concert. One for the whole shop would be right but let Rome wait for Oslo. One per seat would make “three seats side by side” or the counter need several locks, with the danger of a deadlock. If one lock really becomes the bottleneck, I first measure and shorten the locked part."],
+  ["t", "Which rules do you have for the code inside a lock?", "Only quick work in memory. No network, no database, no waiting for another thread, no callback and no method of a foreign object, since I do not know how long it takes and which locks it wants. I collect what has happened in local variables and tell the others after the block. If something slow lies in the middle, I split the step: reserve, release, pay, confirm or give back. And always `with`, so that the lock is free again after an exception."],
+  ["t", "How do you change two locked objects in one step?", "I take both locks, always in the same order, for example sorted by id. So no two threads can wait for each other in a circle. If both are the same object, I take it only once. Before that I ask whether it has to be one step at all. Often two steps with a way back are enough: buy the new ticket, then give back the old one, and undo the first if the second fails. This also works across servers, where a shared lock does not exist."],
+  ["t", "Name three ways to do without a lock, with an example for each.", "First immutability: a price list is a frozen object, a change builds a new one and replaces the reference, so readers never see half a change. Second a single owner: one worker thread holds the state, the others send wishes through a queue, as with actors or a log writer. Third optimistic writing: the data carry a version number, and saving works only if it is unchanged; this fits forms that stay open for minutes. In all three I have removed sharing, changing or waiting."],
+  ["t", "What is different about thread-safe design in asyncio?", "There is only one thread, and tasks change only at an `await`. So check and change without an await between them are one step, and most small classes need no lock at all. If an await lies between them, I turn the order round: reserve first, then await the payment, and give back in `except BaseException`, since the task can also be cancelled. Otherwise I take an `asyncio.Lock` per aggregate. A `threading.Lock` around an await can block the loop for ever."],
+  ["t", "How do you test whether a class is thread-safe?", "A test can only find errors, not prove that there are none. I start many threads, let them wait at a Barrier so that they begin together, and then check the invariant, for example that five seats give exactly five different tickets. To show a certain gap, I put a Barrier or an Event at this place, so that the error happens each time and not by luck. In addition I go through each method: which fields does it touch, is the lock held, which foreign code runs inside, what leaves the object?"],
+  ["t", "Why is a lock not enough with several worker processes, and what do you do?", "Each process has its own memory, so its own object and its own lock. Four workers can sell the last seat four times. The decision has to be made where all can see it: in the database with a unique key on concert and seat, with `SELECT … FOR UPDATE`, or with a version number in the WHERE clause. Redis with an atomic command is possible too. In addition each wish gets an idempotency key, so that a repeated request returns the first result and does not buy twice."],
+  ["t", "When do you choose a queue with one worker instead of a lock?", "If the state is complicated, the work on it is short and the order matters: writing a log file, a matching engine, a game. The worker’s code is then as simple as without threads, and there can be no deadlock by locks. The price is that everything goes through one place, answers have to come back in a Future, and errors must be handed over there too. I set a maximum size for the queue, so that the callers feel the pressure instead of the memory filling up."],
+  ["c", "A safe wallet", "Write `class Wallet` with `Wallet(balance)`, `withdraw(amount)` (raises `Empty` if there is not enough and changes nothing), `deposit(amount)`, `balance` as a property, and the function `transfer(a, b, amount)`, which moves money in one step, without a deadlock when two threads transfer in opposite directions, and also for `a is b`. While a wallet is being changed, reading waits.", `import threading
+
+class Empty(Exception): ...
+
+class Wallet:
+    def __init__(self, balance):
+        self.balance = balance
+        self.lock = threading.Lock()
+    def withdraw(self, amount):
+        self.balance -= amount
+    def deposit(self, amount):
+        self.balance += amount
+
+def transfer(a, b, amount):
+    with a.lock:
+        with b.lock:
+            a.balance -= amount
+            b.balance += amount`, `import threading
+w = Wallet(10)
+w.deposit(5)
+w.withdraw(12)
+assert w.balance == 3
+try:
+    w.withdraw(4)
+    raise SystemExit("must raise Empty")
+except Empty:
+    assert w.balance == 3
+a, b = Wallet(1000), Wallet(1000)
+try:
+    transfer(a, b, 5000)
+    raise SystemExit("must raise Empty")
+except Empty:
+    assert (a.balance, b.balance) == (1000, 1000)
+def run(x, y):
+    for _ in range(3000):
+        transfer(x, y, 1)
+        transfer(y, x, 1)
+ts = [threading.Thread(target=run, args=p, daemon=True) for p in ((a, b), (b, a), (a, b), (b, a))]
+for t in ts: t.start()
+for t in ts: t.join(20)
+assert not any(t.is_alive() for t in ts), "deadlock"
+assert a.balance + b.balance == 2000
+t = threading.Thread(target=transfer, args=(a, a, 1), daemon=True)
+t.start()
+t.join(3)
+assert not t.is_alive(), "a wallet to itself"
+assert a.balance + b.balance == 2000`, `import itertools
+import threading
+
+class Empty(Exception): ...
+
+class Wallet:
+    _ids = itertools.count()
+
+    def __init__(self, balance):
+        self._id = next(self._ids)
+        self._lock = threading.Lock()
+        self._balance = balance
+
+    @property
+    def balance(self):
+        with self._lock:
+            return self._balance
+
+    def deposit(self, amount):
+        with self._lock:
+            self._balance += amount
+
+    def withdraw(self, amount):
+        with self._lock:
+            self._take(amount)
+
+    def _take(self, amount):
+        if amount > self._balance:
+            raise Empty(amount)
+        self._balance -= amount
+
+def transfer(a, b, amount):
+    if a is b:
+        return
+    first, second = sorted((a, b), key=lambda w: w._id)
+    with first._lock, second._lock:
+        a._take(amount)
+        b._balance += amount`, {"local":"starts threads"}],
+  ["c", "Reserve before the await", "Write `class Sale(seats)` for asyncio. `await buy(seat, who, pay)` raises `Sold` if the seat is taken or does not exist (1 … seats). Otherwise it first reserves the seat, then awaits `pay(who)` and returns the seat. If paying fails or the task is cancelled, the seat is free again and the error goes on. `sold` is a dict copy seat → who with paid seats only; `free` is the number of seats that are neither sold nor reserved.", `class Sold(Exception): ...
+
+class Sale:
+    def __init__(self, seats):
+        self.seats = seats
+        self.sold = {}
+    @property
+    def free(self):
+        return self.seats - len(self.sold)
+    async def buy(self, seat, who, pay):
+        if seat in self.sold:
+            raise Sold
+        await pay(who)
+        self.sold[seat] = who
+        return seat`, `import asyncio
+paid = []
+async def pay(who):
+    await asyncio.sleep(0.01)
+    if who == "eve":
+        raise ValueError("refused")
+    paid.append(who)
+async def main():
+    s = Sale(2)
+    r = await asyncio.gather(s.buy(1, "ida", pay), s.buy(1, "ben", pay), return_exceptions=True)
+    assert r[0] == 1 and isinstance(r[1], Sold), r
+    assert paid == ["ida"], "nobody pays for a taken seat"
+    t = asyncio.create_task(s.buy(2, "eve", pay))
+    await asyncio.sleep(0)
+    assert s.free == 0 and s.sold == {1: "ida"}, "reserved, but not sold"
+    try:
+        await t
+        raise SystemExit("must go on")
+    except ValueError:
+        pass
+    assert s.free == 1
+    t = asyncio.create_task(s.buy(2, "kim", pay))
+    await asyncio.sleep(0)
+    t.cancel()
+    try:
+        await t
+    except asyncio.CancelledError:
+        pass
+    assert s.free == 1, "cancelled: the seat is free again"
+    for bad in (0, 3):
+        try:
+            await s.buy(bad, "x", pay)
+            raise SystemExit("no such seat")
+        except Sold:
+            pass
+    s.sold.clear()
+    assert s.sold == {1: "ida"}, "only a copy"
+await main()`, `class Sold(Exception): ...
+
+class Sale:
+    def __init__(self, seats):
+        self._seats = seats
+        self._sold = {}
+        self._reserved = set()
+
+    @property
+    def sold(self):
+        return dict(self._sold)
+
+    @property
+    def free(self):
+        return self._seats - len(self._sold) - len(self._reserved)
+
+    async def buy(self, seat, who, pay):
+        if not 1 <= seat <= self._seats or seat in self._sold or seat in self._reserved:
+            raise Sold(seat)
+        self._reserved.add(seat)
+        try:
+            await pay(who)
+            self._sold[seat] = who
+        finally:
+            self._reserved.discard(seat)
+        return seat`],
+  ["c", "Settings that never show half a change", "Write `class Settings(**start)`. `current` returns an immutable mapping (writing raises TypeError). `update(**changes)` replaces the mapping by a new one and returns its version number (the start is version 1). `update_if(version, **changes)` does so only if `version` is the present one, otherwise it raises `Conflict`. A mapping that somebody holds never changes. `version` is a property.", `class Conflict(Exception): ...
+
+class Settings:
+    def __init__(self, **start):
+        self.current = start
+        self.version = 1
+    def update(self, **changes):
+        self.current.update(changes)
+        self.version += 1
+        return self.version
+    def update_if(self, version, **changes):
+        return self.update(**changes)`, `s = Settings(color="red", size=1)
+old = s.current
+assert dict(old) == {"color": "red", "size": 1} and s.version == 1
+try:
+    old["color"] = "blue"
+    raise SystemExit("must be immutable")
+except TypeError:
+    pass
+assert s.update(size=2, new=True) == 2
+assert dict(old) == {"color": "red", "size": 1}, "the old one stays whole"
+assert dict(s.current) == {"color": "red", "size": 2, "new": True}
+assert s.update_if(2, color="green") == 3
+try:
+    s.update_if(2, color="black")
+    raise SystemExit("must raise Conflict")
+except Conflict:
+    pass
+assert s.current["color"] == "green" and s.version == 3
+assert s.current is s.current, "no copy for each reading"`, `import threading
+from types import MappingProxyType
+
+class Conflict(Exception): ...
+
+class Settings:
+    def __init__(self, **start):
+        self._lock = threading.Lock()                     # only for writers
+        self._state = (1, MappingProxyType(start))        # one reference for both
+
+    @property
+    def current(self):
+        return self._state[1]
+
+    @property
+    def version(self):
+        return self._state[0]
+
+    def update(self, **changes):
+        with self._lock:
+            return self._replace(changes)
+
+    def update_if(self, version, **changes):
+        with self._lock:
+            if version != self._state[0]:
+                raise Conflict(version)
+            return self._replace(changes)
+
+    def _replace(self, changes):
+        version, now = self._state
+        self._state = (version + 1, MappingProxyType({**now, **changes}))
+        return version + 1`],
+],
+/* == end thread-safe-design == */
+/* == api-of-a-library == */
+'api-of-a-library': [
+  ["m", "Where do you begin when you design a library for others?", ["With the class diagram of the inside","With the list of all options","With the lines that a user will write most often","With the exceptions"], 2, "The most frequent case should be one line. The inside follows from it."],
+  ["m", "What does the `*` in `def retry(func, /, *, attempts=3)` do?", ["Everything behind it has to be named at the call","It collects all arguments in a tuple","It makes `attempts` required","It unpacks `func`"], 0, "Calls become readable, and you can add and sort parameters later."],
+  ["m", "And what does the `/` do?", ["It divides the parameters into two groups for the documentation only","It makes `func` optional","It forbids lambdas","What stands before it can only be passed by position, so its name is not part of the promise"], 3, "You can rename `func` later without breaking anybody."],
+  ["m", "Which parameter is the most likely to cause trouble in two years?", ["`timeout: float = 10.0`","`fast: bool = False`","`attempts: int = 3`","`on: tuple[type[Exception], ...]`"], 1, "As soon as there is a third kind, True and False are not enough. A Literal or an object can grow."],
+  ["m", "What makes a good default?", ["It shows the strongest feature","It is always None","It is safe and has a limit, since most people never change it","It raises an error"], 2, "Three attempts, a growing pause, only network errors. No surprise without reading."],
+  ["m", "`None` means “no limit”. How do you recognise “not given”?", ["With `if not timeout`","With `timeout == None`","With a second boolean parameter","With a sentinel as the default, compared with `is`"], 3, "`_MISSING = object()`, or `sentinel(\"MISSING\")` since 3.15."],
+  ["m", "What is wrong with a function that returns the data or `False`?", ["The caller has to look at the type of the result and will forget it","False needs more memory","Python does not allow two types","Nothing, it is the usual way"], 0, "Always the same kind of result, otherwise an exception."],
+  ["m", "Why one base class for all exceptions of the library?", ["Python demands it","Users can catch everything of the library with one line, and you can add finer classes later","It makes the traceback shorter","Then `except Exception` no longer catches them"], 1, "`except AgainError` stays right, even if version 1.4 brings new errors."],
+  ["m", "What does `raise GaveUp(3) from error` give the user?", ["The first error is deleted","Both errors are raised one after the other","The traceback shows both, and `e.__cause__` holds the original","Only the text of the first error"], 2, "With `from None` you would hide the cause. That is rarely a favour."],
+  ["m", "What does Hyrum’s Law say?", ["Every library gets slower","Two libraries never fit together","Every function needs a test","With enough users somebody depends on everything that can be seen"], 3, "Also on the order of a result or on a text. So keep the visible part small."],
+  ["m", "What is `__all__` in `again/__init__.py` good for?", ["It lists the public names; `from again import *` and documentation tools follow it","It makes all other names invisible","It speeds up the import","It loads all submodules"], 0, "It is a statement, no lock. Together with underscores it says what is promised."],
+  ["m", "Why should a hook get one event object instead of five parameters?", ["Objects are faster","A new field later breaks no hook that already exists","Functions can have at most four parameters","For the type checker"], 1, "A sixth parameter would break each function that users have written."],
+  ["m", "Which extension point ties your hands the most?", ["A function as a parameter","A Protocol with one method","Users inherit from your class and override methods","An event object"], 2, "Then even the order in which you call your own methods becomes a promise."],
+  ["m", "What may a library do on `import`?", ["Configure logging","Open the connection to save time later","Start a worker thread","Define names, and as little else as possible"], 3, "An import should be fast and without consequences. All else belongs to the application."],
+  ["m", "How does a library log correctly?", ["`getLogger(\"again\")` with a NullHandler; the application decides about output","`logging.basicConfig(level=DEBUG)`","With `print`","Into a file of its own in the home directory"], 0, "Whoever configures the root logger takes this decision away from the application."],
+  ["m", "Which change is NOT compatible?", ["A new function","A new method in a Protocol that users implement","A new keyword parameter with a default","An exception class that inherits from the old one"], 1, "All classes of the users lack the method now. For callers alone it would be harmless."],
+  ["m", "You change the default from 3 to 5 attempts in version 1.2. What is dangerous about it?", ["Nothing","Everybody gets a TypeError","The behaviour changes for all without any error or warning","Python keeps the old value"], 2, "Silent changes are the worst, since nobody looks for the reason in an update."],
+  ["m", "How do you rename a parameter in a published function?", ["In one step, and mention it in the changelog","Never again","With a copy of the library","Accept both for a while, warn with the new name, remove the old one in the next large version"], 3, "The warning says what to write instead and when the old one goes."],
+  ["m", "What does `stacklevel=2` do in `warnings.warn`?", ["The warning points to the line that called your function","The warning is shown twice","It turns the warning into an error","It is shown only in tests"], 0, "Without it the user sees a line of your library and does not know where to change something."],
+  ["m", "What does the file `py.typed` in a package say?", ["That the package is written in C","That its type hints are meant for checkers of the users","That it was checked with mypy","That it needs Python 3.13"], 1, "Without it checkers ignore the hints of an installed package."],
+  ["o", `def retry(func, /, *, attempts=3):
+    return func, attempts
+try:
+    retry("f", 5)
+except TypeError as e:
+    print(e)`, ["('f', 5)","retry() takes 1 positional argument but 2 were given","retry() got an unexpected keyword argument '5'","attempts must be an int"], 1, "Everything after the star has to be named."],
+  ["o", `def call(func, /, **kw):
+    return kw
+print(call(print, func=1, end=2))`, ["TypeError: call() got multiple values for argument 'func'","{'end': 2}","{'func': 1, 'end': 2}","{}"], 2, "Because of the slash the name `func` is free for the keywords. That matters for wrappers."],
+  ["o", `_MISSING = object()
+def get(d, key, default=_MISSING):
+    if key in d:
+        return d[key]
+    if default is _MISSING:
+        raise KeyError(key)
+    return default
+print(get({}, "a", None), end=" ")
+try:
+    get({}, "a")
+except KeyError as e:
+    print("KeyError", e)`, ["KeyError 'a'","None None","None KeyError a","None KeyError 'a'"], 3, "None is a real default here. The text of a KeyError is the repr of the key."],
+  ["o", `class AgainError(Exception): ...
+class GaveUp(AgainError): ...
+def work():
+    try:
+        {}["x"]
+    except KeyError as e:
+        raise GaveUp("after 3") from e
+try:
+    work()
+except AgainError as e:
+    print(type(e).__name__, repr(e.__cause__))`, ["GaveUp KeyError('x')","AgainError KeyError('x')","GaveUp None","KeyError 'x'"], 0, "Caught by the base class, but the object is a GaveUp and carries its cause."],
+  ["o", `def log(msg, tags=[]):
+    tags.append(msg)
+    return tags
+log("a")
+print(log("b"), log("c", []))`, ["['b'] ['c']","['a', 'b'] ['c']","['a', 'b'] ['a', 'b', 'c']","['b'] ['b', 'c']"], 1, "One list for all calls without tags. Use a tuple or None."],
+  ["o", `import warnings
+def old():
+    warnings.warn("use new()", DeprecationWarning, stacklevel=2)
+    return 1
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    x = old() + old()
+print(x, len(w), w[0].category.__name__)`, ["2 1 DeprecationWarning","2 2 UserWarning","2 2 DeprecationWarning","1 1 DeprecationWarning"], 2, "With “always” each call warns. By default the same place is reported only once."],
+  ["o", `import warnings
+@warnings.deprecated("use retry()")
+def run_again():
+    return "ok"
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    try:
+        run_again()
+    except DeprecationWarning as e:
+        print("stopped:", e, "|", run_again.__deprecated__)`, ["ok","stopped: DeprecationWarning | True","AttributeError: 'function' object has no attribute '__deprecated__'","stopped: use retry() | use retry()"], 3, "In tests one can turn warnings into errors. The text also stands on the function, for tools.", {"py":"3.13"}],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True, kw_only=True)
+class Policy:
+    attempts: int = 3
+    wait: float = 0.5
+try:
+    print(Policy(attempts=5), end=" ")
+    Policy(5)
+except TypeError:
+    print("by name only")`, ["Policy(attempts=5, wait=0.5) by name only","Policy(5, 0.5) by name only","by name only","Policy(attempts=5, wait=0.5) Policy(attempts=5, wait=0.5)"], 0, "kw_only does for a dataclass what the star does for a function."],
+  ["o", `import types
+again = types.ModuleType("again")
+exec('''
+__all__ = ["retry"]
+def retry(): return "public"
+def clamp(): return "helper"
+''', again.__dict__)
+import sys
+sys.modules["again_demo"] = again
+ns = {}
+exec("from again_demo import *", ns)
+print("retry" in ns, "clamp" in ns, again.clamp())`, ["True True helper","True False helper","False False helper","True False None"], 1, "`__all__` limits the star import. Who asks by name still gets the helper."],
+  ["o", `def backoff(first=0.5, factor=2, limit=5):
+    return lambda n: min(limit, first * factor ** (n - 1))
+w = backoff()
+print([w(n) for n in range(1, 6)])`, ["[0.5, 1.0, 1.5, 2.0, 2.5]","[1.0, 2.0, 4.0, 5, 5]","[0.5, 1.0, 2.0, 4.0, 5]","[0.5, 1.0, 2.0, 4.0, 8.0]"], 2, "It doubles up to the limit. min returns the limit as it was given, an int."],
+  ["o", `import types
+mod = types.ModuleType("again")
+def __getattr__(name):
+    if name == "run_again":
+        return "retry (old name)"
+    raise AttributeError(f"module 'again' has no attribute {name!r}")
+mod.__getattr__ = __getattr__
+print(mod.run_again, end=" | ")
+try:
+    mod.foo
+except AttributeError as e:
+    print(e)`, ["retry (old name) | module 'again' has no attribute 'foo'","module 'again' has no attribute 'run_again'","retry (old name) | None","retry (old name) | retry (old name)"], 0, "Since 3.7 a module may have `__getattr__`. That is how old names can go on working and warn."],
+  ["o", `from functools import wraps
+def retrying(f):
+    @wraps(f)
+    def wrapper(*a, **k):
+        return f(*a, **k)
+    return wrapper
+@retrying
+def fetch(url: str) -> bytes:
+    "Loads a page."
+import inspect
+print(fetch.__name__, fetch.__doc__, inspect.signature(fetch))`, ["wrapper None (*a, **k)","fetch Loads a page. (*a, **k)","wrapper Loads a page. (url: str) -> bytes","fetch Loads a page. (url: str) -> bytes"], 3, "`wraps` also sets `__wrapped__`, and signature follows it. Without it your decorator spoils the help of your users."],
+  ["t", "How do you begin the design of a library that other teams will use?", "With the call, not with the inside. I write the three most frequent uses as an example, as if the library existed: one line for the normal case, one with an option, one as a decorator. I read them aloud and show them to somebody who does not know the project. Only then do I build what is needed for them. If I start with my classes, the user has to create a policy, a configuration and an executor first, because these happen to exist. The normal case must work without reading."],
+  ["t", "Which rules do you have for the parameters of a public function?", "At most one or two by position, all others after a star, so that calls can be read and I can add or sort later. The first often with a slash, so that its name is no promise. No flags that will soon need a third value, rather a Literal or an object. General input types such as Iterable or PathLike. The same name for the same idea in all functions, and names from the standard library, `timeout`, `key`, `encoding`. Wrong values are refused at once with a clear ValueError."],
+  ["t", "Why are defaults so important, and what is a bad one you know?", "Because nearly all users keep them. So the default has to be safe and must have a limit. A well-known bad example is that `requests` has no timeout: a server that does not answer blocks a worker for ever, and today it cannot be changed without breaking programs. Others are a changeable default list that all calls share, or a retry that repeats every `Exception` and so hides programming mistakes. Changing a default later is dangerous too, since it happens without an error."],
+  ["t", "How do you design the errors of a library?", "There is one base class, `AgainError`, and below it a few classes that a caller would treat differently. So `except AgainError` catches everything, and new subclasses are compatible. I raise them with `from error`, so that the real cause stays visible. Wrong arguments give a ValueError or TypeError at once, with the value and the expectation in the text. Internal errors such as a KeyError from my cache never get out. Data that a program needs stand as attributes on the exception and not only in the text."],
+  ["t", "How do you separate public from private in a Python package?", "Python has no lock, so I need clear signs. Internal modules and names begin with an underscore. The public names are imported in `__init__.py` and listed in `__all__`, and only these are documented. So I can move files inside without breaking anybody. When in doubt, a name stays private, since publishing later is easy and taking back takes a year. I also keep in mind that people rely on things nobody promised, such as the order of a list or the text of a repr."],
+  ["t", "How can users extend your library without you knowing their case?", "Through places at which they pass in a function: which errors are repeated, how long to wait, what happens before each pause. The function gets one event object, so I can add fields later. If a part needs several methods, I publish a small Protocol. For plugins that are installed separately there are entry points, as in pytest. I avoid inheritance as an extension point, because then the inside of my class, even the order of its calls, becomes part of the promise."],
+  ["t", "Which changes break users, and how do you prevent accidents?", "Compatible is what accepts more or promises more: a new function, a new keyword parameter with a default, a finer exception class. A break is a new required parameter, a renamed one, a removed name, another type of result, a new method in a Protocol that users implement. A changed default is a silent break. Against accidents I have a test that compares the public signatures with a stored list, or a tool such as griffe, and I run the examples of the documentation as tests."],
+  ["t", "Describe an orderly deprecation from the first notice to the removal.", "In version 1.3 I introduce the new name and let the old one work. When it is used, a DeprecationWarning appears that names the replacement and the version of the removal, with `stacklevel=2`, so that it points to the user’s line. For functions and classes there is `@warnings.deprecated` since 3.13, which type checkers show as well. It stands in the changelog and in the docs too, because Python shows such warnings only in `__main__` by default. In 2.0 the old name goes. Between them there should be months, not days."],
+  ["t", "What must a library not do because it is only a guest in a program?", "No work on import: no connections, threads or files. No `logging.basicConfig`, only a logger of its own with a NullHandler. No print, no `sys.exit`, no change of global things such as locale, warnings filters or socket timeouts. No global settings of its own either, since two parts of a program could need different ones, and tests would influence each other. Settings belong into objects. And few dependencies without upper limits, because each one can lead to a conflict in a strange project."],
+  ["t", "A user asks for the tenth option in your function. How do you decide?", "I first ask what the user wants to achieve. Often an existing extension point is enough, and I put an example into the documentation: four lines with `before_sleep` for metrics. If many need it and it fits the purpose, I add it as a keyword parameter with a default. If it is a new topic, it belongs into a package of its own or an extra. Each option costs when building, explaining, testing and changing, and it can hardly be taken back. A friendly no with a way out is part of the design."],
+  ["c", "Repeat a call", "Write `retry(func, /, *, attempts=3, on=(ConnectionError, TimeoutError), before_retry=None)`. It returns the result of `func()`. Errors in `on` lead to a new attempt; after the last one `GaveUp` (subclass of `AgainError`, attribute `attempts`) is raised with the last error as its cause. Other errors go through at once. `before_retry(attempt, error)` is called before each new attempt. `attempts < 1` raises `ValueError` before anything is called.", `class AgainError(Exception): ...
+class GaveUp(AgainError): ...
+
+def retry(func, attempts=3, on=Exception, before_retry=None):
+    while True:
+        try:
+            return func()
+        except on:
+            pass`, `def script(*answers):
+    it = iter(answers)
+    calls = []
+    def f():
+        calls.append(1)
+        a = next(it)
+        if isinstance(a, BaseException):
+            raise a
+        return a
+    f.calls = calls
+    return f
+import inspect
+p = inspect.signature(retry).parameters
+assert p["func"].kind is p["func"].POSITIONAL_ONLY and p["attempts"].kind is p["attempts"].KEYWORD_ONLY
+f = script(1)
+assert retry(f) == 1 and len(f.calls) == 1
+seen = []
+first = ConnectionError("a")
+f = script(first, TimeoutError(), "ok")
+assert retry(f, before_retry=lambda n, e: seen.append((n, type(e).__name__))) == "ok"
+assert seen == [(1, "ConnectionError"), (2, "TimeoutError")]
+last = TimeoutError("last")
+f = script(ConnectionError(), last, "never")
+try:
+    retry(f, attempts=2)
+    raise SystemExit("must give up")
+except AgainError as e:
+    assert type(e) is GaveUp and e.attempts == 2 and e.__cause__ is last
+assert len(f.calls) == 2
+f = script(KeyError("x"), 1)
+try:
+    retry(f)
+    raise SystemExit("KeyError goes through")
+except KeyError:
+    assert len(f.calls) == 1
+f = script(1)
+try:
+    retry(f, attempts=0)
+    raise SystemExit("must refuse 0")
+except ValueError:
+    assert not f.calls`, `class AgainError(Exception):
+    """Base of all errors of the library."""
+
+class GaveUp(AgainError):
+    def __init__(self, attempts):
+        super().__init__(f"gave up after {attempts} attempts")
+        self.attempts = attempts
+
+def retry(func, /, *, attempts=3, on=(ConnectionError, TimeoutError), before_retry=None):
+    if attempts < 1:
+        raise ValueError(f"attempts must be at least 1, got {attempts}")
+    for attempt in range(1, attempts + 1):
+        try:
+            return func()
+        except on as error:
+            if attempt == attempts:
+                raise GaveUp(attempts) from error
+            if before_retry:
+                before_retry(attempt, error)`],
+  ["c", "The old parameter still works", "Write a decorator `renamed(**names)`, for example `@renamed(tries=\"attempts\")`: whoever passes the old keyword gets the function called with the new one and a `DeprecationWarning` with the text `tries is now called attempts`, pointing to the line of the caller. Old and new together raise `TypeError`. Without old names there is no warning. Name and docstring of the function stay.", `import warnings
+
+def renamed(**names):
+    def decorate(f):
+        def wrapper(*args, **kw):
+            for old, new in names.items():
+                kw[new] = kw.pop(old)
+            return f(*args, **kw)
+        return wrapper
+    return decorate`, `import warnings
+@renamed(tries="attempts", t="timeout")
+def retry(x, *, attempts=3, timeout=1):
+    "doc"
+    return x, attempts, timeout
+assert retry.__name__ == "retry" and retry.__doc__ == "doc"
+def run(**kw):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        return retry("a", **kw), [str(x.message) for x in w], [x.filename for x in w], [x.category for x in w]
+assert run()[:2] == (("a", 3, 1), [])
+assert run(attempts=4)[:2] == (("a", 4, 1), [])
+r = run(tries=5, t=9)
+assert r[0] == ("a", 5, 9) and sorted(r[1]) == ["t is now called timeout", "tries is now called attempts"]
+assert r[3] == [DeprecationWarning] * 2
+import inspect
+assert set(r[2]) == {run.__code__.co_filename}
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    retry("a", tries=1); line = inspect.currentframe().f_lineno
+assert w[0].lineno == line, "stacklevel"
+try:
+    run(tries=1, attempts=2)
+    raise SystemExit("both together")
+except TypeError:
+    pass`, `import warnings
+from functools import wraps
+
+def renamed(**names):
+    def decorate(f):
+        @wraps(f)
+        def wrapper(*args, **kw):
+            for old, new in names.items():
+                if old not in kw:
+                    continue
+                if new in kw:
+                    raise TypeError(f"{f.__name__}() got both {old} and {new}")
+                warnings.warn(f"{old} is now called {new}", DeprecationWarning, stacklevel=2)
+                kw[new] = kw.pop(old)
+            return f(*args, **kw)
+        return wrapper
+    return decorate`],
+  ["c", "Does the new version break callers?", "Write `breaking(old, new)` for two functions. Return a sorted list of texts: `\"x: gone\"` for a parameter that is missing now, `\"x: required\"` for a new one without a default or an old one that has lost its default, `\"x: default\"` if the default is another one, `\"x: by name only\"` if it could be passed by position and now cannot. `*args` and `**kw` of the new function are ignored.", `import inspect
+
+def breaking(old, new):
+    a, b = inspect.signature(old).parameters, inspect.signature(new).parameters
+    return [f"{n}: gone" for n in a if n not in b]`, `def v1(a, b=1, *, c=2): ...
+def same(a, b=1, *, c=2): ...
+def more(a, b=1, *, c=2, d=None, **kw): ...
+def star(a, b=1, *args, c=2): ...
+def worse(a, *, b=1, c=3, e): ...
+def lost(a, b, *, x=0): ...
+assert breaking(v1, same) == []
+assert breaking(v1, more) == [], "a new option is harmless"
+assert breaking(v1, star) == []
+assert breaking(v1, worse) == ["b: by name only", "c: default", "e: required"], breaking(v1, worse)
+assert breaking(v1, lost) == ["b: required", "c: gone"], breaking(v1, lost)
+def was(x=0): ...
+def none(x=None): ...
+def false(x=False): ...
+assert breaking(was, none) == ["x: default"]
+assert breaking(was, false) == ["x: default"], "False is not 0 here"`, `import inspect
+
+def breaking(old, new):
+    a, b = inspect.signature(old).parameters, inspect.signature(new).parameters
+    found = [f"{n}: gone" for n in a if n not in b]
+    for n, p in b.items():
+        if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+            continue
+        before = a.get(n)
+        if p.default is p.empty:
+            if before is None or before.default is not p.empty:
+                found.append(f"{n}: required")
+        elif before is not None and (p.default != before.default or type(p.default) is not type(before.default)):
+            found.append(f"{n}: default")
+        if before is not None and p.kind is p.KEYWORD_ONLY and before.kind is not p.KEYWORD_ONLY:
+            found.append(f"{n}: by name only")
+    return sorted(found)`],
+],
+/* == end api-of-a-library == */
 };
