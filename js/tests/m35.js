@@ -1,186 +1,4 @@
 export default {
-/* == complexity-python == */
-'complexity-python': [
-  ["m", "A function is O(n²). The input becomes ten times as large. What happens to the time, roughly?", ["It becomes ten times as long","It stays the same","It becomes a hundred times as long","It becomes twenty times as long"], 2, "10² = 100. That is why the small test was quick and the real data is not."],
-  ["m", "What is `x in items` for a list with n elements that does not contain x?", ["O(1)","O(log n)","O(n log n)","O(n)"], 3, "It has to compare every element before it can say no."],
-  ["m", "Why is `x in some_set` so fast?", ["The set is sorted, so Python can halve it","The hash of x leads directly to its place in a table","The set stores the last answers","Sets are always small"], 1, "One hash, usually one comparison. A set has no order."],
-  ["m", "`pop(0)` on a list with a million elements is slow. Why?", ["All other addresses move one place to the left","The first element must be searched","The list is copied into a new object","All hashes have to be computed again"], 0, "A list has no holes. A deque takes elements from the front in O(1)."],
-  ["m", "Which operation on a list is O(1)?", ["`insert(0, x)`","`remove(x)`","`items[-1]`","`items.index(x)`"], 2, "Index access is one calculation: start plus position times 8 bytes."],
-  ["m", "What does “amortised O(1)” mean for `append`?", ["Each single call takes the same time","The first call is slow, all others are fast","Only the average machine is that fast","A long series of calls costs a constant amount per call, though single ones copy everything"], 3, "The rare move is shared by the many calls between two moves."],
-  ["m", "What would happen if a list always got exactly ten additional places when it is full?", ["n appends would cost O(n²) in total","Nothing would change","append would become O(log n)","The list would need more memory than today"], 0, "A move every ten calls, and each one longer than the last. The reserve must grow in proportion."],
-  ["m", "`[x for x in a if x in b]`, both lists with n elements. What is the cost, and what helps?", ["O(n), nothing to do","O(n²); turn b into a set before","O(n log n); sort a before","O(2ⁿ); use a generator"], 1, "Two loops, although only one can be seen. With `known = set(b)` it is O(n)."],
-  ["m", "Two loops over the same list, one after the other. Which class is that?", ["O(n²)","O(2ⁿ)","O(n)","O(log n)"], 2, "They are added: 2n, and constants are dropped."],
-  ["m", "A sort, then one pass over the list. What is the total?", ["O(n² log n)","O(n)","O(n² + n)","O(n log n)"], 3, "n log n + n: the larger term wins."],
-  ["m", "Which line copies the whole list in each round of a loop?", ["`result.append(x)`","`result = result + [x]`","`result += [x]`","`result.extend([x])`"], 1, "`+` builds a new list. The other three change the existing one."],
-  ["m", "What does `items[1:]` cost for a list with n elements?", ["O(n), it copies n − 1 addresses","O(1), it is a view","O(log n)","O(1), but only for small lists"], 0, "Slices of lists are copies. NumPy arrays and memoryview give views."],
-  ["m", "Binary search with `search(items[mid + 1:], x)`: what is wrong with it?", ["It finds the wrong element","It needs a sorted list","Slices cannot be handed over","The slice copies half of the list, so the search is O(n)"], 3, "Hand over low and high instead. Then it is O(log n)."],
-  ["m", "n orders, m customers. For each order you look the customer up in a set built before. What does it cost?", ["O(n × m)","O(n²)","O(n + m)","O(log(n + m))"], 2, "m steps to build the set, n questions. Keep two letters for two inputs."],
-  ["m", "What is the space complexity of a recursion of depth n that stores nothing itself?", ["O(1)","O(n), because each open call has a frame","O(n²)","O(log n)"], 1, "The stack counts. A loop would be O(1)."],
-  ["m", "The task says n ≤ 100,000. Which solution is too slow in Python?", ["O(n)","O(n log n)","Two passes with a dict","O(n²)"], 3, "That would be ten thousand million steps, with some ten million per second."],
-  ["m", "What is the best way to build a long text from 100,000 parts?", ["Collect the parts in a list and call `\"\".join(parts)`","`text = text + part` in a loop","`text = f\"{text}{part}\"` in a loop","`reduce(add, parts)`"], 0, "join knows the total length and copies each part once."],
-  ["m", "`words.count(w)` is called for every word of a list with n words. What is better?", ["`sorted(words).count(w)`","`words[:].count(w)`","`Counter(words)`, one pass","A generator with `count`"], 2, "count is a hidden loop. n times n steps become n."],
-  ["m", "How many comparisons does `sorted` need for a list with n elements that is already in order?", ["n log n","n − 1","n²","None"], 1, "Timsort looks for runs that are already in order and finds one long one."],
-  ["m", "Your colleague compares 40 opening hours pairwise, O(n²). What do you say in the review?", ["It must become O(n log n)","It must use a set","It must be written in C","It is fine as long as n stays that small; clear code counts more"], 3, "1,600 steps are nothing. Big O is about growth, and here nothing grows."],
-  ["o", `steps = 0
-for i in range(5):
-    for j in range(i):
-        steps += 1
-print(steps)`, ["25","5","10","15"], 2, "0 + 1 + 2 + 3 + 4. In general n(n − 1)/2, that is O(n²)."],
-  ["o", `n, steps = 1000, 0
-while n > 1:
-    n //= 2
-    steps += 1
-print(steps)`, ["9","500","10","1000"], 0, "1000, 500, 250, 125, 62, 31, 15, 7, 3, 1: nine halvings. log₂ 1000 is 9.97."],
-  ["o", `a = [1, 2]
-b = a
-a = a + [3]
-b += [4]
-print(a, b)`, ["[1, 2, 3, 4] [1, 2, 3, 4]","[1, 2, 3] [1, 2, 4]","[1, 2, 3] [1, 2]","[1, 2, 3, 4] [1, 2, 4]"], 1, "`a + [3]` is a new list, so a and b part. `+=` changes the old one in place."],
-  ["o", `class N:
-    seen = 0
-    def __init__(self, v): self.v = v
-    def __eq__(self, o):
-        N.seen += 1
-        return self.v == o.v
-items = [N(i) for i in range(100)]
-print(N(30) in items, N.seen)`, ["True 100","True 30","True 1","True 31"], 3, "From the front, one after the other, until position 30: that is the 31st element."],
-  ["o", `from collections import deque
-d = deque([1, 2, 3], maxlen=3)
-d.append(4)
-d.appendleft(0)
-print(list(d))`, ["[0, 1, 2, 3, 4]","[0, 2, 3]","[0, 3, 4]","[2, 3, 4]"], 1, "With maxlen the other end falls out: first 1, then 4. Both steps are O(1)."],
-  ["o", `copied = 0
-def total(items):
-    global copied
-    if not items:
-        return 0
-    rest = items[1:]
-    copied += len(rest)
-    return items[0] + total(rest)
-print(total([1, 2, 3, 4, 5]), copied)`, ["15 5","15 15","15 10","15 4"], 2, "4 + 3 + 2 + 1 + 0 copies. The recursion with slices is O(n²)."],
-  ["o", `words = ["a", "b", "a", "c", "a"]
-visited = 0
-def count(w):
-    global visited
-    n = 0
-    for x in words:
-        visited += 1
-        n += x == w
-    return n
-best = max(set(words), key=count)
-print(best, visited)`, ["a 15","a 5","a 25","a 3"], 0, "Three different words, each time five comparisons. Without `set` it would be 25."],
-  ["o", `print(sum([[1], [2, 3], [4]], []))`, ["[[1], [2, 3], [4]]","TypeError: can only concatenate list (not \"int\") to list","10","[1, 2, 3, 4]"], 3, "It works, but each + copies everything so far: O(n²) for many lists. Take chain.from_iterable."],
-  ["o", `g = (x * x for x in range(1_000_000))
-print(9 in g, next(g))`, ["True 9","True 0","True 16","False 0"], 2, "`in` on a generator consumes it up to the hit. 9 is gone, 16 comes next."],
-  ["o", `d = dict.fromkeys(["b", "a", "b", "c", "a"])
-print(list(d), len(d))`, ["['b', 'a', 'c'] 3","['a', 'b', 'c'] 3","['b', 'a', 'b', 'c', 'a'] 5","['b', 'c', 'a'] 3"], 0, "Duplicates removed in one pass, in the order of the first appearance."],
-  ["o", `calls = 0
-def slow():
-    global calls
-    calls += 1
-    return 3
-print([x for x in range(5) if x < slow()], calls)`, ["[0, 1, 2] 1","[0, 1, 2] 5","[0, 1, 2] 3","[0, 1, 2] 4"], 1, "The condition is evaluated for each element. Work the limit out once before."],
-  ["o", `def pairs(n):
-    return sum(1 for a in range(n) for b in range(a + 1, n))
-print(pairs(10), pairs(20))`, ["45 90","90 180","100 400","45 190"], 3, "n(n − 1)/2. Twice the input, about four times the pairs."],
-  ["t", "How do you work out the complexity of a function? Show it with an example.", "First I say what n is. Then I go line by line: how often does the loop run, and what does each call inside cost? Loops inside each other are multiplied, one after the other they are added, and only the largest term stays. Example: for each of n mails I ask `mail in seen`. With a list that is up to n comparisons, so O(n²). With a set it is O(1) on average, so O(n). At the end I name the space too: the set may hold all mails, O(n)."],
-  ["t", "What does amortised complexity mean? Explain it with `list.append`.", "A single append can be O(n): if the block is full, the list gets a larger one and all addresses may be copied. But the new block has a reserve of about one eighth, so the next calls only write one address. Because the reserve grows with the list, moves become rarer, and n appends together cost O(n). Per call that is a constant, amortised O(1). It is a statement about a series, not about each call: one of them can still take long."],
-  ["t", "Which Python calls contain a loop that beginners overlook?", "Everything that must look at all elements: `x in list`, `list.count`, `index`, `remove`, `min`, `max`, `sum`, `x in d.values()`, and everything that copies: slices, `list(x)`, `a + b`, `sorted`. At the front of a list `insert(0, x)` and `pop(0)` move all others. Alone they are harmless. Inside a loop they make O(n²). I look for them first when code is slow, and replace them by a set, a dict, a Counter, a deque or a value that I keep up to date."],
-  ["t", "When is the list better than the set, although `in` is slower?", "With few elements: comparing five elements is about as fast as hashing, and a set needs more memory, for a million elements about 32 MB against 8 MB. A list also keeps order and duplicates, gives access by position and takes elements that are not hashable. And if I ask only once, building the set costs O(n) as well, so there is nothing to win. The set pays off when I ask many times."],
-  ["t", "Why is `result = result + [x]` in a loop a problem, and why is `result += [x]` none?", "`+` creates a new list and copies all old addresses, then the name is bound to it. In round k that is k copies, together about n²/2. `+=` calls `__iadd__`, which extends the existing list in place, amortised O(1) per element. The two also differ in meaning: with `+` other names keep the old list, with `+=` they see the change. For strings there is no change in place, so I collect parts and use join."],
-  ["t", "Is a dict lookup always O(1)? What can go wrong?", "On average, yes: hash, place in the table, one or two comparisons. In the worst case all keys have the same hash, then the dict must compare them one after the other, O(n). That happens with a bad `__hash__` of my own, for example one that returns a constant. An attacker could once build strings with equal hashes, so Python hashes str with a random seed per process. Also the hash of a long string or tuple is itself O(length), though a str remembers it."],
-  ["t", "An interviewer asks whether your O(n log n) solution can be improved. How do you think?", "I ask what has to be looked at in any case. If each element can matter, O(n) is the lower limit. Then I ask what the sort is for. If only for finding equal elements, a set or dict does it in O(n). If for the largest k, a heap does it in O(n log k). If I need a full order by comparisons, O(n log n) is the best possible. And I say what the improvement costs: mostly O(n) space, and sometimes the code gets harder to read."],
-  ["t", "What is space complexity, and which parts are often forgotten?", "It is the additional memory as a function of the input, usually without the input itself. A dict with all words is O(n), a running total O(1). Often forgotten: the stack of a recursion, O(depth), slices and `sorted`, which make copies, and the result if it is as large as the input. Generators keep only one element, so a file of 50 GB can be read with O(1) space, as long as nobody calls `list` on it."],
-  ["t", "How do you use the limits of a task to choose the approach?", "I put n into the class and compare with some ten million simple steps per second. Up to about 20 I can try all subsets, 2ⁿ. Up to a few thousand, all pairs, n². Up to a million, O(n log n) or O(n), so sorting, two pointers, a dict, a window. Beyond that only log n or a formula, for example binary search for the answer. So the limits point to the pattern before I have understood all details, and they tell me when simple is good enough."],
-  ["t", "Your function is O(n) and a colleague’s is O(n log n), but his is faster. How can that be?", "Big O leaves out constants. My function may run a Python loop with several steps per element, while his calls `sorted`, which runs in C. For a million elements log n is only about 20, and C can easily be thirty times as fast as the interpreter. Also small n, memory access and object creation matter. So the class tells me what happens with growth, and the measurement with real data tells me which one is faster today. I need both."],
-  ["c", "Common customers", "Write `common(a, b)`: all elements of the list `a` that also occur in `b`, in the order of `a`, each only once. It must be O(len(a) + len(b)): the tests count the comparisons.", `def common(a, b):
-    result = []
-    for x in a:
-        if x in b and x not in result:
-            result.append(x)
-    return result`, `class K:
-    compared = 0
-    def __init__(self, v): self.v = v
-    def __hash__(self): return hash(self.v)
-    def __eq__(self, o):
-        K.compared += 1
-        return self.v == o.v
-assert common([3, 1, 2, 3], [2, 3, 5]) == [3, 2]
-assert common([], [1]) == [] and common([1], []) == []
-a, b = [K(i) for i in range(500)], [K(i) for i in range(250, 750)]
-got = common(a, b)
-assert [k.v for k in got] == list(range(250, 500))
-assert K.compared < 3000, f"{K.compared} comparisons: there is a loop inside the loop"`, `def common(a, b):
-    known, done, result = set(b), set(), []
-    for x in a:
-        if x in known and x not in done:
-            done.add(x)
-            result.append(x)
-    return result`],
-  ["c", "A list that grows by itself", "Write `class Grow` with `append(x)`, `len()`, index access and the attribute `copies`. Store the elements in a block `self.block = [None] * capacity`, starting with capacity 1. If it is full, double the capacity and copy all elements, counting each copy in `copies`. Index access outside the length raises IndexError.", `class Grow:
-    def __init__(self):
-        self.block, self.n, self.copies = [None], 0, 0
-    def __len__(self):
-        return self.n
-    def __getitem__(self, i):
-        return self.block[i]
-    def append(self, x):
-        self.block = self.block[:self.n] + [x]
-        self.copies += self.n
-        self.n += 1`, `g = Grow()
-for i in range(1000):
-    g.append(i)
-assert len(g) == 1000 and g[0] == 0 and g[999] == 999
-assert g.copies == 1023, f"{g.copies}: 1 + 2 + 4 + … + 512 is expected"
-assert len(g.block) == 1024
-for bad in (1000, 1023, 5000):
-    try:
-        g[bad]
-    except IndexError:
-        pass
-    else:
-        raise AssertionError(f"g[{bad}] must raise IndexError")`, `class Grow:
-    def __init__(self):
-        self.block, self.n, self.copies = [None], 0, 0
-
-    def __len__(self):
-        return self.n
-
-    def __getitem__(self, i):
-        if not 0 <= i < self.n:
-            raise IndexError(i)
-        return self.block[i]
-
-    def append(self, x):
-        if self.n == len(self.block):
-            new = [None] * (2 * len(self.block))
-            for i in range(self.n):
-                new[i] = self.block[i]
-                self.copies += 1
-            self.block = new
-        self.block[self.n] = x
-        self.n += 1`],
-  ["c", "Which class is it?", "Write `growth(steps, n)`. `steps` is a function that returns the number of steps for an input size. Compare `steps(2 * n)` with `steps(n)` and return `\"O(1)\"` (factor below 1.2), `\"O(n)\"` (1.8 up to 2.3), `\"O(n²)\"` (3.5 up to 4.5), and otherwise `\"?\"`. `steps(n)` can be 0: then return `\"?\"`.", `def growth(steps, n):
-    return "O(n)" if steps(2 * n) > steps(n) else "O(1)"`, `assert growth(lambda n: 7, 100) == "O(1)"
-assert growth(lambda n: 3 * n + 20, 1000) == "O(n)"
-assert growth(lambda n: n * (n - 1) // 2, 1000) == "O(n²)"
-assert growth(lambda n: n.bit_length(), 1000) == "O(1)", "log n hardly grows at all"
-assert growth(lambda n: n ** 3, 100) == "?"
-assert growth(lambda n: n * n.bit_length(), 1000) == "O(n)", "n log n looks nearly linear"
-assert growth(lambda n: 0, 100) == "?"`, `def growth(steps, n):
-    a, b = steps(n), steps(2 * n)
-    if not a:
-        return "?"
-    factor = b / a
-    if factor < 1.2:
-        return "O(1)"
-    if 1.8 <= factor <= 2.3:
-        return "O(n)"
-    if 3.5 <= factor <= 4.5:
-        return "O(n²)"
-    return "?"`],
-],
-/* == end complexity-python == */
 /* == arrays-two-pointers == */
 'arrays-two-pointers': [
   ["m", "Pair with sum t in a sorted list, two pointers from both ends. The sum is too large. What do you do?", ["`left += 1`","`left -= 1`","`right -= 1`","Move both"], 2, "Only a smaller right element makes the sum smaller."],
@@ -1745,4 +1563,186 @@ assert r[0] == ("Zoe", "B", 10), "the input was changed"`, `def ranking(runners)
     return result`],
 ],
 /* == end sorting-algorithms == */
+/* == complexity-python == */
+'complexity-python': [
+  ["m", "A function is O(n²). The input becomes ten times as large. What happens to the time, roughly?", ["It becomes ten times as long","It stays the same","It becomes a hundred times as long","It becomes twenty times as long"], 2, "10² = 100. That is why the small test was quick and the real data is not."],
+  ["m", "What is `x in items` for a list with n elements that does not contain x?", ["O(1)","O(log n)","O(n log n)","O(n)"], 3, "It has to compare every element before it can say no."],
+  ["m", "Why is `x in some_set` so fast?", ["The set is sorted, so Python can halve it","The hash of x leads directly to its place in a table","The set stores the last answers","Sets are always small"], 1, "One hash, usually one comparison. A set has no order."],
+  ["m", "`pop(0)` on a list with a million elements is slow. Why?", ["All other addresses move one place to the left","The first element must be searched","The list is copied into a new object","All hashes have to be computed again"], 0, "A list has no holes. A deque takes elements from the front in O(1)."],
+  ["m", "Which operation on a list is O(1)?", ["`insert(0, x)`","`remove(x)`","`items[-1]`","`items.index(x)`"], 2, "Index access is one calculation: start plus position times 8 bytes."],
+  ["m", "What does “amortised O(1)” mean for `append`?", ["Each single call takes the same time","The first call is slow, all others are fast","Only the average machine is that fast","A long series of calls costs a constant amount per call, though single ones copy everything"], 3, "The rare move is shared by the many calls between two moves."],
+  ["m", "What would happen if a list always got exactly ten additional places when it is full?", ["n appends would cost O(n²) in total","Nothing would change","append would become O(log n)","The list would need more memory than today"], 0, "A move every ten calls, and each one longer than the last. The reserve must grow in proportion."],
+  ["m", "`[x for x in a if x in b]`, both lists with n elements. What is the cost, and what helps?", ["O(n), nothing to do","O(n²); turn b into a set before","O(n log n); sort a before","O(2ⁿ); use a generator"], 1, "Two loops, although only one can be seen. With `known = set(b)` it is O(n)."],
+  ["m", "Two loops over the same list, one after the other. Which class is that?", ["O(n²)","O(2ⁿ)","O(n)","O(log n)"], 2, "They are added: 2n, and constants are dropped."],
+  ["m", "A sort, then one pass over the list. What is the total?", ["O(n² log n)","O(n)","O(n² + n)","O(n log n)"], 3, "n log n + n: the larger term wins."],
+  ["m", "Which line copies the whole list in each round of a loop?", ["`result.append(x)`","`result = result + [x]`","`result += [x]`","`result.extend([x])`"], 1, "`+` builds a new list. The other three change the existing one."],
+  ["m", "What does `items[1:]` cost for a list with n elements?", ["O(n), it copies n − 1 addresses","O(1), it is a view","O(log n)","O(1), but only for small lists"], 0, "Slices of lists are copies. NumPy arrays and memoryview give views."],
+  ["m", "Binary search with `search(items[mid + 1:], x)`: what is wrong with it?", ["It finds the wrong element","It needs a sorted list","Slices cannot be handed over","The slice copies half of the list, so the search is O(n)"], 3, "Hand over low and high instead. Then it is O(log n)."],
+  ["m", "n orders, m customers. For each order you look the customer up in a set built before. What does it cost?", ["O(n × m)","O(n²)","O(n + m)","O(log(n + m))"], 2, "m steps to build the set, n questions. Keep two letters for two inputs."],
+  ["m", "What is the space complexity of a recursion of depth n that stores nothing itself?", ["O(1)","O(n), because each open call has a frame","O(n²)","O(log n)"], 1, "The stack counts. A loop would be O(1)."],
+  ["m", "The task says n ≤ 100,000. Which solution is too slow in Python?", ["O(n)","O(n log n)","Two passes with a dict","O(n²)"], 3, "That would be ten thousand million steps, with some ten million per second."],
+  ["m", "What is the best way to build a long text from 100,000 parts?", ["Collect the parts in a list and call `\"\".join(parts)`","`text = text + part` in a loop","`text = f\"{text}{part}\"` in a loop","`reduce(add, parts)`"], 0, "join knows the total length and copies each part once."],
+  ["m", "`words.count(w)` is called for every word of a list with n words. What is better?", ["`sorted(words).count(w)`","`words[:].count(w)`","`Counter(words)`, one pass","A generator with `count`"], 2, "count is a hidden loop. n times n steps become n."],
+  ["m", "How many comparisons does `sorted` need for a list with n elements that is already in order?", ["n log n","n − 1","n²","None"], 1, "Timsort looks for runs that are already in order and finds one long one."],
+  ["m", "Your colleague compares 40 opening hours pairwise, O(n²). What do you say in the review?", ["It must become O(n log n)","It must use a set","It must be written in C","It is fine as long as n stays that small; clear code counts more"], 3, "1,600 steps are nothing. Big O is about growth, and here nothing grows."],
+  ["o", `steps = 0
+for i in range(5):
+    for j in range(i):
+        steps += 1
+print(steps)`, ["25","5","10","15"], 2, "0 + 1 + 2 + 3 + 4. In general n(n − 1)/2, that is O(n²)."],
+  ["o", `n, steps = 1000, 0
+while n > 1:
+    n //= 2
+    steps += 1
+print(steps)`, ["9","500","10","1000"], 0, "1000, 500, 250, 125, 62, 31, 15, 7, 3, 1: nine halvings. log₂ 1000 is 9.97."],
+  ["o", `a = [1, 2]
+b = a
+a = a + [3]
+b += [4]
+print(a, b)`, ["[1, 2, 3, 4] [1, 2, 3, 4]","[1, 2, 3] [1, 2, 4]","[1, 2, 3] [1, 2]","[1, 2, 3, 4] [1, 2, 4]"], 1, "`a + [3]` is a new list, so a and b part. `+=` changes the old one in place."],
+  ["o", `class N:
+    seen = 0
+    def __init__(self, v): self.v = v
+    def __eq__(self, o):
+        N.seen += 1
+        return self.v == o.v
+items = [N(i) for i in range(100)]
+print(N(30) in items, N.seen)`, ["True 100","True 30","True 1","True 31"], 3, "From the front, one after the other, until position 30: that is the 31st element."],
+  ["o", `from collections import deque
+d = deque([1, 2, 3], maxlen=3)
+d.append(4)
+d.appendleft(0)
+print(list(d))`, ["[0, 1, 2, 3, 4]","[0, 2, 3]","[0, 3, 4]","[2, 3, 4]"], 1, "With maxlen the other end falls out: first 1, then 4. Both steps are O(1)."],
+  ["o", `copied = 0
+def total(items):
+    global copied
+    if not items:
+        return 0
+    rest = items[1:]
+    copied += len(rest)
+    return items[0] + total(rest)
+print(total([1, 2, 3, 4, 5]), copied)`, ["15 5","15 15","15 10","15 4"], 2, "4 + 3 + 2 + 1 + 0 copies. The recursion with slices is O(n²)."],
+  ["o", `words = ["a", "b", "a", "c", "a"]
+visited = 0
+def count(w):
+    global visited
+    n = 0
+    for x in words:
+        visited += 1
+        n += x == w
+    return n
+best = max(set(words), key=count)
+print(best, visited)`, ["a 15","a 5","a 25","a 3"], 0, "Three different words, each time five comparisons. Without `set` it would be 25."],
+  ["o", `print(sum([[1], [2, 3], [4]], []))`, ["[[1], [2, 3], [4]]","TypeError: can only concatenate list (not \"int\") to list","10","[1, 2, 3, 4]"], 3, "It works, but each + copies everything so far: O(n²) for many lists. Take chain.from_iterable."],
+  ["o", `g = (x * x for x in range(1_000_000))
+print(9 in g, next(g))`, ["True 9","True 0","True 16","False 0"], 2, "`in` on a generator consumes it up to the hit. 9 is gone, 16 comes next."],
+  ["o", `d = dict.fromkeys(["b", "a", "b", "c", "a"])
+print(list(d), len(d))`, ["['b', 'a', 'c'] 3","['a', 'b', 'c'] 3","['b', 'a', 'b', 'c', 'a'] 5","['b', 'c', 'a'] 3"], 0, "Duplicates removed in one pass, in the order of the first appearance."],
+  ["o", `calls = 0
+def slow():
+    global calls
+    calls += 1
+    return 3
+print([x for x in range(5) if x < slow()], calls)`, ["[0, 1, 2] 1","[0, 1, 2] 5","[0, 1, 2] 3","[0, 1, 2] 4"], 1, "The condition is evaluated for each element. Work the limit out once before."],
+  ["o", `def pairs(n):
+    return sum(1 for a in range(n) for b in range(a + 1, n))
+print(pairs(10), pairs(20))`, ["45 90","90 180","100 400","45 190"], 3, "n(n − 1)/2. Twice the input, about four times the pairs."],
+  ["t", "How do you work out the complexity of a function? Show it with an example.", "First I say what n is. Then I go line by line: how often does the loop run, and what does each call inside cost? Loops inside each other are multiplied, one after the other they are added, and only the largest term stays. Example: for each of n mails I ask `mail in seen`. With a list that is up to n comparisons, so O(n²). With a set it is O(1) on average, so O(n). At the end I name the space too: the set may hold all mails, O(n)."],
+  ["t", "What does amortised complexity mean? Explain it with `list.append`.", "A single append can be O(n): if the block is full, the list gets a larger one and all addresses may be copied. But the new block has a reserve of about one eighth, so the next calls only write one address. Because the reserve grows with the list, moves become rarer, and n appends together cost O(n). Per call that is a constant, amortised O(1). It is a statement about a series, not about each call: one of them can still take long."],
+  ["t", "Which Python calls contain a loop that beginners overlook?", "Everything that must look at all elements: `x in list`, `list.count`, `index`, `remove`, `min`, `max`, `sum`, `x in d.values()`, and everything that copies: slices, `list(x)`, `a + b`, `sorted`. At the front of a list `insert(0, x)` and `pop(0)` move all others. Alone they are harmless. Inside a loop they make O(n²). I look for them first when code is slow, and replace them by a set, a dict, a Counter, a deque or a value that I keep up to date."],
+  ["t", "When is the list better than the set, although `in` is slower?", "With few elements: comparing five elements is about as fast as hashing, and a set needs more memory, for a million elements about 32 MB against 8 MB. A list also keeps order and duplicates, gives access by position and takes elements that are not hashable. And if I ask only once, building the set costs O(n) as well, so there is nothing to win. The set pays off when I ask many times."],
+  ["t", "Why is `result = result + [x]` in a loop a problem, and why is `result += [x]` none?", "`+` creates a new list and copies all old addresses, then the name is bound to it. In round k that is k copies, together about n²/2. `+=` calls `__iadd__`, which extends the existing list in place, amortised O(1) per element. The two also differ in meaning: with `+` other names keep the old list, with `+=` they see the change. For strings there is no change in place, so I collect parts and use join."],
+  ["t", "Is a dict lookup always O(1)? What can go wrong?", "On average, yes: hash, place in the table, one or two comparisons. In the worst case all keys have the same hash, then the dict must compare them one after the other, O(n). That happens with a bad `__hash__` of my own, for example one that returns a constant. An attacker could once build strings with equal hashes, so Python hashes str with a random seed per process. Also the hash of a long string or tuple is itself O(length), though a str remembers it."],
+  ["t", "An interviewer asks whether your O(n log n) solution can be improved. How do you think?", "I ask what has to be looked at in any case. If each element can matter, O(n) is the lower limit. Then I ask what the sort is for. If only for finding equal elements, a set or dict does it in O(n). If for the largest k, a heap does it in O(n log k). If I need a full order by comparisons, O(n log n) is the best possible. And I say what the improvement costs: mostly O(n) space, and sometimes the code gets harder to read."],
+  ["t", "What is space complexity, and which parts are often forgotten?", "It is the additional memory as a function of the input, usually without the input itself. A dict with all words is O(n), a running total O(1). Often forgotten: the stack of a recursion, O(depth), slices and `sorted`, which make copies, and the result if it is as large as the input. Generators keep only one element, so a file of 50 GB can be read with O(1) space, as long as nobody calls `list` on it."],
+  ["t", "How do you use the limits of a task to choose the approach?", "I put n into the class and compare with some ten million simple steps per second. Up to about 20 I can try all subsets, 2ⁿ. Up to a few thousand, all pairs, n². Up to a million, O(n log n) or O(n), so sorting, two pointers, a dict, a window. Beyond that only log n or a formula, for example binary search for the answer. So the limits point to the pattern before I have understood all details, and they tell me when simple is good enough."],
+  ["t", "Your function is O(n) and a colleague’s is O(n log n), but his is faster. How can that be?", "Big O leaves out constants. My function may run a Python loop with several steps per element, while his calls `sorted`, which runs in C. For a million elements log n is only about 20, and C can easily be thirty times as fast as the interpreter. Also small n, memory access and object creation matter. So the class tells me what happens with growth, and the measurement with real data tells me which one is faster today. I need both."],
+  ["c", "Common customers", "Write `common(a, b)`: all elements of the list `a` that also occur in `b`, in the order of `a`, each only once. It must be O(len(a) + len(b)): the tests count the comparisons.", `def common(a, b):
+    result = []
+    for x in a:
+        if x in b and x not in result:
+            result.append(x)
+    return result`, `class K:
+    compared = 0
+    def __init__(self, v): self.v = v
+    def __hash__(self): return hash(self.v)
+    def __eq__(self, o):
+        K.compared += 1
+        return self.v == o.v
+assert common([3, 1, 2, 3], [2, 3, 5]) == [3, 2]
+assert common([], [1]) == [] and common([1], []) == []
+a, b = [K(i) for i in range(500)], [K(i) for i in range(250, 750)]
+got = common(a, b)
+assert [k.v for k in got] == list(range(250, 500))
+assert K.compared < 3000, f"{K.compared} comparisons: there is a loop inside the loop"`, `def common(a, b):
+    known, done, result = set(b), set(), []
+    for x in a:
+        if x in known and x not in done:
+            done.add(x)
+            result.append(x)
+    return result`],
+  ["c", "A list that grows by itself", "Write `class Grow` with `append(x)`, `len()`, index access and the attribute `copies`. Store the elements in a block `self.block = [None] * capacity`, starting with capacity 1. If it is full, double the capacity and copy all elements, counting each copy in `copies`. Index access outside the length raises IndexError.", `class Grow:
+    def __init__(self):
+        self.block, self.n, self.copies = [None], 0, 0
+    def __len__(self):
+        return self.n
+    def __getitem__(self, i):
+        return self.block[i]
+    def append(self, x):
+        self.block = self.block[:self.n] + [x]
+        self.copies += self.n
+        self.n += 1`, `g = Grow()
+for i in range(1000):
+    g.append(i)
+assert len(g) == 1000 and g[0] == 0 and g[999] == 999
+assert g.copies == 1023, f"{g.copies}: 1 + 2 + 4 + … + 512 is expected"
+assert len(g.block) == 1024
+for bad in (1000, 1023, 5000):
+    try:
+        g[bad]
+    except IndexError:
+        pass
+    else:
+        raise AssertionError(f"g[{bad}] must raise IndexError")`, `class Grow:
+    def __init__(self):
+        self.block, self.n, self.copies = [None], 0, 0
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, i):
+        if not 0 <= i < self.n:
+            raise IndexError(i)
+        return self.block[i]
+
+    def append(self, x):
+        if self.n == len(self.block):
+            new = [None] * (2 * len(self.block))
+            for i in range(self.n):
+                new[i] = self.block[i]
+                self.copies += 1
+            self.block = new
+        self.block[self.n] = x
+        self.n += 1`],
+  ["c", "Which class is it?", "Write `growth(steps, n)`. `steps` is a function that returns the number of steps for an input size. Compare `steps(2 * n)` with `steps(n)` and return `\"O(1)\"` (factor below 1.2), `\"O(n)\"` (1.8 up to 2.3), `\"O(n²)\"` (3.5 up to 4.5), and otherwise `\"?\"`. `steps(n)` can be 0: then return `\"?\"`.", `def growth(steps, n):
+    return "O(n)" if steps(2 * n) > steps(n) else "O(1)"`, `assert growth(lambda n: 7, 100) == "O(1)"
+assert growth(lambda n: 3 * n + 20, 1000) == "O(n)"
+assert growth(lambda n: n * (n - 1) // 2, 1000) == "O(n²)"
+assert growth(lambda n: n.bit_length(), 1000) == "O(1)", "log n hardly grows at all"
+assert growth(lambda n: n ** 3, 100) == "?"
+assert growth(lambda n: n * n.bit_length(), 1000) == "O(n)", "n log n looks nearly linear"
+assert growth(lambda n: 0, 100) == "?"`, `def growth(steps, n):
+    a, b = steps(n), steps(2 * n)
+    if not a:
+        return "?"
+    factor = b / a
+    if factor < 1.2:
+        return "O(1)"
+    if 1.8 <= factor <= 2.3:
+        return "O(n)"
+    if 3.5 <= factor <= 4.5:
+        return "O(n²)"
+    return "?"`],
+],
+/* == end complexity-python == */
 };
