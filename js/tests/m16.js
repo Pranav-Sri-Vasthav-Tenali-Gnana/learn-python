@@ -481,4 +481,181 @@ assert check("") == "ok"`, `def check(source):
     return "ok"`],
 ],
 /* == end how-python-runs == */
+/* == running-python == */
+'running-python': [
+  ["m", "What is the value of `__name__` in a file started with `python -m shop.report`?", ["`\"shop.report\"`","`\"report\"`","`\"__main__\"`","`\"shop\"`"], 2, "The started file is always `__main__`, no matter which way it was started. The package is in `__package__`."],
+  ["m", "Why does a test that only imports `report.py` send a mail to all customers?", ["The mail is sent at module level, without a main guard","Tests always run a file twice","An import calls every function in the file","The test was started with `-m`"], 0, "An import runs the file from top to bottom. Functions are only defined, but calls at module level are carried out."],
+  ["m", "You stand in `/srv` and type `python shop/report.py`. Which folder is first in `sys.path`?", ["`/srv`","The folder of the Python program","The home folder of the user","`/srv/shop`"], 3, "With a path it is the folder of the script. Your own position does not matter."],
+  ["m", "You stand in `/srv` and type `python -m shop.report`. Which folder is searched first for imports?", ["`/srv/shop`","`/srv`","Only the standard library","The folder in `PATH`"], 1, "With `-m` the current folder comes first. So `import shop.prices` can be found."],
+  ["m", "What does `python -m shop` run if `shop` is a package?", ["`shop/__init__.py` and nothing else","All files in the package, in alphabetical order","`shop/__init__.py`, then `shop/__main__.py`","The first function called `main`"], 2, "The package is imported first, then its `__main__.py` is run. Without this file there is an error."],
+  ["m", "Why do instructions often say `python -m pip install` and not `pip install`?", ["It installs into exactly the Python that is named","It is faster, because pip is not loaded","`pip` was removed in Python 3.15","It installs for all users of the computer"], 0, "A plain `pip` is some program found in `PATH`. It may belong to another version or another environment."],
+  ["m", "`attempted relative import with no known parent package`: what is the usual cause?", ["The file `__init__.py` contains a mistake","The imported file does not exist","The dot must be written after the name","A file inside a package was started by its path"], 3, "Started by a path, the file belongs to no package, so the dot has nothing to refer to. Use `-m` from the folder above."],
+  ["m", "A beginner’s file `email.py` breaks a package that uses `email`. Why?", ["The word is reserved in Python","The folder of the script is searched before the standard library","Python allows each file name only once","The package was installed for another version"], 1, "The own file hides the module of the standard library. `email.__file__` shows it; renaming solves it."],
+  ["m", "What does the option `-P` do?", ["It prints the path of every import","It protects the source files from changes","It keeps the script’s or current folder out of the front of `sys.path`","It starts the program in parallel"], 2, "It exists since 3.11. Files that happen to lie next to the script can no longer hide installed modules."],
+  ["m", "Which exit code does Python return after an uncaught `ValueError`?", ["1","0","2","-1"], 0, "The traceback goes to the error output, the number is 1. 2 is used for a wrong command line."],
+  ["m", "What does `sys.exit(\"no data\")` do?", ["It ends with 0 and prints the text to the normal output","It raises a TypeError, because a number is expected","It returns the text to the scheduler","It writes the text to stderr and ends with 1"], 3, "Every object other than None or a whole number is printed there and counts as a failure."],
+  ["m", "A nightly job fails, but the scheduler shows success. Which code is suspicious?", ["`raise SystemExit(main())`","`except Exception as e: print(e)` around everything","`sys.exit(1)` in a `finally` block","A missing main guard"], 1, "The error is printed and then forgotten. The program ends normally with 0."],
+  ["m", "Why does a program continue although `sys.exit()` was called inside a `try`?", ["`sys.exit()` works only in the function `main`","The exit takes effect after the last line","A bare `except:` caught the `SystemExit`","`sys.exit()` needs a number to stop"], 2, "`sys.exit` raises an exception. `except Exception` lets it through, a bare `except:` does not."],
+  ["m", "What happens to `assert user.is_admin` when the program runs with `python -O`?", ["The line is not there at all","It is checked, but only a warning appears","It raises PermissionError instead","It is checked once and then remembered"], 0, "`-O` removes assertions while translating. So they must never guard access or check input."],
+  ["m", "In `python -W error report.py --fast`, who gets `--fast`?", ["Python, because it begins with two minus signs","Nobody, it is ignored","The option `-W`","`report.py`, in `sys.argv`"], 3, "Everything after the file name belongs to the program. Options for Python must stand before it."],
+  ["m", "A container writes no log lines until it stops. Which setting helps?", ["`PYTHONPATH=.`","`PYTHONUNBUFFERED=1`","`PYTHONOPTIMIZE=1`","`PYTHONDONTWRITEBYTECODE=1`"], 1, "Without a terminal the output is collected in a buffer. The variable, or `-u`, writes it at once."],
+  ["m", "Why is a permanent `PYTHONPATH` on a server risky?", ["It is limited to 256 characters","It works only with Python 2","It affects every Python program started there, invisibly","It makes the variable `PATH` useless"], 2, "Another program suddenly finds foreign modules. A proper installation of the package is visible and belongs to one environment."],
+  ["m", "`open(\"sales.txt\")` without an encoding on Windows: what changed in 3.15?", ["UTF-8 is now the default","An encoding must now be given","The file is now opened in binary mode","cp1252 is now the default everywhere"], 0, "Before, the encoding of the system was used. `PYTHONUTF8=0` brings it back; an explicit `encoding` works on all versions."],
+  ["m", "Which command is right for a system tool that must ignore the user’s variables and packages?", ["`python -i tool.py`","`python -u tool.py`","`python -c tool.py`","`python -I tool.py`"], 3, "Capital I means isolated. Small `-i` opens the interactive mode after the program."],
+  ["m", "A service works in the terminal but not under the scheduler. What is most often different?", ["The size of `sys.argv`","Interpreter, folder and environment variables","The grammar of the Python language","The order in which functions are defined"], 1, "A scheduler has its own folder and almost no variables. Print `sys.executable` and `sys.path[0]` in both cases."],
+  ["o", `import sys
+try:
+    sys.exit("stop")
+except SystemExit as e:
+    print(type(e.code).__name__, e.code)`, ["int 1","NoneType None","str 1","str stop"], 3, "The text is kept in the exception. Only if nobody catches it is it printed and turned into exit code 1."],
+  ["o", `import sys
+def work():
+    try:
+        sys.exit(3)
+    except Exception:
+        print("caught", end=" ")
+    finally:
+        print("cleaned", end=" ")
+try:
+    work()
+except SystemExit as e:
+    print(e.code)`, ["caught cleaned 3","cleaned 3","cleaned","caught 3"], 1, "`SystemExit` is not an `Exception`, so it passes. `finally` runs in any case."],
+  ["o", `import sys
+def main():
+    print("a", end=" ")
+    sys.exit(2)
+try:
+    main()
+except:
+    print("b", end=" ")
+print("c")`, ["a b c","a","a b","a c"], 0, "The bare `except:` catches the exit as well. The program goes on, although it was told to stop."],
+  ["o", `def main():
+    print("report")
+print(__name__ == "__main__", callable(main))`, ["False True","True False","True True","report True True"], 2, "This program was started and not imported. `main` is only defined here, nobody calls it."],
+  ["o", `import json
+print(json.__name__, json.decoder.__name__, json.decoder.__package__)`, ["json decoder json","json json.decoder json","__main__ json.decoder json","json json.decoder json.decoder"], 1, "An imported module carries its full name. `__package__` tells where a relative import would begin."],
+  ["o", `import sys
+old = sys.argv
+sys.argv = ["report.py", "--month", "5"]
+name, *rest = sys.argv
+print(len(sys.argv), rest, type(rest[1]).__name__)
+sys.argv = old`, ["2 ['--month', '5'] int","3 ['--month', '5'] int","3 ['report.py', '--month', '5'] str","3 ['--month', '5'] str"], 3, "The first element is the program itself. All arguments are texts, also those that look like numbers."],
+  ["o", `codes = []
+for value in (None, 0, 3, "no data", True):
+    try:
+        raise SystemExit(value)
+    except SystemExit as e:
+        c = e.code
+        codes.append(0 if c is None else int(c) if isinstance(c, int) else 1)
+print(codes)`, ["[1, 0, 3, 1, 1]","[0, 0, 3, 0, 1]","[0, 0, 3, 1, 1]","[0, 0, 3, 1, 0]"], 2, "None counts as success, a text as 1. `True` is a whole number with the value 1, so `sys.exit(True)` reports a failure!"],
+  ["o", `import runpy, tempfile, os
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "job.py")
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("x = 7\\nif __name__ == '__main__':\\n    x = 8\\n")
+    a = runpy.run_path(p)["x"]
+    b = runpy.run_path(p, run_name="__main__")["x"]
+print(a, b)`, ["7 8","8 8","7 7","8 7"], 0, "`run_path` uses another name unless you give one. Only as `__main__` does the guarded part run."],
+  ["o", `import sys
+def main(args):
+    if not args:
+        return "file name missing"
+    return 0
+for a in ([], ["sales.csv"]):
+    try:
+        sys.exit(main(a))
+    except SystemExit as e:
+        print(bool(e.code), end=" ")
+print("end")`, ["False True end","True False end","True True end","True False"], 1, "A text means failure, 0 means success. So `main()` can return either a message or 0."],
+  ["o", `print(__debug__, end=" ")
+try:
+    assert [], "empty list"
+    print("passed")
+except AssertionError as e:
+    print(e)`, ["True passed","False empty list","True empty list","False passed"], 2, "Without `-O`, `__debug__` is True and assertions are checked. An empty list counts as false."],
+  ["o", `import warnings
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    try:
+        warnings.warn("old function", DeprecationWarning)
+        print("went on")
+    except DeprecationWarning as e:
+        print("raised:", e)`, ["went on","raised: old function","raised: DeprecationWarning","old function"], 1, "This is what `-W error` does for the whole program: each warning becomes an exception with a traceback."],
+  ["o", `import textwrap
+code = textwrap.dedent("""
+    x = 5
+    print(x * 2, __name__)
+""")
+exec(code, {"__name__": "job"})`, ["10 __main__","10 None","NameError","10 job"], 3, "`__name__` is an ordinary variable of the namespace. Python sets it before the first line; here we did it ourselves."],
+  ["t", "Explain `if __name__ == \"__main__\":` to a new colleague.", "Python sets `__name__` in every file. In the file I start it is `\"__main__\"`, in an imported file it is the module’s name. The line is a simple comparison: do the work only if this file was started. So the same file can be a program and a library. I keep only one call below it, `sys.exit(main())`, because everything that stands there cannot be imported and is hard to test."],
+  ["t", "When do you use `python file.py` and when `python -m package.module`?", "A path is fine for a single script, perhaps with helpers next to it. The folder of the script then comes first in `sys.path`. As soon as the file lies in a package, I use `-m` from the folder above. The package is then known, so relative and absolute imports work as in the tests. The wrong way often seems to work first and fails when someone adds an import with a dot."],
+  ["t", "What are exit codes, and how do you use them in a batch job?", "It is the number a program gives to the one that started it: 0 for success, others for problems. Schedulers, pipelines and Docker decide by it. My `main()` returns 0 or another number, and `sys.exit(main())` hands it over. I do not catch exceptions only to print them, because the job would then look successful. If different failures need different reactions, I document a few numbers, for example 3 for “no data yet”."],
+  ["t", "Why is `assert` wrong for checking user input?", "It is a tool for the assumptions of the developer. With `python -O` or `PYTHONOPTIMIZE=1` all assertions are removed, so the check would silently vanish. Even without it, the caller gets an `AssertionError`, which says nothing about whose mistake it was. For input I raise `ValueError` or a more precise exception with a clear message. In tests and for “this can never happen” places `assert` is right."],
+  ["t", "A script imports the wrong module. How do you find out why?", "I print `module.__file__`, which shows the file that was loaded. Then I look at `sys.path`, whose order decides. Typical causes are an own file with the name of a standard module, a `PYTHONPATH` that somebody set, or another virtual environment. `python -v` lists every import with its source. The repair is renaming the file, cleaning the variable or installing the package properly, not another `sys.path.insert`."],
+  ["t", "How would you set up a Python job in a scheduler so that it runs reliably?", "I give the full path of the Python in the virtual environment and start the module with `-m`, with the working folder set explicitly. Settings come from variables that the job definition names, and the program stops early if one is missing. Output is written without a buffer to a log. Failures end with a number other than 0, so that the scheduler can report them. Files are found relative to `__file__`."],
+  ["t", "What does `python -X dev` do, and where do you use it?", "It switches on several checks that would be too slow or too loud in daily operation: all default warnings including `ResourceWarning` for files that are not closed, the debug mode of asyncio, checks of the memory functions and the fault handler. I use it when running tests, locally and in the pipeline. It finds forgotten `close` calls and coroutines that were never awaited. In production I leave it off."],
+  ["t", "What is the difference between `sys.exit`, `raise SystemExit`, `exit()` and `os._exit`?", "`sys.exit(n)` raises `SystemExit(n)`, so the first two are the same: `finally` blocks and `with` still clean up. `exit()` is a helper for the interactive mode and may be missing in programs, for example with `-S`. `os._exit(n)` ends the process immediately, without cleaning up and without writing buffers. It is only for special cases such as a child process after `os.fork`. In programs I use `sys.exit`."],
+  ["t", "Which small tools of the standard library do you start with `-m`, and why is that useful?", "`python -m venv` makes environments, `python -m pip` installs, `python -m json.tool` formats JSON, `python -m http.server` shares a folder, `python -m timeit` measures and `python -m pdb` debugs. They are on every machine with Python, so I need no installation on a foreign server. And it is clear which Python runs them. The web server among them is for the own desk only, since it has no protection."],
+  ["t", "Why should files be opened relative to `__file__` and not to the current folder?", "The current folder is the one in which the program was started, and that is different in the editor, in a test and in the scheduler. `open(\"template.html\")` then works only by luck. `Path(__file__).parent / \"template.html\"` is the same everywhere. For data inside an installed package `importlib.resources` is even better, because it does not require real files. Paths given by the user stay relative to their folder."],
+  ["c", "The number at the end", "Write `exit_code(value)`: the number with which a program ends after `sys.exit(value)`. None gives 0, a whole number itself, everything else 1. `True` counts as the number 1.", `def exit_code(value):
+    if value:
+        return value
+    return 0`, `assert exit_code(None) == 0
+assert exit_code(3) == 3
+assert exit_code(0) == 0
+assert exit_code("no data") == 1, "a text means failure"
+assert exit_code("") == 1, "an empty text as well"
+assert exit_code([]) == 1
+assert exit_code(True) == 1 and type(exit_code(True)) is int`, `def exit_code(value):
+    if value is None:
+        return 0
+    if isinstance(value, int):
+        return int(value)
+    return 1`],
+  ["c", "A runner that reports honestly", "Write `run_job(job, log)`. It calls `job()` and returns an exit code: 0 if all went well, 1 after an exception. The text `\"Name: message\"` of an exception goes to the list `log`, for example `\"ValueError: no data\"`. If the job calls `sys.exit(n)` with a number, return this number. `KeyboardInterrupt` must pass through.", `import sys
+
+def run_job(job, log):
+    try:
+        job()
+    except:
+        log.append("problem")
+    return 0`, `import sys
+log = []
+assert run_job(lambda: None, log) == 0 and log == []
+def bad():
+    raise ValueError("no data")
+assert run_job(bad, log) == 1
+assert log == ["ValueError: no data"], log
+assert run_job(lambda: sys.exit(3), log) == 3
+assert len(log) == 1, "an exit is not an error"
+def stop():
+    raise KeyboardInterrupt
+try:
+    run_job(stop, log)
+except KeyboardInterrupt:
+    pass
+else:
+    raise AssertionError("KeyboardInterrupt must pass through")`, `import sys
+
+def run_job(job, log):
+    try:
+        job()
+    except SystemExit as e:
+        return e.code
+    except Exception as e:
+        log.append(f"{type(e).__name__}: {e}")
+        return 1
+    return 0`],
+  ["c", "Who hides whom?", "Write `hidden(files)`. `files` is a list of file names in a script’s folder. Return a sorted list of those `.py` files that hide a module of the standard library, for example `random.py`. Use `sys.stdlib_module_names`.", `def hidden(files):
+    known = ["random", "email"]
+    return [f for f in files if f in known]`, `assert hidden(["random.py", "report.py"]) == ["random.py"]
+assert hidden(["types.py", "json.py", "shop.py"]) == ["json.py", "types.py"], "sorted"
+assert hidden(["random.txt", "json"]) == [], "only .py files"
+assert hidden([]) == []
+assert hidden(["statistics.py"]) == ["statistics.py"], "all modules, not a short list"`, `import sys
+
+def hidden(files):
+    return sorted(f for f in files if f.endswith(".py") and f[:-3] in sys.stdlib_module_names)`],
+],
+/* == end running-python == */
 };

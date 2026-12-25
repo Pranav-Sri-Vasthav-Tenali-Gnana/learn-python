@@ -444,4 +444,165 @@ MUL         [160]
   cheat: ["Text → tokens → tree (AST) → bytecode → evaluation loop.","A SyntaxError stops the whole file, a NameError only its line.","An assignment anywhere in a function makes the name local in all of it.","`dis.dis(f)` shows the bytecode; it changes with every version.","Bytecode once per function, a frame once per call.",".pyc: only for imported modules, saves the start, checked by time and size.","Since 3.11 hot instructions adapt to the types they see. The JIT is still experimental.","CPython: compiled to bytecode, then interpreted."],
 }),
 /* == end how-python-runs == */
+/* == running-python == */
+'running-python': lesson({
+  min: 30,
+  learn: ["Choose between a script, -m and -c","Explain __name__ and the main guard","Predict where Python looks for modules after each kind of start","Report success and failure with exit codes","Use the interpreter options and environment variables that matter"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["start","Command","code","script, -m, -c"],["main","__main__","play","the started file"],["path","sys.path","search","where imports look"],["exit","Exit code","check","0 or a problem"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The nightly report", h: "Why does it run by day and fail by night?", 
+      p: ["A shop has a package `shop` with the files `prices.py` and `report.py`. By day a developer starts the report in the editor, and it prints the sales. At night the scheduler of the server starts the same file. In the morning there is no report, and the scheduler shows a green tick next to the job. Two things are wrong: the program did not find its modules, and nobody was told about it.",
+          "Neither of them has to do with the code of the report. They depend on how Python was started: which file, from which folder, with which options and variables, and what the program told the system at the end. These rules are short and have hardly changed for years. Whoever knows them finds most “but it works on my computer” problems in a few minutes."],
+      c: ["key","The same file can behave differently, because the start is different."], on: ["start"], o: {"mem":{"l":"The nightly report","c":["report.py","editor by day, scheduler by night","works, fails"],"hl":[2]}},
+      f: [["start","mem","good","editor by day, scheduler by night"]], note: "python -m shop.report", m: ["report.py","editor by day, scheduler by night","works, fails"] },
+    { tag: "THEORY", n: "Started or imported", h: "What does `__name__` tell a file?", 
+      p: ["Every module has a variable `__name__`, which Python sets before the first line runs. If `report.py` is imported, it is the name of the module, `shop.report`. If it is the file with which the program was started, it is always `\"__main__\"`. So the file can find out what role it plays. This is all that the famous line `if __name__ == \"__main__\":` does, an ordinary comparison of two texts.",
+          "Without it, the import has consequences. A test wants only the function `total()` from `report.py`, but the import runs the whole file and sends the report to all customers. So put the work into a function `main()` and call it below the guard. An import then gives you functions and does nothing else. `multiprocessing` even relies on the guard, because a new process normally imports the file again."],
+      c: ["key","The started file is called `__main__`. An imported file has its own name."], on: ["main"], o: {"mem":{"l":"Started or imported","c":["report.py is started","__name__","\"__main__\""],"hl":[2]}},
+      f: [["main","mem","good","__name__"]], note: "if __name__ == \"__main__\": main()", m: ["report.py is started","__name__","\"__main__\""] },
+    { tag: "CONCEPT", n: "A path to a file", h: "What does `python shop/report.py` change?", 
+      p: ["With a path Python simply reads this file. It does not ask whether the file belongs to a package. Before it begins, it puts one folder at the front of `sys.path`, the list of places where `import` looks. It is the folder of the script, here `shop`, and not the folder in which you are standing. So `import prices` works inside `report.py`, because `prices.py` lies next to it.",
+          "But `import shop.prices` fails with `No module named 'shop'`. For this Python would have to look in the folder above, and that is not in the list. So the same line works or fails depending on the way of starting. For a single file with a few helpers next to it this way is right. As soon as you have a package with folders, it leads to trouble, and to repairs with `sys.path.append` that make it worse."],
+      c: ["key","`python folder/file.py` makes the folder of the file the first place to look."], on: ["path"], o: {"mem":{"l":"A path to a file","c":["python shop/report.py","sys.path[0]","the folder shop"],"hl":[2]}},
+      f: [["path","mem","good","sys.path[0]"]], note: "import sys; print(sys.path[0])", m: ["python shop/report.py","sys.path[0]","the folder shop"] },
+    { tag: "CONCEPT", n: "The name of a module", h: "What does `python -m shop.report` do differently?", 
+      p: ["With `-m` you give the name of a module, not a path. So there are dots and no `.py`. Python searches for it exactly as an `import` would and then runs it as `__main__`. At the front of `sys.path` now stands the current folder, the one above `shop`. So `import shop.prices` works, and Python knows that the file belongs to the package `shop`.",
+          "If the name is a package, Python runs the file `__main__.py` in it, so `python -m shop` can start the whole program. Many tools offer this: `python -m pip`, `python -m venv`, `python -m pytest`. It has another advantage. A plain `pip` may belong to a different Python on the computer. `python -m pip` always installs into the Python that you have just named, and that ends a whole family of puzzles."],
+      c: ["key","`-m` starts by module name: the package is known, and imports look in the current folder."], on: ["path"], o: {"mem":{"l":"The name of a module","c":["python -m shop.report","find like an import","the package is known"],"hl":[2]}},
+      f: [["path","mem","good","find like an import"]], note: "python -m pip install rich", m: ["python -m shop.report","find like an import","the package is known"] },
+    { tag: "PROBLEM", n: "No known parent", h: "Why does `from . import prices` fail?", 
+      p: ["Inside the package someone writes `from . import prices`. The dot means “from my own package”. All tests are green. Then somebody starts `python shop/report.py` and reads `attempted relative import with no known parent package`. The file lies in the package, so what is unknown? Python was given a path. It knows a file called `__main__`, and for it there is no package that the dot could mean.",
+          "With `python -m shop.report` the variable `__package__` contains `shop`, and the dot has a meaning. So the repair is in the command and not in the code. Changing the line to `import prices` makes the script run but breaks the import from outside. In the editor choose “module” instead of “file” in the start settings. For a tool that others use, an entry in `pyproject.toml` creates a real command."],
+      c: ["warn","A file inside a package is started with `-m`, never by its path."], bad: ["path"], o: {"mem":{"l":"No known parent","c":["from . import prices","started by path","no known parent package"],"hl":[2]}},
+      f: [["path","mem","bad","started by path"]], note: "python -m shop.report   # from the folder above shop", m: ["from . import prices","started by path","no known parent package"] },
+    { tag: "CASE", n: "My own random.py", h: "Why does the standard library suddenly break?", 
+      p: ["A beginner wants to try random numbers and calls the file `random.py`. It contains `import random` and `print(random.randint(1, 6))`. The answer is an `AttributeError`. The folder of the script stands first in the list, so `import random` finds the file itself and not the standard library. Names such as `email.py`, `types.py` or `test.py` cause the same trouble, often deep inside a foreign package.",
+          "Since 3.13 the message helps: it says that your file has the same name as a module of the standard library and prevents its import. You can also ask directly, because `print(random.__file__)` shows which file was loaded. Rename the file. With the option `-P`, new in 3.11, Python does not put the folder at the front at all. That also protects against foreign files in a folder that others can write to."],
+      c: ["warn","A file named like a standard module hides it. Look at `module.__file__`."], bad: ["path"], o: {"mem":{"l":"My own random.py","c":["random.py contains import random","own folder comes first","AttributeError"],"hl":[2]}},
+      f: [["path","mem","bad","own folder comes first"]], note: "python -P tool.py   # do not look next to the script first", m: ["random.py contains import random","own folder comes first","AttributeError"] },
+    { tag: "CONCEPT", n: "One line is enough", h: "When do you need no file at all?", 
+      p: ["Sometimes you want to know only one thing: which version runs on the server, where a package lies. `python -c \"import sys; print(sys.version)\"` runs the text directly. Use double quotes outside and single quotes inside, because this works in PowerShell and in Linux shells. A minus sign instead of a file name means that the program comes from the standard input, for example from another command.",
+          "The standard library contains many small programs for `-m`. `python -m http.server` shows a folder in the browser, `python -m json.tool data.json` prints JSON neatly, `python -m timeit \"...\"` measures a line, `python -m calendar` prints the year. They are there on every computer with Python, also on a server where you may not install anything. But `http.server` is meant for your own desk only and not for the internet."],
+      c: ["key","`-c` runs a text, `-` reads from the input, `-m` offers ready-made small tools."], on: ["start"], o: {"mem":{"l":"One line is enough","c":["python -c \"print(6 * 7)\"","run the text","42"],"hl":[2]}},
+      f: [["start","mem","good","run the text"]], note: "python -m json.tool data.json", m: ["python -c \"print(6 * 7)\"","run the text","42"] },
+    { tag: "THEORY", n: "A number at the end", h: "How does the scheduler know that it worked?", 
+      p: ["When a program ends, it hands a number to the one that started it. 0 means success, everything else means a problem. The scheduler, a CI pipeline and Docker see only this number. They do not read what you print. If an exception reaches the top, Python prints the traceback and ends with 1. If the command line itself is wrong, for example the file does not exist, it is 2.",
+          "You set the number with `sys.exit`. `sys.exit(3)` ends with 3, `sys.exit()` with 0. With a text, `sys.exit(\"no sales found\")`, the text goes to the error output and the number is 1. This is a convenient way to stop with a message. In the shell `$?` shows the last number under Linux, in PowerShell it is `$LASTEXITCODE`. Stay between 0 and 127, since bigger numbers are cut off on some systems."],
+      c: ["key","0 is success. Any other number is a problem, and nobody reads your prints."], on: ["exit"], o: {"mem":{"l":"A number at the end","c":["sys.exit(\"no sales found\")","text to stderr","exit code 1"],"hl":[2]}},
+      f: [["exit","mem","good","text to stderr"]], note: "raise SystemExit(main())", m: ["sys.exit(\"no sales found\")","text to stderr","exit code 1"] },
+    { tag: "PROBLEM", n: "The green tick", h: "Why did nobody notice the failure?", 
+      p: ["The report has a block that is meant to be helpful: `try: main()`, then `except Exception as e: print(\"problem:\", e)`. The import fails, the message is printed, and the program ends normally. Normally means 0. So the scheduler draws a green tick, although no report was written. The catch has turned a loud failure into a silent one, and it is discovered a week later by the boss.",
+          "Whoever catches must also report. Write the error to the log and then end with `sys.exit(1)`, or do not catch at all: the traceback and a 1 are exactly what a scheduler needs. The opposite mistake exists too. `sys.exit` works by raising the exception `SystemExit`. A bare `except:` catches it, and the program that wanted to stop simply goes on. `except Exception` lets it through, because `SystemExit` is not one of those."],
+      c: ["warn","Catching and printing makes a failure look like a success."], bad: ["exit"], o: {"mem":{"l":"The green tick","c":["except: print(problem)","the program ends normally","exit code 0, green tick"],"hl":[2]}},
+      f: [["exit","mem","bad","the program ends normally"]], note: "except Exception: log.exception(\"report\"); sys.exit(1)", m: ["except: print(problem)","the program ends normally","exit code 0, green tick"] },
+    { tag: "CONCEPT", n: "Switches of the interpreter", h: "Which options are worth knowing?", 
+      p: ["Options for Python itself stand before the file name, everything after it belongs to your program and lands in `sys.argv`. `-X dev` switches on the development mode: more warnings, for example about files that were never closed, and extra checks. Use it in tests. `-W error` turns warnings into exceptions, so that you find the place. `-u` prints at once without a buffer, which helps when the log of a container stays empty.",
+          "Be careful with `-O`. It removes all `assert` lines and sets `__debug__` to False. If a program checks the password of a user with `assert`, this check is gone. So `assert` is for tests and for your own assumptions, never for input. `-I` starts in isolation: no variables, no own folder, no packages of the user. This is right for system tools that must not be influenced from outside."],
+      c: ["key","Before the file name: for Python. After it: for your program."], on: ["start"], o: {"mem":{"l":"Switches of the interpreter","c":["python -O report.py --month 5","-O for Python, the rest for you","assert lines are gone"],"hl":[2]}},
+      f: [["start","mem","good","-O for Python, the rest for you"]], note: "python -X dev -W error -m shop.report", m: ["python -O report.py --month 5","-O for Python, the rest for you","assert lines are gone"] },
+    { tag: "CONCEPT", n: "Settings from outside", h: "What do the PYTHON… variables do?", v: "Python 3.15", 
+      p: ["Many options also exist as an environment variable, which is handy where you cannot change the command. `PYTHONUNBUFFERED=1` is the same as `-u` and stands in many Dockerfiles. `PYTHONDONTWRITEBYTECODE=1` writes no `.pyc` files. `PYTHONPATH` adds folders to the places where `import` looks. It is often used as a quick repair, and it is a trap: it applies to every Python that starts there, and nobody sees it in the code.",
+          "One variable has lost most of its work. Up to 3.14 Python used the encoding of the system when opening a text file, on Windows often cp1252, and `PYTHONUTF8=1` changed this to UTF-8. Since 3.15 UTF-8 is the default everywhere. `PYTHONUTF8=0` brings back the old behaviour if you need it. For a file whose encoding matters, still write `encoding=\"utf-8\"`, so that it works on all versions."],
+      c: ["key","Variables act on every Python that is started there. Keep them few and visible."], on: ["path"], o: {"mem":{"l":"Settings from outside","c":["open(\"sales.txt\") on Windows","3.14: cp1252, 3.15: UTF-8","ü can look wrong before 3.15"],"hl":[2]}},
+      f: [["path","mem","good","3.14: cp1252, 3.15: UTF-8"]], note: "PYTHONUNBUFFERED=1", m: ["open(\"sales.txt\") on Windows","3.14: cp1252, 3.15: UTF-8","ü can look wrong before 3.15"] },
+    { tag: "INTERVIEW", n: "Works on my computer", h: "“It runs in the editor but not on the server. What do you check?”", 
+      p: ["“I compare the two starts. First, which Python is it? `sys.executable` tells me, because the server often uses another version or a different virtual environment. Second, from which folder and in which way is it started? I print `sys.path[0]` and the current folder. Third, which variables exist? A scheduler starts with a nearly empty environment, without my shell profile. Fourth, what is the exit code, and where does the error output go?”",
+          "The better answer also says how to avoid the question. The scheduler gets the full path of the Python in the virtual environment and starts with `-m`. Files are found relative to `__file__` and not to the current folder. Settings are read in one place, and a missing one stops the program with a clear message. Then the start is the same everywhere, by day and by night."],
+      c: ["key","Compare the interpreter, the folder, the variables and the exit code."], on: ["start"], o: {"mem":{"l":"Works on my computer","c":["works by day, fails by night","compare the two starts","another Python, another folder"],"hl":[2]}},
+      f: [["start","mem","good","compare the two starts"]], note: "python -c \"import sys; print(sys.executable, sys.path[0])\"", m: ["works by day, fails by night","compare the two starts","another Python, another folder"] },
+    { tag: "RECAP", n: "The right start", h: "Which way of starting for what?", 
+      p: ["The nightly report now starts with `/srv/shop/.venv/bin/python -m shop.report`, from the folder above the package. The imports work, because the package is known. `main()` returns 0 or 1, and `sys.exit(main())` below the guard hands it over. When something fails, the traceback is in the log and the job turns red. The tests import the same file without sending anything.",
+          "The rules fit on a small card. A path for a single file, `-m` for everything in a package, `-c` for a quick question. The started file is `__main__`. The first place of `sys.path` depends on the way of starting. The number at the end is the only thing that other programs understand. With this, a start is no longer a matter of luck."],
+      c: ["key","Package: `-m`. Work in `main()`. Result as an exit code."], on: ["main"], o: {"mem":{"l":"The right start","c":["python -m shop.report","main() returns 0 or 1","the job is green or red"],"hl":[2]}},
+      f: [["main","mem","good","main() returns 0 or 1"]], note: "if __name__ == \"__main__\": sys.exit(main())", m: ["python -m shop.report","main() returns 0 or 1","the job is green or red"],
+      table: [["Command","sys.path[0]","Good for"],["python file.py","folder of the file","single scripts"],["python -m pkg.mod","current folder","packages, tools"],["python -c \"…\"","current folder","quick questions"],["python -I …","nothing of yours","system tools"]] },
+  ],
+  code: { title: 'PYTHON', name: "two_names.py", src: `import importlib
+import runpy
+import sys
+import tempfile
+from pathlib import Path
+
+REPORT = '''
+import sys
+print("  my name:", __name__, "| package:", __package__ or "none")
+try:
+    from . import prices
+    print("  a cup costs", prices.cup)
+except ImportError as e:
+    print("  ", e)
+if __name__ == "__main__":
+    print("  main() would run now")
+'''
+
+with tempfile.TemporaryDirectory() as folder:
+    shop = Path(folder, "shop")
+    shop.mkdir()
+    (shop / "__init__.py").write_text("")
+    (shop / "prices.py").write_text("cup = 20\\n")
+    (shop / "report.py").write_text(REPORT)
+    sys.path.insert(0, folder)
+    importlib.invalidate_caches()
+    print("like: import shop.report")
+    importlib.import_module("shop.report")
+    for name in [n for n in sys.modules if n.split(".")[0] == "shop"]:
+        del sys.modules[name]
+    print("like: python -m shop.report")
+    runpy.run_module("shop.report", run_name="__main__")
+    print("like: python shop/report.py")
+    runpy.run_path(str(shop / "report.py"), run_name="__main__")
+    sys.path.remove(folder)
+    for name in [n for n in sys.modules if n.split(".")[0] == "shop"]:
+        del sys.modules[name]`, out: `like: import shop.report
+  my name: shop.report | package: shop
+  a cup costs 20
+like: python -m shop.report
+  my name: __main__ | package: shop
+  a cup costs 20
+  main() would run now
+like: python shop/report.py
+  my name: __main__ | package: none
+   attempted relative import with no known parent package
+  main() would run now
+` },
+  codes: [{ title: 'PYTHON', name: "exit_codes.py", local: "starts other Python processes", src: `import subprocess
+import sys
+
+def start(*args):
+    """Starts a second Python and returns its exit code and its last line."""
+    r = subprocess.run([sys.executable, *args], capture_output=True, text=True)
+    lines = (r.stdout + r.stderr).strip().splitlines()
+    return r.returncode, lines[-1] if lines else ""
+
+print("fine:      ", start("-c", "print('report written')"))
+print("exception: ", start("-c", "import shop_that_is_missing"))
+print("number:    ", start("-c", "import sys; sys.exit(3)"))
+print("text:      ", start("-c", "import sys; sys.exit('no sales found')"))
+
+silent = """
+try:
+    import shop_that_is_missing
+except Exception as e:
+    print('problem:', e)
+"""
+print("swallowed: ", start("-c", silent))
+
+check = "assert 1 > 2, 'wrong'; print('assert was skipped')"
+print("normal:    ", start("-c", check))
+print("with -O:   ", start("-O", "-c", check))
+print("arguments: ", start("-c", "import sys; print(sys.argv)", "--month", "5"))`, out: `fine:       (0, 'report written')
+exception:  (1, "ModuleNotFoundError: No module named 'shop_that_is_missing'")
+number:     (3, '')
+text:       (1, 'no sales found')
+swallowed:  (0, "problem: No module named 'shop_that_is_missing'")
+normal:     (1, 'AssertionError: wrong')
+with -O:    (0, 'assert was skipped')
+arguments:  (0, "['-c', '--month', '5']")
+` }],
+  quiz: [["What is `__name__` in the file you start?",["The name of the file without .py","\"__main__\"","The name of the folder"],1,"Only an imported file carries its own module name."],["`from . import prices` fails with “no known parent package”. What helps?",["Start with `python -m shop.report`","Add an empty `prices/` folder","Write `sys.exit(0)` at the end"],0,"With -m Python knows the package, so the dot has a meaning."],["A job catches every exception and prints it. What does the scheduler see?",["The printed text","Exit code 1","Exit code 0, so success"],2,"The program ended normally. Only an uncaught exception or sys.exit(1) reports the failure."]],
+  cheat: ["`python file.py`: imports look first in the folder of the file.","`python -m pkg.mod`: imports look first in the current folder, and the package is known.","Started file: `__name__ == \"__main__\"`. Put the work into `main()`.","Exit code 0 = success. An uncaught exception gives 1, a wrong command line 2.","`sys.exit(\"text\")` prints to stderr and ends with 1. It raises `SystemExit`.","Never name a file like a standard module. `-P` keeps the own folder out.","`-X dev` for tests, `-W error` to find warnings, `-O` removes assert.","Server problem? Compare sys.executable, sys.path[0], variables, exit code."],
+}),
+/* == end running-python == */
 };
