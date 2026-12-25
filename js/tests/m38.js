@@ -631,4 +631,496 @@ assert table() == want and not c.in_transaction`, `def load(conn, rows):
     return read, read - taken`],
 ],
 /* == end postgres-psycopg == */
+/* == mysql-python == */
+'mysql-python': [
+  ["m", "Which driver is written in pure Python?", ["mysqlclient","PyMySQL","MySQLdb","asyncpg"], 1, "mysqlclient (imported as `MySQLdb`) wraps the C library and is quicker with many rows."],
+  ["m", "Why can a column with the character set `utf8` not store an emoji in MySQL?", ["Emojis are not Unicode","The driver removes them","This `utf8` allows at most three bytes per character, an emoji needs four","Emojis are only allowed in BLOB columns"], 2, "The complete UTF-8 is called `utf8mb4` in MySQL."],
+  ["m", "Where does `utf8mb4` have to be set?", ["In the table or column and in the connection","Only in the connection","Only in the operating system","Only in the Python file"], 0, "If one of them speaks another character set, characters are lost or changed on the way."],
+  ["m", "What does `ai_ci` in `utf8mb4_0900_ai_ci` mean?", ["Automatic index, case index","ASCII input, compressed index","Artificial intelligence for searching","Accents and case do not count when comparing"], 3, "So `'René' = 'rene'` is true, even for a UNIQUE index."],
+  ["m", "Which collation fits a column with voucher codes, where `abC` and `ABC` are different?", ["`utf8mb4_0900_ai_ci`","`utf8mb4_bin`","`utf8mb4_general_ci`","None can do that"], 1, "`_bin` compares exactly. Also possible: `utf8mb4_0900_as_cs`."],
+  ["m", "How do PyMySQL and mysqlclient pass values?", ["As prepared statements on the server","As numbered parameters `$1`","They escape them and build the finished SQL text in the client","In a second connection"], 2, "This is safe, because the driver does it by type and character set. psycopg 3 sends them separately."],
+  ["m", "What does the normal cursor of PyMySQL do at `execute`?", ["It fetches all rows into the memory of the program","It fetches the first row only","It fetches 100 rows","It fetches nothing until `fetchall`"], 0, "It is buffered. For large results there is `SSCursor` or reading in packs by key."],
+  ["m", "“Unread result found” with MySQL Connector. What happened?", ["The table is empty","The result was read twice","The connection timed out","Rows of an earlier query are still waiting, since the cursor is unbuffered by default"], 3, "Read the rest, or use `cursor(buffered=True)`."],
+  ["m", "An export with `SSCursor` calls a slow web service for each row and dies with “Lost connection”. Why?", ["The web service closes MySQL","The server could not send its rows for longer than `net_write_timeout`","SSCursor allows only 1,000 rows","The rows are too long"], 1, "Read quickly, for example into a file first, or read packs by key."],
+  ["m", "The first query every morning fails with 2006, “server has gone away”. What is the reason?", ["MySQL restarts at midnight","The password has expired","The connection was silent for longer than `wait_timeout` and was closed","The table is locked"], 2, "Eight hours by default. A pool with a check before use solves it."],
+  ["m", "Which other reason has error 2006, apart from silence?", ["A statement larger than `max_allowed_packet`","A missing index","A wrong column name","A NULL in a UNIQUE column"], 0, "The server closes the connection. So ask whether it happens after silence or with large data."],
+  ["m", "Why is a silent automatic reconnect dangerous?", ["It is slow","It needs the password again","It opens too many connections","The open transaction is lost, and the program goes on with its second half"], 3, "Reconnect only between transactions, or repeat the transaction as a whole."],
+  ["m", "What does `pool_pre_ping=True` do in SQLAlchemy?", ["It pings the server every second","It tests a connection each time it is borrowed and replaces a dead one","It repeats failed transactions","It opens all connections at the start"], 1, "So a dead connection is found before your transaction begins."],
+  ["m", "Which isolation level does InnoDB use by default?", ["READ UNCOMMITTED","READ COMMITTED","REPEATABLE READ","SERIALIZABLE"], 2, "PostgreSQL uses READ COMMITTED. That is why loops of SELECTs behave differently."],
+  ["m", "A program asks every ten seconds for new rows and never sees any. What helps?", ["`autocommit=True` or a `commit()` after each round","A larger `wait_timeout`","A new cursor in each round","`fetchall` instead of `fetchone`"], 0, "A new cursor is not enough, because the transaction with its snapshot belongs to the connection."],
+  ["m", "What does `rowcount` count after an UPDATE in MySQL without further settings?", ["The rows found by WHERE","All rows of the table","Always 1","The rows that were really changed"], 3, "If the new value equals the old one, the row does not count. `CLIENT.FOUND_ROWS` changes this."],
+  ["m", "What does `lastrowid` give after an INSERT with 100 rows?", ["The id of the last row","The id of the first row of this statement","100","None"], 1, "MySQL has no RETURNING. For all ids you need a key that you know yourself."],
+  ["m", "What happens to an open transaction when you send `ALTER TABLE`?", ["It waits","It is rolled back","It is committed","Nothing"], 2, "DDL commits by itself in MySQL. So a half-failed migration cannot be rolled back."],
+  ["m", "When is `executemany` in PyMySQL quick?", ["When the statement has the form `INSERT … VALUES (%s, …)`, so that rows can be joined","Always","Only with SSCursor","When autocommit is on"], 0, "With other forms it falls back to a loop with one trip per row."],
+  ["m", "Error 1213 (deadlock) appears now and then. What do you do?", ["Raise the timeout","Restart the server","Repeat the last statement","Repeat the whole transaction"], 3, "The server has rolled back the complete transaction. After 1205 only the statement was taken back, so roll back yourself."],
+  ["o", `print([len(c.encode("utf-8")) for c in "aé€😀"])`, ["[1, 1, 1, 1]","[1, 2, 2, 4]","[1, 2, 3, 4]","[2, 2, 2, 4]"], 2, "Only the first three fit into the old `utf8` of MySQL."],
+  ["o", `def utf8mb3(text):
+    return "".join(c for c in text if ord(c) <= 0xFFFF)
+name = "Zoë 🎸 Kim"
+print(utf8mb3(name) == name, len(name) - len(utf8mb3(name)))`, ["False 1","True 0","False 4","False 2"], 0, "Exactly one character lies above U+FFFF, the guitar. Such characters need four bytes."],
+  ["o", `import unicodedata
+def key(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c)).casefold()
+names = ["René", "RENE", "Renée"]
+print(len(set(names)), len({key(n) for n in names}))`, ["3 3","3 1","2 2","3 2"], 3, "With `ai_ci` the first two are equal, so a UNIQUE index accepts only one of them."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE u (a TEXT UNIQUE, b TEXT COLLATE NOCASE UNIQUE)")
+c.execute("INSERT INTO u VALUES ('Rene', 'Rene')")
+try:
+    c.execute("INSERT INTO u VALUES ('rene', 'rene')")
+except sqlite3.IntegrityError as e:
+    print(e)`, ["UNIQUE constraint failed: u.a","UNIQUE constraint failed: u.b","UNIQUE constraint failed: u.a, u.b","nothing is printed"], 1, "Column a compares exactly. Column b ignores case, as MySQL does by default."],
+  ["o", `from decimal import Decimal
+def literal(v):
+    if v is None: return "NULL"
+    if isinstance(v, (int, Decimal)): return str(int(v) if isinstance(v, bool) else v)
+    return "'" + str(v).replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "'"
+print(literal(True), literal(None), literal("O'Brien"))`, ["True NULL 'O'Brien'","1 None 'O\\'Brien'","1 NULL 'O\\'Brien'","1 NULL O'Brien"], 2, "This is how a MySQL driver writes values into the text: by type, with escaped quotes."],
+  ["o", `silence = [1, 7, 9, 0.5]                # hours between two queries
+print([h for h in silence if h * 3600 > 28800])`, ["[9]","[7, 9]","[]","[1, 7, 9]"], 0, "`wait_timeout` is 28,800 seconds, so eight hours. Only the pause of nine hours is too long."],
+  ["o", `class Table:
+    rows, snap = ["a"], None
+    def select(self):
+        self.snap = self.snap or tuple(self.rows)
+        return len(self.snap)
+    def commit(self):
+        self.snap = None
+t = Table()
+n = [t.select()]
+t.rows.append("b")
+n.append(t.select())
+t.commit()
+n.append(t.select())
+print(n)`, ["[1, 2, 2]","[1, 1, 1]","[2, 2, 2]","[1, 1, 2]"], 3, "The snapshot of the first SELECT is valid until the commit. That is REPEATABLE READ."],
+  ["o", `def upsert(table, key, value):
+    if key not in table:
+        table[key] = value; return 1
+    if table[key] == value:
+        return 0
+    table[key] = value; return 2
+t = {}
+print(upsert(t, "ann", 1), upsert(t, "ann", 2), upsert(t, "ann", 2))`, ["1 1 1","1 2 0","1 1 0","0 1 2"], 1, "MySQL answers like this to `ON DUPLICATE KEY UPDATE`: 1 new, 2 changed, 0 nothing different."],
+  ["o", `rows = [("a", 1), ("b", 2), ("c", 3)]
+one = "(%s, %s)"
+sql = "INSERT INTO t VALUES " + ", ".join([one] * len(rows))
+values = [v for row in rows for v in row]
+print(sql.count("%s"), len(values), sql.count("INSERT"))`, ["2 6 3","3 3 1","6 6 1","6 3 1"], 2, "`executemany` does this for you: one statement, one trip, many rows."],
+  ["o", `from datetime import datetime, timedelta
+t = datetime(2026, 12, 31, 23, 59, 59, 700_000)
+rounded = (t + timedelta(microseconds=500_000)).replace(microsecond=0)
+print(rounded.year, rounded.hour)`, ["2027 0","2026 23","2026 0","2027 23"], 0, "`DATETIME` without digits rounds to whole seconds. Use `DATETIME(6)`."],
+  ["o", `ids = [3, 4, 8, 9, 12]
+def page(last, size):
+    return [i for i in ids if i > last][:size]
+last, trips = 0, 0
+while pack := page(last, 2):
+    trips += 1
+    last = pack[-1]
+print(trips, last)`, ["2 12","5 12","3 9","3 12"], 3, "Packs by key: `WHERE id > last ORDER BY id LIMIT 2`. Gaps in the ids do not matter."],
+  ["o", `ALIVE = 1800
+ages = {"a": 100, "b": 2500, "c": 1799}
+fresh = {n: (0 if age > ALIVE else age) for n, age in ages.items()}
+print(fresh)`, ["{'a': 100, 'b': 2500, 'c': 1799}","{'a': 100, 'b': 0, 'c': 1799}","{'a': 0, 'b': 0, 'c': 0}","{'a': 100, 'c': 1799}"], 1, "`pool_recycle=1800` replaces a connection older than half an hour the next time it is borrowed."],
+  ["t", "Which MySQL driver do you choose for a Python project, and why?", "For Django and for programs with many rows I take mysqlclient, since it wraps the C library and is much quicker. If the installation should be simple, as in small containers or on Windows, I take PyMySQL, pure Python with nearly the same interface. MySQL Connector is the official one but has unbuffered cursors by default, which surprises people. For asyncio there are asyncmy and aiomysql. With SQLAlchemy the choice is one word in the URL, so I can change it and measure."],
+  ["t", "Explain the difference between `utf8` and `utf8mb4` in MySQL and how you change an old table.", "The old utf8 stores at most three bytes per character, so emojis and some Chinese characters do not fit; strict mode raises an error, loose mode cuts the text. utf8mb4 is the complete UTF-8 and the default since 8.0. I change a table with ALTER TABLE … CONVERT TO CHARACTER SET utf8mb4, which rewrites it, so I plan time, or use a tool such as gh-ost. Connections get charset utf8mb4. Before that I check lengths of indexes and test with an emoji."],
+  ["t", "What does a collation decide, and which mistakes come from it?", "It decides when two texts are equal and how they are sorted. The usual one in MySQL ignores accents and case, so René equals rene in WHERE, GROUP BY, joins and UNIQUE indexes. For a search that is good. For codes, tokens and user names it is wrong; there I use a binary collation. A check in Python with == gives another result than the database, and a move to PostgreSQL changes the results of queries. A join of columns with different collations can fail or miss the index."],
+  ["t", "What are buffered and unbuffered cursors, and when do you use which?", "A buffered cursor fetches the whole result during execute; the connection is free afterwards, and memory grows with the result. An unbuffered one, SSCursor in PyMySQL, fetches rows on demand. It needs little memory, but the connection is occupied until the last row, and if I read too slowly, the server gives up after net_write_timeout. Normally I use the buffered one with a LIMIT. For exports I use the unbuffered one with quick reading or, more robust, packs by primary key."],
+  ["t", "How do you handle “MySQL server has gone away”?", "First I ask when it happens. After silence, the server or a firewall has closed the connection: then the pool must test connections before use and renew them early, with pool_pre_ping and pool_recycle below the shortest time limit. With large data it is max_allowed_packet: I send smaller packs or store the file elsewhere. If it occurs in the middle of a transaction, I repeat the whole transaction, never only the last statement, because the server has rolled back the rest. I also check whether the server was restarted."],
+  ["t", "Why does a program with a loop of SELECTs see no new rows in MySQL, but does so in PostgreSQL?", "The drivers switch autocommit off, so the first SELECT opens a transaction. InnoDB works with REPEATABLE READ and takes a snapshot at the first read; all later reads of this transaction show this state. PostgreSQL works with READ COMMITTED, where every statement gets a new snapshot. In MySQL I set autocommit for reading programs or commit after each round. A new cursor does not help, since the transaction belongs to the connection."],
+  ["t", "What does `rowcount` tell you in MySQL, and which mistake lies there?", "After an UPDATE it is the number of rows really changed. If a user saves a form without a change, it is 0, and a program that concludes “not found” gives a wrong 404 or a wrong conflict in optimistic locking. With the flag CLIENT.FOUND_ROWS the server counts the rows found; Django and SQLAlchemy set it. For ON DUPLICATE KEY UPDATE it is 1 for a new row, 2 for a changed one, and 0 for no difference. So I look at the settings before I trust it."],
+  ["t", "How do you get the ids of many new rows in MySQL?", "lastrowid gives only the first id of the statement, and MySQL has no RETURNING; MariaDB has it. With the usual lock mode the ids of a simple multi-row insert are consecutive, but I do not like to rely on it. Better: I give each row a key that I know in advance, a UUID or a business number with a UNIQUE index, insert everything with executemany, and fetch the ids with one SELECT by these keys. If there are few rows, single inserts with lastrowid are fine."],
+  ["t", "Which errors of MySQL may you repeat automatically, and how?", "1213, a deadlock: the server has rolled back the whole transaction, so I run it again from the beginning, a few times with a short random pause. 1205, lock wait timeout: by default only the statement was taken back, so I roll back first and then repeat everything. 2006 and 2013, the connection is lost: a new connection, then the whole transaction, but only if a second run does no harm, since the commit may have arrived. Syntax errors and broken rules I never repeat."],
+  ["t", "You move a Python program from MySQL to PostgreSQL. What do you check?", "Comparison of texts: PostgreSQL distinguishes case, so I may need lower() with an index or citext. The isolation level, which is weaker by default. rowcount, which counts found rows. lastrowid becomes RETURNING. ON DUPLICATE KEY becomes ON CONFLICT with a named key. Backticks become double quotes. TINYINT(1) becomes a true boolean, DATETIME becomes timestamptz with a clear zone, and values such as 0000-00-00 must go. After an error the transaction is dead. And I test with a copy of the real data."],
+  ["c", "Ready for utf8mb4?", "Write `check(text, limit)`: it returns a dictionary with `\"mb3\"` (True if every character needs at most three bytes in UTF-8), `\"bytes\"` (size in UTF-8) and `\"fits\"` (True if the text has at most `limit` characters, as MySQL counts them in VARCHAR). Write also `cut(text, size)`: it shortens a text to at most `size` BYTES in UTF-8 without cutting through a character.", `def check(text, limit):
+    return {"mb3": text.isascii(), "bytes": len(text), "fits": len(text.encode()) <= limit}
+
+def cut(text, size):
+    return text[:size]`, `assert check("René", 4) == {"mb3": True, "bytes": 5, "fits": True}
+assert check("€5", 1) == {"mb3": True, "bytes": 4, "fits": False}
+assert check("ok 😀", 10) == {"mb3": False, "bytes": 7, "fits": True}
+assert check("", 0) == {"mb3": True, "bytes": 0, "fits": True}
+assert cut("René", 4) == "Ren"
+assert cut("René", 5) == "René"
+assert cut("😀😀", 7) == "😀"
+assert cut("a😀", 0) == ""
+assert cut("abc", 100) == "abc"`, `def check(text, limit):
+    return {"mb3": all(ord(c) <= 0xFFFF for c in text), "bytes": len(text.encode("utf-8")), "fits": len(text) <= limit}
+
+def cut(text, size):
+    return text.encode("utf-8")[:size].decode("utf-8", errors="ignore")`],
+  ["c", "Repeat the whole transaction", "Write `in_transaction(connect, work, tries=3)`. `connect()` gives a new connection with `commit()`, `rollback()` and `close()`. `work(conn)` does the work and returns a value. Commit afterwards and return the value. If `Gone` or `Deadlock` is raised (also by the commit), start again with a NEW connection, at most `tries` times in all; then the last error goes on. Every other exception: rollback, no further attempt. Each connection is closed in the end. A `rollback()` on a dead connection may itself raise `Gone`; this must not hide the first error.", `class Gone(Exception): pass
+class Deadlock(Exception): pass
+
+def in_transaction(connect, work, tries=3):
+    conn = connect()
+    value = work(conn)
+    conn.commit()
+    return value`, `class Fake:
+    made = []
+    def __init__(self, dead=False):
+        self.log, self.dead = [], dead
+        Fake.made.append(self)
+    def commit(self): self.log.append("commit")
+    def rollback(self):
+        self.log.append("rollback")
+        if self.dead: raise Gone("rollback")
+    def close(self): self.log.append("close")
+def runs(*errors, dead=False):
+    Fake.made = []
+    errors = iter(errors)
+    def work(conn):
+        e = next(errors, None)
+        if e: raise e
+        return "done"
+    return in_transaction(lambda: Fake(dead), work)
+assert runs() == "done" and Fake.made[0].log == ["commit", "close"]
+assert runs(Gone(), Deadlock()) == "done" and len(Fake.made) == 3
+assert all(c.log[-1] == "close" for c in Fake.made) and "commit" not in Fake.made[0].log
+last = Gone("third")
+for errors, want, n in (([Gone(), Gone(), last], last, 3), ([ValueError("x")], ValueError, 1)):
+    try:
+        runs(*errors, dead=True)
+    except Exception as e:
+        assert e is want or type(e) is want, repr(e)
+    else:
+        raise AssertionError("an error is expected")
+    assert len(Fake.made) == n and all(c.log[-1] == "close" for c in Fake.made)`, `class Gone(Exception): pass
+class Deadlock(Exception): pass
+
+def in_transaction(connect, work, tries=3):
+    for attempt in range(1, tries + 1):
+        conn = connect()
+        try:
+            value = work(conn)
+            conn.commit()
+            return value
+        except BaseException as e:
+            try:
+                conn.rollback()
+            except Gone:
+                pass
+            if not isinstance(e, (Gone, Deadlock)) or attempt == tries:
+                raise
+        finally:
+            conn.close()`],
+  ["c", "Packs by key", "Write the generator `walk(conn, table, size)` for a `sqlite3` connection. It gives all rows of a table with an integer primary key `id`, as tuples in the order of `id`, but reads only `size` rows per query with `WHERE id > ? ORDER BY id LIMIT ?`. Rows that are added while it runs with a higher id should appear; negative ids too. The table must be one of `ALLOWED = {\"booking\", \"guest\"}`, otherwise a `ValueError` is raised at the call itself, not only at the first `next`.", `ALLOWED = {"booking", "guest"}
+
+def walk(conn, table, size):
+    yield from conn.execute(f"SELECT * FROM {table}").fetchall()`, `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE booking (id INTEGER PRIMARY KEY, name TEXT)")
+c.executemany("INSERT INTO booking VALUES (?, ?)", [(i, f"g{i}") for i in (5, -3, 1, 12, 7)])
+queries = []
+c.set_trace_callback(queries.append)
+assert [r[0] for r in walk(c, "booking", 2)] == [-3, 1, 5, 7, 12]
+assert 3 <= len(queries) <= 4 and all("LIMIT" in q for q in queries), queries
+seen = []
+for row in walk(c, "booking", 2):
+    seen.append(row)
+    if row[0] == 12:
+        c.execute("INSERT INTO booking VALUES (20, 'late')")
+assert seen[-1] == (20, "late"), seen
+try:
+    walk(c, "booking; DROP TABLE guest", 2)
+except ValueError:
+    pass
+else:
+    raise AssertionError("ValueError expected at the call")`, `ALLOWED = {"booking", "guest"}
+
+def walk(conn, table, size):
+    if table not in ALLOWED:
+        raise ValueError(table)
+    def rows():
+        last = -2**63
+        while True:
+            pack = conn.execute(f"SELECT * FROM {table} WHERE id > ? ORDER BY id LIMIT ?", (last, size)).fetchall()
+            if not pack:
+                return
+            yield from pack
+            last = pack[-1][0]
+    return rows()`],
+],
+/* == end mysql-python == */
+/* == connection-pools == */
+'connection-pools': [
+  ["m", "Which two jobs does a connection pool do?", ["It caches results and encrypts them","It saves the opening of connections and limits how many are used at once","It repeats failed queries and logs them","It distributes data over several servers"], 1, "The second job is often forgotten, but it protects the database."],
+  ["m", "What does opening a PostgreSQL connection cost?", ["Nothing worth mentioning","Only the time to look up the name","Several network trips, TLS, a password check and a new process on the server","One full table scan"], 2, "Together often 5 to 30 ms, while the query itself takes one."],
+  ["m", "What happens to a connection at the end of `with pool.connection() as conn:`?", ["It goes back into the pool and stays open","It is closed","It is handed to the garbage collector","It stays with the thread"], 0, "A pool only lends. The real closing happens by age, idle time or at the end."],
+  ["m", "`pool_size=5, max_overflow=10` in SQLAlchemy. How many connections can one process open at most?", ["5","10","50","15"], 3, "The limit is the sum. The ten extra ones are closed again when they are returned."],
+  ["m", "400 requests per second hold a connection for 25 ms each. How many are in use on average?", ["400","10","25","16"], 1, "Little’s law: 400 × 0.025 = 10. Add a reserve for uneven arrivals."],
+  ["m", "Which change halves the number of connections needed at the same load?", ["Twice as many workers","A pool twice as large","Holding each connection half as long","A longer timeout"], 2, "In use = rate × time held. So move everything that is not database work out of the block."],
+  ["m", "4 servers with 8 workers each, pool limit 15. How many connections can that be?", ["480","60","120","15"], 0, "Each process has its own pool. PostgreSQL allows 100 by default."],
+  ["m", "Why does raising the pool size often make “too many clients already” worse?", ["A larger pool is slower to search","PostgreSQL counts each connection twice","The password is checked more often","Each process may then take even more of the few server connections"], 3, "The limit is in the server. The pools together have to fit into it."],
+  ["m", "What do many sessions `idle in transaction` in `pg_stat_activity` mean?", ["The server has nothing to do","The program holds connections with open transactions and is busy with something else","An index is missing","The pool is too large"], 1, "Typical: a call to a foreign service inside the block."],
+  ["m", "A pool is empty after some hours even without load, and a restart helps. What is it?", ["Too small a pool","A slow query","A leak: somebody takes connections and does not return them after an exception","A firewall"], 2, "Always borrow with `with`, so that the return also happens after an error."],
+  ["m", "How long should a web request wait for a connection from the pool?", ["A few seconds at most, then answer with 503","30 seconds, as by default","For ever","Not at all, it must open its own"], 0, "Nobody waits 30 seconds for a page, and the waiting requests pile up."],
+  ["m", "What does `pool_pre_ping=True` protect against?", ["Slow queries","Deadlocks","Leaks","Connections that died while lying in the pool"], 3, "It tests at lending time. If the line breaks during the work, you repeat the transaction."],
+  ["m", "What is a maximum age (`pool_recycle`, `max_lifetime`) good for, besides dead connections?", ["It makes queries quicker","After a change of the main server, connections move over by themselves","It prevents SQL injection","It enlarges the pool"], 1, "It also frees memory of old server processes."],
+  ["m", "What does a pool do when a connection is returned with an open transaction?", ["It commits","It closes the program","It sends a ROLLBACK","It passes the transaction on"], 2, "So a forgotten commit loses the changes. (The block of psycopg_pool commits before the return.)"],
+  ["m", "Why is `SET app.tenant = 7` dangerous with a pool?", ["The setting stays on the connection, and the next request inherits it","`SET` is slow","The pool refuses it","It locks the table"], 0, "`SET LOCAL` or `set_config(…, true)` ends with the transaction."],
+  ["m", "Why must a pool not be opened before a fork?", ["The child has no memory for it","Python forbids it","The password would be visible","Parent and children would share the same sockets and mix up their answers"], 3, "Each process opens its own pool, for example in Gunicorn’s `post_fork`."],
+  ["m", "Ten requests at once, pool of ten, each request takes two connections, one inside the other. What can happen?", ["Ten connections are opened in addition","All hold one and wait for a second: a standstill until the timeout","The database reports a deadlock","The requests run one after the other"], 1, "At most one connection per request, or a second small pool."],
+  ["m", "What does PgBouncer do in transaction mode?", ["It repeats transactions after errors","It gives each client a server connection until it leaves","It lends a server connection only for the duration of a transaction","It joins several transactions into one"], 2, "So thousands of clients share some dozen server connections."],
+  ["m", "What no longer works reliably behind PgBouncer in transaction mode?", ["`LISTEN` and `SET` for the whole session","Joins","Transactions with several statements","`INSERT … RETURNING`"], 0, "The next transaction may run on another server connection."],
+  ["m", "Why is a small pool sometimes quicker than a large one?", ["It has shorter names","It needs no password","Small pools use binary data","Fewer queries fight for cores, locks and caches of the server at the same time"], 3, "Waiting in front of the database is better than waiting inside it."],
+  ["o", `rate, held = 200, 0.02
+print(rate * held, rate * held * 2.5)`, ["40.0 100.0","4.0 10.0","4.0 6.5","0.4 1.0"], 1, "Four connections are in use on average. With a reserve, ten are enough."],
+  ["o", `servers, workers, size, overflow = 2, 4, 5, 10
+total = servers * workers * (size + overflow)
+print(total, total <= 100, total * 2)`, ["40 True 80","60 True 120","120 False 240","120 True 240"], 2, "The overflow counts as well. During a rollout it can be twice as many."],
+  ["o", `import queue
+box = queue.LifoQueue()
+for c in ("a", "b", "c"):
+    box.put(c)
+first = box.get(); box.put(first)
+print(first, box.get())`, ["a a","a b","c b","c c"], 3, "The last one returned is lent again first. So the others stay idle and can be closed."],
+  ["o", `import queue
+box = queue.Queue()
+try:
+    box.get(timeout=0.01)
+except queue.Empty as e:
+    print(type(e).__name__, "after waiting")`, ["Empty after waiting","TimeoutError after waiting","nothing is printed","None after waiting"], 0, "This is how waiting for a connection ends: after the time limit there is an exception."],
+  ["o", `free, lent = ["c1"], []
+def leak():
+    conn = free.pop()
+    lent.append(conn)
+    raise ValueError("no with, no finally")
+try:
+    leak()
+except ValueError:
+    pass
+print(free, lent)`, ["['c1'] []","[] ['c1']","['c1'] ['c1']","[] []"], 1, "Nobody puts it back after the exception. With each error the pool gets smaller."],
+  ["o", `from contextlib import contextmanager
+free = ["c1"]
+@contextmanager
+def connection():
+    c = free.pop()
+    try:
+        yield c
+    finally:
+        free.append(c)
+try:
+    with connection():
+        1 / 0
+except ZeroDivisionError:
+    print(free)`, ["[]","ZeroDivisionError: division by zero","['c1']","['c1', 'c1']"], 2, "`finally` returns the connection after an error, too. This is why you borrow with `with`."],
+  ["o", `conn = {"open": ["INSERT"], "tenant": 7}
+def give_back(c):
+    c["open"].clear()              # ROLLBACK
+give_back(conn)
+print(conn)`, ["{'open': [], 'tenant': None}","{'open': ['INSERT'], 'tenant': 7}","{}","{'open': [], 'tenant': 7}"], 3, "The rollback ends the transaction. A setting of the session stays and hits the next borrower."],
+  ["o", `now, born = 10_000, {"a": 9_000, "b": 8_100, "c": 5_000}
+print([n for n, t in born.items() if now - t > 1800])`, ["['b', 'c']","['a']","['c']","['a', 'b', 'c']"], 0, "b is 1,900 seconds old, c 5,000. Both are replaced at `pool_recycle=1800`."],
+  ["o", `def standstill(requests, pool, each):
+    return requests * (each - 1) >= pool
+print(standstill(10, 10, 2), standstill(10, 11, 2), standstill(100, 5, 1))`, ["True True False","False True True","True False False","True False True"], 2, "With one connection more than requests, at least one request can finish. With one each there is never a deadlock."],
+  ["o", `limit, reserve, processes = 100, 10, 32
+per_process = (limit - reserve) // processes
+print(per_process, per_process * processes <= limit, (limit - reserve) // (processes * 2))`, ["3 True 1","2 True 1","2 False 0","3 False 1"], 1, "Two per process, and only one while old and new version run side by side."],
+  ["o", `from collections import Counter
+states = ["active"] * 3 + ["idle in transaction"] * 12 + ["idle"] * 5
+print(Counter(states).most_common(1)[0])`, ["('idle in transaction', 12)","('active', 3)","('idle', 5)","12"], 0, "Twelve connections are held without working. Look for foreign work inside the blocks."],
+  ["o", `trip, process, query = 2, 10, 1            # milliseconds
+opening = 5 * trip + process
+print(opening + query, round(opening / (opening + query) * 100))`, ["21 48","11 91","20 100","21 95"], 3, "95 percent of the time goes into the opening. The pool saves exactly this."],
+  ["t", "Why does a web application need a connection pool?", "Opening costs network trips, TLS, a password check and on PostgreSQL a process, together many times the duration of a small query. A pool keeps connections open and lends them. Just as important is the limit: a database with 8 cores works best with some dozen active queries. Without a pool each request would open its own, and under load the server reports too many clients or gets slow because all fight for cores and locks. With a pool the requests wait in front in an orderly way."],
+  ["t", "How do you find the right size for a pool?", "I begin with Little’s law: connections in use = requests per second × seconds held. With 200 per second and 20 ms that is 4, and with a reserve about 10. Then I look from the side of the server: the sum over all processes, jobs and the second version during a rollout must stay below max_connections, and the active ones should not be much more than twice the cores. Then I measure in operation: in use, waiting, time to get one. If requests wait, I first shorten the holding time."],
+  ["t", "The log says “QueuePool limit reached”. How do you proceed?", "I do not raise the number at once. I look into pg_stat_activity. Idle in transaction means that the program holds connections while it does something else, for example calls a service inside the block. Active with one and the same query means a slow query or a lock. If the pool gets empty slowly over hours, it is a leak, a borrowing without with. If there is none of this, the load is really higher than planned, and I calculate anew, including all processes."],
+  ["t", "What has to be observed with pools and several processes?", "Each process has a pool of its own, so the limits multiply: servers × workers × (pool size + overflow), plus background jobs, and twice for a moment during a rollout. Second: open connections must not be inherited by a fork, because parent and child would use the same socket and mix up answers. So the pool is opened in each worker after the fork, for example in post_fork, or the child calls engine.dispose(close=False). If there are too many processes, a pool outside such as PgBouncer is needed."],
+  ["t", "How can a pool cause a deadlock although the database has no locks?", "If a request holds one connection and wants a second one from the same pool. With as many requests at once as the pool has connections, each has one and waits for another, and nobody returns anything. It ends only with the timeout. It happens when an inner function takes its own connection, for example for a log line or a new session. I pass the connection on as an argument, or I give the special task its own small pool. In tests a pool of size one shows the mistake at once."],
+  ["t", "Which time limits do you set around the database?", "For waiting on the pool one to five seconds, so that requests do not pile up, and then a 503. For opening a connection about five seconds. For a query a statement_timeout on the server, short for the web page and longer for reports with a user of their own. Also idle_in_transaction_session_timeout against forgotten transactions. The time limit of the web server in front is the longest, so that nobody works for a client that is long gone. Each limit makes an error that I can see and count."],
+  ["t", "How do dead connections get into a pool, and what do you do about it?", "The server was restarted, the main server changed, or a firewall threw out a silent connection. The client does not notice, because TCP says nothing until the next packet. I use a check when lending, pool_pre_ping or check_connection, which costs a short trip. In addition a maximum age below the time limit of the firewall. If a connection breaks during the work, the check does not help; then I repeat the whole transaction, provided that it does no harm twice."],
+  ["t", "What does PgBouncer do, and what do you lose with it?", "It accepts very many client connections and shares few server connections among them. In transaction mode a client gets one only while a transaction runs. So 2,000 clients can work with 40 server connections. What is lost is the session: SET, LISTEN, temporary tables, advisory locks for the session, and prepared statements, unless PgBouncer is new enough and configured for them. I use SET LOCAL, a direct connection for LISTEN and migrations, and make the pool in the program small or use NullPool."],
+  ["t", "Why is a call to a payment service inside a database block a problem?", "Because the connection is taken as long as the service needs, perhaps 400 ms instead of 5. By Little’s law I then need 80 times as many connections for the same load. In addition a transaction is open, with its locks and an old snapshot. If the service hangs, the pool is empty within seconds and pages fail that have nothing to do with payment. So I write “payment requested”, commit, call the service without a connection, and store the result in a second transaction."],
+  ["t", "Which numbers of a pool belong on a dashboard?", "How many connections are in use and how many are free, how many requests are waiting, how long it takes to get one, and how often the time limit was reached. In addition how long connections are held, at least the slowest 5 percent, and from the server the number of sessions by state. The waiting time is the best early warning: normally it is almost zero, and if it rises, something holds on to connections. For the maximum I draw the line of max_connections into the picture."],
+  ["c", "A pool in one thread", "Write `class Pool(connect, size)` with the context manager `connection()`. Connections are opened only when needed, never more than `size` at the same time. The one returned last is lent first. If all are lent, raise a `PoolEmpty`. A connection has `ping()` (raises an exception if it is dead), `rollback()` and `close()`. When lending a used one, ping it; a dead one is closed and replaced. At the end of the block roll back and put it back, also after an error; if the rollback fails, close it and make room for a new one. The error of the block must not be hidden.", `from contextlib import contextmanager
+
+class PoolEmpty(Exception): pass
+
+class Pool:
+    def __init__(self, connect, size):
+        self.connect = connect
+    @contextmanager
+    def connection(self):
+        conn = self.connect()
+        yield conn
+        conn.close()`, `class Conn:
+    all = []
+    def __init__(self): self.dead = False; self.log = []; Conn.all.append(self)
+    def ping(self):
+        if self.dead: raise OSError("dead")
+    def rollback(self):
+        if self.dead: raise OSError("dead")
+        self.log.append("rollback")
+    def close(self): self.log.append("close")
+p = Pool(Conn, 2)
+assert Conn.all == [], "open only when needed"
+with p.connection() as a: pass
+with p.connection() as b: pass
+assert a is b and len(Conn.all) == 1 and a.log == ["rollback", "rollback"]
+with p.connection() as a, p.connection() as b:
+    assert a is not b
+    try:
+        with p.connection(): raise AssertionError("limit of 2")
+    except PoolEmpty: pass
+with p.connection() as c:
+    assert c is a, "the one returned last comes first"
+a.dead = True
+with p.connection() as d:
+    assert d is not a and "close" in a.log, "a dead one is replaced"
+try:
+    with p.connection() as e:
+        e.dead = True
+        raise ValueError("mine")
+except ValueError as x:
+    assert str(x) == "mine"
+else:
+    raise AssertionError("the error must go on")
+assert "close" in e.log
+with p.connection() as f, p.connection() as g:
+    assert not f.dead and not g.dead, "there must be room for two again"`, `from contextlib import contextmanager
+
+class PoolEmpty(Exception): pass
+
+class Pool:
+    def __init__(self, connect, size):
+        self.connect, self.size = connect, size
+        self.free, self.made = [], 0
+
+    def _drop(self, conn):
+        self.made -= 1
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    def _take(self):
+        while self.free:
+            conn = self.free.pop()
+            try:
+                conn.ping()
+                return conn
+            except Exception:
+                self._drop(conn)
+        if self.made >= self.size:
+            raise PoolEmpty(f"all {self.size} connections are lent")
+        conn = self.connect()
+        self.made += 1
+        return conn
+
+    @contextmanager
+    def connection(self):
+        conn = self._take()
+        try:
+            yield conn
+        finally:
+            try:
+                conn.rollback()
+            except Exception:
+                self._drop(conn)
+            else:
+                self.free.append(conn)`],
+  ["c", "Plan the pools", "Write `plan(max_connections, reserve, groups, rollout=True)`. `groups` is a dictionary `name → (processes, requests_per_second, seconds_held)`, both numbers for the whole group. A process needs `ceil(rate × held × 2.5 / processes)` connections, at least 1. With `rollout` every group counts twice. Return `(sizes, total, fits)`: size per process for each group, the sum of all connections, and whether it fits into `max_connections - reserve`.", `def plan(max_connections, reserve, groups, rollout=True):
+    sizes = {name: 15 for name in groups}
+    return sizes, 15 * len(groups), True`, `assert plan(100, 10, {"web": (4, 200, 0.02)}) == ({"web": 3}, 24, True)
+assert plan(100, 10, {"web": (4, 200, 0.02)}, rollout=False) == ({"web": 3}, 12, True)
+sizes, total, fits = plan(100, 10, {"web": (32, 400, 0.405), "jobs": (10, 1, 0.1)})
+assert sizes == {"web": 13, "jobs": 1} and total == (32 * 13 + 10) * 2 and fits is False
+assert plan(20, 0, {"a": (10, 0, 0.0)}) == ({"a": 1}, 20, True), "exactly full still fits"
+assert plan(100, 10, {}) == ({}, 0, True)`, `from math import ceil
+
+def plan(max_connections, reserve, groups, rollout=True):
+    sizes, total = {}, 0
+    for name, (processes, rate, held) in groups.items():
+        sizes[name] = max(1, ceil(round(rate * held * 2.5 / processes, 9)))
+        total += sizes[name] * processes * (2 if rollout else 1)
+    return sizes, total, total <= max_connections - reserve`],
+  ["c", "A pool for threads", "Write `class Pool(connect, size, timeout)` for several threads, with the context manager `connection()`. At most `size` connections are opened, only when needed. If all are lent, wait at most `timeout` seconds, then raise a `TimeoutError`. `connect()` may be slow, so opening one must not block a thread that could get a free one. If `connect()` fails, the place must not be lost. `stats()` returns `(opened, free)`.", `from contextlib import contextmanager
+
+class Pool:
+    def __init__(self, connect, size, timeout):
+        self.connect, self.n = connect, 0
+    def stats(self):
+        return self.n, 0
+    @contextmanager
+    def connection(self):
+        self.n += 1
+        yield self.connect()`, `import threading, time
+made = []
+def connect():
+    made.append(1); time.sleep(0.01); return object()
+p = Pool(connect, 3, 5)
+assert p.stats() == (0, 0)
+busy, most, lock = [0], [0], threading.Lock()
+def work():
+    for _ in range(5):
+        with p.connection():
+            with lock: busy[0] += 1; most[0] = max(most[0], busy[0])
+            time.sleep(0.002)
+            with lock: busy[0] -= 1
+ts = [threading.Thread(target=work) for _ in range(12)]
+for t in ts: t.start()
+for t in ts: t.join()
+assert most[0] <= 3 and len(made) <= 3, (most, made)
+assert p.stats() == (len(made), len(made))
+q = Pool(object, 1, 0.1)
+with q.connection():
+    t0 = time.perf_counter()
+    try:
+        with q.connection(): raise AssertionError("limit of 1")
+    except TimeoutError: pass
+    assert time.perf_counter() - t0 > 0.05, "wait first"
+broken = [True]
+def shaky():
+    if broken: broken.pop(); raise OSError("no server")
+    return "ok"
+r = Pool(shaky, 1, 0.1)
+try:
+    with r.connection(): pass
+except OSError: pass
+with r.connection() as c: assert c == "ok", "the place of the failed opening must be free again"
+try:
+    with r.connection(): raise ValueError
+except ValueError: pass
+assert r.stats() == (1, 1)`, `import threading
+import time
+from contextlib import contextmanager
+
+class Pool:
+    def __init__(self, connect, size, timeout):
+        self.connect, self.size, self.timeout = connect, size, timeout
+        self.free, self.opened, self.cond = [], 0, threading.Condition()
+
+    def stats(self):
+        with self.cond:
+            return self.opened, len(self.free)
+
+    def _take(self):
+        with self.cond:
+            ready = self.cond.wait_for(lambda: self.free or self.opened < self.size, self.timeout)
+            if not ready:
+                raise TimeoutError(f"no connection within {self.timeout} s")
+            if self.free:
+                return self.free.pop()
+            self.opened += 1                 # reserve the place, then open without the lock
+        try:
+            return self.connect()
+        except BaseException:
+            with self.cond:
+                self.opened -= 1
+                self.cond.notify()
+            raise
+
+    @contextmanager
+    def connection(self):
+        conn = self._take()
+        try:
+            yield conn
+        finally:
+            with self.cond:
+                self.free.append(conn)
+                self.cond.notify()`, {"local":"threads"}],
+],
+/* == end connection-pools == */
 };
