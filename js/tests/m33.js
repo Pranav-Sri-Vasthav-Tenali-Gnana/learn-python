@@ -1209,4 +1209,228 @@ assert wait_until(lambda: 7, now=c.now, sleep=c.sleep, limit=0) == 7 and c.naps 
         pause = min(pause * 2, 1)`],
 ],
 /* == end integration-testing == */
+/* == coverage-mutation == */
+'coverage-mutation': [
+  ["m", "What does line coverage measure?", ["Which executable lines ran during the tests","Which lines were checked by an assertion","How many errors the tests found","How many tests there are per line"], 0, "It says nothing about whether anybody looked at the result."],
+  ["m", "What can you conclude with certainty from an uncovered line?", ["It contains an error","No test has ever run it","It is dead code","It is unimportant"], 1, "That is the reliable direction of the number."],
+  ["m", "`if vip: price *= 0.9` without an else. Which measure notices that only VIPs were tested?", ["Line coverage","Number of tests","Branch coverage","Running time"], 2, "The jump past the block is missing, although all lines ran."],
+  ["m", "Which test raises coverage and notices nearly nothing?", ["One with `pytest.raises`","One with a border value","One with a parametrized table","One without an assertion"], 3, "It fails only if the code crashes."],
+  ["m", "What is a mutant?", ["The code with one small deliberate mistake","A test that sometimes fails","A copy of a test","A branch that is not covered"], 0, "The tests are run against it. At least one should turn red."],
+  ["m", "A mutant “survives”. What does that mean?", ["A test failed","All tests stayed green","The program crashed","It was not run"], 1, "Nobody would notice this mistake."],
+  ["m", "A mutant `>` → `>=` survives. What is the usual repair?", ["Exclude the line","Change the code","Add a test for exactly the border","Raise the coverage limit"], 2, "And look whether the code is right there at all."],
+  ["m", "What is an equivalent mutant?", ["One that was already tested","Two mutants in the same line","One that crashes at once","A changed program that behaves the same for all inputs"], 3, "No test can kill it. Look at it and go on."],
+  ["m", "Why does mutation testing take long?", ["The tests run again for each mutant","It needs a database","It compiles Python to C","It must read the history of git"], 0, "So only the tests that reach the changed function are run."],
+  ["m", "Which module do you take first for mutation testing?", ["The largest","The one with rules and money","The one with the lowest coverage","The tests themselves"], 1, "There an unnoticed mistake costs most. With low coverage you know the gaps already."],
+  ["m", "What does Python 3.12’s `sys.monitoring` change for coverage tools?", ["They need no source any more","They measure combinations","They can switch off a place after its first report and are therefore faster","They replace pytest"], 2, "`sys.settrace` is called at each line, every time."],
+  ["m", "A rule says “95 % or the build is red”. What often happens?", ["The code gets faster","Nothing","Dead code disappears","Tests are written that only raise the number"], 3, "Better: the total must not fall, and changed lines are covered."],
+  ["m", "What is `coverage combine` for?", ["It puts the data of several jobs or processes together","It joins two source files","It merges line and branch coverage","It compares two branches in git"], 0, "Only the sum of the Linux and the Windows job is meaningful."],
+  ["m", "What can no coverage tool show?", ["A forgotten else","A case for which there is no code","An unused function","An error path without a test"], 1, "If nobody has thought of negative amounts, there is no line that could be missing."],
+  ["m", "Two independent `if` statements. How many tests are enough for 100 % branch coverage, and how many paths are there?", ["4 tests, 4 paths","2 tests, 2 paths","2 tests, 4 paths","1 test, 4 paths"], 2, "Branches are covered, but two of the combinations were never tried."],
+  ["m", "What is a justified use of `# pragma: no cover`?", ["A function that is hard to test","Everything that is missing for 95 %","Error paths","A block that only the type checker sees, such as `if TYPE_CHECKING:`"], 3, "Error paths deserve a test in particular."],
+  ["m", "You want to know in ten seconds whether a test is worth anything. What do you do?", ["Break the line it should check and run it","Look at the coverage","Count the assertions","Ask the author"], 0, "That is mutation testing by hand."],
+  ["m", "What does `mutate_only_covered_lines` do in mutmut?", ["It covers all lines","It makes no mutants where no test comes by, since they would survive anyway","It changes only comments","It deletes uncovered lines"], 1, "It saves time. You find these gaps with coverage."],
+  ["m", "A survivor changes the text of a log message. What do you do?", ["Write a test for the text","Remove the log message","Nothing, or mark it with `# pragma: no mutate`","Lower the limit"], 2, "A test for it would nail down something that nobody cares about."],
+  ["m", "What is meant by the coverage of a diff?", ["The difference of two percentages","The number of changed tests","Coverage of deleted lines","How many of the lines changed in the pull request ran in the tests"], 3, "New code is judged while it is fresh, and old gaps do not block anybody."],
+  ["o", `def shipping(total):
+    if total > 50:
+        return 0
+    return 4.99
+
+tests = [shipping(10) == 4.99, shipping(200) == 0]
+print(all(tests), shipping(50))`, ["True 0","False 4.99","True 4.99","False 0"], 2, "Both tests are green, all lines and branches ran, and at the border the result is wrong."],
+  ["o", `def mutant(total):
+    if total >= 50:
+        return 0
+    return 4.99
+
+old = [(10, 4.99), (200, 0)]
+new = old + [(50, 0)]
+print(all(mutant(t) == p for t, p in old), all(mutant(t) == p for t, p in new))`, ["True True","True False","False True","False False"], 0, "If 50 is free as required, this “mutant” is the right program, and the original with > fails at the new case."],
+  ["o", `import sys
+
+def f(vip):
+    price = 100
+    if vip:
+        price = 90
+    return price
+
+ran = set()
+def trace(frame, event, arg):
+    if frame.f_code is f.__code__ and event == "line":
+        ran.add(frame.f_lineno - f.__code__.co_firstlineno)
+    return trace
+
+old = sys.gettrace()
+sys.settrace(trace)
+f(True)
+sys.settrace(old)
+print(sorted(ran))`, ["[1, 2, 4]","[1, 2, 3, 4]","[0, 1, 2, 3, 4]","[1, 2]"], 1, "One call and every line has run. That vip=False was not tried cannot be seen here."],
+  ["o", `def clamp(x):
+    return 0 if x < 0 else x
+
+def mutant(x):
+    return 0 if x <= 0 else x
+
+print(any(clamp(x) != mutant(x) for x in range(-100, 101)))`, ["True","False","0","None"], 1, "For 0 both give 0. An equivalent mutant: no test can kill it."],
+  ["o", `import ast
+tree = ast.parse("total >= 50 and vip")
+for node in ast.walk(tree):
+    if isinstance(node, ast.And):
+        print("and", end=" ")
+    if isinstance(node, ast.GtE):
+        print(">=", end=" ")
+print(len([n for n in ast.walk(tree) if isinstance(n, ast.Constant)]))`, [">= and 1","and 1","and >= 1","and >= 2"], 2, "ast.walk goes level by level. Three places at which a mutation tool could change something."],
+  ["o", `def total(prices):
+    return sum(prices)
+
+def mutant(prices):
+    return sum(prices) + 1
+
+def test_weak(f):
+    return f([1, 2]) is not None
+
+def test_good(f):
+    return f([1, 2]) == 3
+
+print(test_weak(mutant), test_good(mutant))`, ["False False","True True","False True","True False"], 3, "The weak test lets the mutant live. Coverage is the same for both."],
+  ["o", `linux, windows = {1, 2, 3, 5}, {1, 2, 4, 5}
+lines = {1, 2, 3, 4, 5}
+pct = lambda ran: round(100 * len(ran & lines) / len(lines))
+print(pct(linux), pct(windows), pct(linux | windows))`, ["80 80 100","80 80 80","80 80 160","100 100 100"], 0, "That is what `coverage combine` does: the union of what ran."],
+  ["o", `def f(a, b):
+    r = []
+    if a: r.append("a")
+    if b: r.append("b")
+    return r
+
+tests = [(True, True), (False, False)]
+paths = {(a, b) for a in (True, False) for b in (True, False)}
+print(len({(i, t[i]) for t in tests for i in (0, 1)}), len(paths - set(tests)))`, ["4 0","4 2","2 2","2 0"], 1, "All four branches are taken by two tests, and still two of four combinations are missing."],
+  ["o", `import ast
+source = "x = price * 2"
+tree = ast.parse(source)
+tree.body[0].value.op = ast.Add()
+space = {"price": 2}
+exec(compile(ast.fix_missing_locations(tree), "m", "exec"), space)
+print(ast.unparse(tree), space["x"] == 2 * 2)`, ["x = price * 2 True","x = price + 2 False","x = price + 2 True","x = price + 2 4"], 2, "With the price 2 nobody notices the mutant. Choose test values at which the operations differ."],
+  ["o", `def average(xs):
+    try:
+        return sum(xs) / len(xs)
+    except ZeroDivisionError:
+        return 0
+
+def mutant(xs):
+    try:
+        return sum(xs) / len(xs)
+    except ZeroDivisionError:
+        return 1
+
+cases = [[1, 2], [5]]
+print(all(average(c) == mutant(c) for c in cases), average([]) == mutant([]))`, ["True True","False False","False True","True False"], 3, "The error path was not covered, so its mutant survives with certainty."],
+  ["o", `code = compile("def f(x):\\n    # note\\n    return x\\n", "m", "exec")
+f = code.co_consts[0]
+lines = {line for _, _, line in f.co_lines() if line}
+print(2 in lines, 3 in lines)`, ["False True","True True","True False","False False"], 0, "The comment makes no byte code, so it is not an executable line and cannot be missing."],
+  ["o", `killed, survived, equivalent = 45, 5, 2
+score = killed / (killed + survived)
+best = (killed + survived - equivalent) / (killed + survived)
+print(round(100 * score), round(100 * best))`, ["90 100","45 48","90 96","95 100"], 2, "Because of the equivalent ones 100 % is not even possible."],
+  ["t", "Is 100 % coverage a good aim?", "It means that every line has run in a test, not that anybody has checked the result. A test without an assertion raises the number just as a good one does. The last percents are expensive and tempt people to write tests for the number. I use coverage in the reliable direction: an uncovered line was certainly never tested. I read the missing lines, with branches, and ask whether it is a missing test, dead code or a forgotten case. As a rule I agree that the total must not fall and that changed lines are covered."],
+  ["t", "Explain mutation testing to somebody who knows only coverage.", "Coverage says that a line ran. Mutation testing asks whether somebody would notice if it were wrong. A tool changes one small thing in the code, such as `>` into `>=` or `+` into `-`, and runs the tests. If one turns red, the mutant is killed. If all stay green, it has survived, and I know a concrete mistake that no test finds. Then I add a border value or a stricter assertion. It costs much computing time, as the tests run for each mutant, so I use it for modules in which mistakes are expensive."],
+  ["t", "What is the difference between line and branch coverage? Give an example.", "Line coverage counts executed lines, branch coverage counts jumps. In `if vip: price *= 0.9` and then `return price` one test with a VIP runs all lines, 100 %. The way past the block was never taken, and branch coverage reports it as missing. So it finds forgotten else cases and loops that never ran with an empty list. It does not count combinations of several conditions, and `a or b` in one line is one decision for it. I always switch it on, since it hardly costs anything."],
+  ["t", "Your manager demands 90 % coverage. How do you react?", "I ask what is to be achieved, usually fewer errors after releases. Then I explain that the number counts only running and that a hard limit leads to tests without checks. My offer: branches are measured, the total must not fall, changed lines must be covered to about 90 %, generated code is excluded. For the modules with money I add mutation testing, since it shows whether the tests notice something. And I would look at the real errors of the last months: which test would have found them? This leads further than a percentage."],
+  ["t", "How do you deal with surviving mutants?", "I go through them and sort. Many are at borders, there I add the value to a parametrized table and check whether the code is right at all. Some show weak assertions, for example `is not None` or a large tolerance; I make them stricter. Some point to superfluous code: if nobody notices the change and nobody needs the line, it goes. The rest is equivalent or unimportant, such as log texts, and I leave it or mark it. I do not try to reach 100 %, as I would then nail down details of the implementation."],
+  ["t", "How does coverage.py know what ran and what is missing?", "While the program runs, it is told which lines are executed, earlier through `sys.settrace`, which calls a function for each line and is slow, in newer Python versions through `sys.monitoring`, where a place can be switched off after the first report. What could run is worked out from the source and the byte code; comments, empty lines and docstrings do not count. The difference is the list of missing lines. For branches it also notes from which line to which line it jumped, and compares with the possible jumps."],
+  ["t", "What does coverage not see, even with branches at 100 %?", "First, whether a result was checked at all. Second, combinations: two independent conditions have four paths, and two tests cover all branches. Third, values: `total > 50` is covered with 10 and 200, but 50 was not tried. Fourth, code that is missing, for example a check for negative amounts that nobody thought of. Fifth, wrong requirements that were implemented correctly. For values and assertions mutants help, for combinations and forgotten inputs property-based tests, and for requirements only a talk with those who need the program."],
+  ["t", "How would you bring mutation testing into a project whose tests take ten minutes?", "Not for everything. I choose one module with rules, such as prices or permissions, whose unit tests take a few seconds, and run only these against its mutants. The first run I do by hand and look at the survivors with the team; usually there is a real error among them, and that convinces more than a number. Then a weekly job for this module, or a run for changed functions in a pull request. Slow integration tests stay out. I do not make the score a condition for merging, since otherwise people work for the number again."],
+  ["t", "Which tests raise coverage without being useful, and how do you find them?", "Tests without an assertion; tests that check only `is not None` or a status code although much code ran; tests in which everything is replaced by mocks and only calls are checked. In coverage they look like good ones. I find them by breaking something: I change a sign or return a wrong value and look whether they turn red. A mutation tool does this systematically. In the review I ask for each test which mistake it would notice. If nobody has an answer, it is either improved or deleted."],
+  ["t", "How do you measure coverage correctly if CI consists of several jobs?", "Each job writes a data file of its own with `parallel = true`, for example Linux, Windows and two Python versions, and stores it as an artifact. A last job collects them, runs `coverage combine` and then the report, and only this one compares with the limit. A single job would be misleading, as code for Windows or for an old version is never run in the others. If paths differ between machines, `[tool.coverage.paths]` maps them. Subprocesses must be measured as well, or else code that is started by tests looks untested."],
+  ["c", "Which lines ran?", "Write `covered(func, *calls)`. `calls` are tuples of arguments. Return the sorted list of line numbers in `func` that ran during the calls, relative to the `def` line (the first line of the body is 1). Exceptions from the calls are swallowed. An existing trace function must be restored afterwards. Functions called by `func` do not count.", `import sys
+
+def covered(func, *calls):
+    for args in calls:
+        func(*args)
+    return []`, `import sys
+def helper(x):
+    return x + 1
+def f(x):
+    if x > 0:
+        y = helper(x)
+        return y
+    raise ValueError(x)
+assert covered(f, (1,)) == [1, 2, 3], covered(f, (1,))
+assert covered(f, (-1,)) == [1, 4]
+assert covered(f, (1,), (-1,)) == [1, 2, 3, 4] and covered(f) == []
+before = sys.gettrace()
+covered(f, (-1,))
+assert sys.gettrace() is before`, `import sys
+
+def covered(func, *calls):
+    ran, code = set(), func.__code__
+
+    def trace(frame, event, arg):
+        if frame.f_code is not code:
+            return None
+        if event == "line":
+            ran.add(frame.f_lineno - code.co_firstlineno)
+        return trace
+
+    old = sys.gettrace()
+    for args in calls:
+        sys.settrace(trace)
+        try:
+            func(*args)
+        except Exception:
+            pass
+        finally:
+            sys.settrace(old)
+    return sorted(ran)`],
+  ["c", "Make mutants", "Write `mutants(source)`. It returns a list of new sources, each with exactly one change, in the order in which the places stand in the text: `<`↔`<=`, `>`↔`>=`, `==`↔`!=`, `+`↔`-`, `and`↔`or`. Only comparisons with a single operator count. Use `ast` and give back `ast.unparse` of the changed tree.", `def mutants(source):
+    return [source.replace("<", "<=")]`, `import ast
+norm = lambda s: ast.unparse(ast.parse(s))
+assert mutants("x = a < b") == ["x = a <= b"] and mutants("x = 1") == []
+assert mutants("y = a + b - c") == [norm("y = a - b - c"), norm("y = a + b + c")] or sorted(mutants("y = a + b - c")) == sorted([norm("y = a - b - c"), norm("y = a + b + c")])
+got = mutants("def f(a, b):\\n    if a > 1 and b == 2:\\n        return a - b\\n    return 0")
+assert len(got) == 4, got
+assert sum("a >= 1 and b == 2" in g for g in got) == 1 and sum("a > 1 or b == 2" in g for g in got) == 1
+assert sum("b != 2" in g for g in got) == 1 and "a + b" in got[-1]
+assert mutants("x = a < b < c") == []`, `import ast, copy
+
+SWAP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq,
+        ast.NotEq: ast.Eq, ast.Add: ast.Sub, ast.Sub: ast.Add, ast.And: ast.Or, ast.Or: ast.And}
+
+def mutants(source):
+    tree, found = ast.parse(source), []
+    for i, node in enumerate(ast.walk(tree)):
+        changed = copy.deepcopy(tree)
+        target = list(ast.walk(changed))[i]
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in SWAP:
+            target.ops = [SWAP[type(node.ops[0])]()]
+        elif isinstance(node, (ast.BinOp, ast.BoolOp)) and type(node.op) in SWAP:
+            target.op = SWAP[type(node.op)]()
+        else:
+            continue
+        found.append(((node.lineno, node.end_col_offset), ast.unparse(changed)))
+    return [text for _, text in sorted(found)]`],
+  ["c", "Tests that kill", "`right(total, pieces)` calculates: from 10 pieces 5 % discount, from 50 euros (after the discount) free shipping, otherwise 4.99, rounded to cents. Write `CASES`, a list of at most 6 tuples `((total, pieces), expected)`, that the right version fulfils and that notices each of the wrong versions in the tests (borders, discount, rounding, order of the steps).", `CASES = [((10, 1), 14.99), ((200, 1), 200)]`, `def make(least=10, limit=50, rate=0.05, ge=True, ship=4.99, after=True, digits=2, strict=False):
+    def price(total, pieces):
+        reduced = total * (1 - rate) if (pieces > least if strict else pieces >= least) else total
+        base = reduced if after else total
+        return round(reduced + (0 if (base >= limit if ge else base > limit) else ship), digits)
+    return price
+assert len(CASES) <= 6, "too many"
+passes = lambda f: all(abs(f(*a) - want) < 0.001 for a, want in CASES)
+assert passes(make()), "the right version must pass"
+wrong = {"border shipping": make(ge=False), "border pieces": make(strict=True), "9 pieces": make(least=9), "rate": make(rate=0.04), "shipping": make(ship=5), "order": make(after=False), "rounding": make(digits=1), "limit 49": make(limit=49.5)}
+alive = [name for name, f in wrong.items() if passes(f)]
+assert not alive, f"survived: {alive}"`, `CASES = [
+    ((50, 1), 50),              # exactly at the limit
+    ((49.99, 1), 54.98),        # just below it
+    ((100, 10), 95),            # exactly 10 pieces
+    ((100, 9), 100),            # just below that
+    ((52, 10), 54.39),          # 49.40 after the discount, so shipping is due
+    ((10.01, 1), 15),           # needs the cents
+]`],
+],
+/* == end coverage-mutation == */
 };

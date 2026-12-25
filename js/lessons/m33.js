@@ -1080,4 +1080,212 @@ def pytest_collection_modifyitems(items):
   cheat: ["Unit tests check parts, integration tests joints: SQL, mapping, serialisation, configuration.","Same database and major version as in production. SQLite is another program.","testcontainers: `with PostgresContainer(\"postgres:18\") as pg`, once per session. Wait for readiness, never `sleep`.","Tables from the real migrations: `alembic upgrade head`. `alembic check` finds a forgotten one.","Each test in a transaction with rollback; own commits become savepoints: `join_transaction_mode=\"create_savepoint\"`.","`TestClient(app)` runs through all layers without a network. Check status, body and state, also 401, 403, 404, 422.","HTTP to others: `httpx.MockTransport` or respx. Test 503, timeouts and nonsense. Compare regularly with the real service.","Contract test: the consumer writes down what it needs, the provider checks it in its own CI."],
 }),
 /* == end integration-testing == */
+/* == coverage-mutation == */
+'coverage-mutation': lesson({
+  min: 30,
+  learn: ["Explain how coverage is measured and what line and branch coverage mean","Say what 100 % coverage does not prove","Find untested places without chasing a number","Explain mutation testing and read its result","Use both sensibly in CI","Recognise tests that only raise the number"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["code","Code","code","if total >= 50: …"],["tests","Tests","check","what do they notice?"],["cover","Coverage","eye","which lines ran"],["mutant","Mutant","dice","the code with a small mistake"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "100 percent and still wrong", h: "What does a green bar tell me?", 
+      p: ["The team is proud: 96 % coverage, and the rule says at least 95. Then customers with exactly 50 euros pay for shipping although it should be free. The line `if total > 50` had been covered, by two tests even, one with 10 and one with 200 euros. Both passed through it. Nobody had asked about 50. And one of the two tests had no `assert` at all, it had been written on a Friday to get over the 95.",
+          "Coverage says which lines have **run** during the tests. It does not say whether anybody looked at the result. For that there is a second tool, with a surprising idea: make small mistakes in the code on purpose and see whether the tests notice. This is **mutation testing**. In this lesson you build both in a few lines, learn what the numbers mean, and how to use them without them using you."],
+      c: ["key","Coverage: this line has run. Mutation testing: somebody would notice if it were wrong."], on: ["cover"], o: {"mem":{"l":"100 percent and still wrong","c":["if total > 50","tests with 10 and 200","100 % covered, and 50 is wrong all the same"],"hl":[2]}},
+      f: [["cover","mem","good","tests with 10 and 200"]], note: "coverage run -m pytest;  coverage report -m", m: ["if total > 50","tests with 10 and 200","100 % covered, and 50 is wrong all the same"] },
+    { tag: "THEORY", n: "How it is measured", h: "How does the tool know which lines ran?", 
+      p: ["Python can report each executed line. For a long time this went through `sys.settrace`, a function that is called at each line. It works everywhere and makes the program two to several times slower. Since Python 3.12 there is `sys.monitoring`: a tool asks only for the events that it needs, and can switch off a place after the first report. For coverage that is ideal, once is enough for each line. coverage.py uses it by default from Python 3.14 on, if the settings allow.",
+          "What is missing is found by comparison. From the source the tool works out which lines are executable at all: no comments, no empty lines, no docstrings. All of them minus those that ran are the gaps. `coverage run -m pytest` collects, `coverage report -m` lists the missing line numbers, and `coverage html` colours the source. With pytest-cov it is one option: `pytest --cov=shop --cov-report=term-missing`."],
+      c: ["key","Executable lines minus lines that ran are the gaps. `sys.monitoring` makes measuring cheap."], on: ["cover"], o: {"mem":{"l":"How it is measured","c":["lines 1, 2, 3, 5 can run","1, 2, 5 have run","missing: 3"],"hl":[2]}},
+      f: [["cover","mem","good","1, 2, 5 have run"]], note: "pytest --cov=shop --cov-branch --cov-report=term-missing", m: ["lines 1, 2, 3, 5 can run","1, 2, 5 have run","missing: 3"] },
+    { tag: "CONCEPT", n: "Lines and branches", h: "What does line coverage miss?", 
+      p: ["`if customer.vip: price = price * 0.9` followed by `return price`. One test with a VIP runs through all lines: 100 %. What happens for everybody else was never tried. In the source there is no line for it, since the `else` is missing. **Branch coverage** counts the jumps instead: from the `if` into the block and from the `if` past it. Here one of two is missing. You switch it on with `branch = true` or `--cov-branch`.",
+          "Always switch it on, it costs little. It finds forgotten `else` cases, loops that never ran with an empty list, and `except` blocks nobody has reached. But it does not count combinations. Two independent `if` have four paths, and two tests can cover all branches. And several conditions in one line, `if a or b`, count as one branch only. A line such as `return x if ok else y` is not split up either. So a limit remains, even at 100 %."],
+      c: ["key","Branch coverage counts jumps, not lines. It notices the `else` that is not written."], on: ["cover"], o: {"mem":{"l":"Lines and branches","c":["if vip: price *= 0.9","one test, with a VIP","lines 100 %, branches 50 %"],"hl":[2]}},
+      f: [["cover","mem","good","one test, with a VIP"]], note: "[tool.coverage.run];  branch = true", m: ["if vip: price *= 0.9","one test, with a VIP","lines 100 %, branches 50 %"],
+      table: [["Measure","Sees","Does not see"],["lines","code that never ran","a missing `else`"],["branches","both ways of an `if`","combinations, `a or b`"],["mutation","whether anybody checks the result","wrong requirements"]] },
+    { tag: "PROBLEM", n: "What the number hides", h: "Which tests are covered but worthless?", 
+      p: ["`def test_report(): build_report(orders)` has no assertion. It covers 80 lines and notices only a crash. `assert result is not None` is hardly better. A test with mocks that checks the calls covers the code and confirms how it is written. An integration test runs through half the program and checks a status code, and all these lines count as covered. In all four cases the bar is green and nobody has looked.",
+          "Then there is what coverage cannot see in principle: code that is missing. If nobody has thought of negative amounts, there is no line for them, and nothing is uncovered. Wrong requirements are covered as well as right ones. So the low number says something certain: here nobody has ever tested. The high number says little. Read it like a smoke detector. If it beeps, go and look. If it is silent, that does not prove that the house is well built."],
+      c: ["warn","Low coverage proves a gap. High coverage proves nothing. It counts running, not checking."], bad: ["tests"], o: {"mem":{"l":"What the number hides","c":["test_report() without an assert","80 lines ran","80 lines “covered”, nothing checked"],"hl":[2]}},
+      f: [["tests","mem","bad","80 lines ran"]], note: "def test_report(): build_report(orders)   # raises the number, notices nothing", m: ["test_report() without an assert","80 lines ran","80 lines “covered”, nothing checked"] },
+    { tag: "SOLUTION", n: "Reading the gaps", h: "What do I do with the list?", 
+      p: ["Do not look at the number but at the list of missing lines, and there first at the important files. What is it? An error path, `except ConnectionError`: write a test, these paths break in the worst moment. A branch that no input reaches: dead code, delete it. A forgotten case: often there is a bug in it, as nobody has thought about it. Or something that cannot be tested sensibly, such as a branch for another operating system.",
+          "For the last kind there are exclusions: `# pragma: no cover` at a line, or patterns in the configuration, `exclude_also = [\"if TYPE_CHECKING:\", \"raise NotImplementedError\"]`. Each exclusion should have a reason that you could say aloud. The best moment for all this is the review: a tool shows the coverage of the changed lines, for example `diff-cover`. New code without a test is noticed there, while it is still fresh, and nobody needs to chase old gaps."],
+      c: ["key","Read the missing lines: missing test, dead code, forgotten case or a justified exception."], on: ["cover"], o: {"mem":{"l":"Reading the gaps","c":["except ConnectionError: … is missing","an error path without a test","write a test with side_effect"],"hl":[2]}},
+      f: [["cover","mem","good","an error path without a test"]], note: "coverage report -m --skip-covered", m: ["except ConnectionError: … is missing","an error path without a test","write a test with side_effect"] },
+    { tag: "TRADE-OFF", n: "How much is enough?", h: "Should CI enforce 90 percent?", 
+      p: ["A fixed limit has a known effect: people reach the number, not the aim. The last ten percent are the hardest, and what is written for them is often a test without a check. On the other hand it is useful that a project does not slowly get worse. A good compromise: the total must not fall, and changed lines must be covered, for example at 90 %. `fail_under` in the configuration makes this a rule; raise it when the project has got better.",
+          "The right height depends on the code. A price calculation deserves all branches and mutation testing on top. For scripts and glue code 60 % can be right. Generated code does not count at all. If somebody asks for a number, 80 to 90 % with branches is a usual range for an application. But say at once what it does not mean. A team with 85 % and good assertions is better off than one with 100 % and a wall of mocks."],
+      c: ["key","Do not let the total fall, require it for changed lines, and look closely where it hurts."], on: ["cover"], o: {"mem":{"l":"How much is enough?","c":["rule “95 %, otherwise red”","the last gaps on a Friday evening","tests without assert"],"hl":[2]}},
+      f: [["cover","mem","good","the last gaps on a Friday evening"]], note: "[tool.coverage.report];  fail_under = 85", m: ["rule “95 %, otherwise red”","the last gaps on a Friday evening","tests without assert"] },
+    { tag: "CONCEPT", n: "Mutants", h: "How do I test my tests?", 
+      p: ["Take the code and change one small thing: `>` into `>=`, `+` into `-`, `and` into `or`, `50` into `51`, `return x` into `return None`. That is a **mutant**. Now run the tests. If at least one turns red, the mutant is **killed**: somebody has noticed. If all stay green, it has **survived**. Then there is a mistake that could stand in your code, and no test would tell you. In our example `total > 50` becomes `total >= 50`, and nothing turns red.",
+          "A survivor is a very concrete piece of work: file, line, change. Usually a test for the border is missing, or an assertion is too weak. The quotient of killed and all mutants is the mutation score. The idea assumes that real errors resemble such small ones, or are at least found by the same tests. Studies support this quite well. The question is no longer “did the line run?” but “would it matter to anybody if it were wrong?”."],
+      c: ["key","A mutant is the code with one small mistake. If it survives, a test is missing."], on: ["mutant"], o: {"mem":{"l":"Mutants","c":["total > 50 becomes total >= 50","all tests stay green","survived: nobody tests exactly 50"],"hl":[2]}},
+      f: [["mutant","mem","good","all tests stay green"]], note: ">  →  >=     +  →  -     and  →  or     50  →  51", m: ["total > 50 becomes total >= 50","all tests stay green","survived: nobody tests exactly 50"] },
+    { tag: "CONCEPT", n: "mutmut", h: "How do I do it in Python?", 
+      p: ["The usual tool is mutmut: `mutmut run` reads the source, produces the mutants for all functions, and runs for each one the tests that touch this function. `mutmut results` lists the survivors, `mutmut show <name>` prints the difference as a patch, and `mutmut browse` leads through them. In `[tool.mutmut]` you name the package, `source_paths`, and the files to change, `only_mutate`. Everything is stored, so a second run looks only at what has changed.",
+          "It takes time: a thousand mutants times one second of tests is a quarter of an hour. So the tests must be fast, and only those that reach the function are run. `mutate_only_covered_lines` skips what is not covered anyway, as such a mutant always survives. Under Windows it works too, more slowly, since a new process is needed for each mutant. As an alternative there is cosmic-ray. For a first impression one important module is enough."],
+      c: ["key","Run it for one important module first. Survivors are listed with their patch."], on: ["mutant"], o: {"mem":{"l":"mutmut","c":["mutmut run","mutants × tests of this function","212 killed, 9 survived: look at the nine"],"hl":[2]}},
+      f: [["mutant","mem","good","mutants × tests of this function"]], note: "mutmut run;  mutmut results;  mutmut show shop.price.x_shipping__mutmut_3", m: ["mutmut run","mutants × tests of this function","212 killed, 9 survived: look at the nine"] },
+    { tag: "PROBLEM", n: "Equal mutants", h: "Must I kill all of them?", 
+      p: ["Some mutants cannot be killed since they do the same as the original. `while i < n` becomes `while i != n`: if `i` grows by one each time, there is no difference. `max(0, x)` with `if x < 0` or `x <= 0`: at zero both give zero. These are **equivalent mutants**, and no program can recognise all of them. You look at it, understand it, and go on. Others are different but unimportant: a changed text in a log message, a time limit of 31 in place of 30 seconds.",
+          "So 100 % is no aim here either. If you chase every survivor, you write tests that nail down the implementation, such as `assert logger.info.called_with(\"saved order\")`. Then each harmless change breaks them. Mark such places with `# pragma: no mutate`, or leave them. The valuable ones are those at which you are startled: “If somebody turned this round, we would not notice?” In a price calculation there are usually three or four of them in the first hour."],
+      c: ["warn","Not every survivor is a gap: some do the same, some do not matter. Look for those that startle you."], bad: ["mutant"], o: {"mem":{"l":"Equal mutants","c":["if x < 0 becomes if x <= 0 in max(0, x)","for 0 both give 0","equivalent, no test can kill it"],"hl":[2]}},
+      f: [["mutant","mem","bad","for 0 both give 0"]], note: "TIMEOUT = 30  # pragma: no mutate", m: ["if x < 0 becomes if x <= 0 in max(0, x)","for 0 both give 0","equivalent, no test can kill it"] },
+    { tag: "CASE", n: "One hour with a price module", h: "What comes out of it?", 
+      p: ["`price.py` has 60 lines, 100 % branch coverage and twelve tests. mutmut finds nine survivors. Three are at borders: 50 euros for shipping, 10 pieces for the discount, 0 for an empty cart. Three new lines in a parametrized table kill them, and at the 10 pieces it turns out that the code had it wrong. Two show that the rounding was never checked, since all test prices were whole numbers. One comes from a test that compares a price with a tolerance of 1 instead of 0.01.",
+          "One is an equivalent mutant, one changes a log text, and the last is a default parameter that nobody uses: it is deleted. The result of one hour: one real bug, five better tests, one line less. That is typical, and it also shows the best use: for code with rules and money, now and then, by hand or once a week. Not at each commit for the whole program."],
+      c: ["key","Nine survivors: one bug, five weak tests, one piece of dead code, two that do not matter."], on: ["tests"], o: {"mem":{"l":"One hour with a price module","c":["100 % branches, 12 tests","mutmut: 9 survivors","borders, rounding and a tolerance nobody had checked"],"hl":[2]}},
+      f: [["tests","mem","good","mutmut: 9 survivors"]], note: "@pytest.mark.parametrize(\"pieces, rate\", [(9, 0), (10, 5), (11, 5)])", m: ["100 % branches, 12 tests","mutmut: 9 survivors","borders, rounding and a tolerance nobody had checked"] },
+    { tag: "TRADE-OFF", n: "In CI", h: "What runs when?", 
+      p: ["Coverage belongs into each run: it costs little and shows new gaps. If the tests run in parallel or on several Python versions, each job writes its own file. `parallel = true` gives them different names, and `coverage combine` puts them together afterwards. Only the sum is meaningful, since code for Windows is covered only by the Windows job. If your tests start other processes, `patch = [\"subprocess\"]` in the configuration measures those too.",
+          "Mutation testing for everything takes hours. Two forms work: weekly for the whole project with a report that nobody has to pass, or at each pull request only for the changed functions. The second is worth it for libraries and calculations. Never make a high mutation score a condition, or else the same game begins as with coverage. The numbers are for the team that wrote the code and not for a table that compares teams."],
+      c: ["key","Coverage in each run and combined over all jobs. Mutation weekly, or for the changed code only."], on: ["cover"], o: {"mem":{"l":"In CI","c":["Linux job 82 %, Windows job 79 %","coverage combine","91 % together, that is the real value"],"hl":[2]}},
+      f: [["cover","mem","good","coverage combine"]], note: "coverage combine && coverage report", m: ["Linux job 82 %, Windows job 79 %","coverage combine","91 % together, that is the real value"] },
+    { tag: "INTERVIEW", n: "“Is 100 percent coverage good?”", h: "How do you answer without a slogan?", 
+      p: ["“It means that every line has run in a test, not that anybody has checked the result. I use it in one direction: a line that is missing was certainly never tested. With branch coverage I also see missing `else` cases. If I want to know how good the tests are, I look at mutants or simply break a line and see whether something turns red.” This contains the difference, the sensible use and an experiment that everybody can do at once.",
+          "Often there follows: “Your boss demands 90 %. What do you do?” Do not refuse and do not simply obey. Agree on the changed lines, do not let the total fall, and exclude generated code. And say what you offer in addition: mutation testing for the two modules with money in them. If somebody asks for a limit of coverage, name the code that is missing. Nobody can cover a case that nobody has thought of."],
+      c: ["key","Low means a gap for sure. High means nothing for sure. Break a line and see."], on: ["tests"], o: {"mem":{"l":"“Is 100 percent coverage good?”","c":["“Is 100 % good?”","run is not the same as checked","then mutation testing as a proof"],"hl":[2]}},
+      f: [["tests","mem","good","run is not the same as checked"]], note: "change > to >= by hand and run the tests: that takes ten seconds", m: ["“Is 100 % good?”","run is not the same as checked","then mutation testing as a proof"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Measure coverage with branches, in every run, and read the missing lines rather than the number. Each gap is a missing test, dead code, a forgotten case or a justified exception. Do not demand 100 %, but do not let it get worse, and look at the changed lines in the review. Low is a warning, high is no proof.",
+          "For code with rules and money ask further: would somebody notice? Mutants answer this. A survivor is a border without a test, a weak assertion or a piece of superfluous code, sometimes also nothing. You can do it without a tool at any time: change a sign, run the tests, change it back. Whoever does this for a while writes other tests, namely such that notice something. How you get there from the beginning, by writing the test first, is shown in the next lesson."],
+      c: ["key","Coverage finds what was never tested. Mutants find what was tested badly."], on: ["cover"], o: {"mem":{"l":"The rules","c":["a new test is green","break the code on purpose","red? good; green? then the test is worthless"],"hl":[2]}},
+      f: [["cover","mem","good","break the code on purpose"]], note: "coverage for all, mutation for the code that must not be wrong", m: ["a new test is green","break the code on purpose","red? good; green? then the test is worthless"],
+      table: [["Question","Tool"],["which code was never run?","`--cov-branch`, missing lines"],["is new code tested?","coverage of the changed lines"],["do my tests notice errors?","`mutmut run`"],["is this single test good?","break the line by hand"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_coverage.py", src: `import dis, sys
+
+SOURCE = '''\\
+def shipping(total, vip=False):
+    price = 4.99
+    if total > 50:
+        price = 0
+    if vip:
+        price = price / 2
+    return price
+'''
+
+def executable(code):
+    """Line numbers that can run, taken from the byte code. Functions inside count too."""
+    found = {line for _, line in dis.findlinestarts(code) if line}
+    for constant in code.co_consts:
+        if hasattr(constant, "co_code"):
+            found |= executable(constant)
+    return found
+
+def measure(calls):
+    code, ran, jumps, last = compile(SOURCE, "shop.py", "exec"), set(), set(), [None]
+    def trace(frame, event, arg):
+        if frame.f_code.co_filename != "shop.py":
+            return None
+        if event == "line":
+            ran.add(frame.f_lineno)
+            jumps.add((last[0], frame.f_lineno))
+            last[0] = frame.f_lineno
+        return trace
+    old = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        space = {}
+        exec(code, space)
+        for args in calls:
+            space["shipping"](*args)
+    finally:
+        sys.settrace(old)
+    return executable(code) - ran, {(3, 4), (3, 5), (5, 6), (5, 7)} - jumps
+
+for calls in [(10,)], [(200, True)], [(200, True), (10,)]:
+    lines, branches = measure(calls)
+    print(f"calls {calls}\\n   lines missing: {sorted(lines) or 'none'}   branches missing: {sorted(branches) or 'none'}")`, out: `calls [(10,)]
+   lines missing: [4, 6]   branches missing: [(3, 4), (5, 6)]
+calls [(200, True)]
+   lines missing: none   branches missing: [(3, 5), (5, 7)]
+calls [(200, True), (10,)]
+   lines missing: none   branches missing: none
+` },
+  codes: [{ title: 'PYTHON', name: "mini_mutmut.py", src: `import ast, copy
+
+SOURCE = '''
+def shipping(total):
+    if total < 0:
+        raise ValueError("negative")
+    if total >= 50 or total == 0:
+        return 0
+    return 4.99
+'''
+SWAP = {ast.Lt: ast.LtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.Or: ast.And}
+
+def mutants(tree):
+    """Copies of the program with exactly one small mistake each."""
+    for i, node in enumerate(ast.walk(tree)):
+        changed = copy.deepcopy(tree)
+        target = list(ast.walk(changed))[i]
+        match node:
+            case ast.Compare(ops=[op]) if type(op) in SWAP:
+                target.ops = [SWAP[type(op)]()]
+            case ast.BoolOp(op=op):
+                target.op = SWAP[type(op)]()
+            case ast.Constant(value=int() | float() as n):
+                target.value = n + 1
+            case _:
+                continue
+        yield f"line {node.lineno}: {ast.unparse(node)}  ->  {ast.unparse(target)}", changed
+
+def survives(tree, tests):
+    space = {}
+    exec(compile(ast.fix_missing_locations(tree), "mutant", "exec"), space)
+    try:
+        return all(test(space["shipping"]) for test in tests)
+    except Exception:
+        return False                                          # a crash is noticed as well
+
+def refuses(shipping, total):
+    try:
+        shipping(total)
+    except ValueError:
+        return True
+
+weak = [lambda s: s(10) == 4.99, lambda s: s(200) == 0]                    # every branch but one
+strong = [*weak, lambda s: s(50) == 0, lambda s: s(49.99) == 4.99, lambda s: s(0) == 0, lambda s: s(0.5) == 4.99, lambda s: refuses(s, -0.01)]
+
+tree = ast.parse(SOURCE)
+for name, tests in ("weak", weak), ("strong", strong):
+    assert survives(tree, tests), "the original must pass"
+    everything = list(mutants(tree))
+    alive = [text for text, mutant in everything if survives(mutant, tests)]
+    print(f"{name} tests: {len(everything) - len(alive)} of {len(everything)} killed")
+    print(*(f"   survived  {text}" for text in alive), sep="\\n", end="\\n" if alive else "")`, out: `weak tests: 4 of 9 killed
+   survived  line 3: total < 0  ->  total <= 0
+   survived  line 3: 0  ->  1
+   survived  line 5: total >= 50  ->  total > 50
+   survived  line 5: 50  ->  51
+   survived  line 5: 0  ->  1
+strong tests: 9 of 9 killed
+` }, { title: 'PYTHON', name: "pyproject.toml", norun: true, src: `[tool.coverage.run]
+branch = true
+source = ["shop"]
+parallel = true                         # one file per process, then: coverage combine
+patch = ["subprocess"]                  # measure started Python processes too
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 85                         # raise it when the project gets better
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+]
+
+[tool.mutmut]
+source_paths = ["shop"]                 # copied for the run, so name the whole package
+only_mutate = ["shop/price.py"]         # the module with the money
+mutate_only_covered_lines = true` }],
+  quiz: [["A line is covered. What do you know for sure?",["It is right","It has run during a test","Its result was checked"],1,"Running and checking are two things. Only the opposite is certain: an uncovered line was never tested."],["`if vip: price *= 0.9`, one test with a VIP. What does branch coverage say?",["100 %","nothing, there is no else","One of two branches is missing"],2,"The jump past the block was never taken. Line coverage shows 100 %."],["A mutant `>` → `>=` survives. What does that usually mean?",["No test looks exactly at the border","The code is wrong","The tool has an error"],0,"Add the border value to the table. Sometimes a bug appears."]],
+  cheat: ["Coverage counts what ran, not what was checked. Low means a gap for sure, high means nothing for sure.","Always with branches: `pytest --cov=shop --cov-branch --cov-report=term-missing`.","Read the missing lines: missing test, dead code, forgotten case, justified exception (`# pragma: no cover`).","In CI: do not let the total fall, look at changed lines, `coverage combine` over all jobs.","A mutant is the code with one small mistake. Killed: a test turned red. Survived: nobody notices.","Survivors: border not tested, weak assertion, superfluous code, or equivalent (does the same).","`mutmut run`, `mutmut results`, `mutmut show`: first for the module with the money, not for everything.","Without a tool: break a line, run the tests, put it back."],
+}),
+/* == end coverage-mutation == */
 };
