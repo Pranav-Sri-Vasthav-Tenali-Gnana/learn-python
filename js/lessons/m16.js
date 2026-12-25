@@ -605,4 +605,174 @@ arguments:  (0, "['-c', '--month', '5']")
   cheat: ["`python file.py`: imports look first in the folder of the file.","`python -m pkg.mod`: imports look first in the current folder, and the package is known.","Started file: `__name__ == \"__main__\"`. Put the work into `main()`.","Exit code 0 = success. An uncaught exception gives 1, a wrong command line 2.","`sys.exit(\"text\")` prints to stderr and ends with 1. It raises `SystemExit`.","Never name a file like a standard module. `-P` keeps the own folder out.","`-X dev` for tests, `-W error` to find warnings, `-O` removes assert.","Server problem? Compare sys.executable, sys.path[0], variables, exit code."],
 }),
 /* == end running-python == */
+/* == repl-notebooks == */
+'repl-notebooks': lesson({
+  min: 28,
+  learn: ["Use the interactive mode to answer small questions quickly","Know what the prompt prints and what `_` holds","Work with the new shell of 3.13 and with IPython","Explain the hidden state of a notebook","Turn a notebook into code that others can run"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["repl","Prompt","chat","one line, one answer"],["ipy","IPython","tool","the prompt with tools"],["kernel","Kernel","db","keeps all names"],["cells","Notebook","doc","cells and results"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A quick question", h: "Do you need a file to try something?", 
+      p: ["A bike rental stores how many hours each ride took: `rides = [3, 5, 8]`. Someone asks for the mean. You could write a file, save it, start it and read the output. Or you type `python`, enter the list, enter `sum(rides) / len(rides)` and see 5.333 at once. The second way is a conversation: one line, one answer, and the next question comes from the answer.",
+          "There are three tools for this conversation. The prompt `>>>` is part of every Python. IPython is a more comfortable prompt that you install. A notebook keeps the questions together with the answers, tables and pictures in one document. They all share one property, which is their strength and their danger: the names stay in memory from one input to the next, so you can build on them, and you can lose track of them."],
+      c: ["key","Interactive tools answer quickly, because everything stays in memory."], on: ["repl"], o: {"mem":{"l":"A quick question","c":["rides = [3, 5, 8]","sum(rides) / len(rides)","5.333"],"hl":[2]}},
+      f: [["repl","mem","good","sum(rides) / len(rides)"]], note: ">>> sum(rides) / len(rides)", m: ["rides = [3, 5, 8]","sum(rides) / len(rides)","5.333"] },
+    { tag: "THEORY", n: "Read, run, show, again", h: "What does the prompt do with your line?", 
+      p: ["REPL stands for read, eval, print, loop. Python reads what you type until the statement is complete. After `for r in rides:` it is not, so the prompt changes to `...` and waits for more. Then it runs the input in one namespace that lives as long as the session. Then it shows the result and asks again. An error ends only this one input: the traceback appears, and all names are still there.",
+          "Only an expression has a result to show. `rides[0]` is one, so you see 3. `x = rides[0]` is a statement, nothing appears, and that is not a mistake. A call of a function that returns None shows nothing either. This explains a common surprise: a script that contains only the line `rides[0]` prints nothing at all, since showing results is a service of the prompt and not of the language."],
+      c: ["key","The prompt shows the value of expressions. A script shows only what you print."], on: ["repl"], o: {"mem":{"l":"Read, run, show, again","c":["rides[0]","read, run, show","3"],"hl":[2]}},
+      f: [["repl","mem","good","read, run, show"]], note: ">>> x = rides[0]   # shows nothing", m: ["rides[0]","read, run, show","3"] },
+    { tag: "CONCEPT", n: "What you really see", h: "Why are there quotes around the text?", 
+      p: ["Type `\"bike\"` and you see `'bike'`, with quotes. `print(\"bike\")` shows the word without them. The prompt uses `repr()`, the form for developers, and `print` uses `str()`, the form for readers. So at the prompt you notice at once that `'5'` is a text and not a number, or that a name ends with a space. That is exactly what you want when you are looking for a mistake.",
+          "The last result is kept in `_`. After `sum(rides)` you can write `_ / 3` and need not type anything again. It is only a convenience of the interactive mode; in a script `_` has no such meaning. If you assign to `_` yourself, for example in `for _ in range(3)`, your variable hides the service until you write `del _`. A result None does not change it."],
+      c: ["key","The prompt shows `repr(value)` and keeps the last result in `_`."], on: ["repl"], o: {"mem":{"l":"What you really see","c":["\"bike\"","repr()","'bike' with quotes"],"hl":[2]}},
+      f: [["repl","mem","good","repr()"]], note: ">>> _ / 3", m: ["\"bike\"","repr()","'bike' with quotes"] },
+    { tag: "VERSION", n: "The new shell", h: "What has become better since 3.13?", v: "Python 3.13", 
+      p: ["In the old prompt a function of five lines was a pain. The arrow key brought back one line at a time, and a typing mistake in line two meant starting again. Since 3.13 Python has a new shell, based on work from the PyPy project. The arrow key brings back the whole block, and you can edit it like in an editor. `exit` works without brackets. F2 shows the history, F3 switches on a mode for pasting.",
+          "The following versions went on. In 3.14 the input is coloured, and Tab completes module names after `import`. In 3.15 it also completes the names in `from … import`. If a terminal has trouble with all this, `PYTHON_BASIC_REPL=1` brings back the simple prompt. Nothing has changed in the language itself: what you type means the same. But for short experiments many people no longer need any extra tool."],
+      c: ["key","Since 3.13 you edit whole blocks at the prompt. Extra tools are needed less often."], on: ["repl"], o: {"mem":{"l":"The new shell","c":["a function of five lines","arrow up","the whole block returns"],"hl":[2]}},
+      f: [["repl","mem","good","arrow up"]], note: "PYTHON_BASIC_REPL=1 python   # the old prompt", m: ["a function of five lines","arrow up","the whole block returns"] },
+    { tag: "CONCEPT", n: "Ask the object", h: "How do you find out what a value can do?", 
+      p: ["You get an object from a library and do not know it. `type(ride)` tells you what it is. `dir(ride)` lists its names, `help(ride.start)` shows the description of one of them, and `vars(ride)` shows the data that it holds. With these four questions you find out more in a minute than by searching the web, and it is certain to fit the version that is installed here.",
+          "You can also stop in the middle of a program. `python -i report.py` runs the file and then gives you the prompt with all its names, also after an error. So you look at the values that led to the mistake. For a place deep inside a function, `breakpoint()` is better; the next lesson is about that. In both cases you are asking the real program and not your idea of it."],
+      c: ["key","`type`, `dir`, `help`, `vars`: four questions to an unknown object."], on: ["repl"], o: {"mem":{"l":"Ask the object","c":["ride, an unknown object","dir(ride)","its names"],"hl":[2]}},
+      f: [["repl","mem","good","dir(ride)"]], note: "python -i report.py", m: ["ride, an unknown object","dir(ride)","its names"] },
+    { tag: "CONCEPT", n: "The prompt with tools", h: "What does IPython add?", 
+      p: ["IPython is a package with its own prompt, `In [1]:`. A question mark shows help, `sum?`, and two show the source code. Commands with a percent sign are called magics, because they are not Python: `%timeit sum(rides)` measures with many repetitions, `%run report.py` runs a file and keeps its names, `%debug` opens the debugger after an error. A line with an exclamation mark goes to the shell, for example `!pip list`.",
+          "All inputs and results are numbered and kept, `Out[3]` is the third result. This is handy and has a price: a big table that was shown once stays in memory as long as `Out` refers to it, even after `del table`. And none of these commands work in a `.py` file. `%timeit` there is a `SyntaxError`. For measuring in a program use the module `timeit`, for shell commands `subprocess`."],
+      c: ["key","`?`, `%` and `!` belong to IPython and not to Python."], on: ["ipy"], o: {"mem":{"l":"The prompt with tools","c":["%timeit sum(rides)","thousands of runs","time per run"],"hl":[2]}},
+      f: [["ipy","mem","good","thousands of runs"]], note: "In [2]: %timeit sum(rides)", m: ["%timeit sum(rides)","thousands of runs","time per run"] },
+    { tag: "PROBLEM", n: "The old function", h: "Why does my correction have no effect?", 
+      p: ["You have imported `prices.py` at the prompt and found a mistake. You correct the file, save it and call the function again, and it still gives the old result. So you `import prices` once more. Still old. The reason is that Python loads a module only once per process. The second `import` finds it in `sys.modules` and only gives you the name again.",
+          "`importlib.reload(prices)` reads the file anew. But names that you fetched with `from prices import cost` still point to the old function, and existing objects keep their old class. In IPython `%load_ext autoreload` and `%autoreload 2` do the reloading before every input, and they repair many of these cases. If the behaviour gets strange, the only safe way is a new session. It costs a few seconds and saves half an hour of searching."],
+      c: ["warn","A second import does not read the file again."], bad: ["ipy"], o: {"mem":{"l":"The old function","c":["prices.py corrected","import prices again","still the old function"],"hl":[2]}},
+      f: [["ipy","mem","bad","import prices again"]], note: "importlib.reload(prices)", m: ["prices.py corrected","import prices again","still the old function"] },
+    { tag: "THEORY", n: "Two programs", h: "What is behind a notebook?", 
+      p: ["A notebook in Jupyter looks like a document with small boxes, the cells. In fact there are two parts. The page in the browser shows the text and the results. Somewhere else runs the kernel, an ordinary Python process with IPython inside. When you run a cell, its text is sent to the kernel, carried out there, and the result comes back and is stored below the cell.",
+          "The kernel does not know the page. It does not know what stands above or below, only what has been sent to it, in the order in which it arrived. All cells share one namespace. The number in brackets, `[7]`, says that this was the seventh input since the start. If you close the page, the kernel often goes on running and keeps its memory. If you stop it, all names are gone, although the results still stand on the page."],
+      c: ["key","The page shows, the kernel remembers. They know very little about each other."], on: ["kernel"], o: {"mem":{"l":"Two programs","c":["a cell","sent to the kernel","result below the cell"],"hl":[2]}},
+      f: [["kernel","mem","good","sent to the kernel"]], note: "In [7]:   # the seventh input of this kernel", m: ["a cell","sent to the kernel","result below the cell"] },
+    { tag: "PROBLEM", n: "The wrong order", h: "Why does the same notebook give two results?", 
+      p: ["Cell A contains `rides = [3, 5, 8]`. Cell B contains `rides = [r * 60 for r in rides]` and turns hours into minutes. Cell C shows the sum, 960. You change something in B, run it again, and C now says 57600. Cell B was carried out twice, so the minutes were multiplied by 60 once more. On the page everything looks right, because the page does not show how often a cell ran.",
+          "So a notebook is a program whose order you decide with the mouse. Look at the numbers: `[1]`, `[5]`, `[3]` from top to bottom means that nobody can read off how the result came about. The remedy is a cell that may run twice. Give the new value a new name, `minutes = [r * 60 for r in rides]`. Then B gives the same result each time, whatever happened before."],
+      c: ["warn","A cell that changes its own input gives a different result each time."], bad: ["kernel"], o: {"mem":{"l":"The wrong order","c":["cell B twice","hours × 60 × 60","57600, not 960"],"hl":[2]}},
+      f: [["kernel","mem","bad","hours × 60 × 60"]], note: "minutes = [r * 60 for r in rides]", m: ["cell B twice","hours × 60 × 60","57600, not 960"] },
+    { tag: "CASE", n: "The deleted cell", h: "Why does it work only on my computer?", 
+      p: ["In the morning you wrote a cell with `price = 4`. Later you deleted it, because it was no longer needed, you thought. The cell below calculates `sum(rides) * price` and shows 64. You send the notebook to a colleague. There the first run ends with `NameError: name 'price' is not defined`. For you it still works, because deleting a cell removes its text and not the name in the kernel.",
+          "This is called hidden state: the result depends on something that is no longer visible. It can also be a renamed variable whose old name is still in use, or a package that was installed by hand months ago. You cannot see such things by looking. There is only one test, and it takes one click: “Restart kernel and run all cells”. What does not survive this was never a result."],
+      c: ["warn","Deleting a cell does not delete its names."], bad: ["kernel"], o: {"mem":{"l":"The deleted cell","c":["price = 4, cell deleted","sum(rides) * price","64 here, NameError there"],"hl":[2]}},
+      f: [["kernel","mem","bad","sum(rides) * price"]], note: "Kernel → Restart and run all", m: ["price = 4, cell deleted","sum(rides) * price","64 here, NameError there"] },
+    { tag: "CONCEPT", n: "From top to bottom", h: "How do you keep a notebook honest?", 
+      p: ["Before you share a notebook or believe its number, restart it and run everything. If that takes an hour, the slow part belongs in a file of its own that stores its result. Put imports and settings into the first cell, one thought into each cell, and long functions into a module that you import. Then the notebook stays a story that can be read, with a few lines of code between the sentences.",
+          "The same check runs without a person: `jupyter nbconvert --to notebook --execute rides.ipynb` starts a fresh kernel, runs all cells in order and fails at the first error. That fits into a pipeline. Newer tools such as marimo go further. They know which cell uses which name and run dependent cells again by themselves, and deleting a cell removes its names. So the hidden state cannot arise there in the first place."],
+      c: ["key","Only “restart and run all” proves that the result belongs to the text."], on: ["cells"], o: {"mem":{"l":"From top to bottom","c":["rides.ipynb","fresh kernel, all cells","the same 64, or an error"],"hl":[2]}},
+      f: [["cells","mem","good","fresh kernel, all cells"]], note: "jupyter nbconvert --to notebook --execute rides.ipynb", m: ["rides.ipynb","fresh kernel, all cells","the same 64, or an error"] },
+    { tag: "TRADE-OFF", n: "Leave in time", h: "When does the code have to move out?", 
+      p: ["A notebook is excellent for looking at data, trying things and showing pictures with an explanation. It is weak where a program has to live long. An `.ipynb` file is JSON and contains the code, the results and the counters. After one more run without any change in the code, Git shows a difference. Two people who edit the same notebook get conflicts that nobody can read. And customer data from a table is stored in the repository as well.",
+          "So clear the results before the commit, for example with nbstripout, and move what lasts. As soon as a function is used twice, or a job is to run every night, it goes into a `.py` file with a test. The notebook imports it. In interviews this is a good answer to “do you use notebooks?”: yes, for exploring, and the way from there to tested code is short and planned."],
+      c: ["key","Explore in the notebook, keep what lasts in modules with tests."], on: ["cells"], o: {"mem":{"l":"Leave in time","c":["a function used twice","move it to rides.py","importable, tested"],"hl":[2]}},
+      f: [["cells","mem","good","move it to rides.py"]], note: "from rides import mean_hours", m: ["a function used twice","move it to rides.py","importable, tested"] },
+    { tag: "RECAP", n: "The right conversation", h: "Which tool for which question?", 
+      p: ["The question about the mean of the rides needs ten seconds at the prompt. The comparison of two ways of calculating goes to IPython, because `%timeit` is there. The evaluation of the whole summer with pictures becomes a notebook, and the function that every report needs lies in `rides.py`. Each tool is right as long as you know what stays in memory and who will need the result later.",
+          "When something behaves strangely, ask first what the session still remembers. An old module, a name whose cell is gone, a list that was converted twice: all these are not mistakes in the code that you are looking at. A new session or a restarted kernel shows it at once. Only then does it make sense to search in the lines themselves."],
+      c: ["key","Strange result? First restart, then search."], on: ["repl"], o: {"mem":{"l":"The right conversation","c":["rides = [3, 5, 8]","prompt, IPython, notebook, module","the right tool"],"hl":[2]}},
+      f: [["repl","mem","good","prompt, IPython, notebook, module"]], note: ">>> exit", m: ["rides = [3, 5, 8]","prompt, IPython, notebook, module","the right tool"],
+      table: [["Tool","Good for","Mind"],["Prompt","a quick question","gone after closing"],["IPython","measuring, trying","magics are not Python"],["Notebook","data and pictures","hidden state"],["Module","everything that lasts","needs tests"]] },
+  ],
+  code: { title: 'PYTHON', name: "prompt.py", src: `import code
+
+session = code.InteractiveConsole()          # the real prompt, fed by a program
+lines = [
+    "rides = [3, 5, 8]",
+    "sum(rides)",
+    "_ / 4",                                 # _ is the last result
+    "'bike'",                                # shown with repr
+    "print('bike')",                         # shown with str
+    "x = rides[0]",                          # a statement shows nothing
+    "None",
+    "_",                                     # None did not replace it
+    "for r in rides:",
+    "    r * 60",
+    "",
+]
+for line in lines:
+    print(">>>", line)
+    waiting = session.push(line)
+    if waiting:
+        print("    (not complete yet)")
+
+del session.locals["__builtins__"]
+print(sorted(session.locals))
+import builtins
+del builtins._                               # clean up for the next program`, out: `>>> rides = [3, 5, 8]
+>>> sum(rides)
+16
+>>> _ / 4
+4.0
+>>> 'bike'
+'bike'
+>>> print('bike')
+bike
+>>> x = rides[0]
+>>> None
+>>> _
+'bike'
+>>> for r in rides:
+    (not complete yet)
+>>>     r * 60
+    (not complete yet)
+>>> 
+180
+300
+480
+['__doc__', '__name__', 'r', 'rides', 'x']
+` },
+  codes: [{ title: 'PYTHON', name: "tiny_kernel.py", src: `class Kernel:
+    """Knows only what is sent to it, in the order of arrival."""
+    def __init__(self):
+        self.names, self.count = {}, 0
+
+    def run(self, cell):
+        self.count += 1
+        try:
+            exec(cell, self.names)
+        except Exception as e:
+            print(f"[{self.count}] {type(e).__name__}: {e}")
+
+page = {
+    "A": "rides = [3, 5, 8]",
+    "B": "rides = [r * 60 for r in rides]",
+    "C": "print('minutes:', sum(rides))",
+}
+kernel = Kernel()
+for name in "ABC":
+    kernel.run(page[name])
+print("B once more, then C:")
+kernel.run(page["B"])
+kernel.run(page["C"])
+
+page = {"P": "price = 4", "A": "rides = [3, 5, 8]", "T": "print('income:', sum(rides) * price)"}
+kernel = Kernel()
+for name in "PAT":
+    kernel.run(page[name])
+del page["P"]                                # the text is gone, the name is not
+print("cell P deleted:")
+kernel.run(page["T"])
+print("restart and run all:")
+kernel = Kernel()
+for name in page:
+    kernel.run(page[name])`, out: `minutes: 960
+B once more, then C:
+minutes: 57600
+income: 64
+cell P deleted:
+income: 64
+restart and run all:
+[2] NameError: name 'price' is not defined
+` }],
+  quiz: [["A script consists of the line `rides[0]`. What does it print?",["The first ride","Nothing","None"],1,"Showing the value of an expression is a service of the prompt. A script needs print."],["You delete a cell that contains `price = 4`. What happens to `price`?",["It stays in the kernel until the restart","It is deleted together with the cell","It gets the value None"],0,"The kernel does not know the page. That is how hidden state arises."],["What proves that a notebook’s result belongs to its text?",["The numbers in brackets are ascending","It was run today","Restart the kernel and run all cells"],2,"Only a fresh start shows whether everything needed is still on the page."]],
+  cheat: ["The prompt shows repr(value) of expressions; a script shows only what you print.","`_` is the last result, only at the prompt.","Since 3.13: edit whole blocks, F2 history, F3 paste, exit without brackets.","Unknown object: type, dir, help, vars. After an error: python -i file.py.","IPython: name?, %timeit, %run, %debug, !command. Not valid in .py files.","A second import does not reload: importlib.reload or a new session.","Notebook = page + kernel. The kernel keeps names of deleted cells.","Trust a notebook only after “Restart and run all”. Move lasting code to modules."],
+}),
+/* == end repl-notebooks == */
 };

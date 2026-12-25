@@ -658,4 +658,178 @@ def hidden(files):
     return sorted(f for f in files if f.endswith(".py") and f[:-3] in sys.stdlib_module_names)`],
 ],
 /* == end running-python == */
+/* == repl-notebooks == */
+'repl-notebooks': [
+  ["m", "You type `name` at the prompt and see `'Anna '`. What do the quotes tell you?", ["The variable was created in this session","It is a text, and it ends with a space","The text contains two quotation marks","The value is a constant"], 1, "The prompt shows `repr()`. With `print` the space at the end would be invisible."],
+  ["m", "Why does `x = 5` show nothing at the prompt?", ["The value 5 is too small to be shown","The output is switched off until `print` is used","An assignment is a statement and has no value to show","The assignment is carried out only when `x` is used"], 2, "Only expressions have a result. Type `x` afterwards to see it."],
+  ["m", "What does `_` contain in the interactive mode?", ["The last result that was shown","The last line that was typed","The last error message","The number of inputs so far"], 0, "It is set by the prompt and not by the language. In a script it is an ordinary name without a value."],
+  ["m", "After `for r in rides:` the prompt changes to `...`. What does this mean?", ["The loop is running and needs more time","The line contains a mistake","The output was shortened","The statement is not complete; Python waits for more"], 3, "An empty line ends the block. Only then is the whole block carried out."],
+  ["m", "What became easier with the new shell in Python 3.13?", ["Running programs without installing Python","Getting back a whole block and editing it","Measuring the time of single lines","Undoing assignments of earlier lines"], 1, "The arrow key brings back blocks instead of single lines. Measuring is still a matter for `timeit` or IPython."],
+  ["m", "A terminal shows strange characters with the new shell. What is the quickest help?", ["Install Python 3.12 next to it","Start with `python -O`","Set `PYTHON_BASIC_REPL=1`","Press F3 before every input"], 2, "The variable switches back to the simple prompt. The language itself is the same in both."],
+  ["m", "A script ends with an exception. You want to look at its variables afterwards. Which command helps?", ["`python -i script.py`","`python -m script.py`","`python -B script.py`","`python -c script.py`"], 0, "`-i` opens the prompt after the program, also after an error. All global names are still there."],
+  ["m", "What does `%timeit sum(rides)` do in IPython?", ["It runs the line once and shows the start time","It limits the running time of the line","It plans the line for a later time","It runs the line many times and shows the time per run"], 3, "A single run would be too short and too random. In a `.py` file you use the module `timeit`."],
+  ["m", "A colleague copies a line `%run setup.py` from IPython into a module. What happens?", ["The file is run at every import","SyntaxError: this is not Python","The line is treated as a comment","NameError: `run` is not defined"], 1, "Magics are commands of IPython. The normal parser does not know them."],
+  ["m", "You change `prices.py` and write `import prices` again in the same session. What is the effect?", ["The new version is loaded","An ImportError, since the module is loaded already","None: the loaded module is used again","Both versions exist side by side"], 2, "Python loads a module once per process and finds it in `sys.modules`. `importlib.reload` or a new session helps."],
+  ["m", "After `from prices import cost` and `importlib.reload(prices)`, what does `cost` refer to?", ["Still the old function","The new function","Nothing; the name is deleted","The module `prices`"], 0, "`reload` renews the names in the module. Your own name was bound earlier and is not touched."],
+  ["m", "What is the kernel of a notebook?", ["The file with the ending `.ipynb`","The part of the page that draws the pictures","A server that shares the notebook with others","A Python process that runs the cells and keeps the names"], 3, "Page and kernel are separate. The page sends text, the kernel sends back results."],
+  ["m", "From top to bottom the cells carry the numbers `[1]`, `[7]`, `[4]`. What does this tell you?", ["Three cells were deleted","The second cell contains seven lines","The cells did not run in the order in which they stand","The kernel was restarted seven times"], 2, "The number counts the inputs of the kernel. The result may depend on an order that nobody can see any more."],
+  ["m", "A cell contains `prices = [p * 1.1 for p in prices]`. Why is it risky?", ["List comprehensions are slow in notebooks","Each further run raises the prices again","`prices` is not allowed as a name","The list is deleted after the cell"], 1, "The cell changes its own input. A new name for the result makes repeated runs harmless."],
+  ["m", "A notebook works for you, but a colleague gets a NameError. What is the most likely cause?", ["The colleague uses a different browser","The file was damaged while sending","Notebooks run only on the computer of their author","A cell that defined the name was deleted"], 3, "In your kernel the name still exists. “Restart and run all” would have shown it to you."],
+  ["m", "A big table stays in memory in IPython although you wrote `del table`. What still refers to it?", ["The stored result in `Out`","The history of typed lines","The `%timeit` magic","The file on the disk"], 0, "A result that was displayed is kept under its number. `%reset -f out` or a new session frees it."],
+  ["m", "Why are notebooks awkward in Git?", ["Git can store only files with one line per statement","They are encrypted by Jupyter","Results and counters are stored in the file and change with each run","They may not be larger than one megabyte"], 2, "The file is JSON. Clearing the output before the commit makes the differences smaller, and keeps data out of the repository."],
+  ["m", "What does `jupyter nbconvert --execute` give you in a pipeline?", ["A faster notebook, because it is compiled","A fresh run from top to bottom that fails at the first error","A check of the spelling in the text cells","A copy without the text cells"], 1, "It is “restart and run all” without a person. So hidden state is noticed before others are affected."],
+  ["m", "A function in a notebook is needed by a second notebook. What is the right step?", ["Copy the cell into the second notebook","Open both notebooks with the same kernel","Run the first notebook from the second one","Move it into a module and import it in both"], 3, "A module can be tested, and a correction reaches both. Two copies soon differ."],
+  ["m", "Which question is best answered with the plain prompt?", ["What does `\"a,b,\".split(\",\")` return?","How did sales develop over the last year?","How does the nightly job report failures?","Which of two versions was faster last month?"], 0, "A question about one expression needs ten seconds and leaves nothing worth keeping."],
+  ["o", `import sys
+import io, contextlib
+f = io.StringIO()
+with contextlib.redirect_stdout(f):
+    sys.displayhook("bike")
+    sys.displayhook(None)
+    print("bike")
+print(f.getvalue().split())`, ["['bike', 'bike']","[\"'bike'\", \"'bike'\"]","[\"'bike'\", 'bike']","[\"'bike'\", 'None', 'bike']"], 2, "`sys.displayhook` is what the prompt calls for each result. It shows `repr` and leaves out None, while `print` shows `str`."],
+  ["o", `import code
+s = code.InteractiveConsole()
+print(s.push("if True:"), end=" ")
+print(s.push("    x = 1"), end=" ")
+print(s.push(""), s.locals["x"])`, ["False False True 1","True True False 1","True False False 1","True True True 1"], 1, "`push` answers whether more lines are needed. Only the empty line completes the block, and then it runs."],
+  ["o", `names = {}
+for cell in ("a = 2", "a = a * 3", "a = a * 3"):
+    exec(cell, names)
+print(names["a"])`, ["6","2","18","NameError"], 2, "The second cell ran twice and changed its own input: 2, 6, 18. This is how a notebook gets a wrong number."],
+  ["o", `names = {}
+cells = ["price = 4", "total = 16 * price"]
+for c in cells:
+    exec(c, names)
+cells.pop(0)
+exec(cells[0], names)
+print(names["total"])`, ["64","0","NameError","16"], 0, "The text of the first cell is gone, but `price` is still in the namespace. A fresh one would give a NameError."],
+  ["o", `def run_all(cells):
+    names = {}
+    for c in cells:
+        exec(c, names)
+    return names
+try:
+    run_all(["total = 16 * price"])
+    print("fine")
+except NameError as e:
+    print(e.name)`, ["fine","total","None","price"], 3, "The fresh namespace shows what is missing. The exception stores the unknown name since Python 3.10."],
+  ["o", `import math
+old = math
+import math
+print(old is math)`, ["False","True","ImportError","None"], 1, "The second import finds the loaded module in `sys.modules`. Nothing is read or run again."],
+  ["o", `import types
+m = types.ModuleType("prices")
+exec("def cost(): return 1", m.__dict__)
+cost = m.cost
+exec("def cost(): return 2", m.__dict__)
+print(cost(), m.cost())`, ["2 2","1 1","1 2","2 1"], 2, "This is what a reload does: the module gets a new function, while the name fetched earlier keeps the old one."],
+  ["o", `text = "5 "
+print(repr(text), text == "5", len(text))`, ["'5 ' False 2","5 False 2","'5 ' True 2","'5 ' False 1"], 0, "The space at the end is visible only with `repr`. The prompt shows this form without being asked."],
+  ["o", `class Ride:
+    def __init__(self, h):
+        self.h = h
+    def __str__(self):
+        return f"{self.h} hours"
+print([Ride(3)][0], "|", vars(Ride(3)))`, ["[3 hours] | {'h': 3}","3 hours | h=3","{'h': 3} | 3 hours","3 hours | {'h': 3}"], 3, "`vars` shows the data of an object. `print` uses `__str__`; the prompt alone would show the form of `__repr__`."],
+  ["o", `try:
+    compile("%timeit sum([1])", "cell", "exec")
+    print("ok")
+except SyntaxError:
+    print("not Python")`, ["ok","not Python","1","ValueError"], 1, "A line cannot begin with the operator `%`. IPython catches such lines before Python sees them."],
+  ["o", `class Kernel:
+    def __init__(self):
+        self.n, self.names = 0, {}
+    def run(self, cell):
+        self.n += 1
+        exec(cell, self.names)
+        return self.n
+k = Kernel()
+order = {}
+for name, cell in [("A", "x = 1"), ("B", "x += 1"), ("A", "x = 1")]:
+    order[name] = k.run(cell)
+print(order, k.names["x"])`, ["{'A': 1, 'B': 2} 2","{'A': 1, 'B': 2} 1","{'A': 3, 'B': 2} 1","{'A': 3, 'B': 2} 2"], 2, "Cell A shows the number of its last run. From its place on the page you would expect 2 for `x`."],
+  ["o", `hours = [3, 5]
+for _ in range(2):
+    minutes = [h * 60 for h in hours]
+print(minutes, hours)`, ["[180, 300] [3, 5]","[10800, 18000] [3, 5]","[180, 300] [180, 300]","[10800, 18000] [180, 300]"], 0, "The result has a name of its own, so the input stays as it is. The cell can run as often as you like."],
+  ["t", "What is hidden state in a notebook, and how do you protect yourself?", "The kernel keeps all names in the order in which cells ran, not in the order on the page. A deleted cell, an old variable or a cell that ran twice influences results without being visible. I give results new names instead of changing the input, keep cells small, and before sharing I restart the kernel and run all cells. In the pipeline `nbconvert --execute` does the same."],
+  ["t", "When do you use a notebook at work and when a module?", "I use a notebook to look at new data, to compare ideas and to show pictures with an explanation. As soon as something is used a second time, runs regularly or is needed by others, it moves into a module with tests. The notebook then imports it and stays short. This keeps the freedom of trying things and avoids copies of functions that slowly drift apart."],
+  ["t", "Explain the difference between `repr` and `str` using the prompt.", "The prompt shows a result with `repr`: a form for developers that is as exact as possible, with quotes around texts and visible special characters. `print` uses `str`, a form for readers. That is why `'5'` and 5 look different at the prompt but the same with `print`. In a list the elements are always shown with `repr`. For log messages about strange input I therefore write `{value!r}`."],
+  ["t", "You correct a module, but your session still shows the old behaviour. What is going on, and what are your options?", "A module is loaded once per process and kept in `sys.modules`; a second import only looks it up. `importlib.reload(module)` runs the file again, but names fetched with `from ... import` and existing objects keep the old code. In IPython autoreload handles many of these cases. If in doubt I start a new session, because a half-renewed state causes errors that do not exist in the real program."],
+  ["t", "How would you review a colleague’s notebook?", "First I restart it and run everything. If that fails or gives another number, we need not discuss the rest. Then I look at whether the inputs are named and dated, whether cells change their own input, and whether results are explained in words. Functions that are used often should be in a module. I also check that no passwords and no customer data are stored in the output, since it lies in the file."],
+  ["t", "Which possibilities do you have to look into a running or crashed script interactively?", "With `python -i script.py` the prompt opens after the end or the error, and all global names are available. `breakpoint()` stops at a chosen line and also shows local names. After a crash `python -m pdb script.py` or `pdb.pm()` leads into the frame in which it happened; in IPython `%debug` does this. For a short look at unknown objects `type`, `dir`, `vars` and `help` are enough."],
+  ["t", "What are IPython magics, and why do they not belong in modules?", "They are commands that begin with a percent sign and are handled by IPython before Python sees the line: `%timeit` measures, `%run` starts a file, `%autoreload` renews modules. For the normal parser they are syntax errors. So code that is copied from a notebook into a module must be cleaned. For the same purposes there are `timeit`, `runpy` or imports, and `subprocess` for commands of the shell."],
+  ["t", "Why does a notebook file cause trouble in Git, and what can a team do about it?", "It is JSON with code, results, pictures and counters. A new run changes it although no line of code is different, and conflicts are hard to solve. The team can clear the output automatically before the commit, for example with nbstripout, or pair each notebook with a text version through jupytext. Tools such as nbdime show readable differences. Above all, lasting code should be in modules, so that notebooks stay short."],
+  ["t", "A kernel uses more and more memory during the day. Where do you look?", "All global names of the session live until the restart: old tables, copies with new names, models. IPython also keeps displayed results in `Out`, so a big table can survive its `del`. I look at the names with `%whos`, delete what is not needed, and avoid ending a cell with a huge object. For large steps I put the work into a function, since its local names disappear at the end. A restart frees everything."],
+  ["t", "Is the interactive mode still useful when you have an AI assistant and a good editor?", "Yes, because it shows what this version with this data really does. A suggestion about a library function can be tried in seconds, with the installed version and with awkward values such as an empty list. The answer is a fact and not a guess. I also use it to look at objects from a library, with `dir` and `help`. What proves useful there becomes a test in the project."],
+  ["c", "A tiny kernel", "Write a class `Kernel` with `run(cell)` and `restart()`. `run` carries out the text in a common namespace and returns the number of the input: 1, 2, 3 … The dictionary `names` is the namespace. A cell with an error still counts, and the exception goes to the caller. `restart` forgets all names and counts from 1 again.", `class Kernel:
+    def __init__(self):
+        self.names = {}
+        self.count = 0
+
+    def run(self, cell):
+        exec(cell, {})
+        self.count += 1
+        return self.count
+
+    def restart(self):
+        self.names = {}`, `k = Kernel()
+assert k.run("a = 2") == 1
+assert k.run("b = a * 3") == 2, "names stay from cell to cell"
+assert k.names["b"] == 6
+try:
+    k.run("c = unknown")
+except NameError:
+    pass
+else:
+    raise AssertionError("the error must reach the caller")
+assert k.run("d = 1") == 4, "the failed cell counts too"
+k.restart()
+assert "a" not in k.names
+assert k.run("a = 1") == 1`, `class Kernel:
+    def __init__(self):
+        self.restart()
+
+    def run(self, cell):
+        self.count += 1
+        number = self.count
+        exec(cell, self.names)
+        return number
+
+    def restart(self):
+        self.names = {}
+        self.count = 0`],
+  ["c", "Is the notebook honest?", "Write `honest(cells)`. `cells` is a list of texts in the order of the page. Return True if a fresh run from top to bottom works without an error, otherwise False. Each call starts with an empty namespace.", `names = {}
+
+def honest(cells):
+    for cell in cells:
+        exec(cell, names)
+    return True`, `assert honest(["a = 1", "b = a + 1"]) is True
+assert honest(["b = a + 1"]) is False, "a comes from an earlier call"
+assert honest(["b = a + 1", "a = 1"]) is False, "wrong order"
+assert honest(["x = ("]) is False, "a syntax error is an error too"
+assert honest([]) is True`, `def honest(cells):
+    names = {}
+    for cell in cells:
+        try:
+            exec(cell, names)
+        except Exception:
+            return False
+    return True`],
+  ["c", "Which cells must run again?", "Write `outdated(runs)`. `runs` is a list with the number of the last run of each cell, from top to bottom; None means never run. Return the positions (from 0) of all cells that never ran or ran earlier than some cell above them.", `def outdated(runs):
+    return [i for i, n in enumerate(runs) if n is None]`, `assert outdated([1, 2, 3]) == []
+assert outdated([1, 7, 4]) == [2], "4 ran before the 7 above it"
+assert outdated([5, 2, 3]) == [1, 2]
+assert outdated([1, None, 2]) == [1], "a cell that never ran does not disturb the others"
+assert outdated([]) == []`, `def outdated(runs):
+    result, latest = [], 0
+    for i, number in enumerate(runs):
+        if number is None or number < latest:
+            result.append(i)
+        else:
+            latest = number
+    return result`],
+],
+/* == end repl-notebooks == */
 };
