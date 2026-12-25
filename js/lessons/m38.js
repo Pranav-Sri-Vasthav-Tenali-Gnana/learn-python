@@ -1274,4 +1274,193 @@ def next_job(conn):                                          # a table as a queu
   cheat: ["Block instead of commit and rollback by hand; `except` outside the block.","Whoever knows the whole job commits; helper functions never do.","Nested block = savepoint: undoes only the inner part.","Lost update: `UPDATE … SET n = n - ? WHERE n >= ?` and `rowcount`.","Read, calculate, write: `FOR UPDATE`; people with forms: `version`.","Rule over several rows: `SERIALIZABLE`, repeat on 40001 and 40P01.","Lock in a fixed order (by id) against deadlocks.","No email or HTTP call inside: outbox; double click: key + `UNIQUE`."],
 }),
 /* == end transactions-python == */
+/* == sql-injection-python == */
+'sql-injection-python': lesson({
+  min: 32,
+  learn: ["Explain how data turns into SQL","Recognise injectable code in a review, also in ORM code","Pass values, lists and LIKE patterns safely","Let users choose columns and sorting without risk","Build SQL with t-strings (Python 3.14)","Add further walls: rights, checks, limits"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["input","Input","user","search text, sorting"],["code","Your code","code","builds the SQL"],["db","Database","db","parses and runs"],["wall","Walls","shield","rights, lists, linters"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The search box", h: "What can a search box give away?", 
+      p: ["A shop for lamps has a search box. Whoever types `lamp` sees lamps. The code behind it is one line: `f\"SELECT name, price FROM product WHERE name LIKE '%{q}%'\"`. One day somebody types a text with a quote in it, and instead of lamps the page shows the email addresses and password hashes of all customers. No server was broken into and no password guessed. The database did exactly what it was told, and it was told by the visitor.",
+          "SQL injection has been known since 1998, has a simple and complete cure, and still appears every year in the lists of the most frequent holes. Not because people do not know placeholders. The holes are in the places where a placeholder does not fit: sorting, column names, `LIKE`, lists, raw SQL in an ORM. This lesson shows how the attack works, so that you recognise it, and then goes through all these places in our shop."],
+      c: ["key","Injection is not a trick against the database. It is your program that lets the visitor write SQL."], on: ["input"], o: {"mem":{"l":"The search box","c":["a text with a quote","f-string","the visitor writes SQL"],"hl":[2]}},
+      f: [["input","mem","good","f-string"]], note: "f\"… WHERE name LIKE '%{q}%'\"   # the hole", m: ["a text with a quote","f-string","the visitor writes SQL"] },
+    { tag: "THEORY", n: "Data becomes code", h: "What exactly goes wrong?", 
+      p: ["The database receives a text and takes it apart into words: `SELECT`, names, operators, values. What is a value, it sees by the quotes around it. If the input contains a quote, the value ends there, and everything after it is read as SQL. With `--` the attacker makes the rest of your statement a comment, so that it does not disturb. The database cannot know which part came from you and which from the visitor, since it only sees one text.",
+          "That is the heart of the matter: two languages in one string, and the border between them is a character that the data itself may contain. The same mistake exists in many places. In HTML it is called cross-site scripting, in the shell command injection, in templates template injection. The cure is always similar too: do not mix, but hand over code and data separately, or let a tool do the escaping that knows the target language."],
+      c: ["key","One text for code and data: whoever controls the data can move the border."], on: ["db"], o: {"mem":{"l":"Data becomes code","c":["x' OR 1=1 --","put between two quotes","the condition is true for every row"],"hl":[2]}},
+      f: [["db","mem","good","put between two quotes"]], note: "… WHERE name = 'x' OR 1=1 --'", m: ["x' OR 1=1 --","put between two quotes","the condition is true for every row"] },
+    { tag: "CASE", n: "What attackers get", h: "Which three things are done with it?", 
+      p: ["First, breaking a condition open. In a login, `WHERE name = '{n}' AND pw = '{p}'`, the name `ann' --` is enough: the check of the password has become a comment. Second, reading foreign tables. `UNION SELECT email, pw_hash FROM customer` adds rows to your product list, and the page shows them neatly in the table. The names of tables can be read from the database itself, `sqlite_master` or `information_schema`, so secret names do not help.",
+          "Third, changing data. Whether a second statement after a semicolon runs depends on the driver. `sqlite3` refuses with “You can only execute one statement at a time”, and psycopg 3 refuses it as soon as there are parameters. But an injection into an `UPDATE` needs no semicolon: `SET email = '{e}'` with `x', is_admin = 1 --` is enough. In PostgreSQL a user with many rights can even start programs on the server. So it is not only about reading."],
+      c: ["warn","Even without a semicolon: login passed, foreign tables read, rights changed."], bad: ["db"], o: {"mem":{"l":"What attackers get","c":["ann' -- as a name","AND pw = … is a comment","logged in without a password"],"hl":[2]}},
+      f: [["db","mem","bad","AND pw = … is a comment"]], note: "' UNION SELECT email, pw_hash FROM customer --", m: ["ann' -- as a name","AND pw = … is a comment","logged in without a password"] },
+    { tag: "CONCEPT", n: "Blind injection", h: "Is it safe if the page shows no data and no errors?", 
+      p: ["“We show no error messages, so nobody can see anything.” That is not enough. The attacker asks questions that can be answered with yes or no. `lamp' AND (SELECT substr(pw_hash,1,1) FROM customer WHERE id=1) = 'a' --`: if lamps appear, the first character is an a. If not, he tries b. In this way a program reads a whole table, letter by letter, in some minutes. This is called blind injection.",
+          "Even if the page always looks the same, there is time. `pg_sleep(5)` in the condition makes the answer slow if the guess is right. So a hole that you cannot see is still a hole. For you this has two consequences. Hiding errors is right, since they give hints, but it is not a cure. And in your logs such an attack is noticeable: thousands of nearly equal requests with quotes, or a search that suddenly takes five seconds."],
+      c: ["warn","A yes or no is enough to read everything. Hiding errors does not close the hole."], bad: ["db"], o: {"mem":{"l":"Blind injection","c":["is the first letter an a?","lamps appear or not","one more letter known"],"hl":[2]}},
+      f: [["db","mem","bad","lamps appear or not"]], note: "… AND substr(secret, 1, 1) = 'a'", m: ["is the first letter an a?","lamps appear or not","one more letter known"] },
+    { tag: "PROBLEM", n: "Cleaning it yourself", h: "Why not simply replace the quotes?", 
+      p: ["`q.replace(\"'\", \"''\")` looks clever and even works in the simple case. But it fails in others. In `WHERE id = {id}` there are no quotes at all, so `7 OR 1=1` passes. In MySQL a backslash escapes too, so `\\'` becomes `\\''`, and the second quote is free again. Some old character sets swallow the backslash with the character before it. And one day somebody forgets the call in one of eighty places.",
+          "Forbidding words such as `SELECT` or `UNION` is worse still. It is passed with `UnIoN`, comments or codings, and it annoys honest people: a customer called O’Brien, or the search for “union jack”. The basic mistake is trying to recognise bad input. There is no bad input. O’Brien is a name, and `x' OR 1=1` is a strange but permitted search text. The only question is whether it arrives as a value."],
+      c: ["warn","No replacing, no forbidden words. Do not clean the input, separate it from the SQL."], bad: ["code"], o: {"mem":{"l":"Cleaning it yourself","c":["id = \"7 OR 1=1\"","quotes doubled","nothing to double: the hole stays"],"hl":[2]}},
+      f: [["code","mem","bad","quotes doubled"]], note: "f\"… WHERE id = {id.replace(chr(39), '')}\"   # still open", m: ["id = \"7 OR 1=1\"","quotes doubled","nothing to double: the hole stays"] },
+    { tag: "SOLUTION", n: "Placeholders", h: "Why is this the complete cure for values?", 
+      p: ["`conn.execute(\"SELECT … WHERE name = ?\", (q,))`. The text is fixed and stands in your source code. The value goes beside it. The database has finished parsing the statement before it looks at the value, so the value cannot change its structure any more, whatever is in it. A quote is then only a character. This is not a filter that could be got round but a different way of transport. It is also shorter to write.",
+          "A good test in a review is simple: is the first argument of `execute` a constant? If it is put together with `f\"\"`, `+`, `%` or `.format`, look closely. It may still be right, for example if only placeholders or names from a fixed list are inserted, but then the reason should be visible right there. “This value comes from our own database” is no reason, as we will see. “It is a number” is one only if `int()` stands in front of it."],
+      c: ["key","The first argument is a constant from your code. Everything variable stands in the second one."], on: ["code"], o: {"mem":{"l":"Placeholders","c":["q = \"x' OR 1=1 --\"","WHERE name = ?","0 rows: no lamp has this name"],"hl":[2]}},
+      f: [["code","mem","good","WHERE name = ?"]], note: "conn.execute(\"SELECT … WHERE name = ?\", (q,))", m: ["q = \"x' OR 1=1 --\"","WHERE name = ?","0 rows: no lamp has this name"] },
+    { tag: "PROBLEM", n: "Sorting", h: "How may a visitor choose the column?", 
+      p: ["The list can be sorted: `?sort=price`. A placeholder does not help, for `ORDER BY ?` sorts by the constant text “price”, that is not at all. So many write `f\"ORDER BY {sort}\"`, and the hole is back, in a place where nobody looks. An attacker writes `(CASE WHEN (SELECT …) THEN price ELSE name END)` and reads the answer from the order of the lamps. This is probably the most frequent injection in modern programs.",
+          "The cure is a fixed list, a dictionary from allowed word to SQL: `SORT = {\"price\": \"price\", \"newest\": \"created DESC\"}`. Then `order = SORT[sort]`, and an unknown word gives a 400 or the standard sorting. What goes into the SQL now comes from your source code, only the choice comes from the visitor. The same holds for ascending and descending, for column names in an export, and for table names per customer."],
+      c: ["key","For names and keywords: a dictionary of allowed ones. The visitor chooses, your code delivers the SQL."], bad: ["input"], o: {"mem":{"l":"Sorting","c":["?sort=price","SORT[\"price\"]","\"price ASC\" from your own code"],"hl":[2]}},
+      f: [["input","mem","bad","SORT[\"price\"]"]], note: "ORDER = {\"cheap\": \"price ASC\", \"new\": \"id DESC\"}", m: ["?sort=price","SORT[\"price\"]","\"price ASC\" from your own code"] },
+    { tag: "CONCEPT", n: "Quoting names", h: "What if the names are really unknown?", 
+      p: ["A tool for tables, an importer for CSV files: here the names of columns are only known while running. Then they have to be quoted as names, in SQL with double quotes, and a double quote inside is doubled: `'\"' + name.replace('\"', '\"\"') + '\"'`. MySQL uses backticks. Better take the tool of your driver: `sql.Identifier(name)` in `psycopg.sql`, which is put together with `sql.SQL(\"SELECT {} FROM {}\").format(...)`. SQLAlchemy has `quoted_name` and quotes by itself.",
+          "But quoting only prevents that a name turns into SQL. It does not say whether the visitor may see this column. `\"pw_hash\"` is correctly quoted and still a leak. So first check against the columns that really exist and are allowed, for example from `cursor.description` or `information_schema`, and then quote. In SQLite there is one more surprise: a name in double quotes that does not exist can be taken as a text, without an error."],
+      c: ["warn","Quoting makes a name harmless, but not allowed. Check the list as well."], on: ["code"], o: {"mem":{"l":"Quoting names","c":["total\"; DROP","sql.Identifier","\"total\"\"; DROP\" is just a strange name"],"hl":[2]}},
+      f: [["code","mem","good","sql.Identifier"]], note: "sql.SQL(\"SELECT {} FROM {}\").format(sql.Identifier(col), sql.Identifier(tab))", m: ["total\"; DROP","sql.Identifier","\"total\"\"; DROP\" is just a strange name"] },
+    { tag: "CONCEPT", n: "LIKE", h: "What do percent and underscore do in a search?", 
+      p: ["In `LIKE` two characters have a meaning: `%` for any number of characters, `_` for exactly one. The pattern belongs into the value and not into the SQL: `WHERE name LIKE ?` with `(f\"%{q}%\",)`. `LIKE '%?%'` does not work, because inside quotes the question mark is a normal character. So the injection is closed. But the visitor can still type `%` himself and gets everything, and `50%` finds “500 W” too.",
+          "This is no hole in the sense of SQL, but it can be a problem: wrong results, or a pattern such as `%a%b%c%d%` that keeps the database busy. If you want to search literally, escape the three characters and say with which one: `LIKE ? ESCAPE '\\'`. The backslash first, then `%` and `_`. SQLAlchemy does it with `column.contains(q, autoescape=True)`, Django with `name__contains=q`. Also limit the length of the search text."],
+      c: ["key","The `%` signs belong into the value. Escape `%` and `_` of the user if they are meant literally."], on: ["db"], o: {"mem":{"l":"LIKE","c":["q = \"50%\"","'%50\\%%' ESCAPE '\\'","finds “50% off”, not “500 W”"],"hl":[2]}},
+      f: [["db","mem","good","'%50\\%%' ESCAPE '\\'"]], note: "pattern = \"%\" + escape_like(q) + \"%\"", m: ["q = \"50%\"","'%50\\%%' ESCAPE '\\'","finds “50% off”, not “500 W”"] },
+    { tag: "CONCEPT", n: "Lists", h: "How do you pass 3 or 300 ids?", 
+      p: ["`WHERE id IN (?)` with a list does not work, since one placeholder is one value. In psycopg write `= ANY(%s)` and pass the list. In `sqlite3` you build the placeholders, not the values: `marks = \", \".join(\"?\" * len(ids))`, then `f\"… IN ({marks})\"` and the ids as parameters. This is an f-string in SQL and still safe, for only question marks are inserted. A short comment there helps everybody who reviews it.",
+          "Two edges. An empty list gives `IN ()`, which SQLite accepts but PostgreSQL refuses, so answer directly without a query. And there are limits: SQLite allows 32,766 parameters, PostgreSQL 65,535 per statement. For very many ids put them into a temporary table and join it, or pass them as JSON: `WHERE id IN (SELECT value FROM json_each(?))` needs only a single parameter. SQLAlchemy does all this with `column.in_(ids)`."],
+      c: ["key","Put together the question marks, never the values."], on: ["code"], o: {"mem":{"l":"Lists","c":["ids = [3, 5, 9]","\"?, ?, ?\"","IN (?, ?, ?) with three values"],"hl":[2]}},
+      f: [["code","mem","good","\"?, ?, ?\""]], note: "marks = \", \".join(\"?\" * len(ids))", m: ["ids = [3, 5, 9]","\"?, ?, ?\"","IN (?, ?, ?) with three values"] },
+    { tag: "CONCEPT", n: "Optional filters", h: "How do you build a query from ten optional fields?", 
+      p: ["The advanced search has name, price from, price to and colour, and each may be missing. Do not write sixteen queries. Collect two lists side by side: conditions with placeholders, and their values. `if price_to: where.append(\"price <= ?\"); values.append(price_to)`. At the end `\" AND \".join(where)`, and if the list is empty, no `WHERE`. All texts are constants of your code. The values never touch the SQL. That is the pattern of every query builder.",
+          "When this gets too long, SQLAlchemy Core is the better tool: `stmt = select(p)`, and then `stmt = stmt.where(p.c.price <= x)` step by step. There the conditions are objects, and the text is only made at the end. That is also what an ORM does with your filters. What you should not do is the trick `WHERE (? IS NULL OR price <= ?)` for ten fields: it is safe, but the planner often finds no good plan for it."],
+      c: ["key","Two lists that grow together: conditions with `?`, and values."], on: ["code"], o: {"mem":{"l":"Optional filters","c":["price_to = 50, colour = None","one condition","WHERE price <= ? with [50]"],"hl":[2]}},
+      f: [["code","mem","good","one condition"]], note: "sql = base + (\" WHERE \" + \" AND \".join(where) if where else \"\")", m: ["price_to = 50, colour = None","one condition","WHERE price <= ? with [50]"] },
+    { tag: "PROBLEM", n: "Holes in the ORM", h: "Is an ORM safe by itself?", 
+      p: ["Normal methods, yes: `filter(name=q)` and `where(P.name == q)` use placeholders. But every ORM has a door for raw SQL. In SQLAlchemy `text(f\"name = '{q}'\")`, in Django `raw()`, `extra()`, `RawSQL()` and `cursor.execute()`. These doors are safe if you use their parameters, `text(\"name = :q\")` with `{\"q\": q}`, and open if you use an f-string. Search your project for these words, there are usually few places.",
+          "Two further ones surprise people. `filter(**request.GET)` in Django is no SQL injection, but the visitor may then ask for any field, even `customer__pw_hash__startswith=a`. And second-order injection: a name with a quote is stored safely, and later a nightly script reads it “from our own database” and builds SQL with it. Where a value comes from does not matter. What matters is whether it is inserted into a text."],
+      c: ["warn","Look for `text(f\"`, `raw(f\"`, `extra(`, `execute(f\"`. And do not trust values just because they are your own."], bad: ["code"], o: {"mem":{"l":"Holes in the ORM","c":["text(f\"name = '{q}'\")","in an ORM project","just as open as before"],"hl":[2]}},
+      f: [["code","mem","bad","in an ORM project"]], note: "session.execute(text(\"… WHERE name = :q\"), {\"q\": q})", m: ["text(f\"name = '{q}'\")","in an ORM project","just as open as before"] },
+    { tag: "VERSION", n: "t-strings", h: "Can it be as comfortable as an f-string?", v: "Python 3.14", 
+      p: ["Python 3.14 brought template strings. `t\"SELECT … WHERE name = {q}\"` looks like an f-string but does not give a `str`. It gives a `Template` object that keeps the fixed parts and the values apart. A function can walk through it: fixed parts go into the SQL, and for each `Interpolation` it writes a placeholder and notes the value. The way of writing that used to be the mistake is now the right one, provided the function receives a template.",
+          "psycopg has supported this since version 3.3: `conn.execute(t\"… WHERE id = {id}\")`. With a format such as `{column:i}` you say that a name is meant, which is then quoted. Your own function for `sqlite3` needs about ten lines, and we write it below. Important: it must refuse a normal `str` with a `TypeError`. For between `t\"…\"` and `f\"…\"` there is only one letter, and otherwise a slip of the finger opens the hole again."],
+      c: ["key","A t-string is not a text but parts and values. The driver makes placeholders from them."], on: ["code"], o: {"mem":{"l":"t-strings","c":["t\"name = {q}\"","strings and interpolations","\"name = ?\" and [q]"],"hl":[2]}},
+      f: [["code","mem","good","strings and interpolations"]], note: "conn.execute(t\"SELECT * FROM product WHERE id = {product_id}\")   # psycopg 3.3", m: ["t\"name = {q}\"","strings and interpolations","\"name = ?\" and [q]"] },
+    { tag: "THEORY", n: "More walls", h: "What helps if a hole remains?", 
+      p: ["Think in layers. The database user of the web page is not the owner of the tables. It may read products and write orders, but not change tables, and it does not see the column with the hashes at all. Migrations use another user. Reports use a read-only one. Then a hole stays a hole but no longer gives away everything. `statement_timeout` ends queries that run for too long, and passwords are only stored as slow hashes.",
+          "Before that, machines can search. Ruff has the rule `S608` for SQL put together from strings, from Bandit. Type checkers know `LiteralString` since Python 3.11: a parameter with this type accepts only texts from the source code, no input, and psycopg uses it for `execute`. In tests put a quote into every input field: an error 500 is the first sign of a hole. A firewall for web programs is a help for the time until the repair, not a replacement for it."],
+      c: ["key","Few rights, a time limit, Ruff `S608`, `LiteralString`, and a quote in every test."], on: ["wall"], o: {"mem":{"l":"More walls","c":["def run(sql: LiteralString)","run(f\"… {q}\")","the type checker complains"],"hl":[2]}},
+      f: [["wall","mem","good","run(f\"… {q}\")"]], note: "GRANT SELECT (id, name, price) ON product TO web;", m: ["def run(sql: LiteralString)","run(f\"… {q}\")","the type checker complains"] },
+    { tag: "RECAP", n: "The shop is closed", h: "What do we keep?", 
+      p: ["The search now has four pieces: the pattern with escaped percent signs as a value, the filters as two lists, the sorting from a dictionary, the page limited to 50 rows. The login compares the hash in Python and not in the `WHERE`. In the project there are three places left with raw SQL, all with parameters and a comment. Ruff watches over the rest in the pipeline, and the web user can no longer read hashes.",
+          "For an interview the short answer is: “Values as parameters, names from a fixed list.” The better one goes on: why this works, namely because parsing is finished before the value arrives. Where it does not work, that is with names. What an ORM does not do for you. And which walls stand behind. If you are then shown code, look first at the first argument of each `execute`. With this lesson the module ends, and SQLAlchemy takes over much of this work in the next one."],
+      c: ["key","Values as parameters, names from a fixed list, and never trust the origin of a text."], on: ["wall"], o: {"mem":{"l":"The shop is closed","c":["value / name / keyword / list","? / Identifier / dictionary / marks","four places, four answers"],"hl":[2]}},
+      f: [["wall","mem","good","? / Identifier / dictionary / marks"]], note: "execute(CONSTANT, values)", m: ["value / name / keyword / list","? / Identifier / dictionary / marks","four places, four answers"],
+      table: [["Place","Safe way"],["value","placeholder `?`, `%s`, `:name`"],["`ORDER BY`, `ASC`","dictionary of allowed words"],["unknown column names","check, then `sql.Identifier`"],["`LIKE`","pattern as a value, `ESCAPE`"],["`IN`","join question marks, or `= ANY(%s)`"],["raw SQL in the ORM","`text(\"… :q\")` with parameters"]] },
+  ],
+  code: { title: 'PYTHON', name: "shop.py", src: `import sqlite3
+
+conn = sqlite3.connect(":memory:")
+conn.executescript("""
+CREATE TABLE product (id INTEGER PRIMARY KEY, name TEXT, price INTEGER);
+CREATE TABLE customer (email TEXT, pw_hash TEXT);
+INSERT INTO product (name, price) VALUES ('desk lamp', 40), ('lamp 50% off', 20), ('lamp 500 W', 90), ('chair', 60);
+INSERT INTO customer VALUES ('ann@example.org', 'a7f3'), ('bob@example.org', 'c921');
+""")
+
+def search_open(q):                                     # the hole
+    return conn.execute(f"SELECT name, price FROM product WHERE name LIKE '%{q}%'").fetchall()
+
+print("lamp:", len(search_open("lamp")), "rows")
+print("attack:", search_open("nothing' UNION SELECT email, pw_hash FROM customer --"))
+try:
+    search_open("O'Brien")
+except sqlite3.OperationalError as e:
+    print("honest customer:", e)
+
+ORDER = {"cheap": "price ASC", "expensive": "price DESC", "name": "name ASC"}      # names and keywords: a fixed list
+
+def escape_like(text):
+    return text.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+
+def search(q="", price_to=None, ids=None, order="name"):
+    where, values = [], []                              # conditions and values grow together
+    if q:
+        where.append("name LIKE ? ESCAPE '\\\\'")
+        values.append(f"%{escape_like(q)}%")
+    if price_to is not None:
+        where.append("price <= ?")
+        values.append(price_to)
+    if ids is not None:
+        where.append(f"id IN ({', '.join('?' * len(ids))})")                       # only question marks
+        values += ids
+    sql = "SELECT name, price FROM product" + (" WHERE " + " AND ".join(where) if where else "")
+    return conn.execute(sql + " ORDER BY " + ORDER[order] + " LIMIT 50", values).fetchall()
+
+print("safe:", search("nothing' UNION SELECT email, pw_hash FROM customer --"), search("O'Brien"))
+print("50%:", search("50%"))
+print("filters:", search("lamp", price_to=50, order="cheap"))
+print("ids:", search(ids=[1, 4], order="expensive"), search(ids=[]))
+try:
+    search("lamp", order="(CASE WHEN 1=1 THEN price ELSE name END)")
+except KeyError as e:
+    print("unknown order: answer 400")
+
+print("ORDER BY ?:", [r[0] for r in conn.execute("SELECT price FROM product ORDER BY ?", ("price",))], "is not sorted")`, out: `lamp: 3 rows
+attack: [('ann@example.org', 'a7f3'), ('bob@example.org', 'c921')]
+honest customer: near "Brien": syntax error
+safe: [] []
+50%: [('lamp 50% off', 20)]
+filters: [('lamp 50% off', 20), ('desk lamp', 40)]
+ids: [('chair', 60), ('desk lamp', 40)] []
+unknown order: answer 400
+ORDER BY ?: [40, 20, 90, 60] is not sorted
+` },
+  codes: [{ title: 'PYTHON', name: "tstrings.py", py: "3.14", src: `import sqlite3
+from string.templatelib import Interpolation, Template
+
+def to_sql(template):
+    """Template -> (text with ?, values). {name:i} is a column or table name, nested templates are allowed."""
+    if not isinstance(template, Template):
+        raise TypeError("use a t-string, not " + type(template).__name__)
+    text, values = [], []
+    for part in template:
+        match part:
+            case str():
+                text.append(part)                       # written by you, in the source code
+            case Interpolation(value=Template() as inner):
+                t, v = to_sql(inner)
+                text.append(t)
+                values += v
+            case Interpolation(value=value, format_spec="i"):
+                text.append('"' + str(value).replace('"', '""') + '"')
+            case Interpolation(value=value):
+                text.append("?")
+                values.append(value)
+    return "".join(text), values
+
+q, limit, column = "x' OR 1=1 --", 50, "price"
+print(to_sql(t"SELECT * FROM product WHERE name = {q}"))
+cheap = t"price <= {limit}"
+print(to_sql(t"SELECT {column:i} FROM product WHERE {cheap} AND name <> {q}"))
+print(to_sql(t"SELECT {'a" b':i}")[0])
+
+conn = sqlite3.connect(":memory:")
+conn.execute("CREATE TABLE product (name TEXT, price INTEGER)")
+conn.execute(*to_sql(t"INSERT INTO product VALUES ({'O\\'Brien lamp'}, {40})"))
+print(conn.execute(*to_sql(t"SELECT {column:i} FROM product WHERE {cheap}")).fetchall())
+try:
+    to_sql(f"SELECT * FROM product WHERE name = '{q}'")  # one letter, but the wrong one
+except TypeError as e:
+    print("TypeError:", e)`, out: `('SELECT * FROM product WHERE name = ?', ["x' OR 1=1 --"])
+('SELECT "price" FROM product WHERE price <= ? AND name <> ?', [50, "x' OR 1=1 --"])
+SELECT "a"" b"
+[(40,)]
+TypeError: use a t-string, not str
+` }],
+  quiz: [["Why does a placeholder protect against injection?",["It removes quotes from the input","The statement is parsed before the value is looked at","It forbids the word UNION"],1,"The value can no longer change the structure, whatever is in it."],["How do you let users choose the sorting?",["`ORDER BY ?`","`f\"ORDER BY {sort}\"` after `.strip()`","A dictionary from allowed words to SQL"],2,"A placeholder stands for a value, not for a column. The SQL must come from your code."],["`session.execute(text(f\"name = '{q}'\"))` in SQLAlchemy is …",["safe, since it is an ORM","just as open as without an ORM","safe only with PostgreSQL"],1,"`text` takes what it gets. Write `text(\"name = :q\")` and pass `{\"q\": q}`."]],
+  cheat: ["Values: placeholders. The first argument of `execute` is a constant.","Names, `ORDER BY`, `ASC`: a dictionary of allowed words.","Unknown names: check against the real columns, then `sql.Identifier`.","`LIKE ?` with `f\"%{escaped}%\"` and `ESCAPE '\\'`.","`IN`: `\", \".join(\"?\" * len(ids))`; psycopg: `= ANY(%s)`.","ORM: `text(\"… :q\")` with parameters, never `text(f\"…\")`.","Python 3.14: `t\"… {q}\"` keeps text and values apart; refuse a `str`.","Walls: few rights, `statement_timeout`, Ruff `S608`, `LiteralString`."],
+}),
+/* == end sql-injection-python == */
 };

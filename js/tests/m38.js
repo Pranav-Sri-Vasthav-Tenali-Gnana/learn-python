@@ -1417,4 +1417,236 @@ def run(begin, work, attempts=5, base=0.02, sleep=time.sleep, rand=random.unifor
         sleep(rand(0, base * 2 ** k))`],
 ],
 /* == end transactions-python == */
+/* == sql-injection-python == */
+'sql-injection-python': [
+  ["m", "What is the cause of SQL injection?", ["A weak password of the database","An old version of the database","Input is inserted into the SQL text, so that it is read as SQL","A missing index"], 2, "Code and data share one text, and the data can move the border between them."],
+  ["m", "Why does a placeholder protect?", ["The statement is parsed before the value is put in, so the value cannot change its structure","It deletes dangerous characters","It encrypts the value","It checks the value for SQL words"], 0, "It is no filter. Whatever is in the value, it stays a value."],
+  ["m", "What does `--` do in an attack?", ["It subtracts","It turns the rest of your statement into a comment","It separates two statements","It ends the connection"], 1, "So the remaining quote or condition does not disturb any more."],
+  ["m", "Which line is safe?", ["`execute(f\"… WHERE id = '{id}'\")`","`execute(\"… WHERE id = \" + id)`","`execute(\"… WHERE id = %s\" % id)`","`execute(\"… WHERE id = ?\", (id,))`"], 3, "The first argument is a constant, the value stands in the second one."],
+  ["m", "`ORDER BY ?` with the value \"price\". What does the database do?", ["It sorts by the column price","It raises an error in every case","It sorts by a constant text, so not at all","It sorts by the name of the column"], 2, "Placeholders stand for values, not for columns."],
+  ["m", "How do you let a visitor choose the sorting?", ["With `sort.replace(\";\", \"\")`","With a dictionary that maps allowed words to SQL","With a placeholder in quotes","With `sql.escape(sort)`"], 1, "The visitor only chooses. The SQL comes from your source code."],
+  ["m", "The page shows neither data nor errors. Can a hole still be used?", ["Yes, with yes-or-no questions or by the time the answer takes","No, nothing can be read then","Only if the database is SQLite","Only by the administrator"], 0, "This is blind injection. Hiding errors is useful but no cure."],
+  ["m", "Why is doubling the quotes by hand not enough?", ["Quotes are not allowed in SQL","It is too slow","The database removes them again","Numbers stand without quotes, and one forgotten place is enough"], 3, "`WHERE id = 7 OR 1=1` contains no quote at all."],
+  ["m", "Why is a list of forbidden words such as UNION a bad protection?", ["It takes too much memory","It can be got round, and it refuses honest input","UNION is not SQL","It works only in PostgreSQL"], 1, "“union jack” and O’Brien are permitted inputs. Do not judge input, separate it."],
+  ["m", "What does `sql.Identifier(name)` of psycopg do?", ["It checks whether the column exists","It makes a placeholder","It quotes a name, so that it stays a name whatever is in it","It creates the column"], 2, "Whether the visitor may see this column has to be checked separately."],
+  ["m", "A search uses `LIKE ?` with `f\"%{q}%\"`. What does the input `%` do?", ["It finds every row, but this is not an SQL injection","It is an SQL injection","It raises a syntax error","It finds only rows with a percent sign"], 0, "`%` is a wildcard in the pattern. Escape it if it is meant literally."],
+  ["m", "What is right for `LIKE` with a placeholder?", ["`LIKE '%?%'` with `(q,)`","`LIKE %?%` with `(q,)`","`LIKE '%' ? '%'` with `(q,)`","`LIKE ?` with `(f\"%{q}%\",)`"], 3, "Inside quotes the question mark is an ordinary character. The pattern belongs into the value."],
+  ["m", "`f\"… IN ({', '.join('?' * len(ids))})\"` stands in the code. Is it safe?", ["No, f-strings are always unsafe","Yes, only question marks are inserted; the ids go as parameters","Only if ids are strings","Only up to ten ids"], 1, "What matters is what is inserted. A short comment helps the reviewer."],
+  ["m", "Which call in an ORM project is open to injection?", ["`Product.objects.filter(name=q)`","`select(P).where(P.name == q)`","`session.execute(text(f\"SELECT * FROM p WHERE name = '{q}'\"))`","`session.execute(text(\"SELECT * FROM p WHERE name = :q\"), {\"q\": q})`"], 2, "`text` takes the finished string. The f-string has mixed everything before."],
+  ["m", "What is second-order injection?", ["A value is stored safely and later built into SQL without a placeholder","Two injections in one request","An injection into the second column","An attack through a second user"], 0, "“It comes from our own database” is no reason to trust a text."],
+  ["m", "What does `t\"… {q}\"` give in Python 3.14?", ["A string with the escaped value","A string, like an f-string","A generator","A `Template` that keeps fixed parts and values apart"], 3, "A function can make placeholders of the values. By itself the t-string does nothing."],
+  ["m", "Why should a function that takes t-strings refuse a normal `str`?", ["A str is slower","Otherwise an f-string slips through, and there the value is already inserted","A str cannot contain SQL","Because of the coding"], 1, "Between t and f there is only one letter. A TypeError makes the slip visible."],
+  ["m", "What does `LiteralString` (Python 3.11) do as a parameter type?", ["It escapes the text at run time","It limits the length","The type checker complains if a text is not from the source code","It makes the text constant"], 2, "`def run(sql: LiteralString)` then does not accept input or f-strings with input."],
+  ["m", "Which rights should the database user of a web page have?", ["Only those that the page needs, no changes to tables","Those of the owner, so that nothing fails","Only the right to read all tables","The same as the migrations"], 0, "Then a remaining hole does not give away everything."],
+  ["m", "How do you find most candidates for injection in a review quickly?", ["By searching for the word SELECT","By counting the quotes","By running the page once","By looking at the first argument of every `execute`, `text` and `raw`"], 3, "If it is put together with f, +, % or format, look closely. Ruff rule S608 helps."],
+  ["o", `q = "x' OR 1=1 --"
+print(f"WHERE name = '{q}'")`, ["WHERE name = 'x'' OR 1=1 --'","WHERE name = 'x' OR 1=1 --'","WHERE name = ?","WHERE name = \"x' OR 1=1 --\""], 1, "The value ends after the x. Everything behind it is SQL, and the last quote is a comment."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE u (name, pw)")
+c.execute("INSERT INTO u VALUES ('ann', 'secret')")
+name, pw = "ann' --", "wrong"
+a = c.execute(f"SELECT count(*) FROM u WHERE name = '{name}' AND pw = '{pw}'").fetchone()[0]
+b = c.execute("SELECT count(*) FROM u WHERE name = ? AND pw = ?", (name, pw)).fetchone()[0]
+print(a, b)`, ["0 0","1 1","1 0","0 1"], 2, "In the first query the check of the password has become a comment."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE p (price)")
+c.executemany("INSERT INTO p VALUES (?)", [(30,), (10,), (20,)])
+print([x for (x,) in c.execute("SELECT price FROM p ORDER BY ?", ("price",))])`, ["[30, 10, 20]","[10, 20, 30]","[30, 20, 10]","sqlite3.OperationalError: near \"?\": syntax error"], 0, "All rows have the same sort key, the text “price”. So they come as they were stored."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE p (id INTEGER, price INTEGER)")
+c.executemany("INSERT INTO p VALUES (?, ?)", [(1, 5), (2, 6)])
+bad = "1 OR 1=1"
+print(len(c.execute(f"SELECT * FROM p WHERE id = {bad}").fetchall()), len(c.execute("SELECT * FROM p WHERE id = ?", (bad,)).fetchall()))`, ["1 1","2 1","1 0","2 0"], 3, "No quote is needed here. As a value the text is not equal to any id."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+try:
+    c.execute("SELECT 1; SELECT 2")
+except sqlite3.Error as e:
+    print(type(e).__name__)`, ["OperationalError","ProgrammingError","Warning","DataError"], 1, "`sqlite3` runs only one statement per `execute`. That does not stop UNION or a broken condition."],
+  ["o", `def esc(t):
+    return t.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+print(esc("50%_a"), esc("ab"))`, ["50\\%\\_a ab","50%_a ab","50\\\\%\\\\_a ab","50\\%_a ab"], 0, "Both wildcards get a backslash. In SQL you add `ESCAPE '\\'`."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+names = [("50% off",), ("500 W",), ("5",)]
+c.execute("CREATE TABLE p (n)")
+c.executemany("INSERT INTO p VALUES (?)", names)
+one = c.execute("SELECT count(*) FROM p WHERE n LIKE ?", ("%50%%",)).fetchone()[0]
+two = c.execute("SELECT count(*) FROM p WHERE n LIKE ? ESCAPE '\\\\'", ("%50\\\\%%",)).fetchone()[0]
+print(one, two)`, ["1 1","2 2","3 1","2 1"], 3, "Without escaping the percent sign of the user is a wildcard, too, and “500 W” fits."],
+  ["o", `where, values = [], []
+price_to, colour = 50, None
+if price_to is not None:
+    where.append("price <= ?"); values.append(price_to)
+if colour is not None:
+    where.append("colour = ?"); values.append(colour)
+print("SELECT 1" + (" WHERE " + " AND ".join(where) if where else ""), values)`, ["SELECT 1 WHERE price <= 50 []","SELECT 1 WHERE price <= ? AND colour = ? [50, None]","SELECT 1 WHERE price <= ? [50]","SELECT 1 WHERE price <= ? AND  [50]"], 2, "Conditions and values grow together. A missing field leaves no trace."],
+  ["o", `def quote(name):
+    return '"' + name.replace('"', '""') + '"'
+print(quote("price"), quote('a" b'))`, ["\"price\" \"a\"\" b\"","\"price\" \"a\" b\"","'price' 'a\" b'","\"price\" \"a\\\" b\""], 0, "In SQL a double quote inside a name is doubled."],
+  ["o", `q = "x"
+t = t"name = {q} AND n > {5}"
+print(t.strings, t.values)`, ["('name = x AND n > 5',) ()","['name = ', ' AND n > '] ['x', 5]","('name = ', ' AND n > ', '') ('x', 5)","('name = ', ' AND n > ') ('x', '5')"], 2, "There is always one more fixed part than values, here an empty one at the end.", {"py":"3.14"}],
+  ["o", `q = "x' OR 1=1"
+parts = []
+for p in t"a = {q}":
+    parts.append(p if isinstance(p, str) else "?")
+print("".join(parts))`, ["a = x' OR 1=1","a = ?","a = 'x'' OR 1=1'","a = {q}"], 1, "The value does not come into the text. It stays available as `p.value`.", {"py":"3.14"}],
+  ["o", `name = "price"
+i = t"{name:i}".interpolations[0]
+print(i.value, i.expression, i.format_spec)`, ["price price i","price name None","\"price\" name i","price name i"], 3, "The format is not applied, only kept. psycopg reads `:i` as “this is a name”.", {"py":"3.14"}],
+  ["t", "Explain SQL injection and its cure to a new colleague.", "The database gets one text and recognises values by their quotes. If we write input into this text, a quote in the input ends the value, and the rest is read as SQL. So a visitor can open conditions, read other tables with UNION or change data. The cure is to send the statement with placeholders and the values beside it. The statement is parsed first, so a value can no longer change its structure. For names of columns, where placeholders do not work, we choose from a fixed list in our code."],
+  ["t", "Where do placeholders not help, and what do you do there?", "Everywhere where no value stands: names of tables and columns, ORDER BY, ASC and DESC, keywords. There I take a dictionary that maps allowed words to SQL from my own code. If names are only known while running, I check them against the real columns and quote them with the tool of the driver, such as sql.Identifier. For IN lists I build as many placeholders as there are values. For LIKE the placeholder works, but percent and underscore of the user need escaping if they are meant literally."],
+  ["t", "Is an application with an ORM safe against SQL injection?", "Mostly, since filters and conditions become parameters. But each ORM has doors for raw SQL: text in SQLAlchemy, raw, extra and RawSQL in Django, or a cursor. If an f-string is passed there, the hole is the same as without an ORM. Sorting by a parameter of the URL is another place, and filter(**request.GET) lets visitors ask for fields they should not see. So I search for these words in a review and let Ruff check with S608, and I use parameters there too."],
+  ["t", "What is blind SQL injection, and what does it mean for error messages?", "The page shows no data of the query, but it behaves differently, depending on whether a condition is true: other content, another status, or a longer time because of a sleep function. An attacker asks thousands of yes-or-no questions and reads secrets letter by letter. So hiding error messages is good, because they give away names and types, but it does not close anything. Only parameters do. In the logs I would notice many similar requests with quotes and unusually long queries."],
+  ["t", "A colleague writes `execute(f\"… WHERE id = {int(user_id)}\")` and says it is safe. What do you answer?", "For this line it is true: int raises an error for everything that is not a number, so no SQL can get through. Still I ask for a placeholder. The pattern will be copied, and next time int is missing or the value is a text. The database also sees a new text for each id and cannot use its plan again. And in a review everybody has to think about it, while a constant first argument needs no thinking. The rule without exceptions is cheaper than the discussion."],
+  ["t", "How do t-strings make SQL safer, and what do you have to watch out for?", "A t-string gives a Template object with the fixed parts and the values separately. A function of the driver makes placeholders from the values, so I can write as comfortably as with an f-string and it is still separated. psycopg supports this since 3.3. Watch out: the t-string itself does nothing, the function has to treat it properly and has to refuse a normal str, or an f-string by mistake goes through. Names need their own mark, such as the format i. And it needs Python 3.14."],
+  ["t", "Which measures besides parameters protect a database?", "Few rights: the web user reads and writes only the tables it needs, cannot change tables and does not see secret columns; migrations and reports have users of their own. A time limit for queries. Passwords as slow hashes, so that a leak is less useful. Ruff S608 or Bandit in the pipeline and LiteralString for functions that take SQL. Tests with a quote in every field. Alarms for unusual numbers of errors or long queries. A web application firewall can win time, but it does not replace the repair."],
+  ["t", "How do you build a search with many optional filters safely?", "I keep two lists. For each filter that is set I append a constant condition with a placeholder to one and the value to the other. At the end I join the conditions with AND and leave out WHERE if there are none. Sorting comes from a dictionary, LIMIT is a number with an upper bound, also as a parameter. So all SQL comes from my source code. If it grows, I use SQLAlchemy Core, where conditions are objects that I add with where, or the filters of the ORM."],
+  ["t", "You find an injectable query in production. What do you do?", "First I close it: a small change to parameters, tested with a quote in the input and with the known attack. Then I search for the same pattern in the whole project and switch on the linter. At the same time I look in the logs whether it was used: strange requests, UNION, many errors, long queries. If data may have left, the people responsible for security and data protection must know at once, because there are legal deadlines. I change passwords and keys that the query could read and check the rights of the database user."],
+  ["t", "Why is “the value comes from our own database” no argument?", "Because it says nothing about its content. A user can register with a name that contains a quote and SQL. With a placeholder it is stored correctly, exactly as typed. If later a report reads the name and builds a statement with an f-string, the stored text becomes active: second-order injection. It hits internal scripts in particular, which often run with more rights. So the rule does not ask where a value comes from but only where it goes: into an SQL text never, always as a parameter."],
+  ["c", "A safe search", "Write `search(conn, params)` for the table `product(id, name, price)`. `params` is a dictionary of texts, as from a URL, all optional: `q` (part of the name, `%` and `_` meant literally), `max` (highest price), `sort` (`\"cheap\"`, `\"expensive\"` or `\"name\"`, default `\"name\"`), `ids` (such as `\"1,4\"`). Return a list of names. Equal prices are sorted by name. A wrong number in `max` or `ids`, or an unknown `sort`, raises a `ValueError`. Input never gets into the SQL text.", `def search(conn, params):
+    sql = f"SELECT name FROM product WHERE name LIKE '%{params.get('q', '')}%'"
+    if "sort" in params:
+        sql += f" ORDER BY {params['sort']}"
+    return [n for (n,) in conn.execute(sql)]`, `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE product (id INTEGER PRIMARY KEY, name TEXT, price INTEGER)")
+c.executemany("INSERT INTO product (name, price) VALUES (?, ?)", [("lamp 50% off", 20), ("desk lamp", 40), ("lamp 500 W", 90), ("O'Brien chair", 40), ("a_b", 5), ("a\\\\b", 6)])
+assert search(c, {}) == ["O'Brien chair", "a\\\\b", "a_b", "desk lamp", "lamp 50% off", "lamp 500 W"], search(c, {})
+assert search(c, {"q": "50%"}) == ["lamp 50% off"]
+assert search(c, {"q": "a_b"}) == ["a_b"] and search(c, {"q": "a\\\\b"}) == ["a\\\\b"]
+assert search(c, {"q": "O'B"}) == ["O'Brien chair"]
+assert search(c, {"q": "x' OR 1=1 --"}) == []
+assert search(c, {"q": "lamp", "max": "50", "sort": "expensive"}) == ["desk lamp", "lamp 50% off"]
+assert search(c, {"max": "40", "sort": "cheap"}) == ["a_b", "a\\\\b", "lamp 50% off", "O'Brien chair", "desk lamp"]
+assert search(c, {"ids": "3, 1", "sort": "cheap"}) == ["lamp 50% off", "lamp 500 W"]
+assert search(c, {"ids": ""}) == [], "an empty list finds nothing"
+for wrong in ({"max": "40 OR 1=1"}, {"sort": "price"}, {"ids": "1); DROP TABLE product"}):
+    try:
+        search(c, wrong)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"ValueError expected for {wrong}")`, `ORDER = {"cheap": "price ASC, name", "expensive": "price DESC, name", "name": "name"}
+
+def search(conn, params):
+    where, values = [], []
+    if q := params.get("q"):
+        for special in "\\\\%_":
+            q = q.replace(special, "\\\\" + special)
+        where.append("name LIKE ? ESCAPE '\\\\'")
+        values.append(f"%{q}%")
+    if "max" in params:
+        where.append("price <= ?")
+        values.append(int(params["max"]))
+    if "ids" in params:
+        ids = [int(x) for x in params["ids"].split(",") if x.strip()]
+        where.append(f"id IN ({', '.join('?' * len(ids))})")      # only question marks
+        values += ids
+    sort = params.get("sort", "name")
+    if sort not in ORDER:
+        raise ValueError(f"unknown sort: {sort}")
+    condition = " WHERE " + " AND ".join(where) if where else ""
+    return [n for (n,) in conn.execute(f"SELECT name FROM product{condition} ORDER BY {ORDER[sort]}", values)]`],
+  ["c", "SQL from parts", "Without t-strings (for Python before 3.14): write `class SQL(text, *values)`. `text` contains one `?` per value; another number raises a `ValueError`. `a + b` joins two parts with their values; adding a `str` raises a `TypeError`. `SQL.name(n)` gives a quoted name in double quotes. `SQL.join(sep, parts)` joins parts with a constant text between them. `sql.run(conn)` executes it and returns `fetchall()`. A `?` inside a quoted name does not count as a placeholder.", `class SQL:
+    def __init__(self, text, *values):
+        self.text, self.values = text, values
+    def __add__(self, other):
+        return SQL(self.text + str(other))`, `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute('CREATE TABLE p (name TEXT, price INTEGER, "odd"" ?" INTEGER)')
+c.executemany("INSERT INTO p VALUES (?, ?, ?)", [("a", 5, 1), ("b", 6, 2), ("c", 7, 3)])
+s = SQL("SELECT name FROM p WHERE price > ?", 5) + SQL(" AND name <> ?", "x' OR 1=1")
+assert s.run(c) == [("b",), ("c",)]
+filters = [SQL("price < ?", 7), SQL("name IN (?, ?)", "a", "c")]
+q = SQL("SELECT ") + SQL.name("price") + SQL(" FROM p WHERE ") + SQL.join(" AND ", filters)
+assert q.run(c) == [(5,)] and q.text == 'SELECT "price" FROM p WHERE price < ? AND name IN (?, ?)', q.text
+odd = SQL("SELECT ") + SQL.name('odd" ?') + SQL(" FROM p WHERE price = ?", 6)
+assert odd.run(c) == [(2,)]
+assert SQL.join(", ", []).text == ""
+for wrong, error in ((lambda: SQL("a = ?"), ValueError), (lambda: SQL("a", 1), ValueError), (lambda: SQL("a") + "b", TypeError), (lambda: "b" + SQL("a"), TypeError)):
+    try:
+        wrong()
+    except error:
+        pass
+    else:
+        raise AssertionError(f"{error.__name__} expected")
+assert filters[0].values == (7,), "parts must not be changed"`, `class SQL:
+    def __init__(self, text, *values):
+        if text.count("?") != len(values):
+            raise ValueError(f"{text.count('?')} placeholders, {len(values)} values")
+        self.text, self.values = text, values
+
+    @classmethod
+    def _made(cls, text, values):
+        new = cls("")
+        new.text, new.values = text, tuple(values)
+        return new
+
+    @classmethod
+    def name(cls, name):
+        return cls._made('"' + name.replace('"', '""') + '"', ())
+
+    @classmethod
+    def join(cls, sep, parts):
+        parts = list(parts)
+        return cls._made(sep.join(p.text for p in parts), [v for p in parts for v in p.values])
+
+    def __add__(self, other):
+        if not isinstance(other, SQL):
+            return NotImplemented
+        return self._made(self.text + other.text, self.values + other.values)
+
+    def run(self, conn):
+        return conn.execute(self.text, self.values).fetchall()`],
+  ["c", "A small detector", "Write `suspicious(source)`: it reads Python code with `ast` and returns the line numbers (sorted) of all calls of a method or function named `execute`, `executemany`, `executescript`, `text` or `raw` whose first argument is put together: an f-string with at least one inserted value, a `+` or `%` in which not all parts are string constants, or a call of `.format(...)`. Constants, also joined by `+`, and names of variables are not reported.", `def suspicious(source):
+    return [i for i, line in enumerate(source.splitlines(), 1) if 'execute(f"' in line]`, `code = '''
+conn.execute("SELECT 1")
+conn.execute(f"SELECT * FROM t WHERE a = '{q}'")
+conn.execute("SELECT * FROM t WHERE a = " + q)
+conn.execute("SELECT * " + "FROM t")
+cur.execute("SELECT %s" % q)
+cur.execute("SELECT {}".format(q))
+session.execute(text(f"a = {q}"))
+Product.objects.raw("SELECT a" + " FROM " + t, [1])
+conn.execute(f"SELECT 1")
+conn.execute(sql, (q,))
+print(f"hello {q}")
+conn.execute(
+    "SELECT * FROM t WHERE a = '" + q + "'")
+conn.commit()
+execute()
+conn.execute("SELECT ?", (f"%{q}%",))
+'''
+assert suspicious(code) == [3, 4, 6, 7, 8, 9, 13], suspicious(code)
+assert suspicious("") == []`, `import ast
+
+NAMES = {"execute", "executemany", "executescript", "text", "raw"}
+
+def constant(node):
+    if isinstance(node, ast.BinOp):
+        return constant(node.left) and constant(node.right)
+    return isinstance(node, ast.Constant)
+
+def put_together(node):
+    if isinstance(node, ast.JoinedStr):
+        return any(isinstance(v, ast.FormattedValue) for v in node.values)
+    if isinstance(node, ast.BinOp):
+        return not constant(node)
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format"
+
+def suspicious(source):
+    lines = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and node.args:
+            name = getattr(node.func, "attr", getattr(node.func, "id", None))
+            if name in NAMES and put_together(node.args[0]):
+                lines.add(node.lineno)
+    return sorted(lines)`],
+],
+/* == end sql-injection-python == */
 };
