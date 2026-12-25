@@ -260,4 +260,248 @@ class Resets:
         return len(old)`],
 ],
 /* == end password-storage == */
+/* == sessions-cookies-python == */
+'sessions-cookies-python': [
+  ["m", "Why does a web application need cookies for a login?", ["Because passwords are too long for a header","HTTP requests are independent, so something must connect them","Because JavaScript demands it","To encrypt the connection"], 1, "The browser sends the cookie by itself with every request to the same site."],
+  ["m", "What is wrong with `Set-Cookie: user_id=7` as a login?", ["The number is too short","Cookies can only contain text","The user can change the number and is then somebody else","Nothing, if HTTPS is used"], 2, "Everything that comes from the client was written by the client."],
+  ["m", "What does an HMAC on a cookie do?", ["It lets the server notice every change","It hides the content","It makes the cookie shorter","It ends the session after an hour"], 0, "Without the key nobody can calculate a fitting value. But everybody can read the content."],
+  ["m", "Which attribute keeps JavaScript from reading the cookie?", ["`Secure`","`SameSite`","`Path`","`HttpOnly`"], 3, "It does not prevent a script from sending requests, but the login cannot be carried away."],
+  ["m", "What does `Secure` do?", ["It encrypts the value","The cookie is sent only over HTTPS","It signs the value","It forbids access by scripts"], 1, "Otherwise a single request to `http://` would show it to everybody in the WLAN."],
+  ["m", "A foreign page sends a POST form to your shop. What does `SameSite=Lax` do?", ["The request is not sent","The browser asks the user","The request arrives without the cookie","The answer is hidden, but the cookie goes along"], 2, "With a link that the user follows (GET) the cookie does go along. So GET must change nothing."],
+  ["m", "What does the prefix `__Host-` guarantee?", ["The browser accepts the cookie only with `Secure`, `Path=/` and without `Domain`","The value is encrypted","It works for all subdomains","It never expires"], 0, "So an insecure subdomain cannot plant a cookie with this name."],
+  ["m", "What happens if you set `Domain=example.com`?", ["Only example.com gets the cookie","Nothing","The cookie becomes invalid","All subdomains get it too"], 3, "Without `Domain` only exactly this host gets it. This is the safer choice."],
+  ["m", "What stands in the cookie of a server-side session?", ["The user’s data, encrypted","Only a random number","The password hash","The name of the server"], 1, "Everything else lies in the store and can be deleted there."],
+  ["m", "How do you create a session number?", ["`random.random()`","The user id with the date","`secrets.token_urlsafe(32)`","`uuid1()`"], 2, "`random` can be predicted, and `uuid1` contains the time. `secrets` takes randomness from the operating system."],
+  ["m", "A user logs out of a Flask application with the standard session. Is a copied cookie now worthless?", ["No, the signed cookie stays valid until its time runs out","Yes, the server deletes it","Yes, the signature changes","Only with HTTPS"], 0, "Flask’s standard session lies completely in the cookie. The server remembers nothing."],
+  ["m", "What is session fixation?", ["The session never expires","The cookie is too large","Two users share a password","The attacker knows the number before the login, and it stays the same afterwards"], 3, "The cure: a new number at each login."],
+  ["m", "When should the session number be changed?", ["At every request","At the login and at each change of rights or password","Once a year","Never, or the basket is lost"], 1, "The content moves to the new number, and the old one is deleted."],
+  ["m", "What does a CSRF attack use?", ["A stolen password","A gap in TLS","The browser’s habit of sending cookies automatically","A weak session number"], 2, "The attacker sees neither the cookie nor the answer. The effect is enough."],
+  ["m", "Why can a foreign page not read the CSRF token from your form?", ["The same-origin rule: it may send requests but not read the answers","The token is encrypted","Forms cannot be loaded","Because of `HttpOnly`"], 0, "That is why this token is a proof that the request comes from your own page."],
+  ["m", "Which API needs no protection against CSRF?", ["One with a session cookie and JSON","One with `SameSite=None`","One that is only used by JavaScript","One that accepts only `Authorization: Bearer …` and no cookies"], 3, "The browser never adds this header by itself."],
+  ["m", "Why does a session need an absolute end as well as an idle time?", ["To save memory","A stolen cookie that is used all the time would otherwise live for ever","Because browsers demand it","For the statistics"], 1, "Each request moves the idle time. The absolute end moves for nobody."],
+  ["m", "Why is `localStorage` a worse place for a login than an `HttpOnly` cookie?", ["It is too small","It is deleted each day","Every script on the page can read it, also one from a foreign package","It is not available on phones"], 2, "With `HttpOnly` a script can act while the page is open, but not take the login with it."],
+  ["m", "What happens if the `SECRET_KEY` of a Flask application becomes known?", ["Anybody can write a valid session for any user","Only the passwords must be changed","Nothing, the cookies are encrypted","The pages become slower"], 0, "Change it at once, and here without fallback keys."],
+  ["m", "What is `SECRET_KEY_FALLBACKS` for?", ["For passwords of administrators","As a reserve when the server restarts","For test systems","Old keys are still accepted for checking while new cookies get the new key"], 3, "So a planned change throws nobody out. After a stolen key you must not use it."],
+  ["o", `import hmac
+def mac(t):
+    return hmac.new(b"key", t.encode(), "sha256").hexdigest()[:8]
+c = "user=7." + mac("user=7")
+body, _, sig = c.rpartition(".")
+print(hmac.compare_digest(mac(body), sig), hmac.compare_digest(mac("user=1"), sig))`, ["True True","True False","False False","False True"], 1, "The signature fits only the content for which it was calculated."],
+  ["o", `import base64
+cookie = "eyJyb2xlIjogImFkbWluIn0.c2ln"
+data = cookie.split(".")[0]
+print(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode())`, ["binascii.Error","c2ln","{\"role\": \"admin\"}","eyJyb2xlIjogImFkbWluIn0"], 2, "Signed cookies are only coded, not encrypted. No key was needed for reading."],
+  ["o", `from http.cookies import SimpleCookie
+c = SimpleCookie("sid=abc; theme=dark")
+print(c["sid"].value, len(c))`, ["abc 2","sid=abc 2","abc 1","abc; theme=dark 1"], 0, "The header `Cookie` contains all cookies in one line, separated by semicolons."],
+  ["o", `from http.cookies import SimpleCookie
+c = SimpleCookie()
+c["sid"] = "x1"
+c["sid"]["httponly"] = True
+c["sid"]["path"] = "/"
+print(c["sid"].OutputString())`, ["sid=x1; httponly=True; path=/","Set-Cookie: sid=x1","sid=x1; Path=/","sid=x1; HttpOnly; Path=/"], 3, "Attributes without a value stand there only by name."],
+  ["o", `def lax(method, top_level, cross_site):
+    return not cross_site or (top_level and method == "GET")
+print(lax("POST", True, True), lax("GET", True, True), lax("GET", False, True))`, ["True True False","False True False","False True True","False False False"], 1, "Foreign form: no cookie. Followed link: cookie. Embedded picture: no cookie."],
+  ["o", `now = 100
+def valid(made, seen, idle=30, total=90):
+    return now < seen + idle and now < made + total
+print(valid(50, 80), valid(50, 60), valid(5, 99))`, ["True True True","True False True","True False False","False False False"], 2, "The second was idle too long. The third was just active but is over because of its age."],
+  ["o", `rows = {"old": {"basket": ["tea"]}}
+def login(sid, user):
+    data = rows.pop(sid, {})
+    rows["new"] = {**data, "user": user}
+    return "new"
+sid = login("old", "ann")
+print("old" in rows, rows[sid])`, ["False {'basket': ['tea'], 'user': 'ann'}","True {'basket': ['tea'], 'user': 'ann'}","False {'user': 'ann'}","True {'user': 'ann'}"], 0, "The content moves, the old number is dead. This is what prevents fixation."],
+  ["o", `import hashlib
+rows = {hashlib.sha256(b"s3cret").hexdigest(): "ann"}
+stolen = next(iter(rows))
+def load(sid):
+    return rows.get(hashlib.sha256(sid.encode()).hexdigest())
+print(load("s3cret"), load(stolen))`, ["ann ann","None ann","None None","ann None"], 3, "Who steals the table has only hashes. As a session number they are worthless."],
+  ["o", `import secrets
+ids = {secrets.token_urlsafe(32) for _ in range(1000)}
+print(len(ids), {len(i) for i in ids})`, ["1000 {32}","1000 {43}","999 {43}","1000 {64}"], 1, "32 random bytes become 43 characters. No two are equal."],
+  ["o", `user = {"id": 7, "version": 3}
+def valid(cookie):
+    return cookie["id"] == user["id"] and cookie["version"] == user["version"]
+old = {"id": 7, "version": 3}
+user["version"] += 1
+print(valid(old), valid({"id": 7, "version": 4}))`, ["True True","True False","False True","False False"], 2, "One number in the user’s row makes all older cookies void. But the row has to be loaded each time."],
+  ["o", `keys = ["new", "old"]
+def sign(t):
+    return (t, keys[0])
+def ok(cookie, accepted):
+    return cookie[1] in accepted
+c = ("x", "old")
+print(ok(c, keys), sign("x")[1], ok(c, ["new"]))`, ["True new False","False new False","True old False","True new True"], 0, "Checking accepts both, signing uses the newest. At the end the old key is removed."],
+  ["o", `def host(name, secure, path, domain):
+    return not name.startswith("__Host-") or (secure and path == "/" and domain is None)
+print(host("__Host-sid", True, "/", None), host("__Host-sid", True, "/", "example.com"), host("sid", False, "/x", None))`, ["True True True","True False False","False False True","True False True"], 3, "The browser rejects a `__Host-` cookie with a `Domain`. Other names have no such rules."],
+  ["t", "Explain what happens between a login and the next request.", "The browser sends name and password, the server checks them, creates a random session number, stores under its hash who it is and until when, and answers with `Set-Cookie`. The browser stores the cookie and adds it to every following request to this host. The server reads the number, looks for the row, checks idle time and absolute time, and thus knows the user. At the logout it deletes the row and lets the cookie expire. The number replaces the password during this time, so it is protected like one."],
+  ["t", "Which attributes do you give a session cookie, and against what does each help?", "`HttpOnly`, so that no script can read it, which limits the damage of XSS. `Secure`, so that it never goes over plain HTTP. `SameSite=Lax`, so that foreign pages cannot send it along with POST. `Path=/` and no `Domain`, so that no subdomain gets it, and the name `__Host-…`, by which the browser enforces exactly this. `Max-Age` fitting the absolute life, although the server decides. And the content is only a random number without any meaning."],
+  ["t", "When do you use signed cookies, when sessions on the server?", "Signed cookies for small, harmless and short-lived things: language, the basket of a guest, the state during a login with Google. They need no store, but they are readable, limited to 4 KB and cannot be called back. For logins I use sessions on the server, because I want to be able to end them at once: at the logout, after a change of password, for a stolen device or a blocked account. The lookup in Redis costs less than a millisecond, which is almost never the problem."],
+  ["t", "What is session fixation, and how do you test that you are protected?", "The attacker gives the victim a session number that they know, for example through a subdomain that can set cookies. If the number stays the same at the login, the attacker is logged in too. The protection is a new number at each change of rights, and the old one is deleted. The test: open the page as a guest, note the cookie, log in, compare: the value must be different. Then send a request with the old value: it must be an unknown guest."],
+  ["t", "Explain CSRF and the layers of protection.", "A foreign page makes the browser send a request to my application, and the browser adds the cookie. The attacker sees no answer, but the change has happened. First layer: `SameSite=Lax`, so that foreign POST requests come without a cookie. Second: a token from the session in each form or header, which a foreign page cannot read. Third: check `Origin` or `Sec-Fetch-Site`. The condition is that GET changes nothing. If the application uses only bearer tokens and no cookies, the attack does not exist."],
+  ["t", "Why is `HttpOnly` no complete protection against XSS?", "It only prevents a script from reading the cookie. But a script that runs in my page can send requests itself, and the browser adds the cookie; it can also read the CSRF token from the page, change forms and record the password. So the damage lasts as long as the page is open, and it does not leave with the login. The real protection against XSS is escaping in the templates, no `innerHTML` with foreign text, and a Content Security Policy. `HttpOnly` is a second line."],
+  ["t", "How do you build “log out on all devices” and a list of active devices?", "Each session is a row with the user, the time of creation, the last activity, and a readable note such as browser and rough place. The list reads the rows of the user. Ending one deletes its row, ending all deletes all, except perhaps the current one. In Redis I additionally keep a set of the session keys per user. The same function runs after a change of password and when an account is blocked. With purely signed cookies it would not work, or only with a version number that I check on the server."],
+  ["t", "How do you change the `SECRET_KEY` without throwing everybody out?", "I put the new key in front and the old one into the list of fallbacks. New cookies are signed with the new key, old ones are still accepted, and are signed anew when they are next written. After the longest life of a cookie I remove the old key. This is the planned change, for example once a year. If the key has been stolen, I must not do this: then the old key goes at once, all sessions end, and I look for traces of forged cookies."],
+  ["t", "How long should a session live?", "It depends on what can be damaged. I set two limits: an idle time, after which an inactive session ends, and an absolute time that cannot be extended. For a bank some minutes and a day, for an internal tool half an hour and a working day, for a forum weeks. Both are checked on the server. For dangerous actions I ask for the password or the second factor again, so that the normal session can be longer. The activity is written at most once a minute, or each page view costs a write."],
+  ["t", "“We store the token in localStorage because of CSRF.” What do you answer?", "It is right that a bearer token from `localStorage` cannot be used by CSRF. But every script on the page can read it, and a modern page has hundreds of foreign packages. A single gap is enough to carry it away and use it for days from elsewhere. CSRF can be prevented completely with `SameSite` and a token, XSS cannot be excluded so reliably. So I take an `HttpOnly` cookie. For single-page applications a small backend can keep the tokens and give the browser only a session cookie."],
+  ["c", "A signed cookie", "Write `sign(data, key, now)` and `load(cookie, keys, now, max_age)`. The format is `<base64url of JSON without =>.<now as int>.<HMAC-SHA-256 as hex>`; the signature covers everything before the last dot. `load` returns the data or None: with a wrong signature (each key in `keys` is allowed), a broken format or an age over `max_age`. It never raises an exception, and compares in constant time.", `import base64, json
+
+def sign(data, key, now):
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
+
+def load(cookie, keys, now, max_age):
+    return json.loads(base64.urlsafe_b64decode(cookie))`, `import base64, hashlib, hmac
+c = sign({"user": 7}, b"k1", 1000)
+data, made, sig = c.split(".")
+assert made == "1000" and "=" not in data
+assert sig == hmac.new(b"k1", f"{data}.{made}".encode(), hashlib.sha256).hexdigest()
+assert load(c, [b"k1"], 1000, 60) == {"user": 7}
+assert load(c, [b"k2", b"k1"], 1060, 60) == {"user": 7}, "old keys are allowed, exactly max_age too"
+assert load(c, [b"k2"], 1000, 60) is None
+assert load(c, [b"k1"], 1061, 60) is None, "too old"
+assert load(f"{data}.1050.{sig}", [b"k1"], 1100, 60) is None, "the time is signed as well"
+forged = base64.urlsafe_b64encode(b'{"user": 1}').decode().rstrip("=")
+assert load(f"{forged}.{made}.{sig}", [b"k1"], 1000, 60) is None
+for bad in ("", ".", "..", "abc", c[:-1], c + "0", "é.1.2", "a.b.c.d"):
+    assert load(bad, [b"k1"], 1000, 60) is None, bad
+for text in ({"a": "x"}, {"a": "xy"}, {"a": "xyz"}, []):
+    assert load(sign(text, b"k", 5), [b"k"], 5, 1) == text`, `import base64
+import hashlib
+import hmac
+import json
+
+def mac(key, body):
+    return hmac.new(key, body.encode(), hashlib.sha256).hexdigest()
+
+def sign(data, key, now):
+    body = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=") + f".{int(now)}"
+    return body + "." + mac(key, body)
+
+def load(cookie, keys, now, max_age):
+    body, _, sig = cookie.rpartition(".")
+    if not any(hmac.compare_digest(mac(k, body).encode(), sig.encode()) for k in keys):
+        return None
+    try:
+        data, made = body.split(".")
+        if now - int(made) > max_age:
+            return None
+        return json.loads(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)))
+    except ValueError:
+        return None`],
+  ["c", "Sessions with two clocks", "Write the class `Sessions(clock, idle, total)`: `create(user)` → a random number (at least 32 characters); `load(sid)` → the user or None, and moves the idle time; `rotate(sid)` → a new number for the same session, the old one dies, the creation time stays (None for an invalid one); `end_all(user, keep=None)` ends all sessions of the user except `keep` and returns their number. A session is over when `idle` seconds have passed since the last use or `total` since creation. `rows` must not contain any number in plain text.", `import secrets
+
+class Sessions:
+    def __init__(self, clock, idle, total):
+        self.clock, self.idle, self.total, self.rows = clock, idle, total, {}
+
+    def create(self, user):
+        sid = secrets.token_urlsafe(32)
+        self.rows[sid] = user
+        return sid
+
+    def load(self, sid):
+        return self.rows.get(sid)
+
+    def rotate(self, sid):
+        return sid
+
+    def end_all(self, user, keep=None):
+        return 0`, `now = [0]
+s = Sessions(lambda: now[0], 30, 100)
+a = s.create("ann")
+assert len(a) >= 32 and a not in str(s.rows)
+assert s.load(a) == "ann" and s.load("x") is None
+now[0] = 29
+assert s.load(a) == "ann"
+now[0] = 58
+assert s.load(a) == "ann", "each use moves the idle time"
+b = s.rotate(a)
+assert b != a and s.load(a) is None and s.load(b) == "ann"
+now[0] = 85
+assert s.load(b) == "ann"
+now[0] = 100
+assert s.load(b) is None, "rotate does not extend the total time"
+assert s.rotate(b) is None and s.rotate("x") is None
+c = s.create("ann"); now[0] += 30
+assert s.load(c) is None, "idle for exactly 30 s is over"
+c, d, e = s.create("ann"), s.create("ann"), s.create("ben")
+assert s.end_all("ann", keep=d) == 1
+assert (s.load(c), s.load(d), s.load(e)) == (None, "ann", "ben")
+assert s.end_all("ann") == 1 and s.load(d) is None`, `import hashlib
+import secrets
+
+class Sessions:
+    def __init__(self, clock, idle, total):
+        self.clock, self.idle, self.total, self.rows = clock, idle, total, {}
+
+    @staticmethod
+    def key(sid):
+        return hashlib.sha256((sid or "").encode()).hexdigest()
+
+    def _add(self, user, made):
+        sid = secrets.token_urlsafe(32)
+        self.rows[self.key(sid)] = [user, made, self.clock()]
+        return sid
+
+    def create(self, user):
+        return self._add(user, self.clock())
+
+    def load(self, sid):
+        now = self.clock()
+        self.rows = {k: r for k, r in self.rows.items() if now < r[2] + self.idle and now < r[1] + self.total}
+        row = self.rows.get(self.key(sid))
+        if row is None:
+            return None
+        row[2] = now
+        return row[0]
+
+    def rotate(self, sid):
+        if self.load(sid) is None:
+            return None
+        user, made, _ = self.rows.pop(self.key(sid))
+        return self._add(user, made)
+
+    def end_all(self, user, keep=None):
+        gone = [k for k, r in self.rows.items() if r[0] == user and k != self.key(keep)]
+        for k in gone:
+            del self.rows[k]
+        return len(gone)`],
+  ["c", "A guard against forged requests", "Write `allowed(method, headers, session, form, origin)` → True or False. GET, HEAD and OPTIONS are always allowed. Otherwise: if `Sec-Fetch-Site` is there, it must be `same-origin` or `none`; if `Origin` is there, it must be equal to `origin`. Then `session[\"csrf\"]` must be there, not empty, and equal to the header `X-CSRF-Token` or, if this is missing, to `form[\"csrf\"]` (constant time). The names of the headers may have any case.", `def allowed(method, headers, session, form, origin):
+    return headers.get("Origin") == origin`, `me = "https://shop.example"
+ses = {"csrf": "t0ken"}
+good = {"csrf": "t0ken"}
+assert allowed("GET", {}, {}, {}, me) and allowed("head", {}, {}, {}, me)
+assert allowed("POST", {}, ses, good, me)
+assert allowed("POST", {"origin": me, "sec-fetch-site": "same-origin"}, ses, good, me)
+assert allowed("DELETE", {"X-Csrf-Token": "t0ken"}, ses, {}, me)
+assert not allowed("POST", {}, ses, {}, me), "no token"
+assert not allowed("POST", {}, ses, {"csrf": "wrong"}, me)
+assert not allowed("POST", {"Origin": "https://evil.example"}, ses, good, me)
+assert not allowed("POST", {"Origin": "https://shop.example.evil.example"}, ses, good, me)
+assert not allowed("POST", {"Sec-Fetch-Site": "cross-site"}, ses, good, me)
+assert not allowed("POST", {"Sec-Fetch-Site": "same-site"}, ses, good, me), "a subdomain is not the same origin"
+assert not allowed("POST", {}, {}, {}, me), "nothing equals nothing: still no"
+assert not allowed("POST", {}, {"csrf": ""}, {"csrf": ""}, me)
+assert not allowed("POST", {"X-CSRF-Token": "wrong"}, ses, good, me), "the header counts first"
+assert not allowed("POST", {}, ses, {"csrf": "tökén"}, me), "no exception for strange characters"`, `import hmac
+
+def allowed(method, headers, session, form, origin):
+    if method.upper() in ("GET", "HEAD", "OPTIONS"):
+        return True
+    h = {k.lower(): v for k, v in headers.items()}
+    if h.get("sec-fetch-site", "none") not in ("same-origin", "none"):
+        return False
+    if h.get("origin", origin) != origin:
+        return False
+    want = session.get("csrf")
+    got = h.get("x-csrf-token", form.get("csrf", ""))
+    return bool(want) and hmac.compare_digest(want.encode(), got.encode())`],
+],
+/* == end sessions-cookies-python == */
 };

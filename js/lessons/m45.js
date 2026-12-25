@@ -201,4 +201,233 @@ after 31 minutes: None
   cheat: ["Argon2id: `ph = PasswordHasher()`, `ph.hash(pw)`, `ph.verify(stored, typed)` raises `VerifyMismatchError`.","Never MD5, SHA-1, SHA-256 alone, never encryption, never your own scheme.","Salt: random, per hash, public, inside the str. Pepper: secret, outside the database.","Cost: 50–250 ms on the server. Memory × simultaneous logins must fit. Limiter first.","At login: `if ph.check_needs_rehash(stored): save(ph.hash(typed))`.","Unknown user: verify against a dummy hash, same text, same time.","Tokens: `secrets.token_urlsafe(32)`, store SHA-256, short life, once; `hmac.compare_digest`.","Rules: length ≥ 15 (≥ 8 with a second factor), list of known passwords, no forced changes."],
 }),
 /* == end password-storage == */
+/* == sessions-cookies-python == */
+'sessions-cookies-python': lesson({
+  min: 30,
+  learn: ["Explain how a login survives the next request","Sign a cookie by hand and say what signing does not do","Set `HttpOnly`, `Secure`, `SameSite`, `Path` and `__Host-` for a reason","Choose between signed cookies and server-side sessions","Prevent session fixation and end sessions everywhere","Stop forged requests with `SameSite` and a CSRF token"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["br","Browser","user","keeps and sends cookies"],["app","App","server","knows nobody by itself"],["store","Session store","db","Redis or a table"],["evil","Foreign page","bug","wants to use your login"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Every request is a stranger", h: "How does the server know that you are logged in?", 
+      p: ["HTTP forgets. The second request knows nothing about the first, even if it comes over the same connection. After a login the server must therefore give the browser something it shows again each time. This something is a cookie: a small text which the server sends with `Set-Cookie`, and which the browser adds to every following request to the same site, by itself, without a line of JavaScript.",
+          "“By itself” is the strength and the danger. Whoever gets hold of the cookie is you, without knowing your password, and even the second factor does not help any more. And a foreign page can make your browser send requests with your cookie. In this lesson we build a shop login in three stages: a signed cookie, a session on the server, and protection against theft, fixation and forged requests."],
+      c: ["key","A session cookie is a password that the browser types for you with each request."], on: ["app"], o: {"mem":{"l":"Every request is a stranger","c":["POST /login is right","Set-Cookie: sid=…","every later request brings sid"],"hl":[2]}},
+      f: [["app","mem","good","Set-Cookie: sid=…"]], note: "Set-Cookie: sid=8Zk…; HttpOnly; Secure; SameSite=Lax; Path=/", m: ["POST /login is right","Set-Cookie: sid=…","every later request brings sid"] },
+    { tag: "PROBLEM", n: "The naive cookie", h: "What happens with user_id=7 in a cookie?", 
+      p: ["The simplest idea: after the login send `Set-Cookie: user_id=7` and read it at the next request. It works in every test. But the cookie lies in the browser, and the browser belongs to the user. They open the developer tools, change 7 to 8, and are somebody else. With `curl -H \"Cookie: user_id=1\"` it takes one line, and number 1 is often the administrator. No password was guessed, no gap was needed.",
+          "The general rule behind it: everything that comes from the client was written by the client. Cookies, hidden form fields, headers, the price in the shopping cart. So the server has two possibilities. It can sign the content, so that it notices every change. Or it can give out only a random number that means nothing, and keep everything important at home. Both are used, and both have their place."],
+      c: ["warn","A cookie is input like any other. Never believe an unsigned value in it."], bad: ["br"], o: {"mem":{"l":"The naive cookie","c":["Cookie: user_id=1","the server believes it","logged in as the administrator"],"hl":[2]}},
+      f: [["br","mem","bad","the server believes it"]], note: "curl -H \"Cookie: user_id=1\" https://shop.example/admin", m: ["Cookie: user_id=1","the server believes it","logged in as the administrator"] },
+    { tag: "CONCEPT", n: "Signing", h: "How does the server notice a changed cookie?", 
+      p: ["With an HMAC. The server calculates from the content and a secret key a value, `hmac(key, content)`, and appends it. When the cookie returns, it calculates again and compares with `hmac.compare_digest`. If somebody has changed a single character, the values differ, and without the key nobody can calculate a fitting one. Flask does exactly this with its `session`, through the library itsdangerous, and Django offers `signing`.",
+          "Signing is not encrypting. The content is only Base64, and everybody can read it, including the user and every program in the browser. So no secrets, no internal notes, no address. And the signature proves only that you wrote this once, not that it is still true: whoever keeps an old cookie with “admin” can send it after you have taken the right away. Therefore a time belongs in the signed part, and it has to be checked."],
+      c: ["key","Signed means: nobody can change it. It does not mean: nobody can read it, or it is still valid."], on: ["app"], o: {"mem":{"l":"Signing","c":["{\"user\": 7}","content + HMAC with the server’s key","one changed character → rejected"],"hl":[2]}},
+      f: [["app","mem","good","content + HMAC with the server’s key"]], note: "URLSafeTimedSerializer(key).loads(cookie, max_age=3600)", m: ["{\"user\": 7}","content + HMAC with the server’s key","one changed character → rejected"] },
+    { tag: "CONCEPT", n: "The attributes", h: "What do HttpOnly, Secure and SameSite do?", 
+      p: ["Each attribute closes one way. `HttpOnly`: JavaScript cannot read the cookie, so a script that was smuggled in cannot carry it away. `Secure`: it is sent only over HTTPS, not in the open WLAN. `SameSite=Lax`: on requests started by foreign pages it stays at home, except when the user follows a link. `Strict` keeps it back even then, and `None` allows everything but demands `Secure`.",
+          "`Max-Age` gives the life in seconds; without it the cookie ends with the browser session, though many browsers restore it. `Domain` is a trap: if you leave it out, the cookie goes only to exactly this host; if you set `Domain=example.com`, it goes to all subdomains, including the forgotten blog. The name can carry a promise: a cookie called `__Host-sid` is accepted by the browser only with `Secure`, `Path=/` and without `Domain`. So no subdomain can plant one."],
+      c: ["key","The full set for a login: `__Host-` name, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`."], on: ["br"], o: {"mem":{"l":"The attributes","c":["document.cookie in a foreign script","HttpOnly","the login cookie is not in it"],"hl":[2]}},
+      f: [["br","mem","good","HttpOnly"]], note: "Set-Cookie: __Host-sid=…; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=28800", m: ["document.cookie in a foreign script","HttpOnly","the login cookie is not in it"],
+      table: [["Attribute","Prevents"],["`HttpOnly`","theft by a script"],["`Secure`","listening in on plain HTTP"],["`SameSite=Lax`","most forged requests"],["`__Host-`","cookies planted by a subdomain"]] },
+    { tag: "SOLUTION", n: "Sessions on the server", h: "How does a random number replace the content?", 
+      p: ["At the login the server creates `secrets.token_urlsafe(32)`, stores under it who it is, since when and until when, and sends only this number. With each request it looks up the row. The cookie contains nothing readable and nothing changeable: another number simply does not exist, and with 256 random bits nobody can guess one. Django works like this by default, with a table, and Redis is a popular place because rows there expire by themselves.",
+          "The great advantage: the server is in charge. Logging out deletes the row, and a stolen copy of the cookie is worthless in the same second. You can list all devices of a user and end one of them. The price is one lookup per request, a fraction of a millisecond in Redis. As with reset tokens, store only the SHA-256 value of the number, so that a stolen table does not open any session."],
+      c: ["key","The cookie contains only a random number. Everything else is on the server and can be deleted there."], on: ["store"], o: {"mem":{"l":"Sessions on the server","c":["sid=8Zk…","the store says: ann, until 18:00","log out = delete the row"],"hl":[2]}},
+      f: [["store","mem","good","the store says: ann, until 18:00"]], note: "store.set(sha256(sid), {\"user\": 7}, ex=28800)", m: ["sid=8Zk…","the store says: ann, until 18:00","log out = delete the row"] },
+    { tag: "TRADE-OFF", n: "Signed or stored?", h: "Which kind of session should you take?", 
+      p: ["A signed cookie needs no store, and each server can check it alone. But you cannot call it back: logging out only deletes it in this browser, and a copy lives on until the time runs out. It also grows with its content, is sent with each request, and ends at about 4 KB. For a language, a basket of a guest or a short step in a login this is fine. Flask’s standard session is of this kind, which many people do not know.",
+          "For real logins take the session on the server. As soon as you need “log out everywhere”, “block this account now” or “show my devices”, you need state on the server anyway. A compromise is a signed cookie with a version number: the user’s row contains `session_version`, the cookie too, and raising it makes all old cookies void. But then you load the user on each request, so you have the lookup again."],
+      c: ["key","If you must be able to end a session, its truth must lie on the server."], on: ["store"], o: {"mem":{"l":"Signed or stored?","c":["a laptop was stolen","delete all rows of the user","the thief is out at once"],"hl":[2]}},
+      f: [["store","mem","good","delete all rows of the user"]], note: "Flask session = signed cookie · Django session = row in a table", m: ["a laptop was stolen","delete all rows of the user","the thief is out at once"],
+      table: [["Question","Signed cookie","On the server"],["end at once","no","yes"],["lookup per request","no","yes, short"],["size","about 4 KB","any"],["content readable by the user","yes","no"]] },
+    { tag: "PROBLEM", n: "Session fixation", h: "Why does the number have to change at the login?", 
+      p: ["Many shops give a visitor a session before the login, for the basket. If the same number simply continues after the login, there is an attack. The attacker opens the shop, gets a valid number, and brings the victim to use it, for example through a cookie from an insecure subdomain or an old link with the number in the address. The victim logs in. Now the number of the attacker belongs to a logged-in session, and they did not have to steal anything.",
+          "The cure is one line: at each change of rights create a new number, move the content over and delete the old one. So at the login, at the logout, after a change of password, and when somebody becomes an administrator. Django does it in `login()` with `cycle_key()`. In your own code it is easily forgotten, because everything works without it. And never accept a number that you did not give out yourself: unknown means a new one."],
+      c: ["warn","After each login a new session number. The old one must stop working."], bad: ["evil"], o: {"mem":{"l":"Session fixation","c":["guest number known to the attacker","login creates a new one","the known number is worthless"],"hl":[2]}},
+      f: [["evil","mem","bad","login creates a new one"]], note: "new_sid = store.rotate(old_sid); set_cookie(new_sid)", m: ["guest number known to the attacker","login creates a new one","the known number is worthless"] },
+    { tag: "CONCEPT", n: "CSRF", h: "How does a foreign page use your login?", 
+      p: ["You are logged in to the shop and open another page in a second tab. It contains an invisible form that sends itself to `https://shop.example/email/change`. Your browser sends the request, and if the cookie goes along, the shop sees a genuine login and changes the address. The foreign page cannot read the answer, and does not need to. This is cross-site request forgery: not the cookie is stolen, but its automatic sending is used.",
+          "Three things help together. `SameSite=Lax` keeps the cookie at home on foreign POST requests. A CSRF token, a random value from the session, stands in each form of your own, and the server compares it; a foreign page cannot read it. And the headers `Origin` and `Sec-Fetch-Site` tell where a request comes from. One condition holds for all: a GET must never change anything, for `Lax` lets links through."],
+      c: ["key","The browser sends the cookie, no matter who started the request. So demand a second proof that comes only from your own page."], bad: ["evil"], o: {"mem":{"l":"CSRF","c":["a hidden form on a foreign page","POST with your cookie, without a token","403"],"hl":[2]}},
+      f: [["evil","mem","bad","POST with your cookie, without a token"]], note: "if request.headers.get(\"Sec-Fetch-Site\") == \"cross-site\": deny()", m: ["a hidden form on a foreign page","POST with your cookie, without a token","403"] },
+    { tag: "THEORY", n: "How the CSRF token works", h: "Why can the foreign page not simply fetch the token?", 
+      p: ["Because of the same-origin rule. A script on `evil.example` may send requests to your shop, but the browser does not let it read the answers. So it can never see the form in which the token stands. The server compares `form[\"csrf\"]` with the value in the session, in constant time. JavaScript applications read it from a cookie or a `<meta>` and send it as the header `X-CSRF-Token`; a foreign form cannot set own headers.",
+          "Without a session you can sign: the token is `hmac(key, session_id)`, so it fits only this session. The simple variant “cookie equals form field” is weaker, since a subdomain could plant both. When do you not need any of this? When no cookie is involved. An API which takes `Authorization: Bearer …` is safe from CSRF, because the browser never adds this header by itself. But then the token lies in reach of JavaScript."],
+      c: ["key","A foreign page may send but not read. The token is something it would have to read."], on: ["app"], o: {"mem":{"l":"How the CSRF token works","c":["hmac(key, sid) in the form","the server calculates it again","only our own page knew it"],"hl":[2]}},
+      f: [["app","mem","good","the server calculates it again"]], note: "Authorization: Bearer … is never sent by the browser on its own", m: ["hmac(key, sid) in the form","the server calculates it again","only our own page knew it"] },
+    { tag: "CASE", n: "How long does a login live?", h: "When does a session end?", 
+      p: ["There are two clocks. The idle time: 30 minutes without a request, then it is over; each request moves the end. And the absolute time: after 12 hours or 30 days it ends in any case, no matter how active it was, so that a stolen cookie cannot be kept alive for ever. A bank takes 5 minutes and one day, a forum takes 30 days and a year. Both are checked on the server, for `Max-Age` in the browser is only a polite request.",
+          "Do not write the new end at each request, or each page view costs a write: once a minute is enough. For dangerous actions, such as changing the password or the address, or a payment, ask for the password again, even in a valid session. “Stay logged in” should be a second, longer token which only creates new sessions and changes at each use. If an old one of these turns up, it has been stolen."],
+      c: ["key","Idle time and absolute time, both checked on the server. Before dangerous actions ask again."], on: ["store"], o: {"mem":{"l":"How long does a login live?","c":["stolen cookie, always used","the absolute end after 12 h","it is over even so"],"hl":[2]}},
+      f: [["store","mem","good","the absolute end after 12 h"]], note: "valid = now < last_seen + 1800 and now < created + 43200", m: ["stolen cookie, always used","the absolute end after 12 h","it is over even so"] },
+    { tag: "CASE", n: "Cookies in frameworks", h: "Which settings do you check in a new project?", 
+      p: ["Flask: `SESSION_COOKIE_SECURE=True` and `SESSION_COOKIE_SAMESITE=\"Lax\"` are not set by default, only `HttpOnly` is. Its session is a signed cookie, so do not put secrets in it, and take Flask-Session for storage on the server. Django: `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` must be switched on for production; `manage.py check --deploy` reminds you. Starlette’s `SessionMiddleware` is a signed cookie as well, and `https_only=True` has to be set.",
+          "The key deserves its own look. `SECRET_KEY` signs all sessions; whoever has it can write a cookie for any user. So it is not in the repository but in the secret manager, has at least 32 random bytes, and can be changed: Flask since 3.1 has `SECRET_KEY_FALLBACKS`, Django the same name since 4.1. With them old cookies are still accepted for some time, and nobody is thrown out."],
+      c: ["warn","The defaults are meant for your laptop. Look at the real `Set-Cookie` line of production."], on: ["app"], o: {"mem":{"l":"Cookies in frameworks","c":["SECRET_KEY in the repository","anybody can sign","a cookie for every user"],"hl":[2]}},
+      f: [["app","mem","good","anybody can sign"]], note: "app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE=\"Lax\")", m: ["SECRET_KEY in the repository","anybody can sign","a cookie for every user"] },
+    { tag: "INTERVIEW", n: "“Where do you keep the login?”", h: "Cookie or localStorage?", 
+      p: ["“For a web application in a cookie, with `HttpOnly`, `Secure` and `SameSite=Lax`, and in it only a random number. In `localStorage` any script on the page can read it: one hole in one of two hundred packages, and all logins are gone. With `HttpOnly` a smuggled-in script can still send requests as long as the page is open, but it cannot carry the login away. In return I must think of CSRF, and this can be solved well.” So you name both sides.",
+          "Typical follow-ups: “What is session fixation?” The number must change at the login. “How do you log out everywhere?” Delete all rows of the user on the server. “And with several servers?” The store is shared, so each one can answer; sticky sessions at the balancer are only a makeshift. “Do you encrypt the cookie?” Not necessary if it contains only a random number."],
+      c: ["key","XSS steals from localStorage, CSRF uses cookies. Against the second there is a complete remedy."], on: ["br"], o: {"mem":{"l":"“Where do you keep the login?”","c":["a script in a foreign package","localStorage: token stolen, HttpOnly: not readable","choose the cookie"],"hl":[2]}},
+      f: [["br","mem","good","localStorage: token stolen, HttpOnly: not readable"]], note: "document.cookie   # HttpOnly cookies do not appear here", m: ["a script in a foreign package","localStorage: token stolen, HttpOnly: not readable","choose the cookie"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A login is a random number of 256 bits in a cookie named `__Host-…`, with `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/`. The meaning lies on the server, where you can end it at any time. Signed cookies are good for small, harmless things; they are readable and cannot be called back, so nothing secret and nothing that must end at once belongs in them.",
+          "Change the number at each login and each change of rights. Let sessions end after idle time and in any case after an absolute time. Protect each changing request with `SameSite` and a token, and let GET change nothing. Keep the key out of the repository and plan its change. And look with your own eyes, in the network tab of the browser, at what your server really sends. A test client is no proof here: many of them send a `Secure` cookie over plain HTTP too."],
+      c: ["key","Random number, strict attributes, truth on the server, new number at the login."], on: ["br"], o: {"mem":{"l":"The rules","c":["a new project","look at Set-Cookie, log in, log out, try the old cookie","it must be dead"],"hl":[2]}},
+      f: [["br","mem","good","look at Set-Cookie, log in, log out, try the old cookie"]], note: "test: copy the cookie, log out, send it again → 401", m: ["a new project","look at Set-Cookie, log in, log out, try the old cookie","it must be dead"],
+      table: [["Danger","Remedy"],["changed cookie","signature or random number"],["stolen by a script","`HttpOnly`"],["fixation","new number at the login"],["forged request","`SameSite` + CSRF token"]] },
+  ],
+  code: { title: 'PYTHON', name: "signed_cookie.py", src: `import base64
+import hashlib
+import hmac
+import json
+
+KEYS = [b"new key, 32 random bytes in reality", b"old key, valid for some more weeks"]
+
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+def unb64(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+def mac(key, text):
+    return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
+
+def sign(data, now):
+    body = b64(json.dumps(data).encode()) + "." + str(now)
+    return body + "." + mac(KEYS[0], body)               # always sign with the newest key
+
+def load(cookie, now, max_age=3600):
+    body, _, signature = cookie.rpartition(".")
+    if not any(hmac.compare_digest(mac(k, body), signature) for k in KEYS):
+        return "rejected: signature"
+    data, _, made = body.partition(".")                  # read only after the check
+    if now - int(made) > max_age:
+        return "rejected: too old"
+    return json.loads(unb64(data))
+
+cookie = sign({"user": 7, "role": "customer"}, now=1000)
+print("server:  ", load(cookie, now=1500))
+data, made, signature = cookie.split(".")
+print("reader:  ", unb64(data).decode(), "<- anybody can read it")
+forged = b64(b'{"user": 1, "role": "admin"}')
+print("forged:  ", load(f"{forged}.{made}.{signature}", now=1500))
+print("new time:", load(f"{data}.9999.{signature}", now=9999))
+print("too late:", load(cookie, now=9000))
+body = f"{data}.{made}"
+print("old key: ", load(f"{body}.{mac(KEYS[1], body)}", now=1500))`, out: `server:   {'user': 7, 'role': 'customer'}
+reader:   {"user": 7, "role": "customer"} <- anybody can read it
+forged:   rejected: signature
+new time: rejected: signature
+too late: rejected: too old
+old key:  {'user': 7, 'role': 'customer'}
+` },
+  codes: [{ title: 'PYTHON', name: "server_sessions.py", src: `import hashlib
+import hmac
+import secrets
+from http.cookies import SimpleCookie
+
+class Sessions:
+    IDLE, TOTAL = 1800, 43200
+
+    def __init__(self, clock):
+        self.clock, self.rows = clock, {}                # sha256(sid) -> row
+
+    def _key(self, sid):
+        return hashlib.sha256(sid.encode()).hexdigest()
+
+    def create(self, **data):
+        sid, now = secrets.token_urlsafe(32), self.clock()
+        self.rows[self._key(sid)] = {"data": data, "made": now, "seen": now}
+        return sid
+
+    def load(self, sid):
+        row, now = self.rows.get(self._key(sid)), self.clock()
+        if row is None or now >= row["seen"] + self.IDLE or now >= row["made"] + self.TOTAL:
+            self.rows.pop(self._key(sid), None)
+            return None
+        row["seen"] = now
+        return row["data"]
+
+    def login(self, old_sid, user):                      # a new number: no fixation
+        data = self.load(old_sid) or {}
+        self.rows.pop(self._key(old_sid), None)
+        return self.create(**data, user=user, csrf=secrets.token_urlsafe(16))
+
+    def logout_everywhere(self, user):
+        self.rows = {k: r for k, r in self.rows.items() if r["data"].get("user") != user}
+
+def set_cookie(sid):
+    c = SimpleCookie()
+    c["__Host-sid"] = sid
+    c["__Host-sid"].update({"path": "/", "secure": True, "httponly": True, "samesite": "Lax"})
+    return c["__Host-sid"].OutputString()
+
+now = [0]
+s = Sessions(lambda: now[0])
+guest = s.create(basket=["tea"])                         # an attacker may know this number
+sid = s.login(guest, "ann")
+print(set_cookie(sid).replace(sid, "<random>"))
+print("old number:", s.load(guest), "| new one:", s.load(sid)["user"], s.load(sid)["basket"])
+
+def change_email(sid, form):
+    data = s.load(sid)
+    if data is None:
+        return 401
+    return 200 if hmac.compare_digest(form.get("csrf", ""), data["csrf"]) else 403
+
+print("own form:", change_email(sid, {"csrf": s.load(sid)["csrf"]}), "| foreign form:", change_email(sid, {}))
+phone = s.login("", "ann")
+s.logout_everywhere("ann")
+print("after logout everywhere:", s.load(sid), s.load(phone))
+sid = s.login("", "ann")
+for now[0] in range(0, 50000, 1000):                     # used all the time
+    if s.load(sid) is None:
+        break
+print("always active, still over after", now[0], "s")`, out: `__Host-sid=<random>; HttpOnly; Path=/; SameSite=Lax; Secure
+old number: None | new one: ann ['tea']
+own form: 200 | foreign form: 403
+after logout everywhere: None None
+always active, still over after 44000 s
+` }, { title: 'PYTHON', name: "flask_cookie.py", lib: "Flask", src: `from flask import Flask, session
+
+app = Flask(__name__)
+app.config.update(SECRET_KEY="only for this lesson", SESSION_COOKIE_NAME="__Host-session",
+                  SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE="Lax")
+
+@app.post("/login")
+def login():
+    session.clear()                                      # nothing from before the login stays
+    session["user"] = "ann"
+    return "ok"
+
+@app.get("/me")
+def me():
+    return session.get("user", "nobody")
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return "bye"
+
+client = app.test_client()
+line = client.post("/login", base_url="https://shop.example").headers["Set-Cookie"]
+value, _, attributes = line.partition("; ")
+print(attributes)
+print("next request:", client.get("/me", base_url="https://shop.example").text)
+copy = value.split("=", 1)[1]                            # a thief has copied the cookie
+print(client.post("/logout", base_url="https://shop.example").text,
+      "->", client.get("/me", base_url="https://shop.example").text)
+thief = app.test_client()
+thief.set_cookie("__Host-session", copy, domain="shop.example", secure=True)
+print("the copy after the logout:", thief.get("/me", base_url="https://shop.example").text)`, out: `Secure; HttpOnly; Path=/; SameSite=Lax
+next request: ann
+bye -> nobody
+the copy after the logout: ann
+` }],
+  quiz: [["What does the signature of a cookie guarantee?",["Nobody can read the content","The content is still up to date","The content was written by the server and not changed"],2,"It can be read by everybody, and an old cookie keeps its valid signature."],["Why must the session number change at the login?",["Otherwise a number known to an attacker becomes a logged-in session","Because the cookie would be too long","So that the basket is emptied"],0,"This is session fixation. The content may move, the number may not."],["You must be able to end all sessions of a user at once. What do you need?",["A longer key","Sessions on the server","`SameSite=Strict`"],1,"A signed cookie stays valid until its time runs out, even after a logout."]],
+  cheat: ["Login cookie: `__Host-sid=<random>; Path=/; Secure; HttpOnly; SameSite=Lax`, no `Domain`.","Number: `secrets.token_urlsafe(32)`; the store keeps its SHA-256 value.","Signed ≠ encrypted ≠ still valid. Flask session = signed cookie, Django session = row on the server.","New number at login, logout, change of password or rights (fixation).","End: idle time and absolute time, checked on the server. Dangerous action: ask for the password again.","CSRF: `SameSite` + token from the session, compare with `hmac.compare_digest`; GET changes nothing.","`Authorization: Bearer` is never sent automatically → no CSRF, but readable for scripts.","`SECRET_KEY`: 32 random bytes, not in the repository, change with `SECRET_KEY_FALLBACKS`."],
+}),
+/* == end sessions-cookies-python == */
 };
