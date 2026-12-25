@@ -53,7 +53,7 @@ if (cmd === 'bank') {
       p.forEach((x, i) => { const w = x.split(/\s+/).length; if (w < 55 || w > 112) console.log('words:', n, i + 1, w); });
       steps.push(`    { tag: ${J(tag)}, n: ${J(n)}, h: ${J(title)}, ${v ? `v: ${J(v)}, ` : ''}\n      p: [${J(p[0])},\n          ${J(p[1])}],\n      c: ${J(c)}, ${bad ? 'bad' : 'on'}: ${J([key])}, o: ${J({ mem: { l: n, c: m, hl: [2] } })},\n      f: ${J([[key, 'mem', bad ? 'bad' : 'good', m[1]]])}, note: ${J(g('N'))}, m: ${J(m)}${t.length ? `,\n      table: ${J(t)}` : ''} },`);
     } else if (h.startsWith('CODE')) {
-      const [, name, more] = h.slice(5).trim().match(/^(\S+)\s*(.*)$/), norun = more.trim() === "norun", { py, local, lib } = opts(more)[1], f = path.join(os.tmpdir(), '_author_run.py'); fs.writeFileSync(f, b);
+      const [, name, more] = h.slice(5).trim().match(/^(\S+)\s*(.*)$/), norun = more.trim() === "norun", { py, local, lib } = opts(more)[1], f = path.join(os.tmpdir(), `_author_run_${process.pid}.py`); fs.writeFileSync(f, b);
       if (norun) { codes.push(`{ title: 'PYTHON', name: ${J(name)}, norun: true, src: ${tl(b)} }`); continue; }
       const r = spawnSync(lib ? process.env.LIBPY : 'py', [...(lib ? [] : ['-' + (py || '3.14')]), '-X', 'utf8', ...(/^await /m.test(b) ? ['-c', AWAIT] : []), f], { encoding: 'utf8' }); if (r.status) console.log(name, 'EXIT', r.status, r.stderr); else if (r.stderr) console.log(name, 'STDERR', r.stderr);
       const o = r.stdout.replace(/\r\n/g, '\n'); console.log(`--- ${name}, ${b.split('\n').length} lines\n${o}`); codes.push(`{ title: 'PYTHON', name: ${J(name)}, ${py ? `py: ${J(py)}, ` : ''}${local ? `local: ${J(local)}, ` : ''}${lib ? `lib: ${J(lib)}, ` : ''}src: ${tl(b)}, out: ${tl(o)} }`);
