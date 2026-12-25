@@ -504,4 +504,279 @@ def allowed(method, headers, session, form, origin):
     return bool(want) and hmac.compare_digest(want.encode(), got.encode())`],
 ],
 /* == end sessions-cookies-python == */
+/* == jwt-python == */
+'jwt-python': [
+  ["m", "What are the three parts of a JWT?", ["User, password, date","Header, payload, signature","Key, value, checksum","Issuer, audience, secret"], 1, "They are joined by dots. The signature covers the first two together with the dot between them."],
+  ["m", "Who can read the payload of a signed JWT?", ["Only the server with the key","Only the client","Nobody","Everybody who has the token"], 3, "It is only Base64. The signature protects against changes, not against reading."],
+  ["m", "Why is `algorithms=[\"ES256\"]` mandatory when decoding with PyJWT?", ["So that your code and not the token decides about the method","To save time","Because the header is missing otherwise","For the documentation"], 0, "The header comes from the client. A library that obeys it can be led astray."],
+  ["m", "What does the attack with `\"alg\": \"none\"` do?", ["It deletes the token","It guesses the key","It claims that the token needs no signature","It makes the token longer"], 2, "Old libraries then accepted any payload. Today the method has to be allowed explicitly."],
+  ["m", "What is the danger in `algorithms=[\"RS256\", \"HS256\"]`?", ["Checking takes twice as long","A token could be signed with HMAC and the known public key as the secret","RS256 is out of date","There is none"], 1, "Never allow both families for the same key."],
+  ["m", "Three services check tokens, one issues them. Which method?", ["HS256 with one shared secret","none, in the internal network","MD5 with a salt","A method with a key pair such as ES256"], 3, "With HS256 each of the three could also issue tokens."],
+  ["m", "How long should an HS256 secret be?", ["At least 32 random bytes","8 characters with a special character","As long as the user name","It does not matter, since it is secret"], 0, "From a single token an attacker can try secrets offline, without asking your server."],
+  ["m", "What does `aud` prevent?", ["That the token expires","That somebody reads it","That a token for one service is accepted by another","That it is sent twice"], 2, "Each service accepts only tokens that name it as the receiver."],
+  ["m", "A token has no `exp`. What does `jwt.decode` do without further options?", ["It raises an error","It accepts it, so it is valid for ever","It adds one hour","It returns None"], 1, "Therefore `options={\"require\": [\"exp\", …]}`."],
+  ["m", "Which exception do you catch to answer 401?", ["`Exception`","`ValueError`","`KeyError` only","`jwt.InvalidTokenError`"], 3, "All checks raise children of it. The exact reason belongs in the log."],
+  ["m", "What is `leeway` for?", ["It allows a few seconds of difference between the clocks of servers","It extends the token by an hour","It allows several algorithms","It skips the check of `aud`"], 0, "Some seconds are enough. Minutes would undermine the expiry."],
+  ["m", "Why is the life of an access token short?", ["To keep it small","Because the key would get worn out","Because a stolen one stays valid until its end, and nobody is asked","Because of browsers"], 2, "5 to 15 minutes are usual. A refresh token takes care of convenience."],
+  ["m", "What happens to a refresh token at each use?", ["Nothing","It is exchanged for a new one, and the old one becomes invalid","It is signed again","It gets another audience"], 1, "If the old one turns up again, somebody has a copy."],
+  ["m", "What is the `kid` in the header?", ["The number of the user","The checksum of the payload","The country","The name of the key with which the token was signed"], 3, "So two keys can be valid side by side during a change."],
+  ["m", "In which order do you change a signing key?", ["Publish the new one, wait, sign with it, wait, remove the old one","Remove the old one, then publish the new one","Sign with the new one at once, publish later","Stop all services and change everywhere"], 0, "The caches of the checkers need time, and old tokens have to run out."],
+  ["m", "Why must you not fetch a key from the address in the header `jku`?", ["It is too slow","It works only with RSA","The attacker would supply their own key together with the forged token","Because of CORS"], 2, "The address of the JWKS stands in your configuration."],
+  ["m", "How can a single access token be revoked before its end?", ["By deleting it in the browser","With a blocklist of its `jti` that is kept until its `exp`","With a longer key","Not at all"], 1, "The list stays small, since expired entries can go. But each check has to ask it."],
+  ["m", "When is a session number better than a JWT?", ["In one web application with its own database","Between ten services","For partners without access to your database","For OpenID Connect"], 0, "It is shorter, can be ended at once, and there are no keys or methods."],
+  ["m", "A valid token of customer 7 asks for order 99, which belongs to customer 8. What now?", ["200, the signature is right","401","500","403 or 404"], 3, "The token says who it is. Whether they may do this is a question of its own."],
+  ["m", "What does the difference between 401 and 403 mean?", ["None","401: blocked, 403: password wrong","401: I do not know who you are. 403: I know, but you may not","401 is for browsers, 403 for APIs"], 2, "With 401 a new login or renewal helps, with 403 it does not."],
+  ["o", `import base64
+part = "eyJzdWIiOiI3In0"
+print(len(part) % 4, base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)).decode())`, ["0 {\"sub\":\"7\"}","3 {\"sub\":\"7\"}","3 eyJzdWIiOiI3In0","1 {\"sub\":\"7\"}"], 1, "JWTs leave out the `=`. For Python’s function they have to be added again."],
+  ["o", `def pad(n):
+    return -n % 4
+print([pad(n) for n in (15, 16, 18)])`, ["[1, 0, 2]","[3, 0, 2]","[1, 4, 2]","[1, 0, 3]"], 0, "In Python the result of `%` is never negative for a positive divisor."],
+  ["o", `token = "aaa.bbb."
+header, payload, signature = token.split(".")
+print([header, payload, signature], bool(signature))`, ["ValueError","['aaa', 'bbb'] False","['aaa', 'bbb', ''] False","['aaa', 'bbb', ''] True"], 2, "This is the form of an unsigned token: the third part is there, but empty."],
+  ["o", `import json
+a = json.dumps({"sub": "7"})
+b = json.dumps({"sub": "7"}, separators=(",", ":"))
+print(a == b, json.loads(a) == json.loads(b), len(a) - len(b))`, ["True True 0","False False 1","False True 2","False True 1"], 3, "The same content, but other bytes. So a signature is calculated over the sent text, never over newly made JSON."],
+  ["o", `def check(c, now, aud):
+    if now >= c["exp"]:
+        return "expired"
+    allowed = c["aud"] if isinstance(c["aud"], list) else [c["aud"]]
+    return "ok" if aud in allowed else "wrong door"
+c = {"exp": 100, "aud": ["orders", "stock"]}
+print(check(c, 99, "stock"), check(c, 100, "stock"), check(c, 5, "payroll"))`, ["ok ok wrong door","ok expired expired","ok expired wrong door","wrong door expired wrong door"], 2, "`aud` may be a list. At exactly `exp` the token is already over."],
+  ["o", `c = {"aud": "orders-test"}
+print("orders" in c["aud"], c["aud"] == "orders")`, ["True False","True True","False False","False True"], 0, "`in` on a str looks for a part of the text. Compare for equality, or make a list first."],
+  ["o", `rows = {"R1": ["fam", False]}
+dead = set()
+def use(t, new):
+    fam, used = rows[t]
+    if fam in dead or used:
+        dead.add(fam)
+        return "401"
+    rows[t][1] = True
+    rows[new] = [fam, False]
+    return new
+print(use("R1", "R2"), use("R1", "R3"), use("R2", "R4"))`, ["R2 R3 R4","R2 401 401","R2 401 R4","401 401 401"], 1, "After the second use of R1 the whole family is dead, the genuine client’s R2 too."],
+  ["o", `revoked = {"t1": 100, "t2": 200}
+now = 150
+revoked = {j: e for j, e in revoked.items() if e > now}
+print(sorted(revoked), "t1" in revoked)`, ["['t1', 't2'] True","['t1'] True","[] False","['t2'] False"], 3, "t1 has expired anyway, so nobody has to remember it any more. The list stays small."],
+  ["o", `keys = {"k1": "A", "k2": "B"}
+def find(header):
+    return keys.get(header.get("kid"), "refuse")
+print(find({"kid": "k2"}), find({"kid": "../k1"}), find({}))`, ["B A refuse","B refuse A","B refuse refuse","KeyError"], 2, "The `kid` only chooses among known keys. It is never a path or an address."],
+  ["o", `user = {"id": 7, "ver": 4}
+tokens = [{"sub": "7", "ver": 3}, {"sub": "7", "ver": 4}]
+print([t["ver"] == user["ver"] for t in tokens], tokens[0]["sub"] == user["id"])`, ["[False, True] False","[False, True] True","[True, True] False","[False, False] False"], 0, "The older token is void. And note: `\"7\" == 7` is False, since `sub` is a str."],
+  ["o", `import hmac
+words = ["shop", "secret", "admin"]
+sig = hmac.new(b"secret", b"h.p", "sha256").hexdigest()
+print([w for w in words if hmac.new(w.encode(), b"h.p", "sha256").hexdigest() == sig])`, ["[]","['shop', 'secret', 'admin']","['secret']","['admin']"], 2, "A short secret can be guessed from one token, without asking the server. Hence 32 random bytes."],
+  ["o", `now, leeway = 1000, 5
+for exp in (1001, 996, 995):
+    print(now < exp + leeway, end=" ")`, ["True False False","True True False","True True True","False False False"], 1, "996 + 5 is still later than now, 995 + 5 is not."],
+  ["t", "What exactly do you check when a JWT arrives?", "First the method: it must be on the list in my code. Then the signature, with the key from my own JWKS that the `kid` names. After that the claims: `exp` and `nbf` with a few seconds of tolerance, `aud` must name my service, `iss` must be our login, and the required claims must exist at all. Perhaps a look at the blocklist. Every failure gives 401 with the same text. Only then do I read `sub`, and the authorisation for the concrete object is checked separately."],
+  ["t", "Explain the attacks with `none` and with the confused algorithms.", "With `none` the attacker claims in the header that the token is not signed, writes any payload and leaves the signature empty. A library that obeys the header has nothing to check. In the second case the server uses RS256; the attacker writes HS256 and signs with the public key as the HMAC secret. If the library takes the same key for both, the check succeeds. Both rest on the token choosing the method. The remedy is a fixed list with one family, and types that keep the keys apart."],
+  ["t", "HS256 or a key pair: how do you decide?", "I ask who has to check. If only one application issues and checks, HS256 with 32 random bytes is simple and fast. As soon as others check, they would need the secret and could issue tokens themselves; each of them would become a target as valuable as the login. With RS256, ES256 or EdDSA they only get the public key. For new systems I prefer ES256 or EdDSA because of the small signatures, and RS256 if older partners have to take part."],
+  ["t", "Why do you use access and refresh tokens together?", "The access token is checked without a question, so it cannot be called back and must be short, about ten minutes. The refresh token is long but goes only to the login service, which looks it up. So I have fast checks at the APIs and still control: if I block the refresh token, access ends within minutes. It is exchanged at each use. If an old one comes back, there are two owners, and I revoke the whole family, so a theft is noticed and not only limited."],
+  ["t", "How do you log somebody out with JWTs?", "The honest answer: the access token cannot be called back without state. At the logout I delete the refresh token on the server and the cookies in the browser; the access token runs out in a few minutes. If this is too long, I put its `jti` on a blocklist in Redis until its `exp`, or I raise a version number of the user, which makes all their tokens void. Both cost a lookup per request. If this is needed all the time, I ask whether a session would be simpler."],
+  ["t", "Describe a planned key change without interruption.", "Each key has a `kid`. I create the new pair and publish its public part in the JWKS next to the old one, but still sign with the old one. When the caches of all services have expired, I switch signing to the new key. Tokens with the old `kid` are still accepted. After the longest life of a token I remove the old key from the JWKS. In an emergency, if the private key has been stolen, the old one goes at once and everybody has to log in again."],
+  ["t", "Where do you store tokens in a single-page application?", "Not in `localStorage`, because any script on the page can read it, also one from a foreign package. The best solution is a small backend for the frontend: it carries out the login, keeps the tokens on the server and gives the browser only a session cookie with `HttpOnly`, `Secure` and `SameSite`. If this is not possible, the access token stays in the memory of the page and the refresh token in an `HttpOnly` cookie with a narrow path. Then CSRF has to be considered for this address."],
+  ["t", "“We take JWT because sessions do not scale.” What do you answer?", "Sessions in Redis serve hundreds of thousands of lookups per second with one server, so for most applications this is no reason. Often the user is loaded from the database at each request anyway, and then the saving is gone. JWTs have costs of their own: longer requests, keys and their change, the difficulty of revoking, more possibilities for mistakes. They pay off when independent services or partners have to check without access to my store. For one web application I would take a session."],
+  ["t", "Which claims do you put into an access token, and which not?", "The standard ones: `iss`, `sub`, `aud`, `exp`, `iat`, `jti`, and rough permissions such as scopes or the tenant, if the services need them for each decision. Not in it: personal data such as e-mail or address, because everybody with the token can read it and it lands in logs; no secrets; and no fine rights that change often, since the token shows the state at the time of issue. Whether this person may see this order is decided by the service with its own data."],
+  ["t", "How do you test that your token check is safe?", "I write tests which must all give 401: an unsigned token with `none`, a changed payload with the old signature, one signed with another key, an HS256 token when a key pair is expected, an expired one, one without `exp`, one with a foreign `aud`, one with a foreign `iss`, an unknown `kid`, and an ID token or refresh token at the API. In addition one genuine token must work, or the tests prove nothing. And I search the code for other calls of `jwt.decode`, especially with `verify_signature` switched off."],
+  ["c", "A JWT by hand", "Write `encode(claims, key)` (HS256, header exactly `{\"alg\":\"HS256\",\"typ\":\"JWT\"}`, JSON without spaces, Base64 for URLs without `=`) and `decode(token, key, now, aud)`. `decode` returns the claims or raises `ValueError` if: the format is broken, `alg` is not HS256, the signature is wrong, `exp` or `aud` is missing, `now >= exp`, or `aud` (str or list) does not contain the given one. Compare in constant time.", `import base64, json
+
+def encode(claims, key):
+    return ".".join(base64.urlsafe_b64encode(json.dumps(x).encode()).decode() for x in ({"alg": "none"}, claims)) + "."
+
+def decode(token, key, now, aud):
+    return json.loads(base64.urlsafe_b64decode(token.split(".")[1]))`, `import base64, hashlib, hmac, json
+def b(x): return base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+def make(header, claims, key):
+    t = b(json.dumps(header).encode()) + "." + b(json.dumps(claims).encode())
+    return t + "." + b(hmac.new(key, t.encode(), hashlib.sha256).digest())
+c = {"sub": "1234567890", "name": "John Doe", "iat": 1516239022}
+assert encode(c, b"your-256-bit-secret") == "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+good = {"sub": "7", "exp": 100, "aud": "orders"}
+t = encode(good, b"k")
+assert decode(t, b"k", 99, "orders") == good
+assert decode(make({"typ": "JWT", "alg": "HS256"}, {**good, "aud": ["a", "orders"]}, b"k"), b"k", 5, "orders")["sub"] == "7"
+def bad(token, why, now=50, aud="orders"):
+    try:
+        decode(token, b"k", now, aud)
+    except ValueError:
+        return
+    raise AssertionError(why)
+h, p, s = t.split(".")
+bad(t, "expired", now=100)
+bad(t, "wrong audience", aud="order")
+bad(make({"alg": "none"}, good, b"k"), "alg none")
+bad(b(b'{"alg":"none"}') + "." + p + ".", "not signed")
+bad(h + "." + b(json.dumps({**good, "sub": "1"}).encode()) + "." + s, "changed")
+bad(encode(good, b"other"), "other key")
+bad(encode({"sub": "7", "aud": "orders"}, b"k"), "no exp")
+bad(encode({"sub": "7", "exp": 100}, b"k"), "no aud")
+for broken in ("", "a.b", "a.b.c", "....", h + "." + p, "é.é.é"):
+    bad(broken, broken)`, `import base64
+import hashlib
+import hmac
+import json
+
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+def unb64(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+def part(obj):
+    return b64(json.dumps(obj, separators=(",", ":")).encode())
+
+def mac(key, text):
+    return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
+
+def encode(claims, key):
+    text = part({"alg": "HS256", "typ": "JWT"}) + "." + part(claims)
+    return text + "." + mac(key, text)
+
+def decode(token, key, now, aud):
+    header, payload, signature = token.split(".")
+    if json.loads(unb64(header)).get("alg") != "HS256":
+        raise ValueError("algorithm")
+    if not hmac.compare_digest(mac(key, f"{header}.{payload}").encode(), signature.encode()):
+        raise ValueError("signature")
+    claims = json.loads(unb64(payload))
+    if "exp" not in claims or "aud" not in claims:
+        raise ValueError("claim missing")
+    if now >= claims["exp"]:
+        raise ValueError("expired")
+    allowed = claims["aud"] if isinstance(claims["aud"], list) else [claims["aud"]]
+    if aud not in allowed:
+        raise ValueError("audience")
+    return claims`],
+  ["c", "Exchange refresh tokens", "Write the class `Refresh(clock, life)`: `login(user)` → token (random, at least 32 characters, new family). `exchange(token)` → `(user, new_token)`; an unknown, expired or revoked one raises `PermissionError`. If a token is used a second time, the whole family is revoked and `PermissionError` is raised. The new token has the same end as the first one of the family. `logout(token)` revokes its family. `rows` must not contain a token in plain text.", `import secrets
+
+class Refresh:
+    def __init__(self, clock, life):
+        self.clock, self.life, self.rows = clock, life, {}
+
+    def login(self, user):
+        token = secrets.token_urlsafe(32)
+        self.rows[token] = user
+        return token
+
+    def exchange(self, token):
+        return self.rows[token], token
+
+    def logout(self, token):
+        self.rows.pop(token)`, `now = [0]
+r = Refresh(lambda: now[0], 100)
+def dead(t):
+    try:
+        r.exchange(t)
+    except PermissionError:
+        return True
+    return False
+a = r.login("ann")
+phone = r.login("ann")
+assert len(a) >= 32 and a not in str(r.rows)
+user, b = r.exchange(a)
+assert user == "ann" and b != a
+user, c = r.exchange(b)
+assert dead(a), "used a second time"
+assert dead(c), "the whole family is revoked"
+user, p2 = r.exchange(phone)
+assert user == "ann", "the other device is not affected"
+now[0] = 99
+_, p3 = r.exchange(p2)
+now[0] = 100
+assert dead(p3), "an exchange does not extend the end"
+d = r.login("ben")
+_, e = r.exchange(d)
+r.logout(e)
+assert dead(e)
+assert dead("nonsense")
+r.logout("nonsense")`, `import hashlib
+import secrets
+
+class Refresh:
+    def __init__(self, clock, life):
+        self.clock, self.life = clock, life
+        self.rows, self.dead = {}, set()
+
+    @staticmethod
+    def key(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def _new(self, user, family, end):
+        token = secrets.token_urlsafe(32)
+        self.rows[self.key(token)] = [user, family, end, False]
+        return token
+
+    def login(self, user):
+        return self._new(user, secrets.token_hex(8), self.clock() + self.life)
+
+    def exchange(self, token):
+        row = self.rows.get(self.key(token))
+        if row is None or row[1] in self.dead or self.clock() >= row[2]:
+            raise PermissionError("log in again")
+        if row[3]:
+            self.dead.add(row[1])
+            raise PermissionError("used twice")
+        row[3] = True
+        return row[0], self._new(*row[:3])
+
+    def logout(self, token):
+        row = self.rows.get(self.key(token))
+        if row:
+            self.dead.add(row[1])`],
+  ["c", "A key ring", "Write the class `KeyRing(fetch, clock, pause)`. `fetch()` returns a dict `kid → key`. `get(kid)` returns the key from the cache. If the `kid` is unknown, it fetches the list anew, but at most once in `pause` seconds (counted from the last attempt, successful or not); if it is still unknown, `KeyError`. A key that has disappeared from a newly fetched list is no longer valid. If `fetch` raises an `OSError`, the old list stays.", `class KeyRing:
+    def __init__(self, fetch, clock, pause):
+        self.fetch = fetch
+
+    def get(self, kid):
+        return self.fetch()[kid]`, `now, calls = [1000], []
+server = {"k1": "A"}
+def fetch():
+    calls.append(now[0])
+    if server is None:
+        raise OSError("not reachable")
+    return dict(server)
+ring = KeyRing(fetch, lambda: now[0], 60)
+def missing(kid):
+    try:
+        ring.get(kid)
+    except KeyError:
+        return True
+    return False
+assert ring.get("k1") == "A" and ring.get("k1") == "A" and calls == [1000], "cache"
+for i in range(5):
+    assert missing(f"forged{i}")
+assert calls == [1000], "an attacker must not trigger queries"
+server = {"k2": "B"}
+assert missing("k2")
+now[0] = 1060
+assert ring.get("k2") == "B" and calls == [1000, 1060]
+assert missing("k1"), "removed keys are no longer valid"
+server = None
+now[0] = 1200
+assert missing("k3") and ring.get("k2") == "B", "the old list stays after an error"
+now[0] = 1230
+assert missing("k3") and calls == [1000, 1060, 1200], "a failed attempt counts too"`, `class KeyRing:
+    def __init__(self, fetch, clock, pause):
+        self.fetch, self.clock, self.pause = fetch, clock, pause
+        self.keys, self.last = {}, None
+
+    def get(self, kid):
+        if kid not in self.keys and (self.last is None or self.clock() >= self.last + self.pause):
+            self.last = self.clock()
+            try:
+                self.keys = self.fetch()
+            except OSError:
+                pass
+        return self.keys[kid]`],
+],
+/* == end jwt-python == */
 };
