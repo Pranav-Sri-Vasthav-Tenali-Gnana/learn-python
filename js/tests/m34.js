@@ -1010,4 +1010,136 @@ assert broken(["a", "b"], {"b.x": ["a.y", "a.z"]}) == ["b.x -> a.y", "b.x -> a.z
     return sorted(out)`],
 ],
 /* == end monorepo-workspaces == */
+/* == supply-chain-python == */
+'supply-chain-python': [
+  ["m", "What does the hash in a lock file prove?", ["That the file is the same one as when it was locked","That the file contains no malicious code","That the author is known","That the version is the newest"], 0, "If the locked version was malicious, the hash confirms it just as faithfully."],
+  ["m", "What is typosquatting?", ["Two packages with the same version","Registering names that look like well-known ones and arise from typing errors","A mistake in the lock","Stealing an account"], 1, "`requets` instead of `requests`."],
+  ["m", "Why are package names from a chat with a language model risky?", ["They are always outdated","They are in the wrong order","pip does not accept them","Models invent plausible names, and attackers register exactly these"], 3, "Compare the name with the project’s own documentation."],
+  ["m", "When can code from a wheel run although nobody imports the package?", ["At the next start of Python, through a `.pth` file with an `import` line","While the hash is calculated","Never","Only on Windows"], 0, "So “only installed, never imported” is no protection."],
+  ["m", "What does `exclude-newer = \"7 days\"` do?", ["It deletes packages after a week","It renews everything every week","The resolver ignores files that are younger than a week","It warns about old packages"], 2, "Most malicious releases are discovered in this time."],
+  ["m", "When should you not wait a week?", ["For a new major version","For a repair of a hole that is already being used","For development tools","On Fridays"], 1, "Allow the newer version for this one name."],
+  ["m", "What do `pip-audit` and `uv audit` compare?", ["Your code with the style guide","The hashes with PyPI","The licences with a list","The installed or locked versions with a database of known holes"], 3, "They do not recognise new, unknown malicious code."],
+  ["m", "Why should the audit also run by schedule?", ["The database is empty by day","Locks expire","Because CI would be bored","New holes are found in versions that you have been using for a long time"], 3, "Nothing changes on your side, and still the result is another one."],
+  ["m", "Your audit shows 30 findings. Which come first?", ["The oldest ones","Those with the longest names","Those reachable from outside for which there is a repair","Those in the test tools"], 2, "The rest gets a reason and a date."],
+  ["m", "What does an attestation on PyPI state?", ["The package has been checked by hand","This file was built by this workflow of this repository","The package has no known holes","The author has paid"], 1, "Origin, not quality."],
+  ["m", "How do authors get attestations with the least effort?", ["With a GPG key on the laptop","By publishing with trusted publishing and the official GitHub action","By e-mail to PyPI","With `uv lock`"], 1, "They are then created automatically."],
+  ["m", "Why pin a GitHub action to a full commit hash?", ["A tag such as `v3` can be moved to other code","It is faster","Tags are not allowed","So that it never needs an update"], 0, "A bot can renew the hash, with a visible diff."],
+  ["m", "What should `permissions` be at the top of a workflow?", ["`write-all`","Not given","Empty, and each job gets only what it needs","`id-token: write`"], 2, "Then a manipulated tool in a test job can do little."],
+  ["m", "What is an SBOM?", ["A machine-readable list of all components with versions","A test report","A kind of signature","A lock for containers"], 0, "CycloneDX and SPDX are the usual formats."],
+  ["m", "When is an SBOM most useful?", ["During the build","When choosing a package","For making things faster","When a hole becomes known and you have to find out where the version is running"], 3, "A query instead of a week of searching."],
+  ["m", "A malicious version ran in your CI. What is the first step?", ["Uninstall the package","Delete the CI log","Change all secrets that the job could read","Wait for a new version"], 2, "The keys have already been sent away."],
+  ["m", "What does a lock not do?", ["Guarantee the same versions","Notice exchanged files","Judge whether a version is harmless","Contain hashes"], 2, "It repeats. For judging you need waiting time, scans and your own eyes."],
+  ["m", "What is the best question before adding a small package?", ["How many stars does it have?","Do I need it at all?","Is it written in Rust?","Does it have a logo?"], 1, "Each package brings people, accounts and further packages along."],
+  ["m", "Which job is particularly dangerous?", ["One that checks the formatting without secrets","One that builds the documentation","One without network access","One that runs `pip install` without a lock and can read secrets"], 3, "New foreign code and keys in the same place."],
+  ["m", "What did the attack on xz in 2024 show?", ["A helper who seems trustworthy for a long time can build in a back door","That compression is insecure","That hashes can be forged","That only Windows is affected"], 0, "It was noticed by chance, since logins had become half a second slower."],
+  ["o", `import hashlib
+locked = hashlib.sha256(b"evil").hexdigest()
+print(hashlib.sha256(b"evil").hexdigest() == locked)`, ["True","False","evil","ValueError"], 0, "The same is not good: the hash confirms the malicious file too."],
+  ["o", `import re
+normal = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+print(normal("Python_DateUtil") == "python-dateutil", normal("requets") == "requests")`, ["False False","True False","True True","False True"], 1, "Normalising removes different spellings, but no typing errors."],
+  ["o", `import difflib
+print(difflib.get_close_matches("requets", ["requests", "numpy", "httpx"], n=1))`, ["[]","['requets']","requests","['requests']"], 3, "A simple check of a new name against well-known ones."],
+  ["o", `nums = lambda v: tuple(map(int, v.split(".")))
+hole = ("0.10", "0.23")
+print([v for v in ("0.9", "0.22", "0.23") if nums(hole[0]) <= nums(v) < nums(hole[1])])`, ["['0.9', '0.22']","['0.22', '0.23']","['0.22']","[]"], 2, "The version with the repair is no longer affected, and 0.9 comes before 0.10."],
+  ["o", `from datetime import datetime, timedelta
+now = datetime(2026, 12, 26)
+up = {"a": datetime(2026, 12, 25), "b": datetime(2026, 12, 1)}
+print([n for n, t in up.items() if now - t >= timedelta(days=7)])`, ["['a']","['a', 'b']","['b']","[]"], 2, "a is only one day old and is ignored."],
+  ["o", `purl = "pkg:pypi/jinja2@3.1.5"
+name, version = purl.removeprefix("pkg:pypi/").split("@")
+print(name, version)`, ["pkg jinja2@3.1.5","jinja2 3.1.5","pypi/jinja2 3.1.5","jinja2@3.1.5 None"], 1, "The unique address of a component in an SBOM."],
+  ["o", `env = {"PATH": "/bin", "PYPI_TOKEN": "x", "AWS_SECRET_KEY": "y", "HOME": "/root"}
+print(sorted(k for k in env if any(w in k for w in ("TOKEN", "SECRET", "KEY"))))`, ["['PYPI_TOKEN']","['AWS_SECRET_KEY', 'HOME', 'PYPI_TOKEN']","[]","['AWS_SECRET_KEY', 'PYPI_TOKEN']"], 3, "That is how little code is needed to find keys. So a job should not have any that it does not need."],
+  ["o", `import re
+uses = ["actions/checkout@v5", "a/b@" + "0a" * 20, "c/d@main"]
+print([bool(re.search(r"@[0-9a-f]{40}$", u)) for u in uses])`, ["[False, True, False]","[True, True, False]","[False, False, False]","[True, True, True]"], 0, "Only a full commit hash cannot be moved."],
+  ["o", `needs = {"app": ["a", "b"], "a": ["c"], "b": ["c", "d"], "c": [], "d": ["e"], "e": []}
+def all_of(n):
+    return set(needs[n]).union(*map(all_of, needs[n]))
+print(len(needs["app"]), len(all_of("app")))`, ["2 6","2 2","2 5","5 2"], 2, "Two wishes, five packages. The rest came along."],
+  ["o", `import hmac
+a, b = "2f1b", "2f1b"
+print(hmac.compare_digest(a, b), hmac.compare_digest(a, "2F1B"))`, ["True True","True False","False False","False True"], 1, "Hex digits must have the same case. Secrets are compared with this function."],
+  ["o", `findings = [("jinja2", True, "3.1.6"), ("pytest", False, "9.0"), ("old", True, None)]
+print([n for n, reachable, fixed in findings if reachable and fixed])`, ["['jinja2', 'pytest']","['jinja2', 'old']","['old']","['jinja2']"], 3, "Reachable and repairable first. For old you need another way, such as replacing it."],
+  ["o", `before = {"httpx": "0.28.1"}
+after = {"httpx": "0.28.1", "helper": "0.0.1"}
+print(after.keys() - before.keys())`, ["{'helper'}","{'httpx', 'helper'}","set()","{'0.0.1'}"], 0, "New names in the diff of a lock deserve a look."],
+  ["t", "What belongs to the software supply chain of a Python project?", "Everything through which foreign code gets into my product: the direct dependencies and all those they bring along, their authors and accounts, the repositories, the build servers and the tools used in them, the package index, and finally my own CI with its actions, base images and secrets. An attack can start at each place: a similar name, a stolen account, a manipulated action, two indexes with the same name. So I do not only look at the code, but also at the origin and at what a malicious part could reach."],
+  ["t", "What does a lock with hashes protect against, and what not?", "It guarantees the same files on each installation. An exchanged file on the way, on a mirror or in a cache is noticed, and a new malicious release does not come in by itself, since nothing is resolved anew. But it does not judge: if the version was already malicious or had a hole when it was locked, the hash confirms it. So I add a waiting time before taking over new releases, a daily comparison with known holes, and a look at the diff of the lock. And it must really be used everywhere, also in Dockerfiles."],
+  ["t", "How do you check a new dependency?", "First I ask whether I need it at all or whether a few lines of my own are enough. Then I compare the name with the official documentation, because of typosquatting and invented names. On PyPI I look at the linked repository, the age, the releases, the maintainers, and whether attestations are there. I see what it brings along and which licence it has. I look into the code of small packages. Download numbers alone prove nothing. After that it goes into the lock, and the pull request states why we need it."],
+  ["t", "Explain the difference between typosquatting and dependency confusion.", "Typosquatting counts on people: somebody registers a name similar to a well-known one and waits for typing errors or for names invented by language models. Protection: copy names from the documentation, check new names. Dependency confusion counts on configuration: an internal package name is registered on the public index with a higher version, and a tool that searches both indexes takes the higher one. Protection: bind internal names explicitly to one index, use a single index, and a lock that records the source of each file."],
+  ["t", "What are attestations, and how do they differ from a hash?", "A hash identifies the content: the same bytes as before. An attestation is a signed statement about the origin: this file with this hash was built by this workflow in this repository from this commit. On PyPI it is made with the identity of the CI, without long-lived keys, and entered into a public log. If a release suddenly lacks it although the earlier ones had it, that is suspicious, for instance after a stolen token. Neither says that the code is good: a repository that was taken over also signs correctly."],
+  ["t", "How do you secure a GitHub Actions workflow for a Python project?", "Actions are pinned to full commit hashes and renewed by a bot. `permissions` is empty at the top, each job gets only its own rights. Tests and builds have no secrets; publishing is a separate job with trusted publishing and a protected environment. Everything is installed from the lock with `--locked`. I avoid `pull_request_target` with foreign code. A tool such as zizmor checks the workflows for these patterns. For each job I ask what a malicious package could take there, and reduce it."],
+  ["t", "Your scanner reports 200 vulnerabilities. How do you proceed?", "I sort instead of beginning at the top. First: is the affected function reachable, above all with input from outside, and is there evidence that the hole is being used? Is there a repaired version? These are done today, mostly by renewing one line in the lock. Tools that run only in tests come later. What does not concern us is put on an exception list with a reason and an end date. Then I look for the cause: with regular small updates the list does not grow to 200 in the first place."],
+  ["t", "What is an SBOM good for?", "It is a machine-readable list of all components of a release, with name, version, hash, licence and a unique address, in CycloneDX or SPDX. It prevents no attack. When a hole becomes known, however, it answers in a minute which products and versions contain the component, also in old releases still used by customers. In addition customers and laws ask for it. I produce it automatically with each release, from the lock for the Python packages and from the image for the system packages, and store it beside the artefact."],
+  ["t", "A dependency was compromised yesterday. What do you do?", "I find out whether we had this version: locks, SBOMs, CI logs, caches and images in the period in question. If yes, I regard all secrets that were readable there as stolen and change them first, from a clean computer, beginning with the most powerful. I stop deployments, rebuild from a clean lock without the cache, and check the logs of the cloud for foreign use. Then I inform those affected. Afterwards we write down without blame which measure would have made it harmless, such as a waiting time or fewer rights."],
+  ["t", "Why does a waiting time for new versions help, and what does it cost?", "Malicious releases of well-known packages are mostly found within hours or a few days, because many install them and scanners look at them. If my resolver ignores everything younger than a week, I do not see most of them at all. It also saves me from ordinary broken releases. The cost: improvements arrive a week later, and for urgent security repairs I need an exception for the package. If everybody waited, some things would be found later, but automatic scanners do not depend on users."],
+  ["c", "Pinned or not?", "Write `loose(workflow)` for the text of a GitHub workflow. Return a list of `(line number, action)` for each `uses:` whose reference is not a full commit hash of 40 hex digits. Local actions (`./…`) are fine; `docker://` actions are fine only with `@sha256:` and 64 hex digits. Comments behind `#` do not count, neither do lines that are entirely comments. Values may stand in quotes.", `def loose(workflow):
+    return [(i, l.split("uses:")[1].strip()) for i, l in enumerate(workflow.splitlines(), 1) if "uses:" in l and "@v" in l]`, `sha, dig = "0123456789abcdef0123456789abcdef01234567", "ab" * 32
+w = f"""steps:
+  - uses: actions/checkout@v5
+  - uses: actions/setup@{sha}  # v5
+  # - uses: old/one@v1
+  - name: x
+    uses: "a/b@main"
+  - uses: ./local
+  - uses: docker://alpine:3.22
+  - uses: 'docker://alpine@sha256:{dig}'
+  - uses: c/d/sub@{sha[:7]} # {sha}
+  - uses: e/f
+"""
+assert loose(w) == [(2, "actions/checkout@v5"), (6, "a/b@main"), (8, "docker://alpine:3.22"), (10, f"c/d/sub@{sha[:7]}"), (11, "e/f")], loose(w)
+assert loose("") == []`, `import re
+def loose(workflow):
+    out = []
+    for number, line in enumerate(workflow.splitlines(), 1):
+        m = re.match(r"\\s*(?:-\\s+)?uses:\\s*([\\"']?)([^\\s\\"'#]+)\\1", line)
+        if not m:
+            continue
+        action = m[2]
+        if action.startswith("./"):
+            continue
+        pattern = r"@sha256:[0-9a-f]{64}" if action.startswith("docker://") else r"@[0-9a-f]{40}"
+        if not re.search(pattern + "$", action):
+            out.append((number, action))
+    return out`],
+  ["c", "Which holes concern us?", "Write `audit(lock, holes, ignore, today)`. `lock`: name → version (`\"3.1.5\"`). `holes`: dicts with `id`, `name`, `ranges`, a list of `(introduced, fixed)`; `fixed` may be None (no repair yet). `ignore`: id → date up to and including which it is ignored (ISO text). Return sorted tuples `(name, id, fix)` where `fix` is the repaired version of the matching range or None.", `def audit(lock, holes, ignore, today):
+    return [(h["name"], h["id"], h["ranges"][0][1]) for h in holes
+            if h["name"] in lock and lock[h["name"]] < h["ranges"][0][1]]`, `lock = {"jinja2": "3.1.5", "httpx": "0.9", "old": "2.0", "ok": "1.10"}
+holes = [{"id": "E1", "name": "jinja2", "ranges": [("2.0", "2.11.3"), ("3.0", "3.1.6")]},
+         {"id": "E2", "name": "httpx", "ranges": [("0.10", "0.23")]}, {"id": "E3", "name": "old", "ranges": [("0", None)]},
+         {"id": "E4", "name": "ok", "ranges": [("1.2", "1.10")]}, {"id": "E5", "name": "absent", "ranges": [("0", None)]}]
+assert audit(lock, holes, {}, "2026-12-26") == [("jinja2", "E1", "3.1.6"), ("old", "E3", None)]
+assert audit(lock, holes, {"E1": "2026-12-26"}, "2026-12-26") == [("old", "E3", None)]
+assert audit(lock, holes, {"E1": "2026-12-25", "E3": "2027-01-01"}, "2026-12-26") == [("jinja2", "E1", "3.1.6")]`, `def audit(lock, holes, ignore, today):
+    numbers = lambda v: tuple(map(int, v.split(".")))
+    out = []
+    for hole in holes:
+        if hole["name"] not in lock or ignore.get(hole["id"], "") >= today:
+            continue
+        have = numbers(lock[hole["name"]])
+        for introduced, fixed in hole["ranges"]:
+            if numbers(introduced) <= have and (fixed is None or have < numbers(fixed)):
+                out.append((hole["name"], hole["id"], fixed))
+                break
+    return sorted(out, key=lambda t: t[:2])`],
+  ["c", "Review the diff of a lock", "Write `review(old, new)`: both are dicts name → dict with `version`, `sha256` and `source`. Return a sorted list of texts: `\"new: NAME\"`, `\"gone: NAME\"`, `\"source: NAME\"` if the source has changed, and `\"same version, other file: NAME\"` if the version is the same but the hash is another one. A normal update (other version, same source) is not mentioned. Several texts per package are possible.", `def review(old, new):
+    return sorted(["new: " + n for n in new if n not in old] + ["gone: " + n for n in old])`, `p = lambda v, h, s="pypi": {"version": v, "sha256": h, "source": s}
+old = {"a": p("1", "x"), "b": p("1", "y"), "c": p("1", "z", "company"), "d": p("1", "w"), "e": p("1", "q", "company")}
+new = {"a": p("2", "xx"), "b": p("1", "OTHER"), "c": p("99", "zz"), "f": p("1", "v"), "e": p("1", "r")}
+assert review(old, new) == ["gone: d", "new: f", "same version, other file: b", "same version, other file: e", "source: c", "source: e"], review(old, new)
+assert review(old, old) == []`, `def review(old, new):
+    out = ["new: " + n for n in new.keys() - old.keys()] + ["gone: " + n for n in old.keys() - new.keys()]
+    for name in old.keys() & new.keys():
+        a, b = old[name], new[name]
+        if a["source"] != b["source"]:
+            out.append("source: " + name)
+        if a["version"] == b["version"] and a["sha256"] != b["sha256"]:
+            out.append("same version, other file: " + name)
+    return sorted(out)`],
+],
+/* == end supply-chain-python == */
 };

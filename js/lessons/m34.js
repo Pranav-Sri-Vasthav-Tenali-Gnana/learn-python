@@ -1269,4 +1269,177 @@ layers = ["api | worker", "render", "models"]
   cheat: ["`[tool.uv.workspace] members = [\"apps/*\", \"libs/*\"]`: one lock, one `.venv`, many packages.","Neighbour: `dependencies = [\"render\"]` + `[tool.uv.sources] render = { workspace = true }`.","`uv sync --all-packages` · `uv run --package api …` · `uv add --package worker redis`.","The common environment hides undeclared imports: test each member alone, check with deptry.","Direction: applications → libraries → models; no circles; no `common` for everything.","import-linter: `layers`, `forbidden`, `independence`, `protected`; `lint-imports` in CI.","CI: changed members + everyone who depends on them; everything at night.","Contradictory versions: no workspace, but `{ path = \"…\", editable = true }` with own locks."],
 }),
 /* == end monorepo-workspaces == */
+/* == supply-chain-python == */
+'supply-chain-python': lesson({
+  min: 30,
+  learn: ["Name the places at which foreign code gets into your program","Check a package before you add it: typosquatting and other tricks","Say what hashes protect against, and what not","Scan the lock for known vulnerabilities and rank the findings","Explain attestations and provenance","Produce an SBOM and say what it is good for"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["author","Author and source","user","account, repository"],["build","Build","gear","CI, tokens, actions"],["index","Index","globe","PyPI"],["you","Your project","shield","lock, CI, production"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One package too many", h: "How does a stranger get into your CI?", 
+      p: ["On a Tuesday morning in March 2026 malicious versions of `litellm`, a package used a million times over, appeared on PyPI. Nobody had mistyped anything. The attackers had got hold of the publishing token through a manipulated tool in the project’s CI. The code collected passwords and keys. According to the report of PyPI it took two and a half hours until the versions were quarantined. Whoever let their CI install the newest version unseen in this time had to change all their secrets.",
+          "postcard has eight direct dependencies, and 60 packages in the lock. That means hundreds of people whose accounts, computers and build servers you trust, without knowing them. This chain is called the supply chain. You cannot check everything yourself. But a few habits, most of them free, close the usual ways. We go along the chain: the name, the author, the build, the file, and your own CI."],
+      c: ["key","You install not only packages but also the accounts and build servers behind them."], on: ["you"], o: {"mem":{"l":"One package too many","c":["malicious release of a well-known package","“always the newest” in CI","all secrets of the CI are gone"],"hl":[2]}},
+      f: [["you","mem","good","“always the newest” in CI"]], note: "8 direct dependencies → 60 packages → hundreds of people", m: ["malicious release of a well-known package","“always the newest” in CI","all secrets of the CI are gone"], hub: [["java","supply-chain"]] },
+    { tag: "THEORY", n: "Where they come in", h: "At which places can the chain be attacked?", 
+      p: ["Five places. The name: a package that is called almost like the real one, and you install the wrong one. The author: a stolen account, or somebody who helps kindly for two years and then builds in a back door, as with the compression library xz in 2024. The build: a manipulated tool or an action in the CI that steals the token for publishing. The index: two sources with the same name, dependency confusion. And you: your CI runs all this with access to your secrets.",
+          "What the malicious code does is almost always the same: read environment variables, `.env`, SSH keys and cloud credentials, and send them away. It runs earlier than you think. With an sdist already during the installation. With a wheel at the first import, or, by a `.pth` file with an `import` line in it, at every start of Python, without anybody importing the package. That is why “I only installed it” is no reassurance."],
+      c: ["key","Name, author, build, index, your CI. Code runs at the latest at the next start of Python."], on: ["author"], o: {"mem":{"l":"Where they come in","c":["wheel with a .pth file","Python executes its import lines at the start","the package was never imported"],"hl":[2]}},
+      f: [["author","mem","good","Python executes its import lines at the start"]], note: "site-packages/x.pth:  import os; …   # runs at every start", m: ["wheel with a .pth file","Python executes its import lines at the start","the package was never imported"],
+      table: [["Place","Attack","Protection"],["name","typosquatting","look before adding"],["author","stolen account","wait some days, attestations"],["build","manipulated action","pin to commits, trusted publishing"],["index","dependency confusion","bind internal names"],["your CI","reads secrets","few rights, only what is locked"]] },
+    { tag: "PROBLEM", n: "The wrong name", h: "What is wrong with `requets`?", 
+      p: ["Typosquatting: somebody registers names that arise when typing quickly, `requets`, `python-dateutils`, `beautifulsoup`. Or names that sound right: the import is `cv2`, so somebody tries `pip install cv2`, but the package is called `opencv-python`. New is slopsquatting: language models invent package names that sound plausible, and always similar ones. Attackers register exactly these names. So a command copied from a chat deserves the same look as one from an unknown forum.",
+          "Before `uv add` take a minute: open the page on PyPI. Is the link to the repository there and does it lead to a real project? How long has it existed, how many releases? Does the project’s own documentation name this very package? Do not count on download numbers, they can be faked. And ask the cheapest question of all: do I need it at all? Ten lines of your own are safer than a package with ten lines and a stranger behind it."],
+      c: ["warn","Copy names from the project’s documentation, not from memory and not from a chat."], bad: ["index"], o: {"mem":{"l":"The wrong name","c":["pip install requets","one letter is missing, the package exists","foreign code with your rights"],"hl":[2]}},
+      f: [["index","mem","bad","one letter is missing, the package exists"]], note: "requests ✓   requets ✗   opencv-python ✓   cv2 ✗", m: ["pip install requets","one letter is missing, the package exists","foreign code with your rights"] },
+    { tag: "TRADE-OFF", n: "Each package has a price", h: "Do I need this package at all?", 
+      p: ["Somebody wants to colour a line in the terminal and adds a package. It brings four others along. From now on there are five more names in the lock, five more accounts that can be stolen, five more lines in each audit, for ten years. And the benefit is one line of code. On the other hand nobody should write their own cryptography, their own time zones or their own HTTP client. There a well-kept package with many eyes on it is much safer than your own attempt.",
+          "So weigh up: how difficult is the task, and how much would a mistake cost? How many packages come along, `uv tree` shows it before you commit. Is it maintained, by more than one person? How hard would it be to get rid of it again? The standard library has become big: `tomllib`, `pathlib`, `zoneinfo`, `argparse`. Once a quarter go through the direct dependencies and throw out what nobody imports any more. That is the cheapest security measure there is."],
+      c: ["key","Difficult and dangerous things from a good package, small things from your own hand."], on: ["author"], o: {"mem":{"l":"Each package has a price","c":["a package for one coloured line","brings four others along","ten characters of your own are enough"],"hl":[2]}},
+      f: [["author","mem","good","brings four others along"]], note: "uv add rich && uv tree --package rich", m: ["a package for one coloured line","brings four others along","ten characters of your own are enough"] },
+    { tag: "CONCEPT", n: "Hashes", h: "What does the line sha256 in the lock protect against?", 
+      p: ["In the lock stands a hash for every file. When installing it is calculated again, and if it is not equal, the installation stops. So you get the same bytes as on the day of locking. This protects you if a mirror, a proxy in the company, or a cache delivers something else, and if somebody were to exchange a file on the index. And it protects against a file being added later: since July 2026 PyPI itself also refuses new files for releases older than 14 days.",
+          "What it does not protect against: if the version was malicious on the day you locked it, the hash faithfully confirms the malicious file. A hash says “the same”, not “good”. With pip it works through `--require-hashes` and a requirements file that uv exports with hashes. With uv it is the normal case. Commands without a lock, a quick `pip install x` in a Dockerfile, have no hash at all. Search your CI for them, there is almost always one."],
+      c: ["key","A hash says “the same file as before”, not “a good file”."], on: ["you"], o: {"mem":{"l":"Hashes","c":["proxy delivers another file","compare SHA-256","the installation stops"],"hl":[2]}},
+      f: [["you","mem","good","compare SHA-256"]], note: "hash = \"sha256:2f1b…\"   →   pip install --require-hashes -r requirements.txt", m: ["proxy delivers another file","compare SHA-256","the installation stops"] },
+    { tag: "SOLUTION", n: "Let it rest", h: "Why should you not install the newest?", 
+      p: ["Malicious releases are mostly found within hours or days, by scanners and by attentive users. PyPI then puts the project in quarantine. So whoever waits a week lets others go first. In uv one line under `[tool.uv]`: `exclude-newer = \"7 days\"`. The resolver behaves as if younger files did not exist. Renovate and Dependabot have similar settings, often called cooldown. It costs nothing but a little freshness.",
+          "The exception is a security update: if there is an actively used hole in a library, you do not want to wait a week. For this there is `exclude-newer-package` for single names. And the lock is a precondition for all of it: without a lock every build takes what is the newest at the moment, and no waiting time helps. So: the lock decides, a bot proposes renewals after some days, a person looks at the diff, CI tests. Exactly the process from the first lesson."],
+      c: ["key","Seven days of patience, and most malicious releases have gone before you see them."], on: ["you"], o: {"mem":{"l":"Let it rest","c":["malicious release, found after hours","exclude-newer = \"7 days\"","your resolver never saw it"],"hl":[2]}},
+      f: [["you","mem","good","exclude-newer = \"7 days\""]], note: "[tool.uv]   exclude-newer = \"7 days\"", m: ["malicious release, found after hours","exclude-newer = \"7 days\"","your resolver never saw it"] },
+    { tag: "SOLUTION", n: "Known holes", h: "How do I find out that httpx has one?", 
+      p: ["Most of the damage comes not from malicious packages but from honest ones with an old hole. Every known hole gets an entry with a number, CVE or PYSEC, with the affected versions and the one in which it is repaired. The database OSV collects them. `pip-audit` compares your environment or requirements file with it, and newer versions of uv have `uv audit` for the lock. Run it in CI and in addition every day by schedule, since new holes are found in old versions without you changing anything.",
+          "Then the list has to be read. Not everything is urgent: is the hole in a function that you use? Can somebody from outside get there? Is it a tool that runs only in the tests? First comes what is reachable from the internet and has a repair. If you put something aside, then with a reason and a date, `--ignore-vuln PYSEC-…`. A list with 200 ignored entries that nobody remembers is as good as no scan at all."],
+      c: ["key","Compare the lock with OSV, every day. Reachable and repairable comes first."], on: ["you"], o: {"mem":{"l":"Known holes","c":["hole in jinja, repaired in 3.1.6","audit in CI, daily","a pull request with one line"],"hl":[2]}},
+      f: [["you","mem","good","audit in CI, daily"]], note: "uv export --format requirements.txt -o req.txt && pip-audit -r req.txt", m: ["hole in jinja, repaired in 3.1.6","audit in CI, daily","a pull request with one line"] },
+    { tag: "CONCEPT", n: "Attestations", h: "How do I know where a file comes from?", 
+      p: ["Until now PyPI could only say: someone with the right token uploaded this. An attestation says more: this file, with this hash, was built by the workflow `release.yml` in the repository `ann/postcard`, at this commit. It is signed, but not with a key that somebody has to keep: the CI’s identity is used, as in trusted publishing, and the signature is entered into a public log, Sigstore. The format is laid down in PEP 740. PyPI checks it on upload and shows it beside the file.",
+          "For authors it comes for free: whoever publishes with the official GitHub action and trusted publishing gets it automatically. For users it is good for a comparison: if the release before came from the repository and this one does not, something is wrong. A stolen token used from somebody’s computer leaves no trace of the workflow. But an attestation too says “from there”, not “good”. If the repository itself was taken over, everything is properly signed."],
+      c: ["key","A hash says “the same”, an attestation says “built there, from this commit”."], on: ["build"], o: {"mem":{"l":"Attestations","c":["1.5.0 from the repository, 1.5.1 without any origin","compare the provenance","suspicious before anyone reads the code"],"hl":[2]}},
+      f: [["build","mem","good","compare the provenance"]], note: "file + sha256 ← signed by: github.com/ann/postcard, release.yml, commit 8e2058", m: ["1.5.0 from the repository, 1.5.1 without any origin","compare the provenance","suspicious before anyone reads the code"] },
+    { tag: "CONCEPT", n: "The SBOM", h: "What do I say when a customer asks what is in it?", 
+      p: ["An SBOM, a software bill of materials, is the list of ingredients: every component with name, version, licence, hash and a unique address such as `pkg:pypi/httpx@0.28.1`. There are two formats, CycloneDX and SPDX, both are readable by machines. `uv export --format cyclonedx1.5` writes one from the lock, a feature that is still being called a preview. For container images Syft or Trivy do the same, with the system packages as well, which are missing in the lock.",
+          "It protects nobody by itself. Its value shows on the day a hole becomes known: “Which of our 40 services contain jinja below 3.1.6, and in which version are they running?” With stored SBOMs that is a query, without them a week of searching. In addition customers and laws demand it more and more, in the EU the Cyber Resilience Act. So produce it with each release, automatically, and store it beside the image, not by hand once a year."],
+      c: ["key","The list of ingredients does not prevent anything, but on the day it matters it answers “where?”."], on: ["you"], o: {"mem":{"l":"The SBOM","c":["a hole in jinja, 40 services","search the SBOMs","the affected three in one minute"],"hl":[2]}},
+      f: [["you","mem","good","search the SBOMs"]], note: "\"purl\": \"pkg:pypi/jinja2@3.1.5\"", m: ["a hole in jinja, 40 services","search the SBOMs","the affected three in one minute"] },
+    { tag: "PROBLEM", n: "Your own CI", h: "What is the weakest link?", 
+      p: ["Mostly it is not PyPI, it is the workflow. `uses: some/action@v3`: `v3` is a movable tag, whoever takes over that repository can point it to something else. Exactly in this way the attack on `litellm` began, through an action for a security scanner. So pin to the full commit hash, a bot renews it. Next: `permissions: {}` at the top, and each job gets only what it needs. A test job needs no right to write and no secrets.",
+          "Third: `pull_request_target` runs with your secrets, and if it checks out code from a stranger’s pull request, you have given them away. Fourth: `pip install` without a lock in a job with secrets. Fifth: the publishing token, which with trusted publishing no longer exists. The tool zizmor reads your workflows and finds these patterns. Always ask at each job: if one of the packages here were malicious, what could it take?"],
+      c: ["warn","Ask at each job: what could a malicious package take here?"], bad: ["build"], o: {"mem":{"l":"Your own CI","c":["uses: scanner@v3, the tag is moved","runs with your token","malicious releases in your name"],"hl":[2]}},
+      f: [["build","mem","bad","runs with your token"]], note: "uses: actions/checkout@<40-digit commit>  # v5   ·   permissions: {}", m: ["uses: scanner@v3, the tag is moved","runs with your token","malicious releases in your name"] },
+    { tag: "CASE", n: "It has happened", h: "What do you do in the first hour?", 
+      p: ["A message: version 1.82.7 was malicious. First question: did we have it? Search all locks and SBOMs, the logs of the CI from these hours, the caches and images. If no, note it and done. If yes: treat everything that was readable there as public. Change the secrets, beginning with those that can do most, cloud and publishing, and not from the computer that was affected. Deleting the package is not enough, the keys have long since left.",
+          "Then: stop deployments, build images anew from a clean lock without the cache, check in the logs of the cloud whether the keys were used. Inform whoever has to be informed, customers and possibly the authorities. Afterwards write down without blame what would have made it harmless: a waiting time? fewer rights for this job? Then do that. Practise it once a year with an invented package, for in an emergency you will not find out in a calm way where your keys are."],
+      c: ["key","Was it there? Then change the keys first, clean up afterwards."], on: ["you"], o: {"mem":{"l":"It has happened","c":["malicious version in a CI log","all secrets of this job count as stolen","change them, then rebuild"],"hl":[2]}},
+      f: [["you","mem","good","all secrets of this job count as stolen"]], note: "git grep -n \"litellm\" -- \"*uv.lock\" \"*requirements*.txt\"", m: ["malicious version in a CI log","all secrets of this job count as stolen","change them, then rebuild"] },
+    { tag: "INTERVIEW", n: "How safe are your packages?", h: "“How do you protect the supply chain?”", 
+      p: ["Order the answer by the chain, not by tools. Choosing: few dependencies, check name and origin. Fixing: a lock with hashes, everywhere, also in the Dockerfile. Waiting: some days before taking over new versions. Watching: a daily comparison with known holes, ranked by reachability. Building: actions pinned to commits, minimal rights, trusted publishing with attestations. Knowing: an SBOM for each release. Reacting: know where secrets are and how to change them.",
+          "Follow-ups: “Is a lock not enough?” It repeats the malicious version faithfully if it was locked. “What does a hash say?” The same bytes, not good ones. “We have 200 findings, what now?” Reachable from outside and repairable first, the rest with a reason and a date. “Difference between typosquatting and dependency confusion?” The first counts on typing errors, the second on two indexes with the same name. Honesty pays: say that there is no complete protection, only higher costs for attackers and less damage."],
+      c: ["key","Choose, fix, wait, watch, build, know, react."], on: ["author"], o: {"mem":{"l":"How safe are your packages?","c":["“Is a lock enough?”","it repeats, it does not judge","waiting time and scan in addition"],"hl":[2]}},
+      f: [["author","mem","good","it repeats, it does not judge"]], note: "“What could a malicious package take in this job?”", m: ["“Is a lock enough?”","it repeats, it does not judge","waiting time and scan in addition"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["You trust not only code but names, accounts and build servers. Look at a new package for a minute before you add it, and ask whether you need it. The lock with hashes guarantees the same files, the waiting time keeps the freshest away from you, the daily scan finds known holes. None of the three replaces another.",
+          "In your own CI pin the actions, give few rights, and publish without a stored token. Attestations say where a file comes from, an SBOM says what is in your product. And if it happens all the same: change keys first. That was the module on packaging: from the wish through the lock and the wheel to publishing. You can now deliver Python code so that others can build on it, and trust it."],
+      c: ["key","Same is not good, signed is not good, and new is a risk. Several thin layers together hold."], on: ["you"], o: {"mem":{"l":"The rules","c":["name, author, build, index, CI","a cheap habit for each place","an attack costs more and gets less"],"hl":[2]}},
+      f: [["you","mem","good","a cheap habit for each place"]], note: "look · lock · wait · scan · pin · know · react", m: ["name, author, build, index, CI","a cheap habit for each place","an attack costs more and gets less"],
+      table: [["Habit","Protects against"],["a look at PyPI and the documentation","typosquatting"],["lock with hashes","exchanged files, surprises"],["`exclude-newer = \"7 days\"`","fresh malicious releases"],["`pip-audit` or `uv audit` daily","known holes"],["actions pinned to a commit, `permissions: {}`","stolen tokens"],["SBOM for each release","long searching on the day it matters"]] },
+  ],
+  code: { title: 'PYTHON', name: "name_check.py", src: `# Does a new name look suspiciously like a well-known one?
+import re
+
+KNOWN = {"requests", "numpy", "pandas", "python-dateutil", "beautifulsoup4", "cryptography", "opencv-python", "httpx", "jinja2"}
+IMPORT_NAMES = {"cv2": "opencv-python", "bs4": "beautifulsoup4", "dateutil": "python-dateutil", "PIL": "pillow"}
+
+def normal(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+def distance(a, b):
+    """Letters inserted, removed, replaced or two neighbours swapped."""
+    rows = [list(range(len(b) + 1))]
+    for i, x in enumerate(a, 1):
+        row = [i]
+        for j, y in enumerate(b, 1):
+            best = min(rows[-1][j] + 1, row[-1] + 1, rows[-1][j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                best = min(best, rows[-2][j - 2] + 1)
+            row.append(best)
+        rows.append(row)
+    return rows[-1][-1]
+
+def check(name):
+    if name in IMPORT_NAMES:
+        return f"that is the import name; the package is {IMPORT_NAMES[name]}"
+    n = normal(name)
+    if n in KNOWN:
+        return "known"
+    bare = lambda s: re.sub(r"^python-|-python$|^py|\\d+$|-", "", s)
+    for k in sorted(KNOWN):
+        if distance(n, k) <= (1 if len(k) < 6 else 2) or bare(n) == bare(k):
+            return f"STOP: looks like {k}"
+    return "unknown: open its page and its repository"
+
+for name in ("requests", "Requests", "requets", "reqeusts", "python_dateutils", "beautifulsoup", "cv2", "pyjinja", "numpi", "postcard"):
+    print(f"{name:18} {check(name)}")`, out: `requests           known
+Requests           known
+requets            STOP: looks like requests
+reqeusts           STOP: looks like requests
+python_dateutils   STOP: looks like python-dateutil
+beautifulsoup      STOP: looks like beautifulsoup4
+cv2                that is the import name; the package is opencv-python
+pyjinja            STOP: looks like jinja2
+numpi              STOP: looks like numpy
+postcard           unknown: open its page and its repository
+` },
+  codes: [{ title: 'PYTHON', name: "audit.py", src: `# Three gates for a lock: same file? old enough? known hole? And a list of ingredients
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+
+NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
+files = {"httpx": b"wheel of httpx", "jinja2": b"wheel of jinja2", "render": b"wheel of render, changed on the way"}
+lock = [
+    {"name": "httpx", "version": "0.28.1", "sha256": hashlib.sha256(b"wheel of httpx").hexdigest(), "uploaded": "2026-10-02T10:00:00+00:00"},
+    {"name": "jinja2", "version": "3.1.5", "sha256": hashlib.sha256(b"wheel of jinja2").hexdigest(), "uploaded": "2025-12-21T09:00:00+00:00"},
+    {"name": "render", "version": "2.6.0", "sha256": hashlib.sha256(b"wheel of render").hexdigest(), "uploaded": "2026-12-26T09:30:00+00:00"},
+]
+HOLES = [                                       # like entries in OSV: introduced <= version < fixed
+    {"id": "EX-2026-1", "name": "jinja2", "introduced": "0", "fixed": "3.1.6", "about": "leaves the sandbox"},
+    {"id": "EX-2026-2", "name": "httpx", "introduced": "0.10", "fixed": "0.23", "about": "wrong host"},
+]
+numbers = lambda v: tuple(map(int, v.split(".")))
+
+def gates(p, *, rest=timedelta(days=7)):
+    if hashlib.sha256(files[p["name"]]).hexdigest() != p["sha256"]:
+        yield "another file than in the lock"
+    age = NOW - datetime.fromisoformat(p["uploaded"])
+    if age < rest:
+        yield f"only {age.total_seconds() / 3600:.1f} hours old"
+    for h in HOLES:
+        if h["name"] == p["name"] and numbers(h["introduced"]) <= numbers(p["version"]) < numbers(h["fixed"]):
+            yield f"{h['id']} {h['about']}, fixed in {h['fixed']}"
+
+for p in lock:
+    print(p["name"], p["version"], "->", "; ".join(gates(p)) or "ok")
+
+sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
+    {"type": "library", "name": p["name"], "version": p["version"], "purl": f"pkg:pypi/{p['name']}@{p['version']}",
+     "hashes": [{"alg": "SHA-256", "content": p["sha256"]}]} for p in lock]}
+text = json.dumps(sbom)
+
+# months later: which of our services contain jinja2 below 3.1.6?
+services = {"api": text, "worker": text.replace("jinja2@3.1.5", "jinja2@3.1.6")}
+for service, bom in services.items():
+    for c in json.loads(bom)["components"]:
+        name, version = c["purl"].removeprefix("pkg:pypi/").split("@")
+        if name == "jinja2" and numbers(version) < (3, 1, 6):
+            print("affected:", service, version)`, out: `httpx 0.28.1 -> ok
+jinja2 3.1.5 -> EX-2026-1 leaves the sandbox, fixed in 3.1.6
+render 2.6.0 -> another file than in the lock; only 2.5 hours old
+affected: api 3.1.5
+` }],
+  quiz: [["What does the hash in the lock guarantee?",["That the package is harmless","That it is the same file as when it was locked","That the author is genuine"],1,"The same, not good. A malicious version is confirmed as well."],["Why does `exclude-newer = \"7 days\"` help?",["Most malicious releases are discovered within hours or days","Old versions have no holes","It makes the installation faster"],0,"You let others go first. Security updates are the exception."],["A malicious version ran in your CI. What comes first?",["Uninstall the package","Write a report","Change all secrets that this job could read"],2,"The keys have left already. Cleaning up comes afterwards."]],
+  cheat: ["The chain: name → author → build → index → your CI. Code runs at the latest at the next start (`.pth`).","Before `uv add`: PyPI page, repository, name in the official documentation; do I need it?","Hash = the same file; attestation = built there; neither means “good”.","Wait: `exclude-newer = \"7 days\"`; security updates through `exclude-newer-package`.","Scan daily: `pip-audit`, `uv audit` (OSV); reachable and repairable first; exceptions with a date.","CI: actions pinned to a commit, `permissions: {}`, trusted publishing, no secrets in test jobs.","SBOM: CycloneDX or SPDX for each release, `pkg:pypi/name@version`; answers “where is it?”.","Emergency: was it there? → change secrets → rebuild from a clean lock → learn from it."],
+}),
+/* == end supply-chain-python == */
 };
