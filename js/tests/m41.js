@@ -547,4 +547,569 @@ assert room.clients == set()`, `class Room:
             self.clients.discard(send)`],
 ],
 /* == end asgi-deep == */
+/* == middleware-design == */
+'middleware-design': [
+  ["m", "What is a middleware in WSGI and ASGI?", ["A special class that the server knows","An application that wraps and calls another application","A function that the view calls","A process between proxy and server"], 1, "It has the same signature as an app. The server notices no difference."],
+  ["m", "`A(B(C(app)))`: who sees the finished answer last?", ["A","B","C","app"], 0, "On the way out the order is reversed: C, B, A. The outermost layer closes the onion."],
+  ["m", "In Django’s setting `MIDDLEWARE = [X, Y]`, which one is outside?", ["Y, since the last one wins","Both run at the same time","X, the first entry","It depends on the view"], 2, "The first entry sees the request first and the response last."],
+  ["m", "In Starlette you call `add_middleware(X)` and then `add_middleware(Y)`. Which one runs first for a request?", ["X","Neither, the router runs first","They are sorted by name","Y, since each call puts a layer outside around the others"], 3, "This is the reverse of Django’s list. Look at a log once instead of guessing."],
+  ["m", "What does “short circuit” mean for a middleware?", ["It calls the inner app twice","It answers itself and does not call the inner app","It raises an exception","It skips the server"], 1, "Login (401), limiter (429) and cache do this. Nothing further inside runs then."],
+  ["m", "How does a WSGI middleware add a header to the answer?", ["It changes the returned list","It writes into `environ`","It passes on its own `start_response` that extends the headers","It calls `start_response` a second time"], 2, "Status and headers go through this function, not through the return value."],
+  ["m", "How does an ASGI middleware add a header?", ["It wraps `send` and changes the message `http.response.start`","It returns the headers","It wraps `receive`","It changes `scope[\"headers\"]`"], 0, "`scope[\"headers\"]` are those of the request. The answer goes through `send`."],
+  ["m", "What should an ASGI middleware for HTTP do with `scope[\"type\"] == \"lifespan\"`?", ["Answer it itself","Raise an error","Ignore it and return","Pass it on unchanged"], 3, "Otherwise startup and shutdown of the inner app never happen."],
+  ["m", "A login middleware checks only `http`. Which hole is left?", ["Static files are too slow","WebSocket connections go through without a login","The lifespan is public","None"], 1, "They have their own scope type. Decide for each type."],
+  ["m", "A WSGI middleware wraps the returned iterable in a generator. What must it take care of?", ["The `Content-Type`","A new `environ`","Calling `close()` of the original iterable at the end","Nothing"], 2, "The server calls only the `close()` of the outer object. Otherwise cursors stay open."],
+  ["m", "Why is `body = b\"\".join(app(environ, start_response))` in a middleware a problem?", ["Streams arrive only when they are finished, and everything lies in memory","`join` does not work with bytes","The headers get lost","The status becomes 500"], 0, "Change and pass on piece by piece instead."],
+  ["m", "A middleware makes the body shorter but leaves `Content-Length`. What happens?", ["The server corrects it","Nothing, the header is only a hint","The status becomes 206","The client waits for bytes that never come"], 3, "Remove the header or set it to the right value."],
+  ["m", "Where does a `ContextVar` help in a request-id middleware?", ["It is faster than a dict","Code deep inside reads the id without a parameter, and requests do not mix","It stores the id in the database","It is shared by all processes"], 1, "Each task and each thread has its own value."],
+  ["m", "Why does the middleware call `rid.reset(token)` in `finally`?", ["To delete the log","Because a ContextVar can be used only once","So that the old value is back, also after an error, for example in a reused thread","To send the id to the client"], 2, "With thread pools the next request may run in the same thread."],
+  ["m", "Why should the CORS layer stand outside the login?", ["The preflight request has no login, and errors need the CORS headers too","CORS needs the user","The login would delete the headers","The order does not matter"], 0, "With a 401 for OPTIONS the browser never sends the real request."],
+  ["m", "Where do you put a rate limiter per user?", ["Outside everything","Outside the request id","Inside the view","Inside the login, since it needs the user"], 3, "A limit per IP address stands outside instead and protects the login itself."],
+  ["m", "What may stand on `self` in a middleware?", ["The current user","The next app and settings from the start","The start time of the request","The body of the request"], 1, "One object serves all requests at once. Everything about one request belongs in locals or in the scope."],
+  ["m", "“Only the owner may see order 7.” Where does this check belong?", ["Into the outermost middleware","Into the proxy","Into a dependency or decorator at the view","Into the logging filter"], 2, "It needs the route and the data. A middleware knows only path and headers."],
+  ["m", "What does `BaseHTTPMiddleware` in Starlette cost?", ["An extra task per request, and context variables set in the view do not come back","It collects every body","It works only with `def` views","It forbids headers"], 0, "Fine for simple things. For streams and heavy traffic write a pure ASGI middleware."],
+  ["m", "Your limiter counts in a dict, and there are 4 workers. What is the real limit?", ["A quarter","Exactly the configured one","None","Up to four times the configured one"], 3, "Each process has its own dict. A shared store such as Redis counts for all."],
+  ["o", `def layer(name, f):
+    def w():
+        return name + f() + name
+    return w
+print(layer("a", layer("b", lambda: "x"))())`, ["xbaab","baxab","abxba","aabbx"], 2, "a is the outermost layer: first in, last out."],
+  ["o", `def add(app):
+    def w(env, sr):
+        return app(env, lambda s, h: sr(s, h + ["X"]))
+    return w
+def app(env, sr):
+    sr("200", ["A"])
+    return []
+add(add(app))({}, lambda s, h: print(h))`, ["['A']","['X', 'X', 'A']","['A', 'X']","['A', 'X', 'X']"], 3, "Both layers extend the headers on their way out."],
+  ["o", `class M:
+    def __init__(self, app):
+        self.app = app
+    def __call__(self, x):
+        self.user = x
+        r = self.app(x)
+        return self.user, r
+def view(x):
+    if x == "ann":
+        m("ben")
+    return x
+m = M(view)
+print(m("ann"))`, ["('ben', 'ann')","('ann', 'ann')","('ben', 'ben')","RecursionError"], 0, "While Ann’s request is running, Ben’s comes through the same object and changes `self.user`."],
+  ["o", `def inner():
+    try:
+        yield 1
+        yield 2
+    finally:
+        print("closed", end=" ")
+def outer(g):
+    for x in g:
+        yield x * 10
+o = outer(inner())
+print(next(o), end=" ")
+print(sum(o))`, ["10 30","10 closed 20","closed 10 20","10 20 closed"], 1, "If the stream runs to its end, the inner `finally` runs before the sum is complete."],
+  ["o", `from contextvars import ContextVar
+rid = ContextVar("rid", default="-")
+token = rid.set("7f")
+a = rid.get()
+rid.reset(token)
+print(a, rid.get())`, ["7f 7f","- -","7f -","7f None"], 2, "`reset` brings back the value before the `set`, here the default."],
+  ["o", `import asyncio
+from contextvars import ContextVar
+rid = ContextVar("rid")
+async def handle(x):
+    rid.set(x)
+    await asyncio.sleep(0.01)
+    return rid.get()
+print(await asyncio.gather(handle("a"), handle("b")))`, ["['a', 'b']","['b', 'b']","['a', 'a']","LookupError"], 0, "`gather` makes a task of each coroutine, and each task has its own copy of the context."],
+  ["o", `import asyncio
+current = None
+async def handle(x):
+    global current
+    current = x
+    await asyncio.sleep(0.01)
+    return current
+print(await asyncio.gather(handle("a"), handle("b")))`, ["['a', 'b']","['a', 'a']","[None, None]","['b', 'b']"], 3, "A global variable is shared. The second request overwrites it while the first one waits."],
+  ["o", `import asyncio
+async def app(scope, receive, send):
+    await send({"type": "http.response.start", "headers": [(b"a", b"1")]})
+    await send({"type": "http.response.body", "body": b"x"})
+def layer(app):
+    async def w(scope, receive, send):
+        async def send2(m):
+            if m["type"].endswith("start"):
+                m = {**m, "headers": m["headers"] + [(b"b", b"2")]}
+            await send(m)
+        await app(scope, receive, send2)
+    return w
+out = []
+async def collect(m):
+    out.append(m)
+await layer(app)({}, None, collect)
+print(len(out), len(out[0]["headers"]))`, ["1 2","2 2","2 1","3 2"], 1, "Both messages pass, only the first one is changed."],
+  ["o", `def login(app):
+    def w(user):
+        if user is None:
+            return 401
+        return app(user)
+    return w
+def log(app):
+    def w(user):
+        r = app(user)
+        print("log", r, end=" ")
+        return r
+    return w
+view = lambda user: 200
+login(log(view))(None)
+log(login(view))(None)`, ["log 401 log 401","log 200 log 401","log 401","nothing is printed"], 2, "In the first chain the login is outside, so the log never learns of the refusal."],
+  ["o", `import gzip
+body = b"lamp " * 200
+small = gzip.compress(body)
+headers = [("Content-Length", str(len(body))), ("Content-Type", "text/plain")]
+print(len(small) < len(body), dict(headers)["Content-Length"] == str(len(small)))`, ["True False","True True","False False","False True"], 0, "The body is shorter now, the header still has the old length."],
+  ["o", `import time
+def stream():
+    for i in range(3):
+        time.sleep(0.05)
+        yield i
+t = time.perf_counter()
+body = stream()
+took = time.perf_counter() - t
+print(took < 0.05, len(list(body)))`, ["False 3","True 0","False 0","True 3"], 3, "Calling a generator function only creates the generator. A timer that stops here measures nothing."],
+  ["o", `def errors(app):
+    def w(x):
+        try:
+            return app(x)
+        except ValueError:
+            return 500
+    return w
+def stream(x):
+    yield 1
+    raise ValueError
+try:
+    print(list(errors(stream)("x")))
+except ValueError:
+    print("not caught")`, ["[1, 500]","not caught","500","[1]"], 1, "The generator starts only after the `try` has been left. The layer must also guard the iteration."],
+  ["t", "Explain the onion model with an example.", "Each middleware wraps the next application. With `Errors(Log(Login(app)))` a request goes from outside to inside: Errors, Log, Login, view, and the answer the reverse way. So the outer layers see everything, also what the inner ones refuse: if Login returns 401, the view never runs, but Log still writes a line. An exception in the view passes through Login and Log and is turned into a 500 by Errors. The order is therefore a part of the behaviour, not a matter of taste."],
+  ["t", "In which order do you arrange the usual layers, and why?", "Outside stand errors and the request id, so that each mistake is caught and each line has an id. Then log and time, so that refused requests are recorded too. Then CORS, because a preflight has no login and the browser needs the headers on errors as well. Then a limit per address that protects the login. Then session and login, which put the user into the request, then limits per user and permissions, at last the app. I ask for each: what does it need, and what must it still see?"],
+  ["t", "How do you implement a request id from the proxy to the last log line?", "The outermost middleware takes `X-Request-ID` if it comes from my proxy and has a valid form, otherwise it creates one. It puts the value into a `ContextVar`, calls the inner app, adds the id to the headers of the answer and resets the variable in `finally`. A logging filter reads the variable and writes the id into each record. Calls to other services pass the header on. So I find all lines of a request, over several services, with one search."],
+  ["t", "What is wrong with a middleware that joins the body?", "It waits until the inner app has produced everything. A streamed answer arrives late and in one piece, a large export lies completely in memory, and with server-sent events nothing ever arrives. A client that has gone is noticed late. If the layer needs to change the content, it should do so piece by piece; if it needs a checksum, it can calculate it on the way and only log it. If it really needs the whole body, it should do so only for small answers of a known type."],
+  ["t", "Why may a middleware not store request data on `self`?", "The object is created once per process at the start. In a server with threads or with an event loop many requests run through it at the same time. If one writes `self.user`, the next one overwrites it while the first is still waiting, and the first continues with the wrong user. This shows only under load and is a security problem. Data of a request belongs in local variables of `__call__`, in the scope or environ, or in a `ContextVar`. On `self` stand only the app and settings."],
+  ["t", "Compare a middleware, a decorator and a dependency in FastAPI.", "A middleware sees each request before the router, knows only path and headers, and also covers 404s, static files and errors. It is good for technical matters: ids, time, compression, headers. A decorator belongs to one view and knows its arguments, but the framework does not see what it needs. A dependency is declared in the signature, gets parsed values, can depend on others, appears in the documentation and can be replaced in tests. So permissions on concrete objects belong there."],
+  ["t", "Which particularities does a middleware for compression have?", "It must check `Accept-Encoding`, set `Content-Encoding` and `Vary: Accept-Encoding`, and remove or correct `Content-Length`; an ETag should be made weak. Small answers and content that is already compressed are left alone. Streams must be compressed piece by piece with a flush, otherwise they are delayed. With pages that contain a secret and text from outside, compression can leak the secret through the length, the BREACH attack. Usually the proxy does it better."],
+  ["t", "What must an error-handling middleware consider?", "It must stand far outside to catch the mistakes of other layers. It writes the traceback with the request id to the log and shows the client only a neutral text. It must know whether the answer has already started: after the first bytes a 500 is no longer possible, then it can only log and let the connection break. In WSGI it has to guard the iteration over the body too, not only the call. And it must not swallow `CancelledError` in asynchronous code."],
+  ["t", "How do you test a middleware?", "I call it with a small app of my own, without a framework. The cases: a normal answer; an app that raises an error, before and after the start of the response; a streaming app, where I check that the first piece arrives before the second has been made; an inner iterable whose `close()` must be called; two requests at the same time with different users; and for ASGI the scopes `lifespan` and `websocket`, which must pass. For the order I test the finished chain of the project once."],
+  ["t", "When does a task belong in the proxy instead of a middleware?", "If it needs nothing of the application and concerns every byte: TLS, compression, static files, limits for the size of headers and body, simple limits per address, redirects from http to https. The proxy does it in C, before a Python worker is occupied, and once for all services. What needs the user, the route or the data stays in the application. For security headers either place is fine, but only one of them should do it, otherwise they appear twice or contradict each other."],
+  ["c", "Time and status", "Write the ASGI middleware `Timing(app, log, clock)`. After each HTTP request it calls `log(method, path, status, seconds)`, with `seconds` = difference of two `clock()` calls, from the start to the end of the answer. If the app raises an exception, the status is 500 and the exception flies on. Other types of scope pass without a log entry. Nothing may be stored on `self` per request.", `class Timing:
+    def __init__(self, app, log, clock):
+        self.app, self.log, self.clock = app, log, clock
+
+    async def __call__(self, scope, receive, send):
+        await self.app(scope, receive, send)
+        self.log(scope["method"], scope["path"], 200, 0)`, `import asyncio
+now = [0]
+lines = []
+async def app(scope, receive, send):
+    if scope["type"] == "lifespan":
+        return await send({"type": "lifespan.startup.complete"})
+    now[0] += 1
+    await asyncio.sleep(0)
+    if scope["path"] == "/bug":
+        raise ValueError("bug")
+    status = 404 if scope["path"] == "/no" else 200
+    await send({"type": "http.response.start", "status": status, "headers": []})
+    now[0] += 2
+    await send({"type": "http.response.body", "body": b"x"})
+t = Timing(app, lambda *a: lines.append(a), lambda: now[0])
+sent = []
+async def send(m):
+    sent.append(m["type"])
+def get(path):
+    return t({"type": "http", "method": "GET", "path": path}, None, send)
+await get("/no")
+assert lines == [("GET", "/no", 404, 3)], "the status of the answer, until its end"
+assert len(sent) == 2, "messages must pass"
+try:
+    await get("/bug")
+except ValueError:
+    pass
+else:
+    raise AssertionError("the exception must fly on")
+assert lines[-1] == ("GET", "/bug", 500, 1)
+await t({"type": "lifespan"}, None, send)
+assert len(lines) == 2 and sent[-1] == "lifespan.startup.complete"
+await asyncio.gather(get("/a"), get("/no"))
+assert {(l[1], l[2]) for l in lines[2:]} == {("/a", 200), ("/no", 404)}`, `class Timing:
+    def __init__(self, app, log, clock):
+        self.app, self.log, self.clock = app, log, clock
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        status, start = 500, self.clock()
+
+        async def watch(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, watch)
+        except Exception:
+            status = 500
+            raise
+        finally:
+            self.log(scope["method"], scope["path"], status, self.clock() - start)`],
+  ["c", "Compress a WSGI stream", "Write `compress(app)` for WSGI. If `HTTP_ACCEPT_ENCODING` contains `gzip` and the Content-Type begins with `text/`, the body is compressed piece by piece with `zlib.compressobj(wbits=31)`; the headers get `Content-Encoding: gzip` and `Vary: Accept-Encoding`, and `Content-Length` is removed. After each piece flush with `Z_SYNC_FLUSH`, so that a stream is not delayed. All other answers pass unchanged. `close()` of the original must be called.", `import zlib
+
+def compress(app):
+    def wrapper(environ, start_response):
+        body = b"".join(app(environ, start_response))
+        return [zlib.compress(body, wbits=31)]
+    return wrapper`, `import zlib
+made, closed = [], []
+class Body:
+    def __init__(self, parts):
+        self.parts = parts
+    def __iter__(self):
+        for p in self.parts:
+            made.append(p)
+            yield p
+    def close(self):
+        closed.append(1)
+def app(environ, start_response):
+    start_response("200 OK", [("Content-Type", environ["t"]), ("Content-Length", "6")])
+    return Body([b"one", b"two"])
+def call(kind, accept):
+    made.clear(); closed.clear()
+    head = {}
+    env = {"t": kind}
+    if accept:
+        env["HTTP_ACCEPT_ENCODING"] = accept
+    return compress(app)(env, lambda s, h, e=None: head.update(h)), head
+body, head = call("text/plain", "br, gzip")
+it = iter(body)
+d = zlib.decompressobj(wbits=31)
+assert d.decompress(next(it)) == b"one", "the first piece must arrive at once"
+assert made == [b"one"], "do not collect the stream"
+assert head == {"Content-Type": "text/plain", "Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
+assert d.decompress(b"".join(it)) == b"two" and d.eof, "finish the gzip stream"
+body.close()
+assert closed == [1], "close the original exactly once"
+for kind, accept in (("image/png", "gzip"), ("text/plain", None)):
+    body, head = call(kind, accept)
+    assert b"".join(body) == b"onetwo" and head["Content-Length"] == "6" and "Content-Encoding" not in head
+    if hasattr(body, "close"):
+        body.close()
+    assert closed == [1]`, `import zlib
+
+class Pieces:
+    def __init__(self, body):
+        self.body = body
+
+    def __iter__(self):
+        z = zlib.compressobj(wbits=31)
+        for piece in self.body:
+            yield z.compress(piece) + z.flush(zlib.Z_SYNC_FLUSH)
+        yield z.flush()
+
+    def close(self):
+        if hasattr(self.body, "close"):
+            self.body.close()
+
+def compress(app):
+    def wrapper(environ, start_response):
+        use = False
+
+        def sr(status, headers, exc_info=None):
+            nonlocal use
+            kind = {k.lower(): v for k, v in headers}.get("content-type", "")
+            use = "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "") and kind.startswith("text/")
+            if use:
+                headers = [(k, v) for k, v in headers if k.lower() != "content-length"]
+                headers += [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
+            return start_response(status, headers, exc_info)
+
+        body = app(environ, sr)
+        return Pieces(body) if use else body
+    return wrapper`],
+  ["c", "A rate limiter", "Write the ASGI middleware `RateLimit(app, limit, window, clock)`: each address (`scope[\"client\"][0]`) may make `limit` requests per window of `window` seconds. A window begins with the first request of an address and ends `window` seconds later. Further requests get status 429 with the header `retry-after` (whole seconds until the end of the window, rounded up) and the body `b\"slow down\"`; the app is not called. Other scope types and the path `/health` are not limited.", `class RateLimit:
+    def __init__(self, app, limit, window, clock):
+        self.app, self.limit, self.window, self.clock = app, limit, window, clock
+        self.count = 0
+
+    async def __call__(self, scope, receive, send):
+        self.count += 1
+        if self.count <= self.limit:
+            await self.app(scope, receive, send)`, `now = [100.0]
+calls = []
+async def app(scope, receive, send):
+    calls.append(scope["type"])
+    if scope["type"] == "http":
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+rl = RateLimit(app, 2, 10, lambda: now[0])
+async def get(ip, path="/"):
+    sent = []
+    async def send(m):
+        sent.append(m)
+    await rl({"type": "http", "path": path, "client": (ip, 5)}, None, send)
+    return sent[0]["status"], dict(sent[0]["headers"]), sent[1]["body"]
+assert (await get("a"))[0] == 200
+now[0] += 3.5
+assert (await get("a"))[0] == 200
+n = len(calls)
+assert await get("a") == (429, {b"retry-after": b"7"}, b"slow down")
+assert len(calls) == n, "the app must not be called"
+assert (await get("b"))[0] == 200, "each address has its own counter"
+for _ in range(5):
+    assert (await get("a", "/health"))[0] == 200
+    await rl({"type": "lifespan"}, None, None)
+now[0] = 110.0
+assert (await get("a"))[0] == 200, "a new window"
+assert (await get("a"))[0] == 200
+assert (await get("a"))[1] == {b"retry-after": b"10"}`, `import math
+
+class RateLimit:
+    def __init__(self, app, limit, window, clock):
+        self.app, self.limit, self.window, self.clock = app, limit, window, clock
+        self.seen = {}                      # address -> (start of the window, count)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"] == "/health":
+            return await self.app(scope, receive, send)
+        ip, now = scope["client"][0], self.clock()
+        start, count = self.seen.get(ip, (now, 0))
+        if now - start >= self.window:
+            start, count = now, 0
+        if count >= self.limit:
+            wait = str(math.ceil(start + self.window - now)).encode()
+            await send({"type": "http.response.start", "status": 429, "headers": [(b"retry-after", wait)]})
+            await send({"type": "http.response.body", "body": b"slow down"})
+            return
+        self.seen[ip] = (start, count + 1)
+        await self.app(scope, receive, send)`],
+],
+/* == end middleware-design == */
+/* == gunicorn-uvicorn-granian == */
+'gunicorn-uvicorn-granian': [
+  ["m", "What does the master process of Gunicorn do with an incoming request?", ["It parses it and passes it to a free worker","Nothing; the workers accept connections on the inherited socket","It writes it into a queue in Redis","It answers static files itself"], 1, "The master only opens the socket, starts workers and watches them."],
+  ["m", "Why does Gunicorn not run on Windows?", ["Windows has no HTTP","It needs a GPU","It needs `fork()`, which only Unix has","Its licence forbids it"], 2, "Uvicorn uses `spawn` for its workers and therefore works there too."],
+  ["m", "How many requests does a `sync` worker handle at the same time?", ["One","As many as `--threads` says","1,000","2 × cores + 1"], 0, "And while it waits for the database, its process does nothing else."],
+  ["m", "You set `--worker-class sync --threads 4`. What happens?", ["An error at the start","The threads are ignored","Four processes start","Gunicorn uses the `gthread` worker instead"], 3, "With more than one thread the sync worker is replaced automatically."],
+  ["m", "80 requests per second with 0.25 s each: how many are in progress on average?", ["320","20","4","80"], 1, "Little’s law: 80 × 0.25 = 20. Plan a reserve on top of it."],
+  ["m", "Four gthread workers with 8 threads each. How many database connections can they need at most in one container?", ["4","8","32","12"], 2, "One per place. Multiply by the number of containers and compare it with the limit of the database."],
+  ["m", "What is the backlog?", ["Connections that wait in the operating system until a worker accepts them","The log file of the master","The list of failed requests","The number of threads"], 0, "Your application does not see this waiting time, because the request has not started for it."],
+  ["m", "What does `timeout = 30` mean for a `gthread` worker?", ["Each request is stopped after 30 s","The client gets a 504 after 30 s","A thread ends after 30 s of idling","The master kills the worker only if it gives no sign of life for 30 s"], 3, "A single slow request goes on. Only a sync worker is limited by it per request."],
+  ["m", "A sync worker calculates a report for 45 s, `timeout` is 30. What does the client get?", ["The report, a bit later","A broken connection, or a 502 from the proxy","A 500 page of the framework","A 408 with a message"], 1, "The process is killed in the middle, so the framework cannot answer any more."],
+  ["m", "How should timeouts be set from the load balancer to the database?", ["All the same","Longer towards the inside","Shorter towards the inside","Only the outermost one matters"], 2, "Then the inner place gives up first and a decent answer is still possible."],
+  ["m", "The load balancer keeps idle connections for 60 s, the server for 5 s. What do you see?", ["Rare 502 errors without an entry in the application log","Slow answers for all","A memory leak","Nothing"], 0, "The balancer sends a request into a connection that the server is just closing. Set the server to 65 s or more."],
+  ["m", "What does SIGHUP do with a Gunicorn master without preload?", ["It ends the server at once","It doubles the workers","It only opens the log files again","It starts workers with the new code and lets the old ones finish"], 3, "With `--preload` the old code would stay, since the master has already imported it."],
+  ["m", "Why is `CMD gunicorn shop:app` in a Dockerfile worse than `CMD [\"gunicorn\", \"shop:app\"]`?", ["It is slower","A shell becomes process 1 and does not pass SIGTERM on","It cannot use threads","It needs root"], 1, "So requests are cut off by SIGKILL when the grace period ends."],
+  ["m", "What is dangerous about `--preload`?", ["The start takes longer","Memory is not shared any more","Connections opened at import are shared by all workers after the fork","SIGTERM is ignored"], 2, "Two processes on one database socket mix up their answers. Open connections in `post_fork`."],
+  ["m", "What is `max_requests_jitter` for?", ["So that not all workers restart at the same moment","To make response times equal","To test the limits","To distribute requests at random"], 0, "They all count about equally fast. The random part spreads the restarts."],
+  ["m", "CPU at 20 %, response times rise, all threads are busy. What is the most likely reason?", ["Python is too slow","Too many workers","The log is too long","The threads wait for something: database, external service, lock"], 3, "Find out what they wait for, for example with `py-spy dump`, before you add workers."],
+  ["m", "Which statement about Granian is right?", ["It is a framework","HTTP is handled in Rust; it speaks ASGI, WSGI and its own RSGI","It runs only WSGI applications","It makes your database queries faster"], 1, "With 50 ms in the database, the choice of the server is hardly noticeable."],
+  ["m", "Which package now contains the Uvicorn worker class for Gunicorn?", ["`gunicorn-asgi`","`uvicorn.workers`, unchanged","`uvicorn-worker`","`granian`"], 2, "`uvicorn.workers` still exists but is deprecated. Gunicorn also has its own `asgi` worker class."],
+  ["m", "Usual advice for an ASGI app in Kubernetes:", ["One process per container and more replicas","One container with 64 workers","A Gunicorn master for the whole cluster","`--reload` in production"], 0, "The cluster does the counting, restarting and spreading. On a bare machine the master does it."],
+  ["m", "At which load do you plan the places of a server?", ["100 %, otherwise it is waste","10 %","It makes no difference","About 60 to 70 %"], 3, "Near full load the queue grows steeply with every small wave of requests."],
+  ["o", `rate, duration = 40, 0.5
+places = 4 * 4
+needed = rate * duration
+print(needed, needed <= places)`, ["80.0 False","20.0 False","20.0 True","16 True"], 1, "20 requests are in progress, 16 places exist. The queue grows without end."],
+  ["o", `import heapq
+free = [0, 0]
+ends = []
+for arrives in (0, 0, 0, 0):
+    start = max(arrives, heapq.heappop(free))
+    heapq.heappush(free, start + 2)
+    ends.append(start + 2)
+print(ends)`, ["[2, 2, 2, 2]","[2, 4, 6, 8]","[2, 2, 4, 4]","[2, 2, 2, 4]"], 2, "Two places, four requests of 2 s: the last two wait until a place is free."],
+  ["o", `from concurrent.futures import ThreadPoolExecutor
+pool = ThreadPoolExecutor(1)
+f = pool.submit(lambda: "done")
+pool.shutdown(wait=True)
+try:
+    pool.submit(print)
+except RuntimeError:
+    print("closed", f.result())`, ["closed done","done closed","closed None","RuntimeError"], 0, "This is a graceful end: nothing new is taken, what has begun is finished."],
+  ["o", `def workers(cores, model):
+    return 2 * cores + 1 if model == "sync" else cores
+print(workers(4, "sync"), workers(4, "gthread"), workers(1, "sync"))`, ["8 4 2","9 9 3","4 4 1","9 4 3"], 3, "The formula is only for sync. With threads or a loop about one process per core is the start."],
+  ["o", `import random
+random.seed(1)
+limits = {1000 + random.randint(0, 100) for _ in range(50)}
+print(min(limits) >= 1000, max(limits) <= 1100, len(limits) > 10)`, ["True True False","True True True","False True True","True False True"], 1, "The jitter spreads the restarts between 1,000 and 1,100 requests."],
+  ["o", `limits = {"load balancer": 60, "worker": 30, "http client": 45, "query": 3}
+values = list(limits.values())
+bad = [b for a, b in zip(limits, list(limits)[1:]) if limits[b] >= limits[a]]
+print(values == sorted(values, reverse=True), bad)`, ["True []","False ['worker']","False ['http client']","False ['query']"], 2, "The client waits longer (45 s) than the worker lives (30 s). Its error handling never runs."],
+  ["o", `state = {"conn": None}
+def get_conn():
+    if state["conn"] is None:
+        state["conn"] = object()
+        print("open", end=" ")
+    return state["conn"]
+print(get_conn() is get_conn())`, ["open True","open open False","True","open open True"], 0, "A lazy connection opens at the first use, so after the fork, in each worker by itself."],
+  ["o", `median, slow = 0.1, 1.0
+average = (9 * median + 1 * slow) / 10
+print(round(average, 2), round(50 * average, 1))`, ["0.1 5.0","0.55 27.5","1.0 50.0","0.19 9.5"], 3, "One slow request in ten nearly doubles the number of places. Do not calculate with the median."],
+  ["o", `pods, workers, threads, db_limit = 6, 4, 4, 100
+used = pods * workers * threads
+print(used, "ok" if used * 2 <= db_limit else "too many during a deployment")`, ["96 ok","96 too many during a deployment","24 ok","16 ok"], 1, "During a rolling update old and new pods run at the same time."],
+  ["o", `import signal
+seen = []
+def on_term(sig, frame):
+    seen.append(signal.Signals(sig).name)
+on_term(signal.SIGTERM, None)
+print(seen, signal.SIGTERM.value)`, ["['SIGKILL'] 9","['TERM'] 15","['SIGTERM'] 15","[] 15"], 2, "A handler gets the number and the current frame. SIGKILL (9) can never be handled."],
+  ["o", `exit_code = 137
+print(exit_code - 128, "killed by the system" if exit_code - 128 == 9 else "own error")`, ["9 killed by the system","9 own error","137 own error","15 killed by the system"], 0, "Codes above 128 mean 128 + signal. 9 is SIGKILL, often because of too much memory."],
+  ["o", `def share(server_ms, db_ms, faster):
+    old = server_ms + db_ms
+    new = server_ms / faster + db_ms
+    return round((old - new) / old * 100, 1)
+print(share(1, 49, 2), share(1, 0, 2))`, ["50.0 50.0","2.0 100.0","0.5 50.0","1.0 50.0"], 3, "With an empty view twice as fast, in a real application 1 %."],
+  ["t", "Explain the pre-fork model and its advantages.", "A master process opens the listening socket and then creates several workers with `fork()`. They inherit the socket and accept connections themselves; the operating system distributes them. The master only watches, replaces dead or silent workers and handles signals. The advantages: all cores are used in spite of the GIL, a crash or a leak hurts one process only, and a new version can be brought in worker by worker. The price is memory for each process, and care with everything that was opened before the fork."],
+  ["t", "How do you find the right number of workers and threads?", "I measure the arrival rate and the average duration under load and multiply them: that is the number of requests in progress. With a reserve, so that the load stays around 60 to 70 %, I get the number of places. For waiting code I divide them into about one process per core and several threads; for calculations only processes count, at most one per core. Then I check memory per process and the number of database connections over all containers, and at last I test with a load generator instead of believing the formula."],
+  ["t", "What happens at “WORKER TIMEOUT”, and what do you do about it?", "The worker has given no sign of life for `timeout` seconds, so the master has killed it. With a sync worker the cause is one long request, with an event loop a call that blocks the loop, with threads usually a C call that holds the GIL. The client gets a broken connection. I do not raise the value first, but look for the place: slow query, external call without a timeout, large report. Long work goes into a background job. Only if a long request is really justified do I raise the limit for this service."],
+  ["t", "How does a deployment work without lost requests?", "New instances start and report ready. Then the old one gets SIGTERM: it should first be taken out of the load balancer, take no new connections, finish the requests in progress and close its pools. For this the grace time of the server must be shorter than that of the platform, the process must receive the signal itself (exec form of CMD), and a short pause before closing gives the balancer time. I test it by sending load during a restart and counting the errors. Migrations must fit the old and the new version."],
+  ["t", "Compare sync, gthread, gevent and ASGI workers.", "Sync takes one request per process: simple and robust, but it wastes the time of waiting and needs a buffering proxy. gthread adds a thread pool, so waiting is used, keep-alive works, and normal libraries stay; the code must be thread-safe. gevent replaces blocking calls by switches between greenlets, for thousands of connections with synchronous code, but C libraries may not play along. ASGI workers run coroutines and need asynchronous libraries. None of them makes calculations parallel within a process with the GIL."],
+  ["t", "Which problems come from opening connections before the fork?", "After the fork all workers have the same file descriptor and thus the same connection to the database. If two write queries at the same time, the bytes mix, or one reads the answer meant for the other: wrong data, protocol errors, closed connections, all of it seemingly random. TLS state is copied too. So the pool is opened in the worker, in `post_fork`, in the lifespan or lazily at the first query, and an inherited engine is disposed of without closing the parent’s connections. Threads started before the fork do not exist in the child either."],
+  ["t", "Why does the response time explode near full load?", "Requests do not arrive evenly and do not take equally long. At half load a small wave drains quickly, because places are free. Near full load there is no spare capacity, so each wave adds to the queue, and the waiting time grows far faster than the load. One slow dependency has the same effect, since requests occupy their places longer. That is why one plans for 60 to 70 %, watches the busy places, sets short timeouts to the outside, and rejects early with 503 instead of letting everybody wait."],
+  ["t", "Gunicorn, Uvicorn or Granian: how do you decide?", "First by the interface: a WSGI application runs under Gunicorn, usually with threads; an ASGI application under Uvicorn, or Gunicorn with its own `asgi` worker or the `uvicorn-worker` package if I want its process management. Granian speaks both and handles HTTP in Rust. Benchmarks with empty views show large differences, but in my application the database dominates, so I measure with the real one. Operation is more important: signals, metrics, known behaviour in case of errors, support for Windows, experience of the team."],
+  ["t", "One process per container or several workers in one container?", "With an orchestrator I prefer one process per container for ASGI: scaling, restarts, limits and metrics then belong to one unit. Several workers per container are useful if a big model or library is shared through preload, if the workers are sync and one slow request would block the health check, or on a machine without an orchestrator. Then I need merged metrics and must pay attention to the CPU limit, because `os.cpu_count()` shows the cores of the host and not the quota."],
+  ["t", "The site is slow, CPU is low. How do you proceed?", "Low CPU with slow answers means waiting. I look at how many places are busy. If all are, I take a stack dump with py-spy and see where the threads stand: usually in a database driver, an HTTP client or a lock on a pool. Then I look at this dependency: slow queries, missing timeouts, a pool that is too small. If places are free, I measure outside: proxy, TLS, network, the backlog. Only when I know the reason do I change numbers, one at a time, and I check whether the database can take more connections."],
+  ["c", "Plan the places", "Write `plan(rate, avg, cores, db_limit, pods, load=0.65)`. Places needed per pod: `rate * avg / load / pods`, rounded up. Workers per pod = `cores`, threads = places / workers, rounded up, at least 1. Return a dict with `workers`, `threads`, `connections` (over all pods). If `connections` exceeds `db_limit`, raise `ValueError` with the number in its text.", `def plan(rate, avg, cores, db_limit, pods, load=0.65):
+    return {"workers": 2 * cores + 1, "threads": 1, "connections": pods}`, `assert plan(130, 0.2, 2, 100, 2) == {"workers": 2, "threads": 10, "connections": 40}
+assert plan(1, 0.01, 1, 10, 1) == {"workers": 1, "threads": 1, "connections": 1}
+assert plan(100, 0.3, 4, 200, 3) == {"workers": 4, "threads": 4, "connections": 48}
+assert plan(100, 0.3, 4, 200, 3, load=1) == {"workers": 4, "threads": 3, "connections": 36}
+try:
+    plan(1000, 0.3, 4, 200, 3)
+except ValueError as e:
+    assert "468" in str(e), e
+else:
+    raise AssertionError("too many connections for the database")`, `import math
+
+def plan(rate, avg, cores, db_limit, pods, load=0.65):
+    places = math.ceil(rate * avg / load / pods)
+    threads = max(1, math.ceil(places / cores))
+    connections = pods * cores * threads
+    if connections > db_limit:
+        raise ValueError(f"{connections} connections, the database allows {db_limit}")
+    return {"workers": cores, "threads": threads, "connections": connections}`],
+  ["c", "The arbiter", "Write the class `Arbiter(size, timeout, clock)` that manages workers without real processes. `workers` is a dict id → time of the last sign of life; ids count up from 1. `beat(id)` records a sign of life. `check()` removes workers that have been silent for more than `timeout`, starts new ones until `size` is reached, and returns the list of killed ids. `died(id)` removes a worker (the next `check()` replaces it). `resize(n)` changes the size; if there are too many, `check()` removes the oldest (smallest id) without counting them as killed.", `class Arbiter:
+    def __init__(self, size, timeout, clock):
+        self.size, self.timeout, self.clock = size, timeout, clock
+        self.workers = {i: clock() for i in range(1, size + 1)}
+
+    def beat(self, id):
+        self.workers[id] = self.clock()
+
+    def check(self):
+        return []`, `now = [0]
+a = Arbiter(3, 30, lambda: now[0])
+assert a.check() == [] and list(a.workers) == [1, 2, 3]
+now[0] = 20
+a.beat(1); a.beat(3)
+now[0] = 30
+assert a.check() == [], "exactly 30 is not yet too long"
+now[0] = 31
+assert a.check() == [2] and sorted(a.workers) == [1, 3, 4]
+assert a.workers[4] == 31, "a new worker begins with a fresh sign of life"
+a.died(1)
+assert a.check() == [] and sorted(a.workers) == [3, 4, 5]
+a.resize(1)
+assert a.check() == [] and list(a.workers) == [5]
+a.resize(2)
+a.check()
+assert sorted(a.workers) == [5, 6]
+a.beat(99)
+assert 99 not in a.workers, "a killed worker may not come back"`, `import itertools
+
+class Arbiter:
+    def __init__(self, size, timeout, clock):
+        self.size, self.timeout, self.clock = size, timeout, clock
+        self.ids, self.workers = itertools.count(1), {}
+        self.check()
+
+    def beat(self, id):
+        if id in self.workers:
+            self.workers[id] = self.clock()
+
+    def died(self, id):
+        self.workers.pop(id, None)
+
+    def resize(self, n):
+        self.size = n
+
+    def check(self):
+        now = self.clock()
+        killed = [i for i, t in self.workers.items() if now - t > self.timeout]
+        for i in killed:
+            del self.workers[i]
+        while len(self.workers) > self.size:
+            del self.workers[min(self.workers)]
+        while len(self.workers) < self.size:
+            self.workers[next(self.ids)] = now
+        return killed`],
+  ["c", "End gracefully", "Write the asynchronous class `Server(handler, grace)`. `await request(x)` runs `handler(x)` and returns its result; after `shutdown()` has been called it raises `ConnectionRefusedError`. `await shutdown()` waits at most `grace` seconds for the requests in progress, cancels the rest, and returns `(finished, cancelled)`, the numbers of requests that were in progress and ended normally or were cancelled.", `class Server:
+    def __init__(self, handler, grace):
+        self.handler, self.grace = handler, grace
+
+    async def request(self, x):
+        return await self.handler(x)
+
+    async def shutdown(self):
+        return (0, 0)`, `import asyncio
+cleaned = []
+async def handler(x):
+    try:
+        await asyncio.sleep(x)
+        return f"slept {x}"
+    finally:
+        cleaned.append(x)
+s = Server(handler, 0.4)
+assert await s.request(0) == "slept 0"
+tasks = [asyncio.create_task(s.request(x)) for x in (0.05, 0.1, 5)]
+await asyncio.sleep(0.01)
+t = asyncio.create_task(s.shutdown())
+await asyncio.sleep(0.01)
+try:
+    await s.request(0)
+except ConnectionRefusedError:
+    pass
+else:
+    raise AssertionError("nothing new during the shutdown")
+assert await asyncio.wait_for(t, 3) == (2, 1)
+r = await asyncio.gather(*tasks, return_exceptions=True)
+assert r[:2] == ["slept 0.05", "slept 0.1"] and isinstance(r[2], asyncio.CancelledError)
+assert 5 in cleaned, "the cancelled handler must clean up before shutdown returns"
+assert await Server(handler, 1).shutdown() == (0, 0)`, `import asyncio
+
+class Server:
+    def __init__(self, handler, grace):
+        self.handler, self.grace = handler, grace
+        self.running, self.open = set(), True
+
+    async def request(self, x):
+        if not self.open:
+            raise ConnectionRefusedError
+        task = asyncio.create_task(self.handler(x))
+        self.running.add(task)
+        task.add_done_callback(self.running.discard)
+        return await task
+
+    async def shutdown(self):
+        self.open = False
+        if not self.running:
+            return (0, 0)
+        done, late = await asyncio.wait(set(self.running), timeout=self.grace)
+        for task in late:
+            task.cancel()
+        await asyncio.gather(*late, return_exceptions=True)
+        return (len(done), len(late))`],
+],
+/* == end gunicorn-uvicorn-granian == */
 };

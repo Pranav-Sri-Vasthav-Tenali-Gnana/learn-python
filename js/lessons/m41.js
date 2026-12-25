@@ -397,4 +397,463 @@ client gone, work stopped
   cheat: ["`async def app(scope, receive, send)`: first look at `scope[\"type\"]`.","`path` is str; `query_string` and `headers` are bytes, names in small letters.","Response: `http.response.start` (status int), then `http.response.body` until `more_body` is missing.","Request body: loop over `receive()` until `more_body` is False, with a limit.","Lifespan: `startup` → open, `….complete`; `shutdown` → close, `….complete`. Once per process.","WebSocket: `connect` → `accept`, then `receive` / `send`, at the end `disconnect`. Check `origin`.","Client gone: `http.disconnect` → cancel the task, clean up in `finally`.","Never block the loop: `await asyncio.to_thread(f)` or a plain `def` view."],
 }),
 /* == end asgi-deep == */
+/* == middleware-design == */
+'middleware-design': lesson({
+  min: 30,
+  learn: ["Explain the onion model and predict the order of calls","Write middleware for WSGI and for ASGI, without a framework","Choose the right order for errors, request ids, CORS, login and compression","Carry a request id through all log lines with `contextvars`","Avoid the traps: collected streams, wrong lengths, state on `self`","Decide whether something belongs in middleware, a decorator or a dependency"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["out","Outer layer","shield","sees everything first and last"],["mid","Middleware","layers","wraps the next application"],["app","Application","code","router and views"],["log","Log","doc","one line per request"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The same lines everywhere", h: "Where does code go that every view needs?", 
+      p: ["A shop has eighty views. Each request should be measured, each log line should carry an id, each answer needs two security headers, and an unknown error must become a clean 500. If you write this into the views, you have eighty copies, and the eighty-first view, written on a Friday, forgets one of them. Such tasks do not belong to one page. They belong to all requests, so people call them cross-cutting concerns.",
+          "The place for them is around the application. A middleware is a layer that receives the request before the views, passes it on, and gets the answer back on the way out. The views know nothing about it. That sounds simple, and the code is short. The difficult parts are the order of the layers, streams that must not be collected, and data of one request that suddenly appears in another. These are the topics of this lesson."],
+      c: ["key","What concerns every request stands around the application, not inside each view."], on: ["app"], o: {"mem":{"l":"The same lines everywhere","c":["80 views, 4 common tasks","one layer around all of them","no view can forget it"],"hl":[2]}},
+      f: [["app","mem","good","one layer around all of them"]], note: "app = Errors(RequestId(Timing(app)))", m: ["80 views, 4 common tasks","one layer around all of them","no view can forget it"] },
+    { tag: "CONCEPT", n: "An app around an app", h: "What exactly is a middleware?", 
+      p: ["It is an application that calls another application. For the server it looks like an app, since it has the same signature; for the inner app it looks like the server. In WSGI: `def timing(app): def wrapper(environ, start_response): …; return app(environ, start_response); return wrapper`. You surely recognise the pattern: this is a decorator, only that the decorated function always has the same two parameters.",
+          "As a class the same thing is easier to read when there are settings: `__init__(self, app, limit)` runs once at the start, `__call__` for each request. The specification says nothing special about middleware. It is a consequence of the interface: whatever takes `environ` and `start_response` can stand in the place of the application. That is why a middleware for Flask also works in front of Django, as long as it uses only WSGI and nothing of the framework."],
+      c: ["key","Middleware = a callable with the signature of an app that holds the next app."], on: ["mid"], o: {"mem":{"l":"An app around an app","c":["app","timing(app) has the same signature","the server notices no difference"],"hl":[2]}},
+      f: [["mid","mem","good","timing(app) has the same signature"]], note: "class Timing: def __init__(self, app): self.app = app", m: ["app","timing(app) has the same signature","the server notices no difference"] },
+    { tag: "THEORY", n: "The onion", h: "In which order do the layers run?", 
+      p: ["Take `A(B(C(app)))`. On the way in A runs first, then B, then C, then the application. On the way out it is the reverse: C, B, A. Each layer thus has two moments, before and after the call of the next one. The outermost layer sees the raw request and the final answer. The innermost one sees what the others have made of the request, and the answer as the view returned it.",
+          "Frameworks let you write a list, and there the confusion begins. In Django’s `MIDDLEWARE` the first entry is the outermost. In Starlette and FastAPI, `app.add_middleware(X)` puts X outside around everything added before, so the last one added is the outermost; the list `middleware=[A, B]` in the constructor has A outside. When in doubt, do not guess: write a line to the log on the way in and out and look at it once."],
+      c: ["warn","`add_middleware` in Starlette: last added = outermost. In Django’s list: first = outermost."], on: ["out"], o: {"mem":{"l":"The onion","c":["A(B(C(app)))","in: A B C, out: C B A","A measures everything, C only the view"],"hl":[2]}},
+      f: [["out","mem","good","in: A B C, out: C B A"]], note: "app.add_middleware(Inner);  app.add_middleware(Outer)      # Outer runs first", m: ["A(B(C(app)))","in: A B C, out: C B A","A measures everything, C only the view"] },
+    { tag: "CONCEPT", n: "Four things a layer can do", h: "What can happen on the way?", 
+      p: ["First: look only, such as measuring time or writing a log line. Second: change the request, for example put the user or an id into `environ` or `scope`. Third: change the answer, add a header or compress the body. Fourth: answer itself and not call the inner app at all. A login layer returns 401, a rate limiter 429, a cache a stored page. Then nothing further inside sees the request, neither the views nor the layers below.",
+          "This fourth form, the short circuit, makes the order important. If the limiter stands outside the logger, refused requests never appear in the log. If the cache stands outside the login, it hands the page of one user to another. So for each layer ask two questions. What must have happened before it? And what must still happen although it refuses? Almost every correct order follows from the answers."],
+      c: ["key","Look, change the request, change the answer, or answer yourself: then nothing further inside runs."], on: ["mid"], o: {"mem":{"l":"Four things a layer can do","c":["no token in the request","the login layer returns 401","the view is never called"],"hl":[2]}},
+      f: [["mid","mem","good","the login layer returns 401"]], note: "if not user: return [b\"...\"]      # self.app is not called", m: ["no token in the request","the login layer returns 401","the view is never called"] },
+    { tag: "CONCEPT", n: "In WSGI", h: "How do you change status and headers on the way out?", 
+      p: ["In WSGI the headers do not come back with the return value, they go through `start_response`. So a middleware passes on its own function: `def sr(status, headers, exc_info=None): return start_response(status, headers + [(\"X-Id\", rid)], exc_info)`, and calls `self.app(environ, sr)`. The body is the returned iterable. If you want to add something to it, you wrap it in a generator of your own.",
+          "Two duties are often forgotten. If you wrap the iterable, you must call its `close()`, otherwise files and database cursors of the inner app stay open. `yield from` in a `try/finally` or a small class does it. And time: when `self.app(…)` returns, a generator has not even started. If you stop the clock there, you measure almost nothing for streams. The honest end is in `close()`, after the last byte."],
+      c: ["warn","Whoever wraps the body takes over the duty to call `close()` on the original."], on: ["mid"], o: {"mem":{"l":"In WSGI","c":["headers of the view","own start_response adds one","X-Id is in each answer"],"hl":[2]}},
+      f: [["mid","mem","good","own start_response adds one"]], note: "def sr(status, headers, exc_info=None): return start_response(status, headers + extra, exc_info)", m: ["headers of the view","own start_response adds one","X-Id is in each answer"] },
+    { tag: "CONCEPT", n: "In ASGI", h: "How does it look with receive and send?", 
+      p: ["The pattern is the same, only the points of attack are different. You change a copy of the `scope` before the call. To see the request body you wrap `receive`. To change the answer you wrap `send`: `async def send2(m): if m[\"type\"] == \"http.response.start\": m = {**m, \"headers\": [*m[\"headers\"], (b\"x-id\", rid)]}; await send(m)`. Then `await self.app(scope, receive, send2)`, and when this line returns, the answer has been sent completely.",
+          "The first line of each ASGI middleware should be `if scope[\"type\"] != \"http\": return await self.app(scope, receive, send)`. Otherwise it breaks the lifespan or the WebSockets of the application, for these pass through the same place. Only an authentication layer has to look at `websocket` too, and forgetting it is a real security hole: the pages are protected, the live channel is open. So decide consciously for each type."],
+      c: ["key","Copy the scope, wrap `receive`, wrap `send`. Pass on other types unchanged."], on: ["mid"], o: {"mem":{"l":"In ASGI","c":["http.response.start","send2 adds a header","body messages pass unchanged"],"hl":[2]}},
+      f: [["mid","mem","good","send2 adds a header"]], note: "if scope[\"type\"] != \"http\": return await self.app(scope, receive, send)", m: ["http.response.start","send2 adds a header","body messages pass unchanged"] },
+    { tag: "CASE", n: "Request id", h: "How do you find all log lines of one request?", 
+      p: ["In a busy process the lines of many requests are mixed. If each line carries an id, you filter for it and read one story. The outermost layers take the header `X-Request-ID` from the proxy, or create a `uuid4().hex`, store it, and add it to the answer, so that a customer can quote it. If you call other services, pass the same id on. This is the simple form of tracing; the standard for it is the header `traceparent`.",
+          "But how does the id get to a log line deep in the code, without a parameter in each function? With a `ContextVar`. It has one value per task, and per thread. The middleware calls `token = rid.set(value)` and, in `finally`, `rid.reset(token)`. A `logging.Filter` reads it and writes it into every record. A plain global variable would be overwritten by the next request. And check the incoming value: a line break in it could forge log lines."],
+      c: ["key","A `ContextVar` holds the id per request, a logging filter writes it into every line."], on: ["log"], o: {"mem":{"l":"Request id","c":["X-Request-ID: 7f3a","rid.set(), a filter reads it","[7f3a] in each line of this request"],"hl":[2]}},
+      f: [["log","mem","good","rid.set(), a filter reads it"]], note: "rid: ContextVar[str] = ContextVar(\"rid\", default=\"-\")", m: ["X-Request-ID: 7f3a","rid.set(), a filter reads it","[7f3a] in each line of this request"] },
+    { tag: "PROBLEM", n: "The collected stream", h: "Why does the live answer suddenly arrive all at once?", 
+      p: ["A view streams the answer of a language model word by word. After an update of a middleware the user sees nothing for ten seconds, and then everything. The layer needed the length or a checksum of the body and wrote `body = b\"\".join(app(environ, start_response))`. With this one line it waits for the end of the stream, keeps everything in memory, and a disconnect is noticed only at the end. With an endless stream, such as server-sent events, nothing arrives at all.",
+          "In Starlette `BaseHTTPMiddleware` with its pleasant `dispatch(request, call_next)` does not collect the body, but it runs the inner app in a second task. That costs time per request, and a `ContextVar` that is set in the view is not visible in the middleware afterwards. For simple things it is fine. For streams, for much traffic or for context variables, write a pure ASGI middleware as in the previous step."],
+      c: ["warn","`b\"\".join(...)` in a middleware destroys streaming: first byte at the end, everything in memory."], bad: ["mid"], o: {"mem":{"l":"The collected stream","c":["100 pieces over 10 s","the middleware joins them","the first byte comes after 10 s"],"hl":[2]}},
+      f: [["mid","mem","bad","the middleware joins them"]], note: "for piece in self.app(environ, sr): yield change(piece)      # piece by piece", m: ["100 pieces over 10 s","the middleware joins them","the first byte comes after 10 s"] },
+    { tag: "PROBLEM", n: "Wrong length", h: "Why does the browser cut off the page?", 
+      p: ["A layer replaces a word in the HTML or compresses the body, and the browser reports an incomplete page or shows only a part of it. The inner app has set `Content-Length: 500`, and now there are 700 bytes, or 200. A receiver believes the header: it reads 500 bytes and takes the rest for the beginning of the next answer. Whoever changes the body must therefore correct the length or remove the header, and then the server uses chunked encoding.",
+          "There is more to compression. `Content-Encoding: gzip` must be set, an `ETag` no longer fits exactly, `Vary: Accept-Encoding` is needed for caches, and what is already compressed, such as images, should stay as it is. There is even an attack: if a page contains a secret token and text from the attacker, the compressed length reveals the token bit by bit (BREACH). Take the finished middleware, or better let the proxy do it."],
+      c: ["warn","Changed the body? Then correct or remove `Content-Length`, and think of `ETag` and `Vary`."], bad: ["mid"], o: {"mem":{"l":"Wrong length","c":["Content-Length: 500, body now 200 bytes","the client waits for 300 more","the page hangs"],"hl":[2]}},
+      f: [["mid","mem","bad","the client waits for 300 more"]], note: "headers = [(k, v) for k, v in headers if k.lower() != \"content-length\"]", m: ["Content-Length: 500, body now 200 bytes","the client waits for 300 more","the page hangs"] },
+    { tag: "THEORY", n: "The usual order", h: "Which layer belongs where?", 
+      p: ["From outside to inside: errors, request id, log and time, trusted proxy headers, security headers, CORS, compression, limits, session and login, permissions, then the application. The layer for errors stands far outside, since it should catch the mistakes of the others too. The id comes before the log, because the log needs it, and if a 500 should carry it as well, it moves to the very outside. CORS stands before the login: a preflight request with OPTIONS never carries a login, and if it gets a 401 the browser blocks everything.",
+          "You do not need to learn the list by heart, it follows from the two questions. The log should see refused requests, so it is outside the login. The browser must be able to read a 401 or a 500, so the CORS headers must be added to them too, hence outside. A limiter per user needs the user, so it stands inside the login; one per IP address protects the login itself, so it stands outside. Many systems have both."],
+      c: ["key","Errors, id, log, CORS, limits, login, app: ask what must come before, and what must see refusals."], on: ["out"], o: {"mem":{"l":"The usual order","c":["OPTIONS without a login","CORS outside the login answers","the browser allows the real request"],"hl":[2]}},
+      f: [["out","mem","good","CORS outside the login answers"]], note: "Errors(RequestId(Log(Cors(Limit(Login(app))))))", m: ["OPTIONS without a login","CORS outside the login answers","the browser allows the real request"],
+      table: [["Layer","Why it stands there"],["errors","catches the mistakes of all others"],["request id","the log needs it"],["log, time","must also see refused requests"],["CORS","preflight has no login, errors need the headers"],["limit per IP","protects the login itself"],["login","puts the user into the scope for all below"]] },
+    { tag: "PROBLEM", n: "State on self", h: "Why does Ann see the user of Ben?", 
+      p: ["`self.user = user` in `__call__`, and later `self.user` when writing the log. In the test it works. In production there is only one middleware object per process, and all requests run through it, in threads or in coroutines on one loop. While Ann’s request waits for the database, Ben’s request sets the attribute anew. Ann’s log line then has Ben’s name, and in the worse case so does her page. The mistake appears only under load, and nobody can reproduce it.",
+          "On `self` belongs only what is fixed at the start: the next app, settings, compiled patterns. Data of a request belongs in local variables, in `environ` or `scope`, or in a `ContextVar`. A counter for all requests is an exception and needs a lock with threads. Django creates the object once too, and the same rule holds for the classes there. In a review, `self.x =` inside `__call__` is a line to stop at."],
+      c: ["warn","One middleware object serves all requests at the same time. Nothing of a request on `self`."], bad: ["app"], o: {"mem":{"l":"State on self","c":["Ann waits, Ben comes","self.user = \"ben\"","Ann’s log line says ben"],"hl":[2]}},
+      f: [["app","mem","bad","self.user = \"ben\""]], note: "scope[\"user\"] = user      # not self.user = user", m: ["Ann waits, Ben comes","self.user = \"ben\"","Ann’s log line says ben"] },
+    { tag: "TRADE-OFF", n: "Middleware or something else", h: "When is another place better?", 
+      p: ["A middleware sees every request, also those for static files and the health check. It works with paths and headers, and not with the view, because the router runs only later. If you write `if path.startswith(\"/admin\")` in it, you copy a piece of the router, and the copy will not follow the next change. What concerns only some views belongs closer to them: a decorator in Flask, a dependency in FastAPI, a mixin in Django.",
+          "A good rule of thumb: technical and for all, that is middleware: ids, time, errors, compression, headers. Professional and for some, that is a decorator or a dependency: “only the owner may see this order”. The login is between the two. Finding out who you are fits a middleware; whether you may do this is decided at the view. And what the proxy already does, such as TLS, compression or static files, you do not need twice."],
+      c: ["key","Technical and for all requests: middleware. Depends on the view: decorator or dependency."], on: ["mid"], o: {"mem":{"l":"Middleware or something else","c":["“owner of order 7 only”","needs the view and the data","a dependency, not middleware"],"hl":[2]}},
+      f: [["mid","mem","good","needs the view and the data"]], note: "@app.get(\"/orders/{id}\")  def order(o: Order = Depends(own_order)): ...", m: ["“owner of order 7 only”","needs the view and the data","a dependency, not middleware"] },
+    { tag: "INTERVIEW", n: "Design a middleware", h: "How do you answer “write a rate limiter as middleware”?", 
+      p: ["Say first where it stands and what it needs: inside the log, so that refusals are visible, and outside the login if it counts by address. Then the interface: a class with `app`, `limit` and `window` in the constructor, and `__call__`. Then the state: a dict in the process counts per worker only, so with four workers the limit is four times as large. A real one keeps the counter in Redis with an expiry. If Redis fails, decide: let through or refuse?",
+          "Then the answer: status 429, the header `Retry-After`, a short body, and no call of the inner app. Name the traps before you are asked. Behind a proxy the address is always that of the proxy, unless you read `X-Forwarded-For` from a trusted source. WebSockets pass the same place. The health check should be excluded. So you show that you think of the operation, and not only of the code."],
+      c: ["key","Position, interface, state, answer, failure: five sentences before the first line of code."], on: ["mid"], o: {"mem":{"l":"Design a middleware","c":["request 101 of a minute","the layer answers itself","429 with Retry-After"],"hl":[2]}},
+      f: [["mid","mem","good","the layer answers itself"]], note: "class RateLimit: def __init__(self, app, limit, window, clock=time.monotonic): ...", m: ["request 101 of a minute","the layer answers itself","429 with Retry-After"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A middleware is an app around an app. The outermost layer is first on the way in and last on the way out. Each layer looks, changes the request, changes the answer, or answers itself. In WSGI you wrap `start_response` and the iterable, in ASGI `receive` and `send`. The order follows from two questions: what must have happened before, and who must still see a refusal?",
+          "Four mistakes are responsible for most of the trouble: joining a stream, a wrong `Content-Length`, data of a request on `self`, and a layer that forgets `websocket` and `lifespan`. If you check a middleware for these four and test it with a streaming app, an app that raises an error and two requests at the same time, then it will do its work for years without anybody noticing it."],
+      c: ["key","In: from outside to inside. Out: the reverse. Never collect, never store on `self`."], on: ["out"], o: {"mem":{"l":"The rules","c":["a new middleware","test: stream, error, two at once","ready for production"],"hl":[2]}},
+      f: [["out","mem","good","test: stream, error, two at once"]], note: "test with: a generator body, an exception, asyncio.gather of two requests", m: ["a new middleware","test: stream, error, two at once","ready for production"],
+      table: [["Trap","Sign","Cure"],["joined stream","first byte comes late","pass on piece by piece"],["old length","page is cut off or hangs","remove `Content-Length`"],["state on `self`","wrong user under load","`scope`, `environ`, `ContextVar`"],["other scope types","WebSocket broken or unprotected","decide for each type"]] },
+  ],
+  code: { title: 'PYTHON', name: "asgi_layers.py", src: `import asyncio
+import logging
+import sys
+from contextvars import ContextVar
+
+rid = ContextVar("rid", default="-")
+
+class WithId(logging.Filter):                            # writes the id into every record
+    def filter(self, record):
+        record.rid = rid.get()
+        return True
+
+log = logging.getLogger("shop")
+log.handlers.clear()
+handler = logging.StreamHandler(sys.stdout)
+handler.addFilter(WithId())
+handler.setFormatter(logging.Formatter("[%(rid)s] %(message)s"))
+log.addHandler(handler)
+log.setLevel("INFO")
+log.propagate = False
+
+class RequestId:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":                      # lifespan, websocket: pass on
+            return await self.app(scope, receive, send)
+        value = dict(scope["headers"]).get(b"x-request-id", b"new").decode("latin-1")
+
+        async def send_with_id(message):
+            if message["type"] == "http.response.start":
+                headers = [*message["headers"], (b"x-request-id", value.encode())]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        token = rid.set(value)
+        try:
+            await self.app(scope, receive, send_with_id)
+        finally:
+            rid.reset(token)
+
+class Errors:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        started = False
+
+        async def watch(message):
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, watch)
+        except Exception as e:
+            log.info("error: %r", e)
+            if started:
+                raise                                    # too late for a 500
+            await send({"type": "http.response.start", "status": 500, "headers": []})
+            await send({"type": "http.response.body", "body": b"internal error"})
+
+async def price(name):                                   # deep in the code, no id parameter
+    log.info("asking for %s", name)
+    await asyncio.sleep(0.2 if name == "lamp" else 0.01)
+    log.info("got %s", name)
+    return {"lamp": 9, "desk": 120}[name]
+
+async def shop(scope, receive, send):
+    value = await price(scope["path"].strip("/"))
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": str(value).encode()})
+
+app = RequestId(Errors(shop))                            # the id outside, so that errors have it too
+
+async def get(path, request_id):
+    sent = []
+    async def send(message):
+        sent.append(message)
+    scope = {"type": "http", "path": path, "headers": [(b"x-request-id", request_id)]}
+    await app(scope, None, send)
+    return sent[0]["status"], sent[0]["headers"], sent[1]["body"]
+
+async def main():
+    for answer in await asyncio.gather(get("/lamp", b"ann-1"), get("/desk", b"ben-2")):
+        print(answer)
+    print(await get("/sofa", b"eve-3"))
+
+await main()`, out: `[ann-1] asking for lamp
+[ben-2] asking for desk
+[ben-2] got desk
+[ann-1] got lamp
+(200, [(b'x-request-id', b'ann-1')], b'9')
+(200, [(b'x-request-id', b'ben-2')], b'120')
+[eve-3] asking for sofa
+[eve-3] got sofa
+[eve-3] error: KeyError('sofa')
+(500, [(b'x-request-id', b'eve-3')], b'internal error')
+` },
+  codes: [{ title: 'PYTHON', name: "wsgi_layers.py", src: `def layer(name, app):                                    # shows the onion
+    def wrapper(environ, start_response):
+        print(f"{name} in", end="  ")
+        def sr(status, headers, exc_info=None):
+            return start_response(status, headers + [("X-Layer", name)], exc_info)
+        body = app(environ, sr)
+        print(f"{name} out", end="  ")
+        return body
+    return wrapper
+
+def login(app):                                          # may answer itself
+    def wrapper(environ, start_response):
+        if "HTTP_COOKIE" not in environ:
+            start_response("401 Unauthorized", [])
+            return [b"who are you?"]
+        return app(environ, start_response)
+    return wrapper
+
+class Upper:                                             # changes a stream piece by piece
+    def __init__(self, app):
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        def sr(status, headers, exc_info=None):
+            return start_response(status, headers, exc_info)
+        body = self.app(environ, sr)
+        try:
+            for piece in body:
+                yield piece.upper()
+        finally:
+            if hasattr(body, "close"):
+                body.close()                             # our duty now
+
+def shop(environ, start_response):
+    print("view", end="  ")
+    start_response("200 OK", [])
+    return [b"lamp"]
+
+def rows(environ, start_response):
+    start_response("200 OK", [])
+    try:
+        for i in range(1000):
+            print(f"row {i}", end="  ")
+            yield b"row"
+    finally:
+        print("cursor closed", end="  ")
+
+def call(app, environ):
+    seen = []
+    body = b"".join(app(environ, lambda s, h, e=None: seen.extend((s, h))))
+    print(*seen, body)
+
+app = layer("A", layer("B", login(layer("C", shop))))
+call(app, {"HTTP_COOKIE": "id=1"})
+call(app, {})                                            # C and the view never run
+
+stream = Upper(rows)({}, lambda s, h, e=None: None)
+print(next(stream), next(stream), end="  ")
+stream.close()                                           # the client has gone after two rows
+print()`, out: `A in  B in  C in  view  C out  B out  A out  200 OK [('X-Layer', 'C'), ('X-Layer', 'B'), ('X-Layer', 'A')] b'lamp'
+A in  B in  B out  A out  401 Unauthorized [('X-Layer', 'B'), ('X-Layer', 'A')] b'who are you?'
+row 0  row 1  b'ROW' b'ROW'  cursor closed  
+` }],
+  quiz: [["`A(B(app))`: in which order do the parts after the call run?",["A, then B","B, then A","At the same time"],1,"Like layers of an onion: the outermost is first on the way in and last on the way out."],["Why should CORS stand outside the login?",["The preflight request carries no login, and the browser must be able to read a 401","CORS is faster","The login needs the CORS headers"],0,"Otherwise the browser gets a 401 for OPTIONS and blocks the real request."],["Where does a middleware keep the user of a request?",["On `self`","In a global variable","In `scope` / `environ`, or in a ContextVar"],2,"One object serves all requests at the same time."]],
+  cheat: ["Middleware = app around app. `A(B(app))`: in A, B, out B, A.","WSGI: wrap `start_response` for headers, wrap the iterable for the body, then call its `close()`.","ASGI: copy the scope, wrap `receive`, wrap `send`; pass on other types than `http`.","Order: errors, id, log, CORS, limits, login, app. Django: first = outside. `add_middleware`: last = outside.","Request id: `ContextVar` + `logging.Filter`, `set` and `reset(token)` in `finally`.","Never `b\"\".join(body)`: it destroys streaming.","Body changed: remove or correct `Content-Length`.","Nothing of a request on `self`. Rules for single views: decorator or dependency."],
+}),
+/* == end middleware-design == */
+/* == gunicorn-uvicorn-granian == */
+'gunicorn-uvicorn-granian': lesson({
+  min: 32,
+  learn: ["Explain the pre-fork model with a master and workers","Choose between sync, threads, gevent and an event loop","Calculate the number of workers and threads from measured numbers","Set timeouts that fit together, from proxy to database","Restart without losing a request, by signal or by a new container","Tell Gunicorn, Uvicorn and Granian apart"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["mas","Master","gear","starts and watches workers"],["work","Worker","server","runs your application"],["queue","Backlog","queue","connections that wait"],["ops","Operation","gauge","timeouts, signals, limits"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One process is not enough", h: "What happens when your laptop command goes to production?", 
+      p: ["`flask run` or `uvicorn shop:app --reload` is enough for a week of work at home. In production other questions come up. One process uses one core, though the machine has eight. A crash ends everything. A view that hangs blocks a place for ever. A new version must go live while customers are paying. And memory grows from day to day, because some library keeps a reference it should have given back.",
+          "An application server answers these questions. It starts several processes with your application, distributes connections, replaces workers that have died or do not react any more, and exchanges them in an orderly way for a new version. In this lesson you learn the model behind it, how to calculate its few important numbers, and how the three servers differ that you meet today: Gunicorn, Uvicorn and Granian."],
+      c: ["key","An application server gives your app cores, replacement for crashed workers, and orderly restarts."], on: ["work"], o: {"mem":{"l":"One process is not enough","c":["8 cores, 1 process","7 cores do nothing","several workers use them"],"hl":[2]}},
+      f: [["work","mem","good","7 cores do nothing"]], note: "gunicorn shop:app --workers 4 --threads 4 --bind 0.0.0.0:8000", m: ["8 cores, 1 process","7 cores do nothing","several workers use them"] },
+    { tag: "CONCEPT", n: "Pre-fork", h: "How do several processes share one port?", 
+      p: ["The master opens the socket on port 8000 first and only then creates the workers with `fork()`. A child inherits open files, so all workers have the same socket and call `accept()` on it. The operating system gives each connection to one of them. The master, called arbiter in Gunicorn, never touches a request. It only watches: if a worker dies, it starts a new one, and if one gives no sign of life for `timeout` seconds, it kills it.",
+          "The separation of processes is a protection. A crash in a C library, a memory leak or a blocked GIL hurts only one worker. The price is memory, since each process loads your code and its libraries, often 100 to 300 MB. Uvicorn with `--workers 4` works in a similar way, but starts its children with `spawn`. That works on Windows too, while Gunicorn needs Unix. Under Windows people test with waitress or Uvicorn."],
+      c: ["key","The master opens the socket and watches. The workers inherit it and do all the work."], on: ["mas"], o: {"mem":{"l":"Pre-fork","c":["port 8000, 4 workers","fork() inherits the socket","the system gives each connection to one worker"],"hl":[2]}},
+      f: [["mas","mem","good","fork() inherits the socket"]], note: "gunicorn: fork (Unix only)      uvicorn --workers: spawn (Windows too)", m: ["port 8000, 4 workers","fork() inherits the socket","the system gives each connection to one worker"] },
+    { tag: "THEORY", n: "Worker models", h: "How many requests can one worker handle at the same time?", 
+      p: ["A `sync` worker takes exactly one. It is simple and robust, but while it waits for the database, it does nothing. It has no keep-alive, and a slow client occupies it completely, so it needs a proxy that buffers. A `gthread` worker has a pool: `--threads 8` means eight requests at the same time, and while one waits for the network, the GIL is free for the others. The code must be thread-safe, and most frameworks are.",
+          "A `gevent` worker switches between thousands of greenlets, by replacing the blocking calls of the standard library. This is powerful, but C drivers must play along. An asynchronous worker runs an event loop for ASGI applications. Calculation is the same in all four: within a worker only one thread runs Python code at a time, as long as you use the normal build with the GIL. More power for calculations comes only from more processes."],
+      c: ["key","sync: one. gthread: as many as threads. gevent and ASGI: thousands, as long as they wait."], on: ["work"], o: {"mem":{"l":"Worker models","c":["1 worker, views wait 90 %","sync 1, gthread 8, ASGI thousands","calculation always needs processes"],"hl":[2]}},
+      f: [["work","mem","good","sync 1, gthread 8, ASGI thousands"]], note: "gunicorn shop:app -k gthread -w 4 --threads 8", m: ["1 worker, views wait 90 %","sync 1, gthread 8, ASGI thousands","calculation always needs processes"],
+      table: [["Worker class","At the same time","Good for"],["`sync`","1","calculation, short requests behind a proxy"],["`gthread`","`threads`","most WSGI applications"],["`gevent`","thousands","much waiting, old synchronous code"],["`asgi`, Uvicorn","thousands","Starlette, FastAPI, WebSockets"]] },
+    { tag: "CONCEPT", n: "How many workers?", h: "What is behind “2 × cores + 1”?", 
+      p: ["The formula in the Gunicorn documentation is a starting point for sync workers: while one of two waits for the disk or network, the other can use the core. It knows nothing of your application. With threads or an event loop you need fewer processes, about one per core, because the waiting is done inside them. In a container the number of cores is often misleading: `os.cpu_count()` counts the machine, but the limit may be one CPU. Since 3.13 there is `os.process_cpu_count()`, which respects the affinity, though not a CPU quota.",
+          "Little’s law is better than any formula: requests in progress = arrival rate × duration. With 50 requests per second of 200 ms each, 10 are in progress on average. So you need at least 10 places, and with some reserve for waves, 15 to 20: for example 4 workers with 4 threads, or 5. Measure the duration under load, put it in, and then test it. And count the database connections: 4 workers × 4 threads × 6 containers are 96."],
+      c: ["key","Places needed = requests per second × seconds per request, plus a reserve."], on: ["ops"], o: {"mem":{"l":"How many workers?","c":["50 requests/s, 0.2 s each","50 × 0.2 = 10 in progress","16 places, e.g. 4 workers × 4 threads"],"hl":[2]}},
+      f: [["ops","mem","good","50 × 0.2 = 10 in progress"]], note: "workers = 2 * cores + 1      # only a start, for sync", m: ["50 requests/s, 0.2 s each","50 × 0.2 = 10 in progress","16 places, e.g. 4 workers × 4 threads"] },
+    { tag: "PROBLEM", n: "The waiting room", h: "Why does everything get slow at 90 %?", 
+      p: ["If all places are taken, new connections wait in the backlog of the operating system, 2,048 of them by default in Gunicorn. Nobody sees them: no log line, no metric in your app, because the request has not begun yet. Your dashboard shows 200 ms, the customer waits four seconds. So measure at the proxy too, or use a header with the arrival time.",
+          "The waiting time does not grow evenly. At half load there is almost none; near full load it explodes, since each small wave no longer has time to drain. A slow external service has the same effect: if each request suddenly takes two seconds in place of 0.2, you need ten times as many places. More workers then only delay the collapse, and they put more load on a database that is already struggling. Short timeouts to the outside and a fast 503 help more."],
+      c: ["warn","Waiting in the backlog is invisible in your own logs. Watch the load of the places, not only the response time."], bad: ["queue"], o: {"mem":{"l":"The waiting room","c":["load 50 % / 90 % / 100 %","almost no / long / endless queue","plan for about 60 to 70 %"],"hl":[2]}},
+      f: [["queue","mem","bad","almost no / long / endless queue"]], note: "uvicorn --limit-concurrency 200     # beyond that: 503 at once", m: ["load 50 % / 90 % / 100 %","almost no / long / endless queue","plan for about 60 to 70 %"] },
+    { tag: "CONCEPT", n: "timeout", h: "What does “WORKER TIMEOUT” in the log mean?", 
+      p: ["Each Gunicorn worker regularly gives a sign of life. If the master sees none for `timeout` seconds, 30 by default, it kills the process and starts a new one. In a sync worker the sign comes only between two requests. So there `timeout` is in effect the longest duration of a request, and the client gets an abort, with no answer and often no log entry of the application. With threads or an event loop a different part of the worker gives the sign, so a single slow request is not stopped.",
+          "“Just set it to 300” is the usual reaction and usually wrong. It only means that a place may be blocked for five minutes. Better find out what takes so long: a query without an index, an HTTP call without a timeout, a report that belongs in a background job. A blocked event loop leads to the same message, by the way, as no sign can be given while your code calculates."],
+      c: ["warn","For sync workers `timeout` limits the request. For threads and ASGI it only notices a dead worker."], on: ["mas"], o: {"mem":{"l":"timeout","c":["a view needs 45 s, sync worker","no sign of life for 30 s","the master kills it: WORKER TIMEOUT"],"hl":[2]}},
+      f: [["mas","mem","good","no sign of life for 30 s"]], note: "[CRITICAL] WORKER TIMEOUT (pid:812)", m: ["a view needs 45 s, sync worker","no sign of life for 30 s","the master kills it: WORKER TIMEOUT"] },
+    { tag: "THEORY", n: "A chain of timeouts", h: "Which limit must be shorter than which?", 
+      p: ["A request passes several clocks: browser, load balancer, nginx, Gunicorn, your HTTP client, the database. If an outer clock ends first, the inner ones continue to work for somebody who has already gone. So the limits should become shorter from outside to inside: 60 s at the load balancer, 30 at the worker, 5 for the external service, 3 for a query. Then the innermost place reports the error, with a clear message, and you still have time for a decent answer.",
+          "Keep-alive goes the other way round. The proxy keeps connections to the server open and uses them again. If the server closes an idle one after 5 seconds and the proxy thinks 60, then sooner or later it sends a request into a connection that is just being closed, and the customer sees a rare, puzzling 502. So the keep-alive of the server behind a load balancer must be longer than the idle time of the balancer: with AWS and 60 seconds, for example 65 or 75."],
+      c: ["key","Processing: shorter towards the inside. Keep-alive: the inside waits longer than the outside."], on: ["ops"], o: {"mem":{"l":"A chain of timeouts","c":["proxy idle 60 s, server keep-alive 5 s","the proxy uses a dead connection","rare 502, cure: 65 s"],"hl":[2]}},
+      f: [["ops","mem","good","the proxy uses a dead connection"]], note: "gunicorn --keep-alive 65 --timeout 30", m: ["proxy idle 60 s, server keep-alive 5 s","the proxy uses a dead connection","rare 502, cure: 65 s"] },
+    { tag: "CONCEPT", n: "Graceful restart", h: "How does a new version go live without an error?", 
+      p: ["At SIGTERM the server takes no new connections, finishes the requests in progress and then ends. For this it has `graceful_timeout`, 30 seconds by default; whatever still runs after that is cut off. At SIGHUP the Gunicorn master reads its configuration again, starts new workers with the new code and lets the old ones finish. Uvicorn does this too, one worker after the other. So on a server with systemd a reload is enough: `systemctl reload shop`.",
+          "In Kubernetes or ECS a new container is started, and the old one gets SIGTERM. Two mistakes are common here. If a shell is process number 1 (`CMD gunicorn …` without brackets), the signal does not arrive, and after 30 seconds comes SIGKILL: take the form `[\"gunicorn\", …]`. And the load balancer needs some seconds to learn that the container is leaving. So first report “not ready”, wait briefly, and only then stop accepting: a `preStop` hook with a short sleep, or `--timeout-lame-duck` in Uvicorn."],
+      c: ["key","SIGTERM: accept nothing new, finish the old. SIGHUP: replace the workers one after the other."], on: ["mas"], o: {"mem":{"l":"Graceful restart","c":["SIGTERM with 3 requests in progress","no new ones, finish these","exit without a single error"],"hl":[2]}},
+      f: [["mas","mem","good","no new ones, finish these"]], note: "CMD [\"gunicorn\", \"shop:app\"]     # not: CMD gunicorn shop:app", m: ["SIGTERM with 3 requests in progress","no new ones, finish these","exit without a single error"] },
+    { tag: "PROBLEM", n: "Preload and fork", h: "Why do two workers get each other’s data?", 
+      p: ["With `--preload` the master imports the application before `fork()`. The start is faster, and memory pages that nobody changes are shared. But everything that is open at import time is inherited too. If the module opens a database connection, all workers have the same socket. Two of them send queries at the same time, and the answers get mixed: worker A reads the row for worker B. The error looks random and is dangerous. The state of random number generators and running threads are similar traps; threads do not survive a fork.",
+          "The rule is simple: open connections only in the worker. With Gunicorn there is the hook `post_fork`, with ASGI the lifespan, and lazy pools open their first connection at the first query. SQLAlchemy recommends `engine.dispose(close=False)` in the child. And with preload a SIGHUP does not load your new code, since the master has it in memory already; then you need a complete restart."],
+      c: ["warn","Never open sockets, pools or threads at import time if the server forks afterwards."], bad: ["mas"], o: {"mem":{"l":"Preload and fork","c":["connection opened at import, then fork","2 workers, 1 socket","answers get mixed"],"hl":[2]}},
+      f: [["mas","mem","bad","2 workers, 1 socket"]], note: "def post_fork(server, worker): engine.dispose(close=False)", m: ["connection opened at import, then fork","2 workers, 1 socket","answers get mixed"] },
+    { tag: "CASE", n: "A leak and max_requests", h: "What do you do when memory grows from day to day?", 
+      p: ["A worker begins with 180 MB, after a week it has 900, and the container is killed (exit code 137). The right cure is to find the leak, with `tracemalloc` for example. Until then `max_requests = 1000` helps: after 1,000 requests a worker ends in an orderly way and the master starts a fresh one. `max_requests_jitter = 100` adds a random number to it, otherwise all workers restart at the same moment, because they all count equally fast.",
+          "Uvicorn has `--limit-max-requests` with a jitter, Granian `--workers-lifetime` and `--workers-max-rss`, which look at time and memory. This is no shame but a safety net, and many big sites use it permanently. Only do not confuse it with a repair. Note the growing memory as a metric, or you will find out about the leak only when the interval between restarts gets too short."],
+      c: ["key","`max_requests` with jitter hides a leak in an orderly way. It does not repair it."], on: ["ops"], o: {"mem":{"l":"A leak and max_requests","c":["+0.7 MB per 1,000 requests","restart after 1,000 with jitter","memory stays flat, one worker at a time"],"hl":[2]}},
+      f: [["ops","mem","good","restart after 1,000 with jitter"]], note: "max_requests = 1000;  max_requests_jitter = 100", m: ["+0.7 MB per 1,000 requests","restart after 1,000 with jitter","memory stays flat, one worker at a time"] },
+    { tag: "THEORY", n: "The three servers", h: "Gunicorn, Uvicorn or Granian?", 
+      p: ["Gunicorn is the classic for WSGI: a mature master, many worker classes, hooks, a configuration in Python. Since the versions of 2026 it also brings an `asgi` worker of its own, so that FastAPI runs without an additional package. Uvicorn is the usual ASGI server, small and quick, with uvloop and httptools if they are installed. Its own `--workers` now also replaces dead processes. The old combination `gunicorn -k uvicorn.workers.UvicornWorker` still works, but that module is deprecated in favour of the package `uvicorn-worker`.",
+          "Granian is written in Rust. HTTP is handled outside of Python, and it speaks ASGI, WSGI and RSGI, an interface of its own. In benchmarks with an empty view it is far ahead. In a real application with 50 ms in the database, you hardly notice it, since the server is perhaps 2 % of the time. Choose by operation: what does the team know, which signals and metrics are there, does it run on Windows? Hypercorn is a further choice, with HTTP/3."],
+      c: ["key","WSGI: Gunicorn. ASGI: Uvicorn, or Gunicorn with `asgi`. Granian: Rust, both, measure it with your own app."], on: ["work"], o: {"mem":{"l":"The three servers","c":["50 ms of database, 0.1 ms of server","a server twice as fast","0.1 % gained"],"hl":[2]}},
+      f: [["work","mem","good","a server twice as fast"]], note: "granian --interface asgi shop:app --workers 4", m: ["50 ms of database, 0.1 ms of server","a server twice as fast","0.1 % gained"],
+      table: [["Server","Speaks","Written in","Several processes"],["Gunicorn","WSGI, ASGI since 2026","Python","fork, Unix only"],["Uvicorn","ASGI","Python, C parts optional","spawn"],["Granian","ASGI, WSGI, RSGI","Rust","yes"],["waitress","WSGI","Python","threads only, Windows too"]] },
+    { tag: "TRADE-OFF", n: "One container, how many workers?", h: "Who multiplies: the server or the orchestrator?", 
+      p: ["In Kubernetes, scaling is the job of the cluster: many small containers with one process each. A crash is visible as a restart, metrics belong to exactly one process, and the limits for CPU and memory are easy to set. This is the usual advice for ASGI applications: `uvicorn shop:app` without `--workers`, and more replicas. On a virtual machine without an orchestrator, by contrast, the master is needed: one service, as many workers as cores.",
+          "In between there are good reasons for two to four workers per container. Memory shared through preload is cheaper with large machine-learning libraries, a blocked worker does not take the whole container out, and there are fewer containers to manage. But then the metrics must be merged, prometheus_client has a multiprocess mode for this. With sync workers one process per container is too few in any case: one slow request, and the health check gets no answer."],
+      c: ["key","With an orchestrator: one process per container and more replicas. On a bare machine: workers per core."], on: ["ops"], o: {"mem":{"l":"One container, how many workers?","c":["8 pods × 1 process or 2 pods × 4","the same number of places","different failures, metrics, memory"],"hl":[2]}},
+      f: [["ops","mem","good","the same number of places"]], note: "replicas: 8      # Kubernetes counts, not --workers", m: ["8 pods × 1 process or 2 pods × 4","the same number of places","different failures, metrics, memory"] },
+    { tag: "INTERVIEW", n: "“The site is slow”", h: "How do you go about it?", 
+      p: ["A task that experienced people like to ask: response times rise, the CPU is at 20 %. Whoever says “more workers” at once has lost. First measure: how many places are taken? If all are busy with little CPU, the workers are waiting, so look for what they wait for: the database, an external service, a lock, a pool that is too small. If there are free places, the time is lost before or after, in the proxy or the network. If the CPU is full, more processes or faster code helps.",
+          "Then come numbers. “100 requests per second at 300 ms are 30 in progress. We have 4 sync workers, so 4 places, and the queue grows by the second. Threads would bring 32 places at once, without a new machine. After that I check whether the database can carry 32 connections.” Such a calculation takes thirty seconds and convinces more than a list of products."],
+      c: ["key","Measure busy places and CPU. Busy without CPU means waiting: find out for what."], on: ["ops"], o: {"mem":{"l":"“The site is slow”","c":["100/s × 0.3 s = 30 needed, 4 places there","the queue grows without end","4 workers × 8 threads"],"hl":[2]}},
+      f: [["ops","mem","good","the queue grows without end"]], note: "py-spy dump --pid 812      # where does the worker stand right now?", m: ["100/s × 0.3 s = 30 needed, 4 places there","the queue grows without end","4 workers × 8 threads"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A master opens the port and watches, workers do the work. The worker class decides how many requests one of them holds, and Little’s law says how many places you need. Take the formula 2 × cores + 1 only as a start for sync workers. Keep the load at around 60 to 70 %, since the queue before the server is invisible and grows steeply near the limit.",
+          "Let timeouts get shorter towards the inside, and keep-alive longer. Test the restart: send SIGTERM under load and count the errors, the goal is zero. Open connections only after the fork. Restart workers after some thousand requests if memory grows, but look for the reason. And choose the server by what your application speaks and what your team can operate, not by a benchmark with an empty view."],
+      c: ["key","Places = rate × duration. Timeouts shorter inside. SIGTERM under load must cost no request."], on: ["ops"], o: {"mem":{"l":"The rules","c":["rate, duration, cores","workers × threads with a reserve","load at 60 to 70 %"],"hl":[2]}},
+      f: [["ops","mem","good","workers × threads with a reserve"]], note: "gunicorn -c gunicorn.conf.py shop:app", m: ["rate, duration, cores","workers × threads with a reserve","load at 60 to 70 %"],
+      table: [["Setting","Default in Gunicorn","Think of"],["`workers`","1","rate × duration, cores, memory"],["`threads`","1","more than 1 selects `gthread`"],["`timeout`","30 s","limits requests only with sync"],["`graceful_timeout`","30 s","less than the grace time of the platform"],["`keepalive`","2 s","longer than the idle time of the proxy"],["`max_requests`","0, off","always together with a jitter"]] },
+  ],
+  code: { title: 'PYTHON', name: "queue_model.py", src: `import heapq
+import random
+
+def simulate(places, rate, duration, seconds=300):
+    """Requests arrive at random; every 10th needs ten times as long. Returns waiting times."""
+    dice, arrives = random.Random(7), 0.0
+    free = [0.0] * places                                # when does each place become free?
+    waits = []
+    for i in range(int(rate * seconds)):
+        arrives += dice.expovariate(rate)                # small waves, as in real life
+        needs = duration * (10 if i % 10 == 9 else 1)
+        start = max(arrives, heapq.heappop(free))        # the place that is free first
+        waits.append(start - arrives)
+        heapq.heappush(free, start + needs)
+    return sorted(waits)
+
+rate, duration = 50, 0.1
+average = duration * (9 + 10) / 10                       # the slow ones count too
+print(f"in progress on average: {rate} x {average:.2f} = {rate * average:.1f}")
+print("places  load   median wait   95 % wait")
+for places in (4, 9, 10, 12, 16):
+    w = simulate(places, rate, duration)
+    load = rate * average / places
+    print(f"{places:6} {load:5.0%} {w[len(w) // 2]:10.2f} s {w[int(len(w) * .95)]:9.2f} s")
+
+def places_needed(rate, duration, load=0.65):
+    return rate * duration / load
+
+print("places for 65 % load:", round(places_needed(rate, average), 1))
+for workers, threads in ((9, 1), (4, 4)):
+    print(f"{workers} workers x {threads} threads = {workers * threads} places")`, out: `in progress on average: 50 x 0.19 = 9.5
+places  load   median wait   95 % wait
+     4  238%     207.36 s    393.37 s
+     9  106%       9.59 s     17.47 s
+    10   95%       0.09 s      0.42 s
+    12   79%       0.00 s      0.05 s
+    16   59%       0.00 s      0.00 s
+places for 65 % load: 14.6
+9 workers x 1 threads = 9 places
+4 workers x 4 threads = 16 places
+` },
+  codes: [{ title: 'PYTHON', name: "graceful.py", local: "threads and sockets", src: `import socket
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+def app(environ, start_response):                        # any WSGI application
+    time.sleep(0.3 if environ["PATH_INFO"] == "/slow" else 0)
+    start_response("200 OK", [("Content-Type", "text/plain")])
+    return [b"done ", environ["PATH_INFO"].encode()]
+
+class Server:                                            # one gthread worker in small
+    def __init__(self, app, threads):
+        self.app, self.pool = app, ThreadPoolExecutor(threads)
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        self.running = True
+        self.thread = threading.Thread(target=self.serve)
+        self.thread.start()
+
+    def serve(self):
+        while self.running:
+            conn, _ = self.sock.accept()
+            if self.running:
+                self.pool.submit(self.handle, conn)
+            else:
+                conn.close()
+
+    def handle(self, conn):
+        with conn:
+            method, path, _ = conn.makefile("rb").readline().decode().split()
+            head = []
+            body = b"".join(self.app({"REQUEST_METHOD": method, "PATH_INFO": path},
+                                     lambda status, headers: head.append(status)))
+            conn.sendall(f"HTTP/1.1 {head[0]}\\r\\nContent-Length: {len(body)}\\r\\n\\r\\n".encode() + body)
+
+    def terminate(self):                                 # what SIGTERM does
+        self.running = False
+        socket.create_connection(("127.0.0.1", self.port)).close()    # wakes accept()
+        self.thread.join()
+        self.sock.close()                                # nothing new from here on
+        self.pool.shutdown(wait=True)                    # finish what has begun
+
+def get(port, path):
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as c:
+        c.sendall(f"GET {path} HTTP/1.1\\r\\n\\r\\n".encode())
+        return c.makefile("rb").read().split(b"\\r\\n")[-1].decode()
+
+server = Server(app, threads=4)
+print(get(server.port, "/fast"))
+
+results = []
+client = threading.Thread(target=lambda: results.append(get(server.port, "/slow")))
+client.start()
+time.sleep(0.15)                                         # the slow request is in progress
+server.terminate()
+client.join()
+print("request in progress:", results[0])
+try:
+    get(server.port, "/new")
+except OSError:
+    print("new request: refused, the load balancer takes another server")`, out: `done /fast
+request in progress: done /slow
+new request: refused, the load balancer takes another server
+` }, { title: 'PYTHON', name: "gunicorn.conf.py", norun: true, src: `# gunicorn -c gunicorn.conf.py shop:app        (Gunicorn is not installed here: shown, not run)
+import os
+
+bind = "0.0.0.0:8000"
+worker_class = "gthread"                      # "sync", "gevent", "asgi"
+workers = int(os.environ.get("WEB_CONCURRENCY", 4))
+threads = 4                                   # 16 places; the database pool must fit
+
+timeout = 30                                  # no sign of life for 30 s: kill
+graceful_timeout = 25                         # Kubernetes waits 30 s before SIGKILL
+keepalive = 65                                # longer than the 60 s of the load balancer
+
+max_requests = 1000                           # against slow leaks
+max_requests_jitter = 100                     # not all at the same moment
+
+accesslog = "-"                               # stdout
+forwarded_allow_ips = "10.0.0.0/8"            # whose X-Forwarded-* we believe
+
+def post_fork(server, worker):                # connections belong in the worker
+    from shop.db import engine
+    engine.dispose(close=False)` }],
+  quiz: [["100 requests per second take 0.3 s each. How many are in progress on average?",["3","30","300"],1,"Little’s law: rate × duration = 100 × 0.3. That many places are the minimum."],["What does the Gunicorn master do with a request?",["It parses it and gives it to a worker","It puts it into a queue","Nothing, the workers accept connections themselves"],2,"It only opens the socket, starts workers and watches them."],["`WORKER TIMEOUT` with a sync worker means:",["A request took longer than `timeout`","The client was too slow to connect","The database closed the connection"],0,"A sync worker gives a sign of life only between requests. So the master kills it."]],
+  cheat: ["Master opens the socket, `fork()`, workers call `accept()`. The master never sees a request.","Places = workers × threads ≥ rate × duration, planned for 60–70 % load.","sync 1 at a time, `gthread` = threads, gevent / ASGI thousands (only while waiting).","`timeout` kills silent workers; with sync it limits the request.","Timeouts: shorter towards the inside. Keep-alive: longer than the idle time of the proxy.","SIGTERM: finish and end. SIGHUP: new workers, old ones finish. `CMD [\"gunicorn\", …]`.","Connections after the fork (`post_fork`, lifespan), never at import.","`max_requests` + jitter against leaks, until you have found them."],
+}),
+/* == end gunicorn-uvicorn-granian == */
 };
