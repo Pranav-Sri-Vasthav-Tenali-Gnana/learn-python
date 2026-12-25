@@ -595,4 +595,300 @@ def report(sales):
     return sorted(rows, key=lambda row: (-row[1], row[0]))`],
 ],
 /* == end coding-functional == */
+/* == coding-oop == */
+'coding-oop': [
+  ["m", "“Write a class for a bank account.” What do you do first?", ["Write `__init__` with all attributes","Ask about the rules and write two or three lines of usage","Look for a design pattern","Write getters and setters"], 1, "Overdraft, currencies, threads, history: the answers decide the design."],
+  ["m", "How do you make a balance readable but not assignable?", ["`balance: Final`","`get_balance()` and `set_balance()`","`__balance`","A property without a setter over `_balance`"], 3, "An assignment then raises an AttributeError."],
+  ["m", "Why should money not be a float?", ["0.1 + 0.2 is not exactly 0.3, and the errors add up","floats are too slow","floats cannot be negative","floats have no more than two decimals"], 0, "Decimal or whole cents."],
+  ["m", "In which order should `withdraw` work?", ["Change, then check, then change back","Only change, the caller checks","Check everything, then change","Check after each second withdrawal"], 2, "If the check fails, the object is unchanged."],
+  ["m", "Stack with minimum: why is one variable for the minimum not enough?", ["It takes too much memory","After removing the minimum the next smallest is not known","min must be a method","Because of negative numbers"], 1, "So the minimum is stored with each height."],
+  ["m", "Second stack only for new minima. Which comparison is needed when pushing?", ["`x < self._mins[-1]`","`x != self._mins[-1]`","`x > self._mins[-1]`","`x <= self._mins[-1]`"], 3, "With two equal minima, one removal would otherwise empty the second stack too early."],
+  ["m", "What does a `for` loop call on an object first?", ["`__iter__`","`__next__`","`__getitem__` always","`__len__`"], 0, "The iterator it gets is then asked with `__next__` until StopIteration."],
+  ["m", "A container has `__iter__` that returns self and `__next__`. What is the problem?", ["The for loop does not accept it","It is too slow","It can be run through only once, and nested loops share one position","`len()` stops working"], 2, "`__iter__` of a container should give a new iterator each time."],
+  ["m", "`class Numbers(list)` overrides only `append`. Which call bypasses the check?", ["`n.append(\"x\")`","`n.extend([\"x\"])`","None","`len(n)`"], 1, "The built-in methods do not call your append."],
+  ["m", "Which methods does `MutableSequence` require from you?", ["append, pop, remove, sort","`__iter__`, `__next__`","`__getitem__`, `__len__` only","`__getitem__`, `__setitem__`, `__delitem__`, `__len__`, `insert`"], 3, "append, extend, pop, remove, reverse, += and `in` are derived from them."],
+  ["m", "What does `__getitem__` get with `box[1:3]`?", ["A slice object","Two arguments, 1 and 3","A tuple","It is called twice"], 0, "`isinstance(i, slice)`, then return the own type."],
+  ["m", "A class defines `__eq__` but not `__hash__`. What happens with `{obj}`?", ["It works with the id","It works, but slowly","TypeError: unhashable type","The set stays empty"], 2, "Python sets `__hash__` to None in this case."],
+  ["m", "What should `__eq__` return for a foreign type?", ["False","NotImplemented","None","Raise a TypeError"], 1, "Then Python asks the other side, and finally compares by identity."],
+  ["m", "`self.count += 1`, where `count = 0` is a class attribute. What happens?", ["The class attribute goes up for all","AttributeError","Nothing","An attribute of the instance with the value 1 is created"], 3, "Read from the class, written to the instance. Use `type(self).count += 1`."],
+  ["m", "What is the simplest “singleton” in Python?", ["A module, or a function with `@cache` that creates the object","A metaclass","`__new__` with a lock","A class with only class methods"], 0, "With `__new__` one trap comes along: `__init__` runs every time."],
+  ["m", "Two accounts, two locks, transfers in both directions. How do you prevent a deadlock?", ["Without locks","With `time.sleep`","Always take the locks in the same order, for example by number","With one lock per thread"], 2, "Then nobody holds the second one while waiting for the first."],
+  ["m", "When is a class too much?", ["With more than one attribute","If it uses inheritance","If it has a `__repr__`","If it has only `__init__` and one method"], 3, "That is a function, or a closure if something must be remembered."],
+  ["m", "Savings and current accounts differ only in the overdraft limit. What is best?", ["Two subclasses","One class with a parameter `limit`","An abstract base class","Two separate classes"], 1, "Subclasses are for different behaviour, not for a different number."],
+  ["m", "What does `if box:` mean for an object with `__len__`?", ["“box is not empty”","“box exists”","Always True","TypeError without `__bool__`"], 0, "If you want to know whether it exists: `if box is not None`."],
+  ["m", "Which test for `withdraw` is most often forgotten?", ["That the balance falls","That it returns None","That the balance is unchanged after a failed withdrawal","That `__repr__` works"], 2, "The rule must hold in the error case too."],
+  ["o", `class A:
+    n = 0
+    def __init__(self):
+        self.n += 1
+a, b = A(), A()
+print(a.n, b.n, A.n)`, ["1 2 2","2 2 2","1 1 0","1 1 2"], 2, "Each instance gets its own n. The class keeps 0."],
+  ["o", `class Box:
+    def __init__(self, items=[]):
+        self.items = items
+a, b = Box(), Box()
+a.items.append(1)
+print(b.items, a.items is b.items)`, ["[1] True","[] False","[1] False","[] True"], 0, "The default list is created once, for all calls."],
+  ["o", `class C:
+    def __init__(self, n): self.n = n
+    def __iter__(self): return self
+    def __next__(self):
+        if self.n == 0: raise StopIteration
+        self.n -= 1
+        return self.n
+c = C(3)
+print(list(c), list(c))`, ["[2, 1, 0] [2, 1, 0]","[2, 1, 0] []","[3, 2, 1] []","[3, 2, 1] [3, 2, 1]"], 1, "It is its own iterator, so it is used up after one pass."],
+  ["o", `class P:
+    def __init__(self, x): self.x = x
+    def __eq__(self, other): return self.x == other.x
+print(P(1) == P(1), P(1) != P(1), P.__hash__)`, ["True True None","False True None","True False <slot wrapper>","True False None"], 3, "!= is derived from ==. `__hash__` has been set to None."],
+  ["o", `s = []
+for x in (4, 2, 6, 2):
+    s.append((x, min(x, s[-1][1]) if s else x))
+print(s)`, ["[(4, 2), (2, 2), (6, 2), (2, 2)]","[(4, 4), (2, 2), (6, 6), (2, 2)]","[(4, 4), (2, 2), (6, 2), (2, 2)]","[(4, 4), (2, 4), (6, 4), (2, 4)]"], 2, "Each pair knows the minimum up to its height."],
+  ["o", `class L(list):
+    def append(self, x):
+        super().append(x * 10)
+a = L([1])
+a.append(2)
+a.extend([3])
+a += [4]
+print(a)`, ["[1, 20, 3, 4]","[10, 20, 30, 40]","[1, 20, 30, 40]","[1, 20, 30, 4]"], 0, "Only the direct call uses the own append."],
+  ["o", `class T:
+    @property
+    def v(self): return 7
+t = T()
+try:
+    t.v = 8
+except AttributeError:
+    print("no", end=" ")
+print(t.v)`, ["8","no 8","7","no 7"], 3, "A property without a setter refuses the assignment."],
+  ["o", `class B:
+    def __init__(self, *a): self.a = a
+    def __len__(self): return len(self.a)
+print(bool(B()), bool(B(0)), len(B(1, 2)), B() is not None)`, ["True True 2 True","False True 2 True","False False 2 False","False False 2 True"], 1, "The length decides about truth, not the content."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True, order=True)
+class P:
+    x: int
+    y: int
+print(max(P(1, 9), P(2, 0)), len({P(1, 1), P(1, 1)}))`, ["P(x=1, y=9) 1","P(x=2, y=0) 2","P(x=2, y=0) 1","P(x=1, y=9) 2"], 2, "Compared like tuples, from left to right. Equal ones have the same hash."],
+  ["o", `class S:
+    one = None
+    def __new__(cls, *a):
+        cls.one = cls.one or super().__new__(cls)
+        return cls.one
+    def __init__(self, v): self.v = v
+a = S(1); b = S(2)
+print(a is b, a.v)`, ["True 2","True 1","False 1","False 2"], 0, "The object is the same, but `__init__` runs again and overwrites v."],
+  ["o", `class D:
+    def __getitem__(self, i):
+        if i > 2: raise IndexError
+        return i * i
+print(list(D()), 4 in D(), D()[1:2] if False else "-")`, ["TypeError","[0, 1, 4] True -","[0, 1] False -","[1, 4] True -"], 1, "Without `__iter__` Python asks for 0, 1, 2 … until an IndexError comes."],
+  ["o", `class A:
+    def __init__(self): self.log = []
+    def add(self, x):
+        self.log.append(x)
+        return self
+print(A().add(1).add(2).log, A().log)`, ["[1] []","[1, 2] [1, 2]","None []","[1, 2] []"], 3, "Returning self allows chains. Each object has its own list."],
+  ["t", "How do you approach “design a bank account” in an interview?", "First questions: may it be overdrawn, one currency or several, several threads, is a history needed? Then two or three lines of usage: deposit, withdraw, balance. I name the rules: the balance never falls below the limit and changes only through movements. Then the code: _balance as Decimal, a property without a setter, methods that check first and then change, an exception of its own for too little money, a __repr__. I test the error case, and the balance must be unchanged after it. Then follow the follow-ups about threads and storage."],
+  ["t", "How does a stack work that gives its minimum in O(1)?", "It remembers the minimum for each height. The simplest form is one stack of pairs: the value and the smaller one of the value and the previous minimum. push, pop, top and min only look at the uppermost pair, so all are O(1), with double the memory. The version with a second stack saves memory: a value is put there only if it is less than or equal to the current minimum, and removed if the same value leaves the main stack. The equal sign matters because of equal minima."],
+  ["t", "What is the difference between an iterable and an iterator? Why should a container not be its own iterator?", "An iterable has __iter__ and gives an iterator. An iterator has __next__, remembers a position, raises StopIteration at the end, and its __iter__ returns itself. If a container is its own iterator, there is only one position: after one loop it is used up, and two nested loops take elements from each other. So __iter__ of a container creates a new iterator each time, most briefly as a generator with yield from or with iter(self._items)."],
+  ["t", "You need a list that accepts only numbers. Why not inherit from `list`, and what do you do?", "The methods of the built-in list are written in C and do not call each other. If I override append, then extend, insert, +=, slice assignment and the constructor still bypass the check. I would have to override all of them and also inherit methods that make no sense. So I keep an ordinary list inside and inherit from MutableSequence. I write __getitem__, __setitem__, __delitem__, __len__ and insert, all others are derived from them, so the check stands in only two places."],
+  ["t", "Which rules hold for `__eq__` and `__hash__`? What does a dataclass do for you?", "Equal objects must have the same hash, so both use the same attributes, and these should not change as long as the object is in a set or a dict. If I define only __eq__, Python sets __hash__ to None, and the object is no longer hashable. For foreign types __eq__ returns NotImplemented. dataclass creates __eq__ from the fields. With frozen=True the fields cannot be assigned and a matching __hash__ is generated, with order=True the comparisons as well."],
+  ["t", "How do you make a transfer between two accounts safe?", "Both changes must happen completely or not at all. In memory I check everything that can fail before the first change, or undo the first step in an except. With several threads I take the locks of both accounts around check and change, always in the same order, for example by account number, or else two opposite transfers wait for each other. In a real system the balances stand in a database, and there a transaction with row locks does the work, plus a unique id so that a repeated request does not transfer twice."],
+  ["t", "Getters and setters or attributes and properties: what is the Python way?", "I begin with ordinary attributes, since they are the simplest to use. If a value later has to be checked or calculated, I turn it into a property, and no caller has to change, because the access looks the same. That is why get_x and set_x are not needed beforehand. For values that nobody may change I offer a property without a setter over an attribute with an underscore. A property should be cheap and have no surprising effects. Something that takes long is better a method."],
+  ["t", "When do you use inheritance, and when composition?", "Inheritance for a real “is a”, if the subclass can stand everywhere in place of the base class and keeps its promises, or for abstract base classes such as MutableSequence that give me methods. Composition if I only want to use something: the stack has a list, it is no list, or else insert and sort would be allowed. If kinds differ only in a number, a parameter is enough. If they differ in behaviour, I hand over a function or an object, which can be combined more freely than a tree of classes."],
+  ["t", "How would you write a class attribute that counts instances, and where is the trap?", "The class gets count = 0, and in __init__ I write type(self).count += 1 or name the class directly. The trap is self.count += 1: that reads the class attribute and writes an attribute of the instance, so each object has its own 1 and the class stays at 0. With subclasses type(self) counts per subclass as soon as it has been written there, while naming the class counts all together. With threads a lock is needed. A similar trap is a mutable list as a class attribute, which all share."],
+  ["t", "How do you test a class such as the account?", "Each test creates its own object, so that no test depends on another. I test the behaviour from outside, not the private attributes: after a deposit the balance is right, withdraw reduces it. Then the errors with pytest.raises: too much, zero, negative amounts, and after each of them the balance is unchanged. The borders: withdraw exactly everything, exactly up to the limit. For rules that always hold, a test with random sequences of operations is good, compared with a simple model."],
+  ["c", "Stack with minimum and maximum", "Write `class MinMaxStack` with `push(x)`, `pop()`, `top()`, `min()`, `max()` and `len()`. Everything in O(1). On an empty stack `pop`, `top`, `min` and `max` raise an IndexError.", `class MinMaxStack:
+    def __init__(self):
+        self.items = []
+    def push(self, x):
+        self.items.append(x)
+    def pop(self):
+        return self.items.pop()
+    def top(self):
+        return self.items[-1]
+    def min(self):
+        return min(self.items)
+    def max(self):
+        return max(self.items)
+    def __len__(self):
+        return len(self.items)`, `import random, time
+s, model, rnd = MinMaxStack(), [], random.Random(4)
+for _ in range(2000):
+    if model and rnd.random() < 0.45:
+        assert s.pop() == model.pop()
+    else:
+        x = rnd.randrange(8)
+        s.push(x); model.append(x)
+    assert len(s) == len(model)
+    if model:
+        assert (s.top(), s.min(), s.max()) == (model[-1], min(model), max(model))
+e = MinMaxStack()
+for name in ("pop", "top", "min", "max"):
+    try:
+        getattr(e, name)()
+    except IndexError:
+        continue
+    raise AssertionError(f"{name} on an empty stack")
+big = MinMaxStack()
+t = time.perf_counter()
+for i in range(30_000):
+    big.push(i)
+    assert big.min() == 0 and big.max() == i
+assert time.perf_counter() - t < 3, "too slow"`, `class MinMaxStack:
+    def __init__(self):
+        self._items = []
+
+    def push(self, x):
+        if self._items:
+            _, low, high = self._items[-1]
+            self._items.append((x, min(low, x), max(high, x)))
+        else:
+            self._items.append((x, x, x))
+
+    def pop(self):
+        return self._items.pop()[0]
+
+    def top(self):
+        return self._items[-1][0]
+
+    def min(self):
+        return self._items[-1][1]
+
+    def max(self):
+        return self._items[-1][2]
+
+    def __len__(self):
+        return len(self._items)`],
+  ["c", "An account that keeps its rules", "Write `class InsufficientFunds(Exception)`, `class Account(balance=0, limit=0)` with the property `balance` (not assignable), `deposit`, `withdraw`, `history` (tuple of all movements, withdrawals negative) and a function `transfer(a, b, amount)`. Amounts of 0 or less raise a ValueError; below `-limit` InsufficientFunds comes. After any error nothing has changed, also with `transfer`. Whole cents, so int.", `class InsufficientFunds(Exception):
+    pass
+
+class Account:
+    def __init__(self, balance=0, limit=0):
+        self.balance, self.limit, self.history = balance, limit, []
+    def deposit(self, amount):
+        self.balance += amount
+        self.history.append(amount)
+    def withdraw(self, amount):
+        self.balance -= amount
+        if self.balance < -self.limit:
+            raise InsufficientFunds
+        self.history.append(-amount)
+
+def transfer(a, b, amount):
+    b.deposit(amount)
+    a.withdraw(amount)`, `def fails(error, f, *args):
+    try:
+        f(*args)
+    except error:
+        return True
+    raise AssertionError(f"{error.__name__} expected")
+a, b = Account(100), Account(0, limit=50)
+a.withdraw(30); b.withdraw(50)
+assert (a.balance, b.balance) == (70, -50) and a.history == (-30,)
+fails(InsufficientFunds, a.withdraw, 71); fails(InsufficientFunds, b.withdraw, 1)
+for bad in (0, -5):
+    fails(ValueError, a.deposit, bad); fails(ValueError, a.withdraw, bad); fails(ValueError, transfer, a, b, bad)
+assert (a.balance, b.balance, a.history, b.history) == (70, -50, (-30,), (-50,))
+fails(InsufficientFunds, transfer, a, b, 500)
+assert (a.balance, b.balance, b.history) == (70, -50, (-50,)), "half a transfer"
+transfer(a, b, 70)
+assert (a.balance, b.balance) == (0, 20) and b.history == (-50, 70)
+fails(AttributeError, setattr, a, "balance", 10**6)`, `class InsufficientFunds(Exception):
+    pass
+
+class Account:
+    def __init__(self, balance=0, limit=0):
+        self._balance, self._limit, self._moves = balance, limit, []
+
+    @property
+    def balance(self):
+        return self._balance
+
+    @property
+    def history(self):
+        return tuple(self._moves)
+
+    def _change(self, amount):
+        self._balance += amount
+        self._moves.append(amount)
+
+    def deposit(self, amount):
+        if amount <= 0:
+            raise ValueError("the amount must be positive")
+        self._change(amount)
+
+    def withdraw(self, amount):
+        if amount <= 0:
+            raise ValueError("the amount must be positive")
+        if self._balance - amount < -self._limit:
+            raise InsufficientFunds(f"only {self._balance + self._limit} available")
+        self._change(-amount)
+
+def transfer(a, b, amount):
+    a.withdraw(amount)          # everything that can fail comes first
+    b.deposit(amount)`],
+  ["c", "A sorted list", "Write `class SortedList(items=())`: always sorted, with `add(x)`, `len()`, `x in s` in O(log n), `s[i]` (also negative and slices; a slice gives a `SortedList`), iteration (also nested) and `==` with another `SortedList`. Items cannot be assigned: `s[0] = 1` raises a TypeError.", `class SortedList(list):
+    def __init__(self, items=()):
+        super().__init__(sorted(items))
+    def add(self, x):
+        self.append(x)`, `s = SortedList([3, 1, 2])
+s.add(0); s.add(2)
+assert list(s) == [0, 1, 2, 2, 3] and len(s) == 5 and s[0] == 0 and s[-1] == 3
+assert 2 in s and 5 not in s and -1 not in s
+part = s[1:3]
+assert type(part) is SortedList and list(part) == [1, 2]
+part.add(0)
+assert list(part) == [0, 1, 2] and len(s) == 5
+assert SortedList([2, 1]) == SortedList([1, 2]) and SortedList() != SortedList([1])
+assert len([(a, b) for a in s for b in s]) == 25, "nested loops"
+try:
+    s[0] = 9
+except TypeError:
+    pass
+else:
+    raise AssertionError("no assignment allowed")
+assert not hasattr(s, "append") and not hasattr(s, "insert"), "append would destroy the order"
+class Num(int):
+    n = 0
+    def __lt__(self, o): Num.n += 1; return int(self) < int(o)
+    def __eq__(self, o): Num.n += 1; return int(self) == int(o)
+    __hash__ = int.__hash__
+big = SortedList(Num(i) for i in range(4000))
+Num.n = 0
+assert Num(3999) in big and Num.n < 60, "search with bisect"`, `from bisect import bisect_left, insort
+
+class SortedList:
+    def __init__(self, items=()):
+        self._items = sorted(items)
+
+    def add(self, x):
+        insort(self._items, x)
+
+    def __len__(self):
+        return len(self._items)
+
+    def __contains__(self, x):
+        i = bisect_left(self._items, x)
+        return i < len(self._items) and self._items[i] == x
+
+    def __getitem__(self, i):
+        return SortedList(self._items[i]) if isinstance(i, slice) else self._items[i]
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def __eq__(self, other):
+        return self._items == other._items if isinstance(other, SortedList) else NotImplemented
+
+    __hash__ = None
+
+    def __repr__(self):
+        return f"SortedList({self._items})"`],
+],
+/* == end coding-oop == */
 };

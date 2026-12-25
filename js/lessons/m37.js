@@ -706,4 +706,269 @@ index of the largest: 2
   cheat: ["Two `for` in a comprehension: read left to right like nested loops.","Transpose `zip(*rows)`; clockwise `zip(*rows[::-1])`; `strict=True`, `zip_longest`.","`groupby`: only neighbours; sort by the same key; use up the group at once.","Neighbours: `pairwise(a)` or `zip(a, a[1:])`; windows: `deque(maxlen=n)`.","`accumulate(a, max)`: all intermediate results; `reduce`: only the last.","`combinations` without order, `permutations` with, `product` with repetition.","First hit: `next((x for x in a if …), None)`; `max(d, key=d.get)`.","Iterators can be read once only. More than one `for` and one `if`: write a loop."],
 }),
 /* == end coding-functional == */
+/* == coding-oop == */
+'coding-oop': lesson({
+  min: 32,
+  learn: ["Design a bank account whose rules nobody can bypass by accident","Build a stack that knows its minimum in O(1)","Write an iterator class and know why the container should not be one","Make a custom list by composition instead of inheriting from `list`","Implement `__eq__`, `__hash__` and `__lt__` so that they fit together","Answer the typical follow-ups on a class design question"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["use","Usage","search","how it is called"],["state","State","layers","attributes"],["rule","Rules","lock","always true"],["proto","Protocol","gear","__len__, __iter__ …"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Four classes", h: "What is the interviewer looking for in a small class?", 
+      p: ["“Write a class for a bank account.” That sounds like ten minutes of typing, and that is the danger. The question is open on purpose. It wants to see whether you ask first, which rules must always hold, how somebody will use the class, and whether you know the Python way: properties in place of getters, special methods, exceptions with a clear meaning. Four classes come again and again: the account, the stack with minimum, an iterator and a list of your own.",
+          "Begin with the usage, not with the attributes. Write two or three lines as the caller would: `account.deposit(50)`, `account.balance`, `len(stack)`, `for x in countdown`. From this the methods follow by themselves, and the interviewer can correct you before you have written forty lines. Then name the rules, the invariants: the balance never falls below the limit, both stacks have the same height. All else serves these sentences."],
+      c: ["key","First three lines of usage, then the rules that always hold, then the code."], on: ["use"], o: {"mem":{"l":"Four classes","c":["“a bank account”","usage, rules, methods","a class that keeps its rules"],"hl":[2]}},
+      f: [["use","mem","good","usage, rules, methods"]], note: "account = Account(\"Ann\"); account.deposit(50); account.balance", m: ["“a bank account”","usage, rules, methods","a class that keeps its rules"] },
+    { tag: "SOLUTION", n: "The account", h: "How do you keep the balance right?", 
+      p: ["The balance may only change through `deposit` and `withdraw`. So it is stored as `_balance`, and a `property` without a setter makes it readable: `account.balance = 1_000_000` then raises an AttributeError. The underscore is no lock, but a clear agreement. Each method first checks everything, then changes. An amount of 0 or less is a ValueError. Too little money is an error of its own, `InsufficientFunds`, because a caller wants to react to exactly this one.",
+          "Two points distinguish a good answer. Money is not a float: 0.1 + 0.2 is not 0.3, and at some point a cent is missing. Take `Decimal` or whole cents, and say why. And the history: a list of movements in which each has amount and time. Then the balance could even be calculated from the movements. Whether you store it as well is a trade-off: fast to read, but two truths that have to fit together."],
+      c: ["key","Readable by `property`, changeable only by methods that check first. Money: `Decimal` or cents."], on: ["rule"], o: {"mem":{"l":"The account","c":["withdraw(80) with balance 50","check before changing","InsufficientFunds, balance still 50"],"hl":[2]}},
+      f: [["rule","mem","good","check before changing"]], note: "balance = property(lambda self: self._balance)      # usually written with @property", m: ["withdraw(80) with balance 50","check before changing","InsufficientFunds, balance still 50"] },
+    { tag: "PROBLEM", n: "Half a transfer", h: "What happens if the second step fails?", 
+      p: ["`transfer(a, b, amount)` withdraws from one account and deposits into the other. If the deposit fails, because the target account is closed, the money is gone. So check everything that can fail before the first change, or undo the first step in an `except`. In a real system the database does this with a transaction. Say this sentence, since the interviewer waits for it: two changes that belong together must happen completely or not at all.",
+          "The second trap is threads. `self._balance -= amount` reads, calculates and writes, and between checking and writing another thread may withdraw too. Then both pass the check, and the balance falls below zero. A `Lock` around check and change solves this for one account. With two accounts you need both locks, always in the same order, for example by account number, or else two opposite transfers wait for each other for ever: a deadlock."],
+      c: ["warn","Check and change belong together. With two locks always take them in the same order."], bad: ["rule"], o: {"mem":{"l":"Half a transfer","c":["A → B and B → A at the same time","each holds one lock and waits for the other","deadlock"],"hl":[2]}},
+      f: [["rule","mem","bad","each holds one lock and waits for the other"]], note: "first, second = sorted((a, b), key=lambda acc: acc.number)", m: ["A → B and B → A at the same time","each holds one lock and waits for the other","deadlock"] },
+    { tag: "SOLUTION", n: "The stack with minimum", h: "How is min() possible in O(1)?", 
+      p: ["A stack with `push`, `pop`, `top` and `min`, all in O(1). `min(self._items)` would be O(n). One variable with the smallest value is not enough: if it is removed, what is the next smallest? The solution is to remember the minimum at each height. A second stack runs along: with each push the smaller one of the new value and the old minimum goes on top. With each pop both lose their top. So the top of the second stack is always the minimum.",
+          "The memory doubles. It can be saved by putting something on the second stack only if the new value is smaller than *or equal to* the old minimum, and by removing it only if the removed value is equal to it. The “or equal” is the trap: with two equal minima one is removed, and without the equal sign the second stack would already be empty. The variant with pairs, `(value, minimum)` in a single stack, is the shortest and hardly ever goes wrong."],
+      c: ["key","Store the minimum with each height. One stack of pairs (value, minimum so far) is enough."], on: ["state"], o: {"mem":{"l":"The stack with minimum","c":["push 5, 3, 7","(5, 5), (3, 3), (7, 3)","min 3, after two pops 5"],"hl":[2]}},
+      f: [["state","mem","good","(5, 5), (3, 3), (7, 3)"]], note: "self._items.append((x, min(x, self.min()) if self._items else x))", m: ["push 5, 3, 7","(5, 5), (3, 3), (7, 3)","min 3, after two pops 5"] },
+    { tag: "CONCEPT", n: "An iterator", h: "What does a for loop need?", 
+      p: ["A `for` loop calls `iter(obj)`, so `__iter__`, and gets an iterator. Then it calls `next()` on it, so `__next__`, until `StopIteration` comes. An iterator class has both methods, and its `__iter__` returns `self`. The class `Countdown(3)` remembers the current number, gives 3, 2, 1 and then raises. That is a question often asked, since it shows whether you know what stands behind the loop.",
+          "Now the trap: if the container itself is its own iterator, it can be run through only once, and two loops nested in each other disturb each other, for they share one position. So keep them apart: the container has only `__iter__`, and it gives a *new* iterator each time. The shortest form is a generator: `def __iter__(self): for x in self._items: yield x`, or `return iter(self._items)`. For a collection never write `__next__` in the same class."],
+      c: ["key","Container: `__iter__` gives a new iterator each time. Iterator: `__next__` and `__iter__` that returns self."], on: ["proto"], o: {"mem":{"l":"An iterator","c":["for a in box: for b in box: …","each loop gets its own iterator","all pairs"],"hl":[2]}},
+      f: [["proto","mem","good","each loop gets its own iterator"]], note: "def __iter__(self): yield from self._items", m: ["for a in box: for b in box: …","each loop gets its own iterator","all pairs"] },
+    { tag: "SOLUTION", n: "A list of your own", h: "Inherit from list or not?", 
+      p: ["“Write a list that accepts only numbers.” The obvious thing is `class Numbers(list)` with an `append` of your own that checks. But `extend`, `insert`, `+=`, `lst[0] = \"x\"` and the constructor all bypass your `append`, since the methods of the built-in list do not call each other. You would have to override each of them and would forget one. In addition you inherit everything, `sort`, `clear`, `*`, whether it makes sense or not.",
+          "So composition: an ordinary list inside, and outside only what you want. If you inherit from `collections.abc.MutableSequence`, you write five methods: `__getitem__`, `__setitem__`, `__delitem__`, `__len__` and `insert`. All others, `append`, `extend`, `remove`, `pop`, `in`, `reverse`, come for free and go through your five. So the check has to stand in only two places. `UserList` is the middle way. In the interview the ABC is the answer that stands out."],
+      c: ["key","`MutableSequence`: five methods by you, the rest for free, and all go through your check."], on: ["proto"], o: {"mem":{"l":"A list of your own","c":["append, extend, +=","all end in insert","one check is enough"],"hl":[2]}},
+      f: [["proto","mem","good","all end in insert"]], note: "class Numbers(MutableSequence): def insert(self, i, x): self._items.insert(i, check(x))", m: ["append, extend, +=","all end in insert","one check is enough"] },
+    { tag: "CONCEPT", n: "Slices and errors", h: "What must __getitem__ be able to do?", 
+      p: ["`box[2]` calls `__getitem__(2)`, and `box[1:3]` calls the same method with a `slice` object. Many forget this: with an ordinary list inside, `self._items[i]` handles both, but a slice then returns a plain list instead of your class. So `if isinstance(i, slice): return type(self)(self._items[i])`. Negative indexes work by themselves if you pass them on to a list. If you calculate on your own, you have to handle them: `i += len(self)`.",
+          "The errors matter as well. `__getitem__` must raise an IndexError beyond the end, a loop over an object without `__iter__` relies on it. A dict-like one raises a KeyError. `__len__` also decides about truth: an empty object with `__len__` is false, and `if box:` then means “not empty” and not “exists”. If that is dangerous, write `if box is not None`. And `__contains__` need only be written if you can do it faster than by searching."],
+      c: ["key","`__getitem__` also gets slices. IndexError beyond the end. `__len__` 0 makes the object false."], on: ["proto"], o: {"mem":{"l":"Slices and errors","c":["box[1:3]","slice(1, 3, None)","a new Box, not a list"],"hl":[2]}},
+      f: [["proto","mem","good","slice(1, 3, None)"]], note: "return type(self)(self._items[i]) if isinstance(i, slice) else self._items[i]", m: ["box[1:3]","slice(1, 3, None)","a new Box, not a list"] },
+    { tag: "CONCEPT", n: "Equal and sortable", h: "Why does __hash__ disappear?", 
+      p: ["Without `__eq__` two objects are equal only if they are the same one. If you write `__eq__`, Python sets `__hash__` to None, and the object can no longer be put into a set or used as a dict key. The reason: equal objects must have the same hash. So write both over the same attributes: `return hash((self.x, self.y))`. And these attributes should not change, or the object gets lost in the set. For a foreign type return `NotImplemented`, not False.",
+          "For sorting `__lt__` is enough, `sorted` and `min` need no more. For all comparisons there is `functools.total_ordering`. And then the short form for all this: `@dataclass(frozen=True, order=True)` writes `__init__`, `__repr__`, `__eq__`, `__hash__` and the comparisons. If the class is mainly data, use this in the interview at once and explain what it generates. Writing it by hand is then only an exercise that somebody asks for."],
+      c: ["key","`__eq__` without `__hash__`: not usable in a set. Both over the same fixed attributes, or `dataclass(frozen=True)`."], on: ["proto"], o: {"mem":{"l":"Equal and sortable","c":["{Point(1, 2), Point(1, 2)}","same hash, equal","one element"],"hl":[2]}},
+      f: [["proto","mem","good","same hash, equal"]], note: "@dataclass(frozen=True, order=True)      # writes __eq__, __hash__, __lt__ …", m: ["{Point(1, 2), Point(1, 2)}","same hash, equal","one element"] },
+    { tag: "SOLUTION", n: "A class for with", h: "What do __enter__ and __exit__ do?", 
+      p: ["“Write a timer that can be used with `with`.” Two methods are enough. `__enter__` runs at the beginning, and what it returns stands behind `as`, usually `self`. `__exit__` runs at the end, always, even if an exception or a `return` leaves the block. That is the sense of it: whatever is opened will also be closed, a file, a lock, a transaction. Forgetting `return self` in `__enter__` is the most frequent slip, then the name behind `as` is None.",
+          "`__exit__` gets three arguments: type, value and traceback of the exception, or three times None. If it returns something true, the exception is swallowed. So do not return anything there, unless you want exactly that, or errors disappear without a trace. A transaction shows both ways: if the type is None, `commit`, otherwise `rollback`, and the error goes on to the caller. The short form is a generator with `@contextmanager`, and there the `yield` must stand inside `try … finally`."],
+      c: ["key","`__enter__` returns what stands behind `as`. `__exit__` always runs, and a true result swallows the error."], on: ["proto"], o: {"mem":{"l":"A class for with","c":["an error inside the with block","__exit__(type, value, tb) → rollback","the error goes on"],"hl":[2]}},
+      f: [["proto","mem","good","__exit__(type, value, tb) → rollback"]], note: "def __exit__(self, kind, value, tb): self.rollback() if kind else self.commit()", m: ["an error inside the with block","__exit__(type, value, tb) → rollback","the error goes on"] },
+    { tag: "CASE", n: "More classics", h: "What else comes, and what is the trick?", 
+      p: ["“A queue from two stacks”: one inbox, one outbox, pour only if the outbox is empty, as in the lesson on stacks. “An LRU cache”: `OrderedDict` with `move_to_end`, or a dict plus a doubly linked list by hand. “A counter of instances”: a class attribute that must be raised as `type(self).count += 1` or `Counter.count += 1`, because `self.count += 1` creates an attribute of the instance. This is a favourite question with “what does it print?”.",
+          "“A singleton”: say first that in Python a module is one already, or a function with `@cache` that creates the object. Only then show `__new__`. The trap there: `__init__` runs each time, even if `__new__` returns the old object. “A parking lot”, “an elevator”, “tic-tac-toe” belong to the larger design questions; there you win with the same start, usage, rules, then few classes. The module “Low-Level Design in Python: Foundations” goes through these."],
+      c: ["key","`self.count += 1` creates an instance attribute. For the class: `type(self).count += 1`."], on: ["state"], o: {"mem":{"l":"More classics","c":["class attribute 0, two objects, self.count += 1","each has its own 1","the class still says 0"],"hl":[2]}},
+      f: [["state","mem","good","each has its own 1"]], note: "type(self).count += 1      # not self.count += 1", m: ["class attribute 0, two objects, self.count += 1","each has its own 1","the class still says 0"] },
+    { tag: "TRADE-OFF", n: "Class or not?", h: "When is a class too much?", 
+      p: ["Not every task needs a class. If it has only `__init__` and one method, it is a function. If it has only data, it is a `dataclass` or a `NamedTuple`. A class pays off if state and rules belong together over several calls: the account, the stack, the cache. For an iterator with a few lines the generator function is shorter and has fewer errors: `def countdown(n): while n: yield n; n -= 1`. Show the class if asked for it, and name the generator.",
+          "The same holds for inheritance. “Savings account and current account”: two subclasses, or an attribute `limit`? If they differ only in a number, a number is enough. If they differ in behaviour, for example how the interest is calculated, a function or a small object that is handed over is mostly more flexible than a tree of classes. Inheritance only for a real “is a”, where the subclass can replace the base class everywhere."],
+      c: ["key","One method: a function. Only data: a dataclass. State plus rules: a class."], on: ["use"], o: {"mem":{"l":"Class or not?","c":["savings with limit 0, current with limit −500","differ only in a number","one class, one parameter"],"hl":[2]}},
+      f: [["use","mem","good","differ only in a number"]], note: "def countdown(n): yield from range(n, 0, -1)", m: ["savings with limit 0, current with limit −500","differ only in a number","one class, one parameter"] },
+    { tag: "INTERVIEW", n: "The order", h: "How do you spend twenty minutes?", 
+      p: ["Two minutes of questions: “Can the account be overdrawn? Several currencies? Several threads? Do we need a history?” Two minutes for the usage and the rules, spoken aloud. Then ten minutes of code: `__init__`, the central method, the errors, a `__repr__`. The `__repr__` costs one line, and it helps you yourself while testing. Then test, the normal case and the error case: after a failed withdrawal the balance must be unchanged.",
+          "The rest is follow-ups, and they are nearly always the same. “How do you test it?” Create one object per test, check the error with `pytest.raises`. “What about threads?” The lock around check and change. “How would you save it?” Not in the class, but in a separate object that loads and saves accounts. “What if there are ten kinds of accounts?” Hand over the behaviour. Whoever answers these four calmly does not need any design pattern by name."],
+      c: ["key","Questions, usage and rules, code with `__repr__`, the error case as a test, then follow-ups."], on: ["use"], o: {"mem":{"l":"The order","c":["withdraw fails","test: exception and balance unchanged","the rule holds"],"hl":[2]}},
+      f: [["use","mem","good","test: exception and balance unchanged"]], note: "with pytest.raises(InsufficientFunds): account.withdraw(80)", m: ["withdraw fails","test: exception and balance unchanged","the rule holds"] },
+    { tag: "RECAP", n: "Four classes later", h: "What do you keep?", 
+      p: ["The account: check first, then change, money never as a float. The stack with minimum: remember the answer at each height. The iterator: the container gives a new one each time. The list of your own: composition behind an ABC, so that nobody gets around the check. Behind all four stands the same question: which sentence must always be true, and who could break it? A class is good if the answer is “nobody, by accident”.",
+          "In Python this needs little code. `property`, a few special methods, `dataclass`, `collections.abc`. Whoever writes `get_balance()` and `set_balance()` shows habits from another language. The next lesson continues with two tools that have no class at all and still remember something between the calls: decorators and generators, written on demand, retry, memoize, chunked and endless sequences."],
+      c: ["key","Which sentence is always true, and who could break it? The class answers that."], on: ["rule"], o: {"mem":{"l":"Four classes later","c":["a class design question","usage → rules → methods → error case","then the follow-ups"],"hl":[2]}},
+      f: [["rule","mem","good","usage → rules → methods → error case"]], note: "property, __iter__, __len__, __eq__ + __hash__, dataclass, MutableSequence", m: ["a class design question","usage → rules → methods → error case","then the follow-ups"],
+      table: [["Class","Core","Trap"],["account","check, then change","float, threads, half a transfer"],["stack with minimum","(value, minimum)","equal minima"],["iterator","`__iter__`, `__next__`","container = iterator"],["own list","`MutableSequence`","`list` as the base class"],["point","`dataclass(frozen=True)`","`__eq__` without `__hash__`"]] },
+  ],
+  code: { title: 'PYTHON', name: "account_and_stack.py", src: `from decimal import Decimal
+from threading import Lock
+
+class InsufficientFunds(Exception):
+    pass
+
+class Account:
+    def __init__(self, owner, balance=0, limit=0):
+        self.owner = owner
+        self._balance, self._limit = Decimal(balance), Decimal(limit)
+        self._lock = Lock()
+        self._moves = []
+
+    @property
+    def balance(self):
+        return self._balance
+
+    def deposit(self, amount):
+        self._change(self._positive(amount))
+
+    def withdraw(self, amount):
+        self._change(-self._positive(amount))
+
+    @staticmethod
+    def _positive(amount):
+        amount = Decimal(amount)
+        if amount <= 0:
+            raise ValueError("the amount must be positive")
+        return amount
+
+    def _change(self, amount):
+        with self._lock:                               # check and change belong together
+            if amount < 0 and self._balance + amount < -self._limit:
+                raise InsufficientFunds(f"{self.owner}: {self._balance} available")
+            self._balance += amount
+            self._moves.append(amount)
+
+    def __repr__(self):
+        return f"Account({self.owner!r}, balance={self._balance})"
+
+ann = Account("Ann", 50)
+ann.deposit("0.10")
+ann.deposit("0.20")
+print(ann, 0.1 + 0.2)
+for action in (lambda: ann.withdraw(80), lambda: ann.deposit(-5), lambda: setattr(ann, "balance", 10**6)):
+    try:
+        action()
+    except (InsufficientFunds, ValueError, AttributeError) as e:
+        print(f"{type(e).__name__:18}", ann.balance)
+
+class MinStack:
+    def __init__(self):
+        self._items = []                               # pairs (value, minimum up to here)
+
+    def push(self, x):
+        self._items.append((x, min(x, self.min()) if self._items else x))
+
+    def pop(self):
+        return self._items.pop()[0]
+
+    def min(self):
+        return self._items[-1][1]
+
+    def __len__(self):
+        return len(self._items)
+
+s = MinStack()
+for x in (5, 3, 7, 3):
+    s.push(x)
+print(s.min(), s.pop(), s.min(), s.pop(), s.pop(), s.min(), len(s))`, out: `Account('Ann', balance=50.30) 0.30000000000000004
+InsufficientFunds  50.30
+ValueError         50.30
+AttributeError     50.30
+3 3 3 7 3 5 1
+` },
+  codes: [{ title: 'PYTHON', name: "protocols.py", src: `from collections.abc import MutableSequence
+from dataclasses import dataclass
+
+class Countdown:
+    """The iterator remembers a position, the container does not."""
+    def __init__(self, start):
+        self.start = start
+
+    def __iter__(self):
+        return CountdownIterator(self.start)
+
+class CountdownIterator:
+    def __init__(self, n):
+        self.n = n
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.n == 0:
+            raise StopIteration
+        self.n -= 1
+        return self.n + 1
+
+c = Countdown(3)
+print(list(c), list(c), [(a, b) for a in Countdown(2) for b in Countdown(2)])
+it = CountdownIterator(3)
+print(list(it), list(it))
+
+class Numbers(MutableSequence):
+    def __init__(self, items=()):
+        self._items = []
+        self.extend(items)                             # goes through insert, too
+
+    @staticmethod
+    def _check(x):
+        if not isinstance(x, (int, float)):
+            raise TypeError(f"no number: {x!r}")
+        return x
+
+    def __getitem__(self, i):
+        return type(self)(self._items[i]) if isinstance(i, slice) else self._items[i]
+
+    def __setitem__(self, i, x):
+        self._items[i] = [self._check(v) for v in x] if isinstance(i, slice) else self._check(x)
+
+    def __delitem__(self, i):
+        del self._items[i]
+
+    def __len__(self):
+        return len(self._items)
+
+    def insert(self, i, x):
+        self._items.insert(i, self._check(x))
+
+    def __repr__(self):
+        return f"Numbers({self._items})"
+
+n = Numbers([1, 2, 3])
+n.append(4)
+n += [5]
+print(n, n[1:3], n[-1], 3 in n, bool(Numbers()))
+for change in (lambda: n.append("x"), lambda: n.extend([6, "y", 7]), lambda: n.__setitem__(0, "z")):
+    try:
+        change()
+    except TypeError as e:
+        print(e, end="; ")
+print(n)
+
+class Checked(list):
+    def append(self, x):
+        super().append(Numbers._check(x))
+
+bad = Checked()
+bad.extend(["x"])
+bad += ["y"]
+print("list as the base class:", bad)
+
+@dataclass(frozen=True, order=True)
+class Point:
+    x: int
+    y: int
+
+class Transaction:
+    def __init__(self, data):
+        self.data = data
+
+    def __enter__(self):
+        self.copy = dict(self.data)
+        return self.data
+
+    def __exit__(self, kind, value, traceback):
+        if kind:
+            self.data.clear()
+            self.data.update(self.copy)                # and the error goes on
+
+stock = {"tea": 3}
+try:
+    with Transaction(stock) as s:
+        s["tea"] = 0
+        raise RuntimeError("printer on fire")
+except RuntimeError as e:
+    print(e, stock)
+print({Point(1, 2), Point(1, 2)}, sorted([Point(2, 0), Point(1, 9)])[0])`, out: `[3, 2, 1] [3, 2, 1] [(2, 2), (2, 1), (1, 2), (1, 1)]
+[3, 2, 1] []
+Numbers([1, 2, 3, 4, 5]) Numbers([2, 3]) 5 True False
+no number: 'x'; no number: 'y'; no number: 'z'; Numbers([1, 2, 3, 4, 5, 6])
+list as the base class: ['x', 'y']
+printer on fire {'tea': 3}
+{Point(x=1, y=2)} Point(x=1, y=9)
+` }],
+  quiz: [["Why is one variable with the smallest value not enough for a stack with minimum?",["It would be too slow","After removing the smallest you do not know the next one","A stack has no variables"],1,"The minimum has to be remembered for each height."],["What is the danger of `class Numbers(list)` with an `append` that checks?",["extend, += and insert bypass the check","It is not allowed","append is no longer called"],0,"The built-in methods do not call each other. MutableSequence goes through your five methods."],["A class gets `__eq__` but no `__hash__`. What follows?",["Nothing","== is always True","Its objects cannot be put into a set"],2,"Python sets `__hash__` to None, since equal objects need equal hashes."]],
+  cheat: ["First usage, then the rules that always hold, then the methods.","Account: `property` without a setter, check before change, `Decimal` or cents, lock.","Stack with minimum: pairs `(value, minimum so far)`; all in O(1).","Container: `__iter__` gives a new iterator; iterator: `__next__`, `__iter__` returns self.","Own list: `MutableSequence` with `__getitem__`, `__setitem__`, `__delitem__`, `__len__`, `insert`.","`__getitem__` also gets slices; IndexError beyond the end.","`__eq__` and `__hash__` over the same fixed attributes, or `@dataclass(frozen=True)`.","`type(self).count += 1` for class attributes; one method only: write a function."],
+}),
+/* == end coding-oop == */
 };
