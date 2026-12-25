@@ -1235,4 +1235,377 @@ n = 6: 4 solutions, 152 queens placed
   cheat: ["Base case first, then a step that makes the task smaller; do not forget `return`.","Default limit: 1,000 frames; long chains need a loop with a stack.","Same arguments again: `@functools.cache`. All different: backtracking.","Frame: finished → store `path[:]`; else check, choose, go on, take back.","Subsets 2ⁿ, permutations n!, so n ≤ about 20 or 10.","Start index: `i` with repetition, `i + 1` without; duplicates: sort and `i > start`.","Queens: one per row; sets for column, `row - col`, `row + col`.","All cases without pruning: `itertools`."],
 }),
 /* == end recursion-backtracking == */
+/* == binary-search-patterns == */
+'binary-search-patterns': lesson({
+  min: 32,
+  learn: ["Write a binary search whose borders you can justify","Find the first and the last position with one template","Use `bisect_left`, `bisect_right` and `key=`","Search in a rotated list and find the turning point","Search for an answer instead of a value","Recognise the hidden condition: first no, then only yes"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["low","low","bolt","left border"],["mid","mid","search","the question"],["high","high","bolt","right border"],["rule","Condition","check","no … no yes … yes"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The faulty version", h: "In which of 1,000 commits did the error appear?", 
+      p: ["Version 1 worked, version 1,000 is broken. Somewhere between the two somebody put the error in. Testing one version takes three minutes. Trying all of them one after the other would take two days. But if version 500 works, the error came later, and 500 versions are settled with one test. After ten tests only one is left, for 2¹⁰ is 1,024. `git bisect` does exactly this.",
+          "This is binary search, and the example shows more than the usual one with a sorted list. There are no numbers to compare here, only a question with the answers yes or no: “Is this version broken?” And the answers have an order: first only no, then only yes. We look for the first yes. If you understand binary search in this form, you can solve all variants with a single template, and the famous mistakes at the borders disappear."],
+      c: ["key","Binary search finds the first yes in a row of answers: no, no, no, yes, yes."], on: ["rule"], o: {"mem":{"l":"The faulty version","c":["1,000 versions","each test halves the rest","10 tests instead of up to 1,000"],"hl":[2]}},
+      f: [["rule","mem","good","each test halves the rest"]], note: "broken(500) → no    broken(750) → yes    broken(625) → ...", m: ["1,000 versions","each test halves the rest","10 tests instead of up to 1,000"] },
+    { tag: "SOLUTION", n: "One template", h: "How do I write it so that it is always right?", 
+      p: ["`low, high = 0, n`. As long as `low < high`: `mid = (low + high) // 2`. If the condition holds at `mid`, the first yes is at `mid` or further left: `high = mid`. If not, it is further right: `low = mid + 1`. At the end `low == high`, and that is the first yes. If there is none, `low` is n, and that is a clear answer as well. Learn these six lines, and no others.",
+          "Why does it always end? `mid` is less than `high`, because it is rounded down. So `high = mid` makes the range smaller, and `low = mid + 1` does too. And why is it right? The invariant: everything to the left of `low` is no, everything from `high` on is yes. It holds at the start, since both parts are empty, and each branch keeps it. When both borders meet, no unknown part is left between them."],
+      c: ["key","Left of `low` only no, from `high` on only yes. When they meet, that is the border."], on: ["mid"], o: {"mem":{"l":"One template","c":["low = 0, high = n","yes: high = mid; no: low = mid + 1","low is the first yes"],"hl":[2]}},
+      f: [["mid","mem","good","yes: high = mid; no: low = mid + 1"]], note: "while low < high: mid = (low + high) // 2 ...", m: ["low = 0, high = n","yes: high = mid; no: low = mid + 1","low is the first yes"] },
+    { tag: "CONCEPT", n: "First and last", h: "Where does 7 begin, where does it end?", 
+      p: ["In [2, 5, 7, 7, 7, 9] with duplicates two questions are interesting. Where does the 7 begin? Condition: `a[i] >= 7`, the first yes is index 2. Where does it end? Condition: `a[i] > 7`, the first yes is index 5, so the last 7 stands at 4. The template stays the same, only one sign changes. The number of sevens is the difference, 5 − 2 = 3, in O(log n).",
+          "If you search the 6, both conditions give the same index, 2: there is no 6, but this is where it would belong. So always check after the search: `low < len(a) and a[low] == x`. Forgetting the first part gives an IndexError if x is larger than everything. The textbook version with three branches and `return mid` finds just any of the sevens. For duplicates it is of no use, and it needs other borders. So do without it."],
+      c: ["key","`>= x` finds the beginning, `> x` the place behind the end."], on: ["low"], o: {"mem":{"l":"First and last","c":["[2, 5, 7, 7, 7, 9], x = 7","first >= 7 and first > 7","2 and 5, so three times"],"hl":[2]}},
+      f: [["low","mem","good","first >= 7 and first > 7"]], note: "i = first(lambda i: a[i] >= x); found = i < len(a) and a[i] == x", m: ["[2, 5, 7, 7, 7, 9], x = 7","first >= 7 and first > 7","2 and 5, so three times"] },
+    { tag: "CONCEPT", n: "bisect", h: "What does the standard library offer?", 
+      p: ["The module `bisect` contains exactly these two: `bisect_left(a, x)` is the first place with `a[i] >= x`, `bisect_right(a, x)` the first with `a[i] > x`. They are written in C. `insort(a, x)` inserts and keeps the order, but costs O(n), since the elements behind it have to move. Finding is O(log n), inserting is not. For many insertions into a large list this is a limit you should name.",
+          "Since 3.10 there is `key=`: `bisect_left(orders, 100, key=lambda o: o.total)`. Note that the key is applied to the elements and not to the 100. A typical use is a table with levels: from 50 euros 5 %, from 100 euros 10 %. `rates[bisect_right(limits, amount)]` replaces a chain of ifs. And with a time axis: “which exchange rate was valid at this moment?” is the last entry before it, so `bisect_right(times, t) - 1`."],
+      c: ["key","`bisect_left`: first `>=`. `bisect_right`: first `>`. Behind both is the same template."], on: ["mid"], o: {"mem":{"l":"bisect","c":["limits [50, 100], amount 100","bisect_right → 2","the third rate, 10 %"],"hl":[2]}},
+      f: [["mid","mem","good","bisect_right → 2"]], note: "rates = [0, 5, 10]; rates[bisect_right([50, 100], amount)]", m: ["limits [50, 100], amount 100","bisect_right → 2","the third rate, 10 %"],
+      table: [["Question","Expression"],["first place with `>= x`","`bisect_left(a, x)`"],["first place with `> x`","`bisect_right(a, x)`"],["last place with `<= x`","`bisect_right(a, x) - 1`"],["last place with `< x`","`bisect_left(a, x) - 1`"],["how many from a to b","`bisect_right(v, b) - bisect_left(v, a)`"]] },
+    { tag: "PROBLEM", n: "The classic mistakes", h: "Why does the loop never end?", 
+      p: ["Mix two templates, and you get an endless loop. With `low <= high` and `high = mid`: if low and high are equal, mid is the same number too, nothing changes any more. Or `low = mid` with two elements: `mid` is rounded down to `low`, and `low` stays where it is. So the pairs are: `low < high` goes with `high = mid` and `low = mid + 1`. The version `low <= high` goes with `high = mid - 1` and `low = mid + 1`.",
+          "Three more mistakes. The list is not sorted: no error message, just a wrong answer. A slice in the recursion, `a[mid + 1:]`: it copies, so O(n), and the index is wrong as well. And in other languages `(low + high) / 2` can overflow. In Python integers have no limit, but mention it if the interviewer comes from Java. In Java’s own library this bug lived for nine years, which says something about the difficulty."],
+      c: ["warn","`low = mid` with two elements left never ends. One of the two sides needs the + 1."], bad: ["high"], o: {"mem":{"l":"The classic mistakes","c":["low = 3, high = 4","mid = 3, low = mid","3, 4 again, for ever"],"hl":[2]}},
+      f: [["high","mem","bad","mid = 3, low = mid"]], note: "# low < high  ↔  high = mid, low = mid + 1", m: ["low = 3, high = 4","mid = 3, low = mid","3, 4 again, for ever"] },
+    { tag: "SOLUTION", n: "A rotated list", h: "How do I search in [15, 18, 2, 3, 6, 12]?", 
+      p: ["A sorted list was cut somewhere and put together the other way round. Where is the smallest element? Look for a condition with the order no … yes. “Is `a[i]` less than or equal to the last element?” For 15 and 18 no, from the 2 on yes. So the first yes is the smallest element, and the template does it. The comparison with the last element is important. With the first one the case “not rotated at all” would be an exception.",
+          "After that you can search in the right half: if x is less than or equal to the last element, then behind the turning point, otherwise in front of it. Two simple searches instead of one with four nested ifs, still O(log n). The popular version in one pass asks each time which half is sorted. It works, but it is much harder to explain. If there are duplicates, for example [2, 2, 2, 0, 2], the condition can fail, and the worst case becomes O(n)."],
+      c: ["key","Compare with the last element: first no, then yes. The first yes is the smallest."], on: ["rule"], o: {"mem":{"l":"A rotated list","c":["[15, 18, 2, 3, 6, 12]","a[i] <= 12: no no yes yes yes yes","index 2"],"hl":[2]}},
+      f: [["rule","mem","good","a[i] <= 12: no no yes yes yes yes"]], note: "turn = first(0, n - 1, lambda i: a[i] <= a[-1])", m: ["[15, 18, 2, 3, 6, 12]","a[i] <= 12: no no yes yes yes yes","index 2"] },
+    { tag: "SOLUTION", n: "Search the answer", h: "How fast must the machine run?", 
+      p: ["Several orders with 3, 6, 7 and 11 units, and 8 hours of time. The machine works through at most k units per hour, and only one order per hour. What is the smallest k that is enough? There is no list in which one could search. But there is a question with an order: “Is speed k enough?” For small k no, from some point on always yes, since faster is never worse. We look for the first yes.",
+          "So the template runs over the numbers from 1 to 11, and the condition is a small function: `sum(ceil(x / k) for x in orders) <= 8`. For k = 3 it is 1 + 2 + 3 + 4 = 10, too much, for k = 4 it is 1 + 2 + 2 + 3 = 8, enough. The answer is 4. The cost is O(n · log M), with M as the largest value. This way of thinking is called binary search on the answer, and it solves an astonishing number of hard tasks."],
+      c: ["key","If “is k enough?” changes only once from no to yes, search k by halving."], on: ["mid"], o: {"mem":{"l":"Search the answer","c":["orders 3, 6, 7, 11 in 8 hours","k = 3 no, k = 4 yes","the smallest speed is 4"],"hl":[2]}},
+      f: [["mid","mem","good","k = 3 no, k = 4 yes"]], note: "enough = lambda k: sum(ceil(x / k) for x in orders) <= hours", m: ["orders 3, 6, 7, 11 in 8 hours","k = 3 no, k = 4 yes","the smallest speed is 4"] },
+    { tag: "CASE", n: "Smallest maximum", h: "How do I recognise such tasks?", 
+      p: ["“Split these packages, in this order, among 3 days, so that the heaviest day is as light as possible.” The words “the largest as small as possible” or “the smallest as large as possible” are the sign. Ask the reverse question: with a given limit L per day, are 3 days enough? That is easy, load each day greedily until the limit is reached. The larger L, the fewer days, so again first no, then yes.",
+          "The borders come from the task. The smallest L that makes sense is the heaviest single package, or else it does not fit at all. The largest is the sum of all. That gives `first(max(p), sum(p), enough)`. The numbers may be huge: from 1 to 10¹² the search needs 40 rounds. Other faces of the same task: ships with a load limit, books among students, distances between stables, the k-th smallest element in a table."],
+      c: ["key","“The largest as small as possible”: guess the limit, check greedily, search the first yes."], on: ["rule"], o: {"mem":{"l":"Smallest maximum","c":["packages 7, 2, 5, 10, 8 in 2 days","limit 17: no, limit 18: yes","18 = 7 + 2 + 5 … 10 + 8"],"hl":[2]}},
+      f: [["rule","mem","good","limit 17: no, limit 18: yes"]], note: "low, high = max(p), sum(p)", m: ["packages 7, 2, 5, 10, 8 in 2 days","limit 17: no, limit 18: yes","18 = 7 + 2 + 5 … 10 + 8"] },
+    { tag: "PROBLEM", n: "The peak", h: "Can I halve although nothing is sorted?", 
+      p: ["A mountain hike is recorded as heights: 3, 5, 9, 12, 8, 4. Where is the peak? Or more generally: find any element that is higher than its two neighbours, in O(log n), in a list that is not sorted at all. That sounds impossible, yet it works with the question “Does it go down after i?”, so `a[i] > a[i + 1]`. If it goes up at mid, there must be a peak further right, for at the end of the list the climb is over at the latest.",
+          "If it goes down, a peak lies at mid or further left. In a list with several peaks the answers are no longer no … yes, they change several times. But we do not need the only border, just one of them, and one always remains in the range. So the exact condition is a little weaker than “exactly one change”: left border no, right border yes, then there is a change in between. This is how one finds the zero of a function too, if its sign differs at the two ends."],
+      c: ["key","If the answer is no on the left and yes on the right, a change lies in between. Halving finds one."], on: ["mid"], o: {"mem":{"l":"The peak","c":["3, 5, 9, 12, 8, 4","up: go right; down: stay left","index 3, height 12"],"hl":[2]}},
+      f: [["mid","mem","good","up: go right; down: stay left"]], note: "peak = first(0, len(a) - 1, lambda i: a[i] > a[i + 1])", m: ["3, 5, 9, 12, 8, 4","up: go right; down: stay left","index 3, height 12"] },
+    { tag: "CONCEPT", n: "Roots and real numbers", h: "How do I search without an integer index?", 
+      p: ["The integer square root: the largest k with k · k <= n. The first k with k · k > n is the first yes, and one less is the answer. Test it with n = 0 and 1, there borders like to break. In real code `math.isqrt(n)` does it exactly, for numbers of any size, while `int(n ** 0.5)` is wrong for large n, since floats have only 53 bits. That is a favourite trap: from about 10¹⁶ on do not trust the float.",
+          "With real numbers there is no “+ 1”. There you repeat a fixed number of times, for example 100 rounds, and set `low = mid` or `high = mid`. After 100 halvings the range is smaller than any float distance. A loop `while high - low > 1e-9` can run for ever if the numbers are so large that neighbouring floats are further apart than that. A fixed number of rounds always ends and is easier to explain."],
+      c: ["key","Integers: the template. Floats: 100 rounds, no comparison with a tiny number."], on: ["high"], o: {"mem":{"l":"Roots and real numbers","c":["the largest k with k² <= 10","first k with k² > 10 is 4","3"],"hl":[2]}},
+      f: [["high","mem","good","first k with k² > 10 is 4"]], note: "math.isqrt(10**30 - 1)   # exact; int(... ** 0.5) is not", m: ["the largest k with k² <= 10","first k with k² > 10 is 4","3"] },
+    { tag: "TRADE-OFF", n: "Sort or search linearly?", h: "When does binary search not pay?", 
+      p: ["It needs order. If the list is unsorted and there is only one question, a linear pass with O(n) is better than sorting with O(n log n). With many questions sorting pays off: k questions cost O((n + k) log n). If you ask only for “is it there”, a set is still better, O(1) per question. Binary search wins when order matters: the next larger one, ranges, the closest value, or if the data is sorted anyway and does not fit into memory.",
+          "Databases do something similar with an index, but not with halving. They use a B-tree, in which each page holds hundreds of keys, so three or four pages are enough for a hundred million rows. And if insertions come again and again in between, a sorted list with `insort` is fine up to some ten thousand elements. Beyond that take the package `sortedcontainers`, which keeps many short sorted lists."],
+      c: ["key","One question: linear. “Is it there?”: set. Neighbours and ranges in fixed data: `bisect`."], on: ["rule"], o: {"mem":{"l":"Sort or search linearly?","c":["1 question, unsorted","linear O(n)","sorting would cost more"],"hl":[2]}},
+      f: [["rule","mem","good","linear O(n)"]], note: "from bisect import insort   # finding O(log n), inserting O(n)", m: ["1 question, unsorted","linear O(n)","sorting would cost more"] },
+    { tag: "INTERVIEW", n: "Say the invariant", h: "How do you convince while you write?", 
+      p: ["Binary search is the task in which most people make a mistake at the border, and interviewers know it. So do not write from memory, but speak: “I am looking for the first index at which the condition holds. Everything left of low is no, everything from high on is yes. mid is asked. If yes, high = mid, since mid itself can be the first. If no, low = mid + 1, since mid is ruled out.” Whoever says this makes no off-by-one mistake.",
+          "Then test three inputs by hand: the empty list, one element, and x larger than all. After that the variants come: “with duplicates?”, “rotated?”, “if you do not know the length?” For the last one double `high` until the condition holds there, 1, 2, 4, 8, and then search between. That is still O(log n). And the closing question “why log n?” has a short answer: how often can one halve n until 1 is left."],
+      c: ["key","Say what `low` and `high` promise. The code follows from the promise."], on: ["low"], o: {"mem":{"l":"Say the invariant","c":["length unknown","double high: 1, 2, 4, 8 …","O(log n) in total"],"hl":[2]}},
+      f: [["low","mem","good","double high: 1, 2, 4, 8 …"]], note: "while not ok(high): low, high = high + 1, high * 2", m: ["length unknown","double high: 1, 2, 4, 8 …","O(log n) in total"] },
+    { tag: "RECAP", n: "The first yes", h: "What do you keep?", 
+      p: ["The faulty version is found with ten tests. All the variants of this lesson were the same six lines, only with a different question. In a sorted list: is `a[i] >= x`? In a rotated one: is `a[i]` at most the last element? With the machine: is speed k enough? For the packages: are three days enough with limit L? If the answers change exactly once from no to yes, you may halve. If not, you may not, no matter how sorted things look.",
+          "So you have three steps for every task. Find the question whose answers first say no and then only yes. Determine a range in which the border certainly lies. Then use the template, and look at the end whether there was a yes at all. In real code take `bisect`, with `key=` if necessary. The next lesson is about what comes before all this: how a list becomes sorted, and why that cannot be done faster than n log n by comparing."],
+      c: ["key","Question with exactly one change, range, template, check at the end."], on: ["rule"], o: {"mem":{"l":"The first yes","c":["any task of this kind","first(low, high, question)","O(log range) questions"],"hl":[2]}},
+      f: [["rule","mem","good","first(low, high, question)"]], note: "def first(low, high, ok): ...   # six lines for everything", m: ["any task of this kind","first(low, high, question)","O(log range) questions"],
+      table: [["Task","Question for the first yes"],["beginning of x","`a[i] >= x`"],["behind the end of x","`a[i] > x`"],["smallest of a rotated list","`a[i] <= a[-1]`"],["smallest sufficient speed","is k enough?"],["integer root of n, plus 1","`k * k > n`"]] },
+  ],
+  code: { title: 'PYTHON', name: "first_yes.py", src: `from bisect import bisect_left, bisect_right
+from math import ceil, isqrt
+
+def first(low, high, ok):
+    """The first i in low..high-1 with ok(i), otherwise high. ok must be: no … no yes … yes."""
+    while low < high:
+        mid = (low + high) // 2
+        if ok(mid):
+            high = mid           # mid itself may be the first one
+        else:
+            low = mid + 1        # mid is ruled out
+    return low
+
+a = [2, 5, 7, 7, 7, 9]
+start, end = first(0, 6, lambda i: a[i] >= 7), first(0, 6, lambda i: a[i] > 7)
+print(start, end, "-", end - start, "times", (bisect_left(a, 7), bisect_right(a, 7)) == (start, end))
+print("6 would belong to", bisect_left(a, 6), "and 10 to", bisect_left(a, 10))
+
+tests = []
+def broken(version):
+    tests.append(version)
+    return version >= 618
+print("version", first(1, 1001, broken), "after", len(tests), "tests:", tests)
+
+def find_rotated(a, x):
+    if not a:
+        return -1
+    turn = first(0, len(a) - 1, lambda i: a[i] <= a[-1])
+    low, high = (turn, len(a)) if x <= a[-1] else (0, turn)
+    i = first(low, high, lambda i: a[i] >= x)
+    return i if i < high and a[i] == x else -1
+
+r = [15, 18, 2, 3, 6, 12]
+print([find_rotated(r, x) for x in (15, 18, 2, 12, 5)])
+
+orders = [3, 6, 7, 11]
+print("speed", first(1, 11, lambda k: sum(ceil(x / k) for x in orders) <= 8))
+heights = [3, 5, 9, 12, 8, 4]
+print("peak at", first(0, len(heights) - 1, lambda i: heights[i] > heights[i + 1]))
+print("root", first(0, 11, lambda k: k * k > 10) - 1, isqrt(10))`, out: `2 5 - 3 times True
+6 would belong to 2 and 10 to 6
+version 618 after 10 tests: [501, 751, 626, 564, 595, 611, 619, 615, 617, 618]
+[0, 1, 2, 5, -1]
+speed 4
+peak at 3
+root 3 3
+` },
+  codes: [{ title: 'PYTHON', name: "answers.py", src: `from bisect import bisect_left, bisect_right, insort
+
+def first(low, high, ok):
+    while low < high:
+        mid = (low + high) // 2
+        if ok(mid):
+            high = mid
+        else:
+            low = mid + 1
+    return low
+
+def days_needed(packages, limit):
+    days, load = 1, 0
+    for p in packages:
+        if load + p > limit:
+            days, load = days + 1, 0
+        load += p
+    return days
+
+packages = [7, 2, 5, 10, 8]
+best = first(max(packages), sum(packages), lambda limit: days_needed(packages, limit) <= 2)
+print("limit", best, "| 17 needs", days_needed(packages, 17), "days, 18 needs", days_needed(packages, 18))
+
+limits, rates = [50, 100, 500], [0, 5, 10, 15]
+print({amount: rates[bisect_right(limits, amount)] for amount in (20, 50, 99.9, 100, 800)})
+
+orders = [("Ann", 20), ("Ben", 75), ("Cem", 100), ("Dora", 340)]
+i = bisect_left(orders, 100, key=lambda o: o[1])       # since 3.10
+print("from 100 on:", [name for name, total in orders[i:]])
+
+def closest(a, x):
+    i = bisect_left(a, x)
+    return min(a[max(i - 1, 0):i + 1], key=lambda v: abs(v - x))
+
+print([closest([10, 20, 40], x) for x in (5, 14, 31, 99)])
+scores = []
+for s in (30, 10, 20):
+    insort(scores, s)
+print(scores)
+n = (10 ** 9 + 7) ** 2 - 1
+print("float root wrong by", int(n ** 0.5) ** 2 > n)`, out: `limit 18 | 17 needs 3 days, 18 needs 2
+{20: 0, 50: 5, 99.9: 5, 100: 10, 800: 15}
+from 100 on: ['Cem', 'Dora']
+[10, 10, 40, 40]
+[10, 20, 30]
+float root wrong by True
+` }],
+  quiz: [["In the template with `low < high`: the condition holds at `mid`. What follows?",["`high = mid`","`high = mid - 1`","`low = mid`"],0,"mid itself can be the first yes, so it has to stay in the range."],["What must be true so that you may search an answer by halving?",["The input list is sorted","The answer is a small number","The answers change only once, from no to yes"],2,"No list is needed at all, only an order in the answers."],["`bisect_left([2, 7, 7, 9], 8)` returns",["-1","3","2"],1,"The place where 8 would belong. Whether 8 is there must be checked afterwards."]],
+  cheat: ["Template: `while low < high`; yes → `high = mid`; no → `low = mid + 1`; result `low`.","Invariant: left of `low` only no, from `high` on only yes.","`bisect_left`: first `>= x`. `bisect_right`: first `> x`. `key=` since 3.10.","Check afterwards: `i < len(a) and a[i] == x`.","Rotated list: first `a[i] <= a[-1]` is the smallest element.","“Smallest k that is enough”, “largest as small as possible”: search the answer.","Floats: a fixed number of rounds. Integer root: `math.isqrt`.","`insort` finds in O(log n) but inserts in O(n)."],
+}),
+/* == end binary-search-patterns == */
+/* == sorting-algorithms == */
+'sorting-algorithms': lesson({
+  min: 34,
+  learn: ["Write merge sort, quicksort and heapsort from their one central idea","Compare them by time, space and stability","Explain when quicksort becomes quadratic, and the cure","Prove roughly why comparing cannot be faster than n log n","Sort small whole numbers in O(n) by counting","Say what Timsort does and use `sorted` with good keys"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["data","List","layers","unsorted"],["split","Divide","bolt","into parts"],["join","Put together","gear","merge or swap"],["done","Sorted","check","and stable?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The results list", h: "Why learn sorting if sorted() exists?", 
+      p: ["A sports club has a list of 100,000 runners with their times and wants a results list. In practice this is one line, `sorted(runners, key=lambda r: r.time)`, and nobody should write anything else. Still, “implement merge sort” is one of the most frequent questions. For in the sorting algorithms you find all the tools of this module in a small space: recursion, two pointers, invariants, amortised thinking, the trade between time and memory.",
+          "The interviewer does not want the code learned by heart but three things. Can you name the central idea in one sentence? Do you know the price, so time, memory and stability? And do you know which one you would take when? This lesson goes through insertion sort, merge sort, quicksort, heapsort and counting sort in this way, and it ends with what Python really does, a mixture of two of them."],
+      c: ["key","In real code `sorted`. In the interview: the idea in one sentence, the price, and when."], on: ["data"], o: {"mem":{"l":"The results list","c":["100,000 runners","sorted(runners, key=...)","O(n log n), stable"],"hl":[2]}},
+      f: [["data","mem","good","sorted(runners, key=...)"]], note: "results = sorted(runners, key=lambda r: r.time)", m: ["100,000 runners","sorted(runners, key=...)","O(n log n), stable"] },
+    { tag: "CONCEPT", n: "Insertion sort", h: "How do you sort cards in your hand?", 
+      p: ["Take one card after the other and push it to its place among those already sorted. In code: hold `x = a[i]`, move all larger ones on its left one place to the right, put x in the gap. On the left of i everything is always sorted, that is the invariant. In the worst case, a list in reverse order, each element walks past all before it: n²/2 steps, O(n²). For large data this is out of the question.",
+          "Yet this method is alive. If the list is nearly sorted, each element moves only a few places, and it is O(n). For very short lists, up to some 60 elements, it beats all the clever methods, since it has hardly any overhead. That is why Timsort uses it for its small pieces. So the word “bad algorithm” is wrong. It is bad for large, disordered data. Bubble sort, on the other hand, has no advantage at all, and you can leave it out."],
+      c: ["key","On the left everything is sorted, the next one is pushed in. O(n²), but O(n) if nearly in order."], on: ["join"], o: {"mem":{"l":"Insertion sort","c":["[3, 7, 9] sorted, 5 and 1 not yet","9 and 7 move on, 5 goes in","[3, 5, 7, 9] sorted"],"hl":[2]}},
+      f: [["join","mem","good","9 and 7 move on, 5 goes in"]], note: "while j and a[j - 1] > x: a[j] = a[j - 1]; j -= 1", m: ["[3, 7, 9] sorted, 5 and 1 not yet","9 and 7 move on, 5 goes in","[3, 5, 7, 9] sorted"] },
+    { tag: "SOLUTION", n: "Merge sort", h: "What is easy about two sorted halves?", 
+      p: ["Merging two sorted lists is easy: compare the two first elements, take the smaller one, go on. That is one pass. So divide the list in the middle, sort both halves in the same way, and merge them. A list with one element is already sorted, that is the base case. All the work happens when merging, on the way back from the recursion. The dividing itself does nothing but calculate a middle.",
+          "The cost can be read off the tree: it has log₂ n levels, for one can halve that often, and on each level all n elements are merged once. That gives n · log n, always, even in the worst case. The price is a second list for merging, O(n) memory. For linked lists it is not needed, and for data on disk merge sort is the only sensible way: sort pieces that fit into memory, write them away, merge with `heapq.merge`."],
+      c: ["key","Halve, sort both, merge. log n levels with n steps each, always."], on: ["split"], o: {"mem":{"l":"Merge sort","c":["[5, 2, 9, 1]","[2, 5] and [1, 9] are merged","[1, 2, 5, 9]"],"hl":[2]}},
+      f: [["split","mem","good","[2, 5] and [1, 9] are merged"]], note: "return merge(sort(a[:mid]), sort(a[mid:]))", m: ["[5, 2, 9, 1]","[2, 5] and [1, 9] are merged","[1, 2, 5, 9]"] },
+    { tag: "THEORY", n: "Stable", h: "Why does <= matter when merging?", 
+      p: ["Two runners have the same time. Who comes first? A sorting method is stable if equal elements keep their former order. When merging, this hangs on a single character: with `left[i] <= right[j]` the left one goes first on equality, as it stood further left before. With `<` the right one would overtake it. The result would still be sorted, but no longer stable, and no test with plain numbers would show it.",
+          "Stability is worth money. Sort by name first, then by age, and those of the same age are still in order of their names. This is how you sort by several criteria in different directions: from the least important to the most important one, `sort(key=name)`, then `sort(key=points, reverse=True)`. Python promises stability, also with `reverse=True`. Quicksort and heapsort, in contrast, are not stable, since they swap over long distances."],
+      c: ["key","Stable: equal elements keep their order. When merging that hangs on `<=`."], on: ["done"], o: {"mem":{"l":"Stable","c":["(Ann, 12.1), (Ben, 11.9), (Cem, 12.1)","sorted by time","Ben, Ann, Cem"],"hl":[2]}},
+      f: [["done","mem","good","sorted by time"]], note: "if left[i] <= right[j]: take(left)   # not <", m: ["(Ann, 12.1), (Ben, 11.9), (Cem, 12.1)","sorted by time","Ben, Ann, Cem"] },
+    { tag: "SOLUTION", n: "Quicksort", h: "How does sorting work without a second list?", 
+      p: ["Choose one element, the pivot. Bring all smaller ones to its left and all larger ones to its right. Now the pivot stands in its final place. Do the same with both sides. Here the work happens when dividing, and there is nothing to put together, since the parts already lie right. The dividing is the partition from the lesson “Arrays & Two Pointers”, done by swapping in place. So no second list is needed, only O(log n) for the recursion.",
+          "The popular three-line version with comprehensions, `quick(small) + equal + quick(large)`, is good for explaining, but it needs additional lists and so loses the very advantage. Say this in the interview. On average quicksort is O(n log n), and in C mostly faster than merge sort, because it walks through memory in order and copies nothing. That is why many languages use it for simple numbers. In pure Python this advantage does not show."],
+      c: ["key","Put the pivot in its place, smaller to the left, larger to the right, then both sides."], on: ["split"], o: {"mem":{"l":"Quicksort","c":["[6, 2, 8, 1, 7], pivot 6","smaller 2, 1, larger 8, 7","the 6 is at its final place"],"hl":[2]}},
+      f: [["split","mem","good","smaller 2, 1, larger 8, 7"]], note: "quick(a, low, p - 1); quick(a, p + 1, high)", m: ["[6, 2, 8, 1, 7], pivot 6","smaller 2, 1, larger 8, 7","the 6 is at its final place"] },
+    { tag: "PROBLEM", n: "Bad pivots", h: "When does quicksort become quadratic?", 
+      p: ["If the pivot is always the smallest or the largest element, one side is empty and the other only one shorter. Then the tree has n levels in place of log n, and it becomes O(n²). With the first element as the pivot this happens for a list that is already sorted, so in one of the most frequent cases of all. In Python a second damage comes on top: the recursion is n deep, and from 1,000 elements on you get a RecursionError.",
+          "The cure is a random pivot. The worst case is still possible, but no particular input triggers it any more, and nobody can construct one. Many equal elements are a second trap: with a simple partition all of them land on one side. Three regions, smaller, equal, larger, solve this, and the equal ones are finished at once. And always sort the smaller side first in the recursion and the larger one in a loop: then the depth is at most log n."],
+      c: ["warn","First element as pivot plus a sorted list: O(n²) and RecursionError. Choose at random, three regions."], bad: ["split"], o: {"mem":{"l":"Bad pivots","c":["[1, 2, 3, 4, 5], pivot = first","0 on the left, 4 on the right","n levels: O(n²)"],"hl":[2]}},
+      f: [["split","mem","bad","0 on the left, 4 on the right"]], note: "pivot = a[random.randint(low, high)]", m: ["[1, 2, 3, 4, 5], pivot = first","0 on the left, 4 on the right","n levels: O(n²)"] },
+    { tag: "CONCEPT", n: "Heapsort", h: "How does a heap sort?", 
+      p: ["A heap is a list in which each element is at most as large as its two children, at `2i + 1` and `2i + 2`. So the smallest is always in front. Taking it away costs O(log n), as the last one moves to the front and sinks down to its place. If you do this n times, the elements come out in order: O(n log n). `heapify` builds the heap in O(n), which often surprises people. If you use a heap with the largest in front, it even works inside the list itself.",
+          "So heapsort has a guaranteed worst case like merge sort and needs no memory like quicksort. Still it is rarely used, because it jumps about in memory, and that is slow on real computers, and because it is not stable. Its great strength lies elsewhere: if you only want the ten smallest out of a million, `heapq.nsmallest(10, a)` is enough, O(n log k) instead of sorting everything. More about it in “Heaps & Top K”."],
+      c: ["key","Build a heap in O(n), take the smallest n times. Guaranteed O(n log n), O(1) memory."], on: ["join"], o: {"mem":{"l":"Heapsort","c":["heapify, then heappop again and again","smallest, next smallest …","sorted"],"hl":[2]}},
+      f: [["join","mem","good","smallest, next smallest …"]], note: "heapq.heapify(a); result = [heapq.heappop(a) for _ in range(len(a))]", m: ["heapify, then heappop again and again","smallest, next smallest …","sorted"] },
+    { tag: "THEORY", n: "The limit", h: "Why can nobody beat n log n?", 
+      p: ["Whoever only compares learns one bit per comparison: smaller or not. After k comparisons at most 2ᵏ different cases can be told apart. But there are n! possible orders of the list, and for each of them the program must do something different. So 2ᵏ must be at least n!, and k at least log₂(n!), which is about n log n. For three elements there are 6 orders, two comparisons tell 4 cases apart, thus three are needed.",
+          "This holds for every method that only compares, whether already invented or not. It is one of the few places where one can prove that something is impossible, and in an interview a sketch of it leaves a very good impression. The way out is hidden in the condition: *only by comparing*. If you know more about the elements, for example that they are small whole numbers, you can calculate their place in place of asking for it."],
+      c: ["key","n! orders, one bit per comparison: at least log₂(n!) ≈ n log n comparisons."], on: ["split"], o: {"mem":{"l":"The limit","c":["3 elements: 6 orders","2 comparisons tell only 4 cases apart","3 are needed"],"hl":[2]}},
+      f: [["split","mem","good","2 comparisons tell only 4 cases apart"]], note: "2 ** k >= factorial(n)", m: ["3 elements: 6 orders","2 comparisons tell only 4 cases apart","3 are needed"] },
+    { tag: "SOLUTION", n: "Counting", h: "How do I sort a million ages in O(n)?", 
+      p: ["Ages lie between 0 and 120. Count how often each occurs, 121 counters, one pass. Then write each age as often as it was counted. Not a single comparison, O(n + k), with k as the number of possible values. This is counting sort. For ages, marks, letters or bytes it is unbeatable. For salaries up to a million it still works, for arbitrary 64-bit numbers it does not, since k would be gigantic.",
+          "If whole records hang on the numbers, the simple version is not enough, as it creates the numbers anew. Then put the records in boxes, one list per value, and join the boxes in order: stable, too. Radix sort goes one step further: it sorts numbers digit by digit, from the last one to the first, each time with stable boxes. Because the method is stable, the order of the earlier digits is kept. Here you see once more why stability is no decoration."],
+      c: ["key","Small range of values: count instead of comparing, O(n + k)."], on: ["join"], o: {"mem":{"l":"Counting","c":["ages [3, 1, 3, 0, 1, 3]","counters: 1, 2, 0, 3","[0, 1, 1, 3, 3, 3]"],"hl":[2]}},
+      f: [["join","mem","good","counters: 1, 2, 0, 3"]], note: "[v for v, n in enumerate(counts) for _ in range(n)]", m: ["ages [3, 1, 3, 0, 1, 3]","counters: 1, 2, 0, 3","[0, 1, 1, 3, 3, 3]"] },
+    { tag: "CASE", n: "Timsort", h: "What does sorted() really do?", 
+      p: ["Real data is rarely disordered. Time stamps are nearly in order, a list was sorted and somebody added ten entries at the end. Timsort, written in 2002 by Tim Peters for Python, uses this. It looks for runs, pieces that already rise, and turns strictly falling ones round. Pieces that are too short it extends by insertion sort to 32 to 64 elements. Then it merges the runs, as in merge sort. For a sorted list there is only one run, n − 1 comparisons, O(n).",
+          "Java has taken it over for objects. Since Python 3.11 the merges follow a better plan called Powersort. For your daily work this means: do not fear sorting again after appending, `items.sort()` on a nearly sorted list is cheap. And joining two sorted lists is well done with `sorted(a + b)`: two runs, one merge, linear. The key function is called exactly once per element, so it may be a bit expensive."],
+      c: ["key","Timsort finds runs that are already in order and merges them. Sorted input costs only O(n)."], on: ["done"], o: {"mem":{"l":"Timsort","c":["1,000 sorted numbers + 1 at the end","two runs, one merge","far fewer than n log n comparisons"],"hl":[2]}},
+      f: [["done","mem","good","two runs, one merge"]], note: "items.sort()   # in place, returns None", m: ["1,000 sorted numbers + 1 at the end","two runs, one merge","far fewer than n log n comparisons"] },
+    { tag: "TRADE-OFF", n: "The comparison", h: "Which one would you take when?", 
+      p: ["There is no best one, only conditions. Do equal elements have to keep their order, or do you need a guaranteed time? Merge sort. Is memory tight, and equal ones do not matter? Quicksort with a random pivot, or heapsort if the worst case must be guaranteed too. Small range of whole numbers? Counting. Nearly sorted or very short? Insertion sort. Larger than memory? Sort pieces, then merge. Only the k smallest? A heap.",
+          "In Python you nearly always take `sorted`, since it runs in C and any method in Python itself is ten to a hundred times slower. The real question there is a different one: must I sort at all? For the smallest there is `min`, for the k smallest `heapq.nsmallest`, for the median `statistics.median`, for removing duplicates a set. And a database sorts better than your program, if an index exists."],
+      c: ["key","Ask for conditions: stable, guaranteed, memory, range of values, how much is needed."], on: ["done"], o: {"mem":{"l":"The comparison","c":["only the 10 fastest of a million","heapq.nsmallest(10, …)","O(n log 10) instead of n log n"],"hl":[2]}},
+      f: [["done","mem","good","heapq.nsmallest(10, …)"]], note: "fastest = heapq.nsmallest(10, runners, key=lambda r: r.time)", m: ["only the 10 fastest of a million","heapq.nsmallest(10, …)","O(n log 10) instead of n log n"],
+      table: [["Method","On average, at worst","Memory","Stable"],["insertion","n², n² (nearly sorted: n)","1","yes"],["merge","n log n, n log n","n","yes"],["quick","n log n, n²","log n","no"],["heap","n log n, n log n","1","no"],["counting","n + k, n + k","n + k","with boxes"],["Timsort","n log n, n log n (sorted: n)","n","yes"]] },
+    { tag: "INTERVIEW", n: "“Write merge sort”", h: "In which order do you proceed?", 
+      p: ["Begin with one sentence: “Halve, sort both halves, merge.” Then write `merge` first, since it contains the real work, and test it by hand with [1, 4] and [2, 3]. After that the recursion takes three lines. Speak as you write: base case length 0 or 1, `<=` because of stability, at the end append the rest of both lists. Name the cost without being asked, with the picture of the levels: log n levels, n steps each, a second list.",
+          "Popular follow-up questions: “Without recursion?” Merge from below, first pieces of 1, then 2, 4, 8. “How many inversions does the list have?” Count while merging: if an element comes from the right, it overtakes all that are still waiting on the left. “The k-th smallest without sorting?” Quickselect: partition and then go on in only one side, O(n) on average. All three are small changes to what you have just written."],
+      c: ["key","Write `merge` first, then the recursion. Mention `<=` and the levels yourself."], on: ["join"], o: {"mem":{"l":"“Write merge sort”","c":["“How many inversions?”","right one is taken: + number waiting on the left","O(n log n)"],"hl":[2]}},
+      f: [["join","mem","good","right one is taken: + number waiting on the left"]], note: "inversions += len(left) - i", m: ["“How many inversions?”","right one is taken: + number waiting on the left","O(n log n)"] },
+    { tag: "RECAP", n: "The idea in one sentence", h: "What do you keep?", 
+      p: ["Insertion: push the next one into the sorted left part. Merge: halve, sort, put together, the work is on the way back. Quick: put the pivot in its place, the work is on the way down. Heap: always take the smallest away. Counting: do not compare, calculate the place. Timsort: use what is already in order. If you can say these six sentences, you can derive the code, and that lasts longer than learning by heart.",
+          "The results list of the club is still one line, `sorted` with a key. But now you know why it is stable, why it is fast when the list is nearly in order, and what it could never do. With this the module is complete: complexity, pointers, windows, hashing, chains, stacks, recursion, halving, sorting. In “Data Structures & Algorithms: Advanced” these tools meet trees, graphs and dynamic programming."],
+      c: ["key","Know the sentence, the price and the condition. In real code take `sorted`."], on: ["done"], o: {"mem":{"l":"The idea in one sentence","c":["merge sort","log n levels × n steps","O(n log n), stable, O(n) memory"],"hl":[2]}},
+      f: [["done","mem","good","log n levels × n steps"]], note: "sorted(items, key=..., reverse=...)", m: ["merge sort","log n levels × n steps","O(n log n), stable, O(n) memory"],
+      table: [["Method","Idea","Weakness"],["insertion","push in on the left","large lists"],["merge","halve and put together","needs a second list"],["quick","pivot in its place","bad pivots, not stable"],["heap","take the smallest away","jumps in memory, not stable"],["counting","calculate the place","large range of values"]] },
+  ],
+  code: { title: 'PYTHON', name: "sorts.py", src: `import random
+
+def insertion_sort(a):
+    a = a[:]
+    for i in range(1, len(a)):
+        x, j = a[i], i
+        while j and a[j - 1] > x:
+            a[j] = a[j - 1]             # larger ones move to the right
+            j -= 1
+        a[j] = x
+    return a
+
+def merge(left, right):
+    result, i, j = [], 0, 0
+    while i < len(left) and j < len(right):
+        if left[i] <= right[j]:         # <= keeps it stable
+            result.append(left[i])
+            i += 1
+        else:
+            result.append(right[j])
+            j += 1
+    return result + left[i:] + right[j:]
+
+def merge_sort(a):
+    if len(a) < 2:
+        return a[:]
+    mid = len(a) // 2
+    return merge(merge_sort(a[:mid]), merge_sort(a[mid:]))
+
+def quick_sort(a, low=0, high=None):
+    if high is None:
+        high = len(a) - 1
+    while low < high:
+        pivot = a[random.randint(low, high)]
+        lt, i, gt = low, low, high      # smaller | equal | unknown | larger
+        while i <= gt:
+            if a[i] < pivot:
+                a[lt], a[i] = a[i], a[lt]
+                lt, i = lt + 1, i + 1
+            elif a[i] > pivot:
+                a[gt], a[i] = a[i], a[gt]
+                gt -= 1
+            else:
+                i += 1
+        if lt - low < high - gt:        # recursion only into the smaller side
+            quick_sort(a, low, lt - 1)
+            low = gt + 1
+        else:
+            quick_sort(a, gt + 1, high)
+            high = lt - 1
+    return a
+
+def counting_sort(a, k):
+    counts = [0] * k
+    for x in a:
+        counts[x] += 1
+    return [v for v, n in enumerate(counts) for _ in range(n)]
+
+data = [5, 2, 9, 1, 5, 6]
+print(insertion_sort(data), merge_sort(data))
+print(quick_sort(data[:]), counting_sort(data, 10))
+big = [random.randrange(1000) for _ in range(3000)]
+print(all(f(big) == sorted(big) for f in (merge_sort, lambda a: quick_sort(a[:]), lambda a: counting_sort(a, 1000))))`, out: `[1, 2, 5, 5, 6, 9] [1, 2, 5, 5, 6, 9]
+[1, 2, 5, 5, 6, 9] [1, 2, 5, 5, 6, 9]
+True
+` },
+  codes: [{ title: 'PYTHON', name: "compared.py", src: `import heapq
+from functools import total_ordering
+
+@total_ordering
+class Num:
+    """A number that counts its comparisons."""
+    count = 0
+    def __init__(self, v):
+        self.v = v
+    def __lt__(self, other):
+        Num.count += 1
+        return self.v < other.v
+    def __eq__(self, other):
+        return self.v == other.v
+
+def comparisons(values):
+    Num.count = 0
+    sorted(Num(v) for v in values)
+    return Num.count
+
+n = 1024
+mixed = [i * 379 % n for i in range(n)]          # every number once, well mixed
+print("already sorted:", comparisons(range(n)))
+print("reversed:      ", comparisons(range(n, 0, -1)))
+print("mixed: below n log n?", comparisons(mixed) < n * 10)
+
+runners = [("Ann", 12.1), ("Ben", 11.9), ("Cem", 12.1), ("Dora", 11.9)]
+print([name for name, time in sorted(runners, key=lambda r: r[1])])
+print([name for name, time in sorted(runners, key=lambda r: r[1], reverse=True)])
+print(heapq.nsmallest(2, mixed), list(heapq.merge([1, 4], [2, 3], [0, 9])))
+
+def inversions(a):
+    if len(a) < 2:
+        return a, 0
+    mid = len(a) // 2
+    (left, x), (right, y) = inversions(a[:mid]), inversions(a[mid:])
+    result, i, n = [], 0, x + y
+    for v in right:
+        while i < len(left) and left[i] <= v:
+            result.append(left[i])
+            i += 1
+        n += len(left) - i                       # v overtakes all that still wait
+        result.append(v)
+    return result + left[i:], n
+
+print(inversions([2, 4, 1, 3, 5]))`, out: `already sorted: 1023
+reversed:       1023
+mixed: below n log n? True
+['Ben', 'Dora', 'Ann', 'Cem']
+['Ann', 'Cem', 'Ben', 'Dora']
+[0, 1] [0, 1, 2, 3, 4, 9]
+([1, 2, 3, 4, 5], 3)
+` }],
+  quiz: [["Why does merge sort need `<=` when comparing left and right?",["So that no element is lost","Because of stability: with equal elements the left one goes first","Because it is faster"],1,"With < the result is still sorted, but equal elements may swap."],["Quicksort with the first element as the pivot gets a sorted list. What happens?",["O(n²), and in Python a RecursionError soon","O(n), the best case","O(n log n) as always"],0,"One side is always empty. Choose the pivot at random."],["You want to sort a million ages. What is the cheapest?",["heapsort","quicksort","counting, O(n + 121)"],2,"The range of values is small, so no comparison is needed."]],
+  cheat: ["Insertion: push into the sorted left part; O(n²), nearly sorted O(n).","Merge: halve, sort, merge with `<=`; always O(n log n), O(n) memory, stable.","Quick: random pivot, three regions, both sides; O(n log n) on average, worst O(n²), not stable.","Heap: heapify O(n), n times pop O(log n); not stable.","Counting: small range of values, O(n + k).","Limit for comparing: log₂(n!) ≈ n log n.","`sorted` is Timsort: finds runs, stable, sorted input O(n), key once per element.","Only the k smallest: `heapq.nsmallest`; k-th smallest: quickselect."],
+}),
+/* == end sorting-algorithms == */
 };
