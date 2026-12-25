@@ -1207,4 +1207,246 @@ def check(url, resolve):
     return u.hostname, str(found[0])`],
 ],
 /* == end owasp-python == */
+/* == authorization-python == */
+'authorization-python': [
+  ["m", "What is the difference between authentication and authorisation?", ["None","Authentication: who are you? Authorisation: may you do this?","The first is for people, the second for services","The first is on the server, the second in the browser"], 1, "The first is solved once per session, the second at every request and for every object."],
+  ["m", "Ann is logged in, changes the number in the address and sees Ben’s invoice. What is missing?", ["A longer session number","HTTPS","A check whether this invoice belongs to her","A stronger password"], 2, "This is broken access control, the first place of the OWASP list."],
+  ["m", "What should a policy function return for an action it does not know?", ["No","Yes","The answer of the last request","An empty list"], 0, "Default deny: what no rule allows is forbidden."],
+  ["m", "Why should code ask for permissions and not for roles?", ["Permissions are shorter","Roles must not be stored","It is faster","A new or changed role then needs no change in the code"], 3, "Only the table “role → permissions” changes."],
+  ["m", "Your roles are called `support_de_500` and `support_fr_1000`. What does this tell you?", ["You need more roles","Conditions about the object have been pressed into roles","The names are too short","Everything is fine"], 1, "Country and amount belong into a rule that looks at the order."],
+  ["m", "What does ABAC decide by?", ["The order of the requests","The name of the role only","Properties of person, object and circumstances","Random numbers"], 2, "For example `order.total <= user.limit and order.country == user.country`."],
+  ["m", "For which case are relations (ReBAC) the natural model?", ["Sharing of folders and documents, teams within teams","A shop with one administrator","Password rules","Rate limits"], 0, "The right follows from a path: Ann edits the folder, and the document lies in it."],
+  ["m", "Where does the exact check for an object belong?", ["In the template that shows the button","In the proxy","In the browser","In the service function that loads the object"], 3, "All ways lead through it: page, API, command line and background job."],
+  ["m", "A button is hidden for people without the right. Is this enough?", ["Yes","No, a request can be sent without the button","Yes, if JavaScript is on","Only for administrators"], 1, "It is friendly but no protection."],
+  ["m", "A list is loaded completely, and forbidden rows are removed afterwards. What goes wrong?", ["Nothing","The rows get mixed up","Pages have gaps, counts and sums betray foreign data, and it is slow","The database is locked"], 2, "The rule belongs into the query, from which list, search and sum begin."],
+  ["m", "What does row-level security in PostgreSQL do?", ["The database adds the condition of the policy to each query","It encrypts each row","It locks rows while writing","It stores who has read a row"], 0, "So a forgotten `WHERE tenant_id = …` shows no foreign data."],
+  ["m", "Why must the value `app.tenant` be valid only for the transaction?", ["Otherwise it is too slow","PostgreSQL forbids it otherwise","Because of backups","The connection goes back to the pool, and the next request would inherit it"], 3, "`set_config(name, value, true)` ends with the transaction."],
+  ["m", "Which user is not affected by a normal row-level policy?", ["Each new user","The owner of the table and superusers","The user with the most rows","Nobody"], 1, "So the application gets its own database user, and the table `FORCE ROW LEVEL SECURITY`."],
+  ["m", "What does `WITH CHECK` add in a policy?", ["It checks the types","It checks the password","It stops rows from being written that do not fulfil the condition","It counts the rows"], 2, "`USING` is about which rows can be seen, `WITH CHECK` about those that are written."],
+  ["m", "When does a policy engine such as OPA or Cedar pay off?", ["When several services in different languages need the same rules","For every web page","When there are two roles","If there are no tests"], 0, "For one Python application a module with functions is clearer and can be tested with pytest."],
+  ["m", "Which answer suits a foreign order if its existence should stay secret?", ["200 with an empty body","500","401","404"], 3, "403 would confirm that the number exists."],
+  ["m", "Why should fine rights not stand in a token that is valid for an hour?", ["Tokens cannot contain text","They show the state at the time of issue; a right taken away continues to work","They would be encrypted","Because of the length of the address"], 1, "Rough things such as the tenant may stand in it. The rest is decided with current data."],
+  ["m", "Which tests are most often missing?", ["Those for the start page","Those for administrators","Those which expect that something forbidden does not work","Those for the login"], 2, "If something allowed fails, somebody complains. If something forbidden works, nobody says so."],
+  ["m", "How do you recognise somebody who counts up order numbers?", ["Many refusals from one person within a short time in the log","By the password","By the size of the database","Not at all"], 0, "Therefore refusals are logged with who, what, which object and which rule."],
+  ["m", "How should support help a customer who has a problem in their account?", ["Ask for the password","Reset the password","Use a common administrator account","With a limited, visible and logged change of identity"], 3, "The log then shows both: who acted and for whom."],
+  ["o", `ROLES = {"support": {"read", "refund"}, "stock": {"read"}}
+def has(roles, permission):
+    return any(permission in ROLES.get(r, ()) for r in roles)
+print(has({"stock", "support"}, "refund"), has({"stock"}, "refund"), has({"boss"}, "read"))`, ["True False True","True False False","True True False","KeyError"], 1, "One fitting role is enough. An unknown role has no permissions."],
+  ["o", `RULES = {"read": lambda u, o: o["owner"] == u}
+def can(u, action, o):
+    return RULES.get(action, lambda u, o: False)(u, o)
+o = {"owner": "ann"}
+print(can("ann", "read", o), can("ann", "delete", o))`, ["True True","True KeyError","True False","False False"], 2, "There is no rule for `delete`, so the default applies: no."],
+  ["o", `orders = {1: "ann", 2: "ben"}
+def get(user, id):
+    return 200 if orders.get(id) == user else 404
+print(get("ann", 1), get("ann", 2), get("ann", 3))`, ["200 404 404","200 403 404","200 200 404","200 404 KeyError"], 0, "Foreign and missing look the same, so nobody learns which numbers exist."],
+  ["o", `rows = [("ann", 10), ("ben", 20), ("ann", 30), ("ben", 40)]
+page = [r for r in rows[:2] if r[0] == "ann"]
+right = [r for r in rows if r[0] == "ann"][:2]
+print(len(page), len(right), len(rows))`, ["2 2 4","1 1 4","1 2 2","1 2 4"], 3, "First cutting, then filtering gives a page with gaps. And the 4 betrays foreign rows."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("CREATE TABLE o(t, x); INSERT INTO o VALUES (7,1),(8,2),(7,3);")
+def visible(t):
+    return "(SELECT * FROM o WHERE t = ?)", (t,)
+q, a = visible(7)
+print(db.execute(f"SELECT count(*), sum(x) FROM {q}", a).fetchone())`, ["(3, 6)","(2, 4)","(2, 6)","(1, 2)"], 1, "Count and sum begin with the visible rows, so they are right by themselves."],
+  ["o", `def approve(user, order):
+    return order["total"] <= user["limit"] and order["by"] != user["id"]
+u = {"id": 2, "limit": 500}
+print([approve(u, o) for o in ({"total": 500, "by": 1}, {"total": 501, "by": 1}, {"total": 5, "by": 2})])`, ["[True, True, False]","[False, False, True]","[True, False, False]","[True, False, True]"], 2, "Exactly the limit is allowed. The last is small enough but their own order."],
+  ["o", `edges = {"ann": {"team"}, "team": {"folder"}, "folder": {"doc"}}
+def reach(a, b):
+    return a == b or any(reach(n, b) for n in edges.get(a, ()))
+print(reach("ann", "doc"), reach("doc", "ann"))`, ["True False","True True","False False","RecursionError"], 0, "The right follows from the path ann → team → folder → doc. It has a direction."],
+  ["o", `def update(user, old, new):
+    return old["owner"] == user and new["owner"] == user
+print(update("ann", {"owner": "ann"}, {"owner": "ben"}), update("ann", {"owner": "ben"}, {"owner": "ann"}))`, ["True True","True False","False True","False False"], 3, "Both states are checked. Otherwise somebody pushes an object into a foreign account or takes one."],
+  ["o", `pool = {"tenant": None}
+def request(tenant=None):
+    if tenant is not None:
+        pool["tenant"] = tenant
+    return pool["tenant"]
+print(request(7), request())`, ["7 None","7 7","None None","7 0"], 1, "The second request has forgotten to set the value and inherits the customer of the first one."],
+  ["o", `routes = {"/orders": "can", "/login": None, "/export": None}
+PUBLIC = {"/login"}
+print([p for p, check in routes.items() if check is None and p not in PUBLIC])`, ["['/login', '/export']","[]","['/export']","['/orders']"], 2, "Such a test over all routes finds the forgotten one before the release."],
+  ["o", `class User:
+    is_admin = False
+u = User()
+for k, v in {"name": "Eve", "is_admin": True}.items():
+    setattr(u, k, v)
+print(u.name, u.is_admin)`, ["Eve True","Eve False","AttributeError","None True"], 0, "Mass assignment: whoever takes over all sent fields also takes over this one."],
+  ["o", `token = {"role": "admin", "exp": 100}
+current = {"role": "user"}
+now = 50
+print(token["role"] if now < token["exp"] else "none", current["role"])`, ["user user","none user","admin admin","admin user"], 3, "The token still shows the old state, although the right was taken away long ago."],
+  ["t", "Why is broken access control in first place of the OWASP list?", "Because a missing check cannot be seen. The page works, the tests for the allowed cases are green, and scanners do not know who may see what. In addition the check has to stand at each single way to each object: page, API, export, search, job. One forgotten place is enough, and to use it one only has to change a number in the address. What helps: one place for the rules with the default no, lists from a visible set, a test over all routes, and tests with two customers."],
+  ["t", "Compare RBAC, ABAC and ReBAC.", "RBAC gives people roles and roles permissions. It is easy to explain and to check, but knows nothing about the single object. ABAC decides by a condition over properties of person, object and circumstances, such as amount, country or time; it can do almost everything but is harder to survey. ReBAC derives rights from connections, for example over folders and teams, and suits sharing. In practice I mix them: roles for the rough part, a condition at the object, relations where things are shared."],
+  ["t", "How do you structure authorisation in a Python web application?", "At the edge a dependency checks the login and the rough permission. The rules stand in one module as pure functions, `can(user, action, obj)`, with the default no. The service functions load the object, ask `can`, and change it in the same transaction, so every way passes through it. For lists there is `visible_orders(user)`, which returns a query with the condition, and all searches, counts and exports begin with it. With several customers row-level security in the database is added."],
+  ["t", "How do you prevent one customer from seeing the data of another in a SaaS product?", "In several layers. Each table has `tenant_id`, which comes from the session and never from the request. All queries begin with a function that adds this condition. Below it row-level security in PostgreSQL enforces it, with a value set per transaction and an own database user without special rights. Caches, files and search indexes also carry the tenant in the key. The tests create two customers, and one tries to read, change, delete, list and export the data of the other."],
+  ["t", "What are the traps of row-level security?", "The owner of the table and superusers go around it, so the application needs its own user and the table `FORCE`. The value for the tenant must be set in each transaction and end with it, otherwise a connection from the pool brings the wrong customer. If it is missing, the query must give nothing or an error, not everything. `USING` does not cover writing by itself in every case, so I give `WITH CHECK` too. And the column needs an index, since the condition is added to each query."],
+  ["t", "When do you answer 401, 403 and 404?", "401 if I do not know who is asking: no login, or an expired or invalid one. A new login helps. 403 if I know the person but they may not do it, and if they may know that the thing exists; a new login would not help. 404 if the existence itself is secret, as with foreign orders, because 403 would confirm that the number exists. What is important is that both cases, foreign and missing, look the same, also in the time and in the text. In the log I note the real reason."],
+  ["t", "How do you test permissions?", "On three levels. The policy module gets a table with people, actions and objects, in which every cell says yes or no, written by somebody who knows the business. Then a test over all routes, which fails if one has neither a check nor stands on the short list of public ones. Then tests over HTTP with two customers: B tries everything with the objects of A, also over lists, search and export. In addition a test compares the rule for one object with the condition in the query, so that both do not drift apart."],
+  ["t", "What do you think of a hidden button as a protection?", "It is a matter of friendliness: people should not see what they cannot use. But everything in the browser can be changed, and a request can be sent with curl without any page. So the server has to check every time. I use the same policy for both: the server delivers to the page which actions are allowed for this object, calculated by the same function `can`, and the page shows the buttons accordingly. So display and check fit together, and there is only one rule."],
+  ["t", "Would you introduce a policy engine for your application?", "Only if there is a reason: several services in different languages which need the same rules, customers who define their own rules, or auditors who want to check rules without the code. For one application a Python module with functions is easier to read, faster, and can be tested with pytest. An engine brings a second language, a further service whose failure I have to consider, and the question of how it gets the data. Because everything goes through `can()`, I can change over later without touching the views."],
+  ["t", "How do you give support staff access to customers’ accounts?", "With a change of identity that is limited and visible. The person logs in as themselves with a second factor, chooses the customer, gives a reason or ticket number, and gets a session for perhaps 30 minutes, mostly for reading only. In it both identities stand: who acts and for whom. Dangerous actions such as changing the password or paying out are blocked. Everything is logged with both names, the customer can see it, and a banner in the page shows the state. Passwords are never asked for."],
+  ["c", "A policy with the default no", "Write the class `Policy` with `role(name, *permissions)`, a decorator `rule(permission)` for a condition `f(user, obj)`, and `can(user, permission, obj=None)`. `user` is a dict with `roles` and `tenant`. It is allowed only if one of the roles has the permission (`\"order:*\"` in a role covers all that begin with `order:`), and, if `obj` is given, `obj[\"tenant\"]` is equal to that of the user, and all conditions registered for this permission give True. If a condition raises an exception, the answer is no. The result is always a bool.", `class Policy:
+    def __init__(self):
+        self.roles, self.rules = {}, {}
+
+    def role(self, name, *permissions):
+        self.roles[name] = permissions
+
+    def rule(self, permission):
+        def wrap(f):
+            self.rules[permission] = f
+            return f
+        return wrap
+
+    def can(self, user, permission, obj=None):
+        return any(permission in self.roles[r] for r in user["roles"])`, `p = Policy()
+p.role("buyer", "order:read", "order:cancel")
+p.role("boss", "order:*")
+@p.rule("order:cancel")
+def open_only(user, o):
+    return o["status"] == "open"
+@p.rule("order:cancel")
+def own(user, o):
+    return o["by"] == user["id"] or "boss" in user["roles"]
+assert open_only.__name__ == "open_only"
+ann = {"id": 1, "tenant": 7, "roles": ["buyer"]}
+boss = {"id": 2, "tenant": 7, "roles": ["ghost", "boss"]}
+o = {"tenant": 7, "status": "open", "by": 1}
+assert p.can(ann, "order:read") is True and p.can(ann, "order:read", o) is True
+assert p.can(ann, "order:delete", o) is False and p.can(ann, "stock:read") is False
+assert p.can(boss, "order:delete", o) is True and p.can(boss, "orders:read") is False
+assert p.can({"id": 3, "tenant": 7, "roles": ["ghost"]}, "order:read") is False
+assert p.can(ann, "order:cancel", o) is True
+assert p.can(ann, "order:cancel", {**o, "by": 5}) is False, "both conditions"
+assert p.can(ann, "order:cancel", {**o, "status": "sent"}) is False
+assert p.can(boss, "order:cancel", {**o, "by": 5}) is True
+assert p.can(boss, "order:read", {**o, "tenant": 8}) is False, "the outer border"
+assert p.can(ann, "order:cancel", {"tenant": 7}) is False, "an error in a rule means no"
+@p.rule("order:read")
+def strange(user, o):
+    return "yes"
+assert p.can(ann, "order:read", o) is False, "only True counts"`, `class Policy:
+    def __init__(self):
+        self.roles, self.rules = {}, {}
+
+    def role(self, name, *permissions):
+        self.roles[name] = set(permissions)
+
+    def rule(self, permission):
+        def wrap(f):
+            self.rules.setdefault(permission, []).append(f)
+            return f
+        return wrap
+
+    def can(self, user, permission, obj=None):
+        star = permission.split(":")[0] + ":*"
+        if not any({permission, star} & self.roles.get(r, set()) for r in user["roles"]):
+            return False
+        if obj is None:
+            return True
+        try:
+            return obj["tenant"] == user["tenant"] and all(f(user, obj) is True for f in self.rules.get(permission, ()))
+        except Exception:
+            return False`],
+  ["c", "Rights through folders", "Write `access(user, item, grants, parents, groups)` → `\"edit\"`, `\"view\"` or None. `grants` is a dict `(who, item) → \"view\"|\"edit\"`; `parents` gives item → folder above it; `groups` gives who → set of groups to which they belong (groups can belong to groups, circles are possible). The rights of all groups and of all folders above count, and the strongest wins.", `def access(user, item, grants, parents, groups):
+    return grants.get((user, item))`, `parents = {"doc": "f1", "f1": "root", "note": "root"}
+groups = {"ann": {"dev"}, "dev": {"staff"}, "staff": {"dev"}, "ben": set()}
+grants = {("staff", "root"): "view", ("dev", "f1"): "edit", ("ben", "doc"): "view", ("eve", "f1"): "view", ("eve", "root"): "edit"}
+def a(u, i): return access(u, i, grants, parents, groups)
+assert a("ben", "doc") == "view" and a("ben", "f1") is None, "rights do not go upwards"
+assert a("ann", "doc") == "edit", "group and folder"
+assert a("ann", "note") == "view", "group of a group"
+assert a("ann", "root") == "view"
+assert a("eve", "doc") == "edit", "the strongest wins"
+assert a("nobody", "doc") is None and a("ann", "unknown") is None
+assert access("x", "a", {}, {"a": "b", "b": "a"}, {}) is None, "a circle of folders must end"`, `def access(user, item, grants, parents, groups):
+    who, todo = set(), [user]
+    while todo:
+        w = todo.pop()
+        if w not in who:
+            who.add(w)
+            todo.extend(groups.get(w, ()))
+    items = set()
+    while item is not None and item not in items:
+        items.add(item)
+        item = parents.get(item)
+    found = {grants.get((w, i)) for w in who for i in items}
+    return "edit" if "edit" in found else "view" if "view" in found else None`],
+  ["c", "Only visible rows", "Write the class `Orders(db, user)` for the table `orders(id, tenant, user_id, status, total)` in SQLite. `user` has `id`, `tenant`, `roles`. Visible are the rows of the own tenant, and without the role `\"auditor\"` only the own ones. `list(status=None)` → sorted ids, `get(id)` → `(id, status, total)` or `LookupError`, `total()` → sum (0 without rows), `cancel(id)` sets the status to `cancelled` if the row is visible, belongs to the person themselves and is `open`; otherwise `LookupError` if not visible, else `PermissionError`.", `class Orders:
+    def __init__(self, db, user):
+        self.db, self.user = db, user
+
+    def list(self, status=None):
+        return [r[0] for r in self.db.execute("SELECT id FROM orders ORDER BY id")]
+
+    def get(self, id):
+        return self.db.execute("SELECT id, status, total FROM orders WHERE id = ?", (id,)).fetchone()
+
+    def total(self):
+        return self.db.execute("SELECT sum(total) FROM orders").fetchone()[0]
+
+    def cancel(self, id):
+        self.db.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", (id,))`, `import sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("""CREATE TABLE orders(id, tenant, user_id, status, total);
+INSERT INTO orders VALUES (1,7,1,'open',10),(2,7,1,'sent',20),(3,7,2,'open',40),(4,8,1,'open',80);""")
+def U(id, tenant, *roles): return {"id": id, "tenant": tenant, "roles": set(roles)}
+def raises(exc, f, *a):
+    try:
+        f(*a)
+    except exc:
+        return True
+    return False
+ann, aud, new = Orders(db, U(1, 7)), Orders(db, U(9, 7, "auditor")), Orders(db, U(5, 9, "auditor"))
+assert ann.list() == [1, 2] and ann.list("open") == [1]
+assert aud.list() == [1, 2, 3] and new.list() == []
+assert ann.list("x' OR 1=1 --") == []
+assert ann.get(1) == (1, "open", 10) and aud.get(3) == (3, "open", 40)
+assert raises(LookupError, ann.get, 3) and raises(LookupError, ann.get, 4) and raises(LookupError, aud.get, 4)
+assert (ann.total(), aud.total(), new.total()) == (30, 70, 0)
+assert raises(LookupError, ann.cancel, 3) and raises(LookupError, ann.cancel, 99)
+assert raises(PermissionError, ann.cancel, 2), "already sent"
+assert raises(PermissionError, aud.cancel, 3), "may see it, but not change it"
+ann.cancel(1)
+assert ann.get(1) == (1, "cancelled", 10) and raises(PermissionError, ann.cancel, 1)
+assert db.execute("SELECT count(*) FROM orders WHERE status = 'cancelled'").fetchone() == (1,)`, `class Orders:
+    def __init__(self, db, user):
+        self.db, self.user = db, user
+
+    def _select(self, columns, more="", **args):
+        where = "tenant = :tenant"
+        if "auditor" not in self.user["roles"]:
+            where += " AND user_id = :me"
+        args |= {"tenant": self.user["tenant"], "me": self.user["id"]}
+        return self.db.execute(f"SELECT {columns} FROM orders WHERE {where} {more}", args)
+
+    def list(self, status=None):
+        more = "ORDER BY id" if status is None else "AND status = :status ORDER BY id"
+        return [r[0] for r in self._select("id", more, status=status)]
+
+    def get(self, id):
+        row = self._select("id, status, total", "AND id = :id", id=id).fetchone()
+        if row is None:
+            raise LookupError(id)
+        return row
+
+    def total(self):
+        return self._select("coalesce(sum(total), 0)").fetchone()[0]
+
+    def cancel(self, id):
+        self.get(id)
+        done = self.db.execute("UPDATE orders SET status = 'cancelled' WHERE id = ? AND tenant = ? AND user_id = ? "
+                               "AND status = 'open'", (id, self.user["tenant"], self.user["id"])).rowcount
+        if not done:
+            raise PermissionError(id)`],
+],
+/* == end authorization-python == */
 };

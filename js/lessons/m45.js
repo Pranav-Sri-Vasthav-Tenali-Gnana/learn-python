@@ -937,6 +937,11 @@ def callback():
           "What works is the reverse direction. First: separate instruction and data, then the content does not matter at all, as with parameters in SQL. Second, where this is not possible: a list of what is allowed, checked on the finished result, for example the resolved path or the resolved address. Third: limit the damage. The database user of the web page may not delete tables, the container has no write access, the service cannot reach the inner network."],
       c: ["key","Separate instead of clean. If you must check: allow a list, look at the finished result, not at the spelling."], on: ["in"], o: {"mem":{"l":"Why blocklists fail","c":["forbid 127.0.0.1","http://2130706433/","the same address, past the filter"],"hl":[2]}},
       f: [["in","mem","good","http://2130706433/"]], note: "order_by = {\"price\": \"price\", \"name\": \"name\"}[request.args[\"sort\"]]", m: ["forbid 127.0.0.1","http://2130706433/","the same address, past the filter"] },
+    { tag: "CASE", n: "The first place on the list", h: "Which gap is found most often?", 
+      p: ["Not an injection, but a missing question. `/invoices/1001` shows my invoice; I try 1002 and see that of somebody else. The login was checked, but not whether this invoice is mine. No scanner reports it, because the page works perfectly. The remedy stands in the query itself: `WHERE id = ? AND user_id = ?`, with the user from the session and never from the address. The answer for foreign ones is 404, so that nobody learns which numbers exist.",
+          "Its sister is called mass assignment. `User(**request.json)` or `for k, v in data.items(): setattr(user, k, v)` takes over every field that somebody sends, so also `\"is_admin\": true`. Name the fields that may be changed: a Pydantic model for the input, with `extra=\"forbid\"`, separate from the model of the database. The same holds for the output, or the password hash travels along in the JSON. The lesson on authorisation goes deeper into this."],
+      c: ["key","Logged in is not allowed. Ask at each object: is this theirs? And take only named fields."], on: ["code"], o: {"mem":{"l":"The first place on the list","c":["GET /invoices/1002 with my login","WHERE id = ? AND user_id = ?","404"],"hl":[2]}},
+      f: [["code","mem","good","WHERE id = ? AND user_id = ?"]], note: "class ProfileIn(BaseModel, extra=\"forbid\"): name: str; city: str", m: ["GET /invoices/1002 with my login","WHERE id = ? AND user_id = ?","404"] },
     { tag: "CASE", n: "Failing closed", h: "What happens in your code when something goes wrong?", 
       p: ["The edition of 2025 has a new point: wrong handling of exceptional cases. The typical piece: `try: return check(user) except Exception: return True`, written by somebody whose test failed. If the permission service does not answer, everybody is let in. Fail closed: if in doubt, no. The same applies to a missing setting: `os.environ[\"SECRET_KEY\"]` stops at the start, while `os.environ.get(\"SECRET_KEY\", \"dev\")` runs in production with a key that stands in the repository.",
           "Then what the outside sees. A traceback shows paths, versions, SQL and sometimes values; the debugger of Werkzeug even runs code. So `debug=False`, `DEBUG = False`, and to the user a short message with a number under which you find the whole thing in your log. Do not write passwords, tokens or complete requests into the log. And `assert` is no check of permissions: with `python -O` it disappears."],
@@ -955,8 +960,8 @@ def callback():
     { tag: "RECAP", n: "The rules", h: "What do you take along?", 
       p: ["Data from outside must never become an instruction. For SQL there are parameters, for programs lists, for templates values, and for formats those that can only contain data. Where a text has to be checked, check the finished result against what is allowed: the resolved path below the folder, the resolved address outside your network. Blocklists of characters are always incomplete.",
           "On an error the answer is no, and the outside learns nothing of the inside. Packages are foreign code: lock, audit, look at them. And assume that one line of defence breaks, so give each part only the rights that it needs. Put Ruff’s `S` rules and `pip-audit` into the pipeline today; both together take a quarter of an hour, and they find the mistakes that people overlook when they are tired."],
-      c: ["key","Separate, allow, resolve and compare, fail closed, few rights."], on: ["in"], o: {"mem":{"l":"The rules","c":["search the project","shell=True, pickle, f\"SELECT, yaml.load, \\\\| safe, verify=False","each hit needs a reason"],"hl":[2]}},
-      f: [["in","mem","good","shell=True, pickle, f\"SELECT, yaml.load, \\\\| safe, verify=False"]], note: "ruff check --select S .", m: ["search the project","shell=True, pickle, f\"SELECT, yaml.load, \\\\| safe, verify=False","each hit needs a reason"],
+      c: ["key","Separate, allow, resolve and compare, fail closed, few rights."], on: ["in"], o: {"mem":{"l":"The rules","c":["search the project","shell=True, pickle, f\"SELECT, yaml.load, Markup(, verify=False","each hit needs a reason"],"hl":[2]}},
+      f: [["in","mem","good","shell=True, pickle, f\"SELECT, yaml.load, Markup(, verify=False"]], note: "ruff check --select S .", m: ["search the project","shell=True, pickle, f\"SELECT, yaml.load, Markup(, verify=False","each hit needs a reason"],
       table: [["Place","Safe pattern"],["SQL","parameters"],["shell","list, no `shell=True`"],["template","value, `autoescape`"],["file","`resolve()` + `is_relative_to`"],["address","list of hosts, checked IP"]] },
   ],
   code: { title: 'PYTHON', name: "separate.py", src: `import json
@@ -1136,4 +1141,194 @@ input as a value:    Hello {{ 7 * 7 }}
   cheat: ["SQL: `execute(\"… WHERE id = ?\", (id,))`; column names from a dictionary.","Shell: `subprocess.run([\"prog\", \"--\", name])`, never `shell=True` with foreign text.","Templates: `autoescape` on, input as a value, never `render_template_string(f\"…\")`, be careful with `| safe`.","Loading: `json`, `yaml.safe_load`, `ast.literal_eval`; never `pickle`, `eval` on foreign data.","Files: `p = (base / name).resolve(); p.is_relative_to(base)`; tar with `filter=\"data\"`; limit sizes.","SSRF: list of hosts; or https only, every resolved address `is_global`, check each redirect.","Errors: in doubt no; `DEBUG = False`; no `assert` for permissions; settings with `os.environ[\"X\"]`.","Pipeline: `ruff check --select S`, `pip-audit`, lock file with hashes."],
 }),
 /* == end owasp-python == */
+/* == authorization-python == */
+'authorization-python': lesson({
+  min: 30,
+  learn: ["Separate “who are you” from “may you do this”","Build roles (RBAC) and see where they end","Decide by attributes and relations (ABAC, ReBAC)","Filter lists in the query and not afterwards","Isolate customers with row-level security in PostgreSQL","Keep the rules in one place, test them, and log the decisions"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["who","Person","user","known since the login"],["pol","Policy","shield","one place for all rules"],["obj","Object","file","order 99 of customer 8"],["db","Database","db","filters every row"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Logged in is not allowed", h: "What is still open after the login?", 
+      p: ["The login answers “who are you?”. After it comes a second question, at each single request: “may you do this, with this object?”. The first is called authentication, the second authorisation. The first you solve once and with a library. The second runs through your whole application, depends on your business, and no library knows that a clerk may cancel orders only up to 500 euros and only in their own branch.",
+          "That is why it is the most common gap: broken access control stands in first place of the OWASP list. It cannot be seen in the finished page, since everything works. One notices it only when somebody changes a number in the address. In this lesson we build a policy for a shop with several customers, from simple roles to rules about single rows, and at the end the database helps so that a forgotten check does no damage."],
+      c: ["key","401: I do not know you. 403: I know you, but no. Both questions belong to every request."], on: ["pol"], o: {"mem":{"l":"Logged in is not allowed","c":["Ann, logged in, wants order 99","whose is it, and what may she do?","allowed or 404"],"hl":[2]}},
+      f: [["pol","mem","good","whose is it, and what may she do?"]], note: "can(user, \"cancel\", order)      # who, what, with which object", m: ["Ann, logged in, wants order 99","whose is it, and what may she do?","allowed or 404"] },
+    { tag: "PROBLEM", n: "Rules everywhere", h: "What is wrong with if user.is_admin in each view?", 
+      p: ["It begins with one line in one view. A year later there are sixty places: `if user.is_admin or user.id == order.user_id`, here with branch, there without, and the export for CSV has forgotten it completely. When the shop introduces a role “support”, somebody has to find all sixty. Nobody can answer the question “who may see invoices?” without reading the whole program. And each new route is open until somebody remembers to protect it.",
+          "So collect the rules in one place: a function `can(user, action, obj)`, which gives yes or no, and which everybody calls. It is a pure function without a database and without a web framework, and therefore can be tested in milliseconds with a table of a hundred cases. The views only ask. And the default is no: an unknown action, an unknown role, a missing rule, all of this is refused."],
+      c: ["key","One function decides, all others ask. What no rule allows is forbidden."], bad: ["pol"], o: {"mem":{"l":"Rules everywhere","c":["60 scattered ifs","one module policy.py","“who may see invoices?” is answered in one place"],"hl":[2]}},
+      f: [["pol","mem","bad","one module policy.py"]], note: "if not can(user, \"invoice:read\", invoice): raise NotFound", m: ["60 scattered ifs","one module policy.py","“who may see invoices?” is answered in one place"] },
+    { tag: "CONCEPT", n: "Roles", h: "How far do you get with RBAC?", 
+      p: ["Role-based access control: a person has roles, a role has permissions, and the code asks only for the permission. `support` has `order:read` and `order:refund`, `warehouse` has `order:read` and `stock:write`. The important point is the last half sentence. Whoever asks for the role in the code, `if \"support\" in user.roles`, has to change the code for each new role. Whoever asks for `order:refund` changes only one table.",
+          "Roles fit well to what people do in a company, they are easy to explain and to check: who left the team loses the role. Django brings all this with it: `Group`, `Permission`, `user.has_perm(\"shop.refund_order\")`. Give each role as little as possible, and the administrator should be a role for a few minutes and not for everyday work. Who may give out roles is itself a permission, otherwise somebody makes themselves an administrator."],
+      c: ["key","People have roles, roles have permissions, the code asks for permissions."], on: ["who"], o: {"mem":{"l":"Roles","c":["Ann → support → order:refund","the code asks “order:refund?”","yes"],"hl":[2]}},
+      f: [["who","mem","good","the code asks “order:refund?”"]], note: "ROLES = {\"support\": {\"order:read\", \"order:refund\"}, \"warehouse\": {\"order:read\", \"stock:write\"}}", m: ["Ann → support → order:refund","the code asks “order:refund?”","yes"] },
+    { tag: "PROBLEM", n: "Where roles end", h: "Why do we suddenly have 200 roles?", 
+      p: ["“Support may refund, but only up to 500 euros, only in their own country, and not their own orders.” With roles alone this becomes `support_de_500`, then `support_fr_500`, `support_de_1000`, and soon there are more roles than people. The reason: a role says something about the person, but the rule here speaks about the object, the amount and the relation between the two. That does not fit into a name.",
+          "The sign that you have reached this point: names of roles contain countries, amounts, customers or project numbers. Then the role should stay rough, and the rest moves into a rule that looks at the object. By the way, even the simplest rule of all, “everybody sees only their own orders”, is no role. This is why a pure role system in a web shop never suffices, and why the check `has_perm` alone does not protect any order."],
+      c: ["warn","`has_perm(\"order:read\")` does not say which orders. Without a look at the object every order is open."], bad: ["who"], o: {"mem":{"l":"Where roles end","c":["support_de_500, support_fr_500, …","the condition is about the object","a rule instead of a role"],"hl":[2]}},
+      f: [["who","mem","bad","the condition is about the object"]], note: "\"may read orders\" ≠ \"may read THIS order\"", m: ["support_de_500, support_fr_500, …","the condition is about the object","a rule instead of a role"] },
+    { tag: "CONCEPT", n: "Attributes and relations", h: "How do ABAC and ReBAC decide?", 
+      p: ["With attributes (ABAC) the rule is a condition over person, action, object and circumstances: `order.country == user.country and order.total <= 500 and order.user_id != user.id`. In Python this is simply a function. It can do everything, including the time of day or the second factor, but it is harder to look through: “show me all who may see this order” cannot be read off a condition.",
+          "With relations (ReBAC) the right follows from connections, as in Google Drive: Ann is an editor of the folder, the document lies in the folder, so Ann may edit the document. Permission is a path in a graph. For sharing, teams within teams and folders this is the natural model; Google described it as Zanzibar, and OpenFGA and SpiceDB are open implementations of it. For most applications a mixture is enough: roles for the rough part, conditions and a few relations for the object."],
+      c: ["key","RBAC looks at the person, ABAC at properties, ReBAC at connections. Most applications mix them."], on: ["pol"], o: {"mem":{"l":"Attributes and relations","c":["Ann edits folder F, document D lies in F","path from Ann to D","may edit D"],"hl":[2]}},
+      f: [["pol","mem","good","path from Ann to D"]], note: "allowed = role_allows(user, action) and rule(user, order)", m: ["Ann edits folder F, document D lies in F","path from Ann to D","may edit D"],
+      table: [["Model","Question","Fits"],["RBAC","which role?","departments, admin pages"],["ABAC","which properties?","amounts, countries, times"],["ReBAC","which connection?","sharing, folders, teams"]] },
+    { tag: "CASE", n: "At which place?", h: "View, service or database: where do you check?", 
+      p: ["At the edge you can only check roughly: is somebody logged in, do they have the permission at all? In FastAPI this is a dependency, in Django a decorator. The object is not loaded there yet. The real check belongs into the service function that loads and changes, because each way leads through it: the web page, the API, the command line, the background job. If it stands only in the view, the job of tomorrow will forget it.",
+          "The user in the interface sees no button that they may not use; this is friendly but no protection, since a request can be sent without the button. And for writing: load, check and change in one transaction, or something can change between the check and the action. An old trap for updates is that you must check both states: the order as it is, and the order as it is to be, or somebody moves their order into a foreign account."],
+      c: ["key","Rough at the edge, exact where the object is loaded. A hidden button is no protection."], on: ["pol"], o: {"mem":{"l":"At which place?","c":["web page, API and job","all call orders.cancel(user, id)","one check for all ways"],"hl":[2]}},
+      f: [["pol","mem","good","all call orders.cancel(user, id)"]], note: "def cancel(user, order_id): order = load(...); require(user, \"order:cancel\", order); …", m: ["web page, API and job","all call orders.cancel(user, id)","one check for all ways"] },
+    { tag: "PROBLEM", n: "Lists", h: "Why is checking each object not enough?", 
+      p: ["`can(user, \"read\", order)` answers for one order. But the page shows a list, the search has hits, the export 10,000 rows, and the statistics a sum. If you load everything and throw away the forbidden ones afterwards, the page contains 3 instead of 20 entries, the count “1,204 hits” betrays foreign data, and it is slow. If you forget the filter once, everything is open, as in the CSV export of the third step.",
+          "So for lists the rule has to become a condition in the query: `visible_orders(user)` returns a query that already contains only what is allowed, and all lists, searches, sums and exports begin with it. Even loading by number goes through it: `visible_orders(user).get(id)`, and a foreign one is simply not there, which gives the right 404 by itself. The only danger is that the two versions of the rule, for one and for many, drift apart; a test compares them."],
+      c: ["key","Every query begins with “what may this person see?”, and never with all rows."], bad: ["db"], o: {"mem":{"l":"Lists","c":["Order.all()","visible_orders(user)","list, search, sum and export are right at once"],"hl":[2]}},
+      f: [["db","mem","bad","visible_orders(user)"]], note: "visible_orders(user).filter(status=\"open\").count()", m: ["Order.all()","visible_orders(user)","list, search, sum and export are right at once"] },
+    { tag: "SOLUTION", n: "Row-level security", h: "How does the database itself protect the customers?", 
+      p: ["Your software serves many companies from one database, and each table has a column `tenant_id`. One forgotten `WHERE tenant_id = …` shows company A the invoices of B: the worst case for such a product. PostgreSQL can enforce it. `ALTER TABLE orders ENABLE ROW LEVEL SECURITY` and `CREATE POLICY … USING (tenant_id = current_setting('app.tenant')::int)`. From then on each query sees only fitting rows, even `SELECT * FROM orders` without a condition.",
+          "At the start of each transaction the application sets the value: `SELECT set_config('app.tenant', %s, true)`. The `true` means only for this transaction, and that is important with a connection pool: otherwise the next request inherits the customer of the last one. Two more traps: the owner of a table and superusers are not affected, so use a separate database user and `FORCE ROW LEVEL SECURITY`. And `WITH CHECK` also stops the writing of foreign rows."],
+      c: ["key","The database adds the condition to every query, even to the one in which you forgot it."], on: ["db"], o: {"mem":{"l":"Row-level security","c":["SELECT * FROM orders, app.tenant = 7","the policy filters","only rows of customer 7"],"hl":[2]}},
+      f: [["db","mem","good","the policy filters"]], note: "SELECT set_config('app.tenant', '7', true);   -- true: only this transaction", m: ["SELECT * FROM orders, app.tenant = 7","the policy filters","only rows of customer 7"] },
+    { tag: "TRADE-OFF", n: "Policy engines", h: "When do you take Casbin, OPA or Cedar?", 
+      p: ["A policy engine moves the rules out of the code into files or a service of their own. Casbin is a library with a small model language and has a Python version. OPA is a service with the language Rego, much used for Kubernetes and for infrastructure. Cedar, from AWS, has a language made for permissions that can be analysed. OpenFGA and SpiceDB store relations. The gain: many services in different languages use the same rules, and they can be changed and checked without a new release.",
+          "The price: another language, one more part that has to run (and what if it does not answer? then no), and above all the data. The engine must know that order 99 belongs to customer 8, so you send it along or keep it there twice. For one Python application with thirty rules a module `policy.py` is clearer, faster and can be tested with pytest. Begin there. If you hide it behind `can()`, you can exchange it later."],
+      c: ["key","One application: a Python module. Many services with common rules: an engine."], on: ["pol"], o: {"mem":{"l":"Policy engines","c":["30 rules, one application","policy.py + pytest","no further service, no second language"],"hl":[2]}},
+      f: [["pol","mem","good","policy.py + pytest"]], note: "enforcer.enforce(\"ann\", \"orders/99\", \"read\")      # Casbin", m: ["30 rules, one application","policy.py + pytest","no further service, no second language"] },
+    { tag: "CASE", n: "Rights for a short time", h: "How do support and administrators work without holding all the keys?", 
+      p: ["Somebody in support has to look into a customer’s account, and an engineer has to repair a broken row at night. The easy solution is an account that may do everything, all year round. If it is stolen, everything is lost, and the log only says “admin”. The better one: everyday accounts have few rights, and the powerful one is borrowed. With a reason, for thirty minutes, with a second factor, and after that it is over by itself.",
+          "If support acts for a customer, both names stand in the session: who acts and for whom. The customer’s rights apply, usually for reading only, and changing the password or paying out stays blocked. A banner shows the state, so that nobody forgets it. For the really rare emergency there is a sealed account whose use wakes somebody up. All this costs an afternoon, and it answers the question that comes after every incident: who was it?"],
+      c: ["key","Powerful rights are borrowed, not owned: with a reason, an end and two names in the log."], on: ["who"], o: {"mem":{"l":"Rights for a short time","c":["support, ticket 512, 30 minutes","acts for customer 8, reading only","log: “Ben for customer 8”"],"hl":[2]}},
+      f: [["who","mem","good","acts for customer 8, reading only"]], note: "session = {\"user\": 8, \"actor\": \"ben\", \"reason\": \"ticket 512\", \"until\": now + 1800, \"scope\": \"read\"}", m: ["support, ticket 512, 30 minutes","acts for customer 8, reading only","log: “Ben for customer 8”"] },
+    { tag: "THEORY", n: "Tests and traces", h: "How do you know that the rules are right?", 
+      p: ["With a table. Rows are people, columns are actions, and in each cell stands yes or no, written by hand by somebody who knows the business. The test goes through all cells, also and above all through the noes, since what is forbidden nobody notices in everyday work. Then a second kind: a test that goes through all routes of the application and fails if one has no check. So a new route cannot be forgotten.",
+          "For the object level each test needs two customers: A creates something, B tries to read, change, delete, list and export it, and every time nothing may come back. In operation you log each refusal and each use of a powerful right with who, what, which object, and which rule. Many refusals from one person in a minute are a signal: somebody is counting up numbers. And once a quarter look at who has which role, for rights collect like dust."],
+      c: ["key","Test the noes: a table for the rules, two customers for the objects, a test over all routes."], on: ["pol"], o: {"mem":{"l":"Tests and traces","c":["customer B asks for the order of A","read, change, list, export","nothing, five times"],"hl":[2]}},
+      f: [["pol","mem","good","read, change, list, export"]], note: "for route in app.routes: assert is_protected(route) or route.path in PUBLIC", m: ["customer B asks for the order of A","read, change, list, export","nothing, five times"] },
+    { tag: "INTERVIEW", n: "“Design the permissions for a B2B shop”", h: "How do you proceed?", 
+      p: ["Begin with questions: who are the kinds of people, what are the objects, who shares with whom, how many customers? Then in layers: “The customer company is the outer border; I enforce it with `tenant_id` in each table and row-level security. Within it roles such as buyer, approver, administrator, which map to permissions. Conditions at the object: an approver approves only up to their limit and not their own order. Everything in one policy module, default no, called from the service layer. Lists come from `visible_…(user)`.”",
+          "Follow-ups: “RBAC or ABAC?” Roles for the rough part, conditions for the object. “404 or 403?” 404 if already the existence is a secret, 403 if the person knows of it and should be able to ask for the right. “Where are the rights kept, in the token?” Rough ones at most, for the token shows the state from ten minutes ago. “How do you help a customer as support?” With a visible, limited and logged change of identity, never with their password."],
+      c: ["key","From outside to inside: tenant, role, object. Then lists, tests and logs."], on: ["who"], o: {"mem":{"l":"“Design the permissions for a B2B shop”","c":["approver, limit 5,000, own order","the role says yes, the condition no","refused, with a reason in the log"],"hl":[2]}},
+      f: [["who","mem","good","the role says yes, the condition no"]], note: "tenant → role → condition → default no", m: ["approver, limit 5,000, own order","the role says yes, the condition no","refused, with a reason in the log"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Authorisation asks at each request: may this person do this with this object? The answer is given by one pure function, whose default is no. Roles describe what people do, and the code asks for permissions, not for roles. As soon as amounts, countries or ownership occur, a condition at the object belongs to it, and no further role.",
+          "Lists, searches, sums and exports begin with what is visible. If several customers live in one database, row-level security is the net under it, set anew in each transaction. The check stands where the object is loaded, so that every way passes through it. And the tests ask above all what must not work, with two customers and a table of noes. Then broken access control is no longer the first item on your list."],
+      c: ["key","One function, default no; filter lists in the query; test with two customers."], on: ["pol"], o: {"mem":{"l":"The rules","c":["a new route is written","can() or visible_…(), a test with customer B","only then finished"],"hl":[2]}},
+      f: [["pol","mem","good","can() or visible_…(), a test with customer B"]], note: "five attempts by customer B: read, change, delete, list, export", m: ["a new route is written","can() or visible_…(), a test with customer B","only then finished"],
+      table: [["Question","Place"],["logged in?","middleware, dependency"],["may they do it at all?","role → permission"],["with this object?","`can(user, action, obj)`"],["which rows?","`visible_orders(user)`"],["and if I forget it?","row-level security"]] },
+  ],
+  code: { title: 'PYTHON', name: "policy.py", src: `from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class User:
+    id: int
+    tenant: int
+    roles: frozenset = frozenset()
+    limit: int = 0
+
+@dataclass(frozen=True)
+class Order:
+    id: int
+    tenant: int
+    user_id: int
+    total: int
+
+ROLES = {"buyer": {"order:read", "order:create"},
+         "approver": {"order:read", "order:read_all", "order:approve"},
+         "auditor": {"order:read", "order:read_all"}}
+
+RULES = {}                                               # action -> function(user, obj)
+def rule(action):
+    return lambda f: RULES.setdefault(action, f)
+
+@rule("order:read")
+def _(user, order):
+    return order.user_id == user.id or has(user, "order:read_all")
+
+@rule("order:approve")
+def _(user, order):                                      # amount, and nobody approves their own order
+    return order.total <= user.limit and order.user_id != user.id
+
+def has(user, permission):
+    return any(permission in ROLES.get(r, ()) for r in user.roles)
+
+def can(user, action, obj):
+    if user.tenant != obj.tenant:                        # the outer border, before everything else
+        return False
+    condition = RULES.get(action)
+    return has(user, action) and condition is not None and condition(user, obj)      # default: no
+
+ann = User(1, tenant=7, roles=frozenset({"buyer"}))
+ben = User(2, tenant=7, roles=frozenset({"approver"}), limit=5000)
+eve = User(3, tenant=8, roles=frozenset({"approver", "auditor"}), limit=10**6)
+order = Order(99, tenant=7, user_id=1, total=1200)
+
+print(f"{'':16}ann   ben   eve (other company)")
+for action in ("order:read", "order:approve", "order:delete"):
+    print(f"{action:16}" + "  ".join("yes " if can(u, action, order) else "-   " for u in (ann, ben, eve)))
+print("above the limit:", can(ben, "order:approve", replace(order, total=5001)))
+print("own order:      ", can(ben, "order:approve", replace(order, user_id=2)))`, out: `                ann   ben   eve (other company)
+order:read      yes   yes   -   
+order:approve   -     yes   -   
+order:delete    -     -     -   
+above the limit: False
+own order:       False
+` },
+  codes: [{ title: 'PYTHON', name: "visible_rows.py", src: `import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+    CREATE TABLE orders(id INTEGER PRIMARY KEY, tenant, user_id, total);
+    INSERT INTO orders VALUES (1,7,1,100), (2,7,1,250), (3,7,2,900), (4,8,3,5000), (5,8,3,70);
+""")
+
+def visible_orders(user):                                # every query begins here
+    where, args = "tenant = :tenant", {"tenant": user["tenant"]}
+    if "auditor" not in user["roles"]:
+        where += " AND user_id = :me"
+        args["me"] = user["id"]
+    return f"(SELECT * FROM orders WHERE {where})", args
+
+def get(user, order_id):
+    source, args = visible_orders(user)
+    return db.execute(f"SELECT id, total FROM {source} WHERE id = :id", {**args, "id": order_id}).fetchone()
+
+def summary(user):
+    source, args = visible_orders(user)
+    return db.execute(f"SELECT count(*), sum(total) FROM {source}", args).fetchone()
+
+def allowed(user, row):                                  # the same rule for ONE object
+    return row[1] == user["tenant"] and ("auditor" in user["roles"] or row[2] == user["id"])
+
+ann = {"id": 1, "tenant": 7, "roles": set()}
+cleo = {"id": 9, "tenant": 7, "roles": {"auditor"}}
+print("ann:  own", get(ann, 1), "| a colleague’s", get(ann, 3), "| other company", get(ann, 4))
+print("cleo:", get(cleo, 3), "| other company", get(cleo, 4))
+print("count and sum:", summary(ann), summary(cleo))
+
+rows = db.execute("SELECT * FROM orders").fetchall()     # do both versions of the rule agree?
+for user in (ann, cleo):
+    assert {r[0] for r in rows if allowed(user, r)} == {r[0] for r in rows if get(user, r[0])}
+print("rule for one and rule for many agree")`, out: `ann:  own (1, 100) | a colleague’s None | other company None
+cleo: (3, 900) | other company None
+count and sum: (2, 350) (3, 1250)
+rule for one and rule for many agree
+` }, { title: 'PYTHON', name: "row_level.sql", norun: true, src: `-- PostgreSQL (no server here: shown, not run)
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders FORCE ROW LEVEL SECURITY;             -- also for the owner of the table
+
+CREATE POLICY tenant_only ON orders
+    USING      (tenant_id = current_setting('app.tenant')::int)      -- which rows are visible
+    WITH CHECK (tenant_id = current_setting('app.tenant')::int);     -- which may be written
+
+-- the application, at the beginning of EVERY transaction:
+BEGIN;
+SELECT set_config('app.tenant', '7', true);              -- true: ends with the transaction
+SELECT * FROM orders;                                    -- only customer 7, without a WHERE
+INSERT INTO orders (tenant_id, total) VALUES (8, 10);    -- error: violates row-level security
+ROLLBACK;` }],
+  quiz: [["Why should the code ask for `order:refund` and not for the role `support`?",["Because roles are secret","A new role then needs only a change in one table","It is shorter"],1,"Roles map to permissions. The code does not have to know which roles exist."],["A list shows only allowed orders, but the count says 1,204 hits. What is wrong?",["The filter happens after loading instead of in the query","The count is cached","Nothing"],0,"Every list, search and sum must begin with what this person may see."],["Why `set_config('app.tenant', …, true)` with `true`?",["It is faster","It switches the policy on","The value ends with the transaction, so the next request on this connection does not inherit it"],2,"Connections come from a pool and are used again by others."]],
+  cheat: ["`can(user, action, obj)`: one pure function, default no, called where the object is loaded.","RBAC: people → roles → permissions; the code asks for permissions.","Amount, country, owner → a condition at the object (ABAC), no new role. Sharing, folders → relations (ReBAC).","Lists, search, count, export: always from `visible_orders(user)`.","Several customers: `tenant_id` everywhere + row-level security, `set_config(…, true)` per transaction, `FORCE`.","404 if the existence is secret, 403 if known, 401 if not logged in.","Tests: table with noes, customer B against objects of A, every route protected.","Policy engine (Casbin, OPA, Cedar, OpenFGA) only when several services share rules."],
+}),
+/* == end authorization-python == */
 };
