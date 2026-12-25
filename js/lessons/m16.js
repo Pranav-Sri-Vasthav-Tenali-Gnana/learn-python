@@ -952,4 +952,172 @@ stop in fee_checked {'days': -2}
   cheat: ["Traceback: read from the bottom up, stop at your own code.","`print(f\"{x=}\")` for one question, `breakpoint()` for many.","n over, s into, r to the end of the function, c on, q quit.","w where, u to the caller, d back. p value, a arguments, ll source.","b fee, days < 3 stops only if true. tbreak works once.","After a crash: pdb.pm(), %debug, python -m pdb file.py, pytest --pdb.","Running process (3.14): python -m pdb -p PID, same version on both sides.","Smallest case first, then a failing test, then the repair."],
 }),
 /* == end debugging-pdb == */
+/* == style-ruff == */
+'style-ruff': lesson({
+  min: 28,
+  learn: ["Apply the rules of PEP 8 that matter in reviews","Choose names and write docstrings that help the reader","Separate the work of a formatter from the work of a linter","Say what a linter finds and what it can never find","Introduce Ruff in an old project without chaos"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["read","Reader","user","reads more than you write"],["fmt","Formatter","layers","spaces, lines, quotes"],["lint","Linter","search","suspicious patterns"],["gate","Pipeline","shield","checks each change"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Twice the same function", h: "Who is the code written for?", 
+      p: ["A café has the function `def f(l,x=[]): x.append(l) ; return x`. It works in the first test. Next to it stands another version, `add_drink(drink, order=None)`, with two lines more and a sentence of description. For Python there is hardly a difference. For the colleague who has to change it in March there is a big one: in the second version the purpose is clear, and one mistake that hides in the first is missing.",
+          "Code is read far more often than it is written, by others and by yourself half a year later. Style therefore saves reading time; it is not decoration. A part of it can be left to tools: a formatter places spaces and lines, a linter looks for suspicious patterns. The other part stays with you, above all good names. This lesson shows where the border between the two runs."],
+      c: ["key","Python accepts nearly any style. The reader does not."], on: ["read"], o: {"mem":{"l":"Twice the same function","c":["f(l, x=[])","read by a colleague","add_drink(drink, order=None)"],"hl":[2]}},
+      f: [["read","mem","good","read by a colleague"]], note: "def add_drink(drink, order=None):", m: ["f(l, x=[])","read by a colleague","add_drink(drink, order=None)"] },
+    { tag: "THEORY", n: "The common convention", h: "What does PEP 8 really demand?", 
+      p: ["PEP 8 is the style guide for the code of Python itself, and nearly all projects have taken it over. The core fits into a few lines: four spaces per level, two empty lines between functions, spaces around operators, imports at the top in three groups, first the standard library, then installed packages, then your own. Compare with None by using `is None`. A bare `except:` is not wanted.",
+          "It also contains a sentence that many forget: consistency inside a project is more important than the guide itself. So nobody should rewrite an old module only because of it. For the length of a line the guide says 79 characters and allows teams to agree on up to 99. The formatters Black and Ruff use 88. The number is not important. What counts is that nobody has to discuss it again in every review."],
+      c: ["key","Agree once, let tools do it, and never discuss it again."], on: ["read"], o: {"mem":{"l":"The common convention","c":["import order, spaces, line length","PEP 8","the same look everywhere"],"hl":[2]}},
+      f: [["read","mem","good","PEP 8"]], note: "if order is None:", m: ["import order, spaces, line length","PEP 8","the same look everywhere"] },
+    { tag: "CONCEPT", n: "A good name", h: "Which part can no tool do for you?", 
+      p: ["The form of names is quickly learned: `add_drink` for functions and variables, `CoffeeOrder` for classes, `MAX_DRINKS` for constants, `_prices` for what is internal. A linter can check that. The content it cannot check. `data`, `tmp`, `process` and `l` follow all the rules and say nothing. In our function `l` is a drink and `x` an order, and only the author knew it.",
+          "A few habits help. Lists get a plural, `drinks`, and a single element the singular. Conditions read like a question, `is_paid`, `has_milk`. A unit belongs in the name, `timeout_seconds`, `price_cents`, because mixing up euros and cents is expensive. Short names are fine where the way is short, such as `i` in a loop of two lines. And if you cannot find a name for a function, it often does two things."],
+      c: ["key","A tool checks the form of a name. Whether it tells the truth, only you know."], on: ["read"], o: {"mem":{"l":"A good name","c":["l, x","say what it is","drink, order"],"hl":[2]}},
+      f: [["read","mem","good","say what it is"]], note: "price_cents = 280", m: ["l, x","say what it is","drink, order"] },
+    { tag: "CONCEPT", n: "One sentence first", h: "What belongs in a docstring?", 
+      p: ["A text in the first line of a function is its docstring. Python keeps it in `__doc__`, and `help()`, the editor and documentation tools show it. PEP 257 describes the form: three double quotes, first a short sentence that says what the function does, ending with a full stop. If more is needed, an empty line follows, and then parameters, errors and special cases.",
+          "Say what the caller cannot see from the name and the types. “Adds a drink. Creates a new order if none is given.” is useful. “This function adds a drink to the order” above `add_drink(drink, order)` is only noise. A comment with `#` has another task: it explains why the code does something unexpected. What it does is already in the code, and a comment that repeats it will sooner or later be wrong."],
+      c: ["key","The docstring helps the caller, the comment explains a surprising why."], on: ["read"], o: {"mem":{"l":"One sentence first","c":["help(add_drink)","reads __doc__","the first sentence"],"hl":[2]}},
+      f: [["read","mem","good","reads __doc__"]], note: "\"\"\"Add a drink. Creates a new order if none is given.\"\"\"", m: ["help(add_drink)","reads __doc__","the first sentence"] },
+    { tag: "CONCEPT", n: "Nobody counts spaces", h: "What does a formatter change?", 
+      p: ["`ruff format` reads a file and writes it again in one fixed style: spaces, line breaks, quotes, commas at the end of long lists. Our line becomes two lines with proper spaces. The meaning stays the same, since the syntax tree is the same before and after. There are hardly any settings, on purpose. The result looks like that of Black, which made this idea popular in Python.",
+          "The gain is in the team. Changes in a commit show only what has really changed, because no one shifts spaces by hand. In reviews one talks about the content. Let the editor format when saving and the pipeline check with `ruff format --check`, which changes nothing and fails if a file is different. For a table of numbers that is aligned by hand, `# fmt: off` and `# fmt: on` switch the formatter off."],
+      c: ["key","A formatter changes the look and never the meaning."], on: ["fmt"], o: {"mem":{"l":"Nobody counts spaces","c":["def f(l,x=[]): …","ruff format","same tree, tidy lines"],"hl":[2]}},
+      f: [["fmt","mem","good","ruff format"]], note: "ruff format --check .", m: ["def f(l,x=[]): …","ruff format","same tree, tidy lines"] },
+    { tag: "THEORY", n: "Reading without running", h: "How does a linter find mistakes?", 
+      p: ["A linter reads the source and builds the same tree that you know from the lesson “From Source to Running Code”. Then it walks through it with a list of patterns. Is a name imported and never used? Is something read that was never defined? Is `is` used with a number? Is there an f-string without a placeholder? For all these questions the program need not run, so the check also reaches the lines that no test visits.",
+          "Ruff contains many hundreds of such rules, collected from older tools like Flake8, isort and pyupgrade. Each has a code: `F401` is an unused import, `B006` a default value that can be changed, `I001` an unsorted import block. Several hundred are active from the beginning. Ruff is written in Rust and checks a large project in seconds, therefore it can run at every save."],
+      c: ["key","A linter compares the tree with known mistakes, without starting the program."], on: ["lint"], o: {"mem":{"l":"Reading without running","c":["import os, never used","walk through the tree","F401"],"hl":[2]}},
+      f: [["lint","mem","good","walk through the tree"]], note: "ruff check .", m: ["import os, never used","walk through the tree","F401"] },
+    { tag: "CASE", n: "The order of the neighbour", h: "Which mistake was in the first version?", 
+      p: ["Table one calls `f(\"tea\")` and gets `['tea']`. Table two calls `f(\"cocoa\")` and gets `['tea', 'cocoa']`. The default value `x=[]` is created once, when `def` runs, and all calls without an argument share this one list. The first test was green, because it called the function only once. In the café the second guest pays for the tea of the first.",
+          "For a person this is hard to see when reading, because the line looks harmless. For a linter it is a simple pattern: a list, a dictionary or a set as a default value. Ruff reports `B006` at once, with the line. The repair is the usual one, `order=None` and in the body `if order is None: order = []`. One such find pays for the setup of the tool for years."],
+      c: ["warn","A default value is created once and shared by all calls."], bad: ["lint"], o: {"mem":{"l":"The order of the neighbour","c":["f(\"tea\"), f(\"cocoa\")","one shared list","['tea', 'cocoa'] for table two"],"hl":[2]}},
+      f: [["lint","mem","bad","one shared list"]], note: "B006 Do not use mutable data structures for argument defaults", m: ["f(\"tea\"), f(\"cocoa\")","one shared list","['tea', 'cocoa'] for table two"] },
+    { tag: "PROBLEM", n: "All green, still wrong", h: "What can a linter never find?", 
+      p: ["The function `total(order)` should give 10 per cent off from five drinks on. The code says `if len(order) > 5`. No rule is violated, the name is good, the tests cover three drinks and eight. With exactly five drinks the guest pays too much. The linter cannot know this, because the wish “from five on” does not stand in the code. It knows patterns, not intentions.",
+          "It also sees only a little about types. That `price` can be None here is a matter for a type checker such as mypy or Pyright, because they follow values through functions. And whether the database answers, only a test with a database shows. So the three belong together: the linter for known patterns, the type checker for values that do not fit, tests for the behaviour. None of them replaces the other two, and none replaces thinking."],
+      c: ["warn","No warnings does not mean that the result is right."], bad: ["lint"], o: {"mem":{"l":"All green, still wrong","c":["if len(order) > 5","no rule violated","wrong for exactly 5"],"hl":[2]}},
+      f: [["lint","mem","bad","no rule violated"]], note: "assert total(five_drinks) == 1260", m: ["if len(order) > 5","no rule violated","wrong for exactly 5"] },
+    { tag: "CONCEPT", n: "Repair by machine", h: "Which corrections may the tool make itself?", 
+      p: ["Many finds have an obvious repair. `ruff check --fix` removes unused imports, sorts the others and replaces old spellings, for example `List[str]` by `list[str]`. Which modern forms are allowed depends on `target-version` or on `requires-python` in `pyproject.toml`: for a project that still supports 3.9 Ruff does not suggest syntax of 3.12. So the entry should be right.",
+          "Ruff separates safe and unsafe repairs. A safe one keeps the meaning. An unsafe one could change the behaviour in rare cases or delete a comment, and it is made only with `--unsafe-fixes`. Look at such changes in the diff before you accept them. An unused import, by the way, is not always useless: in an `__init__.py` it can be the public name of the package. Then write it into `__all__`, and the rule is satisfied."],
+      c: ["key","Safe repairs automatically, unsafe ones only after a look at the diff."], on: ["lint"], o: {"mem":{"l":"Repair by machine","c":["List[str], unused os","ruff check --fix","list[str], os removed"],"hl":[2]}},
+      f: [["lint","mem","good","ruff check --fix"]], note: "ruff check --fix .", m: ["List[str], unused os","ruff check --fix","list[str], os removed"] },
+    { tag: "CONCEPT", n: "A justified exception", h: "How do you say no to a rule?", 
+      p: ["Sometimes the tool is wrong or the exception is intended. The café’s start script imports a module only because the import registers the drinks. Then write behind the line `# noqa: F401` and the reason. The code is important. `# noqa` alone silences everything in this line, also the real mistake that someone adds next year. If a comment is no longer needed, Ruff reports that as well, with `RUF100`.",
+          "If a rule does not fit the whole project, switch it off in `pyproject.toml`, for everybody and visibly. For tests other rules make sense than for the program: `assert` is normal there. For that there is `per-file-ignores`. A rule that is silenced in twenty places is probably not the right rule for you. The opposite counts too: whoever silences a warning should be able to say in one sentence why it is wrong here."],
+      c: ["key","Exceptions with a code and a reason, never a bare `# noqa`."], on: ["lint"], o: {"mem":{"l":"A justified exception","c":["import with a side effect","# noqa: F401 and a reason","only this rule is silent"],"hl":[2]}},
+      f: [["lint","mem","good","# noqa: F401 and a reason"]], note: "import drinks  # noqa: F401  registers the drinks", m: ["import with a side effect","# noqa: F401 and a reason","only this rule is silent"] },
+    { tag: "CONCEPT", n: "The same for all", h: "Where do the checks run?", 
+      p: ["A tool that everybody has to remember is forgotten. So there are three places. The editor shows finds while you type and formats when you save. A hook before the commit, usually with the tool pre-commit, checks the changed files in under a second. The pipeline runs `ruff check` and `ruff format --check` for every change and is the only place that nobody can go around. All three read the same settings.",
+          "These stand in `pyproject.toml` under `[tool.ruff]`: the line length, the rules, the exceptions. Fix the version of Ruff in the project, because new versions bring new rules, and otherwise the pipeline turns red one morning without any change in the code. An update is then a small commit of its own. New people need only one command to get the same result as everybody else, and no page in the wiki explains commas."],
+      c: ["key","Editor for comfort, hook for speed, pipeline as the rule."], on: ["gate"], o: {"mem":{"l":"The same for all","c":["a commit","hook, then pipeline","the same check for all"],"hl":[2]}},
+      f: [["gate","mem","good","hook, then pipeline"]], note: "[tool.ruff] line-length = 88", m: ["a commit","hook, then pipeline","the same check for all"] },
+    { tag: "TRADE-OFF", n: "An old project", h: "How do you begin with 4000 warnings?", 
+      p: ["The café’s old cash desk program has 300 files. The first run reports 4000 finds. Repairing everything in one week would be risky and would block all other work. Begin with the format, in one single commit that contains nothing else. Its number goes into the file `.git-blame-ignore-revs`, so that `git blame` later still shows the person who wrote the line and not the big formatting.",
+          "Then switch on few rules, those that find real mistakes: unknown names, unused variables, changeable default values. Repair these. For the rest, `ruff check --add-noqa` marks the existing places, so new code must be clean at once and the old gets better when somebody touches it. Every few weeks another group of rules follows. After some months the project is tidy without a single day on which nothing else was possible."],
+      c: ["key","First the format alone, then a few important rules, then step by step."], on: ["gate"], o: {"mem":{"l":"An old project","c":["4000 finds","format commit, few rules","new code clean from today"],"hl":[2]}},
+      f: [["gate","mem","good","format commit, few rules"]], note: "git config blame.ignoreRevsFile .git-blame-ignore-revs", m: ["4000 finds","format commit, few rules","new code clean from today"] },
+    { tag: "RECAP", n: "Who does what", h: "What is left for people?", 
+      p: ["The café’s function is now called `add_drink`, has one sentence of description and None as its default value. The formatter has set the lines, the linter has found the shared list. The name and the sentence came from a person. In the review nobody mentioned a space, and there was time to notice that the discount for exactly five drinks was wrong.",
+          "That is the whole idea. Everything that a machine decides reliably it should decide, always and in the same way. Then attention remains for the questions that no tool answers: is the name true, is the function too long, is the behaviour what the customer wants? In an interview say it like this: style is automated in our team, and our reviews are about design, correctness and tests."],
+      c: ["key","Machines for form and known mistakes, people for names, design and purpose."], on: ["read"], o: {"mem":{"l":"Who does what","c":["f(l, x=[])","name, format, lint, review","add_drink, tested"],"hl":[2]}},
+      f: [["read","mem","good","name, format, lint, review"]], note: "ruff format . && ruff check .", m: ["f(l, x=[])","name, format, lint, review","add_drink, tested"],
+      table: [["Question","Who answers"],["Where do the spaces go?","formatter"],["Unused import, shared default?","linter"],["Can this be None?","type checker"],["Right for exactly five?","test"],["Is the name true?","you, in the review"]] },
+  ],
+  code: { title: 'PYTHON', name: "tiny_linter.py", src: `import ast
+
+SOURCE = '''
+import os
+import json
+
+def f(l, x=[]):
+    try:
+        x.append(json.loads(l))
+    except:
+        pass
+    if len(x) is 5:
+        print(f"full")
+    return x
+'''
+
+def check(source):
+    """Returns (line, message) for a few well-known patterns. Nothing is run."""
+    tree = ast.parse(source)
+    finds = []
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            finds += [(n.lineno, f"unused import: {a.name}") for a in n.names if a.name not in used]
+        elif isinstance(n, ast.FunctionDef):
+            if any(isinstance(d, (ast.List, ast.Dict, ast.Set)) for d in n.args.defaults):
+                finds.append((n.lineno, "default value is shared by all calls"))
+            if ast.get_docstring(n) is None:
+                finds.append((n.lineno, f"no docstring: {n.name}"))
+        elif isinstance(n, ast.ExceptHandler) and n.type is None:
+            finds.append((n.lineno, "bare except"))
+        elif isinstance(n, ast.Compare) and isinstance(n.ops[0], ast.Is):
+            if isinstance(n.comparators[0], ast.Constant) and n.comparators[0].value is not None:
+                finds.append((n.lineno, "is with a number or text, use =="))
+        elif isinstance(n, ast.JoinedStr) and not any(isinstance(v, ast.FormattedValue) for v in n.values):
+            finds.append((n.lineno, "f-string without a placeholder"))
+    return sorted(finds)
+
+for line, message in check(SOURCE):
+    print(f"order.py:{line}: {message}")`, out: `order.py:2: unused import: os
+order.py:5: default value is shared by all calls
+order.py:5: no docstring: f
+order.py:8: bare except
+order.py:10: is with a number or text, use ==
+order.py:11: f-string without a placeholder
+` },
+  codes: [{ title: 'PYTHON', name: "same_meaning.py", src: `import ast
+import inspect
+
+before = "def add(drink,order=None) :\\n  if order is None : order=[]\\n  order.append( drink );return order"
+after = '''
+def add(drink, order=None):
+    if order is None:
+        order = []
+    order.append(drink)
+    return order
+'''
+print("same tree:", ast.dump(ast.parse(before)) == ast.dump(ast.parse(after)))
+
+def f(l, x=[]):                      # the version with the hidden mistake
+    x.append(l)
+    return x
+
+print("table 1:", f("tea"))
+print("table 2:", f("cocoa"), "<- the tea of table 1")
+print("kept in the function:", f.__defaults__)
+
+def add_drink(drink, order=None):
+    """Add a drink. Creates a new order if none is given.
+
+    The given list is changed and returned.
+    """
+    if order is None:
+        order = []
+    order.append(drink)
+    return order
+
+print("table 1:", add_drink("tea"))
+print("table 2:", add_drink("cocoa"))
+print(inspect.getdoc(add_drink).splitlines()[0])
+print(inspect.signature(add_drink))`, out: `same tree: True
+table 1: ['tea']
+table 2: ['tea', 'cocoa'] <- the tea of table 1
+kept in the function: (['tea', 'cocoa'],)
+table 1: ['tea']
+table 2: ['cocoa']
+Add a drink. Creates a new order if none is given.
+(drink, order=None)
+` }],
+  quiz: [["What does a formatter never change?",["Line breaks","The meaning of the program","The kind of quotes"],1,"The syntax tree is the same before and after. Only the look is unified."],["The discount should start at five drinks, the code says `> 5`. Who finds this?",["The linter","The formatter","A test with exactly five drinks"],2,"No known pattern is violated. Only a test knows the intention."],["What is better than a bare `# noqa`?",["`# noqa: F401` with a reason","Deleting the rule from the documentation","A comment at the top of the file"],0,"With a code only this one rule is silent, and the next mistake in the line is still reported."]],
+  cheat: ["PEP 8: 4 spaces, imports in three groups, snake_case, CapWords, CONSTANTS.","Names: say what it is, plural for lists, units included. No tool can do that.","Docstring: one sentence for the caller. Comment: why something surprising is done.","ruff format: look only, same syntax tree. --check for the pipeline.","ruff check: known patterns without running. --fix repairs the safe ones.","F401 unused import, B006 changeable default, I001 import order.","Exception: # noqa: CODE plus a reason. Never bare.","Old project: format commit first, a few rules, then step by step."],
+}),
+/* == end style-ruff == */
 };

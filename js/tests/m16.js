@@ -1006,4 +1006,149 @@ assert first_bad([], bad) is None`, `def first_bad(versions, is_bad):
     return versions[lo] if lo < len(versions) else None`],
 ],
 /* == end debugging-pdb == */
+/* == style-ruff == */
+'style-ruff': [
+  ["m", "Which of these can a formatter do for you?", ["Find a better name for `data`","Bring all line breaks and quotes into one style","Remove a variable that is never used","Correct a wrong discount"], 1, "It changes only the look. Unused variables are a matter for the linter, names and rules for people."],
+  ["m", "Why does `ruff format` not change the behaviour of a program?", ["It works on a copy and never on the file itself","It runs the tests after each change","It changes only comments","The syntax tree is the same before and after"], 3, "Spaces and line breaks inside brackets do not appear in the tree. So the bytecode does the same."],
+  ["m", "A linter reports a mistake in a function that no test calls. How is this possible?", ["It reads the source text and need not run it","It calls all functions with random values","It asks the type checker for the values","It reads the log of the last run"], 0, "It walks through the syntax tree. Therefore it also reaches lines that are never carried out."],
+  ["m", "Ruff reports `B006` for `def add(x, order=[])`. What is the danger?", ["An empty list is slower than None","The parameter can no longer be named in a call","All calls without an argument share the same list","The list is copied at every call"], 2, "The default value is created once, when `def` runs. The next call finds the entries of the last one."],
+  ["m", "Which mistake does neither a formatter nor a linter find?", ["An import that is not used","A discount that starts at six drinks and not at five","A name that was never defined","A comparison of a number with `is`"], 1, "It is good code for the wrong rule. Only a test or a person knows what was intended."],
+  ["m", "What belongs in the first line of a docstring?", ["The name of the author and the date","A list of all parameters with their types","The history of the changes","A short sentence that says what the function does"], 3, "Help and editors often show only this line. Details follow after an empty line, history belongs in Git."],
+  ["m", "Which comment helps the reader most?", ["`# The partner counts days from 1, we count from 0`","`# increase i by 1`","`# loop over all drinks`","`# function to add a drink`"], 0, "It explains a reason that is not visible in the code. The others repeat what stands there anyway."],
+  ["m", "PEP 8 and the habit of an old project contradict each other. What does PEP 8 itself recommend?", ["To rewrite the project at once","To mix both styles, new code after PEP 8","To stay consistent within the project","To ask the Python core team"], 2, "The guide calls consistency within a project more important. A change of style is a decision for the whole code."],
+  ["m", "What is the disadvantage of a bare `# noqa`?", ["It is slower than one with a code","It also hides future mistakes in this line","It works only in the first line of a file","It must be renewed with every version"], 1, "With `# noqa: F401` only this one rule is silent. A reason behind it helps the next reader."],
+  ["m", "Why should the version of Ruff be fixed in the project?", ["Older versions are faster","Only fixed versions can format","The licence demands it","New versions bring new rules and could turn the pipeline red"], 3, "Then the update is a small change of its own and does not surprise someone who is working on something else."],
+  ["m", "In the pipeline `ruff format --check` ends with an error. What does it mean?", ["At least one file does not have the agreed format","The files were formatted, and one had an error","The code contains an unused import","The tests have to run again"], 0, "`--check` changes nothing. Format locally and commit again."],
+  ["m", "What do you do with a repair that Ruff calls unsafe?", ["Never use it, it destroys the file","Use it only on Fridays","Look at the diff, because the behaviour may change","Switch off the rule"], 2, "In rare cases the meaning changes, or a comment is lost. A look and the tests show whether it fits here."],
+  ["m", "An `import drinks` is reported as unused, but it registers the drinks. What is right?", ["Delete it, the linter is always right","Keep it with `# noqa: F401` and a reason","Use the name once in a `print`","Switch off all rules for this file"], 1, "The import has an effect that the linter cannot see. The reason keeps the next person from deleting it."],
+  ["m", "An old project gives 4000 finds. What is the best start?", ["Repair all in one large change","Switch the linter off until the next version","Ask everyone to repair 100 a day","One commit with only the format, then a few important rules"], 3, "Small steps can be checked, and other work goes on. New code should be clean from the first day."],
+  ["m", "What is `.git-blame-ignore-revs` for?", ["`git blame` skips the listed commits, such as a big formatting","It lists people whose changes are not shown","It prevents commits without tests","It deletes old commits from the history"], 0, "Otherwise the formatting commit would appear as the author of nearly every line."],
+  ["m", "Which name follows PEP 8 and says the most?", ["`getData`","`l2`","`unpaid_orders`","`Process_List`"], 2, "Small letters with underscores, a plural for a list, and the content is clear. No tool can judge the last point."],
+  ["m", "Ruff suggests syntax that your oldest supported Python does not know. What is wrong?", ["The formatter is switched off","`requires-python` or `target-version` is wrong","The file has too many lines","Ruff supports only the newest version"], 1, "From this entry Ruff takes which modern forms are allowed. It should name the oldest version that you support."],
+  ["m", "Which tool notices that `price` may be None in `price * 3`?", ["The formatter","The import sorter","The spelling checker","The type checker"], 3, "mypy or Pyright follow the types of values through functions. A linter mostly knows patterns inside one file."],
+  ["m", "Where can a check not be skipped by anyone?", ["In the pipeline, before the merge","In the editor of each person","In the hook before the commit","In the documentation of the project"], 0, "Editors are set up differently, and a hook can be left out with `--no-verify`. The pipeline is the rule."],
+  ["m", "What is a good reason to use several quotes, line lengths and import orders in one team?", ["It shows who wrote which part","It makes the code run on more versions","There is none; agree once and let a tool do it","It keeps the reviewers awake"], 2, "Every difference costs attention and enlarges the changes. The choice itself is not important."],
+  ["o", `def add(drink, order=[]):
+    order.append(drink)
+    return order
+add("tea")
+print(add("cocoa"), add("milk", []))`, ["['cocoa'] ['milk']","['tea', 'cocoa'] ['milk']","['tea', 'cocoa'] ['tea', 'cocoa', 'milk']","['cocoa'] ['cocoa', 'milk']"], 1, "Both calls without a list share the default value. A list that is handed over is independent."],
+  ["o", `def add(drink, order=None):
+    if order is None:
+        order = []
+    order.append(drink)
+    return order
+add("tea")
+print(add("cocoa"), add.__defaults__)`, ["['tea', 'cocoa'] (None,)","['cocoa'] ([],)","['cocoa'] ()","['cocoa'] (None,)"], 3, "None cannot be changed. The new list is created in the body, at every call."],
+  ["o", `import ast
+a = ast.dump(ast.parse("x = f(1,2)"))
+b = ast.dump(ast.parse("x = f(\\n    1,\\n    2,\\n)  # call"))
+c = ast.dump(ast.parse("x = f(2, 1)"))
+print(a == b, a == c)`, ["True False","True True","False False","False True"], 0, "Line breaks, a last comma in a call and comments do not change the tree. The order of the arguments does."],
+  ["o", `def area(w, h):
+    """Return the area.
+
+    Both values in metres.
+    """
+    return w * h
+print(area.__doc__.splitlines()[0], "|", len(area.__doc__.splitlines()))`, ["Return the area. | 1","area | 3","Return the area. | 3","None | 0"], 2, "The sentence, the empty line and the details. Since 3.13 the compiler removes the indentation; before, the last line with only spaces counted as a fourth."],
+  ["o", `def f():
+    # adds tea
+    return "tea"
+def g():
+    "adds tea"
+    return "tea"
+print(f.__doc__, g.__doc__)`, ["adds tea adds tea","None adds tea","None None","# adds tea adds tea"], 1, "A comment is gone after the translation. Only a text as the first statement becomes the docstring."],
+  ["o", `import ast
+tree = ast.parse("import os\\nimport json\\nprint(json.dumps(1))")
+names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+print([a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name not in names])`, ["['json']","['os', 'json']","[]","['os']"], 3, "`json` appears as a name in the call, `os` nowhere. This is the idea behind the rule F401."],
+  ["o", `import keyword
+for n in ("drink", "class", "2nd", "_x"):
+    print(int(n.isidentifier() and not keyword.iskeyword(n)), end=" ")`, ["1 0 0 1","1 1 0 1","1 0 1 1","1 0 0 0"], 0, "`class` is a reserved word, and a name must not begin with a digit. A leading underscore is allowed and means internal."],
+  ["o", `import re
+def snake(name):
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+print(snake("addDrink"), snake("CoffeeOrder"), snake("total"))`, ["adddrink coffeeorder total","add_drink _coffee_order total","add_drink coffee_order total","add_Drink Coffee_Order total"], 2, "Before each capital letter that is not at the beginning an underscore is inserted. Then everything becomes small."],
+  ["o", `drinks = [
+    "tea",
+    "cocoa"
+    "milk",
+]
+print(len(drinks), drinks[-1])`, ["3 milk","2 cocoamilk","2 milk","SyntaxError"], 1, "A comma is missing after \"cocoa\". Two texts next to each other become one, and no error appears. A formatter makes this easier to see."],
+  ["o", `def total(prices):
+    s = sum(prices)
+    if len(prices) > 5:
+        s = s * 90 // 100
+    return s
+print(total([280] * 5), total([280] * 6))`, ["1260 1512","1400 1680","1260 1680","1400 1512"], 3, "Clean code, but five drinks get no discount. No linter knows that the rule was “from five on”."],
+  ["o", `class Order:
+    total_cents = 0
+    def add(self, cents):
+        self.totl_cents = self.total_cents + cents
+o = Order()
+o.add(280)
+print(o.total_cents)`, ["0","280","AttributeError","None"], 0, "The typing mistake creates a new attribute. Python accepts it; a type checker or `__slots__` would notice it."],
+  ["o", `from ast import literal_eval
+order = ["tea" , 'cocoa',
+   "milk" ]
+print(repr(order), literal_eval(repr(order)) == order)`, ["[\"tea\", 'cocoa', \"milk\"] True","['tea', 'cocoa', 'milk'] False","['tea', 'cocoa', 'milk'] True","[tea, cocoa, milk] False"], 2, "The kind of quotes in the source is not stored. So a formatter may choose one kind for all."],
+  ["t", "What is the difference between a formatter, a linter and a type checker?", "The formatter changes only the look, such as spaces and line breaks; the syntax tree stays the same. The linter searches the tree for known patterns that are often mistakes, for example an unused import or a changeable default value. The type checker follows types through calls and notices that a value can be None or a text. All three work without running the program, and none of them replaces tests, which check the behaviour."],
+  ["t", "How do you introduce Ruff in a large old code base?", "First I format everything in a commit that contains nothing else, enter it in `.git-blame-ignore-revs` and choose a time with few open branches. Then I switch on a small set of rules that find real mistakes and repair these. The remaining places can be marked with `--add-noqa`, so that new code must be clean at once. More groups follow step by step. The version is fixed, and the pipeline checks every change."],
+  ["t", "What makes a good name? Give examples.", "It says what the thing is or does, in the language of the subject, without looking at the body. Lists have a plural, `unpaid_orders`; conditions are questions, `is_paid`; units are included, `timeout_seconds`. General words such as `data`, `info` or `manager` say little. The length fits the distance: `i` is fine in a two-line loop, not as a module variable. If I cannot find a name, the function perhaps does two things."],
+  ["t", "When do you write a comment and when a docstring?", "A docstring is for people who call the function: what it does, special cases, errors, units. It is visible in `help()` and in the editor. A comment is for people who change the code and explains why something unusual was done, for example because of a mistake in a foreign interface, best with a link. What the code does I try to say through names and small functions, because such comments get old without anyone noticing."],
+  ["t", "A colleague silences many warnings with `# noqa`. How do you react?", "I ask about the reasons, because there are two possibilities. Either the rule does not fit our code; then it should be switched off for all in the settings, visibly and after a decision. Or real problems are being hidden; then we repair them. For single exceptions we agree on the code of the rule and a short reason. Ruff can report comments without a code and those that are no longer needed."],
+  ["t", "Why is a mutable default argument dangerous, and how do tools and people prevent it?", "The default value is created once when the function is defined and kept in `__defaults__`. All calls without this argument share it, so changes remain visible in the next call, even for another user of the server. The usual way is None as the default and a new list in the body. Ruff reports the pattern as B006. In the review one still looks for its relatives, such as a list as a class attribute."],
+  ["t", "What do you look at in a code review when formatting and linting are automated?", "First whether the change solves the right problem, including the borders such as zero, one and exactly the limit. Then whether the names are true and the parts are cut sensibly, whether errors are handled and not swallowed, and whether tests would notice a mistake. I also think of security and of the data that already exists. About spaces and quotes I say nothing any more; if something bothers me there, I change the settings."],
+  ["t", "Where do you run checks: in the editor, in a hook or in the pipeline?", "In all three, with the same settings from `pyproject.toml`. The editor gives an answer while typing. The hook before the commit catches forgotten things within a second and only for the changed files. The pipeline is binding, since a hook can be skipped and not everyone has set up the editor. What takes long, such as the type check of the whole project and the tests, I leave to the pipeline."],
+  ["t", "Is 100 % agreement with PEP 8 a sign of good code?", "No. It shows that the look is consistent, which makes reading easier. A program can follow every rule and still be wrong, slow or badly divided. PEP 8 says itself that one should not follow it blindly if readability suffers or the surrounding code does it differently. I use the guide as a common basis that a tool applies, and spend my attention on names, structure and tests."],
+  ["t", "What is a safe and what an unsafe fix in Ruff?", "A safe fix keeps the meaning of the program, for example removing an unused import or sorting the imports. An unsafe one could change the behaviour in special cases or lose a comment. The usual example is `list(x)[0]`, replaced by `next(iter(x))`: for an empty input a different exception comes. `--fix` makes only the safe ones. The others I request with `--unsafe-fixes`, read the diff and run the tests."],
+  ["c", "Repair the order", "Write `add_drink(drink, order=None)`. It appends the drink to the order and returns it. Without an order a new one is created at each call. A given list, also an empty one, is changed itself.", `def add_drink(drink, order=[]):
+    order.append(drink)
+    return order`, `assert add_drink("tea") == ["tea"]
+assert add_drink("cocoa") == ["cocoa"], "a new order for each guest"
+mine = []
+assert add_drink("milk", mine) is mine, "an empty list was given, so use it"
+assert mine == ["milk"]
+assert add_drink("tea", mine) == ["milk", "tea"]`, `def add_drink(drink, order=None):
+    if order is None:
+        order = []
+    order.append(drink)
+    return order`],
+  ["c", "Find shared default values", "Write `shared_defaults(source)`: a sorted list of the names of all functions that have a list, dictionary or set literal as a default value. Also look at keyword-only parameters. Use `ast` and do not run the text.", `import ast
+
+def shared_defaults(source):
+    return [n.name for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.args.defaults]`, `assert shared_defaults("def f(a, b=[]): pass") == ["f"]
+assert shared_defaults("def f(a=None, b=1): pass") == [], "None and numbers are fine"
+assert shared_defaults("def b(*, x={}): pass\\ndef a(x={1}): pass") == ["a", "b"], "keyword-only as well, sorted"
+assert shared_defaults("class C:\\n    def m(self, x=[]): pass") == ["m"], "methods too"
+assert shared_defaults("async def g(x=[]): pass") == ["g"]`, `import ast
+
+def shared_defaults(source):
+    found = []
+    for n in ast.walk(ast.parse(source)):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            values = n.args.defaults + [d for d in n.args.kw_defaults if d is not None]
+            if any(isinstance(d, (ast.List, ast.Dict, ast.Set)) for d in values):
+                found.append(n.name)
+    return sorted(found)`],
+  ["c", "Same meaning?", "Write `same_code(a, b)`. It returns True if two source texts differ only in their look: spaces, line breaks, comments, kinds of quotes. If one of them is not valid Python, raise `ValueError`.", `def same_code(a, b):
+    return a.replace(" ", "") == b.replace(" ", "")`, `assert same_code("x=1", "x = 1  # one")
+assert same_code("f('a')", 'f(\\n    "a",\\n)')
+assert not same_code("x = 'a b'", "x = 'ab'"), "spaces inside a text count"
+assert not same_code("x = 1", "x = 2")
+try:
+    same_code("x = (", "x = 1")
+except ValueError as e:
+    assert type(e) is ValueError
+else:
+    raise AssertionError("not valid Python")`, `import ast
+
+def same_code(a, b):
+    try:
+        return ast.dump(ast.parse(a)) == ast.dump(ast.parse(b))
+    except SyntaxError as e:
+        raise ValueError("not valid Python") from e`],
+],
+/* == end style-ruff == */
 };
