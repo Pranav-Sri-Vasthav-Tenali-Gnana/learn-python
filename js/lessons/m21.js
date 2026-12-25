@@ -678,4 +678,191 @@ print([billing({"kind": "airport", "km": k}) for k in (10, 25, 40)], "difference
   cheat: ["Refactoring: other structure, same behaviour; a bug fix is a commit of its own.","Characterisation test: call it, read the real value, put it into the test.","Golden master: many inputs with edges, stored results, compare after each step.","Seam: `mock.patch` for the first test, then a parameter with a default.","Small step → green → commit; red → `git restore .`, not a search.","No time: sprout (new function beside it) or wrap (new function around it).","Many callers: expand, migrate, contract, with a `DeprecationWarning`.","Whole system: facade, strangler, shadow run, then switch over and delete."],
 }),
 /* == end refactoring-legacy == */
+/* == error-design == */
+'error-design': lesson({
+  min: 30,
+  learn: ["Sort errors into bugs, expected cases and trouble outside, and treat each differently","Decide between an exception, None and a result object","Build a small exception hierarchy for a library","Translate foreign exceptions without losing the cause","Write messages that name value, rule and way out","Choose the place where an error is caught, logged and repeated"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["call","The call","user","wants a result"],["error","The error","bolt","bug, case or trouble"],["type","Its type","layers","what a caller can catch"],["border","The border","shield","where it is handled"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The ticket shop", h: "What should happen when it goes wrong?", 
+      p: ["A shop sells concert tickets. Three things go wrong today. A customer types a voucher that does not exist. The payment service does not answer for two seconds. And a programmer has written `seats[row][num]` with row and num exchanged. The code treats all three the same: `except Exception: return None`. So the customer reads “Something went wrong”, the payment is lost, and the bug has lived for four months without anybody knowing.",
+          "Errors are part of the design, just like parameters and results. Whoever calls a function must know what can fail and what they can do about it. In this lesson we first sort the errors. Then we decide how a function reports each kind, how a library gives its errors names, and at which place they are dealt with. The aim: the customer gets a helpful sentence, the operator a complete trace, and the bug is loud."],
+      c: ["key","First ask what kind of error it is. Only then how you report it."], on: ["error"], o: {"mem":{"l":"The ticket shop","c":["except Exception: return None","three kinds of errors become one None","customer, operator and programmer learn nothing"],"hl":[2]}},
+      f: [["error","mem","good","three kinds of errors become one None"]], note: "raise VoucherExpired(code, on=date(2026, 1, 31))", m: ["except Exception: return None","three kinds of errors become one None","customer, operator and programmer learn nothing"] },
+    { tag: "THEORY", n: "Three kinds", h: "Is every error an error?", 
+      p: ["The first kind are bugs: a wrong index, None where an object was expected, a broken assumption. The program itself is wrong. Nobody can handle that sensibly at run time, so let it fly: the request ends, the trace goes into the log, a person repairs the code. The second kind are expected cases: sold out, voucher expired, wrong password. They belong to the business, will happen every day, and the caller has an answer for each of them.",
+          "The third kind is trouble outside: network, disk, another service. The program is right and the customer too. Here waiting and repeating may help, or a substitute, or an honest “please try later”. The same exception can belong to different kinds: a KeyError for a missing setting is trouble at the start, for a voucher typed by a customer an expected case, in your own table a bug. So the kind depends on the place, not on the class."],
+      c: ["key","Bug: fix the code. Case: answer the user. Trouble: repeat, replace or postpone."], on: ["error"], o: {"mem":{"l":"Three kinds","c":["KeyError","where did the key come from?","bug, expected case or configuration"],"hl":[2]}},
+      f: [["error","mem","good","where did the key come from?"]], note: "# who can do something about it: programmer, user or operator?", m: ["KeyError","where did the key come from?","bug, expected case or configuration"],
+      table: [["Kind","Example","Who acts","Reaction"],["bug","index exchanged","programmer","let it fly, log the trace"],["expected case","voucher expired","user","a clear answer, no trace"],["trouble outside","payment timeout","operator, time","repeat, substitute, postpone"]] },
+    { tag: "CONCEPT", n: "Fail fast", h: "Why complain so early?", 
+      p: ["`Order(seats=-2)` is created, stored, sent on, and three steps later a total of −90 euros appears. The mistake was made at the beginning and becomes visible at the end. Failing fast means: check at the border, when the value comes in, and refuse to create an invalid object. In a dataclass the check stands in `__post_init__`. Behind it everybody may rely on it, and the many small checks in the middle disappear.",
+          "The same holds for the start of the program. Read all settings once in `main`, check them, and end at once with a clear message if the address of the database is missing. That is far better than a KeyError at night on the first order. For assumptions about your own code there is `assert`: it says “this cannot happen”, and it is switched off by `python -O`. So never check user input with assert. For that you raise a ValueError."],
+      c: ["key","The nearer the message is to the cause, the cheaper the search."], on: ["border"], o: {"mem":{"l":"Fail fast","c":["Order(seats=-2)","__post_init__ checks","ValueError here, not −90 euros later"],"hl":[2]}},
+      f: [["border","mem","good","__post_init__ checks"]], note: "if self.seats < 1: raise ValueError(f\"seats must be at least 1, got {self.seats}\")", m: ["Order(seats=-2)","__post_init__ checks","ValueError here, not −90 euros later"] },
+    { tag: "TRADE-OFF", n: "None, exception, result", h: "How do I report “not found”?", 
+      p: ["Three ways. Return None: good if absence is ordinary and the reason is clear, `find_voucher(code) -> Voucher | None`. The type checker reminds the caller of the check. Raise an exception: good if the caller expects success and usually cannot go on, `get_voucher(code)`. The error cannot be overlooked and travels up by itself to where somebody can deal with it. Many libraries offer both and show it in the name: `find` and `get`, or `d.get(k)` and `d[k]`.",
+          "The third is a result object: `Ok(value) | Err(reason)`, checked with `match`. It fits if failure is as normal as success and you want to collect: the import of 1,000 rows shall not stop at row 3, but give a list of all errors at the end. In Rust this is the standard, in Python it is a guest: everything else raises exceptions, and you have to translate in both directions. Use it in one place, not in the whole program."],
+      c: ["key","None for “there is none”, an exception for “cannot do it”, a result for “collect all of them”."], on: ["call"], o: {"mem":{"l":"None, exception, result","c":["1,000 rows, 7 are wrong","Ok or Err for each row","993 imported, 7 reasons in a list"],"hl":[2]}},
+      f: [["call","mem","good","Ok or Err for each row"]], note: "match redeem(code): case Ok(v): ...   case Err(reason): ...", m: ["1,000 rows, 7 are wrong","Ok or Err for each row","993 imported, 7 reasons in a list"] },
+    { tag: "PROBLEM", n: "The value that lies", h: "Why is −1 worse than an error?", 
+      p: ["`find_seat(name)` returns −1 if the person has no seat. The caller writes `row = seats[find_seat(\"Zoe\")]`, forgets the check, and gets the last seat, since −1 is a valid index in Python. No error, only the wrong person on the chair. Special values that look like normal ones are the worst way to report a failure: −1, 0, \"\", \"N/A\", `float(\"nan\")`. They calculate on, and the trace is cold when somebody notices.",
+          "None is better, because it breaks at the next use. But it breaks there and not here, with the message “'NoneType' object is not subscriptable”, which names neither Zoe nor the reason. The same goes for the pair `return False, \"no seat\"`: a tuple is always true, so `if book(…):` accepts the failure as success. If a function cannot do what its name promises, it should raise. Then forgetting is loud."],
+      c: ["warn","A failure that looks like a value will be calculated with."], bad: ["call"], o: {"mem":{"l":"The value that lies","c":["find_seat(\"Zoe\") → −1","seats[-1]","the last seat, without any error"],"hl":[2]}},
+      f: [["call","mem","bad","seats[-1]"]], note: "raise LookupError(f\"no seat for {name!r}\")", m: ["find_seat(\"Zoe\") → −1","seats[-1]","the last seat, without any error"] },
+    { tag: "CONCEPT", n: "A family of errors", h: "Which exceptions does my library raise?", 
+      p: ["Give your library one base class: `class TicketError(Exception)`. Below it stand the cases that a caller wants to tell apart: `SoldOut`, `VoucherExpired`, `PaymentUnavailable`. Now everybody can choose how fine they want it: `except SoldOut` for one case, `except TicketError` for everything that comes from this library, without catching bugs as well. Inherit from Exception, never from BaseException: that one is for Ctrl+C and the end of the program.",
+          "Not each message needs a class of its own. The question is: would a caller react differently? If not, one class with a different text is enough. Three to seven classes are plenty for most libraries. It is practical to inherit from a standard class too: `class UnknownVoucher(TicketError, LookupError)`, then `except LookupError` works as well. And the names of these classes belong to your public interface, just like functions: whoever renames one breaks foreign code."],
+      c: ["key","One base class for the library, one subclass for each different reaction."], on: ["type"], o: {"mem":{"l":"A family of errors","c":["except TicketError","catches every case of the library","but no TypeError from a bug"],"hl":[2]}},
+      f: [["type","mem","good","catches every case of the library"]], note: "class SoldOut(TicketError): ...", m: ["except TicketError","catches every case of the library","but no TypeError from a bug"] },
+    { tag: "CONCEPT", n: "Data, not only text", h: "How does the caller get at the date?", 
+      p: ["`raise VoucherExpired(\"voucher X7 expired on 2026-01-31\")`. The website wants to say it in German and with a link. If only the text exists, somebody will take it apart with a regular expression, and the next correction of the sentence breaks the website. So put the facts into attributes: `e.code`, `e.expired_on`. The text is made from them, for the log. The program looks at class and attributes, people read the text.",
+          "In `__init__` you call `super().__init__(message)`, or `str(e)` is not what you expect. If your class takes several arguments, there is a trap: exceptions travel between processes by pickle, and pickle calls the class with `e.args`. If `args` holds only the finished text, but `__init__` wants two arguments, unpacking fails in the parent process. The simple way out: pass the arguments on with `super().__init__(code, on)` and build the text in `__str__`."],
+      c: ["key","Class and attributes are for the program, the text is for people."], on: ["type"], o: {"mem":{"l":"Data, not only text","c":["website needs the date","e.expired_on instead of parsing the text","message may change at any time"],"hl":[2]}},
+      f: [["type","mem","good","e.expired_on instead of parsing the text"]], note: "def __str__(self): return f\"voucher {self.code!r} expired on {self.on}\"", m: ["website needs the date","e.expired_on instead of parsing the text","message may change at any time"] },
+    { tag: "SOLUTION", n: "Translate at the border", h: "Why should the caller not see a KeyError?", 
+      p: ["Today your library keeps the vouchers in a dict, tomorrow in Redis. If a KeyError gets out, callers write `except KeyError`, and after the change nothing works any more: the inside has leaked. So translate where your layer ends: `except KeyError as e: raise UnknownVoucher(code) from e`. The caller sees a word from the world of tickets. The `from e` keeps the original in `__cause__`, and the trace shows both, joined by “The above exception was the direct cause of the following exception”.",
+          "Without `from` the chain appears as well, but with the sentence “During handling of the above exception, another exception occurred”, which sounds like an accident in the handler. With `from None` you hide the inside on purpose, if it helps nobody. If you only want to add something, do not build a new class: `e.add_note(f\"while importing row {n}\")` (3.11) attaches a line to the exception, and a plain `raise` sends it on unchanged."],
+      c: ["key","Each layer speaks its own language, and `from e` keeps the evidence."], on: ["border"], o: {"mem":{"l":"Translate at the border","c":["KeyError: 'X7'","raise UnknownVoucher(code) from e","the caller’s word, and the cause in the trace"],"hl":[2]}},
+      f: [["border","mem","good","raise UnknownVoucher(code) from e"]], note: "except KeyError as e: raise UnknownVoucher(code) from e", m: ["KeyError: 'X7'","raise UnknownVoucher(code) from e","the caller’s word, and the cause in the trace"] },
+    { tag: "CONCEPT", n: "Messages that help", h: "What stands in a good message?", 
+      p: ["“Invalid input” is the most expensive message in the world: three people search for an hour. A good message answers three questions. What was expected? What came instead? What can be done now? `seats must be between 1 and 8, got 12`. Put the value in with `!r`: `f\"unknown voucher {code!r}\"` shows quotation marks, and so also the space at the end of `'X7 '` that everybody would overlook. Python itself has got better here: “Did you mean: 'price'?”",
+          "Two recipients, two texts. The user gets a friendly sentence without technology and a number: “Payment is not possible at the moment. Reference 7f3a.” The log gets everything, class, trace, order number, under the same reference. And be careful with secrets: a password, a token, a card number must not stand in either one. Also do not tell strangers more than needed: at the login “user or password wrong”, not which of the two."],
+      c: ["key","Expected, received, way out. And the value with `!r`."], on: ["error"], o: {"mem":{"l":"Messages that help","c":["“Invalid input”","expected, got, what now","“seats must be 1 to 8, got 12”"],"hl":[2]}},
+      f: [["error","mem","good","expected, got, what now"]], note: "raise ValueError(f\"unknown voucher {code!r}, valid codes have 6 characters\")", m: ["“Invalid input”","expected, got, what now","“seats must be 1 to 8, got 12”"] },
+    { tag: "SOLUTION", n: "Where to catch", h: "At which place is an error handled?", 
+      p: ["Only where you can do something about it. Most functions can do nothing and should simply let exceptions through, without `try`. At the top stands the border: the web handler, the command line, the loop of a worker. There, and only there, `except Exception` is right: write the trace with `logging.exception`, answer the user, take the next job. One bad request must not end the server, but it must not disappear either.",
+          "Catch and log at each level, and the same error stands in the log five times. So: either handle it or pass it on, not both. Repeating belongs to the place that knows whether it is safe: reading always, paying only with an idempotency key, otherwise the customer pays twice. Repeat only trouble, never bugs or cases, with growing pauses, some randomness and an upper limit. And cleaning up is done with `with` or `finally`, it needs no `except` at all."],
+      c: ["key","Handle it or pass it on. `except Exception` stands only at the outermost border."], on: ["border"], o: {"mem":{"l":"Where to catch","c":["log and raise at five levels","five traces for one error","log once, at the border"],"hl":[2]}},
+      f: [["border","mem","good","five traces for one error"]], note: "except TicketError as e: return 409, str(e)   except Exception: log.exception(\"…\"); return 500, ref", m: ["log and raise at five levels","five traces for one error","log once, at the border"] },
+    { tag: "CASE", n: "Several at once", h: "How do I show all mistakes in one go?", v: "Python 3.11", 
+      p: ["A form with five wrong fields that reports only the first one annoys: correct, send, next error, five times. Collect them. The simple form is a list: `errors.append((\"seats\", \"at least 1\"))`, and at the end one exception with the whole list as an attribute, `OrderInvalid(errors)`. Pydantic does exactly that. The same holds for a command that checks its configuration: it should name all missing settings at once.",
+          "If the parts are themselves exceptions, for example from several parallel tasks, an `ExceptionGroup` holds them together: `raise ExceptionGroup(\"import\", errors)`. It is taken apart with `except*`: `except* VoucherExpired as g:` gets the part of this kind, the rest goes on. `asyncio.TaskGroup` reports its failures in this way. For the validation of a form it is mostly too much, a list is easier for the caller. Between the two, the question is again who will read it."],
+      c: ["key","Checks collect all mistakes, and then raise once."], on: ["type"], o: {"mem":{"l":"Several at once","c":["five wrong fields","collect, then raise once","the user corrects them in one go"],"hl":[2]}},
+      f: [["type","mem","good","collect, then raise once"]], note: "if errors: raise OrderInvalid(errors)", m: ["five wrong fields","collect, then raise once","the user corrects them in one go"] },
+    { tag: "INTERVIEW", n: "Exceptions or results", h: "“How do you design error handling?”", 
+      p: ["Begin with the kinds: “I separate bugs, expected cases and trouble outside, because somebody else has to act for each.” Then the places: checks at the border, few `try` in the middle, one catch-all at the top that logs with the trace. Then the interface: a small hierarchy with a base class, attributes instead of texts, foreign errors translated with `from`. This is an answer with an order, and each point has a reason.",
+          "Typical follow-ups: “Why not return error codes?” Because they can be ignored, and an exception cannot. “And Go and Rust?” They make errors part of the result type, so that you see them in the signature; in Python that is invisible, and so the docstring must name them. “When do you catch Exception?” At the outermost border and around foreign plug-ins, and always with a log. “What is wrong with except: pass?” Nothing remains. That is exactly the problem."],
+      c: ["key","Kinds, places, interface. In this order."], on: ["border"], o: {"mem":{"l":"Exceptions or results","c":["“When do you catch Exception?”","at the outermost border, with a log","never in the middle to calm it down"],"hl":[2]}},
+      f: [["border","mem","good","at the outermost border, with a log"]], note: "“Who can do something about this error, and what do they need to know?”", m: ["“When do you catch Exception?”","at the outermost border, with a log","never in the middle to calm it down"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Ask first which kind it is. Bugs fly and are logged, cases get an answer, trouble is repeated or postponed. Check at the border and early, so that inside only valid objects exist. Report with an exception if you cannot do what the name promises, with None if absence is ordinary, with a result if you collect. Never with −1 or an empty text.",
+          "A library has a base class, few subclasses with attributes, and translates foreign errors with `from e`. A message names what was expected and what came, with `!r`. Catch where you can act, log once, repeat only what is safe. In the next lesson we write down what others need to know, and the exceptions of a function belong to it: docstrings, documentation and decision records."],
+      c: ["key","Early, loud, with a name and a value, and handled in one place."], on: ["border"], o: {"mem":{"l":"The rules","c":["something goes wrong","kind, type, message, border","each person gets what they need"],"hl":[2]}},
+      f: [["border","mem","good","kind, type, message, border"]], note: "raise at the cause, translate at the layer, catch at the border", m: ["something goes wrong","kind, type, message, border","each person gets what they need"],
+      table: [["Situation","Report"],["absence is ordinary","`None`, name `find_…`"],["cannot keep the promise","an exception, name `get_…`"],["many rows, collect","`Ok` or `Err` for each, or a list of errors"],["foreign exception","`raise Mine(…) from e`"],["only more context","`e.add_note(…)`, `raise`"],["outermost border","`except Exception`, `log.exception`"]] },
+  ],
+  code: { title: 'PYTHON', name: "tickets.py", src: `from datetime import date
+
+class TicketError(Exception):
+    """Base class of everything this library reports."""
+
+class UnknownVoucher(TicketError, LookupError):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+    def __str__(self):
+        return f"unknown voucher {self.code!r}"
+
+class VoucherExpired(TicketError):
+    def __init__(self, code, on):
+        super().__init__(code, on)                # args stay complete: pickle works
+        self.code, self.on = code, on
+    def __str__(self):
+        return f"voucher {self.code!r} expired on {self.on}"
+
+VOUCHERS = {"SPRING": (10, date(2026, 5, 31)), "OLD": (20, date(2025, 1, 31))}
+
+def redeem(code, today):
+    try:
+        percent, until = VOUCHERS[code]
+    except KeyError as e:
+        raise UnknownVoucher(code) from e         # our word, the cause stays
+    if today > until:
+        raise VoucherExpired(code, until)
+    return percent
+
+def handle(code, today=date(2026, 3, 1)):         # the border: the only broad except
+    try:
+        return 200, f"{redeem(code, today)} percent off"
+    except VoucherExpired as e:
+        return 409, f"sorry, valid until {e.on:%d.%m.%Y}"   # attributes, not the text
+    except TicketError as e:
+        return 404, str(e)
+    except Exception as e:
+        return 500, f"reference 7f3a (log: {type(e).__name__}: {e})"
+
+for code in ("SPRING", "SPRING ", "OLD", ["list"]):
+    print(*handle(code))
+
+try:
+    redeem("X7", date(2026, 3, 1))
+except LookupError as e:
+    print(type(e).__name__, "| cause:", repr(e.__cause__))`, out: `200 10 percent off
+404 unknown voucher 'SPRING '
+409 sorry, valid until 31.01.2025
+500 reference 7f3a (log: TypeError: cannot use 'list' as a dict key (unhashable type: 'list'))
+UnknownVoucher | cause: KeyError('X7')
+` },
+  codes: [{ title: 'PYTHON', name: "collect.py", src: `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Ok:
+    value: object
+
+@dataclass(frozen=True)
+class Err:
+    reason: str
+
+def parse(line):                                  # failure is as normal as success here
+    name, _, seats = line.partition(",")
+    if not name.strip():
+        return Err("no name")
+    if not seats.strip().isdecimal():
+        return Err(f"seats must be a number, got {seats.strip()!r}")
+    return Ok((name.strip(), int(seats)))
+
+good, bad = [], []
+for n, line in enumerate(["Ann, 2", ", 3", "Bob, two", "Cem, 4"], start=1):
+    match parse(line):
+        case Ok(value):
+            good.append(value)
+        case Err(reason):
+            bad.append(f"line {n}: {reason}")
+print(good, bad, sep="\\n")
+
+@dataclass(frozen=True)
+class Order:                                      # fail fast: no invalid object exists
+    name: str
+    seats: int
+    def __post_init__(self):
+        if not 1 <= self.seats <= 8:
+            raise ValueError(f"seats must be between 1 and 8, got {self.seats}")
+
+def book(rows):
+    errors = []
+    for n, row in enumerate(rows, start=1):
+        try:
+            Order(*row)
+        except ValueError as e:
+            e.add_note(f"in row {n}")
+            errors.append(e)
+    if errors:
+        raise ExceptionGroup("booking refused", errors)
+
+try:
+    book([("Ann", 2), ("Bob", 0), ("Cem", 12)])
+except* ValueError as group:
+    for e in group.exceptions:
+        print(e, "|", *e.__notes__)`, out: `[('Ann', 2), ('Cem', 4)]
+['line 2: no name', "line 3: seats must be a number, got 'two'"]
+seats must be between 1 and 8, got 0 | in row 2
+seats must be between 1 and 8, got 12 | in row 3
+` }],
+  quiz: [["A voucher typed by a customer does not exist. What kind of error is this?",["A bug","An expected case","Trouble outside"],1,"It happens every day, and the user gets a clear answer."],["Why `raise UnknownVoucher(code) from e` and not let the KeyError out?",["Callers should not depend on how the library stores its data","KeyError cannot be caught","It is faster"],0,"And `from e` keeps the original cause in the trace."],["Where is `except Exception` right?",["In every function, to be safe","Nowhere","At the outermost border, with a log entry"],2,"There one bad request must not end the whole program."]],
+  cheat: ["Bug → let it fly and log · expected case → answer · trouble outside → repeat or postpone.","`None` if absence is ordinary (`find`), exception if the promise fails (`get`), never `-1` or `\"\"`.","Fail fast: check in `__post_init__` and at the start; `assert` only for your own assumptions.","Library: one base class from `Exception`, a subclass per different reaction, facts in attributes.","Translate: `raise Mine(x) from e`; only context: `e.add_note(…)`, then `raise`.","Message: expected, got (`{value!r}`), way out; no secrets.","Handle or pass on, not both; `except Exception` + `log.exception` only at the border.","Collect the mistakes of a form and raise once; `ExceptionGroup` and `except*` for parallel tasks."],
+}),
+/* == end error-design == */
 };

@@ -759,4 +759,250 @@ assert f.differences[-1] == ("air", 0, 0, "ZeroDivisionError")`, `class Facade:
         self.switched.discard(kind)`],
 ],
 /* == end refactoring-legacy == */
+/* == error-design == */
+'error-design': [
+  ["m", "Which reaction fits a bug such as an exchanged index?", ["Return None","Repeat the call","Let the exception fly, log the trace, repair the code","Show the user the traceback"], 2, "Nobody can handle it sensibly at run time. It must be loud."],
+  ["m", "A payment service times out. Which kind of error is it?", ["Trouble outside: repeating or postponing may help","A bug in the shop","An expected case that the customer must correct","No error at all"], 0, "Neither the program nor the customer did anything wrong."],
+  ["m", "What does “fail fast” mean?", ["The program should end quickly","Exceptions should be cheap","Tests should stop at the first failure","Report a wrong value where it enters, not where it does damage later"], 3, "The nearer the message to the cause, the shorter the search."],
+  ["m", "Why should user input not be checked with `assert`?", ["assert cannot take a message","`python -O` removes assert statements","AssertionError cannot be caught","assert is slow"], 1, "assert is for assumptions about your own code. For input raise ValueError."],
+  ["m", "When is returning `None` a good way to report failure?", ["When absence is ordinary and there is only one possible reason","When several things may have failed","When the caller must not notice","Always, exceptions are expensive"], 0, "For example `find_voucher(code) -> Voucher | None`."],
+  ["m", "Why is −1 as “not found” dangerous in Python?", ["Negative numbers are slow","−1 is false","−1 is a valid index, so the program goes on with the last element","−1 cannot be compared with `is`"], 2, "A failure that looks like a value will be calculated with."],
+  ["m", "`return False, \"no seat\"`. What goes wrong with `if book():`?", ["SyntaxError","The tuple is not empty and therefore true: failure counts as success","The text is printed","The condition is always false"], 1, "Raise an exception, or return a proper result type."],
+  ["m", "What is the purpose of a base class such as `TicketError`?", ["It makes raising faster","It logs by itself","Python demands it","Callers can catch everything from the library without catching bugs"], 3, "`except TicketError` lets a TypeError from a mistake through."],
+  ["m", "When does an error deserve a class of its own?", ["When a caller would react to it differently","For each message","When it occurs more than once","When it is a bug"], 0, "Three to seven classes are enough for most libraries."],
+  ["m", "Why inherit from `Exception` and not from `BaseException`?", ["BaseException is private","Exception is faster","`except Exception` would not catch it, as with KeyboardInterrupt and SystemExit","BaseException takes no message"], 2, "BaseException is meant for things that should end the program."],
+  ["m", "Why put facts into attributes of an exception?", ["To save memory","So that programs need not take the message text apart","Because `str(e)` is slow","Because messages are limited in length"], 1, "Then the text can be changed or translated without breaking anybody."],
+  ["m", "An exception with `__init__(self, code, on)` calls `super().__init__(\"finished text\")`. What can break?", ["Nothing","str(e) is empty","It cannot be raised","Pickling between processes: it is rebuilt with `e.args`, one argument instead of two"], 3, "Pass all arguments to super and build the text in `__str__`."],
+  ["m", "What does `from e` in `raise A(x) from e` do?", ["It stores e in `__cause__`, and the traceback shows it as the direct cause","It raises e again afterwards","It copies the message of e","It hides e"], 0, "`from None` hides the context instead."],
+  ["m", "Why translate a KeyError into an exception of your own at the layer border?", ["KeyError has no message","KeyError may not leave a module","Callers would otherwise depend on how the data is stored inside","To hide the error"], 2, "Tomorrow the dict is a database, and `except KeyError` would no longer work."],
+  ["m", "You only want to add “while importing row 7” to an exception. What is simplest?", ["A new exception class","`e.add_note(\"while importing row 7\")` and `raise`","`raise Exception(str(e) + …)`","`print` before `raise`"], 1, "Since 3.11. Type and trace stay as they are."],
+  ["m", "Which message helps most?", ["`Invalid input`","`Error 17`","`seats is wrong`","`seats must be between 1 and 8, got 12`"], 3, "Expected, received, and so also the way out."],
+  ["m", "Why `{code!r}` in a message?", ["Quotation marks make spaces and empty texts visible","It is translated automatically","It hides secrets","It is faster"], 0, "`'X7 '` with a space at the end would otherwise look right."],
+  ["m", "What is wrong with logging an error at each level and raising it again?", ["raise does not work after logging","The trace gets lost","One error appears many times in the log","The log level is changed"], 2, "Handle it or pass it on. Log once, at the border."],
+  ["m", "Which operation may be repeated without further thought after a timeout?", ["Transfer money","Read a price","Send a mail","Reserve a seat"], 1, "After a timeout you do not know whether it happened. Others need an idempotency key."],
+  ["m", "A form has five wrong fields. What is best?", ["Report the first one","Report the last one","Replace wrong values by defaults","Collect all mistakes and report them together"], 3, "Then the user corrects them in one go."],
+  ["o", `class AppError(Exception): pass
+class Missing(AppError, LookupError): pass
+try:
+    raise Missing("x")
+except KeyError:
+    print("key")
+except LookupError:
+    print("lookup")
+except AppError:
+    print("app")`, ["key","lookup","app","lookup app"], 1, "The first fitting clause wins. Missing is a LookupError, but no KeyError."],
+  ["o", `class E(Exception):
+    def __init__(self, code):
+        self.code = code
+e = E("X7")
+print(repr(str(e)), e.args)`, ["'X7' ('X7',)","'' ()","'X7' ()","'' ('X7',)"], 0, "`BaseException.__new__` already stores the arguments, also without `super().__init__`."],
+  ["o", `try:
+    try:
+        {}["a"]
+    except KeyError as e:
+        raise ValueError("bad") from e
+except ValueError as v:
+    print(repr(v.__cause__), v.__suppress_context__)`, ["None False","KeyError('a') False","ValueError('bad') True","KeyError('a') True"], 3, "`from` sets `__cause__` and suppresses the automatic context in the output."],
+  ["o", `try:
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        raise ValueError("bad")
+except ValueError as v:
+    print(v.__cause__, type(v.__context__).__name__)`, ["ZeroDivisionError ZeroDivisionError","None NoneType","None ZeroDivisionError","division by zero ZeroDivisionError"], 2, "Without `from` there is no cause, but the context is kept automatically."],
+  ["o", `e = ValueError("seats")
+e.add_note("row 7")
+print(e, e.__notes__)`, ["seats row 7 ['row 7']","seats ['row 7']","seats ('row 7',)","row 7 ['seats']"], 1, "Notes appear in the traceback, not in `str(e)`."],
+  ["o", `def f():
+    try:
+        return int("x")
+    except ValueError:
+        return -1
+seats = ["Ann", "Bob", "Cem"]
+print(seats[f()])`, ["IndexError: list index out of range","Ann","ValueError","Cem"], 3, "−1 is a valid index. The failure looks like a value."],
+  ["o", `def book():
+    return False, "sold out"
+print("ok" if book() else "failed")`, ["ok","failed","False","sold out"], 0, "A tuple with two entries is true."],
+  ["o", `def f(xs):
+    done = []
+    for x in xs:
+        try:
+            done.append(10 // x)
+        except ZeroDivisionError:
+            continue
+        finally:
+            done.append("|")
+    return done
+print(f([5, 0]))`, ["[2, '|']","[2, '|', 0, '|']","[2, '|', '|']","ZeroDivisionError"], 2, "`finally` runs in every case, also before `continue`."],
+  ["o", `try:
+    raise ExceptionGroup("g", [ValueError(1), KeyError("a"), ValueError(2)])
+except* ValueError as g:
+    print(len(g.exceptions), end=" ")
+except* KeyError as g:
+    print(type(g).__name__)`, ["1 KeyError","2 ExceptionGroup","3 ExceptionGroup","2 KeyError"], 1, "Several `except*` clauses may run, and each gets a group."],
+  ["o", `import pickle
+class E(Exception):
+    def __init__(self, a, b):
+        super().__init__(f"{a}/{b}")
+try:
+    pickle.loads(pickle.dumps(E(1, 2)))
+except TypeError as e:
+    print("TypeError")
+else:
+    print("fine")`, ["TypeError","fine","E: 1/2","PicklingError"], 0, "It is rebuilt as `E(\"1/2\")`: one argument is missing."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Order:
+    seats: int
+    def __post_init__(self):
+        if self.seats < 1:
+            raise ValueError(f"at least 1, got {self.seats}")
+o = Order(2)
+o.seats = -5
+print(o)`, ["ValueError: at least 1, got -5","Order(seats=2)","FrozenInstanceError","Order(seats=-5)"], 3, "`__post_init__` checks only at creation. Use `frozen=True` so that it stays valid."],
+  ["o", `code = "X7 "
+print(f"unknown {code}!", f"unknown {code!r}!")`, ["unknown X7! unknown 'X7'!","unknown X7 ! unknown X7 !","unknown X7 ! unknown 'X7 '!","unknown 'X7 '! unknown 'X7 '!"], 2, "With `!r` the space at the end can be seen."],
+  ["t", "How do you classify errors, and why does it matter?", "I separate three kinds by who can do something about it. Bugs are wrong code: nobody can repair them at run time, so they fly to the border, are logged with the trace, and a programmer acts. Expected cases, such as an expired voucher, belong to the business: the caller gets a clear type and the user a clear answer. Trouble outside, such as a timeout, can be cured by time: repeat, use a substitute, postpone. If all three are caught the same way, bugs stay hidden and users get useless messages."],
+  ["t", "Exception, None or result object: how do you choose?", "If a function cannot do what its name promises, it raises: that cannot be overlooked and travels to the place that can act. If absence is ordinary and has only one reason, None is fine, with a name like `find_…` and the type `X | None`, so that the checker demands the test. A result type `Ok | Err` suits places where failures are as normal as successes and are to be collected, such as the import of many rows. I never use values such as −1 or an empty string, since they are calculated with."],
+  ["t", "Design the exceptions of a library for voucher codes.", "One base class `VoucherError(Exception)`, so callers can catch everything of mine without catching bugs. Below it only the cases with different reactions: `UnknownVoucher`, which also inherits from LookupError, `VoucherExpired` with the attributes code and date, `VoucherStoreUnavailable` for trouble with the storage. Foreign errors are translated with `raise … from e`. Texts are for people, attributes for programs. The classes are documented, since they belong to the public interface as much as the functions."],
+  ["t", "What does `raise A from e` do, and when do you use `from None`?", "It sets `__cause__` of the new exception to e, and the traceback shows both with the sentence that the first was the direct cause of the second. So the caller gets an exception in my vocabulary, while the original evidence remains. Without `from` Python still keeps the context, but the text sounds as if the handler had failed. `from None` suppresses the display; I use it when the inner error is a pure implementation detail that would only confuse, for example a KeyError behind a clear “unknown option”."],
+  ["t", "What makes a good error message?", "It says what was expected, what came instead and, if possible, what to do: “seats must be between 1 and 8, got 12”. The value is shown with `!r`, so that spaces and empty strings are visible. It names the thing, such as the file and line or the order number. It contains no secrets. For users there is a separate friendly text with a reference number, while the log gets the class, the trace and the context under the same number. “Invalid input” fails all of these points."],
+  ["t", "Where should exceptions be caught in a program?", "Where somebody can do something about them. Most functions let them pass and use `with` or `finally` only for cleaning up. Expected cases are caught by the caller who has an answer. Trouble such as timeouts is handled where it is known whether a repetition is safe. At the outermost border, the web handler, the command line, the worker loop, stands one `except Exception` that logs with the trace and answers politely, so that one bad request does not end the process. Catching in the middle to calm things down hides bugs."],
+  ["t", "When may an operation be repeated after an error?", "Only when the error is temporary, a timeout or “too busy”, never for bugs or expected cases, which fail again in the same way. And only if the repetition is harmless: reading always, writing if it is idempotent. After a timeout I do not know whether the payment happened, so I need an idempotency key by which the service recognises the second attempt. The pauses grow, get some randomness so that not all clients come back at the same moment, and there is an upper limit, after which the error is reported."],
+  ["t", "Why is `except Exception: pass` so harmful? What do you write instead?", "It removes every trace: the expected case, the bug and the trouble all look like success. The program goes on with half-finished data, and the damage shows up later somewhere else. Instead I catch the narrow class that I expect and say what then holds. If it can really be ignored, `contextlib.suppress(FileNotFoundError)` shows the intention. At the border, where a broad `except` is needed, there is always a `log.exception` with the trace, and the result says that it failed."],
+  ["t", "What is fail fast, and how do you do it in Python?", "Wrong values are refused where they enter. For objects I check in `__post_init__` of a frozen dataclass, so that no invalid object can exist and the code behind needs no checks. For the program I read and check all settings at the start and end with one message that names everything missing. For assumptions about my own code I use `assert`, knowing that `-O` removes it, so never for input. The gain is that the message appears near the cause and not three modules later."],
+  ["t", "Compare exceptions in Python with error values in Go or Rust.", "In Go and Rust an error is part of the return type: you see in the signature that a call can fail, and the compiler or a habit makes you deal with it at once. The price is much handling code on every level. Python’s exceptions travel up by themselves, so the normal path stays readable, and ignoring one is loud. But the signature does not show them, therefore docstrings have to name them and tests have to cover them. A result type in Python makes sense locally, for collecting failures, not as a general style."],
+  ["c", "An error with data", "Write `SeatError(Exception)` and below it `SeatTaken(seat, by)` with the attributes `seat` and `by`; `str(e)` is `\"seat 'A1' is taken by 'Ann'\"`. It must survive pickle with its attributes. `book(plan, seat, name)`: writes the name into the dict `plan`; a seat already taken raises SeatTaken and changes nothing; a seat that is not in the plan raises `UnknownSeat(SeatError, LookupError)` with the KeyError as its cause. Free seats have the value None.", `class SeatError(Exception):
+    pass
+class SeatTaken(SeatError):
+    def __init__(self, seat, by):
+        super().__init__(f"seat {seat!r} is taken by {by!r}")
+class UnknownSeat(SeatError):
+    pass
+def book(plan, seat, name):
+    plan[seat] = name`, `import pickle
+plan = {"A1": None, "A2": "Ann"}
+book(plan, "A1", "Bob")
+assert plan == {"A1": "Bob", "A2": "Ann"}
+try:
+    book(plan, "A2", "Cem")
+except SeatTaken as e:
+    assert (e.seat, e.by, str(e)) == ("A2", "Ann", "seat 'A2' is taken by 'Ann'")
+    c = SeatTaken.__reduce__(e)
+    again = c[0](*c[1])
+    assert (again.seat, again.by, str(again)) == ("A2", "Ann", str(e)), "must survive pickle"
+else:
+    raise AssertionError("A2 is taken")
+assert plan["A2"] == "Ann"
+try:
+    book(plan, "Z9", "Cem")
+except SeatError as e:
+    assert isinstance(e, LookupError) and isinstance(e.__cause__, KeyError) and "Z9" in str(e)
+else:
+    raise AssertionError("unknown seat")
+assert "Z9" not in plan`, `class SeatError(Exception):
+    pass
+
+class SeatTaken(SeatError):
+    def __init__(self, seat, by):
+        super().__init__(seat, by)
+        self.seat, self.by = seat, by
+    def __str__(self):
+        return f"seat {self.seat!r} is taken by {self.by!r}"
+
+class UnknownSeat(SeatError, LookupError):
+    pass
+
+def book(plan, seat, name):
+    try:
+        owner = plan[seat]
+    except KeyError as e:
+        raise UnknownSeat(f"no seat {seat!r}") from e
+    if owner is not None:
+        raise SeatTaken(seat, owner)
+    plan[seat] = name`],
+  ["c", "Repeat only what may help", "Write `retry(f, *, times, on, sleep)`: call `f()` up to `times` times. Only exceptions of the class (or tuple) `on` are repeated, all others fly at once. Before attempt 2, 3, 4 … call `sleep(1)`, `sleep(2)`, `sleep(4)` …, but not after the last failure. If the last attempt fails, its exception flies, with the note `\"after 3 attempts\"` (the number of attempts). `times < 1` is a ValueError.", `def retry(f, *, times, on, sleep):
+    for i in range(times):
+        try:
+            return f()
+        except Exception:
+            sleep(1)`, `def failing(*errors):
+    todo = list(errors)
+    def f():
+        if todo:
+            raise todo.pop(0)
+        return "ok"
+    return f
+naps = []
+assert retry(failing(TimeoutError(), TimeoutError()), times=3, on=TimeoutError, sleep=naps.append) == "ok"
+assert naps == [1, 2]
+naps.clear()
+try:
+    retry(failing(*[TimeoutError("t") for _ in range(9)]), times=3, on=(TimeoutError, ConnectionError), sleep=naps.append)
+except TimeoutError as e:
+    assert e.__notes__ == ["after 3 attempts"] and naps == [1, 2], "no sleep after the last one"
+else:
+    raise AssertionError("must raise")
+naps.clear()
+try:
+    retry(failing(KeyError("bug")), times=3, on=TimeoutError, sleep=naps.append)
+except KeyError as e:
+    assert naps == [] and not hasattr(e, "__notes__")
+else:
+    raise AssertionError("a bug is not repeated")
+try:
+    retry(failing(), times=0, on=OSError, sleep=naps.append)
+except ValueError:
+    pass
+else:
+    raise AssertionError("times < 1")`, `def retry(f, *, times, on, sleep):
+    if times < 1:
+        raise ValueError(f"times must be at least 1, got {times}")
+    for attempt in range(1, times + 1):
+        try:
+            return f()
+        except on as e:
+            if attempt == times:
+                e.add_note(f"after {times} attempts")
+                raise
+        sleep(2 ** (attempt - 1))`],
+  ["c", "All mistakes at once", "Write `Invalid(Exception)` with the attribute `errors` (a list of pairs field, text) and `check(form)`: `name` must be a text that is not blank (`\"required\"`), `seats` an int, not a bool, (`\"must be a number\"`) from 1 to 8 (`\"must be 1 to 8, got 12\"`), `mail` contains an `@` (`\"no @\"`). Missing fields count as None. All mistakes are collected in the order name, seats, mail. If all is well, return a dict with exactly these three fields, the name stripped.", `class Invalid(Exception):
+    pass
+def check(form):
+    if not form["name"]:
+        raise Invalid("required")
+    if form["seats"] > 8:
+        raise Invalid("seats")
+    return form`, `assert check({"name": " Ann ", "seats": 2, "mail": "a@b", "x": 1}) == {"name": "Ann", "seats": 2, "mail": "a@b"}
+def errors(**form):
+    try:
+        check(form)
+    except Invalid as e:
+        return e.errors
+    raise AssertionError(f"should be refused: {form}")
+assert errors() == [("name", "required"), ("seats", "must be a number"), ("mail", "no @")]
+assert errors(name="  ", seats=12, mail="ab") == [("name", "required"), ("seats", "must be 1 to 8, got 12"), ("mail", "no @")]
+assert errors(name="A", seats=True, mail="a@b") == [("seats", "must be a number")]
+assert errors(name="A", seats=0, mail=5) == [("seats", "must be 1 to 8, got 0"), ("mail", "no @")]
+assert errors(name=3, seats=1, mail="a@b") == [("name", "required")]`, `class Invalid(Exception):
+    def __init__(self, errors):
+        super().__init__(errors)
+        self.errors = errors
+
+def check(form):
+    name, seats, mail = form.get("name"), form.get("seats"), form.get("mail")
+    errors = []
+    if not isinstance(name, str) or not name.strip():
+        errors.append(("name", "required"))
+    if not isinstance(seats, int) or isinstance(seats, bool):
+        errors.append(("seats", "must be a number"))
+    elif not 1 <= seats <= 8:
+        errors.append(("seats", f"must be 1 to 8, got {seats}"))
+    if not isinstance(mail, str) or "@" not in mail:
+        errors.append(("mail", "no @"))
+    if errors:
+        raise Invalid(errors)
+    return {"name": name.strip(), "seats": seats, "mail": mail}`],
+],
+/* == end error-design == */
 };
