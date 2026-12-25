@@ -70,3 +70,19 @@ export function start(files) {
   })().catch(e => { window.__vt.status = 'error ' + e; });
   return 'started';
 }
+// The same for the programs shown in the lessons (code and codes): start them with codes(['m32']), then read window.__vc
+export async function codes(files) {
+  window.__vt ??= {}; window.__vc = { status: 'running', checked: 0, problems: [] };
+  let W = await worker();
+  for (const f of files) {
+    const L = (await import(`/js/lessons/${f}.js?t=${Date.now()}`)).default;
+    for (const [id, l] of Object.entries(L)) for (const [i, c] of [l.code, ...(l.codes || [])].entries()) {
+      if (!c || !/^(PYTHON)?$/i.test(c.title || '') || c.norun || needsLocal(c)) continue;
+      const r = await W.send({ code: c.src }); window.__vc.checked++;
+      if (r.timeout) { W.close(); W = await worker(); }
+      if (!r.ok) window.__vc.problems.push(`${id} code#${i + 1}: ${String(r.error).slice(-200)}`);
+      else if (c.out !== undefined && norm(c.out) !== norm(r.out)) window.__vc.problems.push(`${id} code#${i + 1} prints ${JSON.stringify(norm(r.out).slice(0, 300))} instead of ${JSON.stringify(norm(c.out).slice(0, 300))}`);
+    }
+  }
+  W.close(); window.__vc.status = 'done';
+}
