@@ -1402,4 +1402,167 @@ attempts on 3 levels with 3 each: 27
   cheat: ["Order: clarify, stop the damage (roll back), measure, repair, prevent.","Slow: database, foreign service, own code, waiting in line. The trace says which.","Hangs: `py-spy dump --pid …`, mostly a call without a time limit.","Memory: even climb = kept, jump = loads too much, flat = the limit is too small.","Twice: idempotency key with UNIQUE in the same transaction.","Foreign service: time limit, few repetitions with chance, circuit breaker, plan B.","Estimate: a day = 100,000 s; busy workers = requests per second × seconds.","“I take X, because Y. The price is Z, acceptable as long as W.”"],
 }),
 /* == end interview-system-python == */
+/* == career-portfolio-python == */
+'career-portfolio-python': lesson({
+  min: 35,
+  learn: ["Choose one project that shows more than ten tutorials","Write a README that answers three questions in thirty seconds","Turn a CV line into evidence with an effect and a number","Make a first contribution to open source, step by step","Prepare the talk about your own project","Stay current with little time"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["proj","Project","code","one that is finished"],["cv","CV","file","claims with evidence"],["oss","Open source","branch","small, polite, tested"],["grow","Staying current","loop","little, but regularly"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Thirty seconds", h: "What does a stranger see of you?", 
+      p: ["Somebody has eighty applications on the table and opens your GitHub profile. There are perhaps thirty seconds. They see twenty repositories called `test2`, `python-course` and `todo-app`, without a description. Or they see two pinned projects with one sentence each, a picture, and a green badge of the tests. The knowledge behind may be the same. But in the first case nobody finds it. A portfolio does not make you better, it makes visible what you can do.",
+          "This lesson has four parts: the project, the CV, open source, and staying current. None needs a talent for advertising. It is about evidence instead of claims: “good knowledge of Python” is a claim, a finished tool with tests is evidence. Not every firm looks at GitHub, and nobody must code in the evening to be a good developer. If you have a job, evidence comes from there too. But if you are changing fields, this is your strongest lever."],
+      c: ["key","Show evidence instead of claims. Two finished things beat twenty begun ones."], on: ["cv"], o: {"mem":{"l":"Thirty seconds","c":["20 repositories without a README","pin two, hide the rest","thirty seconds are enough"],"hl":[2]}},
+      f: [["cv","mem","good","pin two, hide the rest"]], note: "github.com → your profile → Customize your pins", m: ["20 repositories without a README","pin two, hide the rest","thirty seconds are enough"] },
+    { tag: "CONCEPT", n: "The right project", h: "What should I build?", 
+      p: ["Something that you or somebody near you needs. The library of the sports club, a warning when the train is late, the evaluation of your own electricity bill. A real need brings real questions: what if the data are wrong, what if the service does not answer? Exactly these make the talk interesting. The hundredth to-do list or a copy of a well-known tutorial shows only that you can follow instructions, and the interviewer has seen it many times.",
+          "Choose it small enough to be finished in four weeks. Write down first what does not belong to it. Finished means: somebody else can install and use it. Then deepen instead of beginning anew: add tests, then a queue, then monitoring. One project with a history of three months, with decisions and corrections, shows more than five weekend projects. And take the technology of the jobs you want: for an API job an API with a database, for a data job a pipeline with checks."],
+      c: ["key","A real need, small, finished, then deepened. Not the hundredth to-do list."], on: ["proj"], o: {"mem":{"l":"The right project","c":["“I want to build a social network”","cut until it fits in 4 weeks","a club library with lending and reminders"],"hl":[2]}},
+      f: [["proj","mem","good","cut until it fits in 4 weeks"]], note: "SCOPE.md: belongs to it · does not belong to it", m: ["“I want to build a social network”","cut until it fits in 4 weeks","a club library with lending and reminders"],
+      table: [["Goal","A project that fits"],["Backend","API with login, database, queue, tests"],["Data","pipeline from a public source, with checks and a report"],["Tools","a command line program on PyPI"],["Machine learning","a small model with evaluation and an API"]] },
+    { tag: "CONCEPT", n: "A README that works", h: "What stands at the top?", 
+      p: ["Three questions in this order: what is it, what does it look like, how do I start it? One sentence without foreign words: “Reminds members of a club library when a book is due.” Then a picture or ten lines of example output. Then the commands for installing and starting, copied from a fresh folder and really tried. Only after that the details: structure, configuration, decisions. Who wants to know more reads on, all others have already understood what you built.",
+          "A section that hardly anybody writes, and that every interviewer reads: “Decisions”. Why SQLite and not PostgreSQL? “One user, one file, no server. With several writers I would change.” Two or three such sentences show more judgement than a list of technologies. Say also what is missing: “No login yet.” That is not a weakness but an honest border. And check the text for secrets: a key in the history stays there, even if you delete it later. Then replace the key."],
+      c: ["key","What is it, what does it look like, how do I start it. Then the decisions."], on: ["proj"], o: {"mem":{"l":"A README that works","c":["“A FastAPI microservice with DDD”","say what it is for","“Reminds members when a book is due”"],"hl":[2]}},
+      f: [["proj","mem","good","say what it is for"]], note: "git clone … && uv run library --demo", m: ["“A FastAPI microservice with DDD”","say what it is for","“Reminds members when a book is due”"] },
+    { tag: "CONCEPT", n: "What experts look at", h: "How does one recognise good work in five minutes?", 
+      p: ["An experienced reader does not read everything. They look at `pyproject.toml`: are versions and tools set up? At the tests: are there any, do they test behaviour, do they run in the CI? At one central file: are names clear, functions short, types present? At the history: small commits with sensible messages, or one with “final final 2”? And at error handling: is there an `except Exception: pass`? That is the five-minute check, and you can do it with your own project before others do.",
+          "More is not better. Clean architecture with seven layers for 200 lines makes one doubt your judgement. A Dockerfile is fine if somebody is to run a service, and superfluous for a small library. Let a friend install the project from the README while you remain silent; every question they ask is a gap in the text. And if you used an AI tool, that is all right, but you must be able to explain each line. In the interview somebody will point at one."],
+      c: ["warn","`except Exception: pass`, no tests, one commit “final”: three things that are seen at once."], on: ["proj"], o: {"mem":{"l":"What experts look at","c":["clone in a fresh folder, follow the README","every question is a gap","fix the text, not the person"],"hl":[2]}},
+      f: [["proj","mem","good","every question is a gap"]], note: "ruff check . && mypy src && pytest -q", m: ["clone in a fresh folder, follow the README","every question is a gap","fix the text, not the person"],
+      table: [["Look","Good","Bad"],["Commits","“Fix due date in leap years”","“stuff”"],["Tests","names of behaviour, green CI","one empty file"],["Structure","fits the size","seven layers for 200 lines"],["Dependencies","few, locked","everything ever tried"]] },
+    { tag: "CONCEPT", n: "CV lines", h: "How does a claim become evidence?", 
+      p: ["“Responsible for the backend” says where you sat. “Cut the loading time of the order page from 4 to 0.6 seconds by loading related data together” says what you did, how and with which effect. The form is: verb, what, by which means, effect. If you have no number, take a size that you know: number of users, of rows, of colleagues, how often per week. Never invent one, the next question is always: “How did you measure that?”",
+          "Keep the CV to one or two pages, the most recent first, and adapt the first third to the advertisement. Do not list 40 technologies; write those which you want to be asked about, and be ready for each. Stars or percentages, “Python 85 %”, say nothing. Mention projects like jobs, with a link and one line about the effect. Studies and courses go short, and a certificate is worth less than a link to something that runs. Then have somebody else read it for mistakes."],
+      c: ["key","Verb, what, by which means, effect. Only numbers that you can explain."], on: ["cv"], o: {"mem":{"l":"CV lines","c":["“worked on the backend”","what, how, effect","“cut loading time from 4 s to 0.6 s with one JOIN”"],"hl":[2]}},
+      f: [["cv","mem","good","what, how, effect"]], note: "Built · Cut · Moved · Automated · Found — not: was involved in", m: ["“worked on the backend”","what, how, effect","“cut loading time from 4 s to 0.6 s with one JOIN”"],
+      table: [["Weak","Strong"],["Knowledge of pandas","Automated the monthly report, 2 days → 10 minutes"],["Wrote tests","Raised test coverage of payments from 20 to 85 %, two bugs found"],["Worked in a team","Introduced code reviews in a team of 5"]] },
+    { tag: "THEORY", n: "Why open source?", h: "What do I get from it?", 
+      p: ["You read code of people who are better than you, and you get reviews for free. You learn to find your way in a strange, large code base, which is exactly what happens on the first day of a new job. And your name stands under a public talk in which one sees how you write, ask and take criticism. That is evidence no certificate can give. It need not be a famous project. A small library that you use yourself is mostly friendlier and quicker.",
+          "Be honest about the effort: the first contribution takes a few evenings, mostly for the setup. Many begin with the documentation, since they stumble over something as a newcomer that the authors no longer see. This is real help, as long as it is a real error and not a comma for the statistics. Maintainers work mostly unpaid. Every request costs them time, so make it easy: small, tested, explained. A flood of generated requests is a plague, do not add to it."],
+      c: ["key","Strange code, free reviews, visible cooperation. Best in a library that you use yourself."], on: ["oss"], o: {"mem":{"l":"Why open source?","c":["the documentation shows an old parameter","you noticed it as a user","the best first contribution"],"hl":[2]}},
+      f: [["oss","mem","good","you noticed it as a user"]], note: "CONTRIBUTING.md · “good first issue” · CODE_OF_CONDUCT.md", m: ["the documentation shows an old parameter","you noticed it as a user","the best first contribution"] },
+    { tag: "CONCEPT", n: "The first contribution", h: "Which steps, in which order?", 
+      p: ["First look whether the project lives: are there answers and commits in the last weeks? Read `CONTRIBUTING.md`. Look for an open issue, or write one yourself, and ask before larger changes whether it is wanted. Then fork, clone, set up, and let the tests run before you change anything. If they are already red, you know it is not you. Make a branch, write a test that shows the error, then the repair. Keep the change small, and do not tidy up on the side.",
+          "In the pull request stands: what, why, how tested, and `Fixes` with the number of the issue. Then wait, a week is normal, and after that ask once politely. Criticism of the code is no criticism of you: answer each remark, change it or give a reason. If it is refused, say thank you and close it; the reason mostly teaches something. After the merge you update your fork. The second time everything goes three times as fast."],
+      c: ["key","Read the rules, ask, run the tests, small branch, test first, explain, wait politely."], on: ["oss"], o: {"mem":{"l":"The first contribution","c":["fork → clone → tests green → branch → test + fix → pull request","one topic each","easy to review"],"hl":[2]}},
+      f: [["oss","mem","good","one topic each"]], note: "git switch -c fix-leap-year     git push -u origin fix-leap-year", m: ["fork → clone → tests green → branch → test + fix → pull request","one topic each","easy to review"] },
+    { tag: "CONCEPT", n: "Good questions, good reports", h: "Why does nobody answer?", 
+      p: ["Because the question makes work. “It does not work, please help” forces the other person to ask five times. A good report has four parts: what I did, as a program of ten lines that one can copy; what I expected; what happened, with the full traceback as text and not as a photo; and the versions of Python, the package and the system. While making the program smaller you find the error yourself every second time. This is called a minimal reproducible example.",
+          "Before asking, search the open and closed issues for the text of the error. Say what you have already tried. Then nobody proposes it again, and one sees that you have worked. The same art helps in daily work: a colleague helps gladly if they can start at once. And turn it round: answer questions of others yourself, on a forum or in the issues of a project. Explaining is the quickest way to find gaps in your own knowledge."],
+      c: ["key","Ten lines to copy, expected, happened, versions. Text instead of a photo."], on: ["oss"], o: {"mem":{"l":"Good questions, good reports","c":["“it does not work”","program, traceback, versions","an answer on the same day"],"hl":[2]}},
+      f: [["oss","mem","good","program, traceback, versions"]], note: "python -VV     uv pip show httpx", m: ["“it does not work”","program, traceback, versions","an answer on the same day"] },
+    { tag: "CASE", n: "Talking about your project", h: "“Tell me about something you built.”", 
+      p: ["This question comes nearly always, and hardly anybody prepares it. Two minutes: for whom is it, what was difficult, what did you decide and why, what would you do differently today? Not: which technologies are in it. “The reminder was sent twice. First I thought of the clock, then I saw that two workers took the same task. Now a constraint in the database prevents that.” Such a story about a mistake shows more than a perfect demonstration.",
+          "Then come the deeper questions, and you can foresee them: What happens with ten thousand users? How do you test it? Why this database? What is the weakest place? Answer the last one honestly and at once, since whoever knows the weak point has understood the system. Have the project open on the computer, with a prepared example. If something from a former employer is concerned, tell the problem and the way, but no names, figures or code that belong to them."],
+      c: ["key","For whom, what was difficult, which decision, what differently today. Two minutes."], on: ["proj"], o: {"mem":{"l":"Talking about your project","c":["“It has FastAPI, Redis and Docker”","tell a problem instead","“the reminder came twice, because …”"],"hl":[2]}},
+      f: [["proj","mem","good","tell a problem instead"]], note: "the weakest place: …   with 10,000 users: …", m: ["“It has FastAPI, Redis and Docker”","tell a problem instead","“the reminder came twice, because …”"] },
+    { tag: "CONCEPT", n: "Publishing a package", h: "Is it worth being on PyPI?", 
+      p: ["If you have a tool that others could use, publishing it is a good exercise, since it forces you to do what is often left out: a name, a version, a licence, a description, a changelog. Without a licence nobody may legally use your code, even if it is public; MIT or Apache 2.0 are usual for libraries. Version numbers follow meaning: a repair raises the last place, a new feature the middle one, a break the first. A changelog says it in words for people.",
+          "The way itself is short: `uv build` and then `uv publish`, best from the CI with trusted publishing, so that no password lies around anywhere. Try it first on TestPyPI. Then look whether the package can be installed in a fresh environment. Do not publish a package only for the CV, though; an abandoned one under a good name annoys others. A tool in a repository with clear instructions is quite enough, and `uvx --from git+https://…` runs it directly from there."],
+      c: ["key","Name, version, licence, changelog. Without a licence nobody may use it."], on: ["proj"], o: {"mem":{"l":"Publishing a package","c":["1.4.2 and a new parameter with a default","compatible, new feature","1.5.0"],"hl":[2]}},
+      f: [["proj","mem","good","compatible, new feature"]], note: "uv build && uv publish     # first to TestPyPI", m: ["1.4.2 and a new parameter with a default","compatible, new feature","1.5.0"] },
+    { tag: "THEORY", n: "Staying current", h: "How do I keep up without burning out?", 
+      p: ["You cannot follow everything, and you do not need to. The core of the language changes slowly: one version per year, in October. An hour with the page “What’s New in Python” is enough for a whole year. Choose two or three sources instead of thirty: a weekly newsletter, one podcast or a few talks from PyCon. Read with the question “Would that have helped me last month?” If not, remember only that it exists. Most new frameworks will be gone in two years.",
+          "Depth comes from doing. One small habit works better than a big plan: one evening a week, or half an hour in the morning, always at the same time. Read code of a library that you use, `requests` or `click` are readable. Rebuild something small to understand it, as you did in this course. Write down what surprised you, ten lines are enough. And take breaks. A developer who has slept well learns more than one with six open courses."],
+      c: ["key","One hour for “What’s New” each year, two or three sources, one fixed small habit."], on: ["grow"], o: {"mem":{"l":"Staying current","c":["30 newsletters","cut down to 3","read instead of saved"],"hl":[2]}},
+      f: [["grow","mem","good","cut down to 3"]], note: "docs.python.org/3/whatsnew/", m: ["30 newsletters","cut down to 3","read instead of saved"] },
+    { tag: "INTERVIEW", n: "Your questions", h: "“Do you have any questions for us?”", 
+      p: ["“No” is the wrong answer, since the talk goes in both directions. Ask what you really want to know. How does a change get from the idea to the customer, and how long does it take? What happens if something breaks at night? How do you review code? What would I do in the first month? Which problem annoys the team most? The answers tell more about the daily work than any careers page. If somebody hesitates at “Do you have tests?”, that is an answer too.",
+          "After a refusal ask politely for one hint, and write down the questions you could not answer: that is your curriculum for next week. A refusal mostly says little about you, often somebody else simply fitted better, or the job was stopped. Apply also when you fulfil only two thirds of the list, since the list is a wish. And be honest about gaps: “I have not used Celery, but I built a small queue and know why tasks must be idempotent” is a strong sentence."],
+      c: ["key","Ask about the way of a change, the nights, the reviews and the first month."], on: ["cv"], o: {"mem":{"l":"Your questions","c":["a gap in your knowledge","name it, plus the nearest thing you know","“not Celery, but I know at least once”"],"hl":[2]}},
+      f: [["cv","mem","good","name it, plus the nearest thing you know"]], note: "after each interview: three questions I could not answer", m: ["a gap in your knowledge","name it, plus the nearest thing you know","“not Celery, but I know at least once”"] },
+    { tag: "RECAP", n: "The next four weeks", h: "What do I do now?", 
+      p: ["Week one: tidy up your profile, pin two projects, hide the rest, write the first sentence of each README anew. Week two: do the five-minute check with your main project, add tests and CI, let a friend install it. Week three: rewrite five lines of your CV by the form verb, what, means, effect, and tell the project aloud in two minutes. Week four: look for one library that you use, let its tests run, and make one small contribution or a good report.",
+          "With this lesson the interview module ends, but not the learning. You have now seen core questions, classes and patterns, concurrency, the web, a hundred puzzles, Java, and scenarios. Come back to the tables before an interview, half an hour is enough. And do not forget what all this is for: not to answer trick questions, but to build things that work, with people you like working with. Good luck, and tell others what helped you."],
+      c: ["key","Four weeks: profile, project, CV, contribution. One step per week."], on: ["grow"], o: {"mem":{"l":"The next four weeks","c":["this evening","pin two projects, write two sentences","the first step is done"],"hl":[2]}},
+      f: [["grow","mem","good","pin two projects, write two sentences"]], note: "1 profile → 2 project → 3 CV → 4 contribution", m: ["this evening","pin two projects, write two sentences","the first step is done"],
+      table: [["Week","Result"],["1","two pinned projects with a clear first sentence"],["2","tests, CI, installed by a stranger"],["3","five lines with an effect, the story in two minutes"],["4","one contribution or one good report"]] },
+  ],
+  code: { title: 'PYTHON', name: "five_minutes.py", src: `"""The five-minute check for a project, as a program."""
+import ast
+import re
+
+PROJECT = {                                      # path: content; with pathlib it would be a real folder
+    "README.md": "# Library\\nReminds members when a book is due.\\n\\n## Start\\n    uv run library --demo\\n",
+    "pyproject.toml": "[project]\\nname = 'library'\\n",
+    "src/library.py": (
+        "KEY = 'sk_live_4f9a8b7c6d5e'\\n"
+        "def due(days, today):\\n    \\"Days left.\\"\\n    return days - today\\n"
+        "def remind(member):\\n    try:\\n        member.send()\\n    except Exception:\\n        pass\\n"),
+    "tests/test_library.py": "def test_due():\\n    assert True\\n",
+}
+COMMITS = ["Fix due date in leap years", "stuff", "Add reminder by e-mail", "final final 2"]
+
+def swallowed(tree):
+    return [n.lineno for n in ast.walk(tree)
+            if isinstance(n, ast.ExceptHandler) and all(isinstance(b, ast.Pass) for b in n.body)]
+
+def check(files, commits):
+    readme = files.get("README.md", "")
+    yield "README says how to start", bool(re.search(r"^#+ *(start|install|usage)", readme, re.M | re.I))
+    yield "licence", any(p.lower().startswith(("license", "licence")) for p in files)
+    yield "tests", any(p.startswith("tests/test_") for p in files)
+    yield "CI", any(p.startswith(".github/workflows/") for p in files)
+    code = {p: s for p, s in files.items() if p.endswith(".py")}
+    yield "no swallowed errors", not any(swallowed(ast.parse(s)) for s in code.values())
+    yield "no secrets", not any(re.search(r"(sk_live_|AKIA|password *= *['\\"])", s) for s in code.values())
+    vague = [c for c in commits if len(c.split()) < 3 or re.search(r"\\b(final|stuff|wip)\\b", c, re.I)]
+    yield f"clear commits (vague: {len(vague)})", not vague
+
+results = list(check(PROJECT, COMMITS))
+for name, ok in results:
+    print("ok  " if ok else "TODO", name)
+print(sum(ok for _, ok in results), "of", len(results))`, out: `ok   README says how to start
+TODO licence
+ok   tests
+TODO CI
+TODO no swallowed errors
+TODO no secrets
+TODO clear commits (vague: 2)
+2 of 7
+` },
+  codes: [{ title: 'PYTHON', name: "cv_lines.py", src: `"""Does a CV line contain evidence? And: which version number comes next?"""
+import re
+
+VAGUE = re.compile(r"\\b(responsible|involved|worked on|knowledge of|various|helped)\\b", re.I)
+
+def judge(line):
+    hints = []
+    if VAGUE.search(line):
+        hints.append("vague word")
+    if not re.search(r"\\d", line):
+        hints.append("no number or size")
+    if not re.search(r"\\b(by|with|using)\\b", line):
+        hints.append("how?")
+    return hints or ["evidence"]
+
+for line in [
+    "Responsible for the backend",
+    "Cut the loading time from 4 s to 0.6 s by loading orders with one JOIN",
+    "Automated the monthly report with pandas",
+]:
+    print(f"{', '.join(judge(line)):<42} {line}")
+
+def next_version(version, changes):              # semantic versioning
+    major, minor, patch = map(int, version.split("."))
+    if "break" in changes:
+        return f"{major + 1}.0.0"
+    if "feature" in changes:
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+for changes in (["fix"], ["fix", "feature"], ["feature", "break"]):
+    print("1.4.2 +", changes, "->", next_version("1.4.2", changes))`, out: `vague word, no number or size, how?        Responsible for the backend
+evidence                                   Cut the loading time from 4 s to 0.6 s by loading orders with one JOIN
+no number or size                          Automated the monthly report with pandas
+1.4.2 + ['fix'] -> 1.4.3
+1.4.2 + ['fix', 'feature'] -> 1.5.0
+1.4.2 + ['feature', 'break'] -> 2.0.0
+` }],
+  quiz: [["Which project says most about you?",["Twenty begun ones","One finished one for a real need, with tests and decisions","The best-known tutorial, copied exactly"],1,"Finished and deepened beats many. It also gives you stories for the talk."],["Which CV line is the best?",["Responsible for databases","Python 85 %","Cut the nightly import from 3 h to 12 min by loading in blocks"],2,"Verb, what, by which means, effect. And you can explain the number."],["What do you do first in a strange project before you change anything?",["Tidy up the code","Let the tests run","Raise the version"],1,"So you know that the setup works, and which tests were already red."]],
+  cheat: ["Two finished projects instead of twenty begun ones. Real need, small, then deepened.","README: what is it, what does it look like, how do I start it. Then the decisions.","Five-minute check: pyproject, tests, CI, names, commits, no `except: pass`, no secrets.","CV: verb, what, by which means, effect. Only numbers that you can explain.","Contribution: rules, ask, tests green, small branch, test + repair, explain, wait politely.","Report: ten lines to copy, expected, happened with traceback, versions.","Project talk: for whom, what was difficult, which decision, what differently today.","Staying current: “What’s New” once a year, three sources, one fixed small habit."],
+}),
+/* == end career-portfolio-python == */
 };

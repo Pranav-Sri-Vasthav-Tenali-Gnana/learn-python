@@ -1949,4 +1949,192 @@ def needed(jobs, end):
     return n`],
 ],
 /* == end interview-system-python == */
+/* == career-portfolio-python == */
+'career-portfolio-python': [
+  ["m", "A stranger opens your profile for thirty seconds. What helps most?", ["As many repositories as possible","Two pinned projects with a clear first sentence","A long list of technologies","A daily commit"], 1, "What is finished must be found at once. The rest can be hidden."],
+  ["m", "Which project idea is the best for a portfolio?", ["A to-do list from a tutorial","A social network for everybody","A small tool that somebody near you really uses","A framework of your own"], 2, "A real need brings real questions, and it can be finished."],
+  ["m", "What stands at the very top of a good README?", ["One sentence that says what it is for","The licence text","The list of all dependencies","The history of the project"], 0, "Then a picture or an example, then how to start it."],
+  ["m", "Which README section shows judgement and is mostly missing?", ["“Technologies”","“Contact”","“Thanks”","“Decisions”, with the reasons"], 3, "Why SQLite, why no login yet? Interviewers like to read exactly that."],
+  ["m", "An API key was committed and pushed. What is necessary?", ["Delete it in the next commit","Make the key invalid and create a new one","Set the repository to private","Rename the file"], 1, "It stays in the history and may have been read already."],
+  ["m", "What is seen at once as bad in a five-minute check?", ["Few dependencies","Short functions","A small project","`except Exception: pass` and a single commit “final”"], 3, "Both raise doubts about how you work."],
+  ["m", "Which CV line follows the form verb, what, means, effect?", ["“Responsible for the import”","“Very good knowledge of SQL”","“Cut the import from 3 h to 12 min by loading in blocks”","“Worked on various projects”"], 2, "And you must be able to explain how you measured it."],
+  ["m", "You have no number for the effect of your work. What do you do?", ["Take a size that you know: users, rows, team, how often","Invent a plausible one","Leave out the line","Write “considerably”"], 0, "The next question is always how it was measured."],
+  ["m", "What does “Python 85 %” in a CV say?", ["That you are an expert","That 15 % are still missing","Nothing, since nobody knows 85 % of what","That you passed a test"], 2, "A link to something that runs says more."],
+  ["m", "What do you do first in a foreign project before changing anything?", ["Format the code anew","Read CONTRIBUTING and let the tests run","Open a pull request as a draft","Update all dependencies"], 1, "So you know whether the setup works and what was red before."],
+  ["m", "Which first contribution is welcome?", ["40 files with new line breaks","A new architecture","A comma in ten projects each","A corrected example in the documentation that you stumbled over"], 3, "Small, useful and easy to check."],
+  ["m", "Your pull request has had no answer for a week. What is right?", ["Wait, then ask once politely","Write daily","Open it a second time","Complain on social media"], 0, "Maintainers mostly work unpaid in their free time."],
+  ["m", "A reviewer criticises your code. How do you react?", ["Defend it at any price","Close the request at once","Answer each remark: change it or give a reason","Do not answer, but change it"], 2, "The criticism concerns the code. The talk is public evidence of how you cooperate."],
+  ["m", "What belongs into a good bug report?", ["A photo of the screen","A short program to copy, expected and real result, versions","The sentence “urgent”","Your whole project as a ZIP"], 1, "While shortening one often finds the error oneself."],
+  ["m", "A public repository has no licence. What is true?", ["Everybody may do everything","It counts as MIT automatically","It may be used only privately","In principle nobody may use, change or pass on the code"], 3, "Without a licence all rights stay with the author. MIT or Apache 2.0 are usual."],
+  ["m", "Version 2.3.1 gets a new optional parameter. What is the next version?", ["3.0.0","2.3.2","2.4.0","2.3.1b"], 2, "Compatible and a new feature: the middle place."],
+  ["m", "“What is the weakest place of your project?” What is a good answer?", ["Name it at once, with an idea how to improve it","“There is none.”","“I would rather not say.”","Change the subject"], 0, "Whoever knows the weak place has understood the system."],
+  ["m", "You used an AI tool for a part of the project. What counts?", ["Hide it","Nothing, the code works","Delete the part","You can explain and defend every line"], 3, "In the talk somebody will point at one of them."],
+  ["m", "How do you follow new Python versions with little effort?", ["Read all mailing lists","Read “What’s New” once a year in peace","Install every alpha version","Not at all"], 1, "One version comes per year, in October."],
+  ["m", "“Do you have any questions for us?” Which one is good?", ["“No, everything is clear.”","“When do I get a rise?”","“How does a change get from the idea to the customer?”","“What does your company do?”"], 2, "It shows interest and tells you a lot about the daily work."],
+  ["o", `def bump(v, kind):
+    a, b, c = map(int, v.split("."))
+    return {"fix": (a, b, c + 1), "feature": (a, b + 1, 0), "break": (a + 1, 0, 0)}[kind]
+print(*bump("1.9.9", "feature"), *bump("1.9.9", "break"))`, ["2 0 0 2 0 0","1 10 9 2 9 9","1 10 0 2 0 0","1 9 10 2 0 0"], 2, "The places are numbers, not digits: 10 follows 9. The places behind go to 0."],
+  ["o", `vs = ["1.10.0", "1.9.2", "1.2.0"]
+print(max(vs), max(vs, key=lambda v: tuple(map(int, v.split(".")))))`, ["1.9.2 1.10.0","1.10.0 1.10.0","1.9.2 1.9.2","1.10.0 1.9.2"], 0, "As text 9 is greater than 1. So always compare versions as numbers."],
+  ["o", `import re
+log = ["Fix #12: leap year", "Add export (fixes #7)", "Docs", "fixes #7 again"]
+print(sorted({int(n) for m in log for n in re.findall(r"fix(?:es)? #(\\d+)", m, re.I)}))`, ["[12]","[7, 7, 12]","['12', '7']","[7, 12]"], 3, "The set removes the double 7, and as numbers 7 comes before 12."],
+  ["o", `msg = "Add reminder\\n\\nMembers forgot dates.\\nFixes #3"
+head, _, body = msg.partition("\\n\\n")
+print(len(head) <= 50, body.count("\\n"), body.splitlines()[-1])`, ["True 3 Fixes #3","True 1 Fixes #3","False 1 Fixes #3","True 2 Members forgot dates."], 1, "Subject, empty line, text. This is how git and GitHub expect it."],
+  ["o", `import textwrap
+code = """
+    def f():
+        return 1
+"""
+s = textwrap.dedent(code).strip()
+print(s.splitlines()[0], s.count("    "))`, ["def f(): 1","    def f(): 2","def f(): 2","def f(): 0"], 0, "dedent removes the common indentation. That of the body stays."],
+  ["o", `import re
+readme = "# Lib\\nText\\n## Start\\nrun\\n## Decisions\\nSQLite\\n# Licence\\nMIT"
+print(re.findall(r"^#+ (\\w+)", readme, re.M), len(re.findall(r"^## ", readme, re.M)))`, ["['Lib'] 2","['# Lib', '## Start'] 2","['Lib', 'Start', 'Decisions', 'Licence'] 2","['Lib', 'Start', 'Decisions', 'Licence'] 4"], 2, "With re.M the ^ stands for the beginning of each line."],
+  ["o", `import ast
+src = "try:\\n    f()\\nexcept Exception:\\n    pass\\ntry:\\n    g()\\nexcept ValueError:\\n    x = 0"
+bad = [n.lineno for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ExceptHandler) and isinstance(n.body[0], ast.Pass)]
+print(bad)`, ["[1]","[3, 7]","[4]","[3]"], 3, "Only the first handler swallows. Its line is the one with except."],
+  ["o", `days = ["mon", "tue", "thu", "fri", "sat"]
+order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+best = run = 0
+for d in order:
+    run = run + 1 if d in days else 0
+    best = max(best, run)
+print(best, run)`, ["5 0","3 0","3 3","2 0"], 1, "On Wednesday the series breaks. thu, fri, sat are three in a row."],
+  ["o", `before, after = 14400, 720
+print(f"{before / after:.0f}x, {1 - after / before:.0%} less, {before // 3600} h -> {after // 60} min")`, ["20x, 95% less, 4 h -> 12 min","20x, 5% less, 4 h -> 12 min","0x, 95% less, 4 h -> 12 min","20x, 95% less, 4.0 h -> 12.0 min"], 0, "Three ways to say the same. For a CV the last is the clearest."],
+  ["o", `skills = {"python", "sql", "docker"}
+job = {"python", "sql", "celery", "redis"}
+print(len(skills & job) / len(job), sorted(job - skills), sorted(skills - job))`, ["0.66 ['celery', 'redis'] ['docker']","0.5 ['docker'] ['celery', 'redis']","0.5 ['celery', 'redis'] ['docker']","0.4 ['celery', 'redis'] ['docker']"], 2, "Half of the wishes are fulfilled. The list of what is missing is a plan for learning."],
+  ["o", `import doctest
+def due(day, today):
+    """
+    >>> due(10, 7)
+    3
+    >>> due(1, 5)
+    0
+    """
+    return max(0, day - today)
+r = doctest.run_docstring_examples(due, {"due": due})
+print(r, due(1, 5), due.__doc__.count(">>>"))`, ["0 0 2","True 0 2","None -4 2","None 0 2"], 3, "If all examples are right, doctest is silent. So the documentation is tested."],
+  ["o", `from datetime import date
+start = date(2026, 1, 5)
+notes = {date(2026, 1, 6), date(2026, 1, 14), date(2026, 2, 1)}
+weeks = sorted({(d - start).days // 7 + 1 for d in notes})
+print(weeks, len(weeks))`, ["[1, 2, 5] 3","[1, 2, 4] 3","[0, 1, 3] 3","[1, 2, 4] 2"], 1, "The first of February is day 27, thus 27 // 7 + 1 = 4."],
+  ["t", "“Tell me about a project of yours.”", "I say in one sentence for whom it is, for example: it reminds members of a club library when a book is due. Then I tell the most difficult part: reminders came twice, because two workers took the same task. I describe how I found it and what I decided, a UNIQUE constraint on member and day. Then what I would do differently today, such as beginning with a table for the status. I name technologies only where they explain a decision. After two minutes I stop and let questions come."],
+  ["t", "“Do I need a GitHub portfolio to get a job?”", "No. Many good developers show nothing in public, since their work belongs to the employer. Then the evidence comes from the CV and from well-told examples, without any secrets. A portfolio helps most if work experience is missing, when changing the field, or if one wants to go in a new direction. Then one finished project with tests and a clear README is worth more than many small ones. It is no measure of passion: whoever has a family or other hobbies is not a worse developer because of it."],
+  ["t", "“How do you turn a task from your job into a good CV line?”", "I ask four things: what did I do, for what, by which means, and what was different afterwards? From “responsible for the import” this becomes “Cut the nightly import from three hours to twelve minutes by loading in blocks with COPY”. It begins with a verb and ends with an effect. If I have no measured value, I name a size, such as the number of rows or colleagues. I invent nothing, since I will be asked. And I choose the lines that fit the advertisement."],
+  ["t", "“How do you make a first contribution to an open source project?”", "I take a library that I use and look whether it is alive. I read CONTRIBUTING, look for a small open issue, or report what I stumbled over, and ask whether a repair is wanted. Then fork, clone, set up, run the tests. In a branch I first write a test that shows the error, then the smallest repair. In the pull request I say what, why and how tested, with the number of the issue. I wait patiently, answer every remark, and take a refusal in a friendly way."],
+  ["t", "“What makes a good bug report?”", "It saves the other person questions. It contains a program as short as possible that one can copy and start, what I expected, what happened instead with the complete traceback as text, and the versions of Python, the package and the operating system. Before that I search the existing issues, the closed ones too. I write what I have already tried. While shortening the program I often find that the error was in my own code. The tone is friendly, since nobody owes me an answer."],
+  ["t", "“What do you look at when you judge a foreign repository?”", "First the README: do I understand what it is for, and can I start it? Then pyproject and the lock file, whether the dependencies are few and fixed. Then tests and CI: do they check behaviour, are they green? I open one central file and look at names, length of functions, types and error handling. The history shows whether small, explained steps were made. For a dependency I also look at the licence, the last release, open security reports, and whether more than one person looks after it."],
+  ["t", "“How do you keep your knowledge up to date?”", "With little, but regularly. Once a year I read “What’s New in Python” and try out two or three things. I have one weekly newsletter and a few talks from conferences; everything else I leave out deliberately. I have one fixed time per week in which I build something small or read the code of a library that I use. What I need at work goes deeper than what I only read. And I write short notes about surprises, since after half a year I am glad of them."],
+  ["t", "“How do you deal with a technology in the advertisement that you do not know?”", "I say it openly and name the nearest thing I know: “I have not used Celery, but I built a small queue with retries and know why tasks must be idempotent.” Before the interview I spend an evening with it, so that I know the basic terms and one typical problem. I do not claim any experience, since the second question would show it. An advertisement is a list of wishes; if I fulfil about two thirds, I apply. How quickly I learned something similar is a good example then."],
+  ["t", "“What do you ask at the end of an interview?”", "What I really want to know: how does a change get from the idea to the customer and how long does it take, how are reviews done, what happens in a breakdown at night, what would I do in the first month, and what annoys the team most at present? From the answers I recognise how people work there and how openly they speak about problems. I ask about money and working time too, but mostly in the talk that is meant for it. I prepare three or four questions, since some are answered on the way."],
+  ["t", "“When do you publish something as a package on PyPI?”", "If others really need it, or if I use it in several projects. Then belong to it: a clear name, a licence, a README with an example, tests, a changelog and version numbers by meaning. I build with uv, try it on TestPyPI and publish from the CI with trusted publishing, without a stored password. I think beforehand about whether I want to look after it, since users come with questions. For a tool that only I need, the repository is enough. A package only for the CV I would not make."],
+  ["c", "Changelog from commits", "Write `changelog(commits)`: a list of subjects by the convention `type: text`, `type(scope): text`, with `!` before the colon for a break. Return a text with the sections `Breaking`, `Added` (feat), `Fixed` (fix) in this order, only those that have entries. Each entry is `- text` or `- scope: text`, in the order given, first letter of the text as a capital. A break appears only under Breaking. Other types and unfitting subjects are left out, unless they have a `!`. Sections are separated by an empty line.", `def changelog(commits):
+    out = ["Added"]
+    for c in commits:
+        if c.startswith("feat"):
+            out.append("- " + c.split(":")[1])
+    return "\\n".join(out)`, `C = ["feat: export as CSV", "fix(api): wrong code: 500", "docs: typo", "feat(cli)!: new names",
+     "stuff", "fix: leap year", "chore!: drop Python 3.9"]
+assert changelog(C) == """Breaking
+- cli: New names
+- Drop Python 3.9
+
+Added
+- Export as CSV
+
+Fixed
+- api: Wrong code: 500
+- Leap year""", changelog(C)
+assert changelog(["docs: x", "hello"]) == ""
+assert changelog(["fix: a"]) == "Fixed\\n- A"
+assert changelog(["feature: no"]) == "", "only feat"
+assert changelog(["feat: uses URL"]) == "Added\\n- Uses URL", "the rest stays as it is"`, `import re
+
+FORM = re.compile(r"(\\w+)(?:\\(([^)]+)\\))?(!)?: *(\\S.*)")
+
+def changelog(commits):
+    parts = {"Breaking": [], "Added": [], "Fixed": []}
+    for subject in commits:
+        m = FORM.fullmatch(subject)
+        if not m:
+            continue
+        kind, scope, breaking, text = m.groups()
+        name = "Breaking" if breaking else {"feat": "Added", "fix": "Fixed"}.get(kind)
+        if name:
+            text = text[0].upper() + text[1:]
+            parts[name].append(f"- {scope}: {text}" if scope else f"- {text}")
+    return "\\n\\n".join("\\n".join([name, *lines]) for name, lines in parts.items() if lines)`],
+  ["c", "Is the README enough?", "Write `review(readme)`: returns a list of hints in this order. `\"no title\"`, if the first non-empty line is not a heading with one `#`. `\"no first sentence\"`, if there is no normal text between the title and the next heading. `\"no start\"`, if no heading contains one of the words start, install, usage (any case). `\"no command\"`, if there is no code: neither a line between ``` fences nor one with an indentation of four blanks. `#` lines within fences are no headings.", `def review(readme):
+    hints = []
+    if not readme.startswith("#"):
+        hints.append("no title")
+    if "install" not in readme:
+        hints.append("no start")
+    return hints`, `F = "\`" * 3
+good = f"\\n# Lib\\n\\nReminds members.\\n\\n## Quick Start\\n{F}bash\\n# comment\\nuv run lib\\n{F}\\n"
+assert review(good) == [], review(good)
+assert review("") == ["no title", "no first sentence", "no start", "no command"]
+assert review("# Lib\\n## Usage\\n    lib --demo\\n") == ["no first sentence"]
+assert review("## Lib\\nText\\n## Install\\n    x") == ["no title"]
+assert review(f"# Lib\\nText\\n{F}\\n# install\\n{F}\\n") == ["no start"], "in a fence it is a comment"
+assert review("# Lib\\nText. Install it somehow.") == ["no start", "no command"], "only headings count"
+assert review(f"# Lib\\nText\\n## INSTALLATION\\n{F}\\n{F}") == ["no command"], "an empty fence"`, `def review(readme):
+    first, sentence, start, command, title_open, fence = None, False, False, False, True, False
+    seen_heading = False
+    for line in readme.splitlines():
+        if line.startswith("\`\`\`"):
+            fence = not fence
+            first = first if first is not None else line
+            continue
+        if not line.strip():
+            continue
+        if first is None:
+            first = line
+        if fence or line.startswith("    "):
+            command = True
+        elif line.startswith("#"):
+            if seen_heading:
+                title_open = False
+            seen_heading = True
+            start = start or any(w in line.lower() for w in ("start", "install", "usage"))
+        elif title_open:
+            sentence = True
+    checks = [("no title", (first or "").startswith("# ")), ("no first sentence", sentence),
+              ("no start", start), ("no command", command)]
+    return [hint for hint, ok in checks if not ok]`],
+  ["c", "What do I learn next?", "Write `plan(skills, jobs, n)`: `skills` is a set, `jobs` a list of sets of demanded skills. A job counts as reachable if at least two thirds of its demands are fulfilled. Choose step by step up to `n` new skills: each time the one that makes most additional jobs reachable; with a tie the one demanded in more jobs, then by the alphabet. Stop when nothing demanded is missing any more. Return `(list of the new skills, number of reachable jobs at the end)`. `skills` stays unchanged.", `def plan(skills, jobs, n):
+    missing = set().union(*jobs) - skills
+    return sorted(missing)[:n], len(jobs)`, `me = {"python"}
+jobs = [{"python", "sql", "docker"}, {"python", "sql", "redis"}, {"python", "aws"}, {"java", "spring", "sql"}]
+assert plan(me, jobs, 0) == ([], 0)
+assert plan(me, jobs, 1) == (["sql"], 2), plan(me, jobs, 1)
+assert plan(me, jobs, 2) == (["sql", "aws"], 3), plan(me, jobs, 2)
+assert me == {"python"}, "skills stays unchanged"
+assert plan(set(), [{"b"}, {"a"}], 1) == (["a"], 1), "the alphabet decides"
+assert plan(set(), [{"a", "b", "c", "d"}, {"b", "x", "y", "z"}], 1) == (["b"], 0), "demanded more often"
+assert plan({"a"}, [{"a"}], 5) == ([], 1)
+assert plan({"a", "b"}, [{"a", "b", "c"}], 0) == ([], 1), "exactly two thirds"
+assert plan(set(), [], 3) == ([], 0)`, `def plan(skills, jobs, n):
+    have, learnt = set(skills), []
+
+    def reachable(known):
+        return sum(3 * len(job & known) >= 2 * len(job) for job in jobs)
+
+    for _ in range(n):
+        missing = set().union(*jobs) - have
+        if not missing:
+            break
+        best = min(missing, key=lambda s: (-reachable(have | {s}), -sum(s in j for j in jobs), s))
+        have.add(best)
+        learnt.append(best)
+    return learnt, reachable(have)`],
+],
+/* == end career-portfolio-python == */
 };
