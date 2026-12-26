@@ -1,185 +1,4 @@
 export default {
-/* == optimising-python == */
-'optimising-python': [
-  ["m", "Which lever has the largest effect with much data?", ["Local variables instead of global ones","A better algorithm, because it changes how the time grows","A processor with a higher clock speed","Shorter names"], 1, "All others only bring a fixed factor."],
-  ["m", "You ask 50,000 times “is x in there?”. Which container?", ["set","list","tuple","deque"], 0, "A set needs one look, a list searches through everything."],
-  ["m", "You need the smallest element again and again while new ones are added. What fits?", ["Sorting the list each time","min(list) each time","heapq","A Counter"], 2, "Push and pop cost only log n steps each."],
-  ["m", "Why is `queue.pop(0)` of a long list slow?", ["It searches for the smallest element","It copies the list twice","It calls the garbage collector","All the other elements move one place forward"], 3, "deque.popleft() only moves the beginning."],
-  ["m", "What is the N+1 problem?", ["One query for a list, and then one more query for each entry","A loop that runs once too often","An index that is one too large","One process too many in the pool"], 0, "Fetch everything with one query, by a join or a list of ids."],
-  ["m", "Why is a loop in Python slower than the same in C?", ["Python calculates with texts","Each step brings administration along: instructions, types, objects, reference counts","Python waits after each step","The numbers are larger"], 1, "The calculation itself is the smallest part."],
-  ["m", "What is usually the best way of joining 10,000 pieces of text?", ["text += piece in a loop","reduce with a lambda","\"\".join(parts)","An f-string in a loop"], 2, "join knows the total length and copies each piece once."],
-  ["m", "Which statement about local variables is true today?", ["They are ten times faster than globals","They have been removed","Globals are now faster","Since Python 3.11 the gain compared with globals is small, because places are remembered"], 3, "Take constant work out of the loop instead."],
-  ["m", "What must be true of the arguments of a function with `lru_cache`?", ["They must be hashable","They must be numbers","There must be only one","They must be texts"], 0, "They are the key in a dict. Give a tuple instead of a list."],
-  ["m", "A function with a cache returns a list, and a caller appends something to it. What happens?", ["An error","All later callers receive the changed list","The cache notices it and calculates anew","Nothing, each one gets a copy"], 1, "Return a tuple or a copy."],
-  ["m", "`cache_info()` shows a hit rate of 2 per cent. What do you do?", ["Make the cache larger without a limit","Nothing, 2 per cent are good","Probably remove the cache: it costs more than it brings","Call cache_clear each time"], 2, "Perhaps the arguments are too fine, such as exact times."],
-  ["m", "For which case is NumPy NOT worth it?", ["A million numbers, the same operation","Distances from each point to each other one","The mean of large columns","Adding three numbers"], 3, "Each call has a fixed cost of about a microsecond."],
-  ["m", "What is wrong with `for i in range(len(a)): total += a[i]` with a NumPy array?", ["Each access creates a Python object: slower than with a list","It gives a wrong result","NumPy does not allow it","It changes the array"], 0, "Use a.sum(), so that the loop runs in C."],
-  ["m", "Where does a dict built inside the loop, `if x in set(items)`, go wrong?", ["set does not accept lists","The set is built anew in each round, which is slower than searching the list","The result is wrong","Nothing, it is optimal"], 1, "Build it once before the loop."],
-  ["m", "Which map is faster than a comprehension?", ["map(lambda x: x + 1, numbers)","map with a function of your own","map(int, texts), because int is written in C","None at all"], 2, "With a lambda a Python function is called for each element."],
-  ["m", "You have 1,200 independent calculations in pure Python and 8 cores. What helps?", ["ProcessPoolExecutor","asyncio","Threads in the ordinary build","A larger list"], 0, "The GIL lets only one thread at a time execute Python code in the ordinary build."],
-  ["m", "Why is the gain with 8 processes usually below 8?", ["Python limits it to 4","The processes have to wait for the GIL of the others","The results get lost","Starting processes, sending data and uneven pieces cost time"], 3, "And the part that cannot be distributed remains."],
-  ["m", "What do you do with the simple, slow version after optimising?", ["Delete it at once","Keep it as a test: both have to give the same results","Use it on Sundays","Publish it as a package"], 1, "So mistakes in the clever version are noticed."],
-  ["m", "What should you do before rewriting a calculation in Rust?", ["Rename the variables","Buy a server","Profile, improve the algorithm, and check whether NumPy or Numba is enough","Remove all tests"], 2, "Each lever costs more than the one before."],
-  ["m", "The program spends its time in `recv` of the database driver. What helps?", ["Fewer or parallel queries","Numba","__slots__","A comprehension"], 0, "It waits. Faster Python changes nothing here."],
-  ["o", `from collections import deque
-q = deque([1, 2, 3])
-q.append(4); a = q.popleft(); q.appendleft(0)
-print(a, list(q))`, ["1 [2, 3, 4, 0]","1 [0, 2, 3, 4]","4 [0, 1, 2, 3]","1 [0, 1, 2, 3, 4]"], 1, "Both ends are quick with a deque."],
-  ["o", `import heapq
-h = []
-for x in (5, 1, 4, 2): heapq.heappush(h, x)
-print(heapq.heappop(h), heapq.heappop(h), h[0])`, ["1 2 4","5 1 4","1 2 5","2 4 5"], 0, "h[0] is always the smallest one that is left."],
-  ["o", `from functools import lru_cache
-calls = 0
-@lru_cache(maxsize=2)
-def f(x):
-    global calls
-    calls += 1
-    return x
-for x in (1, 2, 1, 3, 2): f(x)
-print(calls, f.cache_info().hits)`, ["3 2","5 0","2 3","4 1"], 3, "3 throws out the 2, which has not been used for the longest time. So 2 is calculated again."],
-  ["o", `calls = 0
-def key(x):
-    global calls
-    calls += 1
-    return -x
-print(sorted([3, 1, 2, 5, 4], key=key)[0], calls)`, ["5 10","1 5","5 5","5 8"], 2, "The key is calculated only once per element, not once per comparison."],
-  ["o", `seen = []
-def check(x):
-    seen.append(x)
-    return x > 2
-print(any(check(x) for x in [1, 2, 3, 4, 5]), seen)`, ["True [1, 2, 3, 4, 5]","True [1, 2, 3]","True [3]","False []"], 1, "any stops at the first hit. With a list in brackets everything would have been checked."],
-  ["o", `from functools import cache
-@cache
-def names(line): return ["Harbour"]
-names(7).append("Mill")
-print(names(7), names(7) is names(7))`, ["['Harbour'] False","['Harbour'] True","['Harbour', 'Mill'] True","['Harbour', 'Mill'] False"], 2, "The cache always gives the same list object."],
-  ["o", `def pairs_loop(a, b): return sum(1 for x in a for y in b)
-def pairs_set(a, b): return len(a) + len(b)
-print(pairs_loop(range(100), range(200)), pairs_set(range(100), range(200)))`, ["20000 300","300 300","20000 20000","100 200"], 0, "Nested loops multiply, prepare and go through only add."],
-  ["o", `from bisect import bisect_left
-starts = [360, 420, 480, 540]
-i = bisect_left(starts, 430)
-print(i, starts[i], bisect_left(starts, 420))`, ["1 420 1","2 480 2","3 540 1","2 480 1"], 3, "bisect_left gives the first place whose value is not smaller."],
-  ["o", `from collections import Counter
-c = Counter("harbour")
-print(c["r"], c["z"], sum(c.values()))`, ["2 KeyError 7","2 0 7","1 0 6","2 0 6"], 1, "Something that does not occur counts as 0, without an error."],
-  ["o", `def f():
-    x = 1
-    return x + len("ab") + y
-print(f.__code__.co_varnames, f.__code__.co_names)`, ["('x', 'y') ('len',)","() ('x', 'len', 'y')","('x',) ('len', 'y')","('x', 'len', 'y') ()"], 2, "Local names are places with a number. Globals and built-ins are looked up by name."],
-  ["o", `from functools import cache
-@cache
-def total(numbers): return sum(numbers)
-try: print(total([1, 2]))
-except TypeError as e: print("TypeError", total((1, 2)))`, ["3","TypeError 0","None","TypeError 3"], 3, "A list is not hashable, a tuple is."],
-  ["o", `import numpy as np
-p = np.array([1.0, 5.0]); s = np.array([0.0, 2.0, 6.0])
-d = abs(p[:, None] - s)
-print(d.shape, d.argmin(axis=1).tolist())`, ["(2, 3) [0, 2]","(3, 2) [0, 2]","(2, 3) [1, 1]","(6,) [0]"], 0, "Each point with each stop. For 1.0 the distances to 0 and 2 are equal: argmin takes the first.", {"lib":"numpy"}],
-  ["t", "In which order do you go about optimising?", "I profile and set a goal. Then I ask whether the work can be left out or has already been done. Next comes the algorithm with a fitting data structure, since that changes the growth. Then I put round trips together, for example database queries. After that I move loops into C with built-ins or NumPy, and only then do I compile the hot spot with Numba, Cython or Rust or distribute it to processes. I measure after each step, check that the results are the same, and stop at the goal."],
-  ["t", "Give examples of hidden quadratic code in Python.", "`x in some_list` within a loop searches the list each time, a set repairs it. `list.pop(0)` and `insert(0, x)` move all elements, a deque does not. Building with `a = a + [x]` copies the list each time, instead of append. The same goes for texts with `+=`, where join is right, and for pandas concat in a loop. Slices such as `items[1:]` in a recursion copy everything at each level. With small test data none of this is noticed, so I use a doubling test."],
-  ["t", "Why are built-in functions faster than your own loops?", "A Python loop carries out several bytecode instructions per element: load names, check types, create objects, count references. A built-in such as sum or sorted is one instruction for the interpreter, and its loop runs in compiled C code. The administration per element is therefore smaller. The gain is lost if a Python function has to be called for each element, for instance with a lambda in map or reduce. So I look for a built-in with the whole operation, or for NumPy with numbers."],
-  ["t", "When is a cache a good idea, and what can go wrong?", "It is good if a function is expensive, is often called with the same arguments and always gives the same result for them. It can go wrong if the result depends on time or a database, since then stale values are returned. Mutable results are shared by all callers. Without a limit the cache is a memory leak, and on methods it holds the objects. With several processes each one has a cache of its own. I look at the hit rate and set maxsize, or an expiry time where data change."],
-  ["t", "When do you take NumPy, when Numba and when processes?", "NumPy if the calculation can be expressed as operations on whole arrays: this is short and fast. Numba if I need a loop with conditions or dependencies between the steps over numbers, which can hardly be written with arrays. Processes if there are many independent pieces of ordinary Python that take long enough to make up for the start and the sending of data. They can be combined, for example Numba within each process. I first check that the algorithm itself is right."],
-  ["t", "Are micro optimisations such as local variables still worth it?", "Rarely. Since Python 3.11 the specialising interpreter remembers where globals and attributes are found, so that copying them into local names brings only a few per cent in a tight loop. What remains useful is taking constant calculations out of the loop, avoiding function calls in the innermost loop, and not raising exceptions as the normal case there. I do it only at places that the profile shows, and only with a measurement, because the code becomes harder to read."],
-  ["t", "How do you choose the right data structure?", "I look at which question is asked most often. Membership or a value for a key: set or dict. The smallest or the most urgent element while others are added: heapq. A place in a sorted sequence: bisect. First in, first out, or the last n entries: deque. Counting: Counter. Access by position and going through in order: list. Many numbers: array or NumPy. I build the structure once before the loop, and pay attention to the memory it needs."],
-  ["t", "A page makes 200 database queries. How do you improve it?", "That is usually an N+1 problem: a list is loaded, and for each entry a further query follows, often hidden in an ORM attribute. I make it visible with the query log or by counting queries in a test. Then I load the related data with a join or with one second query for all ids, in Django with select_related or prefetch_related, in SQLAlchemy with selectinload. A test that limits the number of queries prevents it from coming back. After that I check indexes and, if necessary, a cache."],
-  ["t", "Why can distributing to several processes make a program slower?", "Starting processes takes time, since each loads the interpreter and the modules. Arguments and results are pickled and sent, which can cost more than the calculation with large data. If the pieces are tiny, administration outweighs everything, so I use chunksize. If they are uneven, all wait for the longest. The processes also share memory bandwidth and caches. And libraries such as NumPy may already use all cores, so that too many threads get in each other's way."],
-  ["t", "How do you make sure that an optimisation has not broken anything?", "I keep the simple version and compare the results of both, with fixed cases, with random inputs and with edge cases such as empty data, a single element and duplicates. Hypothesis is well suited for this. With floating-point numbers I allow a small tolerance, because another order of summing gives other roundings. I also measure with realistic data that it is really faster, and write down the reason and the numbers next to the code. If the gain is small, I keep the simple version."],
-  ["c", "The nearest departures", "Write `next_departures(departures, questions, k=3)`. `departures` is an unsorted list of `(stop, minute)`, `questions` a list of `(stop, now)`. For each question return a list with at most `k` minutes of this stop that are `>= now`, ascending; for unknown stops an empty list. It has to be quick: go through the departures only once and do not search linearly for each question.", `def next_departures(departures, questions, k=3):
-    return [sorted(m for s, m in departures if s == stop and m >= now)[:k] for stop, now in questions]`, `D = [("A", 30), ("B", 5), ("A", 10), ("A", 20), ("A", 40), ("B", 5)]
-assert next_departures(D, [("A", 15), ("B", 0), ("A", 41), ("X", 0)]) == [[20, 30, 40], [5, 5], [], []]
-assert next_departures(D, [("A", 20)], k=1) == [[20]], "now itself counts"
-assert next_departures([], [("A", 0)]) == [[]]
-assert next_departures(D, []) == []
-class Once(list):
-    rounds = 0
-    def __iter__(self): Once.rounds += 1; return super().__iter__()
-big = Once((f"s{i % 50}", (i * 37) % 1440) for i in range(5000))
-copy = list.copy(big)
-Q = [(f"s{i % 50}", i % 1440) for i in range(3000)]
-got = next_departures(big, Q)
-assert Once.rounds <= 1, "go through the departures only once"
-assert got[7] == sorted(m for s, m in copy if s == "s7" and m >= 7)[:3] and len(got) == 3000
-assert D == [("A", 30), ("B", 5), ("A", 10), ("A", 20), ("A", 40), ("B", 5)], "do not change the input"`, `from bisect import bisect_left
-from collections import defaultdict
-
-def next_departures(departures, questions, k=3):
-    index = defaultdict(list)
-    for stop, minute in departures:
-        index[stop].append(minute)
-    for minutes in index.values():
-        minutes.sort()
-    answers = []
-    for stop, now in questions:
-        minutes = index.get(stop, [])
-        i = bisect_left(minutes, now)
-        answers.append(minutes[i:i + k])
-    return answers`],
-  ["c", "All ways from one stop", "Write `from_stop(net, start)`. `net` is a dict `stop → {neighbour: minutes}` (minutes above 0, one-way: only the given direction). Return a dict with the shortest time to every stop that can be reached, including `start: 0`. Use a heap: each stop's neighbours may be looked at only once. A stop that occurs only as a neighbour has no way onward. An unknown `start` raises `KeyError`.", `def from_stop(net, start):
-    return {start: 0, **net[start]}`, `N = {"A": {"B": 4, "C": 1}, "C": {"B": 2, "D": 7}, "B": {"D": 1}, "X": {"A": 1}}
-assert from_stop(N, "A") == {"A": 0, "C": 1, "B": 3, "D": 4}, from_stop(N, "A")
-assert from_stop(N, "B") == {"B": 0, "D": 1}, "D has no way onward"
-assert from_stop(N, "X")["D"] == 5
-assert from_stop({"A": {}}, "A") == {"A": 0}
-assert from_stop({"A": {"B": 1}, "B": {"A": 1}}, "A") == {"A": 0, "B": 1}, "a circle"
-try: from_stop(N, "nowhere")
-except KeyError: pass
-else: raise AssertionError("unknown start")
-class Net(dict):
-    looks = 0
-    def __getitem__(self, k): Net.looks += 1; return super().__getitem__(k)
-    def get(self, k, d=None): Net.looks += 1; return super().get(k, d)
-grid = Net({(x, y): {(x + 1, y): 1 + (x * y) % 5, (x, y + 1): 1 + (x + y) % 3} for x in range(20) for y in range(20)})
-far = from_stop(grid, (0, 0))
-assert len(far) == 440 and Net.looks <= 900, f"looked {Net.looks} times: each stop only once"
-def slow(goal, memo={}):
-    if goal == (0, 0): return 0
-    if goal not in memo:
-        x, y = goal
-        before = [(x - 1, y), (x, y - 1)]
-        memo[goal] = min(slow(b) + dict.__getitem__(grid, b)[goal] for b in before if b in grid)
-    return memo[goal]
-assert all(far[g] == slow(g) for g in far), "not the shortest way"`, `import heapq
-
-def from_stop(net, start):
-    net[start]                                  # KeyError for an unknown start
-    best, heap = {}, [(0, start)]
-    while heap:
-        minutes, stop = heapq.heappop(heap)
-        if stop in best:
-            continue
-        best[stop] = minutes
-        for other, more in net.get(stop, {}).items():
-            if other not in best:
-                heapq.heappush(heap, (minutes + more, other))
-    return best`],
-  ["c", "One question for all", "Write `with_names(rows, fetch_many, size=100)`. `rows` is a list of dicts with the key `\"stop_id\"`. `fetch_many(ids)` asks the database with a list of ids and returns a dict `id → name`; unknown ids are missing in it. Return new dicts with an additional `\"name\"` (None if unknown), in the same order. Ask for each id only once, in ascending order, with at most `size` ids per call, and do not call at all if there is nothing to ask. Do not change `rows`.", `def with_names(rows, fetch_many, size=100):
-    return [{**r, "name": fetch_many([r["stop_id"]]).get(r["stop_id"])} for r in rows]`, `NAMES = {i: f"stop {i}" for i in range(1, 500)}
-asked = []
-def fetch(ids):
-    asked.append(list(ids))
-    return {i: NAMES[i] for i in ids if i in NAMES}
-R = [{"stop_id": 3, "min": 5}, {"stop_id": 1, "min": 6}, {"stop_id": 3, "min": 9}, {"stop_id": 999, "min": 1}]
-got = with_names(R, fetch)
-assert asked == [[1, 3, 999]], asked
-assert got == [{"stop_id": 3, "min": 5, "name": "stop 3"}, {"stop_id": 1, "min": 6, "name": "stop 1"},
-               {"stop_id": 3, "min": 9, "name": "stop 3"}, {"stop_id": 999, "min": 1, "name": None}]
-assert "name" not in R[0], "do not change rows"
-asked.clear(); assert with_names([], fetch) == [] and asked == [], "nothing to ask"
-asked.clear(); big = [{"stop_id": i} for i in range(250, 0, -1)]
-got = with_names(big, fetch)
-assert [len(a) for a in asked] == [100, 100, 50] and asked[0][0] == 1
-assert got[0] == {"stop_id": 250, "name": "stop 250"} and len(got) == 250
-asked.clear(); with_names(R, fetch, size=2); assert asked == [[1, 3], [999]]`, `def with_names(rows, fetch_many, size=100):
-    ids = sorted({r["stop_id"] for r in rows})
-    names = {}
-    for i in range(0, len(ids), size):
-        names.update(fetch_many(ids[i:i + size]))
-    return [{**r, "name": names.get(r["stop_id"])} for r in rows]`],
-],
-/* == end optimising-python == */
 /* == startup-time == */
 'startup-time': [
   ["m", "What does Python do at the first `import report`?", ["It executes the whole file report.py and all imports in it","It only notes the name","It loads only the functions that are used","It copies the text into your file"], 0, "Afterwards the module is in sys.modules."],
@@ -1180,4 +999,185 @@ w.stop("plan"); w.start("plan"); c.now += 31; assert w.overdue() == ["plan"], "s
         return sorted(late, key=lambda n: (self.seen[n], n))`],
 ],
 /* == end production-debugging == */
+/* == optimising-python == */
+'optimising-python': [
+  ["m", "Which lever has the largest effect with much data?", ["Local variables instead of global ones","A better algorithm, because it changes how the time grows","A processor with a higher clock speed","Shorter names"], 1, "All others only bring a fixed factor."],
+  ["m", "You ask 50,000 times “is x in there?”. Which container?", ["set","list","tuple","deque"], 0, "A set needs one look, a list searches through everything."],
+  ["m", "You need the smallest element again and again while new ones are added. What fits?", ["Sorting the list each time","min(list) each time","heapq","A Counter"], 2, "Push and pop cost only log n steps each."],
+  ["m", "Why is `queue.pop(0)` of a long list slow?", ["It searches for the smallest element","It copies the list twice","It calls the garbage collector","All the other elements move one place forward"], 3, "deque.popleft() only moves the beginning."],
+  ["m", "What is the N+1 problem?", ["One query for a list, and then one more query for each entry","A loop that runs once too often","An index that is one too large","One process too many in the pool"], 0, "Fetch everything with one query, by a join or a list of ids."],
+  ["m", "Why is a loop in Python slower than the same in C?", ["Python calculates with texts","Each step brings administration along: instructions, types, objects, reference counts","Python waits after each step","The numbers are larger"], 1, "The calculation itself is the smallest part."],
+  ["m", "What is usually the best way of joining 10,000 pieces of text?", ["text += piece in a loop","reduce with a lambda","\"\".join(parts)","An f-string in a loop"], 2, "join knows the total length and copies each piece once."],
+  ["m", "Which statement about local variables is true today?", ["They are ten times faster than globals","They have been removed","Globals are now faster","Since Python 3.11 the gain compared with globals is small, because places are remembered"], 3, "Take constant work out of the loop instead."],
+  ["m", "What must be true of the arguments of a function with `lru_cache`?", ["They must be hashable","They must be numbers","There must be only one","They must be texts"], 0, "They are the key in a dict. Give a tuple instead of a list."],
+  ["m", "A function with a cache returns a list, and a caller appends something to it. What happens?", ["An error","All later callers receive the changed list","The cache notices it and calculates anew","Nothing, each one gets a copy"], 1, "Return a tuple or a copy."],
+  ["m", "`cache_info()` shows a hit rate of 2 per cent. What do you do?", ["Make the cache larger without a limit","Nothing, 2 per cent are good","Probably remove the cache: it costs more than it brings","Call cache_clear each time"], 2, "Perhaps the arguments are too fine, such as exact times."],
+  ["m", "For which case is NumPy NOT worth it?", ["A million numbers, the same operation","Distances from each point to each other one","The mean of large columns","Adding three numbers"], 3, "Each call has a fixed cost of about a microsecond."],
+  ["m", "What is wrong with `for i in range(len(a)): total += a[i]` with a NumPy array?", ["Each access creates a Python object: slower than with a list","It gives a wrong result","NumPy does not allow it","It changes the array"], 0, "Use a.sum(), so that the loop runs in C."],
+  ["m", "Where does a dict built inside the loop, `if x in set(items)`, go wrong?", ["set does not accept lists","The set is built anew in each round, which is slower than searching the list","The result is wrong","Nothing, it is optimal"], 1, "Build it once before the loop."],
+  ["m", "Which map is faster than a comprehension?", ["map(lambda x: x + 1, numbers)","map with a function of your own","map(int, texts), because int is written in C","None at all"], 2, "With a lambda a Python function is called for each element."],
+  ["m", "You have 1,200 independent calculations in pure Python and 8 cores. What helps?", ["ProcessPoolExecutor","asyncio","Threads in the ordinary build","A larger list"], 0, "The GIL lets only one thread at a time execute Python code in the ordinary build."],
+  ["m", "Why is the gain with 8 processes usually below 8?", ["Python limits it to 4","The processes have to wait for the GIL of the others","The results get lost","Starting processes, sending data and uneven pieces cost time"], 3, "And the part that cannot be distributed remains."],
+  ["m", "What do you do with the simple, slow version after optimising?", ["Delete it at once","Keep it as a test: both have to give the same results","Use it on Sundays","Publish it as a package"], 1, "So mistakes in the clever version are noticed."],
+  ["m", "What should you do before rewriting a calculation in Rust?", ["Rename the variables","Buy a server","Profile, improve the algorithm, and check whether NumPy or Numba is enough","Remove all tests"], 2, "Each lever costs more than the one before."],
+  ["m", "The program spends its time in `recv` of the database driver. What helps?", ["Fewer or parallel queries","Numba","__slots__","A comprehension"], 0, "It waits. Faster Python changes nothing here."],
+  ["o", `from collections import deque
+q = deque([1, 2, 3])
+q.append(4); a = q.popleft(); q.appendleft(0)
+print(a, list(q))`, ["1 [2, 3, 4, 0]","1 [0, 2, 3, 4]","4 [0, 1, 2, 3]","1 [0, 1, 2, 3, 4]"], 1, "Both ends are quick with a deque."],
+  ["o", `import heapq
+h = []
+for x in (5, 1, 4, 2): heapq.heappush(h, x)
+print(heapq.heappop(h), heapq.heappop(h), h[0])`, ["1 2 4","5 1 4","1 2 5","2 4 5"], 0, "h[0] is always the smallest one that is left."],
+  ["o", `from functools import lru_cache
+calls = 0
+@lru_cache(maxsize=2)
+def f(x):
+    global calls
+    calls += 1
+    return x
+for x in (1, 2, 1, 3, 2): f(x)
+print(calls, f.cache_info().hits)`, ["3 2","5 0","2 3","4 1"], 3, "3 throws out the 2, which has not been used for the longest time. So 2 is calculated again."],
+  ["o", `calls = 0
+def key(x):
+    global calls
+    calls += 1
+    return -x
+print(sorted([3, 1, 2, 5, 4], key=key)[0], calls)`, ["5 10","1 5","5 5","5 8"], 2, "The key is calculated only once per element, not once per comparison."],
+  ["o", `seen = []
+def check(x):
+    seen.append(x)
+    return x > 2
+print(any(check(x) for x in [1, 2, 3, 4, 5]), seen)`, ["True [1, 2, 3, 4, 5]","True [1, 2, 3]","True [3]","False []"], 1, "any stops at the first hit. With a list in brackets everything would have been checked."],
+  ["o", `from functools import cache
+@cache
+def names(line): return ["Harbour"]
+names(7).append("Mill")
+print(names(7), names(7) is names(7))`, ["['Harbour'] False","['Harbour'] True","['Harbour', 'Mill'] True","['Harbour', 'Mill'] False"], 2, "The cache always gives the same list object."],
+  ["o", `def pairs_loop(a, b): return sum(1 for x in a for y in b)
+def pairs_set(a, b): return len(a) + len(b)
+print(pairs_loop(range(100), range(200)), pairs_set(range(100), range(200)))`, ["20000 300","300 300","20000 20000","100 200"], 0, "Nested loops multiply, prepare and go through only add."],
+  ["o", `from bisect import bisect_left
+starts = [360, 420, 480, 540]
+i = bisect_left(starts, 430)
+print(i, starts[i], bisect_left(starts, 420))`, ["1 420 1","2 480 2","3 540 1","2 480 1"], 3, "bisect_left gives the first place whose value is not smaller."],
+  ["o", `from collections import Counter
+c = Counter("harbour")
+print(c["r"], c["z"], sum(c.values()))`, ["2 KeyError 7","2 0 7","1 0 6","2 0 6"], 1, "Something that does not occur counts as 0, without an error."],
+  ["o", `def f():
+    x = 1
+    return x + len("ab") + y
+print(f.__code__.co_varnames, f.__code__.co_names)`, ["('x', 'y') ('len',)","() ('x', 'len', 'y')","('x',) ('len', 'y')","('x', 'len', 'y') ()"], 2, "Local names are places with a number. Globals and built-ins are looked up by name."],
+  ["o", `from functools import cache
+@cache
+def total(numbers): return sum(numbers)
+try: print(total([1, 2]))
+except TypeError as e: print("TypeError", total((1, 2)))`, ["3","TypeError 0","None","TypeError 3"], 3, "A list is not hashable, a tuple is."],
+  ["o", `import numpy as np
+p = np.array([1.0, 5.0]); s = np.array([0.0, 2.0, 6.0])
+d = abs(p[:, None] - s)
+print(d.shape, d.argmin(axis=1).tolist())`, ["(2, 3) [0, 2]","(3, 2) [0, 2]","(2, 3) [1, 1]","(6,) [0]"], 0, "Each point with each stop. For 1.0 the distances to 0 and 2 are equal: argmin takes the first.", {"lib":"numpy"}],
+  ["t", "In which order do you go about optimising?", "I profile and set a goal. Then I ask whether the work can be left out or has already been done. Next comes the algorithm with a fitting data structure, since that changes the growth. Then I put round trips together, for example database queries. After that I move loops into C with built-ins or NumPy, and only then do I compile the hot spot with Numba, Cython or Rust or distribute it to processes. I measure after each step, check that the results are the same, and stop at the goal."],
+  ["t", "Give examples of hidden quadratic code in Python.", "`x in some_list` within a loop searches the list each time, a set repairs it. `list.pop(0)` and `insert(0, x)` move all elements, a deque does not. Building with `a = a + [x]` copies the list each time, instead of append. The same goes for texts with `+=`, where join is right, and for pandas concat in a loop. Slices such as `items[1:]` in a recursion copy everything at each level. With small test data none of this is noticed, so I use a doubling test."],
+  ["t", "Why are built-in functions faster than your own loops?", "A Python loop carries out several bytecode instructions per element: load names, check types, create objects, count references. A built-in such as sum or sorted is one instruction for the interpreter, and its loop runs in compiled C code. The administration per element is therefore smaller. The gain is lost if a Python function has to be called for each element, for instance with a lambda in map or reduce. So I look for a built-in with the whole operation, or for NumPy with numbers."],
+  ["t", "When is a cache a good idea, and what can go wrong?", "It is good if a function is expensive, is often called with the same arguments and always gives the same result for them. It can go wrong if the result depends on time or a database, since then stale values are returned. Mutable results are shared by all callers. Without a limit the cache is a memory leak, and on methods it holds the objects. With several processes each one has a cache of its own. I look at the hit rate and set maxsize, or an expiry time where data change."],
+  ["t", "When do you take NumPy, when Numba and when processes?", "NumPy if the calculation can be expressed as operations on whole arrays: this is short and fast. Numba if I need a loop with conditions or dependencies between the steps over numbers, which can hardly be written with arrays. Processes if there are many independent pieces of ordinary Python that take long enough to make up for the start and the sending of data. They can be combined, for example Numba within each process. I first check that the algorithm itself is right."],
+  ["t", "Are micro optimisations such as local variables still worth it?", "Rarely. Since Python 3.11 the specialising interpreter remembers where globals and attributes are found, so that copying them into local names brings only a few per cent in a tight loop. What remains useful is taking constant calculations out of the loop, avoiding function calls in the innermost loop, and not raising exceptions as the normal case there. I do it only at places that the profile shows, and only with a measurement, because the code becomes harder to read."],
+  ["t", "How do you choose the right data structure?", "I look at which question is asked most often. Membership or a value for a key: set or dict. The smallest or the most urgent element while others are added: heapq. A place in a sorted sequence: bisect. First in, first out, or the last n entries: deque. Counting: Counter. Access by position and going through in order: list. Many numbers: array or NumPy. I build the structure once before the loop, and pay attention to the memory it needs."],
+  ["t", "A page makes 200 database queries. How do you improve it?", "That is usually an N+1 problem: a list is loaded, and for each entry a further query follows, often hidden in an ORM attribute. I make it visible with the query log or by counting queries in a test. Then I load the related data with a join or with one second query for all ids, in Django with select_related or prefetch_related, in SQLAlchemy with selectinload. A test that limits the number of queries prevents it from coming back. After that I check indexes and, if necessary, a cache."],
+  ["t", "Why can distributing to several processes make a program slower?", "Starting processes takes time, since each loads the interpreter and the modules. Arguments and results are pickled and sent, which can cost more than the calculation with large data. If the pieces are tiny, administration outweighs everything, so I use chunksize. If they are uneven, all wait for the longest. The processes also share memory bandwidth and caches. And libraries such as NumPy may already use all cores, so that too many threads get in each other's way."],
+  ["t", "How do you make sure that an optimisation has not broken anything?", "I keep the simple version and compare the results of both, with fixed cases, with random inputs and with edge cases such as empty data, a single element and duplicates. Hypothesis is well suited for this. With floating-point numbers I allow a small tolerance, because another order of summing gives other roundings. I also measure with realistic data that it is really faster, and write down the reason and the numbers next to the code. If the gain is small, I keep the simple version."],
+  ["c", "The nearest departures", "Write `next_departures(departures, questions, k=3)`. `departures` is an unsorted list of `(stop, minute)`, `questions` a list of `(stop, now)`. For each question return a list with at most `k` minutes of this stop that are `>= now`, ascending; for unknown stops an empty list. It has to be quick: go through the departures only once and do not search linearly for each question.", `def next_departures(departures, questions, k=3):
+    return [sorted(m for s, m in departures if s == stop and m >= now)[:k] for stop, now in questions]`, `D = [("A", 30), ("B", 5), ("A", 10), ("A", 20), ("A", 40), ("B", 5)]
+assert next_departures(D, [("A", 15), ("B", 0), ("A", 41), ("X", 0)]) == [[20, 30, 40], [5, 5], [], []]
+assert next_departures(D, [("A", 20)], k=1) == [[20]], "now itself counts"
+assert next_departures([], [("A", 0)]) == [[]]
+assert next_departures(D, []) == []
+class Once(list):
+    rounds = 0
+    def __iter__(self): Once.rounds += 1; return super().__iter__()
+big = Once((f"s{i % 50}", (i * 37) % 1440) for i in range(5000))
+copy = list.copy(big)
+Q = [(f"s{i % 50}", i % 1440) for i in range(3000)]
+got = next_departures(big, Q)
+assert Once.rounds <= 1, "go through the departures only once"
+assert got[7] == sorted(m for s, m in copy if s == "s7" and m >= 7)[:3] and len(got) == 3000
+assert D == [("A", 30), ("B", 5), ("A", 10), ("A", 20), ("A", 40), ("B", 5)], "do not change the input"`, `from bisect import bisect_left
+from collections import defaultdict
+
+def next_departures(departures, questions, k=3):
+    index = defaultdict(list)
+    for stop, minute in departures:
+        index[stop].append(minute)
+    for minutes in index.values():
+        minutes.sort()
+    answers = []
+    for stop, now in questions:
+        minutes = index.get(stop, [])
+        i = bisect_left(minutes, now)
+        answers.append(minutes[i:i + k])
+    return answers`],
+  ["c", "All ways from one stop", "Write `from_stop(net, start)`. `net` is a dict `stop → {neighbour: minutes}` (minutes above 0, one-way: only the given direction). Return a dict with the shortest time to every stop that can be reached, including `start: 0`. Use a heap: each stop's neighbours may be looked at only once. A stop that occurs only as a neighbour has no way onward. An unknown `start` raises `KeyError`.", `def from_stop(net, start):
+    return {start: 0, **net[start]}`, `N = {"A": {"B": 4, "C": 1}, "C": {"B": 2, "D": 7}, "B": {"D": 1}, "X": {"A": 1}}
+assert from_stop(N, "A") == {"A": 0, "C": 1, "B": 3, "D": 4}, from_stop(N, "A")
+assert from_stop(N, "B") == {"B": 0, "D": 1}, "D has no way onward"
+assert from_stop(N, "X")["D"] == 5
+assert from_stop({"A": {}}, "A") == {"A": 0}
+assert from_stop({"A": {"B": 1}, "B": {"A": 1}}, "A") == {"A": 0, "B": 1}, "a circle"
+try: from_stop(N, "nowhere")
+except KeyError: pass
+else: raise AssertionError("unknown start")
+class Net(dict):
+    looks = 0
+    def __getitem__(self, k): Net.looks += 1; return super().__getitem__(k)
+    def get(self, k, d=None): Net.looks += 1; return super().get(k, d)
+grid = Net({(x, y): {(x + 1, y): 1 + (x * y) % 5, (x, y + 1): 1 + (x + y) % 3} for x in range(20) for y in range(20)})
+far = from_stop(grid, (0, 0))
+assert len(far) == 440 and Net.looks <= 900, f"looked {Net.looks} times: each stop only once"
+def slow(goal, memo={}):
+    if goal == (0, 0): return 0
+    if goal not in memo:
+        x, y = goal
+        before = [(x - 1, y), (x, y - 1)]
+        memo[goal] = min(slow(b) + dict.__getitem__(grid, b)[goal] for b in before if b in grid)
+    return memo[goal]
+assert all(far[g] == slow(g) for g in far), "not the shortest way"`, `import heapq
+
+def from_stop(net, start):
+    net[start]                                  # KeyError for an unknown start
+    best, heap = {}, [(0, start)]
+    while heap:
+        minutes, stop = heapq.heappop(heap)
+        if stop in best:
+            continue
+        best[stop] = minutes
+        for other, more in net.get(stop, {}).items():
+            if other not in best:
+                heapq.heappush(heap, (minutes + more, other))
+    return best`],
+  ["c", "One question for all", "Write `with_names(rows, fetch_many, size=100)`. `rows` is a list of dicts with the key `\"stop_id\"`. `fetch_many(ids)` asks the database with a list of ids and returns a dict `id → name`; unknown ids are missing in it. Return new dicts with an additional `\"name\"` (None if unknown), in the same order. Ask for each id only once, in ascending order, with at most `size` ids per call, and do not call at all if there is nothing to ask. Do not change `rows`.", `def with_names(rows, fetch_many, size=100):
+    return [{**r, "name": fetch_many([r["stop_id"]]).get(r["stop_id"])} for r in rows]`, `NAMES = {i: f"stop {i}" for i in range(1, 500)}
+asked = []
+def fetch(ids):
+    asked.append(list(ids))
+    return {i: NAMES[i] for i in ids if i in NAMES}
+R = [{"stop_id": 3, "min": 5}, {"stop_id": 1, "min": 6}, {"stop_id": 3, "min": 9}, {"stop_id": 999, "min": 1}]
+got = with_names(R, fetch)
+assert asked == [[1, 3, 999]], asked
+assert got == [{"stop_id": 3, "min": 5, "name": "stop 3"}, {"stop_id": 1, "min": 6, "name": "stop 1"},
+               {"stop_id": 3, "min": 9, "name": "stop 3"}, {"stop_id": 999, "min": 1, "name": None}]
+assert "name" not in R[0], "do not change rows"
+asked.clear(); assert with_names([], fetch) == [] and asked == [], "nothing to ask"
+asked.clear(); big = [{"stop_id": i} for i in range(250, 0, -1)]
+got = with_names(big, fetch)
+assert [len(a) for a in asked] == [100, 100, 50] and asked[0][0] == 1
+assert got[0] == {"stop_id": 250, "name": "stop 250"} and len(got) == 250
+asked.clear(); with_names(R, fetch, size=2); assert asked == [[1, 3], [999]]`, `def with_names(rows, fetch_many, size=100):
+    ids = sorted({r["stop_id"] for r in rows})
+    names = {}
+    for i in range(0, len(ids), size):
+        names.update(fetch_many(ids[i:i + size]))
+    return [{**r, "name": names.get(r["stop_id"])} for r in rows]`],
+],
+/* == end optimising-python == */
 };
