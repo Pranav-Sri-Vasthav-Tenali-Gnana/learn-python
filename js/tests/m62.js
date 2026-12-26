@@ -470,4 +470,227 @@ assert run(l, 5) == "yrrgg"`, `class Light:
         return self._colour`],
 ],
 /* == end py-lld-elevator == */
+/* == py-lld-splitwise == */
+'py-lld-splitwise': [
+  ["m", "How is the balance of a person calculated?", ["Paid minus used","Used minus paid by others","The number of expenses","The largest open debt"], 0, "Above zero gets money, below zero owes it."],
+  ["m", "Which sentence is true after every correct expense?", ["All balances are positive","The sum of all balances is zero","The payer has the largest balance","Each person has the same balance"], 1, "Exactly as much is added as is taken off."],
+  ["m", "Why is one number per person better than a table of who owes whom?", ["It needs a database","It shows the history","Opposite debts cancel by themselves, and nothing has to be set off","It is more exact"], 2, "For settling nothing else is needed, if debts may be rearranged."],
+  ["m", "How should amounts of money be stored here?", ["As float with two digits","As text","As a pair of floats","As whole numbers of cents"], 3, "`Decimal` would be possible as well. Float is not."],
+  ["m", "100 cents are divided equally among 3 people. What is a right result?", ["34, 33, 33","33, 33, 33","34, 34, 34","33.33 each"], 0, "The shares must add up to 100."],
+  ["m", "What is the largest remainder method?", ["The largest share is rounded down","Everybody gets the rounded down value, then those with the largest cut-off part get one cent more","The person who paid takes the rest","The rest is thrown away"], 1, "So no share is more than one cent away from the exact value."],
+  ["m", "How are the kinds of splitting best written in Python?", ["As four subclasses of Expense","As an if chain in Group","As functions that make shares from an amount","As a metaclass"], 2, "`equally`, `by_weights`, `by_percent`, and exact amounts are given directly."],
+  ["m", "What do “equally” and “by percent” have in common?", ["Both need float","Both have no rest","Nothing","Both are splitting by weights"], 3, "Weights 1, 1, 1 or weights that together give 100."],
+  ["m", "Where does the check “the shares give the amount” belong?", ["In the expense itself, when it is created","In the user interface","In the settling","In a nightly job"], 0, "Then a wrong expense cannot exist at all."],
+  ["m", "Why are the finished shares stored and not only “equally”?", ["It needs less memory","Old expenses keep their numbers, even if the rule for the rest changes","Otherwise it cannot be displayed","Functions cannot be stored"], 1, "And a member who joins later changes nothing in old expenses."],
+  ["m", "Cem gives Ann 30 euros in cash. How is this entered?", ["By deleting the old expenses","With a class of its own and special rules","As an expense: Cem pays, Ann is the only one who shares","By setting both balances to zero"], 2, "Cem rises by 30, Ann falls by 30."],
+  ["m", "An expense was wrong. What is the best way to remove it?", ["Delete it from the list","Correct the balances by hand","Begin a new group","Write a counter-entry"], 3, "So the history stays visible, and the sum stays zero."],
+  ["m", "What is the truth in this design, and what is calculated?", ["The journal is the truth, the balances are calculated","The balances are the truth","Both are kept independently","The payments are the truth"], 0, "Kept balances are at most a copy for speed."],
+  ["m", "How many payments does the simple method need at most for n people?", ["n²","n − 1","n / 2","2n"], 1, "Each payment brings at least one person to zero, the last one brings two."],
+  ["m", "Is “the largest debtor pays the largest creditor” always minimal?", ["Yes","Yes, if the amounts are whole numbers","No, sometimes groups with sum zero save further payments","Only with two people"], 2, "+4 +3 −3 −2 −2: four instead of three."],
+  ["m", "How is the smallest number of payments calculated?", ["With a heap","By sorting","With a depth-first search through the friends","n minus the largest number of groups whose sum is zero"], 3, "Finding these groups is NP-hard. With a bit mask it works for about 15 people."],
+  ["m", "An additional currency is introduced. What is right?", ["The key of the balances is person and currency","Everything is converted to euros at once","The amounts are simply added","A float for the rate in the balance"], 0, "The sum is zero for each currency on its own."],
+  ["m", "Two phones were offline. Why can their journals be joined easily?", ["They have the same clock","Entries with ids of their own are only added, and the order does not matter for the sum","Balances can be averaged","The last phone wins"], 1, "Sending twice does no harm either, because of the id."],
+  ["m", "Why do debts not belong into a class `User`?", ["Users have no attributes","It would be too slow","Each expense would change several objects, and nobody would guard the sum","Dataclasses forbid it"], 2, "The rule belongs to the group, which knows all entries."],
+  ["m", "Which test finds most errors here?", ["One expense with an even amount","A test of the display","A test with one person","Random expenses, after each one the sum is zero, and after the payments all are at zero"], 3, "It covers rests, special cases and settling at the same time."],
+  ["o", `print(divmod(1000, 3), [333 + (i < 1) for i in range(3)], sum([333] * 3))`, ["(333, 1) [334, 333, 333] 999","(333, 1) [333, 333, 334] 1000","(333.3, 0) [334, 333, 333] 999","(3, 333) [334, 334, 333] 999"], 0, "The comparison counts as 1 for the first person only."],
+  ["o", `print(0.1 + 0.2 == 0.3, 10 + 20 == 30, round(10 / 3, 2) * 3)`, ["True True 9.99","False True 9.99","False True 10.0","True True 10.0"], 1, "Cents are exact. Rounding each share loses a cent."],
+  ["o", `from collections import Counter
+b = Counter(ann=0, ben=0)
+b["ann"] += 90
+b.subtract({"ann": 30, "ben": 30, "cem": 30})
+print(dict(b), sum(b.values()))`, ["{'ann': 60} 60","{'ann': 60, 'ben': 30, 'cem': 30} 120","{'ann': 60, 'ben': -30, 'cem': -30} 0","KeyError"], 2, "subtract also creates missing keys and keeps negative values."],
+  ["o", `total, weights = 1000, {"a": 2, "b": 1}
+whole = sum(weights.values())
+print({p: total * w // whole for p, w in weights.items()}, {p: total * w % whole for p, w in weights.items()})`, ["{'a': 667, 'b': 333} {'a': 0, 'b': 0}","{'a': 666, 'b': 333} {'a': 1, 'b': 2}","{'a': 666.67, 'b': 333.33} {'a': 2, 'b': 1}","{'a': 666, 'b': 333} {'a': 2, 'b': 1}"], 3, "2000 = 3 · 666 + 2 and 1000 = 3 · 333 + 1. The larger remainder, a, gets the cent."],
+  ["o", `b = {"ann": 60, "ben": -20, "cem": -40}
+print(max(b, key=b.get), min(b, key=b.get), min(b["ann"], -b["cem"]))`, ["ann cem 40","ann ben 20","cem ann 60","60 -40 40"], 0, "With key=b.get the names are compared by their value."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class E:
+    total: int
+    shares: dict
+    def __post_init__(self):
+        if sum(self.shares.values()) != self.total:
+            raise ValueError("sum")
+e = E(10, {"a": 4, "b": 6})
+e.shares["a"] = 99
+print(e.shares["a"], e.total)`, ["4 10","99 10","FrozenInstanceError","ValueError: sum"], 1, "frozen protects only the attributes, not the dict inside. Store a copy or a `MappingProxyType`."],
+  ["o", `mine, theirs = {1: "hotel", 2: "tea"}, {2: "tea", 3: "taxi"}
+print(sorted(mine | theirs), len(mine) + len(theirs))`, ["[1, 2, 2, 3] 4","[1, 3] 4","[1, 2, 3] 4","TypeError"], 2, "The same id is there only once, sending twice does no harm."],
+  ["o", `a = [("x", 5), ("y", -3), ("x", -2)]
+def balances(entries):
+    d = {}
+    for k, v in entries:
+        d[k] = d.get(k, 0) + v
+    return d
+print(balances(a) == balances(a[::-1]), balances(a))`, ["False {'x': 3, 'y': -3}","True {'x': -2, 'y': -3}","True {'x': 5, 'y': -3}","True {'x': 3, 'y': -3}"], 3, "Addition does not depend on the order, and dicts are compared without order."],
+  ["o", `mask = 0b1011
+print([i for i in range(4) if mask >> i & 1], mask & -mask, (mask ^ 0b0010) == 0b1001)`, ["[0, 1, 3] 1 True","[0, 2, 3] 1 True","[0, 1, 3] 8 False","[3, 1, 0] 1 True"], 0, "Bits are counted from the right. `mask & -mask` is the lowest one that is set."],
+  ["o", `print(-1000 // 3, -1000 % 3, 1000 // 3)`, ["-333 -1 333","-334 2 333","-333 1 333","-334 -2 333"], 1, "// rounds down, also for negative numbers. Careful with counter-entries."],
+  ["o", `from collections import Counter
+x = Counter(a=5, b=-5)
+print(+x, x["a"] + x["b"], x + Counter())`, ["Counter({'a': 5, 'b': -5}) 0 Counter({'a': 5, 'b': -5})","Counter({'a': 5}) 0 Counter({'a': 5, 'b': -5})","Counter({'a': 5}) 0 Counter({'a': 5})","Counter() 0 Counter()"], 2, "`+` on Counters drops debts. For balances use subtract or a loop."],
+  ["o", `open_ = {"ann": 4, "ben": 3, "cem": -3, "dan": -2, "eve": -2}
+n = 0
+while max(open_.values()) > 0:
+    c, d = max(open_, key=open_.get), min(open_, key=open_.get)
+    x = min(open_[c], -open_[d])
+    open_[c] -= x
+    open_[d] += x
+    n += 1
+print(n, set(open_.values()))`, ["3 {0}","5 {0}","4 {0, 1}","4 {0}"], 3, "Not minimal: cem → ben, dan → ann, eve → ann would be three."],
+  ["t", "Which questions do you ask at the beginning of “Design Splitwise”?", "How amounts can be divided, equally, exactly, by percent or weights. Whether there is one payer or several. Whether there are groups, one or more currencies, and whether expenses can be changed. And above all whether the app may rearrange the debts, so that somebody pays a person from whom he has borrowed nothing, because this decides whether one number per person is enough. I assume a group, one payer, one currency in whole cents, and rearranging is allowed. Real payments and user accounts are outside."],
+  ["t", "Why does the design store one balance per person and not a table of pairs?", "If debts may be rearranged, only the balance matters: paid minus used. A table of pairs must set off opposite debts with each expense, needs n² entries, and the total is a loop. With one number an expense is two simple steps: the payer gets the amount added, each person has their share taken off. Whether the payer shares too makes no difference. The sum of all balances is then always zero, and this is a free check. If the pairs are needed for display, they can be calculated from the journal."],
+  ["t", "How do you divide 100 euros by weights without losing a cent?", "I calculate in whole cents. First everybody gets the exact share rounded down, with whole-number division. Then I count how many cents are left, always fewer than there are people. These I give out one by one to the people with the largest cut-off remainder, and with equal remainders in a fixed order, for example by name, so that all devices calculate the same. The sum is then exact, and nobody is more than one cent away from the exact value. Float does not occur at all."],
+  ["t", "Why functions and not subclasses for the kinds of splitting?", "A split is a calculation: from amount and people it makes a dict of person to cents. It has no state and only one operation, so a function is the natural form in Python. In addition equal and percent are only special cases of weights, so there is one real function and two short wrappers. With classes there would be a base class, four subclasses and perhaps a factory for the same thing. The expense then stores only the finished shares and does not know how they were calculated."],
+  ["t", "Explain why a settlement does not need a class of its own.", "If Cem gives Ann 30 euros, Cem has paid 30, and the benefit goes to Ann alone. That is an expense with Cem as the payer and Ann as the only sharer. The usual calculation adds 30 to Cem and takes 30 from Ann, so the debt disappears and the sum stays zero. There is no additional branch in the balances. For the display a note or a kind is enough. It is a sign of a good model when a new case fits in without a special rule."],
+  ["t", "Why do you keep a journal, and how do you delete an expense?", "From the journal I can calculate the balances at any time and explain where a number comes from. If I kept only balances, an error could never be found. I do not delete anything but write a counter-entry or mark the entry as cancelled with name and time, so changes stay visible to all. Changing is cancelling and entering anew. If calculating becomes too slow with very many entries, I store balances as a snapshot with the number of the last entry included, and continue from there."],
+  ["t", "Describe the simple method for settling and give a bound for it.", "I take the person with the largest debt and the one with the largest credit. The debtor pays the smaller of the two amounts. Then at least one of them is at zero and is finished. I repeat this until nobody has a credit. As each payment finishes at least one person and the last one two, there are at most n minus one payments. With heaps it takes O(n log n), for small groups max and min in a loop are enough. For equal amounts I choose by name so that the proposal is always the same."],
+  ["t", "Why is the smallest number of payments hard to find, and what do you do about it?", "If a group of people has the sum zero, it can settle internally and needs one payment fewer than it has people. So the minimum is n minus the largest possible number of such groups. Finding these is a form of the subset sum problem and NP-hard. For up to about fifteen people I can go through all subsets with a bit mask and dynamic programming. For larger groups I take the simple method, which never needs more than n minus one. I say clearly that it is not always minimal."],
+  ["t", "Several phones work offline. How do you keep the group consistent?", "Phones send entries, no balances. Each entry gets a unique id from the phone, for example a UUID, so sending twice changes nothing. Joining is the union of the journals. As addition does not depend on the order, all phones calculate the same balances from the same entries. Changes are new entries too, counter-entry and new expense. A conflict remains only if two people change the same expense at the same time. Then both changes are visible, and the group decides, or the later one counts."],
+  ["t", "Which tests do you write for this design?", "Single cases first: the payer does not share, an amount that cannot be divided evenly, percentages that do not give 100, shares with a wrong sum, an unknown person. Then a settlement that leads to zero. The most valuable one is a random test with a fixed seed: a hundred expenses with different amounts and splits, after each one the sum of the balances is zero. At the end I carry out the proposed payments and check that everybody is at zero and that there were at most n minus one payments."],
+  ["c", "Split by weights", "Write `split(total, weights)`: `total` in whole cents (≥ 0), `weights` a dict person → whole number ≥ 0. Return a dict with **all** people and whole cents whose sum is exactly `total`. Rounded down first, then one cent more for the largest remainders; with equal remainders the one who comes first in the dict. All weights 0 or a negative one: `ValueError`.", `def split(total, weights):
+    whole = sum(weights.values())
+    return {p: round(total * w / whole) for p, w in weights.items()}`, `assert split(1000, {"a": 1, "b": 1, "c": 1}) == {"a": 334, "b": 333, "c": 333}
+assert split(1000, {"a": 1, "b": 2}) == {"a": 333, "b": 667}, "b has the larger remainder"
+assert split(5, {"a": 1, "b": 1}) == {"a": 3, "b": 2} and split(3, {"a": 1, "b": 1}) == {"a": 2, "b": 1}
+assert split(100, {"a": 0, "b": 3}) == {"a": 0, "b": 100}
+assert split(0, {"a": 1, "b": 1}) == {"a": 0, "b": 0}
+assert split(10**18 + 1, {"a": 1, "b": 1}) == {"a": 5 * 10**17 + 1, "b": 5 * 10**17}, "no float"
+for bad in ({"a": 0}, {"a": 2, "b": -1}, {}):
+    try:
+        split(10, bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(bad)
+import random
+rng = random.Random(1)
+for _ in range(300):
+    w = {i: rng.randrange(9) for i in range(rng.randrange(1, 7))}
+    if sum(w.values()):
+        t = rng.randrange(5000)
+        r = split(t, w)
+        assert sum(r.values()) == t and all(abs(r[p] * sum(w.values()) - t * w[p]) < sum(w.values()) for p in w)`, `def split(total, weights):
+    whole = sum(weights.values())
+    if whole <= 0 or min(weights.values()) < 0:
+        raise ValueError("weights must be positive")
+    shares = {p: total * w // whole for p, w in weights.items()}
+    left = total - sum(shares.values())
+    for p in sorted(weights, key=lambda p: -(total * weights[p] % whole))[:left]:
+        shares[p] += 1
+    return shares`],
+  ["c", "The group", "Write `class Group(members)`. `expense(payer, shares)`: the payer has paid the sum of `shares` (dict person → cents); returns a number (0, 1, 2 …). `cancel(number)`: takes it back; a second time or unknown: `KeyError`. `balances()`: dict of all members. `settle()`: list of `(debtor, creditor, cents)`, at most n − 1, after which all are at zero; changes nothing itself. Unknown people: `ValueError`, and nothing is changed.", `class Group:
+    def __init__(self, members):
+        self.balance = {}
+        self.entries = []
+    def expense(self, payer, shares):
+        self.entries.append((payer, shares))
+        for person, cents in shares.items():
+            self.balance[person] = self.balance.get(person, 0) - cents
+            self.balance[payer] = self.balance.get(payer, 0) + cents
+        return len(self.entries)
+    def cancel(self, number):
+        del self.entries[number]
+    def balances(self):
+        return self.balance
+    def settle(self):
+        return [(a, b, -x) for a, x in self.balance.items() for b in self.balance if x < 0 and a != b]`, `g = Group(["ann", "ben", "cem"])
+assert g.balances() == {"ann": 0, "ben": 0, "cem": 0} and g.settle() == []
+shares = {"ann": 3000, "ben": 3000, "cem": 3000}
+assert g.expense("ann", shares) == 0
+shares["cem"] = 1
+assert g.expense("ben", {"ben": 1500, "cem": 1500}) == 1
+assert g.balances() == {"ann": 6000, "ben": -1500, "cem": -4500}, "a changed dict outside must not matter"
+g.balances()["ann"] = 7
+assert g.balances()["ann"] == 6000
+assert sorted(g.settle()) == [("ben", "ann", 1500), ("cem", "ann", 4500)] and g.balances()["ann"] == 6000
+for payer, s in (("zoe", {"ann": 1}), ("ann", {"ann": 1, "zoe": 1})):
+    try:
+        g.expense(payer, s)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unknown person")
+g.cancel(1)
+assert g.balances() == {"ann": 6000, "ben": -3000, "cem": -3000}
+for n in (1, 9):
+    try:
+        g.cancel(n)
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("cancelled twice or unknown")
+assert g.expense("cem", {"ann": 3000}) == 2 and g.balances()["cem"] == 0
+import random
+rng, names = random.Random(2), list("abcdefg")
+g = Group(names)
+for _ in range(80):
+    g.expense(rng.choice(names), {p: rng.randrange(1, 900) for p in rng.sample(names, rng.randrange(1, 7))})
+    b = g.balances()
+    assert sum(b.values()) == 0
+    pays = g.settle()
+    assert len(pays) <= 6 and all(x > 0 for _, _, x in pays)
+    for d, c, x in pays:
+        b[d] += x; b[c] -= x
+    assert not any(b.values())`, `class Group:
+    def __init__(self, members):
+        self._members, self._journal, self._next = list(members), {}, 0
+
+    def expense(self, payer, shares):
+        if not {payer, *shares} <= set(self._members):
+            raise ValueError("unknown person")
+        number = self._next
+        self._journal[number] = (payer, dict(shares))
+        self._next += 1
+        return number
+
+    def cancel(self, number):
+        del self._journal[number]
+
+    def balances(self):
+        result = dict.fromkeys(self._members, 0)
+        for payer, shares in self._journal.values():
+            result[payer] += sum(shares.values())
+            for person, cents in shares.items():
+                result[person] -= cents
+        return result
+
+    def settle(self):
+        open_, payments = self.balances(), []
+        while any(open_.values()):
+            creditor, debtor = max(open_, key=open_.get), min(open_, key=open_.get)
+            cents = min(open_[creditor], -open_[debtor])
+            open_[creditor] -= cents
+            open_[debtor] += cents
+            payments.append((debtor, creditor, cents))
+        return payments`],
+  ["c", "The fewest payments", "Write `fewest(balances)`: `balances` is a list of whole numbers with sum 0 (at most 12 people). Return the smallest **number** of payments with which all come to zero. Idea: people with 0 do not count; n minus the largest number of groups with sum 0.", `def fewest(balances):
+    open_, n = sorted(balances), 0
+    while open_ and open_[-1] > 0:
+        x = min(open_[-1], -open_[0])
+        open_[-1] -= x
+        open_[0] += x
+        open_.sort()
+        n += 1
+    return n`, `assert fewest([]) == 0 and fewest([0, 0]) == 0 and fewest([5, -5]) == 1
+assert fewest([4, 3, -3, -2, -2]) == 3, "groups {3, -3} and {4, -2, -2}"
+assert fewest([6, -1, -2, -3]) == 3
+assert fewest([1, 1, 1, -1, -1, -1]) == 3
+assert fewest([10, 5, -7, -8]) == 3 and fewest([10, 5, -10, -5, 0]) == 2
+assert fewest([8, 7, 3, -4, -5, -9]) == 5
+import time
+t = time.perf_counter()
+assert fewest([9, 9, 9, 1, 1, 1, -5, -5, -5, -5, -5, -5]) == 9
+assert time.perf_counter() - t < 5, "2 ** 12 subsets, not 12! orders"`, `def fewest(balances):
+    b = [x for x in balances if x]
+    n = len(b)
+    total, best = [0] * (1 << n), [0] * (1 << n)
+    for mask in range(1, 1 << n):
+        low = mask & -mask
+        total[mask] = total[mask ^ low] + b[low.bit_length() - 1]
+        best[mask] = max(best[mask ^ (1 << i)] for i in range(n) if mask >> i & 1) + (total[mask] == 0)
+    return n - best[-1]`],
+],
+/* == end py-lld-splitwise == */
 };
