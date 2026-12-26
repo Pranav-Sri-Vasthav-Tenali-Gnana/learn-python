@@ -1000,4 +1000,204 @@ def group(docs, by, **fields):
     return result`],
 ],
 /* == end mongodb-python == */
+/* == elasticsearch-python == */
+'elasticsearch-python': [
+  ["m", "What does an inverted index contain?", ["The documents in reverse order","For each term the list of documents in which it occurs","For each document its size","The most frequent questions"], 1, "Like the index at the back of a textbook."],
+  ["m", "Why does “drills” find a document with “Drill”?", ["Elasticsearch guesses","Because of the ranking","Text and question go through the same analyzer and become the same term","Because of the alias"], 2, "Both become `drill`."],
+  ["m", "A document has just been stored, but the search does not find it. Most likely reason?", ["The next refresh has not happened yet","The document is lost","The alias is wrong","BM25 is switched off"], 0, "By default it takes about a second. In tests use refresh=\"wait_for\"."],
+  ["m", "Which field type is right for filtering and sorting by district?", ["text","date","semantic_text","keyword"], 3, "It is stored unchanged as one term."],
+  ["m", "`term: {\"name\": \"Drill\"}` on a `text` field finds nothing. Why?", ["term needs two words","term does not analyze the question, and the index contains “drill”","text fields cannot be searched","The name is too short"], 1, "For text take match."],
+  ["m", "Why define the mapping yourself?", ["Otherwise nothing can be stored","Because it is faster to write","Otherwise types are guessed from the first document, sometimes wrongly","Because of the licence"], 2, "With dynamic strict, unknown fields are refused at once."],
+  ["m", "Where does the condition “district = north” belong in a bool query?", ["filter","must","should","must_not"], 0, "Yes or no, without points, and it can be cached."],
+  ["m", "What does `name^3` mean in a multi_match?", ["Only names with three words","Three typing errors are allowed","The first three hits","Hits in the name count three times as much"], 3, "A weight for the field."],
+  ["m", "What does `fuzziness: \"AUTO\"` do?", ["It translates words","It allows typing errors, depending on the length of the word","It sorts at random","It searches for synonyms"], 1, "None up to 2 letters, one from 3 to 5, two from 6 on."],
+  ["m", "Which word counts most in BM25?", ["The longest","The first one","One that occurs in few documents","One that occurs everywhere"], 2, "Rare words tell documents apart."],
+  ["m", "What does a score of 7.2 say?", ["72 percent match","A very good hit","That seven words match","Nothing by itself, it only sorts within this search"], 3, "Scores of different questions cannot be compared."],
+  ["m", "How do you improve a ranking sensibly?", ["Collect real questions with the wanted results and measure after each change","Raise all the weights","By feeling","With more shards"], 0, "What helps one question may harm others."],
+  ["m", "Why take your own id as `_id` when loading?", ["It is shorter","Repeating overwrites instead of creating duplicates","Elasticsearch requires it","For the ranking"], 1, "So a bulk run can simply be repeated."],
+  ["m", "A bulk request returns status 200. Is everything stored?", ["Yes, always","Yes, after the refresh","Not necessarily, single documents may have failed","No, never"], 2, "Look at `errors`, or at the list that the helper returns."],
+  ["m", "How do you change the analyzer of a field with 10 million documents?", ["With an UPDATE","By restarting the server","By changing the setting in the running index","New index, fill it, check it, turn the alias over"], 3, "The old terms are already in the files."],
+  ["m", "Why does the application use only the alias `tools`?", ["Then the index behind it can be exchanged in one step","Aliases are quicker","Because of the rights","Otherwise no filter is possible"], 0, "And turned back just as quickly."],
+  ["m", "The commit in PostgreSQL succeeds, indexing fails. What is the robust solution?", ["Ignore it","A note in the same transaction (outbox) that a worker processes and repeats","First index, then commit","A longer time limit"], 1, "In addition a nightly comparison of the ids."],
+  ["m", "What is vector search weaker at than word search?", ["Similar meaning","Long questions","Exact names and numbers such as “GSB 18V-55”","Other languages"], 2, "That is why both are combined."],
+  ["m", "What does Reciprocal Rank Fusion use?", ["The scores of both lists","The places in both lists","The length of the documents","The number of clicks"], 1, "Scores of different methods cannot be compared, but places can."],
+  ["m", "For 40,000 tools in PostgreSQL with a simple search: what do you try first?", ["A cluster with three servers","A vector database","LIKE with % on both sides","The full-text search of PostgreSQL, with pg_trgm for typing errors"], 3, "No second system that has to be kept in step."],
+  ["o", `from collections import defaultdict
+ix = defaultdict(set)
+for id, text in {1: "impact drill", 2: "drill stand", 3: "wall paint"}.items():
+    for w in text.split(): ix[w].add(id)
+print(sorted(ix["drill"]), ix["drill"] & ix["stand"], sorted(ix["drill"] | ix["wall"]))`, ["[1, 2] {2} [1, 2, 3]","[1, 2] {1, 2} [1, 2, 3]","[1] {2} [1, 3]","[1, 2, 3] {2} [1, 2]"], 0, "AND is the intersection of the lists, OR the union."],
+  ["o", `import re
+STOP = {"the", "for"}
+def analyze(t): return [w.rstrip("s") for w in re.findall(r"\\w+", t.lower()) if w not in STOP]
+print(analyze("The Drills for Walls"), analyze("glass"))`, ["['the', 'drill', 'for', 'wall'] ['glass']","['Drill', 'Wall'] ['glass']","['drill', 'wall'] ['gla']","['drill', 'wall'] ['glas']"], 2, "rstrip removes every s at the end. Real stemmers know such exceptions."],
+  ["o", `import math
+def rare(n, total): return round(math.log(1 + (total - n + .5) / (n + .5)), 1)
+print(rare(1, 1000) > rare(500, 1000), rare(500, 1000), rare(1000, 1000))`, ["False 0.7 0.0","True 0.0 -7.6","True 5.5 0.7","True 0.7 0.0"], 3, "A word in all documents counts for nothing, a rare one for much."],
+  ["o", `def part(n, k=1.2): return round(n * (k + 1) / (n + k), 2)
+print([part(n) for n in (1, 2, 10, 1000)])`, ["[1.0, 2.0, 10.0, 1000.0]","[1.0, 1.38, 1.96, 2.2]","[1.0, 0.69, 0.2, 0.0]","[2.2, 2.2, 2.2, 2.2]"], 1, "Repetition brings less and less, and never more than k + 1."],
+  ["o", `def allowed(word): return 0 if len(word) < 3 else 1 if len(word) < 6 else 2
+print([allowed(w) for w in ("tv", "saw", "drill", "ladder", "concrete")])`, ["[0, 0, 1, 1, 2]","[1, 1, 1, 2, 2]","[0, 1, 1, 2, 2]","[0, 1, 2, 2, 2]"], 2, "AUTO: short words need to be exact, or else nearly everything would match."],
+  ["o", `docs = [("drill", "north", 5), ("drill", "south", 9), ("saw", "north", 7)]
+hits = [(s, n) for n, d, s in docs if d == "north" and n == "drill"]
+no_filter = max(s for _, _, s in docs)
+print(hits, no_filter)`, ["[(5, 'drill')] 9","[(5, 'drill'), (9, 'drill')] 9","[(5, 'drill'), (7, 'saw')] 7","[] 9"], 0, "A filter excludes, but it changes no score."],
+  ["o", `def rrf(*lists, k=60):
+    s = {}
+    for l in lists:
+        for p, x in enumerate(l, 1): s[x] = s.get(x, 0) + 1 / (k + p)
+    return sorted(s, key=s.get, reverse=True)
+print(rrf(["a", "b", "c"], ["d", "b", "e"])[0], rrf(["a", "b"], ["a", "c"])[0])`, ["a a","d a","a b","b a"], 3, "Second in both lists is better than first in only one."],
+  ["o", `store = {}
+def bulk(docs):
+    return [store.update({d["_id"]: d}) or 200 if isinstance(d["price"], int) else 400 for d in docs]
+r = bulk([{"_id": 1, "price": 5}, {"_id": 2, "price": "soon"}, {"_id": 1, "price": 6}])
+print(r, len(store), store[1]["price"])`, ["[200, 400, 200] 2 5","[200, 400, 200] 1 6","[400, 400, 400] 0 6","[200, 200, 200] 2 6"], 1, "One is refused, and the same id overwrites."],
+  ["o", `state = {"v": 0, "name": None}
+def index(v, name):
+    if v <= state["v"]: return 409
+    state.update(v=v, name=name); return 200
+print([index(v, f"n{v}") for v in (1, 3, 2, 3, 4)], state["name"])`, ["[200, 200, 409, 409, 200] n4","[200, 200, 200, 409, 200] n4","[200, 200, 409, 200, 200] n4","[200, 409, 200, 200, 200] n3"], 0, "The older change comes too late and is refused."],
+  ["o", `alias = {"tools": "tools_v1"}
+data = {"tools_v1": 100, "tools_v2": 0}
+def count(): return data[alias["tools"]]
+a = count(); data["tools_v2"] = 100; b = count(); alias["tools"] = "tools_v2"; data["tools_v1"] = 0
+print(a, b, count())`, ["100 0 0","100 100 0","100 100 100","100 200 100"], 2, "Whoever asks through the alias notices nothing of the change."],
+  ["o", `wanted = {"q1": 7, "q2": 3, "q3": 9}
+found = {"q1": [7, 1, 2], "q2": [1, 2, 4, 3], "q3": [1, 9]}
+at3 = sum(w in found[q][:3] for q, w in wanted.items()) / 3
+mrr = sum(1 / (found[q].index(w) + 1) for q, w in wanted.items()) / 3
+print(round(at3, 2), round(mrr, 2))`, ["1.0 0.58","0.67 1.0","0.33 0.58","0.67 0.58"], 3, "MRR takes into account how far up the wanted one is: 1, 1/4, 1/2."],
+  ["o", `def swap(a, b):
+    return sum(x != y for x, y in zip(a, b)) + abs(len(a) - len(b))
+print(swap("dirll", "drill"), swap("dril", "drill"), sorted("dirll") == sorted("drill"))`, ["1 1 True","2 1 True","2 2 False","0 1 True"], 1, "Two swapped letters are two differences here. Lucene counts such a swap as one."],
+  ["t", "How does a full-text search work internally?", "When storing, an analyzer cuts the text into words, makes them lower case, removes stop words and reduces the forms to a stem. For each resulting term the inverted index stores a list with the documents, the number and the positions. The question goes through the same analyzer. Then the lists of its terms are fetched and joined, and for each document a score is calculated, normally with BM25: rare terms count more, repetition less and less, and short texts more. The best ones are returned. Because the files are not changed but only added, new documents are visible only after a refresh."],
+  ["t", "What is the difference between `text` and `keyword`, and when do you need both?", "A text field is analyzed, so taken apart into terms, and is meant for searching with match. A keyword field is stored as one unchanged term, for exact filters with term, for sorting and for counting in aggregations. If I search names and also want to sort by them, I give the field a subfield, for example name and name.raw. The typical mistake is a term query on a text field: the question remains “North”, but the index contains “north”, so nothing is found. If I define no mapping, texts get both, which costs space and guesses types wrongly, so I define it."],
+  ["t", "A document is not found although it should be. How do you proceed?", "First I fetch it directly by its id, to see whether it is in the index at all and in its current state; perhaps the synchronisation is lagging, or it was refused in the bulk run. Then I send the text and the question through the analyze interface and compare the terms; often a stem or a character is missing. Next I check the filters one by one, and whether term was used on a text field. With the explain interface for exactly this document I see why it does not match or gets few points. If it is only too far down, it is a question of the ranking, which I improve with measured examples."],
+  ["t", "How do you keep Elasticsearch and the database in step?", "The database is the truth, and there is no common transaction. Therefore I write a note into an outbox table in the same transaction as the change. A worker reads it, loads the current state of the row and indexes it under the same id; if this fails, it repeats. Since the whole state is always sent, repetitions do no harm, and an external version prevents an older one from overtaking. Deletions are notes as well. At night a job compares ids and versions and repairs differences. If necessary, I can rebuild the index completely from the database, and I try that out regularly."],
+  ["t", "How do you change the mapping of a large index without interruption?", "The application only knows an alias. I create a new index with the new mapping and a version number in the name, and fill it from the database or with reindex. Changes that arrive meanwhile are written to both, or are processed once more afterwards. Then I compare numbers and samples and let my collection of real questions run against the new index. If everything is fine, I turn over the alias in one single request that removes the old and adds the new assignment. The old index stays for a few days, so I can go back within a second. Then I delete it."],
+  ["t", "How do you improve the relevance of a search?", "With measuring instead of feeling. I collect real questions from the logs, above all frequent ones and those without a result, and note the wanted documents. From this comes a number, for example the share with the right result among the first three, or the mean reciprocal rank. Then I change one thing at a time: the analyzer for the language, weights of the fields, tolerance for typing errors, synonyms, extra points for phrases, for popularity or freshness, and finally vectors in addition. After each change I measure all questions, since an improvement for one often harms others. Later I compare clicks of visitors."],
+  ["t", "What are vector search and hybrid search, and when do they help?", "In vector search a model turns texts and questions into lists of numbers, and neighbours in this space are similar in meaning. So “thing to cut hedges” finds a hedge trimmer without a common word, and it works across languages. It is weaker with names, numbers and rare technical terms, because the model does not know them; there the word search is strong. Hybrid search runs both and joins the lists, simply by places with Reciprocal Rank Fusion, because the scores cannot be compared. It costs calculations for the vectors and more memory. Whether it is worth it I decide with my collection of real questions."],
+  ["t", "When is the full-text search of PostgreSQL enough, and when not?", "It is enough for up to some millions of rows, one or two languages and a reasonable ranking: tsvector with a GIN index knows stems, stop words and weights, and pg_trgm finds similar spellings. The great advantage is that everything lies in one transaction and there is no second system. Elasticsearch pays off for very large amounts, if the ranking is a core of the product, for facets over many fields with quick numbers, for many languages, compounds and synonyms, or for logs. Then I need memory, monitoring and a plan for keeping both in step. I begin with PostgreSQL and change when a measured limit has been reached."],
+  ["t", "What do you have to watch out for when loading many documents?", "I use the bulk helper with a generator, so that not everything lies in memory, and with my own ids, so that repeating creates no duplicates. A bulk request can partly fail although it returns 200, therefore I look at the errors and log them; with 429 I slow down and repeat. Portions of a few megabytes are good. For a first load I switch off the refresh and the replicas and switch them on again afterwards. The rows I read from the database in portions too. At the end I compare the numbers. And I load into a new index behind an alias, so nobody sees a half-full one."],
+  ["t", "How do you page through many search results?", "With from and size only for the first pages, because each server has to collect and sort all the results up to there; by default it ends at 10,000. For going on I use search_after: I pass on the sort values of the last hit, with a unique field at the end so that nothing is skipped or doubled, and a point in time, so that changes in between do not disturb. For exporting everything this is the way too. For people I ask whether they need deep pages at all: hardly anybody looks beyond the third, so better filters and a better ranking help more than a quick page fifty."],
+  ["c", "An inverted index", "Write the class `Index` with `add(id, text)`, `remove(id)` and `search(question, mode=\"or\")`. Terms are the words (`\\w+`) in lower case. `add` with a known id replaces the document. `search` returns a list of ids: with `\"and\"` those that contain all terms, with `\"or\"` those that contain at least one. Order: more **different** terms of the question first, then higher total number of occurrences of these terms, then the smaller id. A term that occurs several times in the question counts once. A question without terms gives `[]`. `remove` of an unknown id does nothing. In `self.terms` (dict: term → …) nothing may remain of documents that have been removed. Another mode is a `ValueError`.", `import re
+
+class Index:
+    def __init__(self): self.docs, self.terms = {}, {}
+    def add(self, id, text): self.docs[id] = text
+    def remove(self, id): del self.docs[id]
+    def search(self, question, mode="or"):
+        return [id for id, t in self.docs.items() if question in t]`, `ix = Index()
+for i, t in {3: "Impact drill for walls", 1: "Drill, drill and drill again", 2: "Wall paint", 5: "drill the wall: a WALL drill"}.items(): ix.add(i, t)
+assert ix.search("Drill") == [1, 5, 3] and ix.search("wall") == [5, 2] and ix.search("walls") == [3]
+assert ix.search("drill wall") == [5, 1, 2, 3], ix.search("drill wall")
+assert ix.search("drill wall", mode="and") == [5] and ix.search("drill nothing", "and") == [] and ix.search("drill nothing") == [1, 5, 3]
+assert ix.search("drill drill DRILL", "and") == [1, 5, 3] and ix.search("") == [] == ix.search("?!", "and") == ix.search("dril")
+ix.add(1, "only a saw"); assert ix.search("drill") == [5, 3] and ix.search("saw") == [1] and "again" not in ix.terms
+ix.remove(5); ix.remove(5); ix.remove(99); assert ix.search("wall") == [2]
+for i in (1, 2, 3): ix.remove(i)
+assert not ix.terms and ix.search("drill") == []
+try: ix.search("x", "xor"); assert False
+except ValueError: pass`, `import re
+from collections import Counter
+
+def analyze(text):
+    return re.findall(r"\\w+", text.lower())
+
+class Index:
+    def __init__(self):
+        self.terms, self.docs = {}, {}
+
+    def add(self, id, text):
+        self.remove(id)
+        self.docs[id] = Counter(analyze(text))
+        for term, n in self.docs[id].items():
+            self.terms.setdefault(term, {})[id] = n
+
+    def remove(self, id):
+        for term in self.docs.pop(id, ()):
+            del self.terms[term][id]
+            if not self.terms[term]:
+                del self.terms[term]
+
+    def search(self, question, mode="or"):
+        if mode not in ("and", "or"):
+            raise ValueError(f"unknown mode {mode!r}")
+        wanted = set(analyze(question))
+        different, total = Counter(), Counter()
+        for term in wanted:
+            for id, n in self.terms.get(term, {}).items():
+                different[id] += 1
+                total[id] += n
+        hits = [id for id in different if mode == "or" or different[id] == len(wanted)]
+        return sorted(hits, key=lambda id: (-different[id], -total[id], id))`],
+  ["c", "Typing errors", "Write `distance(a, b)`: the smallest number of steps to turn `a` into `b`, where a step inserts, deletes or replaces one letter, **or swaps two neighbouring letters** (each place is changed only once). And `suggest(word, words, limit=3)`: a list of the known words that are close enough, the nearest first, if equal alphabetically, at most `limit`. Allowed distance by the length of `word`: 0 up to 2 letters, 1 for 3 to 5, 2 from 6 on. For words of 3 letters or more the **first letter** must be right as well. Upper and lower case do not matter for comparing, but the words are returned as they stand in `words`; duplicates only once.", `def distance(a, b):
+    return sum(x != y for x, y in zip(a, b))
+
+def suggest(word, words, limit=3):
+    return sorted(w for w in words if distance(word, w) <= 2)[:limit]`, `assert [distance(*p) for p in (("", ""), ("a", ""), ("", "abc"), ("drill", "drill"), ("dril", "drill"), ("dirll", "drill"), ("concreet", "concrete"))] == [0, 1, 3, 0, 1, 1, 2 - 1]
+assert distance("kitten", "sitting") == 3 and distance("ca", "abc") == 3 and distance("ab", "ba") == 1 and distance("saw", "was") == 2
+W = ["Drill", "drills", "grill", "Ladder", "adder", "saw", "was", "TV", "concrete", "saw"]
+assert suggest("dril", W) == ["Drill"] and suggest("drill", W) == ["Drill", "drills"]
+assert suggest("LADER", W) == ["Ladder"] and suggest("laddre", W) == ["Ladder"] and suggest("concreet", W) == ["concrete"]
+assert suggest("saw", W) == ["saw"] and suggest("tv", W) == ["TV"] and suggest("tb", W) == [] and suggest("", W) == [] and suggest("xyz", W) == []
+assert suggest("aaaaaa", ["aaaaab", "aaaabb", "aaaaaa", "aaaaac", "aaaaad"]) == ["aaaaaa", "aaaaab", "aaaaac"]
+assert suggest("aaaaaa", ["aaaaab", "aaaaaa"], limit=1) == ["aaaaaa"]
+import time; t = time.perf_counter(); distance("a" * 300, "b" * 300); assert time.perf_counter() - t < 3`, `def distance(a, b):
+    before, row = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        new = [i]
+        for j, y in enumerate(b, 1):
+            best = min(row[j] + 1, new[j - 1] + 1, row[j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                best = min(best, before[j - 2] + 1)
+            new.append(best)
+        before, row = row, new
+    return row[-1]
+
+def suggest(word, words, limit=3):
+    w = word.lower()
+    allowed = 0 if len(w) < 3 else 1 if len(w) < 6 else 2
+    found = []
+    for known in dict.fromkeys(words):
+        k = known.lower()
+        if len(w) >= 3 and k[:1] != w[0]:
+            continue
+        if abs(len(k) - len(w)) <= allowed:
+            d = distance(w, k)
+            if d <= allowed:
+                found.append((d, known))
+    return [known for _, known in sorted(found)[:limit]]`],
+  ["c", "BM25", "Write `rank(docs, question, k=1.2, b=0.75)`. `docs` maps ids to lists of terms, `question` is a list of terms. The score of a document is the sum over the **different** terms of the question of `idf * n * (k + 1) / (n + k * (1 - b + b * length / average))`; `n` is how often the term occurs in the document, `length` its number of terms, `average` the average length of all documents, `idf = ln(1 + (N - df + 0.5) / (df + 0.5))` with `N` documents of which `df` contain the term. Return a list of `(id, score)` with a score > 0, scores rounded to 3 places, the highest first; if the **unrounded** scores are equal, the smaller id. No documents or an empty question: `[]`. Empty documents are allowed.", `def rank(docs, question, k=1.2, b=0.75):
+    return sorted(((i, sum(t.count(q) for q in question)) for i, t in docs.items()), key=lambda x: -x[1])`, `import math
+D = {1: "drill for wall".split(), 2: "drill drill drill and stand and box".split(), 3: "wall paint".split(), 4: "saw".split()}
+r = rank(D, ["drill"]); assert [i for i, _ in r] == [2, 1], r
+idf = math.log(1 + (4 - 2 + .5) / 2.5); avg = 13 / 4
+assert r[1][1] == round(idf * 2.2 / (1 + 1.2 * (.25 + .75 * 3 / avg)), 3)
+assert rank(D, ["drill", "drill"]) == r and rank(D, ["nothing"]) == [] == rank({}, ["a"]) == rank(D, [])
+assert [i for i, _ in rank(D, ["drill", "wall"])][0] == 1, "both terms"
+assert rank(D, ["saw"])[0][1] > rank(D, ["wall"])[0][1], "rare and short"
+assert rank({2: ["a"], 1: ["a"], 3: []}, ["a"])[0][0] == 1 and len(rank({2: ["a"], 1: ["a"], 3: []}, ["a"])) == 2
+assert rank({1: [], 2: []}, ["a"]) == []
+flat = rank({1: ["a"] * 5, 2: ["a"] + ["x"] * 9}, ["a"], b=0); assert flat[0][0] == 1
+assert rank({1: ["a"], 2: ["a"] + ["x"] * 9}, ["a"], b=0)[0][1] == rank({1: ["a"], 2: ["a"] + ["x"] * 9}, ["a"], b=0)[1][1], "b = 0: the length does not matter"`, `import math
+
+def rank(docs, question, k=1.2, b=0.75):
+    terms = set(question)
+    total = sum(len(t) for t in docs.values())
+    if not terms or not total:
+        return []
+    average = total / len(docs)
+    scores = dict.fromkeys(docs, 0.0)
+    for term in sorted(terms):
+        counts = {id: t.count(term) for id, t in docs.items() if term in t}
+        idf = math.log(1 + (len(docs) - len(counts) + 0.5) / (len(counts) + 0.5))
+        for id, n in counts.items():
+            norm = 1 - b + b * len(docs[id]) / average
+            scores[id] += idf * n * (k + 1) / (n + k * norm)
+    hits = sorted((-s, id) for id, s in scores.items() if s > 0)
+    return [(id, round(-s, 3)) for s, id in hits]`],
+],
+/* == end elasticsearch-python == */
 };

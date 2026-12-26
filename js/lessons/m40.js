@@ -916,4 +916,221 @@ async def start():
   cheat: ["Embed: read together, small, one parent. Refer: grows, shared. At most 16 MB per document.","`MongoClient(uri)` once per process. Types are strict: `ObjectId(text)`. `tz_aware=True`. No `date`, `Decimal`, `set`.","Filter: `{\"a.b\": 1, \"n\": {\"$gte\": 4}}`, on lists “contains”, `$elemMatch` for the same element. Input must be text (injection!).","Change: `$set $inc $push $addToSet $pull`; look at `matched_count`/`modified_count`; `find_one_and_update`; `bulk_write`.","One document is atomic: condition in the filter. Several: `with_transaction`, `session=` in every command.","Index by ESR: equality, sort, range. `explain()`: IXSCAN, examined ≈ returned. TTL with `expireAfterSeconds`.","Pipeline: `$match` first → `$unwind` → `$group` → `$sort` → `$limit`; `$lookup` = join, needs an index.","Async: `pymongo.AsyncMongoClient` (Motor has ended). Models: Pydantic or Beanie. In doubt PostgreSQL + `jsonb`."],
 }),
 /* == end mongodb-python == */
+/* == elasticsearch-python == */
+'elasticsearch-python': lesson({
+  min: 33,
+  learn: ["Explain an inverted index and what an analyzer does","Choose between `text` and `keyword`, and set a mapping deliberately","Write queries: match, term, bool, filter, fuzziness","Understand BM25, and improve the ranking by measuring","Load documents in bulk, and keep the index in step with the database","Change a mapping without interruption, with an alias","Use synonyms, vectors, and hybrid search, and know when you do not need all this"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["q","The search","search","typed by people"],["an","The analyzer","filter","text becomes terms"],["ix","The index","list","term → documents"],["rk","The ranking","chart","the best at the top"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "dril for concreet wall", h: "Why does the search find nothing?", 
+      p: ["People type what they think: “dril for concreet wall”, “ladders”, “thing to cut hedges”. `LIKE '%dril for concreet wall%'` finds no tool with exactly this sentence, and it goes through all the rows as well, for a `%` at the beginning makes the index useless. Even if the words were right, the result would come in some order, not the best one first. A search for people needs three things: tolerance, understanding of word forms, and a **ranking**.",
+          "For this there are search engines. **Elasticsearch** and its offspring **OpenSearch** are the best known; both are built on Lucene, speak JSON over HTTP, and stand *beside* the database. The truth remains in PostgreSQL, the search engine has a copy that is built for finding. Smaller: Meilisearch and Typesense; and built in, the full-text search of PostgreSQL with `tsvector` and `pg_trgm`, which is enough more often than one thinks. The ideas of this lesson hold for all of them."],
+      c: ["key","Search for people: tolerate mistakes, know word forms, best first. The truth stays in the database."], on: ["q"], o: {"mem":{"l":"dril for concreet wall","c":["LIKE '%dril for concreet wall%'","reads all rows","0 results"],"hl":[2]}},
+      f: [["q","mem","good","reads all rows"]], note: "es.search(index=\"tools\", query={\"match\": {\"text\": \"dril for concreet wall\"}})", m: ["LIKE '%dril for concreet wall%'","reads all rows","0 results"] },
+    { tag: "CONCEPT", n: "The inverted index", h: "How do you find a word without reading all texts?", 
+      p: ["At the back of a textbook is a list: “hammer: pages 3, 17, 42”. That is an **inverted index**: not document → words, but word → documents. When a document is stored, its text is taken apart, and its number is entered with each word, together with how often and where it occurs. The search for two words fetches two short lists and joins them. It does not matter whether there are a thousand documents or ten million.",
+          "Two consequences. What is not in the list as a word is not found: “concrete” does not lead to “concretes” unless both have been reduced to the same form **beforehand**. And such an index is built for reading: files (*segments*) are never changed, only added and merged now and then. Therefore a new document becomes visible only after the next **refresh**, by default after one second. In tests use `refresh=\"wait_for\"`, or you will search for what is not visible yet."],
+      c: ["key","Word → list of documents. A new document is visible only after the refresh, about one second."], on: ["ix"], o: {"mem":{"l":"The inverted index","c":["“drill” → 1, 4, 9 · “wall” → 4, 7","join the lists","4 has both: at the top"],"hl":[2]}},
+      f: [["ix","mem","good","join the lists"]], note: "{\"drill\": [1, 4, 9], \"wall\": [4, 7]}", m: ["“drill” → 1, 4, 9 · “wall” → 4, 7","join the lists","4 has both: at the top"] },
+    { tag: "CONCEPT", n: "The analyzer", h: "What happens to a text before it is stored?", 
+      p: ["An **analyzer** turns text into terms, in steps: a *tokenizer* cuts into words, *filters* change them: lower case, `ä` to `a`, throw away “the” and “for”, reduce to the stem. “The Drills for Walls” becomes `drill`, `wall`. The decisive thing: the **question** goes through the same analyzer. That is why “drills” finds “Drill”: both have become `drill`. If the two do not match, you find nothing, and that is the reason for most riddles.",
+          "The default (`standard`) only cuts and makes lower case. With `english` or `german` you get stop words and stems. For German compounds such as “Schlagbohrmaschine” it needs a decompounder or n-grams, otherwise “Bohrmaschine” does not find it. `es.indices.analyze(index=\"tools\", field=\"text\", text=\"Drills\")` shows what comes out. Always use this first when something is not found: analyze the text, analyze the question, and compare the terms."],
+      c: ["key","Text and question go through the same analyzer. Nothing found? Compare the terms with `_analyze`."], on: ["an"], o: {"mem":{"l":"The analyzer","c":["“The Drills for Walls”","lower case, stop words, stems","drill · wall"],"hl":[2]}},
+      f: [["an","mem","good","lower case, stop words, stems"]], note: "es.indices.analyze(index=\"tools\", field=\"text\", text=\"The Drills for Walls\")", m: ["“The Drills for Walls”","lower case, stop words, stems","drill · wall"] },
+    { tag: "PROBLEM", n: "text or keyword", h: "Why does the filter for “North” find nothing?", 
+      p: ["There are two kinds of text fields. `text` is analyzed: for searching. `keyword` stays as it is: for filtering, sorting, and counting. A `term` query does not analyze the question: `term: {\"district\": \"North\"}` on a `text` field finds nothing, for the index contains `north`. So: `match` for `text`, `term` for `keyword`. Often you need both, then a field has a subfield: `name` for searching, `name.raw` for sorting.",
+          "If you define nothing, Elasticsearch **guesses** from the first document (*dynamic mapping*). A postcode becomes a number and loses its zero, a text that looks like a date becomes a date, and the next document “soon” is refused. And whoever stores user data as field names gets thousands of fields, until the limit of 1,000 stops everything. So write the **mapping** yourself with `\"dynamic\": \"strict\"`, then an unknown field is an error, at once and not in half a year."],
+      c: ["warn","`match` on `text`, `term` on `keyword`. And define the mapping yourself, `dynamic: strict`."], bad: ["ix"], o: {"mem":{"l":"text or keyword","c":["term: {\"district\": \"North\"} on text","the index contains “north”","0 results"],"hl":[2]}},
+      f: [["ix","mem","bad","the index contains “north”"]], note: "\"name\": {\"type\": \"text\", \"analyzer\": \"english\", \"fields\": {\"raw\": {\"type\": \"keyword\"}}}", m: ["term: {\"district\": \"North\"} on text","the index contains “north”","0 results"] },
+    { tag: "CONCEPT", n: "Queries", h: "How do you put a search together?", 
+      p: ["The workhorse is **bool**, with four lists. `must`: has to match and counts for the ranking. `should`: need not, but brings points. `filter`: has to match, **without** points, and can be cached. `must_not`: excludes. So the text goes into `must`, and everything with a clear yes or no, such as district, price, free, goes into `filter`. A `multi_match` over `[\"name^3\", \"text\"]` counts hits in the name three times.",
+          "`match` joins words with **or**: “drill for walls” also finds pages with only “wall”, but further down. With `\"operator\": \"and\"` or `\"minimum_should_match\": \"75%\"` you become stricter. Typing errors: `\"fuzziness\": \"AUTO\"` allows no mistake up to 2 letters, one from 3 to 5, and two beyond that, so “dril” finds “drill”. `match_phrase` wants the words side by side. In the Python client these are ordinary dicts, or objects of the DSL, `Match(\"text\", \"…\") & Term(\"district\", \"north\")`, which has been part of the client since 8.18."],
+      c: ["key","must for text, filter for yes/no, should for extra points. `name^3`, `fuzziness: AUTO`."], on: ["q"], o: {"mem":{"l":"Queries","c":["“dril”, 1 letter is missing","distance 1, allowed with 4 letters","finds “drill”"],"hl":[2]}},
+      f: [["q","mem","good","distance 1, allowed with 4 letters"]], note: "{\"bool\": {\"must\": [{\"match\": …}], \"filter\": [{\"term\": {\"district\": \"north\"}}]}}", m: ["“dril”, 1 letter is missing","distance 1, allowed with 4 letters","finds “drill”"] },
+    { tag: "CONCEPT", n: "Ranking", h: "Why is this one at the top?", 
+      p: ["The score comes from **BM25**, three ideas. A **rare** word counts more: “concrete” says more than “tool”, which occurs everywhere. If a word occurs **more often** in the document, it counts more, but with less and less gain: ten times is not ten times as good. And in a **short** text a hit counts more than in a long one. The numbers have no meaning by themselves, 7.2 is not “good”; they only sort within one search.",
+          "`explain=True` shows for each hit how the number came about. You improve with weights for fields, with `should` for exact phrases, or with `function_score`: newer, more popular, or nearer things go up a little. But do not turn knobs by feeling, for whatever helps with one question harms three others. Collect fifty real questions with the results that people wanted, and **measure** after each change, for example how often the right one is among the first three."],
+      c: ["key","BM25: rare counts more, repetition less and less, short texts more. Change only what you measure."], on: ["rk"], o: {"mem":{"l":"Ranking","c":["“tool” in 9,000 texts, “concrete” in 40","weight: 0.1 against 5.5","concrete decides"],"hl":[2]}},
+      f: [["rk","mem","good","weight: 0.1 against 5.5"]], note: "es.search(index=\"tools\", query=q, explain=True)", m: ["“tool” in 9,000 texts, “concrete” in 40","weight: 0.1 against 5.5","concrete decides"] },
+    { tag: "SOLUTION", n: "Loading", h: "How do 40,000 tools get into the index?", 
+      p: ["Singly it takes minutes, with **bulk** seconds: `helpers.bulk(es, actions)`, where `actions` is a generator of dicts with `_index`, `_id`, and the fields. The helper sends portions of 500. Always take **your own** id as `_id`, then repeating is harmless: the same document is overwritten and not doubled. A bulk request can partly fail, and then it returns 200 all the same; the helper raises a `BulkIndexError`, or with `raise_on_error=False` it gives you the list. Look at it.",
+          "Which client? The library `elasticsearch` in the same main version as the server: client 9 cannot talk to server 8, since it demands compatibility headers for 9, whereas an older client understands the next newer server. `AsyncElasticsearch` with `async_bulk` is for FastAPI. For the big first load switch off the refresh (`refresh_interval: -1`) and the replicas, and switch both on again afterwards. A document should contain only what is searched or shown."],
+      c: ["key","`helpers.bulk` with your own `_id`, so repeating is harmless. Read the errors, a 200 does not mean all were stored."], on: ["ix"], o: {"mem":{"l":"Loading","c":["40,000 documents","singly: 40,000 requests","bulk: 80 requests"],"hl":[2]}},
+      f: [["ix","mem","good","singly: 40,000 requests"]], note: "helpers.bulk(es, ({\"_index\": \"tools\", \"_id\": t.id, **to_doc(t)} for t in tools))", m: ["40,000 documents","singly: 40,000 requests","bulk: 80 requests"] },
+    { tag: "PROBLEM", n: "In step", h: "How does the index learn of changes?", 
+      p: ["First write to PostgreSQL, then to Elasticsearch: if the second fails, the search shows a tool that no longer exists. There is no common transaction. The better way: in the same transaction write a note into a table, “tool 7 changed” (*outbox*), and a worker reads it, loads the **current** state, and indexes it. If it fails, it tries again. Because it always sends the whole present state under the same id, order and repetition do little harm; against overtaking there is `version_type=\"external\"` with the version number of the row.",
+          "In addition a comparison each night: which ids are in one place but not in the other? It finds everything that was lost along the way. And for the display remember: the search returns ids and a ranking, but the state “free” should come from the database if it matters. A search result that is two seconds old does nobody any harm, as long as the lending asks PostgreSQL."],
+      c: ["warn","Two systems have no common transaction. A note in the same transaction, a worker, and a nightly comparison."], bad: ["ix"], o: {"mem":{"l":"In step","c":["COMMIT succeeded, index request failed","the search shows the old state for ever","outbox: it is repeated"],"hl":[2]}},
+      f: [["ix","mem","bad","the search shows the old state for ever"]], note: "es.index(index=\"tools\", id=7, document=doc, version=row.version, version_type=\"external\")", m: ["COMMIT succeeded, index request failed","the search shows the old state for ever","outbox: it is repeated"] },
+    { tag: "SOLUTION", n: "A new mapping", h: "How do you change a field that already exists?", 
+      p: ["You cannot: the terms are already in the files, so another analyzer or another type needs a **new index**. That is why the application never uses the real name but an **alias**: `tools` points to `tools_v1`. For a change you create `tools_v2` with the new mapping, fill it with `reindex` or from the database, compare the numbers, try out the fifty questions, and then turn the alias over in one step: `update_aliases` with `remove` and `add` together. No visitor notices.",
+          "If something is wrong, you turn it back within a second. Changes that happen during the filling must not be lost: let the worker write to both indexes meanwhile, or read the notes once more afterwards. Adding a new field is possible in the running index, but old documents do not have it until they are written again. The number of *shards* is fixed at creation too; one is enough up to about 30 to 50 GB, and hundreds of tiny ones are a common and expensive mistake."],
+      c: ["key","The application knows only the alias. New index, fill, check, turn the alias over in one step."], on: ["an"], o: {"mem":{"l":"A new mapping","c":["tools → tools_v1","fill tools_v2 and check","tools → tools_v2, back within a second"],"hl":[2]}},
+      f: [["an","mem","good","fill tools_v2 and check"]], note: "es.indices.update_aliases(actions=[{\"remove\": …}, {\"add\": …}])", m: ["tools → tools_v1","fill tools_v2 and check","tools → tools_v2, back within a second"] },
+    { tag: "CONCEPT", n: "Around the result", h: "What do people expect beside the list?", 
+      p: ["**Facets**: the numbers beside the filters, “north 12, south 7”. They come from *aggregations* in the same request, `aggs={\"districts\": {\"terms\": {\"field\": \"district\"}}}`, and need `keyword` fields. There is a trap: if somebody has chosen “north”, the filter also changes the numbers, and all the other districts disappear. So put this one filter into `post_filter`, which works only after the counting. The numbers are nearly exact, since each shard reports only its most frequent values.",
+          "**Highlighting** shows the piece of text with the words that were found, in `<em>`. Remember that the text around it comes from users and has to be escaped, `\"encoder\": \"html\"`. **Suggestions while typing** need answers within 50 milliseconds: the type `search_as_you_type` prepares the beginnings of words. In the browser wait 150 ms after the last key and drop answers that have been overtaken. And if there is nothing, say so, and offer something: a similar word, or fewer filters."],
+      c: ["key","Facets from aggregations, the chosen filter into `post_filter`. Escape highlights. Never an empty page without a way on."], on: ["q"], o: {"mem":{"l":"Around the result","c":["filter north inside the query","facets: north 12, nothing else","with post_filter: north 12, south 7"],"hl":[2]}},
+      f: [["q","mem","good","facets: north 12, nothing else"]], note: "es.search(index=\"tools\", query=q, aggs=…, post_filter={\"term\": {\"district\": \"north\"}})", m: ["filter north inside the query","facets: north 12, nothing else","with post_filter: north 12, south 7"] },
+    { tag: "CONCEPT", n: "More than words", h: "What if somebody types “thing to cut hedges”?", 
+      p: ["The shed has a “hedge trimmer”, and only “hedge” helps. **Synonyms** solve the known cases: `ladder, steps`, `trimmer => trimmer, cutter`. Put them into the analyzer of the *question*, and you can change them without rebuilding the index. Take them from your own logs: what did people type before they changed their question and then found something? Twenty good pairs help more than a bought dictionary with twenty thousand, for each synonym also brings wrong hits.",
+          "For meaning there are **vectors**: a model turns texts into numbers, and what is similar in meaning lies close together, so “thing to cut hedges” finds the trimmer without a common word. The field type `semantic_text` does the calculating by itself. Vectors on the other hand are weak with names and numbers such as “GSB 18V-55”, where the word search is strong. So both together, **hybrid**: two result lists, joined by their places with *Reciprocal Rank Fusion*, in Elasticsearch as a `retriever` of the kind `rrf`."],
+      c: ["key","Synonyms for known cases, vectors for meaning, words for names and numbers. Together: hybrid with RRF."], on: ["rk"], o: {"mem":{"l":"More than words","c":["words: trimmer on place 9 · vectors: on place 1","1/(60+9) + 1/(60+1)","together: at the top"],"hl":[2]}},
+      f: [["rk","mem","good","1/(60+9) + 1/(60+1)"]], note: "score = sum(1 / (60 + place) for place in places)", m: ["words: trimmer on place 9 · vectors: on place 1","1/(60+9) + 1/(60+1)","together: at the top"] },
+    { tag: "INTERVIEW", n: "Do you need it?", h: "What will you be asked about search?", 
+      p: ["“Why not simply PostgreSQL?” Good question, and the honest answer is: often yes. `to_tsvector` with a GIN index can do stems, stop words, weights, and ranking, and `pg_trgm` can do typing errors, in the same transaction and without a second system. For 40,000 tools that is enough. Elasticsearch pays off with many millions of documents, a demanding ranking, facets over everything, several languages, or logs. It costs memory, care, and the problem of keeping two systems in step.",
+          "“A user does not find a document. What do you do?” In order: is it in the index at all (`es.get`)? What does the analyzer make of the text, and what of the question? Does a filter exclude it? And if it is on place 80: `explain`. “How do you page through 100,000 results?” Not with `from`, which ends at 10,000, but with `search_after` and a point in time. People never look at page 50 anyway, so better improve the first."],
+      c: ["key","First PostgreSQL. Not found: in the index? terms equal? filter? explain. Deep paging: `search_after`."], on: ["q"], o: {"mem":{"l":"Do you need it?","c":["document 7 is not found","get: there · analyze: “drilling” against “drill”","the analyzer has no stems"],"hl":[2]}},
+      f: [["q","mem","good","get: there · analyze: “drilling” against “drill”"]], note: "SELECT … WHERE tsv @@ websearch_to_tsquery('english', %s) ORDER BY ts_rank(tsv, …) DESC", m: ["document 7 is not found","get: there · analyze: “drilling” against “drill”","the analyzer has no stems"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["The inverted index leads from the term to the documents, the analyzer makes the terms, and question and text need the same one. `text` for searching, `keyword` for filtering, and the mapping you write yourself. Text into `must`, yes/no into `filter`. BM25 likes rare words and short texts. Load in bulk with your own ids, keep in step with an outbox, change with an alias. Vectors and words together find the most. And measure with real questions.",
+          "“dril for concreet wall” now leads to the impact drill on place one, and Mia has found that nearly a third of all searches brought no result before. She read that in the logs: 80 million lines from two years, as files, 6 GB. Ben wants to set up a server for the analysis. Mia opens her laptop, types one SQL query on the files themselves, and has the answer in two seconds. How that works is shown in the last lesson: DuckDB."],
+      c: ["key","Same analyzer for both, filter without points, alias in front, measure with real questions."], on: ["rk"], o: {"mem":{"l":"The rules","c":["30 % of searches without a result","stems, fuzziness, synonyms","4 %"],"hl":[2]}},
+      f: [["rk","mem","good","stems, fuzziness, synonyms"]], note: "text → analyzer → terms → index → BM25 → the best first", m: ["30 % of searches without a result","stems, fuzziness, synonyms","4 %"] },
+  ],
+  code: { title: 'PYTHON', name: "search_engine.py", src: `import math, re
+from collections import Counter, defaultdict
+
+STOP = {"the", "a", "for", "to", "and", "of", "with", "in"}
+SYNONYMS = {"cutter": ["trimmer"], "steps": ["ladder"]}
+def stem(w):                                                   # very rough: real stemmers know many more rules
+    for end in ("ing", "es", "s"):
+        if w.endswith(end) and len(w) - len(end) >= 4: return w[:-len(end)]
+    return w
+def analyze(text): return [stem(w) for w in re.findall(r"\\w+", text.lower()) if w not in STOP]
+
+def distance(a, b, limit=2):                                   # typing errors, adjacent letters swapped count as one
+    before, row = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        new = [i]
+        for j, y in enumerate(b, 1):
+            best = min(row[j] + 1, new[-1] + 1, row[j - 1] + (x != y))
+            if before and j > 1 and x == b[j - 2] and a[i - 2] == y: best = min(best, before[j - 2] + 1)
+            new.append(best)
+        before, row = row, new
+        if min(row) > limit: return limit + 1
+    return row[-1]
+
+class Index:
+    def __init__(self, k=1.2, b=.75): self.k, self.b, self.postings, self.length, self.docs = k, b, defaultdict(dict), {}, {}
+    def add(self, id, doc):
+        terms = analyze(doc["name"]) * 3 + analyze(doc["text"])     # the name counts three times
+        self.docs[id], self.length[id] = doc, len(terms)
+        for term, n in Counter(terms).items(): self.postings[term][id] = n
+    def expand(self, term):                                    # fuzziness AUTO and synonyms
+        allowed = 0 if len(term) < 3 else 1 if len(term) < 6 else 2
+        near = {t: 1 / (1 + distance(term, t)) for t in self.postings if abs(len(t) - len(term)) <= allowed and distance(term, t) <= allowed}
+        return near | {s: 1 for s in SYNONYMS.get(term, []) if s in self.postings}
+    def search(self, text, **filters):
+        average, scores = sum(self.length.values()) / len(self.length), defaultdict(float)
+        for term in analyze(text):
+            for t, weight in self.expand(term).items():
+                found = self.postings[t]; rare = math.log(1 + (len(self.docs) - len(found) + .5) / (len(found) + .5))
+                for id, n in found.items():
+                    scores[id] += weight * rare * n * (self.k + 1) / (n + self.k * (1 - self.b + self.b * self.length[id] / average))
+        hits = [(round(s, 2), self.docs[id]["name"]) for id, s in scores.items() if all(self.docs[id][k] == v for k, v in filters.items())]
+        return sorted(hits, reverse=True)[:3]
+
+ix = Index()
+for id, (name, text, district) in enumerate([
+    ("Impact drill", "Strong tool for concrete and brick walls", "north"), ("Cordless drill", "Light tool for wood and screws", "south"),
+    ("Hedge trimmer", "Trims hedges and bushes, a tool for the garden", "north"), ("Ladder", "Six metres, for walls and roofs", "north"),
+    ("Wallpaper table", "Folding table for wallpaper", "south"), ("Garden hose", "A tool for watering, twenty metres", "south")], 1):
+    ix.add(id, {"name": name, "text": text, "district": district})
+
+print("analyze:", analyze("The Drills for Walls"), "| postings of “wall”:", dict(ix.postings["wall"]))
+for q, f in (("dril for concreet wall", {}), ("ladders", {}), ("cutter for hedges", {}), ("drills", {"district": "south"}), ("tool", {})):
+    print(f"{q!r:26} {f or ''}", ix.search(q, **f))`, out: `analyze: ['drill', 'wall'] | postings of “wall”: {1: 1, 4: 1}
+'dril for concreet wall'    [(2.49, 'Impact drill'), (1.16, 'Ladder'), (0.8, 'Cordless drill')]
+'ladders'                   [(2.57, 'Ladder')]
+'cutter for hedges'         [(4.98, 'Hedge trimmer')]
+'drills'                   {'district': 'south'} [(1.61, 'Cordless drill')]
+'tool'                      [(0.44, 'Garden hose'), (0.44, 'Cordless drill'), (0.42, 'Impact drill')]
+` },
+  codes: [{ title: 'PYTHON', name: "around_it.py", src: `import re
+
+# 1. text or keyword
+index_text, index_keyword = {t for t in re.findall(r"\\w+", "North District".lower())}, {"North District"}
+print("term North on text:", "North" in index_text, "| match:", "North".lower() in index_text, "| keyword:", "North District" in index_keyword)
+
+# 2. the bulk body, and an answer that is 200 although one failed
+tools = [{"id": 1, "name": "Drill", "price": 5}, {"id": 2, "name": "Saw", "price": "soon"}, {"id": 1, "name": "Drill 2", "price": 6}]
+store = {}
+def bulk(docs):
+    items = []
+    for d in docs:
+        ok = isinstance(d["price"], (int, float))
+        if ok: created = d["id"] not in store; store[d["id"]] = d
+        items.append({"_id": d["id"], "status": (201 if created else 200) if ok else 400})
+    return {"status": 200, "errors": any(i["status"] == 400 for i in items), "items": items}
+answer = bulk(tools); print("bulk:", answer["status"], "errors:", answer["errors"], [i for i in answer["items"] if i["status"] == 400], "| stored:", len(store))
+
+# 3. old changes must not overtake new ones
+doc = {"version": 0}
+def index(version, name):
+    if version <= doc["version"]: return 409
+    doc.update(version=version, name=name); return 200
+print("versions 2, 1, 3:", index(2, "new"), index(1, "old"), index(3, "newest"), doc)
+
+# 4. the alias: the app never knows the real name
+alias, indexes = {"tools": "tools_v1"}, {"tools_v1": ["drill"], "tools_v2": []}
+def search(): return alias["tools"], len(indexes[alias["tools"]])
+indexes["tools_v2"] = ["drill", "saw"]; before = search(); alias["tools"] = "tools_v2"; print("alias:", before, "→", search())
+
+# 5. hybrid: joining two lists by their places
+words = ["GSB 18V-55", "drill", "saw", "ladder"]; vectors = ["hedge trimmer", "drill", "shears", "saw"]
+def rrf(*lists, k=60):
+    score = {}
+    for l in lists:
+        for place, x in enumerate(l, 1): score[x] = score.get(x, 0) + 1 / (k + place)
+    return sorted(score, key=lambda x: (-score[x], x))
+print("hybrid:", rrf(words, vectors))
+
+# 6. measure instead of guessing: is the wanted one among the first three?
+wanted = {"q1": "drill", "q2": "saw", "q3": "ladder"}
+def hits_at_3(results): return sum(wanted[q] in r[:3] for q, r in results.items()) / len(wanted)
+print("before:", round(hits_at_3({"q1": words, "q2": words, "q3": words}), 2), "| hits in the top 3")`, out: `term North on text: False | match: True | keyword: True
+bulk: 200 errors: True [{'_id': 2, 'status': 400}] | stored: 1
+versions 2, 1, 3: 200 409 200 {'version': 3, 'name': 'newest'}
+alias: ('tools_v1', 1) → ('tools_v2', 2)
+hybrid: ['drill', 'saw', 'GSB 18V-55', 'hedge trimmer', 'shears', 'ladder']
+before: 0.67 | hits in the top 3
+` }, { title: 'PYTHON', name: "with_elasticsearch.py", norun: true, src: `# elasticsearch 9.6 (not run here)
+from elasticsearch import Elasticsearch, helpers
+es = Elasticsearch(url, api_key=key, request_timeout=5)
+
+es.indices.create(index="tools_v1", settings={"analysis": {
+        "filter": {"syn": {"type": "synonym_graph", "synonyms_set": "tools", "updateable": True}, "stem_en": {"type": "stemmer", "language": "english"}},
+        "analyzer": {"for_text": {"tokenizer": "standard", "filter": ["lowercase", "asciifolding", "stem_en"]},
+                     "for_question": {"tokenizer": "standard", "filter": ["lowercase", "asciifolding", "syn", "stem_en"]}}}},
+    mappings={"dynamic": "strict", "properties": {
+        "name": {"type": "text", "analyzer": "for_text", "search_analyzer": "for_question", "fields": {"raw": {"type": "keyword"}}},
+        "text": {"type": "text", "analyzer": "for_text", "search_analyzer": "for_question"},
+        "meaning": {"type": "semantic_text"},
+        "district": {"type": "keyword"}, "price": {"type": "scaled_float", "scaling_factor": 100}, "since": {"type": "date"}}})
+es.indices.put_alias(index="tools_v1", name="tools")
+
+def actions():
+    for t in session.scalars(select(Tool).execution_options(yield_per=1000)): yield {"_index": "tools", "_id": t.id, **to_doc(t)}
+ok, errors = helpers.bulk(es, actions(), raise_on_error=False)
+if errors: log.error("%d of %d were not stored, first: %s", len(errors), ok + len(errors), errors[0])
+
+r = es.search(index="tools", size=20, source=["name", "district"],
+    query={"bool": {"must": [{"multi_match": {"query": text, "fields": ["name^3", "text"], "fuzziness": "AUTO", "minimum_should_match": "2<75%"}}],
+                    "should": [{"match_phrase": {"name": {"query": text, "boost": 2}}}],
+                    "filter": [{"term": {"district": "north"}}, {"range": {"price": {"lte": 20}}}]}},
+    aggs={"districts": {"terms": {"field": "district"}}}, highlight={"fields": {"text": {}}})
+for h in r["hits"]["hits"]: print(h["_score"], h["_source"]["name"], h.get("highlight"))
+
+es.search(index="tools", retriever={"rrf": {"retrievers": [             # words and meaning together
+    {"standard": {"query": {"multi_match": {"query": text, "fields": ["name^3", "text"]}}}},
+    {"standard": {"query": {"semantic": {"field": "meaning", "query": text}}}}]}})
+
+es.indices.update_aliases(actions=[{"remove": {"index": "tools_v1", "alias": "tools"}}, {"add": {"index": "tools_v2", "alias": "tools"}}])` }],
+  quiz: [["What does an inverted index store?",["Document → words","Term → documents","Question → answer"],1,"So a search reads short lists instead of all texts."],["`term: {\"district\": \"North\"}` on a `text` field finds nothing. Why?",["The index contains the analyzed form “north”","term is only for numbers","The refresh is missing"],0,"term does not analyze the question. Use a keyword field."],["How do you change the analyzer of an existing field?",["With put_mapping","With a new index and an alias that is turned over","Not at all"],1,"The terms are already in the files."]],
+  cheat: ["Inverted index: term → documents. Visible after the refresh (about 1 s); tests: `refresh=\"wait_for\"`.","Nothing found? `es.indices.analyze` for text and question, compare the terms.","`text` + `match` for searching, `keyword` + `term` for filters, sorting, counting. Mapping yourself, `dynamic: strict`.","`bool`: must (points), should (extra), filter (yes/no, no points), must_not. `name^3`, `fuzziness: AUTO`.","BM25: rare words, repetition less and less, short texts. Measure with real questions, `explain=True`.","`helpers.bulk` with your own `_id`; look at the errors. Client and server in the same main version.","In step: outbox + worker + nightly comparison, `version_type=\"external\"`. New mapping: new index + alias.","Hybrid: words + vectors with RRF. First try PostgreSQL: `tsvector`, `pg_trgm`."],
+}),
+/* == end elasticsearch-python == */
 };
