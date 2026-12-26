@@ -1542,4 +1542,354 @@ def suspects(queries, limit=3):
     return [(n, s) for s, n in count.most_common() if n >= limit]`],
 ],
 /* == end django-orm-performance == */
+/* == django-transactions == */
+'django-transactions': [
+  ["m", "When does `transaction.atomic()` send a ROLLBACK?", ["When a `save()` returns `None`","When an exception leaves the block","When an exception is raised and caught within the block","At every nested block"], 1, "Django sees only the exceptions that get out. So `try` belongs outside."],
+  ["m", "What is **not** undone by a rollback?", ["Rows created in the block","Changes by `update()`","Deleted rows","The new values in your Python objects"], 3, "`show.sold` in memory stays as it was set. Load it again with `refresh_from_db()`."],
+  ["m", "What does Django do without any `atomic`?", ["Each query is committed at once","Each view is one transaction","Nothing is stored before `commit()`","Each model has its own transaction"], 0, "That is autocommit. Only `ATOMIC_REQUESTS` would wrap each view."],
+  ["m", "What is an `atomic` block within another one?", ["A second, independent transaction","An error","A savepoint in the same transaction","Without any effect"], 2, "If it fails and the exception is caught outside of it, the outer transaction goes on."],
+  ["m", "The inner block has ended well, then the outer one fails. What is stored?", ["The work of the inner block","Nothing","Everything up to the exception","Only the savepoints"], 1, "Only the outermost block commits."],
+  ["m", "What does `atomic(durable=True)` guarantee?", ["That the data survive a loss of power","That no savepoints are made","That nobody else can write","That the block is the outermost one, otherwise there is a `RuntimeError`"], 3, "So at the end of the block the work is really committed."],
+  ["m", "Why does a mail not belong directly into the block?", ["The block can still be rolled back, and the mail cannot","Mails need a transaction of their own","`send_mail` closes the connection","Django forbids it"], 0, "`on_commit` waits until the booking is certain."],
+  ["m", "A Celery task starts within the block and reports `DoesNotExist`. Why?", ["The task has too few rights","The number is wrong","The worker is faster than the COMMIT and does not see the row yet","Celery needs `select_for_update`"], 2, "Start it by `transaction.on_commit(partial(task.delay, pk))`."],
+  ["m", "What happens to `on_commit` functions after a rollback?", ["They are called with an error","They are thrown away","They wait for the next transaction","They are called anyway"], 1, "They were tied to this commit, and it never came."],
+  ["m", "Ada and Ben both run `get`, `sold += 1`, `save` in an `atomic` of their own. What can happen?", ["One of them gets an `IntegrityError`","The second one waits at `get`","Nothing, `atomic` protects them","The counter goes up by only one"], 3, "The lost update: both calculated with the same old value."],
+  ["m", "What does `select_for_update()` do?", ["It locks the rows read until the end of the transaction","It locks the whole table for reading","It writes the row immediately","It checks a version number"], 0, "Whoever asks for the same row in the same way waits and then sees the new value."],
+  ["m", "`select_for_update()` is evaluated without `atomic` on PostgreSQL. What happens?", ["The lock holds until the end of the request","It is ignored","`TransactionManagementError`","The row stays locked for ever"], 2, "In autocommit the lock would be gone at once, so Django refuses."],
+  ["m", "What does `filter(pk=7, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)` return if the show is sold out?", ["`None`","`0`","`False`","An `IntegrityError`"], 1, "The number of rows changed. Whoever ignores it sells too much."],
+  ["m", "What does `skip_locked=True` give you?", ["Rows without any lock","An error instead of waiting","Faster writing","Only rows that nobody else is holding, good for a job queue"], 3, "Each worker then takes a different row."],
+  ["m", "How do you avoid deadlocks between several rows?", ["Everybody locks them in the same order, for example by primary key","With a longer timeout","With `durable=True`","By more savepoints"], 0, "Then nobody can hold what the other needs first."],
+  ["m", "Why should no HTTP request run within `atomic`?", ["It would be rolled back","`requests` is not thread-safe","Locks and the connection are held as long as the other server takes","Django closes the block after a second"], 2, "One slow payment service could block the whole booking."],
+  ["m", "`ATOMIC_REQUESTS` is on. A view catches its exception and returns status 400. What about the writes before?", ["They are rolled back because of the 400","They are committed","They wait for the next request","They cause a `RuntimeError`"], 1, "Django looks at exceptions and not at the status code."],
+  ["m", "Where does a `post_save` receiver run?", ["In a background thread","After the COMMIT","In a Celery worker","In the middle of `save()`, in the same thread and transaction"], 3, "If it is slow or fails, `save()` is slow or fails."],
+  ["m", "Which of these sends `post_save`?", ["`Booking.objects.create(…)`","`Booking.objects.bulk_create(…)`","`Booking.objects.filter(…).update(…)`","`Booking.objects.bulk_update(…)`"], 0, "`create` calls `save()`. The others go to the database directly."],
+  ["m", "How do you use a transaction in an async view with Django 6.1?", ["`async with transaction.atomic():`","`await transaction.aatomic()`","The whole block in a synchronous function, called by `sync_to_async`","Not at all"], 2, "A block must run on one connection in one thread, and there is no async form of it."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE t (n INTEGER)")
+db.execute("BEGIN"); db.execute("INSERT INTO t VALUES (1)")
+db.execute("SAVEPOINT a"); db.execute("INSERT INTO t VALUES (2)")
+db.execute("ROLLBACK TO a"); db.execute("INSERT INTO t VALUES (3)")
+db.execute("COMMIT")
+print([n for n, in db.execute("SELECT n FROM t")])`, ["[1, 2, 3]","[1, 3]","[3]","[1]"], 1, "Only what came after the savepoint was undone."],
+  ["o", `stock = {"sold": 0}
+ada = dict(stock)
+ben = dict(stock)
+for person in (ada, ben):
+    person["sold"] += 1
+    stock.update(person)
+print(stock["sold"])`, ["0","1","2","3"], 1, "Both started from a copy with 0. That is what happens with `get` and `save`."],
+  ["o", `waiting = []
+for name in ("Ada", "Ben"):
+    waiting.append(lambda: name)
+print([f() for f in waiting])`, ["['Ada', 'Ben']","['Ada', 'Ada']","['Ben', 'Ben']","NameError"], 2, "The lambda looks the name up only when it is called, after the loop. For on_commit take partial."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE show (sold INTEGER, seats INTEGER)")
+db.execute("INSERT INTO show VALUES (1, 2)")
+take = lambda: db.execute("UPDATE show SET sold = sold + 1 WHERE sold < seats").rowcount
+print(take(), take(), db.execute("SELECT sold FROM show").fetchone()[0])`, ["1 1 3","1 1 2","1 0 2","2 2 2"], 2, "The second UPDATE finds no row any more. Zero rows means sold out."],
+  ["o", `from contextlib import contextmanager
+log = []
+@contextmanager
+def atomic():
+    log.append("BEGIN")
+    try: yield
+    except BaseException: log.append("ROLLBACK"); raise
+    else: log.append("COMMIT")
+
+with atomic():
+    try: 1 / 0
+    except ZeroDivisionError: pass
+try:
+    with atomic(): 1 / 0
+except ZeroDivisionError: pass
+print(log)`, ["['BEGIN', 'COMMIT', 'BEGIN', 'ROLLBACK']","['BEGIN', 'ROLLBACK', 'BEGIN', 'ROLLBACK']","['BEGIN', 'ROLLBACK', 'BEGIN', 'COMMIT']","['BEGIN', 'COMMIT', 'BEGIN', 'COMMIT']"], 0, "An exception caught inside is invisible to the block, so it commits."],
+  ["o", `rows = {7: {"title": "Hamlet", "version": 3}}
+def save(pk, version, title):
+    row = rows[pk]
+    if row["version"] != version: return 0
+    row.update(title=title, version=version + 1)
+    return 1
+
+print(save(7, 3, "Faust"), save(7, 3, "Medea"), rows[7]["title"])`, ["1 1 Medea","1 0 Faust","0 1 Medea","1 0 Hamlet"], 1, "Optimistic locking: the second one still had version 3 and must look again."],
+  ["o", `receivers = []
+def save(name, log):
+    log.append(f"save {name}")
+    for r in receivers: r(name, log)
+    log.append("done")
+
+receivers.append(lambda name, log: log.append(f"mail {name}"))
+log = []
+save("Ada", log)
+print(log)`, ["['save Ada', 'done', 'mail Ada']","['mail Ada', 'save Ada', 'done']","['save Ada', 'mail Ada', 'done']","['save Ada', 'done']"], 2, "A signal is only a list of functions that are called in the middle of save."],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db import transaction
+class Booking(models.Model): name = models.CharField(max_length=9)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+def show(x): print(x, end=" ")
+with transaction.atomic():
+    transaction.on_commit(lambda: show("mail"))
+    with transaction.atomic(): transaction.on_commit(lambda: show("task"))
+    show("end")
+transaction.on_commit(lambda: show("now"))`, ["mail task end now","end mail task now","task end mail now","end mail task"], 1, "Everything waits for the outermost commit, in order. Without a transaction the function runs at once.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db import transaction
+class Show(models.Model): sold = models.IntegerField(default=0)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+show = Show.objects.create()
+try:
+    with transaction.atomic():
+        show.sold = 5; show.save(); raise ValueError
+except ValueError: pass
+print(show.sold, end=" ")
+show.refresh_from_db()
+print(show.sold)`, ["0 0","5 5","5 0","0 5"], 2, "The database went back, the object did not.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db.models.signals import post_save
+class Booking(models.Model): name = models.CharField(max_length=9)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+heard = []
+def listen(instance, created, **kw): heard.append(created)
+post_save.connect(listen, sender=Booking)
+b = Booking.objects.create(name="Ada")
+b.save()
+Booking.objects.bulk_create([Booking(name="Ben")])
+Booking.objects.update(name="Cem")
+print(heard)`, ["[True, True, True]","[True, False, True, False]","[True, False]","[True]"], 2, "create and save send the signal, bulk_create and update do not.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db import IntegrityError, transaction
+class Booking(models.Model): name = models.CharField(max_length=9, unique=True)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+with transaction.atomic():
+    for name in ("Ada", "Ada", "Ben"):
+        try:
+            with transaction.atomic(): Booking.objects.create(name=name)
+        except IntegrityError: print("double", end=" ")
+print(Booking.objects.count())`, ["double 0","double 1","double 2","double 3"], 2, "The inner block is a savepoint, so only the double is undone.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db.models import F
+class Show(models.Model): sold = models.IntegerField(default=0); seats = models.IntegerField(default=2)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+show = Show.objects.create()
+free = Show.objects.filter(pk=show.pk, sold__lt=F("seats"))
+print([free.update(sold=F("sold") + 1) for _ in range(4)], show.sold)`, ["[1, 2, 0, 0] 2","[1, 1, 0, 0] 0","[1, 1, 0, 0] 2","[1, 1, 1, 1] 4"], 1, "The queryset may be used again, update always asks the database. The object in memory still has 0.", {"lib":"Django 6.1"}],
+  ["t", "What does `transaction.atomic()` do, and what should you pay attention to?", "It opens a transaction, commits at a normal end and rolls back if an exception leaves the block. Nested blocks become savepoints, and only the outermost one commits. I catch exceptions outside the block, because an error caught inside either leaves a broken transaction or commits half of the work. Python objects keep their changed values after a rollback. Mails, tasks and webhooks go into on_commit, and I keep the block short, since locks are held until its end."],
+  ["t", "Two users buy the last ticket at the same moment. How do you prevent overselling?", "atomic alone is not enough, since both can read the old value. Either I lock the row with select_for_update inside atomic, check in Python and write; the second user waits and then sees the new number. Or I let the database decide with one conditional UPDATE, filter with sold less than seats and update with F, and check the number of changed rows. In addition I set a CheckConstraint, so that no other place in the code can oversell. I test it with two threads on the real database."],
+  ["t", "What is `on_commit` for, and what are its limits?", "It registers a function that Django calls after the outermost transaction was committed; after a rollback it is dropped. So a mail or a Celery task never refers to a row that does not exist or is not visible yet. The limits: the function runs outside of the transaction, so if it fails, the data stay stored. If the process dies between commit and call, the call is lost. For messages that must arrive I write them into an outbox table in the same transaction and let a worker send them."],
+  ["t", "Compare pessimistic and optimistic locking in Django.", "Pessimistic means select_for_update: I hold the row while I check and write, others wait. It fits short transactions with much competition, such as selling seats. Optimistic means a version column and an update with filter on pk and the old version; zero rows means that somebody else was quicker, and I report a conflict or try again. It fits forms that are open for minutes and rows with little competition, since no lock is held while a human being thinks."],
+  ["t", "How do deadlocks arise, and what do you do against them?", "Two transactions each hold a lock that the other one needs, for instance because they lock the same two rows in a different order. The database recognises it and aborts one of them with an error. I prevent it by locking in a fixed order, usually by primary key, by locking as few rows as possible and by keeping transactions short. Since it can still happen, I repeat the whole transaction a few times with a small pause, which requires that nothing outside has been done yet."],
+  ["t", "Is `ATOMIC_REQUESTS` a good idea?", "It is simple and prevents half-finished work in small projects. But each request then has a transaction, also the reading ones, and locks are held until the view is finished, including slow calls to other services. A view that catches an exception and answers with an error status commits nevertheless. It does not work with async views. I prefer atomic in the service function, because there it is clear which writes belong together, and it also holds for commands and tasks."],
+  ["t", "When would you use Django signals, and when not?", "I use them to react to models that I cannot change, such as those of a foreign package, or if a reusable app wants to offer a hook. Within my own project I avoid them, because the flow becomes invisible: a create triggers mails and counters elsewhere. They run synchronously in the same transaction, they are not sent by update, bulk_create and bulk_update, and tests have side effects. An explicit service function shows all steps in one place."],
+  ["t", "How do you test code with `on_commit`?", "TestCase wraps each test in a transaction that is rolled back, so the commit never happens and the functions are not called. With self.captureOnCommitCallbacks(execute=True) I collect them and let them run at the end of the with block, and I can also check how many there were. TransactionTestCase really commits and empties the tables afterwards; it is slower and I need it only for real concurrency with threads or for testing locks."],
+  ["t", "How do you handle transactions in async Django code?", "Up to 6.1 there is no asynchronous atomic. The async methods of the ORM such as acreate run each on its own in autocommit. So I put everything that belongs together into a synchronous function with atomic and call it as a whole with sync_to_async, which runs it in one thread on one connection. Splitting the block over several awaits would not work, since a transaction is tied to the connection of its thread. The service layer makes this easy."],
+  ["t", "A payment service must be called at a booking. How do you arrange this with transactions?", "I do not call it within the block, because locks would be held during the call, and a payment cannot be rolled back. First transaction: reserve the seat with the state pending and a time limit. Then call the service outside, with an idempotency key, so that a repetition does not charge twice. Second transaction: set the state to paid, or release the seat. A regular job looks for reservations that have stayed pending and asks the service for their state."],
+  ["c", "A transaction for a dictionary", "Write the class `Store` with `data` (a dict), `on_commit(func)` and `atomic(durable=False)`, a context manager. A block that is left by an exception restores the state at its beginning (**deep**, nested lists too) and passes the exception on; `data` stays the **same** dict object. Nested blocks work like savepoints. Functions of `on_commit` run after the end of the outermost block, in order; those registered in a failed block are dropped. Outside of any block they run at once. If one of them raises, the exception is passed on, the rest is dropped, and the data stay stored. A function may itself open a new block. `durable=True` within another block raises `RuntimeError` before anything is changed.", `from contextlib import contextmanager
+
+class Store:
+    def __init__(self): self.data = {}
+    def on_commit(self, func): func()
+    @contextmanager
+    def atomic(self, durable=False):
+        old = self.data
+        try: yield
+        except Exception: self.data = old`, `s, log = Store(), []
+same = s.data
+with s.atomic():
+    s.data["a"] = [1]; s.on_commit(lambda: log.append("A"))
+    try:
+        with s.atomic():
+            s.data["a"].append(2); s.data["b"] = 1; s.on_commit(lambda: log.append("lost")); raise KeyError
+    except KeyError: pass
+    assert s.data == {"a": [1]} and log == [], s.data
+    with s.atomic(): s.on_commit(lambda: log.append("B"))
+    assert log == []
+assert log == ["A", "B"] and s.data is same
+try:
+    with s.atomic(): s.data.clear(); s.on_commit(lambda: log.append("no")); raise ValueError
+except ValueError: pass
+else: raise AssertionError("the exception must get out")
+assert s.data == {"a": [1]} and s.data is same and log == ["A", "B"]
+s.on_commit(lambda: log.append("now")); assert log[-1] == "now"
+try:
+    with s.atomic():
+        with s.atomic(durable=True): pass
+except RuntimeError: pass
+else: raise AssertionError("durable")
+def again():
+    with s.atomic(durable=True): s.data["c"] = 3; s.on_commit(lambda: log.append("inner"))
+    log.append("outer")
+with s.atomic(): s.on_commit(again)
+assert s.data["c"] == 3 and log[-2:] == ["inner", "outer"], log
+def bad(): raise OSError
+try:
+    with s.atomic(): s.data["d"] = 4; s.on_commit(bad); s.on_commit(lambda: log.append("never"))
+except OSError: pass
+else: raise AssertionError("must be passed on")
+assert s.data["d"] == 4 and "never" not in log
+with s.atomic(): pass
+assert "never" not in log`, `from contextlib import contextmanager
+from copy import deepcopy
+
+class Store:
+    def __init__(self): self.data, self._depth, self._waiting = {}, 0, []
+
+    def on_commit(self, func):
+        if self._depth: self._waiting.append(func)
+        else: func()
+
+    @contextmanager
+    def atomic(self, durable=False):
+        if durable and self._depth:
+            raise RuntimeError("a durable block must be the outermost one")
+        old, mark = deepcopy(self.data), len(self._waiting)
+        self._depth += 1
+        try:
+            yield
+        except BaseException:
+            self._depth -= 1
+            self.data.clear(); self.data.update(old)
+            del self._waiting[mark:]
+            raise
+        self._depth -= 1
+        if not self._depth:
+            ready, self._waiting = self._waiting, []
+            for func in ready: func()`],
+  ["c", "The last seats", "Write `book(db, show_id, name, seats=1)` for an `sqlite3` connection in autocommit mode (`isolation_level=None`). Tables: `show(id, seats, sold)` and `booking(show_id, name, n)`, with a unique pair `(show_id, name)`. It takes `seats` places at once or none, and enters the booking. Results: `\"booked\"`, `\"sold out\"`, `\"double\"` (this person already has a booking there; then nothing changes) or `\"unknown\"` (no such show). A person who already has a booking gets `\"double\"` even if the show is sold out. `seats` below 1 raises `ValueError`. Decide with a conditional UPDATE, so that nothing read earlier is trusted. After each call no transaction may be open, not even after an unexpected exception, which is passed on.", `def book(db, show_id, name, seats=1):
+    total, sold = db.execute("SELECT seats, sold FROM show WHERE id = ?", (show_id,)).fetchone()
+    if sold + seats > total: return "sold out"
+    db.execute("INSERT INTO booking VALUES (?, ?, ?)", (show_id, name, seats))
+    db.execute("UPDATE show SET sold = ? WHERE id = ?", (sold + seats, show_id))
+    return "booked"`, `import sqlite3
+def new():
+    db = sqlite3.connect(":memory:", isolation_level=None)
+    db.executescript("CREATE TABLE show (id INTEGER PRIMARY KEY, seats INTEGER, sold INTEGER); CREATE TABLE booking (show_id INTEGER, name TEXT, n INTEGER, UNIQUE (show_id, name)); INSERT INTO show VALUES (1, 4, 0), (2, 1, 0);")
+    return db
+db = new()
+sold = lambda i=1: db.execute("SELECT sold FROM show WHERE id = ?", (i,)).fetchone()[0]
+assert book(db, 1, "Ada", 3) == "booked" and sold() == 3
+assert book(db, 1, "Ben", 2) == "sold out" and sold() == 3
+assert book(db, 1, "Ada") == "double" and sold() == 3 and not db.in_transaction
+assert book(db, 1, "Ben") == "booked" and sold() == 4
+assert book(db, 1, "Ada") == "double", "double comes before sold out"
+assert book(db, 1, "Cem") == "sold out" and book(db, 9, "Ada") == "unknown"
+assert book(db, 2, "Ada") == "booked" and sold(2) == 1
+assert db.execute("SELECT show_id, name, n FROM booking ORDER BY 1, 2").fetchall() == [(1, "Ada", 3), (1, "Ben", 1), (2, "Ada", 1)]
+assert not db.in_transaction
+for n in (0, -1):
+    try: book(db, 1, "Eva", n)
+    except ValueError: pass
+    else: raise AssertionError(n)
+db = new(); db.executescript("CREATE TRIGGER t BEFORE INSERT ON booking BEGIN SELECT RAISE(ABORT, 'disk full'); END;")
+try: book(db, 1, "Ada")
+except sqlite3.Error: pass
+else: raise AssertionError("an unexpected error must be passed on")
+assert sold() == 0 and not db.in_transaction, "rolled back"`, `def book(db, show_id, name, seats=1):
+    if seats < 1:
+        raise ValueError("at least one seat")
+    db.execute("BEGIN IMMEDIATE")
+    result = None
+    try:
+        if db.execute("SELECT 1 FROM booking WHERE show_id = ? AND name = ?", (show_id, name)).fetchone():
+            result = "double"
+        elif db.execute("UPDATE show SET sold = sold + ? WHERE id = ? AND sold + ? <= seats", (seats, show_id, seats)).rowcount:
+            db.execute("INSERT INTO booking VALUES (?, ?, ?)", (show_id, name, seats))
+            result = "booked"
+        else:
+            known = db.execute("SELECT 1 FROM show WHERE id = ?", (show_id,)).fetchone()
+            result = "sold out" if known else "unknown"
+    finally:
+        db.execute("COMMIT" if result == "booked" else "ROLLBACK")
+    return result`],
+  ["c", "Who waits for whom?", "Write `deadlock(steps)`. `steps` is a list of `(who, action, row)` in the order of time: `(\"Ada\", \"lock\", 3)` or `(\"Ada\", \"commit\", None)`. A lock on a free row is granted at once; the owner may ask again for his own row. Otherwise the person waits; when the row becomes free by a commit, it goes to the one who has waited longest. Steps of a person who is waiting are postponed and carried out in order as soon as the lock is granted. Return the list of the persons in the circle as soon as a circle of waiting arises: begin with the one whose request closed it, then the one he waits for, and so on. Return `None` if no circle arises.", `def deadlock(steps):
+    owner = {}
+    for who, action, row in steps:
+        if action == "lock":
+            if owner.get(row, who) != who: return [who, owner[row]]
+            owner[row] = who
+        else:
+            owner = {r: w for r, w in owner.items() if w != who}
+    return None`, `L = lambda who, row: (who, "lock", row)
+C = lambda who: (who, "commit", None)
+assert deadlock([L("Ada", 3), L("Ben", 7), L("Ada", 7), L("Ben", 3)]) == ["Ben", "Ada"]
+assert deadlock([L("Ada", 3), L("Ben", 3), L("Ada", 7), C("Ada"), L("Ben", 7), C("Ben")]) is None, "waiting alone is no deadlock"
+assert deadlock([L("a", 1), L("b", 2), L("c", 3), L("a", 2), L("b", 3), L("c", 1)]) == ["c", "a", "b"]
+assert deadlock([L("a", 1), L("a", 1), C("a"), L("b", 1)]) is None and deadlock([]) is None
+assert deadlock([L("a", 1), L("b", 1), L("b", 2), L("c", 2), L("c", 1), C("a")]) is not None, "b gets 1 first, then waits for 2 of c, who waits for 1"
+assert deadlock([L("a", 1), L("b", 1), L("b", 2), L("c", 2), L("c", 1), C("a")]) == ["b", "c"]
+assert deadlock([L("a", 1), L("b", 1), C("b"), L("c", 1), C("a"), L("a", 1)]) is None`, `from collections import defaultdict, deque
+
+def deadlock(steps):
+    owner, queue, wants, later = {}, defaultdict(deque), {}, defaultdict(deque)
+    todo = deque(steps)
+    while todo:
+        who, action, row = todo.popleft()
+        if who in wants:
+            later[who].append((who, action, row))
+        elif action == "lock":
+            if owner.setdefault(row, who) == who:
+                continue
+            queue[row].append(who); wants[who] = row
+            circle, at = [who], owner[row]
+            while at != who and at in wants:
+                circle.append(at); at = owner[wants[at]]
+            if at == who:
+                return circle
+        else:
+            woken = []
+            for r in [r for r, w in owner.items() if w == who]:
+                del owner[r]
+                if queue[r]:
+                    nxt = queue[r].popleft()
+                    owner[r] = nxt; del wants[nxt]
+                    woken.extend(later.pop(nxt, ()))
+            todo.extendleft(reversed(woken))
+    return None`],
+],
+/* == end django-transactions == */
 };
