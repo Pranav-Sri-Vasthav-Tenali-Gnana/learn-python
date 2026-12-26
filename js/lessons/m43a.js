@@ -942,4 +942,284 @@ operations = [migrations.RunSQL("ALTER TABLE box_office_booking DROP COLUMN old_
   cheat: ["`makemigrations` compares classes with files (no database), `migrate` files with `django_migrations`.","Read the file and `sqlmigrate app 0008`. Renaming: `RenameField`, not Remove + Add.","Data: `RunPython(forwards, backwards or noop)`, model from `apps.get_model()`, packages, repeatable.","One migration = one transaction (not on MySQL); `atomic = False` for concurrent indexes and long data runs.","Large table: `null=True` or `db_default`, `AddIndexConcurrently`, `AddConstraintNotValid` + `ValidateConstraint`, `lock_timeout`.","No break: expand → write both → fill → read new → contract.","Two leaves: `makemigrations --merge`. Never change a file that has already run elsewhere.","Pipeline: `makemigrations --check`. Repair: `--fake`, `SeparateDatabaseAndState`. Long history: `squashmigrations`."],
 }),
 /* == end django-migrations == */
+/* == django-orm-queries == */
+'django-orm-queries': lesson({
+  min: 38,
+  learn: ["Say exactly when a queryset asks the database, and when it uses its cache","Follow relations in filters and avoid doubled rows","Combine conditions with Q and calculate with F","Group with annotate and aggregate, and recognise the multiplied sum","Use Subquery, Exists and window functions","Choose between get, first, exists, count and in_bulk"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["qs","The queryset","search","a question, not an answer"],["cond","The conditions","filter","lookups, Q and F"],["sum","The sums","chart","annotate, aggregate"],["db","The database","db","one SELECT"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Monday morning", h: "Which questions does the theatre ask?", 
+      p: ["On Monday the manager of the Lantern Theatre wants to know: which shows of this week still have seats? How many seats has each play sold? Who has booked twice, but not paid? Which plays were never booked? In SQL these are four queries with joins and groups. A beginner in Django often writes `for booking in Booking.objects.all():` and counts in Python. With 200 bookings that works. With 60,000 the page takes many seconds, and the server needs memory for 60,000 objects.",
+          "The ORM of Django can put all these questions to the database in one query each. For that you have to know what a **queryset** is, and above all what it is not: it is not a list. It is a description of a question that is not yet asked. As long as you only refine it, nothing happens. This lesson shows when the question is really sent, how to put conditions and sums, and where two harmless lines together give a wrong number, without any error."],
+      c: ["key","Let the database filter and count. A queryset describes the question; the answer comes later."], on: ["qs"], o: {"mem":{"l":"Monday morning","c":["60,000 bookings counted in Python","aggregate(Sum(\"seats\"))","one row instead of 60,000 objects"],"hl":[2]}},
+      f: [["qs","mem","good","aggregate(Sum(\"seats\"))"]], note: "Booking.objects.aggregate(Sum(\"seats\"))", m: ["60,000 bookings counted in Python","aggregate(Sum(\"seats\"))","one row instead of 60,000 objects"] },
+    { tag: "THEORY", n: "Lazy", h: "When is the database asked?", 
+      p: ["`qs = Booking.objects.filter(paid=True)` sends nothing. `qs = qs.order_by(\"name\")` neither. Every method returns a **new** queryset and leaves the old one as it is; so `qs.filter(…)` alone in a line has no effect at all, a classic mistake. The question is asked when you need the rows: in a `for` loop, with `list()`, `len()`, `bool()` or `if qs`, with `repr()` in the shell, and with an index, `qs[0]`. A slice `qs[:20]` is still lazy and becomes `LIMIT 20`.",
+          "That is what makes it possible to build a query over several functions: one adds the filter of the form, one the rights of the user, one the page. In the end a single SELECT goes out. Look at it with `print(qs.query)`; the text is meant for reading and not exactly what is sent, since the values travel separately. `connection.queries` shows all that were sent, if `DEBUG` is on. Do not print a queryset in the debugger without thought: the display itself asks the database for 21 rows."],
+      c: ["key","Refining is free. Loops, list, len, bool, index and repr send the question."], on: ["qs"], o: {"mem":{"l":"Lazy","c":["filter, order_by, slice [:20]","nothing is sent","the for loop sends one SELECT … LIMIT 20"],"hl":[2]}},
+      f: [["qs","mem","good","nothing is sent"]], note: "print(qs.query)", m: ["filter, order_by, slice [:20]","nothing is sent","the for loop sends one SELECT … LIMIT 20"] },
+    { tag: "THEORY", n: "The cache", h: "Why does the same line sometimes ask twice?", 
+      p: ["Once a queryset has been read completely, it keeps its rows. A second loop over **the same object** costs nothing, and `len(qs)`, `qs[0]`, `qs.count()` and `qs.exists()` then answer from the memory. But every new queryset has an empty cache: `qs.filter(paid=True)` asks again, although all rows are already there, and so does each new `Booking.objects.all()`. A queryset that was only touched, by `qs[0]` or `qs.exists()`, has cached nothing; `qs[0]` in a loop is a query each time.",
+          "From this follow the usual rules. You need the rows anyway: use `if bookings:` and then the loop, one query. You only want to know whether there are any: `exists()`, which stops at the first one. Only the number: `count()`. Never `len(qs)` merely for the number, since it loads everything. The cache also gets old: if somebody books in the meantime, your object does not know. A fresh question is `qs.all()`, a new object with an empty cache."],
+      c: ["key","The cache belongs to one object that was read completely. A further `.filter()` is a new question."], on: ["qs"], o: {"mem":{"l":"The cache","c":["list(qs), then len(qs), qs[0], qs.count()","all from the cache","one query in total"],"hl":[2]}},
+      f: [["qs","mem","good","all from the cache"]], note: "if bookings: …   # and not: if bookings.exists() followed by the loop", m: ["list(qs), then len(qs), qs[0], qs.count()","all from the cache","one query in total"] },
+    { tag: "CONCEPT", n: "Lookups", h: "How do you follow a relation?", 
+      p: ["A condition is a keyword: field, two underscores, lookup. `seats__gte=2`, `name__icontains=\"ada\"`, `starts__date=today`, `state__in=[\"open\", \"paid\"]`, `email__isnull=True`; without a lookup it means `exact`. With the same underscores you walk along relations: `Booking.objects.filter(show__play__title=\"Hamlet\")` joins three tables. It works backwards too, by the `related_name`: `Play.objects.filter(shows__bookings__name=\"Ada\")` finds the plays that Ada has booked. Django reads the names from left to right and adds a JOIN at each relation, so you never write one yourself.",
+          "Backwards lies a trap. A JOIN gives one row per **booking**, so Hamlet appears three times if three bookings fit. `distinct()` hides that, but the database first builds all rows and then sorts out. Better ask “is there one?” with `Exists`, further below. A second trap: `filter(a, b)` with two conditions on the same many-relation means *one* booking that fulfils both; `filter(a).filter(b)` means one that fulfils a, and perhaps another one that fulfils b. That is two JOINs and another question."],
+      c: ["key","`__` walks along relations. Backwards rows multiply, and one filter() is not two filter()."], on: ["cond"], o: {"mem":{"l":"Lookups","c":["Play.filter(shows__bookings__seats__gte=1)","one row per booking","Hamlet, Hamlet, Hamlet, Faust"],"hl":[2]}},
+      f: [["cond","mem","good","one row per booking"]], note: "Booking.objects.filter(show__play__title=\"Hamlet\")", m: ["Play.filter(shows__bookings__seats__gte=1)","one row per booking","Hamlet, Hamlet, Hamlet, Faust"] },
+    { tag: "CONCEPT", n: "Q and F", h: "How do you say “or”, and “more than that column”?", 
+      p: ["Several keywords are joined by AND. For OR and NOT there are **Q objects**: `filter(Q(paid=True) | Q(seats__gte=10))`, `filter(~Q(name=\"Ada\"))`. They are ordinary Python values, so you can collect them: start with `Q()`, which is neutral, and add for each field that was filled in a form `query &= Q(…)`. Mind the brackets, because `|` and `&` have their own precedence. In a call the Q objects stand before the keywords.",
+          "An **F object** stands for a column instead of a value: `Show.objects.filter(sold__lt=F(\"seats\"))` compares two columns of the same row. In an update the database calculates: `update(sold=F(\"sold\") + 2)` becomes `SET sold = sold + 2`, and nobody else’s sale is lost between reading and writing. `F(\"show__seats\")` may follow relations in filters, but not in an update. If you set `show.sold = F(\"sold\") + 2` and save, Django 6 then reads the new number back; before that you had to call `refresh_from_db()`."],
+      c: ["key","`Q` for or and not, `F` for the value of a column. With F the database calculates, not Python."], on: ["cond"], o: {"mem":{"l":"Q and F","c":["sold = 50, two tills add 2 and 3","UPDATE … SET sold = sold + ?","55, none is lost"],"hl":[2]}},
+      f: [["cond","mem","good","UPDATE … SET sold = sold + ?"]], note: "Show.objects.filter(pk=7).update(sold=F(\"sold\") + 2)", m: ["sold = 50, two tills add 2 and 3","UPDATE … SET sold = sold + ?","55, none is lost"] },
+    { tag: "CONCEPT", n: "Sums", h: "What do aggregate and annotate do?", 
+      p: ["`aggregate()` ends the query and gives **one** dict for all rows: `Booking.objects.aggregate(total=Sum(\"seats\"))` is `{\"total\": 10}`. For an empty set `Sum` gives `None`, not 0; write `Sum(\"seats\", default=0)`. With `filter=` one query answers several questions: `Sum(\"seats\", filter=Q(paid=True))` beside the total. `annotate()` on the other hand adds a value to **each** row: `Show.objects.annotate(sold=Sum(\"bookings__seats\"))`, and `show.sold` is there. You can filter and sort by it.",
+          "Grouping is done with `values()` **before** `annotate()`: `Booking.objects.values(\"name\").annotate(seats=Sum(\"seats\"))` gives one dict per name, that is `GROUP BY name`. The order of the words matters. A `filter` before `annotate` becomes WHERE and chooses the rows that are counted; a `filter` after it becomes HAVING and chooses the groups. And an `order_by(\"id\")` that is still there from before slips into the grouping, and then every row is its own group. End with `order_by(\"-seats\")` or an empty `order_by()`."],
+      c: ["key","aggregate = one result, annotate = one per row, values before annotate = GROUP BY."], on: ["sum"], o: {"mem":{"l":"Sums","c":["values(\"name\").annotate(Sum(\"seats\"))","GROUP BY name","Ada 6, Ben 3, Cem 1"],"hl":[2]}},
+      f: [["sum","mem","good","GROUP BY name"]], note: "Booking.objects.values(\"name\").annotate(total=Sum(\"seats\")).order_by(\"-total\")", m: ["values(\"name\").annotate(Sum(\"seats\"))","GROUP BY name","Ada 6, Ben 3, Cem 1"] },
+    { tag: "PROBLEM", n: "The multiplied sum", h: "Why did Hamlet sell 27 seats?", 
+      p: ["Hamlet has three bookings with 9 seats and three reviews. The manager wants both in one table: `Play.objects.annotate(seats=Sum(\"shows__bookings__seats\"), reviews=Count(\"reviews\"))`. The answer: 27 seats and 9 reviews. No error, no warning. Django joins both tables in one query, and the database combines **each** booking with **each** review: three times three rows. Every booking is counted three times. With one annotation alone the number is right, and so the bug comes only with the second one.",
+          "`Count(\"reviews\", distinct=True)` repairs the counting, since the same reviews are recognised by their key. For `Sum` this does not help: two bookings with 2 seats each are different, but have the same number. Then it takes two separate queries, or a subquery per number, as in the next step. A rule that saves you: as soon as a query follows a **second** many-relation, calculate one row by hand. If the numbers of your report are too beautiful, this is the first suspect."],
+      c: ["warn","Two many-relations in one annotate multiply each other. `distinct=True` helps Count, but not Sum."], bad: ["sum"], o: {"mem":{"l":"The multiplied sum","c":["3 bookings and 3 reviews in one query","3 × 3 = 9 rows","27 seats instead of 9"],"hl":[2]}},
+      f: [["sum","mem","bad","3 × 3 = 9 rows"]], note: "Count(\"reviews\", distinct=True)", m: ["3 bookings and 3 reviews in one query","3 × 3 = 9 rows","27 seats instead of 9"] },
+    { tag: "SOLUTION", n: "Subqueries", h: "How do you ask per row without a JOIN?", 
+      p: ["A **subquery** is a query inside the query that is calculated for each row. `OuterRef(\"pk\")` stands for the value of the outer row. `Booking.objects.filter(show__play=OuterRef(\"pk\")).values(\"show__play\").annotate(s=Sum(\"seats\")).values(\"s\")` gives the seats of one play, and `Subquery(…)` puts it into the annotation. The rows of the outer query are not multiplied, and so any number of such values may stand side by side. The two `values()` are necessary: the first one groups, the second one chooses the one column.",
+          "The most useful form is `Exists`: `Play.objects.filter(Exists(Booking.objects.filter(show__play=OuterRef(\"pk\"))))`. It asks only whether there is one, may stop at the first, and never gives a play twice. With `~Exists(…)` you find what is missing: plays without any booking. That is also the safe way for “not”, because `exclude(shows__bookings__paid=False)` is surprising to read: it means plays without a single unpaid booking, and includes plays that have no booking at all."],
+      c: ["key","`Subquery` for a value per row, `Exists` for “is there one?”. Neither multiplies the rows."], on: ["sum"], o: {"mem":{"l":"Subqueries","c":["seats by Subquery, reviews by Count","no common JOIN","Hamlet 9 seats, 3 reviews"],"hl":[2]}},
+      f: [["sum","mem","good","no common JOIN"]], note: "Play.objects.filter(~Exists(Booking.objects.filter(show__play=OuterRef(\"pk\"))))", m: ["seats by Subquery, reviews by Count","no common JOIN","Hamlet 9 seats, 3 reviews"], hub: [["sql","correlated-subqueries"]] },
+    { tag: "CONCEPT", n: "One or none", h: "get, first or filter?", 
+      p: ["`get()` wants exactly one row. None: `Play.DoesNotExist`. Several: `Play.MultipleObjectsReturned`. That is right for a key, for there both would be a mistake. `first()` gives the first or `None`, and sorts by the primary key if nothing else is said; with an ordering that is not unique, chance decides among equals. `get_or_create(defaults=…)` finds or creates, and is safe against a second process only if a **unique rule** stands in the table. The same holds for `update_or_create()`.",
+          "For many keys at once: `in_bulk([3, 7, 9])` gives a dict from key to object, with one query instead of three. If you need only some columns, take `values()` for dicts, `values_list()` for tuples or `values_list(\"name\", flat=True)` for plain values; no model objects are built, and that is noticeably cheaper. New in 6.1: `qs.totally_ordered` says whether the order is unambiguous. If not, a page may show a row twice and another not at all. Always end with the key: `order_by(\"name\", \"pk\")`."],
+      c: ["key","get for keys, first for “perhaps”, in_bulk for many. An order for pages ends with the primary key."], on: ["qs"], o: {"mem":{"l":"One or none","c":["order_by(\"name\") with two Adas","the order between them is open","row on page 1 and again on page 2"],"hl":[2]}},
+      f: [["qs","mem","good","the order between them is open"]], note: "Booking.objects.order_by(\"name\", \"pk\")", m: ["order_by(\"name\") with two Adas","the order between them is open","row on page 1 and again on page 2"] },
+    { tag: "CONCEPT", n: "Writing", h: "How do you change many rows?", 
+      p: ["`qs.update(paid=True)` changes all rows of the queryset with one statement and returns their number. `qs.delete()` deletes them, with the rules of `on_delete`. `bulk_create(objs, batch_size=1000)` inserts many with few statements; with `update_conflicts=True`, `unique_fields` and `update_fields` it becomes an upsert, “insert or update”. `bulk_update(objs, [\"seats\"])` writes different values to many rows with one `CASE WHEN`. All of them go around `save()`, and all except `delete()` send no signals either.",
+          "The number that `update()` returns is worth more than it seems. `Booking.objects.filter(pk=7, state=\"open\").update(state=\"paid\")` returns 1 if you were the one who paid it, and 0 if somebody was quicker. The question and the change are one statement, so nobody fits in between. That is the simplest protection against doing things twice, without a lock and without a transaction of your own. Write state changes this way by habit."],
+      c: ["key","update, delete, bulk_create, bulk_update: one statement instead of thousands, without `save()`."], on: ["db"], o: {"mem":{"l":"Writing","c":["filter(pk=7, state=\"open\").update(state=\"paid\") by two processes","1 and 0","exactly one of them sends the ticket"],"hl":[2]}},
+      f: [["db","mem","good","1 and 0"]], note: "changed = Booking.objects.filter(pk=7, state=\"open\").update(state=\"paid\")", m: ["filter(pk=7, state=\"open\").update(state=\"paid\") by two processes","1 and 0","exactly one of them sends the ticket"] },
+    { tag: "CONCEPT", n: "In the database", h: "What else can it calculate?", 
+      p: ["Many things that end up in a Python loop are functions of the database. `Case(When(sold__gte=F(\"seats\"), then=Value(\"full\")), default=Value(\"free\"))` makes a text out of a comparison. `Coalesce(a, b)` takes the first value that is not NULL. `TruncMonth(\"created\")` cuts a date down to the month, and then `values(\"month\").annotate(…)` groups by it. `Concat`, `Lower`, `Length` and `Now` are there too. They live in `django.db.models.functions`, and what is missing you add in three lines with `Func`.",
+          "**Window functions** calculate over neighbouring rows without joining them into one: a running total is `Window(Sum(\"seats\"), order_by=\"id\")`, and the rank within each play is `Window(Rank(), partition_by=\"play\", order_by=F(\"sold\").desc())`. Since Django 4.2 you can filter by the result, so “the best three shows of each play” is one query. When a query becomes unreadable all the same, write SQL: `Booking.objects.raw(…)` or a cursor. Then pass values as parameters and never with an f-string."],
+      c: ["key","Case, Coalesce, TruncMonth and Window replace Python loops. And raw SQL is allowed, with parameters."], on: ["db"], o: {"mem":{"l":"In the database","c":["bookings 2, 3, 4, 1","Window(Sum(\"seats\"), order_by=\"id\")","2, 5, 9, 10"],"hl":[2]}},
+      f: [["db","mem","good","Window(Sum(\"seats\"), order_by=\"id\")"]], note: "Window(Rank(), partition_by=\"play\", order_by=F(\"sold\").desc())", m: ["bookings 2, 3, 4, 1","Window(Sum(\"seats\"), order_by=\"id\")","2, 5, 9, 10"], hub: [["sql","window-basics"]] },
+    { tag: "TRADE-OFF", n: "Async and limits", h: "What about await, and when SQL?", 
+      p: ["In an async view you may not call the ORM as usual; Django stops you with `SynchronousOnlyOperation`. Every method that asks has a twin with an *a*: `await Play.objects.aget(pk=7)`, `acount()`, `aexists()`, `acreate()`, `await play.asave()`. You loop with `async for show in play.shows.all()`. Lazy methods such as `filter` stay as they are. Today the drivers still work in a thread behind it, so this makes nothing quicker, and `atomic()` has no async form: such parts go into a function with `sync_to_async`.",
+          "Where is the limit of the ORM? If you need more than ten minutes to turn a finished SQL query into a queryset, leave it as SQL, perhaps as a view in the database with a model on top (`managed = False`). Reports with four levels of grouping belong there. For the other 95 percent the queryset is better: it is put together from pieces, follows renamed columns, and escapes values by itself. And whoever reads it needs only one language."],
+      c: ["key","Asking methods have an `a…` twin. The ORM for what is composed, SQL for the few large reports."], on: ["qs"], o: {"mem":{"l":"Async and limits","c":["Play.objects.get(pk=7) in an async view","refused","SynchronousOnlyOperation, use aget"],"hl":[2]}},
+      f: [["qs","mem","good","refused"]], note: "play = await Play.objects.aget(pk=7)", m: ["Play.objects.get(pk=7) in an async view","refused","SynchronousOnlyOperation, use aget"] },
+    { tag: "RECAP", n: "Four answers", h: "What do you take along?", 
+      p: ["A queryset is a question. Refining costs nothing, reading costs one query, and only the same completely read object answers from its cache. Conditions follow relations with two underscores, Q brings “or” and “not”, F the value of a column. `aggregate` gives one result, `annotate` one per row, `values` before it groups. As soon as two many-relations meet, calculate by hand once, and take `Subquery` or `Exists`. Change rows with `update`, and read the number it returns.",
+          "The four questions of Monday are four short querysets now. Seats free: `filter(sold__lt=F(\"seats\"))`. Seats per play: a `Subquery` beside the reviews, 9 and not 27. Booked twice and unpaid: `values(\"email\").annotate(n=Count(\"pk\")).filter(n__gte=2)`. Never booked: `~Exists`. Each is one statement, and the database is done in a moment. Yet the page that shows them still needs three seconds, because the template asks again for every row. How you find and stop that is the subject of the next lesson."],
+      c: ["key","Refine for free, ask once, let the database calculate, and check the first sum by hand."], on: ["db"], o: {"mem":{"l":"Four answers","c":["four questions, 60,000 objects in Python","four querysets","four SELECTs with a few rows each"],"hl":[2]}},
+      f: [["db","mem","good","four querysets"]], note: "filter · Q · F · annotate · Subquery · Exists", m: ["four questions, 60,000 objects in Python","four querysets","four SELECTs with a few rows each"],
+      table: [["You want","You write"],["is there one at all","qs.exists(), or Exists(…) per row"],["only the number","qs.count()"],["one sum for all","aggregate(total=Sum(\"seats\", default=0))"],["a sum per group","values(\"name\").annotate(…).order_by()"],["a sum per row, with other relations beside it","Subquery with OuterRef"],["change it only if nobody was quicker","filter(state=\"open\").update(…) and look at the number"]] },
+  ],
+  code: { title: 'PYTHON', name: "monday.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum, Window
+from django.db.models.functions import Coalesce
+
+class Play(models.Model):
+    title = models.CharField(max_length=80)
+    def __str__(self): return self.title
+class Show(models.Model):
+    play = models.ForeignKey(Play, on_delete=models.CASCADE, related_name="shows")
+    evening = models.IntegerField()
+    seats = models.IntegerField(default=100)
+class Booking(models.Model):
+    show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings")
+    name = models.CharField(max_length=20)
+    seats = models.IntegerField()
+    paid = models.BooleanField(default=False)
+class Review(models.Model):
+    play = models.ForeignKey(Play, on_delete=models.CASCADE, related_name="reviews")
+    stars = models.IntegerField()
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+
+hamlet, faust, medea = [Play.objects.create(title=t) for t in ("Hamlet", "Faust", "Medea")]
+first, second = [Show.objects.create(play=hamlet, evening=e) for e in (1, 2)]
+third = Show.objects.create(play=faust, evening=3, seats=1)
+Booking.objects.bulk_create([Booking(show=first, name="Ada", seats=2, paid=True), Booking(show=first, name="Ben", seats=3),
+                             Booking(show=second, name="Ada", seats=4), Booking(show=third, name="Cem", seats=1, paid=True)])
+Review.objects.bulk_create([Review(play=hamlet, stars=s) for s in (5, 4, 3)])
+
+shows = Show.objects.annotate(sold=Coalesce(Sum("bookings__seats"), 0))
+print("free seats:   ", [(s.evening, s.seats - s.sold) for s in shows.filter(sold__lt=F("seats")).order_by("evening")])
+
+print("JOIN, doubled:", [p.title for p in Play.objects.filter(shows__bookings__seats__gte=1).order_by("pk")])
+booked = Booking.objects.filter(show__play=OuterRef("pk"))
+print("Exists:       ", [p.title for p in Play.objects.filter(Exists(booked))], "| never booked:", [p.title for p in Play.objects.filter(~Exists(booked))])
+
+wrong = Play.objects.annotate(sold=Sum("shows__bookings__seats"), n=Count("reviews")).get(title="Hamlet")
+print("WRONG:        ", wrong.sold, "seats,", wrong.n, "reviews")
+per_play = booked.values("show__play").annotate(s=Sum("seats")).values("s")
+right = Play.objects.annotate(sold=Coalesce(Subquery(per_play), 0), n=Count("reviews"))
+print("right:        ", list(right.order_by("pk").values_list("title", "sold", "n")))
+
+print("per name:     ", list(Booking.objects.values("name").annotate(total=Sum("seats")).order_by("-total").values_list("name", "total")))
+print("in one query: ", Booking.objects.aggregate(all=Sum("seats"), paid=Sum("seats", filter=Q(paid=True)), nobody=Sum("seats", filter=Q(seats__gt=99))))
+print("running total:", list(Booking.objects.annotate(run=Window(Sum("seats"), order_by="id")).values_list("run", flat=True)))
+one = Booking.objects.filter(Q(show__bookings__name="Ada") & Q(name="Ben"))
+print("Ben sits with Ada:", one.count(), "| paid by the first, by the second:",
+      *[Booking.objects.filter(name="Ben", paid=False).update(paid=True) for _ in range(2)])`, out: `free seats:    [(1, 95), (2, 96)]
+JOIN, doubled: ['Hamlet', 'Hamlet', 'Hamlet', 'Faust']
+Exists:        ['Hamlet', 'Faust'] | never booked: ['Medea']
+WRONG:         27 seats, 9 reviews
+right:         [('Hamlet', 9, 3), ('Faust', 1, 0), ('Medea', 0, 0)]
+per name:      [('Ada', 6), ('Ben', 3), ('Cem', 1)]
+in one query:  {'all': 10, 'paid': 3, 'nobody': None}
+running total: [2, 5, 9, 10]
+Ben sits with Ada: 1 | paid by the first, by the second: 1 0
+` },
+  codes: [{ title: 'PYTHON', name: "when_asked.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.test.utils import CaptureQueriesContext
+
+class Booking(models.Model):
+    name = models.CharField(max_length=20)
+    seats = models.IntegerField()
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+Booking.objects.bulk_create([Booking(name=n, seats=s) for n, s in [("Ada", 2), ("Ben", 3), ("Ada", 4)]])
+
+def queries(what, action):
+    with CaptureQueriesContext(connection) as sent: action()
+    print(f"{len(sent)}  {what}")
+
+qs = Booking.objects.all()
+queries("filter, order_by, slice", lambda: Booking.objects.filter(seats__gte=2).order_by("name")[:2])
+queries("qs[0] twice, nothing read yet", lambda: (qs[0], qs[0]))
+queries("list(qs)", lambda: list(qs))
+queries("again: list, len, qs[0], count, exists", lambda: (list(qs), len(qs), qs[0], qs.count(), qs.exists()))
+queries("qs.filter(…), a new question", lambda: list(qs.filter(name="Ada")))
+queries("exists() and then the loop", lambda: [b for q in [Booking.objects.all()] if q.exists() for b in q])
+queries("if qs and then the loop", lambda: [b for q in [Booking.objects.all()] if q for b in q])
+queries("repr(), as in the shell", lambda: repr(Booking.objects.all()))
+queries("in_bulk of three keys", lambda: Booking.objects.in_bulk([1, 2, 3]))
+
+qs.filter(name="Ada")
+print("filter without assignment changed nothing:", len(qs))
+print("ordered by name:", Booking.objects.order_by("name").totally_ordered, "| by name and pk:", Booking.objects.order_by("name", "pk").totally_ordered)
+print(Booking.objects.filter(seats__gte=2).order_by("name", "pk")[:2].query)`, out: `0  filter, order_by, slice
+2  qs[0] twice, nothing read yet
+1  list(qs)
+0  again: list, len, qs[0], count, exists
+1  qs.filter(…), a new question
+2  exists() and then the loop
+1  if qs and then the loop
+1  repr(), as in the shell
+1  in_bulk of three keys
+filter without assignment changed nothing: 3
+ordered by name: False | by name and pk: True
+SELECT "box_booking"."id", "box_booking"."name", "box_booking"."seats" FROM "box_booking" WHERE "box_booking"."seats" >= 2 ORDER BY "box_booking"."name" ASC, "box_booking"."id" ASC LIMIT 2
+` }, { title: 'PYTHON', name: "mini_queryset.py", src: `# A lazy queryset in 45 lines (standard library, runs in the browser)
+import sqlite3
+from copy import copy
+
+db = sqlite3.connect(":memory:")
+db.executescript("""CREATE TABLE booking (id INTEGER PRIMARY KEY, name TEXT, seats INTEGER, paid INTEGER);
+    INSERT INTO booking (name, seats, paid) VALUES ('Ada', 2, 1), ('Ben', 3, 0), ('Ada', 4, 0), ('Cem', 1, 1);""")
+sent = []
+
+class Q:
+    """A piece of a condition; | and & and ~ build larger ones."""
+    LOOKUPS = {"exact": "=", "gte": ">=", "lt": "<"}
+    def __init__(self, sql=None, args=(), **conditions):
+        parts, values = ([sql], list(args)) if sql else ([], [])
+        for key, value in conditions.items():
+            name, _, lookup = key.partition("__")
+            parts.append(f"{name} {self.LOOKUPS[lookup or 'exact']} ?"); values.append(value)
+        self.sql, self.args = " AND ".join(parts) or "1", values
+    def __and__(self, other): return Q(f"({self.sql} AND {other.sql})", self.args + other.args)
+    def __or__(self, other): return Q(f"({self.sql} OR {other.sql})", self.args + other.args)
+    def __invert__(self): return Q(f"NOT ({self.sql})", self.args)
+
+class QuerySet:
+    def __init__(self): self.where, self.order, self.limit, self._cache = Q("1"), "", "", None
+    def _clone(self, **changes):                                        # every method: a copy with an empty cache
+        new = copy(self); new._cache = None; vars(new).update(changes); return new
+    def filter(self, *qs, **conditions):
+        where = self.where
+        for q in (*qs, *([Q(**conditions)] if conditions else [])): where = where & q
+        return self._clone(where=where)
+    def order_by(self, name): return self._clone(order=f" ORDER BY {name.lstrip('-')}{' DESC' if name[0] == '-' else ''}")
+    def _sql(self, what="name, seats"): return f"SELECT {what} FROM booking WHERE {self.where.sql}{self.order}{self.limit}"
+    def _fetch(self):
+        if self._cache is None:
+            sent.append(self._sql()); self._cache = db.execute(self._sql(), self.where.args).fetchall()
+        return self._cache
+    def __iter__(self): return iter(self._fetch())
+    def __len__(self): return len(self._fetch())
+    def __getitem__(self, i):
+        if self._cache is not None: return self._cache[i]
+        return self._clone(limit=f" LIMIT {i.stop}") if isinstance(i, slice) else list(self._clone(limit=f" LIMIT 1 OFFSET {i}"))[0]
+    def count(self):
+        if self._cache is not None: return len(self._cache)
+        sent.append(self._sql("count(*)")); return db.execute(self._sql("count(*)"), self.where.args).fetchone()[0]
+
+qs = QuerySet().filter(Q(paid=1) | Q(seats__gte=4)).order_by("-seats")
+page = qs[:2]
+print("built, sent so far:", len(sent))
+print(list(page), list(page), "sent:", len(sent))
+print(qs.count(), len(qs), qs.count(), "sent:", len(sent))
+print(list(qs.filter(~Q(name="Ada"))), "sent:", len(sent))
+print(*sent, sep="\\n")`, out: `built, sent so far: 0
+[('Ada', 4), ('Ada', 2)] [('Ada', 4), ('Ada', 2)] sent: 1
+3 3 3 sent: 3
+[('Cem', 1)] sent: 4
+SELECT name, seats FROM booking WHERE (1 AND (paid = ? OR seats >= ?)) ORDER BY seats DESC LIMIT 2
+SELECT count(*) FROM booking WHERE (1 AND (paid = ? OR seats >= ?)) ORDER BY seats DESC
+SELECT name, seats FROM booking WHERE (1 AND (paid = ? OR seats >= ?)) ORDER BY seats DESC
+SELECT name, seats FROM booking WHERE ((1 AND (paid = ? OR seats >= ?)) AND NOT (name = ?)) ORDER BY seats DESC
+` }, { title: 'PYTHON', name: "reports.py", norun: true, src: `# Pieces that are put together, one SELECT at the end
+def search(user, form):
+    query = Q()
+    if form["text"]: query &= Q(play__title__icontains=form["text"]) | Q(play__author__icontains=form["text"])
+    if form["from"]: query &= Q(starts__date__gte=form["from"])
+    shows = Show.objects.filter(query)
+    if not user.is_staff: shows = shows.filter(public=True)
+    return shows.order_by("starts", "pk")                              # unambiguous: safe for pages
+
+# The best three shows of each play (filtering a window function: Django 4.2)
+ranked = Show.objects.annotate(place=Window(Rank(), partition_by="play", order_by=F("sold").desc()))
+best = ranked.filter(place__lte=3)
+
+# Income per month
+(Booking.objects.filter(state="paid")
+    .annotate(month=TruncMonth("created")).values("month")
+    .annotate(income=Sum(F("seats") * F("show__price")), bookings=Count("pk"))
+    .order_by("month"))
+
+# Insert or update
+Show.objects.bulk_create(shows, update_conflicts=True, unique_fields=["room", "starts"], update_fields=["seats", "price"])
+
+# In an async view
+async def play(request, pk):
+    play = await Play.objects.aget(pk=pk)
+    shows = [s async for s in play.shows.order_by("starts")[:20]]
+    return render(request, "play.html", {"play": play, "shows": shows})` }],
+  quiz: [["qs = Booking.objects.all(); qs.filter(paid=True); len(qs) counts …",["only paid bookings","all bookings","nothing, it raises"],1,"filter() returns a new queryset. Without an assignment it is lost."],["Sum over bookings and Count over reviews in one annotate. What do you get?",["Both numbers right","Both multiplied with each other’s rows","An error"],1,"Two many-relations are joined: three bookings times three reviews are nine rows."],["Only one of two processes may send the ticket. What is the simplest way?",["get(), check the state, save()","filter(pk=7, state='open').update(state='paid') and look at the number","count() before"],1,"Question and change are one statement: one gets 1, the other 0."]],
+  cheat: ["Refining is free; `for`, `list`, `len`, `bool`, index and `repr` ask. Every method returns a new queryset.","Cache: only the same, completely read object. `exists()` / `count()` if you do not need the rows.","`show__play__title=…` follows relations; backwards rows are doubled → `Exists(… OuterRef(\"pk\"))`.","`Q(a) | Q(b)`, `~Q(a)`; `F(\"sold\") + 2` lets the database calculate.","`aggregate` = one dict (`Sum(…, default=0)`), `annotate` = per row, `values()` before it = GROUP BY.","Two many-relations multiply: `Count(distinct=True)`, for sums `Subquery`.","`get` exactly one, `first` or None, `in_bulk` many; order for pages ends with `pk`.","`filter(state=\"open\").update(…)` returns the number: 1 = you were the one."],
+}),
+/* == end django-orm-queries == */
 };
