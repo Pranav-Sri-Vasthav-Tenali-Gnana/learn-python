@@ -267,4 +267,279 @@ paths with sum 22: [[5, 4, 11, 2], [5, 8, 4, 5]]
   cheat: ["Pattern: `if t is None: return …`, then `l, r = f(t.left), f(t.right)`, then combine.","Pre (node, left, right): carry down. In: search tree sorted. Post: calculate from the parts.","Pre-order with a stack: push right first, then left. In-order: all the way left, pop, go right.","Levels: `deque`, `for _ in range(len(queue))`, `popleft()`.","Balanced, diameter: one pass that returns the height and more.","LCA: `return t if left and right else left or right`.","Paths: `append`, children, `pop()`; store `path[:]`.","Costs: O(n) time; memory: DFS height, BFS width. Chain → `RecursionError` → own stack."],
 }),
 /* == end trees-traversals == */
+/* == bst-balanced == */
+'bst-balanced': lesson({
+  min: 30,
+  learn: ["Say the rule of a search tree exactly, for whole subtrees","Search, insert and delete in O(h)","Validate a tree with limits instead of with the children","See why sorted input makes the tree useless","Explain balancing with one rotation","Choose between `dict`, `bisect` and `SortedList` in Python"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["rule","Order rule","branch","left smaller, right larger"],["ops","Operations","loop","one way down, O(h)"],["bal","Balance","scale","rotate, keep h small"],["py","In Python","box","dict, bisect, SortedList"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Order that stays alive", h: "When is a dictionary not enough?", 
+      p: ["A `dict` answers “is 42 there?” in constant time. But ask it for the next larger key, for all keys between 10 and 20, or for the third smallest, and it has to look at everything, since hashing destroys the order. A sorted list answers all three with binary search. But inserting in the middle moves everything behind it. A binary search tree wants both: find like binary search, and insert without moving anything.",
+          "This is the idea behind the indexes of databases, behind price lists on a stock exchange, and behind calendars that look for the next free time. Python has no such tree in its standard library, and the reason is interesting; we come to it at the end. In interviews it is asked all the same, since it shows in few lines whether somebody understands order, recursion and special cases. We build one, let it break, and look at how the professionals repair it."],
+      c: ["key","A search tree is for questions about order: next larger, range, k-th smallest."], on: ["rule"], o: {"mem":{"l":"Order that stays alive","c":["“next key after 42?”","dict: look at all, search tree: one way down","O(n) against O(log n)"],"hl":[2]}},
+      f: [["rule","mem","good","dict: look at all, search tree: one way down"]], note: "dict: O(1) for ==, O(n) for < and >", m: ["“next key after 42?”","dict: look at all, search tree: one way down","O(n) against O(log n)"] },
+    { tag: "CONCEPT", n: "The rule", h: "What exactly must be smaller?", 
+      p: ["For every node: all values in the left subtree are smaller, all values in the right subtree are larger. The important word is “all”. It is not enough that the left child is smaller. A 12 far down on the left side of a 10 breaks the rule, even if its own parent is 5 and 12 is properly on the right of it. Most wrong solutions for “is this a search tree?” come from this one word.",
+          "From the rule follows everything else. In-order gives the values sorted. The smallest value is the node furthest to the left, the largest the one furthest to the right. And at each node you can rule out one complete side. What about equal values? Agree on it before you write: forbid them, count them in the node, or always put them on the right side. In this lesson each value occurs once, like the keys of a dictionary."],
+      c: ["key","The whole left subtree is smaller, the whole right one larger. Not only the children."], on: ["rule"], o: {"mem":{"l":"The rule","c":["10, left 5, below it on the right 12","12 > 5 is fine, but 12 < 10 is not","not a search tree"],"hl":[2]}},
+      f: [["rule","mem","good","12 > 5 is fine, but 12 < 10 is not"]], note: "max(left subtree) < node.val < min(right subtree)", m: ["10, left 5, below it on the right 12","12 > 5 is fine, but 12 < 10 is not","not a search tree"] },
+    { tag: "SOLUTION", n: "Search and insert", h: "How do you find the place of a new value?", 
+      p: ["Searching is one comparison per level: equal, found; smaller, go left; larger, go right; nothing there, not contained. It needs no recursion, because you never come back: `while node` is enough and needs no additional memory. Inserting is the same search. Where it ends at an empty place, exactly there the new value belongs. So a new node is always a leaf, and nothing else has to move.",
+          "In recursive form there is an elegant pattern: the function returns the root of the changed subtree, and the caller hangs it back: `t.left = insert(t.left, v)`. With this the empty tree is no special case, since `insert(None, v)` simply returns a new node. The most common mistake is to forget the assignment or the `return t` at the end; then parts of the tree disappear without any error message. The same pattern carries deletion as well."],
+      c: ["key","`t.left = insert(t.left, v)` and `return t`. A new value always becomes a leaf."], on: ["ops"], o: {"mem":{"l":"Search and insert","c":["insert 7 into 4, 2, 6","7 > 4 right, 7 > 6 right, empty","a leaf under 6"],"hl":[2]}},
+      f: [["ops","mem","good","7 > 4 right, 7 > 6 right, empty"]], note: "node = node.left if v < node.val else node.right", m: ["insert 7 into 4, 2, 6","7 > 4 right, 7 > 6 right, empty","a leaf under 6"] },
+    { tag: "CASE", n: "Delete", h: "What takes the place of a node with two children?", 
+      p: ["There are three cases. A leaf simply disappears. With one child, this child takes the place. With two children you need a value that is larger than everything on the left and smaller than everything on the right. There are exactly two such values: the largest on the left and the smallest on the right, the successor. You copy the successor into the node, and then delete the successor in the right subtree, where it certainly has no left child.",
+          "The code becomes short with the pattern from the last step. Find the node on the way down; if one side is missing, return the other one, which covers leaf and one child together. Otherwise look for the smallest on the right, copy its value, and set `t.right = delete(t.right, t.val)`. In an interview explain the three cases first, with a small drawing, and then write. That alone is half of the points, because most people begin to write and forget the third case."],
+      c: ["key","One side empty: return the other. Both there: take the smallest from the right."], on: ["ops"], o: {"mem":{"l":"Delete","c":["delete 4 from 2, 4, 6, 5, 7","successor is 5, copy it, delete it on the right","order is kept"],"hl":[2]}},
+      f: [["ops","mem","good","successor is 5, copy it, delete it on the right"]], note: "if not t.left: return t.right; if not t.right: return t.left", m: ["delete 4 from 2, 4, 6, 5, 7","successor is 5, copy it, delete it on the right","order is kept"],
+      table: [["Children","What happens"],["0","place becomes empty"],["1","the child moves up"],["2","copy the successor, delete it on the right"]] },
+    { tag: "PROBLEM", n: "The wrong test", h: "Why is comparing with the children not enough?", 
+      p: ["“Is this tree a search tree?” is the most popular question about them. The obvious answer checks at each node that the left child is smaller and the right one larger. It passes nearly all examples, and is wrong: 10 with 5 on the left, and 12 on the right of 5. Every parent agrees with its children, but 12 stands on the left side of 10. A search for 12 would go to the right at 10 and never find it.",
+          "The right answer hands limits down. The root may be anything. Whoever goes left gets the value of the node as a new upper limit; whoever goes right gets it as a new lower limit. Each value must lie strictly between its limits. As starting limits take `None` or minus and plus infinity. The second right answer is in-order: go through the tree and check that each value is larger than the one before. Both are O(n), and both stop early."],
+      c: ["warn","“Left child smaller, right child larger” at every node does not make a search tree."], bad: ["rule"], o: {"mem":{"l":"The wrong test","c":["12 below 5 below 10","limits at this place: 5 < x < 10","12 is outside: False"],"hl":[2]}},
+      f: [["rule","mem","bad","limits at this place: 5 < x < 10"]], note: "def ok(t, lo=-inf, hi=inf): return t is None or lo < t.val < hi and ok(t.left, lo, t.val) and ok(t.right, t.val, hi)", m: ["12 below 5 below 10","limits at this place: 5 < x < 10","12 is outside: False"] },
+    { tag: "CONCEPT", n: "Questions about order", h: "How do you find the next larger one, and the k-th smallest?", 
+      p: ["The next larger value, the ceiling, is found on one way down. At each node: is it larger than what I am looking for, then remember it as the best so far and go left, since there could be a better one. Otherwise go right. At the end the remembered one is the answer. The next smaller is the mirror image. This is binary search on a tree, with the same idea as `bisect`: note a candidate, go on on the better side.",
+          "For a range go through the tree in-order, but leave out sides that cannot contain anything: left only if the node is larger than the lower limit, right only if it is smaller than the upper one. That costs O(h + number of hits). For the k-th smallest, go in-order and stop after k values. If this is asked often, each node stores the size of its subtree. Then you know at each node how many are on the left, and go straight down."],
+      c: ["key","Note a candidate and go on where a better one could be."], on: ["ops"], o: {"mem":{"l":"Questions about order","c":["ceiling of 5 in 2, 4, 6, 7","4 is too small: right; 6 fits: note, go left; empty","6"],"hl":[2]}},
+      f: [["ops","mem","good","4 is too small: right; 6 fits: note, go left; empty"]], note: "if node.val >= x: best = node.val; node = node.left", m: ["ceiling of 5 in 2, 4, 6, 7","4 is too small: right; 6 fits: note, go left; empty","6"] },
+    { tag: "PROBLEM", n: "Sorted input", h: "What happens if the values arrive in order?", 
+      p: ["Insert 1, 2, 3, 4, 5. Each new value is the largest, so it always goes to the right. The result is no tree but a chain, a linked list with additional work. Search costs O(n), and building it up O(n²). And sorted input is not a rare accident: order numbers, timestamps, names from a sorted file. Exactly the data from practice is the worst case.",
+          "In random order the tree is good by itself: the average depth grows only like 1.39 · log₂ n, so with 1,000 values a search needs about 12 steps on average instead of 500. But you cannot rely on it, and somebody could even choose the order on purpose to make your service slow. If you know all values beforehand, sort them and take the middle as the root, then the same in both halves; this gives a perfect tree. If they arrive one by one, the tree has to repair itself."],
+      c: ["warn","Sorted input turns a simple search tree into a chain: O(n) per operation."], bad: ["bal"], o: {"mem":{"l":"Sorted input","c":["1,000 sorted values","height 1,000","shuffled: about 20"],"hl":[2]}},
+      f: [["bal","mem","bad","height 1,000"]], note: "def build(a): m = len(a) // 2; return Node(a[m], build(a[:m]), build(a[m+1:])) if a else None", m: ["1,000 sorted values","height 1,000","shuffled: about 20"] },
+    { tag: "CONCEPT", n: "The rotation", h: "How does a tree become flatter without losing the order?", 
+      p: ["Take 1 with 2 on the right, and 3 on the right of that. Lift 2 up: 1 becomes its left child, 3 stays its right one. The order is the same as before, 1 2 3, but the height is one less. This is a left rotation. And if 2 already had a left child? Its values lie between 1 and 2, so it becomes the right child of 1. Three pointers change, no more, so it costs O(1), no matter how large the subtrees are.",
+          "In-order is the same before and after; that is the proof that a rotation never breaks the rule. All self-balancing trees are built from this one step. They differ only in when they do it. If the heavy side bends inwards, for instance 1, 3, 2, one rotation is not enough: first turn the lower one, so that the chain is straight, then the upper one. This is the double rotation, and there are four cases in total: left-left, right-right, left-right, right-left."],
+      c: ["key","A rotation changes three pointers and the height, but not the order."], on: ["bal"], o: {"mem":{"l":"The rotation","c":["1 → 2 → 3","lift 2 up","2 with 1 and 3: height 2 instead of 3"],"hl":[2]}},
+      f: [["bal","mem","good","lift 2 up"]], note: "r = t.right; t.right, r.left = r.left, t; return r", m: ["1 → 2 → 3","lift 2 up","2 with 1 and 3: height 2 instead of 3"] },
+    { tag: "THEORY", n: "AVL and red-black", h: "When do trees repair themselves?", 
+      p: ["An AVL tree stores the height in every node. After each insertion or deletion you check on the way back whether left and right differ by more than one, and rotate if so. It stays very flat: at most about 1.44 · log₂ n. A red-black tree is less strict. It colours the nodes and guarantees only that the longest way is at most twice as long as the shortest one. In return it rotates less often, which is good if there are many changes.",
+          "Java’s `TreeMap` and `std::map` in C++ are usually red-black trees. Databases use B-trees: nodes with hundreds of keys, since one read from the disk brings a whole page, and then three or four levels are enough for millions of rows. In an interview nobody expects the full code of a red-black tree. What is expected: why balancing is needed, what a rotation does, and that all of this guarantees O(log n) even in the worst case."],
+      c: ["key","AVL: flat, more rotations. Red-black: looser, fewer. B-tree: very wide, for disks."], on: ["bal"], o: {"mem":{"l":"AVL and red-black","c":["heights left 3, right 1","difference 2: rotate","difference at most 1 again"],"hl":[2]}},
+      f: [["bal","mem","good","difference 2: rotate"]], note: "balance = height(t.left) - height(t.right) · rotate if abs(balance) > 1", m: ["heights left 3, right 1","difference 2: rotate","difference at most 1 again"],
+      table: [["Tree","Idea","Used in"],["AVL","heights differ by at most 1","much reading"],["red-black","longest way ≤ 2 × shortest","TreeMap, std::map"],["B-tree","many keys per node","database indexes"]] },
+    { tag: "THEORY", n: "Why Python has none", h: "What do you use instead?", 
+      p: ["In Python every node is an object of its own, somewhere in memory, and each comparison a call through the interpreter. A list, on the other hand, holds its pointers side by side, and moving them is one fast copy in C. So `bisect.insort` into a list with ten thousand entries is quicker than a tree written in Python, although on paper it is O(n). Only for very long lists does the moving win against you.",
+          "The package `sortedcontainers` uses exactly this: a list of short lists, each up to about two thousand long. Inserting moves only within one short list. It is written in pure Python, and its author measured it as competitive with tree modules written in C. So for work: a `dict` for equality, `sorted()` once if the data no longer changes, `bisect` for smaller sorted lists, `SortedList` or `SortedDict` for much that changes, and a heap if you only ever need the smallest one."],
+      c: ["key","Do not write a tree for production in Python. Say so, and still be able to write one."], on: ["py"], o: {"mem":{"l":"Why Python has none","c":["sorted and changing","list + bisect, or SortedList","no node objects"],"hl":[2]}},
+      f: [["py","mem","good","list + bisect, or SortedList"]], note: "from sortedcontainers import SortedList · bisect.insort(a, x)", m: ["sorted and changing","list + bisect, or SortedList","no node objects"],
+      table: [["Need","Take"],["is it there?","`dict`, `set`"],["only the smallest","`heapq`"],["sorted, small or rarely changed","list + `bisect`"],["sorted, large, changing","`SortedList`, `SortedDict`"]] },
+    { tag: "CASE", n: "Common ancestor again", h: "How does the order make old tasks easier?", 
+      p: ["In a normal tree the lowest common ancestor needs a walk through everything. In a search tree the order shows the way. If both values are smaller than the node, both are on the left: go left. If both are larger, go right. Otherwise the ways part here, or one of the two is this node itself: found. A loop with two comparisons, O(h) time, and no memory at all.",
+          "So the first question for every task about a search tree is: what does the order save me here? Two values with the sum k: two pointers, one from the smallest upwards, one from the largest downwards, each an in-order walk. The smallest difference between any two values: only neighbours in the in-order sequence can be it. Sorted list to tree: middle as root. If your solution would work just the same on an unordered tree, you have probably missed something, and the interviewer will ask about it."],
+      c: ["key","Always ask what the order allows you to leave out."], on: ["ops"], o: {"mem":{"l":"Common ancestor again","c":["1 and 3 in the tree with root 4","both smaller: left; at 2 they part","2"],"hl":[2]}},
+      f: [["ops","mem","good","both smaller: left; at 2 they part"]], note: "while not lo <= node.val <= hi: node = node.left if hi < node.val else node.right", m: ["1 and 3 in the tree with root 4","both smaller: left; at 2 they part","2"] },
+    { tag: "CASE", n: "In real work", h: "Where do you meet search trees without writing them?", 
+      p: ["Each index in a database is an ordered tree, mostly a B-tree. This explains things that look like magic otherwise: why `WHERE price BETWEEN 10 AND 20` and `ORDER BY price` can use the same index, why `LIKE 'ab%'` can be fast but `'%ab'` cannot, and why an index over (country, city) does not help for a search only by city. In each case the question is whether the hits stand side by side in the order.",
+          "In Python code it is mostly small structures: price levels (“up to 100 pieces this price”), shifts, IP ranges, versions. For these a sorted list and `bisect` are right: `bisect_right(limits, x) - 1` gives the interval in which x lies. And consistent hashing, with which caches distribute their keys over servers, is nothing but the search for the next larger point on a ring: the ceiling again, this time on a list."],
+      c: ["key","A database index is an ordered tree: whatever stands side by side in the order is fast."], on: ["py"], o: {"mem":{"l":"In real work","c":["price for 250 pieces, limits 1, 100, 500","bisect_right gives 2, minus 1","level 1: from 100"],"hl":[2]}},
+      f: [["py","mem","good","bisect_right gives 2, minus 1"]], note: "i = bisect.bisect_right(limits, x) - 1", m: ["price for 250 pieces, limits 1, 100, 500","bisect_right gives 2, minus 1","level 1: from 100"] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“Check whether this is a valid search tree.”", 
+      p: ["“May values be equal? I assume no. The tempting answer compares each node with its children; this is not enough, and here is a counterexample: 10, 5, 12. The rule is about whole subtrees. So I hand down a lower and an upper limit. At the left child the upper limit becomes my value, at the right child the lower one.” Then you write three lines, and say: O(n) time, O(h) memory for the calls.",
+          "Then comes the follow-up: “Another way?” In-order must be strictly increasing; I remember only the previous value. “And if the tree is very deep?” In-order with a stack of my own. “Would you use such a tree in Python?” No: `bisect` or `sortedcontainers`, and here is why. Someone who names the counterexample themselves before being asked makes the best impression: it shows they have understood the rule and not learned the solution by heart."],
+      c: ["key","Name the counterexample first, then the limits, then the costs, then the second way."], on: ["rule"], o: {"mem":{"l":"A task aloud","c":["“left smaller, right larger?”","10, 5, 12","“for whole subtrees: limits”"],"hl":[2]}},
+      f: [["rule","mem","good","10, 5, 12"]], note: "prev = -inf; for v in inorder(t): if v <= prev: return False; prev = v", m: ["“left smaller, right larger?”","10, 5, 12","“for whole subtrees: limits”"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Left subtree smaller, right subtree larger, at each node and for everything below it. Search, insert, delete, next larger: one way from top to bottom, O(h). Write changes with the pattern `t.left = f(t.left)` and `return t`. When deleting with two children, the smallest one from the right moves up. Validate with limits or with in-order.",
+          "The height decides everything. Sorted input makes a chain; rotations keep the tree flat without changing the order. AVL, red-black and B-trees are three answers to the question when to repair. In Python you take a `dict` for equality, a heap for the smallest one, `bisect` or `SortedList` for order. And in the database you use such a tree each day, as an index."],
+      c: ["key","Order rule for whole subtrees; everything costs O(h); balancing keeps h at log n."], on: ["rule"], o: {"mem":{"l":"The rules","c":["tasks with “next”, “between”, “k-th”","think of order","tree, bisect, index"],"hl":[2]}},
+      f: [["rule","mem","good","think of order"]], note: "test: empty, one node, sorted input, 10-5-12", m: ["tasks with “next”, “between”, “k-th”","think of order","tree, bisect, index"],
+      table: [["Operation","Balanced","Chain"],["search, insert, delete","O(log n)","O(n)"],["smallest, next larger","O(log n)","O(n)"],["in-order","O(n)","O(n)"]] },
+  ],
+  code: { title: 'PYTHON', name: "search_tree.py", src: `from math import inf
+
+class Node:
+    def __init__(self, val, left=None, right=None):
+        self.val, self.left, self.right = val, left, right
+
+def insert(t, v):
+    if t is None:
+        return Node(v)
+    if v < t.val:
+        t.left = insert(t.left, v)
+    elif v > t.val:
+        t.right = insert(t.right, v)
+    return t                                    # never forget this line
+
+def delete(t, v):
+    if t is None:
+        return None
+    if v < t.val:
+        t.left = delete(t.left, v)
+    elif v > t.val:
+        t.right = delete(t.right, v)
+    elif not t.left or not t.right:
+        return t.left or t.right                # leaf or one child
+    else:
+        s = t.right
+        while s.left:
+            s = s.left                          # smallest on the right
+        t.val = s.val
+        t.right = delete(t.right, s.val)
+    return t
+
+def inorder(t):
+    return inorder(t.left) + [t.val] + inorder(t.right) if t else []
+
+def ceiling(t, x):
+    best = None
+    while t:
+        if t.val >= x:
+            best, t = t.val, t.left             # fits, but maybe there is a better one
+        else:
+            t = t.right
+    return best
+
+def between(t, lo, hi):
+    if t:
+        if t.val > lo:
+            yield from between(t.left, lo, hi)
+        if lo <= t.val <= hi:
+            yield t.val
+        if t.val < hi:
+            yield from between(t.right, lo, hi)
+
+root = None
+for v in [40, 20, 60, 10, 30, 50, 70, 55]:
+    root = insert(root, v)
+print("sorted:", inorder(root))
+print("ceiling of 45, 60, 71:", ceiling(root, 45), ceiling(root, 60), ceiling(root, 71))
+print("between 25 and 55:", list(between(root, 25, 55)))
+for v in (10, 60, 40, 99):                      # leaf, two children, root, not there
+    root = delete(root, v)
+    print(f"without {v}:", inorder(root), "root", root.val)
+
+def children_only(t):                           # the tempting, wrong test
+    return t is None or ((not t.left or t.left.val < t.val) and (not t.right or t.right.val > t.val)
+                         and children_only(t.left) and children_only(t.right))
+
+def valid(t, lo=-inf, hi=inf):
+    return t is None or (lo < t.val < hi and valid(t.left, lo, t.val) and valid(t.right, t.val, hi))
+
+trap = Node(10, Node(5, None, Node(12)), Node(15))
+print("trap: children only", children_only(trap), "| with limits", valid(trap), "| in-order", inorder(trap))`, out: `sorted: [10, 20, 30, 40, 50, 55, 60, 70]
+ceiling of 45, 60, 71: 50 60 None
+between 25 and 55: [30, 40, 50, 55]
+without 10: [20, 30, 40, 50, 55, 60, 70] root 40
+without 60: [20, 30, 40, 50, 55, 70] root 40
+without 40: [20, 30, 50, 55, 70] root 50
+without 99: [20, 30, 50, 55, 70] root 50
+trap: children only True | with limits False | in-order [5, 12, 10, 15]
+` },
+  codes: [{ title: 'PYTHON', name: "avl.py", src: `import random
+
+class Node:
+    __slots__ = "val", "left", "right", "h"
+    def __init__(self, val):
+        self.val, self.left, self.right, self.h = val, None, None, 1
+
+def h(t):
+    return t.h if t else 0
+
+def fix(t):
+    t.h = 1 + max(h(t.left), h(t.right))
+    return t
+
+def rotate_left(t):
+    r = t.right
+    t.right, r.left = r.left, t                 # the middle part changes its parent
+    fix(t)
+    return fix(r)
+
+def rotate_right(t):
+    l = t.left
+    t.left, l.right = l.right, t
+    fix(t)
+    return fix(l)
+
+def insert(t, v, balance=True):
+    if t is None:
+        return Node(v)
+    if v < t.val:
+        t.left = insert(t.left, v, balance)
+    elif v > t.val:
+        t.right = insert(t.right, v, balance)
+    fix(t)
+    if not balance:
+        return t
+    diff = h(t.left) - h(t.right)
+    if diff > 1:
+        if h(t.left.left) < h(t.left.right):    # bent inwards: straighten first
+            t.left = rotate_left(t.left)
+        return rotate_right(t)
+    if diff < -1:
+        if h(t.right.right) < h(t.right.left):
+            t.right = rotate_right(t.right)
+        return rotate_left(t)
+    return t
+
+def show(t):
+    return f"({show(t.left)}{t.val}{show(t.right)})" if t else ""
+
+def build(values, balance):
+    t = None
+    for v in values:
+        t = insert(t, v, balance)
+    return t
+
+print("1 2 3 without:", show(build([1, 2, 3], False)))
+print("1 2 3 with:   ", show(build([1, 2, 3], True)))
+print("1 3 2 with:   ", show(build([1, 3, 2], True)), "double rotation")
+random.seed(1)
+shuffled = random.sample(range(500), 500)
+print("500 values      simple  AVL")
+print("sorted      ", f"{h(build(range(500), False)):8}{h(build(range(500), True)):5}")
+print("shuffled    ", f"{h(build(shuffled, False)):8}{h(build(shuffled, True)):5}")`, out: `1 2 3 without: (1(2(3)))
+1 2 3 with:    ((1)2(3))
+1 3 2 with:    ((1)2(3)) double rotation
+500 values      simple  AVL
+sorted            500    9
+shuffled           17   10
+` }, { title: 'PYTHON', name: "in_python.py", src: `from bisect import bisect_left, bisect_right, insort
+
+limits, prices = [1, 100, 500], [9.90, 8.50, 7.20]       # from this number of pieces on
+def price(n):
+    return prices[bisect_right(limits, n) - 1]
+print("price per piece:", {n: price(n) for n in (1, 99, 100, 250, 500)})
+
+shifts = []
+for start in (14, 6, 22, 10):
+    insort(shifts, start)
+print("sorted all the time:", shifts)
+print("next after 11:", shifts[bisect_right(shifts, 11)], "| last before 11:", shifts[bisect_left(shifts, 11) - 1])
+print("between 8 and 15:", shifts[bisect_left(shifts, 8):bisect_right(shifts, 15)])
+
+class Ring:                                              # consistent hashing: ceiling on a ring
+    def __init__(self, points):
+        self.points = sorted(points)                     # (position, server)
+    def server(self, pos):
+        i = bisect_left(self.points, (pos,))
+        return self.points[i % len(self.points)][1]      # behind the last one: back to the first
+ring = Ring([(10, "a"), (40, "b"), (80, "c")])
+print("ring:", {p: ring.server(p) for p in (5, 10, 11, 60, 95)})`, out: `price per piece: {1: 9.9, 99: 9.9, 100: 8.5, 250: 8.5, 500: 7.2}
+sorted all the time: [6, 10, 14, 22]
+next after 11: 14 | last before 11: 10
+between 8 and 15: [10, 14]
+ring: {5: 'a', 10: 'a', 11: 'b', 60: 'c', 95: 'a'}
+` }, { title: 'PYTHON', name: "sorted_list.py", lib: "sortedcontainers", src: `from sortedcontainers import SortedDict, SortedList
+
+s = SortedList([30, 10, 20])
+s.add(15)
+s.remove(30)
+print(s, "| smallest", s[0], "| third", s[2], "| how many below 18:", s.bisect_left(18))
+print("between 12 and 20:", list(s.irange(12, 20)))
+
+book = SortedDict({101: "order A", 99: "order B", 103: "order C"})
+print("best price:", book.peekitem(0), "| from 100 on:", list(book.irange(100)))`, out: `SortedList([10, 15, 20]) | smallest 10 | third 20 | how many below 18: 2
+between 12 and 20: [15, 20]
+best price: (99, 'order B') | from 100 on: [101, 103]
+` }],
+  quiz: [["Root 10, left child 5, and 5 has 12 as its right child. Is this a search tree?",["Yes, every parent fits its children","No, 12 stands in the left subtree of 10","Only if it is balanced"],1,"The rule is about whole subtrees. A search for 12 goes right at 10 and never finds it."],["What does a rotation change?",["Height and three pointers, not the in-order sequence","The values in the nodes","The order of the values"],0,"That is why it can be used at any time to make the tree flatter."],["You need a sorted collection in Python that changes often. What do you take?",["A red-black tree of your own","`dict` with `sorted()` before each access","`SortedList` from sortedcontainers, or `bisect` on a small list"],2,"Lists keep their pointers side by side. Node objects in pure Python are slow."]],
+  cheat: ["Rule: whole left subtree < node < whole right subtree. In-order is sorted.","Insert: `t.left = insert(t.left, v)`, then `return t`. New values are leaves.","Delete with two children: copy the smallest from the right, delete it there.","Validate: hand down limits `lo < val < hi`, or check that in-order is strictly increasing.","Next larger: if `val >= x`, note it and go left, otherwise go right.","Everything costs O(h). Sorted input: chain, h = n. Balanced: h = log n.","Rotation: `r = t.right; t.right, r.left = r.left, t`. AVL, red-black and B-tree use it or split nodes.","Python: `dict` (equal), `heapq` (smallest), `bisect` (small, sorted), `SortedList` (large, changing)."],
+}),
+/* == end bst-balanced == */
 };
