@@ -627,201 +627,6 @@ async def invoice_task(order_id: int) -> None:
   cheat: ["RQ: `queue.enqueue(func, 17)`, only Redis/Valkey, new process per job, timeout 180 s, no retries unless `Retry(…)`, pickle.","Dramatiq: `@dramatiq.actor`, `f.send(17)`. Late confirmation, 20 retries with backoff, 10 minutes, dead letters by default.","ARQ: async with Redis, maintenance mode. Taskiq: async, types and dependencies like FastAPI, version 0.x.","Table: job in the same transaction, `FOR UPDATE SKIP LOCKED`; ready-made: Procrastinate.","Four questions: when does it confirm, what does it repeat, when does it give up, where do the failed ones go?","Computing → processes. Waiting → threads or async. One blocking call stops an async worker.","Never a bare Redis list: `BRPOP` removes the message before the work.","Tasks are thin shells around normal functions. Changing: both systems, a switch per task, the old one last."],
 }),
 /* == end rq-dramatiq-arq == */
-/* == celery-reliability == */
-'celery-reliability': lesson({
-  min: 35,
-  learn: ["Say when a message is confirmed and what gets lost or repeated then","Write tasks that may run twice without damage","Retry the right errors, with growing pauses","Set time limits and know the visibility timeout","Catch tasks that kill every worker","Shut workers down without losing work"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["broker","Broker","queue","keeps until confirmed"],["worker","Worker","gear","may die at any time"],["world","Outside world","cloud","mail, bank, database"],["guard","Protection","shield","keys, limits, retries"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "The invoice that never came", h: "Who has lost it?", 
-      p: ["Ann has paid, but no invoice comes. The log says that the task was sent. No error anywhere. What happened: the worker had taken the message and confirmed it. While it made the PDF, the server was restarted for an update. The message was gone from the broker, and the work was not finished. A week later the opposite happens: a customer receives the same invoice twice, since somebody has “made the tasks safe”.",
-          "Both are the same question: **when** is the message confirmed? Before the work, then it can get lost. After it, then it can run twice. There is no third possibility, since no broker can know whether your mail has gone out. Exactly once does not exist as a delivery, only as an effect, and you must build that yourself. This lesson shows how: late confirmation, tasks that tolerate being repeated, sensible retries and limits."],
-      c: ["key","Confirm first: can get lost. Confirm later: can run twice. “Exactly once” you have to build yourself."], on: ["worker"], o: {"mem":{"l":"The invoice that never came","c":["worker takes the message, server restarts","already confirmed","the invoice is gone, without an error"],"hl":[2]}},
-      f: [["worker","mem","good","already confirmed"]], note: "at most once  –  or  –  at least once", m: ["worker takes the message, server restarts","already confirmed","the invoice is gone, without an error"] },
-    { tag: "CONCEPT", n: "acks_late", h: "When does the broker forget the message?", 
-      p: ["By default Celery confirms **before** the function runs. If the worker dies in between, the task is lost: *at most once*. With `acks_late=True` it confirms **afterwards**. As long as no confirmation comes, the broker regards the message as “in work” and gives it to somebody else if the connection breaks off: *at least once*. For an invoice you want this, for “refresh the live price” the default is fine.",
-          "There is a trap. If only the child process dies, for example killed for a lack of memory, the main process is still alive, and it confirms in spite of `acks_late`. The reason is caution: the same task could kill the next child as well. With `task_reject_on_worker_lost=True` it goes back to the queue; then you need a protection against endless loops. Since 5.7 there is the better option `task_retry_on_worker_lost`: it is repeated like a normal retry, counted, and after `max_retries` it is a failure."],
-      c: ["key","`acks_late=True`: at least once. A killed child is a special case: `task_retry_on_worker_lost`."], on: ["broker"], o: {"mem":{"l":"acks_late","c":["acks_late=True, server dies in the middle","no confirmation arrives","the broker hands the message to another worker"],"hl":[2]}},
-      f: [["broker","mem","good","no confirmation arrives"]], note: "@app.task(acks_late=True, reject_on_worker_lost=False)", m: ["acks_late=True, server dies in the middle","no confirmation arrives","the broker hands the message to another worker"],
-      table: [["Setting","If the worker dies"],["default","task lost"],["`acks_late`","runs again (whole worker gone)"],["+ `task_reject_on_worker_lost`","also if only a child dies, without a limit"],["+ `task_retry_on_worker_lost` (5.7)","the same, counted as a retry"]] },
-    { tag: "PROBLEM", n: "The visibility timeout", h: "Why does my report run five times?", 
-      p: ["RabbitMQ notices when a connection breaks, and then hands the message out again. Redis knows no such thing. So Celery uses a clock: if a message is not confirmed within the **visibility timeout**, one hour by default, it counts as lost and is delivered again. Now take a report that runs for 80 minutes, with `acks_late`. After an hour the second worker starts the same report, after two hours a third. All of them are healthy, and all do the same.",
-          "The same happens with `countdown` or `eta` of more than an hour: the worker holds the message in its memory, does not confirm it, and the clock runs. So the timeout must be longer than the longest task and the longest delay. Better: no long delays through the broker, but a row in the database and a regular job that looks for what is due. And split long tasks. RabbitMQ has a limit too: quorum queues wait 30 minutes for a confirmation by default, and then hand the message out again."],
-      c: ["warn","With Redis a task that runs longer than the visibility timeout is started a second time, while the first one is running."], bad: ["broker"], o: {"mem":{"l":"The visibility timeout","c":["report of 80 minutes, timeout 60","not confirmed after an hour","a second worker begins the same report"],"hl":[2]}},
-      f: [["broker","mem","bad","not confirmed after an hour"]], note: "broker_transport_options = {\"visibility_timeout\": 4 * 3600}", m: ["report of 80 minutes, timeout 60","not confirmed after an hour","a second worker begins the same report"] },
-    { tag: "SOLUTION", n: "Idempotent tasks", h: "How may a task run twice?", 
-      p: ["A task is **idempotent** if running it twice has the same effect as once. `UPDATE orders SET status = 'paid'` is so by itself. `stock = stock - 1` is not. The usual way: check at the beginning whether the work has already been done. `if order.invoice_sent_at: return`. It helps against a repetition later, but not against two at the same moment: both look, both see nothing, both send. So let the database decide, since only it can do “check and write” in one step.",
-          "Take a table with a unique key, `INSERT INTO sent (key) VALUES ('invoice:17') ON CONFLICT DO NOTHING`. Whoever inserts the row does the work, the other one stops. Or a conditional update, `UPDATE … SET state = 'sending' WHERE id = 17 AND state = 'new'`, and look at the number of changed rows. The key comes from the **business**, `invoice:17`, and not from the task id, because the same invoice can also be sent through a second call."],
-      c: ["key","Let the database decide who does the work: unique key or conditional update. The key comes from the business."], on: ["guard"], o: {"mem":{"l":"Idempotent tasks","c":["two workers, INSERT 'invoice:17'","one succeeds, the other changes 0 rows","exactly one mail"],"hl":[2]}},
-      f: [["guard","mem","good","one succeeds, the other changes 0 rows"]], note: "UPDATE orders SET state = 'sending' WHERE id = 17 AND state = 'new'", m: ["two workers, INSERT 'invoice:17'","one succeeds, the other changes 0 rows","exactly one mail"] },
-    { tag: "PROBLEM", n: "The gap that remains", h: "Mail sent, then crashed: what now?", 
-      p: ["The worker inserts the key, sends the mail and dies before it can note “sent”. Or it dies before the mail. From outside both look the same: key present, no end mark. No database transaction can include a mail server. So you must decide which mistake is the smaller one. For a mail: rather twice than never. For a payment: rather ask than twice. This decision belongs to the business and not in a configuration file.",
-          "Good partners help. Stripe and many others accept an **idempotency key**: you send the same key with each attempt, and they carry out the payment only once and give the first answer again. Then a repetition is harmless, and the gap is closed. If a partner has no such thing, ask before the second attempt: “Is there already a transfer with the reference 17?” So the order is always: note what you intend, do it with a fixed key, note that it is done."],
-      c: ["warn","Between “done outside” and “noted here” there is always a gap. Close it with an idempotency key at the partner."], bad: ["world"], o: {"mem":{"l":"The gap that remains","c":["charge(…, idempotency_key=\"order-17\")","crash, second attempt with the same key","the bank answers with the first payment"],"hl":[2]}},
-      f: [["world","mem","bad","crash, second attempt with the same key"]], note: "note the intention → act with a fixed key → note the end", m: ["charge(…, idempotency_key=\"order-17\")","crash, second attempt with the same key","the bank answers with the first payment"] },
-    { tag: "CONCEPT", n: "Retries", h: "Which errors do you try again?", 
-      p: ["Repeat only what can go away by itself: timeouts, connection errors, 429, 502, 503. A wrong address or a KeyError stays wrong at the tenth attempt; let it fail at once, so that somebody sees it. `autoretry_for=(ConnectionError, Timeout)` lists the good candidates. `autoretry_for=(Exception,)` is convenient and makes each programming error run through all attempts, for hours. The default is `max_retries=3` with three minutes in between.",
-          "The pause has to grow. If the mail server is overloaded, a thousand workers with a retry each second make it worse. `retry_backoff=True` waits 1, 2, 4, 8 … seconds, up to `retry_backoff_max`, 600. `retry_jitter`, on by default, takes a random value below that, so that not all come back in the same second. If the answer contains `Retry-After`, obey it: `raise self.retry(countdown=30)`. A retry is a new message with the same id. The child is free in the meantime."],
-      c: ["key","Only errors that pass, growing pauses, with chance, and an end."], on: ["guard"], o: {"mem":{"l":"Retries","c":["503 from the mail server","backoff 1, 2, 4, 8 … with jitter","the server gets time to recover"],"hl":[2]}},
-      f: [["guard","mem","good","backoff 1, 2, 4, 8 … with jitter"]], note: "@app.task(autoretry_for=(Timeout,), retry_backoff=True, max_retries=6)", m: ["503 from the mail server","backoff 1, 2, 4, 8 … with jitter","the server gets time to recover"],
-      table: [["Error","Do"],["timeout, 502, 503, connection","retry with backoff"],["429 with `Retry-After`","wait exactly that long"],["400, 404, KeyError","fail at once"],["payment, answer unknown","only with an idempotency key"]] },
-    { tag: "CONCEPT", n: "Time limits", h: "What if a task hangs?", 
-      p: ["A request without a timeout can wait for ever. The child is occupied, then the second, the fourth, and at some time the worker does nothing any more, although all processes are alive. So first: each network call gets its own timeout. That is the precise tool, as you know there what failed. Second, as a net: `task_soft_time_limit=270` raises `SoftTimeLimitExceeded` in the task, and you can tidy up. `task_time_limit=300` kills the child.",
-          "Set both globally, and larger only for those tasks that need it. The limits belong together in a chain: timeout of the call < soft limit < hard limit < visibility timeout. If one of them is out of order, you get the effects of the previous steps, such as a second start while the first is still running. Beware: with the pools `threads` and `gevent` the limits do not work in the same way, since a thread cannot be killed. There the timeouts of the calls are the only net."],
-      c: ["key","call timeout < soft limit < hard limit < visibility timeout."], on: ["worker"], o: {"mem":{"l":"Time limits","c":["requests.get(url) without a timeout","4 children wait for ever","the worker looks healthy and does nothing"],"hl":[2]}},
-      f: [["worker","mem","good","4 children wait for ever"]], note: "task_soft_time_limit = 270;  task_time_limit = 300", m: ["requests.get(url) without a timeout","4 children wait for ever","the worker looks healthy and does nothing"] },
-    { tag: "PROBLEM", n: "The poison task", h: "Why do all workers restart in turn?", 
-      p: ["A customer uploads a picture with 40,000 by 40,000 pixels. The task loads it, memory runs out, and the system kills the process. The message comes back, the next worker takes it, and dies as well. One single message keeps the whole fleet busy, and behind it the queue grows. That is a **poison message**. A normal exception does no harm of this kind, it is only a failed task. Dangerous are those that take the process with them.",
-          "The protection is a counter that survives the death. Quorum queues in RabbitMQ count deliveries, and since 4.0 they give up after twenty by default, dropping the message or moving it to a dead-letter queue. With `task_retry_on_worker_lost` Celery counts by itself. With Redis you can count in your own table at the beginning: attempt 4, so mark it as failed and stop. Whatever has failed for good goes to a place that somebody looks at, with an alarm. And of course check the size before loading."],
-      c: ["warn","A task that kills its process comes back for ever unless something outside the process counts."], bad: ["worker"], o: {"mem":{"l":"The poison task","c":["picture of 40,000 × 40,000","out of memory, message comes back","worker after worker dies"],"hl":[2]}},
-      f: [["worker","mem","bad","out of memory, message comes back"]], note: "x-delivery-limit: 20, x-dead-letter-exchange: failed", m: ["picture of 40,000 × 40,000","out of memory, message comes back","worker after worker dies"] },
-    { tag: "CONCEPT", n: "Shutting down", h: "What happens at each deployment?", 
-      p: ["You deploy ten times a day, so workers are stopped ten times. On SIGTERM a worker does a **warm shutdown**: it takes no new messages, finishes the running tasks, and ends. The platform does not wait for ever: Kubernetes sends SIGKILL after 30 seconds by default. If your tasks run for up to five minutes, set `terminationGracePeriodSeconds` to more than that, or you lose work with every release, if it was not confirmed late.",
-          "Since 5.5 there is the **soft shutdown** in addition: `worker_soft_shutdown_timeout=20` gives the running tasks these seconds when a cold shutdown was requested, and then puts back what is not finished. Helpful with Redis, where otherwise the visibility timeout would have to pass. The other half: old and new code run at the same time. A new parameter needs a default value, and a removed task must still exist for one release, since its messages are still in the queue."],
-      c: ["key","SIGTERM: finish and go. Give the platform more time than the longest task. Messages outlive releases."], on: ["worker"], o: {"mem":{"l":"Shutting down","c":["deploy, SIGTERM","no new messages, finish the running ones","after 30 s SIGKILL, if you have not set more"],"hl":[2]}},
-      f: [["worker","mem","good","no new messages, finish the running ones"]], note: "def send_invoice(order_id, lang=\"en\"):   # new parameter with a default", m: ["deploy, SIGTERM","no new messages, finish the running ones","after 30 s SIGKILL, if you have not set more"] },
-    { tag: "TRADE-OFF", n: "How safe does it have to be?", h: "Do I need all of it for each task?", 
-      p: ["No. Ask two questions for each task: what does it cost if it never runs? What if it runs twice? A lost thumbnail is made again at the next visit: default settings. A welcome mail twice is embarrassing, never is worse: `acks_late`, retries and a unique key. A payment twice costs money and trust: all of the above, an idempotency key at the bank, and an outbox so that it cannot get lost before the broker either.",
-          "Then a third protection that people like to forget: a **reconciliation**. A job each night looks for paid orders without an invoice that are older than an hour, and sends them again. Because the tasks are idempotent, that is harmless. This simple query finds everything that has slipped through somewhere, also through mistakes nobody has thought of. With such a net you can keep the rest simpler. Many teams build five mechanisms and leave out this one."],
-      c: ["key","Ask per task: never? twice? And a nightly comparison catches what all else has missed."], on: ["guard"], o: {"mem":{"l":"How safe does it have to be?","c":["paid, older than an hour, no invoice","nightly query","send again, harmless since idempotent"],"hl":[2]}},
-      f: [["guard","mem","good","nightly query"]], note: "SELECT id FROM orders WHERE paid AND invoice_sent_at IS NULL", m: ["paid, older than an hour, no invoice","nightly query","send again, harmless since idempotent"],
-      table: [["Task","Never","Twice","Needs"],["thumbnail","harmless","harmless","nothing"],["invoice mail","bad","embarrassing","`acks_late`, key"],["payment","very bad","very bad","outbox, key at the bank"]] },
-    { tag: "CASE", n: "One line at a time", h: "How does a task become reliable?", 
-      p: ["Version 1: `mail(order)`. Lost at a restart. Version 2: `acks_late=True`; now nothing is lost, but there are doubles. Version 3: a row with a unique key per invoice; the double finds it and stops. Version 4: the mail server is down for ten minutes; `autoretry_for` with backoff. But the key has already been inserted, so the retry finds it and stops, and the mail is never sent. That is the classic mistake in combining the two.",
-          "Version 5: the row has a state. `sending` with a time, then `sent`. A repetition may take over if the state is `failed`, or if `sending` is older than the time limit, because then the first one is dead. Only `sent` ends everything. This is what the first program below does, with crashes at every possible place. Watch the numbers: with version 1 mails are missing, with version 2 there are too many, and with version 5 everyone gets one, except for the honest gap directly after sending."],
-      c: ["key","The key needs a state: sending, sent, failed. Otherwise the retry blocks itself."], on: ["guard"], o: {"mem":{"l":"One line at a time","c":["key inserted, mail server down, retry","key exists: stop","never sent; with a state it goes on"],"hl":[2]}},
-      f: [["guard","mem","good","key exists: stop"]], note: "state = 'sending' AND since < now() - interval '5 minutes'  →  take over", m: ["key inserted, mail server down, retry","key exists: stop","never sent; with a state it goes on"] },
-    { tag: "INTERVIEW", n: "“Exactly once, please”", h: "How do you answer?", 
-      p: ["“Delivery exactly once does not exist, since the worker can die between the effect and the confirmation. I choose at least once with `acks_late` and make the effect happen once: a business key with a unique constraint and a state, and at the bank an idempotency key. What still slips through is found by a nightly comparison.” That is the whole lesson in four sentences, and it is what interviewers want to hear about any message system.",
-          "Often there follows: “Why does your task run twice with Redis?” Visibility timeout shorter than the task or the countdown. “What do you retry?” Errors that pass, with backoff, jitter and an end. “One message kills all workers?” Count deliveries outside the process, dead-letter queue, alarm. “What happens at a deployment?” Warm shutdown, enough time, and compatible parameters. If you name for each answer what remains open, you sound experienced."],
-      c: ["key","At least once as delivery, exactly once as effect. And name the gap that remains."], on: ["guard"], o: {"mem":{"l":"“Exactly once, please”","c":["“How do you guarantee exactly once?”","delivery: no; effect: yes","key, state, idempotency at the partner"],"hl":[2]}},
-      f: [["guard","mem","good","delivery: no; effect: yes"]], note: "at least once + idempotent = once for the customer", m: ["“How do you guarantee exactly once?”","delivery: no; effect: yes","key, state, idempotency at the partner"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["Decide consciously between lost and double. For everything that matters: `acks_late`, and a task that tolerates repetition, with a business key and a state in the database. Repeat only errors that pass, with growing and random pauses and an end. Limits in the right order: call, soft, hard, visibility. A counter outside of the process protects from poison messages.",
-          "Let workers finish at a deployment, and remember that messages are older than your newest code. In the end a nightly comparison looks for what is missing. All this holds for each queue, also for RabbitMQ, Kafka and SQS; only the names differ. One task alone is now reliable. The next lesson joins several: one after the other, at the same time, and every morning at six."],
-      c: ["key","Late confirmation + idempotent + limits + comparison. The names change, the ideas stay."], on: ["guard"], o: {"mem":{"l":"The rules","c":["a task that matters","never? twice? hangs? kills?","one protection for each question"],"hl":[2]}},
-      f: [["guard","mem","good","never? twice? hangs? kills?"]], note: "acks_late, key with state, backoff, time limits, nightly query", m: ["a task that matters","never? twice? hangs? kills?","one protection for each question"] },
-  ],
-  code: { title: 'PYTHON', name: "crash_test.py", src: `import random
-
-class Crash(Exception): ...
-
-def simulate(version, orders=2000, seed=1):
-    """Workers die at random places. Returns how many customers got 0, 1 or more mails."""
-    rng = random.Random(seed)
-    mails, state = dict.fromkeys(range(orders), 0), {}
-
-    def maybe_crash():
-        if rng.random() < 0.05:
-            raise Crash
-
-    def send_mail(order):
-        if rng.random() < 0.10:
-            raise ConnectionError
-        mails[order] += 1
-
-    def early(order):
-        maybe_crash(); send_mail(order); maybe_crash()
-
-    def key_only(order):
-        if order in state: return
-        state[order] = "seen"
-        maybe_crash(); send_mail(order); maybe_crash()
-
-    def key_with_state(order):
-        if state.get(order) == "sent": return
-        state[order] = "sending"                       # 'sending' of a dead worker may be taken over
-        maybe_crash(); send_mail(order); maybe_crash()
-        state[order] = "sent"
-
-    task, late = {"early ack": (early, False), "late ack": (early, True),
-                  "late + key": (key_only, True), "late + key with state": (key_with_state, True)}[version]
-    for order in range(orders):
-        deliveries = 2 if late and rng.random() < 0.05 else 1        # the broker sometimes delivers twice
-        while deliveries:
-            deliveries -= 1
-            try:
-                task(order)
-            except (Crash, ConnectionError):
-                deliveries += late                     # not confirmed: it comes again
-    counts = list(mails.values())
-    return counts.count(0), counts.count(1), sum(c > 1 for c in counts)
-
-print(f"{'':24}{'none':>6}{'one':>6}{'more':>6}")
-for version in "early ack", "late ack", "late + key", "late + key with state":
-    print(f"{version:24}{''.join(f'{n:6}' for n in simulate(version))}")`, out: `                          none   one  more
-early ack                  300  1700     0
-late ack                     0  1809   191
-late + key                 304  1696     0
-late + key with state        0  1904    96
-` },
-  codes: [{ title: 'PYTHON', name: "backoff.py", src: `import random
-from collections import Counter
-
-def delay(attempt, factor=1, maximum=600, jitter=True, rng=random):
-    """The pause before the next attempt, as Celery calculates it."""
-    pause = min(maximum, factor * 2 ** attempt)
-    return rng.randrange(pause + 1) if jitter else pause
-
-print("without jitter:", [delay(n, jitter=False) for n in range(12)])
-
-RETRY = {"timeout", 429, 502, 503}
-def decide(error, attempt, max_retries=6):
-    if error not in RETRY: return "fail at once"
-    return "give up, dead letter" if attempt >= max_retries else f"retry in at most {delay(attempt, jitter=False)} s"
-for case in [(503, 0), (503, 5), (503, 6), (404, 0)]:
-    print(f"error {case[0]}, attempt {case[1]}: {decide(*case)}")
-
-rng = random.Random(4)                                 # 1,000 tasks failed in the same second
-for name, jitter in ("no jitter", False), ("jitter", True):
-    seconds = Counter(sum(delay(n, jitter=jitter, rng=rng) for n in range(6)) for _ in range(1000))
-    print(f"{name:10} most requests in one second at the 6th retry: {max(seconds.values())}")`, out: `without jitter: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600]
-error 503, attempt 0: retry in at most 1 s
-error 503, attempt 5: retry in at most 32 s
-error 503, attempt 6: give up, dead letter
-error 404, attempt 0: fail at once
-no jitter  most requests in one second at the 6th retry: 1000
-jitter     most requests in one second at the 6th retry: 38
-` }, { title: 'PYTHON', name: "tasks.py", norun: true, src: `import requests
-from celery import Celery
-
-app = Celery("shop", broker="redis://localhost:6379/0")
-app.conf.update(
-    task_acks_late=True,
-    task_retry_on_worker_lost=True,                                  # 5.7: a killed child counts as a retry
-    task_soft_time_limit=270, task_time_limit=300,
-    broker_transport_options={"visibility_timeout": 3600},           # longer than every limit
-    worker_soft_shutdown_timeout=20,
-)
-
-CLAIM = """
-    INSERT INTO deliveries (key, state, since) VALUES (%s, 'sending', now())
-    ON CONFLICT (key) DO UPDATE SET state = 'sending', since = now()
-    WHERE deliveries.state = 'failed'
-       OR (deliveries.state = 'sending' AND deliveries.since < now() - interval '6 minutes')
-"""
-
-@app.task(name="invoice.send", bind=True, max_retries=6)
-def send_invoice(self, order_id):
-    key = f"invoice:{order_id}"
-    if db.execute(CLAIM, [key]).rowcount == 0:
-        return "already sent, or somebody is just doing it"
-    try:
-        answer = requests.post(MAIL_API, json=build(order_id), headers={"Idempotency-Key": key}, timeout=(3, 20))
-        answer.raise_for_status()
-    except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as error:
-        db.execute("UPDATE deliveries SET state = 'failed' WHERE key = %s", [key])
-        code = getattr(error.response, "status_code", 503)
-        if code not in (429, 502, 503):
-            raise                                                    # wrong address: no retry
-        raise self.retry(exc=error, countdown=min(600, 2 ** self.request.retries * 5))
-    db.execute("UPDATE deliveries SET state = 'sent' WHERE key = %s", [key])` }],
-  quiz: [["What does `acks_late=True` change?",["The task runs later","A message is confirmed only after the work, so it can run again after a crash","Results are stored"],1,"At least once in place of at most once. The task must tolerate repetition."],["With Redis a task of 80 minutes is started again after an hour. Why?",["The worker is too slow","A retry was set","The visibility timeout has passed without a confirmation"],2,"It must be longer than the longest task and the longest countdown."],["Which error do you not repeat?",["404 for a customer that does not exist","503","Connection timeout"],0,"It will still be wrong at the tenth attempt."]],
-  cheat: ["Default: confirmed before the work, can get lost. `acks_late=True`: at least once, can run twice.","Idempotent: business key with unique constraint and a state (sending, sent, failed), decided by the database.","Partner with idempotency key: the same key with each attempt. Otherwise ask before the second attempt.","Retry only what passes: `autoretry_for=(Timeout,)`, `retry_backoff=True`, jitter, `max_retries`.","Order: call timeout < `task_soft_time_limit` < `task_time_limit` < `visibility_timeout`.","Poison task: count outside the process (`task_retry_on_worker_lost`, delivery limit), dead letters, alarm.","Deployment: SIGTERM finishes running tasks; grace period longer than the longest task; new parameters with defaults.","Nightly comparison: what should be done and is not?"],
-}),
-/* == end celery-reliability == */
 /* == rabbitmq-python == */
 'rabbitmq-python': lesson({
   min: 35,
@@ -1260,4 +1065,438 @@ finally:
   cheat: ["Topic = partitions = logs. Event = (topic, partition, offset). Order only within a partition, key decides.","Producer: `acks=all`, `enable.idempotence`, callback `on_delivery`, `poll(0)`, `flush()` at the end.","Group: each partition has one consumer. More consumers than partitions are idle. Other groups read everything.","`enable.auto.commit=False`, commit after the work (offset + 1), per batch, and in `on_revoke`.","Rebalance: `group.protocol=consumer` (Kafka 4.0+). Between two polls at most `max.poll.interval.ms`.","Broken event: into a dead-letter topic with its origin, then go on. Outage: wait, do not put aside.","Exactly once: Kafka to Kafka with transactions. Outside: idempotent, or offset stored with the result.","Watch the lag, in seconds, per partition. Retention deletes unread events too."],
 }),
 /* == end kafka-python == */
+/* == temporal-workflows == */
+'temporal-workflows': lesson({
+  min: 35,
+  learn: ["Say when a chain of tasks becomes too little","Explain how a workflow survives a crash: history and replay","Separate workflow code from activities and keep the first deterministic","Set timeouts, retries and heartbeats for activities","Let a workflow wait for days, for people and for signals","Undo steps with a saga, and change running workflows safely"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["wf","Workflow","branch","the plan, as Python code"],["hist","History","layers","each step that has happened"],["act","Activities","gear","mail, money, network"],["srv","Server","server","timers, queues, state"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "An order takes three weeks", h: "Where is the state of something that takes long?", 
+      p: ["An order in the shop is not finished after one task. Reserve the goods, collect the money, order the parcel. Wait until the parcel service reports it as delivered. Remind the customer after seven days to write a review, unless it was sent back. If the payment fails, release the goods again. All that runs over three weeks, through a dozen deployments and at least one failure of a server.",
+          "With queues it becomes a puzzle: a column `status` with eleven values, a cron job that looks for orders which are stuck, five tasks that start each other, and nobody can read anywhere what the process as a whole is. What you would like to write is one ordinary function, from top to bottom, with `await sleep(7 days)` in the middle. **Durable execution** makes just that possible. The best-known system for it is **Temporal**, and this lesson shows how it works and what it asks of you."],
+      c: ["key","One function describes the whole process, and it survives restarts, deployments and weeks of waiting."], on: ["wf"], o: {"mem":{"l":"An order takes three weeks","c":["reserve, pay, ship, wait 7 days, remind","one readable function","instead of eleven values of status and a cron job"],"hl":[2]}},
+      f: [["wf","mem","good","one readable function"]], note: "temporalio 1.38 · pip install temporalio · temporal server start-dev", m: ["reserve, pay, ship, wait 7 days, remind","one readable function","instead of eleven values of status and a cron job"] },
+    { tag: "CONCEPT", n: "Workflow and activity", h: "What belongs where?", 
+      p: ["You divide your code in two. The **workflow** is the plan: which step comes when, what happens in case of an error, how long to wait. It does nothing itself: no network, no database, no file. The **activities** do the work: collect money, send a mail, write a row. They are ordinary functions, may do anything, may fail, and are repeated. The workflow calls them with `workflow.execute_activity(…)`.",
+          "Both run in your own process, the **worker**, which you start and deploy like a Celery worker. The Temporal **server** executes none of your code. It keeps the state, manages timers and task queues, and tells workers what is to be done next. So there are three parts: the server, your workers, and the clients that start a workflow, for example your FastAPI app. Between them go only the names, arguments and results, as JSON."],
+      c: ["key","Workflow: decides, touches nothing outside. Activity: works, may fail. Server: remembers."], on: ["act"], o: {"mem":{"l":"Workflow and activity","c":["collect money","network, can fail","activity; “first pay, then ship” is the workflow"],"hl":[2]}},
+      f: [["act","mem","good","network, can fail"]], note: "await workflow.execute_activity(charge, order, start_to_close_timeout=timedelta(seconds=30))", m: ["collect money","network, can fail","activity; “first pay, then ship” is the workflow"],
+      table: [["Part","Runs where","May do"],["workflow","in your worker","decide, wait"],["activity","in your worker","everything"],["server","on its own","state, timers, queues"]] },
+    { tag: "CONCEPT", n: "History and replay", h: "How can a function survive a crash?", 
+      p: ["Nobody stores the memory of your function. What the server stores is the **history**: a list of events. Activity `reserve` started, finished, result “ok”. Timer started. If your worker dies, another one gets the workflow and runs the function **again from the beginning**. But when it comes to `reserve`, the activity is not executed. The library looks into the history, finds the result, and returns it at once. So the function runs through the known part in milliseconds, until it reaches the place where nothing is stored yet. There it goes on for real.",
+          "This is called **replay**. Your local variables are correct again afterwards, since they were calculated in the same way from the same results. It also happens without a crash: a worker keeps workflows in a cache, and when it needs the space, a workflow is thrown out and replayed later. So waiting costs nothing. Ten thousand workflows that sleep for a week use no memory in your workers."],
+      c: ["key","It is the results that are stored, not the memory. After a crash the code runs again, and known steps are answered from the history."], on: ["hist"], o: {"mem":{"l":"History and replay","c":["crash after “pay”","new worker, the function from the top","reserve and pay from the history, ship for real"],"hl":[2]}},
+      f: [["hist","mem","good","new worker, the function from the top"]], note: "history: reserve → ok, pay → tx-81, [here it goes on]", m: ["crash after “pay”","new worker, the function from the top","reserve and pay from the history, ship for real"] },
+    { tag: "PROBLEM", n: "Determinism", h: "Why may a workflow not ask for the time?", 
+      p: ["Replay works only if the function takes **the same way** each time. Suppose it says `if random() < 0.5` or `if datetime.now().hour < 12`. In the first run it went to the left, in the replay to the right. It then asks for an activity that is not in the history at this place, and Temporal stops with a non-determinism error. The workflow then hangs until you repair the code. It is good that it is noticed, but it is noticed late, perhaps after a week.",
+          "So forbidden in the workflow are: clock, chance, network, files, environment variables, threads, global variables that change, and going through a `set`, whose order can differ between processes. For the usual cases there are replacements: `workflow.now()`, `workflow.random()`, `workflow.uuid4()`, and `asyncio.sleep` becomes a durable timer. Everything else belongs in an activity, whose result is stored. The Python library runs workflows in a **sandbox** which catches many mistakes, but not all of them."],
+      c: ["warn","The same history must lead to the same steps. No clock, no chance, no network in the workflow."], bad: ["wf"], o: {"mem":{"l":"Determinism","c":["if datetime.now().hour < 12","at the replay it is the afternoon","another way, non-determinism error"],"hl":[2]}},
+      f: [["wf","mem","bad","at the replay it is the afternoon"]], note: "workflow.now()   workflow.random()   workflow.uuid4()", m: ["if datetime.now().hour < 12","at the replay it is the afternoon","another way, non-determinism error"] },
+    { tag: "CONCEPT", n: "Activities and retries", h: "What happens when an activity fails?", 
+      p: ["By default an activity is repeated **without end**: after one second, two, four, up to a hundred seconds between two attempts. That surprises many, and is right for outages: if the mail server is down for three hours, the workflow simply goes on afterwards. For errors that will not pass, say so: `ApplicationError(…, non_retryable=True)`, or list the types in the `RetryPolicy`. “Card refused” must not be tried a thousand times.",
+          "You must give a time limit. `start_to_close_timeout` is the longest duration of **one** attempt; if a worker dies, the server notices it only by this. `schedule_to_close_timeout` limits everything together, including all repetitions. For long activities there is the **heartbeat**: the activity reports every few seconds, and if the report fails to come, it is started elsewhere, with the last reported progress. And as always: an attempt can have worked although nobody has heard of it. Activities must be idempotent."],
+      c: ["key","Repeats without end, unless you say otherwise. A limit per attempt always, heartbeat for long ones, idempotent every one."], on: ["act"], o: {"mem":{"l":"Activities and retries","c":["worker dies during an activity","start_to_close of 30 s is over","the server gives it to another worker"],"hl":[2]}},
+      f: [["act","mem","good","start_to_close of 30 s is over"]], note: "RetryPolicy(maximum_attempts=5, non_retryable_error_types=[\"CardRefused\"])", m: ["worker dies during an activity","start_to_close of 30 s is over","the server gives it to another worker"] },
+    { tag: "CONCEPT", n: "Waiting", h: "How do you wait for seven days, or for a person?", 
+      p: ["`await asyncio.sleep(timedelta(days=7).total_seconds())` in a workflow does not keep a process awake. The server notes a timer, your worker forgets the workflow, and in a week it goes on. For things that come from outside there are **signals**: somebody sends “delivered” to the running workflow, a method marked with `@workflow.signal` notes it, and `workflow.wait_condition(lambda: self.delivered, timeout=…)` waits for this. So a release by a human is one line.",
+          "A **query** asks a running workflow for its state without changing anything, for the page “where is my order?”. An **update** is both: it changes something and gives an answer, and can refuse before that, for example a change of address when the parcel has already left. The address of all this is the **workflow id**, which you assign yourself: `order-17`. As only one workflow with an id can run at a time, you get protection against double starts for free."],
+      c: ["key","sleep is a timer on the server. Signal: tell it something. Query: ask. Update: change with an answer. The id is yours."], on: ["srv"], o: {"mem":{"l":"Waiting","c":["delivered, or 14 days pass","wait_condition with timeout","either the review mail, or an inquiry at the parcel service"],"hl":[2]}},
+      f: [["srv","mem","good","wait_condition with timeout"]], note: "await handle.signal(OrderWorkflow.delivered)   # handle = client.get_workflow_handle(\"order-17\")", m: ["delivered, or 14 days pass","wait_condition with timeout","either the review mail, or an inquiry at the parcel service"] },
+    { tag: "SOLUTION", n: "Undo with a saga", h: "What if step three fails after step one and two?", 
+      p: ["Goods reserved, money collected, and the parcel service refuses the address for good. A database transaction over three services does not exist. So you **undo**: money back, goods free. Each step gets a counterpart, and you remember which ones are due. In a workflow this is ordinary Python: a list `undo`, before each step you append its compensation, and in `except` you go through it backwards. The pattern is called a *saga*.",
+          "Two details decide. Append the compensation **before** the step, not after: if the payment was collected but the answer got lost, you would otherwise forget it. So “refund if there was something” must be harmless when there was nothing. And the compensations are activities as well, so they are repeated until they work, also over a crash. With tasks in a queue exactly this was the hard part: who makes sure that the undoing gets finished? Here it is the history."],
+      c: ["key","A list of compensations, noted before the step, executed backwards. The workflow sees to it that the undoing is completed."], on: ["wf"], o: {"mem":{"l":"Undo with a saga","c":["reserve ok, pay ok, ship refused","undo backwards","refund, then release; both repeated until they work"],"hl":[2]}},
+      f: [["wf","mem","good","undo backwards"]], note: "undo.append(refund); await pay(); … except ActivityError: for step in reversed(undo): await step()", m: ["reserve ok, pay ok, ship refused","undo backwards","refund, then release; both repeated until they work"], hub: [["sys","sagas-outbox"],["kafka","sagas"]] },
+    { tag: "PROBLEM", n: "Change running workflows", h: "What if the code changes while 400 are running?", 
+      p: ["On Monday you insert a fraud check between reserving and paying. Four hundred orders are in the middle. At their next replay the new code asks for the fraud check, but the history says “pay”: non-determinism error, four hundred times. So the code of a workflow is not something you can simply change. This is the price of the whole idea, and the thing that hits teams hardest.",
+          "There are three ways. **Patching**: `if workflow.patched(\"fraud-check\"):` runs the new way for new ones and the old way for those that have already passed this place. Later you clear it away with `deprecate_patch`. **Worker versioning**: old workflows stay with workers with the old code until they are finished. And simply a **new workflow type**, `OrderWorkflowV2`, for large changes. Changing activities is harmless, as only their name and result are in the history. To be sure, let the `Replayer` run through real histories in your tests."],
+      c: ["warn","New order of steps with running workflows: patch, version, or a new type. And replay old histories in CI."], bad: ["hist"], o: {"mem":{"l":"Change running workflows","c":["fraud check inserted, 400 running","replay finds “pay” in its place","patched() leaves the old ones on the old way"],"hl":[2]}},
+      f: [["hist","mem","bad","replay finds “pay” in its place"]], note: "if workflow.patched(\"fraud-check\"): await workflow.execute_activity(check_fraud, …)", m: ["fraud check inserted, 400 running","replay finds “pay” in its place","patched() leaves the old ones on the old way"] },
+    { tag: "CONCEPT", n: "Several at once, and children", h: "How do you divide large processes?", 
+      p: ["Since workflows run on an asyncio loop, `asyncio.gather` works: start three activities, wait for all. The loop is a special one that always proceeds in the same order. For `asyncio.wait` and `as_completed` take the versions from the `workflow` module, since the originals use sets internally. Because of the same thing the documentation warns against `TaskGroup` at the moment: when aborting, the order can differ.",
+          "A **child workflow** is a workflow of its own with its own history, started by another. This is worthwhile if a part has its own life, such as one delivery per warehouse, or if a history would get too long. It is limited to about 50,000 events. A workflow that runs for ever, such as a subscription with a payment each month, ends itself now and then with `workflow.continue_as_new(state)` and begins with an empty history and the same id. For mere structure an ordinary function is enough."],
+      c: ["key","gather works. Child workflow for a life of its own. For endless ones: continue_as_new."], on: ["wf"], o: {"mem":{"l":"Several at once, and children","c":["subscription, one payment per month","history grows for years","continue_as_new after each year"],"hl":[2]}},
+      f: [["wf","mem","good","history grows for years"]], note: "results = await asyncio.gather(*(workflow.execute_activity(reserve, item, …) for item in items))", m: ["subscription, one payment per month","history grows for years","continue_as_new after each year"] },
+    { tag: "CONCEPT", n: "Testing", h: "How do you test something that takes three weeks?", 
+      p: ["The test environment has its own clock. `WorkflowEnvironment.start_time_skipping()` starts a small server that jumps ahead as soon as everybody is only waiting: three weeks take milliseconds. Replace the activities with simple functions with the same name, and you test the plan: does it refund if shipping fails? Does the reminder come after seven days, and not when the parcel was sent back? You test the activities by themselves, as ordinary functions with their real database.",
+          "Third, the replay test. Download some histories of real orders, put them in the repository, and let the `Replayer` run your current code against them. If you have changed the order of steps, it breaks in the pull request, and not on Friday evening for four hundred customers. This test costs ten lines and is the most valuable of the three. What helps in general: keep decisions in pure functions that know nothing of Temporal."],
+      c: ["key","Plan with a clock that jumps, activities on their own, and replay old histories against the new code."], on: ["hist"], o: {"mem":{"l":"Testing","c":["“after 7 days a reminder”","time-skipping environment","tested in milliseconds"],"hl":[2]}},
+      f: [["hist","mem","good","time-skipping environment"]], note: "await Replayer(workflows=[OrderWorkflow]).replay_workflow(history)", m: ["“after 7 days a reminder”","time-skipping environment","tested in milliseconds"] },
+    { tag: "TRADE-OFF", n: "When is it worthwhile?", h: "Celery, Temporal or a table?", 
+      p: ["You take on a lot. A server with a database that has to run, or a paid cloud. New rules for code that looks like ordinary Python but is not. Care with each change. And for each step several round trips, so ten to a hundred milliseconds instead of one. For “send a mail” that is nonsense; there a queue is right. For streams of a million events per second too: that is Kafka.",
+          "It is worthwhile when a process has **many steps, waits long, and must not remain half finished**: orders, onboarding of customers, deploying servers, approvals, and lately also AI agents, which call tools for minutes and must not start from the beginning after a crash. In between there are smaller ones: **DBOS** keeps the history in your own PostgreSQL and comes as a library, without a server. Restate and Hatchet go in similar directions. Airflow and Prefect are for data pipelines on a schedule, not for one process per customer."],
+      c: ["key","Many steps, long waiting, never half finished: durable. One step: a queue. Small and with PostgreSQL: look at DBOS."], on: ["srv"], o: {"mem":{"l":"When is it worthwhile?","c":["send a mail after signing up","one step","a queue, no workflow"],"hl":[2]}},
+      f: [["srv","mem","good","one step"]], note: "Does the process have a status column with more than five values and a cron job that repairs?", m: ["send a mail after signing up","one step","a queue, no workflow"],
+      table: [["Need","Tool"],["one task, soon","Dramatiq, RQ, Celery"],["process with waiting and undoing","Temporal, DBOS"],["nightly data pipeline","Airflow, Prefect"],["history of events","Kafka"]] },
+    { tag: "INTERVIEW", n: "“How does Temporal survive a crash?”", h: "Can you explain replay in one minute?", 
+      p: ["“The server stores each finished step with its result in a history. If a worker dies, another one executes the workflow function from the beginning, but receives known results from the history instead of executing the activities again. So the local state is restored, and at the first unknown step it goes on for real. For that the code has to be deterministic, and everything that has an effect outside belongs in activities.” In these four sentences is everything: history, replay, determinism, activities.",
+          "Further questions: “Is an activity executed exactly once?” No, at least once; its *result* is recorded once. So idempotent. “How do you change the code?” Patch, version, replay test. “Why not Celery with chains?” Waiting for days, signals, undoing, one place where the state can be seen. “What does it cost?” Server, latency per step, discipline. “How do you wait for a human?” Signal and `wait_condition` with a time limit."],
+      c: ["key","History, replay, determinism, activities. And say honestly: at least once also here."], on: ["hist"], o: {"mem":{"l":"“How does Temporal survive a crash?”","c":["“Exactly once?”","worker dies after charging, before the report","the activity runs again: idempotency key"],"hl":[2]}},
+      f: [["hist","mem","good","worker dies after charging, before the report"]], note: "result recorded once ≠ effect happened once", m: ["“Exactly once?”","worker dies after charging, before the report","the activity runs again: idempotency key"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["The workflow is a plan in ordinary Python that touches nothing outside. Activities work, are repeated, and must be idempotent. The server keeps a history, and through replay a function survives crashes and weeks of waiting. Therefore no clock, no chance and no network in the workflow. Time limits for each activity. Compensations noted before the step. Changes only with patch, version or a new type.",
+          "With this the module is complete: tasks in the background with Celery and its smaller relatives, events with RabbitMQ and Kafka, long processes with durable workflows. The same three thoughts were everywhere: it happens at least once, so be idempotent. Something will fail, so plan what then happens. And the commit and the message belong together. How to cut a whole system so that these parts fit into it is a question of architecture, and that is the next module."],
+      c: ["key","One task: queue. An event for many: broker. A long process: workflow. And everything idempotent."], on: ["wf"], o: {"mem":{"l":"The rules","c":["order over three weeks","one function with a history","readable, and never half finished"],"hl":[2]}},
+      f: [["wf","mem","good","one function with a history"]], note: "plan ≠ work: workflow decides, activity acts", m: ["order over three weeks","one function with a history","readable, and never half finished"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_temporal.py", src: `class NonDeterminism(Exception): pass
+class Crash(Exception): pass
+
+class Step:
+    """await Step(...) hands a command to the engine and gets its result back."""
+    def __init__(self, *command): self.command = command
+    def __await__(self): return (yield self.command)
+
+def execute(workflow, history, activities, crash_before=None):
+    """Runs the workflow from the start. Known steps come from the history, new ones really happen."""
+    coroutine, value, position = workflow(), None, 0
+    while True:
+        try:
+            command = coroutine.send(value)
+        except StopIteration as end:
+            return end.value
+        if position < len(history):                                   # replay
+            expected, value = history[position]
+            if expected != command:
+                raise NonDeterminism(f"history has {expected}, code wants {command}")
+        else:                                                         # for real
+            if command[0] == crash_before: raise Crash(command[0])
+            name, *arguments = command
+            value = activities[name](*arguments)
+            history.append((command, value))
+        position += 1
+
+calls = []
+def activity(name, result):
+    def run(*arguments):
+        calls.append(name)
+        return result
+    return run
+activities = {"reserve": activity("reserve", "ok"), "charge": activity("charge", "tx-81"),
+              "ship": activity("ship", "parcel-5"), "sleep": activity("sleep", None), "remind": activity("remind", "sent")}
+
+async def order():
+    await Step("reserve", 17)
+    payment = await Step("charge", "59.90")
+    parcel = await Step("ship", 17)
+    await Step("sleep", "7 days")
+    await Step("remind", parcel)
+    return payment, parcel
+
+history = []
+for crash in "ship", "remind", None:
+    calls.clear()
+    try:
+        print("finished:", execute(order, history, activities, crash), "| really executed:", calls)
+    except Crash as error:
+        print(f"crash before {error!s:7}| really executed: {calls}")
+
+async def changed_order():
+    await Step("reserve", 17)
+    await Step("check_fraud", 17)                                     # new, while old ones are running
+    await Step("charge", "59.90")
+
+try:
+    execute(changed_order, history, activities)
+except NonDeterminism as error:
+    print("NonDeterminism:", error)`, out: `crash before ship   | really executed: ['reserve', 'charge']
+crash before remind | really executed: ['ship', 'sleep']
+finished: ('tx-81', 'parcel-5') | really executed: ['remind']
+NonDeterminism: history has ('charge', '59.90'), code wants ('check_fraud', 17)
+` },
+  codes: [{ title: 'PYTHON', name: "saga.py", src: `import asyncio
+
+class Refused(Exception): pass
+log = []
+
+async def activity(name, fails=()):
+    log.append(name)
+    if name in fails: raise Refused(name)
+
+async def order(fails=()):
+    undo = []
+    try:
+        for step, compensation in ("reserve", "release"), ("charge", "refund"), ("ship", "cancel parcel"):
+            undo.append(compensation)              # BEFORE the step: its answer could get lost
+            await activity(step, fails)
+        return "done"
+    except Refused as error:
+        for compensation in reversed(undo):
+            await activity(compensation)
+        return f"undone because of {error}"
+
+async def main():
+    for fails in (), ("ship",), ("charge",):
+        log.clear()
+        print(f"{await order(fails):25} {' -> '.join(log)}")
+
+asyncio.run(main())`, out: `done                      reserve -> charge -> ship
+undone because of ship    reserve -> charge -> ship -> cancel parcel -> refund -> release
+undone because of charge  reserve -> charge -> refund -> release
+` }, { title: 'PYTHON', name: "order_workflow.py", norun: true, src: `import asyncio
+from datetime import timedelta
+from temporalio import activity, workflow
+from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError, ApplicationError
+
+@activity.defn
+async def charge(order: Order) -> str:
+    try:
+        return await payment.charge(order.total, idempotency_key=f"charge-{order.id}")   # can come twice
+    except payment.CardRefused as error:
+        raise ApplicationError("card refused", non_retryable=True) from error
+
+STEP = {"start_to_close_timeout": timedelta(seconds=30), "retry_policy": RetryPolicy(maximum_interval=timedelta(minutes=5))}
+
+@workflow.defn
+class OrderWorkflow:
+    def __init__(self) -> None:
+        self.status, self.delivered_ = "new", False
+
+    @workflow.signal
+    def delivered(self) -> None: self.delivered_ = True
+
+    @workflow.query
+    def current_status(self) -> str: return self.status
+
+    @workflow.run
+    async def run(self, order: Order) -> str:
+        undo = []
+        try:
+            for step, compensation in (reserve, release), (charge, refund), (ship, cancel_parcel):
+                self.status = step.__name__
+                undo.append(compensation)
+                await workflow.execute_activity(step, order, **STEP)
+        except ActivityError:
+            for compensation in reversed(undo):
+                await workflow.execute_activity(compensation, order, **STEP)
+            return "undone"
+        self.status = "on its way"
+        try:
+            await workflow.wait_condition(lambda: self.delivered_, timeout=timedelta(days=14))
+        except asyncio.TimeoutError:
+            await workflow.execute_activity(ask_parcel_service, order, **STEP)
+            return "lost?"
+        await asyncio.sleep(timedelta(days=7).total_seconds())           # a timer on the server
+        await workflow.execute_activity(ask_for_review, order, **STEP)
+        return "done"` }, { title: 'PYTHON', name: "start_and_test.py", norun: true, src: `from temporalio.client import Client
+from temporalio.testing import WorkflowEnvironment
+from temporalio.worker import Replayer, Worker
+
+async def place_order(client: Client, order: Order) -> None:
+    await client.start_workflow(OrderWorkflow.run, order, id=f"order-{order.id}", task_queue="orders")
+
+async def parcel_service_reports(client: Client, order_id: int) -> None:
+    await client.get_workflow_handle(f"order-{order_id}").signal(OrderWorkflow.delivered)
+
+async def test_no_delivery_asks_the_parcel_service():
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        async with Worker(env.client, task_queue="t", workflows=[OrderWorkflow], activities=FAKES):
+            result = await env.client.execute_workflow(OrderWorkflow.run, ORDER, id="order-1", task_queue="t")
+    assert result == "lost?"                                             # 14 days, in milliseconds
+
+async def test_old_histories_still_fit():
+    for history in load_histories("tests/histories/"):
+        await Replayer(workflows=[OrderWorkflow]).replay_workflow(history)` }],
+  quiz: [["What happens to a workflow when its worker dies?",["It is lost and has to be started again","Another worker runs the function from the start and gets known results from the history","The server loads a copy of its memory"],1,"That is replay. Only the first unknown step happens for real."],["Which line may not stand in a workflow?",["`if datetime.now().hour < 12:`","`await asyncio.sleep(3600)`","`await asyncio.gather(a, b)`"],0,"The clock gives something else at the replay. Use workflow.now()."],["When do you note the compensation of a step?",["After the step was successful","At the end of the workflow","Before the step"],2,"The step may have worked although its answer got lost."]],
+  cheat: ["Workflow: plans, deterministic. Activity: acts, repeated, idempotent. Server: history, timers, queues.","Replay: the function from the top, known results from the history, then on for real.","Not in the workflow: clock, chance, network, files, sets. Instead `workflow.now()`, `.random()`, `.uuid4()`.","Activities: always `start_to_close_timeout`. Repeated without end by default. `non_retryable=True` for final errors.","Waiting: `asyncio.sleep` is a durable timer. `@workflow.signal`, `@workflow.query`, `wait_condition(…, timeout=…)`.","Saga: note compensation before the step, undo backwards.","Changes: `workflow.patched(\"…\")`, worker versioning or a new type. Test old histories with `Replayer`.","Only for processes with many steps, long waiting and undoing. Otherwise a queue is enough."],
+}),
+/* == end temporal-workflows == */
+/* == celery-reliability == */
+'celery-reliability': lesson({
+  min: 35,
+  learn: ["Say when a message is confirmed and what gets lost or repeated then","Write tasks that may run twice without damage","Retry the right errors, with growing pauses","Set time limits and know the visibility timeout","Catch tasks that kill every worker","Shut workers down without losing work"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["broker","Broker","queue","keeps until confirmed"],["worker","Worker","gear","may die at any time"],["world","Outside world","cloud","mail, bank, database"],["guard","Protection","shield","keys, limits, retries"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The invoice that never came", h: "Who has lost it?", 
+      p: ["Ann has paid, but no invoice comes. The log says that the task was sent. No error anywhere. What happened: the worker had taken the message and confirmed it. While it made the PDF, the server was restarted for an update. The message was gone from the broker, and the work was not finished. A week later the opposite happens: a customer receives the same invoice twice, since somebody has “made the tasks safe”.",
+          "Both are the same question: **when** is the message confirmed? Before the work, then it can get lost. After it, then it can run twice. There is no third possibility, since no broker can know whether your mail has gone out. Exactly once does not exist as a delivery, only as an effect, and you must build that yourself. This lesson shows how: late confirmation, tasks that tolerate being repeated, sensible retries and limits."],
+      c: ["key","Confirm first: can get lost. Confirm later: can run twice. “Exactly once” you have to build yourself."], on: ["worker"], o: {"mem":{"l":"The invoice that never came","c":["worker takes the message, server restarts","already confirmed","the invoice is gone, without an error"],"hl":[2]}},
+      f: [["worker","mem","good","already confirmed"]], note: "at most once  –  or  –  at least once", m: ["worker takes the message, server restarts","already confirmed","the invoice is gone, without an error"] },
+    { tag: "CONCEPT", n: "acks_late", h: "When does the broker forget the message?", 
+      p: ["By default Celery confirms **before** the function runs. If the worker dies in between, the task is lost: *at most once*. With `acks_late=True` it confirms **afterwards**. As long as no confirmation comes, the broker regards the message as “in work” and gives it to somebody else if the connection breaks off: *at least once*. For an invoice you want this, for “refresh the live price” the default is fine.",
+          "There is a trap. If only the child process dies, for example killed for a lack of memory, the main process is still alive, and it confirms in spite of `acks_late`. The reason is caution: the same task could kill the next child as well. With `task_reject_on_worker_lost=True` it goes back to the queue; then you need a protection against endless loops. Since 5.7 there is the better option `task_retry_on_worker_lost`: it is repeated like a normal retry, counted, and after `max_retries` it is a failure."],
+      c: ["key","`acks_late=True`: at least once. A killed child is a special case: `task_retry_on_worker_lost`."], on: ["broker"], o: {"mem":{"l":"acks_late","c":["acks_late=True, server dies in the middle","no confirmation arrives","the broker hands the message to another worker"],"hl":[2]}},
+      f: [["broker","mem","good","no confirmation arrives"]], note: "@app.task(acks_late=True, reject_on_worker_lost=False)", m: ["acks_late=True, server dies in the middle","no confirmation arrives","the broker hands the message to another worker"],
+      table: [["Setting","If the worker dies"],["default","task lost"],["`acks_late`","runs again (whole worker gone)"],["+ `task_reject_on_worker_lost`","also if only a child dies, without a limit"],["+ `task_retry_on_worker_lost` (5.7)","the same, counted as a retry"]] },
+    { tag: "PROBLEM", n: "The visibility timeout", h: "Why does my report run five times?", 
+      p: ["RabbitMQ notices when a connection breaks, and then hands the message out again. Redis knows no such thing. So Celery uses a clock: if a message is not confirmed within the **visibility timeout**, one hour by default, it counts as lost and is delivered again. Now take a report that runs for 80 minutes, with `acks_late`. After an hour the second worker starts the same report, after two hours a third. All of them are healthy, and all do the same.",
+          "The same happens with `countdown` or `eta` of more than an hour: the worker holds the message in its memory, does not confirm it, and the clock runs. So the timeout must be longer than the longest task and the longest delay. Better: no long delays through the broker, but a row in the database and a regular job that looks for what is due. And split long tasks. RabbitMQ has a limit too: quorum queues wait 30 minutes for a confirmation by default, and then hand the message out again."],
+      c: ["warn","With Redis a task that runs longer than the visibility timeout is started a second time, while the first one is running."], bad: ["broker"], o: {"mem":{"l":"The visibility timeout","c":["report of 80 minutes, timeout 60","not confirmed after an hour","a second worker begins the same report"],"hl":[2]}},
+      f: [["broker","mem","bad","not confirmed after an hour"]], note: "broker_transport_options = {\"visibility_timeout\": 4 * 3600}", m: ["report of 80 minutes, timeout 60","not confirmed after an hour","a second worker begins the same report"] },
+    { tag: "SOLUTION", n: "Idempotent tasks", h: "How may a task run twice?", 
+      p: ["A task is **idempotent** if running it twice has the same effect as once. `UPDATE orders SET status = 'paid'` is so by itself. `stock = stock - 1` is not. The usual way: check at the beginning whether the work has already been done. `if order.invoice_sent_at: return`. It helps against a repetition later, but not against two at the same moment: both look, both see nothing, both send. So let the database decide, since only it can do “check and write” in one step.",
+          "Take a table with a unique key, `INSERT INTO sent (key) VALUES ('invoice:17') ON CONFLICT DO NOTHING`. Whoever inserts the row does the work, the other one stops. Or a conditional update, `UPDATE … SET state = 'sending' WHERE id = 17 AND state = 'new'`, and look at the number of changed rows. The key comes from the **business**, `invoice:17`, and not from the task id, because the same invoice can also be sent through a second call."],
+      c: ["key","Let the database decide who does the work: unique key or conditional update. The key comes from the business."], on: ["guard"], o: {"mem":{"l":"Idempotent tasks","c":["two workers, INSERT 'invoice:17'","one succeeds, the other changes 0 rows","exactly one mail"],"hl":[2]}},
+      f: [["guard","mem","good","one succeeds, the other changes 0 rows"]], note: "UPDATE orders SET state = 'sending' WHERE id = 17 AND state = 'new'", m: ["two workers, INSERT 'invoice:17'","one succeeds, the other changes 0 rows","exactly one mail"] },
+    { tag: "PROBLEM", n: "The gap that remains", h: "Mail sent, then crashed: what now?", 
+      p: ["The worker inserts the key, sends the mail and dies before it can note “sent”. Or it dies before the mail. From outside both look the same: key present, no end mark. No database transaction can include a mail server. So you must decide which mistake is the smaller one. For a mail: rather twice than never. For a payment: rather ask than twice. This decision belongs to the business and not in a configuration file.",
+          "Good partners help. Stripe and many others accept an **idempotency key**: you send the same key with each attempt, and they carry out the payment only once and give the first answer again. Then a repetition is harmless, and the gap is closed. If a partner has no such thing, ask before the second attempt: “Is there already a transfer with the reference 17?” So the order is always: note what you intend, do it with a fixed key, note that it is done."],
+      c: ["warn","Between “done outside” and “noted here” there is always a gap. Close it with an idempotency key at the partner."], bad: ["world"], o: {"mem":{"l":"The gap that remains","c":["charge(…, idempotency_key=\"order-17\")","crash, second attempt with the same key","the bank answers with the first payment"],"hl":[2]}},
+      f: [["world","mem","bad","crash, second attempt with the same key"]], note: "note the intention → act with a fixed key → note the end", m: ["charge(…, idempotency_key=\"order-17\")","crash, second attempt with the same key","the bank answers with the first payment"] },
+    { tag: "CONCEPT", n: "Retries", h: "Which errors do you try again?", 
+      p: ["Repeat only what can go away by itself: timeouts, connection errors, 429, 502, 503. A wrong address or a KeyError stays wrong at the tenth attempt; let it fail at once, so that somebody sees it. `autoretry_for=(ConnectionError, Timeout)` lists the good candidates. `autoretry_for=(Exception,)` is convenient and makes each programming error run through all attempts, for hours. The default is `max_retries=3` with three minutes in between.",
+          "The pause has to grow. If the mail server is overloaded, a thousand workers with a retry each second make it worse. `retry_backoff=True` waits 1, 2, 4, 8 … seconds, up to `retry_backoff_max`, 600. `retry_jitter`, on by default, takes a random value below that, so that not all come back in the same second. If the answer contains `Retry-After`, obey it: `raise self.retry(countdown=30)`. A retry is a new message with the same id. The child is free in the meantime."],
+      c: ["key","Only errors that pass, growing pauses, with chance, and an end."], on: ["guard"], o: {"mem":{"l":"Retries","c":["503 from the mail server","backoff 1, 2, 4, 8 … with jitter","the server gets time to recover"],"hl":[2]}},
+      f: [["guard","mem","good","backoff 1, 2, 4, 8 … with jitter"]], note: "@app.task(autoretry_for=(Timeout,), retry_backoff=True, max_retries=6)", m: ["503 from the mail server","backoff 1, 2, 4, 8 … with jitter","the server gets time to recover"],
+      table: [["Error","Do"],["timeout, 502, 503, connection","retry with backoff"],["429 with `Retry-After`","wait exactly that long"],["400, 404, KeyError","fail at once"],["payment, answer unknown","only with an idempotency key"]] },
+    { tag: "CONCEPT", n: "Time limits", h: "What if a task hangs?", 
+      p: ["A request without a timeout can wait for ever. The child is occupied, then the second, the fourth, and at some time the worker does nothing any more, although all processes are alive. So first: each network call gets its own timeout. That is the precise tool, as you know there what failed. Second, as a net: `task_soft_time_limit=270` raises `SoftTimeLimitExceeded` in the task, and you can tidy up. `task_time_limit=300` kills the child.",
+          "Set both globally, and larger only for those tasks that need it. The limits belong together in a chain: timeout of the call < soft limit < hard limit < visibility timeout. If one of them is out of order, you get the effects of the previous steps, such as a second start while the first is still running. Beware: with the pools `threads` and `gevent` the limits do not work in the same way, since a thread cannot be killed. There the timeouts of the calls are the only net."],
+      c: ["key","call timeout < soft limit < hard limit < visibility timeout."], on: ["worker"], o: {"mem":{"l":"Time limits","c":["requests.get(url) without a timeout","4 children wait for ever","the worker looks healthy and does nothing"],"hl":[2]}},
+      f: [["worker","mem","good","4 children wait for ever"]], note: "task_soft_time_limit = 270;  task_time_limit = 300", m: ["requests.get(url) without a timeout","4 children wait for ever","the worker looks healthy and does nothing"] },
+    { tag: "PROBLEM", n: "The poison task", h: "Why do all workers restart in turn?", 
+      p: ["A customer uploads a picture with 40,000 by 40,000 pixels. The task loads it, memory runs out, and the system kills the process. The message comes back, the next worker takes it, and dies as well. One single message keeps the whole fleet busy, and behind it the queue grows. That is a **poison message**. A normal exception does no harm of this kind, it is only a failed task. Dangerous are those that take the process with them.",
+          "The protection is a counter that survives the death. Quorum queues in RabbitMQ count deliveries, and since 4.0 they give up after twenty by default, dropping the message or moving it to a dead-letter queue. With `task_retry_on_worker_lost` Celery counts by itself. With Redis you can count in your own table at the beginning: attempt 4, so mark it as failed and stop. Whatever has failed for good goes to a place that somebody looks at, with an alarm. And of course check the size before loading."],
+      c: ["warn","A task that kills its process comes back for ever unless something outside the process counts."], bad: ["worker"], o: {"mem":{"l":"The poison task","c":["picture of 40,000 × 40,000","out of memory, message comes back","worker after worker dies"],"hl":[2]}},
+      f: [["worker","mem","bad","out of memory, message comes back"]], note: "x-delivery-limit: 20, x-dead-letter-exchange: failed", m: ["picture of 40,000 × 40,000","out of memory, message comes back","worker after worker dies"] },
+    { tag: "CONCEPT", n: "Shutting down", h: "What happens at each deployment?", 
+      p: ["You deploy ten times a day, so workers are stopped ten times. On SIGTERM a worker does a **warm shutdown**: it takes no new messages, finishes the running tasks, and ends. The platform does not wait for ever: Kubernetes sends SIGKILL after 30 seconds by default. If your tasks run for up to five minutes, set `terminationGracePeriodSeconds` to more than that, or you lose work with every release, if it was not confirmed late.",
+          "Since 5.5 there is the **soft shutdown** in addition: `worker_soft_shutdown_timeout=20` gives the running tasks these seconds when a cold shutdown was requested, and then puts back what is not finished. Helpful with Redis, where otherwise the visibility timeout would have to pass. The other half: old and new code run at the same time. A new parameter needs a default value, and a removed task must still exist for one release, since its messages are still in the queue."],
+      c: ["key","SIGTERM: finish and go. Give the platform more time than the longest task. Messages outlive releases."], on: ["worker"], o: {"mem":{"l":"Shutting down","c":["deploy, SIGTERM","no new messages, finish the running ones","after 30 s SIGKILL, if you have not set more"],"hl":[2]}},
+      f: [["worker","mem","good","no new messages, finish the running ones"]], note: "def send_invoice(order_id, lang=\"en\"):   # new parameter with a default", m: ["deploy, SIGTERM","no new messages, finish the running ones","after 30 s SIGKILL, if you have not set more"] },
+    { tag: "TRADE-OFF", n: "How safe does it have to be?", h: "Do I need all of it for each task?", 
+      p: ["No. Ask two questions for each task: what does it cost if it never runs? What if it runs twice? A lost thumbnail is made again at the next visit: default settings. A welcome mail twice is embarrassing, never is worse: `acks_late`, retries and a unique key. A payment twice costs money and trust: all of the above, an idempotency key at the bank, and an outbox so that it cannot get lost before the broker either.",
+          "Then a third protection that people like to forget: a **reconciliation**. A job each night looks for paid orders without an invoice that are older than an hour, and sends them again. Because the tasks are idempotent, that is harmless. This simple query finds everything that has slipped through somewhere, also through mistakes nobody has thought of. With such a net you can keep the rest simpler. Many teams build five mechanisms and leave out this one."],
+      c: ["key","Ask per task: never? twice? And a nightly comparison catches what all else has missed."], on: ["guard"], o: {"mem":{"l":"How safe does it have to be?","c":["paid, older than an hour, no invoice","nightly query","send again, harmless since idempotent"],"hl":[2]}},
+      f: [["guard","mem","good","nightly query"]], note: "SELECT id FROM orders WHERE paid AND invoice_sent_at IS NULL", m: ["paid, older than an hour, no invoice","nightly query","send again, harmless since idempotent"],
+      table: [["Task","Never","Twice","Needs"],["thumbnail","harmless","harmless","nothing"],["invoice mail","bad","embarrassing","`acks_late`, key"],["payment","very bad","very bad","outbox, key at the bank"]] },
+    { tag: "CASE", n: "One line at a time", h: "How does a task become reliable?", 
+      p: ["Version 1: `mail(order)`. Lost at a restart. Version 2: `acks_late=True`; now nothing is lost, but there are doubles. Version 3: a row with a unique key per invoice; the double finds it and stops. Version 4: the mail server is down for ten minutes; `autoretry_for` with backoff. But the key has already been inserted, so the retry finds it and stops, and the mail is never sent. That is the classic mistake in combining the two.",
+          "Version 5: the row has a state. `sending` with a time, then `sent`. A repetition may take over if the state is `failed`, or if `sending` is older than the time limit, because then the first one is dead. Only `sent` ends everything. This is what the first program below does, with crashes at every possible place. Watch the numbers: with version 1 mails are missing, with version 2 there are too many, and with version 5 everyone gets one, except for the honest gap directly after sending."],
+      c: ["key","The key needs a state: sending, sent, failed. Otherwise the retry blocks itself."], on: ["guard"], o: {"mem":{"l":"One line at a time","c":["key inserted, mail server down, retry","key exists: stop","never sent; with a state it goes on"],"hl":[2]}},
+      f: [["guard","mem","good","key exists: stop"]], note: "state = 'sending' AND since < now() - interval '5 minutes'  →  take over", m: ["key inserted, mail server down, retry","key exists: stop","never sent; with a state it goes on"] },
+    { tag: "INTERVIEW", n: "“Exactly once, please”", h: "How do you answer?", 
+      p: ["“Delivery exactly once does not exist, since the worker can die between the effect and the confirmation. I choose at least once with `acks_late` and make the effect happen once: a business key with a unique constraint and a state, and at the bank an idempotency key. What still slips through is found by a nightly comparison.” That is the whole lesson in four sentences, and it is what interviewers want to hear about any message system.",
+          "Often there follows: “Why does your task run twice with Redis?” Visibility timeout shorter than the task or the countdown. “What do you retry?” Errors that pass, with backoff, jitter and an end. “One message kills all workers?” Count deliveries outside the process, dead-letter queue, alarm. “What happens at a deployment?” Warm shutdown, enough time, and compatible parameters. If you name for each answer what remains open, you sound experienced."],
+      c: ["key","At least once as delivery, exactly once as effect. And name the gap that remains."], on: ["guard"], o: {"mem":{"l":"“Exactly once, please”","c":["“How do you guarantee exactly once?”","delivery: no; effect: yes","key, state, idempotency at the partner"],"hl":[2]}},
+      f: [["guard","mem","good","delivery: no; effect: yes"]], note: "at least once + idempotent = once for the customer", m: ["“How do you guarantee exactly once?”","delivery: no; effect: yes","key, state, idempotency at the partner"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Decide consciously between lost and double. For everything that matters: `acks_late`, and a task that tolerates repetition, with a business key and a state in the database. Repeat only errors that pass, with growing and random pauses and an end. Limits in the right order: call, soft, hard, visibility. A counter outside of the process protects from poison messages.",
+          "Let workers finish at a deployment, and remember that messages are older than your newest code. In the end a nightly comparison looks for what is missing. All this holds for each queue, also for RabbitMQ, Kafka and SQS; only the names differ. One task alone is now reliable. The next lesson joins several: one after the other, at the same time, and every morning at six."],
+      c: ["key","Late confirmation + idempotent + limits + comparison. The names change, the ideas stay."], on: ["guard"], o: {"mem":{"l":"The rules","c":["a task that matters","never? twice? hangs? kills?","one protection for each question"],"hl":[2]}},
+      f: [["guard","mem","good","never? twice? hangs? kills?"]], note: "acks_late, key with state, backoff, time limits, nightly query", m: ["a task that matters","never? twice? hangs? kills?","one protection for each question"] },
+  ],
+  code: { title: 'PYTHON', name: "crash_test.py", src: `import random
+
+class Crash(Exception): ...
+
+def simulate(version, orders=2000, seed=1):
+    """Workers die at random places. Returns how many customers got 0, 1 or more mails."""
+    rng = random.Random(seed)
+    mails, state = dict.fromkeys(range(orders), 0), {}
+
+    def maybe_crash():
+        if rng.random() < 0.05:
+            raise Crash
+
+    def send_mail(order):
+        if rng.random() < 0.10:
+            raise ConnectionError
+        mails[order] += 1
+
+    def early(order):
+        maybe_crash(); send_mail(order); maybe_crash()
+
+    def key_only(order):
+        if order in state: return
+        state[order] = "seen"
+        maybe_crash(); send_mail(order); maybe_crash()
+
+    def key_with_state(order):
+        if state.get(order) == "sent": return
+        state[order] = "sending"                       # 'sending' of a dead worker may be taken over
+        maybe_crash(); send_mail(order); maybe_crash()
+        state[order] = "sent"
+
+    task, late = {"early ack": (early, False), "late ack": (early, True),
+                  "late + key": (key_only, True), "late + key with state": (key_with_state, True)}[version]
+    for order in range(orders):
+        deliveries = 2 if late and rng.random() < 0.05 else 1        # the broker sometimes delivers twice
+        while deliveries:
+            deliveries -= 1
+            try:
+                task(order)
+            except (Crash, ConnectionError):
+                deliveries += late                     # not confirmed: it comes again
+    counts = list(mails.values())
+    return counts.count(0), counts.count(1), sum(c > 1 for c in counts)
+
+print(f"{'':24}{'none':>6}{'one':>6}{'more':>6}")
+for version in "early ack", "late ack", "late + key", "late + key with state":
+    print(f"{version:24}{''.join(f'{n:6}' for n in simulate(version))}")`, out: `                          none   one  more
+early ack                  300  1700     0
+late ack                     0  1809   191
+late + key                 304  1696     0
+late + key with state        0  1904    96
+` },
+  codes: [{ title: 'PYTHON', name: "backoff.py", src: `import random
+from collections import Counter
+
+def delay(attempt, factor=1, maximum=600, jitter=True, rng=random):
+    """The pause before the next attempt, as Celery calculates it."""
+    pause = min(maximum, factor * 2 ** attempt)
+    return rng.randrange(pause + 1) if jitter else pause
+
+print("without jitter:", [delay(n, jitter=False) for n in range(12)])
+
+RETRY = {"timeout", 429, 502, 503}
+def decide(error, attempt, max_retries=6):
+    if error not in RETRY: return "fail at once"
+    return "give up, dead letter" if attempt >= max_retries else f"retry in at most {delay(attempt, jitter=False)} s"
+for case in [(503, 0), (503, 5), (503, 6), (404, 0)]:
+    print(f"error {case[0]}, attempt {case[1]}: {decide(*case)}")
+
+rng = random.Random(4)                                 # 1,000 tasks failed in the same second
+for name, jitter in ("no jitter", False), ("jitter", True):
+    seconds = Counter(sum(delay(n, jitter=jitter, rng=rng) for n in range(6)) for _ in range(1000))
+    print(f"{name:10} most requests in one second at the 6th retry: {max(seconds.values())}")`, out: `without jitter: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600]
+error 503, attempt 0: retry in at most 1 s
+error 503, attempt 5: retry in at most 32 s
+error 503, attempt 6: give up, dead letter
+error 404, attempt 0: fail at once
+no jitter  most requests in one second at the 6th retry: 1000
+jitter     most requests in one second at the 6th retry: 38
+` }, { title: 'PYTHON', name: "tasks.py", norun: true, src: `import requests
+from celery import Celery
+
+app = Celery("shop", broker="redis://localhost:6379/0")
+app.conf.update(
+    task_acks_late=True,
+    task_retry_on_worker_lost=True,                                  # 5.7: a killed child counts as a retry
+    task_soft_time_limit=270, task_time_limit=300,
+    broker_transport_options={"visibility_timeout": 3600},           # longer than every limit
+    worker_soft_shutdown_timeout=20,
+)
+
+CLAIM = """
+    INSERT INTO deliveries (key, state, since) VALUES (%s, 'sending', now())
+    ON CONFLICT (key) DO UPDATE SET state = 'sending', since = now()
+    WHERE deliveries.state = 'failed'
+       OR (deliveries.state = 'sending' AND deliveries.since < now() - interval '6 minutes')
+"""
+
+@app.task(name="invoice.send", bind=True, max_retries=6)
+def send_invoice(self, order_id):
+    key = f"invoice:{order_id}"
+    if db.execute(CLAIM, [key]).rowcount == 0:
+        return "already sent, or somebody is just doing it"
+    try:
+        answer = requests.post(MAIL_API, json=build(order_id), headers={"Idempotency-Key": key}, timeout=(3, 20))
+        answer.raise_for_status()
+    except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as error:
+        db.execute("UPDATE deliveries SET state = 'failed' WHERE key = %s", [key])
+        code = getattr(error.response, "status_code", 503)
+        if code not in (429, 502, 503):
+            raise                                                    # wrong address: no retry
+        raise self.retry(exc=error, countdown=min(600, 2 ** self.request.retries * 5))
+    db.execute("UPDATE deliveries SET state = 'sent' WHERE key = %s", [key])` }],
+  quiz: [["What does `acks_late=True` change?",["The task runs later","A message is confirmed only after the work, so it can run again after a crash","Results are stored"],1,"At least once in place of at most once. The task must tolerate repetition."],["With Redis a task of 80 minutes is started again after an hour. Why?",["The worker is too slow","A retry was set","The visibility timeout has passed without a confirmation"],2,"It must be longer than the longest task and the longest countdown."],["Which error do you not repeat?",["404 for a customer that does not exist","503","Connection timeout"],0,"It will still be wrong at the tenth attempt."]],
+  cheat: ["Default: confirmed before the work, can get lost. `acks_late=True`: at least once, can run twice.","Idempotent: business key with unique constraint and a state (sending, sent, failed), decided by the database.","Partner with idempotency key: the same key with each attempt. Otherwise ask before the second attempt.","Retry only what passes: `autoretry_for=(Timeout,)`, `retry_backoff=True`, jitter, `max_retries`.","Order: call timeout < `task_soft_time_limit` < `task_time_limit` < `visibility_timeout`.","Poison task: count outside the process (`task_retry_on_worker_lost`, delivery limit), dead letters, alarm.","Deployment: SIGTERM finishes running tasks; grace period longer than the longest task; new parameters with defaults.","Nightly comparison: what should be done and is not?"],
+}),
+/* == end celery-reliability == */
 };

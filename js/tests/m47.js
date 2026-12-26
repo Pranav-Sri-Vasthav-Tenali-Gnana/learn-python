@@ -1322,4 +1322,263 @@ assert consume([], handle, dead, pauses.append) == 0`, `def consume(events, hand
     return done`],
 ],
 /* == end kafka-python == */
+/* == temporal-workflows == */
+'temporal-workflows': [
+  ["m", "What does a durable workflow system store in order to survive a crash?", ["The history of steps with their results","A copy of the process memory","The source code of the workflow","Nothing, it starts from the beginning"], 0, "From the history the function is brought to the same state again."],
+  ["m", "What happens during a replay when the function reaches a finished activity?", ["The activity is executed again","Its stored result is returned at once","The activity is skipped and returns None","The workflow waits for the server"], 1, "So the known part passes in milliseconds."],
+  ["m", "What belongs in a workflow and not in an activity?", ["Sending a mail","A query to the database","The decision which step comes next","A call to the payment provider"], 2, "The workflow plans, and activities act."],
+  ["m", "Which of these is allowed in Temporal workflow code?", ["`random.random()`","`requests.get(…)`","`datetime.now()`","`workflow.now()`"], 3, "It returns the time from the history, which is the same at each replay."],
+  ["m", "Why is going through a `set` in a workflow a problem?", ["Its order can differ between two processes","Sets are too slow","Sets cannot be stored as JSON","Sets are not allowed in async functions"], 0, "Then the replay would call the activities in another order."],
+  ["m", "How often is an activity repeated by default?", ["Never","Without end, with growing pauses","Three times","Ten times"], 1, "Set a RetryPolicy, or raise non-retryable errors for what will never work."],
+  ["m", "What does `start_to_close_timeout` limit?", ["The whole workflow","The waiting time in the queue","The duration of a single attempt","The time between two attempts"], 2, "The server also notices by it that a worker has died."],
+  ["m", "What is the heartbeat of an activity for?", ["It keeps the database connection open","It measures the load of the worker","It ends the workflow","It reports that a long activity is alive, with its progress"], 3, "If it fails to come, the activity is started elsewhere without waiting for the long time limit."],
+  ["m", "What does `await asyncio.sleep(7 * 86400)` in a workflow cost your worker?", ["Practically nothing: the server keeps the timer","A blocked thread for seven days","A process that must not be restarted","It is not allowed"], 0, "The workflow is thrown out of the cache and replayed later."],
+  ["m", "How does the message “delivered” reach a running workflow?", ["By a global variable","As a signal to its workflow id","By a restart","By a query"], 1, "A query may only read. A signal changes the state."],
+  ["m", "What is a query?", ["An activity with SQL","A second workflow","A question to a running workflow that changes nothing","A search in the history of all customers"], 2, "For example for the page “where is my order?”."],
+  ["m", "Somebody starts a workflow with the id `order-17` while one with this id is running. What happens by default?", ["Both run","The first is ended","The server crashes","The second start is refused"], 3, "So a speaking id protects against double starts."],
+  ["m", "When do you note the compensation of a step in a saga?", ["Before the step is executed","After the step has been successful","Only when an error occurs","At the end of the workflow"], 0, "If the answer gets lost, the step may have worked nevertheless."],
+  ["m", "In which order do you undo?", ["In the same order as the steps","Backwards","By chance","Only the last step"], 1, "The last step was built on the earlier ones."],
+  ["m", "You insert an activity into the middle of a workflow while 400 are running. What threatens?", ["Nothing","The activities run twice","A non-determinism error at their next replay","The histories are deleted"], 2, "The history does not fit the new code. Use patched(), versions or a new type."],
+  ["m", "What does `workflow.patched(\"fraud-check\")` do?", ["It repairs the history","It restarts the worker","It deletes old workflows","New workflows take the new way, those already past it the old one"], 3, "Once no old ones run any more, you clear it away with deprecate_patch."],
+  ["m", "How do you test a workflow that waits for 14 days?", ["With the time-skipping test environment","With `time.sleep` in a nightly test","Not at all","By setting the clock of the computer"], 0, "It jumps ahead as soon as everybody is only waiting."],
+  ["m", "What does a replay test find?", ["Slow activities","Changes to the workflow code that no longer fit old histories","Missing indexes","Wrong passwords"], 1, "Run it in CI with some real histories."],
+  ["m", "What is `continue_as_new` for?", ["For repeating a failed activity","For starting a child workflow","For workflows that run for ever, whose history would become too long","For stopping a workflow"], 2, "It starts again with an empty history, the same id and the given state."],
+  ["m", "For which task is a durable workflow too much?", ["An order with payment, delivery and return","An approval that takes days","Setting up a server in twelve steps","Sending a single welcome mail"], 3, "One step belongs in a queue."],
+  ["o", `history = {"reserve": "ok", "charge": "tx-81"}
+executed = []
+def step(name):
+    if name not in history:
+        executed.append(name)
+        history[name] = "new"
+    return history[name]
+
+result = [step(n) for n in ("reserve", "charge", "ship")]
+print(result, executed)`, ["['ok', 'tx-81', 'new'] ['ship']","['new', 'new', 'new'] ['reserve', 'charge', 'ship']","['ok', 'tx-81', 'new'] ['reserve', 'charge', 'ship']","['ok', 'tx-81'] []"], 0, "Known results come from the history, and only the unknown step is executed."],
+  ["o", `undo, log = [], []
+try:
+    for step, back in (("reserve", "release"), ("charge", "refund"), ("ship", "cancel")):
+        undo.append(back)
+        if step == "ship": raise RuntimeError
+        log.append(step)
+except RuntimeError:
+    log += reversed(undo)
+print(log)`, ["['reserve', 'charge', 'refund', 'release']","['reserve', 'charge', 'cancel', 'refund', 'release']","['reserve', 'charge', 'release', 'refund', 'cancel']","['reserve', 'charge']"], 1, "The compensation is noted before the step, so cancel is called too. It must be harmless if there was nothing."],
+  ["o", `def delays(n, first=1, factor=2, maximum=100):
+    return [min(first * factor ** i, maximum) for i in range(n)]
+print(delays(9))`, ["[1, 2, 4, 8, 16, 32, 64, 128, 256]","[1, 2, 3, 4, 5, 6, 7, 8, 9]","[1, 2, 4, 8, 16, 32, 64, 100, 100]","[100, 100, 100, 100, 100, 100, 100, 100, 100]"], 2, "Doubling pauses with an upper limit of a hundred times the first one: that is the default."],
+  ["o", `def flow():
+    a = yield "price"
+    b = yield "tax"
+    return a + b
+
+g = flow()
+print(next(g), g.send(100), end=" ")
+try:
+    g.send(19)
+except StopIteration as end:
+    print(end.value)`, ["price tax 100","price tax 19","tax price 119","price tax 119"], 3, "That is how an engine drives a workflow: it gets a command and sends the result in."],
+  ["o", `history = [("reserve", "ok"), ("charge", "tx-1")]
+code = ["reserve", "check_fraud", "charge"]
+problem = next((i for i, (h, c) in enumerate(zip(history, code)) if h[0] != c), None)
+print(problem, history[problem][0], code[problem])`, ["1 charge check_fraud","2 charge charge","None charge check_fraud","1 check_fraud charge"], 0, "At position 1 the history has charge, but the changed code wants check_fraud: non-determinism."],
+  ["o", `class Order:
+    def __init__(self): self.delivered = False
+    def signal(self): self.delivered = True
+
+def wait(order, days, signal_on):
+    for day in range(days + 1):
+        if day == signal_on: order.signal()
+        if order.delivered: return f"day {day}"
+    return "timeout"
+
+print(wait(Order(), 14, 3), wait(Order(), 14, 20))`, ["day 3 day 20","day 3 timeout","day 0 timeout","timeout timeout"], 1, "Waiting for a signal always needs a time limit, or else a workflow hangs for ever."],
+  ["o", `charged = {}
+def charge(key, amount):
+    return charged.setdefault(key, amount)
+
+for attempt in range(3):          # the answer got lost twice
+    charge("charge-17", 59.90)
+print(len(charged), sum(charged.values()))`, ["3 179.7","0 0","1 59.9","1 179.7"], 2, "With an idempotency key three attempts are one payment."],
+  ["o", `running = {}
+def start(workflow_id):
+    if workflow_id in running: return "already running"
+    running[workflow_id] = True
+    return "started"
+
+print([start(i) for i in ("order-17", "order-18", "order-17")])`, ["['started', 'started', 'started']","['started', 'already running', 'already running']","['started', 'started', None]","['started', 'started', 'already running']"], 3, "A speaking id prevents the double start."],
+  ["o", `clock, timers = 0, [(7, "remind"), (2, "pack"), (14, "ask")]
+log = []
+while timers:
+    timers.sort()
+    clock, what = timers.pop(0)
+    log.append(f"{clock}:{what}")
+print(log)`, ["['2:pack', '7:remind', '14:ask']","['7:remind', '2:pack', '14:ask']","['0:pack', '0:remind', '0:ask']","['14:ask', '7:remind', '2:pack']"], 0, "A test clock that jumps to the next timer. No real waiting is necessary."],
+  ["o", `class Final(Exception): pass
+def run(errors, limit=5):
+    for attempt in range(1, limit + 1):
+        error = errors.pop(0) if errors else None
+        if error is None: return attempt
+        if error is Final: return f"gave up after {attempt}"
+    return "limit"
+
+print(run([OSError, OSError]), run([OSError, Final, OSError]))`, ["1 gave up after 1","3 gave up after 2","2 gave up after 2","3 limit"], 1, "Temporary errors are repeated, a final one ends it at once."],
+  ["o", `events_per_month, limit, warning = 12, 50_000, 10_000
+years = limit // (events_per_month * 12)
+print(years, warning // events_per_month)`, ["4166 833","347 69","347 833","34 833"], 2, "A monthly subscription is harmless. A workflow with an activity each second is full within hours."],
+  ["o", `patches_seen = {"old": set(), "new": {"fraud"}}
+def path(workflow):
+    steps = ["reserve"]
+    if "fraud" in patches_seen[workflow]: steps.append("check_fraud")
+    return steps + ["charge"]
+print(path("old"), len(path("new")))`, ["['reserve', 'check_fraud', 'charge'] 3","['reserve', 'charge'] 2","['charge'] 3","['reserve', 'charge'] 3"], 3, "patched() leaves running workflows on the old way."],
+  ["t", "Explain replay: how does a workflow go on after its worker has died?", "The server has stored a history of events: which activity was started, with which result it ended, which timers ran out, which signals came. Another worker takes over and executes the workflow function from the first line. When it calls an activity whose result is in the history, it receives this result without executing anything. By this all local variables get their old values. At the first step without an entry the activity is really started, and from there it goes on normally. This only works if the function makes the same decisions with the same history, thus is deterministic."],
+  ["t", "What may not be done in workflow code, and what do you do instead?", "Everything whose result can differ between two runs: asking for the time, random numbers, network and files, environment variables, threads, changeable global variables, and iterating over sets. For time, chance and UUIDs there are workflow.now, workflow.random and workflow.uuid4. For everything outside I write an activity, whose result ends up in the history. Waiting is done with asyncio.sleep, which becomes a timer on the server. The sandbox of the Python SDK recognises many mistakes, but not all, so I additionally test with the replay of old histories."],
+  ["t", "Is an activity executed exactly once? What follows from this?", "No, at least once. A worker can charge the card and die before it reports the result. The server sees only that the time limit has passed, and starts the activity again. What happens exactly once is the recording of the result in the history. So activities must be idempotent: I send the payment provider a key made of the workflow id and the step, write to the database with ON CONFLICT, or check first whether the effect is already there. That is the same rule as with Celery and Kafka, and Temporal does not change it."],
+  ["t", "How do you build a saga for an order with stock, payment and shipping?", "Each step gets a compensation: release, refund, cancel the parcel. In the workflow I keep a list. Before each step I append its compensation, then I execute the step. If a step fails for good, I go through the list backwards and execute the compensations as activities, which are repeated until they work. I note them before the step because it may have worked although the answer was lost; therefore a compensation must be harmless if there was nothing to undo. The customer sees the intermediate states, so the status must be honest, such as “is being cancelled”."],
+  ["t", "You must change a workflow of which hundreds are running. What do you do?", "First I check whether the change touches the order or number of steps. Changes inside activities, or additional log lines, are harmless. If the steps change, I use workflow.patched with a name: new runs take the new way, those that have already passed the place take the old one. Once no old ones are running, I remove the branch in two steps. For larger changes I use worker versioning, so that old workflows are finished by old workers, or a new workflow type. Before the deployment the Replayer runs in CI against real histories."],
+  ["t", "Which time limits and repetitions do you set for an activity that calls a payment provider?", "start_to_close_timeout a little above the time limit of the HTTP call, for example 30 seconds, so that a dead worker is noticed quickly. A retry policy with growing pauses, because outages pass, and a maximum pause of some minutes. “Card refused” is raised as a non-retryable error, as repeating it is useless and annoying. schedule_to_close_timeout limits everything together, for example to a day; after that the workflow decides, so it undoes and informs the customer. A heartbeat is not needed for such a short call, but an idempotency key is."],
+  ["t", "How do you wait in a workflow for the approval of a human, for up to three days?", "The workflow sends a mail through an activity, with a link that contains the workflow id. A signal or an update method `approve(name)` sets a field. In the run method stands `await workflow.wait_condition(lambda: self.approved is not None, timeout=timedelta(days=3))`. If the time runs out, a TimeoutError comes, and the workflow reminds, or gives the matter to somebody else, or refuses. During this the worker needs no memory. With an update instead of a signal I can check whether this person may approve at all, and give them an answer at once."],
+  ["t", "Celery or Temporal? How do you decide?", "If it is about single tasks that should run soon, such as mails, thumbnails or an export, Celery or something smaller is enough: less to operate and less latency. If a process has many steps, waits for days, needs signals from outside or must undo something, I would have to build a state machine in the database with Celery, plus a job that finds stuck processes. That is what Temporal does already. The price is a server, stricter rules for the code and care with changes. A good sign is a status column with many values and a cron job that repairs."],
+  ["t", "How do you test durable workflows?", "In three layers. The plan is tested with the time-skipping environment and fake activities: I check the order, the undoing after an error, the behaviour at a timeout and with signals; weeks pass in milliseconds. The activities are tested as ordinary functions against a real database or a fake HTTP server, also with being called twice. And a replay test runs the current code against histories that come from production, so that an incompatible change is noticed in the pull request. I keep complicated decisions in pure functions that need no Temporal at all."],
+  ["t", "What problems does a very long history cause, and what do you do about it?", "At each replay the whole history has to be loaded and gone through, so it takes longer with each step, and there is a hard limit of around 50,000 events and 50 megabytes. Workflows without an end, such as a subscription, therefore finish themselves from time to time with continue_as_new and start with an empty history and only the necessary state. Large amounts of work I divide into child workflows, for example one per thousand customers. And I do not send large data through arguments and results, but store them in S3 and pass on only the address."],
+  ["c", "An engine with replay", "Write `run(workflow, history, activities)`. `workflow` is a **generator function** without arguments: it yields `(name, argument)` and gets the result sent back. `history` is a list of `[name, argument, result]`. While there are entries, compare name and argument (different: raise `NonDeterminism`) and send the stored result without executing. Afterwards execute `activities[name](argument)`, append to the history, and go on. If an activity raises an exception, it is not recorded and passes through. Return the return value of the workflow.", `class NonDeterminism(Exception): pass
+
+def run(workflow, history, activities):
+    generator = workflow()
+    command = next(generator)
+    return None`, `log = []
+acts = {"add": lambda x: (log.append(x), x + 1)[1], "boom": lambda x: 1 / x}
+def flow():
+    a = yield "add", 1
+    b = yield "add", a
+    return a, b
+h = []
+assert run(flow, h, acts) == (2, 3) and h == [["add", 1, 2], ["add", 2, 3]] and log == [1, 2]
+assert run(flow, h, acts) == (2, 3) and log == [1, 2], "nothing may be executed again"
+assert run(flow, h[:1], acts) == (2, 3) and log == [1, 2, 2]
+assert run(flow, [["add", 1, 10]], acts) == (10, 11), "the stored result counts"
+def bad():
+    a = yield "add", 5
+    yield "boom", 0
+h = []
+try: run(bad, h, acts)
+except ZeroDivisionError: assert h == [["add", 5, 6]]
+else: raise SystemExit("the exception must pass through")
+for wrong in ([["sub", 1, 2]], [["add", 9, 2]]):
+    try: run(flow, wrong, acts)
+    except NonDeterminism: pass
+    else: raise SystemExit("must raise NonDeterminism")
+def empty():
+    return "x"
+    yield
+assert run(empty, [], {}) == "x"`, `class NonDeterminism(Exception): pass
+
+def run(workflow, history, activities):
+    generator, result, position = workflow(), None, 0
+    while True:
+        try:
+            name, argument = generator.send(result)
+        except StopIteration as end:
+            return end.value
+        if position < len(history):
+            old_name, old_argument, result = history[position]
+            if (old_name, old_argument) != (name, argument):
+                raise NonDeterminism(f"{old_name} expected, {name} wanted")
+        else:
+            result = activities[name](argument)
+            history.append([name, argument, result])
+        position += 1`],
+  ["c", "A saga", "Write the async function `saga(steps)`. Each step is `(action, compensation)`, both async functions without arguments; `compensation` can be None. Execute the actions one after the other and return the list of their results. If one raises an exception, execute the compensations of all steps **begun** so far (also that of the failed one), backwards, and then raise the original exception. If a compensation fails, try it again, up to 3 attempts; if it still fails, go on with the next one all the same.", `async def saga(steps):
+    results = []
+    for action, compensation in steps:
+        results.append(await action())
+    return results`, `import asyncio
+log = []
+def step(name, fail=0, result=None):
+    left = [fail]
+    async def f():
+        log.append(name)
+        if left[0]:
+            left[0] -= 1
+            raise ValueError(name)
+        return result or name
+    return f
+assert asyncio.run(saga([(step("a"), step("-a")), (step("b"), None)])) == ["a", "b"] and log == ["a", "b"]
+def failing(steps):
+    log.clear()
+    try: asyncio.run(saga(steps))
+    except ValueError as e: return str(e)
+    raise SystemExit("the exception must pass through")
+assert failing([(step("a"), step("-a")), (step("b"), None), (step("c", 1), step("-c")), (step("d"), step("-d"))]) == "c"
+assert log == ["a", "b", "c", "-c", "-a"], log
+assert failing([(step("a"), step("-a", 2)), (step("b", 1), step("-b", 9))]) == "b"
+assert log == ["a", "b", "-b", "-b", "-b", "-a", "-a", "-a"], log
+assert asyncio.run(saga([])) == []`, `async def saga(steps):
+    results, undo = [], []
+    try:
+        for action, compensation in steps:
+            if compensation:
+                undo.append(compensation)
+            results.append(await action())
+        return results
+    except Exception:
+        for compensation in reversed(undo):
+            for _ in range(3):
+                try:
+                    await compensation()
+                    break
+                except Exception:
+                    pass
+        raise`],
+  ["c", "A clock that jumps", "Write the class `Clock` for tests. `now` begins at 0. The coroutine `sleep(seconds)` waits in simulated time. `await clock.run(*coroutines)` starts them all, lets them run, and always jumps to the next wake-up time as soon as all are waiting; it returns the list of results. With equal times whoever began to sleep first wakes first. No real waiting. To let the others run, `await asyncio.sleep(0)` several times (say 10) is enough here.", `import asyncio
+
+class Clock:
+    def __init__(self):
+        self.now = 0
+    async def sleep(self, seconds):
+        await asyncio.sleep(seconds)
+    async def run(self, *coroutines):
+        return await asyncio.gather(*coroutines)`, `import asyncio, time
+log = []
+async def main():
+    clock = Clock()
+    async def flow(name, *days):
+        for d in days:
+            await clock.sleep(d)
+            log.append((clock.now, name))
+        return name.upper()
+    result = await clock.run(flow("a", 7, 7), flow("b", 3), flow("c", 14), flow("d"))
+    assert result == ["A", "B", "C", "D"] and clock.now == 14
+    assert log == [(3, "b"), (7, "a"), (14, "c"), (14, "a")], log
+    log.clear()
+    async def nested():
+        await asyncio.gather(clock.sleep(100000), clock.sleep(5))
+        return clock.now
+    assert await clock.run(nested()) == [100014]
+    assert await clock.run() == []
+start = time.perf_counter()
+asyncio.run(asyncio.wait_for(main(), 5))
+assert time.perf_counter() - start < 2`, `import asyncio, heapq
+
+class Clock:
+    def __init__(self):
+        self.now, self.timers, self.count = 0, [], 0
+
+    async def sleep(self, seconds):
+        future = asyncio.get_running_loop().create_future()
+        self.count += 1
+        heapq.heappush(self.timers, (self.now + seconds, self.count, future))
+        await future
+
+    async def run(self, *coroutines):
+        tasks = [asyncio.ensure_future(c) for c in coroutines]
+        while True:
+            for _ in range(10):
+                await asyncio.sleep(0)
+            if all(t.done() for t in tasks):
+                return [t.result() for t in tasks]
+            self.now, _, future = heapq.heappop(self.timers)
+            future.set_result(None)`],
+],
+/* == end temporal-workflows == */
 };
