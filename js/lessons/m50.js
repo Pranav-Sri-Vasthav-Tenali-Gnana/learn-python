@@ -455,4 +455,256 @@ while not stop.is_set():
   cheat: ["Stop = SIGTERM, 10 s (Docker) or 30 s (Kubernetes), then SIGKILL.","PID 1 ignores signals without a handler. `CMD [\"…\"]` in brackets, start script with `exec`.","At the end: nothing new → finish with a limit → give back the rest → close → exit 0.","Handler only sets an event: `loop.add_signal_handler(SIGTERM, stop.set)`; `stop.wait(5)` instead of `sleep(5)`.","Uvicorn `--timeout-graceful-shutdown 20`, Gunicorn `--graceful-timeout 25`. Own tasks: wait after `yield`.","`os.cpu_count()` does not know the quota: `PYTHON_CPU_COUNT`, `WEB_CONCURRENCY`, `OMP_NUM_THREADS`.","137 = SIGKILL (memory), 143 = SIGTERM, 139 = segmentation fault (`PYTHONFAULTHANDLER=1`).","`PYTHONUNBUFFERED=1`, `/tmp` as tmpfs, `tzdata` installed, one process per container."],
 }),
 /* == end python-in-containers == */
+/* == kubernetes-python == */
+'kubernetes-python': lesson({
+  min: 37,
+  learn: ["Say what pod, Deployment and Service do for a Python service","Write the three probes correctly","Set requests and limits for CPU and memory","Decide on the number of workers per pod","Calculate what the autoscaler will do","Deploy without a single failed request"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cl","Cluster","server","starts and distributes"],["pod","The pod","gear","your container"],["probe","Probes","eye","alive? ready?"],["scale","Scaling","chart","more or fewer"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A sunny Saturday", h: "What if ten times as many come?", 
+      p: ["On a rainy Tuesday the bike rental company has 40 requests per second. On the first warm Saturday it is 400, within half an hour. The single container calculates without a pause, answers take nine seconds, and people stand in front of locked bicycles. A colleague starts three more by hand and enters their addresses in the load balancer. On Sunday evening they forget to switch them off again.",
+          "**Kubernetes** does this work: you describe the state that you want, \"between 3 and 20 copies of this image, reachable under this name\", and the cluster takes care that it is so. If a server fails, it starts the copies elsewhere. The course *Java & Backend* explains the parts of Kubernetes one after another. Here the question is what a **Python** service must bring along, for most troubles come from a few numbers and three small addresses that are copied from the net without a thought."],
+      c: ["key","You describe the wanted state. The cluster compares it with reality, and corrects the difference."], on: ["scale"], o: {"mem":{"l":"A sunny Saturday","c":["40 → 400 requests per second in 30 minutes","1 container, by hand","nine seconds of waiting"],"hl":[2]}},
+      f: [["scale","mem","good","1 container, by hand"]], note: "replicas: 3   # and Kubernetes makes sure that there are three", m: ["40 → 400 requests per second in 30 minutes","1 container, by hand","nine seconds of waiting"], hub: [["java","kubernetes-core"],["docker","intro-kubernetes"]] },
+    { tag: "CONCEPT", n: "Three terms", h: "What do you need to know at the least?", 
+      p: ["A **pod** is the smallest unit: one container, sometimes with a helper beside it, with its own address. Pods are mortal. They are never repaired but replaced, and the new one has another address. A **Deployment** says which image, how many copies, and with what settings. If you change the image, it exchanges the pods one after another, the *rolling update*. A **Service** gives the changing pods one fixed name, `http://rides`, and distributes connections to those which are ready.",
+          "So your program must not remember anything that the next request needs: no session in a dict, no uploaded file on the disk, no counter in a variable. The next request goes to another pod. What has to remain belongs into the database, into Redis or into object storage. The same is true of tasks that run once an hour within the web process: with ten pods they run ten times. The next lesson has a better place for them."],
+      c: ["key","Pods are exchangeable. State outside, one image, one name in front of it."], on: ["cl"], o: {"mem":{"l":"Three terms","c":["session in a dict, three pods","the second request goes to another pod","\"please sign in again\""],"hl":[2]}},
+      f: [["cl","mem","good","the second request goes to another pod"]], note: "kubectl set image deployment/rides web=registry.example.com/rides:4f2a91c", m: ["session in a dict, three pods","the second request goes to another pod","\"please sign in again\""] },
+    { tag: "CONCEPT", n: "Three probes", h: "What does Kubernetes ask your program?", 
+      p: ["A process that runs is not necessarily one that works. So the kubelet on each server asks regularly. **startupProbe**: have you finished starting? Until the answer is yes the two others keep still. **readinessProbe**: may I send you requests? If not, the pod is taken out of the Service, but goes on living, and comes back as soon as it says yes. **livenessProbe**: are you beyond help? If it fails several times, 3 by default, the container is restarted.",
+          "The difference is the consequence, no requests or a restart. A full queue, a missing connection to the database, a warming cache: those are cases for *readiness*, because they pass. Only a program that never recovers by itself, for example a deadlock, needs *liveness*. Many good services have no liveness probe at all, since a Python process that crashes ends anyway and is then started again. A wrong one does more harm than a missing one, as the next step shows."],
+      c: ["key","Startup: wait. Readiness: no requests now. Liveness: restart. Only the last one destroys something."], on: ["probe"], o: {"mem":{"l":"Three probes","c":["the pool is full for 20 seconds","readiness says no","others take over, afterwards it returns"],"hl":[2]}},
+      f: [["probe","mem","good","readiness says no"]], note: "startupProbe: failureThreshold 30 × periodSeconds 2 = up to 60 s for starting", m: ["the pool is full for 20 seconds","readiness says no","others take over, afterwards it returns"], hub: [["java","probes-scaling"],["fast","health-observability"]] },
+    { tag: "PROBLEM", n: "The chain", h: "Why did all the pods restart at once?", 
+      p: ["On Saturday the database becomes slow: two seconds instead of five milliseconds. `/health` runs a `SELECT 1` and is entered as a liveness probe with `timeoutSeconds: 1`. So the probe fails in **all** pods at the same time. After three failures Kubernetes restarts all of them. Now everybody has to open new connections and fill the caches, the database gets even more to do, and the probes fail again. A slow quarter of an hour has become an outage of two hours.",
+          "The second way there leads through the event loop. A `def` instead of `async def`, or a calculation of four seconds in an `async` function, holds everything up, the answer to the probe included. The pod is healthy, only busy, and is shot in the middle of work. Therefore a liveness probe never asks others, only itself, and has patience: `timeoutSeconds: 5`, `failureThreshold: 6`. And calculations do not belong into the event loop, with or without Kubernetes."],
+      c: ["warn","Liveness must not depend on the database. Otherwise a slow database shoots all of your pods."], bad: ["probe"], o: {"mem":{"l":"The chain","c":["SELECT 1 takes 2 s, timeout 1 s","3 failures in all pods","everything restarts at the same time"],"hl":[2]}},
+      f: [["probe","mem","bad","3 failures in all pods"]], note: "livenessProbe → /livez (only itself)   ·   readinessProbe → /readyz", m: ["SELECT 1 takes 2 s, timeout 1 s","3 failures in all pods","everything restarts at the same time"] },
+    { tag: "SOLUTION", n: "Good answers", h: "What stands behind /livez and /readyz?", 
+      p: ["`/livez` returns 200 and does nothing else. If the loop is alive, the answer comes. `/readyz` answers whether this pod can do its work: start finished, not stopping at the moment, its own pool usable. Shall it check the database? Only with care. If the database is gone, all pods are \"not ready\", the Service is empty, and the customer sees an unfriendly 503 from the proxy instead of your well-made error message. Many teams therefore check only what concerns this one pod.",
+          "If you do check something shared, then in the background: a task asks every few seconds and notes the result, the probe only reads the note. Then the probe is always quick, and a hundred pods do not send a hundred extra queries per second. At SIGTERM `/readyz` returns 503 at once, while running requests are finished. Both addresses stay out of the access log and out of the metrics, and need no sign-in, but reveal nothing about versions or hosts either."],
+      c: ["key","/livez: always 200. /readyz: started, not stopping, my pool usable. Read a note, do not ask others."], on: ["probe"], o: {"mem":{"l":"Good answers","c":["a task checks every 5 s and notes the result","the probe reads the note in 1 ms","quick even when the database is slow"],"hl":[2]}},
+      f: [["probe","mem","good","the probe reads the note in 1 ms"]], note: "@app.get(\"/readyz\", include_in_schema=False)", m: ["a task checks every 5 s and notes the result","the probe reads the note in 1 ms","quick even when the database is slow"] },
+    { tag: "THEORY", n: "Requests and limits", h: "What do you ask the cluster for?", 
+      p: ["Two numbers for each resource. The **request** is a reservation: the scheduler looks for a server with so much free, and counts only these numbers, not the actual use. The **limit** is the ceiling, enforced by the kernel as in the last lesson: with CPU you are throttled, with memory killed. `500m` means 500 *millicores*, half a CPU. `512Mi` are 512 × 1024² bytes, `512M` are 512 million, some 5 % fewer.",
+          "Requests that are too large waste money, because servers seem full and do nothing. Requests that are too small pack too much on one server, and when memory becomes scarce there, those pods are thrown out first which use more than they reserved. So measure: the usual value for the CPU, the peak plus a reserve for memory. For Python that means after some hours under load, since a process grows at the beginning. Since version 1.35 the numbers can be changed in a running pod without a restart."],
+      c: ["key","Request = reservation for the scheduler. Limit = ceiling of the kernel. Measure both, never guess."], on: ["pod"], o: {"mem":{"l":"Requests and limits","c":["request 500m, server with 4 CPUs","8 pods fit, whatever they really use","the ninth stays Pending"],"hl":[2]}},
+      f: [["pod","mem","good","8 pods fit, whatever they really use"]], note: "resources: {requests: {cpu: 500m, memory: 384Mi}, limits: {memory: 384Mi}}", m: ["request 500m, server with 4 CPUs","8 pods fit, whatever they really use","the ninth stays Pending"] },
+    { tag: "TRADE-OFF", n: "CPU limit?", h: "Should there be a ceiling for the CPU?", 
+      p: ["For memory: yes, and equal to the request. Memory cannot be taken back, and a pod with a leak should fall itself and not its neighbours. For the CPU many teams set only the request. If the server has CPU to spare, the pod may use it, for example for a quick start with its imports; if everybody wants some, the kernel shares according to the requests. No throttling, no waste. For your own services in your own cluster this is a good default.",
+          "A limit is right where others must not suffer from you or where it has to be the same each time: a cluster with foreign customers, a measurement, a contract by CPU. Then not below 1 CPU for a web process, because with `limits.cpu: 200m` a request that needs 60 ms of computing takes more than 200, and the import of a large application half a minute. Without a limit remember the number of processors: libraries see all 64 and start as many threads, so set `OMP_NUM_THREADS` and `PYTHON_CPU_COUNT`."],
+      c: ["key","Memory: limit = request. CPU: request yes, a limit only with a reason, and not below 1."], on: ["pod"], o: {"mem":{"l":"CPU limit?","c":["60 ms of computing with limit 200m","20 ms per 100 ms period","the answer takes more than 200 ms"],"hl":[2]}},
+      f: [["pod","mem","good","20 ms per 100 ms period"]], note: "env: [{name: OMP_NUM_THREADS, value: \"1\"}, {name: PYTHON_CPU_COUNT, value: \"1\"}]", m: ["60 ms of computing with limit 200m","20 ms per 100 ms period","the answer takes more than 200 ms"] },
+    { tag: "TRADE-OFF", n: "Workers per pod", h: "One process or four?", 
+      p: ["The simplest rule: **one process per pod**, `uvicorn` without Gunicorn, request about one CPU. Kubernetes sees each process, restarts exactly the broken one, and scales in steps of one. The metrics of a pod are those of its process, and a blocked event loop concerns only this pod. With a synchronous framework such as Django it is one process with some threads, or two processes, so that one long calculation does not hold everything up.",
+          "Several processes per pod pay when memory is the bottleneck: with `--preload` four workers share the loaded modules or a model of 2 GB, instead of loading it four times. The price: the kubelet sees only the parent, probes reach some worker or other, and if the kernel kills one, Kubernetes hardly notices. Whichever you choose, count the **connections**: pods × processes × pool size, and during a rolling update for a moment even more. PostgreSQL allows 100 by default. A pooler such as PgBouncer in between helps."],
+      c: ["key","Default: one process per pod. And always calculate pods × processes × pool against the database."], on: ["pod"], o: {"mem":{"l":"Workers per pod","c":["20 pods × 4 workers × pool of 10","800 connections, the database allows 100","\"too many clients already\""],"hl":[2]}},
+      f: [["pod","mem","good","800 connections, the database allows 100"]], note: "CMD [\"uvicorn\", \"rides.app:app\", \"--host\", \"0.0.0.0\"]", m: ["20 pods × 4 workers × pool of 10","800 connections, the database allows 100","\"too many clients already\""] },
+    { tag: "CONCEPT", n: "Settings and secrets", h: "How does the address of the database get in?", 
+      p: ["The same image runs in test and in production, only the settings differ. A **ConfigMap** holds the harmless ones, a **Secret** passwords and keys. Both arrive as environment variables or as files. Variables are read once at the start, so a change needs a restart; mounted files are exchanged after about a minute, but your program has to read them again. With `pydantic-settings` one class reads both: variables, and files through `secrets_dir`.",
+          "A Secret is not encrypted, only written in base64, and whoever may read it in the namespace has it. So it never goes into Git as it is; use *Sealed Secrets*, *External Secrets* with a vault, or better no password at all: with *workload identity* the pod gets a token of its own which the cloud accepts and which expires after an hour. Prefer files to variables for secrets, since variables show up in crash reports and are inherited by child processes. A checksum of the ConfigMap in the pod's annotations triggers a rollout on each change."],
+      c: ["key","Settings outside the image. base64 is not encryption. Best is a secret that you do not have."], on: ["cl"], o: {"mem":{"l":"Settings and secrets","c":["DATABASE_URL in the image","the same image in test and production","impossible, and everybody can read it"],"hl":[2]}},
+      f: [["cl","mem","good","the same image in test and production"]], note: "envFrom: [{configMapRef: {name: rides}}]   ·   volumes: [{secret: {secretName: rides-db}}]", m: ["DATABASE_URL in the image","the same image in test and production","impossible, and everybody can read it"], hub: [["java","kubernetes-config"]] },
+    { tag: "THEORY", n: "The autoscaler", h: "How many pods will it be?", 
+      p: ["The **HorizontalPodAutoscaler** calculates every 15 seconds: *new number = ceil(current number × measured value / target value)*. With the CPU the value is a percentage of the **request**, averaged over the pods. Four pods at 90 % with a target of 60 % give ceil(4 × 90 / 60) = 6. If the value is within 10 % of the target, nothing happens. Upwards it reacts quickly, at most doubling or four pods more within 15 seconds; downwards it takes the highest suggestion of the last five minutes, so that it does not jump to and fro.",
+          "From this follow two rules. Without a CPU request there is no percentage and no scaling. And the target leaves room for the time until new pods are ready: measuring, deciding, starting, loading the image, importing take perhaps a minute. If the load doubles within a minute, a target of 50 % just suffices, one of 80 % does not. A quick start is thus worth money in Python: slim image, few imports, no migration at the start."],
+      c: ["key","ceil(pods × actual / target). The percentage refers to the request. Leave room for the starting time."], on: ["scale"], o: {"mem":{"l":"The autoscaler","c":["4 pods at 90 %, target 60 %","ceil(4 × 90 / 60)","6 pods"],"hl":[2]}},
+      f: [["scale","mem","good","ceil(4 × 90 / 60)"]], note: "kubectl autoscale deployment rides --min=3 --max=20 --cpu=60%", m: ["4 pods at 90 %, target 60 %","ceil(4 × 90 / 60)","6 pods"] },
+    { tag: "PROBLEM", n: "The wrong number", h: "Why does it not scale although everybody waits?", 
+      p: ["The service mostly waits: for the database, for the lock at the bicycle, for the payment provider. A pod with 300 open requests uses 25 % of its CPU. The autoscaler sees a pod with nothing to do, and even takes some away. For programs that wait, the CPU is the wrong measure. Take **requests per pod** or **requests in progress**, the gauge from the lesson on metrics; an adapter for Prometheus or **KEDA** brings such numbers to the autoscaler.",
+          "The opposite is just as bad. If the database is the bottleneck, more pods bring more connections and make it slower. The latency rises, the autoscaler starts more, until the maximum is reached and the database down. So never scale by latency alone, and choose `maxReplicas` so that the database survives it. Scaling moves the bottleneck, it does not remove it. Before the Saturday comes, a load test shows where it is: with Locust or k6, up to the number that you expect, and then double."],
+      c: ["warn","CPU says nothing about waiting. And more pods do not help when the database is the bottleneck."], bad: ["scale"], o: {"mem":{"l":"The wrong number","c":["300 open requests, CPU 25 %","target 60 %","the autoscaler takes pods away"],"hl":[2]}},
+      f: [["scale","mem","bad","target 60 %"]], note: "metrics: [{type: Pods, pods: {metric: {name: http_inflight}, target: {averageValue: \"20\"}}}]", m: ["300 open requests, CPU 25 %","target 60 %","the autoscaler takes pods away"] },
+    { tag: "SOLUTION", n: "Without a gap", h: "How do you deploy without failed requests?", 
+      p: ["A rolling update starts new pods and stops old ones. `maxUnavailable: 0` and `maxSurge: 1` mean: first a new one, and only when its readiness says yes an old one goes. At the end of a pod two things happen **at the same time**: SIGTERM, and the message to all servers that this address is no longer valid. The message takes a moment. If your program closes at once, requests still arrive at a closed door.",
+          "So the pod waits a little before it stops: `preStop: {sleep: {seconds: 5}}`. During these seconds it goes on working as usual while the others learn of it. Then comes SIGTERM, and the draining of the last lesson. The sum of preStop, draining and cleaning up must be less than `terminationGracePeriodSeconds`. A **PodDisruptionBudget** with `minAvailable: 2` sees to it that the maintenance of servers does not take all pods at once, and `topologySpreadConstraints` distributes them over several servers and zones."],
+      c: ["key","New one ready → old one goes. preStop 5 s, then drain, all of it shorter than the grace period."], on: ["cl"], o: {"mem":{"l":"Without a gap","c":["SIGTERM and \"address no longer valid\" at the same time","requests arrive for another 2 s","preStop sleep 5 bridges the gap"],"hl":[2]}},
+      f: [["cl","mem","good","requests arrive for another 2 s"]], note: "preStop 5 + drain 20 + clean up 2 = 27 < 30", m: ["SIGTERM and \"address no longer valid\" at the same time","requests arrive for another 2 s","preStop sleep 5 bridges the gap"] },
+    { tag: "RECAP", n: "The Saturday", h: "What do you take along?", 
+      p: ["A Python service for Kubernetes keeps nothing to itself, answers `/livez` without asking others and `/readyz` honestly. It has a CPU request, memory with request equal to limit, and one process per pod. The autoscaler calculates with a number that really describes the load, up to a maximum that the database bears. preStop, draining and a budget make deployments invisible. None of this is much code. But each number has a reason, and you should be able to name it.",
+          "The next warm Saturday: at ten the load rises, ten minutes later there are 17 pods instead of 3, in the evening 3 again. Nobody has done anything. Only the invoices are still made by a loop inside the web process, and since there are several pods, some customers received the same invoice seventeen times. Work that is not a request needs a place of its own: a job, a schedule or a worker. That is the next lesson."],
+      c: ["key","Honest probes, measured numbers, one process per pod, a maximum that the database bears."], on: ["scale"], o: {"mem":{"l":"The Saturday","c":["400 requests per second","3 → 17 → 3 pods","nobody had to do anything"],"hl":[2]}},
+      f: [["scale","mem","good","3 → 17 → 3 pods"]], note: "next: Jobs, CronJobs, workers, and Kubernetes from Python", m: ["400 requests per second","3 → 17 → 3 pods","nobody had to do anything"] },
+  ],
+  code: { title: 'PYTHON', name: "autoscaler.py", src: `from math import ceil
+
+def desired(pods, actual, target, low=3, high=20):
+    """The formula of the HorizontalPodAutoscaler, with 10 % tolerance and the brake upwards."""
+    if abs(actual / target - 1) <= 0.1: return pods
+    wanted = ceil(pods * actual / target)
+    return max(low, min(high, wanted, max(pods * 2, pods + 4)))
+
+print("4 pods at 90 %, target 60 % →", desired(4, 90, 60), "| at 63 % →", desired(4, 63, 60), "| at 20 % →", desired(4, 20, 60))
+
+PER_POD = 40                                                       # requests per second at 100 % of the CPU request
+def saturday(load, target, start_steps):
+    """One step = 15 s. New pods need start_steps until they are ready. Down only after 20 calm steps."""
+    ready, starting, history, lost, course = 3, [], [], 0, []
+    for step, requests in enumerate(load):
+        ready += sum(n for at, n in starting if at == step)
+        starting = [(at, n) for at, n in starting if at > step]
+        lost += max(0, requests - ready * PER_POD) * 15
+        total = ready + sum(n for _, n in starting)
+        history = (history + [desired(total, 100 * requests / (total * PER_POD), target)])[-20:]
+        goal = max(history)                                        # the highest suggestion of the last five minutes
+        if goal > total: starting.append((step + start_steps, goal - total))
+        elif goal < total and not starting: ready = goal
+        course.append(ready)
+    return course, lost
+
+load = [60] * 4 + [60 + 340 * i // 20 for i in range(20)] + [400] * 20 + [60] * 40       # 60 → 400 within five minutes
+print("\\ntarget  start    pods (every 2 minutes)                       too much for the pods")
+for target, start in [(60, 1), (60, 6), (90, 6)]:
+    course, lost = saturday(load, target, start)
+    print(f"{target:4} %  {start * 15:3} s    {str(course[::8]):45} {lost:6.0f} requests")
+
+print("\\nmany wait: 300 open requests, CPU 25 %")
+print("by CPU:             ", desired(6, 25, 60), "pods")
+print("by open requests/20:", desired(6, 300 / 6, 20), "pods")`, out: `4 pods at 90 %, target 60 % → 6 | at 63 % → 4 | at 20 % → 3
+
+target  start    pods (every 2 minutes)                       too much for the pods
+  60 %   15 s    [3, 5, 11, 15, 17, 17, 17, 17, 3, 3, 3]            0 requests
+  60 %   90 s    [3, 3, 7, 13, 17, 17, 17, 17, 3, 3, 3]          3210 requests
+  90 %   90 s    [3, 3, 5, 8, 12, 12, 12, 12, 3, 3, 3]          18720 requests
+
+many wait: 300 open requests, CPU 25 %
+by CPU:              3 pods
+by open requests/20: 12 pods
+` },
+  codes: [{ title: 'PYTHON', name: "probes.py", src: `import asyncio
+
+class Health:
+    """Notes what the probes read. A probe never asks the database itself."""
+    def __init__(self): self.started, self.stopping, self.pool_ok = False, False, True
+    def livez(self): return 200
+    def readyz(self): return 200 if self.started and not self.stopping and self.pool_ok else 503
+
+class Pod:
+    """A pod as the kubelet sees it: three failures in a row of the liveness probe mean a restart."""
+    def __init__(self, liveness): self.liveness, self.failures, self.restarts = liveness, 0, 0
+    def ask(self, database_ms):
+        ok = self.liveness(database_ms)
+        self.failures = 0 if ok else self.failures + 1
+        if self.failures == 3: self.restarts += 1; self.failures = 0
+
+database = [5] * 3 + [2000] * 12 + [5] * 3                         # milliseconds per query, one entry per round
+for name, probe in [("SELECT 1 with timeout 1 s", lambda ms: ms < 1000), ("only itself", lambda ms: True)]:
+    pods = [Pod(probe) for _ in range(10)]
+    for ms in database:
+        for pod in pods: pod.ask(ms)
+    print(f"liveness = {name:26} restarts: {sum(p.restarts for p in pods)}")
+
+async def checker(health, ping, rounds):
+    for _ in range(rounds):                                        # in reality: while True, with a pause of 5 s
+        try: await asyncio.wait_for(ping(), 0.05); health.pool_ok = True
+        except (TimeoutError, OSError): health.pool_ok = False
+        await asyncio.sleep(0)
+
+async def main():
+    h = Health(); print("\\nstarting:        ", h.livez(), h.readyz())
+    async def good(): pass
+    async def hangs(): await asyncio.sleep(9)
+    h.started = True; await checker(h, good, 1); print("ready:           ", h.livez(), h.readyz())
+    await checker(h, hangs, 1);                  print("database hangs:  ", h.livez(), h.readyz(), " no requests, no restart")
+    await checker(h, good, 1); h.stopping = True; print("SIGTERM arrived: ", h.livez(), h.readyz())
+
+await main()`, out: `liveness = SELECT 1 with timeout 1 s  restarts: 40
+liveness = only itself                restarts: 0
+
+starting:         200 503
+ready:            200 200
+database hangs:   200 503  no requests, no restart
+SIGTERM arrived:  200 503
+` }, { title: 'PYTHON', name: "check_manifest.py", lib: "PyYAML", src: `import yaml
+
+UNITS = {"m": 0.001, "": 1, "k": 1e3, "M": 1e6, "G": 1e9, "Ki": 2**10, "Mi": 2**20, "Gi": 2**30}
+def amount(text):
+    text = str(text); number = text.rstrip("mkMGi")
+    return float(number) * UNITS[text[len(number):]]
+
+def check(manifest, pool, max_pods, db_limit):
+    """The rules of this lesson as a program, for the pipeline."""
+    spec = manifest["spec"]["template"]["spec"]; c = spec["containers"][0]
+    res = c.get("resources", {}); req, lim = res.get("requests", {}), res.get("limits", {})
+    live, ready = (c.get(p, {}).get("httpGet", {}).get("path") for p in ("livenessProbe", "readinessProbe"))
+    pre = c.get("lifecycle", {}).get("preStop", {}).get("sleep", {}).get("seconds", 0)
+    workers = next((int(e["value"]) for e in c.get("env", []) if e["name"] == "WEB_CONCURRENCY"), 1)
+    if ":" not in c["image"] or c["image"].endswith(":latest"): yield "image without a fixed tag"
+    if "cpu" not in req: yield "no CPU request: the autoscaler cannot calculate"
+    if "memory" not in lim or amount(lim["memory"]) != amount(req.get("memory", 0)): yield "memory: limit and request differ"
+    if amount(lim.get("cpu", 1)) < 1: yield f"CPU limit {lim['cpu']}: throttling"
+    if not ready: yield "no readiness probe"
+    if live and live == ready: yield f"liveness and readiness ask the same address {live}"
+    if not pre: yield "no preStop: requests are lost at each deployment"
+    if (n := (max_pods + 1) * workers * pool) > db_limit: yield f"{n} connections possible, {db_limit} allowed"
+
+BAD = """
+spec: {template: {spec: {containers: [{image: "rides:latest", env: [{name: WEB_CONCURRENCY, value: "4"}],
+  resources: {limits: {cpu: 200m, memory: 512Mi}, requests: {memory: 512M}},
+  livenessProbe: {httpGet: {path: /health}}, readinessProbe: {httpGet: {path: /health}}}]}}}"""
+GOOD = """
+spec: {template: {spec: {containers: [{image: "rides:4f2a91c",
+  resources: {requests: {cpu: 500m, memory: 384Mi}, limits: {memory: 384Mi}},
+  livenessProbe: {httpGet: {path: /livez}}, readinessProbe: {httpGet: {path: /readyz}},
+  lifecycle: {preStop: {sleep: {seconds: 5}}}}]}}}"""
+for name, text in (("bad", BAD), ("good", GOOD)):
+    found = list(check(yaml.safe_load(text), pool=4, max_pods=20, db_limit=100))
+    print(f"{name}: {len(found)} findings", *found, sep="\\n  - ")`, out: `bad: 7 findings
+  - image without a fixed tag
+  - no CPU request: the autoscaler cannot calculate
+  - memory: limit and request differ
+  - CPU limit 200m: throttling
+  - liveness and readiness ask the same address /health
+  - no preStop: requests are lost at each deployment
+  - 336 connections possible, 100 allowed
+good: 0 findings
+` }, { title: 'PYTHON', name: "rides.yaml", norun: true, src: `apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rides}
+spec:
+  selector: {matchLabels: {app: rides}}
+  strategy: {rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}       # first the new one, then the old one goes
+  template:
+    metadata: {labels: {app: rides}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: web
+          image: registry.example.com/rides:4f2a91c
+          ports: [{containerPort: 8000}]
+          envFrom: [{configMapRef: {name: rides}}]
+          resources: {requests: {cpu: 500m, memory: 384Mi}, limits: {memory: 384Mi}}
+          startupProbe:   {httpGet: {path: /livez, port: 8000}, periodSeconds: 2, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /readyz, port: 8000}, periodSeconds: 5, timeoutSeconds: 2}
+          livenessProbe:  {httpGet: {path: /livez, port: 8000}, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 6}
+          lifecycle: {preStop: {sleep: {seconds: 5}}}
+          securityContext: {runAsNonRoot: true, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: rides}
+spec: {selector: {app: rides}, ports: [{port: 80, targetPort: 8000}]}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: rides}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: rides}
+  minReplicas: 3
+  maxReplicas: 20                                                   # 21 × 1 process × pool of 4 = 84 connections
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 60}}}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: rides}
+spec: {minAvailable: 2, selector: {matchLabels: {app: rides}}}` }],
+  quiz: [["The database is slow for ten minutes. Which probe must not notice this?",["readinessProbe","livenessProbe","startupProbe"],1,"Otherwise all pods are restarted, which makes it worse."],["Four pods run at 90 % of their CPU request, the target is 60 %. How many will there be?",["5","8","6"],2,"ceil(4 × 90 / 60) = 6."],["Requests fail for a second at every deployment. What is missing most likely?",["A preStop pause, so that all learn of the end before the door closes","A larger memory limit","A second container"],0,"SIGTERM and the change of the addresses run at the same time."]],
+  cheat: ["Pods are exchangeable: no state in memory or on the disk, one image for all environments.","`/livez` asks only itself, `/readyz`: started, not stopping, own pool usable. Startup probe for a slow start.","Memory: limit = request. CPU: request always, a limit only with a reason and ≥ 1.","One process per pod. Connections = pods × processes × pool, below the limit of the database.","HPA: `ceil(pods × actual / target)`, tolerance 10 %, CPU in percent of the **request**, down after 5 minutes.","Services that wait: scale by requests in progress, not by CPU. `maxReplicas` protects the database.","Rollout: `maxUnavailable: 0`, `preStop: {sleep: {seconds: 5}}`, preStop + drain < grace period, PodDisruptionBudget.","Secret = base64, not encrypted. Prefer files and workload identity."],
+}),
+/* == end kubernetes-python == */
 };

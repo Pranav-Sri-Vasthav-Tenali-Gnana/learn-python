@@ -411,4 +411,225 @@ def load(env, spec):
     return out`],
 ],
 /* == end python-in-containers == */
+/* == kubernetes-python == */
+'kubernetes-python': [
+  ["m", "What does a Kubernetes Service do?", ["It builds the image","It gives changing pods one fixed name and distributes connections","It stores passwords","It restarts crashed containers"], 1, "Pods come and go with new addresses, the name remains."],
+  ["m", "What happens when a readiness probe fails?", ["The container is restarted","The pod is deleted","The pod gets no requests until it says yes again","The deployment is rolled back"], 2, "It goes on living and can recover."],
+  ["m", "What happens when a liveness probe fails repeatedly?", ["Nothing","The pod gets fewer requests","An e-mail is sent","The container is restarted"], 3, "Therefore it should fail only when nothing else helps."],
+  ["m", "Why should a liveness probe not query the database?", ["If the database is slow, all pods are restarted at once","The database does not permit it","The query costs too much CPU","Probes cannot use SQL"], 0, "A small disturbance becomes an outage."],
+  ["m", "What is the startup probe for?", ["It measures the size of the image","It gives a slow start time before the other probes begin","It starts the container","It checks the settings"], 1, "Otherwise liveness would shoot the program while it is importing."],
+  ["m", "What does the scheduler use to choose a server for a pod?", ["The actual use","The limits","The requests","The number of containers"], 2, "A server full of idle reservations counts as full."],
+  ["m", "What does `cpu: 250m` mean?", ["250 megahertz","250 CPUs","250 milliseconds per request","A quarter of a CPU"], 3, "1000 millicores are one CPU."],
+  ["m", "Which memory setting is a good default?", ["Limit equal to the request, with a reserve above the measured peak","No limit","A limit ten times the request","A request without measuring"], 0, "Memory cannot be taken back, so reserve what you need."],
+  ["m", "Why do many teams set no CPU limit for their own services?", ["Because Kubernetes ignores it","To avoid throttling; when CPU is scarce, the requests decide on the share","Because Python needs no CPU","To save memory"], 1, "With a limit a pod is slowed down even on an idle server."],
+  ["m", "What argues for one process per pod?", ["It needs the least memory","It is the only possibility","Kubernetes sees, restarts and scales every process separately","It needs no probes"], 2, "Several processes share memory better, but are hidden behind the parent."],
+  ["m", "20 pods, 2 processes each, pool size 5. How many connections may the database see?", ["40","100","27","200"], 3, "And one more pod during a rolling update."],
+  ["m", "How does the HorizontalPodAutoscaler calculate the new number of pods?", ["ceil(current × actual value / target value)","current + 1 as long as the value is too high","actual value / number of servers","It asks the scheduler"], 0, "Four pods at 90 % with a target of 60 % give six."],
+  ["m", "The autoscaler scales by CPU utilisation, but the pods have no CPU request. What happens?", ["It uses the limit of the server","It cannot calculate a percentage and does not scale","It scales to the maximum","It uses 100m"], 1, "Utilisation means: percent of the request."],
+  ["m", "A service mostly waits for other services. By what should it scale?", ["CPU","Memory","Requests in progress or requests per pod","Number of log lines"], 2, "While waiting it uses hardly any CPU."],
+  ["m", "Why is `maxReplicas` a protection?", ["It saves logs","It speeds up the start","It prevents rolling updates","It keeps pods × pool below what the database bears"], 3, "Scaling must not overload the next bottleneck."],
+  ["m", "Why a `preStop` pause of a few seconds?", ["The other servers learn only after a moment that the pod is leaving","Python needs time to load","The image has to be deleted","So that the logs are sorted"], 0, "During that time requests still arrive."],
+  ["m", "What does `maxUnavailable: 0` mean in a rolling update?", ["No pod may ever fail","An old pod goes only when a new one is ready","All pods are exchanged at once","There is no update"], 1, "With `maxSurge: 1` there is one more for a moment."],
+  ["m", "What does a PodDisruptionBudget protect against?", ["Bugs in the program","Too much CPU","That planned maintenance removes too many pods at the same time","Lost passwords"], 2, "`minAvailable: 2` leaves two in operation."],
+  ["m", "How safe is a Kubernetes Secret as it stands in a YAML file?", ["Encrypted with the key of the cluster","Readable only by your pod","Safe as long as nobody knows the name","Not at all, it is only base64"], 3, "So it never goes into Git without additional encryption."],
+  ["m", "Where does the session of a signed-in customer belong if there are several pods?", ["In Redis, the database or a signed cookie","In a global dict","In a file in /tmp","In the ConfigMap"], 0, "The next request may reach another pod."],
+  ["o", `from math import ceil
+def desired(pods, actual, target):
+    return pods if abs(actual / target - 1) <= 0.1 else ceil(pods * actual / target)
+print(desired(4, 90, 60), desired(4, 65, 60), desired(10, 30, 60), desired(3, 61, 50))`, ["6 5 5 4","6 4 5 4","6 4 5 3","5 4 5 3"], 1, "65 lies within the tolerance; 3 × 61 / 50 = 3.66 is rounded up."],
+  ["o", `UNITS = {"Ki": 2**10, "Mi": 2**20, "k": 10**3, "M": 10**6}
+def size(text):
+    number = text.rstrip("KkMi")
+    return int(number) * UNITS[text[len(number):]]
+print(size("512Mi") > size("512M"), size("1Mi") - size("1M"), size("64Ki"))`, ["True 0 64000","False 48576 65536","True 48576 65536","True 24000 65536"], 2, "1 MiB has 1,048,576 bytes."],
+  ["o", `def failures(answers, threshold=3):
+    row = restarts = 0
+    for ok in answers:
+        row = 0 if ok else row + 1
+        if row == threshold: restarts += 1; row = 0
+    return restarts
+print(failures([0, 0, 1, 0, 0]), failures([0, 0, 0]), failures([0] * 7))`, ["1 1 2","0 1 1","1 1 7","0 1 2"], 3, "Only failures in a row count. One success sets the counter to zero."],
+  ["o", `def rollout(old, new=0, surge=1):
+    course = []
+    while old:
+        if new + old < 3 + surge: new += 1
+        else: old -= 1
+        course.append(old + new)
+    return course
+print(rollout(3), min(rollout(3)))`, ["[4, 3, 4, 3, 4, 3] 3","[2, 3, 2, 3, 2, 3] 2","[4, 4, 4, 3] 3","[3, 3, 3] 3"], 0, "First one more, then one less: never fewer than three."],
+  ["o", `def fits(requests, cpus):
+    free, placed = cpus * 1000, 0
+    for r in requests:
+        if r <= free: free -= r; placed += 1
+    return placed, free
+print(fits([500] * 9, 4), fits([1500, 2000, 1000, 400], 4))`, ["(9, 0) (3, 100)","(8, 0) (3, 100)","(8, 0) (2, 500)","(8, 500) (4, 100)"], 1, "1500 + 2000 leave 500: the 1000 does not fit, the 400 does."],
+  ["o", `class Health:
+    started, stopping, pool_ok = False, False, True
+    def readyz(self): return 200 if self.started and not self.stopping and self.pool_ok else 503
+h = Health(); out = [h.readyz()]
+h.started = True; out.append(h.readyz())
+h.pool_ok = False; out.append(h.readyz())
+h.pool_ok = h.stopping = True; out.append(h.readyz())
+print(out)`, ["[503, 200, 200, 503]","[200, 200, 503, 503]","[503, 200, 503, 503]","[503, 200, 503, 200]"], 2, "All three conditions have to be fulfilled."],
+  ["o", `suggestions = [8, 11, 9, 4, 4, 3]
+window = 4
+course = [max(suggestions[max(0, i - window + 1):i + 1]) for i in range(len(suggestions))]
+print(course)`, ["[8, 11, 9, 4, 4, 3]","[8, 11, 11, 11, 4, 4]","[11, 11, 11, 11, 11, 11]","[8, 11, 11, 11, 11, 9]"], 3, "The highest suggestion of the window counts. That is why it goes down slowly."],
+  ["o", `import base64
+secret = base64.b64encode(b"pedal-42").decode()
+print(secret, base64.b64decode(secret).decode())`, ["cGVkYWwtNDI= pedal-42","pedal-42 cGVkYWwtNDI=","cGVkYWwtNDI= ********","pedal-42 pedal-42"], 0, "Whoever can read a Secret can read the password."],
+  ["o", `def time_ms(work, limit_m, period=100):
+    quota = limit_m * period // 1000
+    full, rest = divmod(work, quota)
+    return full * period - (period - quota) if rest == 0 else full * period + rest
+print(time_ms(60, 200), time_ms(60, 1000), time_ms(50, 200))`, ["300 60 250","220 60 210","60 60 50","220 100 210"], 1, "20 ms per period: 20, 20, 20, with two pauses of 80 ms in between."],
+  ["o", `def connections(pods, workers, pool, surge=1): return (pods + surge) * workers * pool
+limit = 100
+print([connections(p, w, 4) <= limit for p, w in ((20, 1), (20, 4), (24, 1), (25, 1))])`, ["[True, False, False, False]","[True, True, True, False]","[True, False, True, False]","[False, False, False, False]"], 2, "84, 336, 100 and 104 connections."],
+  ["o", `spec = {"preStop": 5, "drain": 20, "close": 2}
+def ok(grace, **changes): return sum((spec | changes).values()) < grace
+print(ok(30), ok(30, drain=25), ok(60, drain=25), spec["drain"])`, ["True True True 20","True False True 25","False False True 20","True False True 20"], 3, "5 + 25 + 2 = 32 is more than 30 seconds. The dict itself stays as it was."],
+  ["o", `def pods_needed(open_requests, per_pod, low, high):
+    return max(low, min(high, -(-open_requests // per_pod)))
+print([pods_needed(n, 20, 3, 12) for n in (10, 61, 80, 900)])`, ["[3, 4, 4, 12]","[1, 4, 4, 45]","[3, 3, 4, 12]","[3, 4, 4, 45]"], 0, "Rounded up, but never below the minimum or above the maximum."],
+  ["t", "What is the difference between liveness, readiness and startup probes, and how do you implement them in a Python service?", "Startup asks whether the start is finished and holds back the others until then. Readiness decides whether the pod gets requests; if it fails, the pod is only taken out of the Service. Liveness decides on a restart. So /livez answers 200 without asking anybody else: if the event loop still answers, the process is alive. /readyz checks what concerns this pod: start finished, not stopping, own pool usable, and it reads a value that a background task updates instead of asking the database itself. The liveness probe gets long timeouts, because a busy pod is not a dead one."],
+  ["t", "Describe how a wrong liveness probe can turn a small disturbance into an outage.", "The probe asks a shared dependency, such as the database. If that becomes slow, the probe fails in all pods at the same time, and Kubernetes restarts all of them. During the restart there is no capacity, afterwards all pods open connections and fill caches at once, which puts more load on the database. It stays slow, the probes fail again, and the circle goes on. The remedy is a liveness probe that tests only its own process, with generous timeouts, while dependencies are treated by timeouts, circuit breakers and at most by readiness."],
+  ["t", "How do you find sensible requests and limits for a Python service?", "I run it under a realistic load for some hours and look at the metrics: usual CPU use, peak of the memory, throttled periods. The CPU request is about the usual use at the planned load, so that the autoscaler has a useful scale. The memory request is the peak plus a quarter to a third, and the limit is equal to it, so that the pod is not evicted when memory gets scarce. I set a CPU limit only if I have to protect others, and then not below one CPU. After each larger change I look again, since libraries and models change the memory."],
+  ["t", "How does the HorizontalPodAutoscaler work, and where are its limits?", "Every 15 seconds it compares a measured value with a target and calculates ceil(pods × actual / target), with a tolerance of about ten percent. Upwards it reacts at once, downwards it takes the highest suggestion of the last five minutes. With CPU the value refers to the request. It is only as good as the metric: a service that waits uses little CPU, so requests in progress are better there. It is also late by the time that measuring and starting take, so the target must leave a reserve. And it does not remove a bottleneck behind the pods; more pods can even overload the database."],
+  ["t", "How many Uvicorn or Gunicorn workers do you run per pod, and why?", "For an async service one Uvicorn process per pod with a request of about one CPU. Then Kubernetes sees every process, restarts only the broken one, probes and metrics are unambiguous, and scaling is done by the number of pods. Several workers per pod make sense if memory is the narrow point, for example if a large model or many modules are shared with preload, or for synchronous frameworks with two processes and some threads. In that case the request must fit the number of workers. In all cases I check pods times processes times pool size against the limit of the database."],
+  ["t", "What has to come together so that a rolling update loses no request?", "New pods must report ready only when they can really work, and maxUnavailable 0 with maxSurge 1 takes away an old pod only afterwards. When a pod ends, SIGTERM and the removal of its address run in parallel, so a preStop pause of some seconds lets it go on answering until everybody has learnt of it. Then the server stops accepting and finishes running requests within a limit. preStop, draining and cleaning up together stay below the termination grace period. In addition old and new versions must be compatible for a while, in the database schema as well as in messages."],
+  ["t", "A service has 300 open requests per pod, but the autoscaler removes pods. Explain and repair it.", "It scales by CPU, and the requests are waiting for something, so the CPU use is low, below the target, and the formula gives a smaller number. First I find out what they wait for. If it is a foreign service with enough capacity, I scale by requests in progress per pod, which are exported as a gauge and brought to the autoscaler by a Prometheus adapter or KEDA. If it is the database, more pods do not help; there I shorten queries, use a cache, or limit the concurrency and refuse early with 503. Timeouts to the other side keep requests from piling up in the first place."],
+  ["t", "How do settings and secrets get into the pod, and what do you watch out for?", "The image contains no settings. Harmless ones come from a ConfigMap, passwords from a Secret, as environment variables or mounted files. Variables are fixed at the start, files are updated, but the program has to read them again. A Secret is only base64, so access is restricted by RBAC, the storage of the cluster is encrypted, and in Git there are only encrypted or external references. Files are better than variables for secrets, because variables end up in crash reports and child processes. Best is workload identity with tokens that expire soon. At the start the program checks all settings and stops with a clear message if one is missing."],
+  ["t", "Which properties must a Python web service have so that it can run in several copies?", "It keeps no state between requests in memory or on the disk: sessions, uploads, counters and locks belong into shared stores. Tasks on a schedule do not run inside the web process, or they would run once per copy. Caches in memory may differ between copies, so they need a short lifetime. Migrations run once before the rollout, not at the start of each copy. Operations are idempotent, since requests are repeated. It starts quickly, ends properly at SIGTERM, says honestly whether it is ready, and logs to stdout with a field for the pod."],
+  ["t", "What would you check before a day on which you expect ten times the load?", "A load test with a realistic mixture of requests up to the expected number and then to double, in order to find the first bottleneck. I look at the database first: connections, slow queries, locks. Then at the numbers of the autoscaler: is maxReplicas large enough, are there enough servers or does the cluster grow in time, how long does a pod need to be ready. I raise minReplicas beforehand if the load comes suddenly. Limits of foreign services are checked, with timeouts and a behaviour for overload such as 503 or a queue. Finally alarms and a dashboard, and a feature flag to switch off expensive extras."],
+  ["c", "The autoscaler", "Write `desired(pods, values, target, low, high)`. `values` is a list with the measured value of each **ready** pod, `pods` the current number (pods that are starting have no value). As in Kubernetes: the average of the values divided by `target` is the ratio; if it differs from 1 by at most 0.1, the number stays. Otherwise the new number is `ceil(len(values) * ratio)`; but pods without a value must not turn the direction: if the ratio is above 1, the result is at least `pods`, and if it is below 1 at most `pods`. With no values the number stays. At the end it is kept within `low` and `high`, always.", `from math import ceil
+
+def desired(pods, values, target, low, high):
+    return ceil(pods * sum(values) / len(values) / target)`, `assert desired(4, [90] * 4, 60, 1, 20) == 6
+assert desired(4, [63, 61, 66, 64], 60, 1, 20) == 4, "tolerance"
+assert desired(4, [66] * 4, 60, 1, 20) == 4 and desired(4, [54] * 4, 60, 1, 20) == 4, "exactly 10 %"
+assert desired(10, [30] * 10, 60, 1, 20) == 5 and desired(10, [6] * 10, 60, 3, 20) == 3
+assert desired(4, [600] * 4, 60, 1, 20) == 20
+assert desired(8, [90] * 4, 60, 1, 20) == 8, "four are starting: not fewer although 6 < 8"
+assert desired(5, [30] * 4, 60, 1, 20) == 2
+assert desired(5, [], 60, 1, 20) == 5 and desired(2, [], 60, 3, 20) == 3 and desired(30, [60] * 30, 60, 1, 20) == 20`, `from math import ceil
+
+def desired(pods, values, target, low, high):
+    wanted = pods
+    if values:
+        ratio = sum(values) / len(values) / target
+        if abs(ratio - 1) > 0.1 + 1e-9:
+            wanted = ceil(round(len(values) * ratio, 9))
+            wanted = max(wanted, pods) if ratio > 1 else min(wanted, pods)
+    return max(low, min(high, wanted))`],
+  ["c", "Readiness from notes", "Write `class Readiness(checks, max_age, clock)`. `checks` is a dict from the name to an async function that raises an exception if something is wrong. `async run_once()` calls all checks **at the same time**, each with at most `timeout` seconds (keyword argument of `run_once`, default 1), and notes the results; it never raises. `status()` is synchronous, calls no check and returns `(code, problems)`: 200 and `[]`, or 503 and the sorted names of the problems. A check that has never run, has failed, or whose last result is older than `max_age` seconds is a problem. After `stop()` the answer is always `(503, [\"stopping\"])`.", `import asyncio
+
+class Readiness:
+    def __init__(self, checks, max_age, clock):
+        self.checks = checks
+
+    async def run_once(self, timeout=1):
+        for check in self.checks.values():
+            await check()
+
+    def status(self):
+        return 200, []
+
+    def stop(self): ...`, `import asyncio
+now = [100.0]
+state = {"db": None, "cache": None}
+running, peak = 0, 0
+def make(name):
+    async def check():
+        global running, peak
+        running += 1; peak = max(peak, running)
+        try:
+            await asyncio.sleep(0)
+            if state[name] == "hang": await asyncio.sleep(30)
+            if state[name]: raise OSError(name)
+        finally: running -= 1
+    return check
+r = Readiness({n: make(n) for n in state}, max_age=10, clock=lambda: now[0])
+assert r.status() == (503, ["cache", "db"]), "nothing has been checked yet"
+await r.run_once(); assert r.status() == (200, []) and peak == 2, "at the same time"
+state["db"] = "broken"; assert r.status() == (200, []), "status asks nobody"
+await r.run_once(); assert r.status() == (503, ["db"])
+state["db"], state["cache"] = None, "hang"
+await asyncio.wait_for(r.run_once(timeout=0.05), 5); assert r.status() == (503, ["cache"])
+state["cache"] = None; await r.run_once(); now[0] += 10; assert r.status() == (200, [])
+now[0] += 1; assert r.status() == (503, ["cache", "db"]), "the notes are too old"
+await r.run_once(); r.stop(); assert r.status() == (503, ["stopping"])
+await r.run_once(); assert r.status() == (503, ["stopping"])`, `import asyncio
+
+class Readiness:
+    def __init__(self, checks, max_age, clock):
+        self.checks, self.max_age, self.clock = checks, max_age, clock
+        self.good = {}
+        self.stopping = False
+
+    async def _one(self, name, check, timeout):
+        try:
+            await asyncio.wait_for(check(), timeout)
+        except Exception:
+            self.good.pop(name, None)
+        else:
+            self.good[name] = self.clock()
+
+    async def run_once(self, timeout=1):
+        await asyncio.gather(*(self._one(n, c, timeout) for n, c in self.checks.items()))
+
+    def status(self):
+        if self.stopping:
+            return 503, ["stopping"]
+        now = self.clock()
+        bad = sorted(n for n in self.checks if n not in self.good or now - self.good[n] > self.max_age)
+        return (503, bad) if bad else (200, [])
+
+    def stop(self):
+        self.stopping = True`],
+  ["c", "Check the manifest", "Write `review(container)` for a container from a manifest (a dict, any part can be missing). Return a sorted list of codes: `\"tag\"` if the image has no tag or `latest` (an image with `@sha256:` is always fine; note that a registry can have a port, `reg:5000/rides`), `\"cpu-request\"` if the CPU request is missing, `\"memory\"` if the memory limit is missing or differs in **value** from the request (`1Gi` equals `1024Mi`), `\"liveness\"` if the liveness probe asks the same path as the readiness probe, `\"readiness\"` if this is missing. Units for memory: none, `k M G`, `Ki Mi Gi`.", `def review(container):
+    codes = []
+    if container["image"].endswith("latest"): codes.append("tag")
+    return codes`, `def probe(path): return {"httpGet": {"path": path, "port": 8000}}
+good = {"image": "reg:5000/rides:4f2", "resources": {"requests": {"cpu": "500m", "memory": "1Gi"}, "limits": {"memory": "1024Mi"}},
+        "livenessProbe": probe("/livez"), "readinessProbe": probe("/readyz")}
+assert review(good) == []
+assert review({"image": "rides"}) == ["cpu-request", "memory", "readiness", "tag"]
+for image, bad in {"rides:latest": 1, "reg:5000/rides": 1, "reg:5000/rides:1.2": 0, "rides@sha256:ab12": 0, "rides:latest@sha256:ab": 0, "rides:not-latest": 0}.items():
+    assert ("tag" in review(good | {"image": image})) == bool(bad), image
+assert review(good | {"livenessProbe": probe("/readyz")}) == ["liveness"]
+assert review({k: v for k, v in good.items() if k != "livenessProbe"}) == [], "no liveness probe is allowed"
+def mem(req, lim): return review(good | {"resources": {"requests": {"cpu": 1, "memory": req}, "limits": {"memory": lim}}})
+assert mem("512M", "512Mi") == ["memory"] and mem("1000k", "1M") == [] and mem(1048576, "1Mi") == [] and mem("1G", "1Gi") == ["memory"]
+assert review(good | {"resources": {"requests": {"cpu": "1"}, "limits": {"memory": "1Gi"}}}) == ["memory"]`, `UNITS = {"": 1, "k": 10**3, "M": 10**6, "G": 10**9, "Ki": 2**10, "Mi": 2**20, "Gi": 2**30}
+
+def _bytes(text):
+    text = str(text)
+    number = text.rstrip("kKMGi")
+    return int(number) * UNITS[text[len(number):]]
+
+def _path(container, probe):
+    return container.get(probe, {}).get("httpGet", {}).get("path")
+
+def review(container):
+    codes = []
+    image = container.get("image", "")
+    if "@sha256:" not in image:
+        _, _, tag = image.rpartition("/")[2].partition(":")
+        if tag in ("", "latest"):
+            codes.append("tag")
+    resources = container.get("resources", {})
+    requests, limits = resources.get("requests", {}), resources.get("limits", {})
+    if "cpu" not in requests:
+        codes.append("cpu-request")
+    if "memory" not in limits or "memory" not in requests or _bytes(limits["memory"]) != _bytes(requests["memory"]):
+        codes.append("memory")
+    live, ready = _path(container, "livenessProbe"), _path(container, "readinessProbe")
+    if not container.get("readinessProbe"):
+        codes.append("readiness")
+    if live is not None and live == ready:
+        codes.append("liveness")
+    return sorted(codes)`],
+],
+/* == end kubernetes-python == */
 };
