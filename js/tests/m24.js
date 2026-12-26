@@ -1238,4 +1238,247 @@ def left(parser):                                        # events that came befo
         return`],
 ],
 /* == end xml-python == */
+/* == binary-formats == */
+'binary-formats': [
+  ["m", "Why is a list of 10,000 similar records long as JSON?", ["Because of the blanks","The names are repeated in each record, and numbers are written as text","JSON stores types","Because of the encoding UTF-8"], 1, "Exactly this repetition is what gzip removes well."],
+  ["m", "What should you try before you change the format of large files?", ["Compression, for example gzip","Shorter names","More threads","base64"], 0, "For 10,000 orders JSON, MessagePack and Protobuf were nearly equal after gzip."],
+  ["m", "How does MessagePack relate to a schema?", ["It needs a `.proto` file","It stores the schema at the end","It needs none: names and types are in the data","It replaces names by numbers"], 2, "The data describe themselves, like JSON. So the names still cost bytes."],
+  ["m", "What does `msgpack.unpackb(msgpack.packb((1, 2)))` return?", ["`(1, 2)`","`{1, 2}`","A TypeError","`[1, 2]`"], 3, "There is only one type for sequences. The same happens with JSON."],
+  ["m", "msgpack is slower than `json` in your service. What do you check first?", ["Whether the C part is there: `msgpack.Packer.__module__`","Whether the names are too long","Whether `strict_map_key` is on","The version of the schema"], 0, "Without the C part, a version in pure Python steps in without a word."],
+  ["m", "What identifies a field in the bytes of Protobuf?", ["Its name","Its position in the message","Its number from the schema","A hash of name and type"], 2, "Therefore renaming is free on the wire, and using a number again is dangerous."],
+  ["m", "What does `reserved 2;` in a .proto file do?", ["It makes field 2 required","`protoc` refuses to use the number 2 again","It hides field 2 in the output","It reserves memory"], 1, "This is how you delete a field. Use `reserved \"name\";` for the name as well."],
+  ["m", "An old reader gets a message with the new field 5. What does it do?", ["It raises a DecodeError","It takes the value for field 4","It stops at field 5","It skips the field, because the kind says how long it is"], 3, "And it keeps the field when passing the message on (since 3.5)."],
+  ["m", "What does “backward compatible” mean?", ["New code reads old data","Old code reads new data","Both have the same schema","The data can be read backwards"], 0, "The other direction, old code reads new data, is called forward compatible. When services are updated one by one you need both."],
+  ["m", "How many bytes does `Order(id=0, name=\"\").SerializeToString()` have in proto3?", ["4","2","0","20"], 2, "Default values are not sent. The reader puts them in again."],
+  ["m", "“No discount” and “not given” must be told apart. What do you write?", ["`int32 discount = 6;` and test for 0","`optional int32 discount = 6;` and `HasField(\"discount\")`","`required int32 discount = 6;`","`reserved 6;`"], 1, "Without `optional` a zero is not sent and cannot be distinguished. `required` does not exist in proto3."],
+  ["m", "Why do frequent fields get numbers from 1 to 15?", ["They are read first","Higher ones are forbidden","They are sorted","Their key fits into one byte"], 3, "From 16 on the key `number * 8 + kind` needs two bytes."],
+  ["m", "You write two Protobuf messages directly one after the other. What does the reader get?", ["One single message in which both are mixed","Two messages","A DecodeError","Only the first one"], 0, "There is no end sign. Put the length in front of each message."],
+  ["m", "`price` was in euros and is now to be in cents. What do you do?", ["Change the value and inform everybody","Change the type to `int64`","Add a new field `price_cents` with a new number, and fill both for a while","Use the same number with a new name"], 2, "No tool notices a changed unit. Old messages would be a hundred times too small."],
+  ["m", "Which numbers should be `sint32` instead of `int32`?", ["Very large ones","Those that are often negative","Those that are often zero","Keys"], 1, "A negative `int32` takes ten bytes. `sint32` alternates positive and negative, so small values stay short."],
+  ["m", "What does msgspec use as the schema?", ["A `.proto` file","The first message","A JSON file","The type annotations of a class"], 3, "`msgspec.json.decode(data, type=Order)` decodes and checks in one pass."],
+  ["m", "Decoding Protobuf took 17 ms, decoding and reading all fields 66 ms. Why?", ["Each access creates a Python object","The bytes are read four times","The schema is loaded again","Because of the garbage collector alone"], 0, "So measure all the way to the object that your program works with."],
+  ["m", "Which format suits analysis over a few columns of millions of rows?", ["MessagePack","Protobuf","Parquet","JSON Lines"], 2, "It stores by columns, compressed, and reads only what is needed."],
+  ["m", "A queue is to change from JSON to Protobuf without a break. What comes first?", ["The senders change","The queue is emptied","Both change at the same second","The readers learn both formats and distinguish by content type"], 3, "After that the senders change, and at the end the old way is removed."],
+  ["m", "What should the first value of an enum in proto3 mean?", ["The most frequent state","“Unspecified”, with the value 0","The final state","An error with the value -1"], 1, "A missing value arrives as 0. If that were `PAID`, a missing field would be a paid order."],
+  ["o", `import struct
+print(struct.pack("<I", 5), len(struct.pack("<I", 5) + b"hello"))`, ["b'\\x05\\x00\\x00\\x00' 9","b'\\x00\\x00\\x00\\x05' 9","b'5' 6","b'\\x05' 6"], 0, "`<` means the lowest byte first, `I` four bytes. This is how a length stands in front of a message."],
+  ["o", `n = 300
+print(f"{n & 127 | 128:02x} {n >> 7:02x}")`, ["2c 01","01 2c","ac 02","ac 01"], 2, "The lowest seven bits with the sign “more follows”, then the rest: a varint."],
+  ["o", `key = 0x1a
+print(key >> 3, key & 7)`, ["2 3","3 2","1 10","26 0"], 1, "Key = number · 8 + kind. So field 3, kind 2: length, then bytes."],
+  ["o", `import json
+a = {"id": 7, "tags": ["x"]}
+print(len(json.dumps(a)), len(json.dumps(a, separators=(",", ":"))))`, ["24 24","21 24","24 18","24 21"], 3, "Without `separators` a blank follows each comma and colon."],
+  ["o", `import json
+old = {"id": int, "name": str}
+data = json.loads('{"id": 1, "name": "Ann", "note": "x"}')
+print({k: t(data[k]) for k, t in old.items()})`, ["{'id': 1, 'name': 'Ann'}","{'id': 1, 'name': 'Ann', 'note': 'x'}","{'id': '1', 'name': 'Ann'}","KeyError: 'note'"], 0, "The reader takes what it knows and ignores the rest. This is forward compatible."],
+  ["o", `import zlib
+small = b'{"id":7}'
+large = small * 1000
+print(len(zlib.compress(small)) > len(small), len(zlib.compress(large)) < len(large) / 50)`, ["False True","True False","True True","False False"], 2, "Small messages become longer through compression, repetitions become very short."],
+  ["o", `import struct
+for x in (127, 128):
+    try:
+        print(struct.pack("b", x), end=" ")
+    except struct.error:
+        print("error", end=" ")`, ["b'\\x7f' b'\\x80'","b'\\x7f' error","error error","b'127' b'128'"], 1, "`b` is a byte with a sign: −128 to 127. `B` would go up to 255."],
+  ["o", `import io, struct
+f = io.BytesIO(struct.pack("<I", 2) + b"ab" + struct.pack("<I", 0) + struct.pack("<I", 1) + b"c")
+out = []
+while h := f.read(4):
+    out.append(f.read(struct.unpack("<I", h)[0]))
+print(out)`, ["[b'ab', b'c']","[b'ab']","[b'ab', None, b'c']","[b'ab', b'', b'c']"], 3, "An empty message is a message too: with a length in front it is preserved."],
+  ["o", `def zigzag(n):
+    return n * 2 if n >= 0 else -n * 2 - 1
+print([zigzag(n) for n in (0, -1, 1, -2, 2)])`, ["[0, 1, 2, 3, 4]","[0, -2, 2, -4, 4]","[0, 2, 1, 4, 3]","[0, 1, 1, 2, 2]"], 0, "This is how `sint32` works: numbers near zero stay small, whatever their sign."],
+  ["o", `import base64, json
+raw = bytes(300)
+text = base64.b64encode(raw).decode()
+try:
+    json.dumps(raw)
+except TypeError:
+    print(len(text), base64.b64decode(text) == raw)`, ["300 True","600 True","400 True","400 False"], 2, "JSON knows no bytes. Three bytes become four letters: a third more."],
+  ["o", `a = {"id": 1, "tags": ["x"]}
+b = {"id": 2, "tags": ["y"], "note": "n"}
+m = {k: a.get(k, []) + v if isinstance(v, list) else v for k, v in b.items()}
+print(m)`, ["{'id': 1, 'tags': ['x'], 'note': 'n'}","{'id': 2, 'tags': ['x', 'y'], 'note': 'n'}","{'id': 2, 'tags': ['y'], 'note': 'n'}","{'id': 3, 'tags': ['x', 'y'], 'note': 'n'}"], 1, "This is what Protobuf does with two messages without a length between them: the last single value wins, lists are joined."],
+  ["o", `x = 1_700_000_000
+print(len(str(x)), (x.bit_length() + 7) // 8, (x.bit_length() + 6) // 7)`, ["10 8 10","13 4 5","10 5 4","10 4 5"], 3, "Ten characters as text, four bytes as a fixed number, five as a varint with seven bits each."],
+  ["t", "Why does a team choose Protobuf instead of JSON, and what speaks against it?", "The most important reason is the agreement: the schema is a file in Git from which every language generates its classes, and there are clear rules for changes, so that old and new versions of services run side by side. The messages are also smaller, about a third in our example, and no text has to be searched. Against it: people cannot read the messages without tools and schema, browsers do not speak it by themselves, the build gets another step, and in Python the gain in speed is limited, as creating objects dominates. For public APIs I stay with JSON."],
+  ["t", "Which changes to a Protobuf schema are safe, and which are not?", "Safe is a new field with a new number, as old readers skip it and new readers see the default for old messages. Renaming is safe on the wire, but changes the JSON form and the code. Deleting is possible if number and name are reserved. Not safe: using a number again, since old bytes then land in the wrong field without an error; changing the type to another kind; changing the meaning, for example from euros to cents. In such cases I add a new field, fill both for a while and remove the old one later. A tool such as `buf breaking` checks this in the pipeline."],
+  ["t", "Explain how a Protobuf message is built from bytes.", "It is a sequence of fields. Each begins with a key, a varint made of the field number times eight plus the kind: 0 for numbers as varints, 2 for things with a length, that is texts, bytes, nested messages, and 1 and 5 for fixed eight and four bytes. A varint has seven bits per byte, and the top bit says whether more follow, so small numbers are short: 300 becomes ac 02. Names are not included, defaults are not sent, and there is no end sign. Because the kind is known, a reader can skip fields that it does not know."],
+  ["t", "What is the problem with default values in proto3, and how do you solve it?", "Fields with their default value are not sent. The reader sees 0 or an empty text and cannot tell whether the sender meant this or did not set the field, perhaps because it is older. In a partial update this is dangerous: a missing discount would be stored as zero. I mark such fields with `optional`, and then HasField says whether they were set. For enums the value 0 is called UNSPECIFIED, so that a missing value never means something real. For partial updates there is also a field mask that lists what is meant."],
+  ["t", "How do MessagePack and Protobuf differ, and when do you take which?", "MessagePack stores the same structure as JSON in binary form. Names and types are in the data, so no schema is needed, and changing from JSON takes a few lines, but it is only moderately smaller, and nobody guarantees the shape. Protobuf needs a schema and generated code, sends numbers instead of names, is smaller, and has rules for changes. I take MessagePack for caches and between parts of one system that are deployed together, preferably with a check through msgspec or Pydantic. Protobuf I take when several teams or languages are involved, or when gRPC is used."],
+  ["t", "You measured that a new format decodes five times faster, but the service did not become faster. What could be the reason?", "First, decoding may have been a small part: if a request takes 40 ms and 2 of them are JSON, at most 2 can be saved. Second, the measurement may have ended too early: some libraries create the Python objects only at the access, so I have to measure up to the object that the program works with. Third, afterwards the data may still be converted into Pydantic models or ORM objects, which costs more than reading the bytes. So I use a profiler on the real service, look at the share, and only then decide. Smaller messages can still help with network and storage costs."],
+  ["t", "How do you store many binary messages in one file so that it can be read safely?", "Each message gets its length in front, as four bytes or a varint, since Protobuf has no end sign. When reading I compare the length with a maximum before I reserve memory, and I check that really as many bytes came; otherwise the file was cut off. At the start of the file stand a mark, the version of the format and which schema was used. For long files I write blocks with a checksum, so that damage is noticed and only one block is lost. Before I build all this myself, I look at whether Avro or Parquet does it already."],
+  ["t", "What does msgspec do differently from `json.loads` followed by Pydantic?", "With json.loads a tree of dictionaries and lists is built first, and then a second step checks it and builds objects. msgspec knows the type before it reads, and creates the object directly while decoding, with the check in the same pass; that saves the dictionaries. An error names the place, such as `$.tags[1]`. The schema is an ordinary class with annotations. Pydantic, whose core is written in Rust and can also read JSON directly, offers more: converters, checks of your own, settings, integration into FastAPI. I take msgspec where many simple messages have to go through quickly."],
+  ["t", "How do you change the format of messages in a running queue without losing any?", "In small steps, each of which can be undone. First, all readers learn both formats and decide by a content type in the header of the message, not by guessing. When every reader is updated, the senders change one after the other, and I watch the errors and the dead letter queue. Old messages may still be in the queue or be replayed from an archive, so the old way stays until their time has run out. Then I remove it. The same order applies to new fields: first the readers understand them, then the senders fill them."],
+  ["t", "Why should the schema be stored together with archived binary data?", "Without a schema the bytes of Protobuf contain only numbers and lengths. Whether field 2 is a name or a coupon, and whether a number means euros or cents, stands only in the schema of that time. In five years the repository may have moved and the field may be deleted. So I store the schema or a reference to a fixed version with the file. Avro does this by itself: the schema is in the head of the file, or messages carry an ID for a registry. Parquet also contains names and types. With JSON the names are there, but not the units, so a description belongs there too."],
+  ["c", "Varints", "Write `encode(n)` and `decode(data, i=0)`. `encode` returns a varint as bytes for `n >= 0`: seven bits per byte, the lowest ones first, the top bit is set if more follow; for negative numbers a `ValueError`. `decode` returns `(number, next position)`. If the data end in the middle, or if the varint is longer than ten bytes, raise a `ValueError`. And `zigzag(n)` with `unzigzag(n)`: 0, −1, 1, −2, 2 … become 0, 1, 2, 3, 4 … and back.", `def encode(n):
+    return bytes([n])
+
+def decode(data, i=0):
+    return data[i], i + 1
+
+def zigzag(n):
+    return n
+
+def unzigzag(n):
+    return n`, `assert encode(0) == b"\\x00" and encode(127) == b"\\x7f" and encode(128) == b"\\x80\\x01" and encode(300) == b"\\xac\\x02"
+assert decode(b"\\xac\\x02") == (300, 2) and decode(b"xx\\x05y", 2) == (5, 3)
+for n in (0, 1, 127, 128, 16_383, 16_384, 2**32, 2**64 - 1):
+    b = encode(n)
+    assert decode(b + b"\\xff") == (n, len(b)), n
+    assert len(b) == max(1, (n.bit_length() + 6) // 7)
+for bad in (b"", b"\\x80", b"\\xff\\xff", b"\\x80" * 10 + b"\\x01"):
+    try:
+        decode(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(bad)
+try:
+    encode(-1)
+except ValueError:
+    pass
+else:
+    raise AssertionError("negative")
+assert [zigzag(n) for n in (0, -1, 1, -2, 2)] == [0, 1, 2, 3, 4]
+assert all(unzigzag(zigzag(n)) == n for n in range(-1000, 1000)) and unzigzag(zigzag(-2**63)) == -2**63`, `def encode(n):
+    if n < 0:
+        raise ValueError("negative")
+    out = bytearray()
+    while n > 127:
+        out.append(n & 127 | 128)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
+
+def decode(data, i=0):
+    n = 0
+    for k in range(10):
+        if i + k >= len(data):
+            raise ValueError("cut off")
+        byte = data[i + k]
+        n |= (byte & 127) << (7 * k)
+        if byte < 128:
+            return n, i + k + 1
+    raise ValueError("longer than ten bytes")
+
+def zigzag(n):
+    return n * 2 if n >= 0 else -n * 2 - 1
+
+def unzigzag(n):
+    return n // 2 if n % 2 == 0 else -(n + 1) // 2`],
+  ["c", "Is the new schema compatible?", "A schema is a dictionary `{number: (name, type)}`, and reserved numbers are a set. Write `problems(old, new, reserved=())`: a list of texts, sorted by number. For each field number: `\"2: removed but not reserved\"` if it is missing in `new` and not in `reserved`; `\"2: reserved but used\"` if it stands in `new` although it is reserved; `\"2: type string -> int32\"` if the type changed, except within the group `int32`, `int64`, `bool`; `\"2: used again, name -> coupon\"` if the type is the same but the name is different, unless the old name is nowhere else and the new name stands in `renamed`, an optional dictionary `{old: new}` as a fourth argument. Type comes before name; report at most one problem per number.", `def problems(old, new, reserved=(), renamed=None):
+    return [f"{n}: removed but not reserved" for n in old if n not in new]`, `A = {1: ("id", "int32"), 2: ("name", "string"), 3: ("active", "bool")}
+assert problems(A, A) == [] and problems({}, A) == []
+assert problems(A, A | {4: ("note", "string")}) == [], "new fields are fine"
+B = {1: ("id", "int64"), 3: ("active", "bool")}
+assert problems(A, B) == ["2: removed but not reserved"]
+assert problems(A, B, {2}) == []
+assert problems(A, A, reserved=[2]) == ["2: reserved but used"]
+assert problems(A, A | {2: ("name", "int32")}) == ["2: type string -> int32"]
+assert problems(A, A | {2: ("coupon", "string")}) == ["2: used again, name -> coupon"]
+assert problems(A, A | {2: ("customer", "string")}, renamed={"name": "customer"}) == []
+assert problems(A, A | {2: ("customer", "string"), 5: ("name", "string")}, (), {"name": "customer"}) == ["2: used again, name -> customer"], "name lives on elsewhere"
+assert problems(A, {3: ("x", "string"), 1: ("id", "string")}) == ["1: type int32 -> string", "2: removed but not reserved", "3: type bool -> string"]
+assert problems(B, B | {9: ("z", "bool")}, {9}) == ["9: reserved but used"]`, `SAME = {"int32", "int64", "bool"}
+
+def problems(old, new, reserved=(), renamed=None):
+    renamed, found = renamed or {}, []
+    names = {name for name, _ in new.values()}
+    for n in sorted(old.keys() | new.keys()):
+        if n in new and n in reserved:
+            found.append(f"{n}: reserved but used")
+        elif n not in new:
+            if n not in reserved:
+                found.append(f"{n}: removed but not reserved")
+        elif n in old:
+            (a, s), (b, t) = old[n], new[n]
+            if s != t and not {s, t} <= SAME:
+                found.append(f"{n}: type {s} -> {t}")
+            elif a != b and not (renamed.get(a) == b and a not in names):
+                found.append(f"{n}: used again, {a} -> {b}")
+    return found`],
+  ["c", "Messages in a stream", "Data arrive from the network in arbitrary pieces. Write a class `Frames(limit=1_000_000)`: each message has its length in front as four bytes, the lowest first (`\"<I\"`). `feed(data)` returns the list of all messages that are now complete, as `bytes`, and keeps the rest. If a length is greater than `limit`, raise a `ValueError` as soon as the length is known, without waiting for the contents; after that every `feed` raises a `ValueError`. `close()` raises a `ValueError` if an incomplete message is left. And `frame(data)` returns length and contents.", `import struct
+
+def frame(data):
+    return data
+
+class Frames:
+    def __init__(self, limit=1_000_000):
+        self.limit = limit
+
+    def feed(self, data):
+        return [data]
+
+    def close(self):
+        pass`, `import random, struct
+assert frame(b"ab") == b"\\x02\\x00\\x00\\x00ab" and frame(b"") == bytes(4)
+messages = [b"first", b"", b"x" * 300, b"\\x00\\x01", b"last"]
+whole = b"".join(map(frame, messages))
+f = Frames()
+assert f.feed(whole) == messages and f.close() is None
+for step in (1, 2, 3, 7, 100):
+    f, got = Frames(), []
+    for i in range(0, len(whole), step):
+        got += f.feed(whole[i:i + step])
+    f.close()
+    assert got == messages, step
+f = Frames()
+assert f.feed(whole[:-2]) == messages[:-1]
+try:
+    f.close()
+except ValueError:
+    pass
+else:
+    raise AssertionError("incomplete")
+f = Frames(limit=10)
+assert f.feed(frame(b"x" * 10)) == [b"x" * 10], "the limit itself is allowed"
+for data in (struct.pack("<I", 11), b"", b"more"):
+    try:
+        f.feed(data)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("must refuse, and stay closed")
+f, one = Frames(), frame(b"y" * 200_000)
+got = []
+for i in range(0, len(one), 50):
+    got += f.feed(one[i:i + 50])
+assert got == [b"y" * 200_000] and type(got[0]) is bytes`, `import struct
+
+def frame(data):
+    return struct.pack("<I", len(data)) + data
+
+class Frames:
+    def __init__(self, limit=1_000_000):
+        self.limit = limit
+        self.rest = bytearray()                          # grows without copying each time
+        self.broken = False
+
+    def feed(self, data):
+        if self.broken:
+            raise ValueError("stream is broken")
+        self.rest += data
+        out, i = [], 0
+        while len(self.rest) - i >= 4:
+            size, = struct.unpack_from("<I", self.rest, i)
+            if size > self.limit:
+                self.broken = True
+                raise ValueError(f"message with {size:,} bytes refused")
+            if len(self.rest) - i < 4 + size:
+                break
+            out.append(bytes(self.rest[i + 4:i + 4 + size]))
+            i += 4 + size
+        del self.rest[:i]
+        return out
+
+    def close(self):
+        if self.rest:
+            raise ValueError(f"{len(self.rest)} bytes left over")`],
+],
+/* == end binary-formats == */
 };
