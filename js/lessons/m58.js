@@ -714,4 +714,201 @@ GROUP BY station, day
   cheat: ["Task = what was done. Asset = what is there, from what, how old.","Dagster: `@dg.asset`, parameters = arrows; `partitions_def`, `@dg.asset_check(blocking=True)`, `AutomationCondition.eager()`.","Stale: the code or a source is newer. Only that is made anew.","Prefect: `@flow`, `@task(retries=…)`, `.submit()`, `.map()`, `flow.serve(cron=…)`, work pools for containers.","dbt: one file = one SELECT; `{{ ref('…') }}`, `{{ source('…', '…') }}`; `dbt build` builds and tests.","Layers: staging → intermediate → marts. Only staging touches the source.","Incremental: `is_incremental()`, overlap, `unique_key`; after a change of logic `--full-refresh`.","In the pull request: `dbt build --select state:modified+ --defer`."],
 }),
 /* == end dagster-prefect == */
+/* == pyspark-basics == */
+'pyspark-basics': lesson({
+  min: 35,
+  learn: ["Say when Spark is worth it and when it is not","Draw driver, executors, tasks and partitions","Write a DataFrame query and tell transformations from actions","Read a plan with explain() and find the shuffles","Explain why a groupBy sends less than one thinks","Choose partitions, files and caching sensibly"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["driver","The driver","star","plans and gives out work"],["exec","The executors","server","calculate, each its part"],["part","The partition","list","a piece of the table"],["shuffle","The shuffle","layers","everybody sends to everybody"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "900 million rides", h: "When is one machine no longer enough?", 
+      p: ["The city has bought a neighbouring network. 900 million rides a year, plus a position from every bicycle every ten seconds, altogether four terabytes. The nightly calculation needs eleven hours on one server. A larger machine would help for a year. The other way: take twenty ordinary machines and give each a twentieth. That sounds simple, but it raises questions. Who gives out the work? What if a machine dies in the middle? And how do you count rides per station when the rides of one station lie on all twenty machines?",
+          "**Apache Spark** answers these questions, so that you write one program and not twenty. PySpark is its interface for Python; the calculation itself is done by Spark in the Java virtual machine. But first the honest check: with a columnar format and a good engine, one machine today manages some hundred gigabytes. Polars or DuckDB is then faster, cheaper and simpler. Spark is worth it when the data does not fit, when it already lies in a cluster, or when the company runs one anyway."],
+      c: ["key","Spark divides one program among many machines. Below some hundred gigabytes one machine is usually better."], on: ["exec"], o: {"mem":{"l":"900 million rides","c":["4 TB, one server: 11 hours","20 machines, each a twentieth","under an hour, if little has to be sent around"],"hl":[2]}},
+      f: [["exec","mem","good","20 machines, each a twentieth"]], note: "spark = SparkSession.builder.appName(\"rides\").getOrCreate()", m: ["4 TB, one server: 11 hours","20 machines, each a twentieth","under an hour, if little has to be sent around"] },
+    { tag: "THEORY", n: "Driver and executors", h: "Who does what?", 
+      p: ["Your program runs in the **driver**. It holds no data. It makes a plan, cuts it into *tasks* and hands them out. The **executors** are processes on the other machines, each with some cores and some memory, and one core works on one task at a time. The table is cut into **partitions**, pieces of about 128 MB. One task works on one partition. With 4 TB there are about 32,000 pieces, and with 200 cores 200 of them are in work at the same time.",
+          "If an executor dies, the driver gives its tasks to another one. That works because Spark does not store the intermediate result but the *recipe*: which steps on which piece of the source. This recipe is called *lineage*. So tasks must be repeatable, just like the steps of a pipeline. On your laptop `local[4]` starts everything in one process with four threads, and the same code runs later on the cluster. But the driver is also the weak point: if it dies, the whole application is gone."],
+      c: ["key","The driver plans, executors calculate. One partition = one task = one core at a time."], on: ["driver"], o: {"mem":{"l":"Driver and executors","c":["4 TB in pieces of 128 MB","32,000 tasks","with 200 cores 160 rounds"],"hl":[2]}},
+      f: [["driver","mem","good","32,000 tasks"]], note: "SparkSession.builder.master(\"local[4]\")", m: ["4 TB in pieces of 128 MB","32,000 tasks","with 200 cores 160 rounds"] },
+    { tag: "CONCEPT", n: "The DataFrame", h: "How does it look in Python?", 
+      p: ["Much looks familiar from Polars: `rides.filter(F.col(\"minutes\") > 0).groupBy(\"station\").agg(F.count(\"*\").alias(\"n\"))`. The functions come from `pyspark.sql.functions`, usually as `F`. `withColumn` adds a column, `select` chooses, `join` connects. Or you write SQL: `spark.sql(\"SELECT …\")`. Both become the same plan, so it does not matter for the speed. A Spark DataFrame has no index and **no order**: without an `orderBy`, `show()` gives you any rows.",
+          "Think in columns, never in rows. There is no `df[5]`, and a loop over the rows would drag everything to the driver. Conditions need brackets, `(a > 1) & (b < 2)`, as in pandas. A missing value is `null`, and `null == null` is not true but null, as in SQL; use `eqNullSafe` or `isNull()`. Give the schema for CSV and JSON yourself. With `inferSchema=True` Spark reads the file twice and guesses the type, and one night it guesses differently because a file was empty."],
+      c: ["key","Columns with F.col, SQL is equally fast, no index and no order. Give the schema yourself."], on: ["driver"], o: {"mem":{"l":"The DataFrame","c":["rides.show(5) twice","without orderBy","perhaps five other rows"],"hl":[2]}},
+      f: [["driver","mem","good","without orderBy"]], note: "rides.groupBy(\"station\").agg(F.count(\"*\").alias(\"n\"), F.avg(\"minutes\"))", m: ["rides.show(5) twice","without orderBy","perhaps five other rows"] },
+    { tag: "CONCEPT", n: "Lazy", h: "When does it calculate?", 
+      p: ["`filter`, `select`, `groupBy`, `join` are **transformations**: they return at once and only extend the plan. An **action** starts the calculation: `count()`, `show()`, `collect()`, `write`. In between, the optimiser *Catalyst* looks at the whole. It pushes the filter to the source, reads only the needed columns, and chooses the kind of join. You know all this from Polars, since Spark made it widely known.",
+          "Two consequences surprise beginners. First, an error in the data shows itself only at the action, perhaps fifty lines further down, and the message names the action and not the guilty line. Second, **each action calculates from the beginning**. `df.count()`, then `df.show()`, then `df.write` reads the four terabytes three times. A harmless `print(df.count())` for the log doubles the running time. And measuring the time of a `filter` measures nothing at all: it takes a millisecond because it does nothing."],
+      c: ["key","Transformations plan, actions calculate. Each action begins again at the source."], on: ["driver"], o: {"mem":{"l":"Lazy","c":["count(), show(), write","three actions","the source is read three times"],"hl":[2]}},
+      f: [["driver","mem","good","three actions"]], note: "rides.filter(…).groupBy(…)      # nothing has happened yet", m: ["count(), show(), write","three actions","the source is read three times"] },
+    { tag: "THEORY", n: "Narrow and wide", h: "Which steps are expensive?", 
+      p: ["A filter needs only its own partition: each task works alone, and nobody waits. Such steps are called **narrow**: `filter`, `select`, `withColumn`. Spark strings them together, and one task does all of them in one go. But for “rides per station” all the rows of the Harbour must come to *one* place, and they lie on all machines. Such steps are called **wide**: `groupBy`, `join`, `distinct`, `orderBy`, window functions.",
+          "For a wide step data travels through the network, and that is the **shuffle**. There Spark cuts the plan into **stages**. Within a stage everybody works without the others. At the border all wait until the last one has finished. So the running time depends hardly on how many lines your query has, but on how many shuffles it has and how much goes through them. Whoever looks at a query and counts the borders can already estimate it. This one skill is most of the art of Spark."],
+      c: ["key","Narrow: each piece alone. Wide: everybody sends to everybody. At each wide step a stage ends and all wait."], on: ["shuffle"], o: {"mem":{"l":"Narrow and wide","c":["filter → withColumn → groupBy → orderBy","two wide steps","three stages, two shuffles"],"hl":[2]}},
+      f: [["shuffle","mem","good","two wide steps"]], note: "filter, select, withColumn   |   groupBy, join, distinct, orderBy", m: ["filter → withColumn → groupBy → orderBy","two wide steps","three stages, two shuffles"] },
+    { tag: "CONCEPT", n: "The shuffle", h: "What happens in it?", 
+      p: ["Each task sorts its rows into buckets: `hash(station) % 200`. The same station gets the same number everywhere. It writes the buckets **to its local disk**. Then the tasks of the next stage fetch their bucket from *every* machine: task 17 fetches bucket 17 from everybody. With 32,000 tasks before and 200 behind there are 6.4 million little pieces. That costs disk, network, and above all packing and unpacking.",
+          "But Spark is clever with counting. Before sending, each task counts **for itself**: “Harbour 4,120, Town hall 3,998”. So not 28,000 rows travel per task but 300, one per station. In the plan you see this as two `HashAggregate` with an `Exchange` between them. It works for `count`, `sum`, `min`, `max`, and for `avg` as sum and count. It does not work for an exact median or for `collect_list`: there every row must travel. For the same reason `count(DISTINCT rider)` is expensive, and `approx_count_distinct` is cheap with an error of a few percent."],
+      c: ["key","hash(key) % n decides the target. Sums are formed beforehand, so only one row per key and task travels."], on: ["shuffle"], o: {"mem":{"l":"The shuffle","c":["28,000 rides in a task","counted per station first","300 rows travel"],"hl":[2]}},
+      f: [["shuffle","mem","good","counted per station first"]], note: "HashAggregate → Exchange hashpartitioning(station, 200) → HashAggregate", m: ["28,000 rides in a task","counted per station first","300 rows travel"] },
+    { tag: "CONCEPT", n: "Reading the plan", h: "How do you see all this?", 
+      p: ["`df.explain(mode=\"formatted\")` shows the plan. Read it from the bottom up, for at the bottom stands the source. Look for four things. At `FileScan parquet`: do `PartitionFilters` and `PushedFilters` contain your condition, and does `ReadSchema` contain only the needed columns? Then count the `Exchange`: each one is a shuffle. Which join is it, `BroadcastHashJoin` or `SortMergeJoin`? And does `BatchEvalPython` or `ArrowEvalPython` appear? Then Python code is running somewhere.",
+          "At the top stands `AdaptiveSparkPlan`. Since version 3.2 Spark **adapts the plan while running**, for after each stage it knows the real sizes. It joins small partitions, changes to a cheaper join if a table has become small, and divides partitions that are much too large. That is why the plan before the run says `isFinalPlan=false`, and the true one stands in the web page after the run. The next lesson reads this page. For now it is enough to compare your guess of the number of shuffles with the plan."],
+      c: ["key","From the bottom up: what is read, how many Exchange, which join, any Python?"], on: ["driver"], o: {"mem":{"l":"Reading the plan","c":["PushedFilters: [] in the plan","the condition contains a function on the column","everything is read"],"hl":[2]}},
+      f: [["driver","mem","good","the condition contains a function on the column"]], note: "df.explain(mode=\"formatted\")", m: ["PushedFilters: [] in the plan","the condition contains a function on the column","everything is read"] },
+    { tag: "CONCEPT", n: "How many partitions?", h: "What size is right?", 
+      p: ["Too few partitions: some cores have nothing to do, and a large piece does not fit into memory. Too many: ten thousand tasks of twenty milliseconds, of which the administration costs more than the work. The rule of thumb is 100 to 200 MB per partition and a task that runs for seconds to a few minutes. After a shuffle there are `spark.sql.shuffle.partitions` pieces, by default 200. For 2 GB that is too many, for 2 TB far too few. The adaptive execution joins small ones, so rather choose a larger number.",
+          "`repartition(n)` distributes anew, with a full shuffle, and evenly. `repartition(\"day\")` puts equal days together. `coalesce(n)` only lays neighbouring pieces together, without a shuffle, but can produce unequal ones. Beware: `coalesce(1)` before writing also makes the *steps before it* run in a single task, since there is no border between them. The eleven hours are back. If you really need one file, use `repartition(1)`, which has a border, or join the files afterwards."],
+      c: ["key","100 to 200 MB per partition. repartition = shuffle, coalesce = only laying together, and coalesce(1) also slows down what comes before."], on: ["part"], o: {"mem":{"l":"How many partitions?","c":["coalesce(1).write","the whole stage in one task","199 cores look on"],"hl":[2]}},
+      f: [["part","mem","good","the whole stage in one task"]], note: "spark.conf.set(\"spark.sql.shuffle.partitions\", \"2000\")", m: ["coalesce(1).write","the whole stage in one task","199 cores look on"] },
+    { tag: "PROBLEM", n: "collect()", h: "Why does the driver die?", 
+      p: ["`collect()` and `toPandas()` fetch the whole result to the driver, a single process with perhaps 4 GB. With 300 stations that is fine. With 900 million rides the driver runs out of memory, and with it the *whole* application ends, not just one task. It is the most frequent crash of beginners, since it always worked with the test data. The remedy: calculate until the result is small, and only then fetch it. For a look `show(20)` or `limit(1000).toPandas()` is enough.",
+          "The counterpart is a loop: `for s in stations: rides.filter(F.col(\"station\") == s).count()` starts 300 jobs, one after the other, and each reads everything. One `groupBy(\"station\").count()` does it in one. If you find yourself writing a Python loop with an action in it, stop and look for the wide step that does it all at once. The same goes for `withColumn` in a loop with hundreds of columns: each call makes the plan longer, and planning takes minutes. Take one `select` with a list, or `withColumns`."],
+      c: ["warn","Fetch only small results to the driver. No loop with an action in it."], bad: ["driver"], o: {"mem":{"l":"collect()","c":["rides.toPandas() with 900 million rows","everything goes into one process","the application ends"],"hl":[2]}},
+      f: [["driver","mem","bad","everything goes into one process"]], note: "rides.groupBy(\"station\").count().toPandas()      # 300 rows: fine", m: ["rides.toPandas() with 900 million rows","everything goes into one process","the application ends"] },
+    { tag: "CONCEPT", n: "Writing files", h: "What does the table look like afterwards?", 
+      p: ["`df.write.partitionBy(\"day\").parquet(path)` makes one folder for each day, and a filter on the day later opens only one of them. But each *task* writes its own file into each folder. With 200 tasks and 365 days there are up to 73,000 files of a few kilobytes, and reading them becomes slower than calculating. So before writing: `repartition(\"day\")`, then the rows of one day lie together. If days are large, `repartition(8, \"day\")` or a limit by `maxRecordsPerFile`.",
+          "`mode(\"overwrite\")` deletes by default the **whole** table and writes only what you have. If you load Tuesday, all other days are gone. With `spark.sql.sources.partitionOverwriteMode=dynamic` only those days are replaced that occur in the data. Never partition by something with many values, such as the ride number. During writing others see a half-finished table, since files appear one after the other. Table formats such as Iceberg and Delta solve that. They are the topic of the last lesson of this module."],
+      c: ["key","Gather before writing, otherwise thousands of tiny files arise. overwrite deletes everything, unless dynamic."], on: ["part"], o: {"mem":{"l":"Writing files","c":["200 tasks × 365 days","up to 73,000 small files","repartition(\"day\") first: 365"],"hl":[2]}},
+      f: [["part","mem","good","up to 73,000 small files"]], note: "df.repartition(\"day\").write.partitionBy(\"day\").mode(\"overwrite\").parquet(path)", m: ["200 tasks × 365 days","up to 73,000 small files","repartition(\"day\") first: 365"] },
+    { tag: "VERSION", n: "Caching and news", h: "What holds in Spark 4?", v: "Spark 4.2", 
+      p: ["If a DataFrame is used several times, `df.cache()` keeps it in the memory of the executors, after the first action. That pays off from the second use on, when it was expensive to make. It costs memory that the shuffles then lack, so `unpersist()` when you are finished. Caching everything “to be on the safe side” makes many jobs slower. After very long plans, in loops for instance, `checkpoint()` writes the state to disk and cuts off the recipe.",
+          "**Spark 4.0** has switched on the ANSI mode: `CAST('abc' AS INT)` and an overflow now raise an error, where earlier a silent `null` came. That is safer, but breaks old jobs; `try_cast` gives the null on purpose. With *Spark Connect* your program is a light client that sends plans to a server, and it no longer needs Java beside it. Since **4.2** data goes by Arrow between the JVM and Python by default, also for ordinary Python functions. What that means for your own functions is shown in the next lesson."],
+      c: ["key","cache() only for what is used several times. Spark 4: errors instead of silent nulls, try_cast for the old behaviour."], on: ["exec"], o: {"mem":{"l":"Caching and news","c":["CAST('abc' AS INT)","Spark 3: null, nobody notices","Spark 4: an error; try_cast: null"],"hl":[2]}},
+      f: [["exec","mem","good","Spark 3: null, nobody notices"]], note: "base = rides.filter(…).cache();  base.count();  …;  base.unpersist()", m: ["CAST('abc' AS INT)","Spark 3: null, nobody notices","Spark 4: an error; try_cast: null"] },
+    { tag: "INTERVIEW", n: "Explain it aloud", h: "What do they ask?", 
+      p: ["“What happens at `df.filter(...).groupBy(\"station\").count().show()`?” A good answer goes through the levels. Nothing happens until `show`. Then the driver makes a plan, Catalyst pushes the filter to the Parquet file, and two stages arise. Stage one: one task per partition reads, filters and counts beforehand per station. Then the shuffle by the hash of the station. Stage two: add up the partial sums. The driver receives twenty rows. Name the number of tasks as well, and it is convincing.",
+          "Usual further questions: the difference between `repartition` and `coalesce`; between a job, a stage and a task (action, border, partition); why `count()` in the log is expensive; what happens if an executor dies (tasks and, if needed, lost shuffle files are calculated again from the lineage); and the difference from an RDD, the older interface below. RDDs are objects without columns, so Catalyst cannot see into them. Today you need them rarely. And if somebody asks “would you take Spark here?”, first ask how much data it is."],
+      c: ["key","Action → job, shuffle → stage, partition → task. Tell the story from the source to the driver."], on: ["shuffle"], o: {"mem":{"l":"Explain it aloud","c":["“what does show() do here?”","plan, stage 1, shuffle, stage 2","an answer with numbers"],"hl":[2]}},
+      f: [["shuffle","mem","good","plan, stage 1, shuffle, stage 2"]], note: "job > stage > task", m: ["“what does show() do here?”","plan, stage 1, shuffle, stage 2","an answer with numbers"] },
+    { tag: "RECAP", n: "One border at a time", h: "What do you take along?", 
+      p: ["The driver plans, executors calculate, one task per partition. Transformations are lazy, each action starts from the beginning. Narrow steps are cheap, wide ones shuffle, and at every shuffle a stage ends. Sums are formed beforehand, so few rows travel. `explain()` shows it all: from the bottom up, count the `Exchange`. Partitions of 100 to 200 MB, gather before writing, nothing large to the driver.",
+          "Kim runs the calculation on twenty machines: from eleven hours to fifty minutes. That is good, but the page of Spark shows something odd. 199 of the 200 tasks of the last stage are finished after two minutes. One has been running for 48. All the machines wait for it, and buying more of them would change nothing. This one task is called “Central station”, for a fifth of all rides begins there. In the next lesson we divide it, choose the right join, and find out what your own Python functions cost."],
+      c: ["key","Count the shuffles before you buy machines."], on: ["part"], o: {"mem":{"l":"One border at a time","c":["199 tasks: 2 minutes","one task: 48 minutes","nobody waits for the average, all wait for the last"],"hl":[2]}},
+      f: [["part","mem","good","one task: 48 minutes"]], note: "scan → filter → partial count ⇄ shuffle ⇄ final count", m: ["199 tasks: 2 minutes","one task: 48 minutes","nobody waits for the average, all wait for the last"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_spark.py", src: `import random, zlib
+from collections import defaultdict
+
+bucket = lambda key, n: zlib.crc32(str(key).encode()) % n         # the same on every machine, unlike hash() of a text
+
+class Frame:
+    """A recipe: the source partitions and a tuple of steps. Nothing is calculated until an action."""
+    def __init__(self, parts, steps=(), stats=None):
+        self.parts, self.steps, self.stats = parts, steps, stats if stats is not None else defaultdict(int)
+    def _add(self, *step): return Frame(self.parts, self.steps + (step,), self.stats)
+    def filter(self, f): return self._add("filter", f)
+    def with_value(self, f): return self._add("map", f)
+    def count_by(self, key, n=4, combine=True): return self._add("count_by", key, n, combine)
+
+    def explain(self):
+        lines = ["Scan"]
+        for kind, *arg in self.steps:
+            lines += ["Exchange hash", "Aggregate"] if kind == "count_by" else [kind.capitalize()]
+        stages = 1 + lines.count("Exchange hash")
+        return " -> ".join(lines) + f"   ({stages} stages)"
+
+    def collect(self):                                            # the action
+        self.stats["jobs"] += 1; self.stats["rows read"] += sum(map(len, self.parts))
+        parts = self.parts
+        for kind, *arg in self.steps:
+            if kind == "filter": parts = [[r for r in p if arg[0](r)] for p in parts]             # narrow: each alone
+            elif kind == "map": parts = [[arg[0](r) for r in p] for p in parts]
+            else:
+                key, n, combine = arg
+                out = [defaultdict(int) for _ in range(n)]
+                for p in parts:                                   # one task per partition
+                    pairs = [(key(r), 1) for r in p]
+                    if combine:
+                        local = defaultdict(int)
+                        for k, c in pairs: local[k] += c
+                        pairs = list(local.items())
+                    self.stats["rows shuffled"] += len(pairs)
+                    for k, c in pairs: out[bucket(k, n)][k] += c   # equal keys meet
+                parts = [list(d.items()) for d in out]
+        return [r for p in parts for r in p]
+
+random.seed(4)
+stations = ["Town hall", "Harbour", "Zoo", "Central"]
+rides = [(random.choice(stations), random.randint(-1, 40)) for _ in range(20_000)]
+table = Frame([rides[i::8] for i in range(8)])                    # eight partitions
+
+query = table.filter(lambda r: r[1] > 0).count_by(lambda r: r[0])
+print(query.explain()); print("before the action:", dict(table.stats))
+print(sorted(query.collect())); print("after it:", dict(table.stats))
+query.collect(); print("a second action:", dict(table.stats))
+
+plain = Frame(table.parts)
+plain.filter(lambda r: r[1] > 0).count_by(lambda r: r[0], combine=False).collect()
+print("without counting beforehand:", plain.stats["rows shuffled"], "rows travel instead of 32")`, out: `Scan -> Filter -> Exchange hash -> Aggregate   (2 stages)
+before the action: {}
+[('Central', 4759), ('Harbour', 4879), ('Town hall', 4648), ('Zoo', 4782)]
+after it: {'jobs': 1, 'rows read': 20000, 'rows shuffled': 32}
+a second action: {'jobs': 2, 'rows read': 40000, 'rows shuffled': 64}
+without counting beforehand: 19068 rows travel instead of 32
+` },
+  codes: [{ title: 'PYTHON', name: "partitions.py", src: `from math import ceil
+
+MB, GB, TB = 1, 1024, 1024 * 1024
+def tasks(size, piece=128 * MB): return ceil(size / piece)
+
+for name, size in (("2 GB", 2 * GB), ("100 GB", 100 * GB), ("4 TB", 4 * TB)):
+    n = tasks(size)
+    print(f"{name:>6}: {n:>6} tasks, {ceil(n / 200):>4} rounds with 200 cores | "
+          f"200 shuffle partitions would have {size / 200:,.0f} MB each")
+
+def files(task_count, days, gathered): return days if gathered else task_count * days
+print("files:", files(200, 365, False), "->", files(200, 365, True))
+
+# repartition mixes evenly, coalesce lays neighbours together
+sizes = [130, 5, 5, 5, 120, 130, 5, 5]
+def coalesce(sizes, n):
+    step = len(sizes) / n
+    return [sum(sizes[int(i * step):int((i + 1) * step)]) for i in range(n)]
+def repartition(sizes, n): return [round(sum(sizes) / n)] * n
+print("coalesce(4):   ", coalesce(sizes, 4)); print("repartition(4):", repartition(sizes, 4))
+
+# a stage lasts as long as its slowest task
+durations = [120] * 199 + [2880]
+print(f"mean {sum(durations) / 200:.0f} s, the stage lasts {max(durations)} s")
+
+try: int("abc")                                                   # like the ANSI mode of Spark 4
+except ValueError as e: print("cast:", e)`, out: `  2 GB:     16 tasks,    1 rounds with 200 cores | 200 shuffle partitions would have 10 MB each
+100 GB:    800 tasks,    4 rounds with 200 cores | 200 shuffle partitions would have 512 MB each
+  4 TB:  32768 tasks,  164 rounds with 200 cores | 200 shuffle partitions would have 20,972 MB each
+files: 73000 -> 365
+coalesce(4):    [135, 10, 250, 10]
+repartition(4): [101, 101, 101, 101]
+mean 134 s, the stage lasts 2880 s
+cast: invalid literal for int() with base 10: 'abc'
+` }, { title: 'PYTHON', name: "rides_spark.py", norun: true, src: `from pyspark.sql import SparkSession, functions as F, types as T
+
+spark = (SparkSession.builder.appName("rides")
+         .config("spark.sql.shuffle.partitions", "2000")
+         .config("spark.sql.sources.partitionOverwriteMode", "dynamic")       # replace only the days in the data
+         .getOrCreate())
+
+schema = T.StructType([T.StructField("ride_id", T.LongType()), T.StructField("station", T.StringType()),
+                       T.StructField("minutes", T.DoubleType()), T.StructField("day", T.DateType())])
+raw = spark.read.schema(schema).json("s3://city/raw/rides/day=2026-12-15/")   # no guessing
+
+rides = raw.filter((F.col("minutes") > 0) & F.col("station").isNotNull())     # narrow: nothing calculated yet
+daily = (rides.groupBy("day", "station")                                      # wide: one shuffle
+         .agg(F.count("*").alias("n"), F.round(F.avg("minutes"), 1).alias("avg_min"),
+              F.approx_count_distinct("ride_id").alias("about")))
+
+daily.explain(mode="formatted")            # from the bottom up: scan, partial aggregate, Exchange, aggregate
+
+daily.cache()                              # used twice
+daily.orderBy(F.desc("n")).show(10)        # action 1
+daily.repartition("day").write.partitionBy("day").mode("overwrite").parquet("s3://city/ready/daily/")   # action 2
+daily.unpersist()
+
+small = daily.filter(F.col("station") == "Harbour").toPandas()                # small: may go to the driver
+spark.stop()` }],
+  quiz: [["`df.filter(…)` on four terabytes returns after a millisecond. Why?",["Spark is that fast","It has only extended the plan","The result was cached"],1,"Transformations are lazy. Only an action such as count() or write calculates."],["Which step causes a shuffle?",["withColumn","filter","groupBy"],2,"Rows with the same key lie on all machines and have to come together."],["What does `coalesce(1)` before `write` do?",["The steps before it in the same stage also run in a single task","It writes faster","It sorts the table"],0,"There is no border between them. repartition(1) has one, because it shuffles."]],
+  cheat: ["Driver plans, executors calculate. Action → job, shuffle → stage, partition → task.","Lazy: `filter select withColumn groupBy join`. Action: `count show collect write`. Each action starts anew.","Wide = shuffle: `groupBy join distinct orderBy` and window functions.","`explain(mode=\"formatted\")`: from the bottom up; count `Exchange`; look at `PushedFilters` and `ReadSchema`.","100 to 200 MB per partition; `spark.sql.shuffle.partitions` (200) rather higher, AQE joins small ones.","`repartition(n)` shuffles, evenly. `coalesce(n)` without a shuffle; never `coalesce(1)` after heavy steps.","Before `partitionBy(\"day\")`: `repartition(\"day\")`. `overwrite` only with `partitionOverwriteMode=dynamic`.","Only small results to the driver: `toPandas()` after `groupBy`. No loop with an action."],
+}),
+/* == end pyspark-basics == */
 };

@@ -688,4 +688,214 @@ assert plan(needs, without) == ["clean", "daily", "report"]`, `def plan(needs, m
     return result`],
 ],
 /* == end dagster-prefect == */
+/* == pyspark-basics == */
+'pyspark-basics': [
+  ["m", "When is Spark worth it?", ["As soon as a table has a million rows","When the data does not fit on one machine or already lies in a cluster","Whenever Python is used","For every nightly job"], 1, "Below some hundred gigabytes Polars or DuckDB is usually faster and simpler."],
+  ["m", "What does the driver do?", ["It stores the table","It calculates the largest partitions","It makes the plan and gives tasks to the executors","It only shows the web page"], 2, "It should never hold large data itself."],
+  ["m", "How many tasks does a stage have?", ["As many as it has partitions","As many as there are machines","Always 200","As many as the query has lines"], 0, "One task works on one partition, one core on one task at a time."],
+  ["m", "An executor dies in the middle. What does Spark do?", ["It ends with an error at once","It ignores the lost part","It restores a backup of the memory","It calculates the lost partitions again from the recipe"], 3, "The lineage tells how each piece was made. Tasks must therefore be repeatable."],
+  ["m", "Which of these is an action?", ["`df.filter(…)`","`df.count()`","`df.withColumn(…)`","`df.groupBy(\"station\")`"], 1, "Transformations only extend the plan. An action calculates."],
+  ["m", "A job calls `df.count()` for the log and then `df.write`. What is the consequence?", ["Nothing, the result is remembered","The write uses the count","Everything before it is calculated twice","The count is wrong"], 2, "Each action begins at the source, unless the DataFrame is cached."],
+  ["m", "Which step is wide?", ["`join` of two large tables","`select`","`filter`","`withColumn`"], 0, "Rows with the same key have to come to the same place."],
+  ["m", "What does Spark do at a shuffle border?", ["It writes a report","It asks the driver for the data","It deletes the partitions","It ends the stage, and the next one starts only when all tasks before it are finished"], 3, "That is why the slowest task decides."],
+  ["m", "How is it decided where a row goes in a shuffle?", ["At random","By the hash of the key, modulo the number of partitions","By the size of the row","By the alphabet"], 1, "So equal keys always meet in the same partition."],
+  ["m", "Why does `groupBy(\"station\").count()` send only few rows?", ["Because Spark takes a sample","Because count is an action","Because each task counts per station first and sends only partial sums","Because the stations are sorted"], 2, "In the plan you see two HashAggregate with an Exchange between them."],
+  ["m", "Which calculation cannot be reduced much before the shuffle?", ["The exact median","The sum","The maximum","The mean"], 0, "For the mean a sum and a number are enough. The median needs all values."],
+  ["m", "What does `Exchange` mean in the output of `explain()`?", ["An error","Reading a file","Python code","A shuffle"], 3, "Count them, and you know the number of stages."],
+  ["m", "In what order do you read a physical plan?", ["From the top down","From the bottom up, for the source stands at the bottom","By the numbers in brackets only","It has no order"], 1, "The last step stands at the top."],
+  ["m", "What does adaptive execution (AQE) do?", ["It writes the code anew","It adds machines","It adapts the plan while running to the real sizes, for example by joining small partitions","It switches off shuffles"], 2, "After each stage the true sizes are known."],
+  ["m", "What is the difference between `repartition(10)` and `coalesce(10)`?", ["repartition shuffles and distributes evenly, coalesce only lays neighbours together","There is none","coalesce shuffles, repartition does not","repartition works only on files"], 0, "coalesce is cheap, but can produce unequal pieces."],
+  ["m", "Why is `coalesce(1).write…` after a heavy calculation a bad idea?", ["One file is not allowed","The data gets lost","It needs a sorted table","The steps before it in the same stage also run in one single task"], 3, "repartition(1) has a border before it, so the calculation stays parallel."],
+  ["m", "What does `rides.toPandas()` do with 900 million rows?", ["It returns a lazy table","It fetches everything into the driver, which runs out of memory","It calculates on the executors with pandas","It takes the first 1000 rows"], 1, "Calculate first until the result is small."],
+  ["m", "200 tasks write `partitionBy(\"day\")` for 365 days. How many files can arise?", ["200","365","73,000","565"], 2, "Each task writes its own file for each day. Gather by repartition(\"day\") before."],
+  ["m", "You write only Tuesday with `mode(\"overwrite\")`, with the default settings. What happens?", ["The whole table is replaced; the other days are gone","Only Tuesday is replaced","Tuesday is appended","An error"], 0, "With partitionOverwriteMode=dynamic only the days in the data are replaced."],
+  ["m", "What has Spark 4.0 changed about `CAST('abc' AS INT)`?", ["It gives 0","It gives null, as always","CAST was removed","It raises an error, since the ANSI mode is on by default"], 3, "try_cast gives the null on purpose."],
+  ["o", `parts = [["A", "B", "A"], ["B", "B"], ["A"]]
+from collections import Counter
+partial = [Counter(p) for p in parts]
+print(sum(len(c) for c in partial), dict(sum(partial, Counter())))`, ["6 {'A': 3, 'B': 3}","4 {'A': 3, 'B': 3}","3 {'A': 3, 'B': 3}","2 {'A': 2, 'B': 2}"], 1, "The three tasks send 2 + 1 + 1 partial sums instead of 6 rows."],
+  ["o", `log = []
+def source():
+    log.append("read"); yield from [1, 5, 9]
+plan = lambda: (x for x in source() if x > 2)
+a = len(log)
+n = sum(1 for _ in plan()); m = max(plan())
+print(a, n, m, len(log))`, ["0 2 9 2","1 2 9 1","0 2 9 1","2 2 9 2"], 0, "Planning reads nothing. Each of the two actions reads the source again."],
+  ["o", `steps = ["scan", "filter", "groupBy", "withColumn", "join", "select", "orderBy"]
+wide = {"groupBy", "join", "orderBy", "distinct"}
+print(1 + sum(s in wide for s in steps))`, ["3","7","5","4"], 3, "Three wide steps cut the plan into four stages."],
+  ["o", `import zlib
+def target(key, n): return zlib.crc32(key.encode()) % n
+machine_1 = target("Harbour", 8)
+machine_2 = target("Harbour", 8)
+print(machine_1 == machine_2, 0 <= machine_1 < 8)`, ["False True","True True","True False","False False"], 1, "The same function gives the same target everywhere, without asking anybody."],
+  ["o", `from math import ceil
+sizes = {"small": 300, "large": 100_000}      # MB
+for name, mb in sizes.items():
+    print(name, ceil(mb / 128), end="; ")`, ["small 2; large 781;","small 300; large 100000;","small 3; large 782;","small 200; large 200;"], 2, "Pieces of 128 MB, and the last one is not full: rounding up."],
+  ["o", `sizes = [100, 0, 0, 100, 0, 0]
+def coalesce(s, n):
+    k = len(s) // n
+    return [sum(s[i:i + k]) for i in range(0, len(s), k)]
+print(coalesce(sizes, 2), coalesce(sizes, 3))`, ["[100, 100] [100, 100, 0]","[200, 0] [200, 0, 0]","[100, 100] [67, 67, 66]","[100, 0] [100, 0, 0]"], 0, "Neighbours are laid together. In three pieces one stays empty: coalesce does not distribute evenly."],
+  ["o", `a = [("A", 10, 2), ("B", 30, 1)]
+b = [("A", 50, 1)]
+total = {}
+for key, s, n in a + b:
+    x = total.get(key, (0, 0)); total[key] = (x[0] + s, x[1] + n)
+print({k: s / n for k, (s, n) in total.items()})`, ["{'A': 27.5, 'B': 30.0}","{'A': 30.0, 'B': 30.0}","{'A': 60.0, 'B': 30.0}","{'A': 20.0, 'B': 30.0}"], 3, "The mean travels as sum and number: 60 / 3. The mean of the means 5 and 50 would be wrong."],
+  ["o", `tasks = [2, 2, 2, 2, 2, 2, 2, 48]
+cores = 4
+print(sum(tasks) / cores, max(tasks), max(max(tasks), sum(tasks) / cores))`, ["15.5 48 15.5","15.5 48 48","62.0 48 62.0","7.75 48 48"], 1, "With perfect division it would be 15.5, but no task can be finished before 48. More cores do not help."],
+  ["o", `def null_eq(a, b): return None if a is None or b is None else a == b
+def null_safe(a, b): return a == b
+rows = [("x", "x"), ("x", None), (None, None)]
+print([null_eq(a, b) for a, b in rows], sum(null_safe(a, b) for a, b in rows))`, ["[True, False, True] 2","[True, None, None] 1","[True, None, None] 2","[True, False, False] 1"], 2, "As in SQL, null = null is null. eqNullSafe counts two missing values as equal."],
+  ["o", `table = {"Mon": [1], "Tue": [2], "Wed": [3]}
+new = {"Tue": [20, 21]}
+static = dict(new)
+dynamic = table | new
+print(len(static), len(dynamic), dynamic["Tue"])`, ["1 3 [20, 21]","3 3 [2, 20, 21]","1 1 [20, 21]","3 4 [20, 21]"], 0, "Overwriting with the default setting leaves only what was written just now."],
+  ["o", `reads, cache = [], {}
+def action(name, cached):
+    if cached and "base" in cache: return
+    reads.append(name)
+    if cached: cache["base"] = True
+for a in ("count", "show", "write"): action(a, False)
+first = len(reads)
+for a in ("count", "show", "write"): action(a, True)
+print(first, len(reads) - first)`, ["3 0","3 3","1 1","3 1"], 3, "Without a cache each action reads. With it only the first one does, and it fills the cache."],
+  ["o", `from itertools import groupby
+rows = ["A", "B", "A", "B"]
+one = {k: len(list(g)) for k, g in groupby(rows)}
+two = {k: len(list(g)) for k, g in groupby(sorted(rows))}
+print(one, two)`, ["{'A': 2, 'B': 2} {'A': 2, 'B': 2}","{'A': 1, 'B': 1} {'A': 2, 'B': 2}","{'A': 1, 'B': 1} {'A': 1, 'B': 1}","{'A': 2, 'B': 1} {'A': 2, 'B': 2}"], 1, "Equal keys must lie together before you can group. That is what the shuffle is for."],
+  ["t", "Explain the architecture of Spark: driver, executor, job, stage, task.", "My program runs in the driver, which makes plans and hands out work. Executors are processes on other machines with cores and memory. Each action starts a job. The job is cut into stages at the shuffles, and within a stage each partition is worked on by one task, which does all narrow steps in one go. One core works on one task at a time. If an executor is lost, its tasks are repeated elsewhere with the help of the lineage. If the driver dies, the application is gone."],
+  ["t", "What happens at `df.filter(...).groupBy(\"station\").count().show()`?", "Up to show() only a plan is made. Then Catalyst optimises: the filter goes to the Parquet file, only the needed columns are read. In the first stage one task per partition reads, filters and counts its own rows per station. The partial sums are distributed by the hash of the station over the shuffle partitions, written to local disk and fetched by the tasks of the second stage. These add them up, and the driver gets twenty rows. Adaptive execution joins the many tiny shuffle partitions beforehand."],
+  ["t", "Narrow and wide transformations: what is the difference, and why does it matter?", "With a narrow transformation each result partition depends on one input partition, for example filter, select or withColumn. Spark carries out several of them in one task without the network. With a wide one, such as groupBy, join, distinct or orderBy, rows from all partitions have to come together by key. That is a shuffle: packing, writing to disk, sending over the network, and waiting for the slowest. The number and the volume of the shuffles decide the running time, so I filter and aggregate before it and avoid unnecessary ones."],
+  ["t", "What does lazy evaluation bring, and which traps does it have?", "Spark sees the whole query before calculating and can push filters to the source, omit columns and merge steps. Traps: errors in the data appear only at an action, often far from their cause. Each action calculates everything from the source again, so counts for the log are expensive. Measuring the time of a transformation says nothing. And functions with side effects or random values can give other results at the second calculation. I cache what is used several times, and give random numbers a seed."],
+  ["t", "How do you choose the number of partitions?", "I aim at pieces of 100 to 200 MB and tasks which take seconds up to a few minutes. When reading, the size of the files and maxPartitionBytes decide. After a shuffle spark.sql.shuffle.partitions decides, by default 200: too many for a few gigabytes, too few for terabytes. With adaptive execution I choose the number rather high, as small ones are joined. In the web page I look at whether tasks spill to disk, then partitions are too large, or last only milliseconds, then they are too small."],
+  ["t", "When do you use repartition, and when coalesce?", "repartition does a full shuffle and distributes evenly, by number or by a column. I use it before writing with partitionBy, so that not thousands of small files arise, or to divide unequal data. coalesce reduces the number without a shuffle by laying partitions together, useful after a strong filter. Since it creates no stage border, a small number also limits the parallelism of the preceding steps; so no coalesce(1) after a heavy calculation. The hints of adaptive execution, such as REBALANCE, take over part of it."],
+  ["t", "Which mistakes do beginners make most often with PySpark?", "They fetch large tables to the driver by collect or toPandas. They write loops over keys with an action in each round instead of one groupBy. They call count() after each step for the log, and everything is calculated each time. They write Python functions where a built-in one exists. They let Spark guess the schema of JSON or CSV. They write with overwrite and lose old days, or produce tens of thousands of tiny files. And they rely on an order that does not exist without orderBy."],
+  ["t", "How do you read the output of explain()?", "From the bottom up. At the scan I check whether my filters stand under PartitionFilters or PushedFilters and whether ReadSchema contains only needed columns. Each Exchange is a shuffle, and I compare their number with my expectation. For joins I look at whether it is a broadcast or a sort-merge join. BatchEvalPython or ArrowEvalPython shows Python code. With adaptive execution the plan before the run is only provisional; the final one with real numbers of rows stands in the SQL tab of the web page."],
+  ["t", "When is caching worth it, and when does it harm?", "It is worth it when the same expensive DataFrame is used by several actions or branches, for example in iterative procedures. The first action fills the cache, the later ones save the way from the source. It harms if the DataFrame is used only once, or if it takes memory that shuffles and joins need; then Spark spills to disk or throws out blocks and calculates them anew. A cached DataFrame can also hinder filters from being pushed to the source. I check the size in the Storage tab and call unpersist."],
+  ["t", "A colleague wants Spark for 50 GB of Parquet. What do you say?", "I would first try one machine. 50 GB of compressed Parquet, of which a query mostly needs a few columns and days, is read by Polars or DuckDB in seconds to minutes, without a cluster, start-up time and administration. Spark is sensible if the data will soon grow to terabytes, if it is joined with very large tables, or if the company operates Databricks or a similar platform and people know it. I would measure the real query with both. Whoever writes SQL or keeps logic in separate functions can change later."],
+  ["c", "Count with partial sums", "Write `count_by_key(parts, n)`. `parts` is a list of partitions, lists of `(key, value)`. Each task first adds up its values per key. The partial sums go to `n` partitions by `bucket(key, n)`, which is given. Return `(result, sent)`: `result` is a list of `n` dictionaries `{key: sum}`, `sent` the number of partial sums that travelled.", `import zlib
+def bucket(key, n): return zlib.crc32(str(key).encode()) % n
+
+def count_by_key(parts, n):
+    result = [{} for _ in range(n)]
+    sent = 0
+    for part in parts:
+        for key, value in part:
+            result[bucket(key, n)][key] = value
+            sent += 1
+    return result, sent`, `parts = [[("A", 1), ("B", 2), ("A", 3)], [], [("B", 5), ("B", 5)], [("C", 0)]]
+result, sent = count_by_key(parts, 3)
+assert len(result) == 3 and sent == 4
+merged = {k: v for d in result for k, v in d.items()}
+assert merged == {"A": 4, "B": 12, "C": 0}
+assert all(bucket(k, 3) == i for i, d in enumerate(result) for k in d)
+big = [[(i % 7, 1) for i in range(1000)] for _ in range(5)]
+result, sent = count_by_key(big, 4)
+assert sent == 35 and sum(sum(d.values()) for d in result) == 5000
+assert count_by_key([], 2) == ([{}, {}], 0)`, `import zlib
+def bucket(key, n): return zlib.crc32(str(key).encode()) % n
+
+def count_by_key(parts, n):
+    result = [{} for _ in range(n)]
+    sent = 0
+    for part in parts:
+        local = {}
+        for key, value in part:
+            local[key] = local.get(key, 0) + value
+        sent += len(local)
+        for key, value in local.items():
+            target = result[bucket(key, n)]
+            target[key] = target.get(key, 0) + value
+    return result, sent`],
+  ["c", "A lazy table", "Write the class `Lazy(source, steps=())`. `source` is a function that returns a list. `filter(f)` and `map(f)` return a **new** `Lazy` and calculate nothing. `collect()` calls the source once and applies the steps in order; `count()` returns the number of rows. `cache()` returns a new `Lazy` whose first action stores its result; it and everything built on it afterwards read the source only once.", `class Lazy:
+    def __init__(self, source, steps=()):
+        self.rows = source()
+    def filter(self, f):
+        self.rows = [r for r in self.rows if f(r)]; return self
+    def map(self, f):
+        self.rows = [f(r) for r in self.rows]; return self
+    def collect(self): return self.rows
+    def count(self): return len(self.rows)
+    def cache(self): return self`, `reads = []
+def source(): reads.append(1); return [1, 2, 3, 4]
+t = Lazy(source)
+q = t.filter(lambda x: x > 1).map(lambda x: x * 10)
+assert reads == [], "nothing calculated yet"
+assert q.collect() == [20, 30, 40] and len(reads) == 1
+assert q.count() == 3 and len(reads) == 2, "each action begins anew"
+assert t.collect() == [1, 2, 3, 4], "t is unchanged"
+reads.clear()
+c = q.cache()
+assert reads == [], "cache() is lazy too"
+assert c.count() == 3 and c.collect() == [20, 30, 40] and c.filter(lambda x: x > 20).collect() == [30, 40]
+assert len(reads) == 1
+q.count()
+assert len(reads) == 2, "q itself is not cached"
+c.collect().append(99)
+assert c.count() == 3, "nobody may damage the cache"`, `class Lazy:
+    def __init__(self, source, steps=()):
+        self.source, self.steps = source, steps
+
+    def filter(self, f):
+        return Lazy(self.source, self.steps + (("filter", f),))
+
+    def map(self, f):
+        return Lazy(self.source, self.steps + (("map", f),))
+
+    def collect(self):
+        rows = list(self.source())
+        for kind, f in self.steps:
+            rows = [r for r in rows if f(r)] if kind == "filter" else [f(r) for r in rows]
+        return rows
+
+    def count(self):
+        return len(self.collect())
+
+    def cache(self):
+        store = []
+        def cached():
+            if not store:
+                store.append(self.collect())
+            return store[0]
+        return Lazy(cached)`],
+  ["c", "Stages of a plan", "Write `stages(steps)`. `steps` is a list of names. The steps `groupBy`, `join`, `distinct`, `orderBy` and `repartition` are wide: a new stage begins **with** them. Return a list of stages, each a list of steps. A wide step at the very beginning opens no empty stage. Also write `runtime(durations, cores)`: a stage is a list of task durations; the tasks are given in order to the core that becomes free first; the next stage begins only when all are finished. Return the total time.", `def stages(steps):
+    return [[s] for s in steps]
+
+def runtime(durations, cores):
+    return sum(sum(stage) for stage in durations) / cores`, `assert stages(["scan", "filter", "groupBy", "withColumn", "orderBy"]) == [["scan", "filter"], ["groupBy", "withColumn"], ["orderBy"]]
+assert stages(["join", "select"]) == [["join", "select"]]
+assert stages(["groupBy", "distinct"]) == [["groupBy"], ["distinct"]] and stages([]) == []
+assert runtime([[2, 2, 2, 2]], 2) == 4
+assert runtime([[2, 2, 2, 10]], 4) == 10, "the slowest one decides"
+assert runtime([[4, 1, 1, 1, 1]], 2) == 4
+assert runtime([[3, 1], [1, 1, 1]], 2) == 5, "the second stage waits"
+assert runtime([[], [5]], 3) == 5 and runtime([], 1) == 0`, `import heapq
+
+WIDE = {"groupBy", "join", "distinct", "orderBy", "repartition"}
+
+def stages(steps):
+    result = []
+    for step in steps:
+        if step in WIDE or not result:
+            result.append([])
+        result[-1].append(step)
+    return result
+
+def runtime(durations, cores):
+    total = 0
+    for stage in durations:
+        free = [0] * cores
+        for d in stage:
+            heapq.heappush(free, heapq.heappop(free) + d)
+        total += max(free)
+    return total`],
+],
+/* == end pyspark-basics == */
 };
