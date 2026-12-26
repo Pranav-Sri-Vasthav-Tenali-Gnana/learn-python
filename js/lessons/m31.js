@@ -423,4 +423,221 @@ python -m profiling.sampling run --heatmap -o lines board.py      # times at eac
   cheat: ["Overview: `python -m cProfile -s cumtime x.py`; in code `with cProfile.Profile() as p:` and `pstats.Stats(p)`.","tottime = the function itself, cumtime = with all it calls, ncalls = exact number of calls.","Many cheap calls: `print_callers(name)`, the caller is the problem.","Running process: `py-spy top | record | dump --pid N`; container needs SYS_PTRACE.","3.15: `python -m profiling.sampling run | attach | dump`, `--flamegraph`, `--heatmap`, `--mode cpu`.","Flame graph: width = share, look for plateaus, not a course of time.","CPU time if the machine is busy, wall time if users wait and it is idle.","Goal → profile → broadest thing → change → benchmark without profiler → again."],
 }),
 /* == end cpu-profiling == */
+/* == memory-profiling == */
+'memory-profiling': lesson({
+  min: 36,
+  learn: ["Tell a leak from a high but steady need for memory","Find the growing line with tracemalloc snapshots","Ask who still holds an object","Recognise the typical leaks in Python programs","Explain what reference cycles do and when the garbage collector works","Know why the operating system does not get memory back at once"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["proc","The server","server","grows all day"],["trace","tracemalloc","eye","which line created it"],["refs","The holder","key","who does not let go"],["gc","The collector","filter","finds cycles"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Killed again", h: "Why does the server need more every hour?", 
+      p: ["The departures page of the trams runs well in the morning, with 200 megabytes. At noon it is 900, and in the evening the operating system kills it: *OOM killed*, out of memory. It is restarted, and the next day the same happens. Nobody has written `malloc` or forgotten a `free`, for in Python objects disappear by themselves. How can a Python program lose memory at all?",
+          "It does not lose it. Every object is still **reachable**, some list, some dict or some closure is still holding it. A leak in Python is nearly always a collection that only grows. So there are two questions: *which line creates the objects that remain?* That is what **tracemalloc** answers. And *who is holding them?* For this you ask the garbage collector, or the tool objgraph. This lesson goes through both, and through the usual suspects."],
+      c: ["key","A leak in Python: something still holds the objects. Find the line that creates them, then the one who holds them."], bad: ["proc"], o: {"mem":{"l":"Killed again","c":["200 MB in the morning, 900 at noon","two snapshots with tracemalloc","seen.append(…) in line 40 only grows"],"hl":[2]}},
+      f: [["proc","mem","bad","two snapshots with tracemalloc"]], note: "kernel: Out of memory: Killed process 4711 (python)", m: ["200 MB in the morning, 900 at noon","two snapshots with tracemalloc","seen.append(…) in line 40 only grows"] },
+    { tag: "THEORY", n: "How memory goes away", h: "When does Python free an object?", 
+      p: ["Each object counts how many **references** point at it. A name, a place in a list, an attribute, an argument: each one counts. If one disappears, the count falls, and at zero CPython frees the object *at once*, without waiting for a collector. `del x` therefore does not delete an object, but only a name. If someone else still holds it, it stays. That is why the question about the holder is the important one.",
+          "`weakref.ref(obj)` gives a reference that does **not** count. With it you can check whether an object is still alive: when it is gone, the call returns None. This is the best tool for a test against leaks. `sys.getsizeof(x)` shows only the object itself: for a list the row of pointers, not the things in it. A list with a thousand long texts is 8 kilobytes by this measure, although it holds megabytes."],
+      c: ["key","Count zero → freed at once. `del` removes a name, not the object. A weakref shows whether it is still alive."], on: ["refs"], o: {"mem":{"l":"How memory goes away","c":["stop = Stop(); board.append(stop); del stop","the list still holds it","the object lives on"],"hl":[2]}},
+      f: [["refs","mem","good","the list still holds it"]], note: "w = weakref.ref(stop); del stop; print(w() is None)", m: ["stop = Stop(); board.append(stop); del stop","the list still holds it","the object lives on"] },
+    { tag: "CONCEPT", n: "tracemalloc", h: "Which line needs the memory?", 
+      p: ["**tracemalloc** is in the standard library. After `tracemalloc.start()` Python notes for each piece of memory in which line it was created. `take_snapshot()` photographs the present state, and `snapshot.statistics(\"lineno\")` sorts by line: size, number, average. `get_traced_memory()` returns the present and the highest value. With `start(25)` it keeps up to 25 levels of the calls, so that you can also see who called the line.",
+          "For leaks one snapshot is of little use, for the largest line is often simply the timetable, which is meant to be there. The **difference** is what helps: take one after the warm-up, send a thousand requests, take a second and call `after.compare_to(before, \"lineno\")`. What has grown by a thousand objects is suspicious. The price: the program becomes noticeably slower and needs more memory itself. So switch it on for a test, or for a few minutes on one server."],
+      c: ["key","Two snapshots, compare_to: what grows with the number of requests is the leak."], on: ["trace"], o: {"mem":{"l":"tracemalloc","c":["snapshot, 1,000 requests, snapshot","compare_to(before, \"lineno\")","board.py:40 +1.9 MiB, +1,000 objects"],"hl":[2]}},
+      f: [["trace","mem","good","compare_to(before, \"lineno\")"]], note: "for s in after.compare_to(before, \"lineno\")[:5]: print(s)", m: ["snapshot, 1,000 requests, snapshot","compare_to(before, \"lineno\")","board.py:40 +1.9 MiB, +1,000 objects"] },
+    { tag: "CONCEPT", n: "Who holds it?", h: "Which object does not let go?", 
+      p: ["You know now that `Request` objects remain. But who holds them? `gc.get_referrers(obj)` lists all containers that point at an object: a dict, a list, a frame, a closure. Ask on from there until you arrive at something that you know: the module `board`, its variable `_seen`. The package **objgraph** does this for you. `objgraph.show_growth()` shows which types have increased since the last call.",
+          "`objgraph.show_backrefs(obj, max_depth=5)` draws the chain of the holders as a picture. Without a package you can count types yourself: `Counter(type(o).__name__ for o in gc.get_objects())`, twice, and the difference. This only sees objects that the collector tracks, such as instances, lists and dicts, but not texts and numbers. While you search, be careful with your own variables: the name `obj` in your debugger holds the object as well."],
+      c: ["key","get_referrers or objgraph lead from the object to its holder, up to a name you know."], on: ["refs"], o: {"mem":{"l":"Who holds it?","c":["Request → list → dict of the module board","get_referrers, step by step","board._seen is the holder"],"hl":[2]}},
+      f: [["refs","mem","good","get_referrers, step by step"]], note: "objgraph.show_growth(); objgraph.show_backrefs(objgraph.by_type(\"Request\")[0])", m: ["Request → list → dict of the module board","get_referrers, step by step","board._seen is the holder"] },
+    { tag: "PROBLEM", n: "The usual suspects", h: "What does it nearly always turn out to be?", 
+      p: ["First: a **dict as a cache without a limit**. `_cache[url] = page` works splendidly, and with each new address it grows. Take `lru_cache(maxsize=1000)`, or a cache with an expiry time. Second: `@lru_cache` or `@cache` on a **method**. The key contains `self`, so the cache holds each object for ever, with everything that hangs on it. Third: a list at module level into which something is only appended, for example statistics or “the last errors”.",
+          "Fourth: listeners. Whoever registers with `events.subscribe(self.update)` and never signs off is held by the event system. Fifth: a stored exception. `last_error = e` holds the traceback, this the frames, and these **all local variables** of all functions in between, even the 50 megabytes of the file just read. Sixth: threads and tasks that never end, and what they have in their `contextvars` or local variables."],
+      c: ["warn","Cache without a limit, cache on a method, global list, listener, stored exception, tasks that never end."], bad: ["refs"], o: {"mem":{"l":"The usual suspects","c":["@cache on Stop.next(self, minute)","the cache holds every self","90,000 stops a day that never go"],"hl":[2]}},
+      f: [["refs","mem","bad","the cache holds every self"]], note: "self._next = functools.lru_cache(maxsize=500)(self._next)   # belongs to the object and dies with it", m: ["@cache on Stop.next(self, minute)","the cache holds every self","90,000 stops a day that never go"] },
+    { tag: "CONCEPT", n: "Cycles", h: "What about objects that hold each other?", 
+      p: ["A stop knows its line, and the line knows its stops. If both are no longer needed, each of them is still held by the other: neither count reaches zero. For such **reference cycles** CPython has a second mechanism, the *garbage collector*. Now and then it goes through all containers, subtracts the references that come from inside the group, and frees groups at which nobody points from outside any more.",
+          "So cycles are no leaks in the strict sense, they only go **later**. When exactly is not fixed: after enough new containers have been created. If a cycle contains large things, such as images, memory may rise a lot until then. You can avoid cycles: the child holds its parent only by `weakref.ref`, or a `close()` cuts the connection. Do not call `gc.collect()` regularly as a cure: it is expensive and hides the cause."],
+      c: ["key","Reference counting does not see cycles, the garbage collector does, but later. weakref for the way back avoids them."], on: ["gc"], o: {"mem":{"l":"Cycles","c":["line ↔ stop, both without a name","counts stay at 1","gc.collect() frees them both"],"hl":[2]}},
+      f: [["gc","mem","good","counts stay at 1"]], note: "self.line = weakref.ref(line)   # the way back does not count", m: ["line ↔ stop, both without a name","counts stay at 1","gc.collect() frees them both"] },
+    { tag: "THEORY", n: "The collector", h: "When does the garbage collector run?", 
+      p: ["The collector sorts objects by age into three **generations**. Most objects die young, so it checks the young ones often and the old ones seldom. `gc.get_threshold()` shows when: for example 2,000 more containers created than freed, then the youngest generation is searched. Objects that survive move up. The oldest one is searched only when it is worth it, since that can take a tenth of a second or more with millions of objects.",
+          "In 3.14.0 there was an *incremental* collector, which worked in small portions, with shorter pauses. But in practice some programs needed much more memory, and so the developers took it back: 3.14.5 and 3.15 have the generations again. For servers with many workers `gc.freeze()` before the fork is useful: it takes all objects that exist out of the search. `gc.callbacks` lets you measure how long the pauses are."],
+      c: ["key","Three generations: young ones often, old ones seldom. 3.14.0 tried it incrementally and 3.14.5 took it back."], on: ["gc"], o: {"mem":{"l":"The collector","c":["2,000 more containers created than freed","generation 0 is searched","survivors move to generation 1"],"hl":[2]}},
+      f: [["gc","mem","good","generation 0 is searched"]], note: "gc.get_threshold(), gc.get_stats(), gc.freeze()", m: ["2,000 more containers created than freed","generation 0 is searched","survivors move to generation 1"] },
+    { tag: "PROBLEM", n: "It does not go down", h: "Why does the process stay large?", 
+      p: ["You free a list with a million objects, tracemalloc shows zero, and the task manager still shows 300 megabytes. Is that a leak? No. Python gets small objects in **arenas** of a megabyte and gives an arena back to the system only when it is completely empty. A single object that survives in it keeps the whole arena. The memory is free for new Python objects, but the operating system does not see it.",
+          "How do you tell the two apart? Repeat the work. If memory rises to 300 MB at the first large request and **stays** there after the hundredth, it is a high-water mark, not a leak. If it is 300, 420, 540, something grows. Against the high-water mark helps: not loading everything at once but in pieces, doing the big job in a process of its own that then ends, or letting workers restart after some thousand requests."],
+      c: ["warn","Memory that stays high is not yet a leak. Memory that rises again with each repetition is one."], bad: ["proc"], o: {"mem":{"l":"It does not go down","c":["after round 1, 2, 3, 4","300, 302, 301, 302 MB","high-water mark, no leak"],"hl":[2]}},
+      f: [["proc","mem","bad","300, 302, 301, 302 MB"]], note: "gunicorn --max-requests 2000 --max-requests-jitter 200 board:app", m: ["after round 1, 2, 3, 4","300, 302, 301, 302 MB","high-water mark, no leak"] },
+    { tag: "CONCEPT", n: "memray", h: "What if the memory is not in Python?", 
+      p: ["tracemalloc only sees what goes through Python’s own memory management. NumPy reports its arrays there, but many C libraries do not: an image library may need two gigabytes, and tracemalloc shows ten megabytes. **memray** by Bloomberg hangs itself between the program and the memory functions of the system. It sees *every* request for memory, from Python as well as from C, together with both call stacks.",
+          "`python -m memray run board.py` writes a file, `memray flamegraph` makes a picture of it: the width is memory here, not time. `--leaks` shows what was still occupied at the end. `memray attach PID` looks into a running process. It works on Linux and macOS, on Windows only inside WSL. `pytest --memray` with the mark `limit_memory(\"50 MB\")` makes a test fail if a function needs too much."],
+      c: ["key","tracemalloc sees Python memory. memray sees everything, C libraries too, and draws a flame graph of it."], on: ["trace"], o: {"mem":{"l":"memray","c":["process 2.1 GB, tracemalloc 40 MB","memray run --native","image library: 2 GB in decode()"],"hl":[2]}},
+      f: [["trace","mem","good","memray run --native"]], note: "python -m memray run -o out.bin board.py; python -m memray flamegraph out.bin", m: ["process 2.1 GB, tracemalloc 40 MB","memray run --native","image library: 2 GB in decode()"] },
+    { tag: "CASE", n: "The search", h: "How was the leak found?", 
+      p: ["First: is it a leak? The curve of the memory over a day rises evenly, also at night with little traffic, only more slowly. After each thousand requests there are about 2 megabytes more. So it depends on the requests. Second: reproduce it on the laptop. A small loop sends 5,000 requests to the test server, with tracemalloc, a snapshot after 1,000 and one at the end. The first line of the difference: `board.py:40`, exactly 4,000 new objects.",
+          "In line 40 a `Visit` is created, for the statistics. Third: who holds it? `get_referrers` leads to a list, and this to `Stats.recent`. It was meant to contain the last hundred visits, but the line that cuts it is only run when someone opens the page for statistics. The repair: `deque(maxlen=100)`. Fourth: a test that calls the page 1,000 times and checks that the number of `Visit` objects does not rise."],
+      c: ["key","Leak or not → reproduce → difference of two snapshots → holder → repair → test."], on: ["trace"], o: {"mem":{"l":"The search","c":["+4,000 Visit after 4,000 requests","held by Stats.recent, never cut","deque(maxlen=100)"],"hl":[2]}},
+      f: [["trace","mem","good","held by Stats.recent, never cut"]], note: "self.recent = deque(maxlen=100)", m: ["+4,000 Visit after 4,000 requests","held by Stats.recent, never cut","deque(maxlen=100)"] },
+    { tag: "SOLUTION", n: "Need less", h: "How do you save memory without a leak?", 
+      p: ["Sometimes nothing leaks, and it is still too much. The largest lever is not to have everything at once: a **generator** that delivers line by line needs the same few bytes for a thousand and for a billion lines. Second: a compact form. A million floats in a list are 32 megabytes, in an `array` or NumPy array 8. Third: many small objects with `__slots__`, which leaves out the dict of each instance.",
+          "Fourth: do not keep the same text many times. When reading a million rows, the name “Harbour” is created 40,000 times, and `sys.intern(name)` or a dict of your own turns them into one. Fifth: let go early. In a long function large intermediate results live until the end, unless you `del` them or move the step into a function of its own. And as always: measure first where it goes, then change the largest item."],
+      c: ["key","Stream instead of collecting, arrays instead of lists of numbers, __slots__, each text only once."], on: ["proc"], o: {"mem":{"l":"Need less","c":["1,000,000 floats","list: 8 + 24 bytes each","array: 8 bytes each, a quarter"],"hl":[2]}},
+      f: [["proc","mem","good","list: 8 + 24 bytes each"]], note: "total = sum(float(line) for line in file)   # one line in memory at a time", m: ["1,000,000 floats","list: 8 + 24 bytes each","array: 8 bytes each, a quarter"] },
+    { tag: "TRADE-OFF", n: "Which tool?", h: "Which one do you reach for?", 
+      p: ["Begin with the curve of the whole process: `psutil.Process().memory_info().rss`, or the monitoring that you already have. It tells you *whether* something grows. Then tracemalloc, since it is always there and enough for most leaks in Python code. objgraph or `gc.get_referrers` for the question about the holder. If the process grows but tracemalloc does not, it is C memory or fragmentation: memray.",
+          "In production be careful. tracemalloc costs a good part of the speed, `gc.get_objects()` can hold up everything for seconds with millions of objects, and a memory dump contains the data of customers. So try it on one instance outside of the load balancer. A restart after a number of requests is an acceptable plaster until the cause has been found, but write down that it is one. Otherwise it stays for ever."],
+      c: ["key","RSS says whether, tracemalloc says which line, objgraph says who holds it, memray sees C as well."], on: ["trace"], o: {"mem":{"l":"Which tool?","c":["RSS rises, tracemalloc is flat","not in Python","memray --native, or fragmentation"],"hl":[2]}},
+      f: [["trace","mem","good","not in Python"]], note: "psutil.Process().memory_info().rss / 2**20   # MiB", m: ["RSS rises, tracemalloc is flat","not in Python","memray --native, or fragmentation"] },
+    { tag: "RECAP", n: "The way", h: "What do you take along?", 
+      p: ["Objects go when nobody holds them any more. Cycles go later, by the collector. A leak is something that still holds: a cache without a limit, a cache on a method, a global list, a listener, a stored exception. Whether it is a leak you see by repeating. Which line creates it, by the difference of two snapshots. Who holds it, by get_referrers or objgraph. And if tracemalloc sees nothing, memray looks into C.",
+          "The departures page now stays at 210 megabytes, for weeks. The board is quick since the dict, and the memory is steady. Yet the team wants more: the new planning of the routes takes forty minutes and is to be finished in one. The profile shows a broad plateau in their own code, and there the question is not *where* but *how*. The next lesson goes through the means, from the largest to the smallest: **making Python faster**."],
+      c: ["key","Repeat → difference → holder → repair → test. Restarting is only a plaster."], on: ["proc"], o: {"mem":{"l":"The way","c":["200 MB → 900 MB in half a day","deque(maxlen=100)","210 MB, steady for weeks"],"hl":[2]}},
+      f: [["proc","mem","good","deque(maxlen=100)"]], note: "tracemalloc · gc.get_referrers · objgraph · memray · weakref", m: ["200 MB → 900 MB in half a day","deque(maxlen=100)","210 MB, steady for weeks"],
+      table: [["Question","Tool"],["Does it grow at all?","RSS curve, repeat the work"],["Which line creates it?","tracemalloc, compare_to"],["Which types become more?","objgraph.show_growth"],["Who holds it?","gc.get_referrers, show_backrefs"],["Is it still alive?","weakref.ref in a test"],["Is it in C?","memray run --native"]] },
+  ],
+  code: { title: 'PYTHON', name: "leak.py", src: `import gc, tracemalloc, weakref
+from collections import Counter
+
+class Visit:
+    def __init__(self, n): self.n, self.note = n, "visit " * 20 + str(n)
+
+class Stats:
+    def __init__(self): self.recent = []
+    def add(self, visit): self.recent.append(visit)          # was to be cut somewhere else …
+
+stats = Stats()
+def handle(n):
+    visit = Visit(n)
+    stats.add(visit)
+    return n % 7
+
+tracemalloc.start()
+for n in range(1_000): handle(n)                             # warm-up
+before = tracemalloc.take_snapshot()
+for n in range(4_000): handle(n)
+after = tracemalloc.take_snapshot()
+
+mine = tracemalloc.Filter(True, __file__) if "__file__" in globals() else tracemalloc.Filter(False, tracemalloc.__file__)
+top = after.filter_traces([mine]).compare_to(before.filter_traces([mine]), "lineno")[0]
+print("grows with the requests:", top.count_diff >= 4_000, "  more than half a megabyte:", top.size_diff > 500_000)
+tracemalloc.stop()
+
+# which type? who holds it?
+kinds = Counter(type(o).__name__ for o in gc.get_objects())
+print("Visit objects alive:", kinds["Visit"])
+one = next(o for o in gc.get_objects() if type(o) is Visit)
+lists = [r for r in gc.get_referrers(one) if type(r) is list and len(r) > 100]
+owner = [r for r in gc.get_referrers(stats.recent) if r is stats or r is vars(stats)]
+print("held by the list Stats.recent:", any(r is stats.recent for r in lists), "  and this by stats:", bool(owner))
+
+# the repair, and a test for it
+from collections import deque
+del one, lists, owner
+stats.recent = deque(maxlen=100)
+for n in range(5_000): handle(n)
+print("after the repair:", sum(type(o) is Visit for o in gc.get_objects()))`, out: `grows with the requests: True   more than half a megabyte: True
+Visit objects alive: 5000
+held by the list Stats.recent: True   and this by stats: True
+after the repair: 100
+` },
+  codes: [{ title: 'PYTHON', name: "suspects.py", src: `import functools, gc, weakref
+
+class Stop:
+    def __init__(self, name): self.name, self.line = name, None
+def alive(w): return "alive" if w() is not None else "gone"
+gc.disable()                                                 # so that we see what happens without the collector
+
+s = Stop("Harbour"); w = weakref.ref(s)
+del s
+print("nobody holds it:          ", alive(w))
+
+class Board:                                                 # 1. a cache on a method holds self
+    @functools.cache
+    def next(self, minute): return minute + 5
+b = Board(); b.next(10); w = weakref.ref(b)
+del b; gc.collect()
+print("cache on a method:        ", alive(w))
+Board.next.cache_clear()
+print("after cache_clear():      ", alive(w))
+
+def read():                                                  # 2. an exception holds all local variables
+    big = Stop("50 MB")
+    try: raise ValueError("line 7")
+    except ValueError as e: return weakref.ref(big), e
+w, last_error = read()
+print("stored exception:         ", alive(w))
+last_error.__traceback__ = None
+print("without its traceback:    ", alive(w))
+
+class Line:                                                  # 3. a cycle
+    def __init__(self, stop, weak): self.stop = stop; stop.line = weakref.ref(self) if weak else self
+def pair(weak):
+    line = Line(Stop("Mill"), weak)
+    return weakref.ref(line)
+w = pair(weak=False)
+print("cycle, both without name: ", alive(w))
+gc.collect()
+print("after the collector:      ", alive(w))
+print("way back as weakref:      ", alive(pair(weak=True)))
+gc.enable()`, out: `nobody holds it:           gone
+cache on a method:         alive
+after cache_clear():       gone
+stored exception:          alive
+without its traceback:     gone
+cycle, both without name:  alive
+after the collector:       gone
+way back as weakref:       gone
+` }, { title: 'PYTHON', name: "less.py", src: `import sys
+from array import array
+
+n = 50_000
+as_list = [i + 0.5 for i in range(n)]
+as_array = array("d", as_list)
+whole = sys.getsizeof(as_list) + sum(map(sys.getsizeof, as_list))
+print("list with its floats is at least 2.5 times as large:", whole > 2.5 * sys.getsizeof(as_array))
+
+lines = (f"Harbour;{i}" for i in range(n))                    # nothing exists yet
+print("generator smaller than 1 KB:", sys.getsizeof(lines) < 1024, "  sum:", sum(int(l.split(";")[1]) for l in lines))
+
+rows = [f"Harbour;{i}".split(";")[0] for i in range(1_000)]
+print("the same text, separate objects:", len({id(r) for r in rows}), "  interned:", len({id(sys.intern(r)) for r in rows}))
+
+class Plain:
+    def __init__(self): self.a, self.b = 1, 2
+class Slim:
+    __slots__ = ("a", "b")
+    def __init__(self): self.a, self.b = 1, 2
+print("instance dict:", hasattr(Plain(), "__dict__"), hasattr(Slim(), "__dict__"))`, out: `list with its floats is at least 2.5 times as large: True
+generator smaller than 1 KB: True   sum: 1249975000
+the same text, separate objects: 1000   interned: 1
+instance dict: True False
+` }, { title: 'PYTHON', name: "process.py", lib: "psutil", src: `import psutil, tracemalloc
+
+def rss(): return psutil.Process().memory_info().rss / 2**20  # what the operating system sees, in MiB
+
+tracemalloc.start()
+start = rss()
+data = bytearray(80 * 2**20)                                 # 80 MiB in one piece
+for i in range(0, len(data), 4096): data[i] = 1              # really use every page
+print("the process has grown by at least 70 MiB:", rss() - start > 70)
+print("tracemalloc sees it as well:", tracemalloc.get_traced_memory()[0] > 80 * 2**20)
+del data
+print("one large block goes back at once:", rss() - start < 40)
+print("but the peak is remembered:", tracemalloc.get_traced_memory()[1] > 80 * 2**20)`, out: `the process has grown by at least 70 MiB: True
+tracemalloc sees it as well: True
+one large block goes back at once: True
+but the peak is remembered: True
+` }, { title: 'SHELL', name: "commands.sh", src: `python -X tracemalloc=10 board.py                            # from the first line on, 10 levels of calls
+python -m memray run --native -o out.bin board.py            # Linux, macOS, WSL
+python -m memray flamegraph --leaks out.bin                  # what was still occupied at the end
+python -m memray attach 4711                                 # look into a running process
+pytest --memray tests/                                       # with @pytest.mark.limit_memory("50 MB")
+gunicorn --max-requests 2000 --max-requests-jitter 200 board:app   # a plaster, not a repair` }],
+  quiz: [["What does tracemalloc's `compare_to` show?",["Which lines have more memory than in the earlier snapshot","Who holds an object","The time per line"],0,"What grows with the number of requests is the suspect."],["Why is `@functools.cache` on a method a leak?",["It switches off the garbage collector","The cache keeps self as part of the key, for ever","Methods cannot be cached"],1,"With self it holds everything that hangs on the object."],["Memory rises to 300 MB and stays there for 1,000 further requests. What is it?",["A leak","A reference cycle","A high-water mark, not a leak"],2,"Python keeps free memory for itself. A leak would go on rising."]],
+  cheat: ["Leak = something still holds the objects. Repeat the work: does it rise again each time?","`tracemalloc.start()`, two snapshots, `after.compare_to(before, \"lineno\")[:5]`.","Holder: `gc.get_referrers(obj)`, `objgraph.show_growth()`, `objgraph.show_backrefs(obj)`.","Suspects: dict cache, `@cache` on methods, global lists, listeners, stored exceptions, endless tasks.","Cycle: only the collector frees it. The way back as `weakref.ref` avoids it.","Test: `w = weakref.ref(obj); del obj; assert w() is None`.","RSS rises, tracemalloc flat: C memory, use `memray run --native`.","Need less: generators, `array`/NumPy, `__slots__`, `sys.intern`, `deque(maxlen=…)`."],
+}),
+/* == end memory-profiling == */
 };
