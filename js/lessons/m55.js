@@ -379,4 +379,204 @@ after one access [0, 0, 0, 0]
   cheat: ["`a[i, j]`, `a[1:3, ::2]`, `a[..., 0]`: slices give views.","A number removes the dimension, `a[:, 1:2]` keeps it, `a[:, None]` adds one.","Mask: `(a > 1) & (a < 5)`, `~mask`; `mask.sum()`, `mask.mean()`, `mask.any()`. Result flat, a copy.","`a[[2, 0]]`: any order, a copy. `a[[0, 2], [1, 3]]` = pairs, `a[np.ix_([0, 2], [1, 3])]` = grid.","Writing: `a[mask, col] = x` in ONE pair of brackets; `a[mask][…] = x` changes nothing.","Doubles: `np.bincount(i, weights=…, minlength=n)` or `np.add.at(a, i, x)`, not `a[i] += x`.","Places: `np.flatnonzero`, `np.argwhere`, `np.unravel_index(a.argmax(), a.shape)`; order: `b[np.argsort(a)]`.","`np.isnan(a)`, `np.nanmean`; empty selection: `.max(initial=0)` or `mask.any()`."],
 }),
 /* == end numpy-indexing == */
+/* == broadcasting == */
+'broadcasting': lesson({
+  min: 34,
+  learn: ["Apply the broadcasting rule to any two shapes in your head","Combine a table with one value per column or per row","Use keepdims and None where a dimension is missing","Combine everything with everything without a loop","Recognise the two traps that give wrong results without an error","Estimate the memory of a broadcast before you run it"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["table","The table","db","3 stalls, 4 breads"],["small","The smaller one","doc","prices or discounts"],["rule","The rule","gear","from the right: equal or 1"],["out","The result","chart","the larger of each length"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three stalls", h: "How do four prices meet twelve numbers?", 
+      p: ["A baker has three market stalls and sells four kinds of bread. The table `sold` has the shape `(3, 4)`: one row per stall, one column per bread. The prices are a row of four numbers, shape `(4,)`. She wants to know the income per stall and bread, so each number has to be multiplied by the price of its column. In plain Python these are two nested loops. In NumPy she writes `sold * price`, although the two arrays do not have the same shape.",
+          "That this works is no matter of course. Calculating element by element needs partners, and four prices are not enough for twelve cells. NumPy acts **as if** the row of prices were repeated for each stall. This stretching is called broadcasting, and there is exactly one rule for it. Whoever knows it writes short and fast code; whoever only tries until no error appears sooner or later gets a wrong result, since some mistakes run through without any message. We will see two of them."],
+      c: ["key","Broadcasting stretches the smaller array until the shapes fit, by one fixed rule."], on: ["table"], o: {"mem":{"l":"Three stalls","c":["sold (3, 4) and price (4,)","the prices count for each row","income (3, 4)"],"hl":[2]}},
+      f: [["table","mem","good","the prices count for each row"]], note: "income = sold * price", m: ["sold (3, 4) and price (4,)","the prices count for each row","income (3, 4)"] },
+    { tag: "THEORY", n: "The rule", h: "When do two shapes fit?", 
+      p: ["Write the two shapes one below the other, **aligned at the right**. If one is shorter, fill it up with ones on the left. Then compare column by column. Two lengths fit if they are equal or if one of them is 1. A length of 1 is stretched to the other one. If all columns fit, the result has the larger length in each. If a single one does not fit, there is a `ValueError`. That is the whole rule, for any number of dimensions.",
+          "Try it: `(3, 4)` with `(4,)`. The short one becomes `(1, 4)`, then 4 meets 4, and 3 meets 1: the result is `(3, 4)`. And `(8, 1, 6, 1)` with `(7, 1, 5)`: from the right 1 and 5 give 5, 6 and 1 give 6, 1 and 7 give 7, 8 and nothing gives 8, so `(8, 7, 6, 5)`. A single number has the shape `()` and fits everything. You can ask without any data: `np.broadcast_shapes((3, 1), (1, 4))` returns `(3, 4)` or raises the error."],
+      c: ["key","Align at the right, fill up with 1 on the left. Equal or 1: fits. Otherwise a ValueError."], on: ["rule"], o: {"mem":{"l":"The rule","c":["(3, 4) and (4,)","(4,) → (1, 4) → stretched to (3, 4)","the result is (3, 4)"],"hl":[2]}},
+      f: [["rule","mem","good","(4,) → (1, 4) → stretched to (3, 4)"]], note: "np.broadcast_shapes((8, 1, 6, 1), (7, 1, 5))   # (8, 7, 6, 5)", m: ["(3, 4) and (4,)","(4,) → (1, 4) → stretched to (3, 4)","the result is (3, 4)"],
+      table: [["first","second","result"],["(3, 4)","(4,)","(3, 4)"],["(3, 4)","(3, 1)","(3, 4)"],["(3, 4)","(3,)","ValueError"],["(3, 1)","(4,)","(3, 4)"],["(3, 4)","()","(3, 4)"]] },
+    { tag: "CONCEPT", n: "One per column", h: "What does a flat row belong to?", 
+      p: ["From the alignment at the right follows something you should learn by heart: a flat array `(n,)` always belongs to the **last** dimension. In a table these are the columns. So everything that has one value per column works directly: `sold * price`, or `sold - sold.mean(axis=0)`, which subtracts from every number the average of its bread. `mean(axis=0)` lets dimension 0, the stalls, disappear, and four averages remain, one per column. They fit.",
+          "This is why tables in data work are built with one row per observation and one column per feature. Centring and scaling them is a one-liner: `(x - x.mean(axis=0)) / x.std(axis=0)`. The two reductions give `(features,)`, and both fit at the right. With pictures of the shape `(height, width, 3)` it is the same: a factor for each colour, `np.array([0.9, 1.0, 1.1])`, meets the last dimension, and the picture becomes warmer or colder. The colour channel stands last for this reason, too."],
+      c: ["key","A flat array fits the last dimension: one value per column."], on: ["small"], o: {"mem":{"l":"One per column","c":["sold - sold.mean(axis=0)","(3, 4) with (4,)","each number against the average of its bread"],"hl":[2]}},
+      f: [["small","mem","good","(3, 4) with (4,)"]], note: "(x - x.mean(axis=0)) / x.std(axis=0)   # standardise columns", m: ["sold - sold.mean(axis=0)","(3, 4) with (4,)","each number against the average of its bread"] },
+    { tag: "PROBLEM", n: "One per row", h: "Why do three values not fit three rows?", 
+      p: ["Now each stall gives a discount of its own: `discount = np.array([0, 1, 2])`, one value per row. The table has three rows, the array three values, and still `sold - discount` fails: *operands could not be broadcast together with shapes (3,4) (3,)*. Look at the rule: aligned at the right, 4 meets 3. NumPy does not search for the place where a 3 would fit. It would be guessing, and with a square table there would be two answers.",
+          "So you have to say that the three values stand **upright**. `discount[:, None]` makes the shape `(3, 1)`: three rows, one column. Now 4 meets 1 and 3 meets 3, and the single column is stretched over the four breads. `discount.reshape(3, 1)` or `reshape(-1, 1)` does the same. Reading the error message is a skill of its own: the two shapes stand in it, so write them one below the other, aligned at the right, and you see at once which pair is guilty."],
+      c: ["warn","A flat array never fits the rows by itself. One value per row needs the shape `(n, 1)`."], bad: ["small"], o: {"mem":{"l":"One per row","c":["sold - discount","(3, 4) with (3,): 4 meets 3","ValueError; with discount[:, None] it works"],"hl":[2]}},
+      f: [["small","mem","bad","(3, 4) with (3,): 4 meets 3"]], note: "sold - discount[:, None]   # (3, 4) with (3, 1)", m: ["sold - discount","(3, 4) with (3,): 4 meets 3","ValueError; with discount[:, None] it works"] },
+    { tag: "CONCEPT", n: "keepdims", h: "How do you avoid the missing dimension?", 
+      p: ["The most frequent reason for a missing dimension is a reduction. The share of each bread in the sales of its stall is `sold / sold.sum(axis=1)`, one thinks. But `sum(axis=1)` removes dimension 1, `(3,)` is left, and 4 meets 3 again. You could repair it by `[:, None]`. Better is not to lose the dimension at all: `sold.sum(axis=1, keepdims=True)` has the shape `(3, 1)`. The dimension you added up over stays, with length 1, and that is exactly the length which can be stretched.",
+          "The advantage shows with more than two dimensions. With `x.mean(axis=2, keepdims=True)` the result always fits `x`, no matter which axis you choose or how many there are. With `None` you would have to think each time where to put it. So make it a habit: if the result of a reduction is to meet the original again, write `keepdims=True`. The functions `min`, `max`, `std`, `any`, `argmax` and `np.linalg.norm` know it too."],
+      c: ["key","If a reduction shall meet its original again: `keepdims=True`."], on: ["small"], o: {"mem":{"l":"keepdims","c":["sold.sum(axis=1, keepdims=True)","shape (3, 1) instead of (3,)","sold / total gives the shares"],"hl":[2]}},
+      f: [["small","mem","good","shape (3, 1) instead of (3,)"]], note: "share = sold / sold.sum(axis=1, keepdims=True)", m: ["sold.sum(axis=1, keepdims=True)","shape (3, 1) instead of (3,)","sold / total gives the shares"] },
+    { tag: "THEORY", n: "Stride 0", h: "Are the prices really copied?", 
+      p: ["No. “Stretched” is only a way of speaking. From the lesson about the inside of an array you know the strides: how many bytes to go for the next element. For the stretched dimension NumPy sets the stride to **0**. Going to the next row means going 0 bytes further, so the same four prices are read again and again. `np.broadcast_to(price, (3, 4))` shows this view: it claims 96 bytes with `strides (0, 8)`, but there are only the 32 bytes of the original.",
+          "Therefore `sold + price` is not only shorter than `sold + np.tile(price, (3, 1))` but also faster. For a table of 1,000 × 1,000 it was 3.8 against 6.7 ms on the test computer, because `tile` first writes a million numbers into memory. The view from `broadcast_to` is read-only, for one write would change the number in all the rows at once: *assignment destination is read-only*. Only the **result** needs memory of its own, and that can become a problem, as we will see."],
+      c: ["key","Stretching costs nothing: a stride of 0 reads the same bytes again. Never use `tile` for it."], on: ["rule"], o: {"mem":{"l":"Stride 0","c":["np.broadcast_to(price, (3, 4))","strides (0, 8)","looks like 12 numbers, 4 exist"],"hl":[2]}},
+      f: [["rule","mem","good","strides (0, 8)"]], note: "np.broadcast_to(price, (3, 4)).strides   # (0, 8)", m: ["np.broadcast_to(price, (3, 4))","strides (0, 8)","looks like 12 numbers, 4 exist"] },
+    { tag: "CONCEPT", n: "Each with each", h: "How do you build a table out of two rows?", 
+      p: ["If **both** arrays have a 1 at different places, both are stretched. `price[None, :]` has the shape `(1, 4)`, `amount[:, None]` the shape `(3, 1)`. Their product has the shape `(3, 4)` and contains every amount multiplied by every price: a table of prices for 1, 5 and 10 loaves. The left `None` may be left out, since missing dimensions are added at the left anyway: `amount[:, None] * price`.",
+          "This pattern replaces two nested loops whenever each element of one set meets each element of another. Not only products: `x[:, None] - y` gives all differences, `x[:, None] == y` all comparisons, and `(x[:, None] == y).any(axis=1)` says for each x whether it occurs in y, although `np.isin` does that better. The columns tell from `amount`, the rows from `price`; if you mix them up, you get the table turned. Say it like this: *what stands upright decides about the rows*."],
+      c: ["key","`a[:, None] * b` combines each element of a with each of b: shape (len(a), len(b))."], on: ["out"], o: {"mem":{"l":"Each with each","c":["amount (3, 1) with price (4,)","both are stretched","a table (3, 4) of all products"],"hl":[2]}},
+      f: [["out","mem","good","both are stretched"]], note: "table = amount[:, None] * price", m: ["amount (3, 1) with price (4,)","both are stretched","a table (3, 4) of all products"] },
+    { tag: "PROBLEM", n: "The square table", h: "Why was the result wrong without an error?", 
+      p: ["The baker takes a fourth stall. Now `sold` has the shape `(4, 4)`, and in some old corner of the program stands `sold - sold.mean(axis=1)`, without `keepdims`. With three stalls this raised an error, and somebody would have repaired it. Now 4 meets 4, the rule is content, and the average of stall 0 is subtracted from **column** 0. Every number is wrong, and nobody says a word. The report looks plausible, because the averages are similar.",
+          "Such mistakes appear when lengths are equal by chance: square tables, as many classes as samples, a test with 3 × 3 numbers. So test with shapes in which **all lengths differ**, for example `(3, 4)` and never `(3, 3)`. Check what must be true afterwards: when each row has been centred, `result.mean(axis=1)` must be 0 everywhere. And write the shape into a comment or an `assert sold.shape == (stalls, breads)` at the start of the function. It costs nothing and finds most of these errors at once."],
+      c: ["warn","For square tables a forgotten `keepdims` gives wrong numbers instead of an error. Test with unequal lengths."], bad: ["out"], o: {"mem":{"l":"The square table","c":["(4, 4) minus mean(axis=1) of shape (4,)","the row averages meet the columns","wrong, no error"],"hl":[2]}},
+      f: [["out","mem","bad","the row averages meet the columns"]], note: "assert np.allclose(centred.mean(axis=1), 0)", m: ["(4, 4) minus mean(axis=1) of shape (4,)","the row averages meet the columns","wrong, no error"] },
+    { tag: "PROBLEM", n: "n becomes n × n", h: "Why is my error measure so large?", 
+      p: ["The second silent trap is known from machine learning. The true values `y` have the shape `(1000,)`, the predictions from a model `(1000, 1)`, as many libraries return them. You calculate `((y - pred) ** 2).mean()`. One would like to see 1,000 differences. But the rule says: 1000 meets 1, 1 meets 1000, the result is `(1000, 1000)`. Each prediction is compared with **each** true value. The mean of the million numbers is a harmless-looking decimal, and the training simply does not get better.",
+          "The sign is a program that suddenly takes much memory, or a loss that never falls below the variance of the data. Bring both to one shape before you calculate: `pred.squeeze(-1)` or `pred[:, 0]` removes the dimension, `y[:, None]` adds one. Avoid `squeeze()` without a number, for if there is only one sample, it removes this dimension as well. For functions that compare two arrays, `assert y.shape == pred.shape` in the first line is the best investment there is."],
+      c: ["warn","`(n,)` with `(n, 1)` gives `(n, n)`. Compare the shapes before you compare the values."], bad: ["out"], o: {"mem":{"l":"n becomes n × n","c":["y (1000,) minus pred (1000, 1)","everything with everything","1,000,000 differences, a wrong mean"],"hl":[2]}},
+      f: [["out","mem","bad","everything with everything"]], note: "assert y.shape == pred.shape", m: ["y (1000,) minus pred (1000, 1)","everything with everything","1,000,000 differences, a wrong mean"] },
+    { tag: "CONCEPT", n: "Distances", h: "What do three dimensions look like?", 
+      p: ["Five customers and three stalls stand on a map, each with x and y: `customers` is `(5, 2)`, `stalls` is `(3, 2)`. You want all 15 distances. So each customer has to meet each stall, but x only x and y only y. Put a 1 where the other one has its own dimension: `customers[:, None, :]` is `(5, 1, 2)`, `stalls` counts as `(1, 3, 2)`. The difference has the shape `(5, 3, 2)`: customer, stall, coordinate.",
+          "Now add up over the last dimension: `np.sqrt((diff ** 2).sum(axis=-1))` gives `(5, 3)`, and `argmin(axis=1)` the nearest stall for each customer. Plan such expressions from the end. First write down the shape you want, `(customer, stall, coordinate)`, then give each array this order, with a 1 where it has nothing to say. This works for any problem with “each with each”, and it is a favourite question in interviews: distances of all points without a loop."],
+      c: ["key","Write down the wanted shape first; every array gets a 1 for each dimension it does not have."], on: ["out"], o: {"mem":{"l":"Distances","c":["(5, 1, 2) minus (3, 2)","difference (5, 3, 2), sum over the last","distances (5, 3)"],"hl":[2]}},
+      f: [["out","mem","good","difference (5, 3, 2), sum over the last"]], note: "diff = customers[:, None] - stalls", m: ["(5, 1, 2) minus (3, 2)","difference (5, 3, 2), sum over the last","distances (5, 3)"] },
+    { tag: "PROBLEM", n: "Too large", h: "When does the memory explode?", 
+      p: ["Broadcasting costs nothing for the inputs, but the **intermediate result** exists in full. For the distances between 5,000 points in space, `diff` has the shape `(5000, 5000, 3)`: 75 million decimals, 600 MB. The inputs together have 120 KB. With 50,000 points it would be 60 GB, and the program ends with a `MemoryError`. So multiply the lengths before you run it: number of elements times 8 bytes.",
+          "There are three ways out. *Calculate differently*: |a − b|² = |a|² + |b|² − 2·a·b needs only the final table and a matrix product; that took 600 instead of 1,430 ms. Mind that rounding can give tiny negative numbers here, so put `np.maximum(…, 0)` in front of the root. *In blocks*: always 1,000 points against all, and keep only the minimum. *Another algorithm*: for nearest neighbours a tree, `scipy.spatial.cKDTree`, which does not calculate most of the distances at all."],
+      c: ["warn","The stretched result needs memory for every element. Multiply the shape by 8 bytes before you run it."], bad: ["out"], o: {"mem":{"l":"Too large","c":["5,000 points, each with each, 3 coordinates","75,000,000 · 8 bytes","600 MB for an intermediate result"],"hl":[2]}},
+      f: [["out","mem","bad","75,000,000 · 8 bytes"]], note: "d2 = (a**2).sum(1)[:, None] + (b**2).sum(1) - 2 * a @ b.T", m: ["5,000 points, each with each, 3 coordinates","75,000,000 · 8 bytes","600 MB for an intermediate result"] },
+    { tag: "CONCEPT", n: "In place", h: "May the left side be stretched?", 
+      p: ["No. `sold += extra` writes into `sold`, and an existing array cannot grow. The right side may be stretched to the shape of the left one, never the other way round. `row += table` therefore gives *non-broadcastable output operand with shape (4,) doesn't match the broadcast shape (3,4)*, although `row + table` works, since that creates a new array. The same holds for `out=` and for assignments: `table[:] = row` fills all the rows, `row[:] = table` fails.",
+          "The type of the left side is fixed as well. `sold` contains whole numbers; `sold += 0.5` raises a `UFuncTypeError`, *Cannot cast ufunc 'add' output from dtype('float64') to dtype('int64')*. That is helpful, because otherwise the decimals would disappear silently. When does in-place pay off? With large arrays, because no new memory has to be fetched. But remember views: whoever has a slice of `sold` sees the change too, and so does the caller of your function."],
+      c: ["key","Only the right side is stretched. Shape and type of the left side stay as they are."], on: ["out"], o: {"mem":{"l":"In place","c":["table += row works","row += table does not","non-broadcastable output operand"],"hl":[2]}},
+      f: [["out","mem","good","row += table does not"]], note: "table[:] = row   # every row gets the same values", m: ["table += row works","row += table does not","non-broadcastable output operand"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Write the shapes one below the other, aligned at the right. Equal or 1 fits, everything else is an error. A flat array belongs to the last dimension, so one value per row needs `[:, None]` or `keepdims=True`. Two arrays with a 1 at different places give each with each. Stretching costs no memory, but the result does. And two mistakes run without a message: the square table, and `(n,)` with `(n, 1)`.",
+          "The baker now reads her program aloud: “sold times price, stall by bread with bread; minus discount, upright, one per stall; divided by the total, with the dimension kept.” Whoever can say the shapes like this makes hardly any mistakes. Whoever is unsure lets the computer check, with `np.broadcast_shapes` before and an `assert` after. The same rule holds in PyTorch, JAX and TensorFlow, so you learn it only once. The next lesson uses it all the time, for it shows how loops disappear altogether."],
+      c: ["key","From the right: equal or 1. Say the shapes, assert the shapes."], on: ["rule"], o: {"mem":{"l":"The rules","c":["(stall, bread) · (bread,)","− (stall, 1)","/ (stall, 1): all fit"],"hl":[2]}},
+      f: [["rule","mem","good","− (stall, 1)"]], note: "assert y.shape == pred.shape · keepdims=True · test with unequal lengths", m: ["(stall, bread) · (bread,)","− (stall, 1)","/ (stall, 1): all fit"] },
+  ],
+  code: { title: 'PYTHON', name: "stalls.py", lib: "numpy 2.1", src: `import numpy as np
+
+sold = np.array([[10, 20, 30, 40], [12, 18, 33, 37], [8, 25, 28, 39]])      # (stall, bread)
+price = np.array([4, 3, 2, 1])                                              # one per bread
+discount = np.array([0, 1, 2])                                              # one per stall
+
+print("income\\n", sold * price, sep="")
+try:
+    sold - discount
+except ValueError as e:
+    print("sold - discount:", e)
+print("upright\\n", sold - discount[:, None], sep="")
+
+total = sold.sum(axis=1)
+kept = sold.sum(axis=1, keepdims=True)
+print("totals", total.shape, kept.shape, " shares of stall 1:", (sold / kept)[1])
+
+amount = np.array([1, 5, 10])
+print("price list\\n", amount[:, None] * price, sep="")
+
+view = np.broadcast_to(price, (3, 4))
+print("stretched:", view.shape, "strides", view.strides, "shares memory:", np.shares_memory(view, price))
+for a, b in [((3, 4), (4,)), ((3, 4), (3, 1)), ((3, 1), (4,)), ((8, 1, 6, 1), (7, 1, 5)), ((3, 4), (3,))]:
+    try: print(f"  {str(a):13} {str(b):10} → {np.broadcast_shapes(a, b)}")
+    except ValueError: print(f"  {str(a):13} {str(b):10} → does not fit")`, out: `income
+[[40 60 60 40]
+ [48 54 66 37]
+ [32 75 56 39]]
+sold - discount: operands could not be broadcast together with shapes (3,4) (3,) 
+upright
+[[10 20 30 40]
+ [11 17 32 36]
+ [ 6 23 26 37]]
+totals (3,) (3, 1)  shares of stall 1: [0.12 0.18 0.33 0.37]
+price list
+[[ 4  3  2  1]
+ [20 15 10  5]
+ [40 30 20 10]]
+stretched: (3, 4) strides (0, 8) shares memory: True
+  (3, 4)        (4,)       → (3, 4)
+  (3, 4)        (3, 1)     → (3, 4)
+  (3, 1)        (4,)       → (3, 4)
+  (8, 1, 6, 1)  (7, 1, 5)  → (8, 7, 6, 5)
+  (3, 4)        (3,)       → does not fit
+` },
+  codes: [{ title: 'PYTHON', name: "traps.py", lib: "numpy 2.1", src: `import numpy as np
+
+square = np.array([[1.0, 2, 3], [4, 5, 6], [7, 8, 9]])
+wrong = square - square.mean(axis=1)                        # the averages of the rows meet the columns
+right = square - square.mean(axis=1, keepdims=True)
+print("wrong, no error:", wrong.tolist(), " row means", wrong.mean(axis=1))
+print("right:          ", right.tolist(), " row means", right.mean(axis=1))
+
+y = np.array([1.0, 2.0, 3.0, 4.0])
+pred = np.array([[1.0], [2.0], [3.0], [4.0]])               # perfect predictions, shape (4, 1)
+print("\\ny - pred has the shape", (y - pred).shape)
+print("mean squared error:", ((y - pred) ** 2).mean(), " after squeeze:", ((y - pred.squeeze(-1)) ** 2).mean())
+
+customers = np.array([[0, 0], [3, 4], [6, 8], [9, 1], [2, 9]])
+stalls = np.array([[0, 1], [6, 6], [9, 0]])
+diff = customers[:, None] - stalls                          # (customer, stall, coordinate)
+dist = np.sqrt((diff ** 2).sum(axis=-1))
+print("\\ndifference", diff.shape, " distances", dist.shape, " nearest stall", dist.argmin(axis=1))
+d2 = (customers**2).sum(1)[:, None] + (stalls**2).sum(1) - 2 * customers @ stalls.T
+print("other formula, same result:", np.allclose(np.sqrt(d2), dist))
+print("5,000 points, 3 coordinates:", 5000 * 5000 * 3 * 8 // 10**6, "MB for the difference")
+
+row = np.zeros(4)
+try: row += np.ones((3, 4))
+except ValueError as e: print("\\n", e, sep="")`, out: `wrong, no error: [[-1.0, -3.0, -5.0], [2.0, 0.0, -2.0], [5.0, 3.0, 1.0]]  row means [-3.  0.  3.]
+right:           [[-1.0, 0.0, 1.0], [-1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]]  row means [0. 0. 0.]
+
+y - pred has the shape (4, 4)
+mean squared error: 2.5  after squeeze: 0.0
+
+difference (5, 3, 2)  distances (5, 3)  nearest stall [0 1 1 2 1]
+other formula, same result: True
+5,000 points, 3 coordinates: 600 MB for the difference
+
+non-broadcastable output operand with shape (4,) doesn't match the broadcast shape (3,4)
+` }, { title: 'PYTHON', name: "rule.py", src: `"""The broadcasting rule in plain Python: first the shapes, then the stretching by “stay where you are”."""
+from itertools import product
+
+def broadcast(*shapes):
+    n = max(map(len, shapes))
+    padded = [(1,) * (n - len(s)) + tuple(s) for s in shapes]                # fill up with ones on the left
+    out = []
+    for lengths in zip(*padded):
+        large = {k for k in lengths if k != 1}
+        if len(large) > 1: raise ValueError(f"does not fit: {' and '.join(map(str, shapes))}")
+        out.append(large.pop() if large else 1)
+    return tuple(out)
+
+def strides(shape, target):
+    """Steps in a flat list; a stretched dimension has the step 0."""
+    steps, step = [], 1
+    for n in reversed(shape):
+        steps.insert(0, 0 if n == 1 else step)
+        step *= n
+    return [0] * (len(target) - len(shape)) + steps
+
+def combine(f, a, sa, b, sb):
+    shape = broadcast(sa, sb)
+    ta, tb = strides(sa, shape), strides(sb, shape)
+    at = lambda data, t, index: data[sum(i * s for i, s in zip(index, t))]
+    return shape, [f(at(a, ta, i), at(b, tb, i)) for i in product(*map(range, shape))]
+
+sold = [10, 20, 30, 40, 12, 18, 33, 37, 8, 25, 28, 39]
+print("strides of (4,) in (3, 4):  ", strides((4,), (3, 4)))
+print("strides of (3, 1) in (3, 4):", strides((3, 1), (3, 4)))
+print("times price   ", *combine(lambda x, y: x * y, sold, (3, 4), [4, 3, 2, 1], (4,)))
+print("minus discount", *combine(lambda x, y: x - y, sold, (3, 4), [0, 1, 2], (3, 1)))
+print("each with each", *combine(lambda x, y: x * y, [1, 5, 10], (3, 1), [4, 3, 2, 1], (4,)))
+try: combine(max, sold, (3, 4), [0, 1, 2], (3,))
+except ValueError as e: print(e)`, out: `strides of (4,) in (3, 4):   [0, 1]
+strides of (3, 1) in (3, 4): [1, 0]
+times price    (3, 4) [40, 60, 60, 40, 48, 54, 66, 37, 32, 75, 56, 39]
+minus discount (3, 4) [10, 20, 30, 40, 11, 17, 32, 36, 6, 23, 26, 37]
+each with each (3, 4) [4, 3, 2, 1, 20, 15, 10, 5, 40, 30, 20, 10]
+does not fit: (3, 4) and (3,)
+` }],
+  quiz: [["Which shape has the result of (5, 1) and (3,)?",["It is an error","(5, 3)","(5, 1)"],1,"Aligned at the right 1 meets 3, and 5 meets the added 1."],["`x` has the shape (6, 4). How do you subtract from each row its own mean?",["x - x.mean(axis=0)","x - x.mean(axis=1)","x - x.mean(axis=1, keepdims=True)"],2,"One value per row needs the shape (6, 1)."],["`y` is (100,), `p` is (100, 1). What is `y - p`?",["An array (100, 100)","An array (100,)","A ValueError"],0,"Everything with everything. That is the trap of many error measures."]],
+  cheat: ["Rule: align the shapes at the right, fill up with 1 on the left; equal or 1 fits.","`(n,)` belongs to the last dimension: one value per column.","One value per row: `v[:, None]`, or `a.sum(axis=1, keepdims=True)`.","Each with each: `a[:, None] * b` → `(len(a), len(b))`.","Distances: `np.sqrt(((a[:, None] - b) ** 2).sum(-1))`.","Silent traps: square tables without `keepdims`; `(n,)` with `(n, 1)` → `(n, n)`.","Stretching is free (stride 0), the result is not: number of elements × 8 bytes.","In place only the right side is stretched. Check: `np.broadcast_shapes(…)`, `assert a.shape == b.shape`."],
+}),
+/* == end broadcasting == */
 };

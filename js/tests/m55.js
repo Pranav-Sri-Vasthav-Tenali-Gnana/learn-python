@@ -272,4 +272,135 @@ def take_grid(table, rows, cols):
     return [[table[i][j] for j in cols] for i in rows]`],
 ],
 /* == end numpy-indexing == */
+/* == broadcasting == */
+'broadcasting': [
+  ["m", "How are two shapes compared?", ["From the left, equal lengths only","From the right, each pair equal or one of them 1","By their number of elements","By their number of dimensions"], 1, "Missing dimensions count as 1 on the left."],
+  ["m", "Which shape has the result of (6, 1) and (1, 5)?", ["(6, 1)","(1, 5)","an error","(6, 5)"], 3, "Both are stretched: each with each."],
+  ["m", "Which pair does NOT fit?", ["(3, 4) and (3,)","(3, 4) and (4,)","(3, 4) and (3, 1)","(3, 4) and (1,)"], 0, "Aligned at the right, 4 meets 3."],
+  ["m", "`table` is (10, 3). What does `table - table.mean(axis=0)` do?", ["It subtracts from each row the mean of the row","It raises a ValueError","It subtracts from each number the mean of its column","It subtracts the mean of the whole table"], 2, "axis=0 lets the rows disappear; three column means remain and fit at the right."],
+  ["m", "How do you turn a flat array `v` of length 5 into a column?", ["`v.T`","`v[:, None]`","`v[None, :]`","`v.flatten()`"], 1, "`T` of a flat array changes nothing. `v[None, :]` is a row, (1, 5)."],
+  ["m", "What does `keepdims=True` do in a reduction?", ["It keeps the original array in memory","It adds up over all the dimensions","It prevents a copy","The reduced dimension stays with length 1"], 3, "So the result can be combined with the original again."],
+  ["m", "How does NumPy stretch an array internally?", ["With a stride of 0, without copying","By calling `np.tile`","By a Python loop","By sorting the smaller array"], 0, "The same bytes are read again for each step in this dimension."],
+  ["m", "Why is the array from `np.broadcast_to` read-only?", ["Because it is stored in a file","Because it contains whole numbers","Because one write would change many elements at once","Because it is empty"], 2, "All the repeated elements lie at the same address."],
+  ["m", "`y` has the shape (50,), `p` the shape (50, 1). Which shape has `y - p`?", ["(50,)","(50, 1)","an error","(50, 50)"], 3, "A typical trap when model and data have different shapes."],
+  ["m", "Why is a (4, 4) table a bad test for code that needs `keepdims`?", ["It is too small","A forgotten `keepdims` gives no error but wrong numbers","Square tables cannot be stretched","The mean of a square table is always 0"], 1, "4 fits 4, so the row means are applied to the columns."],
+  ["m", "How do you get all differences between `a` (n,) and `b` (m,) as an (n, m) table?", ["`a[:, None] - b`","`a - b`","`a - b[:, None]`","`np.diff(a, b)`"], 0, "The third one gives (m, n), the table turned."],
+  ["m", "`points` is (1000, 2). How large is `points[:, None] - points`?", ["(1000, 2)","(1000, 1000)","(1000, 1000, 2)","(2, 1000, 1000)"], 2, "(1000, 1, 2) with (1, 1000, 2): 2 million numbers."],
+  ["m", "How much memory does an intermediate result of shape (10000, 10000, 3) in float64 need?", ["300 MB","24 MB","800 MB","2.4 GB"], 3, "300 million elements · 8 bytes."],
+  ["m", "`row` is (4,), `table` is (3, 4). What does `row += table` do?", ["It adds up all the rows","It raises a ValueError","`row` becomes a table","It adds only the first row"], 1, "The left side cannot grow. `row + table` would create a new array."],
+  ["m", "What is the shape of a single Python number in broadcasting?", ["(), so it fits everything","(1, 1)","(0,)","It has none and must be converted"], 0, "All its dimensions are filled up with 1."],
+  ["m", "A picture is (480, 640, 3), `factor` is (3,). What does `picture * factor` do?", ["It fails, because 640 is not 3","It scales the first three rows","It multiplies each colour channel by its own factor","It gives (3, 480, 640)"], 2, "The flat array meets the last dimension, the colours."],
+  ["m", "A batch is (32, 3, 224, 224) with the colours in dimension 1. Which shape does an array with one factor per colour need?", ["(3,)","(32, 3)","(1, 3)","(3, 1, 1)"], 3, "Aligned at the right: 224 with 1, 224 with 1, 3 with 3."],
+  ["m", "What does `np.broadcast_shapes((2, 1), (3,))` return?", ["An error","(2, 3)","(3, 2)","(2, 1)"], 1, "It checks shapes without any data."],
+  ["m", "Why is `a + np.tile(b, (1000, 1))` worse than `a + b`?", ["It writes a large copy into memory first","It gives another result","`tile` sorts the rows","It works only with whole numbers"], 0, "Broadcasting reads the row again and again without copying."],
+  ["m", "How do you add an array `w` of shape (n,) as weights to the rows of `x` with shape (n, m)?", ["`x * w`","`x * w.T`","`x * w[:, None]`","`x * w[None]`"], 2, "One value per row has to stand upright: (n, 1)."],
+  ["o", `import numpy as np
+a = np.array([[1, 2, 3], [4, 5, 6]])
+print((a * np.array([1, 10, 100])).tolist(), (a * np.array([[1], [10]])).tolist())`, ["[[1, 20, 300], [4, 50, 600]] [[1, 2, 3], [40, 50, 60]]","[[1, 2, 3], [40, 50, 60]] [[1, 20, 300], [4, 50, 600]]","[[1, 20, 300], [4, 50, 600]] [[1, 20, 3], [4, 50, 6]]","[[1, 20, 300], [40, 500, 6000]] [[1, 2, 3], [40, 50, 60]]"], 0, "The flat array counts per column, the upright one per row.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+print(np.broadcast_shapes((5, 1, 4), (3, 1)), (np.ones((2, 1)) + np.ones(3)).shape)`, ["(5, 3, 1) (2, 3)","(5, 1, 4) (2, 1)","(5, 3, 4) (2, 3)","(5, 3, 4) (3, 2)"], 2, "From the right: 4 and 1 → 4, 1 and 3 → 3, 5 and nothing → 5.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+x = np.array([[1.0, 3.0], [10.0, 30.0]])
+print((x - x.mean(axis=1)).tolist())`, ["[[-1.0, 1.0], [-10.0, 10.0]]","[[-1.0, -17.0], [8.0, 10.0]]","ValueError","[[-4.5, -13.5], [4.5, 13.5]]"], 1, "The row means 2 and 20 hit the columns: 1−2, 3−20, 10−2, 30−20. With keepdims the first answer would come out.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+y = np.array([0.0, 2.0])
+p = np.array([[0.0], [2.0]])
+print((y - p).tolist(), ((y - p) ** 2).mean())`, ["[0.0, 0.0] 0.0","[[0.0], [0.0]] 0.0","[[0.0, 2.0], [2.0, 0.0]] 2.0","[[0.0, 2.0], [-2.0, 0.0]] 2.0"], 3, "Everything with everything. The prediction is perfect, and the error is 2.0.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+v = np.array([1, 2, 3])
+print(v.T.shape, v[:, None].shape, v[None].shape, (v[:, None] * v).trace())`, ["(3,) (3, 1) (1, 3) 14","(3, 1) (3, 1) (1, 3) 14","(3,) (1, 3) (3, 1) 14","(3,) (3, 1) (1, 3) 6"], 0, "T of a flat array does nothing. The diagonal of the table of products is 1 + 4 + 9.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+a = np.zeros((2, 3), dtype=int)
+a += np.array([1, 2, 3])
+a[:] += np.array([[10], [20]])
+print(a.tolist())`, ["[[1, 2, 3], [21, 22, 23]]","ValueError","[[11, 12, 13], [21, 22, 23]]","[[11, 22, 33], [11, 22, 33]]"], 2, "First per column, then per row, both in place.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+row = np.arange(3)
+wide = np.broadcast_to(row, (2, 3))
+row[0] = 7
+print(wide.tolist(), wide.flags.writeable)`, ["[[0, 1, 2], [0, 1, 2]] False","[[7, 1, 2], [7, 1, 2]] False","[[7, 1, 2], [0, 1, 2]] True","[[7, 1, 2], [7, 1, 2]] True"], 1, "Both rows are the same bytes. A change of the original is seen in both.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+x, y = np.array([1, 5, 9]), np.array([5, 9, 13, 1])
+print((x[:, None] == y).any(axis=1).tolist(), (x[:, None] == y).any(axis=0).tolist())`, ["[True, True, True] [True, True, False, True]","[True, True, False, True] [True, True, True]","[False, False, False] [False, False, False, False]","[True, True, True] [True, True, True, True]"], 0, "axis=1: does this x occur in y? axis=0: does this y occur in x? 13 does not.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+t = np.arange(6).reshape(2, 3)
+for v in (np.ones(2), np.ones(3), np.ones((2, 1)), np.ones((3, 1))):
+    try: print((t + v).shape, end=" ")
+    except ValueError: print("error", end=" ")`, ["(2, 3) (2, 3) (2, 3) (2, 3)","(2, 3) error (2, 3) error","error (2, 3) error (2, 3)","error (2, 3) (2, 3) error"], 3, "(2,) meets 3 at the right, and (3, 1) meets the 2 with a 3.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+s = np.array([[2, 2], [1, 3]])
+print((s / s.sum(axis=1, keepdims=True)).tolist(), s.sum(axis=1).shape)`, ["[[0.5, 0.5], [0.25, 0.75]] (2, 1)","[[0.66, 0.4], [0.33, 0.6]] (2,)","[[0.5, 0.5], [0.25, 0.75]] (2,)","[[0.25, 0.25], [0.125, 0.375]] (2,)"], 2, "Each row divided by its sum 4. Without keepdims the shape is (2,).", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+p = np.array([[0, 0], [3, 4]])
+d = p[:, None] - p
+print(d.shape, np.sqrt((d ** 2).sum(axis=-1)).tolist())`, ["(2, 2) [[0.0, 5.0], [5.0, 0.0]]","(2, 2, 2) [[0.0, 5.0], [5.0, 0.0]]","(2, 1, 2) [[0.0], [5.0]]","(2, 2, 2) [[0.0, 7.0], [7.0, 0.0]]"], 1, "Point, point, coordinate. The last dimension is added up.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+print((np.ones((0, 3)) + np.ones(3)).shape, (np.ones((4, 1)) * np.ones((1, 0))).shape)`, ["(0, 3) (4, 0)","ValueError","(1, 3) (4, 1)","(0, 3) (4, 1)"], 0, "Zero is a length like any other: 0 with 1 gives 0. So empty tables need no special case.", {"lib":"numpy 2.1"}],
+  ["t", "Explain the broadcasting rule with an example.", "The two shapes are aligned at the right, and the shorter one is filled up with ones on the left. Then each pair of lengths must be equal, or one of them must be 1; a 1 is stretched to the other length. The result has the larger length in each place. For example a table (3, 4) and a row (4,): the row becomes (1, 4) and is used for all three rows. With (3,) it fails, because 4 meets 3; I would have to write v[:, None] to get (3, 1). Nothing is copied, the stretched dimension has a stride of 0."],
+  ["t", "How do you normalise each row of a matrix so that its sum is 1?", "x / x.sum(axis=1, keepdims=True). The sum over axis 1 gives one value per row, and keepdims keeps the shape (n, 1), so that it is stretched over the columns. Without keepdims the shape would be (n,), which fits the columns instead: for n different from m that raises an error, for a square matrix it silently gives wrong numbers. I would also think of rows whose sum is 0, since the division gives nan or inf there, for example with np.where or the where argument of np.divide. A test checks that all sums are 1."],
+  ["t", "Which broadcasting errors give no error message, and how do you protect yourself?", "Two are typical. In a square table row values without keepdims are applied to the columns, because the lengths are equal by chance. And (n,) combined with (n, 1) gives an (n, n) table, for example when true values and predictions of a model have different shapes; the mean of it looks like a plausible loss. I protect myself with assertions of the shapes at the start of a function, with tests in which all lengths differ, with keepdims as a habit, and by checking properties of the result, for example that the row means are zero after centring."],
+  ["t", "How do you calculate all distances between two sets of points without a loop, and what are the limits?", "With a of shape (n, d) and b of shape (m, d) I write diff = a[:, None] - b, which has the shape (n, m, d), and take the root of the sum of the squares over the last axis. The limit is the memory: for 5,000 by 5,000 points with three coordinates the difference takes 600 MB. Then I use the formula |a|² + |b|² − 2ab with a matrix product, limit tiny negative values to zero, or go through a in blocks. If only the nearest neighbours are needed, a tree such as cKDTree from SciPy is better."],
+  ["t", "What does it cost to broadcast, and what does it not cost?", "The stretching itself costs neither memory nor copying: NumPy sets the stride of the stretched dimension to zero and reads the same bytes repeatedly. So a + row is faster than a + np.tile(row, …), which writes a full copy first. But the result and every intermediate result exist completely. Combining two arrays of 10,000 elements each with each gives 100 million elements, that is 800 MB in float64. So I multiply the lengths of the result before running it, and choose blocks, float32 or another formula if it is too much."],
+  ["t", "What is the difference between `v`, `v[:, None]` and `v[None, :]` for a flat array?", "v has the shape (n,) and is neither a row nor a column; in broadcasting it behaves like a row, because missing dimensions are added on the left. v[:, None] is a view with the shape (n, 1), a column, and gives one value per row of a table. v[None, :] is (1, n), an explicit row. v.T does not help, since transposing a single dimension changes nothing. With the column and the row together, v[:, None] * v gives the table of all products. All of them share the memory of v."],
+  ["t", "Why does `row += table` fail although `row + table` works?", "row + table creates a new array, whose shape is the broadcast shape of both, so (3, 4). row += table shall store the result in row, and an existing array cannot change its shape by that; NumPy reports a non-broadcastable output operand. Only the right side may be stretched to the shape of the left. The same holds for the dtype: an int64 array += 0.5 raises an error, because the decimals would not fit in. In-place operations save memory for large arrays, but everybody who holds a view sees the change."],
+  ["t", "How do you plan an expression with three or more dimensions?", "I start from the result: which shape do I need in between, for example (customer, stall, coordinate)? Then I bring each input into this order and insert a dimension of length 1 with None where it has nothing to contribute. Customers become (5, 1, 2), stalls (1, 3, 2) or simply (3, 2). Afterwards I reduce over the axis that shall disappear, preferably with a negative number such as axis=-1. I write the shapes as comments next to each line, and I try it with small lengths that all differ, so that mistakes show as errors."],
+  ["t", "What is standardising a table, and how is it written?", "From each column its mean is subtracted, and the result is divided by its standard deviation, so that all features have the mean 0 and the spread 1 and can be compared. In NumPy: (x - x.mean(axis=0)) / x.std(axis=0). Both reductions let the rows disappear and give one value per column, which fits the last dimension without any help. For columns with the same value everywhere the deviation is 0, and there I replace it by 1. In machine learning mean and deviation come only from the training data and are then used for the test data too."],
+  ["t", "When would you rather not use broadcasting?", "When the intermediate result becomes too large, for example all pairs of 100,000 elements; then I work in blocks or change the algorithm. When only a few of the combinations are needed, since broadcasting calculates all of them. When the expression becomes so clever that nobody understands the shapes any more; then np.einsum with named indexes or a short loop over the smaller dimension is more readable. A loop with ten steps over large arrays costs hardly anything, because each step runs in compiled code."],
+  ["c", "The rule itself", "Plain Python, without NumPy: write `broadcast(a, b)`, which takes two shapes as tuples and returns the shape of the result as a tuple, or raises a `ValueError`.", `def broadcast(a, b):
+    return tuple(max(x, y) for x, y in zip(a, b))`, `assert broadcast((3, 4), (4,)) == (3, 4), "align at the right"
+assert broadcast((8, 1, 6, 1), (7, 1, 5)) == (8, 7, 6, 5)
+assert broadcast((), (2, 3)) == (2, 3)
+assert broadcast((3, 1), (1, 4)) == (3, 4)
+assert broadcast((0, 3), (1, 3)) == (0, 3), "0 is a length like any other"
+for bad in [((3, 4), (3,)), ((2, 3), (3, 3)), ((0,), (2,))]:
+    try:
+        broadcast(*bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"{bad} should not fit")`, `def broadcast(a, b):
+    n = max(len(a), len(b))
+    a, b = (1,) * (n - len(a)) + tuple(a), (1,) * (n - len(b)) + tuple(b)
+    out = []
+    for x, y in zip(a, b):
+        if x != y and 1 not in (x, y):
+            raise ValueError(f"{x} does not fit {y}")
+        out.append(y if x == 1 else x)
+    return tuple(out)`],
+  ["c", "Standardise", "Write `standardise(x, axis)` for an array with any number of dimensions. Subtract the mean along `axis` and divide by the standard deviation along `axis`. Where the deviation is 0, the result is 0. The shape stays the same.", `import numpy as np
+
+def standardise(x, axis):
+    return (x - x.mean(axis=axis)) / x.std(axis=axis)`, `import numpy as np
+x = np.array([[1.0, 2, 3, 6], [5, 5, 5, 5], [0, 10, 20, 30]])
+r = standardise(x, 1)
+assert r.shape == x.shape
+assert np.allclose(r.mean(axis=1), 0) and np.allclose(r[[0, 2]].std(axis=1), 1)
+assert r[1].tolist() == [0, 0, 0, 0], "all equal: 0, not nan"
+c = standardise(x, 0)
+assert np.allclose(c.mean(axis=0), 0) and np.allclose(c.std(axis=0), 1)
+t = np.arange(24.0).reshape(2, 3, 4)
+assert np.allclose(standardise(t, 1).mean(axis=1), 0) and standardise(t, 1).shape == (2, 3, 4)`, `import numpy as np
+
+def standardise(x, axis):
+    spread = x.std(axis=axis, keepdims=True)
+    return (x - x.mean(axis=axis, keepdims=True)) / np.where(spread == 0, 1, spread)`, {"lib":"numpy 2.1"}],
+  ["c", "Nearest stall", "Write `nearest(customers, stalls)`. `customers` has the shape (n, 2), `stalls` (m, 2). Return two arrays of the shape (n,): the number of the nearest stall and the distance to it. No Python loop.", `import numpy as np
+
+def nearest(customers, stalls):
+    d = np.sqrt(((customers - stalls) ** 2).sum(axis=-1))
+    return d.argmin(), d.min()`, `import numpy as np
+c = np.array([[0, 0], [3, 4], [9, 1], [6, 8]])
+s = np.array([[0, 5], [9, 0], [6, 0]])
+who, far = nearest(c, s)
+assert who.shape == (4,) and far.shape == (4,)
+assert who.tolist() == [0, 0, 1, 0], who
+assert np.allclose(far, [5, np.sqrt(10), 1, np.sqrt(45)]), far
+who, far = nearest(np.array([[1, 1], [2, 2], [3, 3]]), np.array([[2, 2]]))
+assert who.tolist() == [0, 0, 0] and np.allclose(far, [np.sqrt(2), 0, np.sqrt(2)])`, `import numpy as np
+
+def nearest(customers, stalls):
+    d = np.sqrt(((customers[:, None] - stalls) ** 2).sum(axis=-1))
+    return d.argmin(axis=1), d.min(axis=1)`, {"lib":"numpy 2.1"}],
+],
+/* == end broadcasting == */
 };
