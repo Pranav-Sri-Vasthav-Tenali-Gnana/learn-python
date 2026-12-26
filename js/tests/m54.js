@@ -174,4 +174,230 @@ def reused(messages):
     return sorted(pair for pair, n in Counter(messages).items() if n > 1)`],
 ],
 /* == end cryptography-python == */
+/* == secrets-python == */
+'secrets-python': [
+  ["m", "A key was in a public commit for ten minutes and was then deleted. What applies?", ["It is safe again, since the line is gone","It must be made invalid, for it is in the history and was probably copied","It is enough to make the repository private","It is enough to rename the variable"], 1, "Programs search public commits around the clock. The history keeps the old state."],
+  ["m", "Which of these is a secret?", ["The name of the database","The time limit for requests","The address of a webhook that accepts everything sent to it","The number of workers"], 2, "A secret is whatever gives somebody access who knows it."],
+  ["m", "Which three questions do you ask of every secret?", ["Where does it live, who can read it, how is it exchanged?","How long is it, how old is it, who invented it?","Is it in Python, YAML or JSON?","Is it encrypted, compressed, signed?"], 0, "If nobody can answer the third question, an emergency will be long."],
+  ["m", "Why is `os.environ[\"SECRET_KEY\"]` better than `os.getenv(\"SECRET_KEY\", \"dev\")`?", ["It is faster","It decrypts the value","`getenv` works only on Linux","If the variable is missing, the program stops at the start instead of using a known key"], 3, "A default for a secret is noticed by nobody, except by an attacker."],
+  ["m", "What does a program started with `subprocess.run(cmd)` get?", ["No environment variables","All environment variables of the parent process","Only `PATH`","Only variables without PASSWORD in the name"], 1, "Hand over an `env` of its own if it does not need the secrets."],
+  ["m", "What is an advantage of files in `/run/secrets` over environment variables?", ["They are always encrypted","They cannot be read by anybody","Child processes do not inherit them, and the content can change while the program runs","They need no rights"], 2, "The rights can be limited to one user as well."],
+  ["m", "The password in the file is right, but the login fails. What do you check first?", ["The version of Python","The line break at the end of the file","The time zone","The size of the disk"], 1, "`read_text()` includes it. `.rstrip(\"\\n\")` removes it."],
+  ["m", "Does a Kubernetes `Secret` with Base64 in a YAML file belong in Git?", ["Yes, it is encrypted","Yes, if the repository is large","Only the first half","No, Base64 is a way of writing that anybody can undo"], 3, "Whoever reads the file has the value in plain text."],
+  ["m", "What is `SecretStr` good for?", ["It shows only asterisks when printed and gives the value only on express request","It encrypts the value in memory","It fetches the value from Vault","It makes the password longer"], 0, "It protects against accidents, not against an attacker inside the process."],
+  ["m", "Why does a token not belong in the address of a request?", ["Addresses must be short","Tokens contain forbidden characters","Addresses are written to logs, the browser history and the referrer","The server cannot read it there"], 2, "Put it into the header `Authorization`."],
+  ["m", "Where should the filter that removes secrets from log messages sit?", ["In each function that logs","At the handler or its formatter, so that foreign libraries are covered too","In the database","In the program that shows the log"], 1, "There all messages pass through, including tracebacks."],
+  ["m", "How do you prove that no password gets into the log?", ["By reading the code once","By switching the log off","By asking the team","By a test with an unmistakable invented password that is searched for in all output"], 3, "The filter helps, but only the test proves something."],
+  ["m", "A key has leaked. Which order is right?", ["Make it invalid, look at what was done with it, report, tidy up","Tidy up Git, report, look at the log, make it invalid","Find the culprit, tidy up, wait","Report, wait for an answer, make it invalid"], 0, "As long as it is valid, time is working for the attacker."],
+  ["m", "Why do you look at the log of the provider after exchanging a leaked key?", ["To delete it","The attacker may have created new users or keys that survive the exchange","To find out the price of the key","Because the key is still valid there"], 1, "Otherwise the door is closed and the back door remains open."],
+  ["m", "What does a vault offer that a file does not?", ["It makes passwords unnecessary","It works without a network","Rights per secret, a log of every access, versions and one place for exchange","It is always free of charge"], 2, "The program should prove who it is by the identity of the platform."],
+  ["m", "What is “secret zero”?", ["An empty password","The first key of a list","A secret that nobody uses","The first secret with which the program identifies itself to the vault"], 3, "An identity from the platform, such as a role, makes it unnecessary."],
+  ["m", "How does GitHub Actions get into the cloud without a stored key?", ["With OIDC: it proves which repository and branch is running and gets short-lived access","With a password in the README","With the key of the developer’s laptop","By a public bucket"], 0, "There is nothing left in the repository that could be stolen."],
+  ["m", "How do you exchange the password of a database with twelve processes and no outage?", ["Change it and restart everything","With two users, one of which gets the new password while the other is still valid","By switching the database off","By removing the password"], 1, "Create, distribute, switch, wait, delete."],
+  ["m", "The vault does not answer while a cached secret expires. What does the service do?", ["It stops","It uses an empty password","It goes on with the old value and warns","It asks again in an endless loop"], 2, "The old value is most probably still right. An outage would be worse."],
+  ["m", "Why should a service not repeat a login with a wrong password without limit?", ["Because passwords get shorter","Because the log would be empty","Because Python forbids it","Because many databases lock the user after some failures"], 3, "Fetch the new value and try exactly once more."],
+  ["o", `import os
+os.environ.pop("LAB_KEY", None)
+try:
+    key = os.environ["LAB_KEY"]
+except KeyError as e:
+    key = "stop: " + str(e)
+print(key, "|", os.getenv("LAB_KEY", "dev"))`, ["stop: 'LAB_KEY' | dev","None | dev","stop: LAB_KEY | None","dev | dev"], 0, "The square brackets report the missing variable. The default hides it."],
+  ["o", `class Secret:
+    def __init__(self, v): self._v = v
+    def __repr__(self): return "***"
+
+s = Secret("geheim")
+print(s, f"{s}", {"pw": s}, s._v)`, ["geheim geheim {'pw': ***} geheim","*** *** {'pw': ***} geheim","*** geheim {'pw': ***} geheim","*** *** {'pw': '***'} ***"], 1, "Without a `__str__`, `str` uses `repr`. But the value is still there, so it is no real protection."],
+  ["o", `text = "invented-4711\\n"
+print(len(text), len(text.rstrip("\\n")), text == "invented-4711")`, ["13 13 True","14 13 True","14 13 False","15 13 False"], 2, "One invisible character, and the login fails."],
+  ["o", `import base64
+data = {"password": base64.b64encode(b"hunter2").decode()}
+print(data["password"] == "hunter2", base64.b64decode(data["password"]).decode())`, ["True hunter2","False aHVudGVyMg==","False ***","False hunter2"], 3, "No key was needed. Base64 is not encryption."],
+  ["o", `import re
+line = "cannot reach postgresql://app:hunter2@db/lab"
+print(re.sub(r"(://[^:/\\s]+:)[^@\\s]+(@)", r"\\1***\\2", line))`, ["cannot reach postgresql://app:***@db/lab","cannot reach postgresql://***@db/lab","cannot reach ***","cannot reach postgresql://app:hunter2@db/lab"], 0, "User and host remain useful for the search. Only the password disappears."],
+  ["o", `history = [{"key": "AKIA-invented"}, {"key": "from env"}]
+now = history[-1]
+print("AKIA" in str(now), any("AKIA" in str(c) for c in history))`, ["True True","False True","False False","True False"], 1, "The present state is clean, but the history still contains it."],
+  ["o", `valid = {"old", "new"}
+used = ["old", "new", "new", "new"]
+can_delete = "old" not in used[-3:]
+print(can_delete, "old" in used)`, ["False True","True False","True True","False False"], 2, "Nobody has used it lately. That is what you check before you delete it."],
+  ["o", `env = {"PATH": "/bin", "LAB_DB_PASSWORD": "x", "LAB_KEY": "y"}
+child = {k: v for k, v in env.items() if not k.startswith("LAB_")}
+print(child, len(env))`, ["{'PATH': '/bin'} 1","{'LAB_DB_PASSWORD': 'x', 'LAB_KEY': 'y'} 3","{} 3","{'PATH': '/bin'} 3"], 3, "The child gets a copy without the secrets. Our own environment stays unchanged."],
+  ["o", `reads = 0
+def vault():
+    global reads
+    reads += 1
+    return "v1" if reads == 1 else "v2"
+
+cache, until = None, 0
+seen = []
+for now in range(0, 10):
+    if now >= until: cache, until = vault(), now + 5
+    seen.append(cache)
+print(reads, seen.count("v1"))`, ["2 5","10 1","1 10","2 4"], 0, "At 0 and at 5 the vault is asked. In between the cache answers."],
+  ["o", `db = {"app_a": "old", "app_b": "older"}
+def login(user, pw): return db.get(user) == pw
+
+db["app_b"] = "new"                       # step 1: only the unused user
+print(login("app_a", "old"), login("app_b", "new"), login("app_b", "older"))`, ["False True False","True True False","True False True","True True True"], 1, "Processes with `app_a` go on working, while the new login is already possible."],
+  ["o", `def get(name, files, env):
+    if name in files: return files[name].rstrip("\\n")
+    return env[name.upper()]
+
+files, env = {"db_password": "from-file\\n"}, {"DB_PASSWORD": "from-env", "TOKEN": "t"}
+print(get("db_password", files, env), get("token", files, env))`, ["from-env t","from-file None","from-file t","from-env from-file"], 2, "The file wins, and what is not in a file comes from the environment."],
+  ["o", `import math
+from collections import Counter
+def bits(t): return -sum(c/len(t) * math.log2(c/len(t)) for c in Counter(t).values())
+
+print(round(bits("aabb"), 1), round(bits("abcd"), 1), bits("abcd") > bits("aabb"))`, ["2.0 4.0 True","1.0 1.0 False","0.5 2.0 True","1.0 2.0 True"], 3, "Two letters equally often: 1 bit per character. Four different ones: 2 bits. Random keys have many."],
+  ["t", "What is the difference between configuration and a secret, and why does it matter?", "Configuration describes how the program behaves, such as hosts, time limits and switches, and anybody in the team may see it. A secret gives access to whoever knows it, for example passwords, tokens, signing keys and webhook addresses. If I mix the two, either secrets end up in Git with the configuration, or harmless values are hidden and work becomes difficult. I keep them apart: configuration is versioned and reviewed, secrets come from a vault or files at run time, without any default."],
+  ["t", "Environment variables or files: what do you choose for secrets?", "Variables are simple and available everywhere, but they belong to the whole process, are inherited by every child process and easily end up in error reports and debug pages. They also cannot change while the program runs. Files mounted in memory can have narrow rights, are not inherited as values and can be renewed without a restart. So I prefer files in containers and accept variables where the platform offers nothing else. In both cases I read them in one place at the start and stop if one is missing."],
+  ["t", "A colleague reports that an access key was pushed to a public repository. What do you do?", "I make the key invalid immediately at the provider and create a new one only where it is needed. Then I look in the provider’s log at everything done with this key since the commit, especially new users, keys and running machines, because these survive the exchange. I inform the people responsible, since reporting periods may apply. Only then do we clean the history, knowing that copies remain. Finally we ask how it could happen and add a pre-commit search, push protection and, best of all, short-lived access instead of the key."],
+  ["t", "How do you prevent secrets from getting into logs?", "First, I log selected fields instead of whole objects, requests or configurations. Second, secrets have a type of their own whose representation shows only asterisks, so accidental printing does no harm. Third, a filter at the log handler replaces known patterns such as passwords in addresses, authorization headers and tokens, which also covers foreign libraries and tracebacks. Fourth, a test uses an unmistakable invented password, runs through login and error cases, and checks that it does not appear in any output. Error reporting tools need the same treatment."],
+  ["t", "Describe the exchange of a database password without an outage.", "I use two database users with the same rights. While the application uses the first, the second gets a new password. The new login is written to the vault, and the processes switch when their cache expires or after a restart. For a while both are valid. Then I check in the database log or by a counter that nobody uses the first any more, and only after that I lock it. The next exchange goes in the other direction. It is automated and runs regularly, because an exchange that is never practised fails in an emergency."],
+  ["t", "What does a vault such as HashiCorp Vault or AWS Secrets Manager give you, and what does it not solve?", "It stores secrets encrypted, grants access per secret and per identity, writes down each access, keeps versions and gives one place for exchanging them. Vault can also create users that exist only for an hour. It does not solve the question of how the program identifies itself; for that I use the role or service account of the platform and not another password. It also does not prevent the program from logging the value afterwards. And it is one more service that can fail, so the application keeps values in a cache."],
+  ["t", "How should a running service deal with a secret that can change?", "It keeps the value in a cache for some minutes instead of reading it only at the start or for each request. If the other side reports a wrong password, it throws the value away, fetches a new one and tries exactly once more, since unlimited attempts may lock the user. If many requests notice the change together, only one asks the vault and the others wait. If the vault does not answer, the service goes on with the old value and raises a warning. Only at the very first start is a missing value a reason to stop."],
+  ["t", "“The best secret is one that does not exist.” Explain it with examples.", "Every stored secret can leak and has to be guarded and exchanged. Often an identity can replace it. In the cloud a role gives the program short-lived access without any key. A pipeline proves by OIDC which repository and branch is running and receives access for an hour. Packages are published to PyPI with Trusted Publishing, without a token. A database can accept IAM logins or users created for one hour. If something is stolen then, it is soon worthless, and exchanging happens all the time, so we know that it works."],
+  ["t", "Where do secrets hide outside the source code?", "In the layers of container images, because of build arguments or a copied .env file, even if a later layer deletes it. In the logs and settings of pipelines, for example in Base64 form that masking does not recognise. In the output of saved notebooks, in the shell history, in the command line visible to other processes, in error reports with local variables, in backups, tickets and chats, and in text that somebody pastes into foreign tools. So a search has to cover images and history, not only the present files."],
+  ["t", "How do tools such as gitleaks find secrets, and what are their limits?", "They search every commit with patterns for known formats, for example keys with a fixed prefix, private key headers and assignments to names such as password. In addition they measure how random a string is, since keys have more bits per character than words. The limits are false alarms, such as hashes or example values, which one marks explicitly, and missed ones, such as short passwords without a typical name. So the tool runs before the commit and in the pipeline, but it replaces neither push protection nor avoiding stored secrets."],
+  ["c", "A type that keeps quiet", "Write the class `Secret(value)`: `reveal()` returns the text. `repr`, `str` and formatting always show `Secret(***)`, whatever the format specification. Comparing with another `Secret` works (`==`), with an ordinary text it is always False. It must not be pickled or copied into JSON: `pickle.dumps` raises `TypeError`. An empty text is refused with `ValueError`, because a missing secret should be noticed at the start.", `class Secret:
+    def __init__(self, value):
+        self.value = value
+    def reveal(self):
+        return self.value`, `import json, pickle
+s = Secret("invented-4711")
+assert s.reveal() == "invented-4711"
+assert repr(s) == str(s) == "Secret(***)", repr(s)
+assert f"{s}" == f"{s:>40}" == "%s" % s == "Secret(***)", f"{s:>40}"
+assert "4711" not in str({"a": [s]})
+assert s == Secret("invented-4711") and s != Secret("other")
+assert (s == "invented-4711") is False
+assert Secret("müller") == Secret("müller")
+for f in (pickle.dumps, json.dumps):
+    try: f(s)
+    except TypeError: pass
+    else: assert False, "must not be written out"
+try: Secret("")
+except ValueError: pass
+else: assert False, "empty"`, `import hmac
+
+class Secret:
+    __slots__ = ("_value",)
+
+    def __init__(self, value):
+        if not value:
+            raise ValueError("the secret is missing")
+        self._value = value
+
+    def reveal(self):
+        return self._value
+
+    def __repr__(self):
+        return "Secret(***)"
+
+    __str__ = __repr__
+
+    def __format__(self, spec):
+        return repr(self)
+
+    def __eq__(self, other):
+        if not isinstance(other, Secret):
+            return False
+        return hmac.compare_digest(self._value.encode(), other._value.encode())
+
+    __hash__ = None
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("secrets are not written out")`],
+  ["c", "Clean a message", "Write `redact(text, secrets=())`. It replaces by `***`: (1) the password in addresses such as `scheme://user:password@host`; (2) the values of the parameters `token`, `password`, `key` in addresses (`?token=…&`), up to the next `&`, blank or end; (3) whatever follows `Bearer ` up to a blank, quote or the end; (4) each text in `secrets` that is at least 4 characters long, wherever it stands. Everything else stays.", `def redact(text, secrets=()):
+    for s in secrets:
+        text = text.replace(s, "***")
+    return text`, `assert redact("postgresql://app:hunter2@db/lab") == "postgresql://app:***@db/lab"
+assert redact("GET /a?token=abc&page=2") == "GET /a?token=***&page=2", redact("GET /a?token=abc&page=2")
+assert redact("GET /a?page=2&password=x y") == "GET /a?page=2&password=*** y"
+assert redact("GET /a?monkey=1") == "GET /a?monkey=1", "only whole names"
+assert redact("{'Authorization': 'Bearer abc.def'}") == "{'Authorization': 'Bearer ***'}"
+assert redact("value canary-4711 here", ["canary-4711"]) == "value *** here"
+assert redact("a normal line", ["a"]) == "a normal line", "too short to replace"
+assert redact("http://host/path and nothing else") == "http://host/path and nothing else"
+assert redact("a+b (c)", ["b (c)"]) == "a+***", "no pattern but plain text"`, `import re
+
+RULES = [
+    (re.compile(r"(://[^:/@\\s]+:)[^@\\s]+(?=@)"), r"\\1***"),
+    (re.compile(r"([?&](?:token|password|key)=)[^&\\s]+"), r"\\1***"),
+    (re.compile(r"(Bearer )[^\\s'\\"]+"), r"\\1***"),
+]
+
+def redact(text, secrets=()):
+    for secret in sorted(secrets, key=len, reverse=True):
+        if len(secret) >= 4:
+            text = text.replace(secret, "***")
+    for pattern, by in RULES:
+        text = pattern.sub(by, text)
+    return text`],
+  ["c", "Fetch, keep, renew", "Write the class `Cached(fetch, ttl, clock)`. `get()` returns the value and calls `fetch()` only if there is none yet or `ttl` seconds have passed since the last attempt. If `fetch` raises an exception and there is an old value, it is kept for another `ttl`; without an old value the exception goes on. `use(action)` calls `action(value)`; if that raises `PermissionError`, the value is fetched anew and the action is tried exactly once more.", `class Cached:
+    def __init__(self, fetch, ttl, clock):
+        self.fetch, self.ttl, self.clock = fetch, ttl, clock
+    def get(self):
+        return self.fetch()
+    def use(self, action):
+        return action(self.get())`, `now, calls, answers = [0], [], ["v1", "v2", OSError("down"), "v3", "v4"]
+def fetch():
+    calls.append(now[0]); a = answers.pop(0)
+    if isinstance(a, Exception): raise a
+    return a
+c = Cached(fetch, 60, lambda: now[0])
+assert [c.get(), c.get()] == ["v1", "v1"] and calls == [0]
+now[0] = 59; assert c.get() == "v1"
+now[0] = 60; assert c.get() == "v2" and calls == [0, 60], calls
+now[0] = 120; assert c.get() == "v2", "the vault is silent: keep the old one"
+now[0] = 130; assert c.get() == "v2" and calls == [0, 60, 120], "do not ask at once again"
+tried = []
+def action(v):
+    tried.append(v)
+    if v == "v2": raise PermissionError
+    return "ok " + v
+assert c.use(action) == "ok v3" and tried == ["v2", "v3"], tried
+assert c.get() == "v3"
+def never(v): tried.append(v); raise PermissionError
+tried.clear()
+try: c.use(never)
+except PermissionError: pass
+else: assert False
+assert tried == ["v3", "v4"], "exactly once more"
+def broken(): raise OSError("down")
+try: Cached(broken, 60, lambda: 0).get()
+except OSError: pass
+else: assert False, "no value at the start"`, `class Cached:
+    def __init__(self, fetch, ttl, clock):
+        self.fetch, self.ttl, self.clock = fetch, ttl, clock
+        self.has, self.value, self.until = False, None, 0
+
+    def _renew(self):
+        try:
+            self.value = self.fetch()
+            self.has = True
+        except Exception:
+            if not self.has:
+                raise
+        self.until = self.clock() + self.ttl
+
+    def get(self):
+        if not self.has or self.clock() >= self.until:
+            self._renew()
+        return self.value
+
+    def use(self, action):
+        try:
+            return action(self.get())
+        except PermissionError:
+            self._renew()
+            return action(self.value)`],
+],
+/* == end secrets-python == */
 };
