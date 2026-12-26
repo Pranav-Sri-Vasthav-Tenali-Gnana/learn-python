@@ -1,6 +1,6 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 287 in `READY` (44 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
+Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 293 in `READY` (45 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
 Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is the first unticked line (add its modules to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
@@ -210,3 +210,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `dict.values()` cannot be indexed: pass `list(...)` to helpers that use `weights[i]`.
 - Chrome puts background tabs to sleep (“zero size”): run verify-tests in the front tab.
 - A rejected push may only be another session pushing at the same moment: `git fetch`, look, push again.
+
+## Gotchas from S16, second part (m24)
+- `belt` is not in the import line that `author.mjs` writes into js/plays: add it to the module file by hand, or use `cell`. To colour a belt cell later use `r.set(id, { s })`, not `B.put(i)` (dup-ids counts it as a second cell).
+- The sign ⏎ is drawn badly in scenes; ↵ is fine.
+- anaconda3 also has PyYAML, tomlkit, ruamel.yaml, lxml, defusedxml, openpyxl, msgpack (without its C part, so very slow: no speed claims from it) and protobuf 5.29 (no `protoc` needed: build the classes from a `FileDescriptorProto`). Not there: msgspec, orjson, tomli-w. `one.sh` skips the `lib:` programs in the check: run `verify-python.mjs --lib=…` once more.
+- `ET.register_namespace` applies to the whole process: use a different URN for the “before” picture, or a second run in the playground prints something else. `ET.ParseError` is a SyntaxError, not a ValueError.
+- `tomllib` reads TOML 1.1 only since 3.15: questions about multi-line inline tables or times without seconds differ between 3.14 and 3.15.
+- A lesson page is `#/<lesson id>/<step>`; `#/lesson/<id>` silently shows the start page.
