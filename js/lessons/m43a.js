@@ -1222,296 +1222,6 @@ async def play(request, pk):
   cheat: ["Refining is free; `for`, `list`, `len`, `bool`, index and `repr` ask. Every method returns a new queryset.","Cache: only the same, completely read object. `exists()` / `count()` if you do not need the rows.","`show__play__title=…` follows relations; backwards rows are doubled → `Exists(… OuterRef(\"pk\"))`.","`Q(a) | Q(b)`, `~Q(a)`; `F(\"sold\") + 2` lets the database calculate.","`aggregate` = one dict (`Sum(…, default=0)`), `annotate` = per row, `values()` before it = GROUP BY.","Two many-relations multiply: `Count(distinct=True)`, for sums `Subquery`.","`get` exactly one, `first` or None, `in_bulk` many; order for pages ends with `pk`.","`filter(state=\"open\").update(…)` returns the number: 1 = you were the one."],
 }),
 /* == end django-orm-queries == */
-/* == django-orm-performance == */
-'django-orm-performance': lesson({
-  min: 36,
-  learn: ["Find the N+1 problem by counting queries, not by guessing","Choose between select_related and prefetch_related","Use the fetch modes of Django 6.1 and know what they do not cover","Shape prefetched rows with Prefetch, and avoid the filter that asks again","Load fewer columns, and millions of rows in packages","Pin the number of queries in a test, and read a query plan"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["page","The page","doc","a loop over 20 shows"],["load","The loading","layers","JOIN or second query"],["mode","The fetch mode","gear","one, peers, raise"],["db","The database","db","1 query or 21"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "A slow list", h: "Why does a page with 20 lines need so long?", 
-      p: ["The programme page of the Lantern Theatre shows 20 evenings, each with the title of the play, the room and the number of bookings. On the laptop it appears at once. On the server, where the database stands on another machine, it takes most of a second. Nobody sees a slow query in the log of the database: the longest one takes one millisecond. The problem is not a slow query. There are 61 of them, one after the other, and each one travels through the network and back.",
-          "The view is one line, `shows = Show.objects.order_by(\"starts\")[:20]`, one query. The other 60 are sent by the template: `{{ show.play.title }}` fetches a play, `{{ show.room.name }}` a room, `{{ show.bookings.count }}` counts, and all that 20 times. This is called **N+1**: one query for the list and N for its rows. It is the most frequent reason for slow Django pages, it grows with the data, and no test finds it, because the result is right."],
-      c: ["key","Many tiny queries are slower than one large one. Count them before you optimise anything."], on: ["page"], o: {"mem":{"l":"A slow list","c":["20 rows, 3 relations in the template","1 + 20 × 3 queries","61 journeys to the database"],"hl":[2]}},
-      f: [["page","mem","good","1 + 20 × 3 queries"]], note: "{{ show.play.title }}   ← a query in the template", m: ["20 rows, 3 relations in the template","1 + 20 × 3 queries","61 journeys to the database"] },
-    { tag: "CONCEPT", n: "Counting", h: "How do you see the queries?", 
-      p: ["You cannot see N+1 in the code, for `show.play` looks like an attribute. So measure. While developing, the **Django Debug Toolbar** shows the number and the text of all queries beside the page, and marks similar ones. In the shell, and in any program, `with CaptureQueriesContext(connection) as sent:` collects them; `len(sent)` is the number. `connection.queries` contains them too, but only if `DEBUG` is on. Pay attention to the *number* first, and to the time of a single one only afterwards.",
-          "Then hold on to the number. `with self.assertNumQueries(3):` in a test fails as soon as somebody adds a field to the template that brings a query with it, and it lists all the queries that were sent. Test with several rows, at least two or three: with one row a page with N+1 needs the same number as a good one. In production tracing helps, for example with OpenTelemetry or Sentry: there a request with 61 short bars one behind the other is easy to recognise."],
-      c: ["key","Debug Toolbar while developing, `assertNumQueries` in the tests, always with several rows."], on: ["db"], o: {"mem":{"l":"Counting","c":["the test has one show only","N+1 needs 2 queries, the good way 1 or 2","nobody notices anything"],"hl":[2]}},
-      f: [["db","mem","good","N+1 needs 2 queries, the good way 1 or 2"]], note: "with self.assertNumQueries(3): self.client.get(\"/programme/\")", m: ["the test has one show only","N+1 needs 2 queries, the good way 1 or 2","nobody notices anything"] },
-    { tag: "THEORY", n: "select_related", h: "How do you fetch the play along with the show?", 
-      p: ["`Show.objects.select_related(\"play\", \"room\")` writes a JOIN into the same query. Each row then brings the columns of the play and the room with it, and Django builds all three objects from it. `show.play` is already there and asks nothing. This works for relations with **one** row at the other end: `ForeignKey` and `OneToOneField`, also in the backward direction. With underscores it goes further: `select_related(\"show__play\")`. From 41 queries one is left.",
-          "Always name the relations. `select_related()` without arguments follows all foreign keys that may not be NULL, and nobody knows what will be added next year. And a JOIN costs something too: if 20 shows belong to the same play with a text of 5,000 characters, this text is sent 20 times. As long as the rows are small, that is no problem. If they are wide, or if the same few objects come again and again, the other way may be cheaper, a second query."],
-      c: ["key","`select_related` = JOIN, for “one” at the other end: ForeignKey and OneToOne. Name the relations."], on: ["load"], o: {"mem":{"l":"select_related","c":["20 shows with play and room","one SELECT with two JOINs","1 query instead of 41"],"hl":[2]}},
-      f: [["load","mem","good","one SELECT with two JOINs"]], note: "Show.objects.select_related(\"play\", \"room\")", m: ["20 shows with play and room","one SELECT with two JOINs","1 query instead of 41"] },
-    { tag: "THEORY", n: "prefetch_related", h: "And the bookings of each show?", 
-      p: ["For “many” at the other end a JOIN would double the shows, as in the last lesson. `prefetch_related(\"bookings\")` therefore sends a **second** query: first the 20 shows, then `SELECT … FROM booking WHERE show_id IN (1, 2, …, 20)`. Django sorts the bookings to their shows in Python, and `show.bookings.all()` answers from memory. It is two queries, whether there are 20 shows or 200. It works for every kind of relation: many-to-many, backwards, and foreign keys too.",
-          "Both can be combined and chained: `Play.objects.prefetch_related(\"shows__bookings\")` is three queries, one per level. Every level loads **all** its rows into memory, however. If a show has 5,000 bookings and you only want to know the number, a prefetch is the wrong tool: 100,000 objects for 20 numbers. Then let the database count, with `annotate(n=Count(\"bookings\"))` or a subquery. Prefetch is for rows that you really show."],
-      c: ["key","`prefetch_related` = one more query with IN per level, sorted together in Python. For numbers use annotate."], on: ["load"], o: {"mem":{"l":"prefetch_related","c":["20 shows, 60 bookings","SELECT shows, then SELECT bookings WHERE show_id IN (…)","2 queries instead of 21"],"hl":[2]}},
-      f: [["load","mem","good","SELECT shows, then SELECT bookings WHERE show_id IN (…)"]], note: "Show.objects.select_related(\"play\").prefetch_related(\"bookings\")", m: ["20 shows, 60 bookings","SELECT shows, then SELECT bookings WHERE show_id IN (…)","2 queries instead of 21"] },
-    { tag: "PROBLEM", n: "It asks again", h: "Why does the prefetch not help?", 
-      p: ["You have written `prefetch_related(\"bookings\")` and the page still sends 22 queries: two for the prefetch and 20 more. In the loop stands `show.bookings.filter(paid=True)`. The prefetched rows are the answer to exactly one question, `show.bookings.all()`. Every other question, `.filter()`, `.order_by()`, `.first()`, is a new queryset and goes to the database. The prefetch was then not only useless, it made things worse. Allowed are `.all()`, and on it `len`, a loop and `.count()`.",
-          "Two remedies. Either filter in Python: `[b for b in show.bookings.all() if b.paid]`, good for few rows. Or say beforehand which rows you want, with a **Prefetch** object: `Prefetch(\"bookings\", queryset=Booking.objects.filter(paid=True), to_attr=\"paid_bookings\")`. Then `show.paid_bookings` is an ordinary list. Always use `to_attr` if you filter, otherwise `show.bookings.all()` suddenly gives only the paid ones, and the next reader falls for it. Since Django 4.2 the queryset may also be a slice: the last three bookings per show."],
-      c: ["warn","Only `.all()` uses the prefetched rows. A `.filter()` behind it asks once more per row."], bad: ["load"], o: {"mem":{"l":"It asks again","c":["prefetch_related, then show.bookings.filter(paid=True)","2 + 20","22 queries, more than without the prefetch"],"hl":[2]}},
-      f: [["load","mem","bad","2 + 20"]], note: "Prefetch(\"bookings\", queryset=Booking.objects.filter(paid=True), to_attr=\"paid_bookings\")", m: ["prefetch_related, then show.bookings.filter(paid=True)","2 + 20","22 queries, more than without the prefetch"] },
-    { tag: "VERSION", n: "Fetch modes", h: "What does Django 6.1 do by itself?", v: "Django 6.1", 
-      p: ["Until now Django fetched a missing play for exactly the one show that asked. Django 6.1 lets you choose what happens in that moment. `Show.objects.fetch_mode(FETCH_PEERS)` remembers which objects came **together** from one queryset. If the first show asks for its play, Django fetches the plays of all 20 at once. From 21 queries two are left, and nobody had to foresee which relation the template would use. The mode is handed on: `booking.show.play` is three queries for the whole list.",
-          "It also works for columns that were left out with `defer` or `only`. What it does **not** cover are the managers of the other direction: `show.bookings.all()` still sends one query per show, in all modes. There you still need `prefetch_related`. Nor does it replace `select_related`, which needs only one query, where you know what you want. `FETCH_ONE` remains the default. For a whole model you set the mode in the manager, in `get_queryset()`. Take at least 6.1.2, for before that objects from `select_related` were not collected."],
-      c: ["key","`FETCH_PEERS`: the first access fetches for all. For foreign keys and deferred columns, not for `show.bookings.all()`."], on: ["mode"], o: {"mem":{"l":"Fetch modes","c":["20 shows, the template asks for show.play","the first access fetches all plays","2 queries instead of 21"],"hl":[2]}},
-      f: [["mode","mem","good","the first access fetches all plays"]], note: "from django.db.models import FETCH_PEERS; Show.objects.fetch_mode(FETCH_PEERS)", m: ["20 shows, the template asks for show.play","the first access fetches all plays","2 queries instead of 21"] },
-    { tag: "VERSION", n: "Forbidden", h: "How do you make N+1 impossible?", v: "Django 6.1", 
-      p: ["`fetch_mode(FETCH_RAISE)` turns the convenience off. If somebody accesses a relation that was not loaded, there is no query but an exception: `FieldFetchBlocked: Fetching of Show.play blocked.` That sounds hard, and in the places where it counts it is just right: the list with 5,000 rows, the export at night, the endpoint of the API that is called a thousand times a minute. Whoever adds a field to the template there learns it at once in the first test, and not in three months from the graph of the response times.",
-          "It is best to put it into the queryset itself, right beside the loading: `Show.objects.select_related(\"play\").fetch_mode(FETCH_RAISE)`. Then the line says: this is everything, more is not needed. Before 6.1 packages such as `django-zeal` or `nplusone` did something similar in development. And here too: `show.bookings.all()` is not stopped, since it is an ordinary queryset. So the count in the test stays necessary. Harmless is `show.play_id`: the number stands in the own row."],
-      c: ["key","`FETCH_RAISE`: an exception instead of a hidden query. Ideal for lists and exports."], on: ["mode"], o: {"mem":{"l":"Forbidden","c":["a new field {{ show.room.name }} in the template","FieldFetchBlocked in the first test","no N+1 gets into production"],"hl":[2]}},
-      f: [["mode","mem","good","FieldFetchBlocked in the first test"]], note: "Show.objects.select_related(\"play\").fetch_mode(FETCH_RAISE)", m: ["a new field {{ show.room.name }} in the template","FieldFetchBlocked in the first test","no N+1 gets into production"] },
-    { tag: "CONCEPT", n: "Fewer columns", h: "When are only() and defer() worth it?", 
-      p: ["`Play` has a column with the full text of the piece. The list shows only titles, but each query brings all the texts. `Play.objects.defer(\"text\")` leaves it out, `only(\"title\")` loads nothing but the title and the key. You still get model objects. If somebody then touches `play.text`, it is fetched later, by a query of its own for each object, and so out of a saving you get a new N+1. Combine it with a fetch mode, or do not use it at all.",
-          "It pays for really wide columns: long texts, JSON, binary data. With ten small columns you will not measure any difference. If you do not need objects at all, `values_list(\"pk\", \"title\")` is cheaper, since no instances are built; for an export with 100,000 rows that is often the larger saving. And be careful with `save()` on such an object: Django then writes only the loaded columns, which is mostly right, but surprising if one of your methods touches the others."],
-      c: ["key","Only for wide columns. Whoever touches a deferred column pays a query per object. `values_list` saves the objects too."], on: ["load"], o: {"mem":{"l":"Fewer columns","c":["5 plays with defer(\"text\"), then play.text","one query each","6 queries; with FETCH_PEERS 2"],"hl":[2]}},
-      f: [["load","mem","good","one query each"]], note: "Play.objects.defer(\"text\")", m: ["5 plays with defer(\"text\"), then play.text","one query each","6 queries; with FETCH_PEERS 2"] },
-    { tag: "CONCEPT", n: "Many rows", h: "How do you read a million bookings?", 
-      p: ["A `for` loop over `Booking.objects.all()` keeps every object in its cache until the end. With a million rows the memory fills up. `iterator(chunk_size=2000)` reads from the database in packages and keeps nothing: each object is free as soon as you go on. On PostgreSQL Django uses a cursor on the server for this; behind PgBouncer in transaction mode that does not work, and you switch it off by `DISABLE_SERVER_SIDE_CURSORS`. Together with a prefetch `chunk_size` is compulsory, and each package gets its own second query.",
-          "An open cursor for an hour is not good either. For long jobs go along the key: `filter(pk__gt=last).order_by(\"pk\")[:1000]`, again and again. Each package is a short query, can be repeated, and after an interruption you continue at `last`. The same trick is good for pages: `OFFSET 100000` makes the database read 100,000 rows and throw them away, while `pk > last` starts straight in the index. And writing: `bulk_create` and `bulk_update` with `batch_size`, not `save()` in the loop."],
-      c: ["key","`iterator()` keeps nothing, packages along the key can be interrupted. No large OFFSET."], on: ["db"], o: {"mem":{"l":"Many rows","c":["1,000,000 rows in a for loop","all in the cache","with iterator(chunk_size=2000) at most 2,000 at a time"],"hl":[2]}},
-      f: [["db","mem","good","all in the cache"]], note: "for b in Booking.objects.order_by(\"pk\").iterator(chunk_size=2000): …", m: ["1,000,000 rows in a for loop","all in the cache","with iterator(chunk_size=2000) at most 2,000 at a time"] },
-    { tag: "CONCEPT", n: "One slow query", h: "And if it is not the number?", 
-      p: ["Then ask the database how it proceeds: `print(qs.explain())`, on PostgreSQL with `explain(analyze=True)`, which really runs the query. Look for a full scan over a large table for few results: “Seq Scan” there, “SCAN” in SQLite. The usual remedy is an index in `Meta.indexes`: `Index(fields=[\"starts\", \"room\"])`. Its first column should be the one you filter by. Foreign keys already have one. A partial index, `condition=Q(state=\"open\")`, stays small if you only ever look for the few open ones.",
-          "Every index makes writing slower, so do not create them on suspicion. Some things use none: `icontains` begins with a wildcard and reads everything, unless there is a trigram index; and `starts__date=…` calculates a function for each row, so a range is better, `starts__gte=…, starts__lt=…`. Test with as many rows as in production. With 50 rows a database rightly reads the whole table, and the plan on your laptop tells you nothing about the plan on the server."],
-      c: ["key","`explain()` before each index. Index the columns you filter by, and measure with real amounts of data."], on: ["db"], o: {"mem":{"l":"One slow query","c":["filter(evening=3) without an index","SCAN box_show","with an index: SEARCH … USING INDEX"],"hl":[2]}},
-      f: [["db","mem","good","SCAN box_show"]], note: "print(Show.objects.filter(evening=3).explain())", m: ["filter(evening=3) without an index","SCAN box_show","with an index: SEARCH … USING INDEX"], hub: [["sql","explain-plans"]] },
-    { tag: "TRADE-OFF", n: "In which order?", h: "What do you do first?", 
-      p: ["First count the queries. If there are many of the same kind, it is N+1: `select_related` for one, `prefetch_related` for many, `annotate` for numbers. If there are few but one is slow, look at its plan and at the indexes. If both are fine and the page is still slow, it is Python: too many objects, a serializer, a template with 10,000 cells. Only then think about a cache. A cache in front of an N+1 hides it until the hour in which the cache is empty.",
-          "Do not load on suspicion either. A `select_related` with six relations in the default manager makes every query of the project wider, also those that need only the title. Load where you know what is shown: in the view, or in a named method, `Show.objects.for_programme()`. There loading, order and fetch mode stand in one place, and the test with `assertNumQueries` beside it. If the template needs more some day, there is one line to change."],
-      c: ["key","Count, then the plan, then Python, and a cache last. Loading belongs into one named place."], on: ["page"], o: {"mem":{"l":"In which order?","c":["61 queries behind a cache of 5 minutes","the cache is empty after a deployment","all visitors wait at once"],"hl":[2]}},
-      f: [["page","mem","good","the cache is empty after a deployment"]], note: "Show.objects.for_programme()", m: ["61 queries behind a cache of 5 minutes","the cache is empty after a deployment","all visitors wait at once"] },
-    { tag: "PROBLEM", n: "Traps in the template", h: "Where do queries hide?", 
-      p: ["Some places are easily overlooked. `{{ show }}` calls `__str__`, and if that contains `self.play.title`, each line of a list costs a query, also in the admin and in every dropdown of a form. `{% if show.bookings.all %}` followed by `{% for b in show.bookings.all %}` is two queries, since each `.all` is a new object; `{% with bookings=show.bookings.all %}` helps, or a prefetch. A property such as `show.income` that calculates over its bookings looks like a number and is a query.",
-          "In code it is the same: a loop that calls `book.save()`, a signal that fetches the parent, a permission check per object, a serializer with a nested field. The common sign is always a **query within a loop**, however deep it is hidden. A helpful habit: whoever writes a property that asks the database gives it a verb and brackets, `show.calculate_income()`. Then the reader sees that something happens here, and in templates it is noticed too."],
-      c: ["warn","`__str__`, properties and `.all` twice: queries that look like attributes. The sign is a query inside a loop."], bad: ["page"], o: {"mem":{"l":"Traps in the template","c":["__str__ uses self.play.title, dropdown with 300 shows","300 additional queries","select_related in the queryset of the form"],"hl":[2]}},
-      f: [["page","mem","bad","300 additional queries"]], note: "def __str__(self): return f\"{self.play.title} …\"   # a query per line", m: ["__str__ uses self.play.title, dropdown with 300 shows","300 additional queries","select_related in the queryset of the form"] },
-    { tag: "RECAP", n: "From 61 to 3", h: "What do you take along?", 
-      p: ["N+1 is a query in a loop that looks like an attribute. Count, with the toolbar and in the test. One at the other end: `select_related`, a JOIN. Many: `prefetch_related`, a second query, and then only `.all()`. Filtered: `Prefetch` with `to_attr`. Only a number: `annotate`. Since 6.1 `FETCH_PEERS` fetches for the whole list at the first access, and `FETCH_RAISE` forbids it; both concern foreign keys and deferred columns, not the managers. Large amounts go through `iterator()` or along the key.",
-          "The programme page now needs one query for 20 evenings with play, room and number of bookings: two JOINs and a subquery that counts. The page with the names has two. A test pins both numbers, and the queryset stands under the name `for_programme` in the model. Reading is quick now. At the counter there is another problem: two people press “book” at the same second, and there is one seat left. The next lesson deals with transactions."],
-      c: ["key","Count → select_related, prefetch_related or annotate → pin the number in a test."], on: ["db"], o: {"mem":{"l":"From 61 to 3","c":["61 queries","select_related(\"play\", \"room\") + annotate","1 query"],"hl":[2]}},
-      f: [["db","mem","good","select_related(\"play\", \"room\") + annotate"]], note: "assertNumQueries(1)", m: ["61 queries","select_related(\"play\", \"room\") + annotate","1 query"],
-      table: [["You need per row","Take","Queries"],["the play (one)","select_related(\"play\")","1"],["the bookings (many)","prefetch_related(\"bookings\")","2"],["only the paid ones","Prefetch(…, to_attr=\"paid\")","2"],["only their number","annotate(n=Count(\"bookings\"))","1"],["you do not know yet","fetch_mode(FETCH_PEERS)","1 per relation used"],["nothing more, for certain","fetch_mode(FETCH_RAISE)","an exception"]] },
-  ],
-  code: { title: 'PYTHON', name: "count_queries.py", lib: "Django 6.1", src: `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.core.exceptions import FieldFetchBlocked
-from django.db.models import FETCH_PEERS, FETCH_RAISE, Count, Prefetch
-from django.test.utils import CaptureQueriesContext
-
-class Room(models.Model): name = models.CharField(max_length=20)
-class Play(models.Model):
-    title = models.CharField(max_length=80)
-    text = models.TextField(default="To be, or not to be …")
-class Show(models.Model):
-    play = models.ForeignKey(Play, on_delete=models.CASCADE, related_name="shows")
-    room = models.ForeignKey(Room, on_delete=models.CASCADE)
-    evening = models.IntegerField()
-class Booking(models.Model):
-    show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings")
-    name = models.CharField(max_length=20)
-    paid = models.BooleanField(default=False)
-
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-room = Room.objects.create(name="Great Hall")
-plays = Play.objects.bulk_create([Play(title=f"Play {i}") for i in range(5)])
-shows = Show.objects.bulk_create([Show(play=plays[i % 5], room=room, evening=i) for i in range(20)])
-Booking.objects.bulk_create([Booking(show=s, name=n, paid=n == "Ada") for s in shows for n in ("Ada", "Ben", "Cem")])
-
-def measure(what, action):
-    with CaptureQueriesContext(connection) as sent:
-        try: result = action()
-        except FieldFetchBlocked as e: result = e
-    print(f"{len(sent):3} queries  {what:38} {result}")
-
-def S(): return Show.objects.order_by("pk")
-def page(qs): return [f"{s.play.title}, {s.room.name}, {s.bookings.count()}" for s in qs][-1]
-def titles(qs): return len([s.play.title for s in qs])
-def seats(qs): return sum(len(s.bookings.all()) for s in qs)
-
-measure("the page, as written", lambda: page(S()))
-good = lambda: [f"{s.play.title}, {s.room.name}, {s.n}" for s in S().select_related("play", "room").annotate(n=Count("bookings"))][-1]
-measure("the page, repaired", good)
-print("one at the other end")
-measure("  show.play", lambda: titles(S()))
-measure("  select_related", lambda: titles(S().select_related("play")))
-measure("  FETCH_PEERS", lambda: titles(S().fetch_mode(FETCH_PEERS)))
-measure("  FETCH_RAISE", lambda: titles(S().fetch_mode(FETCH_RAISE)))
-print("many at the other end")
-measure("  show.bookings.all()", lambda: seats(S()))
-measure("  FETCH_PEERS does not help", lambda: seats(S().fetch_mode(FETCH_PEERS)))
-measure("  prefetch_related", lambda: seats(S().prefetch_related("bookings")))
-measure("  prefetch, then .filter()", lambda: sum(len(s.bookings.filter(paid=True)) for s in S().prefetch_related("bookings")))
-paid = Prefetch("bookings", Booking.objects.filter(paid=True), to_attr="paid_bookings")
-measure("  Prefetch(…, to_attr=…)", lambda: sum(len(s.paid_bookings) for s in S().prefetch_related(paid)))
-print("columns and levels")
-measure("  defer('text'), then play.text", lambda: len([p.text for p in Play.objects.defer("text")]))
-measure("  the same with FETCH_PEERS", lambda: len([p.text for p in Play.objects.defer("text").fetch_mode(FETCH_PEERS)]))
-measure("  booking.show.play with FETCH_PEERS", lambda: [b.show.play.title for b in Booking.objects.order_by("pk").fetch_mode(FETCH_PEERS)][-1])`, out: ` 61 queries  the page, as written                   Play 4, Great Hall, 3
-  1 queries  the page, repaired                     Play 4, Great Hall, 3
-one at the other end
- 21 queries    show.play                            20
-  1 queries    select_related                       20
-  2 queries    FETCH_PEERS                          20
-  1 queries    FETCH_RAISE                          Fetching of Show.play blocked.
-many at the other end
- 21 queries    show.bookings.all()                  60
- 21 queries    FETCH_PEERS does not help            60
-  2 queries    prefetch_related                     60
- 22 queries    prefetch, then .filter()             20
-  2 queries    Prefetch(…, to_attr=…)               20
-columns and levels
-  6 queries    defer('text'), then play.text        5
-  2 queries    the same with FETCH_PEERS            5
-  3 queries    booking.show.play with FETCH_PEERS   Play 4
-` },
-  codes: [{ title: 'PYTHON', name: "large_amounts.py", lib: "Django 6.1", src: `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.test.utils import CaptureQueriesContext
-
-class Booking(models.Model):
-    name = models.CharField(max_length=20)
-    evening = models.IntegerField()
-
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-with CaptureQueriesContext(connection) as sent:
-    Booking.objects.bulk_create([Booking(name=f"n{i}", evening=i % 50) for i in range(5000)], batch_size=1000)
-print("5,000 rows written with", sum(q["sql"].startswith("INSERT") for q in sent), "INSERT statements")
-
-def packages(size, last=0):
-    """Along the key: short queries, and it can go on after an interruption."""
-    while rows := list(Booking.objects.filter(pk__gt=last).order_by("pk")[:size]):
-        yield rows
-        last = rows[-1].pk
-
-seen = 0
-for rows in packages(1000):
-    seen += len(rows)
-    if seen == 2000: break
-print("interrupted after", seen, "| last key", rows[-1].pk, "| the rest:", sum(map(len, packages(1000, last=rows[-1].pk))))
-
-qs = Booking.objects.order_by("pk")
-print("iterator:", sum(1 for _ in qs.iterator(chunk_size=500)), "rows, kept in the cache:", qs._result_cache)
-
-late = Booking.objects.filter(evening=3)
-print("before:", late.explain().split(maxsplit=3)[-1])
-with connection.schema_editor() as editor:
-    editor.add_index(Booking, models.Index(fields=["evening"], name="booking_evening"))
-print("after: ", late.explain().split(maxsplit=3)[-1])`, out: `5,000 rows written with 5 INSERT statements
-interrupted after 2000 | last key 2000 | the rest: 3000
-iterator: 5000 rows, kept in the cache: None
-before: SCAN box_booking
-after:  SEARCH box_booking USING INDEX booking_evening (evening=?)
-` }, { title: 'PYTHON', name: "mini_prefetch.py", src: `# The three ways to load, by hand (standard library, runs in the browser)
-import sqlite3
-from collections import defaultdict
-
-db = sqlite3.connect(":memory:")
-db.executescript("CREATE TABLE play (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE show (id INTEGER PRIMARY KEY, play_id INTEGER); CREATE TABLE booking (show_id INTEGER, name TEXT);")
-db.executemany("INSERT INTO play VALUES (?, ?)", [(i, f"Play {i}") for i in range(1, 4)])
-db.executemany("INSERT INTO show VALUES (?, ?)", [(i, i % 3 + 1) for i in range(1, 11)])
-db.executemany("INSERT INTO booking VALUES (?, ?)", [(i % 10 + 1, name) for i, name in enumerate(["Ada", "Ben", "Cem"] * 7)])
-count = 0
-def ask(sql, args=()):
-    global count; count += 1
-    return db.execute(sql, args).fetchall()
-def marks(values): return ", ".join("?" * len(values))
-
-class Show:
-    """mode 'one' or 'peers': what happens at the first access to .play"""
-    def __init__(self, id, play_id, mode, peers): self.id, self.play_id, self.mode, self.peers, self._play = id, play_id, mode, peers, None
-    @property
-    def play(self):
-        if self._play is None:
-            if self.mode == "raise": raise LookupError(f"fetching of show {self.id}.play blocked")
-            group = self.peers if self.mode == "peers" else [self]
-            ids = sorted({s.play_id for s in group})
-            found = dict(ask(f"SELECT id, title FROM play WHERE id IN ({marks(ids)})", ids))
-            for s in group: s._play = found[s.play_id]
-        return self._play
-
-def shows(mode="one"):
-    result = []
-    for id, play_id in ask("SELECT id, play_id FROM show ORDER BY id"): result.append(Show(id, play_id, mode, result))
-    return result
-
-def report(what, action):
-    global count; count = 0
-    try: result = action()
-    except LookupError as e: result = e
-    print(f"{count:2} queries  {what:15} {result}")
-
-def joined():
-    return len(ask("SELECT s.id, p.title FROM show s JOIN play p ON p.id = s.play_id"))
-def prefetched():
-    all_shows, by_show = shows(), defaultdict(list)
-    ids = [s.id for s in all_shows]
-    for show_id, name in ask(f"SELECT show_id, name FROM booking WHERE show_id IN ({marks(ids)})", ids): by_show[show_id].append(name)
-    return [len(by_show[s.id]) for s in all_shows]
-
-report("one by one", lambda: len([s.play for s in shows("one")]))
-report("JOIN", joined)
-report("peers", lambda: len([s.play for s in shows("peers")]))
-report("raise", lambda: len([s.play for s in shows("raise")]))
-report("prefetch", prefetched)`, out: `11 queries  one by one      10
- 1 queries  JOIN            10
- 2 queries  peers           10
- 1 queries  raise           fetching of show 1.play blocked
- 2 queries  prefetch        [3, 2, 2, 2, 2, 2, 2, 2, 2, 2]
-` }, { title: 'PYTHON', name: "programme.py", norun: true, src: `# box_office/models.py: loading has a name
-class ShowQuerySet(models.QuerySet):
-    def for_programme(self):
-        bookings = (Booking.objects.filter(show=OuterRef("pk")).order_by()
-                    .values("show").annotate(n=Count("pk")).values("n"))
-        return (self.select_related("play", "room")
-                    .annotate(booking_count=Coalesce(Subquery(bookings), 0))
-                    .order_by("starts", "pk")
-                    .fetch_mode(models.FETCH_RAISE))                   # more is not needed, and more is not allowed
-
-# box_office/views.py
-def programme(request):
-    shows = Show.objects.upcoming().for_programme()[:20]
-    return render(request, "box_office/programme.html", {"shows": shows})
-
-# box_office/tests.py: several rows, otherwise N+1 is invisible
-class ProgrammeTest(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        room = Room.objects.create(name="Great Hall", seats=100)
-        for i in range(3):
-            play = Play.objects.create(title=f"Play {i}", minutes=90)
-            Show.objects.create(play=play, room=room, seats=100, price=20, starts=timezone.now() + timedelta(days=i + 1))
-    def test_number_of_queries(self):
-        with self.assertNumQueries(1):
-            self.client.get("/programme/")
-
-# The mode for a whole model (Django 6.1)
-class PeersManager(models.Manager):
-    def get_queryset(self): return super().get_queryset().fetch_mode(models.FETCH_PEERS)` }],
-  quiz: [["20 shows, the loop reads show.bookings.all(). What helps?",["select_related('bookings')","prefetch_related('bookings')","fetch_mode(FETCH_PEERS)"],1,"Many at the other end: a second query with IN. Fetch modes do not cover the managers."],["After a prefetch the loop calls show.bookings.filter(paid=True). What happens?",["It filters the prefetched rows","One more query per show","An exception"],1,"Only .all() uses the prefetched rows. Use Prefetch with to_attr."],["What does FETCH_RAISE do?",["It raises an exception instead of sending a hidden query","It loads everything at once","It raises the speed"],0,"FieldFetchBlocked: so N+1 is noticed in the first test."]],
-  cheat: ["N+1 = a query inside a loop that looks like an attribute. Count: Debug Toolbar, `CaptureQueriesContext`, `assertNumQueries`.","`select_related(\"play\")`: JOIN, for ForeignKey and OneToOne. `prefetch_related(\"bookings\")`: second query with IN.","After a prefetch only `.all()`; filtered: `Prefetch(\"bookings\", queryset=…, to_attr=\"paid\")`.","Only a number: `annotate(n=Count(…))`, not a prefetch.","Django 6.1: `fetch_mode(FETCH_PEERS)` fetches for all at the first access, `FETCH_RAISE` forbids; not for `show.bookings.all()`.","`defer`/`only` for wide columns; `values_list` without objects.","Millions: `iterator(chunk_size=…)`, or packages with `pk__gt=last`. No large OFFSET.","`qs.explain()` before each index; test with real amounts and several rows."],
-}),
-/* == end django-orm-performance == */
 /* == django-transactions == */
 'django-transactions': lesson({
   min: 36,
@@ -2448,4 +2158,573 @@ def show_detail(request, pk):
   cheat: ["`form = F(request.POST or None)`; `if form.is_valid():` service with `cleaned_data`, `redirect`; otherwise render the same form.","ModelForm: `Meta.model`, `Meta.fields = [names]`, never `\"__all__\"`; `instance=obj` to change; `save(commit=False)`.","One value: `clean_<field>` (return it!). Several: `clean` + `add_error`. Always: constraint. The world: service.","Checkbox: `BooleanField(required=False)`. Upload: `request.FILES` and `enctype=\"multipart/form-data\"`.","Page: `<form method=\"post\">{% csrf_token %}{{ form.non_field_errors }}{{ form.name.as_field_group }}`.","Templates: `extends`/`block`, `include`, filters; missing names are empty; everything is escaped. `safe` never for foreign text.","Partials (6.0): `{% partialdef x inline %}…{% endpartialdef %}`, `render(request, \"page.html#x\", …)`.","JavaScript data: `{{ data|json_script:\"id\" }}`. HTML in Python: `format_html(\"<b>{}</b>\", name)`."],
 }),
 /* == end django-forms-templates == */
+/* == django-orm-performance == */
+'django-orm-performance': lesson({
+  min: 36,
+  learn: ["Find the N+1 problem by counting queries, not by guessing","Choose between select_related and prefetch_related","Use the fetch modes of Django 6.1 and know what they do not cover","Shape prefetched rows with Prefetch, and avoid the filter that asks again","Load fewer columns, and millions of rows in packages","Pin the number of queries in a test, and read a query plan"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["page","The page","doc","a loop over 20 shows"],["load","The loading","layers","JOIN or second query"],["mode","The fetch mode","gear","one, peers, raise"],["db","The database","db","1 query or 21"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A slow list", h: "Why does a page with 20 lines need so long?", 
+      p: ["The programme page of the Lantern Theatre shows 20 evenings, each with the title of the play, the room and the number of bookings. On the laptop it appears at once. On the server, where the database stands on another machine, it takes most of a second. Nobody sees a slow query in the log of the database: the longest one takes one millisecond. The problem is not a slow query. There are 61 of them, one after the other, and each one travels through the network and back.",
+          "The view is one line, `shows = Show.objects.order_by(\"starts\")[:20]`, one query. The other 60 are sent by the template: `{{ show.play.title }}` fetches a play, `{{ show.room.name }}` a room, `{{ show.bookings.count }}` counts, and all that 20 times. This is called **N+1**: one query for the list and N for its rows. It is the most frequent reason for slow Django pages, it grows with the data, and no test finds it, because the result is right."],
+      c: ["key","Many tiny queries are slower than one large one. Count them before you optimise anything."], on: ["page"], o: {"mem":{"l":"A slow list","c":["20 rows, 3 relations in the template","1 + 20 × 3 queries","61 journeys to the database"],"hl":[2]}},
+      f: [["page","mem","good","1 + 20 × 3 queries"]], note: "{{ show.play.title }}   ← a query in the template", m: ["20 rows, 3 relations in the template","1 + 20 × 3 queries","61 journeys to the database"] },
+    { tag: "CONCEPT", n: "Counting", h: "How do you see the queries?", 
+      p: ["You cannot see N+1 in the code, for `show.play` looks like an attribute. So measure. While developing, the **Django Debug Toolbar** shows the number and the text of all queries beside the page, and marks similar ones. In the shell, and in any program, `with CaptureQueriesContext(connection) as sent:` collects them; `len(sent)` is the number. `connection.queries` contains them too, but only if `DEBUG` is on. Pay attention to the *number* first, and to the time of a single one only afterwards.",
+          "Then hold on to the number. `with self.assertNumQueries(3):` in a test fails as soon as somebody adds a field to the template that brings a query with it, and it lists all the queries that were sent. Test with several rows, at least two or three: with one row a page with N+1 needs the same number as a good one. In production tracing helps, for example with OpenTelemetry or Sentry: there a request with 61 short bars one behind the other is easy to recognise."],
+      c: ["key","Debug Toolbar while developing, `assertNumQueries` in the tests, always with several rows."], on: ["db"], o: {"mem":{"l":"Counting","c":["the test has one show only","N+1 needs 2 queries, the good way 1 or 2","nobody notices anything"],"hl":[2]}},
+      f: [["db","mem","good","N+1 needs 2 queries, the good way 1 or 2"]], note: "with self.assertNumQueries(3): self.client.get(\"/programme/\")", m: ["the test has one show only","N+1 needs 2 queries, the good way 1 or 2","nobody notices anything"] },
+    { tag: "THEORY", n: "select_related", h: "How do you fetch the play along with the show?", 
+      p: ["`Show.objects.select_related(\"play\", \"room\")` writes a JOIN into the same query. Each row then brings the columns of the play and the room with it, and Django builds all three objects from it. `show.play` is already there and asks nothing. This works for relations with **one** row at the other end: `ForeignKey` and `OneToOneField`, also in the backward direction. With underscores it goes further: `select_related(\"show__play\")`. From 41 queries one is left.",
+          "Always name the relations. `select_related()` without arguments followed all foreign keys that may not be NULL; since Django 6.1 this is deprecated, for nobody knows what will be added next year. And a JOIN costs something too: if 20 shows belong to the same play with a text of 5,000 characters, this text is sent 20 times. As long as the rows are small, that is no problem. If they are wide, or if the same few objects come again and again, the other way may be cheaper, a second query."],
+      c: ["key","`select_related` = JOIN, for “one” at the other end: ForeignKey and OneToOne. Name the relations."], on: ["load"], o: {"mem":{"l":"select_related","c":["20 shows with play and room","one SELECT with two JOINs","1 query instead of 41"],"hl":[2]}},
+      f: [["load","mem","good","one SELECT with two JOINs"]], note: "Show.objects.select_related(\"play\", \"room\")", m: ["20 shows with play and room","one SELECT with two JOINs","1 query instead of 41"] },
+    { tag: "THEORY", n: "prefetch_related", h: "And the bookings of each show?", 
+      p: ["For “many” at the other end a JOIN would double the shows, as in the last lesson. `prefetch_related(\"bookings\")` therefore sends a **second** query: first the 20 shows, then `SELECT … FROM booking WHERE show_id IN (1, 2, …, 20)`. Django sorts the bookings to their shows in Python, and `show.bookings.all()` answers from memory. It is two queries, whether there are 20 shows or 200. It works for every kind of relation: many-to-many, backwards, and foreign keys too.",
+          "Both can be combined and chained: `Play.objects.prefetch_related(\"shows__bookings\")` is three queries, one per level. Every level loads **all** its rows into memory, however. If a show has 5,000 bookings and you only want to know the number, a prefetch is the wrong tool: 100,000 objects for 20 numbers. Then let the database count, with `annotate(n=Count(\"bookings\"))` or a subquery. Prefetch is for rows that you really show."],
+      c: ["key","`prefetch_related` = one more query with IN per level, sorted together in Python. For numbers use annotate."], on: ["load"], o: {"mem":{"l":"prefetch_related","c":["20 shows, 60 bookings","SELECT shows, then SELECT bookings WHERE show_id IN (…)","2 queries instead of 21"],"hl":[2]}},
+      f: [["load","mem","good","SELECT shows, then SELECT bookings WHERE show_id IN (…)"]], note: "Show.objects.select_related(\"play\").prefetch_related(\"bookings\")", m: ["20 shows, 60 bookings","SELECT shows, then SELECT bookings WHERE show_id IN (…)","2 queries instead of 21"] },
+    { tag: "PROBLEM", n: "It asks again", h: "Why does the prefetch not help?", 
+      p: ["You have written `prefetch_related(\"bookings\")` and the page still sends 22 queries: two for the prefetch and 20 more. In the loop stands `show.bookings.filter(paid=True)`. The prefetched rows are the answer to exactly one question, `show.bookings.all()`. Every other question, `.filter()`, `.order_by()`, `.first()`, is a new queryset and goes to the database. The prefetch was then not only useless, it made things worse. Allowed are `.all()`, and on it `len`, a loop and `.count()`.",
+          "Two remedies. Either filter in Python: `[b for b in show.bookings.all() if b.paid]`, good for few rows. Or say beforehand which rows you want, with a **Prefetch** object: `Prefetch(\"bookings\", queryset=Booking.objects.filter(paid=True), to_attr=\"paid_bookings\")`. Then `show.paid_bookings` is an ordinary list. Always use `to_attr` if you filter, otherwise `show.bookings.all()` suddenly gives only the paid ones, and the next reader falls for it. Since Django 4.2 the queryset may also be a slice: the last three bookings per show."],
+      c: ["warn","Only `.all()` uses the prefetched rows. A `.filter()` behind it asks once more per row."], bad: ["load"], o: {"mem":{"l":"It asks again","c":["prefetch_related, then show.bookings.filter(paid=True)","2 + 20","22 queries, more than without the prefetch"],"hl":[2]}},
+      f: [["load","mem","bad","2 + 20"]], note: "Prefetch(\"bookings\", queryset=Booking.objects.filter(paid=True), to_attr=\"paid_bookings\")", m: ["prefetch_related, then show.bookings.filter(paid=True)","2 + 20","22 queries, more than without the prefetch"] },
+    { tag: "VERSION", n: "Fetch modes", h: "What does Django 6.1 do by itself?", v: "Django 6.1", 
+      p: ["Until now Django fetched a missing play for exactly the one show that asked. Django 6.1 lets you choose what happens in that moment. `Show.objects.fetch_mode(FETCH_PEERS)` remembers which objects came **together** from one queryset. If the first show asks for its play, Django fetches the plays of all 20 at once. From 21 queries two are left, and nobody had to foresee which relation the template would use. The mode is handed on: `booking.show.play` is three queries for the whole list.",
+          "It also works for columns that were left out with `defer` or `only`. What it does **not** cover are the managers of the other direction: `show.bookings.all()` still sends one query per show, in all modes. There you still need `prefetch_related`. Nor does it replace `select_related`, which needs only one query, where you know what you want. `FETCH_ONE` remains the default. For a whole model you set the mode in the manager, in `get_queryset()`. Take at least 6.1.2, for before that objects from `select_related` were not collected."],
+      c: ["key","`FETCH_PEERS`: the first access fetches for all. For foreign keys and deferred columns, not for `show.bookings.all()`."], on: ["mode"], o: {"mem":{"l":"Fetch modes","c":["20 shows, the template asks for show.play","the first access fetches all plays","2 queries instead of 21"],"hl":[2]}},
+      f: [["mode","mem","good","the first access fetches all plays"]], note: "from django.db.models import FETCH_PEERS; Show.objects.fetch_mode(FETCH_PEERS)", m: ["20 shows, the template asks for show.play","the first access fetches all plays","2 queries instead of 21"] },
+    { tag: "VERSION", n: "Forbidden", h: "How do you make N+1 impossible?", v: "Django 6.1", 
+      p: ["`fetch_mode(FETCH_RAISE)` turns the convenience off. If somebody accesses a relation that was not loaded, there is no query but an exception: `FieldFetchBlocked: Fetching of Show.play blocked.` That sounds hard, and in the places where it counts it is just right: the list with 5,000 rows, the export at night, the endpoint of the API that is called a thousand times a minute. Whoever adds a field to the template there learns it at once in the first test, and not in three months from the graph of the response times.",
+          "It is best to put it into the queryset itself, right beside the loading: `Show.objects.select_related(\"play\").fetch_mode(FETCH_RAISE)`. Then the line says: this is everything, more is not needed. Before 6.1 packages such as `django-zeal` or `nplusone` did something similar in development. And here too: `show.bookings.all()` is not stopped, since it is an ordinary queryset. So the count in the test stays necessary. Harmless is `show.play_id`: the number stands in the own row."],
+      c: ["key","`FETCH_RAISE`: an exception instead of a hidden query. Ideal for lists and exports."], on: ["mode"], o: {"mem":{"l":"Forbidden","c":["a new field {{ show.room.name }} in the template","FieldFetchBlocked in the first test","no N+1 gets into production"],"hl":[2]}},
+      f: [["mode","mem","good","FieldFetchBlocked in the first test"]], note: "Show.objects.select_related(\"play\").fetch_mode(FETCH_RAISE)", m: ["a new field {{ show.room.name }} in the template","FieldFetchBlocked in the first test","no N+1 gets into production"] },
+    { tag: "CONCEPT", n: "Fewer columns", h: "When are only() and defer() worth it?", 
+      p: ["`Play` has a column with the full text of the piece. The list shows only titles, but each query brings all the texts. `Play.objects.defer(\"text\")` leaves it out, `only(\"title\")` loads nothing but the title and the key. You still get model objects. If somebody then touches `play.text`, it is fetched later, by a query of its own for each object, and so out of a saving you get a new N+1. Combine it with a fetch mode, or do not use it at all.",
+          "It pays for really wide columns: long texts, JSON, binary data. With ten small columns you will not measure any difference. If you do not need objects at all, `values_list(\"pk\", \"title\")` is cheaper, since no instances are built; for an export with 100,000 rows that is often the larger saving. And be careful with `save()` on such an object: Django then writes only the loaded columns, which is mostly right, but surprising if one of your methods touches the others."],
+      c: ["key","Only for wide columns. Whoever touches a deferred column pays a query per object. `values_list` saves the objects too."], on: ["load"], o: {"mem":{"l":"Fewer columns","c":["5 plays with defer(\"text\"), then play.text","one query each","6 queries; with FETCH_PEERS 2"],"hl":[2]}},
+      f: [["load","mem","good","one query each"]], note: "Play.objects.defer(\"text\")", m: ["5 plays with defer(\"text\"), then play.text","one query each","6 queries; with FETCH_PEERS 2"] },
+    { tag: "CONCEPT", n: "Many rows", h: "How do you read a million bookings?", 
+      p: ["A `for` loop over `Booking.objects.all()` keeps every object in its cache until the end. With a million rows the memory fills up. `iterator(chunk_size=2000)` reads from the database in packages and keeps nothing: each object is free as soon as you go on. On PostgreSQL Django uses a cursor on the server for this; behind PgBouncer in transaction mode that does not work, and you switch it off by `DISABLE_SERVER_SIDE_CURSORS`. Together with a prefetch `chunk_size` is compulsory, and each package gets its own second query.",
+          "An open cursor for an hour is not good either. For long jobs go along the key: `filter(pk__gt=last).order_by(\"pk\")[:1000]`, again and again. Each package is a short query, can be repeated, and after an interruption you continue at `last`. The same trick is good for pages: `OFFSET 100000` makes the database read 100,000 rows and throw them away, while `pk > last` starts straight in the index. And writing: `bulk_create` and `bulk_update` with `batch_size`, not `save()` in the loop."],
+      c: ["key","`iterator()` keeps nothing, packages along the key can be interrupted. No large OFFSET."], on: ["db"], o: {"mem":{"l":"Many rows","c":["1,000,000 rows in a for loop","all in the cache","with iterator(chunk_size=2000) at most 2,000 at a time"],"hl":[2]}},
+      f: [["db","mem","good","all in the cache"]], note: "for b in Booking.objects.order_by(\"pk\").iterator(chunk_size=2000): …", m: ["1,000,000 rows in a for loop","all in the cache","with iterator(chunk_size=2000) at most 2,000 at a time"] },
+    { tag: "CONCEPT", n: "One slow query", h: "And if it is not the number?", 
+      p: ["Then ask the database how it proceeds: `print(qs.explain())`, on PostgreSQL with `explain(analyze=True)`, which really runs the query. Look for a full scan over a large table for few results: “Seq Scan” there, “SCAN” in SQLite. The usual remedy is an index in `Meta.indexes`: `Index(fields=[\"starts\", \"room\"])`. Its first column should be the one you filter by. Foreign keys already have one. A partial index, `condition=Q(state=\"open\")`, stays small if you only ever look for the few open ones.",
+          "Every index makes writing slower, so do not create them on suspicion. Some things use none: `icontains` begins with a wildcard and reads everything, unless there is a trigram index; and `starts__date=…` calculates a function for each row, so a range is better, `starts__gte=…, starts__lt=…`. Test with as many rows as in production. With 50 rows a database rightly reads the whole table, and the plan on your laptop tells you nothing about the plan on the server."],
+      c: ["key","`explain()` before each index. Index the columns you filter by, and measure with real amounts of data."], on: ["db"], o: {"mem":{"l":"One slow query","c":["filter(evening=3) without an index","SCAN box_show","with an index: SEARCH … USING INDEX"],"hl":[2]}},
+      f: [["db","mem","good","SCAN box_show"]], note: "print(Show.objects.filter(evening=3).explain())", m: ["filter(evening=3) without an index","SCAN box_show","with an index: SEARCH … USING INDEX"], hub: [["sql","explain-plans"]] },
+    { tag: "TRADE-OFF", n: "In which order?", h: "What do you do first?", 
+      p: ["First count the queries. If there are many of the same kind, it is N+1: `select_related` for one, `prefetch_related` for many, `annotate` for numbers. If there are few but one is slow, look at its plan and at the indexes. If both are fine and the page is still slow, it is Python: too many objects, a serializer, a template with 10,000 cells. Only then think about a cache. A cache in front of an N+1 hides it until the hour in which the cache is empty.",
+          "Do not load on suspicion either. A `select_related` with six relations in the default manager makes every query of the project wider, also those that need only the title. Load where you know what is shown: in the view, or in a named method, `Show.objects.for_programme()`. There loading, order and fetch mode stand in one place, and the test with `assertNumQueries` beside it. If the template needs more some day, there is one line to change."],
+      c: ["key","Count, then the plan, then Python, and a cache last. Loading belongs into one named place."], on: ["page"], o: {"mem":{"l":"In which order?","c":["61 queries behind a cache of 5 minutes","the cache is empty after a deployment","all visitors wait at once"],"hl":[2]}},
+      f: [["page","mem","good","the cache is empty after a deployment"]], note: "Show.objects.for_programme()", m: ["61 queries behind a cache of 5 minutes","the cache is empty after a deployment","all visitors wait at once"] },
+    { tag: "PROBLEM", n: "Traps in the template", h: "Where do queries hide?", 
+      p: ["Some places are easily overlooked. `{{ show }}` calls `__str__`, and if that contains `self.play.title`, each line of a list costs a query, also in the admin and in every dropdown of a form. `{% if show.bookings.all %}` followed by `{% for b in show.bookings.all %}` is two queries, since each `.all` is a new object; `{% with bookings=show.bookings.all %}` helps, or a prefetch. A property such as `show.income` that calculates over its bookings looks like a number and is a query.",
+          "In code it is the same: a loop that calls `book.save()`, a signal that fetches the parent, a permission check per object, a serializer with a nested field. The common sign is always a **query within a loop**, however deep it is hidden. A helpful habit: whoever writes a property that asks the database gives it a verb and brackets, `show.calculate_income()`. Then the reader sees that something happens here, and in templates it is noticed too."],
+      c: ["warn","`__str__`, properties and `.all` twice: queries that look like attributes. The sign is a query inside a loop."], bad: ["page"], o: {"mem":{"l":"Traps in the template","c":["__str__ uses self.play.title, dropdown with 300 shows","300 additional queries","select_related in the queryset of the form"],"hl":[2]}},
+      f: [["page","mem","bad","300 additional queries"]], note: "def __str__(self): return f\"{self.play.title} …\"   # a query per line", m: ["__str__ uses self.play.title, dropdown with 300 shows","300 additional queries","select_related in the queryset of the form"] },
+    { tag: "RECAP", n: "From 61 to 3", h: "What do you take along?", 
+      p: ["N+1 is a query in a loop that looks like an attribute. Count, with the toolbar and in the test. One at the other end: `select_related`, a JOIN. Many: `prefetch_related`, a second query, and then only `.all()`. Filtered: `Prefetch` with `to_attr`. Only a number: `annotate`. Since 6.1 `FETCH_PEERS` fetches for the whole list at the first access, and `FETCH_RAISE` forbids it; both concern foreign keys and deferred columns, not the managers. Large amounts go through `iterator()` or along the key.",
+          "The programme page now needs one query for 20 evenings with play, room and number of bookings: two JOINs and a subquery that counts. The page with the names has two. A test pins both numbers, and the queryset stands under the name `for_programme` in the model. Reading is quick now. At the counter there is another problem: two people press “book” at the same second, and there is one seat left. The next lesson deals with transactions."],
+      c: ["key","Count → select_related, prefetch_related or annotate → pin the number in a test."], on: ["db"], o: {"mem":{"l":"From 61 to 3","c":["61 queries","select_related(\"play\", \"room\") + annotate","1 query"],"hl":[2]}},
+      f: [["db","mem","good","select_related(\"play\", \"room\") + annotate"]], note: "assertNumQueries(1)", m: ["61 queries","select_related(\"play\", \"room\") + annotate","1 query"],
+      table: [["You need per row","Take","Queries"],["the play (one)","select_related(\"play\")","1"],["the bookings (many)","prefetch_related(\"bookings\")","2"],["only the paid ones","Prefetch(…, to_attr=\"paid\")","2"],["only their number","annotate(n=Count(\"bookings\"))","1"],["you do not know yet","fetch_mode(FETCH_PEERS)","1 per relation used"],["nothing more, for certain","fetch_mode(FETCH_RAISE)","an exception"]] },
+  ],
+  code: { title: 'PYTHON', name: "count_queries.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.core.exceptions import FieldFetchBlocked
+from django.db.models import FETCH_PEERS, FETCH_RAISE, Count, Prefetch
+from django.test.utils import CaptureQueriesContext
+
+class Room(models.Model): name = models.CharField(max_length=20)
+class Play(models.Model):
+    title = models.CharField(max_length=80)
+    text = models.TextField(default="To be, or not to be …")
+class Show(models.Model):
+    play = models.ForeignKey(Play, on_delete=models.CASCADE, related_name="shows")
+    room = models.ForeignKey(Room, on_delete=models.CASCADE)
+    evening = models.IntegerField()
+class Booking(models.Model):
+    show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings")
+    name = models.CharField(max_length=20)
+    paid = models.BooleanField(default=False)
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+room = Room.objects.create(name="Great Hall")
+plays = Play.objects.bulk_create([Play(title=f"Play {i}") for i in range(5)])
+shows = Show.objects.bulk_create([Show(play=plays[i % 5], room=room, evening=i) for i in range(20)])
+Booking.objects.bulk_create([Booking(show=s, name=n, paid=n == "Ada") for s in shows for n in ("Ada", "Ben", "Cem")])
+
+def measure(what, action):
+    with CaptureQueriesContext(connection) as sent:
+        try: result = action()
+        except FieldFetchBlocked as e: result = e
+    print(f"{len(sent):3} queries  {what:38} {result}")
+
+def S(): return Show.objects.order_by("pk")
+def page(qs): return [f"{s.play.title}, {s.room.name}, {s.bookings.count()}" for s in qs][-1]
+def titles(qs): return len([s.play.title for s in qs])
+def seats(qs): return sum(len(s.bookings.all()) for s in qs)
+
+measure("the page, as written", lambda: page(S()))
+good = lambda: [f"{s.play.title}, {s.room.name}, {s.n}" for s in S().select_related("play", "room").annotate(n=Count("bookings"))][-1]
+measure("the page, repaired", good)
+print("one at the other end")
+measure("  show.play", lambda: titles(S()))
+measure("  select_related", lambda: titles(S().select_related("play")))
+measure("  FETCH_PEERS", lambda: titles(S().fetch_mode(FETCH_PEERS)))
+measure("  FETCH_RAISE", lambda: titles(S().fetch_mode(FETCH_RAISE)))
+print("many at the other end")
+measure("  show.bookings.all()", lambda: seats(S()))
+measure("  FETCH_PEERS does not help", lambda: seats(S().fetch_mode(FETCH_PEERS)))
+measure("  prefetch_related", lambda: seats(S().prefetch_related("bookings")))
+measure("  prefetch, then .filter()", lambda: sum(len(s.bookings.filter(paid=True)) for s in S().prefetch_related("bookings")))
+paid = Prefetch("bookings", Booking.objects.filter(paid=True), to_attr="paid_bookings")
+measure("  Prefetch(…, to_attr=…)", lambda: sum(len(s.paid_bookings) for s in S().prefetch_related(paid)))
+print("columns and levels")
+measure("  defer('text'), then play.text", lambda: len([p.text for p in Play.objects.defer("text")]))
+measure("  the same with FETCH_PEERS", lambda: len([p.text for p in Play.objects.defer("text").fetch_mode(FETCH_PEERS)]))
+measure("  booking.show.play with FETCH_PEERS", lambda: [b.show.play.title for b in Booking.objects.order_by("pk").fetch_mode(FETCH_PEERS)][-1])`, out: ` 61 queries  the page, as written                   Play 4, Great Hall, 3
+  1 queries  the page, repaired                     Play 4, Great Hall, 3
+one at the other end
+ 21 queries    show.play                            20
+  1 queries    select_related                       20
+  2 queries    FETCH_PEERS                          20
+  1 queries    FETCH_RAISE                          Fetching of Show.play blocked.
+many at the other end
+ 21 queries    show.bookings.all()                  60
+ 21 queries    FETCH_PEERS does not help            60
+  2 queries    prefetch_related                     60
+ 22 queries    prefetch, then .filter()             20
+  2 queries    Prefetch(…, to_attr=…)               20
+columns and levels
+  6 queries    defer('text'), then play.text        5
+  2 queries    the same with FETCH_PEERS            5
+  3 queries    booking.show.play with FETCH_PEERS   Play 4
+` },
+  codes: [{ title: 'PYTHON', name: "large_amounts.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.test.utils import CaptureQueriesContext
+
+class Booking(models.Model):
+    name = models.CharField(max_length=20)
+    evening = models.IntegerField()
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+with CaptureQueriesContext(connection) as sent:
+    Booking.objects.bulk_create([Booking(name=f"n{i}", evening=i % 50) for i in range(5000)], batch_size=1000)
+print("5,000 rows written with", sum(q["sql"].startswith("INSERT") for q in sent), "INSERT statements")
+
+def packages(size, last=0):
+    """Along the key: short queries, and it can go on after an interruption."""
+    while rows := list(Booking.objects.filter(pk__gt=last).order_by("pk")[:size]):
+        yield rows
+        last = rows[-1].pk
+
+seen = 0
+for rows in packages(1000):
+    seen += len(rows)
+    if seen == 2000: break
+print("interrupted after", seen, "| last key", rows[-1].pk, "| the rest:", sum(map(len, packages(1000, last=rows[-1].pk))))
+
+qs = Booking.objects.order_by("pk")
+print("iterator:", sum(1 for _ in qs.iterator(chunk_size=500)), "rows, kept in the cache:", qs._result_cache)
+
+late = Booking.objects.filter(evening=3)
+print("before:", late.explain().split(maxsplit=3)[-1])
+with connection.schema_editor() as editor:
+    editor.add_index(Booking, models.Index(fields=["evening"], name="booking_evening"))
+print("after: ", late.explain().split(maxsplit=3)[-1])`, out: `5,000 rows written with 5 INSERT statements
+interrupted after 2000 | last key 2000 | the rest: 3000
+iterator: 5000 rows, kept in the cache: None
+before: SCAN box_booking
+after:  SEARCH box_booking USING INDEX booking_evening (evening=?)
+` }, { title: 'PYTHON', name: "mini_prefetch.py", src: `# The three ways to load, by hand (standard library, runs in the browser)
+import sqlite3
+from collections import defaultdict
+
+db = sqlite3.connect(":memory:")
+db.executescript("CREATE TABLE play (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE show (id INTEGER PRIMARY KEY, play_id INTEGER); CREATE TABLE booking (show_id INTEGER, name TEXT);")
+db.executemany("INSERT INTO play VALUES (?, ?)", [(i, f"Play {i}") for i in range(1, 4)])
+db.executemany("INSERT INTO show VALUES (?, ?)", [(i, i % 3 + 1) for i in range(1, 11)])
+db.executemany("INSERT INTO booking VALUES (?, ?)", [(i % 10 + 1, name) for i, name in enumerate(["Ada", "Ben", "Cem"] * 7)])
+count = 0
+def ask(sql, args=()):
+    global count; count += 1
+    return db.execute(sql, args).fetchall()
+def marks(values): return ", ".join("?" * len(values))
+
+class Show:
+    """mode 'one' or 'peers': what happens at the first access to .play"""
+    def __init__(self, id, play_id, mode, peers): self.id, self.play_id, self.mode, self.peers, self._play = id, play_id, mode, peers, None
+    @property
+    def play(self):
+        if self._play is None:
+            if self.mode == "raise": raise LookupError(f"fetching of show {self.id}.play blocked")
+            group = self.peers if self.mode == "peers" else [self]
+            ids = sorted({s.play_id for s in group})
+            found = dict(ask(f"SELECT id, title FROM play WHERE id IN ({marks(ids)})", ids))
+            for s in group: s._play = found[s.play_id]
+        return self._play
+
+def shows(mode="one"):
+    result = []
+    for id, play_id in ask("SELECT id, play_id FROM show ORDER BY id"): result.append(Show(id, play_id, mode, result))
+    return result
+
+def report(what, action):
+    global count; count = 0
+    try: result = action()
+    except LookupError as e: result = e
+    print(f"{count:2} queries  {what:15} {result}")
+
+def joined():
+    return len(ask("SELECT s.id, p.title FROM show s JOIN play p ON p.id = s.play_id"))
+def prefetched():
+    all_shows, by_show = shows(), defaultdict(list)
+    ids = [s.id for s in all_shows]
+    for show_id, name in ask(f"SELECT show_id, name FROM booking WHERE show_id IN ({marks(ids)})", ids): by_show[show_id].append(name)
+    return [len(by_show[s.id]) for s in all_shows]
+
+report("one by one", lambda: len([s.play for s in shows("one")]))
+report("JOIN", joined)
+report("peers", lambda: len([s.play for s in shows("peers")]))
+report("raise", lambda: len([s.play for s in shows("raise")]))
+report("prefetch", prefetched)`, out: `11 queries  one by one      10
+ 1 queries  JOIN            10
+ 2 queries  peers           10
+ 1 queries  raise           fetching of show 1.play blocked
+ 2 queries  prefetch        [3, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+` }, { title: 'PYTHON', name: "programme.py", norun: true, src: `# box_office/models.py: loading has a name
+class ShowQuerySet(models.QuerySet):
+    def for_programme(self):
+        bookings = (Booking.objects.filter(show=OuterRef("pk")).order_by()
+                    .values("show").annotate(n=Count("pk")).values("n"))
+        return (self.select_related("play", "room")
+                    .annotate(booking_count=Coalesce(Subquery(bookings), 0))
+                    .order_by("starts", "pk")
+                    .fetch_mode(models.FETCH_RAISE))                   # more is not needed, and more is not allowed
+
+# box_office/views.py
+def programme(request):
+    shows = Show.objects.upcoming().for_programme()[:20]
+    return render(request, "box_office/programme.html", {"shows": shows})
+
+# box_office/tests.py: several rows, otherwise N+1 is invisible
+class ProgrammeTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        room = Room.objects.create(name="Great Hall", seats=100)
+        for i in range(3):
+            play = Play.objects.create(title=f"Play {i}", minutes=90)
+            Show.objects.create(play=play, room=room, seats=100, price=20, starts=timezone.now() + timedelta(days=i + 1))
+    def test_number_of_queries(self):
+        with self.assertNumQueries(1):
+            self.client.get("/programme/")
+
+# The mode for a whole model (Django 6.1)
+class PeersManager(models.Manager):
+    def get_queryset(self): return super().get_queryset().fetch_mode(models.FETCH_PEERS)` }],
+  quiz: [["20 shows, the loop reads show.bookings.all(). What helps?",["select_related('bookings')","prefetch_related('bookings')","fetch_mode(FETCH_PEERS)"],1,"Many at the other end: a second query with IN. Fetch modes do not cover the managers."],["After a prefetch the loop calls show.bookings.filter(paid=True). What happens?",["It filters the prefetched rows","One more query per show","An exception"],1,"Only .all() uses the prefetched rows. Use Prefetch with to_attr."],["What does FETCH_RAISE do?",["It raises an exception instead of sending a hidden query","It loads everything at once","It raises the speed"],0,"FieldFetchBlocked: so N+1 is noticed in the first test."]],
+  cheat: ["N+1 = a query inside a loop that looks like an attribute. Count: Debug Toolbar, `CaptureQueriesContext`, `assertNumQueries`.","`select_related(\"play\")`: JOIN, for ForeignKey and OneToOne. `prefetch_related(\"bookings\")`: second query with IN.","After a prefetch only `.all()`; filtered: `Prefetch(\"bookings\", queryset=…, to_attr=\"paid\")`.","Only a number: `annotate(n=Count(…))`, not a prefetch.","Django 6.1: `fetch_mode(FETCH_PEERS)` fetches for all at the first access, `FETCH_RAISE` forbids; not for `show.bookings.all()`.","`defer`/`only` for wide columns; `values_list` without objects.","Millions: `iterator(chunk_size=…)`, or packages with `pk__gt=last`. No large OFFSET.","`qs.explain()` before each index; test with real amounts and several rows."],
+}),
+/* == end django-orm-performance == */
+/* == django-admin == */
+'django-admin': lesson({
+  min: 34,
+  learn: ["Register models and get lists, forms and a history without your own pages","Shape the list: columns, filters, search, and few queries","Arrange the form with fieldsets, read-only fields and inlines","Write actions that call your services, for many rows or for one","Limit what each member of staff sees and may do","Recognise where the admin ends and a page of your own begins"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["office","The office","doc","people who maintain data"],["admin","ModelAdmin","gear","list, form, actions"],["perm","The rights","lock","view, add, change, delete"],["db","The models","db","rows and constraints"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The office wants in", h: "Who enters the new season?", 
+      p: ["The Lantern Theatre starts a new season: 30 plays, 200 evenings, two people in the office who enter them, correct typing errors and look for a booking when somebody calls. For each of the four tables you would need a list with search, a form for adding, one for changing, a question before deleting. That is 16 pages, each of them boring, and nobody outside will ever see them. Django has them already.",
+          "The **admin** reads your models and builds these pages from them: the fields, their types, the relations and the rules are all there. `admin.site.register(Play)` in `admin.py`, and you have a list, a form, deletion with a warning, and a history of who changed what. You then describe only what should be different. But keep in mind who it is made for: **trusted people** who maintain data. It is not the front door for your visitors, and at the end of the lesson we look at where it stops."],
+      c: ["key","The admin builds list, form, deletion and history from your models. For staff, not for visitors."], on: ["office"], o: {"mem":{"l":"The office wants in","c":["4 models × list, add, change, delete","16 pages by hand","4 lines in admin.py"],"hl":[2]}},
+      f: [["office","mem","good","16 pages by hand"]], note: "admin.site.register(Play)", m: ["4 models × list, add, change, delete","16 pages by hand","4 lines in admin.py"] },
+    { tag: "THEORY", n: "Registering", h: "What do you get for one line?", 
+      p: ["The entrance is `path(\"admin/\", admin.site.urls)` in the `urls.py` of the project, and the first account comes from `manage.py createsuperuser`. Then `@admin.register(Show)` above a class `ShowAdmin(admin.ModelAdmin)`. The class describes how the pages for this model look, through attributes: which columns, which filters, which fields. All of it is ordinary configuration, and a system check tells you at the start if a name is wrong, for instance `admin.E108` for an unknown column.",
+          "Before you configure anything, give every model a good `__str__`, for this text appears in lists, in dropdowns, in the history and in each message. “Show object (17)” helps nobody. Also `verbose_name` and `ordering` from the `Meta` of the model are used. And each change in the admin goes through the ModelForm and `save()`: so validation, constraints and signals work, but **not** the rules that stand only in your service. We will come back to that."],
+      c: ["key","One class per model, described by attributes. A good `__str__` is half the work."], on: ["admin"], o: {"mem":{"l":"Registering","c":["no __str__","the dropdown shows “Show object (17)”","nobody knows which evening it is"],"hl":[2]}},
+      f: [["admin","mem","good","the dropdown shows “Show object (17)”"]], note: "@admin.register(Show) class ShowAdmin(admin.ModelAdmin): list_display = [\"play\", \"starts\", \"room\"]", m: ["no __str__","the dropdown shows “Show object (17)”","nobody knows which evening it is"] },
+    { tag: "CONCEPT", n: "The list", h: "How does somebody find a booking on the phone?", 
+      p: ["`list_display` names the columns: fields, methods of the model, or methods of the admin class. `list_filter` adds a side bar, by state, by date, by room. `search_fields = [\"name\", \"show__play__title\"]` gives the search field, and each word typed must occur in one of the fields. `date_hierarchy = \"starts\"` gives a navigation by year, month and day. `list_editable` turns columns into input fields within the list. For calculated columns you write a method with `@admin.display(description=\"free\", ordering=\"sold\")`, for without `ordering` nobody can sort by it.",
+          "The search is by default `icontains`, on every field. That is a full scan, and with a million bookings each search takes seconds. The prefix makes a difference: `\"^name\"` searches at the beginning, `\"=code\"` for the exact value, which an index can use. In a very large table switch off the second count with `show_full_result_count = False`. And filters over a foreign key with 10,000 rows produce a side bar with 10,000 links; take `autocomplete_fields` in the form and no filter there."],
+      c: ["key","`list_display`, `list_filter`, `search_fields`. `=code` uses an index, `icontains` reads everything."], on: ["admin"], o: {"mem":{"l":"The list","c":["search_fields = [\"name\"], 1,000,000 bookings","LIKE '%ada%' over all rows","\"=code\" goes through the index"],"hl":[2]}},
+      f: [["admin","mem","good","LIKE '%ada%' over all rows"]], note: "search_fields = [\"=code\", \"^name\", \"show__play__title\"]", m: ["search_fields = [\"name\"], 1,000,000 bookings","LIKE '%ada%' over all rows","\"=code\" goes through the index"] },
+    { tag: "PROBLEM", n: "N+1 in the list", h: "Why is the list of bookings so slow?", 
+      p: ["The list shows `show` and `name`, 100 lines. The admin is clever enough to fetch the foreign keys named in `list_display` with a JOIN. But then it writes the text of the show, and that is its `__str__`: `f\"{self.play.title} {self.evening}\"`. The play is one relation **further**, nobody has loaded it, and so each line asks for it once. A hundred lines, a hundred queries, exactly the trap from the lesson on performance.",
+          "The remedy: `list_select_related = [\"show__play\"]`. Name the relations as a list; the value `True` is deprecated since Django 6.1. If a column counts something, override `get_queryset()`, add `.annotate(n=Count(\"bookings\"))` and return `obj.n` in the method. The form has the same problem in its dropdowns: a `ForeignKey` to 5,000 shows writes 5,000 options into the page. `autocomplete_fields = [\"show\"]` replaces it by a search field that fetches as you type; for this the admin of `Show` needs `search_fields`."],
+      c: ["warn","`__str__` follows a relation, and the list has 100 lines. `list_select_related` with a list, `autocomplete_fields` in the form."], bad: ["admin"], o: {"mem":{"l":"N+1 in the list","c":["6 bookings, __str__ of the show asks for the play","5 + 6 = 11 queries","with list_select_related 5"],"hl":[2]}},
+      f: [["admin","mem","bad","5 + 6 = 11 queries"]], note: "list_select_related = [\"show__play\"]; autocomplete_fields = [\"show\"]", m: ["6 bookings, __str__ of the show asks for the play","5 + 6 = 11 queries","with list_select_related 5"] },
+    { tag: "CONCEPT", n: "The form", h: "How do you arrange 15 fields?", 
+      p: ["By default all fields stand one below the other. `fieldsets` groups them, with titles, and by `\"classes\": [\"collapse\"]` a group is folded up. `readonly_fields` shows values that nobody should change by hand: the number sold, the time of creation, or a method that calculates something. `prepopulated_fields = {\"slug\": [\"title\"]}` fills in the slug while somebody types. For many-to-many `filter_horizontal` is easier to use than a list in which you must hold down the Ctrl key.",
+          "Read-only is also protection. The counter `sold` belongs to `services.book()`; if somebody changes it by hand, it no longer fits the bookings. So everything that a service manages is read-only in the admin. If a field is to be changeable only at the beginning, override `get_readonly_fields(request, obj)`: `obj` is `None` when adding. In the same way there are `get_fieldsets`, `get_list_display` and others: for every attribute there is a method that knows the request."],
+      c: ["key","`fieldsets` arrange, `readonly_fields` protect. What a service manages is read-only."], on: ["admin"], o: {"mem":{"l":"The form","c":["sold can be edited, somebody types 80","the counter no longer fits the 92 bookings","readonly_fields = [\"sold\"]"],"hl":[2]}},
+      f: [["admin","mem","good","the counter no longer fits the 92 bookings"]], note: "def get_readonly_fields(self, request, obj=None): return [\"play\"] if obj else []", m: ["sold can be edited, somebody types 80","the counter no longer fits the 92 bookings","readonly_fields = [\"sold\"]"] },
+    { tag: "CONCEPT", n: "Inlines", h: "Where do the bookings of an evening stand?", 
+      p: ["An evening has bookings, and you want to see them on the page of the evening. An **inline** does that: `class BookingInline(admin.TabularInline): model = Booking`, and in `ShowAdmin` stands `inlines = [BookingInline]`. The rows then appear as a table below the form, can be changed there and are saved together with the show, in one transaction. `StackedInline` puts the fields one below the other, which is better when there are many of them. By default three empty rows are added; `extra = 0` switches that off.",
+          "Inlines are for a few rows. An evening with 800 bookings becomes a page with 800 small forms, 3,000 input fields, and the save button may fail: Django accepts at most 1,000 fields per request (`DATA_UPLOAD_MAX_NUMBER_FIELDS`) and answers with 400. Then show only a link to the filtered list, `…/booking/?show__id__exact=7`, or a read-only inline with the last ten. And each foreign key in an inline is a dropdown per row, so take `autocomplete_fields` or `raw_id_fields` there too."],
+      c: ["key","Inline = the child rows on the page of the parent. `extra = 0`, and only for a few rows."], on: ["admin"], o: {"mem":{"l":"Inlines","c":["800 bookings with 4 fields as an inline","3,200 fields, more than 1,000","error 400 when saving"],"hl":[2]}},
+      f: [["admin","mem","good","3,200 fields, more than 1,000"]], note: "class BookingInline(admin.TabularInline): model = Booking; extra = 0; autocomplete_fields = [\"customer\"]", m: ["800 bookings with 4 fields as an inline","3,200 fields, more than 1,000","error 400 when saving"] },
+    { tag: "THEORY", n: "Actions", h: "How do you cancel 20 evenings at once?", 
+      p: ["An action is a function for the ticked rows: `@admin.action(description=\"Cancel selected shows\", permissions=[\"change\"])`, then `def cancel(self, request, queryset)`. In it you call your **service** for each show, and at the end you report with `self.message_user(request, \"20 shows cancelled\")`. If the function returns a response, this one is shown, for instance a CSV file or a page that asks once more. `permissions` hides the action from everybody who does not have the right.",
+          "Two traps. `queryset.update(open=False)` is quick, but goes past `save()`, signals and your service: nobody is refunded, nobody gets a mail. And the built-in action “delete selected” calls `queryset.delete()`, not the `delete()` of your model; override `delete_queryset()` if something must happen there. New in Django 6.1: with `location=[ActionLocation.CHANGE_LIST, ActionLocation.CHANGE_FORM]` an action also appears on the page of a single object. Before that you needed a template of your own for such a button."],
+      c: ["key","An action calls the service for the ticked rows. `permissions` belongs to it."], on: ["admin"], o: {"mem":{"l":"Actions","c":["action with queryset.update(cancelled=True)","save() and the service are skipped","nobody gets their money back"],"hl":[2]}},
+      f: [["admin","mem","good","save() and the service are skipped"]], note: "@admin.action(description=\"Cancel\", permissions=[\"change\"]) def cancel(self, request, queryset): …", m: ["action with queryset.update(cancelled=True)","save() and the service are skipped","nobody gets their money back"] },
+    { tag: "THEORY", n: "Rights", h: "Who may do what?", 
+      p: ["Three stages. `is_staff` lets somebody into the admin at all. For each model there are four **permissions**: view, add, change, delete. `is_superuser` skips every check. Give rights to **groups** and not to people: “Box office” may view shows and change bookings, “Direction” may do everything with plays. Whoever has only `view_show` sees the page without input fields, and the actions that need more are not offered. Somebody without any right gets 403.",
+          "These permissions hold for the whole **table**. “Only the bookings of my own house” is a question of rows, and you answer it yourself, in two places: `get_queryset(request)` limits what appears in the list and can be opened, and `has_change_permission(request, obj)` decides on one object. Do not forget the dropdowns: `formfield_for_foreignkey` limits the choice, otherwise somebody assigns a booking to a foreign house. And superusers should be rare: two, not everybody who once needed a right quickly."],
+      c: ["key","`is_staff` for the door, permissions through groups for the tables, `get_queryset` for the rows."], on: ["perm"], o: {"mem":{"l":"Rights","c":["helper with only view_show","the list yes, “add” 403, action “close” not visible","the right is missing"],"hl":[2]}},
+      f: [["perm","mem","good","the list yes, “add” 403, action “close” not visible"]], note: "def get_queryset(self, request): return super().get_queryset(request).filter(house=request.user.house)", m: ["helper with only view_show","the list yes, “add” 403, action “close” not visible","the right is missing"] },
+    { tag: "PROBLEM", n: "Past the service", h: "Who sends the ticket now?", 
+      p: ["Somebody in the office creates a booking in the admin. The form is valid, `save()` runs, the row is there. But `services.book()` was never called: the counter has not gone up, no ticket was sent, and nobody checked whether a seat was free. The admin writes **straight to the models**. Every rule that stands only in the service is not there for it. This is the most frequent mistake with the admin, and it is noticed only weeks later.",
+          "Three ways out. Rules that must always hold go into constraints, so the admin cannot break them either. Models that only a service may write are read-only in the admin: `has_add_permission` returns `False`, and what is needed is offered as an action that calls the service. Or you override `save_model(self, request, obj, form, change)` and call the service there; in it you also have `request.user`. Do not try to rebuild a whole business process in it, though. Then a page of your own is clearer."],
+      c: ["warn","The admin does not know your services. Constraints, read-only models, or `save_model`."], bad: ["db"], o: {"mem":{"l":"Past the service","c":["booking created in the admin","save(), not services.book()","sold is wrong, no ticket"],"hl":[2]}},
+      f: [["db","mem","bad","save(), not services.book()"]], note: "def has_add_permission(self, request): return False   # bookings come only from the service", m: ["booking created in the admin","save(), not services.book()","sold is wrong, no ticket"] },
+    { tag: "CONCEPT", n: "Safe operation", h: "What do you do before it goes online?", 
+      p: ["The admin can do everything, so its door must be a good one. Passwords of staff accounts are guessed every day, all over the world, at `/admin/`. A second factor, by a package or by the login of your company, is the most important step. Better still, the admin is not reachable from the public internet at all, only through the VPN or an access proxy. A different address such as `/office/` keeps the simple robots out of the log, but it is no protection. Session time short, HTTPS always.",
+          "Look at the history: every change by a form is written to `LogEntry`, who, when, which fields. But changes by actions and by your code are missing there, unless you log them yourself with `log_change`. It is not a complete audit log. Deleting is dangerous: the page shows what goes along by `CASCADE`, and with one click on a play 40 evenings and their bookings are gone. `PROTECT` in the model prevents that, or `has_delete_permission` returns `False`, and things are archived instead."],
+      c: ["key","Second factor, not on the public internet, few superusers. The history knows only the forms."], on: ["perm"], o: {"mem":{"l":"Safe operation","c":["delete the play “Hamlet”","CASCADE: 20 shows, 1,800 bookings","PROTECT refuses it"],"hl":[2]}},
+      f: [["perm","mem","good","CASCADE: 20 shows, 1,800 bookings"]], note: "def has_delete_permission(self, request, obj=None): return False", m: ["delete the play “Hamlet”","CASCADE: 20 shows, 1,800 bookings","PROTECT refuses it"] },
+    { tag: "TRADE-OFF", n: "Where it ends", h: "When do you write a page of your own?", 
+      p: ["The admin thinks in **tables**: choose a row, change fields, save. It is excellent for master data, for support, for the first months of a project. It becomes a struggle as soon as somebody thinks in **tasks**: “move all bookings from Friday to Saturday and inform the people”. That goes over three tables, needs a preview and an order of steps. If you override templates, write JavaScript for the admin and change `get_form` for the third time, you are building against it, and each Django version may break it.",
+          "A view with a form and a template is written in an hour, is tested like every other page and may look as the work requires. It can use the login and the rights of the admin, by `@staff_member_required` or `permission_required`. A good division: tables in the admin, tasks as pages of their own, and links from one to the other. And never give visitors or customers access to the admin with limited rights. One forgotten permission there shows foreign data."],
+      c: ["key","Tables: admin. Tasks over several tables: a page of your own. Customers: never the admin."], on: ["office"], o: {"mem":{"l":"Where it ends","c":["move bookings to another evening, inform people, with a preview","three tables, several steps","a view of its own with a service"],"hl":[2]}},
+      f: [["office","mem","good","three tables, several steps"]], note: "@permission_required(\"box_office.change_booking\") def move_bookings(request, pk): …", m: ["move bookings to another evening, inform people, with a preview","three tables, several steps","a view of its own with a service"] },
+    { tag: "CONCEPT", n: "Tests", h: "How do you notice that it is broken?", 
+      p: ["Admin classes contain code, and nobody looks at the pages in a pull request. The system checks find wrong names, but not a method in `list_display` that fails with an empty value. A small test helps: log in as superuser, fetch the list, the add page and one change page for each registered model, expect 200. In a loop over `admin.site._registry` that is ten lines for the whole project, and it finds most mistakes, also after an update of Django.",
+          "In addition, test what is really your own: each action once with the client, and that a member of staff without the right does **not** see it. Let `assertNumQueries` watch the list that people open most often. The rest, whether a form saves or the search finds something, is tested by Django itself. After an update look into the release notes under `django.contrib.admin`, since templates that you have overridden do not get the changes of the new version."],
+      c: ["key","One loop over all registered models: list, add, change → 200. And each action of your own."], on: ["admin"], o: {"mem":{"l":"Tests","c":["a method in list_display fails with None","checks find nothing","the loop gets a 500"],"hl":[2]}},
+      f: [["admin","mem","good","checks find nothing"]], note: "for model, model_admin in admin.site._registry.items(): self.client.get(reverse(f\"admin:{…}_changelist\"))", m: ["a method in list_display fails with None","checks find nothing","the loop gets a 500"] },
+    { tag: "RECAP", n: "The office is ready", h: "What do you take along?", 
+      p: ["One class per model describes the admin: columns, filters, search, groups of fields, inlines for a few rows. `__str__` and `list_select_related` decide about the number of queries. Actions call services. Staff status opens the door, groups give rights for tables, `get_queryset` limits rows. The admin writes past your service, so constraints and read-only models protect the rules. Tables belong into the admin, tasks into pages of their own.",
+          "With this the first half of Django is complete. You know the architecture, models and migrations, queries and their speed, transactions, views, forms, templates and the admin. The Lantern Theatre can be operated: visitors book, the office maintains the programme, and no seat is sold twice. The second Django module builds on it: users and login, the REST framework for apps and other programs, tasks in the background, tests, settings for production, and operation."],
+      c: ["key","Describe instead of programming, call services in actions, and know when to stop."], on: ["office"], o: {"mem":{"l":"The office is ready","c":["30 plays, 200 evenings, 2 people","40 lines of admin.py","a whole back office"],"hl":[2]}},
+      f: [["office","mem","good","40 lines of admin.py"]], note: "@admin.register(Show) class ShowAdmin(admin.ModelAdmin): …", m: ["30 plays, 200 evenings, 2 people","40 lines of admin.py","a whole back office"],
+      table: [["You want","Take","Pay attention"],["columns, filters, search","list_display, list_filter, search_fields","indexes, \"=code\""],["few queries","list_select_related = […]","__str__ follows relations"],["large choice","autocomplete_fields","search_fields on the other side"],["child rows","TabularInline, extra = 0","only a few rows"],["do something with many rows","@admin.action","call the service"],["only own rows","get_queryset(request)","dropdowns too"],["rows from a service only","has_add_permission → False","offer an action"]] },
+  ],
+  code: { title: 'PYTHON', name: "office.py", lib: "Django 6.1", src: `# A whole admin in one file: list, search, action, rights, deletion, history
+import logging, re, sys
+import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+C, T = "django.contrib.", "django.template.context_processors.request"
+settings.configure(SECRET_KEY="x", ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], STATIC_URL="/static/", USE_TZ=True,
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    INSTALLED_APPS=[C + a for a in ("contenttypes", "auth", "sessions", "messages", "admin")] + [f"{__name__}.Box"],
+    MIDDLEWARE=[C + m for m in ("sessions.middleware.SessionMiddleware", "auth.middleware.AuthenticationMiddleware", "messages.middleware.MessageMiddleware")],
+    TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True,
+                "OPTIONS": {"context_processors": [T, C + "auth.context_processors.auth", C + "messages.context_processors.messages"]}}])
+django.setup(); logging.disable()
+from django.contrib import admin
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth.management import create_permissions
+from django.contrib.auth.models import Permission, User
+from django.core.management import call_command
+from django.db import connection, models
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from django.urls import path
+
+class Play(models.Model):
+    title = models.CharField(max_length=20)
+    def __str__(self): return self.title
+class Show(models.Model):
+    play = models.ForeignKey(Play, on_delete=models.CASCADE)
+    evening = models.IntegerField()
+    open = models.BooleanField(default=True)
+    def __str__(self): return f"{self.play.title}, evening {self.evening}"      # follows a relation!
+class Booking(models.Model):
+    show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings")
+    name = models.CharField(max_length=20)
+    def __str__(self): return self.name
+
+class BookingInline(admin.TabularInline): model, extra = Booking, 0
+@admin.register(Show)
+class ShowAdmin(admin.ModelAdmin):
+    list_display = ["play", "evening", "open"]
+    list_filter, search_fields, inlines, actions = ["open"], ["play__title"], [BookingInline], ["close"]
+    @admin.action(description="Close selected shows", permissions=["change"])
+    def close(self, request, queryset):
+        n = queryset.update(open=False)                               # in real life: a service for each show
+        self.message_user(request, f"{n} shows closed")
+@admin.register(Booking)
+class BookingAdmin(admin.ModelAdmin): list_display = ["show", "name"]
+admin.site.register(Play)
+urlpatterns = [path("admin/", admin.site.urls)]
+
+call_command("migrate", verbosity=0)
+with connection.schema_editor() as editor:
+    for model in (Play, Show, Booking): editor.create_model(model)
+box = apps.get_app_config("box"); box.models_module = sys.modules[__name__]
+create_permissions(box, verbosity=0)
+plays = Play.objects.bulk_create([Play(title="Hamlet"), Play(title="Faust")])
+for i in range(6): Booking.objects.create(name=f"guest {i}", show=Show.objects.create(play=plays[i % 2], evening=i))
+
+client = Client()
+def page(url, **data):
+    with CaptureQueriesContext(connection) as sent:
+        r = client.post(url, data, follow=True) if data else client.get(url)
+    return r.status_code, len(sent), r.content.decode()
+
+print("without a login:", page("/admin/")[0], "→", client.get("/admin/").headers["Location"])
+client.force_login(User.objects.create_superuser("office"))
+print("list, form, history:", [page(f"/admin/box/show/{p}")[0] for p in ("", "add/", "1/change/", "1/history/")])
+print("search “ham”:", *re.findall(r"\\d+ results?", page("/admin/box/show/?q=ham")[2])[:1])
+print("list of bookings:", page("/admin/box/booking/")[1], "queries")
+BookingAdmin.list_select_related = ["show__play"]
+print("with list_select_related:", page("/admin/box/booking/")[1], "queries")
+html = page("/admin/box/show/", action="close", _selected_action=[1, 2])[2]
+print("action:", *re.findall(r'<li class="info">(.*?)</li>', html), "| open:", Show.objects.filter(open=True).count())
+print("before deleting Hamlet:", re.findall(r"<li>(\\w+: \\d+)</li>", page("/admin/box/play/1/delete/")[2]))
+page("/admin/box/play/1/delete/", post="yes")
+print("after:", Show.objects.count(), "shows,", Booking.objects.count(), "bookings")
+print("history:", [f"{e.get_action_flag_display()} {e.object_repr}" for e in LogEntry.objects.all()])
+
+helper = User.objects.create_user("helper", is_staff=True)
+client.force_login(helper)
+print("helper without rights:", page("/admin/box/show/")[0])
+helper.user_permissions.add(Permission.objects.get(codename="view_show"))
+status, _, html = page("/admin/box/show/")
+print("helper with view_show:", status, "| sees the action:", "Close selected" in html, "| may add:", page("/admin/box/show/add/")[0])`, out: `without a login: 302 → /admin/login/?next=/admin/
+list, form, history: [200, 200, 200, 200]
+search “ham”: 3 results
+list of bookings: 11 queries
+with list_select_related: 5 queries
+action: 2 shows closed | open: 4
+before deleting Hamlet: ['Plays: 1', 'Shows: 3', 'Bookings: 3']
+after: 3 shows, 3 bookings
+history: ['Deletion Hamlet']
+helper without rights: 403
+helper with view_show: 200 | sees the action: False | may add: 403
+` },
+  codes: [{ title: 'PYTHON', name: "mini_admin.py", src: `# What the admin does, in small: pages from a description of the model (standard library, runs in the browser)
+from html import escape
+
+class Site:
+    def __init__(self): self.registry = {}
+    def register(self, model):
+        def decorator(cls): self.registry[model.__name__] = cls(model); return cls
+        return decorator
+
+class ModelAdmin:
+    list_display, search_fields, readonly, actions = ("__str__",), (), (), ()
+    def __init__(self, model):
+        self.model, self.log = model, []
+        for name in self.list_display:                                    # like the system check admin.E108
+            if name not in model.fields and not hasattr(self, name) and not hasattr(model, name): raise TypeError(f"list_display: {name!r} is unknown")
+    def allowed(self, user, right): return user.get("super", False) or f"{right}_{self.model.__name__.lower()}" in user["rights"]
+    def rows(self, user): return list(self.model.rows)
+    def value(self, row, name): return getattr(self, name)(row) if hasattr(self, name) and name != "__str__" else str(row) if name == "__str__" else getattr(row, name)
+    def changelist(self, user, q=""):
+        if not self.allowed(user, "view"): return 403
+        found = [r for r in self.rows(user) if all(any(w in str(getattr(r, f)).lower() for f in self.search_fields) for w in q.lower().split())]
+        return [" | ".join(escape(str(self.value(r, n))) for n in self.list_display) for r in found]
+    def change(self, user, row, **data):
+        if not self.allowed(user, "change"): return 403
+        changed = [k for k, v in data.items() if k not in self.readonly and getattr(row, k) != v]
+        for k in changed: setattr(row, k, data[k])
+        self.log.append((user["name"], str(row), changed))
+        return changed
+    def run(self, user, action, rows): return getattr(self, action)(rows) if action in self.actions and self.allowed(user, "change") else 403
+
+class Show:
+    fields, rows = ("title", "seats", "sold", "house"), []
+    def __init__(self, *values): self.__dict__.update(zip(self.fields, values)); Show.rows.append(self)
+    def __str__(self): return f"{self.title} ({self.house})"
+for values in (("Hamlet", 100, 92, "north"), ("Faust", 80, 80, "south"), ("Hamlet for Kids", 50, 3, "south")): Show(*values)
+
+site = Site()
+@site.register(Show)
+class ShowAdmin(ModelAdmin):
+    list_display, search_fields, readonly, actions = ("title", "free"), ("title", "house"), ("sold",), ("cancel",)
+    def free(self, row): return row.seats - row.sold or "sold out"
+    def rows(self, user): return [r for r in Show.rows if user.get("super") or r.house == user["house"]]
+    def cancel(self, rows): return f"{len(rows)} cancelled"
+
+shows = site.registry["Show"]
+office = {"name": "office", "super": True}
+helper = {"name": "helper", "house": "south", "rights": {"view_show"}}
+print("office:", shows.changelist(office))
+print("search:", shows.changelist(office, "hamlet south"))
+print("helper:", shows.changelist(helper), "| change:", shows.change(helper, Show.rows[1], seats=1), "| action:", shows.run(helper, "cancel", Show.rows))
+print("changed:", shows.change(office, Show.rows[0], seats=120, sold=0), "| sold is still", Show.rows[0].sold, "|", shows.run(office, "cancel", Show.rows[:2]))
+print("history:", shows.log)
+try:
+    @site.register(Show)
+    class Wrong(ModelAdmin): list_display = ("tilte",)
+except TypeError as e: print("TypeError:", e)`, out: `office: ['Hamlet | 8', 'Faust | sold out', 'Hamlet for Kids | 47']
+search: ['Hamlet for Kids | 47']
+helper: ['Faust | sold out', 'Hamlet for Kids | 47'] | change: 403 | action: 403
+changed: ['seats'] | sold is still 92 | 2 cancelled
+history: [('office', 'Hamlet (north)', ['seats'])]
+TypeError: list_display: 'tilte' is unknown
+` }, { title: 'PYTHON', name: "admin.py", norun: true, src: `# box_office/admin.py
+class BookingInline(admin.TabularInline):
+    model, extra, can_delete = Booking, 0, False
+    fields = readonly_fields = ["code", "customer", "created"]
+    def has_add_permission(self, request, obj): return False              # bookings come from the service
+
+@admin.register(Show)
+class ShowAdmin(admin.ModelAdmin):
+    list_display = ["play", "starts", "room", "free", "state"]
+    list_filter = ["state", "room"]
+    search_fields = ["play__title"]
+    date_hierarchy = "starts"
+    autocomplete_fields = ["play"]                                        # PlayAdmin needs search_fields
+    readonly_fields = ["sold"]
+    fieldsets = [(None, {"fields": ["play", "room", "starts"]}),
+                 ("Sale", {"fields": ["price", "seats", "sold"], "classes": ["collapse"]})]
+    inlines = [BookingInline]
+    actions = ["cancel"]
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request).annotate(free_seats=F("seats") - F("sold"))
+        return qs if request.user.is_superuser else qs.filter(room__house=request.user.house)
+
+    @admin.display(description="free", ordering="free_seats")
+    def free(self, show): return show.free_seats
+
+    # Django 6.1: also as a button on the page of one show
+    @admin.action(description="Cancel this show", description_plural="Cancel selected shows", permissions=["change"],
+                  location=[ActionLocation.CHANGE_LIST, ActionLocation.CHANGE_FORM])
+    def cancel(self, request, queryset):
+        for show in queryset:
+            services.cancel(show.pk, by=request.user)                     # refunds, mails, all of it
+            self.log_change(request, show, "cancelled")
+        self.message_user(request, f"{len(queryset)} cancelled", messages.SUCCESS)
+
+# box_office/tests.py: one loop for all admin pages
+class AdminTest(TestCase):
+    def test_all_pages_open(self):
+        self.client.force_login(User.objects.create_superuser("office"))
+        for model in admin.site._registry:
+            name = f"admin:{model._meta.app_label}_{model._meta.model_name}"
+            with self.subTest(name):
+                self.assertEqual(self.client.get(reverse(f"{name}_changelist")).status_code, 200)` }],
+  quiz: [["A booking is created by hand in the admin. What does not run?",["The validation of the form","services.book() with its counter and ticket","save()"],1,"The admin writes to the model directly. Rules that stand only in the service are missing."],["The list of bookings sends one query per line. What is the likely reason?",["list_per_page is too small","__str__ of the show follows a relation that was not loaded","The search is active"],1,"list_select_related = ['show__play'] loads it along."],["How does a member of staff see only the shows of the own house?",["With the permission view_show","By overriding get_queryset(request)","With list_filter"],1,"Permissions hold for whole tables. Rows are limited in get_queryset."]],
+  cheat: ["`@admin.register(Show) class ShowAdmin(admin.ModelAdmin):` attributes describe the pages; a good `__str__` first.","List: `list_display`, `list_filter`, `search_fields = [\"=code\", \"^name\"]`, `@admin.display(ordering=…)`.","Speed: `list_select_related = [\"show__play\"]` (a list, `True` is deprecated), `autocomplete_fields`, `get_queryset` + `annotate`.","Form: `fieldsets`, `readonly_fields`, `inlines` with `extra = 0` for a few rows.","Action: `@admin.action(description=…, permissions=[\"change\"])`, call the service, `message_user`. 6.1: `location=` for one object.","Rights: `is_staff`, groups with view/add/change/delete, rows by `get_queryset`, dropdowns by `formfield_for_foreignkey`.","The admin goes past services: constraints, `has_add_permission → False`, `save_model`.","Second factor, not public, few superusers. Tasks over several tables: a page of your own."],
+}),
+/* == end django-admin == */
 };
