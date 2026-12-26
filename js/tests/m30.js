@@ -200,4 +200,208 @@ class Handle:
         self.close()`],
 ],
 /* == end ctypes-cffi == */
+/* == c-extension == */
+'c-extension': [
+  ["m", "Of which type is every Python value in the C API?", ["`void`","`PyObject *`","`PyValue`","`char *`"], 1, "A pointer to a struct that begins with reference count and type."],
+  ["m", "A C API function that returns `PyObject *` gives you NULL. What does it mean?", ["It failed, and an exception is set","The result is None","The list is empty","The GIL is missing"], 0, "None would be `Py_None`, a real object."],
+  ["m", "What does your wrapper do after such a NULL?", ["Set a new exception and return None","Call the function again","Clean up and return NULL","Call `exit(1)`"], 2, "The exception is already set and reaches the Python code."],
+  ["m", "What is a “new reference”?", ["An object that was created just now","A reference that lasts only until the next line","A reference with the count 0","A reference that belongs to you, so that you have to give it back once"], 3, "The object itself can be old, as with PyObject_GetAttr."],
+  ["m", "What do you do with a borrowed reference that you only read?", ["Nothing, it belongs to somebody else","Py_DECREF","PyMem_Free","Py_DECREF twice"], 0, "A DECREF would take away the reference of the real owner."],
+  ["m", "Which function “steals” a reference?", ["PyList_Append","PyList_SetItem","PyDict_SetItem","PyObject_SetAttr"], 1, "Append and the others take a reference of their own, SetItem takes over yours."],
+  ["m", "What is the result of a forgotten `Py_DECREF`?", ["An immediate crash","A SystemError","A memory leak","A deadlock"], 2, "The count never gets to zero, so the object lives for ever."],
+  ["m", "What is the result of one `Py_DECREF` too many?", ["A leak","A ValueError in the same line","Nothing, the count stays at 0","The object is freed although others use it: a crash, often much later"], 3, "The memory gets a new tenant."],
+  ["m", "Why can `PyFloat_AsDouble(item)` make a borrowed `item` invalid?", ["`__float__` is Python code and may empty the list that holds the item","It always calls Py_DECREF","It releases the GIL for ever","Floats are immutable"], 0, "Take a reference of your own, for example by PyList_GetItemRef."],
+  ["m", "`PyFloat_AsDouble` returned -1.0. What now?", ["It is an error for sure","Ask `PyErr_Occurred()`, since -1.0 may be the true value","Call it again","Ignore it"], 1, "Only number and set exception together mean failure."],
+  ["m", "What do C programmers use `goto done` for in extensions?", ["For loops","For releasing the GIL","So that all paths lead to one place that gives everything back","For recursion"], 2, "It replaces `finally`."],
+  ["m", "What may code between `Py_BEGIN_ALLOW_THREADS` and `Py_END_ALLOW_THREADS` NOT do?", ["Call `sqrt`","Read a C array","Run for longer than 5 ms","Call `Py_DECREF`"], 3, "Without the GIL no Python object may be touched, including its count."],
+  ["m", "What happens in free-threaded Python if you import a module without the slot `Py_mod_gil`?", ["The GIL is switched on again for the whole process, with a warning","The import fails","The module is loaded in a process of its own","Nothing"], 0, "With `Py_MOD_GIL_NOT_USED` the module says that it needs none."],
+  ["m", "Where do global Python objects of a module belong?", ["Into `static PyObject *` variables","Into the module state","Into the environment","Into the method table"], 1, "So several interpreters and threads do not share them by accident."],
+  ["m", "What does multi-phase initialisation mean?", ["The module is compiled twice","Functions are loaded at the first call","`PyInit_x` returns only the definition, and Python creates the module and then runs `Py_mod_exec`","The module is loaded in several threads"], 2, "It is needed for subinterpreters with their own GIL."],
+  ["m", "What must the exported function of the module `tide` be called?", ["`init`","`main`","`tide`","`PyInit_tide`"], 3, "Since 3.15 `PyModExport_tide` is possible as well."],
+  ["m", "What do you gain by `Py_LIMITED_API`?", ["One wheel (`abi3`) runs on this and all later Python versions","Faster calls","Smaller memory","The GIL is released automatically"], 0, "Only functions with a promise for ever are allowed, so struct macros are missing."],
+  ["m", "Which wheel does Python 3.15 (normal build) accept?", ["cp314-cp314","cp312-abi3","cp316-abi3","cp315-cp315t"], 1, "abi3 fits from the named version on. 3.16 would be too new."],
+  ["m", "Why does `sys.getrefcount(None)` not rise after 1,000 INCREFs?", ["None has no count","ctypes ignores None","None is immortal since Python 3.12","The GIL prevents it"], 2, "The same holds for True, False and small whole numbers."],
+  ["m", "Which module can call functions of the C API directly from Python, without a compiler?", ["`inspect`","`dis`","`sysconfig`","`ctypes.pythonapi`"], 3, "Good for watching and learning, not for production."],
+  ["o", `import sys
+class R: pass
+r = R()
+a = sys.getrefcount(r)
+box = [r, r]
+b = sys.getrefcount(r)
+box.pop()
+print(b - a, sys.getrefcount(r) - a)`, ["2 1","1 0","1 1","2 0"], 0, "Each slot of the list owns a reference."],
+  ["o", `class Ref:
+    def __init__(self): self.count, self.freed = 1, False
+    def incref(self): self.count += 1
+    def decref(self):
+        self.count -= 1
+        self.freed = self.count == 0
+
+x = Ref()                 # new
+x.incref()                # for a second owner
+x.decref()
+print(x.count, x.freed, end=" ")
+x.decref()
+print(x.count, x.freed)`, ["1 True 0 True","1 False 0 True","2 False 1 False","0 True -1 False"], 1, "Only when the last owner lets go is the object freed."],
+  ["o", `class Sly:
+    def __float__(self):
+        levels.clear()
+        return 1.0
+levels = [3.0, Sly(), 5.0]
+copy = tuple(levels)
+print(sum(float(x) for x in copy), levels)`, ["3.0 []","4.0 []","9.0 []","9.0 [3.0, 5.0]"], 2, "The tuple holds all the elements, so the emptied list does no harm."],
+  ["o", `class Sly:
+    def __float__(self):
+        levels.clear()
+        return 1.0
+levels = [3.0, Sly(), 5.0]
+total = 0.0
+for x in levels:
+    total += float(x)
+print(total, len(levels))`, ["9.0 0","9.0 3","IndexError","4.0 0"], 3, "Python stays safe but stops early. In C with a stored length you would read freed memory."],
+  ["o", `def wrapper(values):
+    opened = []
+    try:
+        opened.append("tuple")
+        if not values: return "NULL"
+        opened.append("buffer")
+        return sum(values) / len(values)
+    finally:
+        print(len(opened), end=" ")
+        opened.clear()
+print(wrapper([]), wrapper([1, 3]))`, ["1 2 NULL 2.0","NULL 1 2.0 2","0 2 NULL 2.0","1 1 NULL 2.0"], 0, "Like goto done: each path gives back exactly what it has opened. print comes last."],
+  ["o", `def fits(tag, version):
+    python, abi = tag.split("-")
+    built = (int(python[2]), int(python[3:]))
+    return built == version if abi == python else built <= version
+
+print([fits("cp313-cp313", (3, 14)), fits("cp39-abi3", (3, 15)), fits("cp314-abi3", (3, 13)), fits("cp313-cp313", (3, 13))])`, ["[True, True, False, True]","[False, True, False, True]","[False, False, False, True]","[False, True, True, True]"], 1, "A normal build fits one version, abi3 fits from its version on."],
+  ["o", `import math, inspect
+print(type(math.sqrt).__name__, inspect.isbuiltin(math.sqrt), type(inspect.isbuiltin).__name__)`, ["function True function","builtin_function_or_method False builtin_function_or_method","builtin_function_or_method True function","method True function"], 2, "Functions from C are a type of their own, without bytecode."],
+  ["o", `import math
+try:
+    math.sqrt("4")
+except TypeError as e:
+    a = type(e).__name__
+try:
+    math.sqrt(-1)
+except ValueError as e:
+    b = type(e).__name__
+print(a, b)`, ["ValueError TypeError","TypeError TypeError","SystemError ValueError","TypeError ValueError"], 3, "The first error comes from unpacking, the second one is set by the function itself."],
+  ["o", `class Level:
+    def __float__(self): return -1.0
+
+def as_double(o):
+    """like PyFloat_AsDouble: (value, error)"""
+    try: return float(o), None
+    except (TypeError, ValueError) as e: return -1.0, type(e).__name__
+
+print([as_double(o) for o in (2, Level(), "x")])`, ["[(2.0, None), (-1.0, None), (-1.0, 'ValueError')]","[(2.0, None), (-1.0, 'ValueError'), (-1.0, 'ValueError')]","[(2, None), (-1.0, None), ('x', None)]","[(2.0, None), (-1.0, None), (-1.0, None)]"], 0, "The value -1.0 alone says nothing. That is why C asks PyErr_Occurred too."],
+  ["o", `import array
+levels = array.array("d", [4.25, 1.5])
+view = memoryview(levels)
+try:
+    levels.append(2.0)
+    print("appended")
+except BufferError:
+    view.release()
+    levels.append(2.0)
+    print(len(levels), levels.itemsize)`, ["appended","3 8","2 8","3 4"], 1, "As long as somebody holds the buffer, its memory must not move. So C can read it without the GIL."],
+  ["o", `import weakref
+class R: pass
+def leak(o, cellar=[]):
+    cellar.append(o)
+r = R()
+w = weakref.ref(r)
+leak(r)
+del r
+print(w() is None, len(leak.__defaults__[0]))`, ["True 0","True 1","False 1","False 0"], 2, "A reference that nobody gives back keeps the object alive, exactly like a missing Py_DECREF."],
+  ["o", `versions, platforms = ["3.12", "3.13", "3.14", "3.15"], ["win", "mac", "manylinux", "musllinux"]
+normal = {(v, p) for v in versions for p in platforms}
+stable = {("abi3", p) for p in platforms}
+print(len(normal), len(stable), len({p for _, p in stable}))`, ["16 16 4","8 4 4","16 1 1","16 4 4"], 3, "The stable ABI saves the versions, not the platforms."],
+  ["t", "Explain new, borrowed and stolen references.", "Every reference to a Python object has an owner who must give it back exactly once. If a function returns a new reference, I am the owner: I call Py_DECREF, return it to my caller, or hand it over. A borrowed reference belongs to somebody else, for example the list from which PyList_GetItem took it; I may look at it as long as the owner lives, and call Py_INCREF if I want to keep it. A few functions, above all PyList_SetItem and PyTuple_SetItem, steal a reference: they take over mine, so I must not give it back. Which case applies is written in the documentation of each function."],
+  ["t", "How does an extension function report an error to Python?", "It sets an exception for the current thread, for example with PyErr_SetString and a type such as PyExc_ValueError, and returns NULL, or -1 if it returns an int. The interpreter sees this and raises the exception at the calling line. If a C API function that I called has failed, the exception is already set, and I only clean up and return NULL. With functions such as PyFloat_AsDouble, where -1 can be a true value, I ask PyErr_Occurred as well. NULL without an exception, or a result with one, becomes a SystemError. For cleaning up all paths lead to one label at the end of the function."],
+  ["t", "When may you release the GIL in C, and how?", "I surround the piece with Py_BEGIN_ALLOW_THREADS and Py_END_ALLOW_THREADS. In between other threads may run Python code, so I must not touch any Python object: no reading, no reference counts, no exceptions. Therefore I first copy the arguments into C values or hold a buffer whose memory cannot move, then calculate without the GIL, and afterwards take it back, create the result and report errors. It is worth it for blocking calls and for calculations of more than some microseconds. A thread that C created itself must call PyGILState_Ensure before it uses Python."],
+  ["t", "What do you have to change in an extension for free-threaded Python?", "Without the GIL several threads can be in my code at the same time. So I look for global state: static PyObject variables go into the module state, caches and counters get a PyMutex or atomic operations, and operations on one object that belong together stand in a critical section. Borrowed references from lists and dicts are replaced by functions that return new ones, such as PyList_GetItemRef and PyDict_GetItemRef. Only then do I set the slot Py_mod_gil to Py_MOD_GIL_NOT_USED; without it the import switches the GIL on for the whole process. I test with many threads and with ThreadSanitizer, and I build separate wheels, or abi3t from 3.15 on."],
+  ["t", "What is the stable ABI, and when would you use it?", "Normally a compiled module fits exactly one minor version of Python, because it reaches into structs whose layout changes. If I define Py_LIMITED_API, the headers offer only functions that remain compatible for ever. The result, tagged abi3, runs on the chosen version and all later ones, so I need one wheel per platform instead of one per version and platform, and new Python versions work on the first day. The price is that fast macros and some functions are missing. For wrappers around large calculations that is unimportant. For free-threaded builds the corresponding abi3t exists since Python 3.15."],
+  ["t", "How do you find reference count errors?", "First by a simple test: I call the function a thousand times and compare sys.getrefcount of an object of my own before and after, for the successful path and for each error path. None and small numbers are not suitable, as they are immortal. A growing process shows leaks too. For too many DECREFs I use a debug build of Python, which checks counts and fills freed memory with a pattern, so the crash comes earlier, and AddressSanitizer, which names the place of the free. In CI I let the tests run in this configuration. When reading the code I check the kind of reference at each call and every return."],
+  ["t", "What happens when you write `import tide` and tide is an extension?", "The import system searches the path for a file with a fitting suffix, such as tide.cp314-win_amd64.pyd or tide.abi3.so. It loads the shared library into the process and looks for the exported function PyInit_tide, in 3.15 first for PyModExport_tide. With multi-phase initialisation this function returns only a definition. Python then creates the module object, enters the functions of the method table and calls the function of the slot Py_mod_exec, which adds constants, types and exceptions. If the exported name does not fit the file, there is an ImportError. Afterwards the module stands in sys.modules like any other."],
+  ["t", "Why should the actual calculation stand in a pure C function without PyObject?", "There are three reasons. First, it can be tested, measured and reused without Python, also with the usual tools for C. Second, the GIL may only be released around code that touches no Python object, so the separation makes parallel threads possible. Third, the dangerous part becomes small: reference counts and exceptions occur only in the wrapper, which always looks the same: unpack, calculate, pack. If I later change from a hand-written module to Cython, pybind11 or PyO3, only the wrapper is replaced, and the calculation remains. The compiler can also optimise a simple loop over doubles much better."],
+  ["t", "When would you still write an extension by hand instead of with Cython, pybind11 or PyO3?", "Rarely. By hand makes sense if the module is small and stable, should have no build dependency besides a C compiler, or needs functions of the C API that the tools do not offer, for example special types or hooks into the interpreter. CPython itself and some very widespread packages do this. In all other cases the tools write the same calls with fewer mistakes: Cython for loops over numbers, pybind11 or nanobind for C++ libraries, PyO3 for Rust with memory safety. The knowledge is still valuable, because crashes, build problems and questions about the GIL come from this layer."],
+  ["t", "How do you deliver an extension so that users need no compiler?", "I publish wheels, that is, packages with the finished binary file. The tool cibuildwheel builds them in CI for Windows, macOS and Linux, for all supported versions, and runs the tests against each installed wheel. On Linux it uses the manylinux images, so that the file also runs on older distributions, and auditwheel copies foreign libraries into the wheel. With the limited API one build per platform is enough. In addition I publish the source package, which pip uses if nothing fits; then the user needs a compiler. I check this by installing with --only-binary in a clean environment."],
+  ["c", "A ledger for references", "Write `balance(calls)`: it checks one path through a C function. `calls` is a list of `(kind, name)` with the kinds `\"new\"` (you get a reference), `\"borrowed\"` (you get only a look), `\"incref\"`, `\"decref\"`, `\"stolen\"` (a function takes yours over) and `\"return\"` (it goes to the caller). Return a dict with the result for each name, in the order of the first occurrence: `\"ok\"`, `\"leak\"` if you still own references at the end, or `\"too many\"` as soon as you give away more than you own at that moment (this result stays).", `def balance(calls):
+    return {name: "ok" for kind, name in calls}`, `assert balance([("new", "seq"), ("decref", "seq")]) == {"seq": "ok"}
+assert balance([("new", "seq")]) == {"seq": "leak"}, "error path without DECREF"
+assert balance([("borrowed", "item")]) == {"item": "ok"}, "only looked at"
+assert balance([("borrowed", "item"), ("decref", "item")]) == {"item": "too many"}
+assert balance([("borrowed", "item"), ("incref", "item"), ("return", "item")]) == {"item": "ok"}
+assert balance([("borrowed", "item"), ("return", "item")]) == {"item": "too many"}, "returned without a reference of its own"
+assert balance([("new", "x"), ("stolen", "x"), ("decref", "x")]) == {"x": "too many"}, "it was stolen"
+assert balance([("new", "l"), ("new", "x"), ("stolen", "x"), ("return", "l")]) == {"l": "ok", "x": "ok"}
+assert balance([("borrowed", "x"), ("decref", "x"), ("incref", "x")]) == {"x": "too many"}, "for a moment it was freed"
+assert list(balance([("new", "b"), ("new", "a"), ("decref", "a")]).items()) == [("b", "leak"), ("a", "ok")]
+assert balance([]) == {}`, `def balance(calls):
+    owned, wrong = {}, set()
+    change = {"new": 1, "borrowed": 0, "incref": 1, "decref": -1, "stolen": -1, "return": -1}
+    for kind, name in calls:
+        owned[name] = owned.get(name, 0) + change[kind]
+        if owned[name] < 0:
+            wrong.add(name)
+    return {name: "too many" if name in wrong else "leak" if n else "ok" for name, n in owned.items()}`],
+  ["c", "Find leaks with a test", "Write `leaks(function, make_arguments, n=100)`: it calls `function(*args)` `n` times with the **same** arguments (`args = make_arguments()`, a tuple) and ignores exceptions of the type `Exception`. It returns the set of positions of those arguments of which each call keeps at least one reference, that is, whose `sys.getrefcount` has risen by at least `n`.", `import sys
+
+def leaks(function, make_arguments, n=100):
+    args = make_arguments()
+    for _ in range(n):
+        function(*args)
+    return set()`, `class R: pass
+cellar = []
+def good(a, b): return [a, b]
+def bad(a, b): cellar.append(b)
+def on_error(a, b):
+    cellar.append(a)
+    raise ValueError("error path")
+def once(a, b): cellar[:] = [a, b]
+make = lambda: (R(), R())
+assert leaks(good, make) == set()
+assert leaks(bad, make) == {1}
+assert leaks(on_error, make) == {0}, "the error path counts too"
+assert leaks(once, make) == set(), "one reference in total is a cache, not a leak per call"
+assert leaks(lambda a: cellar.extend([a, a]), lambda: (R(),), n=10) == {0}
+cellar.clear()`, `import sys
+
+def leaks(function, make_arguments, n=100):
+    args = make_arguments()
+    before = [sys.getrefcount(a) for a in args]
+    for _ in range(n):
+        try:
+            function(*args)
+        except Exception:
+            pass
+    after = [sys.getrefcount(a) for a in args]
+    return {i for i, (x, y) in enumerate(zip(before, after)) if y - x >= n}`],
+  ["c", "Choose a wheel", "Write `choose(tags, version, free_threaded=False)`. `tags` are texts like `\"cp313-cp313\"`, `\"cp314-cp314t\"`, `\"cp310-abi3\"`, `version` is a tuple like `(3, 14)`. A tag `cpXY-cpXY` fits only this version in the normal build, `cpXY-cpXYt` only this version in the free-threaded build, `cpXY-abi3` all versions from XY on in the normal build. Return the best tag: an exact one before `abi3`, and among several `abi3` the one with the highest version. If none fits, return `\"source\"`.", `def choose(tags, version, free_threaded=False):
+    return tags[0] if tags else "source"`, `T = ["cp39-abi3", "cp313-cp313", "cp312-abi3", "cp314-cp314t", "cp315-abi3"]
+assert choose(T, (3, 13)) == "cp313-cp313", "exact before abi3"
+assert choose(T, (3, 14)) == "cp312-abi3", "the highest abi3 that is not too new"
+assert choose(T, (3, 11)) == "cp39-abi3"
+assert choose(T, (3, 16)) == "cp315-abi3"
+assert choose(T, (3, 8)) == "source"
+assert choose(T, (3, 14), free_threaded=True) == "cp314-cp314t"
+assert choose(T, (3, 13), free_threaded=True) == "source", "abi3 does not fit free-threaded builds"
+assert choose(["cp314-cp314"], (3, 14), free_threaded=True) == "source"
+assert choose(["cp314-cp314t"], (3, 14)) == "source"
+assert choose([], (3, 14)) == "source"`, `def choose(tags, version, free_threaded=False):
+    stable = []
+    for tag in tags:
+        python, abi = tag.split("-")
+        built = (int(python[2]), int(python[3:]))
+        if abi == python + ("t" if free_threaded else "") and built == version:
+            return tag
+        if abi == "abi3" and not free_threaded and built <= version:
+            stable.append((built, tag))
+    return max(stable)[1] if stable else "source"`],
+],
+/* == end c-extension == */
 };

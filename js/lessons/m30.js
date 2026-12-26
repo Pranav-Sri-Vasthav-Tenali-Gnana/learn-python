@@ -296,4 +296,302 @@ class Gauge:
   cheat: ["Load: `lib = ctypes.CDLL(path)`, on Linux and macOS `CDLL(None)` for the C library.","Always: `lib.f.argtypes = [c_int, c_char_p]` and `lib.f.restype = c_double` (`None` for void).","Struct: `class R(Structure): _fields_ = [(\"ok\", c_uint8), …]`, then compare `sizeof(R)`.","C writes: `r = R(); lib.read(byref(r))`, text into `create_string_buffer(n)`.","Pointer that you own: `restype = c_void_p`, `string_at(p)`, then the free function of the same library.","Callback: `cb = CFUNCTYPE(None, c_double)(f)`, kept in an attribute.","Codes to exceptions: `lib.f.errcheck = check`. During a CDLL call the GIL is released.","cffi: `ffi.cdef(\"…\")`, `ffi.dlopen(…)` (ABI) or `ffi.set_source(…)` (API, with a compiler)."],
 }),
 /* == end ctypes-cffi == */
+/* == c-extension == */
+'c-extension': lesson({
+  min: 38,
+  learn: ["Read and write a function of a C extension","Define a module with a method table and slots","Tell new, borrowed and stolen references apart, and count them","Report errors as NULL with an exception, and clean up on every path","Release the GIL correctly, and say what free-threaded Python changes","Choose between a normal build and the stable ABI"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["py","Python","code","import tide"],["mod","The module","doc","methods and slots"],["ref","References","scale","who owns, who gives back"],["work","Pure C","chip","runs without the GIL"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Now with source code", h: "How does C become a real Python module?", 
+      p: ["The next tide gauge comes with source code, among it `mean_of(const double *v, size_t n)`, which calculates the mean of a million levels in a millisecond. The harbour office wants to write `import tide; tide.mean(levels)`, with a help text, with proper exceptions, and without a page of ctypes declarations. That is an **extension module**: a shared library that is written for Python and speaks its own language, the C API. `math`, `_json` and the core of NumPy are built like this.",
+          "Today few people write one entirely by hand. Cython, PyO3 and pybind11 generate the same calls. But their error messages, their crashes and their rules come from this layer, and whoever has seen it once understands them. There is no compiler on every computer, so the C files of this lesson are shown and not run. Beside them stand programs that call the **real** C API from Python, with `ctypes.pythonapi`. With them you can watch the reference counts."],
+      c: ["key","An extension module is a shared library that knows Python: it takes objects, returns objects and raises exceptions."], on: ["mod"], o: {"mem":{"l":"Now with source code","c":["mean_of() in C","wrapped with the C API and compiled","import tide; tide.mean([4.25, 1.5])"],"hl":[2]}},
+      f: [["mod","mem","good","wrapped with the C API and compiled"]], note: "tide.c → tide.cp314-win_amd64.pyd → import tide", m: ["mean_of() in C","wrapped with the C API and compiled","import tide; tide.mean([4.25, 1.5])"] },
+    { tag: "THEORY", n: "Everything is a PyObject*", h: "What does a Python value look like in C?", 
+      p: ["In C every Python value is a pointer of the type `PyObject *`. At the address stand a **reference count** and a pointer to the type, and behind them the content, which differs from type to type: for a float a C `double`, for a list its length and a pointer to the slots. Your code should not reach into it but use functions: `PyFloat_AsDouble(o)` fetches the double, `PyFloat_FromDouble(d)` creates a new float object, `PyList_Size(o)` gives the length.",
+          "Two rules hold nearly everywhere. A function that returns `PyObject *` returns **NULL** if something went wrong, and in this case an exception is already set. So after each call there is an `if`. And whoever receives a pointer must know whether it was *lent* or *given*, for this decides who has to lower the count again. There is no other help: the C compiler knows neither rule, and a mistake compiles without a warning."],
+      c: ["key","`PyObject *` everywhere. NULL means: failed, an exception is set. Check after every call."], on: ["ref"], o: {"mem":{"l":"Everything is a PyObject*","c":["the Python float 4.25","PyFloat_AsDouble(o)","a C double, with which C can calculate"],"hl":[2]}},
+      f: [["ref","mem","good","PyFloat_AsDouble(o)"]], note: "PyObject *x = PyFloat_FromDouble(4.25);  if (x == NULL) return NULL;", m: ["the Python float 4.25","PyFloat_AsDouble(o)","a C double, with which C can calculate"] },
+    { tag: "CONCEPT", n: "One function", h: "How do you wrap mean_of?", 
+      p: ["A wrapper has three parts: **unpack, calculate, pack**. It takes the module and the arguments as `PyObject *`. First it turns the argument into C values: `PySequence_Tuple(arg)` makes a tuple out of anything that can be iterated, and `PyFloat_AsDouble` reads each element into an array of doubles. Then it calls the pure C function, which knows nothing of Python. In the end it packs the result by `PyFloat_FromDouble` and returns it.",
+          "How the arguments arrive is written in the method table. `METH_O` means exactly one object, `METH_NOARGS` none, and `METH_FASTCALL` an array of pointers, which is the quickest for several. The old `METH_VARARGS` delivers a tuple, which `PyArg_ParseTuple(args, \"Oi\", &obj, &n)` takes apart by a format text. Keep the calculation in a function of its own. So you can test it without Python, and later release the GIL around it, because it touches no object."],
+      c: ["key","Unpack objects into C values, calculate in pure C, pack the result. Keep the middle free of Python."], on: ["work"], o: {"mem":{"l":"One function","c":["a list of floats","tuple → double[] → mean_of → PyFloat_FromDouble","a new Python float"],"hl":[2]}},
+      f: [["work","mem","good","tuple → double[] → mean_of → PyFloat_FromDouble"]], note: "static PyObject *tide_mean(PyObject *module, PyObject *arg)", m: ["a list of floats","tuple → double[] → mean_of → PyFloat_FromDouble","a new Python float"] },
+    { tag: "CONCEPT", n: "The definition", h: "How does import find the function?", 
+      p: ["Three tables describe a module. The **method table** lists name, C function, kind of call and help text. The **slots** say what happens on import: `Py_mod_exec` names a function that adds constants, classes and exceptions. The `PyModuleDef` connects both and carries the name. A single function is visible from outside, `PyInit_tide`. Its name must fit the file, otherwise you read “dynamic module does not define module export function”.",
+          "`PyInit_tide` returns `PyModuleDef_Init(&def)`, and Python then creates the module itself: this is **multi-phase initialisation**, and it has existed since 3.5. The old way, `PyModule_Create`, still works, but such modules cannot be loaded into subinterpreters with their own GIL. Python 3.15 brings a new entry, `PyModExport_tide`, which returns only an array of slots and needs no `PyModuleDef`. Older versions do not know it, so for years libraries will contain both."],
+      c: ["key","Method table + slots + one exported function named after the module. Use multi-phase initialisation."], on: ["mod"], o: {"mem":{"l":"The definition","c":["import tide","finds the file, calls PyInit_tide, runs Py_mod_exec","a module with mean()"],"hl":[2]}},
+      f: [["mod","mem","good","finds the file, calls PyInit_tide, runs Py_mod_exec"]], note: "PyMODINIT_FUNC PyInit_tide(void) { return PyModuleDef_Init(&tide_module); }", m: ["import tide","finds the file, calls PyInit_tide, runs Py_mod_exec","a module with mean()"],
+      table: [["Part","Contains"],["PyMethodDef[]","name, function, METH_O …, help text; ends with an empty row"],["PyModuleDef_Slot[]","Py_mod_exec, Py_mod_gil, Py_mod_multiple_interpreters"],["PyModuleDef","name, help text, size of the state, both tables"],["PyInit_tide","the only name that is visible from outside"]] },
+    { tag: "THEORY", n: "Ownership", h: "New, borrowed or stolen?", 
+      p: ["Each reference has an **owner**, who must give it back once by `Py_DECREF`. At zero the object is freed. The documentation of each function says what you get. **New**: you are the owner now, as with `PyFloat_FromDouble`, `PyList_New`, `PyObject_GetAttr` and almost everything that creates or fetches something. **Borrowed**: somebody else owns it, you may only look, as with `PyList_GetItem`, `PyTuple_GetItem`, and with the arguments of your function.",
+          "**Stolen**: a function takes your reference over, and you must not give it back any more. There are few: `PyList_SetItem`, `PyTuple_SetItem` and `PyModule_AddObject`. If you want to keep something that was borrowed, or return it, make a reference of your own out of it with `Py_INCREF` or `Py_NewRef`. What you return always goes to the caller as a new reference. So in the end every function has a balance: received minus given back or handed on is zero."],
+      c: ["key","New: give it back once. Borrowed: look only, or Py_INCREF. Stolen: it is no longer yours."], on: ["ref"], o: {"mem":{"l":"Ownership","c":["PyList_New, Py_INCREF(item), PyList_SetItem","own, own, handed over to the list","one DECREF on the list frees both"],"hl":[2]}},
+      f: [["ref","mem","good","own, own, handed over to the list"]], note: "Py_DECREF(o)  Py_XDECREF(o)  Py_NewRef(o)  Py_CLEAR(self->o)", m: ["PyList_New, Py_INCREF(item), PyList_SetItem","own, own, handed over to the list","one DECREF on the list frees both"] },
+    { tag: "PROBLEM", n: "One too many", h: "What do wrong counts look like?", 
+      p: ["Forget a `Py_DECREF`, and the object is never freed. The program is right, only the memory grows, by a float per call. This is a **leak**, and it happens above all on the error paths, because nobody tests them: the `return NULL` in the middle of a function, three lines after a `PyList_New`. The opposite is worse. One `Py_DECREF` too many frees an object that others still use. The memory is given to a new object, and later somebody finds a string where a list had been.",
+          "Such a crash happens far away from its cause, often in the garbage collector. Tools help: a debug build of Python counts all references, and `python -X showrefcount` prints the total; the test suite option `-R` repeats a test and compares. `sys.getrefcount` before and after 1,000 calls is a simple test for everybody. Since 3.12 `None`, `True` and small numbers are **immortal**, and their count does not move, so test with an object of your own."],
+      c: ["warn","A missing DECREF leaks, one too many destroys the memory of others. Test the error paths too."], bad: ["ref"], o: {"mem":{"l":"One too many","c":["Py_DECREF twice on one reference","the object is freed while a list still points to it","a crash, later and somewhere else"],"hl":[2]}},
+      f: [["ref","mem","bad","the object is freed while a list still points to it"]], note: "before = sys.getrefcount(x); f(x); sys.getrefcount(x) == before", m: ["Py_DECREF twice on one reference","the object is freed while a list still points to it","a crash, later and somewhere else"] },
+    { tag: "PROBLEM", n: "Lent and lost", h: "When does a borrowed reference become dangerous?", 
+      p: ["You take `item = PyList_GetItem(list, 0)`, borrowed, and call `PyFloat_AsDouble(item)`. This is harmless for a float. But the element can be an object of a class with `__float__`, and this method is **Python code that may do anything**, for example `levels.clear()`. Now the list has let go of the object, its count is zero, and your pointer leads into freed memory. The same can happen with every `Py_DECREF`, since it may run a `__del__`.",
+          "There are three remedies. Hold a reference of your own while you work with it: `Py_INCREF` right after fetching. Since 3.13 there is `PyList_GetItemRef`, which gives a new reference from the start, and `PyDict_GetItemRef` for dicts. Or take a copy that nobody else can change: `PySequence_Tuple(arg)` creates a tuple that holds all the elements. In free-threaded Python this is no longer a rare case, for another thread can change the list at any moment."],
+      c: ["warn","Between borrowing and using, no foreign code may run. If in doubt, take a reference of your own."], bad: ["ref"], o: {"mem":{"l":"Lent and lost","c":["borrowed item, then its __float__ clears the list","the object is freed while you use it","PyList_GetItemRef prevents it"],"hl":[2]}},
+      f: [["ref","mem","bad","the object is freed while you use it"]], note: "PyObject *item = PyList_GetItemRef(list, i);  /* new, 3.13 */", m: ["borrowed item, then its __float__ clears the list","the object is freed while you use it","PyList_GetItemRef prevents it"] },
+    { tag: "CONCEPT", n: "Errors", h: "How does C raise an exception?", 
+      p: ["There is no `raise` and no `finally`. You set the exception, `PyErr_SetString(PyExc_ValueError, \"no readings\")`, and return NULL. The interpreter sees the NULL and raises in the Python code. If a function that you called has failed, it has already set one, so only return NULL. If you return NULL without an exception, you get `SystemError: … returned NULL without setting an exception`; with a value **and** a set exception it is a SystemError as well.",
+          "A few functions return a number, and then −1 can be a true value: `PyFloat_AsDouble(o)` returns −1.0 on error, and −1.0 is a possible level too. So ask in addition: `if (x == -1.0 && PyErr_Occurred())`. For cleaning up C programmers use `goto done`: all exits lead to one place at the end, where everything is given back. The variables start with NULL, and `Py_XDECREF` ignores a NULL. It looks old-fashioned and is the safest pattern."],
+      c: ["key","Set the exception, return NULL, and clean up in one place at the end with `goto done`."], on: ["work"], o: {"mem":{"l":"Errors","c":["[\"x\"]","PyFloat_AsDouble sets TypeError, goto done, return NULL","TypeError in Python, nothing leaked"],"hl":[2]}},
+      f: [["work","mem","good","PyFloat_AsDouble sets TypeError, goto done, return NULL"]], note: "if (x == -1.0 && PyErr_Occurred()) goto done;", m: ["[\"x\"]","PyFloat_AsDouble sets TypeError, goto done, return NULL","TypeError in Python, nothing leaked"] },
+    { tag: "CONCEPT", n: "Without the GIL", h: "How do you use several cores?", 
+      p: ["While C code runs, it holds the GIL, and all other Python threads wait. For a millisecond nobody notices. For two seconds the whole server stands still. So let it go around the pure calculation: `Py_BEGIN_ALLOW_THREADS` in front, `Py_END_ALLOW_THREADS` behind. Then four threads with four arrays really use four cores, and that is how NumPy, `zlib` and `hashlib` do it for large data.",
+          "The condition is strict: between the two lines you must not touch **any** Python object. No `Py_DECREF`, no `PyErr_SetString`, no `PyList_GetItem`, not even a look at a count. Copy the values into a C array before, or hold a buffer such as `memoryview`, whose memory stays where it is. Errors are stored in a C variable and reported afterwards. The other direction exists too: if a thread made by C wants to call Python, it first needs `PyGILState_Ensure()`."],
+      c: ["key","Release the GIL only around code that touches no Python object. Unpack before, pack and report after."], on: ["work"], o: {"mem":{"l":"Without the GIL","c":["four threads, each with 10 million doubles","ALLOW_THREADS around mean_of","four cores work at once"],"hl":[2]}},
+      f: [["work","mem","good","ALLOW_THREADS around mean_of"]], note: "Py_BEGIN_ALLOW_THREADS  m = mean_of(values, n);  Py_END_ALLOW_THREADS", m: ["four threads, each with 10 million doubles","ALLOW_THREADS around mean_of","four cores work at once"] },
+    { tag: "CONCEPT", n: "No GIL at all", h: "What does free-threaded Python demand?", v: "Python 3.13", 
+      p: ["In the free-threaded build, officially supported since 3.14, there is no GIL that protects your global variables. A module has to say that it can live with this: the slot `Py_mod_gil` with `Py_MOD_GIL_NOT_USED`. Without this line Python **switches the GIL on again** for the whole process when it imports your module, and prints a warning. So one old extension takes away the parallel threads of the whole program. It is correct, only slow.",
+          "Before you write the line, clean up. Global `static PyObject *` variables belong into the **module state**, a struct for each module that `PyModule_GetState` returns. What several threads change needs a lock: `PyMutex` exists since 3.13, and `Py_BEGIN_CRITICAL_SECTION(obj)` locks one object. Borrowed references become new ones. The same cleaning up helps with subinterpreters, where a second copy of your module must not share anything with the first."],
+      c: ["key","No global state, locks where threads change something, then `Py_MOD_GIL_NOT_USED`. Otherwise the GIL comes back."], on: ["mod"], o: {"mem":{"l":"No GIL at all","c":["a module without the slot in 3.14t","import switches the GIL on, with a RuntimeWarning","correct, but no parallel threads"],"hl":[2]}},
+      f: [["mod","mem","good","import switches the GIL on, with a RuntimeWarning"]], note: "{Py_mod_gil, Py_MOD_GIL_NOT_USED}", m: ["a module without the slot in 3.14t","import switches the GIL on, with a RuntimeWarning","correct, but no parallel threads"] },
+    { tag: "TRADE-OFF", n: "The stable ABI", h: "How many wheels do you have to build?", 
+      p: ["A module that was compiled for 3.13 does not run on 3.14, since structs and functions change from version to version. So the file name contains it: `tide.cp314-win_amd64.pyd`. With five Python versions and six platforms you build 30 wheels. If you define `Py_LIMITED_API` before the include, the compiler allows only functions that are promised for ever: the **limited API**. The result has the tag `abi3` and runs on this version and **all later ones**. 30 wheels become six.",
+          "The price: some macros that reach into structs are missing, `PyTuple_GET_ITEM` for example, and calls are a little slower. For a wrapper around long calculations this does not matter. The free-threaded builds had no stable ABI until 3.14 and needed wheels of their own, `cp314t`. Python 3.15 adds **abi3t** for them (PEP 803), and a wheel can carry both tags. Cython and PyO3 can build for the limited API with one switch."],
+      c: ["key","Limited API → one abi3 wheel per platform for all later versions. Free-threaded builds: abi3t since 3.15."], on: ["mod"], o: {"mem":{"l":"The stable ABI","c":["5 versions × 6 platforms","#define Py_LIMITED_API 0x030c0000","6 wheels: cp312-abi3-…"],"hl":[2]}},
+      f: [["mod","mem","good","#define Py_LIMITED_API 0x030c0000"]], note: "tide-1.0-cp312-abi3-win_amd64.whl   # 3.12, 3.13, 3.14, 3.15 …", m: ["5 versions × 6 platforms","#define Py_LIMITED_API 0x030c0000","6 wheels: cp312-abi3-…"] },
+    { tag: "CONCEPT", n: "Building", h: "How does tide.c become a wheel?", 
+      p: ["You need a C compiler: MSVC Build Tools on Windows, Xcode tools on a Mac, gcc or clang on Linux. The rest stands in `pyproject.toml`: a build system, for example setuptools with an `Extension(\"tide\", [\"tide.c\"])`, or meson-python and scikit-build-core for larger projects. `pip install .` compiles and installs, `python -m build` makes a wheel. `distutils` was removed in 3.12, so old instructions with it no longer work.",
+          "Users should never have to compile. If no wheel fits, pip takes the source package and calls the compiler on their computer, and then come the famous error messages with 200 lines. So **cibuildwheel** builds the wheels for all platforms in GitHub Actions, tests them, and on Linux `auditwheel` checks that the library fits old distributions, `manylinux`. Test with a debug build or AddressSanitizer in CI as well, because a wrong reference count passes most normal tests."],
+      c: ["key","Extension in pyproject.toml, wheels from cibuildwheel, so that no user needs a compiler."], on: ["py"], o: {"mem":{"l":"Building","c":["tide.c + pyproject.toml","cibuildwheel in CI","wheels for Windows, macOS, manylinux"],"hl":[2]}},
+      f: [["py","mem","good","cibuildwheel in CI"]], note: "[build-system] requires = [\"setuptools>=77\"]", m: ["tide.c + pyproject.toml","cibuildwheel in CI","wheels for Windows, macOS, manylinux"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A module consists of a method table, slots and one exported function. Each wrapper unpacks, calculates and packs. After every call check for NULL, and clean up in one place. Every reference has one owner: new ones are given back, borrowed ones only looked at, stolen ones forgotten. Release the GIL only around code without Python objects. Keep state in the module, declare `Py_mod_gil`, and use the limited API if you want few wheels.",
+          "Is it worth it by hand? For a small, stable module without dependencies, yes, and for reading the code of others always. Otherwise the 60 lines for one function are a lot, and 50 of them deal with types, counts and errors: work that a machine does better. The harbour office asks for ten more functions next week. So the next lesson looks at a language that looks like Python and writes this C code by itself: Cython."],
+      c: ["key","NULL checks, one owner per reference, one exit, no objects without the GIL, limited API."], on: ["mod"], o: {"mem":{"l":"The rules","c":["one function by hand","10 lines of work, 50 lines of care","let a tool write the care"],"hl":[2]}},
+      f: [["mod","mem","good","10 lines of work, 50 lines of care"]], note: "unpack → release → calculate → take → pack", m: ["one function by hand","10 lines of work, 50 lines of care","let a tool write the care"],
+      table: [["You see","You do"],["“new reference”","Py_DECREF once, or return it"],["“borrowed reference”","only look, or Py_INCREF"],["“steals a reference”","do not give it back"],["NULL or −1","goto done, return NULL"],["long calculation in pure C","Py_BEGIN_ALLOW_THREADS"]] },
+  ],
+  code: { title: 'PYTHON', name: "references.py", local: "calls the C API of this Python", src: `import sys, weakref
+from ctypes import c_ssize_t, c_void_p, pythonapi as api          # the real C API
+
+def declare(name, result, *arguments):
+    f = getattr(api, name)
+    f.restype, f.argtypes = result, arguments
+    return f
+
+Py_INCREF, Py_DECREF = declare("Py_IncRef", None, c_void_p), declare("Py_DecRef", None, c_void_p)
+PyList_New = declare("PyList_New", c_void_p, c_ssize_t)                             # new
+PyList_GetItem = declare("PyList_GetItem", c_void_p, c_void_p, c_ssize_t)           # borrowed
+PyList_GetItemRef = declare("PyList_GetItemRef", c_void_p, c_void_p, c_ssize_t)     # new, since 3.13
+PyList_SetItem = declare("PyList_SetItem", None, c_void_p, c_ssize_t, c_void_p)     # steals
+
+class Reading: pass
+r = Reading()
+start = sys.getrefcount(r)
+def more(): return sys.getrefcount(r) - start                       # owners in addition to the variable r
+
+levels = PyList_New(1)                                              # we own the list
+Py_INCREF(id(r))                                                    # a reference for the list …
+PyList_SetItem(levels, 0, id(r))                                    # … which SetItem takes over
+print("stored in the list:   ", more())
+item = PyList_GetItem(levels, 0)
+print("PyList_GetItem:       ", more(), "(borrowed)")
+item = PyList_GetItemRef(levels, 0)
+print("PyList_GetItemRef:    ", more(), "(new, must be given back)")
+Py_DECREF(item)
+print("after Py_DECREF:      ", more())
+Py_DECREF(levels)                                                   # count 0: the list goes and lets go of its item
+print("list freed:           ", more())
+
+watch = weakref.ref(r)
+Py_INCREF(id(r))                                                    # nobody will ever give this one back
+del r
+print("leak, still alive:    ", watch() is not None)
+Py_DECREF(id(watch()))
+print("given back, alive:    ", watch() is not None)
+before = sys.getrefcount(None)
+for _ in range(1000): Py_INCREF(id(None))
+print("None is immortal:     ", sys.getrefcount(None) == before)`, out: `stored in the list:    1
+PyList_GetItem:        1 (borrowed)
+PyList_GetItemRef:     2 (new, must be given back)
+after Py_DECREF:       1
+list freed:            0
+leak, still alive:     True
+given back, alive:     False
+None is immortal:      True
+` },
+  codes: [{ title: 'PYTHON', name: "mean_like_c.py", local: "calls the C API of this Python", src: `import sys
+from ctypes import c_double, c_ssize_t, c_void_p, py_object, pythonapi as api
+
+def declare(name, result, *arguments):
+    f = getattr(api, name)
+    f.restype, f.argtypes = result, arguments
+    return f
+
+Py_DECREF = declare("Py_DecRef", None, c_void_p)
+PySequence_Tuple = declare("PySequence_Tuple", c_void_p, py_object)              # new
+PyTuple_Size = declare("PyTuple_Size", c_ssize_t, c_void_p)
+PyTuple_GetItem = declare("PyTuple_GetItem", c_void_p, c_void_p, c_ssize_t)      # borrowed
+PyFloat_AsDouble = declare("PyFloat_AsDouble", c_double, c_void_p)
+live = 0
+
+def tide_mean(arg):
+    """Line by line what tide.c does. pythonapi raises as soon as the C function has set an exception."""
+    global live
+    seq = PySequence_Tuple(arg)                                     # a copy that nobody else can change
+    live += 1
+    try:                                                            # in C: goto done
+        n = PyTuple_Size(seq)
+        if n == 0: raise ValueError("no readings")
+        values = (c_double * n)()
+        for i in range(n):
+            values[i] = PyFloat_AsDouble(PyTuple_GetItem(seq, i))
+        return sum(values) / n                                      # in C: without the GIL
+    finally:
+        Py_DECREF(seq)                                              # done: one place for all paths
+        live -= 1
+
+class Sly:
+    def __float__(self):
+        levels.clear()                                              # foreign code runs in the middle
+        return 1.0
+
+for data in ([4.25, 1.5, 0.25], range(5), [], [1.0, "x"], 7):
+    try: print(f"{str(data):18} {tide_mean(data)}")
+    except (TypeError, ValueError) as e: print(f"{str(data):18} {type(e).__name__}: {e}")
+levels = [3.0, Sly(), 5.0]
+print("a list that clears itself:", tide_mean(levels), levels)
+
+class Level(float): pass
+x = Level(2.5)
+before = sys.getrefcount(x)
+for _ in range(1000):
+    tide_mean([x])
+    try: tide_mean([x, "bad"])
+    except TypeError: pass
+print("leaked per 1,000 calls:", sys.getrefcount(x) - before, " open tuples:", live)`, out: `[4.25, 1.5, 0.25]  2.0
+range(0, 5)        2.0
+[]                 ValueError: no readings
+[1.0, 'x']         TypeError: must be real number, not str
+7                  TypeError: 'int' object is not iterable
+a list that clears itself: 3.0 []
+leaked per 1,000 calls: 0  open tuples: 0
+` }, { title: 'PYTHON', name: "which_wheel.py", src: `def fits(tag, version, free_threaded=False):
+    """Would this wheel run? tag: 'cp312-abi3' as in the file name; version: (3, 14)."""
+    python, abi = tag.split("-")
+    built_for = (int(python[2]), int(python[3:]))
+    kinds = abi.split(".")
+    if "abi3t" in kinds and version >= (3, 15) and built_for <= version: return True     # both kinds of build
+    if free_threaded: return abi == f"{python}t" and built_for == version
+    return "abi3" in kinds and built_for <= version or abi == python and built_for == version
+
+pythons = [((3, 12), False), ((3, 13), False), ((3, 14), False), ((3, 14), True), ((3, 15), False), ((3, 15), True)]
+print(f"{'':18}", *(f"{a}.{b}{'t' if t else ' '}" for (a, b), t in pythons))
+for tag in ("cp314-cp314", "cp314-cp314t", "cp312-abi3", "cp315-abi3.abi3t"):
+    print(f"{tag:18}", *("  yes" if fits(tag, *p) else "    -" for p in pythons))
+
+versions, platforms = 5, 6
+print("wheels per release:", versions * platforms, "or with abi3:", platforms)`, out: `                   3.12  3.13  3.14  3.14t 3.15  3.15t
+cp314-cp314            -     -   yes     -     -     -
+cp314-cp314t           -     -     -   yes     -     -
+cp312-abi3           yes   yes   yes     -   yes     -
+cp315-abi3.abi3t       -     -     -     -   yes   yes
+wheels per release: 30 or with abi3: 6
+` }, { title: 'C', name: "tide.c", src: `#define PY_SSIZE_T_CLEAN
+#include <Python.h>
+
+/* Pure C: knows nothing of Python, can be tested alone and may run without the GIL */
+static double mean_of(const double *v, Py_ssize_t n) {
+    double sum = 0.0;
+    for (Py_ssize_t i = 0; i < n; i++) sum += v[i];
+    return sum / (double)n;
+}
+
+static PyObject *tide_mean(PyObject *module, PyObject *arg) {       /* arg is borrowed */
+    PyObject *result = NULL;
+    double *values = NULL;
+    double mean;
+    PyObject *seq = PySequence_Tuple(arg);                          /* new: a copy nobody can change */
+    if (seq == NULL) return NULL;                                   /* TypeError is already set */
+    Py_ssize_t n = PyTuple_Size(seq);
+    if (n == 0) { PyErr_SetString(PyExc_ValueError, "no readings"); goto done; }
+    values = PyMem_Malloc(n * sizeof(double));
+    if (values == NULL) { PyErr_NoMemory(); goto done; }
+    for (Py_ssize_t i = 0; i < n; i++) {
+        values[i] = PyFloat_AsDouble(PyTuple_GetItem(seq, i));      /* item borrowed, the tuple holds it */
+        if (values[i] == -1.0 && PyErr_Occurred()) goto done;
+    }
+    Py_BEGIN_ALLOW_THREADS                                          /* from here no Python object */
+    mean = mean_of(values, n);
+    Py_END_ALLOW_THREADS
+    result = PyFloat_FromDouble(mean);                              /* new, goes to the caller */
+done:
+    PyMem_Free(values);                                             /* may be NULL */
+    Py_DECREF(seq);
+    return result;
+}
+
+static PyMethodDef tide_methods[] = {
+    {"mean", tide_mean, METH_O, PyDoc_STR("mean(levels) -> float")},
+    {NULL, NULL, 0, NULL}
+};
+
+static int tide_exec(PyObject *module) {                            /* runs once per import */
+    return PyModule_AddIntConstant(module, "MAX_STATIONS", 64);     /* 0, or -1 with an exception */
+}
+
+static PyModuleDef_Slot tide_slots[] = {
+    {Py_mod_exec, tide_exec},
+#if PY_VERSION_HEX >= 0x030C0000
+    {Py_mod_multiple_interpreters, Py_MOD_PER_INTERPRETER_GIL_SUPPORTED},
+#endif
+#if PY_VERSION_HEX >= 0x030D0000
+    {Py_mod_gil, Py_MOD_GIL_NOT_USED},
+#endif
+    {0, NULL}
+};
+
+static struct PyModuleDef tide_module = {
+    PyModuleDef_HEAD_INIT, .m_name = "tide", .m_doc = PyDoc_STR("Tide levels."),
+    .m_size = 0, .m_methods = tide_methods, .m_slots = tide_slots
+};
+
+PyMODINIT_FUNC PyInit_tide(void) { return PyModuleDef_Init(&tide_module); }` }, { title: 'C', name: "tide_315.c", src: `/* The same definition for Python 3.15 and later: no PyModuleDef, only slots (PEP 793) */
+PyABIInfo_VAR(abi_info);
+
+static PySlot tide_slots[] = {
+    PySlot_STATIC_DATA(Py_mod_abi, &abi_info),                      /* checked at import: does the build fit? */
+    PySlot_STATIC_DATA(Py_mod_name, "tide"),
+    PySlot_STATIC_DATA(Py_mod_methods, tide_methods),
+    PySlot_FUNC(Py_mod_exec, tide_exec),
+    PySlot_DATA(Py_mod_gil, Py_MOD_GIL_NOT_USED),
+    PySlot_END
+};
+
+PyMODEXPORT_FUNC PyModExport_tide(void) { return tide_slots; }` }, { title: 'TOML', name: "pyproject.toml", src: `[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tide"
+version = "1.0"
+requires-python = ">=3.12"
+
+[[tool.setuptools.ext-modules]]
+name = "tide"
+sources = ["tide.c"]
+define-macros = [["Py_LIMITED_API", "0x030c0000"]]
+py-limited-api = true
+
+[tool.distutils.bdist_wheel]
+py-limited-api = "cp312"        # the wheel gets the name …-cp312-abi3-…
+
+[tool.cibuildwheel]
+build = "cp312-*"               # one build per platform is enough
+test-command = "python -c \\"import tide; assert tide.mean([1, 3]) == 2\\""` }],
+  quiz: [["`PyList_GetItem` returns a borrowed reference. What do you do when you only read it?",["Call Py_DECREF","Nothing","Call free()"],1,"It belongs to the list. If foreign code can run in between, take a reference of your own."],["Your function has to report an error. What does it return?",["NULL, after setting an exception","Py_None","-1 without anything else"],0,"NULL without an exception becomes a SystemError."],["What is forbidden between Py_BEGIN_ALLOW_THREADS and Py_END_ALLOW_THREADS?",["Loops","malloc","Touching any Python object"],2,"Without the GIL another thread may be changing it. That includes reference counts."]],
+  cheat: ["Wrapper: `static PyObject *f(PyObject *module, PyObject *arg)`: unpack, calculate, pack.","Error: `PyErr_SetString(PyExc_ValueError, \"…\"); goto done;` … `return NULL`.","New → `Py_DECREF` once. Borrowed → look, or `Py_INCREF`. Stolen (`PyList_SetItem`) → no longer yours.","`-1` can be a value: `if (x == -1.0 && PyErr_Occurred())`.","Foreign code (`__float__`, `__del__`) may change the list: `PyList_GetItemRef` (3.13) or `PySequence_Tuple`.","`Py_BEGIN_ALLOW_THREADS … Py_END_ALLOW_THREADS` around pure C only.","Slots: `Py_mod_exec`, `Py_mod_gil: Py_MOD_GIL_NOT_USED`, state in the module instead of `static`.","`Py_LIMITED_API` → `abi3` wheel for all later versions; `abi3t` for free-threaded builds since 3.15."],
+}),
+/* == end c-extension == */
 };
