@@ -989,4 +989,253 @@ def traps(text):
     return found`],
 ],
 /* == end toml-yaml-ini == */
+/* == xml-python == */
+'xml-python': [
+  ["m", "Which parts does an `Element` of ElementTree have?", ["Name, value, type","`tag`, `attrib`, `text`, `tail` and its children","`key`, `value`, `parent`","`nodeName`, `nodeValue`, `childNodes`"], 1, "There is no way to the parent. The last answer describes `minidom`."],
+  ["m", "Why do you hand the parser bytes and not a decoded string?", ["Bytes are shorter","Strings are not allowed","The first line of the file names the encoding, and the parser obeys it","Otherwise attributes are missing"], 2, "If you decode yourself, you may guess the wrong encoding."],
+  ["m", "`root` is `<orders>`. What does `root.find(\"orders/order\")` return?", ["`None`, because the path starts below `root`","The first order","A list of all orders","A SyntaxError"], 0, "`root.find(\"order\")` is right: the element’s own name is not part of the path."],
+  ["m", "How do you find all `item` elements at any depth?", ["`root.findall(\"item\")`","`root.findall(\"/item\")`","`root.find(\"*item\")`","`root.findall(\".//item\")`"], 3, "Without `.//` only direct children are searched. `root.iter(\"item\")` works as well."],
+  ["m", "`<note/>` exists. Why is `if order.find(\"note\"):` still not fulfilled?", ["`find` returns None for empty elements","An element without children counts as false","The text is missing","`note` is a reserved word"], 1, "Write `is not None`. Since 3.12 there is a DeprecationWarning."],
+  ["m", "What does `findtext(\"note\")` return if `<note/>` is empty, and if it is missing?", ["`None` and `None`","`None` and `\"\"`","`\"\"` and `None`","`\"\"` and an AttributeError"], 2, "So `findtext` tells them apart. `.text` of the empty element is None."],
+  ["m", "Where does ElementTree put “ please” in `<p>Pay <b>today</b> please</p>`?", ["In the `tail` of `b`","In the `text` of `p`","In a text node of its own","It is lost"], 0, "The tail is the text behind an element. `itertext()` collects everything."],
+  ["m", "You remove `<b>` from the paragraph with `p.remove(b)`. What else disappears?", ["Nothing","The text before it","All children","The text behind it, since it is the tail of `b`"], 3, "If you want to keep it, first add it to the text before."],
+  ["m", "The root has `xmlns=\"urn:shop:v2\"`. What is the `tag` of a child `<item>`?", ["`item`","`{urn:shop:v2}item`","`s:item`","`urn:shop:v2/item`"], 1, "The full name contains the address in braces, therefore `find(\"item\")` finds nothing."],
+  ["m", "The partner changes the prefix from `p:` to `x:`, but not the address. What must you change?", ["All paths","The dictionary with the abbreviations","Nothing","The schema"], 2, "The prefix is only an abbreviation inside the file. Your dictionary has abbreviations of its own."],
+  ["m", "`<order xmlns=\"urn:shop:v2\" id=\"7\">`: how do you read the attribute?", ["`order.get(\"id\")`","`order.get(\"{urn:shop:v2}id\")`","`order.find(\"id\")`","`order.get(\"s:id\", NS)`"], 0, "Attributes without a prefix belong to no namespace."],
+  ["m", "What makes `iterparse` economical with memory?", ["The `end` event alone","A small buffer","`events=(\"start\",)`","That you remove finished elements, for example with `root.clear()`"], 3, "Otherwise the entire tree is still built."],
+  ["m", "Why should you not read the text of an element at the `start` event?", ["It is always None","The rest of the element may not have been read yet","The text is only there in bytes","`start` comes after `end`"], 1, "Only tag and attributes are certain. Everything is complete at `end`."],
+  ["m", "What happens with `ET.Element(\"item\", n=1)`?", ["The 1 is turned into a text","A TypeError at once","It succeeds, and writing raises a TypeError","The attribute is left out"], 2, "Attributes and texts must be `str`. The mistake shows up late, so convert when building."],
+  ["m", "What does `ET.tostring(ET.fromstring(\"<a>ü</a>\"))` return?", ["`b'<a>&#252;</a>'`","`'<a>ü</a>'`","`b'<a>\\xc3\\xbc</a>'`","A UnicodeEncodeError"], 0, "Without `encoding` you get ASCII bytes. `encoding=\"unicode\"` gives a str."],
+  ["m", "Why is `f\"<name>{name}</name>\"` a security hole?", ["f-strings run code","It is only slow","XML forbids variables","The name can contain tags and add elements of its own"], 3, "It is injection. The library escapes `<`, `>` and `&`."],
+  ["m", "What is XXE?", ["An encoding error","An external entity that makes the parser read files or addresses","A very large attribute","An error in the schema"], 1, "`<!ENTITY x SYSTEM \"file:///etc/passwd\">`. In ElementTree this ends with a ParseError."],
+  ["m", "How does billion laughs work?", ["With a very large file","With endless nesting of elements","Entities refer to entities, and each level multiplies the text","With many requests at the same time"], 2, "A few hundred characters become gigabytes, so a limit on the file size does not help."],
+  ["m", "What does expat do against billion laughs since 2.4.1?", ["It stops if the output is more than 100 times the input and more than 8 MB","It forbids every entity","It limits the depth to 10","Nothing"], 0, "Below 8 MB the text still passes. Refusing the document type is better."],
+  ["m", "Which measure stops XXE and billion laughs at the same time?", ["A regular expression that looks for `file://`","A limit on the file size","A schema","Refusing every document type (DOCTYPE)"], 3, "Both need entities, and these are defined in the document type."],
+  ["o", `import xml.etree.ElementTree as ET
+p = ET.fromstring("<p>a<b>c</b>d<b/>e</p>")
+print(p.text, p[0].tail, p[1].text, p[1].tail, "".join(p.itertext()))`, ["a d None e acde","acde d None e acde","a c d e acde","a d  e ace"], 0, "The text of p ends at the first child. The rest hangs on the children as tails."],
+  ["o", `import xml.etree.ElementTree as ET
+r = ET.fromstring('<a xmlns="urn:x" n="1"><b/></a>')
+print(r.tag, r.find("b"), r.find("{*}b") is not None, r.get("n"))`, ["a None True 1","{urn:x}a None True 1","{urn:x}a None False None","{urn:x}a <Element 'b'> True 1"], 1, "The namespace is part of the name of elements, but not of attributes without a prefix."],
+  ["o", `import xml.etree.ElementTree as ET
+r = ET.fromstring("<a><b>1</b><c><b>2</b></c><b>3</b></a>")
+print([e.text for e in r.findall("b")], [e.text for e in r.iter("b")], r.find("b[2]").text)`, ["['1', '2', '3'] ['1', '2', '3'] 2","['1', '3'] ['1', '3'] 3","['1', '3'] ['1', '2', '3'] 3","['1', '3'] ['1', '2', '3'] 2"], 2, "`findall(\"b\")` sees direct children, `iter` all levels. `b[2]` is the second b among them."],
+  ["o", `import xml.etree.ElementTree as ET
+r = ET.fromstring("<o><n/><m>5</m></o>")
+print(r.find("n").text, repr(r.findtext("n")), r.findtext("x"), r.findtext("x", "0"), r.findtext("m") * 2)`, ["'' '' None 0 55","None None None 0 10","None '' '' 0 55","None '' None 0 55"], 3, "Empty: `.text` is None, `findtext` gives an empty text. Values are texts, so 55."],
+  ["o", `import xml.etree.ElementTree as ET
+r = ET.fromstring("<a><b/></a>")
+b = r.find("b")
+print(b is not None, len(b), len(r), r.find("c") is None)`, ["True 0 1 True","False 0 1 True","True 1 1 False","True 0 2 True"], 0, "`len` counts the children. The element exists although it is empty."],
+  ["o", `import xml.etree.ElementTree as ET
+p = ET.fromstring("<p>x<i>y</i>z</p>")
+p.remove(p.find("i"))
+print(ET.tostring(p, encoding="unicode"))`, ["<p>xz</p>","<p>x</p>","<p>xyz</p>","<p />"], 1, "The z is the tail of `i` and goes with it."],
+  ["o", `import xml.etree.ElementTree as ET
+for s in ("<a>1 < 2</a>", "<a>1 &lt; 2</a>", "<a><![CDATA[1 < 2]]></a>"):
+    try:
+        print(ET.fromstring(s).text, end=" | ")
+    except ET.ParseError:
+        print("error", end=" | ")`, ["1 < 2 | 1 < 2 | 1 < 2 |","error | 1 &lt; 2 | 1 < 2 |","error | 1 < 2 | 1 < 2 |","error | 1 < 2 | <![CDATA[1 < 2]]> |"], 2, "A bare `<` is forbidden. Escaped or in CDATA the text is the same afterwards."],
+  ["o", `import io
+import xml.etree.ElementTree as ET
+f = io.BytesIO(b"<r><i>1</i><i>2</i></r>")
+print([(e, el.tag) for e, el in ET.iterparse(f)])`, ["[('start', 'r'), ('end', 'i'), ('end', 'i')]","[('end', 'r'), ('end', 'i'), ('end', 'i')]","[('start', 'i'), ('start', 'i'), ('start', 'r')]","[('end', 'i'), ('end', 'i'), ('end', 'r')]"], 3, "Without `events` only `end` is reported, and the root ends last."],
+  ["o", `import xml.etree.ElementTree as ET
+r = ET.Element("a", k="1")
+ET.SubElement(r, "b").text = "x & y"
+print(ET.tostring(r, encoding="unicode"), len(r))`, ["<a k=\"1\"><b>x &amp; y</b></a> 1","<a k=\"1\"><b>x & y</b></a> 1","<a k=\"1\">x &amp; y<b /></a> 0","<a k=\"1\"><b>x &amp; y</b></a> 2"], 0, "`SubElement` returns the child, so the text belongs to b. Escaping happens when writing."],
+  ["o", `import xml.etree.ElementTree as ET
+try:
+    ET.fromstring('<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>')
+except Exception as e:
+    print(type(e).__name__, isinstance(e, ValueError), isinstance(e, SyntaxError))`, ["ValueError True False","ParseError False True","ParseError True False","FileNotFoundError False False"], 1, "ElementTree does not fetch it. ParseError is derived from SyntaxError, so `except ValueError` misses it."],
+  ["o", `import xml.etree.ElementTree as ET
+a = ET.fromstring('<a x="1" y="2"/>')
+b = ET.fromstring("<a  y='2' x='1'></a>")
+print(a == b, a.attrib == b.attrib, ET.canonicalize(ET.tostring(a)) == ET.canonicalize(ET.tostring(b)))`, ["True True True","False False True","False True True","False True False"], 2, "Elements compare by identity. For the contents compare the canonical form."],
+  ["o", `from xml.sax.saxutils import escape, quoteattr
+print(escape("a < b & c"), quoteattr("x"), escape("&lt;"))`, ["a &lt; b & c \"x\" &lt;","a &lt; b &amp; c \"x\" &amp;lt;","a &lt; b &amp; c x &lt;","a < b & c 'x' &amp;lt;"], 1, "`quoteattr` adds the quotes. Whoever escapes twice gets `&amp;lt;`."],
+  ["t", "Explain XXE: how does it work, what can be reached with it, and how do Python’s parsers behave?", "An XML document can define entities in its document type, and an external entity points to a file or an address. A parser that resolves it inserts the contents. If the program shows the text somewhere, the attacker reads files of the server; with http addresses it reaches services inside the network, such as the metadata service of a cloud. ElementTree does not fetch external entities and raises a ParseError, xml.sax has ignored them since 3.7.1, lxml resolved local files by default before version 5. I refuse every document type, with defusedxml or a small TreeBuilder, and do not rely on defaults."],
+  ["t", "What is billion laughs, and why is a limit on the upload size not enough?", "It is an attack with entities that use each other: the first is a short word, the second ten times the first, the third ten times the second. With ten levels a file of about 500 characters becomes three gigabytes of text in memory. The size of the file says nothing about the size of the result, so a limit on the upload does not help. Expat since 2.4.1 stops if the output is more than a hundred times the input and above 8 MB, but many parallel requests just below that still hurt. As data between companies need no document type, I refuse it altogether."],
+  ["t", "How do you process an XML file of 4 GB?", "With iterparse. I fetch the root with the first start event, and at each end event of a record I turn the element into a checked object, hand it on, and then call root.clear(), so that finished records do not stay in the tree. That keeps memory constant. The records go into the database in blocks, with an upsert by their number, so that a second run is harmless. A file that breaks off raises a ParseError only at the end, so I decide beforehand whether the part before may stay, or load everything into a staging table. At the end I compare count and sum."],
+  ["t", "`find` returns None although you see the element in the file. What do you check?", "First I print root.tag. If there is an address in braces, the file has a namespace, and every name belongs to it, so I search with a dictionary of abbreviations, or with `{*}name` for a quick look. Next I check the depth: a path without `.//` sees only direct children, and the name of the element itself does not belong in it. Then spelling and case, since XML distinguishes them. Finally I look at whether it really is the same file. Afterwards I write a test with a sample file of the partner, so that a change of the namespace is noticed."],
+  ["t", "What is the difference between `text` and `tail`, and where do you notice it?", "`text` is what stands between the start of an element and its first child, `tail` what stands between its end and the next element. ElementTree has no nodes of its own for text, so mixed content is spread over both. I notice it with paragraphs that contain bold words: reading only `p.text` loses the rest, and itertext() collects everything. I also notice it when removing elements, since the tail goes along, and in indented files, where line breaks and blanks appear as text or tail. In pure data files I ignore the tails."],
+  ["t", "Why do you not build XML from strings, and what remains to be done if you use the library?", "With strings an ampersand in a company name breaks the file, and a value with tags adds elements, for example a second price. That is injection, just as with SQL. ElementTree gets the values separately and escapes them. What remains: texts and attributes must be str, so I format numbers and dates on purpose; control characters such as \\x00 are forbidden in XML 1.0, and ElementTree writes them without an error, so I remove them. For files I set encoding and declaration, for namespaces register_namespace. If there is a schema, I check my output against it before sending."],
+  ["t", "When do you take lxml instead of ElementTree?", "When I need something that ElementTree does not have: full XPath with functions and comparisons, checking against an XSD, XSLT, the way to the parent of an element, or good messages with line numbers. The interface is nearly the same, so changing is easy. The price is a package with a C library that must be available for the platform and be kept up to date because of security gaps. With foreign files I look at the options of its parser: resolve_entities off, no_network on, and huge_tree not switched on. For simple reading and writing the standard library is enough."],
+  ["t", "How do you treat missing and empty elements in an import?", "I distinguish three cases: the element is missing, it is there but empty, and it contains only blanks. `find` gives None for the first; for the second `.text` is None; `findtext` gives None or an empty text. I never test an element with a bare `if`, because one without children counts as false. In one function per record I decide for each field: required, optional, or with a default. Texts are stripped, and an error names the record and the field. What an empty element means I ask the partner: it can mean “no value” or “please delete”."],
+  ["t", "A partner offers a SOAP interface with a WSDL. How do you go about it?", "The WSDL describes functions and types, so I do not write the envelopes by hand. With the package zeep I load the WSDL, preferably from a copy in the project, so that the start does not depend on the partner’s server, and call the functions like Python methods. I wrap it in a small class of my own that takes and returns my objects, sets time limits, and turns SOAP faults into my exceptions. Then the rest of the program does not know about SOAP, and tests use a replacement. For searching for errors I record sent and received messages without secrets."],
+  ["t", "Why should XML not be read with regular expressions?", "Because the same content may be written in many ways. The order of attributes, single or double quotes, blanks in tags, prefixes, self-closing elements, CDATA, comments and entities can all change without changing the meaning, and nesting cannot be described with a regular expression anyway. The expression works with the sample file and breaks when the partner updates their software. It also finds things in comments and misses things in another encoding. A parser takes two lines and reports a broken file with line and column instead of silently giving half of it."],
+  ["c", "Orders from a namespace", "Write `parse(data)`: `data` are bytes with a root `orders` in the namespace `urn:shop:v2`. Return a list of dictionaries `{\"id\": int, \"customer\": str, \"items\": {sku: number}, \"note\": str or None}`. The same `sku` twice is added up. `note` is `None` if the element is missing, otherwise the text without blanks at the ends (empty: `\"\"`); it may contain further elements, whose text counts too. If `id` or `customer` is missing or empty, raise a `ValueError` that contains the position of the order (from 1) and the name of the field. A wrong root or broken XML is a `ValueError` too.", `import xml.etree.ElementTree as ET
+
+def parse(data):
+    root = ET.fromstring(data)
+    return [{"id": int(o.get("id")), "customer": o.find("customer").text} for o in root.findall("order")]`, `def doc(inner, ns="urn:shop:v2", root="orders", p=""):
+    x = f"xmlns:{p}" if p else "xmlns"
+    q = p + ":" if p else ""
+    return f'<?xml version="1.0" encoding="iso-8859-1"?><{q}{root} {x}="{ns}">{inner}</{q}{root}>'.encode("iso-8859-1")
+A = '<order id="7"><customer> Müller &amp; Co </customer><item sku="A">2</item><item sku="B">1</item><item sku="A">3</item><note> pay <b>today</b> please </note></order>'
+r = parse(doc(A))
+assert r == [{"id": 7, "customer": "Müller & Co", "items": {"A": 5, "B": 1}, "note": "pay today please"}], r
+r = parse(doc('<x:order id="1"><x:customer>Ann</x:customer><x:note/></x:order><x:order id="2"><x:customer>Bo</x:customer></x:order>', p="x"))
+assert [o["note"] for o in r] == ["", None], r
+assert r[1]["items"] == {} and parse(doc("")) == []
+for inner, words in ((A + "<order><customer>x</customer></order>", ("2", "id")), ('<order id="1"><customer> </customer></order>', ("1", "customer")), ('<order id="1"/>', ("1", "customer"))):
+    try:
+        parse(doc(inner))
+    except ValueError as e:
+        assert all(w in str(e) for w in words), e
+    else:
+        raise AssertionError(inner)
+for bad in (doc(A, ns="urn:other"), doc(A, root="order"), doc(A)[:-3], b""):
+    try:
+        parse(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(bad)`, `import xml.etree.ElementTree as ET
+
+URI = "urn:shop:v2"
+NS = {"s": URI}
+
+def parse(data):
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as e:                           # a SyntaxError, not a ValueError
+        raise ValueError(f"broken XML: {e}") from e
+    if root.tag != f"{{{URI}}}orders":
+        raise ValueError(f"unexpected root {root.tag}")
+    result = []
+    for n, el in enumerate(root.iterfind("s:order", NS), 1):
+        id_ = (el.get("id") or "").strip()
+        customer = (el.findtext("s:customer", "", NS)).strip()
+        for name, value in (("id", id_), ("customer", customer)):
+            if not value:
+                raise ValueError(f"order {n}: {name} is missing")
+        items = {}
+        for item in el.iterfind("s:item", NS):
+            items[item.get("sku")] = items.get(item.get("sku"), 0) + int(item.text)
+        note = el.find("s:note", NS)
+        result.append({"id": int(id_), "customer": customer, "items": items,
+                       "note": None if note is None else "".join(note.itertext()).strip()})
+    return result`],
+  ["c", "Dictionary to XML and back", "Write `to_xml(name, value)`: returns an `Element`. A dictionary becomes children, a list becomes several children with the same name (`{\"item\": [1, 2]}` gives two `<item>`), `None` an empty element, `True` and `False` become `true` and `false`, everything else `str(value)`. Control characters that XML 1.0 forbids are removed (all below `\\x20` except tabulator, `\\n` and `\\r`). And `to_dict(el)`: the way back, with texts as values: an element without children gives its text or `None`, otherwise a dictionary; names that occur several times become a list.", `import xml.etree.ElementTree as ET
+
+def to_xml(name, value):
+    el = ET.Element(name)
+    el.text = value
+    return el
+
+def to_dict(el):
+    return {child.tag: child.text for child in el}`, `import xml.etree.ElementTree as ET
+def text(el): return ET.tostring(el, encoding="unicode")
+assert text(to_xml("a", 5)) == "<a>5</a>" and text(to_xml("a", None)) == "<a />"
+assert text(to_xml("a", True)) == "<a>true</a>" and text(to_xml("a", False)) == "<a>false</a>" and text(to_xml("a", 0)) == "<a>0</a>"
+d = {"id": 7, "name": "A & <B>", "item": [1, {"sku": "x"}, None], "empty": [], "sub": {"x": 1.5}}
+el = to_xml("order", d)
+assert text(el) == "<order><id>7</id><name>A &amp; &lt;B&gt;</name><item>1</item><item><sku>x</sku></item><item /><sub><x>1.5</x></sub></order>", text(el)
+back = to_dict(ET.fromstring(text(el)))
+assert back == {"id": "7", "name": "A & <B>", "item": ["1", {"sku": "x"}, None], "sub": {"x": "1.5"}}, back
+assert to_xml("a", "x\\x00\\x0by\\tz\\n").text == "xy\\tz\\n"
+ET.fromstring(text(to_xml("a", "".join(map(chr, range(256))))))
+assert to_dict(ET.fromstring("<a>x</a>")) == "x" and to_dict(ET.fromstring("<a/>")) is None
+assert to_dict(ET.fromstring("<a><b/><b/><b>1</b></a>")) == {"b": [None, None, "1"]}
+assert to_dict(ET.fromstring("<a>\\n  <b>1</b>\\n</a>")) == {"b": "1"}`, `import re
+import xml.etree.ElementTree as ET
+
+FORBIDDEN = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]")
+
+def to_xml(name, value):
+    el = ET.Element(name)
+    if isinstance(value, dict):
+        for key, v in value.items():
+            for one in v if isinstance(v, list) else [v]:
+                el.append(to_xml(key, one))
+    elif isinstance(value, bool):
+        el.text = str(value).lower()
+    elif value is not None:
+        el.text = FORBIDDEN.sub("", str(value))
+    return el
+
+def to_dict(el):
+    if len(el) == 0:
+        return el.text
+    out, several = {}, set()
+    for child in el:
+        value = to_dict(child)
+        if child.tag not in out:
+            out[child.tag] = value
+        elif child.tag in several:
+            out[child.tag].append(value)
+        else:
+            out[child.tag] = [out[child.tag], value]
+            several.add(child.tag)
+    return out`],
+  ["c", "Read large and foreign files", "Write a generator `records(f, tag, limit=100_000)`: reads the binary file `f` piece by piece with `f.read(n)` and yields for each element `tag` a dictionary of its direct children, `{name: text}`. Use `ET.XMLPullParser` or `ET.iterparse`. Finished records must be removed from the root. As soon as an element between two records has more than `limit` characters in the file, or more precisely: as soon as more than `limit` bytes were read since the last finished record, raise a `ValueError`. A document type (`<!DOCTYPE`) is refused with a `ValueError` too, before any record is yielded; a plain search for the bytes in the part before the root element is enough here. Broken XML is a `ValueError`, after the records before it have been yielded.", `import xml.etree.ElementTree as ET
+
+def records(f, tag, limit=100_000):
+    root = ET.fromstring(f.read())
+    for el in root.iter(tag):
+        yield {c.tag: c.text for c in el}`, `import io
+class F(io.BytesIO):
+    total = 0
+    def read(self, n=-1):
+        assert n is not None and 0 < n <= 65_536, "read in pieces"
+        data = super().read(n)
+        self.total += len(data)
+        return data
+small = b'<?xml version="1.0"?><r><o><a>1</a><b/></o><x/><o><a>2</a></o></r>'
+assert list(records(F(small), "o")) == [{"a": "1", "b": None}, {"a": "2"}]
+many = b"<r>" + b"".join(b"<o><a>%d</a></o>" % i for i in range(60_000)) + b"</r>"
+f = F(many)
+g = records(f, "o")
+assert next(g) == {"a": "0"} and f.total <= 200_000, "do not read everything first"
+assert sum(int(r["a"]) for r in g) == sum(range(1, 60_000))
+def fails(data, tag="o", **kw):
+    got = []
+    try:
+        for r in records(F(data), tag, **kw):
+            got.append(r)
+    except ValueError:
+        return got
+    raise AssertionError("ValueError expected")
+assert fails(b'<!DOCTYPE r [<!ENTITY x "h">]><r><o><a>&x;</a></o></r>') == []
+assert fails(b"<r><o><a>1</a></o><o>") == [{"a": "1"}]
+assert fails(b"<r><o><a>1</a></o><o></r>") == [{"a": "1"}]
+assert fails(b"") == []
+assert len(fails(b"<r><o><a>1</a></o>" + b"<o><a>" + b"x" * 500_000 + b"</a></o></r>", limit=100_000)) == 1
+assert list(records(F(b"<r><o><a>" + b"x" * 90_000 + b"</a></o></r>"), "o"))[0]["a"] == "x" * 90_000`, `import xml.etree.ElementTree as ET
+
+def records(f, tag, limit=100_000):
+    parser = ET.XMLPullParser(["start", "end"])
+    root, since, head = None, 0, b""
+    try:
+        while data := f.read(8192):
+            if root is None:
+                head += data
+                if b"<!DOCTYPE" in head:
+                    raise ValueError("document type is not allowed")
+            since += len(data)
+            parser.feed(data)
+            for event, el in parser.read_events():
+                if root is None:
+                    root = el
+                elif event == "end" and el.tag == tag:
+                    since = 0
+                    yield {child.tag: child.text for child in el}
+                    root.clear()
+            if since > limit:
+                raise ValueError(f"no complete record in {limit:,} bytes")
+        parser.close()
+    except ET.ParseError as e:
+        yield from ({c.tag: c.text for c in el} for event, el in left(parser) if event == "end" and el.tag == tag)
+        raise ValueError(f"broken XML: {e}") from e
+
+def left(parser):                                        # events that came before the error
+    try:
+        yield from parser.read_events()
+    except ET.ParseError:
+        return`],
+],
+/* == end xml-python == */
 };
