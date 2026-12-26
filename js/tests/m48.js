@@ -1103,4 +1103,319 @@ assert calls == [("left", "e1")] and d.state("left", "e2") == "gone" and d.state
                 row["failures"] += 1`],
 ],
 /* == end webhooks-python == */
+/* == building-sdks == */
+'building-sdks': [
+  ["m", "What is the main use of a client library for an API?", ["It does the difficult things once and correctly: pages, retries, time limits, errors, types","It makes the server faster","It replaces the documentation","It hides the API from customers"], 0, "Without it every caller writes the same bugs again."],
+  ["m", "Why should most parameters of a public method be keyword-only?", ["It is faster","You can add more later and change their order without breaking callers","mypy demands it","So that they are optional"], 1, "`def list(self, *, status=None, limit=50)`."],
+  ["m", "Why does every call go through one function `_request`?", ["Python allows only one open connection","So that the methods are asynchronous","Login, limit, retry and error handling stand in one place","To avoid type hints"], 2, "A new header is one line then, and not sixty."],
+  ["m", "What is wrong with `asyncio.run(...)` inside a sync method of the library?", ["It is not allowed in classes","It starts a thread","It returns no result","It raises RuntimeError when a loop is already running, for example in a notebook"], 3, "And each call would set up a loop and new connections."],
+  ["m", "What does “sans-I/O” mean?", ["The core contains the logic but neither sends nor waits itself","The library works without a server","All the data are in memory","Input and output are switched off for tests"], 0, "Others carry the wishes out. h11 is built like this."],
+  ["m", "In a sans-I/O core written as a generator, how does the response get into it?", ["By a global variable","With `steps.send(response)`, as the value of the `yield` expression","By a second generator","As the return value of `next()`"], 1, "`response = yield Request(...)`."],
+  ["m", "The server adds a new field to its answer. What should your library do?", ["Raise an error so that somebody notices","Rename it","Ignore it (and keep it in the raw data)","Stop until there is an update"], 2, "Otherwise every improvement of the server breaks old versions."],
+  ["m", "Why is an `Enum` risky for a field such as `state`?", ["Enums are slow","Enums cannot be compared","JSON knows no enums","A new value from the server raises ValueError in all installed versions"], 3, "`Literal[...] | str` helps the editor and lets new values through."],
+  ["m", "Why do all errors of a library get a common base class?", ["A caller can catch everything from this library with one `except`","Python demands it","So that they are faster","So that they are not logged"], 0, "And subclasses for the cases to which one reacts."],
+  ["m", "Why should `httpx.ReadTimeout` not reach the caller?", ["It has no message","Callers would depend on httpx, and you could never exchange it","It is not a subclass of Exception","It contains the key"], 1, "`raise ConnectionFailed(...) from error` keeps the cause visible."],
+  ["m", "What is a `request_id` in an error good for?", ["For repeating the request","For the login","With it support finds exactly this call in the log of the server","It sorts the errors"], 2, "The first question of every support team."],
+  ["m", "How often is an idempotency key created?", ["Once per program","Once per client","Once per attempt","Once per call, and the same one for every attempt"], 3, "With a new key per attempt the server could not recognise the repetition."],
+  ["m", "What should `client.sales.list()` return?", ["Something lazy to iterate over that fetches further pages when needed","A list with all entries","Only the first page, without a hint","The number of entries"], 0, "So nobody forgets page two, and nobody loads two million entries by accident."],
+  ["m", "What does `limit=50` usually mean in a method with pages?", ["At most 50 entries in total","The size of one page","50 requests","50 seconds"], 1, "Many take it for the total, so write it clearly."],
+  ["m", "How does a library log?", ["With print","With logging.basicConfig(level=DEBUG)","With `logging.getLogger(\"name\")`, without handlers of its own except NullHandler","Into a file in the home directory"], 2, "The application decides what is shown and where."],
+  ["m", "Which dependency specification fits a library?", ["httpx==0.28.1","httpx===0.28.1","The complete lock file","httpx>=0.27,<1"], 3, "Exact versions collide with the wishes of other packages."],
+  ["m", "What is the file `py.typed` for?", ["It tells type checkers that the hints of the package are meant to be used","It contains all types","It makes Python check types at runtime","It is only for Cython"], 0, "Without it mypy treats the package as untyped."],
+  ["m", "What does `stacklevel=2` do in `warnings.warn`?", ["It shows the warning twice","The warning points to the line of the caller","It turns the warning into an error","It hides the warning in production"], 1, "The line in the library would not help anybody."],
+  ["m", "Which change needs a new main version (SemVer)?", ["A new optional parameter","A corrected typing error in the documentation","A public parameter is renamed without keeping the old name","A new method"], 2, "Whoever uses the old name gets a TypeError."],
+  ["m", "When is a generated library the better choice?", ["For three methods","When there is no description of the API","When the names in the description are bad","For a large interface with a clean OpenAPI description and several languages"], 3, "The generator forgets no field, but it knows only what the description says."],
+  ["o", `def core():
+    first = yield "GET /a"
+    second = yield f"GET /b?after={first}"
+    return first + second
+
+steps = core()
+print(next(steps), end=" | ")
+print(steps.send(3), end=" | ")
+try: steps.send(4)
+except StopIteration as done: print(done.value)`, ["GET /a | GET /b?after=None | 7","GET /a | GET /b?after=3 | 7","GET /a | GET /a | 7","None | GET /b?after=3 | 4"], 1, "send delivers the value of the yield expression, and the return value stands in StopIteration."],
+  ["o", `from dataclasses import dataclass, fields
+@dataclass(frozen=True)
+class Sale:
+    id: str
+    amount: int
+    @classmethod
+    def parse(cls, data):
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+print(Sale.parse({"amount": 900, "color": "red", "id": "s_7"}))`, ["TypeError: Sale.__init__() got an unexpected keyword argument 'color'","Sale(id=900, amount='s_7')","Sale(id='s_7', amount=900)","Sale(amount=900, id='s_7')"], 2, "Unknown fields are left out, and the order of the keys does not matter."],
+  ["o", `from enum import Enum
+class State(Enum):
+    OPEN = "open"
+    SOLD = "sold"
+
+out = []
+for value in ("open", "withdrawn"):
+    try: out.append(State(value).name)
+    except ValueError as e: out.append(str(e))
+print(out)`, ["['OPEN', \"'withdrawn' is not a valid State\"]","['OPEN', None]","['open', 'withdrawn']","['OPEN', 'WITHDRAWN']"], 0, "One new value of the server, and the library raises. So be generous when reading."],
+  ["o", `requests = []
+def fetch(cursor):
+    requests.append(cursor)
+    return list(range(cursor, cursor + 3)), cursor + 3 if cursor < 6 else None
+
+def everything():
+    cursor = 0
+    while cursor is not None:
+        items, cursor = fetch(cursor)
+        yield from items
+
+for n in everything():
+    if n == 4: break
+print(n, requests)`, ["4 [0]","4 [0, 3, 6]","4 []","4 [0, 3]"], 3, "Two pages are enough for reaching 4. The third one is never fetched."],
+  ["o", `class SdkError(Exception): pass
+class StatusError(SdkError): pass
+class NotFound(StatusError): pass
+
+def catch(error):
+    try: raise error
+    except NotFound: return "a"
+    except StatusError: return "b"
+    except SdkError: return "c"
+
+print(catch(NotFound()), catch(StatusError()), catch(SdkError()))`, ["c c c","a b c","b b c","a a a"], 1, "From the special to the general. In the other order the first one would catch all."],
+  ["o", `def low():
+    raise TimeoutError("read")
+def high():
+    try: low()
+    except TimeoutError as error:
+        raise ConnectionError("GET /sales") from error
+
+try: high()
+except ConnectionError as e:
+    print(type(e).__name__, "|", e, "|", repr(e.__cause__))`, ["TimeoutError | read | None","ConnectionError | read | TimeoutError('read')","ConnectionError | GET /sales | TimeoutError('read')","ConnectionError | GET /sales | None"], 2, "The caller sees your error, and the cause stays visible in the traceback."],
+  ["o", `import uuid
+def create(attempts, per_attempt):
+    key, sent = str(uuid.uuid4()), []
+    for _ in range(attempts):
+        if per_attempt: key = str(uuid.uuid4())
+        sent.append(key)
+    return len(set(sent))                      # so many sales does the server create
+
+print(create(3, per_attempt=False), create(3, per_attempt=True))`, ["1 3","3 1","1 1","3 3"], 0, "One key per call: the server recognises the repetition."],
+  ["o", `class Client:
+    def __init__(self, key): self._key = key
+    def __repr__(self): return f"Client('…{self._key[-4:]}')"
+
+class Naive:
+    def __init__(self, key): self.key = key
+
+c = Client("sk_live_abcd1234")
+print(f"error with {c}", "sk_live" in repr(c), "sk_live" in str(vars(Naive("sk_live_abcd1234"))))`, ["error with sk_live_abcd1234 True True","error with Client('…1234') True True","error with Client('…1234') False False","error with Client('…1234') False True"], 3, "repr appears in logs and tracebacks, so it must not show the secret."],
+  ["o", `import warnings
+def items(*, status=None, state=None):
+    if state is not None:
+        warnings.warn("state= is now status=", DeprecationWarning, stacklevel=2)
+        status = state
+    return status
+
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    result = items(state="open"), items(status="sold")
+print(result, len(caught), caught[0].category.__name__)`, ["(None, 'sold') 1 DeprecationWarning","('open', 'sold') 1 DeprecationWarning","('open', 'sold') 2 DeprecationWarning","('open', 'sold') 0 UserWarning"], 1, "The old name goes on working and says that it will disappear."],
+  ["o", `import asyncio
+def get(): return asyncio.run(asyncio.sleep(0, "sale"))
+
+async def notebook():
+    coroutine = asyncio.sleep(0, "sale")
+    try: return asyncio.run(coroutine)
+    except RuntimeError as e:
+        coroutine.close()
+        return type(e).__name__
+
+print(await notebook())`, ["sale","None","RuntimeError","TimeoutError"], 2, "Where a loop is already running, asyncio.run refuses. So offer a real async client."],
+  ["o", `def f(a, *, status=None): return a, status
+out = []
+for args, kwargs in [((1,), {"status": "open"}), ((1, "open"), {})]:
+    try: out.append(f(*args, **kwargs))
+    except TypeError: out.append("TypeError")
+print(out)`, ["[(1, 'open'), 'TypeError']","[(1, 'open'), (1, 'open')]","['TypeError', (1, 'open')]","[(1, None), 'TypeError']"], 0, "After the star everything has to be named, so its order can change later."],
+  ["o", `def multiply(sdk_retries, own_retries):
+    calls = 0
+    for _ in range(own_retries + 1):
+        for _ in range(sdk_retries + 1):
+            calls += 1                          # always fails
+    return calls
+
+print(multiply(2, 0), multiply(2, 2), multiply(0, 2))`, ["2 4 2","3 6 3","2 9 3","3 9 3"], 3, "If the library and the caller both repeat, the attempts multiply. So make it possible to switch it off."],
+  ["t", "Which properties does a good Python client library for an API have?", "It has a small and regular surface: one client, resources as attributes, the same verbs, keyword-only parameters, types for everything. Inside it does what callers forget: time limits, repetitions with growing pauses, idempotency keys, all pages. It offers sync and async with the same names. It returns typed objects and tolerates new fields and values. Its errors have one base class and useful subclasses with a request id. In the program of others it behaves quietly: standard logging, no global changes, no secrets in the output, few dependencies with wide ranges. And it follows semantic versioning with warnings before anything disappears."],
+  ["t", "How do you support sync and async in one library without duplicating the logic?", "I separate the decisions from input and output. The core is a generator: it yields a request or a pause and gets the response by send; it contains retries, error handling and parsing, but no network call and no waiting. Around it I write two small drivers, one with httpx.Client and time.sleep, one with AsyncClient and asyncio.sleep. Then there are two public classes with the same resources. The core can be tested step by step without network and time. An alternative is to write the async version and generate the sync one with a tool such as unasync. What I avoid is asyncio.run inside sync methods."],
+  ["t", "How do you design the errors of a client library?", "There is one base class, so that a caller can catch everything from my library. Below it I separate “no answer” from “the server refused”, because only in the first case it is unknown whether something was done. The refusals carry the status, a code, the message and the request id, and for frequent cases there are subclasses such as NotFound or RateLimited with the waiting time. Errors of the HTTP package are converted with raise from, so that the package remains a detail but the cause is visible. The messages say what was tried and never contain the key. Unknown status codes become the general class."],
+  ["t", "How do you design pagination in a client library?", "The default must be right: list returns an object that can be iterated and fetches the next page when it is needed. So nobody forgets the rest, and whoever stops early has not loaded everything. For async it is an asynchronous iterator with the same name. In addition a single page with its cursor is reachable, for people who build a web page or want to go on later. I do not return a complete list without being asked, because of time and memory. The parameter for the page size is documented as such. On the server I prefer a cursor to page numbers, as entries added in between would otherwise shift the pages."],
+  ["t", "What do you do so that new versions of the server do not break installed libraries?", "I read generously: unknown fields are ignored but kept in the raw data, and unknown values of a field such as state are passed through instead of raising. Therefore I use no strict enums and no Pydantic models with extra set to forbid. The library sends a fixed API version, so that the server gives it the answers it knows even when a newer format exists. On the side of the server fields are only added, never renamed or given another meaning. And tests with stored answers plus invented additional fields and values show that the library really copes with it."],
+  ["t", "Which retries does a library do by itself, and what is dangerous about it?", "It repeats after connection errors, 429 and 5xx, about twice, with growing pauses and a random part, and it obeys Retry-After. It never repeats errors such as 400 or 404. Dangerous is a POST, for the first attempt may have worked; so the library creates one idempotency key per call and sends the same one with each attempt, and if the server knows no such keys it does not repeat after a timeout. A second danger is that the caller repeats as well and the attempts multiply. Therefore the number can be set to zero, for the client and for a single call, and the behaviour stands in the documentation."],
+  ["t", "How do you change a public function of a library without breaking users?", "First I ask whether it can be done by adding: a new optional parameter or a new method. For a rename I accept both names, convert the old one, and emit a DeprecationWarning with stacklevel 2, so that it points to the code of the user and says what to write instead. This is a minor version. The old name disappears only with the next major version, and not before some months have passed. The changelog contains an example of before and after. A tool that compares the public interface in the build finds breaks that I did not notice, such as changed defaults or another order of positional parameters."],
+  ["t", "How do you test a client library?", "On three levels. The core without input and output is stepped through directly: I give it a 503 and check that it wants a pause and then the same request again. The complete client gets httpx.MockTransport with a function that plays the server, so I can check addresses, headers, pages, broken JSON, HTML from a proxy and timeouts, without a network. Then there are a few tests against a real test environment that run every night and notice when my assumptions about the server are wrong. All of it runs on each supported Python version and with the lowest and the highest allowed version of the dependencies."],
+  ["t", "What must a library pay attention to because it runs in the programs of other people?", "It shares the process with foreign code. So it changes nothing global: no logging configuration, no signals, no monkey patches, and importing costs hardly any time. It logs to a logger of its own with a NullHandler and prints nothing. It has few dependencies, with wide version ranges, because each one can conflict with another package. It names the supported Python versions and ships py.typed. Secrets do not appear in repr, logs or errors. It can be used by several threads, or says that it cannot. Connections are closed by a context manager, and the HTTP client can be passed in for proxies and tests."],
+  ["t", "Do you write a client library by hand or generate it from OpenAPI?", "It depends on size and languages. For a large interface, or when several languages are needed, I generate, because no human keeps hundreds of methods up to date. The condition is a clean description with good operation names, examples and described errors; otherwise the names become unreadable, so work on the description pays off first. For a small interface I write by hand, for then I can choose a surface that feels like Python. A good middle way: types and the low level are generated, and on top there is a thin hand-written layer with pagination, retries and good names. The build checks that the generated part is up to date."],
+  ["c", "A core and two drivers", "Write `call(path, retries=2)` as a **generator**. It yields `(\"send\", path)` and gets `(status, body)` or None (no answer) back. Status below 400: return the body. None, 429 and status >= 500 are repeated at most `retries` times; before each repetition it yields `(\"sleep\", 0.5 * 2 ** n)` with n = 0, 1, …. In the end or for any other status raise `ApiError(status)` (status None if no answer came). Write `drive(steps, send, sleep)` and the async function `drive_async(steps, send, sleep)`, which carry the wishes out and return the result.", `class ApiError(Exception):
+    def __init__(self, status):
+        super().__init__(status)
+        self.status = status
+
+def call(path, retries=2):
+    status, body = yield ("send", path)
+    return body
+
+def drive(steps, send, sleep):
+    return send(next(steps)[1])
+
+async def drive_async(steps, send, sleep):
+    return await send(next(steps)[1])`, `import asyncio
+def run(*answers, **o):
+    answers, slept, paths = list(answers), [], []
+    def send(path): paths.append(path); return answers.pop(0)
+    try: result = drive(call("/s", **o), send, slept.append)
+    except ApiError as e: result = ("error", e.status)
+    assert set(paths) == {"/s"}
+    return result, slept, len(paths)
+assert run((200, {"a": 1})) == ({"a": 1}, [], 1)
+assert run((503, None), (200, "ok")) == ("ok", [0.5], 2)
+assert run(None, (429, None), (200, "ok")) == ("ok", [0.5, 1.0], 3)
+assert run((404, None), (200, "ok")) == (("error", 404), [], 1), "404 is final"
+assert run(None, None, None, (200, "ok")) == (("error", None), [0.5, 1.0], 3), "no pause after the last attempt"
+assert run((500, None), retries=0) == (("error", 500), [], 1)
+async def both():
+    answers, slept = [(502, None), (200, "ok")], []
+    async def send(path): await asyncio.sleep(0); return answers.pop(0)
+    async def sleep(s): slept.append(s)
+    return await drive_async(call("/s"), send, sleep), slept
+assert await both() == ("ok", [0.5])
+g = call("/x"); assert next(g) == ("send", "/x") and g.send((503, None)) == ("sleep", 0.5) and g.send(None) == ("send", "/x")`, `class ApiError(Exception):
+    def __init__(self, status):
+        super().__init__(status)
+        self.status = status
+
+def call(path, retries=2):
+    for attempt in range(retries + 1):
+        response = yield ("send", path)
+        status, body = response if response is not None else (None, None)
+        if status is not None and status < 400:
+            return body
+        again = status is None or status == 429 or status >= 500
+        if not again or attempt == retries:
+            raise ApiError(status)
+        yield ("sleep", 0.5 * 2 ** attempt)
+
+def drive(steps, send, sleep):
+    answer = None
+    while True:
+        try:
+            kind, value = steps.send(answer)
+        except StopIteration as done:
+            return done.value
+        answer = send(value) if kind == "send" else sleep(value)
+
+async def drive_async(steps, send, sleep):
+    answer = None
+    while True:
+        try:
+            kind, value = steps.send(answer)
+        except StopIteration as done:
+            return done.value
+        answer = await (send(value) if kind == "send" else sleep(value))`],
+  ["c", "Lazy pages", "Write the class `Pages(fetch, **params)`. `fetch(params)` gets a dict and returns `{\"items\": [...], \"next\": cursor or None}`. Iterating over `Pages` yields all entries of all the pages; each page is fetched only when it is needed, and each new iteration begins from the start. `pages()` yields the pages as lists. `first()` returns the first entry or None and fetches as few pages as possible (empty pages with a `next` are possible). For the following pages the cursor is added as `params[\"cursor\"]`; the dict of the caller and earlier dicts must not be changed.", `class Pages:
+    def __init__(self, fetch, **params):
+        self.fetch, self.params = fetch, params
+    def pages(self):
+        yield self.fetch(self.params)["items"]
+    def __iter__(self):
+        return iter(self.fetch(self.params)["items"])
+    def first(self):
+        return next(iter(self))`, `seen = []
+DATA = {None: ([1, 2], "b"), "b": ([], "c"), "c": ([3], None)}
+def fetch(params):
+    seen.append(params)
+    items, after = DATA[params.get("cursor")]
+    return {"items": list(items), "next": after}
+p = Pages(fetch, status="open", limit=2)
+assert seen == [], "nothing is loaded yet"
+it = iter(p)
+assert next(it) == 1 and next(it) == 2 and len(seen) == 1, "only one page so far"
+assert next(it) == 3 and [s.get("cursor") for s in seen] == [None, "b", "c"], seen
+assert seen[0] == {"status": "open", "limit": 2} and seen[1] == {"status": "open", "limit": 2, "cursor": "b"}, "earlier dicts are not changed"
+assert list(p) == [1, 2, 3] and list(p) == [1, 2, 3], "again from the start"
+assert list(p.pages()) == [[1, 2], [], [3]]
+seen.clear(); assert p.first() == 1 and len(seen) == 1
+def empty(params): seen.append(params); return {"items": [], "next": None if params.get("cursor") else "z"}
+seen.clear(); assert Pages(empty).first() is None and len(seen) == 2
+assert list(Pages(empty)) == []`, `class Pages:
+    def __init__(self, fetch, **params):
+        self.fetch, self.params = fetch, params
+
+    def pages(self):
+        params = dict(self.params)
+        while True:
+            page = self.fetch(params)
+            yield page["items"]
+            if page["next"] is None:
+                return
+            params = params | {"cursor": page["next"]}
+
+    def __iter__(self):
+        for items in self.pages():
+            yield from items
+
+    def first(self):
+        return next(iter(self), None)`],
+  ["c", "Errors with names", "Write the classes `ShopError(Exception)`, `StatusError(ShopError)` with `status`, `message`, `request_id`, and its subclasses `NotFound` (404), `RateLimited` (429) with `retry_after` (float or None), `ServerError` (all from 500). Write `error_from(status, headers, body)`: `headers` has lower-case names, `body` is a text that ideally contains JSON such as `{\"message\": \"…\"}`. If it is something else, the message is `\"HTTP <status>\"`. Other status codes become a plain `StatusError`. `str(error)` is `\"404: no such sale (request req_5)\"`, without the bracket if there is no `x-request-id`. A `retry-after` that is not a number becomes None.", `import json
+
+class ShopError(Exception): pass
+class StatusError(ShopError): pass
+class NotFound(StatusError): pass
+class RateLimited(StatusError): pass
+class ServerError(StatusError): pass
+
+def error_from(status, headers, body):
+    return StatusError(json.loads(body)["message"])`, `e = error_from(404, {"x-request-id": "req_5"}, '{"message": "no such sale"}')
+assert type(e) is NotFound and isinstance(e, StatusError) and isinstance(e, ShopError)
+assert (e.status, e.message, e.request_id) == (404, "no such sale", "req_5") and str(e) == "404: no such sale (request req_5)", str(e)
+e = error_from(502, {}, "<html>Bad Gateway</html>")
+assert type(e) is ServerError and str(e) == "502: HTTP 502" and e.request_id is None, str(e)
+e = error_from(429, {"retry-after": "3"}, '{"message": "slowly"}')
+assert type(e) is RateLimited and e.retry_after == 3.0
+assert error_from(429, {"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}, "{}").retry_after is None
+assert error_from(429, {}, "").retry_after is None
+for body in ('["a"]', '"text"', "null", "{}", '{"message": null}', '{"message": 5}'):
+    assert error_from(418, {}, body).message == "HTTP 418", body
+assert type(error_from(418, {}, "{}")) is StatusError and type(error_from(500, {}, "")) is ServerError`, `import json
+
+class ShopError(Exception): pass
+
+class StatusError(ShopError):
+    def __init__(self, status, message, request_id=None):
+        super().__init__(f"{status}: {message}" + (f" (request {request_id})" if request_id else ""))
+        self.status, self.message, self.request_id = status, message, request_id
+
+class NotFound(StatusError): pass
+
+class RateLimited(StatusError):
+    retry_after = None
+
+class ServerError(StatusError): pass
+
+def error_from(status, headers, body):
+    try:
+        message = json.loads(body)["message"]
+        if not isinstance(message, str):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        message = f"HTTP {status}"
+    kind = ServerError if status >= 500 else {404: NotFound, 429: RateLimited}.get(status, StatusError)
+    error = kind(status, message, headers.get("x-request-id"))
+    if kind is RateLimited:
+        try:
+            error.retry_after = float(headers["retry-after"])
+        except (KeyError, ValueError):
+            pass
+    return error`],
+],
+/* == end building-sdks == */
 };
