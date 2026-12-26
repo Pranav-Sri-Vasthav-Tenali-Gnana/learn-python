@@ -415,4 +415,232 @@ def surviving(source, name, tests):
     return alive`],
 ],
 /* == end quality-gates-python == */
+/* == release-strategies-python == */
+'release-strategies-python': [
+  ["m", "What is the difference between deploying and releasing?", ["None","Releasing is for libraries only","Deploying: the code runs. Releasing: customers use the function","Deploying is done by hand"], 2, "A flag lies between the two."],
+  ["m", "Which strategy has a gap without service?", ["Recreate","Rolling","Blue-green","Canary"], 0, "First all the old ones stop, then the new ones start."],
+  ["m", "What is the advantage of blue-green?", ["It needs the fewest machines","Only a few customers see the new version","It needs no database","The way back is a quick switch, because the old version still runs"], 3, "The price is twice the machines for a while."],
+  ["m", "What does a canary release compare?", ["The new version with yesterday","The new version with the old one at the same time","Two test environments","The code of both versions"], 1, "On another day everything may be different anyway."],
+  ["m", "A ride costs 0 € by mistake, all requests end with 200. Which number shows it?", ["The error rate","The p99","A business number such as the average price","The readiness probe"], 2, "Technically everything is successful."],
+  ["m", "Why does a canary need a minimum number of requests?", ["With few requests a difference can easily be chance","To warm up the cache","Because Kubernetes demands it","To save machines"], 0, "The rarer the errors, the more requests."],
+  ["m", "The new version causes errors. What do you do first?", ["Look for the cause","Write a quick fix","Inform the customers","Go back to the old version"], 3, "The search comes afterwards, without pressure."],
+  ["m", "Why must going back not need a new build?", ["Builds cost money","It takes time, and the result could be another one than before","Old code cannot be built","The registry forbids it"], 1, "The old image with its digest is still in the registry."],
+  ["m", "Which condition is right for \"5 % of the customers\"?", ["`random() < 0.05`","`customer_id < 5`","`crc32(f\"{flag}:{customer}\") % 100 < 5`","`hash(customer) % 100 < 5`"], 2, "Stable for each customer and in every process, and different for each flag."],
+  ["m", "Why does the name of the flag belong into the hash?", ["Otherwise the same customers would always be the first for everything","So that it is longer","For encryption","It does not belong there"], 0, "And experiments would influence each other."],
+  ["m", "The service for the flags cannot be reached. What applies?", ["All flags on","The request fails","Chance decides","A default in the code, usually the old behaviour"], 3, "The program must be able to work without it."],
+  ["m", "A flag is at 100 % for a month. What do you do?", ["Leave it, it does no harm","Remove the flag and the old way from the code","Set it to 99 %","Use it for something else"], 1, "Every flag doubles the number of possible programs."],
+  ["m", "Why is renaming a column during a rolling update a problem?", ["It takes hours","PostgreSQL cannot do it","Old and new versions run at the same time, and one of the two does not fit","The index is lost"], 2, "There is no order that avoids it."],
+  ["m", "What is the first step of expand and contract?", ["Add the new column so that the old code goes on working","Delete the old column","Rename the column","Stop all the pods"], 0, "It may be empty, so old code that does not know it can still insert."],
+  ["m", "When may the old column be deleted?", ["Together with the new version","Before filling up","As soon as the new column exists","When no running version uses it any more and you do not want to go back"], 3, "Deleting is the step that cannot be taken back."],
+  ["m", "What does `SET lock_timeout = '2s'` achieve in a migration?", ["The migration becomes faster","It gives up instead of holding up all other queries behind it","It locks the table for 2 seconds","It ends other queries"], 1, "A waiting ALTER TABLE blocks everything that comes later."],
+  ["m", "How do you build an index on a large table in operation?", ["With `LOCK TABLE`","At the start of each pod","With `CREATE INDEX CONCURRENTLY`, outside of a transaction","Only at night"], 2, "Writing can go on meanwhile."],
+  ["m", "Where do migrations run in a Kubernetes deployment?", ["Once, as a Job before the rollout","At the start of every pod","On the laptop","In the readiness probe"], 0, "Otherwise twenty pods would try it at the same time."],
+  ["m", "A table with 50 million rows must be filled up. How?", ["One UPDATE in the migration","By a trigger on SELECT","By hand","In small portions with a commit after each, as a job"], 3, "Short locks, and it can be interrupted."],
+  ["m", "A new version sends a task with an additional argument to the queue. What has to come first?", ["The senders with the new form","Workers that understand the old and the new form","Emptying the queue by hand","Nothing"], 1, "Old workers would otherwise end with a TypeError."],
+  ["o", `import zlib
+def on(flag, customer, percent): return zlib.crc32(f"{flag}:{customer}".encode()) % 100 < percent
+ids = range(2000)
+five, twenty = {c for c in ids if on("a", c, 5)}, {c for c in ids if on("a", c, 20)}
+print(five <= twenty, 60 < len(five) < 140, any(on("a", c, 0) for c in ids), all(on("a", c, 100) for c in ids))`, ["True True True True","True True False True","False True False True","True False False False"], 1, "A larger percentage contains the smaller group, 0 is nobody and 100 is everybody."],
+  ["o", `p = 0.005
+def two_or_more(n): return 1 - (1 - p) ** n - n * p * (1 - p) ** (n - 1)
+print(f"{two_or_more(100):.0%} {two_or_more(1000):.0%}")`, ["9% 96%","1% 5%","50% 100%","0% 9%"], 0, "With a thousand requests two errors are perfectly normal."],
+  ["o", `def judge(new, old, minimum=500, factor=2):
+    (bad_new, n_new), (bad_old, n_old) = new, old
+    if n_new < minimum: return "wait"
+    return "back" if bad_new / n_new > factor * bad_old / n_old else "go on"
+old = (50, 10_000)
+print(judge((3, 100), old), judge((4, 600), old), judge((9, 600), old))`, ["back go on back","wait back back","wait go on go on","wait go on back"], 3, "4 of 600 are 0.67 %, below twice 0.5 %; 9 of 600 are 1.5 %."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE ride (id, price)")
+db.execute("ALTER TABLE ride ADD COLUMN price_cents")
+db.execute("INSERT INTO ride (id, price) VALUES (1, 3.1)")
+print(db.execute("SELECT * FROM ride").fetchall())`, ["[(1, 3.1)]","OperationalError","[(1, 3.1, None)]","[(1, 3.1, 310)]"], 2, "The old INSERT still works, and the new column is empty."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE ride (id, price)")
+db.execute("ALTER TABLE ride RENAME price TO price_cents")
+try:
+    db.execute("SELECT price FROM ride"); print("works")
+except sqlite3.OperationalError as e: print(e)`, ["works","no such column: price","None","price_cents"], 1, "That is what the old pods see after a renaming."],
+  ["o", `rows = {i: None for i in range(2500)}
+portions = []
+while todo := [i for i, v in rows.items() if v is None][:1000]:
+    for i in todo: rows[i] = 310
+    portions.append(len(todo))
+print(portions, None in rows.values())`, ["[2500] False","[1000, 1000] True","[1000, 1000, 500] False","[1000, 1000, 1000] False"], 2, "Each portion is a short transaction of its own."],
+  ["o", `from itertools import product
+flags = ["prices", "map", "login"]
+states = list(product([False, True], repeat=len(flags)))
+print(len(states), len(states[0]), 2 ** 10)`, ["6 3 20","9 3 1024","8 2 100","8 3 1024"], 3, "Each flag doubles the number of combinations."],
+  ["o", `def handle(event, **extra): return event["price_cents"] / 100 if "price_cents" in event else event["price"]
+def old_handle(event): return event["price"]
+both = {"price": 3.1, "price_cents": 310}
+print(handle({"price": 3.1}), handle({"price_cents": 310}), old_handle(both))`, ["3.1 3.1 3.1","3.1 310 3.1","3.1 3.1 310","KeyError"], 0, "The new reader understands both forms, and an event with both fields suits the old one."],
+  ["o", `from datetime import date
+flags = {"new_map": date(2026, 9, 30), "new_prices": date(2027, 1, 31), "login": date(2026, 12, 26)}
+print([n for n, until in flags.items() if until < date(2026, 12, 26)])`, ["['new_map', 'login']","['new_map']","['new_prices']","[]"], 1, "On the last day itself it is not overdue yet."],
+  ["o", `def damage(per_minute, share, minutes): return round(per_minute * share * minutes)
+print(damage(22, 1, 130), damage(22, 0.05, 10))`, ["2860 110","143 11","2860 11","2860 1430"], 2, "Part and duration are multiplied, so both savings count."],
+  ["o", `class Rollout:
+    steps = [5, 20, 50, 100]
+    def __init__(self): self.i, self.log = 0, [5]
+    def step(self, good):
+        if not good: self.log.append(0); return False
+        self.i += 1; self.log.append(self.steps[self.i]); return self.steps[self.i] < 100
+r = Rollout()
+for good in (True, True, False, True):
+    if not r.step(good): break
+print(r.log)`, ["[5, 20, 50, 0]","[5, 20, 50, 0, 100]","[5, 20, 0]","[5, 20, 50, 100]"], 0, "At the first bad judgement it goes to zero, and the loop ends."],
+  ["o", `versions = {"v1": {"price"}, "v2": {"price", "price_cents"}, "v3": {"price", "price_cents"}, "v4": {"price_cents"}}
+schemas = {"start": {"price"}, "expanded": {"price", "price_cents"}, "contracted": {"price_cents"}}
+print({s: [v for v, needs in versions.items() if needs <= have] for s, have in schemas.items()})`, ["{'start': ['v1', 'v2'], 'expanded': ['v2', 'v3'], 'contracted': ['v4']}","{'start': ['v1'], 'expanded': ['v1', 'v4'], 'contracted': ['v3', 'v4']}","{'start': [], 'expanded': ['v1', 'v2', 'v3', 'v4'], 'contracted': []}","{'start': ['v1'], 'expanded': ['v1', 'v2', 'v3', 'v4'], 'contracted': ['v4']}"], 3, "The expanded schema serves all the versions. That is why the time in between is safe."],
+  ["t", "Compare rolling update, blue-green and canary.", "A rolling update exchanges the pods one after another; it needs hardly any additional resources and is the default, but reaches all customers within minutes, and going back is another rolling update. Blue-green builds up the new version completely beside the old one and switches the traffic at once; going back is immediate, but it needs twice the resources and again affects everybody at the same time. A canary gives a small part of the traffic to the new version and increases it as long as the numbers are as good as those of the old one; it limits the damage, but needs enough traffic, good metrics and tools. In all three both versions share the database."],
+  ["t", "How do you judge whether a canary is good enough?", "I compare it with the old version at the same time, not with the past. The numbers are fixed beforehand: error rate, p99, and at least one business number such as completed payments or the average price. A minimum number of requests must have been reached, so that chance is unlikely; a test for two proportions or a simple limit such as twice the error rate decides. There are fixed steps with waiting times, and nobody looks every minute for a reason to stop. If it is worse, the part goes back to zero automatically and the team gets a message. With little traffic I choose another method."],
+  ["t", "How do you implement a feature flag for a percentage of customers properly?", "From the name of the flag and a stable key of the customer I calculate a hash that is the same in all processes, for example crc32, take it modulo 100, and compare it with the percentage. So a customer always sees the same, and when the percentage rises nobody loses the function. The flag is asked once per request and the result is handed on. A list of customers, such as the team, can always be on. If the source of the flags fails, the last known value or the old behaviour applies. Each flag has an owner and an end date, and I log its value with the request."],
+  ["t", "What dangers do feature flags have, and how do you limit them?", "They multiply the possible states of the program, so that combinations are never tested. Old flags remain, the unused way becomes outdated, and somebody switches it on by mistake. Changes of a flag act on production immediately, but often go through no review. Therefore flags get an owner and an end date, and a check reports overdue ones. The condition stands in one place that chooses between two implementations. Tests cover the present state and the coming one. Changes are logged and are limited by rights. Permissions of customers and settings are not treated as release flags."],
+  ["t", "Describe renaming a column in operation without interruption.", "First a migration adds the new column, which may be empty, and all versions go on working. Then a version is deployed that writes both columns and reads the old one. A job fills the old rows in small portions. Next a version reads the new column but still writes both, so going back remains possible. After some days the code stops using the old column, and the ORM model no longer contains it. Only when this version runs everywhere does a last migration delete the column. Every step is a deployment of its own and fits the version before it."],
+  ["t", "Which migrations are dangerous on a large PostgreSQL table, and what do you do instead?", "Everything that holds an exclusive lock for long: changing a type with a rewrite, SET NOT NULL with a scan, creating an index without CONCURRENTLY, a foreign key that is validated at once. Even a quick ALTER is dangerous if it has to wait behind a long query, because all others wait behind it; therefore lock_timeout and a repetition. Indexes are built concurrently outside a transaction, constraints are first created NOT VALID and validated later, new types become a new column. Data are filled in portions in a job. A linter for migrations in the pipeline and a trial on a copy of the data help."],
+  ["t", "Going back is not always possible. What do you think of before a deployment?", "I ask what the old version would find if we went back after an hour. Deleted or renamed columns, data in a new format, new enum values, events in the queue that old consumers do not understand, changed caches, sent mails or payments to third parties. Such a change is divided so that each step fits the version before it: first readers that understand both, then writers, deletion at the very end. For the cache I put a version into the key. What cannot be undone at all, such as a mail to all customers, gets a flag and a small first group."],
+  ["t", "Why do teams that deploy often have fewer problems?", "Each deployment contains few changes, so the risk is smaller, and if something breaks the cause is quickly found. Because it happens daily, it has to be automated and practised, including the way back. Feedback comes quickly while the author still remembers the change. Long-lived branches and large merges disappear. For this, some things are necessary: a quick and trustworthy pipeline, flags for unfinished functions, compatible changes in the database, and monitoring that reports problems within minutes. Without these, deploying often only produces trouble more often."],
+  ["t", "How do migrations and code get into production together?", "They are separated in time: a migration must fit the version that is running, and the code must fit the schema before and after. The pipeline runs the migration as a single Job before the rollout, with the same image, and stops if it fails. It does not run at the start of each pod, since many would then compete and a slow one would trigger the probes. Deleting migrations come one release later than the code that no longer needs the column. Long filling is a job of its own. In the tests the migrations run from an empty and from an old state."],
+  ["t", "What would you introduce first in a team that is afraid of Friday deployments?", "First a way back that is one command, and we practise it on a quiet morning. Then smaller deployments: every merge goes out automatically after the gates. A simple table for feature flags, so that new functions are released separately and first for the team. Metrics with a marker for each deployment and an alarm on error rate and one business number. For the database the rules of compatible steps and lock_timeout. A canary comes only later, when traffic and metrics are sufficient. After each incident we ask without blame which of these would have made it smaller."],
+  ["c", "Flags for a percentage", "Write `class Flags(rules)`. `rules` is a dict from the name to a dict with `percent` (0 to 100, also fractions such as 0.5; default 0), and optionally `allow` and `deny` (sets of customers), and `needs` (the name of another flag that must be on for the same customer). `on(name, customer)`: unknown flags are off; `deny` beats everything, then `needs`, then `allow`, then the percentage. The decision must be stable, must be the same in every process (so no `hash()` or `random`), and raising the percentage must never exclude anybody; different flags must choose different customers. A circle in `needs` means off. `set(name, percent)` changes the percentage; outside 0 to 100 it raises `ValueError`, and with an unknown name `KeyError`.", `from random import random
+
+class Flags:
+    def __init__(self, rules):
+        self.rules = rules
+
+    def on(self, name, customer):
+        return random() * 100 < self.rules[name]["percent"]
+
+    def set(self, name, percent):
+        self.rules[name]["percent"] = percent`, `ids = [f"c{i}" for i in range(20000)]
+f = Flags({"a": {"percent": 5}, "b": {"percent": 5}, "team": {"allow": {"kim"}}, "x": {"percent": 100, "deny": {"bob"}, "allow": {"bob"}},
+           "y": {"percent": 100, "needs": "a", "allow": {"kim"}}, "p": {"needs": "q", "percent": 100}, "q": {"needs": "p", "percent": 100}, "z": {"needs": "nope", "percent": 100}})
+a = {c for c in ids if f.on("a", c)}; b = {c for c in ids if f.on("b", c)}
+assert 800 < len(a) < 1200 and a == {c for c in ids if f.on("a", c)}, len(a)
+assert len(a & b) < 150, "different flags, different customers"
+f.set("a", 0.5); small = {c for c in ids if f.on("a", c)}; assert 40 < len(small) < 180 and small <= a, len(small)
+f.set("a", 30); assert a <= {c for c in ids if f.on("a", c)}
+assert f.on("team", "kim") and not f.on("team", "bob") and not f.on("nope", "kim") and not f.on("x", "bob") and f.on("x", "kim")
+assert {c for c in ids if f.on("y", c)} == {c for c in ids if f.on("a", c)} and f.on("y", "kim") == f.on("a", "kim")
+assert not f.on("p", "kim") and not f.on("z", "kim")
+f.set("a", 0); assert not any(f.on("a", c) for c in ids); f.set("a", 100); assert all(f.on("a", c) for c in ids)
+for bad in (-1, 101):
+    try: f.set("a", bad)
+    except ValueError: pass
+    else: assert False
+try: f.set("nope", 5)
+except KeyError: pass
+else: assert False`, `import zlib
+
+class Flags:
+    def __init__(self, rules):
+        self.rules = {name: dict(rule) for name, rule in rules.items()}
+
+    def on(self, name, customer, _seen=()):
+        rule = self.rules.get(name)
+        if rule is None or name in _seen or customer in rule.get("deny", ()):
+            return False
+        if "needs" in rule and not self.on(rule["needs"], customer, (*_seen, name)):
+            return False
+        if customer in rule.get("allow", ()):
+            return True
+        place = zlib.crc32(f"{name}:{customer}".encode()) % 10_000
+        return place < rule.get("percent", 0) * 100
+
+    def set(self, name, percent):
+        rule = self.rules[name]
+        if not 0 <= percent <= 100:
+            raise ValueError("percent must be between 0 and 100")
+        rule["percent"] = percent`],
+  ["c", "The canary decides", "Write `class Canary(steps, minimum, factor)`. `weight` is the present percentage, at first `steps[0]`. `add(new, old)` receives the numbers `(errors, requests)` of both versions for one period and adds them to those of the present step. As soon as **both** versions have at least `minimum` requests in this step, it judges: if the error rate of the new one is greater than `factor` × the rate of the old one **and** the new one has at least 3 errors, the weight becomes 0 and `state` becomes `\"aborted\"`; otherwise it goes to the next step, and counting begins again from zero. After the last step (which is 100) nothing more is judged: as soon as the weight reaches the last value, `state` is `\"done\"`, before that `\"running\"`. After the end `add` changes nothing. `add` returns the weight. If the old version has no errors, three errors are enough to stop.", `class Canary:
+    def __init__(self, steps, minimum, factor):
+        self.steps, self.weight, self.state = steps, steps[0], "running"
+
+    def add(self, new, old):
+        self.weight = 100
+        return self.weight`, `c = Canary([5, 20, 100], 1000, 2)
+assert (c.weight, c.state) == (5, "running")
+assert c.add((9, 100), (5, 1900)) == 5, "too few requests"
+assert c.add((1, 900), (15, 9000)) == 0 and c.state == "aborted", "10 of 1000 against 20 of 10900"
+assert c.add((0, 9999), (0, 9999)) == 0 and c.state == "aborted"
+c = Canary([5, 20, 100], 1000, 2)
+assert c.add((5, 1000), (50, 10000)) == 20 and c.state == "running"
+assert c.add((0, 999), (0, 5000)) == 20, "counting has begun again"
+assert c.add((0, 1), (0, 1)) == 100 and c.state == "done"
+assert c.add((999, 1000), (0, 1000)) == 100 and c.state == "done"
+c = Canary([10, 100], 100, 2); assert c.add((2, 100), (0, 1000)) == 100, "only two errors"
+c = Canary([10, 100], 100, 2); assert c.add((3, 100), (0, 1000)) == 0
+c = Canary([10, 100], 100, 2); assert c.add((10, 100), (50, 1000)) == 100, "exactly twice is still permitted"
+c = Canary([90, 100], 100, 2); assert c.add((50, 900), (1, 99)) == 90, "the old one has too few requests"
+c = Canary([100], 100, 2); assert c.state == "done" and c.weight == 100`, `class Canary:
+    def __init__(self, steps, minimum, factor):
+        self.steps, self.minimum, self.factor = list(steps), minimum, factor
+        self.state = "running"
+        self._enter(0)
+
+    def _enter(self, step):
+        self.step, self.weight = step, self.steps[step]
+        self.new, self.old = [0, 0], [0, 0]
+        if step == len(self.steps) - 1:
+            self.state = "done"
+
+    def add(self, new, old):
+        if self.state != "running":
+            return self.weight
+        for total, part in ((self.new, new), (self.old, old)):
+            total[0] += part[0]
+            total[1] += part[1]
+        if min(self.new[1], self.old[1]) >= self.minimum:
+            errors, requests = self.new
+            if errors >= 3 and errors * self.old[1] > self.factor * self.old[0] * requests:
+                self.weight, self.state = 0, "aborted"
+            else:
+                self._enter(self.step + 1)
+        return self.weight`],
+  ["c", "Does the plan fit?", "Write `check(steps, versions)`. `versions` is a dict from the version to a dict with the sets `reads` and `writes` of columns. `steps` is a list: `(\"add\", column)`, `(\"add_required\", column)` (without a default: every running version must write it), `(\"drop\", column)`, `(\"deploy\", version)`. The first step is always a `deploy` on a table with the columns it reads or writes. During a `deploy` the old and the new version run at the same time; before and after only one. Return a list of `(number of the step, text)`: `\"<version> needs <column>\"` if during or after a step a running version reads or writes a column that does not exist, `\"<version> does not write <column>\"` if a running version does not write a required column. Report each problem once for the step at which it **begins** to exist, sorted within a step by text. A dropped column is no longer required.", `def check(steps, versions):
+    return []`, `V = {"v1": {"reads": {"price"}, "writes": {"price"}}, "v2": {"reads": {"price"}, "writes": {"price", "cents"}},
+     "v3": {"reads": {"cents"}, "writes": {"price", "cents"}}, "v4": {"reads": {"cents"}, "writes": {"cents"}}}
+good = [("deploy", "v1"), ("add", "cents"), ("deploy", "v2"), ("deploy", "v3"), ("deploy", "v4"), ("drop", "price")]
+assert check(good, V) == []
+assert check([("deploy", "v1"), ("add", "cents"), ("drop", "price"), ("deploy", "v4")], V) == [(2, "v1 needs price")]
+assert check([("deploy", "v1"), ("deploy", "v4"), ("add", "cents")], V) == [(1, "v4 needs cents")]
+assert check([("deploy", "v1"), ("add_required", "cents"), ("deploy", "v2")], V) == [(1, "v1 does not write cents")]
+assert check([("deploy", "v2"), ("deploy", "v1")], V) == [], "back again"
+assert check([("deploy", "v4"), ("add_required", "x"), ("drop", "x"), ("deploy", "v4")], V) == [(1, "v4 does not write x")]
+assert check([("deploy", "v3"), ("drop", "price"), ("drop", "cents")], V) == [(1, "v3 needs price"), (2, "v3 needs cents")]
+assert check([("deploy", "v2"), ("add_required", "x"), ("deploy", "v3")], V) == [(1, "v2 does not write x"), (2, "v3 does not write x")]
+assert check([("deploy", "v4"), ("deploy", "v1"), ("add", "price"), ("drop", "price")], V) == [(1, "v1 needs price"), (3, "v1 needs price")]`, `def check(steps, versions):
+    first = versions[steps[0][1]]
+    columns, required = first["reads"] | first["writes"], set()
+    current, known, problems = steps[0][1], set(), []
+
+    def look(running):
+        found = set()
+        for version in running:
+            v = versions[version]
+            found |= {f"{version} needs {c}" for c in (v["reads"] | v["writes"]) - columns}
+            found |= {f"{version} does not write {c}" for c in required - v["writes"]}
+        return found
+
+    for number, (kind, name) in enumerate(steps):
+        running = {current}
+        if kind == "add":
+            columns = columns | {name}
+        elif kind == "add_required":
+            columns, required = columns | {name}, required | {name}
+        elif kind == "drop":
+            columns, required = columns - {name}, required - {name}
+        else:
+            running.add(name)
+            current = name
+        during = look(running)
+        problems += [(number, text) for text in sorted(during - known)]
+        known = look({current})
+    return problems`],
+],
+/* == end release-strategies-python == */
 };

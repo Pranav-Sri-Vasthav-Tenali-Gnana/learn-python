@@ -514,4 +514,242 @@ exclude-newer = "7 days"
   cheat: ["Order: editor → commit (< 3 s) → pull request (minutes) → night. Binding is only the pipeline.","`ruff format --check .` · `ruff check .` with F, E, I, B, UP, then S, ASYNC, DTZ. `# noqa: RULE - reason`.","One type checker as the gate, strict by module, `# type: ignore[code]`, beware of `Any`.","Coverage with `branch = true` shows holes, not quality. Demand it for changed lines.","Mutation test: a surviving mutant is a bug nobody would notice. At night, for prices and rights.","pre-commit / prek: convenience; the pipeline repeats it. Same versions as in `uv.lock`.","Security: Ruff S, pip-audit nightly, gitleaks, image scanner, SBOM. Key found → revoke first.","Old code: baseline, new findings are red. A gate must be clear, quick, repairable."],
 }),
 /* == end quality-gates-python == */
+/* == release-strategies-python == */
+'release-strategies-python': lesson({
+  min: 37,
+  learn: ["Keep deploying and releasing apart","Choose between rolling, blue-green and canary","Judge a canary with numbers and roll back automatically","Build feature flags that stay the same for each customer","Change the database while two versions are running","Avoid locks in migrations"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["old","Version 1","server","runs, is known"],["new","Version 2","gear","perhaps wrong"],["flag","The switch","lock","who sees it?"],["db","The database","layers","serves both"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Friday, 16:40", h: "How many customers notice your mistake?", 
+      p: ["A new price table passed all the gates. It was checked by two people and deployed on Friday at 16:40, for everybody. In the neighbouring town there was a holiday, and the new code took the wrong table there: a ride cost 0 €. Nobody noticed until 18:50. Then the old image was looked for, the person who knew the way back was on the train, and at 19:30 it was over. 2,900 rides for nothing.",
+          "A mistake like this one will happen again, no gate finds everything. So the question is a different one: **how many** customers meet it, **how long** does it last, and **how quickly** are you back? If five percent had seen the new prices first, and a comparison had raised the alarm after ten minutes, it would have been eleven rides. This lesson shows the tools: releasing in steps, switches in the code, and the most difficult part, the database, which always serves both versions."],
+      c: ["key","Mistakes reach production. Decide beforehand how many people meet them and how you get back."], on: ["new"], o: {"mem":{"l":"Friday, 16:40","c":["all customers, noticed after 130 min","2,900 rides wrong","5 % and 10 minutes: 11 rides"],"hl":[2]}},
+      f: [["new","mem","good","2,900 rides wrong"]], note: "damage = customers × time × severity", m: ["all customers, noticed after 130 min","2,900 rides wrong","5 % and 10 minutes: 11 rides"], hub: [["java","deployment-strategies"],["docker","zero-downtime-docker"]] },
+    { tag: "CONCEPT", n: "Two words", h: "What is the difference between deploying and releasing?", 
+      p: ["**Deploying** means: the new code runs in production. **Releasing** means: customers use the new function. Whoever does both at the same moment has a tense evening each time. If you separate them, deploying becomes boring, and that is the goal: the code for the new prices has been running since Tuesday, but is switched off. On Thursday the team sees them, on Monday five percent of the customers, a week later all of them.",
+          "This is also what makes small changes possible. Half a function can be merged into main when nobody sees it, and there is no branch that lives for three weeks and hurts when it is merged. The pipeline then deploys every merge, several times a day. Each of these deployments contains little, so if something breaks, the cause is among thirty lines and not among three thousand. Teams that deploy often have *fewer* failures and not more; this has been measured for years in the DORA studies."],
+      c: ["key","Deploying = code runs. Releasing = customers see it. Separate the two, and both become small."], on: ["flag"], o: {"mem":{"l":"Two words","c":["Tuesday: deployed, switched off","Monday: 5 % of the customers","a mistake is a switch away"],"hl":[2]}},
+      f: [["flag","mem","good","Monday: 5 % of the customers"]], note: "if flags.on(\"new_prices\", customer): …", m: ["Tuesday: deployed, switched off","Monday: 5 % of the customers","a mistake is a switch away"] },
+    { tag: "CONCEPT", n: "Three ways", h: "How does the new version replace the old one?", 
+      p: ["**Recreate**: stop the old, start the new. There is a gap, but never two versions at once; right for beat or a nightly job. **Rolling**: one pod after another, the default of Kubernetes, without extra cost. For some minutes both versions answer, and the way back is another rolling update. **Blue-green**: the new version is built up completely beside the old one, tried out, and then the traffic is switched over in one go. The way back takes a second, because the old one is still there.",
+          "Blue-green costs twice the machines for a short time, and all customers still get the new version at the same moment. None of the three protects against the mistake of Friday: the pods were healthy, `/readyz` said yes, the prices were wrong. A probe asks whether the program runs, not whether it calculates correctly. What they do have in common, except the first: for a time **both versions run side by side**, with one database, one queue, one cache. Keep this in mind, the second half of the lesson lives on it."],
+      c: ["key","Rolling is the default, blue-green has the quickest way back. None of them notices a wrong price."], on: ["old"], o: {"mem":{"l":"Three ways","c":["rolling update with a wrong price table","probes green","after 3 minutes all customers have it"],"hl":[2]}},
+      f: [["old","mem","good","probes green"]], note: "strategy: {rollingUpdate: {maxSurge: 1, maxUnavailable: 0}}", m: ["rolling update with a wrong price table","probes green","after 3 minutes all customers have it"] },
+    { tag: "CONCEPT", n: "The canary", h: "What do you try out on 5 percent?", 
+      p: ["Miners took canaries with them, because the birds noticed gas before the people did. A **canary release** sends a small part of the real traffic to the new version, 5 %, and compares its numbers with those of the old one *at the same time*. If they are as good, it becomes 20 %, 50 %, 100 %. If they are worse, the part goes back to 0. In Kubernetes **Argo Rollouts** or **Flagger** do this, together with the ingress or a service mesh; with a load balancer in the cloud it is two weights.",
+          "What do you compare? Technical numbers first: the rate of 5xx, the p99 of the response time. But above all one of the **business**: average price per ride, share of completed payments. The mistake of Friday would have been visible only there, `0 €` is a perfectly successful request. And compare with the old version of *now* and not of yesterday, since on Friday evening everything is different from Friday noon anyway."],
+      c: ["key","A small part, compared at the same time with the old version, technically and by a business number."], on: ["new"], o: {"mem":{"l":"The canary","c":["canary 5 %: errors 0.4 %, price 0.00 €","old version: errors 0.4 %, price 3.10 €","stop"],"hl":[2]}},
+      f: [["new","mem","good","old version: errors 0.4 %, price 3.10 €"]], note: "steps: [{setWeight: 5}, {pause: {duration: 10m}}, {analysis: …}, {setWeight: 20}, …]", m: ["canary 5 %: errors 0.4 %, price 0.00 €","old version: errors 0.4 %, price 3.10 €","stop"] },
+    { tag: "THEORY", n: "How long to wait?", h: "When do you know enough?", 
+      p: ["After 100 requests the canary has two errors, the old version 0.5 %. Is the new one worse? Perhaps, perhaps chance: with 0.5 % a hundred requests contain two or more errors in 9 % of all cases. After 2,000 requests with 40 errors there is no doubt. A **test for two proportions** calculates how often chance alone would bring such a difference; below 1 % you stop. The rarer the event, the more requests it takes. A rule of thumb: wait until the *old* version would have had about ten errors in the same number.",
+          "From this follows how large the part must be. With 400 requests per second 5 % are enough, there you have 12,000 after ten minutes. A service with 20 requests per hour learns nothing from a canary in a week; there blue-green with a test by hand is more honest. And do not look at the numbers every minute with the intention of stopping at the first bad one: whoever looks a hundred times finds something by chance. Fixed steps, a fixed minimum number, a clear limit."],
+      c: ["key","Few requests prove nothing. First a minimum number, then a clear limit, fixed beforehand."], on: ["new"], o: {"mem":{"l":"How long to wait?","c":["100 requests, 2 errors, expected 0.5","happens by chance in 9 % of cases","no proof yet"],"hl":[2]}},
+      f: [["new","mem","good","happens by chance in 9 % of cases"]], note: "z = (p₂ − p₁) / √(p(1 − p)(1/n₁ + 1/n₂))", m: ["100 requests, 2 errors, expected 0.5","happens by chance in 9 % of cases","no proof yet"] },
+    { tag: "SOLUTION", n: "The way back", h: "How do you get back within a minute?", 
+      p: ["Going back must be **one** command that everybody knows and that has been practised: switch off the flag, set the weight to 0, `kubectl rollout undo`, or deploy the previous digest. It does not build anything, since the old image lies in the registry. First go back, then look for the cause. Whoever repairs *forward* under pressure, with a quick fix through all the gates, needs forty minutes with customers watching, and often builds in the second mistake.",
+          "Better still, no human being decides: the analysis stops the canary, sets it back and reports it. The people come afterwards. And there are things which cannot be taken back: a deleted column, sent e-mails, an event with a new format in the queue. Look for these before the deployment, \"what happens if we go back after an hour?\" If the answer is \"it does not work any more\", the change is too large and needs an intermediate step. How this is done with the database is shown after the switches."],
+      c: ["key","First back, then search. One practised command, no new build. Check beforehand what cannot be undone."], on: ["old"], o: {"mem":{"l":"The way back","c":["canary worse, p < 1 %","weight 5 → 0, automatically","40 seconds, a message to the team"],"hl":[2]}},
+      f: [["old","mem","good","weight 5 → 0, automatically"]], note: "kubectl argo rollouts abort rides   ·   kubectl rollout undo deployment/rides", m: ["canary worse, p < 1 %","weight 5 → 0, automatically","40 seconds, a message to the team"] },
+    { tag: "CONCEPT", n: "Feature flags", h: "How does a switch in the code work?", 
+      p: ["A **feature flag** is an `if` whose condition can be changed while the program is running. The value comes from a table, from Redis, or from a service such as Unleash or LaunchDarkly; **OpenFeature** is a common interface in front of these. What matters is that a customer always gets the **same** answer. So do not use `random() < 0.05`, but a number calculated from the customer: `crc32(\"new_prices:812\") % 100 < 5`. When 5 become 20, the first five are among them, nobody jumps to and fro.",
+          "The name of the flag belongs into the calculation. Otherwise it is always the same five percent who get everything new first, and in the end you compare two groups which differ in ten things. Ask the flag **once** at the beginning of a request and hand the answer on, so that the price in the list and the one on the invoice come from the same table. And if the flag service does not answer, the default applies, which is always the old behaviour. The program must be able to start without it."],
+      c: ["key","crc32(flag + customer) % 100 < percent. Stable, different for each flag, asked once per request."], on: ["flag"], o: {"mem":{"l":"Feature flags","c":["random() < 0.05 at each request","list 3.10 €, invoice 2.60 €","with the hash: always the same"],"hl":[2]}},
+      f: [["flag","mem","good","list 3.10 €, invoice 2.60 €"]], note: "zlib.crc32(f\"{flag}:{customer}\".encode()) % 100 < percent", m: ["random() < 0.05 at each request","list 3.10 €, invoice 2.60 €","with the hash: always the same"] },
+    { tag: "PROBLEM", n: "Old switches", h: "What do flags cost?", 
+      p: ["Each flag doubles the number of possible programs: ten of them are 1,024 combinations, and your tests know two. In 2012 the trading company Knight Capital lost over 400 million dollars in 45 minutes, because a flag was used again whose old code still ran on one of eight servers. So a flag has an **owner** and an **end date**, and when it is at 100 % the old way is removed from the code within two weeks. A test may become red when a flag is older than its date.",
+          "Distinguish the kinds. A *release flag* lives for days or weeks. An *experiment* needs equal groups and a question. An *emergency switch* (\"no recommendations when overloaded\") stays for ever, and has to be tried out regularly. *Rights* (\"customer has the premium tariff\") are no flag at all but belong to the data. And never put an old and a new way into twenty places: one `if`, as far outside as possible, which chooses between two functions. Then removing it is one line."],
+      c: ["warn","Ten flags = 1,024 programs. Each gets an owner and an end date, and is removed."], bad: ["flag"], o: {"mem":{"l":"Old switches","c":["flag at 100 % since March, the old way still in the code","somebody switches it off by mistake","nobody has tested the old way for months"],"hl":[2]}},
+      f: [["flag","mem","bad","somebody switches it off by mistake"]], note: "FLAGS = {\"new_prices\": Flag(owner=\"team-prices\", until=\"2027-01-31\")}", m: ["flag at 100 % since March, the old way still in the code","somebody switches it off by mistake","nobody has tested the old way for months"] },
+    { tag: "PROBLEM", n: "Two versions", h: "Why does renaming a column break everything?", 
+      p: ["You rename the column `price` to `price_cents`. The migration runs, then the rolling update. For three minutes the old pods still ask for `price`, and get *column does not exist*. If you first exchange the pods and then migrate, it is the new ones that fail. There is **no** right order for this change. And if you want to go back afterwards, the old image does not fit the new table any more: the way back is blocked.",
+          "The same applies to everything that both versions share. A task in the queue with a new argument, which an old worker fetches: `TypeError`. An entry in the cache that the new version has written and the old one cannot read. An API whose field has disappeared while the app on the phone still shows it. The rule is always: a change must fit the version **before** and the version **after** it. If it does not, divide it into several which do."],
+      c: ["warn","During a deployment old and new share the database. Every single step must fit both."], bad: ["db"], o: {"mem":{"l":"Two versions","c":["ALTER TABLE ride RENAME price TO price_cents","the old pods still run for 3 minutes","column \"price\" does not exist"],"hl":[2]}},
+      f: [["db","mem","bad","the old pods still run for 3 minutes"]], note: "always compatible: N and N−1 at the same time", m: ["ALTER TABLE ride RENAME price TO price_cents","the old pods still run for 3 minutes","column \"price\" does not exist"] },
+    { tag: "SOLUTION", n: "Expand, contract", h: "How do you change it all the same?", 
+      p: ["In five small steps, each of them a deployment of its own. **Expand**: add the new column, empty and permitted to be empty; the old code does not notice it. **Write both**: the new code writes `price` *and* `price_cents`, but still reads the old one. **Fill up**: a job completes the old rows, in small portions. **Read new**: now the code reads `price_cents`, and still writes both. Look at it for a few days. **Contract**: the code forgets the old column, and only afterwards it is deleted.",
+          "After each step you can go back by one, for the version before it still works. It takes a week instead of an hour, but nobody has to work at night for it, and most of the time is waiting. Django and Alembic help with a trap at the end: the ORM names all the columns in its queries. So first remove the field from the model and deploy, *then* delete the column; with Django this is `SeparateDatabaseAndState`. For the queue: first workers that understand both forms, then senders with the new one."],
+      c: ["key","Expand → write both → fill up → read new → contract. Each step can be taken back."], on: ["db"], o: {"mem":{"l":"Expand, contract","c":["5 small deployments in a week","after each one the version before still works","no gap, no night shift"],"hl":[2]}},
+      f: [["db","mem","good","after each one the version before still works"]], note: "op.add_column(\"ride\", sa.Column(\"price_cents\", sa.Integer, nullable=True))", m: ["5 small deployments in a week","after each one the version before still works","no gap, no night shift"] },
+    { tag: "THEORY", n: "Locks", h: "Why does the shop stand still for four minutes?", 
+      p: ["A migration may be correct and still stop everything. `ALTER TABLE` needs a lock that nobody else may hold. If a long report is just reading the table, the `ALTER` waits for it, and **all** queries that come afterwards wait behind the `ALTER`. The remedy is `SET lock_timeout = '2s'`: if it does not get the lock in time, it gives up and tries again later. That is a line which belongs into every migration.",
+          "What is quick in PostgreSQL: a column that may be empty, or one with a constant default. What is slow: a new type, for which the table is rewritten. An index is built with `CREATE INDEX CONCURRENTLY`, outside of a transaction, and writing goes on meanwhile. `NOT NULL` for a large table is done in two steps: a `CHECK … NOT VALID`, then `VALIDATE CONSTRAINT`. And filling up runs in portions of 1,000 rows with a commit after each one, as a job and not inside the migration. **squawk** or `django-migration-linter` find such things in the pipeline."],
+      c: ["key","lock_timeout in each migration. Indexes CONCURRENTLY. Fill up in portions, outside of the migration."], on: ["db"], o: {"mem":{"l":"Locks","c":["a report reads for 4 min, ALTER waits","all other queries wait behind the ALTER","the shop stands still"],"hl":[2]}},
+      f: [["db","mem","good","all other queries wait behind the ALTER"]], note: "SET lock_timeout = '2s';   CREATE INDEX CONCURRENTLY ride_customer ON ride (customer);", m: ["a report reads for 4 min, ALTER waits","all other queries wait behind the ALTER","the shop stands still"] },
+    { tag: "TRADE-OFF", n: "How much of it?", h: "What do you really need?", 
+      p: ["For a small team with one service: a rolling update, a table with flags, `lock_timeout`, and a way back that has been practised. That is two days of work and prevents most of the bad evenings. A canary with automatic analysis pays with much traffic and several deployments a day; before that a flag at 5 % does almost the same, and needs no additional tool. Blue-green is for programs that start slowly or that must be tried out completely beforehand.",
+          "Migrations run as a **Job before** the rollout, once, not at the start of each pod, or twenty pods would try it at the same time. And Friday afternoon? If deploying is small, automatic and quickly undone, the day does not matter. As long as it is not, do not deploy on Fridays. Look at four numbers from time to time: how often you deploy, how long a change takes to production, how many of them cause trouble, and how long it takes until this is over."],
+      c: ["key","Begin with flags and a practised way back. Canary when there is enough traffic. Migrations once, before the rollout."], on: ["flag"], o: {"mem":{"l":"How much of it?","c":["20 requests per hour","a canary learns nothing","a flag for the team, then for all"],"hl":[2]}},
+      f: [["flag","mem","good","a canary learns nothing"]], note: "deployment frequency · lead time · change failure rate · time to restore", m: ["20 requests per hour","a canary learns nothing","a flag for the team, then for all"] },
+    { tag: "RECAP", n: "The next Friday", h: "What do you take along?", 
+      p: ["Deploying and releasing are two things. The code goes out in small pieces, and a flag decides who sees it: stable per customer, asked once, with an owner and an end date. A canary compares the new version with the old one at the same time, after enough requests, by a business number too. The way back is one command and builds nothing. The database is changed in steps that fit both versions, with a lock timeout and in portions.",
+          "The new price table is live now, for the second time. On Monday 5 % got it, after ten minutes the comparison stopped it: average price 2.40 instead of 3.10 €, in one town. Eleven rides. The cause was found on Tuesday morning, with coffee. In the evening it was at 20 %, on Thursday at 100. Then somebody asks a harmless question: \"Who actually created this cluster, and could we do it again?\" Silence. It was clicked together two years ago. That is the last lesson of this module."],
+      c: ["key","Small, switchable, compared, reversible. Then the day of the week does not matter."], on: ["new"], o: {"mem":{"l":"The next Friday","c":["5 % for ten minutes","average price 2.40 instead of 3.10 €","11 rides instead of 2,900"],"hl":[2]}},
+      f: [["new","mem","good","average price 2.40 instead of 3.10 €"]], note: "next: infrastructure as code", m: ["5 % for ten minutes","average price 2.40 instead of 3.10 €","11 rides instead of 2,900"] },
+  ],
+  code: { title: 'PYTHON', name: "canary.py", src: `from random import Random
+from statistics import NormalDist
+
+def worse(bad_new, n_new, bad_old, n_old):
+    """Two proportions: how often would chance alone bring such a difference (one-sided)?"""
+    p = (bad_new + bad_old) / (n_new + n_old)
+    if p in (0, 1): return 1.0
+    z = (bad_new / n_new - bad_old / n_old) / (p * (1 - p) * (1 / n_new + 1 / n_old)) ** 0.5
+    return 1 - NormalDist().cdf(z)
+
+p = 0.005
+print(f"100 requests at 0.5 % errors: two or more by chance in {1 - (1 - p) ** 100 - 100 * p * (1 - p) ** 99:.0%} of the cases")
+print(f"2 of 100 against 95 of 19,000: {worse(2, 100, 95, 19000):.3f} | 40 of 2000 against 190 of 38,000: {worse(40, 2000, 190, 38000):.6f}\\n")
+
+def release(rate_new, rng, rate_old=0.005, per_minute=6000, minimum=2000, limit=0.01):
+    """5 → 20 → 50 → 100 %. At each step wait for enough requests, then judge."""
+    minutes, hit = 0, 0
+    for weight in (5, 20, 50):
+        n = [0, 0]; bad = [0, 0]
+        while n[1] < minimum or minutes < 1:
+            minutes += 1
+            for _ in range(per_minute):
+                new = rng.random() * 100 < weight
+                n[new] += 1; bad[new] += rng.random() < (rate_new if new else rate_old)
+        hit += bad[1]; chance = worse(bad[1], n[1], bad[0], n[0])
+        print(f"  {weight:3} %: new {bad[1] / n[1]:.2%} old {bad[0] / n[0]:.2%} chance {chance:.3f}", end="")
+        if chance < limit: print(f" → back to 0 after {minutes} min, {hit} customers with an error"); return
+        print(" → go on")
+    print(f"  100 % after {minutes} min")
+
+for text, rate in [("as good as the old one", 0.005), ("every 33rd request fails", 0.03)]:
+    print(text); release(rate, Random(7))`, out: `100 requests at 0.5 % errors: two or more by chance in 9% of the cases
+2 of 100 against 95 of 19,000: 0.018 | 40 of 2000 against 190 of 38,000: 0.000000
+
+as good as the old one
+    5 %: new 0.62% old 0.49% chance 0.196 → go on
+   20 %: new 0.45% old 0.47% chance 0.567 → go on
+   50 %: new 0.46% old 0.54% chance 0.666 → go on
+  100 % after 10 min
+every 33rd request fails
+    5 %: new 3.17% old 0.49% chance 0.000 → back to 0 after 7 min, 66 customers with an error
+` },
+  codes: [{ title: 'PYTHON', name: "flags.py", src: `import zlib
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass
+class Flag:
+    owner: str; until: date; percent: int = 0; always: frozenset = frozenset()
+
+class Flags:
+    def __init__(self, flags): self.flags = flags
+    def on(self, name, customer):
+        flag = self.flags.get(name)
+        if flag is None: return False                              # unknown or service gone: the old behaviour
+        return customer in flag.always or zlib.crc32(f"{name}:{customer}".encode()) % 100 < flag.percent
+    def overdue(self, today): return [f"{n} ({f.owner})" for n, f in self.flags.items() if f.until < today]
+
+flags = Flags({"new_prices": Flag("team-prices", date(2027, 1, 31), always=frozenset({"kim"})),
+               "new_map": Flag("team-app", date(2026, 9, 30), percent=5)})
+customers = [f"customer-{n}" for n in range(10_000)]
+before = set()
+for percent in (0, 5, 20, 100):
+    flags.flags["new_prices"].percent = percent
+    now = {c for c in customers if flags.on("new_prices", c)}
+    print(f"{percent:3} %: {len(now):5} customers, kim: {flags.on('new_prices', 'kim')}, switched back: {len(before - now)}")
+    before = now
+
+flags.flags["new_prices"].percent = 5
+prices = {c for c in customers if flags.on("new_prices", c)}; maps = {c for c in customers if flags.on("new_map", c)}
+print("in both groups of 5 %:", len(prices & maps), "| if the name were missing in the hash:", len(maps))
+print("unknown flag:", flags.on("typo", "kim"), "| overdue:", flags.overdue(date(2026, 12, 26)))`, out: `  0 %:     0 customers, kim: True, switched back: 0
+  5 %:   479 customers, kim: True, switched back: 0
+ 20 %:  1963 customers, kim: True, switched back: 0
+100 %: 10000 customers, kim: True, switched back: 0
+in both groups of 5 %: 25 | if the name were missing in the hash: 472
+unknown flag: False | overdue: ['new_map (team-app)']
+` }, { title: 'PYTHON', name: "expand_contract.py", src: `import sqlite3
+
+def v1_write(db, id, euro): db.execute("INSERT INTO ride (id, price) VALUES (?, ?)", (id, euro))
+def v1_read(db, id): return db.execute("SELECT price FROM ride WHERE id = ?", (id,)).fetchone()[0]
+def v2_write(db, id, euro): db.execute("INSERT INTO ride (id, price, price_cents) VALUES (?, ?, ?)", (id, euro, round(euro * 100)))      # writes both
+v2_read = v1_read                                                                                                                     # reads the old one
+def v3_read(db, id): return db.execute("SELECT price_cents FROM ride WHERE id = ?", (id,)).fetchone()[0] / 100                       # reads the new one
+v3_write = v2_write
+def v4_write(db, id, euro): db.execute("INSERT INTO ride (id, price_cents) VALUES (?, ?)", (id, round(euro * 100)))                  # has forgotten the old one
+v4_read = v3_read
+
+def together(db, *versions, start):
+    """Both versions of a rolling update write, and each reads what the other has written."""
+    for i, (write, _) in enumerate(versions): write(db, start + i, 3.1)
+    for _, read in versions:
+        for i in range(len(versions)):
+            if read(db, start + i) != 3.1: return "wrong"
+    return "ok"
+
+def attempt(f, *args, **kw):
+    try: return f(*args, **kw)
+    except (sqlite3.OperationalError, sqlite3.IntegrityError, TypeError) as e: return f"{type(e).__name__}: {e}"
+
+def new_db():
+    db = sqlite3.connect(":memory:"); db.execute("CREATE TABLE ride (id INTEGER PRIMARY KEY, price REAL)")
+    for n in range(2500): v1_write(db, n, 3.1)
+    return db
+
+V1, V2, V3, V4 = (v1_write, v1_read), (v2_write, v2_read), (v3_write, v3_read), (v4_write, v4_read)
+db = new_db(); db.execute("ALTER TABLE ride RENAME price TO price_cents")
+print("rename at once, old pods still run:", attempt(together, db, V1, V4, start=9000))
+
+db = new_db()
+print("\\n1. expand"); db.execute("ALTER TABLE ride ADD COLUMN price_cents INTEGER"); print("   v1 and v2 together:", attempt(together, db, V1, V2, start=9000))
+print("2. too early: v3 reads the new column:", attempt(v3_read, db, 5))
+portions = 0
+while db.execute("UPDATE ride SET price_cents = round(price * 100) WHERE id IN (SELECT id FROM ride WHERE price_cents IS NULL LIMIT 1000)").rowcount:
+    db.commit(); portions += 1                                     # short locks, can be interrupted at any time
+print(f"3. filled up in {portions} portions")
+print("4. v2 and v3 together:", attempt(together, db, V2, V3, start=9100))
+print("5. v3 and v4 together:", attempt(together, db, V3, V4, start=9200))
+db.execute("ALTER TABLE ride DROP COLUMN price")
+print("6. contract, only v4 runs:", attempt(together, db, V4, V4, start=9300), "| the way back to v3 is closed:", attempt(v3_write, db, 9400, 3.1))`, out: `rename at once, old pods still run: OperationalError: table ride has no column named price
+
+1. expand
+   v1 and v2 together: ok
+2. too early: v3 reads the new column: TypeError: unsupported operand type(s) for /: 'NoneType' and 'int'
+3. filled up in 3 portions
+4. v2 and v3 together: ok
+5. v3 and v4 together: ok
+6. contract, only v4 runs: ok | the way back to v3 is closed: OperationalError: table ride has no column named price
+` }, { title: 'PYTHON', name: "rollout.yaml", norun: true, src: `# ---- Argo Rollouts: a canary that judges itself ----
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: rides}
+spec:
+  strategy:
+    canary:
+      steps:
+        - setWeight: 5
+        - pause: {duration: 10m}
+        - analysis: {templates: [{templateName: compare}]}         # worse than the stable version → back to 0
+        - setWeight: 20
+        - pause: {duration: 10m}
+        - analysis: {templates: [{templateName: compare}]}
+        - setWeight: 50
+        - pause: {duration: 10m}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata: {name: compare}
+spec:
+  metrics:
+    - name: average-price                                          # a number of the business, new compared with old
+      failureCondition: result[0] < 0.9 || result[0] > 1.1
+      provider: {prometheus: {address: "http://prometheus:9090", query: "sum(rate(ride_price_sum{track='canary'}[10m])) / sum(rate(ride_price_count{track='canary'}[10m])) / (sum(rate(ride_price_sum{track='stable'}[10m])) / sum(rate(ride_price_count{track='stable'}[10m])))"}}
+---
+# ---- Alembic: a migration that disturbs nobody ----
+# def upgrade():
+#     op.execute("SET lock_timeout = '2s'")
+#     op.add_column("ride", sa.Column("price_cents", sa.Integer, nullable=True))
+#     with op.get_context().autocommit_block():                    # CONCURRENTLY does not work in a transaction
+#         op.create_index("ride_customer", "ride", ["customer"], postgresql_concurrently=True)` }],
+  quiz: [["Which value decides whether a customer sees the new function at 5 %?",["random() < 0.05","A stable hash of flag and customer","The time of day"],1,"Otherwise the same customer sees now the one and now the other."],["You want to rename a column while a rolling update is going on. What do you do?",["First the migration, then the pods","First the pods, then the migration","Add the new column, write both, fill up, read the new one, delete the old one later"],2,"No order fits a direct renaming, because both versions run at the same time."],["The canary has 2 errors in 100 requests, the old version 0.5 %. What do you do?",["Wait for more requests","Go back at once","Go to 100 %"],0,"By chance this happens in 9 % of all cases."]],
+  cheat: ["Deploying ≠ releasing. Code goes out switched off, a flag releases it.","Rolling (default), blue-green (quickest way back), canary (small part, compared), recreate (gap, never two versions).","Canary: same time, minimum number of requests, technical **and** business numbers, automatic way back.","Flag: `crc32(f\"{flag}:{customer}\") % 100 < percent`, asked once per request, default = old, owner and end date.","Way back: one practised command, no new build. First back, then search.","Database: expand → write both → fill up → read new → contract. Every step fits N and N−1.","Migration: `SET lock_timeout = '2s'`, `CREATE INDEX CONCURRENTLY`, portions of 1,000, run once as a Job.","Four numbers: how often, how long to production, share with trouble, time to recover."],
+}),
+/* == end release-strategies-python == */
 };
