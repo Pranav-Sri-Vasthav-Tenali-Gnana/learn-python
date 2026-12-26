@@ -800,4 +800,253 @@ def make_report(rentals):
     return file.getvalue()`, {"lib":"openpyxl"}],
 ],
 /* == end excel-pdf-email == */
+/* == scheduling-python == */
+'scheduling-python': [
+  ["m", "In which order do the five fields of a cron line stand?", ["Hour, minute, day, month, weekday","Minute, hour, day of month, month, day of week","Second, minute, hour, day, month","Weekday, month, day, hour, minute"], 1, "From small to large, and the day of the week at the end."],
+  ["m", "When does `* 5 * * *` run?", ["Once at 5:00","Every five minutes","In every minute from 5:00 to 5:59","On the fifth of each month"], 2, "`*` in the first field means every minute. For 5:00 write `0 5 * * *`."],
+  ["m", "When does `*/45 * * * *` run?", ["At minute 0 and 45 of each hour","Every 45 minutes, evenly","45 times an hour","Only at minute 45"], 0, "The steps begin anew in each hour, so the pauses are 45 and 15 minutes."],
+  ["m", "When does `0 9 13 * 5` run in cron?", ["Only on Friday the 13th","Never","On 13 May","On every 13th and on every Friday"], 3, "If day of month and day of week are both restricted, one of them is enough."],
+  ["m", "A command works in the terminal but not in cron. What is the most common reason?", ["cron runs only at night","cron has a different environment: short PATH, no variables, another folder","cron cannot start Python","The file is too large"], 1, "Write complete paths and load the variables explicitly."],
+  ["m", "How do you use a virtual environment in a cron line?", ["With `source activate` in an extra line","It is not possible","With `pip install` before each run","By calling its Python directly: `/srv/app/.venv/bin/python script.py`"], 3, "This Python finds its packages by itself, without activating."],
+  ["m", "What is `Persistent=true` in a systemd timer good for?", ["A run missed while the computer was off is caught up after the start","The service is never stopped","The output is kept for ever","The timer survives its deletion"], 0, "systemd stores the last run on disk."],
+  ["m", "A systemd timer fires while its service is still running. What happens?", ["A second process starts","The running one is stopped","Nothing, the service is already active","The timer is switched off"], 2, "So overlapping is impossible by itself."],
+  ["m", "Where do you find the output of a job started by a systemd timer?", ["In a mail","With `journalctl -u name.service`","In `/tmp/cron.out`","Nowhere, it is thrown away"], 1, "With cron you have to redirect it yourself."],
+  ["m", "What is the default `concurrencyPolicy` of a Kubernetes CronJob?", ["`Forbid`","`Replace`","`Allow`, so runs may overlap","There is none"], 2, "For most jobs you want `Forbid`."],
+  ["m", "When is APScheduler the right choice rather than cron?", ["When the program itself keeps the times, for example because users set them","When the job must run although the program is not running","When the server has only one processor","Always, because it is Python"], 0, "The scheduler lives only as long as its process."],
+  ["m", "You use a job store in APScheduler, and after each restart the job exists once more. What is missing?", ["`coalesce=True`","`max_instances=1`","A second job store","A fixed `id` and `replace_existing=True`"], 3, "Without an id each start creates a new job."],
+  ["m", "What does `misfire_grace_time=3600` mean?", ["The job may run for one hour at most","A run may still start up to one hour late","The job runs every hour","After an error it waits one hour"], 1, "The default is one second, so a late run is skipped."],
+  ["m", "A job “fetch the newest exchange rate” was missed 24 times. What do you want?", ["24 runs in a row","No run until tomorrow","One run, with `coalesce=True`","24 parallel runs"], 2, "Only the newest state counts. For results per hour it would be different."],
+  ["m", "Why does an overlap of runs get worse by itself?", ["cron starts more and more often","Both runs share the resources, get slower, and so overlap with the next ones too","The log becomes too large","Python shares the GIL between processes"], 1, "After an hour ten of them may be running."],
+  ["m", "What does `flock -n /tmp/x.lock command` do in a crontab?", ["It locks the crontab","It waits until the other one is finished","It repeats the command","It starts the command only if nobody else holds the lock, otherwise it ends at once"], 3, "`-n` means: do not wait."],
+  ["m", "What happens to a daily job at 2:30 in Berlin on the day the clock jumps forward?", ["2:30 does not exist on that day, so depending on the scheduler the run is missing","It runs at 1:30","It runs twice","Nothing special"], 0, "In autumn 2:30 comes twice. So schedule nothing between 1:00 and 3:00."],
+  ["m", "The bread list must arrive at 5:30 local time all year. Which zone do you give the scheduler?", ["UTC","UTC+1","`Europe/Berlin`","The zone of the server, whatever it is"], 2, "A fixed offset or UTC would shift the time by an hour for half the year."],
+  ["m", "Four web workers each start a scheduler. How do you make sure that a job runs only once?", ["`max_instances=1`","A table with a unique key on job and planned time; only one can insert it","`coalesce=True`","A `threading.Lock`"], 1, "The options and the lock only work within one process."],
+  ["m", "Why should a job get its planned time as an argument instead of asking for `date.today()`?", ["It is faster","`today()` is not allowed in cron","So that the log becomes shorter","So that a repeated or late run works on the right day"], 3, "This makes catching up a simple loop."],
+  ["o", `def field(text, low, high):
+    part, _, step = text.partition("/")
+    a, b = (low, high) if part == "*" else map(int, part.split("-"))
+    return list(range(a, b + 1, int(step or 1)))
+print(field("*/25", 0, 59), field("1-5", 0, 7), field("8-18/5", 0, 23))`, ["[25, 50] [1, 2, 3, 4, 5] [8, 13, 18]","[0, 25, 50] [1, 2, 3, 4] [8, 13]","[0, 25, 50] [1, 2, 3, 4, 5] [8, 13, 18]","[0, 25, 50, 75] [1, 2, 3, 4, 5] [8, 13, 18]"], 2, "Steps begin at the lower limit, and ranges include their end."],
+  ["o", `from datetime import date, timedelta
+d, hits = date(2026, 3, 1), []
+while d.month == 3:
+    if d.day == 13 or d.isoweekday() == 5:
+        hits.append(d.day)
+    d += timedelta(1)
+print(hits)`, ["[13]","[6, 13, 20, 27]","[13, 20]","[1, 13, 27]"], 1, "The OR rule of cron. In March 2026 the 13th is itself a Friday."],
+  ["o", `now, planned = 0, 0
+sleeping, rule = [], []
+for _ in range(4):
+    sleeping.append(now)
+    now += 3 + 60
+    rule.append(planned)
+    planned += 60
+print(sleeping, rule)`, ["[0, 63, 126, 189] [0, 60, 120, 180]","[0, 60, 120, 180] [0, 60, 120, 180]","[0, 63, 126, 189] [0, 63, 126, 189]","[3, 66, 129, 192] [0, 60, 120, 180]"], 0, "With `sleep` the 3 seconds of work are added in each round."],
+  ["o", `import heapq
+heap = [(5, "bread"), (2, "backup")]
+heapq.heapify(heap)
+done = []
+while len(done) < 4:
+    t, job = heapq.heappop(heap)
+    done.append(f"{t}{job[1]}")
+    heapq.heappush(heap, (t + {"bread": 5, "backup": 4}[job], job))
+print(done)`, ["['5r', '2a', '6a', '10r']","['2a', '6a', '5r', '10a']","['2a', '5r', '10r', '6a']","['2a', '5r', '6a', '10a']"], 3, "Always the earliest first. At 10 the name decides, and “backup” comes before “bread”."],
+  ["o", `from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+z = ZoneInfo("Europe/Berlin")
+hits = []
+for day, month in ((29, 3), (25, 10)):
+    t = datetime(2026, month, day, tzinfo=z).astimezone(timezone.utc)
+    hits.append(sum((t + timedelta(minutes=m)).astimezone(z).strftime("%H:%M") == "02:30" for m in range(1440)))
+print(hits)`, ["[1, 1]","[0, 1]","[0, 2]","[2, 0]"], 2, "In spring 2:30 is missing, in autumn it comes twice."],
+  ["o", `from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+z = ZoneInfo("Europe/Berlin")
+print([datetime(2026, m, 1, 5, 30, tzinfo=z).astimezone(timezone.utc).hour for m in (1, 7)])`, ["[4, 3]","[5, 5]","[4, 4]","[6, 7]"], 0, "The same time on the wall is another hour in UTC in summer. So a job for people needs the zone."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE runs (job TEXT, slot TEXT, PRIMARY KEY (job, slot))")
+got = [db.execute("INSERT INTO runs VALUES ('bread', ?) ON CONFLICT DO NOTHING", (s,)).rowcount for s in ("05:30", "05:30", "05:31")]
+print(got)`, ["[1, 1, 1]","[1, 0, 1]","[1, 0, 0]","IntegrityError"], 1, "`rowcount` shows who has won the slot."],
+  ["o", `planned = {f"03-{d}" for d in range(16, 21)}
+finished = {"03-16", "03-17", "03-19"}
+print(sorted(planned - finished))`, ["['03-16', '03-17', '03-19']","['03-20']","['03-18', '03-19', '03-20']","['03-18', '03-20']"], 3, "Catching up means: planned times without the finished ones."],
+  ["o", `def starts(now, missed, grace, coalesce):
+    slots = missed[-1:] if coalesce else missed
+    return [s for s in slots if now - s <= grace]
+missed = [10, 20, 30, 40]
+print(starts(45, missed, 1, False), starts(45, missed, 30, False), starts(45, missed, 30, True))`, ["[] [20, 30, 40] [40]","[40] [20, 30, 40] [40]","[] [10, 20, 30, 40] [40]","[] [20, 30, 40] [20]"], 0, "First the grace time decides, and with `coalesce` only the last one is left."],
+  ["o", `interval, work = 5, 7
+running, peak = [], 0
+for t in range(0, 40, interval):
+    running = [end for end in running if end > t]
+    running.append(t + work * (1 + len(running)))
+    peak = max(peak, len(running))
+print(peak)`, ["1","2","5","8"], 2, "Each run gets slower by those already there, so more and more overlap."],
+  ["o", `import datetime as dt
+class Clock:
+    def __init__(self, now): self.t = now
+    def now(self): return self.t
+def overdue(last, clock, limit=dt.timedelta(hours=25)):
+    return clock.now() - last > limit
+c = Clock(dt.datetime(2026, 3, 21, 5, 30))
+last = dt.datetime(2026, 3, 20, 5, 30)
+a = overdue(last, c)
+c.t += dt.timedelta(hours=2)
+print(a, overdue(last, c))`, ["True True","False True","False False","True False"], 1, "With a clock that you pass in, the test needs no waiting."],
+  ["o", `from datetime import date, timedelta
+def report(day=None):
+    return (day or date(2026, 3, 23)) - timedelta(1)     # stands for date.today()
+print(report().day, report(date(2026, 3, 21)).day)`, ["20 20","22 21","23 21","22 20"], 3, "Started two days late, the first form calculates a different day. With an argument it stays the right one."],
+  ["t", "You have to run a job every night. How do you proceed?", "I take the scheduler that already exists in the environment: a systemd timer or cron on a server, a CronJob in Kubernetes, the scheduler of the cloud. Then I clarify five points: who starts it after a reboot, what happens with missed runs, what with overlapping ones, which time zone applies, and what if several servers have the same plan. The job itself gets its planned time as an argument, is repeatable, has a time limit, and writes a log. After success it gives a sign of life, and a monitor raises the alarm if this is missing."],
+  ["t", "cron or systemd timers: which are the differences in practice?", "cron is everywhere and needs one line. But it has a poor environment, forgets missed runs, allows overlaps, and its output goes into a mail that often nobody gets. A systemd timer needs two files, but offers a complete description of the environment, logs in the journal, a time limit, catching up with `Persistent=true`, a random delay, and no second start while the service is running. I can also start the service by hand under exactly the same conditions. On a Linux server I therefore take the timer, and cron for simple cases or where there is no systemd, for example in small containers."],
+  ["t", "What are misfire, grace time and coalescing?", "A misfire is a run that could not start at its planned time, because the program was off or busy. The grace time says how late it may still start; what is older is skipped. In APScheduler it is one second by default, which is why jobs silently fail to run in busy programs. Coalescing is about several missed runs of the same job: with it they become a single one, without it each is started. For jobs that fetch the current state one is enough. For jobs that calculate a separate result for each period, each has to run, with its own planned time as an argument."],
+  ["t", "How do you prevent a job from running several times if the application runs on three servers?", "The cleanest way is not to have the scheduler in the application at all, but once outside, and it calls one server or puts a message into a queue. If each server has its own scheduler, they must agree. I use a table with a unique key on job name and planned time: each tries to insert the row, exactly one succeeds and works. The planned time matters, since the current time differs a little on each server. A lock in Redis or an advisory lock in the database works too, but one must consider that it can expire or that a server dies while holding it. The job should be idempotent anyway."],
+  ["t", "What can go wrong with scheduled jobs when the clocks change?", "In zones with summer time an hour is missing in spring, and one comes twice in autumn. A daily job at 2:30 local time then does not run on one day, or runs twice on another, and tools differ in how they treat this. Jobs with intervals are not affected if they calculate in UTC. I schedule technical jobs in UTC. Jobs that must fit people's time get an explicit zone, such as Europe/Berlin, and no time between 1:00 and 3:00. For calculations “per day” I remember that a day can have 23 or 25 hours, so I calculate the limits of the day in the zone and not with 24 hours."],
+  ["t", "Why does a job run by hand but not in cron, and how do you find the reason?", "Usually it is the environment. cron does not read my shell files, has a short PATH, starts in the home folder, and has neither my variables nor an active virtual environment. Then there are rights, if it runs as another user, and the percent sign, which cron takes for a line break. I first redirect stdout and stderr to a file, look in the system log whether it was started at all, and print the environment from a test job. Then I start the command with `env -i` under the same conditions. The cure is complete paths, the Python of the environment, and variables from a file."],
+  ["t", "A job every five minutes sometimes takes ten. What do you do?", "First I prevent the overlap, for otherwise the runs slow each other down and pile up: `flock -n` with cron, `Forbid` in Kubernetes, or `max_instances=1` in APScheduler. A time limit makes sure that a hanging run does not block everything. Then I decide what happens with the skipped run: if the next one takes along all open work, nothing is lost. After that I look for the cause: a slow query, a growing table, a foreign service. If the amount of work is simply too large, a queue with several workers is the better model than a schedule. And I watch the duration as a metric."],
+  ["t", "How do you test code that depends on time?", "I separate three things. The job is a function that gets its time as an argument, so I can test it for any day, including the end of the month, 29 February and the clock change. The rule I test by calculating the next times and comparing them with a list written by hand. My own logic, such as grace times or alarms, gets a clock as an object or a function; in the test I set it and move it on, without `sleep`. Libraries such as freezegun or time-machine help if old code calls `datetime.now()` directly. Whether the scheduler itself works I do not test, only its configuration once in a test environment."],
+  ["t", "Celery beat, APScheduler, cron: when do you use which?", "cron or a systemd timer when a script should start at fixed times and no application needs to be involved. APScheduler when a single program manages its own times, for instance because users set them, and a second system would be too much. Celery beat when there is already Celery with workers: beat only puts messages into the queue at the right time, and the workers share the work, with repetition and monitoring. Beat itself may run only once. For chains of jobs with dependencies, repetition for past days and an overview I take a tool such as Airflow, Dagster or Prefect."],
+  ["t", "How do you design a job so that missed periods can be calculated later?", "The period is an argument, for example the day, and never derived from the current time. The job reads only data of this period and replaces its result for it completely, for instance by deleting and inserting in one transaction, so that a repetition adds nothing twice. A table notes which periods are finished. Catching up is then a loop over planned minus finished, if necessary with a limit on how many run at once, so that they do not overload the database. Problematic are sources that only give the present state; there I save a raw copy each day, for otherwise the past cannot be calculated again."],
+  ["c", "Does this minute fit?", "Write `fits(line, t)`: does the `datetime` `t` match the cron line? Fields: minute 0–59, hour 0–23, day of month 1–31, month 1–12, day of week 0–7 (0 and 7 are Sunday). Allowed in every field: `*`, numbers, ranges `a-b`, lists with commas, and steps `/n` after `*` or a range. If **both** day fields are something else than `*`, one of them is enough, otherwise all must fit. Wrong lines (not five fields, no numbers, outside the limits, `a > b`, step 0) raise `ValueError`.", `from datetime import datetime
+def fits(line, t):
+    minute, hour, *_ = line.split()
+    return t.minute == int(minute) and t.hour == int(hour)`, `from datetime import datetime
+D = datetime
+assert fits("30 5 * * 1-5", D(2026, 3, 20, 5, 30)) and not fits("30 5 * * 1-5", D(2026, 3, 21, 5, 30))
+assert [m for m in range(60) if fits("*/25 * * * *", D(2026, 1, 1, 0, m))] == [0, 25, 50]
+assert [m for m in range(60) if fits("5,10-20/5,59 * * * *", D(2026, 1, 1, 0, m))] == [5, 10, 15, 20, 59]
+march = lambda line: [d for d in range(1, 32) if fits(line, D(2026, 3, d, 9, 0))]
+assert march("0 9 10 * 5") == [6, 10, 13, 20, 27], march("0 9 10 * 5")
+assert march("0 9 10 * *") == [10] and march("0 9 * * 5") == [6, 13, 20, 27]
+assert march("0 9 * * 0") == march("0 9 * * 7") == [1, 8, 15, 22, 29], "0 and 7 are Sunday"
+assert march("0 9 * * 5-7") == [1, 6, 7, 8, 13, 14, 15, 20, 21, 22, 27, 28, 29]
+assert march("0 9 * 4 *") == []
+for bad in ("* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "* * * * 8", "5-1 * * * *", "*/0 * * * *", "x * * * *", "", "1,, * * * *", "-5 * * * *"):
+    try:
+        fits(bad, D(2026, 1, 1))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"{bad!r} must be refused")`, `from datetime import datetime
+
+LIMITS = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
+
+def field(text, low, high):
+    allowed = set()
+    for part in text.split(","):
+        span, slash, step = part.partition("/")
+        step = int(step) if slash else 1
+        if span == "*":
+            first, last = low, high
+        else:
+            a, dash, b = span.partition("-")
+            first = int(a)
+            last = int(b) if dash else first
+        if step < 1 or not low <= first <= last <= high:
+            raise ValueError(f"wrong field: {text!r}")
+        allowed.update(range(first, last + 1, step))
+    return allowed
+
+def fits(line, t):
+    parts = line.split()
+    if len(parts) != 5:
+        raise ValueError("a cron line has five fields")
+    minute, hour, day, month, weekday = (field(p, *limit) for p, limit in zip(parts, LIMITS))
+    on_day = t.day in day
+    on_weekday = t.isoweekday() % 7 in {d % 7 for d in weekday}
+    both = parts[2] != "*" and parts[4] != "*"
+    right_day = (on_day or on_weekday) if both else (on_day and on_weekday)
+    return right_day and t.minute in minute and t.hour in hour and t.month in month`],
+  ["c", "Which runs are due?", "Write `due(last, now, every, grace, coalesce=False)`. `last` is the planned time of the last run that was started, `every` the interval (`timedelta`). The planned times after it are `last + every`, `last + 2 * every`, and so on. Return a pair `(start, new_last)`: `start` is the list of the planned times up to and including `now` that should be started now, oldest first. What is **more than** `grace` late is skipped. With `coalesce=True` at most one is left, the newest. `new_last` is the newest planned time up to `now`, even if it was skipped, and `last` if there is none. An `every` of 0 or less is a `ValueError`. It must be quick even if `last` is ten years ago and `every` is one second, as long as `grace` is small.", `from datetime import datetime, timedelta
+def due(last, now, every, grace, coalesce=False):
+    slots = []
+    t = last + every
+    while t < now:
+        slots.append(t)
+        t = t + every
+    return slots, now`, `from datetime import datetime, timedelta
+import time
+T = lambda h, m=0, s=0: datetime(2026, 3, 20, h, m, s)
+H, M, S = timedelta(hours=1), timedelta(minutes=1), timedelta(seconds=1)
+assert due(T(1), T(1, 59), H, H) == ([], T(1))
+assert due(T(1), T(2), H, S) == ([T(2)], T(2)), "exactly now is due"
+assert due(T(1), T(2, 0, 1), H, S) == ([T(2)], T(2)), "exactly at the limit still starts"
+assert due(T(1), T(2, 0, 2), H, S) == ([], T(2)), "too late: skipped, but not forgotten"
+assert due(T(1), T(5, 10), H, 24 * H) == ([T(2), T(3), T(4), T(5)], T(5))
+assert due(T(1), T(5, 10), H, 24 * H, True) == ([T(5)], T(5))
+assert due(T(1), T(5, 10), H, 90 * M) == ([T(4), T(5)], T(5))
+assert due(T(1), T(5, 10), H, M, True) == ([], T(5))
+begin = time.perf_counter()
+start, new = due(datetime(2016, 1, 1), T(5), S, 2 * S)
+assert start == [T(4, 59, 58), T(4, 59, 59), T(5)] and new == T(5)
+assert time.perf_counter() - begin < 1, "calculate, do not count"
+for bad in (timedelta(0), -H):
+    try:
+        due(T(1), T(2), bad, H)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("every must be positive")`, `from datetime import datetime, timedelta
+
+def due(last, now, every, grace, coalesce=False):
+    if every <= timedelta(0):
+        raise ValueError("every must be positive")
+    count = (now - last) // every
+    if count < 1:
+        return [], last
+    newest = last + count * every
+    start, slot = [], newest
+    while slot > last and now - slot <= grace:
+        start.append(slot)
+        if coalesce:
+            break
+        slot -= every
+    return start[::-1], newest`],
+  ["c", "Only one of many", "Several servers share an SQLite database. Write `run_once(db, job, slot, server, work)`. It makes sure that for each pair of `job` and `slot` (text) the work is successfully done only **once**. Create the table yourself if it is missing. Who gets the slot calls `work(slot)` and returns `\"done\"`. If somebody already has the slot (still running or finished), return `\"taken\"` without calling `work`. If `work` raises an exception, free the slot again, so that the next server may try, and return `\"failed\"`. After success the slot stays taken for ever. Also write `finished(db, job)`: a sorted list of pairs `(slot, server)` of the runs that were **successful**; one still running does not belong to it.", `def run_once(db, job, slot, server, work):
+    work(slot)
+    return "done"
+def finished(db, job):
+    return []`, `import sqlite3
+db = sqlite3.connect(":memory:")
+calls = []
+assert finished(db, "bread") == []
+assert run_once(db, "bread", "05:30", "A", calls.append) == "done"
+assert run_once(db, "bread", "05:30", "B", calls.append) == "taken" and calls == ["05:30"]
+assert run_once(db, "bread", "05:31", "B", calls.append) == "done"
+assert run_once(db, "backup", "05:30", "B", calls.append) == "done", "another job has its own slots"
+def broken(slot):
+    assert run_once(db, "bread", slot, "C", calls.append) == "taken", "while one is running, nobody else may start"
+    assert ("05:32", "A") not in finished(db, "bread"), "running is not finished"
+    raise RuntimeError("no network")
+assert run_once(db, "bread", "05:32", "A", broken) == "failed"
+assert [s for s, _ in finished(db, "bread")] == ["05:30", "05:31"]
+assert run_once(db, "bread", "05:32", "C", calls.append) == "done", "after an error the slot is free"
+assert finished(db, "bread") == [("05:30", "A"), ("05:31", "B"), ("05:32", "C")], finished(db, "bread")
+assert calls == ["05:30", "05:31", "05:30", "05:32"]
+assert not db.in_transaction, "commit, so that the other servers see it"`, `def table(db):
+    with db:
+        db.execute("CREATE TABLE IF NOT EXISTS slots (job TEXT, slot TEXT, server TEXT, done INTEGER, PRIMARY KEY (job, slot))")
+
+def run_once(db, job, slot, server, work):
+    table(db)
+    with db:
+        won = db.execute("INSERT INTO slots VALUES (?, ?, ?, 0) ON CONFLICT DO NOTHING", (job, slot, server)).rowcount == 1
+    if not won:
+        return "taken"
+    try:
+        work(slot)
+    except Exception:
+        with db:
+            db.execute("DELETE FROM slots WHERE job = ? AND slot = ?", (job, slot))
+        return "failed"
+    with db:
+        db.execute("UPDATE slots SET done = 1 WHERE job = ? AND slot = ?", (job, slot))
+    return "done"
+
+def finished(db, job):
+    table(db)
+    return db.execute("SELECT slot, server FROM slots WHERE job = ? AND done = 1 ORDER BY slot", (job,)).fetchall()`],
+],
+/* == end scheduling-python == */
 };

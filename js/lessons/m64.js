@@ -898,4 +898,243 @@ def send(msg: EmailMessage):
   cheat: ["xlsx = zip with XML; numbers are floats, dates are numbers with a format.","`ws.append([date, text, number])`; `cell.number_format = \"#,##0.00\"`; count from 1.","openpyxl never calculates: `data_only=True` → stored result or `None`.","Find the header by its words, convert strictly, compare the totals.","Large: `read_only=True` + `iter_rows(values_only=True)`; `write_only=True`.","PDF: pypdf for text, pdfplumber for tables, OCR for scans; always check.","`EmailMessage`: `set_content`, `add_alternative`, `add_attachment`.","Port 587 + `starttls(context=…)`; dry run; remember what was sent."],
 }),
 /* == end excel-pdf-email == */
+/* == scheduling-python == */
+'scheduling-python': lesson({
+  min: 32,
+  learn: ["Read and write cron expressions, traps included","Give a cron job the environment it needs","Use systemd timers for runs that must not be lost","Schedule inside a program with APScheduler","Decide what happens with missed and overlapping runs","Survive clock changes and several servers"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["clock","Clock","clock","when is it time?"],["sched","Scheduler","gear","cron, systemd, APScheduler"],["job","Job","tool","one run for one slot"],["memo","Memory","db","what has already run"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Half past five", h: "“Why did the cafés get no list today?”", 
+      p: ["The bakery Kornblume sends a list to 30 cafés every morning at 5:30: which bread there is today, and how much of it. At first the baker started the script by hand. Then somebody wrote `while True: send(); time.sleep(86400)` and left the window open. That worked for nine days. On the tenth Windows installed an update in the night, the window was gone, and nobody had bread for breakfast.",
+          "“Every day at 5:30” sounds like one line. It contains many questions. Who starts the program after a restart? What if the computer was off at 5:30: skip it or catch up? What if yesterday's run is still going? What does 5:30 mean on the day when the clocks change? And what if there are two servers? A good schedule has an answer to each. We go through the tools and ask each of them the same questions."],
+      c: ["key","“Every day at 5:30” is not one line but five decisions."], on: ["clock"], o: {"mem":{"l":"Half past five","c":["while True + sleep(86400)","update in the night","no list, no bread"],"hl":[2]}},
+      f: [["clock","mem","good","update in the night"]], note: "Restart? Missed? Overlap? Clock change? Two servers?", m: ["while True + sleep(86400)","update in the night","no list, no bread"] },
+    { tag: "THEORY", n: "What a scheduler does", h: "What is inside all of these tools?", 
+      p: ["Every scheduler is the same small loop. For each job it knows the **next time**. It takes the earliest, waits until then, starts the job and calculates the next time from the **rule**, not from now. This is the difference to `sleep`: with `work(); sleep(60)` the time for the work is added each round. If it takes 2 seconds, after an hour you are two minutes late. With `next += 60` the error does not grow.",
+          "There are two kinds of rules. An **interval**, such as “every 10 minutes”, counts from a starting point, and the clock on the wall does not matter. A **calendar rule**, such as “on weekdays at 5:30”, follows the wall clock, with all its oddities. The second big difference is the **memory**. If the plan is only in the working memory of a program, it is gone after a restart, and nobody knows what was missed. If the last run is on disk, the scheduler can catch up."],
+      c: ["key","Next time from the rule, not from now. And only with a memory can something be caught up."], on: ["sched"], o: {"mem":{"l":"What a scheduler does","c":["work 2 s + sleep(60)","after 1 hour: 2 minutes late","next += 60: on time"],"hl":[2]}},
+      f: [["sched","mem","good","after 1 hour: 2 minutes late"]], note: "heap = [(next_time, job)]; wait; start; push(rule.next(next_time))", m: ["work 2 s + sleep(60)","after 1 hour: 2 minutes late","next += 60: on time"] },
+    { tag: "CONCEPT", n: "Five fields", h: "What does `30 5 * * 1-5` mean?", 
+      p: ["A cron line has five fields and a command: **minute, hour, day of month, month, day of week**. `30 5 * * 1-5` is 5:30 from Monday to Friday. `*` means each, `*/10` each tenth, `1,15` two values, `9-17` a range. Sunday is 0, and in most versions also 7. `crontab -e` opens your table, `crontab -l` shows it. The smallest step is one minute.",
+          "Three traps. If you write `* 5 * * *`, the job runs 60 times, in every minute of the fifth hour. `*/45` in the field for minutes is not “every 45 minutes”, but minute 0 and 45 of each hour, thus pauses of 45 and 15. And if **both** day fields are set, it is enough that **one** of them fits: `0 9 13 * 5` runs on every 13th and on every Friday, not on Friday the 13th. Check a line with a tool such as crontab.guru before you trust it."],
+      c: ["warn","If day of month and day of week are both set, one of the two is enough."], on: ["clock"], o: {"mem":{"l":"Five fields","c":["30 5 * * 1-5","minute, hour, day, month, weekday","Monday to Friday, 5:30"],"hl":[2]}},
+      f: [["clock","mem","good","minute, hour, day, month, weekday"]], note: "0 9 13 * 5   # every 13th AND every Friday", m: ["30 5 * * 1-5","minute, hour, day, month, weekday","Monday to Friday, 5:30"] },
+    { tag: "PROBLEM", n: "By hand it works", h: "Why does cron not find my program?", 
+      p: ["The most common story about cron: the command works in the terminal and does nothing at night. The reason is the **environment**. cron does not read your `.bashrc`. `PATH` is often just `/usr/bin:/bin`, the current folder is your home, variables such as `SMTP_PASSWORD` are missing, and no virtual environment is active. So write complete paths, and use the Python of the environment directly: `/srv/bakery/.venv/bin/python /srv/bakery/send.py`. Nothing has to be “activated” for that.",
+          "In the script build paths from `Path(__file__).parent` and not from the current folder. A percent sign has a special meaning in a crontab line and must be written `\\%`, which hits everyone who uses `date +%F`. What the job prints, cron sends as a mail to the user, and on most servers this goes nowhere. So redirect it: `>> /var/log/bakery.log 2>&1`. To test, start it with an almost empty environment: `env -i /bin/sh -c '…'`."],
+      c: ["warn","cron knows neither your PATH nor your variables nor your folder. Write everything out."], bad: ["sched"], o: {"mem":{"l":"By hand it works","c":["python send.py ✓ in the terminal","cron: PATH=/usr/bin:/bin","python: not found"],"hl":[2]}},
+      f: [["sched","mem","bad","cron: PATH=/usr/bin:/bin"]], note: "30 5 * * 1-5 /srv/bakery/.venv/bin/python /srv/bakery/send.py >> /var/log/bakery.log 2>&1", m: ["python send.py ✓ in the terminal","cron: PATH=/usr/bin:/bin","python: not found"] },
+    { tag: "CONCEPT", n: "systemd timers", h: "What can Linux do better than cron?", 
+      p: ["On a modern Linux a pair of files does the job. `bakery.service` says **what**: `ExecStart`, the user, the folder, the file with variables. `bakery.timer` says **when**: `OnCalendar=Mon..Fri 05:30`. Then `systemctl enable --now bakery.timer`. It is more to write, but you gain a lot. All output lands in the journal: `journalctl -u bakery`. By hand you start exactly the same thing with `systemctl start bakery`, with the same environment as at night.",
+          "`systemctl list-timers` shows the last and the next run. If the service is still running, it is **not** started a second time. `Persistent=true` stores the time of the last run on disk and catches up at once when the computer was off. `TimeoutStartSec` ends a hanging run. `RandomizedDelaySec=5min` spreads the start if a hundred servers want the same thing. One surprise: `AccuracySec` is one minute by default, so 5:30 can become 5:30:40. Test a rule with `systemd-analyze calendar`."],
+      c: ["key","Service = what, timer = when. `Persistent=true` catches up, and it never runs twice at once."], on: ["sched"], o: {"mem":{"l":"systemd timers","c":["bakery.timer","starts bakery.service","journal, list-timers, catching up"],"hl":[2]}},
+      f: [["sched","mem","good","starts bakery.service"]], note: "[Timer]\\nOnCalendar=Mon..Fri 05:30\\nPersistent=true", m: ["bakery.timer","starts bakery.service","journal, list-timers, catching up"] },
+    { tag: "CONCEPT", n: "Windows, cloud, Kubernetes", h: "And if there is no Linux server?", 
+      p: ["On Windows there is the Task Scheduler: `schtasks /Create`, or the window for it. Two boxes matter: “run whether user is logged on or not” and “run task as soon as possible after a scheduled start is missed”. In a **Kubernetes** cluster a `CronJob` creates a container for each run. Its default `concurrencyPolicy: Allow` lets runs overlap; you nearly always want `Forbid`. Set `timeZone`, and `startingDeadlineSeconds` for late starts.",
+          "In the cloud a service such as EventBridge Scheduler calls a function or a container, and there no server has to be up all the time, which is ideal for one minute of work a day. **GitHub Actions** has `on: schedule`, handy for a repository, but the start may be delayed by many minutes at busy times, and in a public repository without activity it is switched off after 60 days. For the bread at 5:30 that is too unsafe, for a weekly check of links it is right."],
+      c: ["key","Everywhere ask the same: overlap, missed runs, time zone, where the output goes."], on: ["sched"], o: {"mem":{"l":"Windows, cloud, Kubernetes","c":["CronJob: concurrencyPolicy Allow","runs overlap","set it to Forbid"],"hl":[2]}},
+      f: [["sched","mem","good","runs overlap"]], note: "concurrencyPolicy: Forbid · timeZone: Europe/Berlin", m: ["CronJob: concurrencyPolicy Allow","runs overlap","set it to Forbid"] },
+    { tag: "CONCEPT", n: "APScheduler", h: "How do I schedule inside my program?", 
+      p: ["Sometimes the program itself should keep the plan: users set their own times, or everything runs in one process on Windows. For this there is **APScheduler**. `scheduler = BackgroundScheduler(timezone=\"Europe/Berlin\")`, then `scheduler.add_job(send, \"cron\", day_of_week=\"mon-fri\", hour=5, minute=30, id=\"bread\")`, then `scheduler.start()`. Triggers are `cron`, `interval` and `date`, the last for a single time. In an async program take `AsyncIOScheduler`, in a program that does nothing else `BlockingScheduler`.",
+          "By default all jobs are in memory only. With a **job store**, for example `SQLAlchemyJobStore`, they survive a restart. Then give every job a fixed `id` and `replace_existing=True`, otherwise there is one more copy after each start. The function must be importable, since only its name is stored. We mean version 3.11; version 4 has a different interface and was still an alpha at the end of 2026. And remember: if the process is dead, no scheduler inside it helps. So a service manager must start it again."],
+      c: ["warn","A scheduler inside the program lives only as long as the program does."], on: ["sched"], o: {"mem":{"l":"APScheduler","c":["add_job(send, \"cron\", hour=5, minute=30, id=\"bread\")","job store","survives a restart"],"hl":[2]}},
+      f: [["sched","mem","good","job store"]], note: "scheduler.add_job(send, \"cron\", hour=5, minute=30, id=\"bread\", replace_existing=True)", m: ["add_job(send, \"cron\", hour=5, minute=30, id=\"bread\")","job store","survives a restart"] },
+    { tag: "PROBLEM", n: "Missed runs", h: "It is 6:10 and the 5:30 run is missing.", 
+      p: ["The server was off from 5:00 to 6:10. Now there are two sensible answers, and only you know the right one. The bread list is still useful at 6:10, so **catch up**. A “good morning” at 23:00 is not, so **skip**. For this there is the *grace time*: how late may a run still start? In APScheduler it is `misfire_grace_time`, and its default is **one second**. A busy program therefore skips runs, with only a warning in the log.",
+          "The second question: several were missed. A job every 5 minutes, the server off for 2 hours, makes 24 missed runs. Do you want all 24 in a row? For “fetch the newest state” one is enough: `coalesce=True` makes one out of many. For “calculate the turnover of each hour” you need every single one, with **its** time. Plain cron does neither, it simply forgets. systemd with `Persistent=true` catches up once, `anacron` does so for daily jobs on computers that are not always on."],
+      c: ["warn","APScheduler skips what is more than one second late, unless you set `misfire_grace_time`."], bad: ["memo"], o: {"mem":{"l":"Missed runs","c":["off from 5:00 to 6:10","grace time 2 hours","run at 6:10, once"],"hl":[2]}},
+      f: [["memo","mem","bad","grace time 2 hours"]], note: "add_job(..., misfire_grace_time=7200, coalesce=True)", m: ["off from 5:00 to 6:10","grace time 2 hours","run at 6:10, once"] },
+    { tag: "PROBLEM", n: "Overlapping", h: "The next run starts, the last one is still going.", 
+      p: ["Every five minutes orders are fetched, which takes one minute. On the day before Christmas it takes seven. With cron, a second process starts at minute 5, and both fetch the same orders. Both are now slower, since they share the database, so at minute 10 there are three, then four. After an hour the server stands still. An overlap makes itself worse; that is why it is so dangerous.",
+          "There are three ways out. **Skip**: if one is still running, the new one does not start. systemd does this by itself, Kubernetes with `Forbid`, APScheduler with `max_instances=1`, which is the default, and for cron `flock -n /tmp/fetch.lock` in front of the command. **Queue up**: it waits its turn, sensible if each run has work of its own. **Replace**: the old one is stopped. In addition always set a time limit for the run itself, because one that hangs for ever would otherwise block all that follow, silently."],
+      c: ["key","Skip, queue up or replace. And a time limit, so that one hanging run does not block all others."], bad: ["job"], o: {"mem":{"l":"Overlapping","c":["5-minute interval, 7 minutes of work","flock -n","the next one skips"],"hl":[2]}},
+      f: [["job","mem","bad","flock -n"]], note: "*/5 * * * * flock -n /tmp/fetch.lock timeout 600 /srv/bakery/fetch.sh", m: ["5-minute interval, 7 minutes of work","flock -n","the next one skips"] },
+    { tag: "PROBLEM", n: "The clock changes", h: "What happens at half past two?", 
+      p: ["On 29 March 2026 the clock in Berlin jumps from 2:00 to 3:00. A job at **2:30** has no 2:30 on that day. On 25 October 2:00 to 3:00 comes twice, so 2:30 comes **twice**. Depending on the scheduler the backup is missing once a year, or the invoices are sent twice. Some versions of cron correct this, others do not, and it hardly ever shows in a test, because nobody tests on this night.",
+          "The simplest cure: do not put anything between 1:00 and 3:00 in local time. For jobs that nobody sees, like backups, let the server run on **UTC**, which has no clock changes. For jobs with people, such as the bread at 5:30, you must take the local zone, for otherwise it comes at 4:30 or 6:30 for half the year. So name the zone explicitly: `ZoneInfo(\"Europe/Berlin\")`, in systemd `OnCalendar=05:30 Europe/Berlin`. The first program shows both nights."],
+      c: ["warn","2:30 is missing once a year and comes twice once a year. Schedule nothing between 1:00 and 3:00."], bad: ["clock"], o: {"mem":{"l":"The clock changes","c":["2:30 every day, Berlin","29 March: none","25 October: two"],"hl":[2]}},
+      f: [["clock","mem","bad","29 March: none"]], note: "machines: UTC · people: ZoneInfo(\"Europe/Berlin\") · never: 2:30", m: ["2:30 every day, Berlin","29 March: none","25 October: two"] },
+    { tag: "PROBLEM", n: "Two servers", h: "Why did every café get four mails?", 
+      p: ["The program became a web application and starts the scheduler in it. The server runs with four worker processes, and each has its own scheduler: four mails. Later comes a second server, and it is eight. A scheduler inside the program does not know its twins. A shared job store does not help in APScheduler 3 either: it is not made for several schedulers at once.",
+          "Two solutions. Take the scheduler **out**: one process of its own, or cron, which only calls the application or puts a message into a queue. That is nearly always the best. Or let all try and have one **win**: a table with a unique key on job and planned time. Each server tries `INSERT`, one succeeds and works, the others get a conflict and stop. The key is the **planned** time, 5:30:00, not the time now, because that differs by milliseconds from server to server."],
+      c: ["warn","Four worker processes with a scheduler each make four runs."], bad: ["memo"], o: {"mem":{"l":"Two servers","c":["4 workers insert (\"bread\", 05:30)","one succeeds, three conflicts","one mail"],"hl":[2]}},
+      f: [["memo","mem","bad","one succeeds, three conflicts"]], note: "INSERT INTO runs (job, slot) VALUES ('bread', '2026-03-20T05:30') ON CONFLICT DO NOTHING", m: ["4 workers insert (\"bread\", 05:30)","one succeeds, three conflicts","one mail"] },
+    { tag: "CONCEPT", n: "A run knows its time", h: "Which day does this report belong to?", 
+      p: ["A report for yesterday starts at 0:05 and calculates `date.today() - timedelta(1)`. If it is started again at noon two days later, because it had failed, it calculates the wrong day, and nobody notices. So the job should not ask for the time, it should be **told**: `report(day)`. The scheduler passes the planned time. Then a run at any moment gives the same result, and can be repeated for each day.",
+          "That gives you two things for free. **Catching up** is a loop over the missing days: compare the planned times with the table of finished runs and do the rest. And **testing** is easy, since the time is just an argument. If the job also replaces its results instead of adding to them, any repetition is harmless. Tools for data pipelines such as Airflow or Dagster are built around exactly this idea; the module on data goes into them."],
+      c: ["key","The planned time is an argument, not `today()`. Then a run can be repeated and caught up."], on: ["job"], o: {"mem":{"l":"A run knows its time","c":["report(today - 1), started two days late","wrong day","report(day=2026-03-20): always right"],"hl":[2]}},
+      f: [["job","mem","good","wrong day"]], note: "for slot in planned - finished: report(slot)", m: ["report(today - 1), started two days late","wrong day","report(day=2026-03-20): always right"] },
+    { tag: "CONCEPT", n: "Testing and watching", h: "How do I test something that runs at night?", 
+      p: ["Do not test the scheduler, others have done that. Test **your** three parts. The job as a normal function with a time as its argument. The rule: calculate the next five times and look at them, `systemd-analyze calendar --iterations=5 \"Mon..Fri 05:30\"` or `trigger.get_next_fire_time(None, now)` in APScheduler. And your own logic with a **clock** that you pass in: a test then moves the time forward by a day in no time, without `sleep`.",
+          "In operation three numbers are interesting. When did it run **successfully** the last time? If that is longer ago than the interval plus some tolerance, raise the alarm; this also finds the job that never starts. How long does it take? If it grows from 1 to 4 minutes over months, the overlap is foreseeable. And how late did it start? The first number is the most important: a time stamp in a table that a monitor compares, or a ping after success to a service such as healthchecks.io."],
+      c: ["key","Watch the age of the last success. That also finds the job that never started."], on: ["memo"], o: {"mem":{"l":"Testing and watching","c":["last success 26 hours ago","allowed: 25 hours","alarm"],"hl":[2]}},
+      f: [["memo","mem","good","allowed: 25 hours"]], note: "alarm = now - last_success > interval + tolerance", m: ["last success 26 hours ago","allowed: 25 hours","alarm"] },
+    { tag: "RECAP", n: "Bread at 5:30", h: "What do we keep?", 
+      p: ["The list now goes out with a systemd timer: `OnCalendar=Mon..Fri 05:30 Europe/Berlin`, `Persistent=true`. The job gets its day as an argument and notes each café in a table, so a second start does no harm. If the server was off, the list comes at 6:10 instead of not at all. A monitor waits for the sign of life until 5:45. Since then it has been missing once, and the baker knew before the first café called.",
+          "In an interview “How would you run a job every night?” is often followed by “and if you have three servers?”. Take the simplest scheduler that is there: systemd or cron on a server, a CronJob in the cluster, APScheduler only if the program itself must know the plan. Then answer the five questions: restart, missed, overlap, clock change, several servers. Whoever sets a schedule without these answers has only postponed the decision to the night."],
+      c: ["key","Take the scheduler that is already there, and answer the five questions before the first night."], on: ["sched"], o: {"mem":{"l":"Bread at 5:30","c":["timer + slot table + sign of life","5:30 or a little later","exactly once per café"],"hl":[2]}},
+      f: [["sched","mem","good","5:30 or a little later"]], note: "restart · missed · overlap · clock change · several servers", m: ["timer + slot table + sign of life","5:30 or a little later","exactly once per café"],
+      table: [["Question","Answer"],["a server with Linux","systemd timer, `Persistent=true`"],["only cron there","complete paths, `flock -n`, log file"],["a cluster","`CronJob` with `Forbid` and `timeZone`"],["users set the times","APScheduler with a job store, in one process"],["missed","`misfire_grace_time` and `coalesce`, or `Persistent`"],["clock change","UTC for machines, a named zone for people, never 2:30"],["several servers","unique key on (job, planned time)"],["never started","alarm on the age of the last success"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_cron.py", src: `from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+BERLIN = ZoneInfo("Europe/Berlin")
+
+def field(text, low, high):                              # "*/20" -> {0, 20, 40}, "1-5" -> {1, 2, 3, 4, 5}
+    allowed = set()
+    for part in text.split(","):
+        part, _, step = part.partition("/")
+        first, _, last = part.partition("-")
+        if part == "*":
+            first, last = low, high
+        allowed.update(range(int(first), int(last or (high if step else first)) + 1, int(step or 1)))
+    return allowed
+
+def rule(line):
+    minute, hour, day, month, weekday = line.split()
+    minutes, hours, days, months = field(minute, 0, 59), field(hour, 0, 23), field(day, 1, 31), field(month, 1, 12)
+    weekdays = {d % 7 for d in field(weekday, 0, 7)}     # 0 and 7 are Sunday
+    def fits(t):
+        on_day, on_weekday = t.day in days, t.isoweekday() % 7 in weekdays
+        both = day != "*" and weekday != "*"
+        right_day = (on_day or on_weekday) if both else (on_day and on_weekday)   # the famous OR
+        return right_day and t.month in months and t.hour in hours and t.minute in minutes
+    return fits
+
+def runs(line, start, zone, count):                      # goes through real minutes (UTC), looks at the wall clock
+    fits, t = rule(line), start.replace(tzinfo=zone).astimezone(timezone.utc)
+    while count:
+        local = t.astimezone(zone)
+        if fits(local):
+            yield local
+            count -= 1
+        t += timedelta(minutes=1)
+
+def show(line, start, count=4, zone=BERLIN):
+    print(f"{line:<15}", ", ".join(f"{t:%a %d.%m. %H:%M}" for t in runs(line, start, zone, count)))
+
+print("*/45:", sorted(field("*/45", 0, 59)), " 9-17/4:", sorted(field("9-17/4", 0, 23)))
+show("30 5 * * 1-5", datetime(2026, 3, 19, 12))
+show("*/45 * * * *", datetime(2026, 3, 19, 12))
+show("0 9 13 * 5", datetime(2026, 4, 9))                 # not only Friday the 13th
+print("the clock jumps forward on 29 March, back on 25 October")
+show("30 2 * * *", datetime(2026, 3, 28), 3)
+show("30 2 * * *", datetime(2026, 10, 24), 4)
+show("30 2 * * *", datetime(2026, 10, 24), 3, timezone.utc)
+print("bread at 5:30, in UTC:", [f"{t.astimezone(timezone.utc):%H:%M}" for t in runs("30 5 * * *", datetime(2026, 3, 28), BERLIN, 2)])`, out: `*/45: [0, 45]  9-17/4: [9, 13, 17]
+30 5 * * 1-5    Fri 20.03. 05:30, Mon 23.03. 05:30, Tue 24.03. 05:30, Wed 25.03. 05:30
+*/45 * * * *    Thu 19.03. 12:00, Thu 19.03. 12:45, Thu 19.03. 13:00, Thu 19.03. 13:45
+0 9 13 * 5      Fri 10.04. 09:00, Mon 13.04. 09:00, Fri 17.04. 09:00, Fri 24.04. 09:00
+the clock jumps forward on 29 March, back on 25 October
+30 2 * * *      Sat 28.03. 02:30, Mon 30.03. 02:30, Tue 31.03. 02:30
+30 2 * * *      Sat 24.10. 02:30, Sun 25.10. 02:30, Sun 25.10. 02:30, Mon 26.10. 02:30
+30 2 * * *      Sat 24.10. 02:30, Sun 25.10. 02:30, Mon 26.10. 02:30
+bread at 5:30, in UTC: ['04:30', '03:30']
+` },
+  codes: [{ title: 'PYTHON', name: "mini_scheduler.py", src: `import heapq
+import sqlite3
+from datetime import datetime, timedelta
+
+class Clock:                                             # a clock that we move ourselves: no sleep in the test
+    def __init__(self, now):
+        self.now = now
+
+class Scheduler:
+    def __init__(self, clock, db, name="A"):
+        self.clock, self.db, self.name, self.heap, self.log = clock, db, name, [], []
+        db.execute("CREATE TABLE IF NOT EXISTS runs (job TEXT, slot TEXT, PRIMARY KEY (job, slot))")
+
+    def add(self, job, first, every, grace=timedelta(seconds=1), coalesce=False):
+        heapq.heappush(self.heap, (first, job, every, grace, coalesce))
+
+    def claim(self, job, slot):                          # several schedulers: only one gets the slot
+        with self.db:
+            return self.db.execute("INSERT INTO runs VALUES (?, ?) ON CONFLICT DO NOTHING", (job, slot.isoformat())).rowcount == 1
+
+    def tick(self):                                      # start everything that is due by now
+        now = self.clock.now
+        while self.heap[0][0] <= now:
+            slot, job, every, grace, coalesce = heapq.heappop(self.heap)
+            slots = [slot]
+            while slots[-1] + every <= now:              # from the rule, not from now: no drift
+                slots.append(slots[-1] + every)
+            heapq.heappush(self.heap, (slots[-1] + every, job, every, grace, coalesce))
+            for s in slots[-1:] if coalesce else slots:
+                if now - s > grace:
+                    self.log.append(f"{s:%H:%M} skipped")
+                elif self.claim(job, s):
+                    self.log.append(f"{s:%H:%M} run")
+                else:
+                    self.log.append(f"{s:%H:%M} taken")
+
+def night(**options):                                    # every hour from 1:00; the server is off from 2:30 to 6:10
+    clock = Clock(datetime(2026, 3, 20, 1))
+    s = Scheduler(clock, sqlite3.connect(":memory:"))
+    s.add("job", clock.now, timedelta(hours=1), **options)
+    for hour, minute in ((1, 0), (2, 0), (6, 10), (7, 0)):
+        clock.now = datetime(2026, 3, 20, hour, minute)
+        s.tick()
+    return s.log
+
+print("default       ", night())
+print("grace 1 day   ", night(grace=timedelta(days=1)))
+print("grace+coalesce", night(grace=timedelta(days=1), coalesce=True))
+
+clock, db = Clock(datetime(2026, 3, 20, 5, 30)), sqlite3.connect(":memory:")
+workers = [Scheduler(clock, db, name) for name in "ABCD"]
+for w in workers:
+    w.add("bread", clock.now, timedelta(days=1))
+    w.tick()
+print("four workers  ", {w.name: w.log[0] for w in workers})
+
+late = work = 2                                          # seconds of work per round
+print("sleep(60) after the work: after 60 rounds", 60 * work, "seconds late; next += 60:", 0)`, out: `default        ['01:00 run', '02:00 run', '03:00 skipped', '04:00 skipped', '05:00 skipped', '06:00 skipped', '07:00 run']
+grace 1 day    ['01:00 run', '02:00 run', '03:00 run', '04:00 run', '05:00 run', '06:00 run', '07:00 run']
+grace+coalesce ['01:00 run', '02:00 run', '06:00 run', '07:00 run']
+four workers   {'A': '05:30 run', 'B': '05:30 taken', 'C': '05:30 taken', 'D': '05:30 taken'}
+sleep(60) after the work: after 60 rounds 120 seconds late; next += 60: 0
+` }, { title: 'PYTHON', name: "bakery_plan.py", norun: true, src: `# /etc/systemd/system/bakery.service        what
+#   [Service]
+#   Type=oneshot
+#   User=bakery
+#   WorkingDirectory=/srv/bakery
+#   EnvironmentFile=/etc/bakery.env
+#   ExecStart=/srv/bakery/.venv/bin/python send.py
+#   TimeoutStartSec=10min
+#
+# /etc/systemd/system/bakery.timer          when
+#   [Timer]
+#   OnCalendar=Mon..Fri 05:30 Europe/Berlin
+#   Persistent=true
+#   [Install]
+#   WantedBy=timers.target
+#
+# systemctl enable --now bakery.timer;  systemctl list-timers;  journalctl -u bakery
+
+# The same inside a program, with APScheduler 3.11:
+import logging
+
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_MISSED
+from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
+from apscheduler.schedulers.blocking import BlockingScheduler
+
+from bakery.jobs import send_list                        # must be importable: only its name is stored
+
+scheduler = BlockingScheduler(
+    timezone="Europe/Berlin",
+    jobstores={"default": SQLAlchemyJobStore(url="sqlite:///jobs.db")},
+    job_defaults={"misfire_grace_time": 2 * 3600, "coalesce": True, "max_instances": 1},
+)
+scheduler.add_job(send_list, "cron", day_of_week="mon-fri", hour=5, minute=30, id="bread", replace_existing=True)
+scheduler.add_listener(lambda event: logging.error("job %s failed or was missed", event.job_id), EVENT_JOB_ERROR | EVENT_JOB_MISSED)
+
+if __name__ == "__main__":
+    scheduler.start()                                    # blocks; in ONE process, not in every web worker` }],
+  quiz: [["When does `0 9 13 * 5` run?",["Only on a Friday the 13th","On every 13th and on every Friday at 9:00","On 13 May at 9:00"],1,"If both day fields are set, one of them is enough."],["A web application with four worker processes starts APScheduler in each. What happens at 5:30?",["The job runs once","The job runs four times","APScheduler distributes it"],1,"Take the scheduler out, or let a unique key on job and planned time decide."],["The server was off at 5:30. Which one catches up by itself?",["Plain cron","A systemd timer with `Persistent=true`","`while True` with `sleep`"],1,"It keeps the time of the last run on disk."]],
+  cheat: ["cron: minute hour day month weekday; both days set = OR.","cron knows no PATH, no variables, no folder: write complete paths.","systemd: `OnCalendar=Mon..Fri 05:30`, `Persistent=true`, `journalctl -u`.","APScheduler 3: `add_job(f, \"cron\", hour=5, id=\"x\", replace_existing=True)`.","`misfire_grace_time` (default 1 s), `coalesce`, `max_instances=1`.","Overlap: skip (`flock -n`, `Forbid`), and a time limit for each run.","Nothing between 1:00 and 3:00; machines UTC, people a named zone.","Several servers: `INSERT (job, slot) ON CONFLICT DO NOTHING`; pass the slot."],
+}),
+/* == end scheduling-python == */
 };
