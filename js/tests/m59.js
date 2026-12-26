@@ -669,4 +669,199 @@ assert len(n) == 6 and n[0] == n[1] == sorted(a for a, _, _ in rows), "each repe
     return result`],
 ],
 /* == end trees-boosting == */
+/* == pytorch-basics == */
+'pytorch-basics': [
+  ["m", "Which three properties do you check first when tensors do not fit together?", ["shape, dtype, device","epoch, batch, step","mean, variance, maximum","name, size, colour"], 0, "Nearly every error message is about one of them."],
+  ["m", "What is the shape of `x @ W` for x (64, 20) and W (20, 5)?", ["(5, 64)","(64, 20, 5)","(64, 5)","(20, 20)"], 2, "The inner 20 disappears."],
+  ["m", "Output (100, 1), targets (100,). What does `output - target` give?", ["A tensor (100, 1)","A tensor (100,)","An error","A tensor (100, 100)"], 3, "Broadcasting stretches both. The loss is then wrong without any message."],
+  ["m", "Why does a network need activation functions between linear layers?", ["They save memory","Without them all layers together are only one linear layer","They make the weights positive","They replace the bias"], 1, "The product of two matrices is again a matrix."],
+  ["m", "What does ReLU calculate?", ["x²","|x|","max(0, x)","1 / (1 + e^-x)"], 2, "Negative values become 0, positive ones stay."],
+  ["m", "What does `loss.backward()` do?", ["It fills `.grad` of the weights by the chain rule","It deletes the gradients","It goes back to the last epoch","It changes the weights"], 0, "Changing the weights is the job of optimizer.step()."],
+  ["m", "Why do you call `optimizer.zero_grad()` in every round?", ["Because the weights must start at 0","To free the GPU","To reset the learning rate","Because backward() adds to existing gradients"], 3, "Adding up is needed for weights used several times, and useful for gradient accumulation."],
+  ["m", "What is an epoch?", ["One hour of training","One pass through all training batches","One batch","One step of the optimizer"], 1, "1,600 rows in batches of 32 are 50 steps per epoch."],
+  ["m", "The loss jumps about and becomes `nan`. What do you try first?", ["A smaller learning rate, and check that the inputs are scaled","More layers","More epochs","A larger learning rate"], 0, "The steps are too large."],
+  ["m", "What does `model.eval()` do?", ["It turns off the gradients","It calculates the accuracy","It stores the model","It switches layers such as dropout and batch norm to prediction mode"], 3, "The graph is switched off by torch.inference_mode() or no_grad()."],
+  ["m", "What does `torch.inference_mode()` save?", ["The data transfer to the GPU","The weights","The recording of the graph, thus memory and time","The dropout"], 2, "It does not replace eval(): you need both."],
+  ["m", "What does `nn.CrossEntropyLoss` expect as input?", ["The predicted class","Raw logits","Logarithms of the probabilities","Probabilities after softmax"], 1, "It applies log-softmax itself."],
+  ["m", "Which test shows quickly whether a training loop is right?", ["Compare with another framework","Train for one epoch on everything","Train on one small batch: the loss must go to almost 0","Count the parameters"], 2, "If it cannot even learn 32 rows by heart, there is a mistake in the code."],
+  ["m", "Layers stand in an ordinary Python list `self.layers = [nn.Linear(…), …]`. What happens?", ["Nothing, it works","Their weights are missing in `model.parameters()` and are never trained","They are trained twice","An error in the constructor"], 1, "Use nn.ModuleList or nn.Sequential."],
+  ["m", "What should be saved for later predictions?", ["`model.state_dict()`","The whole object with pickle","The training data","The gradients"], 0, "Names and numbers do not depend on the path of the class."],
+  ["m", "Why is `torch.load(..., weights_only=True)` important for foreign files?", ["The file would be deleted","The weights would be rounded","It is faster","A pickle could otherwise run any code"], 3, "It has been the default since PyTorch 2.6. Safetensors avoids pickle altogether."],
+  ["m", "What is transfer learning?", ["Training on several computers","Copying weights from the GPU to the CPU","Using a network trained on other data and adapting only its end","Translating a model into ONNX"], 2, "So a few hundred examples are enough."],
+  ["m", "You time a GPU operation with `time.perf_counter()` and get 0.1 ms. Why is that suspicious?", ["perf_counter does not work on GPUs","GPUs cannot be that fast","The first call is always the fastest","The GPU works asynchronously; without synchronising you measure only the start"], 3, "Call torch.cuda.synchronize() before reading the clock."],
+  ["m", "What does gradient accumulation do?", ["It increases the learning rate step by step","It adds the gradients of several small batches before one step","It trains several models","It stores the gradients on the disk"], 1, "So you get the effect of a large batch with little memory."],
+  ["m", "10,000 rows in a table with 15 columns. What do you try before a neural network?", ["Gradient boosting","Transfer learning from pictures","A transformer","A larger GPU"], 0, "For tables of this size it is quicker and usually as good or better."],
+  ["o", `def shape(a, b):
+    out = []
+    a, b = (1,) * (len(b) - len(a)) + a, (1,) * (len(a) - len(b)) + b
+    for m, n in zip(a, b):
+        if m != n and 1 not in (m, n): return "error"
+        out.append(max(m, n))
+    return tuple(out)
+
+print(shape((3, 1), (3,)), shape((32, 10), (10,)), shape((32, 10), (32,)))`, ["(3, 1) (32, 10) (32, 10)","(3, 3) (32, 10) (32, 10)","(3, 3) (32, 10) error","(3,) (32, 10) error"], 2, "Compared from the right: 10 and 32 do not match, and none of them is 1."],
+  ["o", `w, lr = 5.0, 0.1
+for _ in range(3):
+    grad = 2 * w          # derivative of w²
+    w -= lr * grad
+print(round(w, 2))`, ["2.56","2.0","5.0","4.4"], 0, "Each step multiplies w by 0.8: 5 · 0.8³."],
+  ["o", `w = 1.0
+for lr in (0.4, 1.1):
+    w = 1.0
+    for _ in range(4): w -= lr * 2 * w
+    print(abs(w) < 0.01, end=" ")`, ["False False","False True","True True","True False"], 3, "With 1.1 each step overshoots: w is multiplied by −1.2 and grows."],
+  ["o", `grad = 0.0
+def backward(g):
+    global grad
+    grad += g
+
+backward(2.0); backward(3.0); print(grad, end=" ")
+grad = 0.0; backward(3.0); print(grad)`, ["5.0 5.0","5.0 3.0","3.0 3.0","2.0 3.0"], 1, "Without setting to zero the old gradient is still in it."],
+  ["o", `relu = lambda x: max(0, x)
+print([relu(2 * x - 4) for x in (0, 2, 5)], relu(-1) + relu(1))`, ["[0, 0, 6] 2","[4, 0, 6] 2","[0, 0, 6] 1","[-4, 0, 6] 0"], 2, "Negative results become 0."],
+  ["o", `def layer(w, b): return lambda x: w * x + b
+two = lambda x: layer(3, 1)(layer(2, 5)(x))
+one = layer(6, 16)
+print([two(x) == one(x) for x in (-1, 0, 7)])`, ["[False, False, False]","[False, True, False]","[True, True, False]","[True, True, True]"], 3, "3 · (2x + 5) + 1 = 6x + 16. Two linear layers are one."],
+  ["o", `import math
+def sigmoid(z): return 1 / (1 + math.exp(-z))
+z = 4.0
+print(round(sigmoid(z), 2), round(sigmoid(sigmoid(z)), 2), sigmoid(sigmoid(-50)) >= .5)`, ["0.98 0.73 True","0.98 0.73 False","0.73 0.98 True","0.98 0.98 False"], 0, "Applied twice, no answer can fall below 0.5 any more. This is what the mistake “sigmoid before the loss” does."],
+  ["o", `f = lambda w: w ** 3
+w, e = 2.0, 1e-4
+numeric = (f(w + e) - f(w - e)) / (2 * e)
+print(round(numeric, 3), 3 * w ** 2)`, ["0.0 12.0","12.0 12.0","12.0 6.0","8.0 12.0"], 1, "The gradient check: a small step to both sides against the formula."],
+  ["o", `rows, batch = 1000, 64
+steps = -(-rows // batch)
+last = rows - (steps - 1) * batch
+print(steps, last, steps * 5)`, ["15 40 75","16 40 80","15 64 75","16 64 80"], 1, "15 full batches and one with 40 rows. Five epochs are 80 steps."],
+  ["o", `def parameters(*sizes): return sum(a * b + b for a, b in zip(sizes, sizes[1:]))
+print(parameters(2, 16, 1), parameters(10, 64, 1))`, ["19 75","65 704","48 704","65 769"], 3, "Weights plus one bias per neuron: 2·16 + 16 + 16·1 + 1."],
+  ["o", `valid = [.60, .45, .40, .42, .41, .43, .39]
+best, waited = float("inf"), 0
+for epoch, v in enumerate(valid):
+    if v < best: best, kept, waited = v, epoch, 0
+    else: waited += 1
+    if waited == 3: break
+print(epoch, kept, best)`, ["6 6 0.39","3 2 0.4","5 2 0.4","5 5 0.43"], 2, "After three epochs without progress it stops, and the state of epoch 2 is kept."],
+  ["o", `g = {"w": 0.0}
+loss_grads = [0.2, 0.4]
+for part in loss_grads: g["w"] += part / len(loss_grads)
+whole = sum(loss_grads) / 2
+print(abs(g["w"] - whole) < 1e-12, round(g["w"], 1))`, ["True 0.3","True 0.6","False 0.3","False 0.6"], 0, "Two half batches, each divided by 2, give the gradient of the whole batch."],
+  ["t", "Explain how autograd works.", "During the forward calculation PyTorch records for each tensor from which others and by which operation it came. That is a graph without cycles. For each operation the local derivative is known: a sum hands the incoming gradient on, a product multiplies it by the other factor. backward starts at the loss with one and walks through the graph in reverse order, multiplying and, where a value was used several times, adding. At the end the leaves, that is the weights, have their gradient in .grad. The cost is about that of one or two forward passes, however many weights there are."],
+  ["t", "Write the training loop in words and explain each line.", "For each epoch and each batch: zero_grad deletes the gradients of the last round, because backward adds up. The forward pass calculates logits and the loss, and it records the graph. backward fills the gradient of each weight by the chain rule. The optimizer’s step changes the weights by a small amount against the gradient. After the epoch I switch to eval and inference mode, measure on the validation data, store the state if it is the best so far, and stop when it has not improved for some epochs. Then I switch back to train."],
+  ["t", "A network does not learn. How do you search for the reason?", "First I let it learn a single batch by heart; if the loss does not go to zero, there is a bug. Then I look at shapes, especially whether output and target are equal, at a softmax before a loss that expects logits, at missing zero_grad, at layers that are not registered, and at whether rows and labels still belong together. The start loss should fit: for two classes about 0.69. Then the learning rate, a few powers of ten up and down, and the scaling of the inputs. Only when a small batch works do I think about more data or another architecture."],
+  ["t", "What is the difference between model.eval() and torch.inference_mode()?", "They have nothing to do with each other, and for predictions one needs both. eval changes the behaviour of some layers: dropout no longer switches off neurons, batch norm uses the stored averages instead of those of the present batch. Without it the same input gives different answers. inference_mode switches off the recording of the graph, which saves memory and time, but does not change the results. After validating one has to go back with model.train(), otherwise the training continues without dropout."],
+  ["t", "How do you store and load PyTorch models safely?", "I save the state_dict, so only names and tensors, not the object, because pickle stores the path of the class and breaks when code moves. For loading I create the model from my code, load with weights_only=True and map_location, fill it by load_state_dict and call eval. For continuing training I also store optimizer, scheduler and epoch. Foreign files are dangerous because a pickle may run code; I prefer safetensors and check the source and the hash. Beside the file belong the version of the code, the preparation and the metrics."],
+  ["t", "What does broadcasting do, and where does it hurt?", "Shapes are compared from the right; axes of length one are stretched, missing ones added in front. So one row of means can be subtracted from a whole batch without a loop and without copying. It hurts when it happens by accident: an output of shape n by one and a target of shape n give an n by n matrix, whose mean is a plausible but wrong loss. The network then learns the average of all targets. I compare the shapes with an assert before the loss, use squeeze with an explicit axis, and take the finished loss functions, which warn or refuse."],
+  ["t", "How do you choose the learning rate and the batch size?", "The learning rate is the most important setting. With AdamW I start at one thousandth and try a third and three times that, or a quick test in which the rate rises and I look where the loss falls fastest. If the loss jumps or becomes nan, it is too large; if hardly anything happens, too small. A warm-up and a slow decrease at the end usually help. I take the batch as large as memory allows without harming the result; if I change it a lot, the learning rate must be adapted too. With too little memory I accumulate gradients."],
+  ["t", "When do you train a network yourself, and when do you use a finished one?", "For pictures, sound and text I nearly always begin with a finished network, because general features such as edges or words have been learned from huge amounts of data. With a few hundred examples I use its embeddings and train a simple classifier on them. If this is not enough, I fine-tune the last layers with a small learning rate, or use LoRA for large models. Training from zero makes sense only with very many data of an unusual kind. For tables I use boosting. And I check the licence and the prescribed preprocessing."],
+  ["t", "Why does training need so much more memory than prediction, and how do you save it?", "For backward the intermediate results of every layer have to be kept, plus a gradient for each weight and, with Adam, two more numbers per weight. For prediction one only needs the weights and the present layer, provided no graph is recorded. I save memory by a smaller batch with gradient accumulation, by mixed precision with bfloat16, by checkpointing, which recalculates intermediate results instead of storing them, and by freezing layers. A frequent mistake is collecting loss tensors instead of loss.item(), which keeps all graphs alive."],
+  ["t", "What do you have to observe when using a GPU in Python?", "Model and data must be on the same device; the copying costs time, so batches have to be worth it. The calls are asynchronous: for measuring I synchronise, and item() or printing forces waiting, so not in every step. The card must not wait for data, therefore several workers and pinned memory in the DataLoader. Mixed precision and torch.compile speed things up. In a service several processes share one card only with care, and each loads the model again. For small models or single rows the CPU is often quicker and cheaper."],
+  ["c", "Autograd in miniature", "Write the class `Value(data)` with `data`, `grad` (0.0 at the start), the operators `+` and `*` (also with plain numbers on either side), `relu()` and `backward()`. `backward()` sets the gradient of the result to 1 and adds the derivative to `grad` of every value it depends on. A value that is used several times gets the sum. Each value may be visited only after everything that depends on it.", `class Value:
+    def __init__(self, data, parents=()):
+        self.data, self.grad, self.parents = data, 0.0, parents
+    def __add__(self, other):
+        return Value(self.data + other.data, (self, other))
+    def __mul__(self, other):
+        return Value(self.data * other.data, (self, other))
+    def relu(self): return Value(max(0, self.data), (self,))
+    def backward(self):
+        for p in self.parents: p.grad = 1.0`, `w, x = Value(3.0), Value(2.0)
+loss = w * x + w * w
+loss.backward()
+assert loss.data == 15 and w.grad == 8 and x.grad == 3
+a = Value(2.0); b = a + a; c = b * b; d = c + b; d.backward()
+assert a.grad == 18, "d = 4a² + 2a, so 8a + 2: visit b only after c and d"
+p, q = Value(-1.0), Value(4.0)
+(p.relu() * 5 + 3 * q.relu() + 1).backward()
+assert p.grad == 0 and q.grad == 3
+s = sum([Value(1.0), Value(2.0)], Value(0.0)); assert s.data == 3`, `class Value:
+    def __init__(self, data, parents=(), back=lambda g: ()):
+        self.data, self.grad, self.parents, self.back = data, 0.0, parents, back
+
+    def __add__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data + other.data, (self, other), lambda g: (g, g))
+
+    def __mul__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data * other.data, (self, other), lambda g: (g * other.data, g * self.data))
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def relu(self):
+        return Value(max(0, self.data), (self,), lambda g: (g if self.data > 0 else 0.0,))
+
+    def backward(self):
+        order, seen = [], set()
+
+        def visit(v):
+            if id(v) not in seen:
+                seen.add(id(v))
+                for p in v.parents:
+                    visit(p)
+                order.append(v)
+
+        visit(self)
+        self.grad = 1.0
+        for v in reversed(order):
+            for parent, g in zip(v.parents, v.back(v.grad)):
+                parent.grad += g`],
+  ["c", "Batches", "Write the generator `batches(X, y, size, rng, drop_last=False)`. It shuffles the row numbers with `rng.shuffle` (once per call) and yields pairs `(rows, answers)` of lists with up to `size` elements. Rows and answers must stay together, the input must not be changed, and with `drop_last=True` an incomplete last batch is left out. If `X` and `y` differ in length raise `ValueError` as soon as the first batch is requested.", `def batches(X, y, size, rng, drop_last=False):
+    rng.shuffle(X)
+    for i in range(0, len(X), size):
+        yield X[i:i + size], y[i:i + size]`, `import random
+X, y = [[i] for i in range(10)], [i * 10 for i in range(10)]
+got = list(batches(X, y, 4, random.Random(1)))
+assert [len(a) for a, _ in got] == [4, 4, 2]
+assert all(r[0] * 10 == t for a, b in got for r, t in zip(a, b)), "rows and answers were mixed up"
+assert sorted(r[0] for a, _ in got for r in a) == list(range(10))
+assert X == [[i] for i in range(10)] and y[3] == 30, "do not shuffle the input itself"
+assert [r[0] for a, _ in got for r in a] != list(range(10)), "shuffled"
+rng = random.Random(1)
+assert list(batches(X, y, 4, rng)) != list(batches(X, y, 4, rng)), "a new order in each epoch"
+assert [len(a) for a, _ in batches(X, y, 4, rng, drop_last=True)] == [4, 4]
+assert len(list(batches(X, y, 5, rng, drop_last=True))) == 2
+try: next(batches(X, y[:-1], 4, rng))
+except ValueError: pass
+else: assert False`, `def batches(X, y, size, rng, drop_last=False):
+    if len(X) != len(y):
+        raise ValueError("X and y have different lengths")
+    order = list(range(len(X)))
+    rng.shuffle(order)
+    for i in range(0, len(order), size):
+        part = order[i:i + size]
+        if drop_last and len(part) < size:
+            return
+        yield [X[k] for k in part], [y[k] for k in part]`],
+  ["c", "Linear regression by gradient descent", "Write `train(X, y, lr, epochs)` in plain Python. `X` is a list of rows with k numbers. Model: `sum(w_j * x_j) + b`, start with zeros. In each epoch calculate the gradient of the mean squared error over all rows (factor 2 included) and take one step. Return `(weights, b, history)`, where `history` contains the loss before each step.", `def train(X, y, lr, epochs):
+    w, b, history = [0.0] * len(X[0]), 0.0, []
+    for _ in range(epochs):
+        for row, t in zip(X, y):
+            b += lr * (t - b)
+        history.append(0.0)
+    return w, b, history`, `w, b, h = train([[1.0], [2.0]], [2.0, 4.0], 0.1, 1)
+assert h == [10.0], "mean of 4 and 16"
+assert abs(w[0] - 1.0) < 1e-12 and abs(b - 0.6) < 1e-12, "gradient −10 for w, −6 for b"
+import random
+rng = random.Random(0)
+X = [[rng.uniform(-1, 1), rng.uniform(-1, 1)] for _ in range(60)]
+y = [3 * p - 2 * q + 0.5 for p, q in X]
+w, b, h = train(X, y, 0.3, 400)
+assert abs(w[0] - 3) < .01 and abs(w[1] + 2) < .01 and abs(b - .5) < .01
+assert len(h) == 400 and all(a >= c for a, c in zip(h, h[1:])) and h[-1] < 1e-6`, `def train(X, y, lr, epochs):
+    n, k = len(X), len(X[0])
+    w, b, history = [0.0] * k, 0.0, []
+    for _ in range(epochs):
+        errors = [sum(a * v for a, v in zip(w, row)) + b - t for row, t in zip(X, y)]
+        history.append(sum(e * e for e in errors) / n)
+        grad_w = [2 * sum(e * row[j] for e, row in zip(errors, X)) / n for j in range(k)]
+        grad_b = 2 * sum(errors) / n
+        w = [a - lr * g for a, g in zip(w, grad_w)]
+        b -= lr * grad_b
+    return w, b, history`],
+],
+/* == end pytorch-basics == */
 };

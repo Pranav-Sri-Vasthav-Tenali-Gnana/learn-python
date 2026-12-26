@@ -769,4 +769,252 @@ most important by shuffling: ['km', 'rain', 'hour']
   cheat: ["Tree: question with the lowest weighted impurity, `gini = 2p(1 − p)`, then again in each group.","No scaling needed; no values beyond the known range; `monotonic_cst` for known directions.","A tree without limits: 100 % on training. `max_depth`, `min_samples_leaf`.","Forest: random rows + random columns, average. More trees never harm. `oob_score=True`.","Boosting: `prediction += rate * tree(residuals)`. Early stopping, `learning_rate=0.05`.","Start: `HistGradientBoostingClassifier(early_stopping=True)`; then XGBoost, LightGBM, CatBoost.","Tune: number of trees, their size, rows per leaf. Random search instead of a grid.","Explain: `permutation_importance` on test data, SHAP for one case. It is not a cause."],
 }),
 /* == end trees-boosting == */
+/* == pytorch-basics == */
+'pytorch-basics': lesson({
+  min: 42,
+  learn: ["Read tensors by shape, dtype and device, and use broadcasting safely","Explain autograd as a graph that is walked backwards","Write the training loop and say what each of its lines does","Recognise the silent mistakes: missing zero_grad, eval mode, shapes, softmax twice","Save a model so that it can be loaded safely and elsewhere","Decide when a neural network is worth it, and when to take a finished one"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["data","The tensor","grid","shape, dtype, device"],["net","The network","brain","layers with weights"],["loss","The loss","chart","one number: how wrong"],["grad","Autograd","graph","backwards through the graph"],["file","The file","folder","state_dict"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A photo", h: "What can trees not do?", 
+      p: ["The parcel service wants to recognise damaged boxes on the photos from the depot. A photo of 224 by 224 pixels with three colours is a row with 150,528 numbers. A tree would have to ask “is the red value of pixel 81,204 greater than 130?”, and if the box lies two centimetres further to the left, the question is worthless. For tables trees are excellent. For pictures, sound and text you need models that learn for themselves what an edge, a tear or a word is. These are **neural networks**.",
+          "The usual tool is **PyTorch**. At its core it is three things: arrays like those of NumPy, called *tensors*, which can also live on a graphics card; *autograd*, which computes the derivative of any calculation; and building blocks for networks. We build the first two by hand here, because then the rest is easy to understand. PyTorch is not installed on this course’s computer. Therefore the NumPy and plain Python programs of this lesson were run, and the PyTorch code beside them is only shown."],
+      c: ["key","Tensors, autograd, building blocks. Whoever understands the first two can read any PyTorch code."], on: ["net"], o: {"mem":{"l":"A photo","c":["photo 224 × 224 × 3","as one table row","150,528 columns: too many for a tree"],"hl":[2]}},
+      f: [["net","mem","good","as one table row"]], note: "x = torch.zeros(3, 224, 224)   # channels, height, width", m: ["photo 224 × 224 × 3","as one table row","150,528 columns: too many for a tree"] },
+    { tag: "CONCEPT", n: "Three questions", h: "What must you know about each tensor?", 
+      p: ["Almost every error message of PyTorch is about one of three properties. **shape**: how many numbers in which direction? `(32, 10)` are 32 rows with 10 features each; the batch always stands in front. **dtype**: which kind of number? Weights are `float32`; NumPy delivers `float64` by default, class numbers must be `int64`, and pixels come as `uint8`. **device**: where does it lie? On the `cpu` or on `cuda:0`. Two tensors on different devices cannot be combined. So the first reaction to an error is: print shape, dtype and device of everything involved.",
+          "A linear layer is a matrix multiplication and an addition: `x @ W + b`. The rule for `@`: the inner numbers must be equal and disappear, `(32, 10) @ (10, 4)` gives `(32, 4)`. Read shapes aloud like this, and most networks explain themselves. `view` and `reshape` change the shape without copying if possible, `permute` exchanges the axes, `unsqueeze(1)` inserts one of length 1. `torch.from_numpy(a)` shares the memory with the array: whoever changes one changes the other."],
+      c: ["key","Print shape, dtype and device. With `@` the inner numbers have to match and disappear."], on: ["data"], o: {"mem":{"l":"Three questions","c":["(32, 10) @ (10, 4) + (4,)","the 10 disappears","(32, 4): 32 rows, 4 outputs"],"hl":[2]}},
+      f: [["data","mem","good","the 10 disappears"]], note: "print(x.shape, x.dtype, x.device)", m: ["(32, 10) @ (10, 4) + (4,)","the 10 disappears","(32, 4): 32 rows, 4 outputs"] },
+    { tag: "PROBLEM", n: "Broadcasting", h: "Why is a perfect answer wrong by 1.33?", 
+      p: ["If two shapes do not match, NumPy and PyTorch stretch axes of length 1. This is called **broadcasting**, and it is practical: `x − mean` works for a whole batch with a single row of means. The shapes are compared from the right; missing axes in front are added. But the rule also applies where you did not want it. A network returns `(3, 1)`: three rows, one output. The targets have the shape `(3,)`. The difference is not `(3,)`, it is `(3, 3)`, each output against each target.",
+          "No error appears. The mean is still a number, the training runs, and the network learns to predict the average for everybody. In our program the answers are perfect, and the loss is 1.33 instead of 0. After `output.squeeze(1)` it is 0. PyTorch warns at least with `mse_loss` when the sizes differ, and `BCEWithLogitsLoss` refuses. With hand-written formulas nobody warns. So write an `assert output.shape == target.shape` before each loss. It costs nothing and saves days."],
+      c: ["warn","(n, 1) minus (n,) is (n, n). Check that both shapes are equal before each loss."], bad: ["loss"], o: {"mem":{"l":"Broadcasting","c":["output (3, 1), target (3,)","output − target","(3, 3), loss 1.33 for perfect answers"],"hl":[2]}},
+      f: [["loss","mem","bad","output − target"]], note: "loss_fn(model(x).squeeze(1), y)", m: ["output (3, 1), target (3,)","output − target","(3, 3), loss 1.33 for perfect answers"] },
+    { tag: "CONCEPT", n: "One neuron", h: "What does a network calculate?", 
+      p: ["A neuron does what a logistic regression does: inputs times weights, plus a bias. Many of them side by side make a **layer**, written as a matrix. If you stack two such layers, nothing is gained, because two matrices one after the other are again just one matrix: still a straight line. So between them stands a bend, the **activation function**. The most common is `ReLU`, which is `max(0, x)`: negative becomes 0, positive stays. Out of many such bends any curve can be put together.",
+          "In PyTorch a network is a class that inherits from `nn.Module`. In `__init__` you create the layers, in `forward` you say how the data flow through them. You call the object like a function, `model(x)`, not `model.forward(x)`, for otherwise hooks are skipped. `nn.Module` finds the weights of all layers by itself, that is `model.parameters()`. But only if the layers are attributes: in an ordinary list they stay invisible and are never trained. For that there are `nn.ModuleList` and `nn.Sequential`."],
+      c: ["key","Layer, bend, layer. Without the bend in between, a hundred layers are only one."], on: ["net"], o: {"mem":{"l":"One neuron","c":["two linear layers without ReLU","W1 @ W2 is one matrix again","still only a straight line"],"hl":[2]}},
+      f: [["net","mem","good","W1 @ W2 is one matrix again"]], note: "nn.Sequential(nn.Linear(10, 64), nn.ReLU(), nn.Linear(64, 1))", m: ["two linear layers without ReLU","W1 @ W2 is one matrix again","still only a straight line"] },
+    { tag: "THEORY", n: "Downhill", h: "How does a network learn?", 
+      p: ["In the beginning the weights are random and the answers are nonsense. A **loss function** says how wrong they are, as a single number. For every weight we ask: if I raise it a little, does the loss rise or fall, and how quickly? This is the derivative, and all of them together are the **gradient**. Then each weight takes a small step against its derivative: `w -= lr * gradient`. That is *gradient descent*, as if you were walking downhill in the fog, always feeling for the steepest way down.",
+          "You do not compute the gradient over all the data, that would be too slow, but over a **mini-batch** of, say, 32 or 256 rows. It is a bit inaccurate and therefore quicker overall. Once through all batches is an **epoch**. The **learning rate** `lr` is the most important number of all. Too small, and nothing happens for hours. Too large, and the loss jumps about or becomes `nan`. Today one usually takes `AdamW`, which adapts the step for each weight, and starts with 1e-3."],
+      c: ["key","loss → gradient → small step against it, batch by batch. The learning rate decides whether it works."], on: ["loss"], o: {"mem":{"l":"Downhill","c":["w = 3, derivative +8, lr 0.1","w −= 0.1 · 8","w = 2.2, the loss gets smaller"],"hl":[2]}},
+      f: [["loss","mem","good","w −= 0.1 · 8"]], note: "w -= lr * grad", m: ["w = 3, derivative +8, lr 0.1","w −= 0.1 · 8","w = 2.2, the loss gets smaller"] },
+    { tag: "SOLUTION", n: "Autograd", h: "Where do a million derivatives come from?", 
+      p: ["Nobody works them out by hand. While you calculate, PyTorch notes down what was calculated from what: a graph. For each single operation the derivative is simple. For a sum both parts get the derivative handed on unchanged; for a product `a · b`, `a` gets it times `b`, and `b` gets it times `a`. `loss.backward()` starts at the result with 1 and walks **backwards** through the graph, multiplying along the way. That is the chain rule from school, applied by a loop.",
+          "Our class `Value` does exactly this in about thirty lines of Python: each number remembers its parents and a function that distributes the derivative. For `w·x + w·w` with w = 3 and x = 2 it gives 8 for w, and by hand it is x + 2w = 8. Note that w gets a share from **two** ways, and they are added. With this small class the program trains a network that learns XOR. PyTorch does the same, only with whole matrices instead of single numbers and with the derivative of some thousand operations built in."],
+      c: ["key","Forwards a graph is recorded, backwards the derivative is passed through it. Several ways add up."], on: ["grad"], o: {"mem":{"l":"Autograd","c":["loss = w·x + w·w with w = 3, x = 2","backward()","w.grad = 2 + 3 + 3 = 8, x.grad = 3"],"hl":[2]}},
+      f: [["grad","mem","good","backward()"]], note: "loss.backward()   →   w.grad, x.grad", m: ["loss = w·x + w·w with w = 3, x = 2","backward()","w.grad = 2 + 3 + 3 = 8, x.grad = 3"] },
+    { tag: "CONCEPT", n: "The loop", h: "Which four lines appear in every training?", 
+      p: ["Every training in PyTorch has the same heart. **`optimizer.zero_grad()`** deletes the old gradients. **`loss = loss_fn(model(x), y)`** calculates forwards and records the graph. **`loss.backward()`** fills `.grad` of every weight. **`optimizer.step()`** changes the weights by it. Around it are two loops, over the epochs and over the batches, and a `DataLoader` that shuffles the rows anew each epoch and puts them into batches. There is no hidden `fit`; you see everything, and you can change everything.",
+          "After each epoch you measure on the validation data. If the loss there has not improved for some epochs, stop, and take the **best** state, not the last one. Our NumPy program contains the same loop with the gradients written by hand, and it checks them against a small step to both sides, `(f(w + e) − f(w − e)) / 2e`. The network has 65 weights and learns to recognise the inside of a circle, more than 93 % right, which a straight line cannot do. If you do not want to write the loop yourself, there are Lightning and the `Trainer` of Hugging Face."],
+      c: ["key","zero_grad, forward, backward, step. Then validate, and keep the best state."], on: ["loss"], o: {"mem":{"l":"The loop","c":["1,600 rows, batches of 32","50 rounds of the four lines","one epoch"],"hl":[2]}},
+      f: [["loss","mem","good","50 rounds of the four lines"]], note: "optimizer.zero_grad(); loss = loss_fn(model(x), y); loss.backward(); optimizer.step()", m: ["1,600 rows, batches of 32","50 rounds of the four lines","one epoch"] },
+    { tag: "PROBLEM", n: "Silent mistakes", h: "Why does it learn nothing, without any error?", 
+      p: ["Networks rarely crash. They just get worse. The classics: **`zero_grad` forgotten**: gradients add up, that is by design, and each step contains all the earlier ones. **`model.eval()` forgotten** when predicting: dropout keeps switching off random neurons, batch norm calculates with the present batch, and the same input gives different answers. After that, `model.train()` is forgotten and training goes on without dropout. **Softmax twice**: `CrossEntropyLoss` and `BCEWithLogitsLoss` expect raw numbers, *logits*, and do the rest themselves.",
+          "More of them: inputs that are not scaled; labels that were shuffled differently from the rows; `total += loss` instead of `loss.item()`, which keeps the whole graph alive until the memory is full. There is one excellent test against all of it: **let the network learn a single batch by heart**. With 32 rows and a hundred steps the loss must go to almost 0. If it does not, there is a mistake in the code, and more data or more layers will not help. Only after that do you begin the real training."],
+      c: ["warn","No error message does not mean that it is right. First learn one batch by heart: the loss must go to 0."], bad: ["grad"], o: {"mem":{"l":"Silent mistakes","c":["32 rows, 200 steps","the loss stays at 0.69","a mistake in the code, not too little data"],"hl":[2]}},
+      f: [["grad","mem","bad","the loss stays at 0.69"]], note: "model.eval(); with torch.inference_mode(): p = model(x).sigmoid()", m: ["32 rows, 200 steps","the loss stays at 0.69","a mistake in the code, not too little data"],
+      table: [["symptom","often"],["loss jumps or nan","learning rate too large, inputs not scaled"],["loss stands still","shapes, softmax twice, layers in a plain list"],["other answers each time","model.eval() is missing"],["memory grows","loss kept instead of loss.item()"]] },
+    { tag: "CONCEPT", n: "The GPU", h: "What does the graphics card do better?", 
+      p: ["A graphics card multiplies large matrices many times faster than a processor, because it does thousands of simple calculations at the same time. For that the model and each batch have to be there: `model.to(device)`, `x.to(device)`. The way there costs time, so for small models or single rows the processor is often quicker. A GPU also works **asynchronously**: your line returns before the result is ready. Whoever measures time without `torch.cuda.synchronize()` measures nonsense. And `.item()` or `print` forces it to wait.",
+          "Three things help almost always. *Mixed precision*, `torch.autocast` with `bfloat16`: half the memory, and usually twice the speed. `torch.compile(model)`: the first call takes long, the following ones are quicker. And a `DataLoader` with `num_workers`, or the expensive card waits for the loading of pictures. If the memory is not enough, halve the batch and take a step only every second time; that is *gradient accumulation*, and it uses the fact that gradients add up."],
+      c: ["key","Model and batch onto the same device. Measure only after synchronising, and do not let the card wait for data."], on: ["data"], o: {"mem":{"l":"The GPU","c":["batch of 256 rows","2 × 128, step() after every second one","the same gradient with half the memory"],"hl":[2]}},
+      f: [["data","mem","good","2 × 128, step() after every second one"]], note: "with torch.autocast(\"cuda\", dtype=torch.bfloat16): loss = loss_fn(model(x), y)", m: ["batch of 256 rows","2 × 128, step() after every second one","the same gradient with half the memory"] },
+    { tag: "CONCEPT", n: "Saving", h: "What exactly do you write to the file?", 
+      p: ["Not the model, but its **numbers**: `torch.save(model.state_dict(), \"late.pt\")`. The `state_dict` is a dict from the name of each layer to its tensor. When loading you first create the object from your own code and then fill it: `model.load_state_dict(torch.load(...))`. If you save the whole object instead, pickle stores the path of your class, and after the next renaming nobody can open it. For continuing an interrupted training you need more: the state of the optimizer, the epoch and the learning rate schedule.",
+          "Loading is a question of security. `torch.load` is based on pickle, and a pickle can run any code. Since version 2.6 `weights_only=True` is the default, and only tensors and simple types are allowed. Never switch that off for a foreign file. For exchange there is **safetensors**, a format that contains nothing but names, shapes and numbers; it is the usual one on Hugging Face. With `map_location=\"cpu\"` a model from the graphics card can be loaded on a server without one. And do not forget `eval()` afterwards."],
+      c: ["key","Save the state_dict, never the object. Foreign files only as safetensors or with weights_only=True."], on: ["file"], o: {"mem":{"l":"Saving","c":["torch.save(model)","class renamed next month","cannot be loaded any more; the state_dict can"],"hl":[2]}},
+      f: [["file","mem","good","class renamed next month"]], note: "model.load_state_dict(torch.load(\"late.pt\", weights_only=True, map_location=\"cpu\"))", m: ["torch.save(model)","class renamed next month","cannot be loaded any more; the state_dict can"] },
+    { tag: "SOLUTION", n: "Do not start at zero", h: "How do you get by with 500 photos?", 
+      p: ["For the damaged boxes you have 500 photos. That is far too little to learn from scratch what edges and surfaces are. So take a network that has already learned from millions of pictures, and change only the last layer. This is called **transfer learning**. In the simplest form you freeze everything, `requires_grad_(False)`, let the network turn each photo into a list of about 500 or 2,000 numbers, an *embedding*, and train a logistic regression on them. This takes minutes, without a graphics card, and is often good enough.",
+          "If more is needed, *fine-tuning* follows: train the last layers too, with a very small learning rate. `torchvision`, `timm` and Hugging Face `transformers` have the finished networks. For language models the same idea is called LoRA: the large matrices stay, and only small additional ones are trained. Look at the licence and at the card of the model, and use the preparation that belongs to it: the same size of picture, the same mean and deviation of the colours. If it is wrong, the network sees another world, and nobody tells you."],
+      c: ["key","Take a finished network, use its embedding, train only the end. With its own preparation of the data."], on: ["net"], o: {"mem":{"l":"Do not start at zero","c":["500 photos","finished network → 512 numbers per photo → logistic regression","trained in minutes, without a GPU"],"hl":[2]}},
+      f: [["net","mem","good","finished network → 512 numbers per photo → logistic regression"]], note: "weights = ResNet18_Weights.DEFAULT; model = resnet18(weights=weights); prepare = weights.transforms()", m: ["500 photos","finished network → 512 numbers per photo → logistic regression","trained in minutes, without a GPU"] },
+    { tag: "TRADE-OFF", n: "Worth it?", h: "When do you take a network, and when not?", 
+      p: ["For a table with 10,000 parcels: boosting. It is trained in a second, needs no scaling and is usually as good or better. For pictures, sound, text, or if several kinds of data come together: a network, and nearly always a finished one. Before you train anything yourself, ask whether a service or a language model solves the task well enough, and what it costs per case. A model of your own pays off when there are very many cases, when the data must not leave the house, or when the answer must come in milliseconds.",
+          "The price is rarely the training. It is the image of the container with PyTorch, which takes several gigabytes with CUDA and a few hundred megabytes in the version for the processor only; the graphics card that stands idle at night; and the versions of drivers. That is why training and serving are often separated: you train with PyTorch and serve with a small runtime such as ONNX Runtime, without PyTorch in the container. That is one of the subjects of the next and last lesson of this module."],
+      c: ["key","Tables: boosting. Pictures, sound, text: a finished network. Train with PyTorch, serve with something small."], on: ["net"], o: {"mem":{"l":"Worth it?","c":["container with PyTorch and CUDA: several GB","export the model to ONNX","runtime of some dozens of MB"],"hl":[2]}},
+      f: [["net","mem","good","export the model to ONNX"]], note: "pip install torch --index-url https://download.pytorch.org/whl/cpu", m: ["container with PyTorch and CUDA: several GB","export the model to ONNX","runtime of some dozens of MB"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A tensor has a shape, a dtype and a device; print them first when something is wrong. A network consists of layers with bends in between. The loss says how wrong it is, autograd walks backwards through the recorded graph, and the optimizer takes a small step. The loop always has the same four lines. Most mistakes make no noise: shapes that are stretched, `zero_grad`, `eval`, softmax twice. So first let it learn one batch by heart, and only then train on everything.",
+          "In an interview you may be asked to write the loop on the board, and to say why `zero_grad` exists. Answer: because gradients are added up, which is needed when a weight is used in several places and when you collect small batches. Save the `state_dict`, load it with `weights_only=True`, and call `eval()` before predicting. For the parcels we stay with boosting, for the photos we take a finished network. Now both have to run in a service, for years. How that works comes next."],
+      c: ["key","zero_grad, forward, backward, step. And before that: does it learn one batch by heart?"], on: ["grad"], o: {"mem":{"l":"The rules","c":["record forwards","walk backwards","small step, 50 times per epoch"],"hl":[2]}},
+      f: [["grad","mem","good","walk backwards"]], note: "graph → backward() → .grad → step()", m: ["record forwards","walk backwards","small step, 50 times per epoch"],
+      table: [["PyTorch","what it does"],["loss.backward()","fills .grad by the chain rule"],["optimizer.step()","changes the weights"],["model.eval()","dropout off, batch norm fixed"],["torch.inference_mode()","records no graph"]] },
+  ],
+  code: { title: 'PYTHON', name: "autograd.py", src: `import math, random
+
+class Value:
+    """A number that remembers how it was calculated."""
+    def __init__(self, data, parents=(), back=lambda grad: ()):
+        self.data, self.grad, self.parents, self.back = data, 0.0, parents, back
+    def __add__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data + other.data, (self, other), lambda g: (g, g))
+    def __mul__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data * other.data, (self, other), lambda g: (g * other.data, g * self.data))
+    __radd__, __rmul__ = __add__, __mul__
+    def tanh(self):
+        t = math.tanh(self.data)
+        return Value(t, (self,), lambda g: (g * (1 - t * t),))
+    def backward(self):
+        order, seen = [], set()
+        def visit(v):
+            if id(v) not in seen:
+                seen.add(id(v))
+                for p in v.parents: visit(p)
+                order.append(v)
+        visit(self)
+        self.grad = 1.0
+        for v in reversed(order):                                  # from the result back to the start
+            for parent, g in zip(v.parents, v.back(v.grad)): parent.grad += g      # += : gradients add up
+
+w, x = Value(3.0), Value(2.0)
+loss = w * x + w * w                                              # by hand: d/dw = x + 2w = 8, d/dx = w = 3
+loss.backward()
+print("loss", loss.data, " dw", w.grad, " dx", x.grad)
+
+# A tiny network learns “exactly one of the two” (XOR), which no straight line can do
+rng = random.Random(3)
+data = [((-1, -1), -1), ((-1, 1), 1), ((1, -1), 1), ((1, 1), -1)]
+hidden = [[Value(rng.uniform(-1, 1)) for _ in range(3)] for _ in range(4)]
+output = [Value(rng.uniform(-1, 1)) for _ in range(5)]
+parameters = [p for row in (*hidden, output) for p in row]
+
+def model(a, b):
+    h = [(w1 * a + w2 * b + bias).tanh() for w1, w2, bias in hidden]
+    return sum((w * v for w, v in zip(output, h)), output[4]).tanh()
+
+for step in range(300):
+    loss = Value(0.0)
+    for (a, b), target in data:                                    # forward
+        error = model(a, b) + -target
+        loss = loss + error * error
+    for p in parameters: p.grad = 0.0                             # zero_grad
+    loss.backward()                                               # backward
+    for p in parameters: p.data -= 0.1 * p.grad                   # step
+    if step == 0: first = loss.data
+print("loss got much smaller:", loss.data < first / 20)
+print([(xy, round(model(*xy).data)) for xy, _ in data])`, out: `loss 15.0  dw 8.0  dx 3.0
+loss got much smaller: True
+[((-1, -1), -1), ((-1, 1), 1), ((1, -1), 1), ((1, 1), -1)]
+` },
+  codes: [{ title: 'PYTHON', name: "training.py", lib: "numpy 2.1", src: `import numpy as np
+
+rng = np.random.default_rng(0)
+X = rng.uniform(-1, 1, (2000, 2)).astype(np.float32)
+y = ((X ** 2).sum(axis=1, keepdims=True) < 0.5).astype(np.float32)          # inside the circle?
+X_train, y_train, X_valid, y_valid = X[:1600], y[:1600], X[1600:], y[1600:]
+
+def start(seed):
+    r = np.random.default_rng(seed)
+    return {"W1": r.normal(0, 1, (2, 16)), "b1": np.zeros(16), "W2": r.normal(0, 0.25, (16, 1)), "b2": np.zeros(1)}
+
+def forward(p, X):
+    h = np.maximum(0, X @ p["W1"] + p["b1"])                                # ReLU
+    return h, h @ p["W2"] + p["b2"]                                         # logits, shape (n, 1)
+
+def loss_of(z, y): return float(np.mean(np.maximum(z, 0) - z * y + np.log1p(np.exp(-np.abs(z)))))   # BCEWithLogits
+
+def gradients(p, X, y):
+    h, z = forward(p, X)
+    dz = (1 / (1 + np.exp(-z)) - y) / len(X)                                # backward, by the chain rule
+    dh = (dz @ p["W2"].T) * (h > 0)
+    return {"W1": X.T @ dh, "b1": dh.sum(axis=0), "W2": h.T @ dz, "b2": dz.sum(axis=0)}
+
+p = start(1)
+g, eps = gradients(p, X_train[:50], y_train[:50]), 1e-5                     # is the gradient right?
+def moved(d): q = {k: v.copy() for k, v in p.items()}; q["W1"][0, 3] += d; return loss_of(forward(q, X_train[:50])[1], y_train[:50])
+print("gradient agrees with (f(w+e) - f(w-e)) / 2e:", bool(abs((moved(eps) - moved(-eps)) / (2 * eps) - g["W1"][0, 3]) < 1e-6))
+
+best, waited = (9.0, None), 0
+for epoch in range(200):
+    order = rng.permutation(len(X_train))                                   # shuffle anew in each epoch
+    for i in range(0, len(order), 32):                                      # mini-batches of 32
+        batch = order[i:i + 32]
+        for name, grad in gradients(p, X_train[batch], y_train[batch]).items(): p[name] -= 0.5 * grad
+    valid = loss_of(forward(p, X_valid)[1], y_valid)
+    if valid < best[0] - 1e-3: best, waited = (valid, {k: v.copy() for k, v in p.items()}), 0
+    else: waited += 1
+    if waited == 15: break                                                  # early stopping
+p = best[1]                                                                 # the best state, not the last one
+right = np.mean((forward(p, X_valid)[1] > 0) == y_valid)
+print("always “outside” is right in", f"{1 - y_valid.mean():.1f}", " network above 0.93:", bool(right > 0.93))
+print("parameters:", sum(v.size for v in p.values()), " batches per epoch:", len(range(0, 1600, 32)))`, out: `gradient agrees with (f(w+e) - f(w-e)) / 2e: True
+always “outside” is right in 0.6  network above 0.93: True
+parameters: 65  batches per epoch: 50
+` }, { title: 'PYTHON', name: "shapes.py", lib: "numpy 2.1", src: `import numpy as np
+
+rng = np.random.default_rng(1)
+batch = rng.normal(size=(32, 10))                                 # 32 rows, 10 features
+W, b = rng.normal(size=(10, 4)), np.zeros(4)
+print("linear layer:", batch.shape, "@", W.shape, "+", b.shape, "=", (batch @ W + b).shape)
+try: batch @ W.T
+except ValueError as e: print("ValueError:", str(e)[:40])
+
+# The quiet bug: (n, 1) minus (n,) becomes (n, n)
+target = np.array([1.0, 2.0, 3.0])                                # shape (3,)
+output = np.array([[1.0], [2.0], [3.0]])                          # shape (3, 1): a perfect answer
+print("difference:", (output - target).shape, " loss:", round(float(np.mean((output - target) ** 2)), 2))
+print("after squeeze:", (output.squeeze(1) - target).shape, " loss:", float(np.mean((output.squeeze(1) - target) ** 2)))
+
+image = np.zeros((8, 3, 32, 32), dtype=np.uint8)                  # batch, channels, height, width
+mean = np.array([0.5, 0.4, 0.3], dtype=np.float32)
+print("one mean per channel:", (image / 255 - mean[:, None, None]).shape)
+print("memory:", image.nbytes, "bytes as uint8,", image.astype(np.float32).nbytes, "as float32")`, out: `linear layer: (32, 10) @ (10, 4) + (4,) = (32, 4)
+ValueError: matmul: Input operand 1 has a mismatch i
+difference: (3, 3)  loss: 1.33
+after squeeze: (3,)  loss: 0.0
+one mean per channel: (8, 3, 32, 32)
+memory: 24576 bytes as uint8, 98304 as float32
+` }, { title: 'PYTHON', name: "torch_train.py", norun: true, src: `import copy, torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+
+torch.manual_seed(0)
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+class LateNet(nn.Module):
+    def __init__(self, features: int, hidden: int = 64):
+        super().__init__()
+        self.layers = nn.Sequential(nn.Linear(features, hidden), nn.ReLU(), nn.Dropout(0.2), nn.Linear(hidden, 1))
+    def forward(self, x):
+        return self.layers(x).squeeze(1)                            # (n, 1) → (n,), as the targets
+
+model = LateNet(features=X_train.shape[1]).to(device)
+optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-2)
+loss_fn = nn.BCEWithLogitsLoss()                                    # expects logits, no sigmoid before
+loader = DataLoader(TensorDataset(X_train, y_train), batch_size=256, shuffle=True)
+
+def validate():
+    model.eval()                                                    # dropout off
+    with torch.inference_mode():                                    # no graph, less memory
+        return loss_fn(model(X_valid.to(device)), y_valid.to(device)).item()
+
+best, best_state, waited = float("inf"), None, 0
+for epoch in range(100):
+    model.train()                                                   # dropout on
+    for x, y in loader:
+        x, y = x.to(device), y.to(device)
+        optimizer.zero_grad()                                       # 1. forget the old gradients
+        loss = loss_fn(model(x), y)                                 # 2. forward
+        loss.backward()                                             # 3. backward
+        optimizer.step()                                            # 4. a small step
+    valid = validate()
+    if valid < best: best, best_state, waited = valid, copy.deepcopy(model.state_dict()), 0
+    else: waited += 1
+    if waited == 5: break
+
+torch.save(best_state, "late.pt")                                   # numbers only, not the class
+again = LateNet(features=X_train.shape[1])
+again.load_state_dict(torch.load("late.pt", weights_only=True, map_location="cpu"))
+again.eval()` }],
+  quiz: [["What happens if you forget `optimizer.zero_grad()`?",["An error in backward()","The new gradients are added to the old ones","The weights become 0"],1,"Adding up is intended, for weights that are used several times. So you have to delete them yourself."],["Output (64, 1), targets (64,). What is the shape of the difference?",["(64,)","An error","(64, 64)"],2,"Broadcasting stretches both. The loss is a number, but a wrong one."],["What do you hand to `BCEWithLogitsLoss`?",["The raw outputs of the last layer","The outputs after sigmoid","0 or 1"],0,"It does the sigmoid itself, in a numerically safe way."]],
+  cheat: ["Tensor: `x.shape`, `x.dtype` (float32), `x.device`. `(32, 10) @ (10, 4)` → `(32, 4)`.","Broadcasting: `(n, 1) - (n,)` is `(n, n)`. `squeeze(1)` or an assert before the loss.","Loop: `zero_grad()` → `loss = loss_fn(model(x), y)` → `loss.backward()` → `step()`.","Logits into `BCEWithLogitsLoss` / `CrossEntropyLoss`, no sigmoid or softmax before.","Predicting: `model.eval()` and `torch.inference_mode()`. Back with `model.train()`.","First test: 32 rows, the loss must go to almost 0.","Save `state_dict()`, load with `weights_only=True`, `map_location=\"cpu\"`; exchange: safetensors.","Little data: a finished network, its embedding, train only the end."],
+}),
+/* == end pytorch-basics == */
 };

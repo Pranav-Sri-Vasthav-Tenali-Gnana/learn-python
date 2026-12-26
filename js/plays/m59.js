@@ -356,9 +356,99 @@ const tbEnd = play(r => {
   [['more trees never harm', 'more trees overfit'], ['hardly any tuning', 'rate, size, early stopping'], ['less variance', 'less bias']].forEach(([a, b], i) => { cell(r, 'a' + i, a, 250, 280 + i * 60, 260, 'good'); cell(r, 'b' + i, b, 740, 280 + i * 60, 260, 'hot'); r.beat(['The number of trees behaves differently.', 'The forest is hard to break, boosting wants care.', 'And that is the sentence for the interview.'][i]); });
 });
 
+/* ---------- pytorch-basics ---------- */
+const ptSetup = play(r => {
+  const G = r.grid('g', [0, 1, 2, 3].map(() => ['', '', '', '', '', '']), 130, 90, { w: 44, h: 44, gap: 4 }); [[1, 1], [1, 2], [2, 1], [2, 2]].forEach(([i, j]) => G.mark(i, j, 'bad')); r.tag('t', 'photo: 224 × 224 × 3', 250, 300, 'dim'); r.beat('A damaged box on a photo.');
+  cell(r, 'q', 'pixel 81,204 red > 130?', 700, 90, 240, 'hot'); r.beat('A tree would ask about single pixels.');
+  [[1, 1], [2, 1]].forEach(([i, j]) => G.mark(i, j, '')); [[1, 3], [2, 3]].forEach(([i, j]) => G.mark(i, j, 'bad')); r.set('q', { s: 'bad' }); r.beat('The box lies a little further to the right, and the question is worthless.', null, BAD);
+  ['edges', 'tears', 'damaged box'].forEach((n, i) => { cell(r, 'l' + i, n, 700, 180 + i * 80, 160, 'good'); if (i) r.edge('l' + (i - 1), 'l' + i, 'line>'); }); r.beat('A network learns by itself what an edge is, and what a tear is.');
+  r.tag('p', 'PyTorch = tensors + autograd + building blocks', 500, 430, 'hot'); r.beat('The first two we build ourselves.');
+});
+const ptTensor = play(r => {
+  obj(r, 'x', 'x', [['shape', '(32, 10)'], ['dtype', 'float32'], ['device', 'cpu']], 170, 110, 210); r.beat('Three properties explain nearly every error message.');
+  obj(r, 'w', 'W', [['shape', '(10, 4)'], ['dtype', 'float32'], ['device', 'cpu']], 470, 110, 210); r.tag('at', '@', 320, 110, 'hot'); r.beat('A layer multiplies by a matrix.');
+  r.set('x', { rows: [['shape', '(32, 10)', 'hot'], ['dtype', 'float32', ''], ['device', 'cpu', '']] }); r.set('w', { rows: [['shape', '(10, 4)', 'hot'], ['dtype', 'float32', ''], ['device', 'cpu', '']] }); r.beat('The inner numbers must be equal: 10 and 10.');
+  obj(r, 'y', 'x @ W + b', [['shape', '(32, 4)', 'good'], ['dtype', 'float32'], ['device', 'cpu']], 790, 110, 210); r.go('w', 'y', ''); r.beat('They disappear. 32 rows remain, with 4 outputs each.');
+  cell(r, 'e1', 'cuda:0 with cpu: error', 260, 290, 240, 'bad'); cell(r, 'e2', 'float64 with float32: error', 640, 290, 270, 'bad'); r.beat('The other two must match as well.', null, BAD);
+  r.tag('t', 'print(x.shape, x.dtype, x.device)', 500, 370, 'good'); r.beat('So print these three first.');
+});
+const ptBroad = play(r => {
+  r.tag('h1', 'output (3, 1)', 130, 50, 'acc2'); [1, 2, 3].forEach((v, i) => cell(r, 'o' + i, v, 130, 140 + i * 55, 60, 'good')); r.tag('h2', 'target (3,)', 470, 40, 'acc2'); [1, 2, 3].forEach((v, i) => cell(r, 't' + i, v, 400 + i * 70, 80, 60, 'good')); r.beat('Three answers, and all three are perfect.');
+  const G = r.grid('d', [[0, -1, -2], [1, 0, -1], [2, 1, 0]], 400, 140, { w: 60, h: 45, gap: 10 }); r.go('o1', 'd1_0', ''); r.go('t1', 'd0_1', ''); r.beat('But the difference stretches both: each answer against each target.');
+  [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]].forEach(([i, j]) => G.mark(i, j, 'bad')); [0, 1, 2].forEach(i => G.mark(i, i, 'good')); r.tag('s', 'shape (3, 3)', 470, 310, 'bad'); r.beat('Nine differences instead of three.', null, BAD);
+  cell(r, 'l', 'loss 1.33', 790, 140, 130, 'bad'); r.go('d1_2', 'l', 'mean', 'bad'); r.beat('The loss is 1.33 for perfect answers, and nothing reports it.', null, BAD);
+  cell(r, 'q', 'output.squeeze(1)', 790, 220, 190, 'hot'); cell(r, 'l2', 'loss 0.0', 790, 300, 130, 'good'); r.go('q', 'l2', ''); r.beat('With equal shapes it is 0.');
+});
+const ptNeuron = play(r => {
+  [0, 1, 2].forEach(i => dot(r, 'x' + i, 'x' + (i + 1), 110, 110 + i * 90, 22, 'acc2')); [0, 1, 2, 3].forEach(i => dot(r, 'h' + i, '', 340, 80 + i * 80, 20)); dot(r, 'o', 'y', 560, 200, 24); [0, 1, 2].forEach(i => [0, 1, 2, 3].forEach(j => r.edge('x' + i, 'h' + j))); [0, 1, 2, 3].forEach(j => r.edge('h' + j, 'o')); r.beat('Each line is a weight, each circle adds up what comes in.');
+  r.go('x0', 'h1', ''); r.go('x1', 'h1', ''); r.go('x2', 'h1', ''); r.beat('One neuron: inputs times weights, plus a bias.');
+  cell(r, 'm', 'W1 @ W2 = one matrix', 810, 90, 230, 'bad'); r.beat('Two layers without anything between are again one: a straight line.', null, BAD);
+  [0, 1, 2, 3].forEach(j => r.set('h' + j, { v: '_/', s: 'hot' })); cell(r, 'q', 'ReLU: max(0, x)', 810, 170, 200, 'hot'); r.beat('So each neuron gets a bend: negative becomes 0.');
+  r.set('m', { v: 'many bends = any curve', s: 'good' }); r.beat('Out of many bends any curve can be built.');
+  r.tag('t', 'layers in a plain list are never trained: nn.ModuleList', 500, 400, 'dim'); r.beat('nn.Module finds the weights, if the layers are attributes.');
+});
+const ptDown = play(r => {
+  const X = w => 120 + w * 90, Y = w => 340 - (w - 3.5) ** 2 * 20; const ws = [0, .7, 1.4, 2.1, 2.8, 3.5, 4.2, 4.9, 5.6, 6.3, 7]; ws.forEach((w, i) => { dot(r, 'c' + i, '', X(w), 340 - (w - 3.5) ** 2 * 20, 2); if (i) r.edge('c' + (i - 1), 'c' + i); });
+  r.tag('ax', 'weight w →', 430, 390, 'dim'); r.tag('ay', 'loss', 60, 100, 'dim'); const low = w => 90 + (3.5 ** 2 - (w - 3.5) ** 2) * 20; ws.forEach((w, i) => r.set('c' + i, { y: low(w) })); dot(r, 'b', '', X(.3), low(.3) - 20, 14, 'hot'); r.beat('The loss for each value of a weight. We stand somewhere on the slope.');
+  cell(r, 'g', 'which way is down?', 880, 90, 190, ''); r.beat('The derivative tells the direction and how steep it is.');
+  [1.4, 2.2, 2.8, 3.2].forEach((w, i) => { r.set('b', { x: X(w), y: low(w) - 20 }); r.beat(['A step against the derivative. Steep: a large step.', 'And another one.', 'It gets flatter, the steps get smaller.', 'Near the bottom hardly anything changes.'][i]); });
+  r.set('b', { x: X(.2), y: low(.2) - 20, s: 'bad' }); r.set('g', { v: 'learning rate too large', s: 'bad', w: 210 }); r.beat('With too large a learning rate you jump back and forth.', null, BAD);
+  r.set('b', { x: X(3.5), y: low(3.5) - 20, s: 'good' }); r.set('g', { v: 'AdamW, lr = 1e-3', s: 'good' }); r.beat('A good start: AdamW with 0.001.');
+});
+const ptGrad = play(r => {
+  net(r, { w: [120, 110, 'w = 3', 'acc2', 100], x: [120, 290, 'x = 2', 'acc2', 100], m: [380, 200, 'w · x = 6', '', 130], q: [380, 80, 'w · w = 9', '', 130], s: [640, 140, 'loss = 15', 'hot', 130] }, [['w', 'q'], ['w', 'm'], ['x', 'm'], ['q', 's'], ['m', 's']]); r.beat('Forwards: calculate, and note what came from what.');
+  cell(r, 'gs', '1', 830, 140, 60, 'good'); r.go('gs', 's', ''); r.beat('Backwards: at the result the derivative is 1.');
+  r.go('s', 'q', '1'); r.go('s', 'm', '1'); r.set('q', { s: 'good' }); r.set('m', { s: 'good' }); r.beat('A sum hands it on unchanged.');
+  r.go('m', 'x', '3'); r.go('m', 'w', '2'); r.set('x', { v: 'x: grad 3', w: 120, s: 'good' }); r.beat('A product: each factor gets the value of the other one.');
+  r.go('q', 'w', '3 + 3'); r.set('w', { v: 'w: grad 2+3+3', w: 160, s: 'good' }); r.beat('w was used in several places. Its shares are added: 8.');
+  r.tag('t', 'by hand: x + 2w = 2 + 6 = 8', 640, 290, 'good'); r.beat('That is all of loss.backward().');
+});
+const ptLoop = play(r => {
+  net(r, { a: [250, 90, 'zero_grad()', '', 170], b: [750, 90, 'loss = loss_fn(model(x), y)', '', 270], c: [750, 250, 'loss.backward()', '', 180], d: [250, 250, 'optimizer.step()', '', 180] }, [['a', 'b'], ['b', 'c'], ['c', 'd'], ['d', 'a']]);
+  r.tag('g', '.grad: old values', 500, 170, 'dim'); r.beat('Four lines in a circle, in every training.');
+  r.hot('a'); r.set('g', { t: '.grad: empty' }); r.beat('1. Delete the old gradients.'); r.hot('b'); r.go('a', 'b', 'batch of 32'); r.beat('2. Forwards: answers, loss, and the graph.'); r.hot('c'); r.go('b', 'c', ''); r.set('g', { t: '.grad: 65 derivatives', s: 'hot' }); r.beat('3. Backwards: each weight gets its derivative.'); r.hot('d'); r.go('c', 'd', ''); r.beat('4. Each weight takes a small step.');
+  cell(r, 'e', '50 batches = 1 epoch', 300, 370, 210, 'hot'); cell(r, 'v', 'validate, keep the best state', 680, 370, 270, 'good'); r.go('e', 'v', ''); r.beat('After each epoch: measure on data it does not learn from.');
+});
+const ptSilent = play(r => {
+  pairs(r, [['zero_grad() forgotten', 'steps contain all earlier ones', 'bad', 'Gradients add up by design.'], ['model.eval() forgotten', 'other answers each time', 'bad', 'Dropout goes on switching off neurons.'], ['softmax before CrossEntropyLoss', 'learns slowly or not at all', 'bad', 'The loss does it itself and expects raw numbers.'], ['total += loss', 'memory runs full', 'bad', 'The whole graph stays alive. Use loss.item().']], { x1: 260, x2: 700, w1: 300, w2: 300, y: 60, dy: 65 });
+  cell(r, 'z', '32 rows, 200 steps: loss → 0 ?', 480, 350, 330, 'hot'); r.beat('One test finds nearly all of them: learn one batch by heart.');
+  r.set('z', { s: 'good', v: 'yes: now begin the real training', w: 330 }); r.beat('Only if this works is it worth going on.');
+});
+const ptGpu = play(r => {
+  const L = lanes(r, 'l', ['CPU', 'GPU'], { x: 170, y: 90, dy: 80, T: 20, w: 780 }); L.put(0, 0, 3, 'load', 'hot'); L.put(1, 3, 4.5, 'calculate', 'good'); L.put(0, 4.5, 7.5, 'load', 'hot'); L.put(1, 7.5, 9, 'calculate', 'good'); r.beat('The card is fast, and it waits for the pictures.', null, BAD);
+  L.put(0, 10, 19.8, 'num_workers=4: always one batch ready', 'good'); L.put(1, 10, 19.8, 'calculate · calculate · calculate', 'good'); r.beat('With several loaders it always has something to do.');
+  cell(r, 'a', '256 rows: out of memory', 250, 280, 230, 'bad'); r.beat('The batch does not fit into the memory?', null, BAD);
+  cell(r, 'b', '128 + 128, then step()', 560, 280, 220, 'good'); r.go('a', 'b', ''); r.beat('Two halves, and gradients simply add up. The same step.');
+  r.tag('t', 'autocast: half the memory · compile: faster after the first call', 500, 370, 'hot'); r.beat('And two switches that nearly always help.');
+});
+const ptSave = play(r => {
+  obj(r, 'm', 'LateNet', [['layers.0.weight', '(10, 64)'], ['layers.0.bias', '(64,)'], ['layers.3.weight', '(64, 1)']], 180, 130, 250); r.beat('A model is code and numbers.');
+  cell(r, 'p', 'the whole object', 520, 70, 170, 'bad'); r.go('m', 'p', 'torch.save(model)', 'bad'); cell(r, 'x', 'class renamed: lost', 820, 70, 190, 'bad'); r.go('p', 'x', '', 'bad'); r.beat('The whole object depends on the path of your class.', null, BAD);
+  cell(r, 's', 'state_dict', 520, 190, 150, 'good'); r.go('m', 's', ''); r.beat('So save only names and numbers.');
+  cell(r, 'n', 'LateNet() from your code', 820, 190, 220, 'good'); r.go('s', 'n', 'load'); r.beat('When loading, your code builds the object, the file fills it.');
+  cell(r, 'e', 'foreign .pt file', 250, 330, 170, 'hot'); cell(r, 'b', 'pickle: runs any code', 540, 330, 210, 'bad'); r.go('e', 'b', '', 'bad'); r.beat('A foreign pickle can run any program on your server.', null, BAD);
+  cell(r, 'w', 'weights_only=True', 830, 330, 180, 'good'); r.tag('t', 'or safetensors: nothing but numbers', 540, 400, 'good'); r.beat('The default since 2.6 allows only tensors. Leave it on.');
+});
+const ptTransfer = play(r => {
+  cell(r, 'p', '500 photos', 110, 130, 120, 'hot'); r.beat('500 photos are too few to learn what an edge is.');
+  box(r, 'N', 430, 130, 420, 130, GREEN, 'trained on millions of pictures: frozen'); ['edges', 'shapes', 'objects'].forEach((n, i) => inn(r, 'l' + i, n, 300 + i * 130, 140, 110, 'good')); r.beat('Others have learned it already. Take their network and freeze it.');
+  r.go('p', 'l0', ''); cell(r, 'e', '512 numbers', 740, 130, 130, 'acc2'); r.go('l2', 'e', ''); r.beat('It turns each photo into a list of numbers, an embedding.');
+  cell(r, 'c', 'damaged?', 900, 130, 110, 'good'); r.go('e', 'c', ''); r.beat('Only the last layer is learned. That takes minutes.');
+  cell(r, 'x', 'other size, other colours', 270, 280, 240, 'bad'); cell(r, 'y', 'weights.transforms()', 640, 280, 210, 'good'); r.beat('But use exactly the preparation the network was trained with.');
+});
+const ptWorth = play(r => {
+  pairs(r, [['a table', 'boosting', 'good', 'Trained in a second, and usually as good or better.'], ['pictures, sound, text', 'a finished network', 'good', 'Nearly always with transfer learning.'], ['a few hundred cases a month', 'a service or an LLM', 'good', 'Your own model would never pay off.']], { y: 60, dy: 65, w1: 270, w2: 270 });
+  cell(r, 't', 'train: PyTorch + CUDA, several GB', 270, 310, 320, 'hot'); r.beat('The expensive part is operating it: a huge container and a GPU.');
+  cell(r, 's', 'serve: ONNX Runtime, small', 730, 310, 280, 'good'); r.go('t', 's', 'export'); r.beat('So train with the large tool and serve with a small one.');
+});
+const ptEnd = play(r => {
+  seq(r, ['data', 'model', 'loss', 'weights'], [[0, 1, 'batch (32, 10)', 'A batch of rows.'], [1, 2, 'logits (32,)', 'Forwards. The graph is recorded.'], [2, 2, 'one number', 'How wrong is it?'], [2, 1, 'backward()', 'The derivative walks back through the graph.'], [1, 3, '.grad', 'Each weight gets its share.', 'hot'], [3, 3, 'w −= lr · grad', 'A small step. Then delete the gradients and begin again.']], 'One round of the loop.', 'Fifty times per epoch, until the validation loss no longer falls.');
+});
+
 export default {
   'ml-workflow': { "Late again": mwSetup, "The question": mwQuestion, "The table": mwTable, "By heart": mwHeart, "Three parts": mwParts, "The random split": mwSplit, "Leakage": mwLeak, "The baseline": mwBase, "The metric": mwMetric, "The loop": mwLoop, "Is ML right here?": mwRight, "The first week": mwCase, "The rules": mwEnd },
   'sklearn-pipelines': { "Two programs": spSetup, "Three verbs": spVerbs, "fit_transform": spFit, "The pipeline": spPipe, "Different columns": spColumns, "Missing values": spMissing, "An unknown city": spUnknown, "Which model wants what?": spScale, "Searching settings": spSearch, "A step of your own": spOwn, "clone": spClone, "In the service": spService, "The rules": spEnd },
   'model-evaluation': { "97 %": evSetup, "Four counts": evCounts, "Two questions": evTwo, "The limit": evLimit, "All limits at once": evRoc, "When it is rare": evRare, "Honest percentages": evCalib, "class_weight": evWeight, "Cross-validation": evFolds, "Is B better than A?": evBetter, "Numbers instead of classes": evReg, "The report": evReport, "The rules": evEnd },
   'trees-boosting': { "Together": tbSetup, "One question": tbQuestion, "No limit": tbProps, "By heart again": tbHeart, "The forest": tbForest, "Learning from errors": tbBoost, "Too many trees": tbStop, "The libraries": tbLibs, "Tuning": tbTune, "Which column counts?": tbWhy, "Explained is not caused": tbCause, "Which model for parcels?": tbCase, "The rules": tbEnd },
+  'pytorch-basics': { "A photo": ptSetup, "Three questions": ptTensor, "Broadcasting": ptBroad, "One neuron": ptNeuron, "Downhill": ptDown, "Autograd": ptGrad, "The loop": ptLoop, "Silent mistakes": ptSilent, "The GPU": ptGpu, "Saving": ptSave, "Do not start at zero": ptTransfer, "Worth it?": ptWorth, "The rules": ptEnd },
 };
