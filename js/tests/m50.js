@@ -201,4 +201,214 @@ def choose(files, python, system):
     return next((f for f in files if f.endswith(".tar.gz")), None)`],
 ],
 /* == end python-docker-images == */
+/* == python-in-containers == */
+'python-in-containers': [
+  ["m", "Which signal does a platform send first to stop a container?", ["SIGKILL","SIGTERM","SIGINT","SIGHUP"], 1, "It asks politely. SIGKILL follows only after the waiting time."],
+  ["m", "How long does `docker stop` wait before SIGKILL by default?", ["1 second","30 seconds","10 seconds","For ever"], 2, "Kubernetes waits 30 seconds by default."],
+  ["m", "Which cleaning up runs after SIGKILL?", ["None","`finally` blocks","`atexit` functions","Only context managers"], 0, "The kernel removes the process at once."],
+  ["m", "A Python script without a signal handler runs as PID 1. What does SIGTERM do?", ["It ends the script at once","It raises KeyboardInterrupt","It restarts the script","Nothing, the kernel ignores it"], 3, "For PID 1 the default action does not apply."],
+  ["m", "What is wrong with `CMD uvicorn app:app` (without brackets)?", ["Uvicorn does not start","A shell becomes PID 1 and does not pass on the signal","The port is missing","The image becomes larger"], 1, "With `CMD [\"uvicorn\", \"app:app\"]` Uvicorn is PID 1."],
+  ["m", "What does `exec` do at the end of a start script?", ["It runs the program in the background","It repeats the program","The program takes the place of the shell and becomes PID 1","It checks the program"], 2, "Then the signals reach it directly."],
+  ["m", "What is tini for?", ["It passes on signals and clears away zombies","It makes images smaller","It measures memory","It restarts crashed programs"], 0, "A tiny init process, for example by `docker run --init`."],
+  ["m", "What should a signal handler do?", ["All the cleaning up itself","Close the database","Call `os._exit`","Only set a flag or an event"], 3, "It can interrupt the program anywhere, so it must do little."],
+  ["m", "In which order does a worker end properly?", ["Close the pool, finish the jobs, fetch new ones","Fetch nothing new, finish with a limit, give back the rest, close","Finish everything in the queue, then close","Close at once, the queue will know"], 1, "And all of it in less than the waiting time of the platform."],
+  ["m", "Why `stop.wait(60)` instead of `time.sleep(60)` in a worker thread?", ["It is more precise","It needs less CPU","It returns at once when the event is set","`sleep` is forbidden in threads"], 2, "Otherwise the end would be noticed up to a minute late."],
+  ["m", "A task was started with `asyncio.create_task` in a request handler. What happens to it at shutdown?", ["Uvicorn waits for it","It moves to the next worker","It runs on in the background","It is cancelled unless you wait for it yourself"], 3, "The server knows requests, not your loose tasks."],
+  ["m", "What does `PYTHONUNBUFFERED=1` prevent?", ["That the last printed lines are lost when the process is killed","That memory grows","That files are cached","That output appears twice"], 0, "In a pipe Python otherwise collects some kilobytes."],
+  ["m", "A container may use 0.5 CPU on a server with 64. What does `os.cpu_count()` say?", ["0.5","64","1","None"], 1, "The quota is a share of time. Python does not read it."],
+  ["m", "What does `PYTHON_CPU_COUNT=2` do (Python 3.13+)?", ["It binds the process to two processors","It sets the limit of the container","`os.cpu_count()` and `os.process_cpu_count()` return 2","It starts two processes"], 2, "Pools that take these numbers as a default become smaller."],
+  ["m", "What is CPU throttling?", ["The processor becomes hot","The kernel kills the process","The GIL is switched off","The quota of the period is used up, and all threads wait for the next one"], 3, "It makes requests slow while the average looks harmless."],
+  ["m", "A container exceeds its memory limit. What does your program notice?", ["Nothing, it is killed by SIGKILL","A MemoryError","A SIGTERM","A warning on stderr"], 0, "All that remains is exit code 137."],
+  ["m", "What does exit code 143 mean?", ["Out of memory","Ended by SIGTERM (128 + 15)","Segmentation fault","Everything is fine"], 1, "137 would be SIGKILL, 139 a segmentation fault."],
+  ["m", "How many worker processes suit an async service in a container with one CPU?", ["3, after the rule 2n + 1","64","1","0"], 2, "One event loop per CPU that you may use."],
+  ["m", "`ZoneInfo(\"Europe/Oslo\")` fails in a slim image. Why?", ["Time zones are not possible in containers","The clock is wrong","Python is too old","There is no zone data; the package `tzdata` is missing"], 3, "Slim images leave it out."],
+  ["m", "Why should the graceful timeout of Gunicorn be shorter than the waiting time of the platform?", ["Otherwise SIGKILL comes before Gunicorn has finished cleaning up","Gunicorn demands it","To save CPU","So that workers start faster"], 0, "With 30 and 30 seconds it is a race that you may lose."],
+  ["o", `import signal
+got = []
+old = signal.signal(signal.SIGTERM, lambda number, frame: got.append(signal.Signals(number).name))
+signal.raise_signal(signal.SIGTERM)
+got.append("goes on")
+signal.signal(signal.SIGTERM, old)
+print(got, 128 + signal.SIGTERM)`, ["['goes on'] 143","['SIGTERM', 'goes on'] 143","['SIGTERM'] 143","['SIGTERM', 'goes on'] 137"], 1, "With a handler the program goes on; what happens next is your decision."],
+  ["o", `names = {9: "SIGKILL", 11: "SIGSEGV", 15: "SIGTERM"}
+def explain(code): return names.get(code - 128, "?") if code > 128 else f"exit {code}"
+print([explain(c) for c in (0, 1, 137, 143, 139)])`, ["['exit 0', 'exit 1', 'SIGKILL', 'SIGTERM', 'SIGSEGV']","['exit 0', 'exit 1', 'SIGTERM', 'SIGKILL', 'SIGSEGV']","['?', '?', 'SIGKILL', 'SIGTERM', 'SIGSEGV']","['exit 0', 'exit 1', 'SIGSEGV', 'SIGKILL', 'SIGTERM']"], 0, "Above 128 the rest is the number of the signal."],
+  ["o", `def cpus(text, host):
+    quota, period = text.split()
+    return host if quota == "max" else min(host, int(quota) / int(period))
+print([cpus(t, 8) for t in ("50000 100000", "max 100000", "1600000 100000")])`, ["[0.5, 1.0, 16.0]","[2.0, 8, 8]","[0.5, 8, 8]","[50.0, 8, 16]"], 2, "Without a limit all of the server, and never more than it has."],
+  ["o", `def workers(cpu, memory_mb, worker_mb):
+    return max(1, min(int(cpu), int(memory_mb * 0.75 // worker_mb)))
+print(workers(2, 1024, 180), workers(0.5, 1024, 180), workers(4, 512, 180), workers(4, 128, 180))`, ["2 0 2 0","5 1 4 1","2 1 4 1","2 1 2 1"], 3, "The smaller of the two numbers counts, and at least one."],
+  ["o", `def clock(work, threads, limit=1, period=100):
+    t = 0
+    while work > 0:
+        used = min(work, limit * period, threads * period)
+        work -= used
+        t += used / threads if work <= 0 else period
+    return t
+print(clock(200, 1), clock(200, 4), clock(100, 4))`, ["200.0 125.0 25.0","200.0 50.0 25.0","200.0 200.0 100.0","800.0 200.0 100.0"], 0, "Four threads are quick only until the quota is used up: 25 ms, 75 ms standstill, 25 ms."],
+  ["o", `print([bool(v) for v in ("false", "0", "")], ["false".lower() in {"1", "true", "yes"}])`, ["[False, False, False] [False]","[True, True, False] [False]","[True, False, False] [True]","[True, True, True] [False]"], 1, "Every text that is not empty is true. Compare with a list of words."],
+  ["o", `import asyncio
+log = []
+async def store(ride):
+    try:
+        await asyncio.sleep(10); log.append("stored")
+    except asyncio.CancelledError:
+        log.append("cancelled"); raise
+task = asyncio.create_task(store(812))
+await asyncio.sleep(0)
+task.cancel()
+await asyncio.gather(task, return_exceptions=True)
+print(log, task.cancelled())`, ["['stored'] False","['cancelled', 'stored'] False","['cancelled'] True","[] True"], 2, "That is what happens to loose tasks when the loop ends."],
+  ["o", `import asyncio
+async def job(n, gate): await gate.wait(); return n
+gates = [asyncio.Event() for _ in range(3)]
+tasks = [asyncio.create_task(job(n, g)) for n, g in enumerate(gates)]
+gates[0].set(); gates[2].set()
+done, late = await asyncio.wait(tasks, timeout=0.2)
+print(sorted(t.result() for t in done), len(late), all(t.cancelled() for t in late))
+for t in late: t.cancel()
+await asyncio.gather(*late, return_exceptions=True)`, ["[0, 2] 1 True","[0, 1, 2] 0 True","[0, 2] 0 False","[0, 2] 1 False"], 3, "`asyncio.wait` with a timeout cancels nothing. You have to do that yourself, and wait for it."],
+  ["o", `import threading, time
+stop = threading.Event(); stop.set()
+start = time.perf_counter()
+print(stop.wait(30), time.perf_counter() - start < 5)`, ["True True","False False","None True","True False"], 0, "It returns True at once, since the event is set."],
+  ["o", `docker, kubernetes = 10, 30
+def ends_well(work, limit, wait): return min(work, limit) < wait
+print(ends_well(4, 20, docker), ends_well(25, 20, docker), ends_well(25, 20, kubernetes), ends_well(99, 30, kubernetes))`, ["True True True True","True False True False","True False False False","False False True True"], 1, "Your own limit has to be smaller than the waiting time."],
+  ["o", `import io
+class Pipe(io.RawIOBase):
+    def __init__(self): self.got = b""
+    def writable(self): return True
+    def write(self, data): self.got += bytes(data); return len(data)
+pipe = Pipe()
+out = io.TextIOWrapper(io.BufferedWriter(pipe, 8192), newline="")
+out.write("ride 811\\n"); a = len(pipe.got)
+out.flush(); b = len(pipe.got)
+print(a, b)`, ["9 9","0 0","0 9","9 18"], 2, "Before the flush nothing has left the process."],
+  ["o", `children, table = {"ffmpeg": 1, "helper": "ffmpeg"}, {"ffmpeg", "helper"}
+def end(name, reaped):
+    for child, parent in children.items():
+        if parent == name: children[child] = 1
+    if reaped: table.discard(name)
+end("ffmpeg", reaped=True)
+end("helper", reaped=False)
+print(children["helper"], table)`, ["ffmpeg {'helper'}","1 set()","ffmpeg set()","1 {'helper'}"], 3, "The orphan belongs to number 1 now. If that one does not call wait, a zombie remains."],
+  ["t", "What happens in detail when a container is stopped?", "The platform sends SIGTERM to process number 1 in the container and starts a clock, 10 seconds with Docker, 30 with Kubernetes. A program with a handler stops accepting work, finishes what is running, closes its connections and exits with code 0. If it does not end in time, SIGKILL follows, which cannot be caught; neither finally nor atexit runs, and buffers are lost. The exit code is then 137. If the signal does not reach the program, because a shell is number 1 or because number 1 has no handler, every stop takes the full waiting time, and running work is cut off each time."],
+  ["t", "Why is PID 1 special, and what does this mean for a Python container?", "The kernel does not apply the default action of signals to process 1: without its own handler SIGTERM is ignored, while other processes would end. Python installs a handler only for SIGINT, so a plain script as PID 1 cannot be stopped politely. In addition PID 1 inherits orphaned processes and must collect their exit codes, or zombies remain. So I write CMD in exec form, so that the program and not a shell is number 1, end start scripts with exec, install a SIGTERM handler or use a server that has one, and take tini when the service starts other programs."],
+  ["t", "How do you write a worker that survives deployments without losing jobs?", "A SIGTERM handler only sets an event. The main loop checks it, waits with event.wait instead of sleep, and fetches no new job once it is set. Running jobs get a limited time, for example 20 of 30 seconds. What is not finished is given back to the queue or simply not acknowledged, so that another worker gets it. Therefore jobs have to be idempotent, since a part of the work may have been done already. Long jobs save intermediate results. At the end connections are closed and telemetry is written out. I test it by sending the signal in the middle of a job and checking that it is done exactly once in effect."],
+  ["t", "os.cpu_count() returns 64, but your container has a limit of one CPU. What follows from this?", "The limit is a quota of computing time per period and does not hide processors, and Python does not read it. Everything that takes the number as a default starts far too much: process pools, thread pools of numerical libraries, workers by the rule 2n+1. That costs memory, causes many context switches and leads to throttling, because the quota is used up early in each period. I set the number explicitly: workers through WEB_CONCURRENCY, pools with max_workers, OMP_NUM_THREADS for NumPy, and since Python 3.13 PYTHON_CPU_COUNT, which changes what cpu_count and process_cpu_count return."],
+  ["t", "What is CPU throttling, and how do you recognise it?", "The kernel gives a container a budget of CPU time per period, usually 100 ms. If several threads calculate at once the budget may be used up after a fraction of the period, and then all threads of the container stop until the next one, including the event loop and health checks. In averages over a minute the use looks low, but the p99 of the response time rises in steps. One recognises it by nr_throttled in cpu.stat or the corresponding metric. Remedies are fewer threads and processes, moving calculations into workers, and a higher CPU limit or none, with only a request being set."],
+  ["t", "A pod is restarted again and again with exit code 137. How do you proceed?", "137 is 128 + 9, so SIGKILL. The most frequent reason is the memory limit; Kubernetes then shows OOMKilled in the last state. If it does not, the process was probably killed because it did not end in time or because a liveness probe failed. With memory I look at the curve: a slow rise means a leak or an unlimited cache, a sudden jump a large request or report. tracemalloc or memray show who allocates. Then I read data in pieces, limit the cache, reduce the workers per container, or raise the limit to a measured peak plus a reserve. As a stopgap workers can be replaced after a number of requests."],
+  ["t", "One container with four processes or four containers with one process each?", "With an orchestrator I prefer one process per container. The platform then sees every process, restarts only the broken one, distributes requests, scales in small steps, and limits apply to one process. Metrics need no multiprocess mode, and logs are clearly assigned. The price is more memory, since each process loads its modules itself, and more connections to the database pool. Several processes with preload share memory by copy-on-write and are useful with very large modules or models, and on a single server without an orchestrator. An async service with less than one CPU needs only one process anyway."],
+  ["t", "Why are log lines missing after a crash, and what do you do about it?", "If stdout is not a terminal but a pipe, Python collects output in a buffer of some kilobytes and writes it only when it is full or at a normal end. If the process is killed, the content is lost, and these are the lines just before the crash. PYTHONUNBUFFERED=1 or -u lets each line go out at once. The logging module flushes after each record, so it is mostly print that is affected, or a QueueHandler whose listener has not yet written. For crashes in C extensions I also set PYTHONFAULTHANDLER=1, which writes the tracebacks of all threads on a segmentation fault. Then I compare the last lines with the exit code."],
+  ["t", "How does the lifespan of an ASGI application relate to stopping?", "The code before yield runs at the start, before the first request: it opens pools and loads models. After SIGTERM the server stops accepting connections, waits for running requests, and then continues the function after yield. There I wait with a limit for tasks that I started myself, close the pool and write out telemetry. The server needs a limit of its own, for example timeout-graceful-shutdown, because an open WebSocket would hold everything up. The sum of all limits must be below the time of the platform. If the process is killed, the part after yield does not run, so nothing important may depend on it alone."],
+  ["t", "Which differences between laptop and container surprise Python developers most?", "Stopping: the laptop sends Ctrl+C, that is SIGINT, the platform SIGTERM. Resources: cpu_count shows the whole server, and going over the memory limit kills without an exception. Output is buffered since stdout is a pipe. The file system is temporary or read-only, and /dev/shm has only 64 MB. localhost is the container itself, and a server on 127.0.0.1 cannot be reached. Slim images lack zone data, fonts, compilers and often curl. The clock is in UTC. Settings are environment variables and thus text, so \"false\" is true. I run the container locally with the same limits, read-only, and stop it under load."],
+  ["c", "Limits from the cgroup", "Write `limits(files, host_cpus, host_memory)` and `plan(files, host_cpus, host_memory, worker_bytes)`. `files` is a dict with contents such as `{\"cpu.max\": \"50000 100000\\n\", \"memory.max\": \"max\\n\"}`; a file can be missing (no limit). `limits` returns `(cpus, memory)`, never more than the server has; `cpu.max` is `quota period` or `max period`. `plan` returns the number of workers: at most one per whole CPU, all together at most 75 % of the memory, at least 1. If not even one worker fits into 75 %, raise ValueError.", `def limits(files, host_cpus, host_memory):
+    return host_cpus, host_memory
+
+def plan(files, host_cpus, host_memory, worker_bytes):
+    return 2 * host_cpus + 1`, `MB = 2**20
+f = {"cpu.max": "50000 100000\\n", "memory.max": f"{512 * MB}\\n"}
+assert limits(f, 64, 9999 * MB) == (0.5, 512 * MB) and plan(f, 64, 9999 * MB, 180 * MB) == 1
+assert limits({}, 8, 4096 * MB) == (8, 4096 * MB) and plan({}, 8, 4096 * MB, 180 * MB) == 8
+assert limits({"cpu.max": "max 100000", "memory.max": "max"}, 4, MB) == (4, MB)
+assert limits({"cpu.max": "1600000 100000", "memory.max": str(10**15)}, 4, 100 * MB) == (4, 100 * MB)
+assert limits({"cpu.max": "20000 10000"}, 64, MB)[0] == 2, "another period"
+assert plan({"cpu.max": "400000 100000", "memory.max": str(512 * MB)}, 64, 9999 * MB, 180 * MB) == 2
+assert plan({"cpu.max": "250000 100000"}, 64, 9999 * MB, 180 * MB) == 2, "2.5 CPUs: two workers"
+assert plan({"cpu.max": "400000 100000", "memory.max": str(400 * MB)}, 64, 9999 * MB, 100 * MB) == 3, "exactly 75 %"
+try: plan({"memory.max": str(200 * MB)}, 4, 9999 * MB, 180 * MB)
+except ValueError: pass
+else: assert False`, `def limits(files, host_cpus, host_memory):
+    quota, period = files.get("cpu.max", "max 100000").split()
+    cpus = host_cpus if quota == "max" else min(host_cpus, int(quota) / int(period))
+    text = files.get("memory.max", "max").strip()
+    memory = host_memory if text == "max" else min(host_memory, int(text))
+    return cpus, memory
+
+def plan(files, host_cpus, host_memory, worker_bytes):
+    cpus, memory = limits(files, host_cpus, host_memory)
+    by_memory = int(memory * 3 // 4 // worker_bytes)
+    if by_memory < 1:
+        raise ValueError("not even one worker fits")
+    return max(1, min(int(cpus), by_memory))`],
+  ["c", "End without losing work", "Write `async def drain(tasks, patience, give_back)`. `tasks` is a dict from asyncio tasks to the names of their jobs. Wait at most `patience` seconds for them. Then cancel those that are still running, **wait until they have really ended**, and call `give_back(name)` for each of them, in the order of the dict; so also for jobs that failed with an exception. Return the list of names that finished successfully, in the order of the dict. No exception may escape. With an empty dict return `[]`. If a cancelled task finishes successfully after all, it counts as successful.", `import asyncio
+
+async def drain(tasks, patience, give_back):
+    await asyncio.sleep(patience)
+    return list(tasks.values())`, `import asyncio
+back, cleaned = [], []
+async def quick(): return 1
+async def fails(): raise RuntimeError
+async def hangs():
+    try: await asyncio.Event().wait()
+    finally:
+        await asyncio.sleep(0); cleaned.append("hangs")
+async def stubborn():
+    try: await asyncio.Event().wait()
+    except asyncio.CancelledError: return "done after all"
+loop = asyncio.get_running_loop()
+tasks = {asyncio.create_task(c()): n for c, n in [(hangs, "h1"), (quick, "q1"), (fails, "f"), (stubborn, "s"), (hangs, "h2"), (quick, "q2")]}
+result = await asyncio.wait_for(drain(tasks, 0.1, lambda n: back.append((n, len(cleaned)))), 5)
+assert result == ["q1", "s", "q2"], result
+assert [n for n, _ in back] == ["h1", "f", "h2"] and all(c == 2 for _, c in back), "give back only when all have ended"
+assert all(t.done() for t in tasks)
+assert await drain({}, 5, back.append) == []
+start = loop.time()
+assert await drain({asyncio.create_task(quick()): "q"}, 30, back.append) == ["q"] and loop.time() - start < 5, "does not wait longer than necessary"`, `import asyncio
+
+async def drain(tasks, patience, give_back):
+    if not tasks:
+        return []
+    _, late = await asyncio.wait(tasks, timeout=patience)
+    for task in late:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    finished = []
+    for task, name in tasks.items():
+        if task.cancelled() or task.exception() is not None:
+            give_back(name)
+        else:
+            finished.append(name)
+    return finished`],
+  ["c", "Settings from the environment", "Write `load(env, spec)`. `spec` is a dict from the name to `(type, default)`; the default `...` (Ellipsis) means required. `env` contains only texts. Types: `str`, `int`, `float`, `bool` (`1 true yes on` and `0 false no off` in any case, nothing else) and `list` (separated by commas, blanks at the edges removed, empty parts left out). An empty text counts as missing. Defaults are returned as they are. Collect **all** errors and raise one `ValueError` whose text contains each faulty name, but never the values. Return a dict.", `def load(env, spec):
+    return {name: kind(env[name]) for name, (kind, default) in spec.items()}`, `S = {"PORT": (int, 8000), "DEBUG": (bool, False), "HOSTS": (list, []), "DATABASE_URL": (str, ...), "RATE": (float, 0.1)}
+assert load({"DATABASE_URL": "x"}, S) == {"PORT": 8000, "DEBUG": False, "HOSTS": [], "DATABASE_URL": "x", "RATE": 0.1}
+r = load({"DATABASE_URL": "x", "PORT": "80", "DEBUG": "False", "HOSTS": " a, b,,c ", "RATE": "0.5", "OTHER": "1"}, S)
+assert r == {"PORT": 80, "DEBUG": False, "HOSTS": ["a", "b", "c"], "DATABASE_URL": "x", "RATE": 0.5}
+assert load({"DATABASE_URL": "x", "DEBUG": "YES", "PORT": ""}, S)["DEBUG"] is True and load({"DATABASE_URL": "x", "PORT": ""}, S)["PORT"] == 8000
+try: load({"PORT": "secret99", "DEBUG": "maybe", "DATABASE_URL": "", "RATE": "1"}, S)
+except ValueError as e:
+    assert all(n in str(e) for n in ("PORT", "DEBUG", "DATABASE_URL")) and "RATE" not in str(e)
+    assert "secret99" not in str(e) and "maybe" not in str(e), "no values"
+else: assert False`, `WORDS = {"1": True, "true": True, "yes": True, "on": True, "0": False, "false": False, "no": False, "off": False}
+
+def _convert(kind, text):
+    if kind is bool:
+        return WORDS[text.strip().lower()]
+    if kind is list:
+        return [part.strip() for part in text.split(",") if part.strip()]
+    return kind(text)
+
+def load(env, spec):
+    out, errors = {}, []
+    for name, (kind, default) in spec.items():
+        text = env.get(name, "")
+        if text == "":
+            if default is ...:
+                errors.append(f"{name} is missing")
+            else:
+                out[name] = default
+            continue
+        try:
+            out[name] = _convert(kind, text)
+        except (ValueError, KeyError):
+            errors.append(f"{name} is not a valid {kind.__name__}")
+    if errors:
+        raise ValueError("; ".join(errors))
+    return out`],
+],
+/* == end python-in-containers == */
 };
