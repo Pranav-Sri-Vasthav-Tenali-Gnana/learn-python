@@ -647,4 +647,247 @@ def full_clean(row, fields, constraints=()):
         raise Invalid(errors)`],
 ],
 /* == end django-models == */
+/* == django-migrations == */
+'django-migrations': [
+  ["m", "With what does `makemigrations` compare your model classes?", ["With the state that results from all migration files","With the tables in the database","With the last Git commit","With the table `django_migrations`"], 0, "It plays the files through in memory. A change by hand in the database goes unnoticed."],
+  ["m", "How does `migrate` know what it has to do?", ["It compares the columns of all tables","It looks which names are missing in the table `django_migrations`","It runs all files every time","It reads the date of the files"], 1, "It trusts the table. The columns themselves are not checked."],
+  ["m", "What belongs into the pipeline to notice a forgotten migration?", ["`migrate --fake`","`showmigrations`","`makemigrations --check`","`squashmigrations`"], 2, "It ends with exit code 1 if classes and files differ."],
+  ["m", "You change only `choices` of a field. What does `makemigrations` do?", ["Nothing","It writes an `ALTER TABLE`","It asks for a default","It writes an `AlterField` that needs no SQL"], 3, "The state has changed, the table has not."],
+  ["m", "You renamed a field and answered the question with Enter. What stands in the file?", ["`RemoveField` and `AddField`: the data would be lost","`RenameField`","`AlterField`","Nothing"], 0, "The default answer is no. Read every generated file."],
+  ["m", "What shows the SQL of a migration without running it?", ["`migrate --plan`","`sqlmigrate box_office 0008`","`inspectdb`","`makemigrations --dry-run`"], 1, "`migrate --plan` shows only which operations would come."],
+  ["m", "Why does a data migration take the model from `apps.get_model()`?", ["Because imports are forbidden in migrations","Because it is faster","Because it must match the tables of that moment and not today’s class","Because the function runs in another process"], 2, "Today’s class may name columns that are added only by a later migration."],
+  ["m", "What does the model from `apps.get_model()` lack?", ["The relations","The primary key","`Meta.db_table`","Your own methods and an overridden `save()`"], 3, "It is rebuilt from the state, and the state knows only fields and options."],
+  ["m", "What does `migrations.RunPython.noop` as second argument do?", ["Going back is possible, and nothing happens to the data","The migration is skipped","The function runs in the background","The migration is marked as optional"], 0, "Without a second function going back raises `IrreversibleError`."],
+  ["m", "A migration of four operations fails at the third one on PostgreSQL. What is the state?", ["The first two are done and recorded","Everything is rolled back and nothing is recorded","The first two are done, not recorded","The database is locked"], 1, "One migration is one transaction. On MySQL the first two would remain."],
+  ["m", "Why does `AddIndexConcurrently` need `atomic = False`?", ["Because it is written in C","Because indexes need no lock","Because PostgreSQL does not allow it inside a transaction","Because it changes the state only"], 2, "In return the writers do not have to wait."],
+  ["m", "An `ALTER TABLE` waits for a long report. What happens to a simple SELECT that comes afterwards?", ["It is answered at once","It fails","It cancels the report","It waits behind the `ALTER TABLE`"], 3, "The queue is the danger. `lock_timeout` limits it."],
+  ["m", "Which new column does the **old** code bear, which still writes rows?", ["One that may be NULL or has a `db_default`","One with `default=` in Python and NOT NULL","One that is unique and NOT NULL","None at all"], 0, "The old INSERT does not name the column, so the table must know a value."],
+  ["m", "In which order do you rename a column without a break?", ["Rename, deploy","New column, write both, fill up, read the new one, drop the old one","Drop the old one, create the new one, deploy","Deploy, rename, deploy again"], 1, "Expand and contract: each step fits the code before and after it."],
+  ["m", "“Conflicting migrations detected; multiple leaf nodes”. What happened?", ["A file was deleted","Two apps have the same name","Two branches have each added a migration after the same predecessor","The database is locked"], 2, "`makemigrations --merge`, or delete your own and generate it again."],
+  ["m", "Why must you not change a migration that has already run on the server?", ["The file is write-protected","Django checks a hash","It would run a second time","The server will not run it again, and the databases differ from then on"], 3, "Write a new one that puts it right."],
+  ["m", "What is the list `replaces` in a squashed migration for?", ["A database that has seen all the old ones counts it as done","It names tables that are replaced","It names the author of the old files","It deletes the old files"], 0, "An empty database runs only the new file."],
+  ["m", "What does `elidable=True` in `RunPython` mean?", ["It can be undone","It may be left out when squashing","It runs in parallel","It is run only in tests"], 1, "Most data migrations are pointless on empty tables."],
+  ["m", "What does `migrate --fake box_office 0012` do?", ["It simulates the SQL","It runs it in a transaction and rolls back","It records the name without running anything","It creates test data"], 2, "Right if the table is already as the file wants it, for example after work by hand."],
+  ["m", "You take a field out of the model. Why is the column not dropped in the same release?", ["Dropping needs admin rights","The backup would be too large","Django forbids it","The old processes name the column in every SELECT"], 3, "First out of the model, one release later out of the table."],
+  ["o", `def detect(before, after):
+    gone, new = [f for f in before if f not in after], [f for f in after if f not in before]
+    return [f"Remove {f}" for f in gone] + [f"Add {f}" for f in new]
+
+print(detect(["id", "name"], ["id", "customer"]), detect(["id"], ["id"]))`, ["['Rename name customer'] []","['Remove name', 'Add customer'] []","['Add customer'] []","['Remove name', 'Add customer'] ['Add id']"], 1, "From two states alone a renaming cannot be recognised. That is why Django asks."],
+  ["o", `from graphlib import TopologicalSorter
+deps = {"box.0002": ["box.0001"], "box.0001": ["auth.0001"], "auth.0001": []}
+done = {"auth.0001"}
+print([n for n in TopologicalSorter(deps).static_order() if n not in done])`, ["['box.0001', 'box.0002']","['box.0002', 'box.0001']","['auth.0001', 'box.0001', 'box.0002']","['box.0002']"], 0, "The order comes from the dependencies, and what is recorded is skipped."],
+  ["o", `def leaves(graph):
+    used = {d for deps in graph.values() for d in deps}
+    return sorted(n for n in graph if n not in used)
+
+graph = {"0006": [], "0007": ["0006"], "0008_paid": ["0007"], "0008_index": ["0007"]}
+print(leaves(graph), leaves(graph | {"0009_merge": ["0008_paid", "0008_index"]}))`, ["['0007'] ['0009_merge']","['0008_index', '0008_paid'] ['0008_index', '0008_paid', '0009_merge']","['0006'] ['0006']","['0008_index', '0008_paid'] ['0009_merge']"], 3, "Two files after the same predecessor are two ends. The merge file joins them."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE booking (id INTEGER PRIMARY KEY)")
+db.execute("BEGIN")
+try:
+    db.execute("ALTER TABLE booking ADD COLUMN paid INTEGER")
+    db.execute("ALTER TABLE nothing ADD COLUMN x")
+except sqlite3.OperationalError:
+    db.execute("ROLLBACK")
+print([row[1] for row in db.execute("PRAGMA table_info(booking)")])`, ["['id', 'paid']","['id', 'paid', 'x']","['id']","[]"], 2, "SQLite, like PostgreSQL, takes schema changes back too. MySQL does not."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE booking (name TEXT)")
+db.execute("INSERT INTO booking VALUES ('Ada')")
+db.execute("ALTER TABLE booking ADD COLUMN paid INTEGER NOT NULL DEFAULT 0")
+db.execute("INSERT INTO booking (name) VALUES ('Ben')")
+print(db.execute("SELECT * FROM booking").fetchall())`, ["[('Ada', None), ('Ben', 0)]","[('Ada', 0), ('Ben', 0)]","IntegrityError: NOT NULL constraint failed: booking.paid","[('Ada', 0), ('Ben', None)]"], 1, "With a default in the table the old rows and the old INSERT both work."],
+  ["o", `rows = [{"text": "Ada, 3", "seats": 0}, {"text": "Ben", "seats": 2}, {"text": "Cem, 1", "seats": 0}]
+def split(limit):
+    count = 0
+    for row in [r for r in rows if r["seats"] == 0][:limit]:
+        row["text"], n = row["text"].split(", "); row["seats"] = int(n); count += 1
+    return count
+
+print(split(1), split(1), split(1), [r["seats"] for r in rows])`, ["1 1 1 [3, 2, 1]","1 0 0 [3, 2, 0]","1 1 0 [3, 2, 1]","2 0 0 [3, 2, 1]"], 2, "The filter finds only what is not done, so the work can be interrupted and repeated."],
+  ["o", `def squash(operations):
+    fields = {}
+    for op, name in operations:
+        if op == "add": fields[name] = True
+        elif op == "remove": del fields[name]
+        elif op == "rename": old, new = name; fields = {new if f == old else f: True for f in fields}
+    return list(fields)
+
+print(squash([("add", "id"), ("add", "name"), ("add", "note"), ("rename", ("name", "customer")), ("remove", "note")]))`, ["['id', 'customer']","['id', 'name', 'note']","['id', 'note', 'customer']","['id', 'customer', 'note']"], 0, "What was added and removed disappears, and a renaming is already in the first CREATE TABLE."],
+  ["o", `import django
+from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import migrations, models
+from django.db.migrations.state import ProjectState
+state = ProjectState()
+migrations.CreateModel("Show", [("id", models.BigAutoField(primary_key=True)), ("title", models.TextField())]).state_forwards("box", state)
+migrations.RenameField("show", "title", "name").state_forwards("box", state)
+print(list(state.models["box", "show"].fields))`, ["['id', 'title']","['id', 'title', 'name']","['name']","['id', 'name']"], 3, "The state is calculated in memory. No table was created here.", {"lib":"Django 6.1"}],
+  ["o", `from django.db import migrations
+from django.db.migrations.exceptions import IrreversibleError
+def forwards(apps, schema_editor): pass
+a = migrations.RunPython(forwards)
+b = migrations.RunPython(forwards, migrations.RunPython.noop)
+c = migrations.RunSQL("UPDATE x SET y = 1")
+print(a.reversible, b.reversible, c.reversible)`, ["True True True","False True False","False False False","False True True"], 1, "RunPython and RunSQL can go back only if you say how.", {"lib":"Django 6.1"}],
+  ["o", `from django.db import migrations, models
+from django.db.migrations.optimizer import MigrationOptimizer
+ops = [migrations.CreateModel("Show", [("id", models.BigAutoField(primary_key=True))]),
+       migrations.AddField("show", "title", models.TextField()),
+       migrations.AddField("show", "note", models.TextField()),
+       migrations.RemoveField("show", "note")]
+short = MigrationOptimizer().optimize(ops, "box")
+print(len(short), type(short[0]).__name__, [name for name, _ in short[0].fields])`, ["4 CreateModel ['id']","2 CreateModel ['id', 'title']","1 CreateModel ['id', 'title']","1 CreateModel ['id', 'title', 'note']"], 2, "The optimiser behind squashmigrations merges all four into one operation.", {"lib":"Django 6.1"}],
+  ["o", `from django.db import migrations, models
+ops = [migrations.AddField("booking", "paid", models.BooleanField(default=False)),
+       migrations.RenameField("booking", "name", "customer"),
+       migrations.RunPython(lambda apps, editor: None)]
+print([op.migration_name_fragment for op in ops])`, ["['booking_paid', 'rename_name_booking_customer', None]","['add_paid', 'rename_name', 'run_python']","['booking_paid', 'booking_customer', 'auto']","['0001', '0002', '0003']"], 0, "From these pieces the file name is made. RunPython has none, so give it one with `-n`.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, migrations, models
+from django.db.migrations.state import ProjectState
+s0 = ProjectState()
+migrations.CreateModel("Play", [("id", models.BigAutoField(primary_key=True)), ("genre", models.TextField())]).state_forwards("box", s0)
+s1 = s0.clone()
+op = migrations.AlterField("play", "genre", models.TextField(choices=[("d", "Drama")], verbose_name="Kind"))
+op.state_forwards("box", s1)
+with connection.schema_editor(collect_sql=True, atomic=False) as editor:
+    op.database_forwards("box", editor, s0, s1)
+print(editor.collected_sql, s1.models["box", "play"].fields["genre"].verbose_name)`, ["['ALTER TABLE \"box_play\" ALTER COLUMN \"genre\"'] Kind","[] genre","['COMMENT ON COLUMN \"genre\"'] genre","[] Kind"], 3, "choices and verbose_name change the state only, so there is no SQL.", {"lib":"Django 6.1"}],
+  ["t", "Explain what `makemigrations` and `migrate` compare, and what nobody checks.", "makemigrations plays all migration files through in memory, gets the state they describe, and compares it with the model classes; it needs no database. migrate looks into the table django_migrations and carries out the files whose names are missing there. Neither looks at the real columns. If somebody changes a table by hand, files and database disagree, and you notice it only when an operation fails, for example with a duplicate column."],
+  ["t", "Why should a data migration never import the model class from the app?", "A migration must work for ever, also on an empty database in two years. The class of today may contain fields that are added only by later migrations, so its SELECT names columns that do not exist yet at that point. apps.get_model() builds the class from the state of that moment. It lacks own methods, an overridden save() and most managers, so logic that is needed is copied into the migration, where it documents how things were at the time."],
+  ["t", "How do you rename a column in a system that must not stop?", "In steps, each of which fits the code before and after it. First add the new column, nullable or with db_default. Then deploy code that writes both and reads the old one. Then fill the old rows in packages. Then deploy code that reads the new one. After the last old process has gone, remove the old field from the model, and one release later drop the column. RenameField in one step would break every process that still runs the old code."],
+  ["t", "Which operations are dangerous on a large PostgreSQL table, and what do you do instead?", "Everything that rewrites or checks all rows under a strong lock: changing a type, creating an index normally, adding a constraint that is verified at once. Instead I create indexes with AddIndexConcurrently and atomic = False, add constraints with AddConstraintNotValid and validate them in a second migration, and add columns that are nullable or have a constant database default. I also set lock_timeout, because even a short ALTER TABLE that waits blocks all queries behind it."],
+  ["t", "What does `atomic = False` change, and what do you have to look after then?", "Normally each migration runs in one transaction on databases that can roll back schema changes. With atomic = False there is none, which concurrent indexes require and which is useful for data migrations over many rows, because long transactions hold locks and may lose an hour of work. If it stops in the middle, part of it is done but not recorded. So the function has to be repeatable: it selects only rows that are not done, and each package is committed by itself."],
+  ["t", "Two developers have each created a migration 0008. What happens and how do you solve it?", "Git reports no conflict because the file names differ, but the graph has two leaf nodes, and migrate refuses to run. If the changes are independent, makemigrations --merge creates a migration that depends on both. If they touch the same model, or if a clean history matters, the later developer deletes their own unpublished file, updates the branch and generates it again. A check in the pipeline finds the problem before the merge."],
+  ["t", "What does squashing do, and what gets in its way?", "squashmigrations combines many files into one and optimises the operations, for example CreateModel plus AddField into one CreateModel. The attribute replaces makes databases that have applied all old files treat it as applied, while empty ones run only the new one. RunPython and RunSQL are barriers for the optimiser unless they are elidable. After all databases have passed, the old files and replaces are removed. It mainly makes tests and new installations faster."],
+  ["t", "What are `--fake` and `SeparateDatabaseAndState` for? Why are they dangerous?", "--fake records a migration as applied without running it, for instance if the table was already changed by hand. SeparateDatabaseAndState contains one list of operations for the state and one for the database, for example to move a model to another app without copying the table, or to take a field out of the model before dropping the column. Both can make the state claim something that is not true, and nobody checks it, so I try them on a copy of the real database first."],
+  ["t", "You review a generated migration. What do you look at?", "Whether it does what was meant: RenameField rather than RemoveField plus AddField, no accidental extra changes, a good name. Then the SQL with sqlmigrate: does it rewrite or lock a large table? Does it fit the code that is still running during deployment? For data migrations: historical models, packages, repeatable, a reverse function. Schema and data should be in separate files, and there should be only one leaf in the graph."],
+  ["t", "A colleague edited a migration that is already applied in production. What follows, and what would have been right?", "Production has recorded the name and will never run the changed file, while new databases, such as tests and laptops, get the changed version. From then on the schemas differ without any message, and a later migration may fail in one place only. The right way is a new migration that corrects the matter. An applied file may only be changed in ways that do not alter its effect, for example making a slow function elidable or adding a missing reverse function."],
+  ["c", "Compare two states", "Write `detect(before, after, was_renamed=lambda old, new: False)`. A state is a dict `{model: {field: definition}}`. Return a list of tuples in this order: `(\"CreateModel\", model, {fields})` for new models, `(\"DeleteModel\", model)` for missing ones, and then per model that exists in both: first `(\"RenameField\", model, old, new)`, then `(\"RemoveField\", model, field)`, `(\"AddField\", model, field, definition)`, `(\"AlterField\", model, field, definition)`. A renaming is possible only if the definition is the same; then `was_renamed(old, new)` is asked, and each old or new field takes part in at most one renaming. Models and fields are treated in alphabetical order.", `def detect(before, after, was_renamed=lambda old, new: False):
+    found = []
+    for model in sorted(after):
+        for field in sorted(after[model]):
+            if field not in before.get(model, {}):
+                found.append(("AddField", model, field, after[model][field]))
+    return found`, `A = {"play": {"id": "pk", "title": "text80"}, "old": {"id": "pk"}}
+B = {"play": {"id": "pk", "title": "text100", "minutes": "int"}, "show": {"id": "pk"}}
+assert detect(A, B) == [("CreateModel", "show", {"id": "pk"}), ("DeleteModel", "old"),
+    ("AddField", "play", "minutes", "int"), ("AlterField", "play", "title", "text100")], detect(A, B)
+assert detect(B, B) == []
+C, D = {"b": {"id": "pk", "name": "text"}}, {"b": {"id": "pk", "customer": "text"}}
+assert detect(C, D) == [("RemoveField", "b", "name"), ("AddField", "b", "customer", "text")], "the default answer is no"
+assert detect(C, D, lambda old, new: True) == [("RenameField", "b", "name", "customer")]
+asked = []
+def ask(old, new): asked.append((old, new)); return True
+assert detect({"b": {"x": "int"}}, {"b": {"y": "text"}}, ask) == [("RemoveField", "b", "x"), ("AddField", "b", "y", "text")]
+assert asked == [], "another type is no renaming"
+got = detect({"b": {"p": "int", "q": "int"}}, {"b": {"r": "int"}}, ask)
+assert got == [("RenameField", "b", "p", "r"), ("RemoveField", "b", "q")], got`, `def detect(before, after, was_renamed=lambda old, new: False):
+    found = [("CreateModel", m, after[m]) for m in sorted(after.keys() - before.keys())]
+    found += [("DeleteModel", m) for m in sorted(before.keys() - after.keys())]
+    for model in sorted(before.keys() & after.keys()):
+        old, new = before[model], after[model]
+        gone, fresh = sorted(old.keys() - new.keys()), sorted(new.keys() - old.keys())
+        for o in list(gone):
+            for n in fresh:
+                if old[o] == new[n] and was_renamed(o, n):
+                    found.append(("RenameField", model, o, n))
+                    gone.remove(o)
+                    fresh.remove(n)
+                    break
+        found += [("RemoveField", model, f) for f in gone]
+        found += [("AddField", model, f, new[f]) for f in fresh]
+        found += [("AlterField", model, f, new[f]) for f in sorted(old.keys() & new.keys()) if old[f] != new[f]]
+    return found`],
+  ["c", "The order of the migrations", "Write `plan(graph, applied, target=None)`. `graph` maps names such as `\"box.0002\"` to the list of their dependencies; `applied` is the list of recorded names in the order of execution. Without `target` return the list of `(\"forwards\", name)` for everything missing, dependencies first; with several possibilities the alphabetically smallest comes first. If an app (the part before the dot) has more than one leaf, i.e. files on which no other file **of the same app** depends, raise `Conflict`. With `target` (an applied name) return `(\"backwards\", name)` for everything applied that depends on it directly or indirectly, the last executed first. An unknown target raises `KeyError`.", `class Conflict(Exception): pass
+
+def plan(graph, applied, target=None):
+    return [("forwards", n) for n in sorted(graph) if n not in applied]`, `G = {"auth.0001": [], "box.0001": ["auth.0001"], "box.0002": ["box.0001", "zoo.0001"], "zoo.0001": ["auth.0001"], "abc.0001": ["box.0001"]}
+f = lambda *names: [("forwards", n) for n in names]
+assert plan(G, []) == f("auth.0001", "box.0001", "abc.0001", "zoo.0001", "box.0002"), plan(G, [])
+assert plan(G, ["auth.0001", "box.0001"]) == f("abc.0001", "zoo.0001", "box.0002")
+assert plan(G, list(G)) == []
+ran = ["auth.0001", "box.0001", "zoo.0001", "box.0002", "abc.0001"]
+assert plan(G, ran, "box.0001") == [("backwards", "abc.0001"), ("backwards", "box.0002")], plan(G, ran, "box.0001")
+assert plan(G, ran, "auth.0001") == [("backwards", n) for n in ("abc.0001", "box.0002", "zoo.0001", "box.0001")]
+assert plan(G, ran, "abc.0001") == []
+try: plan(G | {"box.0002b": ["box.0001"]}, [])
+except Conflict: pass
+else: raise AssertionError("two leaves in box")
+try: plan(G, ran, "box.0099")
+except KeyError: pass
+else: raise AssertionError("unknown target")`, `class Conflict(Exception): pass
+
+def app(name):
+    return name.split(".")[0]
+
+def plan(graph, applied, target=None):
+    if target is not None:
+        hit = {target: graph[target]}.keys() | set()
+        grew = True
+        while grew:
+            more = {n for n, deps in graph.items() if n not in hit and any(d in hit for d in deps)}
+            hit, grew = hit | more, bool(more)
+        return [("backwards", n) for n in reversed(applied) if n in hit and n != target]
+    used = {d for n, deps in graph.items() for d in deps if app(d) == app(n)}
+    ends = [app(n) for n in graph if n not in used]
+    if len(ends) != len(set(ends)):
+        raise Conflict(sorted(ends))
+    done, steps = set(applied), []
+    while len(done) < len(graph):
+        ready = min(n for n, deps in graph.items() if n not in done and all(d in done for d in deps))
+        done.add(ready)
+        steps.append(("forwards", ready))
+    return steps`],
+  ["c", "Fill up in packages", "The table `booking (id INTEGER PRIMARY KEY, old TEXT, customer TEXT, seats INTEGER)` contains texts such as `\"Ada, 3 seats\"` in `old`; `customer` is still NULL there. Write `fill(db, size, stop=lambda: False)`: it splits the rows in packages of at most `size`, in the order of the ids, one transaction (`with db:`) per package. Before each package it asks `stop()` and ends if it is true. A text without the form “name, number …” is stored completely as `customer` with `seats = 1`. Rows with a `customer` are never touched, and rows where `old` is NULL are left out. Return the number of rows changed. After an interruption a second call must finish the rest.", `def fill(db, size, stop=lambda: False):
+    rows = db.execute("SELECT id, old FROM booking").fetchall()
+    for id, old in rows:
+        name, number = old.split(", ")
+        db.execute("UPDATE booking SET customer = ?, seats = ? WHERE id = ?", (name, int(number.split()[0]), id))
+    return len(rows)`, `import sqlite3
+def fresh():
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE booking (id INTEGER PRIMARY KEY, old TEXT, customer TEXT, seats INTEGER)")
+    db.executemany("INSERT INTO booking (old, customer, seats) VALUES (?, ?, ?)", [("Ada, 3 seats", None, None), ("Ben", None, None),
+        ("Eva, 9 seats", "Eva B.", 2), ("Cem, 1 seat", None, None), (None, None, None), ("Smith, John", None, None), ("Lee, Ann, 4 seats", None, None)])
+    db.commit()
+    return db
+def result(db): return db.execute("SELECT id, customer, seats FROM booking ORDER BY id").fetchall()
+want = [(1, "Ada", 3), (2, "Ben", 1), (3, "Eva B.", 2), (4, "Cem", 1), (5, None, None), (6, "Smith, John", 1), (7, "Lee, Ann", 4)]
+db = fresh()
+assert fill(db, 2) == 5 and result(db) == want, result(db)
+assert fill(db, 2) == 0, "nothing left to do"
+db = fresh(); asked = []
+def stop(): asked.append(db.in_transaction); return len(asked) == 3
+assert fill(db, 2, stop) == 4 and asked == [False] * 3, "each package is committed before the next question"
+db.rollback()
+assert [c for _, c, _ in result(db)] == ["Ada", "Ben", "Eva B.", "Cem", None, "Smith, John", None]
+assert fill(db, 2) == 1 and result(db) == want`, `import re
+
+def split(old):
+    if m := re.fullmatch(r"(.+), (\\d+)\\b.*", old):
+        return m[1], int(m[2])
+    return old, 1
+
+def fill(db, size, stop=lambda: False):
+    changed = 0
+    while not stop():
+        rows = db.execute("SELECT id, old FROM booking WHERE customer IS NULL AND old IS NOT NULL ORDER BY id LIMIT ?", (size,)).fetchall()
+        if not rows:
+            break
+        with db:
+            db.executemany("UPDATE booking SET customer = ?, seats = ? WHERE id = ?", [(*split(old), id) for id, old in rows])
+        changed += len(rows)
+    return changed`],
+],
+/* == end django-migrations == */
 };

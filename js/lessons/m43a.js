@@ -638,4 +638,308 @@ class Booking(Stamped):
   cheat: ["Class = table `app_model`, instance = row, `id` is added (BigAutoField), description in `_meta`.","`null` = database, `blank` = validation; texts only `blank=True`. `save()` does not call `full_clean()`.","`choices=Genre` with `TextChoices`; `default=list` without brackets.","`on_delete`: CASCADE parts, PROTECT values, SET_NULL loose. Django 6.1: `DB_CASCADE` & co. without signals, not mixed.","`CheckConstraint(condition=Q(…))`, `UniqueConstraint(…, condition=…)`: the database enforces, `full_clean()` explains.","`db_default` = default in the table; `GeneratedField` = calculated by the table.","`QuerySet.as_manager()` for named filters; the first manager must show all rows.","`save()` writes all columns: `update_fields=[…]`; `update()` and bulk go around `save()` and signals."],
 }),
 /* == end django-models == */
+/* == django-migrations == */
+'django-migrations': lesson({
+  min: 36,
+  learn: ["Explain how makemigrations finds a change without looking at the database","Read a migration, its SQL and its dependencies","Write data migrations with historical models and a way back","Change a large table without stopping the website","Deploy in small steps: expand, move, contract","Solve conflicts, squash long histories and repair a wrong state"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["model","The models","code","how it should be"],["file","The migrations","doc","step by step"],["state","The state","layers","calculated from the files"],["db","The database","db","tables and django_migrations"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A new column", h: "How does a table follow its class?", 
+      p: ["The Lantern Theatre has been selling tickets with the new site for three months, and there are 60,000 bookings in the table. Now a booking should know whether it is paid. In the model that is one line, `paid = models.BooleanField(default=False)`. But the table on the server does not change because a Python file changed. If you deploy only the code, every page with bookings answers with “no such column: paid”. The column must also appear on the laptop of each colleague, in the test database and on the staging server.",
+          "One could write `ALTER TABLE` by hand and pass it on by mail. Then after a year nobody knows which server has seen which mail. A **migration** is this step as a Python file: it stands in the repository beside the code, has a number, knows its predecessor, and each database remembers which ones it has already seen. `makemigrations` writes the file, `migrate` carries it out. This lesson shows what the two really do, and how you change a table that is being used while you change it."],
+      c: ["key","A migration is one step of the schema as a file, in the repository, carried out once per database."], on: ["model"], o: {"mem":{"l":"A new column","c":["new field paid in the model only","the page asks for a column that is not there","OperationalError: no such column"],"hl":[2]}},
+      f: [["model","mem","good","the page asks for a column that is not there"]], note: "manage.py makemigrations  →  manage.py migrate", m: ["new field paid in the model only","the page asks for a column that is not there","OperationalError: no such column"] },
+    { tag: "THEORY", n: "Two commands", h: "What do makemigrations and migrate compare?", 
+      p: ["Most people believe that `makemigrations` compares the models with the database. It does not. It reads all migration files, plays them through **in memory** and gets a *state*: “after 0001 to 0007 the models look like this”. This state it compares with your classes of today, and writes the difference as file 0008. No database is needed for it, and so it gives the same result on every computer. If somebody changed the table by hand, `makemigrations` notices nothing of it.",
+          "`migrate` on the other hand looks into the database, but only into one small table: `django_migrations`. There it finds the names of all migrations that this database has seen. The missing ones it carries out, in the order of their dependencies, and writes each name into the table. It does not look whether the columns are really there either. So there are three things that should agree: classes, files and tables. The first two are compared by `makemigrations --check`, which belongs into every pipeline; the third is only believed."],
+      c: ["key","`makemigrations` compares classes with files. `migrate` compares files with the table django_migrations. Nobody looks at the columns."], on: ["state"], o: {"mem":{"l":"Two commands","c":["a column added by hand in the database","makemigrations compares classes and files","it writes AddField, and migrate fails: duplicate column"],"hl":[2]}},
+      f: [["state","mem","good","makemigrations compares classes and files"]], note: "manage.py makemigrations --check   # exit code 1 if a file is missing", m: ["a column added by hand in the database","makemigrations compares classes and files","it writes AddField, and migrate fails: duplicate column"] },
+    { tag: "CONCEPT", n: "The file", h: "What stands in a migration?", 
+      p: ["A class `Migration` with two lists. `dependencies` names what must have run before, usually the predecessor in the same app and sometimes a migration of another app, because a foreign key points there. All files together form a **graph**, not a row; the numbers are only names for people. `operations` contains the steps: `CreateModel`, `AddField`, `AlterField`, `RemoveField`, `RenameField`, `AddIndex`, `AddConstraint`, and for special cases `RunPython` and `RunSQL`.",
+          "Each operation can do two things: change the state (`state_forwards`) and change the database (`database_forwards`), and most can do both backwards. Look at the SQL before you deploy: `manage.py sqlmigrate box_office 0008`. Some operations need no SQL at all, for example a new `verbose_name` or other `choices`, but they get a file all the same, because the state has changed. Give the files names that say something: `makemigrations -n booking_paid`. You may and should edit them before they are published, and never afterwards."],
+      c: ["key","Dependencies and operations. Each operation changes the state and the database. `sqlmigrate` shows the SQL."], on: ["file"], o: {"mem":{"l":"The file","c":["choices changed in the model","AlterField in a new file","no SQL, only the state changes"],"hl":[2]}},
+      f: [["file","mem","good","AlterField in a new file"]], note: "operations = [migrations.AddField(\"booking\", \"paid\", models.BooleanField(default=False))]", m: ["choices changed in the model","AlterField in a new file","no SQL, only the state changes"] },
+    { tag: "PROBLEM", n: "Renamed or replaced?", h: "What can Django not know?", 
+      p: ["You rename `name` to `customer`. Between the two states one field is missing and a new one is there. It might be a renaming, or somebody deleted one and added another. Django cannot know, so it asks: “Was booking.name renamed to booking.customer? [y/N]”. Whoever presses Enter gets `RemoveField` and `AddField`: the column with 60,000 names is thrown away and an empty one created. In the file this is visible at first glance. So read each generated file before you commit it. Renaming a model is asked in the same way.",
+          "The second question comes with a new column that must not be empty: “provide a one-off default?” Django needs a value for the rows that exist already. The value you type stands in the migration only and is used once. If a value for all does not exist, for example a customer number, do it in three steps: add the column with `null=True`, fill it, and then forbid NULL. In a pipeline nobody can answer, so there `--no-input` belongs to it, and the file must be there already."],
+      c: ["warn","Renaming looks like deleting and adding. Read the generated file: `RenameField` or data loss."], bad: ["file"], o: {"mem":{"l":"Renamed or replaced?","c":["name → customer, answered with Enter","RemoveField + AddField","60,000 names are gone"],"hl":[2]}},
+      f: [["file","mem","bad","RemoveField + AddField"]], note: "migrations.RenameField(\"booking\", \"name\", \"customer\")", m: ["name → customer, answered with Enter","RemoveField + AddField","60,000 names are gone"] },
+    { tag: "CONCEPT", n: "Data migrations", h: "How do you change the rows?", 
+      p: ["In the old booking book somebody had written “Ada, 3 seats” into one field, and the import took it over. Now there are two columns, and the text has to be split. For this there is `RunPython`: `makemigrations box_office --empty -n split_names` creates the frame, and you write a function with the parameters `apps` and `schema_editor`. It runs once on every database, exactly between the step before it and the one after it, and is recorded like any other. A script on the server would have to be remembered.",
+          "Write it so that it bears large tables: `iterator()` instead of loading everything, `bulk_update` in packages of 1,000, or best a single `UPDATE` with `F` and database functions. Give it a second function for the way back, or at least `migrations.RunPython.noop`, otherwise no one can go back behind this point: `IrreversibleError`. And keep schema and data in separate files. On PostgreSQL both in one transaction may fail with “pending trigger events”, and one half is easier to repeat."],
+      c: ["key","`RunPython(forwards, backwards)` in a file of its own, in packages, with a way back or `noop`."], on: ["file"], o: {"mem":{"l":"Data migrations","c":["customer = “Ada, 3 seats”, seats = 0","split in Python, bulk_update","customer = “Ada”, seats = 3"],"hl":[2]}},
+      f: [["file","mem","good","split in Python, bulk_update"]], note: "migrations.RunPython(split_text, migrations.RunPython.noop)", m: ["customer = “Ada, 3 seats”, seats = 0","split in Python, bulk_update","customer = “Ada”, seats = 3"] },
+    { tag: "THEORY", n: "The old model", h: "Why apps.get_model and not import?", 
+      p: ["The function gets `apps`, and from it you fetch the model: `Booking = apps.get_model(\"box_office\", \"Booking\")`. That is not your class, but one that Django rebuilds from the state **at this moment of the history**. If you import the real class instead, it works today. In a year the class has a field `discount` that comes only in migration 0031. A new colleague sets up a database, migration 0009 imports the class of today, asks for `discount`, and fails. A migration has to work for ever, so it must not depend on code that changes.",
+          "The price: the historical model has only what the files know. Fields, relations and `Meta` are there, but none of your methods, no overridden `save()`, and no properties. Signal handlers that are connected with `sender=Booking` are not called either, because it is another class. Managers appear only if they have `use_in_migrations = True`. If you need logic from a method, copy it into the migration. Here copying is right, since the copy describes how it was *at that time*."],
+      c: ["key","`apps.get_model()` gives the model of that moment: fields yes, own methods no. Never import the real class."], on: ["state"], o: {"mem":{"l":"The old model","c":["from box_office.models import Booking in 0009","the class of today knows a column from 0031","no such column on every new database"],"hl":[2]}},
+      f: [["state","mem","good","the class of today knows a column from 0031"]], note: "Booking = apps.get_model(\"box_office\", \"Booking\")", m: ["from box_office.models import Booking in 0009","the class of today knows a column from 0031","no such column on every new database"] },
+    { tag: "PROBLEM", n: "The large table", h: "Why does the site stand still?", 
+      p: ["On your laptop `migrate` takes 20 milliseconds. On the server the table is used every second. `ALTER TABLE` needs a lock on the whole table for a moment. That is quick if only the description changes, as with a new column that may be NULL. It takes minutes when every row has to be rewritten or read: another type, a new index, a `CHECK` that must be verified. As long as it runs, all bookings wait, and after 30 seconds the visitors see errors.",
+          "Worse still is the queue. If a long report is reading the table, `ALTER TABLE` waits for it, and **everything that comes after** waits behind the `ALTER TABLE`, even simple SELECTs. So set a limit: `SET lock_timeout = '2s'`, and try again if it fails. On PostgreSQL create an index with `AddIndexConcurrently` from `django.contrib.postgres.operations`, with `atomic = False` in the migration, because it cannot run in a transaction. A constraint you add with `AddConstraintNotValid` and check it later with `ValidateConstraint`, which does not block the writers."],
+      c: ["warn","Rewriting and checking rows takes long, and a waiting ALTER TABLE blocks everybody behind it. Set lock_timeout."], bad: ["db"], o: {"mem":{"l":"The large table","c":["AddIndex on 40 million rows","every write waits until it is finished","with AddIndexConcurrently nobody waits"],"hl":[2]}},
+      f: [["db","mem","bad","every write waits until it is finished"]], note: "class Migration(migrations.Migration): atomic = False", m: ["AddIndex on 40 million rows","every write waits until it is finished","with AddIndexConcurrently nobody waits"], hub: [["sql","locking-deadlocks"]] },
+    { tag: "THEORY", n: "Transactions", h: "What if a migration breaks in the middle?", 
+      p: ["On PostgreSQL and SQLite each migration runs in **one transaction**. If the third operation fails, the first two are undone, and the name is not written into `django_migrations`. You repair the file and start again. MySQL and Oracle cannot do that: there each `ALTER TABLE` commits by itself. If the third step fails, the first two stay, and the next attempt fails at step one, “column exists already”. So on MySQL: one operation per migration that could fail.",
+          "`atomic = False` switches the transaction off, for operations that do not bear one, and for data migrations over millions of rows. One transaction over all rows holds locks and grows for an hour, and at the end everything may be rolled back. Without it you commit package by package. But then the function must be **repeatable**: at the second start it has to find what is not done yet, for example with `filter(seats=0)`, and must not do anything twice. Write it that way from the beginning; it costs one filter."],
+      c: ["key","One migration, one transaction (not on MySQL). With `atomic = False` it must be repeatable."], on: ["db"], o: {"mem":{"l":"Transactions","c":["the third of four operations fails on PostgreSQL","ROLLBACK, nothing recorded","repair and run migrate again"],"hl":[2]}},
+      f: [["db","mem","good","ROLLBACK, nothing recorded"]], note: "Booking.objects.filter(seats=0)[:1000]   # only what is not done yet", m: ["the third of four operations fails on PostgreSQL","ROLLBACK, nothing recorded","repair and run migrate again"] },
+    { tag: "SOLUTION", n: "Without a break", h: "How do old and new code live together?", 
+      p: ["When you deploy, old and new processes run side by side for some minutes, on the same database. If the migration runs first, the **old** code sees the new table. If it renames a column, the old code fails at once. If it adds a column that may not be empty, the old code fails at the next INSERT, since it does not name it. That is where `db_default` helps: the table itself fills in the value. So a change must always fit both the code before and the code after it.",
+          "The recipe is called **expand and contract**. First expand: add the new column, harmless for old code. Then deploy code that writes both and still reads the old one. Then fill up the old rows. Then code that reads the new one. At the very end, one release later, remove the old column. Removing has a trap of its own: Django names every column in each SELECT. So first take the field out of the model with `SeparateDatabaseAndState`, deploy, and only then drop the column."],
+      c: ["key","Expand, write both, fill up, switch over, contract. Each step fits the code before and after it."], on: ["db"], o: {"mem":{"l":"Without a break","c":["RenameField while old processes run","they ask for a column that is gone","errors until the last old process has ended"],"hl":[2]}},
+      f: [["db","mem","good","they ask for a column that is gone"]], note: "1 add · 2 write both · 3 fill · 4 read new · 5 drop", m: ["RenameField while old processes run","they ask for a column that is gone","errors until the last old process has ended"] },
+    { tag: "CONCEPT", n: "Two branches", h: "What if two people write number 0008?", 
+      p: ["Ada adds a field in her branch, Ben an index in his. Both files are called 0008 and both depend on 0007. Git sees no conflict, since the names are different. But the graph now has two ends, and `migrate` refuses: “Conflicting migrations detected; multiple leaf nodes”. `makemigrations --merge` writes an empty file 0009 that depends on both. That is right if the two have nothing to do with each other. Otherwise the one who comes second deletes their own file, takes over main, and lets it be generated again.",
+          "What must never happen: changing a file that has already run elsewhere. The other database has the name in its list and will not run it again, so the two are different from now on, and nobody sees it. Going back is possible with `migrate box_office 0007`: Django then carries out everything after 0007 backwards. On your laptop this is practical when you change branches. In production write a new migration instead that puts the thing right, because `RemoveField` backwards brings back the column but not its content."],
+      c: ["key","Two ends: `--merge`, or generate your own again. Never change what has already run somewhere."], on: ["file"], o: {"mem":{"l":"Two branches","c":["0008_paid and 0008_index, both after 0007","two leaves in the graph","makemigrations --merge writes 0009"],"hl":[2]}},
+      f: [["file","mem","good","two leaves in the graph"]], note: "manage.py migrate box_office 0007   # backwards", m: ["0008_paid and 0008_index, both after 0007","two leaves in the graph","makemigrations --merge writes 0009"] },
+    { tag: "CONCEPT", n: "Squashing", h: "What do you do with 180 files?", 
+      p: ["After some years an app has 180 migrations, and each run of the tests plays them all. `squashmigrations box_office 0180` joins them into one file and optimises: `CreateModel` followed by `AddField` becomes one `CreateModel`, and a field that was added and removed disappears altogether. The new file contains a list `replaces`. A database that has seen all the old ones counts it as done; an empty one runs only the new one. When every database is through, delete the old files and take out `replaces`.",
+          "`RunPython` stands in the way of the optimiser, because it does not know what the function does. If a data migration is pointless on an empty table, and that holds for most, mark it with `elidable=True`; then it may be dropped when squashing. Since Django 6.0 a squashed migration can be squashed again before the old files are gone. For tests alone there is a quicker way: most runners can create the tables directly from the models, without migrations. Then one job in the pipeline must still run all of them."],
+      c: ["key","`squashmigrations` joins, `replaces` tells old databases that it is done. `elidable=True` for data migrations."], on: ["file"], o: {"mem":{"l":"Squashing","c":["CreateModel, AddField, AddField, RemoveField","squashmigrations","one CreateModel with two fields"],"hl":[2]}},
+      f: [["file","mem","good","squashmigrations"]], note: "migrations.RunPython(split_text, noop, elidable=True)", m: ["CreateModel, AddField, AddField, RemoveField","squashmigrations","one CreateModel with two fields"] },
+    { tag: "TRADE-OFF", n: "Repairing", h: "What if state and table do not agree?", 
+      p: ["Sometimes the three things get out of step: somebody changed a table by hand, or a project takes over an old database. `migrate --fake box_office 0008` writes only the name into `django_migrations`, without SQL. Use it when the table is already as the file wants it. `--fake-initial` does this for the first migration if its tables exist. `inspectdb` writes models for an old database, a good first draft. `showmigrations` shows what was seen; `migrate --plan` what would come.",
+          "`SeparateDatabaseAndState` is the finer tool. It gets two lists, one for the state and one for the database. With it you move a model into another app without copying the table, or take over an index that somebody created at night by hand. All this is surgery: try it on a copy of the real database, and look at the result with `sqlmigrate`. Resetting everything, deleting files and starting again at 0001, is an option only as long as the project lives on your laptop alone."],
+      c: ["key","`--fake` records without doing. `SeparateDatabaseAndState` changes only one side. Both on a copy first."], on: ["state"], o: {"mem":{"l":"Repairing","c":["the index was created by hand at night","migrate --fake box_office 0012","recorded, no second attempt"],"hl":[2]}},
+      f: [["state","mem","good","migrate --fake box_office 0012"]], note: "migrations.SeparateDatabaseAndState(state_operations=[…], database_operations=[…])", m: ["the index was created by hand at night","migrate --fake box_office 0012","recorded, no second attempt"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Three things have to agree: classes, files and tables. `makemigrations` compares the first two, `migrate` works through the list, and nobody checks the third. Read each generated file and its SQL, above all when something was renamed. Data migrations use the model from `apps`, work in packages and can be repeated. On a large table ask of each step: does it only change the description, or does it touch every row? And each change must fit the code that is still running.",
+          "The new column `paid` of the Lantern Theatre goes like this. Migration 0008 adds it with `db_default=False`: a moment, and the old code goes on selling. Then comes the new code. The text fields from the old book are split by 0009, in packages of 1,000 while the site runs, and the field `name` becomes `customer` over two releases. The pipeline calls `makemigrations --check`. Now the tables are there and stay in step. The next lesson asks them questions: querysets."],
+      c: ["key","Read the file, look at the SQL, think of the old code that is still running."], on: ["db"], o: {"mem":{"l":"The rules","c":["60,000 bookings, a new column, no break","db_default, then code, then data","nobody noticed anything"],"hl":[2]}},
+      f: [["db","mem","good","db_default, then code, then data"]], note: "makemigrations → read → sqlmigrate → migrate", m: ["60,000 bookings, a new column, no break","db_default, then code, then data","nobody noticed anything"],
+      table: [["Change","Safe way"],["new column","null=True or db_default="],["rename a column","new column, write both, fill, switch, drop"],["remove a column","first out of the model, then out of the table"],["index on a large table","AddIndexConcurrently, atomic = False"],["new constraint","AddConstraintNotValid, then ValidateConstraint"]] },
+  ],
+  code: { title: 'PYTHON', name: "history.py", lib: "Django 6.1", src: `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=[], DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, migrations, models
+from django.db.migrations import Migration
+from django.db.migrations.autodetector import MigrationAutodetector
+from django.db.migrations.exceptions import IrreversibleError
+from django.db.migrations.graph import MigrationGraph
+from django.db.migrations.questioner import MigrationQuestioner
+from django.db.migrations.state import ModelState, ProjectState
+
+def state(**fields):
+    """What the models file would say at one moment."""
+    project = ProjectState()
+    project.add_model(ModelState("box", "Booking", [("id", models.BigAutoField(primary_key=True)), *fields.items()],
+                                 options={"indexes": [], "constraints": []}))
+    return project
+
+def detect(before, after, **answers):
+    """The heart of makemigrations: compares two states, not the database."""
+    found = MigrationAutodetector(before.clone(), after.clone(), MigrationQuestioner({"ask_initial": True, **answers})).changes(graph=MigrationGraph())
+    return found["box"][0].operations if found else []
+
+text = lambda n=80, **more: models.CharField(max_length=n, **more)
+v0 = ProjectState()
+v1 = state(name=text(), seats=models.IntegerField())
+v2 = state(customer=text(), seats=models.IntegerField())
+v3 = state(customer=text(), seats=models.IntegerField(), paid=models.BooleanField(default=False), kind=text(10, null=True))
+
+print("new model:      ", [o.describe() for o in detect(v0, v1)])
+print("renamed, yes:   ", [o.describe() for o in detect(v1, v2, ask_rename=True)])
+print("two new fields: ", [o.describe() for o in detect(v2, v3)])
+print("nothing changed:", detect(v3, v3))
+
+def run(name, operations, before, backwards=False):
+    m = Migration(name, "box"); m.operations = operations
+    with connection.schema_editor() as editor:
+        if backwards: return m.unapply(before, editor)
+        return m.apply(before, editor)
+
+def columns():
+    with connection.cursor() as c: return [d.name for d in connection.introspection.get_table_description(c, "box_booking")]
+
+s1 = run("0001_initial", detect(v0, v1), v0.clone())
+s1.apps.get_model("box", "Booking").objects.create(name="Ada, 3 seats", seats=0)
+s2 = run("0002_rename", detect(v1, v2, ask_rename=True), s1.clone())
+
+def split_text(apps, schema_editor):
+    Booking = apps.get_model("box", "Booking")                        # the model of THIS moment, never an import
+    print("   the model in the migration knows:", [f.name for f in Booking._meta.fields], "| own methods:", hasattr(Booking, "price"))
+    for b in Booking.objects.filter(seats=0).iterator():
+        b.customer, number, _ = b.customer.replace(",", "").split()
+        b.seats = int(number)
+        b.save(update_fields=["customer", "seats"])
+
+data = [migrations.RunPython(split_text)]
+s3 = run("0003_split", data, s2.clone())
+print("after 0003:", list(s3.apps.get_model("box", "Booking").objects.values("customer", "seats")))
+s4 = run("0004_paid", detect(v2, v3), s3.clone())
+print("columns:", columns())
+run("0004_paid", detect(v2, v3), s3.clone(), backwards=True)
+print("0004 taken back:", columns())
+try: run("0003_split", data, s2.clone(), backwards=True)
+except IrreversibleError as e: print("0003 backwards:", type(e).__name__)`, out: `new model:       ['Create model Booking']
+renamed, yes:    ['Rename field name on booking to customer']
+two new fields:  ['Add field kind to booking', 'Add field paid to booking']
+nothing changed: []
+   the model in the migration knows: ['id', 'seats', 'customer'] | own methods: False
+after 0003: [{'customer': 'Ada', 'seats': 3}]
+columns: ['id', 'seats', 'customer', 'kind', 'paid']
+0004 taken back: ['id', 'seats', 'customer']
+0003 backwards: IrreversibleError
+` },
+  codes: [{ title: 'PYTHON', name: "rolling_deploy.py", src: `# Old and new code on the same table: which migrations bear it? (standard library)
+import sqlite3
+
+def old_code(db):
+    db.execute("INSERT INTO booking (name, seats) VALUES ('Ada', 2)")
+    return db.execute("SELECT name, seats FROM booking ORDER BY id DESC LIMIT 1").fetchone()
+
+def new_code(db):
+    db.execute("INSERT INTO booking (customer, seats) VALUES ('Ben', 3)")
+    return db.execute("SELECT customer, seats FROM booking ORDER BY id DESC LIMIT 1").fetchone()
+
+def writes_both(db):
+    db.execute("INSERT INTO booking (name, customer, seats) VALUES ('Cem', 'Cem', 1)")
+    return db.execute("SELECT name, seats FROM booking ORDER BY id DESC LIMIT 1").fetchone()
+
+def attempt(code, db):
+    try: return f"ok {code(db)}"
+    except sqlite3.Error as e: return f"FAILS: {e}"
+
+def fresh():
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE booking (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', seats INTEGER NOT NULL)")
+    db.executemany("INSERT INTO booking (name, seats) VALUES (?, 2)", [("Eva",), ("Finn",), ("Gül",)])
+    return db
+
+print("--- in one step: RENAME COLUMN")
+db = fresh()
+db.execute("ALTER TABLE booking RENAME COLUMN name TO customer")
+print("old code", attempt(old_code, db)); print("new code", attempt(new_code, db))
+
+print("--- expand and contract")
+db = fresh()
+db.execute("ALTER TABLE booking ADD COLUMN customer TEXT NOT NULL DEFAULT ''")
+print("1 expand       old code", attempt(old_code, db))
+print("2 write both   old code", attempt(old_code, db), "| new", attempt(writes_both, db))
+packages = 0
+while db.execute("UPDATE booking SET customer = name WHERE id IN (SELECT id FROM booking WHERE customer = '' AND name <> '' LIMIT 2)").rowcount:
+    packages += 1                                                      # small, repeatable, the site goes on
+print("3 fill up      packages:", packages, "| still empty:", db.execute("SELECT count(*) FROM booking WHERE customer = ''").fetchone()[0])
+print("4 read new     both     ", attempt(writes_both, db), "| new", attempt(new_code, db))
+db.execute("ALTER TABLE booking DROP COLUMN name")
+print("5 contract     new code", attempt(new_code, db))
+print("customers:", [c for c, in db.execute("SELECT customer FROM booking")])`, out: `--- in one step: RENAME COLUMN
+old code FAILS: table booking has no column named name
+new code ok ('Ben', 3)
+--- expand and contract
+1 expand       old code ok ('Ada', 2)
+2 write both   old code ok ('Ada', 2) | new ok ('Cem', 1)
+3 fill up      packages: 3 | still empty: 0
+4 read new     both      ok ('Cem', 1) | new ok ('Ben', 3)
+5 contract     new code ok ('Ben', 3)
+customers: ['Eva', 'Finn', 'Gül', 'Ada', 'Ada', 'Cem', 'Cem', 'Ben', 'Ben']
+` }, { title: 'PYTHON', name: "mini_migrate.py", src: `# What migrate does: a graph of steps and a table that remembers (standard library)
+import sqlite3
+from graphlib import TopologicalSorter
+
+MIGRATIONS = {                                                         # name: (dependencies, forwards, backwards)
+    "auth.0001": ([], ["CREATE TABLE user (id INTEGER PRIMARY KEY)"], ["DROP TABLE user"]),
+    "box.0001": (["auth.0001"], ["CREATE TABLE booking (id INTEGER PRIMARY KEY, name TEXT)"], ["DROP TABLE booking"]),
+    "box.0002_paid": (["box.0001"], ["ALTER TABLE booking ADD COLUMN paid INTEGER DEFAULT 0"], ["ALTER TABLE booking DROP COLUMN paid"]),
+    "box.0003_broken": (["box.0002_paid"], ["ALTER TABLE booking ADD COLUMN code TEXT", "ALTER TABLE bookings ADD COLUMN x"], []),
+}
+
+def leaves(graph, app):
+    used = {d for deps, *_ in graph.values() for d in deps}
+    return [n for n in graph if n.startswith(app) and n not in used]
+
+class Migrator:
+    def __init__(self, graph):
+        self.graph, self.db = graph, sqlite3.connect(":memory:", isolation_level=None)
+        self.db.execute("CREATE TABLE django_migrations (name TEXT PRIMARY KEY)")
+    def applied(self): return [n for n, in self.db.execute("SELECT name FROM django_migrations ORDER BY rowid")]
+    def step(self, name, statements, record):
+        self.db.execute("BEGIN")
+        try:
+            for sql in statements: self.db.execute(sql)
+            self.db.execute(record, (name,))
+        except sqlite3.Error as e:
+            self.db.execute("ROLLBACK")                                # nothing of it stays, nothing is recorded
+            return f"{name} FAILED ({e})"
+        self.db.execute("COMMIT")
+        return f"{name} OK"
+    def migrate(self):
+        done = set(self.applied())
+        for name in TopologicalSorter({n: deps for n, (deps, *_) in self.graph.items()}).static_order():
+            if name in done: continue
+            result = self.step(name, self.graph[name][1], "INSERT INTO django_migrations VALUES (?)")
+            print("  ", result)
+            if "FAILED" in result: return
+    def back_to(self, target):
+        for name in reversed(self.applied()):
+            if name == target: return
+            print("  ", self.step(name, self.graph[name][2], "DELETE FROM django_migrations WHERE name = ?"), "backwards")
+    def columns(self): return [row[1] for row in self.db.execute("PRAGMA table_info(booking)")]
+
+m = Migrator(MIGRATIONS)
+print("first run"); m.migrate()
+print("columns", m.columns(), "(the column code was rolled back)")
+MIGRATIONS["box.0003_broken"][1][1] = "ALTER TABLE booking ADD COLUMN x TEXT"
+print("repaired, second run"); m.migrate()
+print("third run"); m.migrate(); print("   nothing to do,", len(m.applied()), "recorded")
+conflict = MIGRATIONS | {"box.0003_index": (["box.0002_paid"], [], [])}
+print("leaves:", leaves(MIGRATIONS, "box"), "| with Ben’s branch:", leaves(conflict, "box"))`, out: `first run
+   auth.0001 OK
+   box.0001 OK
+   box.0002_paid OK
+   box.0003_broken FAILED (no such table: bookings)
+columns ['id', 'name', 'paid'] (the column code was rolled back)
+repaired, second run
+   box.0003_broken OK
+third run
+   nothing to do, 4 recorded
+leaves: ['box.0003_broken'] | with Ben’s branch: ['box.0003_broken', 'box.0003_index']
+` }, { title: 'PYTHON', name: "big_tables.py", norun: true, src: `# 0008_booking_paid.py: a new column that the old code need not know
+class Migration(migrations.Migration):
+    dependencies = [("box_office", "0007_show_price")]
+    operations = [migrations.AddField("booking", "paid", models.BooleanField(db_default=False))]
+
+# 0009_split_names.py: 60,000 rows in packages, repeatable, without one long transaction
+def forwards(apps, schema_editor):
+    Booking = apps.get_model("box_office", "Booking")
+    while rows := list(Booking.objects.filter(seats=0).order_by("pk")[:1000]):
+        for b in rows: b.customer, b.seats = split(b.customer)          # split() stands in this file; seats is never 0 afterwards
+        with transaction.atomic(using=schema_editor.connection.alias):
+            Booking.objects.bulk_update(rows, ["customer", "seats"])
+
+class Migration(migrations.Migration):
+    atomic = False
+    dependencies = [("box_office", "0008_booking_paid")]
+    operations = [migrations.RunPython(forwards, migrations.RunPython.noop, elidable=True)]
+
+# 0010_booking_index.py: PostgreSQL, nobody has to wait
+from django.contrib.postgres.operations import AddIndexConcurrently
+class Migration(migrations.Migration):
+    atomic = False
+    dependencies = [("box_office", "0009_split_names")]
+    operations = [AddIndexConcurrently("booking", models.Index(fields=["email"], name="booking_email"))]
+
+# 0011 and 0012: a constraint in two steps
+from django.contrib.postgres.operations import AddConstraintNotValid, ValidateConstraint
+operations = [AddConstraintNotValid("booking", models.CheckConstraint(condition=Q(seats__gte=1), name="seats_positive"))]
+operations = [ValidateConstraint("booking", name="seats_positive")]     # in a file of its own
+
+# 0013: the field leaves the model now, the column one release later
+operations = [migrations.SeparateDatabaseAndState(state_operations=[migrations.RemoveField("booking", "old_note")])]
+# 0014 (next release)
+operations = [migrations.RunSQL("ALTER TABLE box_office_booking DROP COLUMN old_note", migrations.RunSQL.noop)]
+
+# In the pipeline
+#   python manage.py makemigrations --check --dry-run
+#   python manage.py migrate --plan` }],
+  quiz: [["What does makemigrations compare your classes with?",["With the tables in the database","With the state calculated from the migration files","With the last commit"],1,"It plays the files through in memory. The database is not asked."],["Why apps.get_model() in a data migration?",["It is faster","It gives the model as it was at this point of the history","It needs no database"],1,"The class of today may know columns that come only later."],["You rename a column while old processes still run. What happens?",["They fail, because their column is gone","Django redirects them","Nothing"],0,"So: new column, write both, fill up, switch over, drop later."]],
+  cheat: ["`makemigrations` compares classes with files (no database), `migrate` files with `django_migrations`.","Read the file and `sqlmigrate app 0008`. Renaming: `RenameField`, not Remove + Add.","Data: `RunPython(forwards, backwards or noop)`, model from `apps.get_model()`, packages, repeatable.","One migration = one transaction (not on MySQL); `atomic = False` for concurrent indexes and long data runs.","Large table: `null=True` or `db_default`, `AddIndexConcurrently`, `AddConstraintNotValid` + `ValidateConstraint`, `lock_timeout`.","No break: expand → write both → fill → read new → contract.","Two leaves: `makemigrations --merge`. Never change a file that has already run elsewhere.","Pipeline: `makemigrations --check`. Repair: `--fake`, `SeparateDatabaseAndState`. Long history: `squashmigrations`."],
+}),
+/* == end django-migrations == */
 };
