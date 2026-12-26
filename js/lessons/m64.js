@@ -6,7 +6,7 @@ export default {
   min: 32,
   learn: ["Turn functions into commands with type hints","Design arguments, options and defaults people understand","Ask questions safely, and work without a person too","Show tables and progress without breaking pipes","Return the right exit code and test commands","Install a tool and give it tab completion"],
   met: ["Input", "Operation", "Result"],
-  boxes: [["hint","Function","code","type hints"],["cmd","Command","terminal","arguments, options"],["out","Output","chart","tables, stderr, codes"],["ship","Delivery","box","install, complete"]],
+  boxes: [["hint","Function","code","type hints"],["cmd","Command","tool","arguments, options"],["out","Output","chart","tables, stderr, codes"],["ship","Delivery","box","install, complete"]],
   extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
   steps: [
     { tag: "SETUP", n: "A tool called plants", h: "“Which plant needs water today?”", 
