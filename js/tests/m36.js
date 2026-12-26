@@ -1918,4 +1918,259 @@ def tour(d):
     return length, [0, *way]`],
 ],
 /* == end dp-advanced == */
+/* == tries-strings == */
+'tries-strings': [
+  ["m", "What does a node of a trie stand for?", ["A complete word","A beginning: the letters on the way from the root to it","The number of words","A hash value"], 1, "The way is the text. The node itself only stores its children and a mark."],
+  ["m", "Why does a trie need a mark for the end of a word?", ["For sorting","To save memory","To distinguish “ca” as an entered word from “ca” as a mere beginning of “cat”","To find the root again"], 2, "Without it `search` and `starts_with` would be the same."],
+  ["m", "What does searching a word of length L in a trie with n words cost?", ["O(L)","O(n)","O(log n)","O(n · L)"], 0, "One step per letter. The number of words plays no part."],
+  ["m", "You only want to know whether a word is in a list. What do you take in Python?", ["A trie","KMP","A sorted list and a loop","A `set`"], 3, "Less memory and quicker, as hashing runs in C."],
+  ["m", "How do you find all words with a given beginning in a sorted list?", ["With `in`","With `bisect_left` to the first one, then on as long as `startswith` holds","With a hash","Only with a trie"], 1, "Words with the same beginning stand side by side in the order."],
+  ["m", "Where does a trie really have an advantage?", ["With numbers","With a single word","With jokers and searches in a grid, because it breaks off early","When saving memory"], 2, "If no word begins with these letters, everything behind it is ruled out."],
+  ["m", "Telephone codes 49 and 4930, number 493012345. How do you find the longest one that fits?", ["Go through the trie and remember the last mark on the way","Take the first mark","Sort the numbers","Compare with every code from behind"], 0, "After 49 it goes on, and at 4930 there is another mark."],
+  ["m", "What does the simple search for a pattern of length m in a text of length n cost in the worst case?", ["O(n + m)","O(n)","O(m)","O(n · m)"], 3, "For example the pattern aaab in a long text of a’s."],
+  ["m", "What does the entry `lps[i]` of the KMP table mean?", ["The number of characters up to i","The length of the longest proper beginning of the pattern that is also the end of p[:i+1]","The position of the last failure","The number of hits"], 1, "So much can still be used after a failure."],
+  ["m", "What is the table of `abab`?", ["0 1 2 3","1 1 2 2","0 0 1 2","0 0 0 0"], 2, "At the last b, “ab” is both the beginning and the end."],
+  ["m", "Why is KMP linear although there is a `while` in the loop?", ["The matched length rises by at most 1 per character, so it can fall only that often in total","The `while` runs only once","The text is short","The table is sorted"], 0, "That is an amortised argument, as with `append` for lists."],
+  ["m", "A text of length 12 has 8 as the last value of its KMP table. What follows?", ["It is a palindrome","It has 8 different letters","Nothing","It consists of a part of length 4, three times"], 3, "12 − 8 = 4, and 12 is divisible by 4."],
+  ["m", "How do you test in one line whether b is a rotation of a?", ["`sorted(a) == sorted(b)`","`len(a) == len(b) and b in a + a`","`a[::-1] == b`","`a in b`"], 1, "Every rotation stands in the doubled word. Sorting would also accept every other order."],
+  ["m", "What does one step of the rolling hash cost?", ["O(m)","O(log m)","O(1)","O(n)"], 2, "Take away the first digit, multiply, add the new one."],
+  ["m", "The number of the window equals that of the pattern. What do you do?", ["Compare the characters as well","Report a hit","Calculate the number once more","Skip the window"], 0, "Different texts can have the same number."],
+  ["m", "When is the rolling hash better than KMP?", ["With a single short pattern","If no mistake is allowed","With sorted text","With many patterns of the same length, or when looking for repeated sections"], 3, "The numbers of all patterns lie in a set, and one walk is enough."],
+  ["m", "Why must you not store `hash(\"text\")` in a file?", ["It is too long","For strings it is different in each run of Python","It is always 0","It can only be used once"], 1, "A random seed protects against attacks with collisions. Take `hashlib`."],
+  ["m", "How many possible middles has a text with n characters for palindromes?", ["n","n − 1","2n − 1","n²"], 2, "n characters, and n − 1 gaps for even lengths."],
+  ["m", "What does the search for the longest palindrome from the middle cost?", ["O(n²) time and O(1) memory","O(n) time","O(n³) time","O(n²) memory"], 0, "Manacher’s algorithm manages it in O(n) but is hardly ever expected."],
+  ["m", "How do you build a long text from 100,000 parts?", ["`s += part` in every case","With `s = s + part`","With a recursion","Collect the parts in a list and `\"\".join(parts)`"], 3, "Text cannot be changed, so `+=` may copy everything each time."],
+  ["o", `t = {}
+for w in ("to", "tea"):
+    n = t
+    for c in w: n = n.setdefault(c, {})
+    n["$"] = 1
+print(t)`, ["{'to': 1, 'tea': 1}","{'t': {'o': {'$': 1}, 'e': {'a': {'$': 1}}}}","{'t': {'o': 1, 'e': {'a': 1}}}","{'t': {'o': {'$': 1}}, 'e': {'a': {'$': 1}}}"], 1, "Both share the t. After that the ways part."],
+  ["o", `def lps(p):
+    t, k = [0] * len(p), 0
+    for i in range(1, len(p)):
+        while k and p[i] != p[k]: k = t[k - 1]
+        k += p[i] == p[k]
+        t[i] = k
+    return t
+print(lps("aabaaa"))`, ["[0, 1, 0, 1, 2, 3]","[0, 0, 0, 1, 2, 2]","[0, 1, 0, 1, 2, 2]","[0, 1, 0, 1, 2, 0]"], 2, "At the last a, “aab” no longer fits, but “aa” is still both beginning and end."],
+  ["o", `s = "aaaa"
+print(s.count("aa"), sum(s.startswith("aa", i) for i in range(len(s))), s.find("b"))`, ["2 3 -1","3 3 -1","2 2 0","2 3 None"], 0, "`count` counts without overlapping. `find` gives -1, which is a valid index in Python: careful!"],
+  ["o", `from bisect import bisect_left
+w = ["car", "card", "cat", "dog"]
+i = bisect_left(w, "ca")
+print(i, bisect_left(w, "card"), bisect_left(w, "cb"))`, ["1 1 3","0 2 3","0 1 2","0 1 3"], 3, "From “ca” up to before “cb” stand all words with this beginning: index 0 to 2."],
+  ["o", `def pal(s):
+    best = ""
+    for i in range(len(s)):
+        for l, r in ((i, i), (i, i + 1)):
+            while l >= 0 and r < len(s) and s[l] == s[r]: l -= 1; r += 1
+            if r - l - 1 > len(best): best = s[l + 1:r]
+    return best
+print(pal("abaccab"), pal("xyz"))`, ["aba x","baccab x","baccab z","cc xyz"], 1, "From the gap between the two c: cc, acca, baccab. Without a longer one, the first single character wins."],
+  ["o", `h = 0
+for ch in "123": h = (h * 10 + int(ch)) % 97
+h = ((h - 1 * 100) * 10 + 4) % 97
+print(h, 234 % 97)`, ["26 40","234 40","40 40","40 234"], 2, "Rolling from 123 to 234, with the base 10. Python’s `%` gives a positive remainder even if the difference is negative."],
+  ["o", `print("waterbottle" in "erbottlewat" * 2, "ab" in "ba" * 2, "abc" in "acb" * 2)`, ["True True False","True False False","True True True","False True False"], 0, "“acbacb” contains no “abc”. The letters are the same, but it is no rotation."],
+  ["o", `s = "A man, a plan"
+t = "".join(c for c in s.casefold() if c.isalnum())
+print(t, t == t[::-1])`, ["A man, a plan False","amanaplan True","Amanaplan False","amanaplan False"], 3, "Backwards it is nalpanama. Only with “a canal: Panama” does it become a palindrome."],
+  ["o", `w = {"cat", "car", "bat"}
+print(sorted(x for x in w if len(x) == 3 and all(p in (".", c) for p, c in zip(".a.", x))), sum(x.startswith("ca") for x in w))`, ["['car', 'cat'] 2","['bat', 'car', 'cat'] 2","['bat', 'car', 'cat'] 3","[] 2"], 1, "The dot fits every letter. With a small set such a loop is enough."],
+  ["o", `e1, e2 = "\\u00e9", "e\\u0301"
+import unicodedata as u
+print(e1 == e2, len(e1), len(e2), u.normalize("NFC", e2) == e1)`, ["True 1 1 True","False 1 1 True","False 1 2 True","False 2 2 False"], 2, "Both look like é. The second consists of e and an accent. Normalise before comparing."],
+  ["o", `import re
+words = ["a.b", "a"]
+p = re.compile("|".join(map(re.escape, words)))
+print(p.findall("axb a.b"), re.findall("a.b|a", "axb a.b"))`, ["['a', 'a.b'] ['axb', 'a.b']","['a.b'] ['a.b']","['axb', 'a.b'] ['axb', 'a.b']","['a', 'a', 'a'] ['axb', 'a.b']"], 0, "Without `escape` the dot stands for any character. The longer pattern stands first, so that it wins."],
+  ["o", `s = "abcabcabc"
+print(next(s[:k] for k in range(1, len(s) + 1) if len(s) % k == 0 and s[:k] * (len(s) // k) == s), (s + s).find(s, 1))`, ["a 1","abc 9","abcabc 3","abc 3"], 3, "Two ways to the period: try all divisors, or look for the text in the doubled text from index 1 on."],
+  ["t", "Explain a trie, its operations and their costs.", "A trie is a tree with one letter per edge; the way from the root spells a beginning, so equal beginnings are stored once. A mark says where a word ends, since a word may be the beginning of another. Inserting, searching and asking for a beginning all go one node per letter, O(L), however many words there are. All words with a beginning are found by a walk below its node. The memory is up to the sum of all letters, and in Python a dictionary per node makes that expensive. I use it when letters are decided one by one."],
+  ["t", "When do you choose a trie, a set, or a sorted list for a collection of words?", "For “is this word there?” a set: O(L) for the hash, but in C, with little memory. For “all words with this beginning” with a list that rarely changes: sorted, with bisect_left to the first hit and then reading on; inserting costs O(n), however. A trie if the search goes letter by letter and should break off early: jokers, letters in a grid, the longest matching beginning, many patterns at once, or best suggestions stored in each node. With millions of words I take a database index or a search engine."],
+  ["t", "Explain the KMP algorithm. Why does it never go back in the text?", "If a comparison fails after k characters have matched, I know the last k characters of the text: they are the beginning of the pattern. The next possible hit must begin with an end of this piece that is at the same time a beginning of the pattern. Exactly its largest length is in the table, so I set k to it and compare the same text character again. Nothing before it has to be read once more. Building the table is the same search of the pattern in itself. As k rises by at most one per character, the total is O(n + m)."],
+  ["t", "Explain the rolling hash, and why a hit must be checked.", "I read a window of m characters as a number in a base B modulo a large prime. When it moves on, I subtract the first character times B to the power m − 1, multiply by B, and add the new one. So each step costs O(1), and I compare numbers instead of texts. As there are more texts than numbers, two different windows can have the same number. So equality is only a suspicion, and I compare the characters. With a large prime this is rare; with a base chosen at random nobody can cause it on purpose."],
+  ["t", "How do you find the longest palindrome in a text? Name costs and variations.", "Each palindrome has a middle: a character for odd lengths, a gap for even ones. For all 2n − 1 middles I move outwards as long as both sides are equal, and remember the longest. O(n²) in the worst case, for example with all characters equal, and O(1) memory. A table over sections would also be O(n²) but needs as much memory. Manacher’s algorithm uses the symmetry within palindromes already found and is O(n). For counting all palindromes I add one at each successful step outwards."],
+  ["t", "How would you design suggestions for a search field of a shop?", "First questions: how many terms, how often do they change, sorted by popularity, spelling mistakes, languages? With some ten thousand fixed terms a sorted list in memory with bisect is enough, and I choose the best among the hits. With popularity I store the best five in each node of a trie, so that the answer is there after a few steps. For many terms and typing errors I take a search engine. Short beginnings are asked most often, so they go into a cache. In the browser I wait briefly before each request and ignore answers that come too late."],
+  ["t", "Which mistakes and costs do you know when working with text in Python?", "Text cannot be changed, so `+=` in a loop may copy everything each time; I collect parts and join them. Slices copy as well, so recursion with s[1:] is O(n²). `find` returns -1, and -1 is a valid index, so I check it or use `in`. `count` does not count overlapping hits. `lower` is not enough for comparing in all languages, `casefold` is better. The same visible character can be one or two code points, so I normalise. And patterns from users have to go through `re.escape` before they become part of an expression."],
+  ["t", "You must look for 10,000 forbidden words in long texts. How do you proceed?", "One search per word would be 10,000 walks. If whole words are meant, I split the text into words and ask a set, O(length of the text). If the terms can also stand inside words, or have spaces, I put them into a trie, and start a walk at each position; that is O(n · longest term), and mostly breaks off at once. Aho-Corasick adds links for failures and makes it linear; there are packages for it. For a few hundred terms a compiled expression with `|` and `re.escape`, longest first, is enough. I normalise text and terms equally before."],
+  ["t", "How does the table of KMP help to find a repeated part?", "The last value says how long the longest proper beginning is that is also the end. If I lay the text over itself so that they coincide, it is shifted by p = n − value. So each character equals the one p places further on: p is the smallest period. If p is smaller than n and n is divisible by p, the text consists of the first p characters repeated n/p times. If it is not divisible, as with abcab, the pattern repeats but is cut off at the end. O(n) in total; trying all divisors would also be quick for short texts."],
+  ["t", "Search for all words of a dictionary in a grid of letters: how, and why is a trie important?", "From each field I walk to the neighbours, no field twice in one word. Without help there would be millions of ways, nearly all of them useless. So I go through a trie at the same time: if the current node has no child with the next letter, no word begins like this, and I turn round at once. If a node has a mark, I have found a word; I delete the mark, so that it is not reported twice. I mark fields already used and release them on the way back. If I also remove branches of the trie that have become empty, it gets faster with each word found."],
+  ["c", "Trie with counting and deleting", "Write a class `Words` as a trie: `add(word)` (the same word may be added several times), `remove(word)` (one copy less; `KeyError` if it is not there, and then nothing changes), `count(word)` = how many copies, `prefix(p)` = how many copies in total begin with p. All in O(length). Nodes that are no longer needed must disappear: after removing everything `root` is `{}` or has no children. The empty word is allowed.", `class Words:
+    def __init__(self):
+        self.items = []
+
+    def add(self, word):
+        self.items.append(word)
+
+    def count(self, word):
+        return self.items.count(word)`, `w = Words()
+for x in ["car", "card", "car", "cat", ""]:
+    w.add(x)
+assert (w.count("car"), w.count("ca"), w.count("card"), w.count("")) == (2, 0, 1, 1)
+assert (w.prefix("car"), w.prefix("ca"), w.prefix("x"), w.prefix("")) == (3, 4, 0, 5)
+w.remove("car")
+assert w.count("car") == 1 and w.prefix("car") == 2
+for bad in ("ca", "dog", "cards"):
+    try:
+        w.remove(bad)
+    except KeyError:
+        pass
+    else:
+        raise AssertionError(bad)
+assert w.prefix("ca") == 3 and w.prefix("") == 4, "a failed remove changes nothing"
+for x in ["car", "card", "cat", ""]:
+    w.remove(x)
+assert w.prefix("") == 0 and w.count("card") == 0
+import sys
+def size(o, seen):
+    if id(o) in seen or isinstance(o, (str, int, type)):
+        return 0
+    seen.add(id(o))
+    kids = list(o.values()) if isinstance(o, dict) else list(o) if isinstance(o, (list, tuple, set)) else list(vars(o).values()) if hasattr(o, "__dict__") else [getattr(o, s, 0) for s in getattr(o, "__slots__", ())]
+    return 1 + sum(size(k, seen) for k in kids)
+assert size(w, set()) <= 6, "remove empty nodes"
+long = "ab" * 3000
+w.add(long)
+assert w.prefix(long[:5000]) == 1 and w.count(long) == 1
+w.remove(long)`, `class Node:
+    __slots__ = "kids", "ends", "below"
+
+    def __init__(self):
+        self.kids, self.ends, self.below = {}, 0, 0
+
+class Words:
+    def __init__(self):
+        self.root = Node()
+
+    def _walk(self, text):
+        node = self.root
+        for ch in text:
+            node = node.kids.get(ch)
+            if node is None:
+                return None
+        return node
+
+    def add(self, word):
+        node = self.root
+        node.below += 1
+        for ch in word:
+            if ch not in node.kids:
+                node.kids[ch] = Node()
+            node = node.kids[ch]
+            node.below += 1
+        node.ends += 1
+
+    def remove(self, word):
+        if not self.count(word):
+            raise KeyError(word)
+        node = self.root
+        node.below -= 1
+        for ch in word:
+            child = node.kids[ch]
+            child.below -= 1
+            if child.below == 0:
+                del node.kids[ch]
+                return
+            node = child
+        node.ends -= 1
+
+    def count(self, word):
+        node = self._walk(word)
+        return node.ends if node else 0
+
+    def prefix(self, p):
+        node = self._walk(p)
+        return node.below if node else 0`],
+  ["c", "Search in a stream", "Write a generator `find_all(chunks, pattern)`: `chunks` is an iterable of pieces of text (some may be empty) that together form a long text. Yield the start positions of all hits in the whole text, also overlapping ones and those that go over the border of pieces. Use the KMP table: keep no text, look at each character only once. An empty pattern raises `ValueError` at the first `next`.", `def find_all(chunks, pattern):
+    start = 0
+    for c in chunks:
+        i = c.find(pattern)
+        if i >= 0:
+            yield start + i
+        start += len(c)`, `assert list(find_all(["abab", "ababc"], "abab")) == [0, 2, 4]
+assert list(find_all(["ne", "ed", "", "le ne", "edle"], "needle")) == [0, 7]
+assert list(find_all(["aaaa"], "aa")) == [0, 1, 2]
+assert list(find_all([], "a")) == [] and list(find_all(["ab"], "abc")) == []
+assert list(find_all(iter("ababcababc"), "ababc")) == [0, 5]
+try:
+    next(find_all(["a"], ""))
+except ValueError:
+    pass
+else:
+    raise AssertionError("empty pattern")
+from itertools import islice, repeat
+assert list(islice(find_all(repeat("xy"), "yx"), 3)) == [1, 3, 5], "a stream without end"
+text = "a" * 60_000 + "b"
+assert list(find_all([text], "a" * 3000 + "b")) == [57_000]
+import random
+rng = random.Random(1)
+for _ in range(200):
+    t = "".join(rng.choice("ab") for _ in range(30))
+    p = "".join(rng.choice("ab") for _ in range(rng.randint(1, 4)))
+    k = rng.randrange(31)
+    assert list(find_all([t[:k], t[k:]], p)) == [i for i in range(len(t)) if t.startswith(p, i)]`, `def find_all(chunks, pattern):
+    if not pattern:
+        raise ValueError("empty pattern")
+    table, k = [0] * len(pattern), 0
+    for i in range(1, len(pattern)):
+        while k and pattern[i] != pattern[k]:
+            k = table[k - 1]
+        k += pattern[i] == pattern[k]
+        table[i] = k
+    k = pos = 0
+    for chunk in chunks:
+        for ch in chunk:
+            while k and ch != pattern[k]:
+                k = table[k - 1]
+            k += ch == pattern[k]
+            pos += 1
+            if k == len(pattern):
+                yield pos - k
+                k = table[k - 1]`],
+  ["c", "Words in the grid", "`board` is a list of strings of equal length, `words` a collection of words. Write `find_words(board, words)`: the sorted list of all different words that can be spelled by going from field to field, horizontally or vertically, using no field twice within a word. Use a trie, so that hopeless ways break off early. `board` must not be changed; empty words do not count.", `def find_words(board, words):
+    rows = [*board, *map("".join, zip(*board))]
+    return sorted(w for w in words if any(w in r for r in rows))`, `B = ["oaan", "etae", "ihkr", "iflv"]
+assert find_words(B, ["oath", "pea", "eat", "rain"]) == ["eat", "oath"]
+assert find_words(["ab", "cd"], ["abcd", "abdc", "acdb", "aba", "a", ""]) == ["a", "abdc", "acdb"]
+assert find_words(["aa"], ["aaa", "aa", "aa"]) == ["aa"], "no field twice, no word twice"
+assert find_words([], ["a"]) == [] and find_words(["x"], []) == []
+assert find_words(["car", "xxd"], {"car", "card", "cars"}) == ["car", "card"]
+hard = ["a" * 6] * 6
+words = ["a" * n + "b" for n in range(1, 12)] + ["b" + "a" * 10]
+assert find_words(hard, words + ["aaaa"]) == ["aaaa"]
+big = ["abcdefghij"[i:] + "abcdefghij"[:i] for i in range(10)]
+import random
+rng = random.Random(2)
+many = ["".join(rng.choice("abcdefghij") for _ in range(6)) for _ in range(3000)] + ["abcdef"]
+found = find_words(big, many)
+assert "abcdef" in found and set(found) <= set(many)`, `def find_words(board, words):
+    root = {}
+    for w in words:
+        node = root
+        for ch in w:
+            node = node.setdefault(ch, {})
+        if w:
+            node[None] = w                               # the mark is the word itself
+    fields = {(r, c): ch for r, row in enumerate(board) for c, ch in enumerate(row)}
+    found, used = set(), set()
+
+    def go(place, node):
+        node = node.get(fields.get(place, ""))
+        if node is None or place in used:
+            return
+        if None in node:
+            found.add(node[None])
+        used.add(place)
+        r, c = place
+        for new in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            go(new, node)
+        used.discard(place)
+
+    for place in fields:
+        go(place, root)
+    return sorted(found)`],
+],
+/* == end tries-strings == */
 };

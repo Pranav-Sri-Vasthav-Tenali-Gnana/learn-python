@@ -2040,4 +2040,269 @@ grid: 7
   cheat: ["Two values in the state = table. Draw it small: which neighbours does a cell need?","Knapsack: `max(best[i-1][w], best[i-1][w-g] + v)`. O(n · W).","One row: `range(W, g-1, -1)` = each once, `range(g, W+1)` = any number of times.","Reach a sum: `bits |= bits << x`, then `bits >> s & 1`.","LCS: equal → diagonal + 1, otherwise max(above, left). Row and column 0 are 0.","Edit distance: equal → diagonal, otherwise 1 + min(replace ↖, delete ↑, insert ←). Edges i and j.","Section: `min(go(i,k) + go(k,j) for k …) + price`, fill by length, O(n³). Parts disturb each other → ask about the last step.","Set as bits: `mask | 1 << k`, `mask >> k & 1`, up to about n = 20."],
 }),
 /* == end dp-advanced == */
+/* == tries-strings == */
+'tries-strings': lesson({
+  min: 30,
+  learn: ["Build a trie with dictionaries and use it for beginnings of words","Decide between trie, set and a sorted list","Search in linear time with the KMP table","Understand the rolling hash and its danger","Find palindromes from the middle outwards","Know what Python’s own `in` and `find` already do"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["trie","Trie","branch","shared beginnings"],["kmp","KMP","loop","never go back in the text"],["hash","Rolling hash","key","a number for a window"],["pal","Palindromes","scale","from the middle"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Text is a list with habits", h: "Which questions about text need an idea of their own?", 
+      p: ["You type “pyt” and get “python”, “pytest”, “pytorch”. A virus scanner looks for ten thousand patterns in a file. A program for plagiarism looks for equal passages in a thousand essays. A router looks for the longest beginning of an address that fits. All this is searching in text, and for a single search `in` is enough. But if there are many words, many patterns or very long texts, a good idea saves a factor of a thousand.",
+          "In this lesson there are four of them. The trie keeps words so that common beginnings exist only once. The KMP algorithm never looks at a character of the text twice. The rolling hash turns each window of the text into a number. And palindromes are found from the middle. At work you mostly use the finished tools; in interviews these are popular, since each has one single elegant idea that can be explained in five minutes."],
+      c: ["key","One search: `in`. Many words, many patterns, long texts: an idea of its own."], on: ["trie"], o: {"mem":{"l":"Text is a list with habits","c":["“pyt…”","all words with this beginning","trie, or a sorted list"],"hl":[2]}},
+      f: [["trie","mem","good","all words with this beginning"]], note: "\"needle\" in text · text.find(\"needle\") · word.startswith(\"pyt\")", m: ["“pyt…”","all words with this beginning","trie, or a sorted list"] },
+    { tag: "CONCEPT", n: "A tree of letters", h: "What does a trie look like?", 
+      p: ["A trie is a tree in which each edge is a letter. The way from the root to a node spells a beginning. `car`, `card` and `cat` share c and a; after that the ways part. The word itself is stored nowhere; it is the way. Therefore each node needs a mark, “here a word ends”. Without it you could not tell whether `ca` was entered or is only the beginning of something. This mark is what is forgotten most often.",
+          "Insert and search go one letter further at each step, so O(L) for a word of length L. The number of words plays no part: in a trie with a million words `python` takes six steps. The name comes from “retrieval”, and most people pronounce it like “try”, so that it does not sound like “tree”. In Python the simplest form is a dictionary of dictionaries: each node is a `dict` from letter to node, with a special key for the mark."],
+      c: ["key","The way is the word. A mark says where a word ends. O(L), however many words there are."], on: ["trie"], o: {"mem":{"l":"A tree of letters","c":["c → a → r* → d*, a → t*","“ca”: no mark, only a beginning","“car”: a word"],"hl":[2]}},
+      f: [["trie","mem","good","“ca”: no mark, only a beginning"]], note: "node = root; for ch in word: node = node.setdefault(ch, {}); node[\"$\"] = True", m: ["c → a → r* → d*, a → t*","“ca”: no mark, only a beginning","“car”: a word"] },
+    { tag: "SOLUTION", n: "Insert, search, beginnings", h: "How do you write it in ten lines?", 
+      p: ["Everything begins with the same walk: from the root one letter after the other. When inserting, missing nodes are created, and that is exactly what `setdefault` does. When searching, a missing letter means “not there”. At the end the question decides: for “is the word there?” the mark counts; for “does something begin like this?” it is enough that the way exists. So write one method `_walk(prefix)` that returns the node or `None`, and build both on it.",
+          "For suggestions go to the node of the beginning, and collect all marks below it with a depth-first walk. With a generator you can stop after ten. If the node also stores a number, for instance how often the word was chosen, or the best three suggestions below it, the answer is there without a walk. In an interview the class with `insert`, `search` and `starts_with` is the task itself; the suggestions are the follow-up."],
+      c: ["key","One walk, two questions: does a word end here, or does the way exist at all?"], on: ["trie"], o: {"mem":{"l":"Insert, search, beginnings","c":["_walk(\"ca\") gives a node","search: mark missing: False","starts_with: True"],"hl":[2]}},
+      f: [["trie","mem","good","search: mark missing: False"]], note: "def search(self, w): n = self._walk(w); return n is not None and \"$\" in n", m: ["_walk(\"ca\") gives a node","search: mark missing: False","starts_with: True"] },
+    { tag: "CASE", n: "Dot and grid", h: "What can a trie do that a set cannot?", 
+      p: ["Search with a joker: `b.t`, where the dot stands for any letter. In a set you would have to try 26 words, with two dots 676. In the trie you go into all children at a dot, and everything that does not exist breaks off at once. The search in a grid of letters lives on the same thing: from each field you walk in all directions, and as soon as the letters so far are no beginning of any word, you turn round. Without the trie you would walk through millions of useless ways.",
+          "This breaking off early is the real strength. It also works for the longest beginning that fits, as in routers and for telephone codes: go as far as possible, and remember the last mark on the way. Or for hyphenation, or for finding all dictionary words at each position of a text. If you search for many patterns at the same time, one adds links for the case of failure to the trie; the result is called Aho-Corasick, and tools such as virus scanners use it."],
+      c: ["key","The trie tells you early that nothing can come of it. That is what a set cannot do."], on: ["trie"], o: {"mem":{"l":"Dot and grid","c":["“bxq…”","after b no x","break off: a million words ruled out"],"hl":[2]}},
+      f: [["trie","mem","good","after b no x"]], note: "children = node.values() if ch == \".\" else [node[ch]]", m: ["“bxq…”","after b no x","break off: a million words ruled out"] },
+    { tag: "PROBLEM", n: "Trie or set?", h: "What does a trie cost in Python?", 
+      p: ["Every node is a dictionary, and even a small one takes about 200 bytes. A list of 100,000 words has several hundred thousand nodes, so in a measurement the trie needed about 60 megabytes, where a `set` of the same words was content with about nine. And `word in words` is one hash calculation in C, while the trie takes one step in Python per letter. If you only ask “is this word there?”, the set is better in everything.",
+          "And for beginnings there is an old trick: a sorted list. All words with the same beginning stand side by side in it. `bisect_left(words, \"pyt\")` finds the first one, and from there you read on as long as `startswith` holds. This is short and needs no additional memory, but inserting costs O(n). So take a trie if you have to decide letter by letter: jokers, grids, the longest beginning, many patterns. Say this in an interview; it shows that you know not only the structure but also its price."],
+      c: ["warn","A trie of dictionaries needs much memory. For “is it there?” take a `set`, for beginnings `bisect`."], bad: ["trie"], o: {"mem":{"l":"Trie or set?","c":["100,000 words","set: about 9 MB, trie: about 60 MB","trie only for steps letter by letter"],"hl":[2]}},
+      f: [["trie","mem","bad","set: about 9 MB, trie: about 60 MB"]], note: "i = bisect_left(words, p); while i < len(words) and words[i].startswith(p): …", m: ["100,000 words","set: about 9 MB, trie: about 60 MB","trie only for steps letter by letter"],
+      table: [["Question","Tool"],["is the word there?","`set`"],["words with this beginning","sorted list + `bisect`"],["joker, grid, longest beginning","trie"]] },
+    { tag: "CONCEPT", n: "Searching the simple way", h: "Why can searching be slow?", 
+      p: ["Lay the pattern at each position of the text and compare. Mostly the first character does not fit, and you go on: in practice nearly O(n). But take the text `aaaa…ab` and the pattern `aaab`. At each position three characters fit before it fails, so O(n · m). With a pattern of 1,000 characters it is a thousand times as slow. An attacker could cause this on purpose.",
+          "What is annoying about it: after a failure everything you already know is thrown away. If `aaa` fitted and then it failed, you know the last three characters of the text without looking. Python’s `in` and `find` are written in C, and choose a clever way by themselves, for long patterns since version 3.10 the two-way algorithm, which stays linear in the worst case. So never write a search of your own at work. The idea behind it is worth knowing all the same, because it solves other tasks too."],
+      c: ["key","The simple search forgets what it knows after each failure. Worst case O(n · m)."], on: ["kmp"], o: {"mem":{"l":"Searching the simple way","c":["text aaaaaaab, pattern aaab","three fit, then failure, at every position","n · m"],"hl":[2]}},
+      f: [["kmp","mem","good","three fit, then failure, at every position"]], note: "any(text[i:i+m] == p for i in range(n - m + 1))", m: ["text aaaaaaab, pattern aaab","three fit, then failure, at every position","n · m"] },
+    { tag: "CONCEPT", n: "The KMP table", h: "How do you never go back?", 
+      p: ["After a failure: how much of what has fitted can still be used? With the pattern `ababc`, `abab` has fitted, then comes no c. The end of it, `ab`, is at the same time the beginning of the pattern. So two characters are already right for the next attempt, and you go on comparing at the third. The text pointer never moves back. For each place in the pattern you need one number: how long is the longest proper beginning that is also the end here?",
+          "This table, called `lps` or failure function, depends only on the pattern, and is calculated by the same algorithm: the pattern looks for itself. For `ababc` it is 0 0 1 2 0. Building costs O(m), searching O(n), together O(n + m), also in the worst case. Why linear, although there is a `while` inside? The length k grows by at most one per character, and each fall makes it smaller. So it cannot fall more often than it has risen."],
+      c: ["key","`lps[i]`: longest proper beginning of the pattern that is also the end of `p[:i+1]`."], on: ["kmp"], o: {"mem":{"l":"The KMP table","c":["ababc: 0 0 1 2 0","after “abab” failure: k = lps[3] = 2","go on with p[2]"],"hl":[2]}},
+      f: [["kmp","mem","good","after “abab” failure: k = lps[3] = 2"]], note: "while k and ch != p[k]: k = lps[k - 1]; if ch == p[k]: k += 1", m: ["ababc: 0 0 1 2 0","after “abab” failure: k = lps[3] = 2","go on with p[2]"] },
+    { tag: "CASE", n: "What else the table knows", h: "Which tasks does it solve besides?", 
+      p: ["Does a word consist of a repeated part, such as `abcabcabc`? The last value of the table is 6, the length is 9, so the part has the length 9 − 6 = 3, and 9 is divisible by it: yes. Is a word a rotation of another one? Then it stands in the doubled word: `b in a + a`, if both have the same length. That one is a popular trick question, and the answer is a single line.",
+          "What is the shortest text you must put in front of a word to make it a palindrome? Look for the longest palindrome at the beginning: build the table of `word + \"#\" + reversed word`; its last value is the length. The separator must not occur in the word, otherwise the two parts run into each other. All these tasks can also be solved by trying out, in O(n²). In an interview first say this simple version. The table is the improvement, and nobody expects you to find it without a hint."],
+      c: ["key","Period = n − lps[-1], if n is divisible by it. Rotation: `b in a + a`."], on: ["kmp"], o: {"mem":{"l":"What else the table knows","c":["abcabcabc: last value 6","9 − 6 = 3, 9 % 3 = 0","“abc” three times"],"hl":[2]}},
+      f: [["kmp","mem","good","9 − 6 = 3, 9 % 3 = 0"]], note: "p = n - lps[-1]; repeated = p < n and n % p == 0", m: ["abcabcabc: last value 6","9 − 6 = 3, 9 % 3 = 0","“abc” three times"] },
+    { tag: "CONCEPT", n: "The rolling hash", h: "How do you compare windows in one step?", 
+      p: ["A window of m characters moves over the text. Instead of comparing characters, compare numbers: read the window as a number in some base, for example each character as a digit in base 256, and take the remainder of a division by a large prime. If the window moves on by one, you do not calculate anew: take away the first digit, multiply by the base, add the new one. That is O(1) per step.",
+          "This is the Rabin-Karp algorithm. For one pattern it brings nothing compared with KMP. It becomes strong if you search for many patterns of the same length: put all their numbers into a set, and one walk over the text is enough. Or if you look for repetitions: which section of length m occurs twice? The numbers of all windows in a dictionary answer it. With binary search over m you even find the longest repeated part. `rsync` works like this too, in order to transfer only changed parts of files."],
+      c: ["key","Away with the first digit, times the base, plus the new one: O(1) per step."], on: ["hash"], o: {"mem":{"l":"The rolling hash","c":["“bcd” from “abc”","(h − a·B²)·B + d","everything modulo a prime"],"hl":[2]}},
+      f: [["hash","mem","good","(h − a·B²)·B + d"]], note: "h = ((h - ord(t[i-m]) * high) * B + ord(t[i])) % M", m: ["“bcd” from “abc”","(h − a·B²)·B + d","everything modulo a prime"] },
+    { tag: "PROBLEM", n: "Equal number, other text", h: "When is a hash dangerous?", 
+      p: ["Two different windows may get the same number, that is a collision. So a hit is only a suspicion: compare the text itself afterwards. If you leave this out, the program gives wrong hits, very rarely, and so nobody finds the mistake. With a large prime of about 2⁶¹ collisions practically do not happen by accident, and the additional comparison costs almost nothing.",
+          "But somebody can cause them on purpose, if base and prime are known. Then each window is a suspicion, and the time goes to O(n · m). For this reason Python mixes its hash of strings with a random number at each start, so `hash(\"a\")` is different in each run; never store it in a file. In your own code choose the base at random at the start. And if equal numbers are to be a proof, as with files or passwords, take a cryptographic hash from `hashlib`, and never a homemade one."],
+      c: ["warn","Equal hash means “perhaps equal”. Compare the text, or use `hashlib`."], bad: ["hash"], o: {"mem":{"l":"Equal number, other text","c":["M = 101: “…” and another window both 42","collision","compare the characters"],"hl":[2]}},
+      f: [["hash","mem","bad","collision"]], note: "if h == target and text[i:i+m] == pattern: yield i", m: ["M = 101: “…” and another window both 42","collision","compare the characters"] },
+    { tag: "CASE", n: "Palindromes", h: "Why do you search from the middle?", 
+      p: ["The longest palindrome in a text. Trying all sections and testing each one costs O(n³). Better: every palindrome has a middle. Go through all possible middles, and move outwards from there as long as both sides are equal. There are 2n − 1 middles: n characters, for odd lengths such as `aba`, and n − 1 gaps, for even ones such as `abba`. The gaps are what is forgotten. O(n²) in the worst case, O(1) memory, ten lines.",
+          "There is also Manacher’s algorithm in O(n). It uses what it already knows, similar to KMP: within a large palindrome the left side is mirrored on the right. In an interview its name and its cost are enough; hardly anybody writes it by heart. For “is it a palindrome?” two pointers from outside are enough, or `s == s[::-1]`. With real sentences first remove everything that is not a letter or a digit, and use `casefold`. For “may I delete one character?” at the first difference try both possibilities."],
+      c: ["key","Go outwards from every middle: characters and gaps between them, 2n − 1."], on: ["pal"], o: {"mem":{"l":"Palindromes","c":["“cbbd”: middle between b and b","b = b, then c ≠ d","“bb”"],"hl":[2]}},
+      f: [["pal","mem","good","b = b, then c ≠ d"]], note: "for l, r in ((i, i), (i, i + 1)): while l >= 0 and r < n and s[l] == s[r]: l -= 1; r += 1", m: ["“cbbd”: middle between b and b","b = b, then c ≠ d","“bb”"] },
+    { tag: "CASE", n: "In real work", h: "What do you use instead of all this?", 
+      p: ["One pattern in a text: `in`, `find`, `count`, `str.replace`. Several patterns: a regular expression with `|`, made with `re.escape` for each; for thousands of them a package with Aho-Corasick, or a trie. Differences between texts: `difflib`. Suggestions while typing: in a small program a sorted list, in a database an index with `LIKE 'pyt%'`, which works because the index is sorted. Search for words in documents: full-text search of the database, or a search engine.",
+          "One trap is special to Python: building text with `+=` in a loop can be O(n²), since text cannot be changed and each time a new one is made. So collect in a list, and at the end `\"\".join(parts)`. Slices copy too: `s[1:]` in a recursion costs O(n) at each level. And characters are not always what a person sees: é can be one or two code points, some emojis are several. Turning such text round with `[::-1]` tears them apart. `unicodedata.normalize` helps with accents."],
+      c: ["key","At work: `in`, `re`, `difflib`, index. Collect parts in a list and `join` them."], on: ["trie"], o: {"mem":{"l":"In real work","c":["s += part, 100,000 times","may copy each time","parts.append(…), \"\".join(parts)"],"hl":[2]}},
+      f: [["trie","mem","good","may copy each time"]], note: "re.compile(\"|\".join(map(re.escape, sorted(words, key=len, reverse=True))))", m: ["s += part, 100,000 times","may copy each time","parts.append(…), \"\".join(parts)"] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“Build me autocomplete.”", 
+      p: ["“How many words, and do new ones arrive? How many suggestions, and in which order: alphabetical or by popularity? Does each key press cause a request?” These questions are worth more than the class. Then two suggestions: “With fixed words a sorted list with `bisect` is enough: O(log n) plus the hits. If words arrive constantly, or suggestions are to be sorted by popularity, I take a trie, and store the best three in each node.”",
+          "Then you write the trie: `_walk`, `insert`, `search`, `starts_with`. Say the costs: O(L) per operation, memory up to the sum of all letters. Then comes the question about the best three in each node: when a word is chosen, go down its way and update the short list in each node. “And with ten million words?” Then no dictionaries: a service such as Redis or a search engine, a cache for the short beginnings, and in the browser wait a little before each request."],
+      c: ["key","Ask about order and changes. Offer the simple way first, then the trie."], on: ["trie"], o: {"mem":{"l":"A task aloud","c":["fixed words","sorted list + bisect","popularity, new words: trie with top 3"],"hl":[2]}},
+      f: [["trie","mem","good","sorted list + bisect"]], note: "node.best = nsmallest(3, {*node.best, word}, key=rank)", m: ["fixed words","sorted list + bisect","popularity, new words: trie with top 3"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Trie: each edge a letter, a mark at the end of each word, O(L) for everything. It pays if you decide letter by letter: jokers, grids, longest beginning. For “is it there?” take a `set`, for beginnings a sorted list. KMP: the table says how much still fits after a failure; the text pointer never goes back; O(n + m). It also finds periods.",
+          "Rolling hash: a number per window, O(1) per step, good for many patterns of the same length and for repetitions; a hit is only a suspicion. Palindromes: from 2n − 1 middles outwards. At work you use `in`, `re`, `difflib`, and an index. And collect text in a list. Test with an empty text, an empty pattern, a pattern longer than the text, all characters the same, and overlapping hits."],
+      c: ["key","Shared beginnings, never go back, a number per window, from the middle outwards."], on: ["trie"], o: {"mem":{"l":"The rules","c":["task about text","is there a tool?","otherwise one of the four ideas"],"hl":[2]}},
+      f: [["trie","mem","good","is there a tool?"]], note: "test: \"\", pattern longer than text, \"aaaa\", overlapping hits", m: ["task about text","is there a tool?","otherwise one of the four ideas"],
+      table: [["Task","Idea"],["beginnings, jokers","trie"],["one pattern, periods","KMP table"],["many patterns of equal length, repetitions","rolling hash"],["palindromes","middle outwards"]] },
+  ],
+  code: { title: 'PYTHON', name: "trie.py", src: `from bisect import bisect_left
+from itertools import islice
+
+END = object()                                           # cannot be confused with any letter
+
+class Trie:
+    def __init__(self, words=()):
+        self.root = {}
+        for w in words:
+            self.insert(w)
+
+    def insert(self, word):
+        node = self.root
+        for ch in word:
+            node = node.setdefault(ch, {})
+        node[END] = True
+
+    def _walk(self, prefix):
+        node = self.root
+        for ch in prefix:
+            if ch not in node:
+                return None
+            node = node[ch]
+        return node
+
+    def __contains__(self, word):
+        node = self._walk(word)
+        return node is not None and END in node
+
+    def starts_with(self, prefix):
+        return self._walk(prefix) is not None
+
+    def suggest(self, prefix):
+        stack = [(prefix, node)] if (node := self._walk(prefix)) else []
+        while stack:
+            text, node = stack.pop()
+            if END in node:
+                yield text
+            stack += [(text + ch, node[ch]) for ch in sorted((c for c in node if c is not END), reverse=True)]
+
+    def match(self, pattern):                            # "." stands for any letter
+        nodes = [("", self.root)]
+        for ch in pattern:
+            nodes = [(t + c, n[c]) for t, n in nodes for c in n if c is not END and ch in (c, ".")]
+        return sorted(t for t, n in nodes if END in n)
+
+    def longest(self, text):                             # longest word at the beginning of text
+        node, found = self.root, None
+        for i, ch in enumerate(text, 1):
+            if ch not in node:
+                break
+            node = node[ch]
+            if END in node:
+                found = text[:i]
+        return found
+
+words = ["car", "card", "care", "cat", "dog", "bat", "bet"]
+t = Trie(words)
+print("car" in t, "ca" in t, t.starts_with("ca"), t.starts_with("cx"))
+print("suggestions for car:", list(t.suggest("car")), "| first two for c:", list(islice(t.suggest("c"), 2)))
+print("b.t:", t.match("b.t"), "| ca.:", t.match("ca."))
+codes = Trie(["49", "4930", "44", "1"])
+print("telephone code:", codes.longest("493012345"), codes.longest("4989777"), codes.longest("777"))
+
+def by_bisect(words, prefix):                            # the same with a sorted list
+    i = bisect_left(words, prefix)
+    while i < len(words) and words[i].startswith(prefix):
+        yield words[i]
+        i += 1
+print("sorted list:", list(by_bisect(sorted(words), "car")))`, out: `True False True False
+suggestions for car: ['car', 'card', 'care'] | first two for c: ['car', 'card']
+b.t: ['bat', 'bet'] | ca.: ['car', 'cat']
+telephone code: 4930 49 None
+sorted list: ['car', 'card', 'care']
+` },
+  codes: [{ title: 'PYTHON', name: "search.py", src: `def lps(p):
+    table, k = [0] * len(p), 0
+    for i in range(1, len(p)):
+        while k and p[i] != p[k]:
+            k = table[k - 1]                             # a shorter beginning may still fit
+        if p[i] == p[k]:
+            k += 1
+        table[i] = k
+    return table
+
+def kmp(text, p):
+    if not p:
+        return
+    table, k = lps(p), 0
+    for i, ch in enumerate(text):                        # i never goes back
+        while k and ch != p[k]:
+            k = table[k - 1]
+        if ch == p[k]:
+            k += 1
+        if k == len(p):
+            yield i - k + 1
+            k = table[k - 1]                             # overlapping hits count too
+print("table:", lps("ababc"), lps("aaaa"), lps("abcabcabc"))
+print("hits:", list(kmp("ababababcab", "ababc")), list(kmp("aaaa", "aa")), "| str.count finds", "aaaa".count("aa"))
+
+def compared(text, p):                                   # comparisons of the simple search
+    n = 0
+    for i in range(len(text) - len(p) + 1):
+        for a, b in zip(text[i:], p):
+            n += 1
+            if a != b:
+                break
+    return n
+print("simple search, bad case:", compared("a" * 5000, "a" * 50 + "b"), "comparisons for 5000 characters")
+
+def period(s):
+    p = len(s) - lps(s)[-1]
+    return s[:p] if len(s) % p == 0 else s
+print("smallest part:", period("abcabcabc"), period("abcab"), period("aaaa"))
+print("rotation:", (lambda a, b: len(a) == len(b) and b in a + a)("waterbottle", "erbottlewat"))`, out: `table: [0, 0, 1, 2, 0] [0, 1, 2, 3] [0, 0, 0, 1, 2, 3, 4, 5, 6]
+hits: [4] [0, 1, 2] | str.count finds 2
+simple search, bad case: 252450 comparisons for 5000 characters
+smallest part: abc abcab a
+rotation: True
+` }, { title: 'PYTHON', name: "hash_and_palindromes.py", src: `B, M = 257, (1 << 61) - 1
+
+def windows(text, m, base=B, mod=M):                     # (position, number) for each window
+    if m > len(text):
+        return
+    high, h = pow(base, m - 1, mod), 0
+    for i, ch in enumerate(text):
+        if i >= m:
+            h -= ord(text[i - m]) * high                 # away with the first digit
+        h = (h * base + ord(ch)) % mod
+        if i >= m - 1:
+            yield i - m + 1, h
+
+def find_many(text, patterns):                           # all of the same length
+    m = len(patterns[0])
+    numbers = {next(windows(p, m))[1]: p for p in patterns}
+    return [(i, text[i:i + m]) for i, h in windows(text, m) if h in numbers and text[i:i + m] == numbers[h]]
+print("many patterns:", find_many("the cat sat on the mat", ["cat", "mat", "dog", "sat"]))
+
+def longest_repeat(text):
+    def repeated(m):
+        seen = {}
+        for i, h in windows(text, m):
+            if any(text[j:j + m] == text[i:i + m] for j in seen.get(h, ())):
+                return text[i:i + m]
+            seen.setdefault(h, []).append(i)
+        return ""
+    lo, hi, best = 1, len(text) - 1, ""
+    while lo <= hi:                                      # a longer one contains shorter ones
+        mid = (lo + hi) // 2
+        if found := repeated(mid):
+            best, lo = found, mid + 1
+        else:
+            hi = mid - 1
+    return best
+print("longest repeated part:", repr(longest_repeat("to be or not to be")), repr(longest_repeat("abc")))
+
+seen, clash = {}, None
+for i, h in windows("the quick brown fox jumps", 3, base=257, mod=101):
+    if h in seen and clash is None:
+        clash = (seen[h], "the quick brown fox jumps"[i:i + 3], h)
+    seen.setdefault(h, "the quick brown fox jumps"[i:i + 3])
+print("small prime 101, collision:", clash)
+
+def longest_palindrome(s):
+    best = ""
+    for i in range(len(s)):
+        for l, r in ((i, i), (i, i + 1)):                # a character, or a gap, as the middle
+            while l >= 0 and r < len(s) and s[l] == s[r]:
+                l, r = l - 1, r + 1
+            if r - l - 1 > len(best):
+                best = s[l + 1:r]
+    return best
+print("palindromes:", longest_palindrome("babad"), longest_palindrome("cbbd"), longest_palindrome("forgeeksskeegfor"))
+clean = [c for c in "A man, a plan, a canal: Panama".casefold() if c.isalnum()]
+print("sentence:", clean == clean[::-1])`, out: `many patterns: [(4, 'cat'), (8, 'sat'), (19, 'mat')]
+longest repeated part: 'to be' ''
+small prime 101, collision: ('bro', 'wn ', 33)
+palindromes: bab bb geeksskeeg
+sentence: True
+` }],
+  quiz: [["In a trie the way for “ca” exists. Is “ca” therefore a stored word?",["Yes, always","Only if the node has the mark for the end of a word","Only if it has no children"],1,"Otherwise it is merely the beginning of other words, such as “cat”."],["What does KMP do after a failure?",["It begins again one character further on in the text","It uses the table to go on with a shorter beginning, and never goes back in the text","It sorts the pattern"],1,"That is why it stays linear: O(n + m)."],["The rolling hash of a window equals that of the pattern. What do you know?",["It is a hit","It is surely no hit","It could be a hit, so compare the characters"],2,"Different windows can have the same number."]],
+  cheat: ["Trie: `node = node.setdefault(ch, {})`, mark at the end. Search O(L). Way without mark = only a beginning.","“Is it there?” → `set`. Words with this beginning → sorted list + `bisect_left` + `startswith`.","Trie pays for jokers, grids, the longest beginning, many patterns.","KMP: `while k and ch != p[k]: k = lps[k-1]`; `if ch == p[k]: k += 1`. O(n + m).","Period: `n - lps[-1]`, if it divides n. Rotation: `len(a) == len(b) and b in a + a`.","Rolling hash: `h = ((h - first*high)*B + new) % M`. Equal number → compare the text.","Palindromes: middles `(i, i)` and `(i, i+1)`, outwards, O(n²). Manacher: O(n).","At work: `in`, `find`, `re`, `difflib`. Collect parts, then `\"\".join(parts)`."],
+}),
+/* == end tries-strings == */
 };
