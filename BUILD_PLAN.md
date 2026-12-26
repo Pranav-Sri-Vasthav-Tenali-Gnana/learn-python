@@ -241,3 +241,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `seq` in js/plays/lib.js takes column **numbers**, and the caption stands before the state: `[0, 1, 'label', 'caption', 'bad']`. With names checkplays finds nothing, only walkplays does.
 - A class body `reverse(self, name, **kwargs)` clashes with a key called `name`: write `name, /`.
 - In a session that was started in a worktree the Write tool refuses files of the main checkout: write the texts under the worktree and copy them. Helpers in drafts/bin: `t43.sh` (run the lesson), `l43.sh` (build and check), `s43.sh` (commit and push), `x43.py` (`@PRE@`, `@PREAUTH@`, `@TAB@` for the Django lines). m43b can use them, after the paths in `l43.sh` and `t43.sh` are changed.
+
+## Gotchas from S19 (m42, m40)
+- `drafts/bin/l19.sh <module> <lesson>`: author, then all checks in parallel (3.14, 3.15, the library Python, dup-ids), about 10 s. Count 13 `#STEP` and 13 `= play` first.
+- Flask in one file with `app.test_client()` runs without a server. After the first request no route can be added. Under an open app context Flask 3.1 shares `g` between requests. `flask[async]` (asgiref) is not installed: async views only as `norun`.
+- A custom Werkzeug converter ties with `<slug>`: give it `weight = 50`. `.html.j2` is not autoescaped. Flask writes dates in JSON as HTTP dates. `from_prefixed_env` reads JSON: a key made of digits becomes an int.
+- `scrypt:2:8:1` fails in OpenSSL (memory limit), `scrypt:1024:8:1` is a quick hash for demos.
+- The real `redis` client works against a tiny RESP server in `socketserver` (25 lines, see `redis-python`), so no fake library is needed.
+- Tests with threads: let them meet by a counter or a `Barrier`, never by short sleeps, or they fail when the checks run in parallel.
