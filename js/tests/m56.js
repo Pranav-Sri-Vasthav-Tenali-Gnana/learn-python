@@ -522,4 +522,132 @@ assert fill_group(d2, "g", "x")["x"].tolist() == [1.0, 1.0, 10.0, 20.0, 15.0]`, 
     return df.assign(**{col: df[col].fillna(per_group).fillna(df[col].median())})`, {"lib":"pandas 2.2"}],
 ],
 /* == end pandas-groupby == */
+/* == pandas-merge-reshape == */
+'pandas-merge-reshape': [
+  ["m", "What does `a.merge(b, on=\"k\")` do with rows of `a` that have no partner?", ["They are dropped","They get holes","They raise an error","They are put at the end"], 0, "The default is how=\"inner\"."],
+  ["m", "You want to keep all orders and add the name of the customer. Which call?", ["`customers.merge(orders, on=\"cust\")`","`orders.merge(customers, on=\"cust\")`","`orders.merge(customers, on=\"cust\", how=\"left\")`","`pd.concat([orders, customers])`"], 2, "left keeps all rows of the table that you count."],
+  ["m", "Key 5 occurs twice on the left and four times on the right. How many rows for it does an inner join give?", ["2","8","6","4"], 1, "Each with each: 2 × 4."],
+  ["m", "After a left join the sum of the takings is larger than before. What is the cause?", ["Rounding errors","Rows without a partner were added","The columns were swapped","The key occurs several times in the right table"], 3, "Fan-out: each order appears once per partner."],
+  ["m", "What does `validate=\"many_to_one\"` check?", ["That each key occurs at most once on the right","That every key finds a partner","That both tables have the same length","That each key occurs at most once on the left"], 0, "Otherwise there is a MergeError."],
+  ["m", "What does `indicator=True` add?", ["The number of partners","The name of the table","A column that says whether a row comes from both sides or only one","An error for missing partners"], 2, "`_merge` with both, left_only, right_only."],
+  ["m", "How do you find orders whose customer does not exist?", ["`orders.merge(customers, how=\"inner\")`","`orders[~orders[\"cust\"].isin(customers[\"cust\"])]`","`orders[orders[\"cust\"].isna()]`","`customers[~customers[\"cust\"].isin(orders[\"cust\"])]`"], 1, "An anti-join. The last answer finds customers without orders."],
+  ["m", "What happens in pandas when missing keys stand on both sides of a merge?", ["They never match, as in SQL","An error","They are always removed","They match each other"], 3, "So take rows without a key out beforehand."],
+  ["m", "Why should you not repair a fan-out with `drop_duplicates()`?", ["The rows differ, and real equal rows would be lost","It is too slow","It changes the types","drop_duplicates works only with one column"], 0, "Repair the cause: one row per key on the right before the join."],
+  ["m", "What is wrong with `df = pd.concat([df, part])` in a loop over 1,000 files?", ["concat can join only two tables","The order of the rows is lost","Everything collected so far is copied in each round","The columns are sorted"], 2, "Collect the parts in a list and call concat once."],
+  ["m", "How does `pd.concat` match the columns of two tables?", ["By position","By name","By type","By the first row"], 1, "A renamed column gives two half-empty columns."],
+  ["m", "What does “long form” mean?", ["A table with many columns","A table without an Index","A sorted table","Each observation is a row, each variable a column"], 3, "The month stands in a column, not in the column names."],
+  ["m", "Which method turns the columns jan, feb, mar into rows?", ["melt","pivot","unstack","concat"], 0, "`id_vars` names the columns that stay."],
+  ["m", "What is the difference between `pivot` and `pivot_table`?", ["pivot is the older name","pivot_table cannot have holes","pivot only rearranges, pivot_table also aggregates","pivot adds up, pivot_table takes the mean"], 2, "So pivot raises an error if a pair occurs twice."],
+  ["m", "What is the default of `aggfunc` in `pivot_table`?", ["sum","mean","count","first"], 1, "It is noticed only when a pair occurs more than once."],
+  ["m", "What do you use `merge_asof` for?", ["For joins without a key","For very large tables","For keys with spelling mistakes","To find the last value before or at a point in time"], 3, "Prices, exchange rates, measurements with different clocks."],
+  ["m", "What must be true for `merge_asof`?", ["Both tables are sorted by the time key","Both tables have the same length","The times fit exactly","The key is the Index"], 0, "Otherwise: “left keys must be sorted”."],
+  ["m", "Which statement about `orders[\"cust\"].map(customers.set_index(\"cust\")[\"name\"])` is true?", ["It can multiply rows","It drops orders without a customer","The number of rows always stays the same","It needs sorted keys"], 2, "Unknown ones become NaN, a double key in the Index raises an error."],
+  ["m", "You leave out `on` in `merge`. What does pandas use as the key?", ["The Index","All columns with the same names in both tables","The first column","Nothing, it pairs each with each"], 1, "A new column in both tables then changes the join."],
+  ["m", "Which check belongs after each left join?", ["Is the result sorted?","Are all columns float?","Is the Index a RangeIndex?","Are the number of rows and the sum the same as before?"], 3, "Both change with a fan-out."],
+  ["o", `import pandas as pd
+a = pd.DataFrame({"k": [1, 2, 3]})
+b = pd.DataFrame({"k": [2, 3, 3, 4], "v": [5, 6, 7, 8]})
+print([len(a.merge(b, on="k", how=h)) for h in ("inner", "left", "right", "outer")])`, ["[2, 3, 4, 5]","[3, 4, 4, 5]","[3, 3, 4, 5]","[3, 4, 4, 7]"], 1, "Key 3 has two partners. inner: 2, 3, 3. left additionally 1, right additionally 4.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+o = pd.DataFrame({"c": [1, 1, 2], "e": [10, 20, 30]})
+t = pd.DataFrame({"c": [1, 1], "tag": ["a", "b"]})
+m = o.merge(t, on="c", how="left")
+print(len(m), m["e"].sum(), m["tag"].isna().sum())`, ["3 60 1","4 60 0","5 90 1","5 90 0"], 2, "The orders of customer 1 double: 2 × (10 + 20) + 30.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.DataFrame({"k": [1.0, None, None], "x": [1, 2, 3]})
+b = pd.DataFrame({"k": [1.0, None], "y": [7, 8]})
+print(len(a.merge(b, on="k")), len(a.dropna().merge(b, on="k")))`, ["3 1","1 1","5 1","3 3"], 0, "Missing keys match each other in pandas.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.DataFrame({"k": [1, 2]})
+b = pd.DataFrame({"k": [1], "n": [5]})
+m = a.merge(b, on="k", how="left")
+print(m["n"].tolist(), m["n"].dtype, a["k"].map(b.set_index("k")["n"]).tolist())`, ["[5, nan] int64 [5, nan]","[5] int64 [5]","[5.0, 0.0] float64 [5.0, 0.0]","[5.0, nan] float64 [5.0, nan]"], 3, "The hole turns the whole numbers into decimals, with map as well.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.DataFrame({"k": [1], "euro": [5]})
+b = pd.DataFrame({"k": [1], "euro": [6]})
+print(a.merge(b, on="k").columns.tolist(), len(a.merge(b)), a.merge(b, on="k", suffixes=("", "_b")).columns.tolist())`, ["['k', 'euro', 'euro'] 1 ['k', 'euro', 'euro_b']","['k', 'euro_x', 'euro_y'] 0 ['k', 'euro', 'euro_b']","['k', 'euro_x', 'euro_y'] 1 ['k', 'euro', 'euro_b']","['k', 'euro_x', 'euro_y'] 0 ['k', 'euro_b']"], 1, "Without on, k and euro together are the key, and 5 is not 6.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.DataFrame({"x": [1, 2]})
+b = pd.DataFrame({"x": [3], "y": [4]})
+c = pd.concat([a, b])
+print(c.index.tolist(), c["y"].isna().sum(), len(c.loc[0]))`, ["[0, 1, 0] 2 2","[0, 1, 2] 2 1","[0, 1, 0] 0 2","[0, 1, 0] 2 1"], 0, "The label 0 occurs twice, so loc[0] gives two rows.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+w = pd.DataFrame({"n": ["A", "B"], "q1": [1, 2], "q2": [3, 4]})
+m = w.melt(id_vars="n", var_name="q", value_name="v")
+print(m.shape, m["v"].tolist())`, ["(4, 3) [1, 3, 2, 4]","(2, 3) [1, 2]","(4, 3) [1, 2, 3, 4]","(4, 2) [1, 2, 3, 4]"], 2, "Column by column below each other: first all of q1, then q2.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+d = pd.DataFrame({"a": ["x", "x", "y"], "b": ["p", "p", "p"], "v": [2, 4, 9]})
+print(d.pivot_table(index="a", columns="b", values="v")["p"].tolist(), d.pivot_table(index="a", columns="b", values="v", aggfunc="sum")["p"].tolist())`, ["[6.0, 9.0] [6, 9]","[3.0, 9.0] [6, 9]","[3.0, 9.0] [2, 9]","[2.0, 9.0] [6, 9]"], 1, "The default is the mean.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+d = pd.DataFrame({"m": ["jan", "feb", "mar"], "n": ["A", "A", "A"], "v": [1, 2, 3]})
+print(d.pivot(index="n", columns="m", values="v").columns.tolist(), d.pivot(index="n", columns="m", values="v")[["jan", "mar"]].values.tolist())`, ["['jan', 'feb', 'mar'] [[1, 3]]","['feb', 'jan', 'mar'] [[1], [3]]","['jan', 'feb', 'mar'] [[1, 2, 3]]","['feb', 'jan', 'mar'] [[1, 3]]"], 3, "Sorted by the alphabet. With a list you give the order.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.DataFrame({"t": [1, 5, 10], "q": [1, 1, 1]})
+p = pd.DataFrame({"t": [2, 5, 8], "price": [20, 50, 80]})
+print(pd.merge_asof(s, p, on="t")["price"].tolist())`, ["[nan, 50.0, 80.0]","[20.0, 50.0, 80.0]","[nan, 20.0, 80.0]","[nan, 50.0, nan]"], 0, "The last price before or at the time. Before 2 there is none.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.DataFrame({"k": [1, 2, 2]})
+b = pd.DataFrame({"k": [2, 3]})
+m = a.merge(b, on="k", how="outer", indicator=True)
+print(m["_merge"].value_counts().to_dict())`, ["{'both': 1, 'left_only': 1, 'right_only': 1}","{'left_only': 2, 'both': 1, 'right_only': 1}","{'both': 2, 'left_only': 1, 'right_only': 1}","{'both': 2, 'left_only': 2, 'right_only': 1}"], 2, "Both rows with 2 have found their partner.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.DataFrame({"k": [1, 2]})
+b = pd.DataFrame({"k": [1, 1], "v": [3, 4]})
+try:
+    a.merge(b, on="k", validate="m:1")
+    print("fine")
+except pd.errors.MergeError as e:
+    print("not a many-to-one merge" in str(e), len(a.merge(b, on="k", validate="1:m")))`, ["fine","True 2","False 2","True 3"], 1, "On the right 1 occurs twice. As one-to-many the join is allowed.", {"lib":"pandas 2.2"}],
+  ["t", "Explain fan-out in a join and how you avoid it.", "A join pairs each row on the left with every row on the right that has the same key. If the key occurs several times on the right, the rows on the left are multiplied, and sums over their columns become too large, without any error. I avoid it by asking before the join what one row of the right table stands for. If necessary I reduce it to one row per key, for example the newest address or a sum per customer. In the call I write validate=\"many_to_one\", and afterwards I compare the number of rows and the sum with the values before. drop_duplicates on the result is not a repair."],
+  ["t", "Which kinds of join are there, and which one do you take when?", "inner keeps only rows with a partner on both sides; I use it when rows without a partner have no meaning. left keeps all rows of the left table and fills missing partners with holes; this is my usual choice when I add information to a table that I then count. right is the mirror image, which I avoid by swapping the tables. outer keeps everything and is good for comparing two tables, above all with indicator=True. An anti-join, rows without a partner, I write with isin and ~. cross pairs each with each and is rarely wanted."],
+  ["t", "A left join yields empty columns for all rows. How do you look for the cause?", "I take one key from the left table and search for it in the right one, printed with repr, so that blanks and types are visible. Typical causes: leading zeros were lost when reading, one side is text and the other a number that was converted, capital letters, blanks at the end, accents in two Unicode forms, or an id in another system of numbers. I look at the dtypes, the lengths of the texts and the share with isin().mean(). Then I clean both sides with the same function before the join, and check the share again in the program so that it is noticed next time."],
+  ["t", "What is tidy data, and why is it worth the effort?", "Each variable is a column, each observation is a row, and each kind of observation has a table of its own. If months or categories are column names, the names contain data, and every evaluation needs a loop over columns. In the long form the same few tools work for everything: filter, groupby, merge, plots. New months or categories are new rows and need no change in the program. The table becomes longer and repeats some values, which categories and Parquet compensate. For people I make it wide again at the end with pivot_table."],
+  ["t", "How do you combine 500 CSV files into one table?", "I read each file in a function that names types and columns, check that the columns are as expected, and add a column with the name of the file so that errors can be traced. The results are collected in a list, and pd.concat is called once with ignore_index=True. Calling concat in the loop would copy everything collected so far each time. Afterwards I check the number of rows against the sum of the parts, look for unexpected new columns and for duplicates between the files. If the result does not fit into memory, I write Parquet files and evaluate them with a tool such as DuckDB or Polars."],
+  ["t", "What is the difference between merge, join, concat and map?", "merge joins two tables by the values of key columns, as in SQL, and can multiply rows. join is a shorter form that uses the Index and by default is a left join. concat puts tables below or next to each other; below, columns are matched by name, next to each other the rows are matched by label. map looks up a single value per row in a Series or a dictionary, so the number of rows stays the same, and it is my choice if I need only one column. In all of them it is worth checking the keys for uniqueness beforehand."],
+  ["t", "Two tables are to be compared: yesterday's and today's list of customers. How do you find what has changed?", "I first check that the customer number is unique in both. Then I do an outer join by the number with indicator=True and suffixes such as _old and _new. left_only are customers who disappeared, right_only are new ones. For both I compare column by column, taking care that two missing values count as equal, for example with ne and a condition for isna on both sides. The result is a list of number, column, old value and new value. Alternatively I set the number as index, select the common ones and use DataFrame.compare, which shows only differences."],
+  ["t", "Sales have a time, exchange rates change every few hours. How do you join them?", "There are no equal keys, so an ordinary merge does not work. I want the last rate that was known at the time of the sale. For this I sort both tables by time and use pd.merge_asof with on=\"time\" and by=\"currency\", so that each currency is looked up separately. direction stays \"backward\", because a later rate was not known yet. With tolerance I exclude rates that are too old, and I check the holes that result. Both time columns must have the same time zone and resolution. In SQL a lateral join or a window function would do this."],
+  ["t", "When do you aggregate before a join, and when after it?", "If I need totals of a table with several rows per key, such as the sum of orders per customer, I aggregate it first and join the result, which has one row per key. Then the join cannot multiply anything, it is smaller and faster, and I can check it with validate as one-to-one. If I want to group by a property that comes only from the other table, for example takings per city, I must join first, many-to-one, and then group. The dangerous case is two tables with several rows per key, such as orders and visits: each must be aggregated separately first."],
+  ["t", "How do you explain a wrong total in a report that has worked for months?", "Something in the data has changed, not in the code. I compare the number of rows and the sum after each step with an earlier run. Often a key that used to be unique now occurs twice, for example because a customer has been given a second address, and a join multiplies the rows. Or a new spelling finds no partner and an inner join drops rows. A pivot_table without aggfunc has calculated the mean unnoticed as long as each pair occurred only once. I repair the cause and add validate, checks of the totals and an explicit aggfunc, so that it fails loudly next time."],
+  ["c", "How many rows?", "Plain Python: write `join_size(left, right, how=\"inner\")`. `left` and `right` are lists of keys. Calculate, **without** carrying out the join, how many rows the result has for `\"inner\"`, `\"left\"` and `\"outer\"`. `None` never finds a partner here, as in SQL.", `def join_size(left, right, how="inner"):
+    return len(set(left) & set(right))`, `L, R = [10, 11, 10, 99], [10, 10, 11, 12]
+assert join_size(L, R) == 5, join_size(L, R)
+assert join_size(L, R, "left") == 6
+assert join_size(L, R, "outer") == 7
+assert join_size([None, None], [None]) == 0
+assert join_size([None, None], [None], "left") == 2 and join_size([None, None], [None], "outer") == 3
+assert join_size([1] * 100_000, [1] * 100_000) == 10_000_000_000, "count, do not join"`, `from collections import Counter
+
+def join_size(left, right, how="inner"):
+    a, b = Counter(left), Counter(right)
+    pairs = {k for k in a if k is not None and k in b}
+    size = sum(a[k] * b[k] for k in pairs)
+    if how in ("left", "outer"):
+        size += sum(n for k, n in a.items() if k not in pairs)
+    if how == "outer":
+        size += sum(n for k, n in b.items() if k not in pairs)
+    return size`],
+  ["c", "Newest address", "Write `with_city(orders, addresses)`. `addresses` has the columns `cust`, `city`, `since` and can contain several addresses per customer; only the one with the newest `since` counts. The result has exactly the rows and the order of `orders`, all its columns and additionally `city`. Orders without an address stay, with a hole.", `def with_city(orders, addresses):
+    return orders.merge(addresses, on="cust")`, `import pandas as pd
+o = pd.DataFrame({"order": [1, 2, 3, 4], "cust": [11, 10, 10, 99], "euro": [20, 50, 30, 70]})
+a = pd.DataFrame({"cust": [10, 10, 11], "city": ["Bonn", "Ulm", "Köln"], "since": [2024, 2019, 2021]})
+r = with_city(o, a)
+assert r.columns.tolist() == ["order", "cust", "euro", "city"], r.columns.tolist()
+assert r["order"].tolist() == [1, 2, 3, 4] and r["euro"].sum() == 170
+assert r["city"].tolist()[:3] == ["Köln", "Bonn", "Bonn"] and pd.isna(r["city"].tolist()[3])
+assert len(a) == 3`, `def with_city(orders, addresses):
+    newest = addresses.sort_values("since").drop_duplicates("cust", keep="last")[["cust", "city"]]
+    return orders.merge(newest, on="cust", how="left", validate="many_to_one")`, {"lib":"pandas 2.2"}],
+  ["c", "From wide to a report", "`wide` has a column `name` and further columns such as `tea_2025`, `latte_2026` with numbers or holes. Write `per_year(wide)`: a table with the drinks as Index (sorted), the years as columns (whole numbers, ascending) and the **sum** over all names. Missing combinations are 0.", `def per_year(wide):
+    return wide.set_index("name").sum()`, `import pandas as pd
+w = pd.DataFrame({"name": ["Ada", "Ben"], "tea_2026": [1, 2], "latte_2025": [5, None], "tea_2025": [4, 4]})
+r = per_year(w)
+assert r.index.tolist() == ["latte", "tea"] and r.columns.tolist() == [2025, 2026], (r.index.tolist(), r.columns.tolist())
+assert r.values.tolist() == [[5, 0], [8, 3]], r.values.tolist()
+assert w.shape == (2, 4)`, `def per_year(wide):
+    long = wide.melt(id_vars="name", var_name="key", value_name="n")
+    parts = long["key"].str.split("_", expand=True)
+    long["drink"], long["year"] = parts[0], parts[1].astype(int)
+    return long.pivot_table(index="drink", columns="year", values="n", aggfunc="sum", fill_value=0)`, {"lib":"pandas 2.2"}],
+],
+/* == end pandas-merge-reshape == */
 };
