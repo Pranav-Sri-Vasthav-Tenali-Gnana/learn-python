@@ -1,0 +1,67 @@
+// Hand-made scenes for m60: one play() per step. See js/plays/lib.js.
+import { play, cell, dot, belt, chain, tour, flow, box, inn, say, bars, bits, obj, choose, results, rows, lanes, seq, net, pipe, pairs, stairs, grow, GREEN, GREY, AMB, VIO, RED, S, BAD } from './lib.js';
+
+/* ---------- llm-sdk-python ---------- */
+const lsSetup = play(r => {
+  cell(r, 'a', 'Where is parcel 81?', 200, 80, 190, 'acc2'); cell(r, 'b', 'your service', 480, 80, 140); cell(r, 'c', 'model', 740, 80, 110, 'hot'); r.go('a', 'b', ''); r.go('b', 'c', 'JSON'); r.beat('Seen from your code a model is an HTTP API.');
+  ['slow: seconds', 'paid per call', 'often full', 'varies', 'forgets all'].forEach((t, i) => { cell(r, 'h' + i, t, 130 + i * 185, 190, 160, 'bad'); r.beat(['Seconds, sometimes minutes.', 'By the length of input and output.', '429 and 529 are part of every day.', 'The same question, another answer.', 'It remembers nothing at all.'][i], null, BAD); });
+  const q = r.arr('q', ['question 1', 'answer 1', 'question 2', 'answer 2', 'question 3'], 130, 310, { w: 180, idx: false }); q.mark([0, 1, 2, 3], 'hot'); q.mark(4, 'good'); r.beat('So the whole conversation is sent again with each question.');
+});
+const lsCall = play(r => {
+  obj(r, 'q', 'messages.create', [['model', '"claude-…"'], ['max_tokens', '1000'], ['system', 'your rules'], ['messages', '[user, …]']], 230, 140, 280); r.beat('A request has four parts that you always need.'); cell(r, 'm', 'model', 560, 140, 110, 'hot'); r.go('q', 'm', ''); obj(r, 'a', 'Message', [['content', '[blocks]'], ['stop_reason', 'end_turn'], ['usage', '420 / 9']], 820, 140, 230, 'good'); r.go('m', 'a', ''); r.beat('Back comes a typed object, not a string.');
+  cell(r, 'n', 'new client per request: a TLS handshake each time', 330, 310, 420, 'bad'); r.beat('A client holds a pool of connections.', null, BAD); cell(r, 'o', 'one client per process', 760, 310, 220, 'good'); r.beat('So create it once.'); cell(r, 'k', 'key: from the environment', 270, 390, 240, 'good'); cell(r, 'c', 'model name: in the configuration', 660, 390, 290, 'good'); r.beat('And neither the key nor the model name stands in the code.');
+});
+const lsResponse = play(r => {
+  const c = r.arr('c', ['thinking', 'text', 'tool_use'], 260, 80, { w: 160, idx: false }); r.tag('l', 'content', 130, 80, 'dim'); r.beat('The answer is a list of blocks of different types.'); cell(r, 'x', 'content[0].text', 300, 180, 170, 'bad'); r.go('c0', 'x', '', 'bad'); r.beat('The first block is not always text: AttributeError.', null, BAD); r.del('x'); c.mark(1, 'good'); r.beat('So take those with the type text.');
+  [['end_turn', 'use it', 'good'], ['max_tokens', 'cut off in the middle!', 'bad'], ['tool_use', 'call a function', 'hot'], ['refusal', 'your own friendly text', 'hot']].forEach(([a, b, s], i) => { cell(r, 's' + i, a, 300, 200 + i * 55, 150, ''); cell(r, 't' + i, b, 600, 200 + i * 55, 220, s); r.go('s' + i, 't' + i, ''); r.beat(['Finished.', 'Status 200 and half an answer. Nobody warns you.', 'It wants something from you.', 'It declines.'][i], null, s === 'bad' ? BAD : S); });
+});
+const lsAsync = play(r => {
+  const L = lanes(r, 'l', ['thread', 'async'], { x: 170, y: 80, dy: 90, T: 10, w: 780 }); L.put(0, 0, 4.8, 'waits 8 s', 'bad'); L.put(0, 4.8, 9.6, 'next one waits', 'bad'); r.beat('A thread does nothing while it waits.', null, BAD); [0, .4, .8, 1.2].forEach((t, i) => L.put(1, t * 2, t * 2 + .5, 'ask', 'good')); L.put(1, 3.2, 9.6, 'one process waits for hundreds', 'good'); r.beat('With await one process waits for all of them at once.');
+  cell(r, 'g', 'gather: 10,000 at once', 230, 300, 220, 'bad'); cell(r, 'e', '429  429  429', 520, 300, 150, 'bad'); r.go('g', 'e', '', 'bad'); r.beat('But gather over everything is a storm.', null, BAD); r.set('g', { v: '10,000 mails', s: '' }); r.set('e', { v: 'Semaphore(8)', s: 'good' }); cell(r, 'o', 'eight on their way', 800, 300, 180, 'good'); r.go('e', 'o', ''); r.beat('A semaphore lets eight through.'); cell(r, 'b', 'has time until tomorrow: batch, half the price', 500, 390, 400, 'good'); r.beat('And what has time goes to the batch interface.');
+});
+const lsWait = play(r => {
+  const L = lanes(r, 'l', ['whole', 'streamed'], { x: 180, y: 90, dy: 110, T: 10, w: 760 }); L.put(0, 0, 8, 'nothing to see', 'bad'); L.put(0, 8, 9.8, 'answer', 'good'); r.beat('Without streaming: eight seconds of a spinning wheel.', null, BAD); cell(r, 'x', 'reload: a second paid call', 700, 145, 250, 'bad'); r.beat('The customer reloads, and you pay twice.', null, BAD);
+  L.put(1, 0, .8, '', 'hot'); ['Your', 'parcel', 'is', 'in Kiel', '…'].forEach((t, i) => L.put(1, .8 + i * 1.44, .8 + (i + 1) * 1.44, t, 'good')); r.beat('Streamed: the first word is there after a moment.'); r.tag('t', 'what counts: time to the first token', 480, 260, 'good'); r.beat('The last word comes just as late, and yet it feels quick.');
+  cell(r, 'p', 'proxy: 60 s without a byte', 280, 350, 250, 'hot'); cell(r, 'c', 'connection cut', 620, 350, 160, 'bad'); r.go('p', 'c', '', 'bad'); r.beat('And long silent connections are cut. A stream is never silent.', null, BAD);
+});
+const lsStream = play(r => {
+  [['message_start', 'input tokens', ''], ['content_block_delta', '"Your par"', 'good'], ['content_block_delta', '"cel is "', 'good'], ['message_delta', 'stop_reason, output tokens', 'hot']].forEach(([a, b, s], i) => { cell(r, 'e' + i, a, 200, 60 + i * 50, 210, s); r.tag('d' + i, b, 440, 60 + i * 50, 'dim'); r.beat(['The stream begins with the input tokens.', 'Then the text, a few letters each time.', 'And again.', 'At the very end: why it stopped, and what it cost.'][i]); });
+  cell(r, 'n', '…"cel i', 180, 310, 120, 'bad'); cell(r, 'm', 's "}} ⏎⏎', 320, 310, 120, 'bad'); r.beat('The network cuts wherever it likes.', null, BAD); cell(r, 'b', 'buffer until the empty line', 600, 310, 250, 'good'); r.go('m', 'b', ''); cell(r, 'o', '"cel is "', 860, 310, 130, 'good'); r.go('b', 'o', ''); r.beat('So collect until the empty line has come.');
+  cell(r, 'z', 'broken off: half a text, no stop_reason', 330, 400, 350, 'bad'); r.beat('If the stream breaks, the stop reason is missing.', null, BAD); cell(r, 'g', 'customer gone: end async with', 740, 400, 270, 'good'); r.beat('If the customer goes, close it. Then nothing more is written.');
+});
+const lsRetry = play(r => {
+  ['429', '500', '529', 'no line'].forEach((t, i) => cell(r, 'a' + i, t, 160 + i * 110, 70, 95, 'hot')); r.tag('l', 'passes: repeat', 740, 70, 'good'); r.beat('A crowd or their fault: that passes.'); ['400', '401', '404'].forEach((t, i) => cell(r, 'b' + i, t, 160 + i * 110, 130, 95, 'bad')); r.tag('m', 'your fault: never repeat', 700, 130, 'bad'); r.beat('Your fault stays, however often you ask.', null, BAD);
+  const L = lanes(r, 'k', ['attempts'], { x: 180, y: 220, T: 10, w: 760 }); L.put(0, 0, 1, '529', 'bad'); L.put(0, 1, 1.8, 'wait', ''); L.put(0, 1.8, 2.8, '429', 'bad'); r.beat('First a short pause. The second time the server says: retry-after 7.'); L.put(0, 2.8, 8.6, 'wait seven seconds', ''); L.put(0, 8.6, 9.8, '200', 'good'); r.beat('It knows better than we do. The third attempt succeeds.');
+  cell(r, 'x', 'your loop 3 × SDK 3 = 9 calls', 310, 320, 290, 'bad'); r.beat('A loop of your own around it multiplies.', null, BAD); cell(r, 'y', 'timeout 30 s × 4 attempts = 2 min', 690, 320, 320, 'hot'); r.beat('The timeout holds per attempt.'); cell(r, 'z', 'asyncio.timeout(45) around everything', 500, 400, 350, 'good'); r.beat('So set a limit for the whole.');
+});
+const lsBill = play(r => {
+  bars(r, 'i', [['rules', 80], ['history', 60], ['question', 4], ['answer', 24]], 240, { x: 170, step: 130, w: 80 }).put(3); r.beat('One answer: 8,200 tokens in, 300 out. This shows the cost.'); r.tag('t', '85 % of the money is input', 370, 290, 'hot'); r.beat('Rules and history are sent again each time.');
+  [['Opus 5.6', '3.9 cents', '$3,880'], ['Sonnet 5.6', '1.9 cents', '$1,940'], ['Haiku 5.5', '0.1 cents', '$97']].forEach((x, i) => { cell(r, 'm' + i, x[0], 700, 90 + i * 60, 120, ''); cell(r, 'c' + i, x[2], 860, 90 + i * 60, 110, ['bad', 'hot', 'good'][i]); }); r.tag('h', '100,000 answers', 860, 45, 'dim'); r.beat('The same work costs 3,880 dollars or 97, depending on the model.');
+  cell(r, 'a', '1. smallest model that is good enough', 250, 370, 340, 'good'); cell(r, 'b', '2. send less', 560, 370, 150, 'good'); cell(r, 'd', '3. prompt cache', 760, 370, 170, 'good'); r.beat('Three levers. The third one is next.');
+});
+const lsCache = play(r => {
+  const row = (p, y, a) => a.forEach(([v, w, s], i) => cell(r, p + i, v, 150 + a.slice(0, i).reduce((q, x) => q + x[1], 0) + w / 2, y, w - 6, s)); row('a', 80, [['tools', 130, 'hot'], ['rules', 330, 'hot'], ['history', 130, ''], ['question', 130, '']]); r.beat('First call: the beginning is written to the cache for 1.25 times the price.');
+  row('b', 150, [['tools', 130, 'good'], ['rules', 330, 'good'], ['history', 130, ''], ['question', 130, '']]); r.tag('t', '3.9 → 0.84 cents', 940, 150, 'good'); r.beat('Second call: the same beginning, read for a twentieth.');
+  row('c', 250, [['14:03:22', 130, 'bad'], ['tools', 130, 'bad'], ['rules', 330, 'bad'], ['question', 130, 'bad']]); r.tag('u', 'read: 0', 930, 250, 'bad'); r.beat('A clock time at the top, and every beginning is new.', null, BAD); row('d', 330, [['tools', 130, 'good'], ['rules', 330, 'good'], ['14:03', 130, ''], ['question', 130, '']]); r.beat('What changes belongs at the end.'); cell(r, 'k', 'usage.cache_read_input_tokens > 0 ?', 500, 410, 340, 'hot'); r.beat('And check whether it works. It never fails loudly.');
+});
+const lsNight = play(r => {
+  cell(r, 'q', 'mail 17', 150, 90, 100, 'hot'); cell(r, 'm', 'model: $0.04', 380, 90, 140, 'bad'); cell(r, 'x', 'crash', 610, 90, 90, 'bad'); r.go('q', 'm', ''); r.go('m', 'x', '', 'bad'); r.beat('The model is asked, and then the program falls over.', null, BAD); r.edge('x', 'q', 'bad', 'again'); r.go('q', 'm', ''); r.beat('The queue delivers it again. All night long.', null, BAD); r.tag('t', 'the bill comes in days', 850, 90, 'bad'); r.beat('You notice it by the bill.', null, BAD);
+  const p = pipe(r, 'p', ['check', 'call', 'add usage'], 200, { x: 250, step: 230, w: 130 }); p.run(['Is there budget left? Before the call.', 'Then ask.', 'Add up from usage, by feature.']);
+  ['3.9', '3.9', '3.9', '3.9'].forEach((v, i) => cell(r, 'c' + i, v, 200 + i * 90, 310, 80, 'hot')); cell(r, 's', 'limit 10, spent 15.5', 720, 310, 210, 'bad'); r.beat('Four calls at once had checked before anyone paid.', null, BAD); cell(r, 'v', 'exact: reserve the maximum first, give back the rest', 480, 395, 440, 'good'); r.beat('If it must be exact, reserve before the call.');
+});
+const lsProvider = play(r => {
+  cell(r, 'u', '40 places in your code', 190, 100, 210, ''); cell(r, 's', 'one SDK', 520, 100, 110, 'bad'); r.go('u', 's', '', 'bad'); r.beat('The SDK in forty places: a change becomes a project.', null, BAD); r.del('s'); obj(r, 'p', 'LLM (Protocol)', [['ask(…)', 'Answer']], 500, 110, 200, 'hot'); r.go('u', 'p', ''); r.beat('So write one small interface of your own.');
+  cell(r, 'a', 'ClaudeStyle', 330, 260, 140, 'good'); cell(r, 'b', 'ResponsesStyle', 520, 260, 160, 'good'); cell(r, 'c', 'Fake for tests', 720, 260, 160, 'good'); ['a', 'b', 'c'].forEach(k => r.edge(k, 'p', 'line>')); r.beat('Each provider gets an adapter. The fake is one too.'); r.set('a', { s: 'bad' }); r.beat('One is overloaded.', null, BAD); r.go('p', 'b', 'fallback'); r.beat('The fallback asks the next one: the same type of answer.');
+  cell(r, 'z', 'the same prompt behaves differently elsewhere', 500, 370, 400, 'hot'); r.beat('But test again: another model reads your prompt differently.');
+});
+const lsCase = play(r => {
+  const p = pipe(r, 'p', ['who?', 'budget', 'history', 'stream', 'store'], 80, { x: 130, step: 185, w: 120 }); p.run(['An ordinary endpoint with ordinary duties.', 'Check the money first.', 'From the database, since the model remembers nothing.', 'Each piece goes on to the browser at once.', 'Only at the end: answer, stop_reason, usage, request id.']);
+  cell(r, 'b', 'browser closed', 300, 200, 150, 'bad'); cell(r, 'c', 'generator ends → stream closes', 640, 200, 280, 'good'); r.go('b', 'c', ''); r.beat('If the browser is gone, writing stops too.'); cell(r, 't', 'first token · total · own code', 300, 300, 270, 'acc2'); r.beat('Measure three times.'); cell(r, 'd', 'address, birthday: leave them out', 700, 300, 300, 'hot'); r.beat('And send only what the model really needs.');
+});
+const lsEnd = play(r => {
+  pairs(r, [['slow', 'stream, async', 'good', 'Somebody sees words after a moment.'], ['paid', 'meter, cache, smaller model', 'good', 'You know what it costs before the bill.'], ['often full', 'SDK retries, semaphore', 'good', 'One loop, not two.'], ['cut off', 'stop_reason', 'good', 'Status 200 proves nothing.'], ['forgetful', 'send the history', 'good', 'It is in your database.']], { x1: 280, x2: 680, y: 70, dy: 66, w1: 160, w2: 300 }); cell(r, 'z', 'still open: words → data', 480, 420, 230, 'hot'); r.beat('And how do words become data? That is the next lesson.');
+});
+
+export default {
+  'llm-sdk-python': { "A slow colleague": lsSetup, "The first call": lsCall, "The response": lsResponse, "Waiting": lsAsync, "Eight seconds": lsWait, "Streaming": lsStream, "Trying again": lsRetry, "The bill": lsBill, "The prompt cache": lsCache, "The night": lsNight, "Another provider": lsProvider, "One endpoint": lsCase, "The rules": lsEnd },
+};
