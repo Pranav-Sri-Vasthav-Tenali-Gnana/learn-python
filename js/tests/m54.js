@@ -815,4 +815,195 @@ class Door:
             return name, {"refused": "not possible"}`],
 ],
 /* == end sandboxing == */
+/* == security-scanning-python == */
+'security-scanning-python': [
+  ["m", "Which mistake does no scanner of source code find?", ["`eval` with foreign text","`verify=False` in a request","A customer sees the invoice of another because the owner is not checked","`shell=True` with an f-string"], 2, "The code is formally perfect. Whose invoice it is, no pattern can know."],
+  ["m", "What does SCA do?", ["It compares the packages you use with lists of known holes","It attacks the running application","It reads your source code for patterns","It throws random input at functions"], 0, "`pip-audit` is an example. It says nothing about your own code."],
+  ["m", "What is DAST?", ["An analysis of the syntax tree","A list of licences","A kind of encryption","An attack from outside on the running application"], 3, "It sees missing headers and open pages but not the line at fault."],
+  ["m", "Why does Bandit not stumble over `# eval(x)` in a comment?", ["It ignores the word eval","It visits the syntax tree, and comments are not in it","It executes the code","It asks a language model"], 1, "The same is true of texts in quotation marks."],
+  ["m", "What is the difference between severity and confidence in Bandit?", ["There is none","Severity is the number of the rule","Severity: how bad would it be. Confidence: how sure is the test","Confidence counts the lines"], 2, "With both you can set the threshold from which a finding counts."],
+  ["m", "Bandit reports nothing. What does this mean?", ["None of the known patterns was recognised, nothing more","The application is safe","The code was not read","There are no packages with holes"], 0, "`run(cmd, **options)` with shell in the dict is not found, for example."],
+  ["m", "What is a sink in taint analysis?", ["The place where input comes in","A function that makes values harmless","A file with exceptions","The dangerous place at which a foreign value must not arrive"], 3, "Such as `execute` or a shell. The source is where the value comes in."],
+  ["m", "What does `int(request.args[\"id\"])` do in a taint analysis?", ["It is a source only","It is a sanitizer: after it, the value can no longer contain a command","It is a sink","Nothing"], 1, "A whole number cannot contain SQL."],
+  ["m", "What makes a rule of your own a good one?", ["It finds as much as possible","It has a long name","Its message says what to do instead, and it has two examples as a test","It applies to all languages"], 2, "One example that must be found, one that must not."],
+  ["m", "Your first scan reports 400 findings. What is the best start?", ["A baseline, so that from now on only new findings block","Everything blocks until 400 are repaired","Switch the scanner off","Put `# nosec` into 400 lines"], 0, "The old ones are then worked off by risk."],
+  ["m", "What is wrong with a bare `# nosec`?", ["It is a syntax error","It makes the program slower","It applies to the whole file","It switches off all rules in this line, also future findings, and gives no reason"], 3, "Better: `# nosec B602 - fixed command, no input`."],
+  ["m", "Which question about a hole in a package comes before the CVSS?", ["How long is its description?","Is it being exploited, and is it reachable in our case?","Who found it?","In which language is the package written?"], 1, "The CVSS only says how bad it could be somewhere."],
+  ["m", "What does the KEV list of CISA contain?", ["All packages on PyPI","Passwords that are used often","Holes that are being used in real attacks","Rules for Semgrep"], 2, "An entry there moves a reachable hole to the top."],
+  ["m", "An exception for a hole in a package needs above all …", ["a reason and a date on which it ends","the signature of a lawyer","a new CVE number","a colour"], 0, "Without a date it is for ever, although the reason disappears."],
+  ["m", "Why does fuzzing change genuine examples and not use pure chance?", ["Chance is forbidden","Genuine examples are shorter","So that nothing is found","Pure chance fails at the first check and never gets inside"], 3, "Input that is almost right reaches the deeper branches."],
+  ["m", "Which statement suits a fuzzing test of a parser?", ["The result is always 20","For any input, the result is a valid value or `Refused`, never another exception","The input is always valid","The parser is never called"], 1, "It has to hold for all inputs, without knowing the right result."],
+  ["m", "What is a trust border in a threat model?", ["The border between two countries","A line between two classes","A place where data change from somebody else’s responsibility to ours","The end of a contract"], 2, "Arrows across it are looked at first."],
+  ["m", "What does the I in STRIDE stand for?", ["Information disclosure: somebody sees what is not theirs","Injection of SQL","Installation of software","Integrity of the disk"], 0, "With the invoices, this question would have led to the hole."],
+  ["m", "What should come out of an hour of threat modelling?", ["A document of 40 pages","A new password","A list of people to blame","Tickets and tests, for example “Tom cannot see Anna’s invoice”"], 3, "What is only in a document is not repaired."],
+  ["m", "What is `/.well-known/security.txt` good for?", ["It blocks search engines","It says to whom a finder can report a hole","It contains the keys of the server","It lists the findings of Bandit"], 1, "Without it the honest finder does not know where to turn."],
+  ["o", `import ast
+code = 'x = "eval(1)"  # eval(2)\\ny = eval("3")'
+calls = [n.lineno for n in ast.walk(ast.parse(code)) if isinstance(n, ast.Call) and n.func.id == "eval"]
+print(calls, code.count("eval"))`, ["[1, 2] 3","[1, 1, 2] 3","[2] 3","[2] 1"], 2, "The text contains the word three times, but there is only one call."],
+  ["o", `import ast
+def shell(code):
+    call = ast.parse(code).body[0].value
+    return any(k.arg == "shell" and k.value.value is True for k in call.keywords if k.arg)
+
+print(shell("run(c, shell=True)"), shell("run(c, shell=False)"), shell("run(c, **o)"))`, ["True False False","True True False","True False True","False False False"], 0, "In `**o` there may be shell=True as well, but the test does not see it."],
+  ["o", `baseline = {("B602", "run(cmd, shell=True)")}
+now = {("B602", "run(cmd, shell=True)"), ("B307", "eval(text)")}
+new = now - baseline
+print(sorted(new), "red" if new else "green")`, ["[] green","[('B602', 'run(cmd, shell=True)')] red","[('B307', 'eval(text)'), ('B602', 'run(cmd, shell=True)')] red","[('B307', 'eval(text)')] red"], 3, "Old findings are known. Only the new one blocks."],
+  ["o", `def active(line, rule):
+    code, found, note = line.partition("# nosec")
+    return not (found and (rule in note or not note.strip()))
+
+print(active("run(c)  # nosec B602 - fixed", "B602"), active("run(c)  # nosec B602 - fixed", "B608"), active("run(c)  # nosec", "B608"))`, ["False False False","False True False","True True True","False True True"], 1, "With a number, only this rule is silent. A bare one silences all of them."],
+  ["o", `colour = {"name"}
+for target, used in [("sql", {"name"}), ("n", {"id"}), ("name", set()), ("q", {"name"})]:
+    if used & colour: colour.add(target)
+    else: colour.discard(target)
+print(sorted(colour))`, ["['name', 'q', 'sql']","['q', 'sql']","['sql']","[]"], 2, "`name` is overwritten with something harmless, so `q` gets no colour any more."],
+  ["o", `holes = [("tests", 9.8, False), ("images", 7.5, True), ("pdf", 8.1, False)]
+order = sorted(holes, key=lambda h: (not h[2], -h[1]))
+print([h[0] for h in order])`, ["['images', 'tests', 'pdf']","['tests', 'pdf', 'images']","['pdf', 'tests', 'images']","['images', 'pdf', 'tests']"], 0, "The exploited one first, since False sorts before True. After that by CVSS."],
+  ["o", `from datetime import date
+until = {"A": date(2027, 3, 1), "B": date(2026, 11, 30)}
+today = date(2027, 1, 15)
+print([n for n in ("A", "B", "C") if n not in until or today > until[n]])`, ["['C']","['A', 'C']","['B']","['B', 'C']"], 3, "B has expired and C has never been excepted. A is still valid."],
+  ["o", `def parse(t):
+    a, b = t.split(":")
+    return int(b)
+
+for t in ("x:5", "x:", "x"):
+    try: print(parse(t), end=" ")
+    except Exception as e: print(type(e).__name__, end=" ")`, ["5 0 IndexError","5 ValueError ValueError","5 ValueError TypeError","5 None ValueError"], 1, "`int(\"\")` and the unpacking of too few values both raise a ValueError."],
+  ["o", `def breaks(t): return "::" in t
+t = "V1::frames"
+i = 0
+while i < len(t):
+    shorter = t[:i] + t[i + 1:]
+    if breaks(shorter): t = shorter
+    else: i += 1
+print(t)`, ["V1::frames","V1::","::",":"], 2, "Shrinking leaves out everything that is not needed for the break."],
+  ["o", `zone = {"browser": "out", "api": "in", "db": "in", "bank": "out"}
+arrows = [("browser", "api"), ("api", "db"), ("bank", "api"), ("api", "bank")]
+print(sum(zone[a] != zone[b] for a, b in arrows))`, ["3","4","2","1"], 0, "Only the arrow between api and db stays inside."],
+  ["o", `invoices = {7001: "anna", 7002: "tom"}
+def get(user, n): return 200 if invoices.get(n) == user else 404
+
+print(get("anna", 7001), get("anna", 7002), get("anna", 9999))`, ["200 403 404","200 200 404","200 404 500","200 404 404"], 3, "The same answer for “foreign” and “does not exist”, so nobody learns which numbers exist."],
+  ["o", `STRIDE = "STRIDE"
+answered = {"S", "T", "D"}
+print([c for c in STRIDE if c not in answered], len(set(STRIDE)))`, ["['R', 'I', 'E'] 5","['R', 'I', 'E'] 6","['I', 'R', 'E'] 6","['E', 'I', 'R'] 5"], 1, "Three questions are still open, in the order of the word. All six letters differ."],
+  ["t", "Which kinds of security scanners do you know, and what does each one miss?", "Static analysis such as Bandit, Semgrep or CodeQL reads the source code and finds dangerous calls and paths, but not wrong permissions. Composition analysis such as pip-audit compares packages with known holes and says nothing about my own code. Dynamic analysis attacks the running application and sees headers and open pages but not the line at fault. Fuzzing finds crashes in parsers but not wrong answers that look valid. Search for secrets covers keys in the history. None of them understands who may do what, so tests with two customers and a threat model are needed."],
+  ["t", "How do you introduce a security scanner into an old project?", "I begin with one tool that is easy to run and save the present findings as a baseline. From that day only new findings block a change, so the pipeline is green and nothing gets worse. Rules that make no sense for us are switched off, with a reason in the configuration. The old findings are sorted by risk, and a few are repaired each week. Exceptions carry the number of the rule and an explanation. I watch how many alarms are wrong, because a tool that is often wrong will be ignored by the team."],
+  ["t", "Explain taint analysis with an example.", "The analysis marks values that come from outside, for example a request parameter, and follows them through assignments and texts. If a marked value arrives at a dangerous place, such as a query built as a text, that is reported together with the path. A conversion such as int removes the mark, as the value can no longer contain a command. A query with parameters is not reported, since the value goes into another argument. The limits are paths through databases, queues or dynamic calls, and free tools often follow only within one function."],
+  ["t", "After an incident, how do you make sure that the same mistake does not come back?", "I repair the place, then search for the same pattern in the whole code, because it usually exists several times. Next I change the design if possible, so that the wrong way no longer exists, for example a method that always needs the customer. Then I write a rule for the scanner with a message naming the right way, plus one example that must be found and one that must not. A normal test covers the concrete case. Finally the incident is described without blame, so that others learn from it."],
+  ["t", "A hole with CVSS 9.8 is reported in one of your packages. What do you do?", "I first look at where the package runs and whether the affected function is reached with foreign input. Then I check whether the hole is already being exploited, with the KEV list and the EPSS value, and whether a repaired version exists. If the update is small, I simply install it after the tests, as this is quicker than any discussion. If it is reachable and exploited, that happens today, also outside the normal rhythm. If it is not reachable, I note an exception with a reason and an end date. Without a fix, I switch the function off or isolate it."],
+  ["t", "What is fuzzing, and when is it worthwhile in Python?", "Fuzzing calls a function with very many generated inputs and checks a statement that has to hold for all of them. It is worthwhile for everything that reads foreign data: parsers, decoders, file formats, protocols. Inputs are made by changing genuine examples slightly, since purely random ones are refused at once. The statement may be that only a valid value or the intended exception comes out, or that writing and reading are inverse. Hypothesis shrinks a failing example, and Atheris uses coverage to reach more branches. Each found input becomes a permanent test."],
+  ["t", "Describe an hour of threat modelling.", "Three people meet before a new feature is built. We draw programs, stores and the data flowing between them, then the borders at which data come from somebody we do not control. For each arrow across a border we ask the six STRIDE questions: pretending, changing, denying, reading, stopping, gaining rights. Possible problems are written down first and judged afterwards by probability and damage. For the serious ones we decide to prevent, reduce, hand over or accept, with a name. The result is a handful of tickets and tests, and after building we ask whether it was enough."],
+  ["t", "How do you test permissions systematically?", "I create two customers and let one of them try to reach everything that belongs to the other, for every endpoint, automatically taken from the list of routes. The expected answer is 404, the same as for something that does not exist. In addition there are tests for each role and for users who are not logged in. A test fails when a new endpoint is missing from the list, so nobody can forget it. In the code itself, access goes through functions that demand the customer, which makes the wrong way hard to write."],
+  ["t", "When should a security finding block a release, and when not?", "It blocks if it is new, serious and the tool is reliable: a key in the code, a dangerous call with foreign input, a missing check of the owner, or an exploited hole that we can reach. Old findings, style questions and holes in test tools do not block but get a ticket with a date. The rule is fixed beforehand, so that nobody has to argue on a Friday evening. An exception is possible, but it has a reason, a responsible person and an end. If people regularly walk around the gate, I change the rule."],
+  ["t", "A stranger writes that they found a hole in your application. What happens next?", "Ideally they found our address in security.txt, and somebody confirms the receipt within a day, friendly and without threats. We reproduce the hole with test data and judge how serious it is. If data are affected, we contain it at once, for example by switching the function off, and check the logs to see whether it was used. Then we repair it, search for the same pattern elsewhere and inform those concerned as the law demands. The finder hears when it is solved and is thanked. The incident leads to a rule and a test."],
+  ["c", "A small scanner", "Write `scan(source, forbidden)`: `forbidden` is a dict `{name: rule}`, for instance `{\"eval\": \"B307\", \"pickle.loads\": \"B301\"}`. Return the sorted list of `(line, rule)` for all calls of these names. Take imports into account: `import pickle as p; p.loads(x)` and `from pickle import loads as l; l(x)` are `pickle.loads`. Lines with `# nosec RULE` are left out for exactly this rule, a bare `# nosec` leaves out nothing. Text in strings and comments does not count.", `def scan(source, forbidden):
+    return sorted((n, rule) for n, line in enumerate(source.splitlines(), 1)
+                  for name, rule in forbidden.items() if name in line)`, `F = {"eval": "B307", "pickle.loads": "B301", "os.system": "B605"}
+assert scan("x = eval(t)\\n# eval(t)\\ny = 'eval(t)'", F) == [(1, "B307")]
+assert scan("import pickle\\npickle.loads(b)", F) == [(2, "B301")]
+assert scan("import pickle as p\\np.loads(b)\\np.dumps(b)", F) == [(2, "B301")]
+assert scan("from pickle import loads\\nloads(b)", F) == [(2, "B301")]
+assert scan("from pickle import loads as l, dumps\\nl(b)\\ndumps(b)", F) == [(2, "B301")]
+assert scan("import json as pickle\\npickle.loads(b)", F) == [], "this is json"
+assert scan("eval(a)  # nosec B307 - fixed\\neval(b)  # nosec\\neval(c)  # nosec B301", F) == [(2, "B307"), (3, "B307")]
+assert scan("import os\\ndef f():\\n    return [os.system(c) for c in eval(x)]", F) == [(3, "B307"), (3, "B605")]
+assert scan("a.b().c(eval)\\nevaluate(1)\\n(lambda: 1)()", F) == []`, `import ast
+
+def scan(source, forbidden):
+    tree, lines = ast.parse(source), source.splitlines()
+    names = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.asname:
+                    names[a.asname] = a.name
+        elif isinstance(node, ast.ImportFrom):
+            for a in node.names:
+                names[a.asname or a.name] = f"{node.module}.{a.name}"
+
+    def full(node):
+        if isinstance(node, ast.Name):
+            return names.get(node.id, node.id)
+        if isinstance(node, ast.Attribute):
+            return f"{full(node.value)}.{node.attr}"
+        return "?"
+
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            rule = forbidden.get(full(node.func))
+            note = lines[node.lineno - 1].partition("# nosec")[2]
+            if rule and rule not in note.split():
+                found.append((node.lineno, rule))
+    return sorted(found)`],
+  ["c", "The nightly gate", "Write `gate(found, exceptions, today)`. `found` is a list of dicts with `id`, `cvss`, `exploited`, `reachable`; `exceptions` is `{id: (until, reason)}`, with `until` a `date`. An exception is valid up to and including `until` and only with a non-empty reason, and never for a hole that is both exploited and reachable. Return `(blocking, notes)`: `blocking` is the list of ids that block (reachable and (exploited or CVSS ≥ 7)) without a valid exception, exploited ones first, then falling CVSS, then id. `notes` is the sorted list of ids of exceptions that no longer match any hole found.", `def gate(found, exceptions, today):
+    return [h["id"] for h in found if h["cvss"] >= 7 and h["id"] not in exceptions], []`, `from datetime import date
+T = date(2027, 1, 15)
+def hole(id, cvss, exploited=False, reachable=True): return {"id": id, "cvss": cvss, "exploited": exploited, "reachable": reachable}
+assert gate([hole("A", 8), hole("B", 5), hole("C", 9.8, reachable=False)], {}, T) == (["A"], [])
+assert gate([hole("A", 7), hole("B", 9), hole("C", 4, True), hole("D", 9)], {}, T) == (["C", "B", "D", "A"], [])
+ok = {"A": (date(2027, 1, 15), "function not used")}
+assert gate([hole("A", 8)], ok, T) == ([], []), "valid on the last day too"
+assert gate([hole("A", 8)], ok, date(2027, 1, 16)) == (["A"], [])
+assert gate([hole("A", 8)], {"A": (date(2028, 1, 1), " ")}, T) == (["A"], []), "no reason"
+assert gate([hole("A", 8, True)], ok, T) == (["A"], []), "exploited and reachable: no exception"
+assert gate([hole("A", 6)], {"Z": (T, "x"), "Y": (T, "x"), "A": (T, "x")}, T) == ([], ["Y", "Z"])`, `def gate(found, exceptions, today):
+    def excepted(hole):
+        until, reason = exceptions.get(hole["id"], (None, ""))
+        if hole["exploited"] and hole["reachable"]:
+            return False
+        return until is not None and today <= until and bool(reason.strip())
+
+    blocking = [h for h in found
+                if h["reachable"] and (h["exploited"] or h["cvss"] >= 7) and not excepted(h)]
+    blocking.sort(key=lambda h: (not h["exploited"], -h["cvss"], h["id"]))
+    known = {h["id"] for h in found}
+    return [h["id"] for h in blocking], sorted(i for i in exceptions if i not in known)`],
+  ["c", "Two customers for every endpoint", "Write `leaks(routes, call, things)`. `routes` is a list of paths such as `\"/invoice/{invoice}\"` (with at most one placeholder), `things` is a dict `{(kind, id): owner}`, `call(user, path)` returns `(status, body)`. For each route with a placeholder, each thing of this kind and each *other* owner, call the path with the id inserted. Return the sorted list of `(path, user)` for which the answer is not 404. A route whose kind does not occur in `things` raises `ValueError`, since it would otherwise remain untested. Routes without a placeholder are skipped.", `def leaks(routes, call, things):
+    result = []
+    for route in routes:
+        for (kind, id), owner in things.items():
+            path = route.replace("{" + kind + "}", str(id))
+            if call(owner, path)[0] == 200: result.append((path, owner))
+    return result`, `things = {("invoice", 1): "anna", ("invoice", 2): "tom", ("album", 5): "anna"}
+asked = []
+def call(user, path):
+    asked.append((user, path))
+    _, kind, id = path.split("/")[:3]
+    if kind == "invoice": return 200, "invoice"
+    return (200, "x") if things.get((kind, int(id))) == user else (404, "")
+assert leaks(["/invoice/{invoice}", "/album/{album}/photos", "/health"], call, things) == [("/invoice/1", "tom"), ("/invoice/2", "anna")]
+assert ("tom", "/album/5/photos") in asked and ("anna", "/invoice/1") not in asked, "only foreign things"
+assert all(path != "/health" for _, path in asked)
+assert leaks(["/album/{album}"], lambda u, p: (403, ""), things) == [("/album/5", "tom")], "403 betrays that it exists"
+assert leaks(["/album/{album}"], lambda u, p: (404, ""), things) == []
+try: leaks(["/voucher/{voucher}"], call, things)
+except ValueError: pass
+else: assert False, "an endpoint without test data"`, `import re
+
+def leaks(routes, call, things):
+    users = set(things.values())
+    result = []
+    for route in routes:
+        match = re.search(r"\\{(\\w+)\\}", route)
+        if match is None:
+            continue
+        mine = [(id, owner) for (kind, id), owner in things.items() if kind == match[1]]
+        if not mine:
+            raise ValueError(f"no test data for {route}")
+        for id, owner in mine:
+            path = route.replace(match[0], str(id))
+            for user in users - {owner}:
+                if call(user, path)[0] != 404:
+                    result.append((path, user))
+    return sorted(result)`],
+],
+/* == end security-scanning-python == */
 };

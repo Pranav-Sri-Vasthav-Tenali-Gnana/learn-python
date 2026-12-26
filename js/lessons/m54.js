@@ -1137,4 +1137,332 @@ def run(folder):                                               # recipe.py and d
   cheat: ["First: template, choice, small language, or the code runs at the customer.","Inside Python no wall holds: `f.__globals__`, classes, exceptions. Audit hooks and subinterpreters are no sandbox either.","Process: `python -I`, `env={}`, empty `cwd`, clock from outside + `kill()`, read at most n bytes, JSON.","Linux: `resource.setrlimit(RLIMIT_AS, …)` per process, cgroups for the group. CPU time is not clock time.","Container: `--network none --read-only --cap-drop ALL --user 65534 --memory … --pids-limit … --rm`, never `docker.sock`.","Strangers: gVisor, Firecracker, Lambda without rights in an account of its own.","WebAssembly: starts with nothing; fuel, memory limit, only handed-in functions.","Door: copies of data in, narrow abilities, the host knows the owner, the result is foreign input. Use each room once."],
 }),
 /* == end sandboxing == */
+/* == security-scanning-python == */
+'security-scanning-python': lesson({
+  min: 35,
+  learn: ["Say which mistakes a scanner can find and which it never will","Understand how Bandit and Semgrep look at code","Write a rule of your own after an incident","Work off findings by risk and not by number","Find mistakes in parsers with random input","Draw a threat model in an hour and derive tasks from it"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["code","The code","code","patterns that a program recognises"],["scan","The scanner","search","tireless, but without understanding"],["list","The findings","list","sorted by risk"],["model","The model","map","what could happen, thought through by people"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "412 findings", h: "Is the photo lab safer now?", 
+      p: ["After three lessons with rules the lab wants to be sure and lets a **security scanner** run over the code for the first time. It takes nine seconds and reports 412 findings. The team is shocked, then tired, and after a week nobody looks any more. In the same month a customer reports that by changing the number in the address they can see the invoices of others. This hole was *not* among the 412. No scanner could have found it, for the code was formally perfect: a query with parameters, only without the question of whose invoice it is.",
+          "Both belong together, and this lesson is about both. Scanners are good at the **known**: they find the hundredth `shell=True` as reliably as the first. For the **unknown**, what makes your application special, somebody has to sit down and think: who could want what, and on which way? That is called *threat modelling*, and it needs a sheet of paper rather than a licence. Together with the rules of this module this makes a routine that even holds on a Friday afternoon."],
+      c: ["key","Scanners find known patterns. What is special about your application only thinking finds. You need both."], on: ["list"], o: {"mem":{"l":"412 findings","c":["412 findings by the scanner","/invoice/7001 shows the invoice of another","the real hole is not on the list"],"hl":[2]}},
+      f: [["list","mem","good","/invoice/7001 shows the invoice of another"]], note: "SELECT * FROM invoices WHERE id = ?      # perfect SQL, wrong question", m: ["412 findings by the scanner","/invoice/7001 shows the invoice of another","the real hole is not on the list"] },
+    { tag: "THEORY", n: "Four kinds of search", h: "Which tool looks where?", 
+      p: ["**SAST** reads the source code without running it: Bandit, the `S` rules of Ruff, Semgrep, CodeQL. It knows each line, even those that never run, and does not know what is really happening. **SCA** compares your packages with lists of known holes: `pip-audit`, `uv audit`. **DAST** attacks the running application from outside, like a stranger, for example ZAP: it sees missing headers and open pages but not the line at fault. **Searching for secrets**: gitleaks, as in the lesson on secrets.",
+          "There is a fifth one, which is often forgotten: **fuzzing**, that is, throwing random input at a function until it breaks. Each kind is blind in another place, so take one of each rather than three of the same. And start with what costs least: `ruff check --select S` is one line in a tool you already have. What *no* kind can do is judge whether somebody is **allowed** to do something. Missing permission is at the top of the OWASP list, for years now, and it looks like quite normal code."],
+      c: ["key","SAST reads, SCA compares, DAST attacks, fuzzing tries. None of them understands who is allowed to do what."], on: ["scan"], o: {"mem":{"l":"Four kinds of search","c":["get_invoice(id) without a check of the owner","no pattern, no known hole, no crash","all four are silent"],"hl":[2]}},
+      f: [["scan","mem","good","no pattern, no known hole, no crash"]], note: "ruff check --select S · bandit -r src · pip-audit · gitleaks git", m: ["get_invoice(id) without a check of the owner","no pattern, no known hole, no crash","all four are silent"] },
+    { tag: "CONCEPT", n: "How Bandit sees", h: "How does a program recognise a dangerous line?", 
+      p: ["Bandit does not search the text, or it would stumble over comments and strings. It turns each file into a **syntax tree** with `ast` and visits each node. For each kind there are small tests: *is this a call? is the function called `eval`? does it have an argument `shell` with the value True?* The result carries a number, such as `B602`, and two ratings: **severity**, how bad would it be, and **confidence**, how sure is the test. The program `mini_bandit.py` shows the whole principle in fifty lines.",
+          "From this follows what it can and cannot do. It sees `subprocess.run(cmd, shell=True)` and warns, even if `cmd` is a fixed text, because it does not follow where `cmd` comes from. It does not see `run = subprocess.run; run(cmd, **options)`, for there is no argument `shell` in the call. So a finding does not mean “hole” but “look here”, and no finding does not mean “safe”. If you know that, it is a very good tool: fast, free, and never tired."],
+      c: ["key","Bandit visits the syntax tree and looks for known calls. A finding means: look here."], on: ["code"], o: {"mem":{"l":"How Bandit sees","c":["run(cmd, shell=True) → B602","options = {\"shell\": True}; run(cmd, **options) → nothing","the same hole"],"hl":[2]}},
+      f: [["code","mem","good","options = {\"shell\": True}; run(cmd, **options) → nothing"]], note: "bandit -r src --severity-level medium --confidence-level medium", m: ["run(cmd, shell=True) → B602","options = {\"shell\": True}; run(cmd, **options) → nothing","the same hole"] },
+    { tag: "CONCEPT", n: "Following the way", h: "How does a tool find out whether input arrives there?", 
+      p: ["A call `execute(sql)` is dangerous only if part of `sql` comes from outside. For that one follows the **path**: from a *source*, such as `request.args`, through variables and f-strings, to a *sink*, such as `execute`. In between there may be a *sanitizer*, such as `int(…)`, which makes the value harmless. This is known as **taint analysis**: the value from outside is coloured, and whatever it touches takes on the colour. If a coloured value arrives at the sink, that is a finding with a path that you can read.",
+          "Such a finding is worth far more than a mere pattern. But it has its price: the path may lead through ten functions and three files. **Semgrep** in the free Community Edition follows it within one function; across files it takes the paid version or **CodeQL**, which is free for public repositories. Opengrep is a free fork of Semgrep from 2025. And for all of them: what goes through a database, a queue or `getattr` is lost from sight. So the check belongs at the gate, where no path has to be guessed."],
+      c: ["key","Source → path → sink, and a sanitizer in between. Only coloured values that arrive are a finding."], on: ["code"], o: {"mem":{"l":"Following the way","c":["name = request.args[\"name\"] → sql = f\"… {name}\" → execute(sql)","with int(…) in between the colour is gone","finding with a path"],"hl":[2]}},
+      f: [["code","mem","good","with int(…) in between the colour is gone"]], note: "mode: taint · pattern-sources · pattern-sinks · pattern-sanitizers", m: ["name = request.args[\"name\"] → sql = f\"… {name}\" → execute(sql)","with int(…) in between the colour is gone","finding with a path"] },
+    { tag: "SOLUTION", n: "A rule of your own", h: "What do you do after an incident?", 
+      p: ["The most valuable rules are not in any catalogue but are about *your* mistakes. After the matter with the invoices the lab decides: nobody calls `Invoice.get(id)` directly any more, but only `Invoice.for_customer(customer, id)`. In a wiki this would be forgotten after a month. As a rule in Semgrep it is five lines: `pattern: Invoice.get(...)`, a message, a severity. The pattern looks like the code that you search for, `...` stands for “anything”, and `$X` for any expression.",
+          "Good rules have three things: a message that says **what to do instead**, a test with an example that must be found and one that must not, and a small area, for example only the folder `api/`. A rule that is wrong in one out of three cases educates people to ignore it. If you have no Semgrep, `ast` and a normal test in pytest are enough: “in no file under `api/` is `Invoice.get` called”. In this way each incident becomes a rule, and the same mistake does not happen twice."],
+      c: ["key","Turn each incident into a rule: pattern, message with the right way, two examples as a test."], on: ["scan"], o: {"mem":{"l":"A rule of your own","c":["hole with the invoices, repaired in one place","rule: Invoice.get only in models.py","found in three more places on the same day"],"hl":[2]}},
+      f: [["scan","mem","good","rule: Invoice.get only in models.py"]], note: "semgrep scan --config rules/ --error", m: ["hole with the invoices, repaired in one place","rule: Invoice.get only in models.py","found in three more places on the same day"] },
+    { tag: "PROBLEM", n: "Too many alarms", h: "How do you come from 412 to zero?", 
+      p: ["Not by working off 412 findings. The first step is **settling the past**: write the present findings into a file, a *baseline*, `bandit -f json -o baseline.json`, and from now on only what is *new* counts, `-b baseline.json`. So the gate is green from the first day, and nobody can add anything. Then switch off rules that make no sense for you, such as `assert` in tests. After that perhaps 60 remain, and you work these off by risk, five a week.",
+          "Exceptions are allowed but need three things: the **number** of the rule, a **reason** and, best, a date. `# nosec B602 - fixed command, no input` can be understood by the next one. A bare `# nosec` switches off everything, including what is found tomorrow. Count the exceptions; if they increase, the rule is wrong or the code. And never make a scanner red *overnight* for the whole company. A gate that people walk around by habit is worse than none, since everybody believes that it is guarded."],
+      c: ["warn","Baseline first, then only new findings block. Exceptions with number and reason, never a bare `# nosec`."], bad: ["list"], o: {"mem":{"l":"Too many alarms","c":["412 findings, all block","after a week: “allow_failure: true”","with a baseline: 0 new ones, green, and it stays so"],"hl":[2]}},
+      f: [["list","mem","bad","after a week: “allow_failure: true”"]], note: "subprocess.run(CMD, shell=True)  # nosec B602 - fixed command, no input", m: ["412 findings, all block","after a week: “allow_failure: true”","with a baseline: 0 new ones, green, and it stays so"] },
+    { tag: "CONCEPT", n: "Which one first?", h: "How do you sort holes in packages?", 
+      p: ["`pip-audit` reports nine holes in the packages of the lab. The number that catches the eye is the **CVSS**, from 0 to 10, but it says only how bad it *could* be, anywhere. Three other questions are more important. Is it **being exploited**? The American authority CISA keeps a list of holes used in real attacks (KEV), and EPSS estimates the probability for the next thirty days. Is it **reachable** in our case, does our code call this function, with foreign input? And is there a **repaired version**?",
+          "From this follows an order that often contradicts the CVSS: a 7.5 in the library that opens the pictures of customers, with an entry in KEV, comes *today*. A 9.8 in a tool that runs only in the tests can wait until Thursday. And if there is a small update, simply install it, that is quicker than the discussion. For what remains, write down the exception with a reason and a **date** on which it ends: `--ignore-vuln` without a date is for ever. The program `triage.py` calculates such an order."],
+      c: ["key","Is it exploited, reachable, repairable? Only then the CVSS. Exceptions end on a date."], on: ["list"], o: {"mem":{"l":"Which one first?","c":["CVSS 9.8 in a test tool","CVSS 7.5 in the image library, exploited","the second one first, today"],"hl":[2]}},
+      f: [["list","mem","good","CVSS 7.5 in the image library, exploited"]], note: "pip-audit -r requirements.txt --ignore-vuln PYSEC-…   # until 2027-03-01, not reachable: reason", m: ["CVSS 9.8 in a test tool","CVSS 7.5 in the image library, exploited","the second one first, today"] },
+    { tag: "SOLUTION", n: "Random input", h: "How do you find holes that nobody knows?", 
+      p: ["A pattern is of no use for a mistake that is only in *your* parser. There **fuzzing** helps: throw thousands of inputs at a function and watch whether something happens that must not happen. The skill lies in two things. The input should be *almost* right, so take genuine examples and change them a little: delete a byte, double a piece, insert a giant number. Pure chance fails at the first check and never gets inside. And you need a statement that must **always** hold.",
+          "The simplest statement is: “for bytes of any kind, the result is a value or `Refused`, never another exception, and it takes less than a second”. Better ones are: reading and writing gives the same again, or two ways give the same result. In Python you have **Hypothesis** for this, which you know from the lessons on testing; it also shrinks a found example to the shortest one. **Atheris** from Google goes further and observes which branches are reached. Keep each input that was found as a normal test, for ever."],
+      c: ["key","Take genuine examples, change them a little, and check a statement that must always hold."], on: ["scan"], o: {"mem":{"l":"Random input","c":["voucher “V1:20:frames24”","the number removed: “V1::frames24”","ValueError instead of Refused: found"],"hl":[2]}},
+      f: [["scan","mem","good","the number removed: “V1::frames24”"]], note: "@given(st.binary()) … assert parse(raw) is a value or raises Refused", m: ["voucher “V1:20:frames24”","the number removed: “V1::frames24”","ValueError instead of Refused: found"] },
+    { tag: "CONCEPT", n: "Threat model", h: "What are the four questions?", 
+      p: ["Now for the part that no tool does. **Threat modelling** means thinking about attacks *before* somebody else does, and four questions are enough, from Adam Shostack: *What are we building? What can go wrong? What are we going to do about it? Did we do it well enough?* You need three people, among them one who knows the code and one who asks stupid questions, an hour, and a board. The best time is before a new feature, when changing still costs nothing.",
+          "For the first question draw a simple picture: boxes for programs, cylinders for stores of data, arrows for the data that flow. Then draw the most important lines, the **trust borders**: where do data change from “from somebody” to “ours”? Between browser and server, between the server and the payment service, between the web application and the worker, but also between customer A and customer B in the *same* database. Every arrow that crosses such a border deserves a closer look. The others you may leave out for now."],
+      c: ["key","What are we building, what can go wrong, what do we do, was it enough? Look where arrows cross a border."], on: ["model"], o: {"mem":{"l":"Threat model","c":["picture with 6 boxes and 9 arrows","4 arrows cross a trust border","one hour is enough for these four"],"hl":[2]}},
+      f: [["model","mem","good","4 arrows cross a trust border"]], note: "browser ⇢ │ ⇢ API → database · payment service ⇢ │ ⇢ webhook", m: ["picture with 6 boxes and 9 arrows","4 arrows cross a trust border","one hour is enough for these four"] },
+    { tag: "CONCEPT", n: "STRIDE", h: "How do you find “what can go wrong”?", 
+      p: ["Staring at an arrow produces nothing. Six letters help, one question each. **S**poofing: can somebody pretend to be another? **T**ampering: can they change data on the way? **R**epudiation: can they deny it afterwards, because nothing was written down? **I**nformation disclosure: can they see what is not theirs? **D**enial of service: can they bring it to a standstill? **E**levation of privilege: can they do more than they should? Go through the six for each arrow and write down each *possible* answer, without judging it yet.",
+          "For the invoice it would have gone like this: *I, can a customer see what belongs to another? Yes, if they change the number, do we check that?* Four seconds of silence, and somebody looks into the code. Then evaluate roughly: how likely, how bad, high or low is enough. For everything high there are four answers: **prevent**, **reduce**, **hand over**, for example payments to a provider, or **accept**, with a name under it. What comes out is not a document but tickets, and tests such as “Tom cannot see Anna’s invoice”."],
+      c: ["key","Six questions for each arrow across a border. The result is tickets and tests, not a document."], on: ["model"], o: {"mem":{"l":"STRIDE","c":["arrow “GET /invoice/7001”","I: can Tom see Anna’s?","test: Tom gets a 404"],"hl":[2]}},
+      f: [["model","mem","good","I: can Tom see Anna’s?"]], note: "S · T · R · I · D · E → prevent, reduce, hand over, accept", m: ["arrow “GET /invoice/7001”","I: can Tom see Anna’s?","test: Tom gets a 404"] },
+    { tag: "CASE", n: "The routine", h: "What does it look like in everyday life?", 
+      p: ["**When typing**: Ruff with `S` in the editor, in milliseconds. **Before the commit**: gitleaks. **For each change**: Semgrep with your own rules and only *new* findings, SCA for changed packages; altogether under two minutes, and red blocks. **Every night**: SCA for everything that is *running*, since holes become known without your changing anything, the complete scan, half an hour of fuzzing. **For each larger feature**: an hour of threat modelling. **Once a year**: somebody from outside who tries to get in.",
+          "Two more things belong to it that have nothing to do with tools. A file `/.well-known/security.txt` says to whom one can report a hole. Without it, the honest finder writes to the general address, and nobody reads it; with the invoices it took nine days in the lab. And a friendly, quick answer, without lawyers. Then the rest is an incident like any other: contain, repair, inform, and the timeline afterwards without blame. At the end stands a new rule for the scanner, and the circle closes."],
+      c: ["key","Editor, commit, change, night, feature, year: each check where it is quickest. And an address for finders."], on: ["scan"], o: {"mem":{"l":"The routine","c":["the finder looks for an address","security.txt: answer in 4 hours","without it: nine days, or a post on the internet"],"hl":[2]}},
+      f: [["scan","mem","good","security.txt: answer in 4 hours"]], note: "Contact: mailto:security@lab.example\\nExpires: 2027-12-31T00:00:00Z", m: ["the finder looks for an address","security.txt: answer in 4 hours","without it: nine days, or a post on the internet"] },
+    { tag: "INTERVIEW", n: "“How do you keep an application safe?”", h: "What do people want to hear?", 
+      p: ["Not a list of tools. Begin with the limit: *Scanners find known patterns; missing permission and mistakes in thinking they do not find*. Then the order: first the design, so that whole classes of mistakes become impossible: parameters instead of SQL text, a gate for input, identities instead of passwords, `for_customer` instead of `get`. Then the scanners as a net below it. Then the modelling of new features. And an example of your own with a number, for instance how you got 412 findings down to none.",
+          "Typical follow-ups. “The scanner reports 400 things, what now?” Baseline, only new ones block, the rest by risk. “CVSS 9.8, what do you do?” Is it exploited, reachable, repairable? Then today, or with a reason later. “How do you check permissions?” By tests with two customers for every endpoint, one of whom must see nothing. “Who is responsible?” The team that writes the code. Security people help with rules and questions, but whoever sees a hole on Friday evening must be allowed to repair it."],
+      c: ["key","The limit of the scanners, then design, net, model. One example with a number from your own practice."], on: ["model"], o: {"mem":{"l":"“How do you keep an application safe?”","c":["“We use Bandit”","and the invoice of another?","“For that we have tests with two customers”"],"hl":[2]}},
+      f: [["model","mem","good","and the invoice of another?"]], note: "for endpoint in ALL: assert tom.get(annas(endpoint)).status == 404", m: ["“We use Bandit”","and the invoice of another?","“For that we have tests with two customers”"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Scanners read trees, follow paths and compare lists. They are tireless and understand nothing. So take one of each kind, start with a baseline, let only new findings block, and give exceptions a number, a reason and a date. Sort holes in packages by exploited, reachable, repairable. Turn each incident into a rule. Throw random input at your parsers. And for everything special take an hour, a board, and six questions for each arrow that crosses a border.",
+          "With this the module comes full circle. The keys are in the vault, the gate checks what arrives, foreign code sits in its room, and a net of rules hangs under it all. The photo lab will be attacked again, that is certain, but now it notices, and it knows what to do. With that your programs are not only right and fast but also ready for people who mean no good. From the next module on, the subject is no longer how a program withstands attacks, but how it **works with data**."],
+      c: ["key","Known patterns: the scanner. Your own patterns: your rules. Everything else: think, with a board."], on: ["list"], o: {"mem":{"l":"The rules","c":["412 findings and one real hole","baseline, own rule, tests with two customers","0 new ones, the hole closed for good"],"hl":[2]}},
+      f: [["list","mem","good","baseline, own rule, tests with two customers"]], note: "design → scanner → own rules → fuzzing → threat model", m: ["412 findings and one real hole","baseline, own rule, tests with two customers","0 new ones, the hole closed for good"],
+      table: [["Kind","Finds","Blind for"],["SAST (Bandit, Semgrep)","dangerous calls, paths","permission, design"],["SCA (`pip-audit`)","known holes in packages","your own code"],["DAST (ZAP)","headers, open pages","the line at fault"],["Fuzzing","crashes in parsers","wrong but valid answers"],["Threat model","what is special about you","what nobody thinks of"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_bandit.py", src: `"""How Bandit works: visit the syntax tree, look for known calls, with severity, # nosec and a baseline."""
+import ast
+
+def name_of(node):                                             # subprocess.run → "subprocess.run"
+    if isinstance(node, ast.Name): return node.id
+    if isinstance(node, ast.Attribute): return f"{name_of(node.value)}.{node.attr}"
+    return "?"
+def is_true(call, arg): return any(k.arg == arg and isinstance(k.value, ast.Constant) and k.value.value is True for k in call.keywords)
+def is_false(call, arg): return any(k.arg == arg and isinstance(k.value, ast.Constant) and k.value.value is False for k in call.keywords)
+def built(node): return isinstance(node, (ast.JoinedStr, ast.BinOp)) or isinstance(node, ast.Call) and name_of(node.func).endswith(".format")
+
+RULES = [("B307", "medium", "eval: use a parser or literal_eval", lambda c, n: n == "eval"),
+         ("B602", "high", "shell=True: use a list of arguments", lambda c, n: n.startswith("subprocess.") and is_true(c, "shell")),
+         ("B301", "medium", "pickle: use JSON", lambda c, n: n in ("pickle.load", "pickle.loads")),
+         ("B501", "high", "verify=False: certificate is not checked", lambda c, n: n.startswith("requests.") and is_false(c, "verify")),
+         ("B608", "medium", "SQL from pieces: use parameters", lambda c, n: n.endswith(".execute") and c.args and built(c.args[0]))]
+
+def scan(source):
+    lines = source.splitlines()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call): continue
+        for rule, severity, advice, test in RULES:
+            if test(node, name_of(node.func)):
+                _, found, note = lines[node.lineno - 1].partition("# nosec")
+                if found and (rule in note or not note.strip()): continue
+                yield node.lineno, rule, severity, advice
+
+OLD = '''
+# eval("this is only a comment") and "eval(text)" only a string
+total = eval(formula)
+subprocess.run("ls " + folder, shell=True)
+subprocess.run("ls /srv", shell=True)  # nosec B602 - fixed command, no input
+db.execute(f"SELECT * FROM albums WHERE name = '{name}'")
+db.execute("SELECT * FROM invoices WHERE id = ?", (number,))
+options = {"shell": True}
+subprocess.run(command, **options)
+'''
+for line, rule, severity, advice in sorted(scan(OLD)): print(f"line {line}: {rule} {severity:6} {advice}")
+print("not found: line 7 (invoice of another customer) and line 9 (shell=True in a dict)")
+
+def fingerprint(source): return {(rule, source.splitlines()[line - 1].strip()) for line, rule, *_ in scan(source)}
+baseline = fingerprint(OLD)
+NEW = "import os\\n" + OLD + "requests.get(url, verify=False)\\n"      # all lines have moved by one
+print("new since the baseline:", sorted(fingerprint(NEW) - baseline))`, out: `line 3: B307 medium eval: use a parser or literal_eval
+line 4: B602 high   shell=True: use a list of arguments
+line 6: B608 medium SQL from pieces: use parameters
+not found: line 7 (invoice of another customer) and line 9 (shell=True in a dict)
+new since the baseline: [('B501', 'requests.get(url, verify=False)')]
+` },
+  codes: [{ title: 'PYTHON', name: "taint.py", src: `"""Taint analysis in small: colour what comes from outside, and follow it to the dangerous place."""
+import ast
+
+SOURCES = {"request.args.get", "request.get_json", "input"}
+SINKS = {"db.execute": 0, "os.system": 0}
+SANITIZERS = {"int", "float", "uuid.UUID"}
+
+def name_of(node):
+    if isinstance(node, ast.Name): return node.id
+    if isinstance(node, ast.Attribute): return f"{name_of(node.value)}.{node.attr}"
+    return "?"
+
+def follow(source):
+    colour, findings = {}, []                                  # variable → the way it has come
+    def way(node):
+        if isinstance(node, ast.Call):
+            name = name_of(node.func)
+            if name in SOURCES: return [f"line {node.lineno}: from outside ({name})"]
+            if name in SANITIZERS: return None                 # the colour is gone
+            parts = [node.func, *node.args, *(k.value for k in node.keywords)]
+        elif isinstance(node, ast.Name): return colour.get(node.id)
+        else: parts = ast.iter_child_nodes(node)
+        return next((w for p in parts if (w := way(p))), None)
+    for statement in ast.parse(source).body:                   # straight line by line, without if and loops
+        for call in (n for n in ast.walk(statement) if isinstance(n, ast.Call) and name_of(n.func) in SINKS):
+            if len(call.args) > (place := SINKS[name_of(call.func)]) and (w := way(call.args[place])):
+                findings.append([*w, f"line {call.lineno}: arrives at {name_of(call.func)}"])
+        if isinstance(statement, ast.Assign):
+            w = way(statement.value)
+            for target in statement.targets:
+                if isinstance(target, ast.Name): colour[target.id] = [*w, f"line {statement.lineno}: into {target.id}"] if w else None
+    return findings
+
+EXAMPLES = {"path through two variables": 'name = request.args.get("name")\\nsql = f"SELECT * FROM a WHERE n = \\'{name}\\'"\\ndb.execute(sql)',
+            "with a parameter": 'name = request.args.get("name")\\ndb.execute("SELECT * FROM a WHERE n = ?", (name,))',
+            "made harmless by int": 'n = int(request.args.get("id"))\\ndb.execute(f"SELECT * FROM a WHERE id = {n}")',
+            "fixed text": 'table = "albums"\\ndb.execute(f"SELECT * FROM {table}")',
+            "overwritten": 'x = input()\\nx = "ls"\\nos.system(x)',
+            "way lost from sight": 'save("job", input())\\ncommand = load("job")\\nos.system(command)'}
+for title, code in EXAMPLES.items():
+    found = follow(code)
+    print(f"{title:27}", "nothing" if not found else ""); [print("    ", step) for w in found for step in w]`, out: `path through two variables  
+     line 1: from outside (request.args.get)
+     line 1: into name
+     line 2: into sql
+     line 3: arrives at db.execute
+with a parameter            nothing
+made harmless by int        nothing
+fixed text                  nothing
+overwritten                 nothing
+way lost from sight         nothing
+` }, { title: 'PYTHON', name: "triage.py", src: `"""Five holes, one afternoon: which one first? Exploited, reachable, repairable, and only then the CVSS. (Invented holes.)"""
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Hole:
+    package: str; cvss: float; exploited: bool; chance: float; where: str; reachable: bool; fix: str | None
+
+HOLES = [Hole("test-runner", 9.8, False, 0.02, "tests", False, "4.1"), Hole("picture-lib", 7.5, True, 0.71, "web", True, "11.3"),
+         Hole("pdf-maker", 8.1, False, 0.05, "worker", True, None), Hole("yaml-reader", 9.1, False, 0.40, "web", False, "6.1"),
+         Hole("date-parser", 5.3, False, 0.01, "web", True, "2.9")]
+
+def urgency(h):
+    if h.where == "tests": return 3, "next week"
+    if h.exploited and h.reachable: return 0, "today"
+    if h.reachable and (h.cvss >= 7 or h.chance > 0.1): return 1, "this week"
+    return 2, "with the next update"
+
+print("sorted by CVSS:", [h.package for h in sorted(HOLES, key=lambda h: -h.cvss)])
+print("sorted by risk:")
+for h in sorted(HOLES, key=lambda h: (urgency(h)[0], -h.chance)):
+    todo = f"install {h.fix}" if h.fix else "no fix: switch off, wrap, or replace"
+    print(f"  {h.package:12} CVSS {h.cvss}  {urgency(h)[1]:21} {todo}")
+
+IGNORED = {"PYSEC-0001": (date(2027, 3, 1), "function is not used"), "PYSEC-0002": (date(2026, 11, 30), "waiting for 6.1")}
+def gate(found, today):
+    for number in found:
+        until, reason = IGNORED.get(number, (None, None))
+        if until is None: yield f"{number}: new, blocks"
+        elif today > until: yield f"{number}: exception has expired ({reason})"
+print(*gate(["PYSEC-0001", "PYSEC-0002", "PYSEC-0003"], date(2027, 1, 15)), sep="\\n")`, out: `sorted by CVSS: ['test-runner', 'yaml-reader', 'pdf-maker', 'picture-lib', 'date-parser']
+sorted by risk:
+  picture-lib  CVSS 7.5  today                 install 11.3
+  pdf-maker    CVSS 8.1  this week             no fix: switch off, wrap, or replace
+  yaml-reader  CVSS 9.1  with the next update  install 6.1
+  date-parser  CVSS 5.3  with the next update  install 2.9
+  test-runner  CVSS 9.8  next week             install 4.1
+PYSEC-0002: exception has expired (waiting for 6.1)
+PYSEC-0003: new, blocks
+` }, { title: 'PYTHON', name: "fuzz.py", src: `"""Random input against a parser: change genuine examples a little, check a statement, shrink what was found."""
+import random
+
+class Refused(ValueError): pass
+def parse_v1(text):                                            # “V1:20:frames24” → (20, "frames24")
+    if not text.startswith("V1:"): raise Refused("version")
+    _, value, shop = text.split(":")
+    if not shop: raise Refused("shop")
+    return int(value), shop
+def parse_v2(text):
+    parts = text.split(":")
+    if len(parts) != 3 or parts[0] != "V1" or not parts[2]: raise Refused("form")
+    if not (parts[1].isascii() and parts[1].isdigit() and len(parts[1]) <= 3): raise Refused("value")
+    return int(parts[1]), parts[2]
+
+def holds(parse, text):
+    """The statement: a value in the permitted range, or Refused. Nothing else."""
+    try: value, shop = parse(text)
+    except Refused: return True
+    except Exception: return False
+    return 0 <= value <= 999
+def change(text, r):
+    for _ in range(r.randint(1, 3)):
+        i = r.randint(0, len(text)); kind = r.randint(0, 3)
+        if kind == 0: text = text[:i] + text[i + 1:]
+        elif kind == 1: text = text[:i] + r.choice(":-_ 0\\u0663\\x00") + text[i:]
+        elif kind == 2: text = text[:i] + text[i:] + text[i:]
+        else: text = text[:i]
+    return text
+def shrink(parse, text):                                       # leave out characters as long as it still breaks
+    i = 0
+    while i < len(text):
+        shorter = text[:i] + text[i + 1:]
+        if not holds(parse, shorter): text = shorter
+        else: i += 1
+    return text
+
+EXAMPLES = ["V1:20:frames24", "V1:5:albumshop"]
+def fuzz(parse, rounds=5000):
+    r = random.Random(1)
+    return {shrink(parse, t) for t in (change(r.choice(EXAMPLES), r) for _ in range(rounds)) if not holds(parse, t)}
+blind = random.Random(1)
+inside = sum("".join(chr(blind.randint(32, 126)) for _ in range(14)).startswith("V1:") for _ in range(5000))
+print("pure chance gets past the first check:", inside, "of 5000 times")
+found = fuzz(parse_v1)
+print("first version, kinds of breaks found:", len(found) > 1)
+for t in ("V1:", "V1::x", "V1:-1:x"): print(f"   {t!r:10} holds: {holds(parse_v1, t)}")
+print("second version, breaks found:", len(fuzz(parse_v2)))`, out: `pure chance gets past the first check: 0 of 5000 times
+first version, kinds of breaks found: True
+   'V1:'      holds: False
+   'V1::x'    holds: False
+   'V1:-1:x'  holds: False
+second version, breaks found: 0
+` }, { title: 'PYTHON', name: "threat_model.py", src: `"""The picture as data: only arrows across a trust border, six questions each, and what is still open."""
+ZONE = {"browser": "internet", "payment service": "internet", "api": "ours", "worker": "ours", "database": "ours", "finder": "internet"}
+ARROWS = [("browser", "api", "GET /invoice/{id}"), ("browser", "api", "upload photo"), ("payment service", "api", "webhook: paid"),
+          ("api", "database", "query"), ("api", "worker", "job: thumbnail")]
+QUESTION = {"S": "pretend to be somebody else?", "T": "change data on the way?", "R": "deny it afterwards?",
+            "I": "see what is not theirs?", "D": "bring it to a standstill?", "E": "do more than allowed?"}
+ANSWERS = {("GET /invoice/{id}", "S"): "login", ("GET /invoice/{id}", "T"): "TLS", ("GET /invoice/{id}", "R"): "access log",
+           ("GET /invoice/{id}", "D"): "limit per customer", ("GET /invoice/{id}", "E"): "roles",
+           ("upload photo", "S"): "login", ("upload photo", "T"): "TLS", ("upload photo", "R"): "access log", ("upload photo", "I"): "file name is a UUID",
+           ("upload photo", "D"): "size, pixels, number", ("upload photo", "E"): "worker without rights",
+           ("webhook: paid", "T"): "signature", ("webhook: paid", "S"): "signature", ("webhook: paid", "I"): "contains only ids",
+           ("webhook: paid", "E"): "may only mark orders as paid", ("webhook: paid", "D"): "queue"}
+SEVERE = {"I", "E", "S"}
+
+crossing = [a for a in ARROWS if ZONE[a[0]] != ZONE[a[1]]]
+print(f"{len(ARROWS)} arrows, {len(crossing)} of them cross a trust border")
+open_ones = [(what, letter) for _, _, what in crossing for letter in QUESTION if (what, letter) not in ANSWERS]
+for what, letter in sorted(open_ones, key=lambda o: o[1] not in SEVERE):
+    print(f"{'HIGH' if letter in SEVERE else 'low ':4} {what:18} {letter}: can somebody {QUESTION[letter]}")
+
+INVOICES = {7001: ("anna", 49.90), 7002: ("tom", 12.50)}       # the ticket that comes out of it, and its test
+def get_before(user, number): return 200, INVOICES[number][1]
+def get_after(user, number):
+    owner, amount = INVOICES.get(number, (None, None))
+    return (200, amount) if owner == user else (404, None)     # the same answer for “foreign” and “does not exist”
+for get in (get_before, get_after):
+    leaks = [(user, n) for user in ("anna", "tom") for n, (owner, _) in INVOICES.items() if owner != user and get(user, n)[0] == 200]
+    print(f"{get.__name__:10} foreign invoices that can be seen: {leaks}")`, out: `5 arrows, 3 of them cross a trust border
+HIGH GET /invoice/{id}  I: can somebody see what is not theirs?
+low  webhook: paid      R: can somebody deny it afterwards?
+get_before foreign invoices that can be seen: [('anna', 7002), ('tom', 7001)]
+get_after  foreign invoices that can be seen: []
+` }, { title: 'PYTHON', name: "routine.yml", norun: true, src: `# rules/lab.yml: a rule from our own incident, and one that follows the path
+rules:
+  - id: invoice-without-owner
+    languages: [python]
+    severity: ERROR
+    message: "Use Invoice.for_customer(customer, id). Invoice.get does not check whose invoice it is."
+    pattern: Invoice.get(...)
+    paths: { include: ["src/api/"] }
+  - id: input-reaches-shell
+    languages: [python]
+    severity: ERROR
+    message: "Input from outside arrives in a shell. Use a list of arguments."
+    mode: taint
+    pattern-sources: [{ pattern: request.args.get(...) }]
+    pattern-sanitizers: [{ pattern: int(...) }]
+    pattern-sinks: [{ pattern: "subprocess.run($CMD, ..., shell=True, ...)" }]
+---
+# for each change (under two minutes): only what is new blocks
+#   ruff check --select S src
+#   bandit -r src -b baseline.json --severity-level medium
+#   semgrep scan --config rules/ --error
+#   gitleaks git --redact
+# every night: everything that is running
+#   pip-audit -r requirements.txt
+#   python -m pytest fuzz/ --hypothesis-profile=night` }],
+  quiz: [["A customer changes the number in the address and sees the invoice of another. Which tool would have reported this?",["Bandit","pip-audit","None of them; it takes a model of the threats and tests with two customers"],2,"The code is formally perfect. Who is allowed to do what is not visible in a pattern."],["The scanner reports 412 findings at its first run. What do you do?",["Baseline: from now on only new findings block, the rest by risk","All findings block at once","Switch it off"],0,"So the gate is green from the first day, and nothing new gets in."],["Which hole do you repair first?",["CVSS 9.8 in a tool for tests","CVSS 7.5 in the image library, already exploited and reachable","The one with the oldest date"],1,"Exploited, reachable, repairable: only then does the CVSS count."]],
+  cheat: ["SAST: `ruff check --select S`, `bandit -r src`, Semgrep. SCA: `pip-audit`, `uv audit`. DAST: ZAP. Secrets: gitleaks.","Bandit: syntax tree, known calls, severity and confidence. A finding means “look here”.","Taint: source → path → sink, sanitizer in between. Semgrep CE: within one function.","Start: `bandit -f json -o baseline.json`, then `-b baseline.json`. Exception: `# nosec B602 - reason`.","Order of holes: exploited (KEV, EPSS), reachable, repairable, then CVSS. Exceptions with a date.","Incident → own rule: pattern, message with the right way, two examples as a test.","Fuzzing: change genuine examples, a statement that always holds, keep what was found as a test.","Threat model: 4 questions, trust borders, STRIDE per arrow → tickets and tests. Two customers per endpoint. `security.txt`."],
+}),
+/* == end security-scanning-python == */
 };
