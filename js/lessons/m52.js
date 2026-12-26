@@ -1168,4 +1168,303 @@ def handler(event, context):
   cheat: ["`receive_message(MaxNumberOfMessages=10, WaitTimeSeconds=20)` → work → `delete_message(ReceiptHandle=...)`","Visibility timeout: longer than the slowest normal run; with Lambda six times its time limit. Heartbeat: `change_message_visibility`.","At least once: idempotent by a key from the content, written under a condition, with an expiry.","Lambda: `ReportBatchItemFailures` and `{\"batchItemFailures\": [{\"itemIdentifier\": id}]}`.","Every queue: DLQ with `maxReceiveCount` about 5, retention 14 days, alarm on > 0.","Fan-out: SNS or EventBridge → one queue per receiver. `RawMessageDelivery`, queue policy.","Pattern: all fields must fit, one value of each list. `put_events`: look at `FailedEntryCount`.","FIFO: order per `MessageGroupId`. Watch `ApproximateAgeOfOldestMessage`."],
 }),
 /* == end sqs-eventbridge-python == */
+/* == aws-testing-python == */
+'aws-testing-python': lesson({
+  min: 36,
+  learn: ["Separate the logic from AWS, so that most tests need no cloud","Test a call with the Stubber of botocore","Use moto, and know where it differs from AWS","Say what LocalStack and SAM are good for in 2026","Write a small IAM policy and predict what it allows","Decide what has to be tested in a real account"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["logic","The logic","code","plain Python"],["fake","The stand-in","box","Stubber, moto, LocalStack"],["iam","Permissions","shield","IAM: who may do what"],["real","The test account","globe","the real AWS"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "All green", h: "Why does it fail in the cloud all the same?", 
+      p: ["The photo lab has 240 tests, and all are green. After the deployment not a single preview appears. The log says `AccessDenied … s3:PutObject`: the role of the function may read the uploads but not write the previews. No test could have noticed it, because in all of them AWS was replaced by an object that says yes to everything. The week before it was the other way round: the tests needed the real AWS, took eleven minutes, failed when the network was slow, and somebody’s test deleted the table of a colleague.",
+          "So the question is not “with or without AWS?” but **which mistake is found where**. A wrong calculation needs no cloud. A misspelt parameter is found by a stand-in in milliseconds. A missing permission is known only by the real AWS. This lesson goes from the inside to the outside: plain logic, one prepared answer, a whole imitated service, and at last a small real one. In addition it explains the thing that fails most often: IAM, the permissions."],
+      c: ["key","Each kind of test finds its own kind of mistake. Permissions are found only by the real AWS."], on: ["real"], o: {"mem":{"l":"All green","c":["240 green tests with an object that always says yes","deployment","AccessDenied: s3:PutObject"],"hl":[2]}},
+      f: [["real","mem","good","deployment"]], note: "logic → Stubber → moto → emulator → test account", m: ["240 green tests with an object that always says yes","deployment","AccessDenied: s3:PutObject"] },
+    { tag: "CONCEPT", n: "Logic without AWS", h: "What can be tested without any stand-in?", 
+      p: ["Look at a typical handler: it reads the event, fetches an item, decides something, writes something. Only the deciding is yours, and it needs no AWS. So pull it out: `price(photos, frames, today)` is a function with normal arguments and a normal result. Twenty tests for it run in a hundredth of a second, and they are the ones that find most mistakes. What remains is a thin layer that carries data back and forth, and for it a few tests are enough.",
+          "For this layer **hand the client in** instead of fetching it from a global variable: `class Albums: def __init__(self, table)`. Then a test can pass something else, without `patch` and without knowing where it was imported. Be careful with `MagicMock()`: it accepts every method and every parameter, `table.putt_item(Itm=…)` as well. The test is green, and the program is wrong. The module “Testing” calls this a mock that lies. For AWS there are better stand-ins, which know what the service really looks like."],
+      c: ["key","Pull the decisions out of the handler, hand the client in. And never test AWS code with a bare MagicMock."], on: ["logic"], o: {"mem":{"l":"Logic without AWS","c":["MagicMock().putt_item(Itm=1)","every name is accepted","a green test for a wrong call"],"hl":[2]}},
+      f: [["logic","mem","good","every name is accepted"]], note: "def handler(event, context): return respond(decide(load(event)))   # test decide()", m: ["MagicMock().putt_item(Itm=1)","every name is accepted","a green test for a wrong call"] },
+    { tag: "CONCEPT", n: "The Stubber", h: "How do you test one single call?", 
+      p: ["You already know the **Stubber** from the first lesson: it belongs to botocore, and nothing has to be installed. You prepare answers in the order in which they are needed, `stub.add_response(\"get_object\", answer, expected_params)`, and errors with `add_client_error(\"get_object\", \"NoSuchKey\")`. Inside `with Stubber(client) as stub:` nothing leaves the computer. A call with other parameters raises `StubAssertionError`, and `assert_no_pending_responses()` finds calls that were never made.",
+          "Its strength is that the real botocore stays in the game. It checks your parameters and *also your prepared answer* against the model of the service, so a misspelt key in the test is found as well. Its best place is the **error path**: throttling, a missing object, access denied, an empty page in the middle. Such things are hard to produce with the real service. Its weakness: you write down what AWS will answer, and if you are mistaken, the test confirms your mistake. For longer sequences it also becomes tedious."],
+      c: ["key","Stubber: prepared answers, real checking of the parameters, no installation. Ideal for error paths."], on: ["fake"], o: {"mem":{"l":"The Stubber","c":["get_object with a wrong bucket name","Stubber compares with expected_params","StubAssertionError"],"hl":[2]}},
+      f: [["fake","mem","good","Stubber compares with expected_params"]], note: "stub.add_client_error(\"get_object\", service_error_code=\"NoSuchKey\", http_status_code=404)", m: ["get_object with a wrong bucket name","Stubber compares with expected_params","StubAssertionError"] },
+    { tag: "THEORY", n: "moto", h: "How do you imitate a whole service?", 
+      p: ["**moto** is a Python library that rebuilds about two hundred AWS services in memory, more or less completely. Under the decorator `@mock_aws` you create a bucket with the normal boto3, put something into it, and it is really there for the next call. When the test is over, everything is gone. So you test the *behaviour*, “after uploading twice there is one file”, and not a list of calls. Tests stay right when you rewrite the code behind them, and thousands of them run in a minute.",
+          "How does it do that? boto3 has a system of **events**, and just before a request would be sent, `before-send` asks whether somebody already has an answer. moto registers there. Everything before it is real: the parameters are checked, the request is built and signed, and the answer is parsed. The program `mini_moto.py` of this lesson does the same for three operations of DynamoDB in thirty lines. Since version 5 there is only this one decorator, and the old ones such as `@mock_s3` are gone."],
+      c: ["key","moto keeps a state in memory and answers at `before-send`. Test behaviour, not calls."], on: ["fake"], o: {"mem":{"l":"moto","c":["put_object, then list_objects_v2 under @mock_aws","the answer comes from memory","the object is in the list, no network"],"hl":[2]}},
+      f: [["fake","mem","good","the answer comes from memory"]], note: "@mock_aws   def test_upload(): boto3.client(\"s3\").create_bucket(Bucket=\"lab\") …", m: ["put_object, then list_objects_v2 under @mock_aws","the answer comes from memory","the object is in the list, no network"] },
+    { tag: "PROBLEM", n: "Traps with moto", h: "When does a test reach the real AWS?", 
+      p: ["The worst case first: a client that was created **before** the mock began, or a test in which the decorator was forgotten. Then the call goes out with the credentials of your laptop, and the test deletes something real. So let a fixture that is active for all tests set invented credentials: `monkeypatch.setenv(\"AWS_ACCESS_KEY_ID\", \"testing\")`, likewise the secret, the token and the region. Then a mistake ends in an error and not in your account. Create clients inside the fixture, and import modules with global clients only there.",
+          "The second trap is trust. moto does **not** check permissions unless you ask for it. It knows no throttling, no delay of an index, no cold start, and hardly any limits. A complicated `FilterExpression` or a rare operation may behave differently from AWS, or raise `NotImplementedError`. So a green test with moto says: “My code fits my picture of AWS.” That is worth a lot, because it is quick and finds most mistakes. But the picture itself has to be checked now and then against the original."],
+      c: ["warn","Invented credentials for all tests, clients only inside the mock. And moto knows no permissions, limits or delays."], bad: ["fake"], o: {"mem":{"l":"Traps with moto","c":["client created at import, mock begins later","in unlucky cases the call goes to the real AWS","invented credentials turn it into an error"],"hl":[2]}},
+      f: [["fake","mem","bad","in unlucky cases the call goes to the real AWS"]], note: "@pytest.fixture(autouse=True)  def no_real_aws(monkeypatch): monkeypatch.setenv(\"AWS_ACCESS_KEY_ID\", \"testing\")", m: ["client created at import, mock begins later","in unlucky cases the call goes to the real AWS","invented credentials turn it into an error"] },
+    { tag: "CONCEPT", n: "Emulators", h: "What does a container do better?", 
+      p: ["moto lives inside your Python process. If your system also contains a program in Go, Terraform and the command line, all of them should see the same bucket. For that there are **emulators**: a server on your computer that speaks the interface of AWS. With `endpoint_url=\"http://localhost:4566\"` or the variable `AWS_ENDPOINT_URL` boto3 talks to it, and the code stays the same. The best known is **LocalStack**, which also really runs Lambda functions in containers and connects queues with them.",
+          "A note on the state of things: since March 2026 LocalStack exists only as *one* image that needs an account and an auth token, for the free plan too, and the open community version is no longer maintained. So check the terms before you build your pipeline on it. For smaller needs there are free ways: `moto_server` offers moto over HTTP for other languages, and *DynamoDB Local* is an official container from AWS for this one service. For all emulators the same holds as for moto: they imitate, and permissions are not checked in the free versions, or only in part."],
+      c: ["key","An emulator is AWS over HTTP on your computer, for several languages and tools. LocalStack needs a token since March 2026."], on: ["fake"], o: {"mem":{"l":"Emulators","c":["Python, Go and Terraform in one test","AWS_ENDPOINT_URL=http://localhost:4566","all see the same bucket"],"hl":[2]}},
+      f: [["fake","mem","good","AWS_ENDPOINT_URL=http://localhost:4566"]], note: "AWS_ENDPOINT_URL=http://localhost:4566 pytest tests/integration", m: ["Python, Go and Terraform in one test","AWS_ENDPOINT_URL=http://localhost:4566","all see the same bucket"] },
+    { tag: "CONCEPT", n: "SAM", h: "How do you start a function on your own computer?", 
+      p: ["A Lambda function consists of more than code: memory, trigger, role, environment variables. The **AWS Serverless Application Model** (SAM) describes that in a file `template.yaml`, a shorter form of CloudFormation. `sam build` packs the code with the right packages for Linux, `sam local invoke Thumbs -e events/photo.json` runs the function in a container that corresponds to the real runtime, and `sam local start-api` offers an HTTP address. So you find packing errors such as “Unable to import module” before the first deployment.",
+          "`sam local generate-event s3 put` writes example events, so that you do not have to invent them. Save some real ones as well, with names and addresses removed. But mind: the local function calls the **real** AWS with your credentials if you do not say otherwise. The most useful command is `sam sync --watch`: it brings each change into your own stack in the cloud within seconds. Many teams therefore hardly use local imitation any more, but write unit tests and try out the rest in the original."],
+      c: ["key","`sam build`, `sam local invoke` for packing and runtime, `sam sync --watch` for quick trying in the cloud."], on: ["fake"], o: {"mem":{"l":"SAM","c":["Pillow for the wrong system","sam local invoke in the Linux container","the import error appears before the deployment"],"hl":[2]}},
+      f: [["fake","mem","good","sam local invoke in the Linux container"]], note: "sam build --use-container && sam local invoke Thumbs -e events/photo.json", m: ["Pillow for the wrong system","sam local invoke in the Linux container","the import error appears before the deployment"] },
+    { tag: "CONCEPT", n: "In the real cloud", h: "What do you test in a test account?", 
+      p: ["Everything between the services: does the bucket call the function, may the function write, does the message arrive in the queue, does a broken one end in the DLQ? For this each developer and each pull request gets **a stack of its own** with a name such as `lab-pr-481`, in an account that contains no customer data. After the test it is deleted again. Serverless services cost almost nothing when they are not used, so ten stacks side by side are no problem. A few such tests are enough, one per path through the system.",
+          "Such tests are of a different kind. There is no answer to wait for, but at some time a file has to appear. So never `sleep(10)`, but **ask until it is there**, with an upper limit: `eventually(lambda: exists(\"previews/1.webp\"), timeout=30)`. Each test uses names of its own with a random part, so that parallel runs do not disturb each other. And a job that runs every night deletes stacks older than a day, because sooner or later a cancelled pipeline leaves something behind."],
+      c: ["key","One temporary stack per branch, few tests, one per path. Ask until the result is there, never sleep."], on: ["real"], o: {"mem":{"l":"In the real cloud","c":["upload, sleep(10), check","the cold start took 11 s","red without a mistake; asking until 30 s: green"],"hl":[2]}},
+      f: [["real","mem","good","the cold start took 11 s"]], note: "eventually(lambda: s3.head_object(Bucket=B, Key=key), timeout=30, every=0.5)", m: ["upload, sleep(10), check","the cold start took 11 s","red without a mistake; asking until 30 s: green"] },
+    { tag: "THEORY", n: "IAM", h: "How does AWS decide who may do what?", 
+      p: ["Every call to AWS is checked: may **this principal** (your role) perform **this action** (`s3:PutObject`) on **this resource** (`arn:aws:s3:::lab-previews/a.webp`)? The answer stands in *policies*, JSON documents with statements of `Effect`, `Action`, `Resource` and optionally `Condition`. The rule is short: at the beginning everything is **forbidden**. One statement with `Allow` that fits permits it. One statement with `Deny` that fits forbids it, no matter how many allow it. The order does not matter.",
+          "A `*` stands for any number of characters, across slashes too, and `?` for exactly one. Actions are compared without regard to case, resources exactly. Several kinds of policies come together: the one on the role, the one on the resource, for example on the bucket, and limits from above for whole accounts. Within one account a permission in one of the first two is mostly enough; across accounts **both** must agree. The program `policy.py` rebuilds this decision, and with it you can predict what a policy really allows."],
+      c: ["key","Forbidden by default. A fitting Allow permits, a fitting Deny always wins."], on: ["iam"], o: {"mem":{"l":"IAM","c":["Allow s3:* on everything, Deny s3:DeleteObject on lab-photos/*","delete a photo","forbidden"],"hl":[2]}},
+      f: [["iam","mem","good","delete a photo"]], note: "explicit deny  >  allow  >  nothing said = forbidden", m: ["Allow s3:* on everything, Deny s3:DeleteObject on lab-photos/*","delete a photo","forbidden"] },
+    { tag: "PROBLEM", n: "Too much, too little", h: "Why is s3:* on * no solution?", 
+      p: ["When `AccessDenied` appears on a Friday afternoon, somebody writes `\"Action\": \"s3:*\", \"Resource\": \"*\"`, and it works. From now on a hole in the preview function, say in the library that opens images, is enough to read or delete **every** bucket of the account. That is the reason for **least privilege**: a program may do exactly what it needs, so a break-in costs one room and not the house. For previews that is `s3:GetObject` on `lab-uploads/*` and `s3:PutObject` on `lab-previews/*`, nothing more.",
+          "The most frequent error is the resource. `s3:ListBucket` concerns the **bucket**, `arn:aws:s3:::lab-photos`, while `s3:GetObject` concerns the **objects**, `arn:aws:s3:::lab-photos/*`. Whoever writes only one of them gets a puzzling `AccessDenied`. In DynamoDB the index is a resource of its own, `table/lab/index/*`. With encryption by a key of your own you also need `kms:Decrypt`. And be careful with `iam:PassRole` on `*`: whoever may hand any role to a new function has all the rights of that role."],
+      c: ["warn","Never `*` out of impatience. The bucket and its objects are two different resources, and an index is a third."], bad: ["iam"], o: {"mem":{"l":"Too much, too little","c":["s3:ListBucket on arn:aws:s3:::lab-photos/*","list the bucket","AccessDenied: the resource has to be the bucket itself"],"hl":[2]}},
+      f: [["iam","mem","bad","list the bucket"]], note: "{\"Effect\": \"Allow\", \"Action\": \"s3:PutObject\", \"Resource\": \"arn:aws:s3:::lab-previews/*\"}", m: ["s3:ListBucket on arn:aws:s3:::lab-photos/*","list the bucket","AccessDenied: the resource has to be the bucket itself"] },
+    { tag: "CONCEPT", n: "Testing permissions", h: "How do you find the right policy?", 
+      p: ["Begin with nothing and let the errors lead you. The message names everything: who, which action, which resource, and often which kind of policy is missing or forbids. So add exactly this one line. In the other direction **IAM Access Analyzer** helps: it reads in the logs of CloudTrail what a role has really used and suggests a policy from it, and it warns of rights that have been unused for months. In SAM there are ready templates such as `S3ReadPolicy` and `DynamoDBCrudPolicy`, tied to one bucket or table.",
+          "Some things can be checked without deploying. `aws iam simulate-custom-policy` answers “allowed” or “denied” for an action and a resource. A test can read your template and refuse a `*`: that is the program `policy.py` once more, now as a guard in the pipeline. Tools such as Checkov do the same with hundreds of rules. But the last word belongs to the test in the real account, running **with the role of the function** and not with your administrator rights. With those every permission test is green."],
+      c: ["key","Start from zero, add what the message names. Check templates for `*`, and test with the role of the program."], on: ["iam"], o: {"mem":{"l":"Testing permissions","c":["tests run with administrator rights","the role lacks s3:PutObject","green, and still broken in operation"],"hl":[2]}},
+      f: [["iam","mem","good","the role lacks s3:PutObject"]], note: "assert not [s for s in statements if s[\"Effect\"] == \"Allow\" and \"*\" in s[\"Action\"]]", m: ["tests run with administrator rights","the role lacks s3:PutObject","green, and still broken in operation"] },
+    { tag: "TRADE-OFF", n: "How many of each?", h: "Where do you put your effort?", 
+      p: ["Take the mistakes of the last months and ask for each: where would it have been found first? Usually it comes out like this. **Logic**: hundreds of tests, milliseconds each. **Layer to AWS**: some dozen with moto, the Stubber for error paths. **Configuration**: a few checks of the template. **Real cloud**: five to twenty, one per path, before each release. The more a system consists of glued services and the less of its own logic, the more weight belongs to the last kind.",
+          "Two temptations to avoid. The first: imitate everything locally until the imitation is a project of its own, which nobody can keep up to date. The second: test only in the cloud, since that is “real”, and wait ten minutes for a typing error. A good sign is this: you can change a line of logic and know within five seconds whether it is right, and you can change a permission and know it within two minutes. If one of the two takes longer, there the next hour of work is well spent."],
+      c: ["key","Many for the logic, some with moto, few in the real cloud. Five seconds for logic, two minutes for permissions."], on: ["logic"], o: {"mem":{"l":"How many of each?","c":["a typo in a parameter, a missing permission","moto: 0.1 s, test account: 2 min","each found at the cheapest place"],"hl":[2]}},
+      f: [["logic","mem","good","moto: 0.1 s, test account: 2 min"]], note: "300 × logic · 40 × moto/Stubber · 5 × template · 10 × cloud", m: ["a typo in a parameter, a missing permission","moto: 0.1 s, test account: 2 min","each found at the cheapest place"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Pull the logic out and test it as ordinary Python. Hand clients in, use the Stubber for single answers and errors and moto for behaviour, with invented credentials for all tests. Emulators help when several languages are involved, and SAM when packing or the runtime is in question. A few tests in a temporary real stack check what no imitation knows: triggers and permissions. A policy names actions and resources one by one, for everything is forbidden unless it is allowed, and a Deny always wins.",
+          "The next time the previews move to a new bucket, a developer forgets the permission. The unit tests are green, as they were then. But in the pipeline a small stack appears, a test uploads one photo, asks for thirty seconds and reports `AccessDenied: s3:PutObject on lab-pr-481-previews`. One line, a second run, green, and the stack is gone. Module finished: the lab now runs without a server. What happens when all customers come at the same time, and how you find out before they do, is the topic of the next module."],
+      c: ["key","Logic without AWS, behaviour with moto, permissions in the original. And least privilege from the first day."], on: ["iam"], o: {"mem":{"l":"The rules","c":["new bucket, forgotten permission","test stack of the pull request","found after two minutes, not after two days"],"hl":[2]}},
+      f: [["iam","mem","good","test stack of the pull request"]], note: "forbidden → Allow fits? → Deny fits? → decision", m: ["new bucket, forgotten permission","test stack of the pull request","found after two minutes, not after two days"],
+      table: [["Kind","Finds","Does not find"],["Logic","wrong calculation","everything about AWS"],["Stubber","wrong parameters, error paths","your wrong idea of the answer"],["moto","wrong behaviour","permissions, limits, delays"],["SAM local","packing, runtime","triggers, permissions"],["Test stack","permissions, connections","rare load, rare errors"]] },
+  ],
+  code: { title: 'PYTHON', name: "stubbed.py", lib: "botocore 1.36", src: `"""One call, tested with the Stubber: the good case, the expected error, the unexpected one."""
+import io
+import botocore.session
+from botocore.exceptions import ClientError
+from botocore.response import StreamingBody
+from botocore.stub import ANY, Stubber
+
+def make_client():
+    return botocore.session.Session().create_client(
+        "s3", region_name="eu-central-1", aws_access_key_id="testing", aws_secret_access_key="testing")
+
+def caption(s3, photo):                                        # the code under test; the client is handed in
+    try:
+        return s3.get_object(Bucket="lab-photos", Key=f"captions/{photo}.txt")["Body"].read().decode()
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "NoSuchKey": return "(no caption)"
+        raise
+
+def body(text):
+    data = text.encode()
+    return {"Body": StreamingBody(io.BytesIO(data), len(data))}
+
+def check(name, prepare, expected):
+    s3 = make_client()
+    with Stubber(s3) as stub:
+        prepare(stub)
+        try:
+            got = caption(s3, "81")
+            stub.assert_no_pending_responses()                 # every prepared answer was used
+        except (ClientError, AssertionError) as error: got = type(error).__name__
+    print("ok  " if got == expected else "FAIL", name, "→", got)
+
+right = {"Bucket": "lab-photos", "Key": "captions/81.txt"}
+check("there is a caption", lambda s: s.add_response("get_object", body("Anna & Tom"), right), "Anna & Tom")
+check("there is none", lambda s: s.add_client_error("get_object", "NoSuchKey", http_status_code=404), "(no caption)")
+check("no permission", lambda s: s.add_client_error("get_object", "AccessDenied", http_status_code=403), "ClientError")
+check("the test expects another key", lambda s: s.add_response("get_object", body("x"), {"Bucket": ANY, "Key": "81.txt"}), "StubAssertionError")
+
+try: Stubber(make_client()).add_response("get_object", {"Boddy": b""})
+except Exception as error: print(type(error).__name__, "- the prepared answer is checked too")
+
+from unittest.mock import MagicMock
+table = MagicMock()
+table.putt_item(Itm={"PK": 1})                                 # two typing errors, and nobody complains
+print("MagicMock:", table.putt_item.called)`, out: `ok   there is a caption → Anna & Tom
+ok   there is none → (no caption)
+ok   no permission → ClientError
+ok   the test expects another key → StubAssertionError
+ParamValidationError - the prepared answer is checked too
+MagicMock: True
+` },
+  codes: [{ title: 'PYTHON', name: "mini_moto.py", lib: "botocore 1.36", src: `"""How moto works: the real botocore, but the answer comes from memory just before sending."""
+import io, json
+import botocore.session
+from botocore.awsrequest import AWSResponse
+from botocore.exceptions import ClientError
+
+class Raw(io.BytesIO):
+    def stream(self, *args, **kwargs): yield self.read()
+
+class FakeDynamo:
+    def __init__(self): self.tables, self.requests = {}, []
+
+    def __call__(self, request, **kwargs):                     # called instead of the network
+        operation = request.headers["X-Amz-Target"].decode().split(".")[1]
+        self.requests.append(operation)
+        status, answer = getattr(self, operation)(json.loads(request.body))
+        return AWSResponse(request.url, status, {}, Raw(json.dumps(answer).encode()))
+
+    def CreateTable(self, p):
+        self.tables[p["TableName"]] = {}
+        return 200, {"TableDescription": {"TableName": p["TableName"], "TableStatus": "ACTIVE"}}
+
+    def PutItem(self, p):
+        if p["TableName"] not in self.tables: return 400, {"__type": "x#ResourceNotFoundException", "message": "Requested resource not found"}
+        table, key = self.tables[p["TableName"]], p["Item"]["PK"]["S"]
+        if p.get("ConditionExpression") == "attribute_not_exists(PK)" and key in table:
+            return 400, {"__type": "x#ConditionalCheckFailedException", "message": "The conditional request failed"}
+        table[key] = p["Item"]
+        return 200, {}
+
+    def GetItem(self, p):
+        item = self.tables[p["TableName"]].get(p["Key"]["PK"]["S"])
+        return 200, {"Item": item} if item else {}
+
+def mock_dynamodb():
+    client = botocore.session.Session().create_client(
+        "dynamodb", region_name="eu-central-1", aws_access_key_id="testing", aws_secret_access_key="testing")
+    fake = FakeDynamo()
+    client.meta.events.register("before-send.dynamodb", fake)
+    return client, fake
+
+def add_album(db, number, title):                              # the code under test
+    try:
+        db.put_item(TableName="lab", Item={"PK": {"S": f"ALBUM#{number}"}, "title": {"S": title}},
+                    ConditionExpression="attribute_not_exists(PK)")
+        return "created"
+    except db.exceptions.ConditionalCheckFailedException: return "exists already"
+
+db, fake = mock_dynamodb()
+try: add_album(db, 7, "Wedding")
+except ClientError as error: print(error.response["Error"]["Code"])
+db.create_table(TableName="lab", KeySchema=[{"AttributeName": "PK", "KeyType": "HASH"}],
+                AttributeDefinitions=[{"AttributeName": "PK", "AttributeType": "S"}], BillingMode="PAY_PER_REQUEST")
+print(add_album(db, 7, "Wedding"), "·", add_album(db, 7, "Party"))
+print(db.get_item(TableName="lab", Key={"PK": {"S": "ALBUM#7"}})["Item"]["title"])
+print("Item" in db.get_item(TableName="lab", Key={"PK": {"S": "ALBUM#8"}}), fake.requests)
+try: db.put_item(TableName="lab", Itm={})
+except Exception as error: print(type(error).__name__, "- before anything reaches the stand-in")`, out: `ResourceNotFoundException
+created · exists already
+{'S': 'Wedding'}
+False ['PutItem', 'CreateTable', 'PutItem', 'PutItem', 'GetItem', 'GetItem']
+ParamValidationError - before anything reaches the stand-in
+` }, { title: 'PYTHON', name: "policy.py", src: `"""The decision of IAM: forbidden by default, Allow permits, Deny wins. And a guard for the pipeline."""
+import re
+
+def listed(value): return value if isinstance(value, list) else [value]
+
+def matches(pattern, text, ignore_case=False):
+    regex = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in pattern)
+    return re.fullmatch(regex, text, re.I | re.S if ignore_case else re.S) is not None
+
+def decide(policy, action, resource):
+    allowed = False
+    for s in policy["Statement"]:
+        if not any(matches(a, action, True) for a in listed(s["Action"])): continue
+        if not any(matches(r, resource) for r in listed(s["Resource"])): continue
+        if s["Effect"] == "Deny": return "denied by a Deny"
+        allowed = True
+    return "allowed" if allowed else "denied (nothing allows it)"
+
+UP, PRE = "arn:aws:s3:::lab-uploads", "arn:aws:s3:::lab-previews"
+small = {"Statement": [
+    {"Effect": "Allow", "Action": "s3:GetObject", "Resource": UP + "/*"},
+    {"Effect": "Allow", "Action": ["s3:PutObject"], "Resource": PRE + "/*"}]}
+impatient = {"Statement": [
+    {"Effect": "Allow", "Action": "s3:*", "Resource": "*"},
+    {"Effect": "Deny", "Action": "s3:Delete*", "Resource": UP + "/*"}]}
+mistaken = {"Statement": [{"Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetObject"], "Resource": UP + "/*"}]}
+
+for name, policy, action, resource in [
+    ("small", small, "s3:GetObject", UP + "/anna/1.jpg"),
+    ("small", small, "s3:PutObject", UP + "/anna/1.jpg"),
+    ("impatient", impatient, "s3:GetObject", "arn:aws:s3:::salaries/2026.xlsx"),
+    ("impatient", impatient, "s3:DeleteObject", UP + "/anna/1.jpg"),
+    ("mistaken", mistaken, "s3:GetObject", UP + "/anna/1.jpg"),
+    ("mistaken", mistaken, "s3:ListBucket", UP)]:
+    print(f"{name:9} {action:16} {resource.split(':::')[1]:26} {decide(policy, action, resource)}")
+
+def findings(policy):
+    """What a test in the pipeline should refuse."""
+    for n, s in enumerate(policy["Statement"], 1):
+        if s["Effect"] != "Allow": continue
+        for a in listed(s["Action"]):
+            if a == "*" or a.endswith(":*"): yield f"statement {n}: action {a}"
+        for r in listed(s["Resource"]):
+            if r == "*": yield f"statement {n}: resource *"
+            for a in listed(s["Action"]):
+                if a == "s3:ListBucket" and r.endswith("/*"): yield f"statement {n}: {a} needs the bucket, not its objects"
+
+for name, policy in (("small", small), ("impatient", impatient), ("mistaken", mistaken)):
+    print(name, "→", list(findings(policy)) or "nothing to complain about")`, out: `small     s3:GetObject     lab-uploads/anna/1.jpg     allowed
+small     s3:PutObject     lab-uploads/anna/1.jpg     denied (nothing allows it)
+impatient s3:GetObject     salaries/2026.xlsx         allowed
+impatient s3:DeleteObject  lab-uploads/anna/1.jpg     denied by a Deny
+mistaken  s3:GetObject     lab-uploads/anna/1.jpg     allowed
+mistaken  s3:ListBucket    lab-uploads                denied (nothing allows it)
+small → nothing to complain about
+impatient → ['statement 1: action s3:*', 'statement 1: resource *']
+mistaken → ['statement 1: s3:ListBucket needs the bucket, not its objects']
+` }, { title: 'PYTHON', name: "test_lab.py", norun: true, src: `# conftest.py + tests: pytest, moto 5, and one test in the real test account
+import json, os, time, uuid
+import boto3, pytest
+from moto import mock_aws
+
+@pytest.fixture(autouse=True)
+def no_real_aws(request, monkeypatch):
+    if "cloud" in request.keywords: return                      # these tests want the original
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.setenv(name, "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-central-1")
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+
+@pytest.fixture
+def buckets(no_real_aws):
+    with mock_aws():
+        s3 = boto3.client("s3")                                 # created inside the mock
+        for name in ("lab-uploads", "lab-previews"):
+            s3.create_bucket(Bucket=name, CreateBucketConfiguration={"LocationConstraint": "eu-central-1"})
+        yield s3
+
+def test_second_event_changes_nothing(buckets, photo_event):
+    import thumbs                                               # has a client at module level: import it only here
+    buckets.put_object(Bucket="lab-uploads", Key="anna/1.jpg", Body=open("tests/photo.jpg", "rb").read())
+    thumbs.handler(photo_event("anna/1.jpg"), None)
+    thumbs.handler(photo_event("anna/1.jpg"), None)
+    assert buckets.list_objects_v2(Bucket="lab-previews")["KeyCount"] == 1
+
+def eventually(check, timeout=30, every=0.5):
+    end = time.monotonic() + timeout
+    while True:
+        try:
+            if result := check(): return result
+        except Exception:
+            if time.monotonic() > end: raise
+        assert time.monotonic() < end, "it did not happen in time"
+        time.sleep(every)
+
+@pytest.mark.cloud                                              # pytest -m cloud, against the stack of this branch
+def test_upload_makes_a_preview():
+    s3, stack = boto3.client("s3"), os.environ["STACK"]         # for example lab-pr-481
+    key = f"test/{uuid.uuid4()}.jpg"
+    s3.upload_file("tests/photo.jpg", f"{stack}-uploads", key)
+    assert eventually(lambda: s3.head_object(Bucket=f"{stack}-previews", Key=key))["ContentType"] == "image/webp"
+
+def test_template_has_no_wildcards():                           # sam build && sam validate have run before
+    template = json.load(open("build/template.json"))
+    for name, resource in template["Resources"].items():
+        for policy in resource.get("Properties", {}).get("Policies", []):
+            assert not list(findings(policy.get("PolicyDocument", {"Statement": []}))), name` }],
+  quiz: [["Which mistake is NOT found by a test with moto?",["A misspelt parameter","A missing permission of the role","A file that is written twice under different names"],1,"moto checks no permissions unless you ask for it. Only a test in the real account with the role of the function shows it."],["One statement allows s3:* on everything, another denies s3:DeleteObject on lab-photos/*. May a photo be deleted?",["No, a fitting Deny always wins","Yes, the first statement comes first","Yes, the wildcard is stronger"],0,"The order does not matter: explicit deny before allow, and without an allow it is forbidden."],["How does a test wait for a preview in the real cloud?",["sleep(10)","It does not wait","It asks again and again until a time limit"],2,"A fixed pause is too short on bad days and too long on good ones."]],
+  cheat: ["Logic as plain functions, clients handed in. No bare `MagicMock` for AWS.","`Stubber(client)`: `add_response(op, answer, expected)`, `add_client_error(op, code)`, `assert_no_pending_responses()`.","`from moto import mock_aws`: state in memory. No permissions, limits, delays.","For all tests: `AWS_ACCESS_KEY_ID=testing`. Create clients inside the mock only.","Emulator: `AWS_ENDPOINT_URL=http://localhost:4566`. LocalStack needs an auth token since March 2026.","`sam build --use-container`, `sam local invoke Name -e event.json`, `sam sync --watch`.","IAM: forbidden → Allow fits: allowed → Deny fits: forbidden. `ListBucket` on the bucket, `GetObject` on `bucket/*`.","Cloud tests: a stack per branch, names with a random part, `eventually(check, timeout=30)`, with the role of the program."],
+}),
+/* == end aws-testing-python == */
 };

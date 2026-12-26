@@ -983,4 +983,263 @@ class Once:
         return result`],
 ],
 /* == end sqs-eventbridge-python == */
+/* == aws-testing-python == */
+'aws-testing-python': [
+  ["m", "Which part of a handler should have most of the tests?", ["The decisions, pulled out as plain functions","The calls to boto3","The reading of the event","The logging"], 0, "They need no AWS, run in milliseconds and find most mistakes."],
+  ["m", "What is dangerous about `MagicMock()` as a stand-in for a client?", ["It is slow","It accepts every method and every parameter, also misspelt ones","It calls the real AWS","It can only be used once"], 1, "The test is green although the call would fail in reality."],
+  ["m", "What does the Stubber of botocore do?", ["It imitates S3 with a memory of its own","It records real answers","It returns prepared answers in order and compares the parameters","It starts a container"], 2, "It is part of botocore, so nothing has to be installed."],
+  ["m", "For what is the Stubber especially good?", ["For long sequences over several services","For checking permissions","For measuring speed","For error paths such as throttling or a missing object"], 3, "They are hard to produce with the real service."],
+  ["m", "What does moto do differently from the Stubber?", ["It keeps a state: what you store can be read afterwards","It needs an AWS account","It checks no parameters","It works only with S3"], 0, "So you test behaviour and not a list of calls."],
+  ["m", "At which place does moto step in?", ["It replaces the class `dict`","Just before a request is sent, by the event `before-send`","In the DNS server","After the answer has arrived"], 1, "Checking, building and signing the request are done by the real botocore."],
+  ["m", "Which decorator does moto 5 have?", ["`@mock_s3`, `@mock_sqs` and so on, one per service","`@fake_cloud`","`@mock_aws` for all services","`@moto`"], 2, "The single ones were removed with version 5."],
+  ["m", "Why set `AWS_ACCESS_KEY_ID=testing` for all tests?", ["moto demands this value","It makes the tests faster","Otherwise boto3 cannot be imported","If a mock is forgotten, the call fails instead of changing your real account"], 3, "A safety net, active for every test by an autouse fixture."],
+  ["m", "A module creates `s3 = boto3.client(\"s3\")` at the top. What has to be observed in tests with moto?", ["Import it only inside the mock or its fixture","Nothing","The client must be a resource","The module must be deleted afterwards"], 0, "A client created before the mock may go to the real AWS."],
+  ["m", "What does moto NOT check unless you ask for it?", ["The names of parameters","Permissions","Whether a bucket exists","Whether a table has a key"], 1, "Neither does it know throttling or the delay of an index."],
+  ["m", "What is an emulator such as LocalStack good for, compared with moto?", ["It is cheaper","It knows all limits of AWS","Programs in several languages and tools can use it over HTTP","It needs no memory"], 2, "`AWS_ENDPOINT_URL` leads all of them there."],
+  ["m", "What changed with LocalStack in March 2026?", ["It was closed","It became part of AWS","It supports only Python now","One image for all, which needs an account and an auth token"], 3, "The community version is no longer maintained. Check the terms for your pipeline."],
+  ["m", "Which mistake does `sam local invoke` find?", ["A package that was built for the wrong operating system","A missing trigger","A missing permission of the role","Too few environments"], 0, "The function runs in a container like the real runtime."],
+  ["m", "How does a test in the real cloud wait for a result?", ["With sleep(10)","It asks at short distances until it is there or a time limit is over","It listens at the bucket","It calls the function a second time"], 1, "A fixed pause is either too short or wasted."],
+  ["m", "Why does each pull request get a stack of its own?", ["Because AWS demands it","To pay less","Tests do not disturb each other, and everything can be deleted afterwards","So that nobody needs permissions"], 2, "Names with a random part help in addition."],
+  ["m", "What applies in IAM if no statement fits?", ["It is allowed","AWS asks the administrator","It depends on the region","It is forbidden"], 3, "Implicit deny: whatever is not allowed is forbidden."],
+  ["m", "Allow and Deny both fit. Who wins?", ["Deny, always","The one that comes first","The one that is more precise","Allow"], 0, "That is how you protect something even from generous permissions."],
+  ["m", "`s3:ListBucket` is allowed on `arn:aws:s3:::lab/*`. What happens when listing?", ["It works","AccessDenied, because this action concerns the bucket itself","Only folders are listed","Only the first page is returned"], 1, "Right would be `arn:aws:s3:::lab` without a slash and star."],
+  ["m", "What does least privilege mean?", ["As few users as possible","Permissions only for administrators","A program may do only the actions it needs, on the resources it needs","Every permission ends after an hour"], 2, "A break-in then costs one room and not the house."],
+  ["m", "Why must cloud tests run with the role of the function?", ["Otherwise they are slower","Administrators may not run tests","So that the logs are complete","With administrator rights a missing permission is not noticed"], 3, "The test would be green and the function broken."],
+  ["o", `from unittest.mock import MagicMock
+class Table:
+    def put_item(self, Item): pass
+
+free, strict = MagicMock(), MagicMock(spec=Table)
+free.putt_item(Itm=1)
+try: strict.putt_item(Item=1)
+except AttributeError: print(free.putt_item.called, "AttributeError")`, ["True AttributeError","False AttributeError","True True","AttributeError AttributeError"], 0, "With spec the mock knows at least the names of the methods, but not their parameters."],
+  ["o", `def allowed(statements, action):
+    hits = [s["Effect"] for s in statements if action in s["Action"]]
+    return "Allow" in hits and "Deny" not in hits
+
+p = [{"Effect": "Allow", "Action": ["get", "put", "delete"]}, {"Effect": "Deny", "Action": ["delete"]}]
+print(allowed(p, "get"), allowed(p, "delete"), allowed(p, "list"), allowed(p[::-1], "delete"))`, ["True True False True","True False True False","True False False False","True False False True"], 2, "Deny wins in any order, and what nobody mentions is forbidden."],
+  ["o", `import re
+def matches(pattern, text):
+    return re.fullmatch(re.escape(pattern).replace(r"\\*", ".*").replace(r"\\?", "."), text) is not None
+
+print(matches("lab/*", "lab"), matches("lab/*", "lab/a/b.jpg"), matches("lab*", "labor/x"), matches("lab/?.jpg", "lab/10.jpg"))`, ["True True True False","False False True False","False True False True","False True True False"], 3, "The star goes across slashes. `lab*` also matches foreign buckets that begin with lab."],
+  ["o", `answers = [("get", 1), ("put", 2)]
+def call(name):
+    wanted, value = answers.pop(0)
+    if wanted != name: raise AssertionError(f"{name} instead of {wanted}")
+    return value
+
+result = [call("get")]
+try: call("get")
+except AssertionError as error: result.append(str(error))
+print(result, len(answers))`, ["[1, 'get instead of put'] 0","[1, 1] 1","[1, 'get instead of put'] 1","[1, 'put instead of get'] 0"], 0, "A stub compares the calls with the prepared order."],
+  ["o", `import os
+def credentials(env): return env.get("AWS_ACCESS_KEY_ID", "the real key from the file")
+def with_fixture(test):
+    env = dict(AWS_ACCESS_KEY_ID="testing")
+    return test(env)
+
+print(credentials({}), "|", with_fixture(credentials))`, ["testing | testing","the real key from the file | testing","the real key from the file | the real key from the file","None | testing"], 1, "Environment variables come before the files in the chain, so the fixture protects your account."],
+  ["o", `clock = [0]
+def eventually(check, timeout, every):
+    tries = 0
+    while clock[0] <= timeout:
+        tries += 1
+        if check(): return tries
+        clock[0] += every
+    return "timeout"
+
+a = eventually(lambda: clock[0] >= 11, 30, 2)
+clock[0] = 0
+print(a, eventually(lambda: False, 30, 10))`, ["6 timeout","11 timeout","7 timeout","7 4"], 2, "Asked at 0, 2, 4 … 12. The file is there at 11, so the seventh question finds it."],
+  ["o", `class FakeS3:
+    def __init__(self): self.d = {}
+    def put_object(self, Bucket, Key, Body): self.d[Bucket, Key] = Body
+    def list_objects_v2(self, Bucket): return {"KeyCount": sum(b == Bucket for b, _ in self.d)}
+
+s3 = FakeS3()
+for key in ("a.webp", "a.webp", "b.webp"): s3.put_object(Bucket="previews", Key=key, Body=b"")
+print(s3.list_objects_v2(Bucket="previews")["KeyCount"], s3.list_objects_v2(Bucket="other")["KeyCount"])`, ["3 0","2 2","3 3","2 0"], 3, "A stand-in with a state shows the behaviour: the same key twice is one object."],
+  ["o", `def findings(policy):
+    return [a for s in policy if s["Effect"] == "Allow" for a in s["Action"] if a.endswith("*")]
+
+policy = [{"Effect": "Allow", "Action": ["s3:GetObject", "sqs:*"]}, {"Effect": "Deny", "Action": ["s3:*"]}]
+print(findings(policy))`, ["['sqs:*']","['sqs:*', 's3:*']","['s3:*']","[]"], 0, "A wildcard in a Deny is no danger, it only forbids more."],
+  ["o", `def price(photos, frames):                 # logic without AWS
+    total = photos * 20 + frames * 1500
+    return total * 90 // 100 if photos >= 100 else total
+
+print(price(99, 0), price(100, 0), price(100, 1))`, ["1980 2000 3500","1980 1800 3150","1782 1800 3150","1980 1800 3300"], 1, "Such functions are tested without a stand-in: at the edge, above and below it."],
+  ["o", `tests = {"logic": (300, 0.005), "moto": (40, 0.1), "cloud": (10, 12)}
+seconds = {name: n * each for name, (n, each) in tests.items()}
+print({k: round(v, 1) for k, v in seconds.items()}, max(seconds, key=seconds.get))`, ["{'logic': 1.5, 'moto': 4.0, 'cloud': 12} cloud","{'logic': 15.0, 'moto': 4.0, 'cloud': 120} cloud","{'logic': 1.5, 'moto': 4.0, 'cloud': 120} cloud","{'logic': 1.5, 'moto': 0.4, 'cloud': 120} moto"], 2, "Ten tests in the cloud take twenty times as long as 340 others. So take few."],
+  ["o", `def needs(action, resource):
+    kind = "bucket" if action == "s3:ListBucket" else "object"
+    return kind == ("object" if "/" in resource else "bucket")
+
+print([needs(a, r) for a, r in [("s3:ListBucket", "lab"), ("s3:ListBucket", "lab/*"), ("s3:GetObject", "lab"), ("s3:GetObject", "lab/*")]])`, ["[True, True, True, True]","[False, True, True, False]","[True, False, True, True]","[True, False, False, True]"], 3, "Listing concerns the bucket, reading its objects."],
+  ["o", `import uuid
+stacks = {f"lab-pr-{n}" for n in (481, 482, 481)}
+keys = {f"test/{uuid.uuid4()}.jpg" for _ in range(100)}
+print(len(stacks), len(keys))`, ["2 100","3 100","2 1","3 1"], 0, "One stack per pull request, and random names for each test, so nothing collides."],
+  ["t", "How do you test a Lambda function that reads from S3 and writes to DynamoDB?", "I separate three parts. The decisions are plain functions that I test without any stand-in, with many cases. The thin layer that reads and writes gets its clients handed in, and I test it with moto: put a file into an imitated bucket, call the handler with a stored example event, and look at the table; then call it again to check that a double does no harm. For error paths such as throttling I use the Stubber. Finally one or two tests run in a temporary stack in a test account: upload a file, ask until the item appears. They show whether trigger, packaging and permissions are right, which no imitation can prove."],
+  ["t", "Compare the Stubber, moto and LocalStack.", "The Stubber belongs to botocore, returns prepared answers in a fixed order and compares the parameters. It suits single calls and error cases, but I have to know what AWS would answer. moto imitates many services in the memory of the Python process and keeps state, so I can check behaviour over several calls; it is quick and suits most tests. LocalStack is a server in a container that offers the interface over HTTP, so programs in other languages, Terraform and real Lambda containers can take part; it is slower and has needed an account and a token since March 2026. None of the three proves that permissions are right."],
+  ["t", "How do you prevent tests from touching the real AWS?", "An autouse fixture sets invented values for access key, secret and session token, sets a region and removes the profile, for every test that is not explicitly marked as a cloud test. Since environment variables come before the files in the credential chain, a forgotten mock ends in an error instead of a change. Clients are created inside the mock, and modules with global clients are imported only there, or better, receive the client as an argument. In the pipeline the unit test job has no credentials at all. Cloud tests run in a separate job with a role in a separate test account without customer data, so that even a mistake there does little harm."],
+  ["t", "Explain how IAM decides whether a call is allowed.", "For each call AWS collects the policies that apply: on the role or user, on the resource, and limits such as permission boundaries and organisation policies. At the start everything is denied. If any applicable statement with Deny matches action, resource and conditions, the call is refused, no matter what else is written. Otherwise there must be a matching Allow, and the limits from above must permit it too. Within an account an Allow on the identity or on the resource is generally enough; across accounts both sides have to allow it. The order of statements plays no role. In the end a missing Allow is the most frequent cause of AccessDenied, not a Deny."],
+  ["t", "What does least privilege mean in practice, and how do you arrive at such a policy?", "Every program gets a role of its own that allows only the needed actions on named resources, for example GetObject on one bucket and PutItem on one table. I start with nothing and add what the error messages of the tests name, instead of beginning with a wildcard and planning to reduce it later, which never happens. Ready templates in SAM or CDK grants help. IAM Access Analyzer suggests policies from what was really used and reports unused rights. A test in the pipeline refuses wildcards for actions and resources in templates. The benefit shows in an incident: a hole in one function gives access to one bucket and not to the whole account."],
+  ["t", "A function gets AccessDenied although “the policy allows it”. How do you search?", "I read the message carefully, since it names the principal, the action and the resource. First I check whether the principal is the role I expect, with get_caller_identity. Then whether the resource fits exactly: ListBucket needs the bucket, GetObject the objects below it, an index is a resource of its own. After that I look for a Deny in the bucket policy, a permission boundary or an organisation policy, and for an encryption key that needs kms:Decrypt. With S3 a missing ListBucket permission turns a missing file into 403 instead of 404. The policy simulator helps to try it out, and CloudTrail shows the call. Finally I add a cloud test for this path."],
+  ["t", "What are the limits of tests with moto?", "moto shows whether my code fits an imitation of AWS. It does not check permissions by default, does not throttle, hardly knows quotas, updates indexes immediately and shows no network errors or cold starts. Rare operations are missing or simplified, and complicated expressions may be evaluated differently. So a green test means that parameters, sequence and logic are plausible, not that the system works in the cloud. I therefore supplement it with some tests in a real stack for every path through the system, and with Stubber tests for errors. If an incident shows a difference between moto and AWS, I write a cloud test for it."],
+  ["t", "How do you organise integration tests in a real AWS account?", "Every branch or pull request gets a stack of its own with the number in its name, in an account that is separated from production and has a budget alarm. The pipeline builds it with the same template as production, runs a few tests, one for every important path, and deletes it, also after a failure. A nightly job removes forgotten stacks. The tests use random names and do not depend on each other, and wait for results by asking repeatedly with a time limit. Permissions are checked because the functions run with their real roles. To save time I update a long-lived stack for my own development with sam sync."],
+  ["t", "Why is a bare MagicMock a bad stand-in for a boto3 client?", "It fulfils every wish: any method exists, any parameter is accepted, and every result is again a mock that can be compared and iterated in surprising ways. So misspelt operations, wrong parameters and wrong assumptions about the answer remain undiscovered, and the test only repeats how the code was written. If I change the implementation, the test breaks although the behaviour is the same. The Stubber checks parameters and answers against the real service model, moto additionally keeps state. If I need a stand-in of my own, I write a small class with a dict and the few methods that I use, and test it with the same tests as the real one."],
+  ["t", "When do you use SAM, and what does it not replace?", "SAM describes functions, triggers, tables and permissions in a short template that becomes CloudFormation. I use sam build to package dependencies for the right platform, and sam local invoke to run the function in a container like the real runtime with a stored event; that finds packaging errors and problems with paths. With sam sync I bring changes to my own stack within seconds, which I use most. It does not replace unit tests, because starting a container is slow, and local running does not check triggers and permissions, since the local function uses my own credentials. Alternatives for the description are CDK, Terraform and the Serverless Framework."],
+  ["c", "Decide like IAM", "Write `decide(statements, action, resource)`. A statement is a dict with `Effect` (\"Allow\" or \"Deny\"), `Action` and `Resource`, each a text or a list. `*` stands for any number of characters (also none, also `/`), `?` for exactly one; all other characters are taken literally, also `.` and `[`. Actions are compared without regard to case, resources with it. Return \"deny\" if a Deny fits, \"allow\" if at least one Allow and no Deny fits, otherwise \"default\".", `def decide(statements, action, resource):
+    for s in statements:
+        if s["Action"] == action:
+            return s["Effect"].lower()
+    return "default"`, `A = lambda a, r: {"Effect": "Allow", "Action": a, "Resource": r}
+D = lambda a, r: {"Effect": "Deny", "Action": a, "Resource": r}
+assert decide([], "s3:GetObject", "x") == "default"
+s = [A(["s3:Get*", "s3:PutObject"], "lab/*")]
+assert decide(s, "s3:GetObject", "lab/anna/1.jpg") == "allow", "the star goes across slashes"
+assert decide(s, "S3:getobject", "lab/1.jpg") == "allow", "actions without regard to case"
+assert decide(s, "s3:GetObject", "LAB/1.jpg") == "default", "resources exactly"
+assert decide(s, "s3:GetObject", "lab") == "default" and decide(s, "s3:DeleteObject", "lab/1") == "default"
+both = [A("s3:*", "*"), D("s3:Delete*", ["lab/*", "old/*"])]
+assert decide(both, "s3:DeleteObject", "old/1") == "deny" and decide(both[::-1], "s3:DeleteObject", "old/1") == "deny"
+assert decide(both, "s3:DeleteObject", "tmp/1") == "allow"
+assert decide([A("sqs:*", "queue-?")], "sqs:Send", "queue-1") == "allow"
+assert decide([A("sqs:*", "queue-?")], "sqs:Send", "queue-10") == "default"
+assert decide([A("*", "a.b")], "x:y", "aXb") == "default", "a dot is a dot"
+assert decide([A("*", "a[1]*")], "x:y", "a[1]z") == "allow" and decide([A("*", "a[1]*")], "x:y", "a1z") == "default"`, `import re
+
+def decide(statements, action, resource):
+    def listed(value):
+        return [value] if isinstance(value, str) else value
+
+    def fits(patterns, text, flags=0):
+        for pattern in listed(patterns):
+            regex = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in pattern)
+            if re.fullmatch(regex, text, flags | re.DOTALL):
+                return True
+        return False
+
+    effects = {s["Effect"] for s in statements
+               if fits(s["Action"], action, re.IGNORECASE) and fits(s["Resource"], resource)}
+    return "deny" if "Deny" in effects else "allow" if "Allow" in effects else "default"`],
+  ["c", "A bucket for tests", "Write `FakeS3` with the methods `put_object(Bucket, Key, Body, IfNoneMatch=None)`, `get_object(Bucket, Key)`, `delete_object(Bucket, Key)` and `list_objects_v2(Bucket, Prefix=\"\", MaxKeys=1000, ContinuationToken=None)`. Buckets are given when creating: `FakeS3(\"lab\")`. Errors are `ClientError(code)` with `error.response[\"Error\"][\"Code\"]`: `NoSuchBucket`, `NoSuchKey`, and `PreconditionFailed` for `IfNoneMatch=\"*\"` with an existing key. `get_object` returns `{\"Body\": io.BytesIO}`. Deleting a missing key is no error. The list is sorted by key and contains `KeyCount`, `IsTruncated`, `Contents` (`Key`, `Size`; missing if empty) and `NextContinuationToken` if there is more.", `import io
+class ClientError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.response = {"Error": {"Code": code}}
+
+class FakeS3:
+    def __init__(self, *buckets): self.data = {}
+    def put_object(self, Bucket, Key, Body, IfNoneMatch=None): self.data[Key] = Body
+    def get_object(self, Bucket, Key): return {"Body": io.BytesIO(self.data[Key])}
+    def delete_object(self, Bucket, Key): del self.data[Key]
+    def list_objects_v2(self, Bucket, Prefix="", MaxKeys=1000, ContinuationToken=None): return {"Contents": []}`, `def code(fn, **k):
+    try: fn(**k)
+    except ClientError as error: return error.response["Error"]["Code"]
+s3 = FakeS3("lab", "other")
+assert code(s3.put_object, Bucket="no", Key="a", Body=b"") == "NoSuchBucket" and code(s3.list_objects_v2, Bucket="no") == "NoSuchBucket"
+assert code(s3.get_object, Bucket="lab", Key="a") == "NoSuchKey"
+empty = s3.list_objects_v2(Bucket="lab")
+assert empty["KeyCount"] == 0 and "Contents" not in empty and empty["IsTruncated"] is False
+for k in ("b/2", "a/1", "b/10", "b/1", "c"): s3.put_object(Bucket="lab", Key=k, Body=b"x" * len(k))
+s3.put_object(Bucket="lab", Key="c", Body=b"new")
+assert s3.get_object(Bucket="lab", Key="c")["Body"].read() == b"new"
+assert code(s3.put_object, Bucket="lab", Key="c", Body=b"", IfNoneMatch="*") == "PreconditionFailed"
+s3.put_object(Bucket="lab", Key="d", Body=b"1", IfNoneMatch="*"); assert s3.get_object(Bucket="lab", Key="d")["Body"].read() == b"1"
+keys, token, pages = [], None, 0
+while True:
+    page = s3.list_objects_v2(Bucket="lab", Prefix="b/", MaxKeys=2, ContinuationToken=token); pages += 1
+    keys += [(o["Key"], o["Size"]) for o in page["Contents"]]
+    assert page["IsTruncated"] is ("NextContinuationToken" in page) and page["KeyCount"] == len(page["Contents"])
+    if not page["IsTruncated"]: break
+    token = page["NextContinuationToken"]
+assert keys == [("b/1", 3), ("b/10", 4), ("b/2", 3)] and pages == 2
+assert s3.list_objects_v2(Bucket="other")["KeyCount"] == 0
+s3.delete_object(Bucket="lab", Key="c"); s3.delete_object(Bucket="lab", Key="c")
+assert code(s3.get_object, Bucket="lab", Key="c") == "NoSuchKey" and code(s3.delete_object, Bucket="no", Key="c") == "NoSuchBucket"`, `import io
+class ClientError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.response = {"Error": {"Code": code}}
+
+class FakeS3:
+    def __init__(self, *buckets):
+        self.buckets = {name: {} for name in buckets}
+
+    def _bucket(self, name):
+        if name not in self.buckets:
+            raise ClientError("NoSuchBucket")
+        return self.buckets[name]
+
+    def put_object(self, Bucket, Key, Body, IfNoneMatch=None):
+        bucket = self._bucket(Bucket)
+        if IfNoneMatch == "*" and Key in bucket:
+            raise ClientError("PreconditionFailed")
+        bucket[Key] = bytes(Body)
+        return {}
+
+    def get_object(self, Bucket, Key):
+        bucket = self._bucket(Bucket)
+        if Key not in bucket:
+            raise ClientError("NoSuchKey")
+        return {"Body": io.BytesIO(bucket[Key])}
+
+    def delete_object(self, Bucket, Key):
+        self._bucket(Bucket).pop(Key, None)
+        return {}
+
+    def list_objects_v2(self, Bucket, Prefix="", MaxKeys=1000, ContinuationToken=None):
+        bucket = self._bucket(Bucket)
+        keys = [k for k in sorted(bucket) if k.startswith(Prefix) and (ContinuationToken is None or k > ContinuationToken)]
+        page = keys[:MaxKeys]
+        answer = {"KeyCount": len(page), "IsTruncated": len(keys) > len(page)}
+        if page:
+            answer["Contents"] = [{"Key": k, "Size": len(bucket[k])} for k in page]
+        if answer["IsTruncated"]:
+            answer["NextContinuationToken"] = page[-1]
+        return answer`],
+  ["c", "Ask until it is there", "Write `eventually(check, timeout, every, clock, sleep)`. Call `check()` at once and then after each `sleep(every)`, until it returns something true, and return this. If `check` raises an `Exception`, it counts as “not yet”. When `clock() - start >= timeout` after an unsuccessful check, give up: raise the last exception of `check` if the last check ended with one, otherwise `TimeoutError`. Never sleep beyond the end: the last pause is shortened to the remaining time, and after it there is one last check.", `def eventually(check, timeout, every, clock, sleep):
+    sleep(timeout)
+    return check()`, `class Time:
+    def __init__(self): self.now, self.pauses = 100.0, []
+    def clock(self): return self.now
+    def sleep(self, s): self.pauses.append(s); self.now += s
+def run(check, timeout=10, every=4):
+    t = Time(); t.calls = 0
+    def counted(): t.calls += 1; return check(t)
+    try: return eventually(counted, timeout, every, t.clock, t.sleep), t
+    except Exception as error: return error, t
+got, t = run(lambda t: "at once"); assert got == "at once" and t.pauses == []
+got, t = run(lambda t: t.now >= 107 and "file"); assert got == "file" and t.pauses == [4, 4] and t.calls == 3
+got, t = run(lambda t: t.now >= 110 and "just"); assert got == "just" and t.pauses == [4, 4, 2], t.pauses
+got, t = run(lambda t: None); assert type(got) is TimeoutError and t.pauses == [4, 4, 2] and t.calls == 4
+def missing(t):
+    if t.now < 105: raise KeyError("404")
+    return "there"
+got, t = run(missing); assert got == "there"
+def always(t): raise KeyError(t.calls)
+got, t = run(always); assert type(got) is KeyError and got.args == (4,), "the last error"
+def mixed(t):
+    if t.calls == 1: raise KeyError("404")
+got, t = run(mixed); assert type(got) is TimeoutError, "the last check raised nothing"`, `def eventually(check, timeout, every, clock, sleep):
+    end = clock() + timeout
+    while True:
+        last = None
+        try:
+            result = check()
+            if result:
+                return result
+        except Exception as error:
+            last = error
+        left = end - clock()
+        if left <= 0:
+            raise last or TimeoutError(f"not within {timeout} s")
+        sleep(min(every, left))`],
+],
+/* == end aws-testing-python == */
 };
