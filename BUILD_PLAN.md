@@ -181,3 +181,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Pyodide is a 32-bit build: sizes and capacities differ from a PC. Take the pointer size from `struct.calcsize("P")`.
 - Rate limiters and schedules: check the start times that were handed out, not the measured clock; `again.sh` found the difference.
 - `drafts/bin/ready.sh <module> "<message>"` does READY, hub card and both pushes.
+
+## Gotchas from S13 (m47, m46)
+- Celery, RQ, Dramatiq, arq, pika, aio-pika, confluent-kafka, aiokafka, temporalio, import-linter and stamina are not installed: their real code is `norun`, and beside it stands a small standard-library version that runs (broker, log, replay engine, breaker, outbox with sqlite3).
+- `obj(r, id, …)` is ONE frame: change a row with `r.set(id, { rows: [...] })`; `id0`, `id1` do not exist. Never call `obj` twice with the same id.
+- The caption tag of `r.arr` belongs about 50 px BELOW the row: above it the index numbers are in the way.
+- `N:` is one line, a `\n` in it is shown as text.
+- import-linter 2.18: the option is `ignored_imports` (`ignore_imports` is deprecated); contract types layers, forbidden, protected, independence.
+- “UNKNOWN: unknown error, open …” from node on Windows is a short lock by another program: run the same command again.
