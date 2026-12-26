@@ -262,4 +262,281 @@ async def clean_errors(request, context, proceed):
         raise RpcError("INTERNAL") from None`],
 ],
 /* == end grpc-python == */
+/* == graphql-python == */
+'graphql-python': [
+  ["m", "Who decides in GraphQL which fields an answer contains?", ["The client, in its query","The server, for each address","The database","The version number of the interface"], 0, "The server only describes what there is."],
+  ["m", "What does `title: String!` mean in a schema?", ["The title is important","The title must be unique","The title is never null","The title is only for staff"], 2, "Without the exclamation mark null is allowed."],
+  ["m", "What does Strawberry make out of `photo: str | None`?", ["`photo: String!`","`photo: String`","`photo: [String]`","An error, unions are not allowed"], 1, "Nullable is the normal case in GraphQL, so there is simply no exclamation mark."],
+  ["m", "How does a client see the Python field `starts_at` by default?", ["starts_at","StartsAt","starts-at","startsAt"], 3, "Strawberry converts names into camel case."],
+  ["m", "When is a misspelt field in a query noticed?", ["Before the execution, when the query is checked against the schema","When the resolver of this field runs","Only in the client","Never, it becomes null"], 0, "Validation comes first, so nothing has run yet."],
+  ["m", "What is a resolver?", ["A tool that solves merge conflicts","The function that delivers the value of a field","A part of the DNS","A type for input"], 1, "For plain attributes the library supplies one that reads the attribute."],
+  ["m", "Fifty talks, each with a speaker, without a DataLoader. How many database queries?", ["1","2","50","51"], 3, "One for the list and one per talk: N+1."],
+  ["m", "What does a DataLoader do?", ["It loads the schema from a file","It distributes queries among several databases","It collects keys from many resolvers and loads them with one call","It checks the rights"], 2, "And within the request it is a cache as well."],
+  ["m", "Which two conditions must the result of the batch function fulfil?", ["The same length and the same order as the keys","Sorted by id and without duplicates","A dict and not empty","At most 100 entries and no None"], 0, "Therefore put the rows into a dict and build the list from the keys."],
+  ["m", "A key does not exist in the database. What does the batch function return for it?", ["Nothing, the list gets shorter","None (or an exception object) in its place","An empty list for all","The next existing row"], 1, "If the list got shorter, all the following would shift."],
+  ["m", "How does a DataLoader decide when to start the batch?", ["After 100 milliseconds","When 100 keys are there","It lets the event loop run it in the next round, after the ready resolvers have asked","When the client says so"], 2, "Therefore the resolvers have to run at the same time."],
+  ["m", "Why should a DataLoader not be global?", ["It would be too slow","Python forbids global futures","It could only load one type","It would keep old data and give one user what another one was allowed to see"], 3, "One per request, in the context."],
+  ["m", "What happens in Strawberry with an ordinary `def` resolver that blocks for 200 ms?", ["It stops the event loop for 200 ms, and with it all requests","It runs in a thread of its own","It is cancelled","Nothing, GraphQL is asynchronous"], 0, "Unlike the path functions of FastAPI, it is not moved into a thread."],
+  ["m", "A nullable field fails. What does the client get?", ["HTTP 500 without data","An empty answer","The rest of the data, null for this field, and an entry in `errors` with the path","The previous value"], 2, "GraphQL can answer in part, usually with HTTP 200."],
+  ["m", "How should a mutation say “sold out”?", ["As an exception with the text “sold out”","As a type of its own in the union of results","With HTTP 409","With null"], 1, "It is an expected result. The client can treat it with `... on SoldOut`."],
+  ["m", "Why is a limit on requests per minute not enough for GraphQL?", ["GraphQL has no HTTP requests","Clients have no IP address","Limits work only with GET","One single request can ask for millions of objects or contain a thousand aliases"], 3, "Limit the depth, the aliases, the tokens and the cost too."],
+  ["m", "What are persisted queries?", ["Queries known from the build; the client sends only their number","Queries that run again every minute","Queries whose results stay in the database","Queries of the administrator"], 0, "With an allow list the server accepts no other questions."],
+  ["m", "Why do CDNs and proxies store nothing for ordinary GraphQL requests?", ["The answers are encrypted","The answers are too small","All go as POST to one address","GraphQL forbids it"], 2, "With persisted queries via GET it becomes possible again."],
+  ["m", "Where do you check that only staff can see `speaker.email`?", ["At the address /graphql","At the field or in the layer that loads the data","In the app","In the name of the field"], 1, "There are many ways through the graph to the same object."],
+  ["m", "In which situation is GraphQL most worthwhile?", ["One website and one backend by the same small team","A public interface for file downloads","Two Python services that exchange numbers","Several different clients that need different pieces of linked data"], 3, "Otherwise you pay for loaders, limits and rights per field without much use."],
+  ["o", `async def load(ids):
+    rows = [(1, "Ada"), (2, "Guido"), (3, "Grace")]     # sorted by the database
+    return [name for i, name in rows if i in ids]
+
+keys = [3, 1]
+print(dict(zip(keys, await load(keys))))`, ["{3: 'Grace', 1: 'Ada'}","{1: 'Ada', 3: 'Grace'}","{3: 'Ada', 1: 'Grace'}","{3: 'Grace'}"], 2, "The classic bug: the order of the rows is not the order of the keys."],
+  ["o", `async def load(ids):
+    by_id = {i: n for i, n in [(1, "Ada"), (3, "Grace")]}
+    return [by_id.get(i) for i in ids]
+
+print(await load([3, 2, 1]))`, ["['Grace', None, 'Ada']","['Ada', 'Grace']","['Ada', None, 'Grace']","KeyError: 2"], 0, "Same length, same order, None in the place of the missing one."],
+  ["o", `import asyncio
+class Loader:
+    def __init__(self): self.batches, self.waiting = [], []
+    async def load(self, key):
+        if not self.waiting:
+            asyncio.get_running_loop().call_soon(self.dispatch)
+        future = asyncio.get_running_loop().create_future()
+        self.waiting.append((key, future))
+        return await future
+    def dispatch(self):
+        self.batches.append([k for k, _ in self.waiting])
+        for k, f in self.waiting: f.set_result(k * 10)
+        self.waiting = []
+
+a, b = Loader(), Loader()
+await asyncio.gather(*(a.load(i) for i in (1, 2, 3)))
+for i in (1, 2, 3):
+    await b.load(i)
+print(a.batches, b.batches)`, ["[[1, 2, 3]] [[1, 2, 3]]","[[1], [2], [3]] [[1], [2], [3]]","[[1, 2, 3]] [[1], [2], [3]]","[[1], [2], [3]] [[1, 2, 3]]"], 2, "Awaiting one after the other gives each key a round of its own."],
+  ["o", `def objects(levels, first):
+    total, parents = 0, 1
+    for _ in range(levels):
+        parents *= first
+        total += parents
+    return total
+
+print(objects(1, 20), objects(3, 20), objects(5, 10))`, ["20 60 50","20 8420 111110","20 8000 100000","21 8421 111111"], 1, "20 + 400 + 8000. Each level multiplies, so the depth is what costs."],
+  ["o", `def snake_to_camel(name):
+    first, *rest = name.split("_")
+    return first + "".join(w.capitalize() for w in rest)
+
+print([snake_to_camel(n) for n in ("title", "starts_at", "speaker_home_page")])`, ["['Title', 'StartsAt', 'SpeakerHomePage']","['title', 'starts_at', 'speaker_home_page']","['title', 'startsat', 'speakerhomepage']","['title', 'startsAt', 'speakerHomePage']"], 3, "This is what the client sees of your Python names."],
+  ["o", `calls = []
+class Talk:
+    def title(self): calls.append("title"); return "GIL"
+    def speaker(self): calls.append("speaker"); return "Ada"
+
+def execute(obj, fields):
+    return {f: getattr(obj, f)() for f in fields}
+
+print(execute(Talk(), ["title"]), calls)`, ["{'title': 'GIL'} ['title']","{'title': 'GIL', 'speaker': 'Ada'} ['title', 'speaker']","{'title': 'GIL'} ['title', 'speaker']","{'title': 'GIL', 'speaker': None} ['title']"], 0, "What is not asked for is not calculated."],
+  ["o", `import asyncio
+log = []
+async def field(name, rounds):
+    log.append(name)
+    for _ in range(rounds): await asyncio.sleep(0)
+    log.append("/" + name)
+
+async def main():
+    await asyncio.gather(field("photo", 2), field("name", 1))
+    return log
+print(await main())`, ["['photo', '/photo', 'name', '/name']","['photo', 'name', '/name', '/photo']","['name', '/name', 'photo', '/photo']","['photo', 'name', '/photo', '/name']"], 1, "Siblings run at the same time; the quicker one is ready first."],
+  ["o", `class Null(Exception): pass
+def complete(value, nullable):
+    if value is None and not nullable: raise Null
+    return value
+def talk(photo, photo_nullable, talk_nullable):
+    try: return {"photo": complete(photo, photo_nullable)}
+    except Null: return complete(None, talk_nullable)
+
+print(talk(None, True, True), talk(None, False, True), talk("p.jpg", False, True))`, ["{'photo': None} {'photo': None} {'photo': 'p.jpg'}","None None {'photo': 'p.jpg'}","{'photo': None} None {'photo': 'p.jpg'}","{'photo': None} {} {'photo': 'p.jpg'}"], 2, "If the field may not be null, its parent becomes null instead."],
+  ["o", `response = {"status": 200, "data": {"talks": [{"photo": None}]}, "errors": [{"path": ["talks", 0, "photo"]}]}
+def http_monitor(r): return r["status"] < 400
+def graphql_monitor(r): return r["status"] < 400 and not r.get("errors")
+print(http_monitor(response), graphql_monitor(response), response["errors"][0]["path"][-1])`, ["False False photo","True True photo","True False 0","True False photo"], 3, "Status 200 does not mean that everything worked. Look at `errors` too."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Registered: seat: int
+@dataclass
+class SoldOut: waiting: int
+
+def register(free):
+    return Registered(free) if free else SoldOut(12)
+
+def app(result):
+    match result:
+        case Registered(seat): return f"seat {seat}"
+        case SoldOut(waiting): return f"{waiting} waiting"
+print(app(register(3)), "/", app(register(0)))`, ["seat 3 / 12 waiting","seat 3 / seat 0","3 waiting / 12 waiting","seat 3 / None"], 0, "An expected result is a type, and the client treats each case."],
+  ["o", `import re
+def aliases(query):
+    return len(re.findall(r"\\w+\\s*:\\s*\\w+\\s*\\(", query))
+attack = "mutation { " + " ".join(f'a{i}: login(pin: "{i:04}") {{ ok }}' for i in range(500)) + " }"
+requests = 1
+print(requests, aliases(attack), aliases('{ talks(first: 5) { title } }'))`, ["500 500 0","1 1 1","1 500 0","1 500 1"], 2, "One request, five hundred attempts. A limit per request does not see it."],
+  ["o", `cache = {}
+def load(user, key):
+    if key not in cache:
+        cache[key] = "secret" if user == "staff" else "hidden"
+    return cache[key]
+
+print(load("staff", "email:7"), load("guest", "email:7"))`, ["secret hidden","secret secret","hidden hidden","hidden secret"], 1, "A cache that outlives the request gives away what was loaded with other rights."],
+  ["t", "What problem does GraphQL solve, and what does it cost?", "With REST a screen often needs several requests one after another and gets many fields that it does not use, or the server collects special addresses for each client. With GraphQL the client describes the shape of the answer and gets it with one request, checked against a schema with types. That suits several clients with different needs. The costs are on the server: unknown queries, the N+1 problem, limits for depth and cost, rights on each field instead of each address, no HTTP caching, monitoring that has to look into the answer. For a single client by the same team this is seldom worth it."],
+  ["t", "Explain the N+1 problem in GraphQL and its solution.", "The resolver of a field is called for each parent object. If a list has 50 talks and the resolver of speaker makes a query, there are 51 queries. The resolver cannot see its neighbours, and the server does not know beforehand whether speakers are wanted at all. The solution is a DataLoader: each resolver calls load with its key and waits. In the next round of the event loop the loader calls a batch function with all the keys, which makes one query with IN. The results are handed out, so 51 becomes 2. A test that counts the queries keeps it that way."],
+  ["t", "Which rules apply to the batch function of a DataLoader, and what goes wrong otherwise?", "It gets a list of keys and must return a list of exactly the same length in exactly the same order. The database promises neither: rows come in any order, and missing ones are simply absent. If I returned the rows directly, talks would get the wrong speakers without any error. So I build a dict from key to row and create the result from the keys, with None or an exception object for missing ones. For relations with many children I group the rows by key and return a list of lists. In addition the loader must live only as long as the request."],
+  ["t", "How does a DataLoader know when to start its batch?", "It uses the event loop. The first load call creates a future and schedules the dispatch with call_soon, so for the next round. In the current round all other resolvers that are ready still run and register their keys, since the executor started them together with gather. Then the dispatch takes the list, calls the batch function, and fulfils the futures. It follows that it does nothing for you if you await load in a for loop, because every key gets its own round. For several keys I use load_many or gather."],
+  ["t", "How do you protect a public GraphQL server against expensive queries?", "One request can ask for millions of objects, so limits per request are not enough. I limit the depth, the number of aliases and the number of tokens, in Strawberry with ready extensions. Each list has a maximum page size. A cost calculation before the execution multiplies the page sizes and refuses what is too expensive, and I can subtract the cost from a budget per user instead of counting requests. There is a time limit for the whole request and for each database query. If only our own apps are clients, I allow only persisted queries from the build, which is the safest solution."],
+  ["t", "How do you treat errors in GraphQL?", "I distinguish expected and unexpected ones. Expected results such as sold out or already registered are part of the schema: the mutation returns a union, and the client has to deal with each case. Unexpected ones, such as a database failure, appear in errors with a path; an extension masks the details and I log them. Since partial answers are possible, I decide for each field whether it may be null: a failing non-null field makes its parent null, up to the whole answer. And because the status is mostly 200, the monitoring has to count the errors in the answers."],
+  ["t", "Where do you check permissions in a GraphQL application?", "Not only at the entrance, since there is just one address and many ways through the graph to the same object. Authentication happens once per request: the context contains the user. Authorization stands where the data are loaded, in the service layer or in the loader, so that every way passes it; for single fields Strawberry offers permission classes. I also pay attention that a DataLoader is created per request, otherwise it would hand objects to a user that were loaded for another one. A test asks for the protected field through several paths."],
+  ["t", "How do you develop a GraphQL schema further without versions?", "Adding is always possible: new types, new fields, new optional arguments, because clients get only what they ask for. Removing and renaming are breaking changes. So I add the new field beside the old one, mark the old one as deprecated with a reason, and look into the logs at who still uses it, which works well because each query names its fields. When nobody does any more, I remove it. Changes from nullable to non-null in arguments, or the other way round in results, also break clients. The exported schema lies in the repository, and a tool compares it in every pull request."],
+  ["t", "How does caching work with GraphQL, compared to REST?", "With REST each resource has an address, so browsers, proxies and a CDN can store answers by Cache-Control and ETag. GraphQL sends different questions as POST to one address, which these caches do not store. So the cache moves: clients such as Apollo store objects by type and id, which is why each query should ask for the id. On the server a DataLoader avoids double loading within a request, and Redis stores objects or expensive fields. With persisted queries a GET with a hash is possible, and then a CDN can store public answers again."],
+  ["t", "How do you test a GraphQL API built with Strawberry?", "Most of the logic lies in functions and services without GraphQL and gets ordinary tests. For the schema I call schema.execute with a query, variables and a context with a fake user, without any HTTP, and check data and errors. Important tests are: the number of database queries for a list, so that no N+1 creeps in, protected fields through various paths, queries that are too deep or too expensive and have to be refused, and the partial answer when one field fails. A few tests go through HTTP to check login and context. And the exported schema is compared with the stored version."],
+  ["c", "A DataLoader", "Write the class `DataLoader(batch)`. `load(key)` returns something you can await with the value for the key. All keys that are requested in the same round of the event loop go to `await batch(keys)` in **one** call, each key once, in the order of the first request. The same key is loaded only once during the life of the loader. If the batch returns an exception object in one place, only the waiting code for this key gets it raised; if the lengths do not match, all get a `ValueError`. `clear(key)` forgets a key.", `import asyncio
+
+class DataLoader:
+    def __init__(self, batch):
+        self.batch = batch
+    async def load(self, key):
+        return (await self.batch([key]))[0]
+    def clear(self, key):
+        pass`, `batches = []
+async def batch(keys):
+    batches.append(list(keys))
+    await asyncio.sleep(0)
+    return [KeyError(k) if k < 0 else k * 10 for k in keys]
+loader = DataLoader(batch)
+async def get(k): return await loader.load(k)
+assert await asyncio.gather(*(get(k) for k in (3, 1, 3, 2))) == [30, 10, 30, 20]
+assert batches == [[3, 1, 2]], batches
+assert await get(1) == 10 and batches == [[3, 1, 2]], "the second time from the cache"
+loader.clear(1)
+assert await get(1) == 10 and batches[-1] == [1]
+good, bad = await asyncio.gather(get(5), get(-1), return_exceptions=True)
+assert good == 50 and isinstance(bad, KeyError), "only one key fails"
+async def short(keys): return [1]
+broken = DataLoader(short)
+async def get2(k): return await broken.load(k)
+results = await asyncio.gather(get2(1), get2(2), return_exceptions=True)
+assert [type(r) for r in results] == [ValueError, ValueError]`, `import asyncio
+
+class DataLoader:
+    def __init__(self, batch):
+        self.batch, self.futures, self.waiting, self.tasks = batch, {}, [], set()
+
+    def load(self, key):
+        if key not in self.futures:
+            loop = asyncio.get_running_loop()
+            future = self.futures[key] = loop.create_future()
+            if not self.waiting:
+                loop.call_soon(self._dispatch)
+            self.waiting.append((key, future))
+        return self.futures[key]
+
+    def clear(self, key):
+        self.futures.pop(key, None)
+
+    def _dispatch(self):
+        waiting, self.waiting = self.waiting, []
+        task = asyncio.ensure_future(self._run(waiting))
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    async def _run(self, waiting):
+        try:
+            values = await self.batch([key for key, _ in waiting])
+            if len(values) != len(waiting):
+                raise ValueError("wrong number of results")
+        except Exception as error:
+            values = [error] * len(waiting)
+        for (_, future), value in zip(waiting, values):
+            if future.done():
+                continue
+            if isinstance(value, Exception):
+                future.set_exception(value)
+            else:
+                future.set_result(value)`],
+  ["c", "Depth and cost", "A query is a list of fields `(name, first, children)`: `first` is None for a single value or object and a number for a list, `children` is a list of fields. Write `depth(fields)`, the number of levels (0 for an empty list), and `cost(fields)`: each field costs 1 for each time it is resolved, and a list with `first` n resolves its children n times. Write `check(fields, max_depth, max_cost)`, which raises `ValueError(\"depth\")` or `ValueError(\"cost\")` (the depth is checked first), otherwise returns the cost.", `def depth(fields):
+    return 1
+
+def cost(fields):
+    return len(fields)
+
+def check(fields, max_depth, max_cost):
+    return cost(fields)`, `title = ("title", None, [])
+assert depth([]) == 0 and cost([]) == 0
+assert depth([title]) == 1 and cost([title]) == 1
+talks = [("talks", 50, [title, ("speaker", None, [("name", None, [])])])]
+assert depth(talks) == 3
+assert cost(talks) == 1 + 50 * (1 + 1 + 1), cost(talks)
+deep = [("a", 20, [("b", 20, [("c", 20, [title])])])]
+assert cost(deep) == 1 + 20 + 400 + 8000 and depth(deep) == 4
+assert depth([title, deep[0]]) == 4 and cost([title, deep[0]]) == 8422
+assert check(talks, 5, 1000) == 151
+def why(*a):
+    try: check(*a)
+    except ValueError as e: return str(e)
+assert why(deep, 3, 10) == "depth" and why(deep, 4, 8000) == "cost" and why(deep, 4, 8421) is None`, `def depth(fields):
+    return max((1 + depth(children) for _, _, children in fields), default=0)
+
+def cost(fields):
+    return sum(1 + (1 if first is None else first) * cost(children) for _, first, children in fields)
+
+def check(fields, max_depth, max_cost):
+    if depth(fields) > max_depth:
+        raise ValueError("depth")
+    total = cost(fields)
+    if total > max_cost:
+        raise ValueError("cost")
+    return total`],
+  ["c", "Execute with partial answers", "Write the async function `execute(fields, parent, resolvers, errors, path=())`. `fields` is a dict from name to child fields (a dict, or None for a value). `resolvers` maps a name to an async function that gets `parent`; without an entry take `parent[name]`. All fields of a level run **at the same time**. If a resolver raises an `Exception`, the field becomes None and `errors` gets `{\"path\": [...], \"message\": str(error)}`. For lists each element is executed, and its index is part of the path. None stays None. Return a dict in the order of `fields`.", `import asyncio
+
+async def execute(fields, parent, resolvers, errors, path=()):
+    result = {}
+    for name in fields:
+        result[name] = await resolvers[name](parent)
+    return result`, `started = []
+async def talks(p): return [{"title": "GIL", "id": 1}, {"title": "JIT", "id": 2}]
+async def photo(p):
+    if p["id"] == 2: raise RuntimeError("service down")
+    return "p1.jpg"
+async def speaker(p): return {"name": "Ada"} if p["id"] == 1 else None
+R = {"talks": talks, "photo": photo, "speaker": speaker}
+errors = []
+answer = await execute({"talks": {"title": None, "photo": None, "speaker": {"name": None}}}, None, R, errors)
+assert answer == {"talks": [{"title": "GIL", "photo": "p1.jpg", "speaker": {"name": "Ada"}}, {"title": "JIT", "photo": None, "speaker": None}]}, answer
+assert errors == [{"path": ["talks", 1, "photo"], "message": "service down"}], errors
+assert list(answer["talks"][0]) == ["title", "photo", "speaker"]
+gate = asyncio.Event()
+async def waits(p): await asyncio.wait_for(gate.wait(), 2); return 1
+async def opens(p): gate.set(); return 2
+errors = []
+assert await execute({"waits": None, "opens": None}, None, {"waits": waits, "opens": opens}, errors) == {"waits": 1, "opens": 2} and errors == [], "at the same time"
+async def tags(p): return ["a", "b"]
+assert await execute({"tags": None}, None, {"tags": tags}, errors) == {"tags": ["a", "b"]}`, `import asyncio
+
+async def execute(fields, parent, resolvers, errors, path=()):
+    async def one(name, children):
+        here = (*path, name)
+        try:
+            value = await resolvers[name](parent) if name in resolvers else parent[name]
+        except Exception as error:
+            errors.append({"path": list(here), "message": str(error)})
+            return None
+        if children is None or value is None:
+            return value
+        if isinstance(value, list):
+            return list(await asyncio.gather(*(
+                execute(children, item, resolvers, errors, (*here, i)) for i, item in enumerate(value))))
+        return await execute(children, value, resolvers, errors, here)
+
+    values = await asyncio.gather(*(one(name, children) for name, children in fields.items()))
+    return dict(zip(fields, values))`],
+],
+/* == end graphql-python == */
 };

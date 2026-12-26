@@ -291,4 +291,282 @@ async def client(token):
   cheat: ["Field number = identity. Never change or reuse it: `reserved 3;`. Names may change.","proto3: a missing field has the default value. `optional` + `HasField` if “not sent” matters.","Kinds: unary, server stream (`yield` / `async for`), client stream, both. Unary by default.","One channel per program, created after the fork. Balance calls: `dns:///` + `round_robin`, or Envoy.","`await stub.GetStock(request, timeout=0.5)`: there is no default limit. Pass on `context.time_remaining()`.","Errors: `await context.abort(grpc.StatusCode.NOT_FOUND, \"…\")`; client: `error.code()`, `error.details()`.","Retry: `retryPolicy` in the service config, for `UNAVAILABLE`; others only if idempotent.","Interceptors: login, log, metrics, errors. Metadata = headers. Browsers need gRPC-Web."],
 }),
 /* == end grpc-python == */
+/* == graphql-python == */
+'graphql-python': lesson({
+  min: 36,
+  learn: ["Describe a schema with Strawberry and type hints","Explain how a query is executed, field by field","Find the N+1 problem and solve it with a DataLoader","Choose between an error and an error as data","Protect the server against queries that are too expensive","Say when REST is the better choice"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["query","The question","search","written by the client"],["schema","The schema","graph","types and fields"],["res","Resolvers","code","one function per field"],["load","DataLoader","layers","many keys, one query"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One screen, eight requests", h: "Why is the app slow on the train?", 
+      p: ["The conference app shows a list of talks. For each one it wants the title, the name of the speaker and their photo. The REST interface has `/talks` and `/speakers/7`. So the app first loads the talks, 40 fields each, of which it needs two. Then it loads each speaker, one request after the other. On the train every request takes 300 milliseconds. The web team solves it with a special address `/talks-for-home-screen`, and next week the tablet needs something slightly different.",
+          "**GraphQL** turns the direction around. The server describes what there is, and the client writes down exactly what it wants: `{ talks { title speaker { name photo } } }`. It gets one answer in the same shape, with one request. The special addresses disappear. The price is that the server no longer knows which questions will come, and each field may cost a database query. In Python **Strawberry** is the usual library; it builds the schema from type hints."],
+      c: ["key","The client chooses the fields and gets everything in one answer. The server has to cope with questions it does not know."], on: ["query"], o: {"mem":{"l":"One screen, eight requests","c":["talks, then 7 speakers one by one","{ talks { title speaker { name } } }","one request instead of eight"],"hl":[2]}},
+      f: [["query","mem","good","{ talks { title speaker { name } } }"]], note: "{ talks { title speaker { name photo } } }", m: ["talks, then 7 speakers one by one","{ talks { title speaker { name } } }","one request instead of eight"] },
+    { tag: "CONCEPT", n: "The schema", h: "What may a client ask?", 
+      p: ["The schema is the contract: types with fields, and three entrances. `Query` for reading, `Mutation` for changing, `Subscription` for streams of news. Every field has a type. An exclamation mark means “never null”: `title: String!` always comes, `photo: String` may be missing. `[Talk!]!` is a list that is never missing and never contains a null. A query is checked against the schema **before** anything runs, so a misspelt field costs nothing but an error message.",
+          "Clients can ask the schema about itself, which is called *introspection*. So editors complete the fields, and tools such as GraphQL Code Generator write typed code for the app. There are no versions as in REST: you add new fields, mark old ones with `@deprecated`, and look at who still uses them, because each query names its fields. Be generous with nullable fields that come from another system, for later you will see that a failed “never null” field takes its surroundings with it."],
+      c: ["key","Types, fields, and what may be null. Queries are checked before they run, and the schema grows without versions."], on: ["schema"], o: {"mem":{"l":"The schema","c":["{ talks { titel } }","checked against the schema","an error at once, no function has run"],"hl":[2]}},
+      f: [["schema","mem","good","checked against the schema"]], note: "type Talk { title: String!  speaker: Speaker  tags: [String!]! }", m: ["{ talks { titel } }","checked against the schema","an error at once, no function has run"] },
+    { tag: "CONCEPT", n: "Types from hints", h: "How do you write this in Python?", 
+      p: ["With Strawberry a type is a class with the decorator `@strawberry.type`, and it works like a dataclass. `title: str` becomes `title: String!`, and `photo: str | None` becomes nullable. Python names with underscores turn into camel case: `starts_at` is `startsAt` for the client. A field with a calculation is a method with `@strawberry.field`, and its parameters become the arguments of the field. Types for input get `@strawberry.input`. The schema arises from your code, which is called *code first*.",
+          "Do not expose your database models directly, even though it is tempting. Then each new column would become public, and each rename would break an app in somebody’s pocket. Keep separate types, as with Pydantic models at a REST interface. Write the schema into a file with `strawberry export-schema app:schema`, put it under version control, and let a check in the build compare it. So everybody sees in the pull request what changes for the clients. Strawberry is still at version 0.x: pin the version and read the notes when you update."],
+      c: ["key","Classes with hints become types. Optional means nullable, snake_case becomes camelCase. Export the schema and compare it."], on: ["schema"], o: {"mem":{"l":"Types from hints","c":["starts_at: datetime, photo: Optional[str]","@strawberry.type","startsAt: DateTime!, photo: String"],"hl":[2]}},
+      f: [["schema","mem","good","@strawberry.type"]], note: "strawberry export-schema app:schema > schema.graphql", m: ["starts_at: datetime, photo: Optional[str]","@strawberry.type","startsAt: DateTime!, photo: String"],
+      table: [["Python","GraphQL"],["str, int, float, bool","String!, Int!, Float!, Boolean!"],["Optional[str]","String"],["list[Talk]","[Talk!]!"],["strawberry.ID","ID!"],["datetime","DateTime!"]] },
+    { tag: "THEORY", n: "Resolvers", h: "How does an answer come into being?", 
+      p: ["Behind each field stands a function, the **resolver**. For plain attributes it only reads the attribute. The executor walks through the query from the top: it calls the resolver of `talks`, gets a list, and for each talk in it calls the resolvers of the chosen fields, `title` and `speaker`. For each speaker it goes on with `name`. Fields that were not asked for are never calculated. Each resolver gets its parent object (`self`), its arguments and `info` with the context of the request.",
+          "Asynchronous resolvers of the same level run at the same time, so two slow fields cost only as much as the slower one. The fields of a mutation at the top level run one after the other. Beware of ordinary `def` resolvers: Strawberry calls them directly in the event loop, not in a thread as FastAPI does with its functions. A blocking database query there stops the whole server. So use `async def` with an asynchronous driver, or move the blocking part with `asyncio.to_thread`."],
+      c: ["key","One function per field, from the top down, siblings at the same time. An ordinary blocking `def` stops the event loop."], on: ["res"], o: {"mem":{"l":"Resolvers","c":["{ talks { title } } with 3 talks","talks once, title three times","speaker is never calculated"],"hl":[2]}},
+      f: [["res","mem","good","talks once, title three times"]], note: "async def speaker(self, info) -> Speaker: …", m: ["{ talks { title } } with 3 talks","talks once, title three times","speaker is never calculated"] },
+    { tag: "PROBLEM", n: "N+1", h: "Why does one question make 51 queries?", 
+      p: ["The resolver of `speaker` looks innocent: it takes `self.speaker_id` and gets the speaker from the database. For itself it is right. But the executor calls it once for **each** talk. With 50 talks there is one query for the list and 50 for the speakers; that is why it is called N+1. If each speaker has a company, 50 more are added. In your test with two talks nobody notices. The log of the database shows it: the same SELECT fifty times with a different number.",
+          "In REST you know which data an address needs, and write a join. Here you do not know: the client perhaps wants the speakers, perhaps not. Always joining everything would make the simple questions slow. Could you look at `info.selected_fields` and join on demand? That works for one level, and soon it becomes a second query planner in your code. What is missing is something that **collects** the wishes of all the resolvers and answers them with a single query."],
+      c: ["warn","A resolver sees only its own object. Fifty of them make fifty queries. Count the queries in a test."], bad: ["res"], o: {"mem":{"l":"N+1","c":["50 talks, each with a speaker","speaker(id) runs 50 times","1 + 50 queries"],"hl":[2]}},
+      f: [["res","mem","bad","speaker(id) runs 50 times"]], note: "SELECT * FROM speaker WHERE id = 1; … = 2; … = 3; …", m: ["50 talks, each with a speaker","speaker(id) runs 50 times","1 + 50 queries"] },
+    { tag: "SOLUTION", n: "The DataLoader", h: "How do 50 queries become one?", 
+      p: ["The resolver no longer asks the database but a **DataLoader**: `return await info.context[\"speakers\"].load(self.speaker_id)`. The loader notes the key and gives back a promise. When all the resolvers of this level have said what they want, it calls your *batch function* once with all the keys: `load_speakers([1, 2, 3])`. There you write one query with `WHERE id IN (…)`. Every waiting resolver gets its speaker. The resolver stays as simple as before, and it does not matter how deep in the query it stands.",
+          "The batch function has two strict rules. The result must have **the same length and the same order** as the keys, and the database promises neither: so put the rows into a dict and build the list from the keys. For a missing one return `None` in its place, or an exception object, and then only this one key fails. The most common bug is `return rows`: it works in the test and gives people the wrong photo in production."],
+      c: ["key","Collect keys, one query, hand out. The result has exactly the order and the length of the keys."], on: ["load"], o: {"mem":{"l":"The DataLoader","c":["keys [3, 1, 3, 2]","load_speakers([3, 1, 2])","one query, each talk gets its speaker"],"hl":[2]}},
+      f: [["load","mem","good","load_speakers([3, 1, 2])"]], note: "return [by_id.get(key) for key in keys]", m: ["keys [3, 1, 3, 2]","load_speakers([3, 1, 2])","one query, each talk gets its speaker"] },
+    { tag: "THEORY", n: "Inside the loader", h: "How does it know that all have asked?", 
+      p: ["It does not know; it uses the event loop. The first `load(3)` creates a future and asks the loop to run the dispatch **in the next round**. In the current round all other resolvers that are ready still run, and add their keys. Then comes the dispatch, takes the collected keys, and starts the batch function. When it is ready, it fulfils all the futures. So it works only if the resolvers really run at the same time. If you `await` in a `for` loop, each key gets a batch of its own.",
+          "At the same time the loader is a **cache**: whoever asks for speaker 3 twice gets the same future. That is right within one request, and wrong beyond it. A loader that lives as long as the program shows old data, grows for ever, and, worst of all, gives one user what was loaded with the rights of another one. So create the loaders **anew for each request**, in the context. After a mutation remove the changed key with `clear(key)`."],
+      c: ["key","The dispatch comes one round of the loop later. One loader per request, never a global one."], on: ["load"], o: {"mem":{"l":"Inside the loader","c":["for id in ids: await loader.load(id)","each load waits for its own round","one batch per key: nothing gained"],"hl":[2]}},
+      f: [["load","mem","good","each load waits for its own round"]], note: "await asyncio.gather(*(loader.load(i) for i in ids))   # or loader.load_many(ids)", m: ["for id in ids: await loader.load(id)","each load waits for its own round","one batch per key: nothing gained"] },
+    { tag: "CONCEPT", n: "Errors", h: "What if one field fails?", 
+      p: ["GraphQL can answer in part. If the photo service fails, `photo` becomes null, the rest comes, and an entry in `errors` names the path: `[\"talks\", 3, \"photo\"]`. The HTTP status is usually 200 all the same, so monitoring that only counts status codes sees nothing. If the failed field may **not** be null, its parent becomes null instead, and so on upwards, until a nullable place comes. With exclamation marks everywhere, one broken photo empties the whole page.",
+          "Distinguish two kinds. *Unexpected* errors, such as a database that is down, go into `errors`; with the extension `MaskErrors` the client sees only a general text, and the details are in your log. *Expected* results, such as “sold out” or “already registered”, are data: let the mutation return a union, `Annotated[Registered | SoldOut, strawberry.union(\"RegisterResult\")]`. The client then asks with `... on SoldOut { waitingList }`, and the type checker of the app reminds it of the case."],
+      c: ["key","Unexpected goes into `errors`, expected is a type of its own. Null climbs up to the next nullable field."], on: ["res"], o: {"mem":{"l":"Errors","c":["photo: String! fails for talk 3","null climbs up: talk, list, data","the whole answer is empty"],"hl":[2]}},
+      f: [["res","mem","good","null climbs up: talk, list, data"]], note: "{ \"data\": { … \"photo\": null }, \"errors\": [{ \"path\": [\"talks\", 3, \"photo\"] }] }", m: ["photo: String! fails for talk 3","null climbs up: talk, list, data","the whole answer is empty"] },
+    { tag: "CONCEPT", n: "Context and rights", h: "Who may see what?", 
+      p: ["For each request the server builds a **context**: the user, the database session, the loaders. In FastAPI you pass a `context_getter`, an ordinary dependency, to `GraphQLRouter`. In the resolvers it stands in `info.context`. A mistake with great effect: *one* database session for all the resolvers. They run at the same time, and an `AsyncSession` does not allow that. Give each batch function a session of its own from the pool, or put a lock around it.",
+          "The rights cannot depend on the address any more, as there is only one, `/graphql`. Checking only at the entrance is not enough either: `talk { speaker { email } }` reaches the address book through a side door. So check at the **object or field**, wherever it is reached from. Strawberry has `permission_classes=[IsStaff]` for a field. For rules such as “only your own registrations” the better place is the layer below, the function that loads the data, since then each way passes it."],
+      c: ["key","One context per request, with user and loaders. Check rights at the data, not at the entrance."], on: ["schema"], o: {"mem":{"l":"Context and rights","c":["{ talk(id: 7) { speaker { email } } }","the entrance allows talks","only a check at the field protects the address"],"hl":[2]}},
+      f: [["schema","mem","good","the entrance allows talks"]], note: "email: str = strawberry.field(permission_classes=[IsStaff])", m: ["{ talk(id: 7) { speaker { email } } }","the entrance allows talks","only a check at the field protects the address"] },
+    { tag: "PROBLEM", n: "Endless questions", h: "How do you stop an expensive query?", 
+      p: ["A talk has a speaker, a speaker has talks, those have speakers. A client may write that ten levels deep. With 20 entries in each list, five levels are 3.2 million objects, and the query fits into a text message. A limit on requests per minute does not help, since it is **one** request. Another trick are aliases: `a: login(…) b: login(…)` a thousand times tries a thousand passwords in one request, past your brake for logins.",
+          "So limit several things. The depth: `QueryDepthLimiter(max_depth=6)`. The aliases and the length: `MaxAliasesLimiter`, `MaxTokensLimiter`. Every list gets a compulsory limit, `first` with at most 100. A **cost** calculation multiplies the lists and refuses before anything runs. And a time limit for the whole request. If only your own apps ask, there is something better: *persisted queries*. The app sends a number instead of the text, and the server accepts only questions that it knows from the build."],
+      c: ["warn","One small text can ask for millions of objects. Depth, aliases, tokens, page size, cost and time need limits."], bad: ["query"], o: {"mem":{"l":"Endless questions","c":["5 levels with 20 entries each","20 ** 5","3.2 million objects out of one short query"],"hl":[2]}},
+      f: [["query","mem","bad","20 ** 5"]], note: "extensions=[QueryDepthLimiter(max_depth=6), MaxTokensLimiter(max_token_count=1000)]", m: ["5 levels with 20 entries each","20 ** 5","3.2 million objects out of one short query"] },
+    { tag: "CONCEPT", n: "Pages and caches", h: "What happens to the things HTTP gave us?", 
+      p: ["Lists are usually returned as *connections*, a pattern from Relay: `talks(first: 20, after: \"abc\")` gives `edges` with a `cursor` each and a `pageInfo` with `hasNextPage`. The cursor points behind the last entry, so new entries do not shift the pages as they do with `OFFSET`. For a short list that never grows, a simple list is enough. Strawberry has ready classes for it in `strawberry.relay`; you deliver the entries.",
+          "The caching is harder. All queries go to one address as POST, so browsers, proxies and CDNs store nothing. The cache moves to the client: Apollo or urql keep each object under its type and its `id`, so ask for the id always. On the server you store in the loader functions, in Redis for example. With persisted queries GET is possible again, and with it the CDN. Files do not belong in here at all: give out an upload URL and let the file go straight to the storage."],
+      c: ["key","Cursor pages for growing lists. HTTP caches do not help, so cache per object in the client and per key in the server."], on: ["query"], o: {"mem":{"l":"Pages and caches","c":["POST /graphql, always the same address","the CDN sees no difference","nothing is stored, each question reaches the server"],"hl":[2]}},
+      f: [["query","mem","good","the CDN sees no difference"]], note: "talks(first: 20, after: \"Y3Vyc29yOjIw\") { edges { node { title } } pageInfo { hasNextPage } }", m: ["POST /graphql, always the same address","the CDN sees no difference","nothing is stored, each question reaches the server"] },
+    { tag: "TRADE-OFF", n: "GraphQL or REST?", h: "When is it worth it?", 
+      p: ["It is worth it when several different clients need different pieces of closely linked data, and when the people who write the clients are not those who write the server. A mobile app, a website and a tablet of the same product are the classic case. The teams then no longer wait for each other. In front of several services it can be the common entrance. If you have one website and one backend by the same five people, you pay for loaders, limits, rights per field and a client library, and gain little.",
+          "For public interfaces REST is easier for strangers: `curl`, documentation, caches, rate limits per address. Between services gRPC is stricter and faster. And there are steps in between: a REST address with `?fields=title&include=speaker` covers much. In an interview do not say “GraphQL is faster”. It saves **round trips** and unneeded fields. The database works just as much, and without a DataLoader considerably more."],
+      c: ["key","Many different clients and linked data: yes. One client, public interface or files: rather REST."], on: ["schema"], o: {"mem":{"l":"GraphQL or REST?","c":["“GraphQL is faster”","fewer round trips, the same rows","only true with loaders, and only over slow networks"],"hl":[2]}},
+      f: [["schema","mem","good","fewer round trips, the same rows"]], note: "GET /talks?fields=title&include=speaker", m: ["“GraphQL is faster”","fewer round trips, the same rows","only true with loaders, and only over slow networks"], hub: [["rest","graphql"],["sys","api-styles"]] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["The schema is the contract; it grows by adding, and nullable is a decision. Each field has a resolver, and it sees only its own object. So everything that is loaded by key goes through a DataLoader, created anew for each request, with a batch function that keeps order and length. Unexpected errors go into `errors`, expected ones are types. Rights are checked at the data. And no server goes public without limits for depth, aliases, length, pages and time.",
+          "The app on the train now sends one question and gets the talks with names and photos in 300 milliseconds. The server makes two queries for it, however long the list is, and a test counts them so that it stays like that. What GraphQL does not solve elegantly: the app would like to know at once when a talk moves to another room. Asking every five seconds is not a good idea. How a server speaks without being asked is the next lesson."],
+      c: ["key","Contract, resolver, loader per request, errors as types, limits. And a test that counts the queries."], on: ["load"], o: {"mem":{"l":"The rules","c":["50 talks with speakers","1 query for talks, 1 for speakers","2 instead of 51"],"hl":[2]}},
+      f: [["load","mem","good","1 query for talks, 1 for speakers"]], note: "assert db.count == 2", m: ["50 talks with speakers","1 query for talks, 1 for speakers","2 instead of 51"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_graphql.py", src: `import asyncio, re
+
+def parse(text):
+    """'{ talks(first: 2) { title } }' -> [(alias, name, arguments, children), ...]"""
+    tokens = re.findall(r"\\w+|[{}():]", text)
+    take = lambda: tokens.pop(0)
+    def block():
+        fields = []
+        while tokens[0] != "}":
+            alias = name = take()
+            if tokens[0] == ":": take(); name = take()
+            arguments = {}
+            if tokens[0] == "(":
+                take()
+                while tokens[0] != ")":
+                    key, _, value = take(), take(), take()
+                    arguments[key] = int(value)
+                take()
+            children = []
+            if tokens[0] == "{": take(); children = block()
+            fields.append((alias, name, arguments, children))
+        take()
+        return fields
+    take()
+    return block()
+
+class DataLoader:
+    def __init__(self, batch): self.batch, self.futures, self.waiting, self.tasks = batch, {}, [], set()
+    def load(self, key):
+        if key not in self.futures:                             # asked twice: the same future
+            loop = asyncio.get_running_loop()
+            self.futures[key] = loop.create_future()
+            if not self.waiting: loop.call_soon(self.dispatch)  # next round, when all have asked
+            self.waiting.append(key)
+        return self.futures[key]
+    def dispatch(self):
+        keys, self.waiting = self.waiting, []
+        task = asyncio.ensure_future(self.run(keys))
+        self.tasks.add(task); task.add_done_callback(self.tasks.discard)
+    async def run(self, keys):
+        for key, value in zip(keys, await self.batch(keys), strict=True):
+            self.futures[key].set_result(value)
+
+# --- a database that writes down its queries -------------------------------------------
+TALKS = [{"type": "Talk", "id": i, "title": f"Talk {i}", "speaker_id": s} for i, s in enumerate([3, 1, 3, 2], 1)]
+SPEAKERS = {1: "Ada", 2: "Guido", 3: "Grace"}
+log = []
+async def query(text, rows):
+    log.append(text)
+    await asyncio.sleep(0)
+    return rows
+
+async def load_speakers(ids):
+    rows = await query(f"speakers WHERE id IN {tuple(ids)}", [(i, SPEAKERS[i]) for i in sorted(ids)])   # sorted by id!
+    by_id = {i: {"type": "Speaker", "id": i, "name": name} for i, name in rows}
+    return [by_id.get(i) for i in ids]                          # back into the order of the keys
+
+# --- resolvers: one function per field --------------------------------------------------
+async def talks(parent, context, first=100): return await query("talks", TALKS[:first])
+async def speaker_naive(parent, context):
+    i = parent["speaker_id"]
+    return await query(f"speakers WHERE id = {i}", {"type": "Speaker", "id": i, "name": SPEAKERS[i]})
+async def speaker_loader(parent, context): return await context["speakers"].load(parent["speaker_id"])
+
+async def execute(resolvers, kind, parent, fields, context):
+    async def value_of(alias, name, arguments, children):
+        resolver = resolvers.get((kind, name))
+        value = await resolver(parent, context, **arguments) if resolver else parent[name]
+        if children and isinstance(value, list):
+            value = list(await asyncio.gather(*(execute(resolvers, v["type"], v, children, context) for v in value)))
+        elif children and value is not None:
+            value = await execute(resolvers, value["type"], value, children, context)
+        return alias, value
+    return dict(await asyncio.gather(*(value_of(*field) for field in fields)))   # siblings at the same time
+
+async def main():
+    question = parse("{ talks { title speaker { name } } }")
+    for name, speaker in ("naive", speaker_naive), ("with DataLoader", speaker_loader):
+        log.clear()
+        resolvers = {("Query", "talks"): talks, ("Talk", "speaker"): speaker}
+        answer = await execute(resolvers, "Query", None, question, {"speakers": DataLoader(load_speakers)})
+        print(f"{name}: {len(log)} queries")
+        for line in log: print("   ", line)
+    for talk in answer["talks"]: print(talk)
+    log.clear()
+    print(await execute(resolvers, "Query", None, parse("{ short: talks(first: 1) { title } }"), {}), log)
+
+await main()`, out: `naive: 5 queries
+    talks
+    speakers WHERE id = 3
+    speakers WHERE id = 1
+    speakers WHERE id = 3
+    speakers WHERE id = 2
+with DataLoader: 2 queries
+    talks
+    speakers WHERE id IN (3, 1, 2)
+{'title': 'Talk 1', 'speaker': {'name': 'Grace'}}
+{'title': 'Talk 2', 'speaker': {'name': 'Ada'}}
+{'title': 'Talk 3', 'speaker': {'name': 'Grace'}}
+{'title': 'Talk 4', 'speaker': {'name': 'Guido'}}
+{'short': [{'title': 'Talk 1'}]} ['talks']
+` },
+  codes: [{ title: 'PYTHON', name: "limits.py", src: `def objects(fields, parents=1):
+    """How many objects can this query load at most? Each list multiplies."""
+    total = 0
+    for name, (first, children) in fields.items():
+        here = parents * first
+        total += here + objects(children, here)
+    return total
+
+def depth(fields):
+    return 0 if not fields else 1 + max(depth(children) for _, children in fields.values())
+
+def nested(levels, first):
+    """talks { speaker { talks { speaker … } } }: lists only, a speaker is one object"""
+    if levels == 0: return {}
+    return {"talks": (first, {"speaker": (1, nested(levels - 1, first))})}
+
+class Refused(Exception): pass
+
+def check(fields, max_depth=6, max_first=100, max_cost=5_000):
+    def pages(fs):
+        for name, (first, children) in fs.items():
+            if first > max_first: raise Refused(f"{name}: at most {max_first} per page")
+            pages(children)
+    pages(fields)
+    if (d := depth(fields)) > max_depth: raise Refused(f"depth {d} > {max_depth}")
+    if (c := objects(fields)) > max_cost: raise Refused(f"cost {c:,} > {max_cost:,}")
+    return f"allowed, depth {d}, cost {c:,}"
+
+for name, question in {"home screen": nested(1, 50), "two levels": nested(2, 20), "three levels": nested(3, 20),
+                       "five levels": nested(5, 20), "everything": nested(1, 100_000)}.items():
+    try: print(f"{name:13} {check(question)}")
+    except Refused as why: print(f"{name:13} refused: {why}")
+print(f"five levels would have loaded {objects(nested(5, 20)):,} objects")`, out: `home screen   allowed, depth 2, cost 100
+two levels    allowed, depth 4, cost 840
+three levels  refused: cost 16,840 > 5,000
+five levels   refused: depth 10 > 6
+everything    refused: talks: at most 100 per page
+five levels would have loaded 6,736,840 objects
+` }, { title: 'PYTHON', name: "conference.py", norun: true, src: `from typing import Annotated
+import strawberry
+from fastapi import Depends, FastAPI
+from strawberry.dataloader import DataLoader
+from strawberry.extensions import MaskErrors, MaxAliasesLimiter, MaxTokensLimiter, QueryDepthLimiter
+from strawberry.fastapi import GraphQLRouter
+from strawberry.permission import BasePermission
+
+class IsStaff(BasePermission):
+    message = "Only for the organisers"
+    def has_permission(self, source, info: strawberry.Info, **kwargs) -> bool:
+        return info.context["user"].is_staff
+
+@strawberry.type
+class Speaker:
+    id: strawberry.ID
+    name: str
+    photo: str | None                                                 # from another system: may be missing
+    email: str = strawberry.field(permission_classes=[IsStaff])
+
+@strawberry.type
+class Talk:
+    id: strawberry.ID
+    title: str
+    speaker_id: strawberry.Private[int]                               # not visible in the schema
+
+    @strawberry.field
+    async def speaker(self, info: strawberry.Info) -> Speaker | None:
+        return await info.context["speakers"].load(self.speaker_id)   # never the database directly
+
+@strawberry.type
+class Query:
+    @strawberry.field
+    async def talks(self, info: strawberry.Info, first: int = 20) -> list[Talk]:
+        return await info.context["repo"].talks(limit=min(first, 100))
+
+@strawberry.type
+class Registered: talk: Talk
+
+@strawberry.type
+class SoldOut: waiting_list: int                                      # expected: a type, not an error
+
+@strawberry.type
+class Mutation:
+    @strawberry.mutation
+    async def register(self, info: strawberry.Info, talk_id: strawberry.ID
+                       ) -> Annotated[Registered | SoldOut, strawberry.union("RegisterResult")]:
+        return await info.context["repo"].register(info.context["user"], int(talk_id))
+
+async def context(user=Depends(current_user), repo=Depends(get_repo)):
+    async def load_speakers(ids: list[int]) -> list[Speaker | None]:
+        by_id = {int(s.id): s for s in await repo.speakers(ids)}      # one query: WHERE id IN (...)
+        return [by_id.get(i) for i in ids]                            # same length, same order
+    return {"user": user, "repo": repo, "speakers": DataLoader(load_fn=load_speakers)}   # new for each request
+
+schema = strawberry.Schema(query=Query, mutation=Mutation, extensions=[
+    QueryDepthLimiter(max_depth=6), MaxAliasesLimiter(max_alias_count=15), MaxTokensLimiter(max_token_count=1000), MaskErrors()])
+app = FastAPI()
+app.include_router(GraphQLRouter(schema, context_getter=context), prefix="/graphql")` }],
+  quiz: [["What must the batch function of a DataLoader return?",["The rows as the database delivers them","A list with the same length and order as the keys","A dict from key to row"],1,"Otherwise the wrong object ends up with the wrong parent."],["Where do you create the DataLoaders?",["Once at the start of the program","In each resolver","Anew for each request, in the context"],2,"A global one shows old data, and data loaded with somebody else’s rights."],["A field with the type String! fails. What does the client get?",["The parent becomes null, and so on up to the next nullable field","An empty text","HTTP status 500"],0,"Therefore fields from foreign systems should be nullable."]],
+  cheat: ["Schema: `Query`, `Mutation`, `Subscription`. `str` → `String!`, `Optional[str]` → `String`, snake_case → camelCase.","Resolver = one function per field. Siblings run at the same time. A blocking `def` stops the event loop.","N+1: one list plus one query per entry. Count the queries in a test.","DataLoader: `load(key)` collects, one batch per round of the loop. Same length, same order as the keys.","Loaders and user belong in the context, new for each request. After a change: `clear(key)`.","Errors: unexpected → `errors` (with `MaskErrors`), expected → a union type. Null climbs up to a nullable field.","Limits: depth, aliases, tokens, page size, cost, time. Own apps: persisted queries.","Rights at the object or field, not at the entrance: there are many ways to each object."],
+}),
+/* == end graphql-python == */
 };
