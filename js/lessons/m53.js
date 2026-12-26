@@ -882,8 +882,11 @@ places = threading.Semaphore(4)                                # as if there wer
 
 class Shop(BaseHTTPRequestHandler):
     protocol_version, wbufsize, disable_nagle_algorithm = "HTTP/1.1", -1, True
+    now, most, lock = 0, 0, threading.Lock()                   # how many are at the door?
     def do_GET(self):
+        with Shop.lock: Shop.now += 1; Shop.most = max(Shop.most, Shop.now)
         with places: time.sleep(0.1)
+        with Shop.lock: Shop.now -= 1
         self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers()
         self.wfile.write(b"ok")
     def log_message(self, *args): pass
@@ -902,28 +905,28 @@ def customer(port, end, times, errors):
     connection.close()
 
 def run(port, customers, seconds=1.5):
-    times, errors, start = [], [], time.perf_counter()
+    Shop.most = 0; times, errors, start = [], [], time.perf_counter()
     end = start + seconds
     crew = [threading.Thread(target=customer, args=(port, end, times, errors)) for _ in range(customers)]
     for t in crew: t.start()
     for t in crew: t.join()
-    return len(times) / (time.perf_counter() - start), sum(times) / len(times), len(errors)
+    return len(times) / (time.perf_counter() - start), Shop.most, len(errors)
 
 if __name__ == "__main__":
     with Server(("127.0.0.1", 0), Shop) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         port = server.server_address[1]
-        rate1, wait1, errors1 = run(port, 1)
-        rate4, wait4, errors4 = run(port, 4)
-        rate32, wait32, errors32 = run(port, 32)
+        rate1, most1, errors1 = run(port, 1)
+        rate4, most4, errors4 = run(port, 4)
+        rate32, most32, errors32 = run(port, 32)
         server.shutdown()
     print("errors:", errors1 + errors4 + errors32)
     print("1 → 4 customers: clearly more done:", rate4 > 1.6 * rate1)
     print("4 → 32 customers: hardly more done:", rate32 < 1.6 * rate4)
-    print("4 → 32 customers: at least twice the wait:", wait32 > 2 * wait4)`, out: `errors: 0
+    print("at the door at the same time:", most1, "and", most4, "- with 32 customers more than twice the 4 places:", most32 > 8)`, out: `errors: 0
 1 → 4 customers: clearly more done: True
 4 → 32 customers: hardly more done: True
-4 → 32 customers: at least twice the wait: True
+at the door at the same time: 1 and 4 - with 32 customers more than twice the 4 places: True
 ` }, { title: 'PYTHON', name: "locustfile.py", norun: true, src: `# locust -f locustfile.py --headless -u 1000 -r 50 -t 15m --host https://staging.lab.example --html report.html
 import logging, random
 from locust import FastHttpUser, LoadTestShape, between, constant_throughput, events, task
