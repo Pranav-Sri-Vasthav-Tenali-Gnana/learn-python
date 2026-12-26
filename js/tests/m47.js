@@ -872,4 +872,218 @@ assert recommend({"redis", "no loss"}) == ("dramatiq", ["no loss"]) and recommen
     return "ask more", []`],
 ],
 /* == end rq-dramatiq-arq == */
+/* == rabbitmq-python == */
+'rabbitmq-python': [
+  ["m", "Where does a publisher send a message?", ["To an exchange, which distributes it to queues","Directly to a consumer","Into all queues of the server","To the client library of the consumer"], 0, "The empty exchange \"\" is a shortcut that leads to the queue with the name of the key."],
+  ["m", "What happens to a message if no binding matches?", ["It waits in the exchange until somebody binds a queue","It is thrown away without an error","It goes to the dead letters by itself","The broker stops"], 1, "`mandatory=True` or an alternate exchange makes it visible."],
+  ["m", "Which binding matches both `order.placed` and `order.placed.eu.de`?", ["`order.*`","`*.placed`","`order.#`","`order.placed.*`"], 2, "`#` stands for any number of words, also none."],
+  ["m", "Every service must learn of a new price list. Which exchange is the simplest?", ["direct","headers","none","fanout"], 3, "It ignores the key and copies to all bound queues."],
+  ["m", "Queue durable, message not persistent. What remains after a restart of the broker?", ["The queue, but not the message","Both","Neither","The message, but not the queue"], 0, "You need both: durable queue and `delivery_mode=2`. Quorum queues always store on disk."],
+  ["m", "What do publisher confirms tell you?", ["That a consumer has processed the message","That the broker has taken the message over safely","That the queue is empty","That the message is valid JSON"], 1, "Without them `basic_publish` only writes into a network buffer."],
+  ["m", "When do you call `basic_ack`?", ["At the beginning of the callback","Before publishing","After the work has been finished","Never, RabbitMQ does it"], 2, "If the consumer dies before, somebody else gets the message."],
+  ["m", "What is wrong with `reject(requeue=True)` at every error?", ["It deletes the message","It is slow","The queue becomes classic","The message returns at once, a loop with thousands of rounds per second"], 3, "Use a delayed retry or a waiting queue."],
+  ["m", "What does `prefetch_count=20` limit?", ["The number of unconfirmed messages on their way to a consumer","The length of the queue","The number of consumers","The messages per second"], 0, "It divides fairly and protects the memory."],
+  ["m", "Which prefetch fits tasks of ten minutes each?", ["0, unlimited","1","100","1000"], 1, "Otherwise messages lie with one consumer while others are idle."],
+  ["m", "What is a dead-letter exchange for?", ["For messages without a key","For consumers that have died","It gets messages that were refused, too old or delivered too often","For the backup of a queue"], 2, "From there they go into a queue that somebody looks at."],
+  ["m", "Which queue type do you take for orders on three servers?", ["Classic","Mirrored classic","A temporary queue","Quorum"], 3, "Copied by majority. Mirrored queues have been removed since 4.0."],
+  ["m", "What is a stream in RabbitMQ?", ["A log that is not emptied by reading, with a position per reader","A particularly fast classic queue","A connection without TLS","A queue for videos"], 0, "It is similar to the idea of Kafka."],
+  ["m", "A pika callback computes for five minutes, and `basic_ack` fails afterwards. Why?", ["The tag is too old","No heartbeats were sent, so the broker closed the connection","pika allows only 60 seconds","The queue was deleted"], 1, "Move the work into a thread."],
+  ["m", "Two threads of a web app use the same pika channel. What do you say?", ["Good, that saves connections","It is allowed with a prefetch of 2","That is not allowed: connections and channels are not thread-safe","It works only with quorum queues"], 2, "One per thread, or a single publishing thread with a queue in front of it."],
+  ["m", "What does the receiver use to notice a double delivery?", ["The delivery tag","The routing key","The length of the message","A unique `message_id` that the publisher has set"], 3, "The delivery tag is only a number within the channel."],
+  ["m", "How do you change an event that other teams receive?", ["Only add fields; for a break send a new type beside the old one","Rename the fields and inform everybody by mail","Change the exchange","Delete the old queue"], 0, "You do not know everybody who listens. That is the purpose."],
+  ["m", "Which routing key describes an event well?", ["`send.mail.to.customer`","`order.placed.eu`","`queue1`","`mail-service`"], 1, "What has happened, and not who shall do what."],
+  ["m", "When is Kafka the better choice?", ["For tasks that are repeated one by one","For priorities","When events are to be read again later by several readers","For answers to one caller"], 2, "RabbitMQ deletes after confirmation, apart from streams."],
+  ["m", "Since RabbitMQ 4.3 quorum queues can do something for which one had to build a waiting queue before. What?", ["Topic patterns","Dead letters","Persistent messages","Repeating with a growing pause (delayed retry)"], 3, "`x-delayed-retry-type`, `-min` and `-max`."],
+  ["o", `def matches(pattern, key):
+    p, k = pattern.split("."), key.split(".")
+    return len(p) == len(k) and all(a in ("*", b) for a, b in zip(p, k))
+
+print([key for key in ("order.placed", "order.placed.eu", "invoice.placed") if matches("*.placed", key)])`, ["['order.placed', 'invoice.placed']","['order.placed', 'order.placed.eu', 'invoice.placed']","['order.placed']","[]"], 0, "`*` is exactly one word, so three words do not match."],
+  ["o", `bindings = [("mail", "order.placed"), ("stock", "order.placed"), ("mail", "order.cancelled")]
+queues = {"mail": [], "stock": []}
+def publish(key):
+    hits = {q for q, k in bindings if k == key}
+    for q in hits: queues[q].append(key)
+    return len(hits)
+
+print(publish("order.placed"), publish("order.paid"), {q: len(m) for q, m in queues.items()})`, ["1 0 {'mail': 1, 'stock': 0}","2 0 {'mail': 1, 'stock': 1}","2 1 {'mail': 2, 'stock': 1}","2 0 {'mail': 2, 'stock': 1}"], 1, "One copy per matching queue. order.paid interests nobody and is gone."],
+  ["o", `from collections import deque
+queue, unacked = deque(["a", "b"]), {}
+tag = 1
+unacked[tag] = queue.popleft()
+# the connection breaks before the ack
+queue.extendleft(reversed(unacked.values())); unacked.clear()
+print(list(queue))`, ["['b']","['b', 'a']","['a', 'b']","[]"], 2, "Unconfirmed messages return to their old place."],
+  ["o", `rounds = 0
+queue = ["broken"]
+while queue and rounds < 1000:
+    message = queue.pop(0)
+    rounds += 1
+    queue.insert(0, message)      # reject(requeue=True)
+print(rounds, len(queue))`, ["1 0","1000 0","1 1","1000 1"], 3, "A hot loop: a thousand attempts, and the message is still there."],
+  ["o", `def delay(failures, minimum=5, maximum=30):
+    return min(minimum * failures, maximum)
+print([delay(n) for n in range(1, 9)])`, ["[5, 10, 15, 20, 25, 30, 30, 30]","[5, 10, 20, 40, 80, 160, 320, 640]","[5, 10, 20, 30, 30, 30, 30, 30]","[5, 5, 5, 5, 5, 5, 5, 5]"], 0, "The delayed retry of quorum queues grows linearly up to the maximum."],
+  ["o", `seen, mails = set(), []
+def handle(message_id, order):
+    if message_id in seen: return "ack"
+    seen.add(message_id)
+    mails.append(order)
+    return "ack"
+
+print(handle("m1", 17), handle("m1", 17), handle("m2", 17), mails)`, ["ack ack ack [17]","ack ack ack [17, 17]","ack None ack [17, 17]","ack ack ack [17, 17, 17]"], 1, "The double delivery is noticed. A second message with a new id is a second message."],
+  ["o", `limit = 3
+message = {"failures": 0}
+where = "mail"
+history = []
+while where == "mail":
+    message["failures"] += 1
+    where = "mail" if message["failures"] < limit else "mail.dead"
+    history.append(where)
+print(history)`, ["['mail', 'mail', 'mail', 'mail.dead']","['mail.dead']","['mail', 'mail', 'mail.dead']","['mail', 'mail', 'mail']"], 2, "The delivery limit stops poison messages."],
+  ["o", `import json
+event = {"order_id": 17, "total": "59.90", "coupon": "NEW"}
+def old_receiver(body):
+    data = json.loads(body)
+    return data["order_id"], data["total"]
+print(old_receiver(json.dumps(event)))`, ["KeyError: 'coupon'","(17, 59.9)","(17, '59.90', 'NEW')","(17, '59.90')"], 3, "New fields do no harm if the receiver takes only what it needs."],
+  ["o", `def fair(messages, prefetch):
+    a = b = 0
+    first = messages if prefetch == 0 else min(prefetch, messages)
+    a += first; messages -= first
+    b += messages if prefetch == 0 else min(prefetch, messages)
+    return a, b
+
+print(fair(50, 0), fair(50, 10))`, ["(50, 0) (10, 10)","(25, 25) (25, 25)","(50, 0) (50, 0)","(50, 50) (10, 10)"], 0, "Without a limit the first consumer gets everything that is there."],
+  ["o", `servers = {"r1": True, "r2": True, "r3": False}
+def quorum(state):
+    return sum(state.values()) > len(state) // 2
+one_down = quorum(servers)
+servers["r2"] = False
+print(one_down, quorum(servers))`, ["True True","True False","False False","False True"], 1, "Two of three are a majority, one of three is not. For two failures you need five servers."],
+  ["o", `published, stored = ["a", "b", "c"], []
+def broker(message, broken):
+    if broken: return "lost"
+    stored.append(message)
+    return "ack"
+unconfirmed = [m for m, broken in zip(published, (False, True, False)) if broker(m, broken) != "ack"]
+print(stored, unconfirmed)`, ["['a', 'b', 'c'] []","['a', 'c'] []","['a', 'c'] ['b']","['a'] ['b', 'c']"], 2, "With confirms the publisher knows what it has to send again."],
+  ["o", `key = "order.placed.eu"
+patterns = {"#": True, "order.#": True, "order.*": False, "*.*.eu": True}
+import re
+def rx(p):
+    return re.fullmatch(p.replace(".", r"\\.").replace("*", r"[^.]+").replace("#", ".*"), key) is not None
+print([p for p, want in patterns.items() if rx(p) != want], rx("order.*"))`, ["['order.*'] True","[] True","['#'] False","[] False"], 3, "`order.*` allows only one more word, and here there are two."],
+  ["t", "Explain exchange, queue and binding, and why the publisher does not write into a queue directly.", "The publisher sends to an exchange and gives a routing key. The exchange keeps nothing; it compares the key with its bindings and puts one copy into each matching queue. The queue keeps the messages until a consumer has confirmed them. By this the publisher does not know who is listening: a new service creates its queue, binds it, and nothing has to be changed at the publisher. If I wrote directly into queues, the publisher would have to know every receiver and send as many times. One consequence to remember: without a matching binding the message is lost silently."],
+  ["t", "How do you make sure that no message is lost between your database and the consumer?", "I go through the stations. Between commit and publishing the process can die, therefore I write the event into an outbox table in the same transaction. When publishing I use confirms and `mandatory`, and mark the row as sent only after the confirmation. In the broker the queue is a quorum queue on three servers, and the messages are persistent. The consumer confirms only after its work. Since all this gives at least once, it remembers the message_id in its own transaction. What cannot be processed goes to a dead-letter queue with an alarm."],
+  ["t", "What do you do with a message whose processing fails?", "I distinguish. If the reason can pass, such as a timeout, I want a repetition with a pause: since 4.3 with the delayed retry of quorum queues, before that with a waiting queue whose messages expire and return. Simply putting it back leads to a hot loop. If the reason will not pass, such as invalid data, I refuse it without requeue, and it lands in the dead-letter queue with a note on where it came from. A delivery limit stops messages that kill the consumer. The dead letters need an alarm, an owner and a way of sending them back after a repair."],
+  ["t", "What is the prefetch, and how do you find a good value?", "It is the number of unconfirmed messages that a consumer may have at the same time. Without a limit the broker pushes everything to the first one, whose memory fills up, while others are idle. With very long tasks I take 1. With short ones there must be enough on the way so that the consumer does not wait for the network, so approximately the travel time divided by the working time plus a reserve, usually 10 to 100. With an async consumer the value is also the number of messages processed at the same time. I measure throughput and see at what point more brings nothing."],
+  ["t", "Which mistakes with pika do you know, and how do you avoid them?", "Long work in the callback: the blocking connection cannot send heartbeats, the broker closes it, and the message runs a second time. I do the work in a thread and confirm through add_callback_threadsafe. Sharing connection or channel between threads: not allowed, so one per thread. A new connection for each message: expensive, I keep one open. No confirms: lost messages are not noticed. Missing reconnection: after an interruption the process hangs or ends. In async code aio-pika with connect_robust takes care of several of these."],
+  ["t", "Compare quorum queues, classic queues and streams.", "Classic queues are on one server, fast, and unavailable if that server fails; I use them for fleeting things such as answers. Quorum queues are copied to three or five servers through Raft; the majority must confirm, so one or two failures cost nothing. They count deliveries, support dead letters and delayed retries, and are my default for everything that matters. Streams are a log: reading deletes nothing, each reader has a position and can begin again from the start. They suit many readers and repetition. The type is fixed at creation, and mirrored classic queues no longer exist."],
+  ["t", "RabbitMQ or Kafka for sending order confirmations by mail? And for an analysis of all orders?", "For the mails RabbitMQ: each is a piece of work that takes its own time, can fail and has to be repeated alone, and after sending nobody needs it any more. Single confirmation, delayed retries and dead letters are made for it. For the analysis Kafka or a stream: the events are kept, a new evaluation can read the last year from the beginning, several teams read independently, and the order per customer is preserved. If both are needed, the shop can write events into Kafka, and the mail service reads them as well. With small amounts I would take what the team already operates."],
+  ["t", "How do you develop the format of events without breaking receivers?", "Each event has a type, a version, an id and a time. I only add fields, with receivers that ignore unknown ones. I never rename or remove anything as long as I do not know who reads it. If a break is unavoidable, I publish a new type or version beside the old one, ask the teams to change, watch who still uses the old queue binding, and stop it later. The formats stand as a schema or as Pydantic models in a common place and are checked in the tests of the sender. So a change is noticed in the pull request and not in another team at night."],
+  ["t", "Does RabbitMQ guarantee the order of messages?", "In a queue the messages lie in the order in which they arrived, and one consumer with one message at a time gets them like this. As soon as several consumers work, the second message can be finished before the first. Repetitions also change it: a refused message returns, while later ones have already been processed. If I need the order per customer, I can use a single active consumer, spread customers over several queues with a consistent hash exchange, or take Kafka, where the order per key is a basic property. Often it is better to make the processing independent of the order through a version number."],
+  ["t", "An event was published, but the statistics service has not received it. How do you search?", "First at the publisher: was it sent, with confirms, and did it come back as unroutable? Then the binding: does the pattern match the key, for example `order.*` against `order.placed.eu`? Does the exchange have the right name? Then the queue in the management interface: does a message arrive, is it ready or unconfirmed, how many consumers are connected? If it was there and is gone, it was confirmed, or it expired, or it is with the dead letters. In the end the consumer: does it use auto_ack and has crashed? A trace id in the headers shortens this search considerably."],
+  ["c", "Topic patterns", "Write `matches(pattern, key)` for topic exchanges. Words are separated by dots. `*` stands for exactly one word, `#` for any number of words, also none, and may occur anywhere and several times. The empty key has no words.", `def matches(pattern, key):
+    return pattern == key`, `yes = [("order.placed", "order.placed"), ("order.*", "order.placed"), ("#", "a.b.c"), ("#", ""), ("order.#", "order"), ("order.#", "order.a.b"), ("#.eu", "order.placed.eu"), ("#.eu", "eu"), ("a.#.z", "a.z"), ("a.#.z", "a.b.c.z"), ("#.b.#", "a.b.b.c"), ("*.*", "a.b")]
+no = [("order.*", "order"), ("order.*", "order.placed.eu"), ("*", ""), ("order", "orders"), ("#.eu", "order.eu.placed"), ("a.#.z", "a.b"), ("*.#", ""), ("a.b", "a")]
+for p, k in yes: assert matches(p, k), f"{p} must match {k!r}"
+for p, k in no: assert not matches(p, k), f"{p} must not match {k!r}"
+import time
+start = time.perf_counter()
+assert not matches("#.x." * 12 + "#.y", ".".join("x" * 60))
+assert time.perf_counter() - start < 2, "too slow with many #"`, `def matches(pattern, key):
+    words = key.split(".") if key else []
+    reached = {0}                                   # how many words of the key can be used up so far
+    for part in pattern.split("."):
+        if part == "#":
+            reached = set(range(min(reached), len(words) + 1)) if reached else set()
+        else:
+            reached = {i + 1 for i in reached if i < len(words) and part in ("*", words[i])}
+    return len(words) in reached`],
+  ["c", "A queue with confirmation", "Write the class `Queue(limit=3)`. `put(body)` appends. `get()` returns `(tag, body)` of the first message or None; tags count 1, 2, 3 … `ack(tag)` deletes it. `reject(tag, requeue)` counts as a failed delivery: with `requeue=True` it returns to the **front**, unless it has now failed `limit` times; otherwise it goes to the list `dead`. `lost()` is a broken connection: all unconfirmed messages are rejected with requeue, and afterwards stand in their old order at the front. `len(q)` counts the waiting ones.", `class Queue:
+    def __init__(self, limit=3):
+        self.waiting, self.dead = [], []
+    def put(self, body): self.waiting.append(body)
+    def get(self): return (1, self.waiting.pop(0)) if self.waiting else None
+    def ack(self, tag): pass
+    def reject(self, tag, requeue): pass
+    def lost(self): pass
+    def __len__(self): return len(self.waiting)`, `q = Queue()
+assert q.get() is None
+for x in "abcd": q.put(x)
+assert q.get() == (1, "a") and q.get() == (2, "b") and q.get() == (3, "c") and len(q) == 1
+q.ack(2)
+q.lost()
+assert len(q) == 3 and [q.get()[1] for _ in range(3)] == ["a", "c", "d"], "old order"
+q.reject(4, True)
+assert q.get() == (7, "a")
+q.reject(7, True)
+assert q.dead == ["a"] and len(q) == 0, "a has failed three times"
+q.reject(5, False)
+assert q.dead == ["a", "c"]
+q.ack(6); q.lost()
+assert len(q) == 0 and q.get() is None`, `from collections import deque
+
+class Queue:
+    def __init__(self, limit=3):
+        self.limit, self.waiting, self.unacked, self.dead, self.last = limit, deque(), {}, [], 0
+
+    def put(self, body):
+        self.waiting.append([body, 0])
+
+    def get(self):
+        if not self.waiting:
+            return None
+        self.last += 1
+        self.unacked[self.last] = message = self.waiting.popleft()
+        return self.last, message[0]
+
+    def ack(self, tag):
+        del self.unacked[tag]
+
+    def reject(self, tag, requeue):
+        message = self.unacked.pop(tag)
+        message[1] += 1
+        if requeue and message[1] < self.limit:
+            self.waiting.appendleft(message)
+        else:
+            self.dead.append(message[0])
+
+    def lost(self):
+        for tag in sorted(self.unacked, reverse=True):
+            self.reject(tag, True)
+
+    def __len__(self):
+        return len(self.waiting)`],
+  ["c", "Publish with confirmation", "Write `publish_all(messages, send, attempts=3)`. `send(batch)` transmits a list and returns the set of **positions** in this batch that the broker has confirmed; it can also raise `ConnectionError` (then nothing is known, so nothing counts as confirmed). Send the unconfirmed ones again, in their original order, at most `attempts` rounds altogether. Return the list of messages that were not confirmed in the end. With no messages `send` is not called.", `def publish_all(messages, send, attempts=3):
+    send(messages)
+    return []`, `log = []
+def make(*answers):
+    answers = iter(answers)
+    def send(batch):
+        log.append(list(batch))
+        a = next(answers)
+        if a is None: raise ConnectionError
+        return a
+    return send
+assert publish_all(list("abc"), make({0, 1, 2})) == [] and log == [["a", "b", "c"]]
+log.clear()
+assert publish_all(list("abcd"), make({1}, None, {0, 2})) == ["c"]
+assert log == [["a", "b", "c", "d"], ["a", "c", "d"], ["a", "c", "d"]], log
+log.clear()
+assert publish_all(["x", "x"], make({0}, {0})) == [] and log == [["x", "x"], ["x"]]
+assert publish_all([], make()) == [] and publish_all(["a"], make(set()), attempts=1) == ["a"]`, `def publish_all(messages, send, attempts=3):
+    open_ = list(messages)
+    for _ in range(attempts):
+        if not open_:
+            break
+        try:
+            confirmed = send(open_)
+        except ConnectionError:
+            continue
+        open_ = [m for i, m in enumerate(open_) if i not in confirmed]
+    return open_`],
+],
+/* == end rabbitmq-python == */
 };
