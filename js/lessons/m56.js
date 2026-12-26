@@ -1018,6 +1018,196 @@ validate: keys on the right are not unique
   cheat: ["`a.merge(b, on=\"k\", how=\"left\", validate=\"m:1\", indicator=True)`: write it in full each time.","inner = pairs only (default), left = all of the left table, outer = everything.","Rows = sum over keys of left count × right count. Twice on the right: rows and sums grow.","Without a partner: `a[~a[\"k\"].isin(b[\"k\"])]`. Missing keys match each other in pandas.","One column: `a[\"k\"].map(b.set_index(\"k\")[\"name\"])`. Same types and spellings on both sides.","`pd.concat(list_of_parts, ignore_index=True)`: once at the end, never in the loop.","`melt(id_vars, var_name, value_name)` to long; `pivot(index, columns, values)` to wide.","`pivot_table(…, aggfunc=\"sum\", fill_value=0, margins=True)`; `merge_asof` = last value before."],
 }),
 /* == end pandas-merge-reshape == */
+/* == pandas-performance == */
+'pandas-performance': lesson({
+  min: 35,
+  learn: ["Measure where time and memory go before changing anything","Shrink a table with category and smaller number types","Replace iterrows and apply with calculations on columns","Read only what you need, and use Parquet","Evaluate a file that does not fit into memory in chunks","Decide when DuckDB, Polars or a database fits better"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["mem","Memory","layers","bytes per column"],["cpu","Time","zap","columns, not rows"],["file","The file","file","CSV, Parquet, chunks"],["out","Other tools","tool","DuckDB, Polars"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A million taxi rides", h: "When does pandas become slow?", 
+      p: ["A table of taxi rides: zone, kilometres, passengers, fare. One million rows, one of them per ride. On disk the CSV file has 47 MB, in memory the table takes 79 MB. The evaluation runs, but it is sluggish, and next month there will be 50 million rows. Then the memory of a laptop is not enough, since pandas keeps everything in memory, and many operations need a second or third copy for a short time. As a rule of thumb you want about five times as much memory as the table takes.",
+          "The usual reflex is “pandas is slow, we need a cluster”. In most cases that is wrong. The same table fits into 10 MB if the types are right, and the same calculation runs thousands of times as fast if it does not go row by row. This lesson shows the order in which you look: first measure, then types, then the calculation, then the file, and only at the end another tool. Every step is cheaper than the one after it."],
+      c: ["key","Measure → types → columns instead of rows → read less → another tool."], on: ["mem"], o: {"mem":{"l":"A million taxi rides","c":["1,000,000 rides","object and 64 bits","79 MB; with suitable types 10 MB"],"hl":[2]}},
+      f: [["mem","mem","good","object and 64 bits"]], note: "df.memory_usage(deep=True).sum() / 1e6", m: ["1,000,000 rides","object and 64 bits","79 MB; with suitable types 10 MB"] },
+    { tag: "CONCEPT", n: "Measuring memory", h: "Which column is to blame?", 
+      p: ["`df.memory_usage(deep=True)` gives the bytes per column. In our table the zone takes 55 MB and each of the three number columns 8 MB, as a million values of 8 bytes must. So one single text column needs two thirds of everything. The `deep=True` matters: without it pandas counts for `object` only the pointers, 8 bytes per row, and not the texts behind them. The column then looks harmless, and you search in the wrong place.",
+          "For time: `%timeit` in a notebook for one line, `cProfile` or `line_profiler` for a program. Measure with a sample that is large enough, since with 100 rows the fixed costs of pandas dominate: every operation has some ten to a hundred microseconds of overhead for checking types and aligning labels. That is why pandas is **slower** than plain Python for tiny tables, and a loop with 100,000 small DataFrames is a bad idea. Put them together into one large table with a key column."],
+      c: ["key","`memory_usage(deep=True)` for memory, `%timeit` for time. Without `deep` texts look too small."], on: ["mem"], o: {"mem":{"l":"Measuring memory","c":["zone 55 MB, km 8, passengers 8, euro 8","the text column","70 % of the memory"],"hl":[2]}},
+      f: [["mem","mem","good","the text column"]], note: "df.memory_usage(deep=True).sort_values(ascending=False)", m: ["zone 55 MB, km 8, passengers 8, euro 8","the text column","70 % of the memory"] },
+    { tag: "SOLUTION", n: "Smaller types", h: "How do 79 MB become 10?", 
+      p: ["The zone has six different values, so `astype(\"category\")`: 55 MB become 1 MB, as there is now one byte per row plus a small table. Passengers are between 1 and 5, `pd.to_numeric(df[\"passengers\"], downcast=\"integer\")` picks `int8`, 1 MB instead of 8. Kilometres and fare as `float32` take half, 4 MB each. Together 10 MB, an eighth, and the calculations also become faster, because less has to be fetched from memory. Grouping by zone took 29 instead of 56 milliseconds.",
+          "But small types have an edge. `int8` ends at 127: `100 + 100` in two `int8` columns gives **−56**, without an error. The sum of a column is calculated by pandas in 64 bits and is right, but sums of columns are not. `float32` has about seven significant digits; whole numbers above 16,777,216 are no longer all representable. So never for money or ids. And best give the types when **reading**, with `dtype=`, then the large table never comes into being."],
+      c: ["key","category for few different values, small whole numbers, `float32` for measurements. Not for money and ids."], on: ["mem"], o: {"mem":{"l":"Smaller types","c":["int8 100 + int8 100","ends at 127","−56 without an error"],"hl":[2]}},
+      f: [["mem","mem","good","ends at 127"]], note: "pd.read_csv(f, dtype={\"zone\": \"category\", \"passengers\": \"int8\", \"km\": \"float32\"})", m: ["int8 100 + int8 100","ends at 127","−56 without an error"],
+      table: [["column","before","after"],["zone","object, 55 MB","category, 1 MB"],["passengers","int64, 8 MB","int8, 1 MB"],["km","float64, 8 MB","float32, 4 MB"],["euro","float64, 8 MB","float32, 4 MB"]] },
+    { tag: "CONCEPT", n: "Text with Arrow", h: "What if every text is different?", 
+      p: ["A `category` helps only if values repeat. For names, streets or comments nearly every text is different, and then the table of categories is as large as the data. Here the way of storing helps. With `object` each text is a Python object of its own with about 50 bytes of administration, plus a pointer. **Arrow** puts all the characters one after the other into a single block and notes only where each text begins. 400,000 city names took 25 MB as `object` in our test and 5 MB as `string[pyarrow]`.",
+          "The second gain is the time: `.str.lower()` or `.str.contains()` can run over the block in compiled code, without visiting an object for each row. In pandas 2 you ask for it with `astype(\"string[pyarrow]\")` or when reading with `dtype_backend=\"pyarrow\"`, in pandas 3 text is stored this way by default if `pyarrow` is installed. A further advantage: Parquet, DuckDB and Polars use the same layout or a very similar one, so tables can often be handed over without translating each value."],
+      c: ["key","Repeated values: `category`. Different texts: Arrow, one block of characters instead of many objects."], on: ["mem"], o: {"mem":{"l":"Text with Arrow","c":["400,000 names as object: 25 MB","one block of characters + starting points","5 MB"],"hl":[2]}},
+      f: [["mem","mem","good","one block of characters + starting points"]], note: "df[\"name\"] = df[\"name\"].astype(\"string[pyarrow]\")", m: ["400,000 names as object: 25 MB","one block of characters + starting points","5 MB"] },
+    { tag: "THEORY", n: "Why rows are slow", h: "What does iterrows do a hundred thousand times?", 
+      p: ["You know the picture from the first lesson: a DataFrame consists of upright columns. `iterrows` cuts across them. For every row it fetches a value from each column, wraps it in a Python object, finds a common type, builds an Index and a Series, and hands it over. This takes about 50 microseconds per row, while the division itself takes less than a nanosecond when a processor works through a column. The calculation is only a tiny fraction of the time.",
+          "`df[\"euro\"] / df[\"km\"]` on the other hand goes **once** from Python to C. The types are checked once, then a loop runs over two dense blocks of numbers, and the processor handles several values with one instruction. The fixed costs are spread over all the rows. So the advantage grows with the length of the table. It is not a trick of pandas but the same principle as in the module “NumPy”: bring the loop to where the types are known, and keep the data densely together."],
+      c: ["key","`iterrows` builds a Series per row. A column expression checks once and then runs in C."], on: ["cpu"], o: {"mem":{"l":"Why rows are slow","c":["100,000 rows with iterrows","100,000 Series","about 5 seconds for 0.1 ms of calculation"],"hl":[2]}},
+      f: [["cpu","mem","good","100,000 Series"]], note: "df[\"euro\"] / df[\"km\"]", m: ["100,000 rows with iterrows","100,000 Series","about 5 seconds for 0.1 ms of calculation"] },
+    { tag: "CONCEPT", n: "The ladder", h: "How much does each step bring?", 
+      p: ["The fare per kilometre for 100,000 rides, five ways, measured: `iterrows` about 4.8 seconds, `apply(..., axis=1)` 0.8 seconds, `itertuples` 94 milliseconds, a list comprehension with `zip` over two columns 21, and the column expression 0.1. Between the first and the last lies a factor of tens of thousands. Note that `apply` with `axis=1` is **not** vectorised: it is a Python loop in disguise. It looks modern and still builds a Series per row.",
+          "Which way when? First look for a column expression, and that includes `np.where`, `np.select`, `.str`, `.dt`, `map` and `groupby` with names. If the logic does not fit, for example because each row calls an old function, take `zip` over exactly the columns you need; it is surprisingly good. If numbers depend on the row before, such as an account with a limit, compile the loop with Numba on arrays. `iterrows` remains for looking at a few rows. For `apply` along columns, `axis=0`, there is no objection: it calls the function once per column."],
+      c: ["key","Column expression, then `zip`, then Numba. `apply(axis=1)` is a hidden loop."], on: ["cpu"], o: {"mem":{"l":"The ladder","c":["100,000 rows","iterrows 4,800 ms · apply 800 · zip 21","columns 0.1 ms"],"hl":[2]}},
+      f: [["cpu","mem","good","iterrows 4,800 ms · apply 800 · zip 21"]], note: "[f(a, b) for a, b in zip(df[\"euro\"], df[\"km\"])]", m: ["100,000 rows","iterrows 4,800 ms · apply 800 · zip 21","columns 0.1 ms"] },
+    { tag: "PROBLEM", n: "Hidden loops", h: "Where else does time disappear?", 
+      p: ["Three patterns that look harmless. **Appending in a loop**: `df = pd.concat([df, row])` or `df.loc[len(df)] = ...` copies the whole table each time, so twice as many rows cost four times the time. Collect dictionaries in a list and make the table once at the end. **Searching in a loop**: `df[df[\"id\"] == i]` for 10,000 ids goes through the whole table 10,000 times. Use `groupby`, `merge` or an Index, which need one pass.",
+          "**Small tables in a loop**: a function that builds a DataFrame for each customer spends its time on overhead. And one that is not a loop: `object` columns with numbers in them. Then `df[\"a\"] + df[\"b\"]` calls Python's addition for each cell, although it looks like a column expression. `df.dtypes` reveals it at once. A last one: sorting only to get the largest ten. `nlargest(10, \"euro\")` finds them without a complete sort. If you are looking for the cause, count how often a line goes through the **whole** table."],
+      c: ["warn","Appending and searching in a loop makes the time grow with the square of the rows."], bad: ["cpu"], o: {"mem":{"l":"Hidden loops","c":["10,000 times df[df[\"id\"] == i]","each time the whole table","one merge or groupby instead"],"hl":[2]}},
+      f: [["cpu","mem","bad","each time the whole table"]], note: "rows.append({...})  …  pd.DataFrame(rows)   # once at the end", m: ["10,000 times df[df[\"id\"] == i]","each time the whole table","one merge or groupby instead"] },
+    { tag: "CONCEPT", n: "Read less", h: "What does the file format do?", 
+      p: ["Our file as CSV: 47 MB, 0.58 seconds to read. Every number is text and has to be translated, and every line must be gone through to find the commas. `engine=\"pyarrow\"` uses several cores and needs 0.16 seconds. `usecols=[\"zone\", \"euro\"]` saves above all memory, less time, since the lines must be read all the same. As **Parquet** the same table has 17 MB and is read in 0.13 seconds, with all types, without any `dtype=` and without guessing.",
+          "Parquet stores column by column, in groups of rows, and notes the smallest and largest value for each group. So a reader can skip columns it does not need, and with `filters=[(\"zone\", \"==\", \"North\")]` rows as well. If the data are divided into folders, `year=2026/month=01/`, whole files are not even opened. The best optimisation is always the work that is not done: fewer columns, fewer rows, filtered as **early** as possible. Convert a CSV that you read more than once into Parquet, and be done with it."],
+      c: ["key","Load only the columns and rows you need. Parquet can do it, CSV must go through everything."], on: ["file"], o: {"mem":{"l":"Read less","c":["1,000,000 rides","CSV 47 MB, 0.58 s","Parquet 17 MB, 0.13 s, with types"],"hl":[2]}},
+      f: [["file","mem","good","CSV 47 MB, 0.58 s"]], note: "pd.read_parquet(f, columns=[\"zone\", \"euro\"], filters=[(\"zone\", \"==\", \"North\")])", m: ["1,000,000 rides","CSV 47 MB, 0.58 s","Parquet 17 MB, 0.13 s, with types"] },
+    { tag: "SOLUTION", n: "In chunks", h: "What if it does not fit into memory?", 
+      p: ["`pd.read_csv(f, chunksize=200_000)` does not return a table but an iterator that delivers 200,000 rows at a time. You evaluate each part, keep only the small intermediate result, and the part can be forgotten. For takings per zone: `part.groupby(\"zone\")[\"euro\"].sum()` gives six numbers per part, and adding them up gives the total. The memory stays the same, no matter whether the file has one million or one billion rows. In our test it took 1.0 second with five parts.",
+          "This works for everything that can be **combined**: sum, count, minimum, maximum. A mean you calculate from sum and count, as in the lesson about groupby. Never average the means of the parts. It does not work simply for the median, for the number of different values, or for sorting, since these need to see everything. For them there are approximations or tools that move data to the disk by themselves. The add needs care too: a zone may be missing in one part, so `total.add(part, fill_value=0)`, or else there is `NaN`."],
+      c: ["key","Reduce each part to small sums, then combine. Works for sum, count, min, max, not for the median."], on: ["file"], o: {"mem":{"l":"In chunks","c":["part 1: North 5, South 2; part 2: North 1","add(…, fill_value=0)","North 6, South 2"],"hl":[2]}},
+      f: [["file","mem","good","add(…, fill_value=0)"]], note: "for part in pd.read_csv(f, usecols=cols, chunksize=200_000): ...", m: ["part 1: North 5, South 2; part 2: North 1","add(…, fill_value=0)","North 6, South 2"] },
+    { tag: "THEORY", n: "Lazy or at once", h: "Why can other tools be faster?", 
+      p: ["pandas is **eager**: each line is carried out at once. If you load a table, add a column, filter and group, then it calculates the new column for all rows as well, also for those that the filter throws away in the next line. pandas cannot know what is coming. And most of its operations use only **one** core of the processor. For small tables this does not matter, and it has an advantage: you see each intermediate result.",
+          "**Lazy** tools first collect the steps and build a plan. An optimiser rearranges it, as in a database: the filter moves to the front, right into the reading of the file, columns that nobody needs are not loaded, and then all cores work on it in portions. That is how Polars works with `scan_parquet(...)` … `.collect()`, and DuckDB with SQL. They can also process data larger than the memory in many cases. It is not magic: you can do the same in pandas by hand, by filtering early and choosing columns. But you must think of it each time."],
+      c: ["key","Eager: each line at once, one core. Lazy: collect the plan, put the filter first, use all cores."], on: ["out"], o: {"mem":{"l":"Lazy or at once","c":["load → new column → filter → group","optimiser","load only matching rows and 2 columns → group"],"hl":[2]}},
+      f: [["out","mem","good","optimiser"]], note: "pl.scan_parquet(\"rides/*.parquet\").filter(pl.col(\"zone\") == \"North\").collect()", m: ["load → new column → filter → group","optimiser","load only matching rows and 2 columns → group"] },
+    { tag: "TRADE-OFF", n: "When to leave", h: "DuckDB, Polars or stay?", 
+      p: ["**Stay** with pandas as long as the table fits comfortably into memory and the evaluation takes seconds. Nearly every library for charts, statistics and machine learning understands it, and everybody in the team can read it. **DuckDB** if you like SQL: it runs inside your program without a server, and reads Parquet files directly, `duckdb.sql(\"SELECT zone, sum(euro) FROM 'rides/*.parquet' GROUP BY zone\").df()`. The heavy step in SQL, the small result as a DataFrame: this mixture is often the simplest solution.",
+          "**Polars** if you want to write new pipelines with DataFrames and need speed: another library with strict types, without an Index, with several cores. It is a rewrite, not a switch. **A database or Spark** if several people write at the same time, or if the data do not fit on one computer. That is rarer than people think: a single machine evaluates hundreds of gigabytes of Parquet today. We could not measure DuckDB and Polars in this lesson, since they are not installed on the test computer; so test with **your** data before you rewrite something."],
+      c: ["key","Heavy step in DuckDB, small result in pandas: often the smallest change with the largest effect."], on: ["out"], o: {"mem":{"l":"When to leave","c":["50 million rides in Parquet","DuckDB adds up per zone","6 rows as a DataFrame"],"hl":[2]}},
+      f: [["out","mem","good","DuckDB adds up per zone"]], note: "duckdb.sql(\"SELECT zone, sum(euro) FROM 'rides/*.parquet' GROUP BY zone\").df()", m: ["50 million rides in Parquet","DuckDB adds up per zone","6 rows as a DataFrame"],
+      table: [["situation","tool"],["fits into memory, seconds","pandas"],["large files, SQL is fine","DuckDB + pandas"],["new pipeline, much computing","Polars"],["many writers, one truth","a database"],["too large for one machine","Spark or a warehouse"]] },
+    { tag: "INTERVIEW", n: "Typical question", h: "“The script takes an hour. What do you do?”", 
+      p: ["Do not answer with a tool, answer with a sequence. First measure: which step takes the hour? Reading, a join, a loop? A profile over a tenth of the data shows it in minutes. Then the largest item only. If reading is slow: fewer columns, Parquet. If a function per row is slow: column expressions. If a join makes the table explode: fix the keys, as this is a **mistake** and not a question of speed. If the memory is full and the computer swaps: types, chunks.",
+          "Then say what you check: the result must be the same as before, so compare with the old one on a part of the data, with a tolerance for decimals. And name the point at which you stop: if it takes a minute and runs once a night, nobody gains from ten seconds. An hour of your working time costs more than a larger machine for a month. Follow-ups usually are: why is `apply` slow, what does a category do, how do you calculate a mean in chunks, what does “lazy” mean? You know all the answers."],
+      c: ["key","Measure, take the largest item, compare the result, stop when it is good enough."], on: ["cpu"], o: {"mem":{"l":"Typical question","c":["“it takes an hour”","profile: 55 minutes in apply(axis=1)","a column expression: seconds"],"hl":[2]}},
+      f: [["cpu","mem","good","profile: 55 minutes in apply(axis=1)"]], note: "pd.testing.assert_series_equal(old, new, rtol=1e-6)", m: ["“it takes an hour”","profile: 55 minutes in apply(axis=1)","a column expression: seconds"] },
+    { tag: "RECAP", n: "The order", h: "What do you take along?", 
+      p: ["First measure, with `memory_usage(deep=True)` and a profile. Then types: `category` for few different values, small numbers where they cannot overflow. Then calculate with whole columns, and if that does not work, `zip` instead of `iterrows` or `apply(axis=1)`. No appending and no searching in loops. Read only the columns you need, from Parquet. What is too large goes through in chunks with sums that can be combined. Only then change the tool, and only for the heavy step.",
+          "Of the taxi rides 10 MB are left instead of 79, and the hour of waiting has become a matter of seconds, without a cluster. This closes the module: you know how labels meet, how to select and to write safely, to clean, to group, to join, to deal with time, and now also how to keep it fast. In the next module the tables leave your computer: pipelines that bring data together every day, check them, and can be repeated if something goes wrong."],
+      c: ["key","Types, columns, less data, chunks, and only then another tool."], on: ["cpu"], o: {"mem":{"l":"The order","c":["79 MB, row by row","types + column expressions + Parquet","10 MB and seconds"],"hl":[2]}},
+      f: [["cpu","mem","good","types + column expressions + Parquet"]], note: "memory_usage(deep=True) · astype(\"category\") · read_parquet(columns=[…])", m: ["79 MB, row by row","types + column expressions + Parquet","10 MB and seconds"] },
+  ],
+  code: { title: 'PYTHON', name: "taxi.py", lib: "pandas 2.2", src: `import timeit
+import numpy as np
+import pandas as pd
+
+n = 200_000
+rng = np.random.default_rng(1)
+zones = np.array(["Airport", "Centre", "Harbour", "North", "South", "Station"], dtype=object)
+df = pd.DataFrame({"zone": zones[rng.integers(0, 6, n)], "km": rng.random(n) * 20 + 0.1,
+                   "passengers": rng.integers(1, 6, n), "euro": rng.random(n) * 60})
+
+small = df.assign(zone=df["zone"].astype("category"), km=df["km"].astype("float32"), euro=df["euro"].astype("float32"),
+                  passengers=pd.to_numeric(df["passengers"], downcast="integer"))
+print("types:", small.dtypes.astype(str).to_dict())
+mb = lambda d: d.memory_usage(deep=True).sum() / 1e6
+print(f"numbers: {df['km'].memory_usage(index=False) / 1e6} MB -> {small['km'].memory_usage(index=False) / 1e6} MB")
+print("whole table at least 6 times smaller:", mb(df) > 6 * mb(small))
+print("deep=True shows more for text:", df["zone"].memory_usage(deep=True) > 3 * df["zone"].memory_usage())
+
+part = df.head(5_000)
+ways = {"iterrows": lambda: [r["euro"] / r["km"] for _, r in part.iterrows()],
+        "apply": lambda: part.apply(lambda r: r["euro"] / r["km"], axis=1).tolist(),
+        "zip": lambda: [a / b for a, b in zip(part["euro"], part["km"])],
+        "columns": lambda: (part["euro"] / part["km"]).tolist()}
+assert all(np.allclose(f(), ways["columns"]()) for f in ways.values())
+ms = {k: min(timeit.repeat(f, number=1, repeat=2)) * 1000 for k, f in ways.items()}
+print("from slow to fast:", sorted(ms, key=ms.get, reverse=True))
+print("iterrows / columns more than 100:", ms["iterrows"] > 100 * ms["columns"])
+
+a = pd.Series([100], dtype="int8")
+print("\\nint8: 100 + 100 =", (a + a).tolist(), "  sum of a column:", pd.Series([100, 100], dtype="int8").sum())
+print("float32 of 16777217:", int(np.float32(16_777_217)))`, out: `types: {'zone': 'category', 'km': 'float32', 'passengers': 'int8', 'euro': 'float32'}
+numbers: 1.6 MB -> 0.8 MB
+whole table at least 6 times smaller: True
+deep=True shows more for text: True
+from slow to fast: ['iterrows', 'apply', 'zip', 'columns']
+iterrows / columns more than 100: True
+
+int8: 100 + 100 = [-56]   sum of a column: 200
+float32 of 16777217: 16777216
+` },
+  codes: [{ title: 'PYTHON', name: "chunks.py", lib: "pandas 2.2", src: `import tempfile
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+n = 60_000
+rng = np.random.default_rng(1)
+rides = pd.DataFrame({"zone": np.array(["North", "South", "Centre"])[rng.integers(0, 3, n)],
+                      "km": rng.random(n).round(3), "euro": rng.integers(5, 60, n)})
+
+with tempfile.TemporaryDirectory() as folder:
+    csv, parquet = Path(folder, "rides.csv"), Path(folder, "rides.parquet")
+    rides.to_csv(csv, index=False)
+    rides.astype({"zone": "category"}).to_parquet(parquet)
+    print("Parquet is smaller:", parquet.stat().st_size < csv.stat().st_size)
+    print("types kept:", pd.read_parquet(parquet).dtypes.astype(str).to_dict())
+    north = pd.read_parquet(parquet, columns=["zone", "euro"], filters=[("zone", "==", "North")])
+    print("only matching rows:", len(north) == (rides["zone"] == "North").sum(), north.columns.tolist())
+
+    total, parts = None, 0
+    for part in pd.read_csv(csv, usecols=["zone", "euro"], chunksize=25_000):
+        s = part.groupby("zone")["euro"].agg(["sum", "count"])       # small: one row per zone
+        total = s if total is None else total.add(s, fill_value=0)
+        parts += 1
+
+total["mean"] = total["sum"] / total["count"]                        # divide only at the end
+at_once = rides.groupby("zone")["euro"].mean()
+print("parts:", parts, " same as at once:", np.allclose(total["mean"], at_once))`, out: `Parquet is smaller: True
+types kept: {'zone': 'category', 'km': 'float64', 'euro': 'int64'}
+only matching rows: True ['zone', 'euro']
+parts: 3  same as at once: True
+` }, { title: 'PYTHON', name: "stream.py", src: `"""Evaluate a file of any size with constant memory: read, reduce, combine."""
+import csv
+import io
+from itertools import islice
+
+text = "zone,euro\\n" + "\\n".join(f"{z},{e}" for z, e in [("North", 10), ("North", 20), ("North", 60), ("South", 7), ("South", 9), ("North", 30)])
+
+def chunks(rows, size):
+    while part := list(islice(rows, size)):
+        yield part
+
+def reduce_part(part):
+    out = {}
+    for row in part:
+        s, n, top = out.get(row["zone"], (0, 0, 0))
+        e = int(row["euro"])
+        out[row["zone"]] = (s + e, n + 1, max(top, e))
+    return out
+
+def combine(a, b):
+    merged = dict(a)
+    for zone, (s, n, top) in b.items():
+        s0, n0, top0 = merged.get(zone, (0, 0, 0))                   # a zone may be missing in a part
+        merged[zone] = (s0 + s, n0 + n, max(top0, top))
+    return merged
+
+total, means = {}, []
+for part in chunks(csv.DictReader(io.StringIO(text)), 2):
+    small = reduce_part(part)
+    means.append(small["North"][0] / small["North"][1])
+    total = combine(total, small)
+    print("part:", small)
+print("total:", total)
+print("mean of North:", total["North"][0] / total["North"][1], " mean of the partial means:", sum(means) / len(means))`, out: `part: {'North': (30, 2, 20)}
+part: {'North': (60, 1, 60), 'South': (7, 1, 7)}
+part: {'South': (9, 1, 9), 'North': (30, 1, 30)}
+total: {'North': (120, 4, 60), 'South': (16, 2, 9)}
+mean of North: 30.0  mean of the partial means: 35.0
+` }],
+  quiz: [["Which is a loop in disguise?",["`df[\"a\"] / df[\"b\"]`","`df.apply(f, axis=1)`","`np.where(m, a, b)`"],1,"It builds a Series for each row and calls Python."],["What can you not simply combine from chunks?",["The sum","The maximum","The median"],2,"It needs to see all the values."],["What does `memory_usage` count for object columns without `deep=True`?",["Only the pointers","The texts as well","Nothing"],0,"So texts look much smaller than they are."]],
+  cheat: ["Order: measure → types → columns instead of rows → read less → chunks → another tool.","`df.memory_usage(deep=True)`; `astype(\"category\")`; `pd.to_numeric(s, downcast=\"integer\")`; `float32`.","Overflow: `int8` ends at 127, without an error. No float32 for money and ids.","Column expression ≫ `zip` > `itertuples` > `apply(axis=1)` > `iterrows`.","Never append or search in a loop: collect a list, use `merge` or `groupby`.","`read_csv(usecols=, dtype=, engine=\"pyarrow\")`; better `read_parquet(columns=, filters=)`.","`for part in pd.read_csv(f, chunksize=n)`: reduce, `total.add(part, fill_value=0)`, divide at the end.","DuckDB: SQL directly on Parquet, result with `.df()`. Polars: lazy, all cores, no Index."],
+}),
+/* == end pandas-performance == */
 /* == pandas-time-series == */
 'pandas-time-series': lesson({
   min: 35,
@@ -1212,194 +1402,4 @@ gaps: [('10:00', '12:00')]
   cheat: ["`s = df.set_index(\"time\")[\"v\"].sort_index()`; `s.loc[\"2026-06-01\"]`, `s.loc[\"2026-06\"]`.","`resample(\"D\").agg([\"sum\", \"count\"])`; `\"min\" \"h\" \"D\" \"W\" \"MS\" \"ME\"`; empty: `sum(min_count=1)`.","Edges: `closed=\"right\", label=\"right\"` if the time names the end of the period.","`rolling(3)` rows, `rolling(\"3h\")` time, `center=True` uses the future; `ewm`, `expanding`.","Gaps: `date_range(…).difference(s.index)`, `asfreq(\"h\")`, `interpolate(limit=1)`.","`shift(1)` by rows, `shift(1, freq=\"D\")` by time; several series: `groupby(…).shift(1)`.","`tz_localize` names the zone, `tz_convert` converts; days in local time have 23–25 hours.","Forecast: `s.shift(1).rolling(3).mean()`; split by time. Seconds: `dt.as_unit(\"s\").astype(\"int64\")`."],
 }),
 /* == end pandas-time-series == */
-/* == pandas-performance == */
-'pandas-performance': lesson({
-  min: 35,
-  learn: ["Measure where time and memory go before changing anything","Shrink a table with category and smaller number types","Replace iterrows and apply with calculations on columns","Read only what you need, and use Parquet","Evaluate a file that does not fit into memory in chunks","Decide when DuckDB, Polars or a database fits better"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["mem","Memory","layers","bytes per column"],["cpu","Time","zap","columns, not rows"],["file","The file","file","CSV, Parquet, chunks"],["out","Other tools","tool","DuckDB, Polars"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "A million taxi rides", h: "When does pandas become slow?", 
-      p: ["A table of taxi rides: zone, kilometres, passengers, fare. One million rows, one of them per ride. On disk the CSV file has 47 MB, in memory the table takes 79 MB. The evaluation runs, but it is sluggish, and next month there will be 50 million rows. Then the memory of a laptop is not enough, since pandas keeps everything in memory, and many operations need a second or third copy for a short time. As a rule of thumb you want about five times as much memory as the table takes.",
-          "The usual reflex is “pandas is slow, we need a cluster”. In most cases that is wrong. The same table fits into 10 MB if the types are right, and the same calculation runs thousands of times as fast if it does not go row by row. This lesson shows the order in which you look: first measure, then types, then the calculation, then the file, and only at the end another tool. Every step is cheaper than the one after it."],
-      c: ["key","Measure → types → columns instead of rows → read less → another tool."], on: ["mem"], o: {"mem":{"l":"A million taxi rides","c":["1,000,000 rides","object and 64 bits","79 MB; with suitable types 10 MB"],"hl":[2]}},
-      f: [["mem","mem","good","object and 64 bits"]], note: "df.memory_usage(deep=True).sum() / 1e6", m: ["1,000,000 rides","object and 64 bits","79 MB; with suitable types 10 MB"] },
-    { tag: "CONCEPT", n: "Measuring memory", h: "Which column is to blame?", 
-      p: ["`df.memory_usage(deep=True)` gives the bytes per column. In our table the zone takes 55 MB and each of the three number columns 8 MB, as a million values of 8 bytes must. So one single text column needs two thirds of everything. The `deep=True` matters: without it pandas counts for `object` only the pointers, 8 bytes per row, and not the texts behind them. The column then looks harmless, and you search in the wrong place.",
-          "For time: `%timeit` in a notebook for one line, `cProfile` or `line_profiler` for a program. Measure with a sample that is large enough, since with 100 rows the fixed costs of pandas dominate: every operation has some ten to a hundred microseconds of overhead for checking types and aligning labels. That is why pandas is **slower** than plain Python for tiny tables, and a loop with 100,000 small DataFrames is a bad idea. Put them together into one large table with a key column."],
-      c: ["key","`memory_usage(deep=True)` for memory, `%timeit` for time. Without `deep` texts look too small."], on: ["mem"], o: {"mem":{"l":"Measuring memory","c":["zone 55 MB, km 8, passengers 8, euro 8","the text column","70 % of the memory"],"hl":[2]}},
-      f: [["mem","mem","good","the text column"]], note: "df.memory_usage(deep=True).sort_values(ascending=False)", m: ["zone 55 MB, km 8, passengers 8, euro 8","the text column","70 % of the memory"] },
-    { tag: "SOLUTION", n: "Smaller types", h: "How do 79 MB become 10?", 
-      p: ["The zone has six different values, so `astype(\"category\")`: 55 MB become 1 MB, as there is now one byte per row plus a small table. Passengers are between 1 and 5, `pd.to_numeric(df[\"passengers\"], downcast=\"integer\")` picks `int8`, 1 MB instead of 8. Kilometres and fare as `float32` take half, 4 MB each. Together 10 MB, an eighth, and the calculations also become faster, because less has to be fetched from memory. Grouping by zone took 29 instead of 56 milliseconds.",
-          "But small types have an edge. `int8` ends at 127: `100 + 100` in two `int8` columns gives **−56**, without an error. The sum of a column is calculated by pandas in 64 bits and is right, but sums of columns are not. `float32` has about seven significant digits; whole numbers above 16,777,216 are no longer all representable. So never for money or ids. And best give the types when **reading**, with `dtype=`, then the large table never comes into being."],
-      c: ["key","category for few different values, small whole numbers, `float32` for measurements. Not for money and ids."], on: ["mem"], o: {"mem":{"l":"Smaller types","c":["int8 100 + int8 100","ends at 127","−56 without an error"],"hl":[2]}},
-      f: [["mem","mem","good","ends at 127"]], note: "pd.read_csv(f, dtype={\"zone\": \"category\", \"passengers\": \"int8\", \"km\": \"float32\"})", m: ["int8 100 + int8 100","ends at 127","−56 without an error"],
-      table: [["column","before","after"],["zone","object, 55 MB","category, 1 MB"],["passengers","int64, 8 MB","int8, 1 MB"],["km","float64, 8 MB","float32, 4 MB"],["euro","float64, 8 MB","float32, 4 MB"]] },
-    { tag: "CONCEPT", n: "Text with Arrow", h: "What if every text is different?", 
-      p: ["A `category` helps only if values repeat. For names, streets or comments nearly every text is different, and then the table of categories is as large as the data. Here the way of storing helps. With `object` each text is a Python object of its own with about 50 bytes of administration, plus a pointer. **Arrow** puts all the characters one after the other into a single block and notes only where each text begins. 400,000 city names took 25 MB as `object` in our test and 5 MB as `string[pyarrow]`.",
-          "The second gain is the time: `.str.lower()` or `.str.contains()` can run over the block in compiled code, without visiting an object for each row. In pandas 2 you ask for it with `astype(\"string[pyarrow]\")` or when reading with `dtype_backend=\"pyarrow\"`, in pandas 3 text is stored this way by default if `pyarrow` is installed. A further advantage: Parquet, DuckDB and Polars use the same layout or a very similar one, so tables can often be handed over without translating each value."],
-      c: ["key","Repeated values: `category`. Different texts: Arrow, one block of characters instead of many objects."], on: ["mem"], o: {"mem":{"l":"Text with Arrow","c":["400,000 names as object: 25 MB","one block of characters + starting points","5 MB"],"hl":[2]}},
-      f: [["mem","mem","good","one block of characters + starting points"]], note: "df[\"name\"] = df[\"name\"].astype(\"string[pyarrow]\")", m: ["400,000 names as object: 25 MB","one block of characters + starting points","5 MB"] },
-    { tag: "THEORY", n: "Why rows are slow", h: "What does iterrows do a hundred thousand times?", 
-      p: ["You know the picture from the first lesson: a DataFrame consists of upright columns. `iterrows` cuts across them. For every row it fetches a value from each column, wraps it in a Python object, finds a common type, builds an Index and a Series, and hands it over. This takes about 50 microseconds per row, while the division itself takes less than a nanosecond when a processor works through a column. The calculation is only a tiny fraction of the time.",
-          "`df[\"euro\"] / df[\"km\"]` on the other hand goes **once** from Python to C. The types are checked once, then a loop runs over two dense blocks of numbers, and the processor handles several values with one instruction. The fixed costs are spread over all the rows. So the advantage grows with the length of the table. It is not a trick of pandas but the same principle as in the module “NumPy”: bring the loop to where the types are known, and keep the data densely together."],
-      c: ["key","`iterrows` builds a Series per row. A column expression checks once and then runs in C."], on: ["cpu"], o: {"mem":{"l":"Why rows are slow","c":["100,000 rows with iterrows","100,000 Series","about 5 seconds for 0.1 ms of calculation"],"hl":[2]}},
-      f: [["cpu","mem","good","100,000 Series"]], note: "df[\"euro\"] / df[\"km\"]", m: ["100,000 rows with iterrows","100,000 Series","about 5 seconds for 0.1 ms of calculation"] },
-    { tag: "CONCEPT", n: "The ladder", h: "How much does each step bring?", 
-      p: ["The fare per kilometre for 100,000 rides, five ways, measured: `iterrows` about 4.8 seconds, `apply(..., axis=1)` 0.8 seconds, `itertuples` 94 milliseconds, a list comprehension with `zip` over two columns 21, and the column expression 0.1. Between the first and the last lies a factor of tens of thousands. Note that `apply` with `axis=1` is **not** vectorised: it is a Python loop in disguise. It looks modern and still builds a Series per row.",
-          "Which way when? First look for a column expression, and that includes `np.where`, `np.select`, `.str`, `.dt`, `map` and `groupby` with names. If the logic does not fit, for example because each row calls an old function, take `zip` over exactly the columns you need; it is surprisingly good. If numbers depend on the row before, such as an account with a limit, compile the loop with Numba on arrays. `iterrows` remains for looking at a few rows. For `apply` along columns, `axis=0`, there is no objection: it calls the function once per column."],
-      c: ["key","Column expression, then `zip`, then Numba. `apply(axis=1)` is a hidden loop."], on: ["cpu"], o: {"mem":{"l":"The ladder","c":["100,000 rows","iterrows 4,800 ms · apply 800 · zip 21","columns 0.1 ms"],"hl":[2]}},
-      f: [["cpu","mem","good","iterrows 4,800 ms · apply 800 · zip 21"]], note: "[f(a, b) for a, b in zip(df[\"euro\"], df[\"km\"])]", m: ["100,000 rows","iterrows 4,800 ms · apply 800 · zip 21","columns 0.1 ms"] },
-    { tag: "PROBLEM", n: "Hidden loops", h: "Where else does time disappear?", 
-      p: ["Three patterns that look harmless. **Appending in a loop**: `df = pd.concat([df, row])` or `df.loc[len(df)] = ...` copies the whole table each time, so twice as many rows cost four times the time. Collect dictionaries in a list and make the table once at the end. **Searching in a loop**: `df[df[\"id\"] == i]` for 10,000 ids goes through the whole table 10,000 times. Use `groupby`, `merge` or an Index, which need one pass.",
-          "**Small tables in a loop**: a function that builds a DataFrame for each customer spends its time on overhead. And one that is not a loop: `object` columns with numbers in them. Then `df[\"a\"] + df[\"b\"]` calls Python's addition for each cell, although it looks like a column expression. `df.dtypes` reveals it at once. A last one: sorting only to get the largest ten. `nlargest(10, \"euro\")` finds them without a complete sort. If you are looking for the cause, count how often a line goes through the **whole** table."],
-      c: ["warn","Appending and searching in a loop makes the time grow with the square of the rows."], bad: ["cpu"], o: {"mem":{"l":"Hidden loops","c":["10,000 times df[df[\"id\"] == i]","each time the whole table","one merge or groupby instead"],"hl":[2]}},
-      f: [["cpu","mem","bad","each time the whole table"]], note: "rows.append({...})  …  pd.DataFrame(rows)   # once at the end", m: ["10,000 times df[df[\"id\"] == i]","each time the whole table","one merge or groupby instead"] },
-    { tag: "CONCEPT", n: "Read less", h: "What does the file format do?", 
-      p: ["Our file as CSV: 47 MB, 0.58 seconds to read. Every number is text and has to be translated, and every line must be gone through to find the commas. `engine=\"pyarrow\"` uses several cores and needs 0.16 seconds. `usecols=[\"zone\", \"euro\"]` saves above all memory, less time, since the lines must be read all the same. As **Parquet** the same table has 17 MB and is read in 0.13 seconds, with all types, without any `dtype=` and without guessing.",
-          "Parquet stores column by column, in groups of rows, and notes the smallest and largest value for each group. So a reader can skip columns it does not need, and with `filters=[(\"zone\", \"==\", \"North\")]` rows as well. If the data are divided into folders, `year=2026/month=01/`, whole files are not even opened. The best optimisation is always the work that is not done: fewer columns, fewer rows, filtered as **early** as possible. Convert a CSV that you read more than once into Parquet, and be done with it."],
-      c: ["key","Load only the columns and rows you need. Parquet can do it, CSV must go through everything."], on: ["file"], o: {"mem":{"l":"Read less","c":["1,000,000 rides","CSV 47 MB, 0.58 s","Parquet 17 MB, 0.13 s, with types"],"hl":[2]}},
-      f: [["file","mem","good","CSV 47 MB, 0.58 s"]], note: "pd.read_parquet(f, columns=[\"zone\", \"euro\"], filters=[(\"zone\", \"==\", \"North\")])", m: ["1,000,000 rides","CSV 47 MB, 0.58 s","Parquet 17 MB, 0.13 s, with types"] },
-    { tag: "SOLUTION", n: "In chunks", h: "What if it does not fit into memory?", 
-      p: ["`pd.read_csv(f, chunksize=200_000)` does not return a table but an iterator that delivers 200,000 rows at a time. You evaluate each part, keep only the small intermediate result, and the part can be forgotten. For takings per zone: `part.groupby(\"zone\")[\"euro\"].sum()` gives six numbers per part, and adding them up gives the total. The memory stays the same, no matter whether the file has one million or one billion rows. In our test it took 1.0 second with five parts.",
-          "This works for everything that can be **combined**: sum, count, minimum, maximum. A mean you calculate from sum and count, as in the lesson about groupby. Never average the means of the parts. It does not work simply for the median, for the number of different values, or for sorting, since these need to see everything. For them there are approximations or tools that move data to the disk by themselves. The add needs care too: a zone may be missing in one part, so `total.add(part, fill_value=0)`, or else there is `NaN`."],
-      c: ["key","Reduce each part to small sums, then combine. Works for sum, count, min, max, not for the median."], on: ["file"], o: {"mem":{"l":"In chunks","c":["part 1: North 5, South 2; part 2: North 1","add(…, fill_value=0)","North 6, South 2"],"hl":[2]}},
-      f: [["file","mem","good","add(…, fill_value=0)"]], note: "for part in pd.read_csv(f, usecols=cols, chunksize=200_000): ...", m: ["part 1: North 5, South 2; part 2: North 1","add(…, fill_value=0)","North 6, South 2"] },
-    { tag: "THEORY", n: "Lazy or at once", h: "Why can other tools be faster?", 
-      p: ["pandas is **eager**: each line is carried out at once. If you load a table, add a column, filter and group, then it calculates the new column for all rows as well, also for those that the filter throws away in the next line. pandas cannot know what is coming. And most of its operations use only **one** core of the processor. For small tables this does not matter, and it has an advantage: you see each intermediate result.",
-          "**Lazy** tools first collect the steps and build a plan. An optimiser rearranges it, as in a database: the filter moves to the front, right into the reading of the file, columns that nobody needs are not loaded, and then all cores work on it in portions. That is how Polars works with `scan_parquet(...)` … `.collect()`, and DuckDB with SQL. They can also process data larger than the memory in many cases. It is not magic: you can do the same in pandas by hand, by filtering early and choosing columns. But you must think of it each time."],
-      c: ["key","Eager: each line at once, one core. Lazy: collect the plan, put the filter first, use all cores."], on: ["out"], o: {"mem":{"l":"Lazy or at once","c":["load → new column → filter → group","optimiser","load only matching rows and 2 columns → group"],"hl":[2]}},
-      f: [["out","mem","good","optimiser"]], note: "pl.scan_parquet(\"rides/*.parquet\").filter(pl.col(\"zone\") == \"North\").collect()", m: ["load → new column → filter → group","optimiser","load only matching rows and 2 columns → group"] },
-    { tag: "TRADE-OFF", n: "When to leave", h: "DuckDB, Polars or stay?", 
-      p: ["**Stay** with pandas as long as the table fits comfortably into memory and the evaluation takes seconds. Nearly every library for charts, statistics and machine learning understands it, and everybody in the team can read it. **DuckDB** if you like SQL: it runs inside your program without a server, and reads Parquet files directly, `duckdb.sql(\"SELECT zone, sum(euro) FROM 'rides/*.parquet' GROUP BY zone\").df()`. The heavy step in SQL, the small result as a DataFrame: this mixture is often the simplest solution.",
-          "**Polars** if you want to write new pipelines with DataFrames and need speed: another library with strict types, without an Index, with several cores. It is a rewrite, not a switch. **A database or Spark** if several people write at the same time, or if the data do not fit on one computer. That is rarer than people think: a single machine evaluates hundreds of gigabytes of Parquet today. We could not measure DuckDB and Polars in this lesson, since they are not installed on the test computer; so test with **your** data before you rewrite something."],
-      c: ["key","Heavy step in DuckDB, small result in pandas: often the smallest change with the largest effect."], on: ["out"], o: {"mem":{"l":"When to leave","c":["50 million rides in Parquet","DuckDB adds up per zone","6 rows as a DataFrame"],"hl":[2]}},
-      f: [["out","mem","good","DuckDB adds up per zone"]], note: "duckdb.sql(\"SELECT zone, sum(euro) FROM 'rides/*.parquet' GROUP BY zone\").df()", m: ["50 million rides in Parquet","DuckDB adds up per zone","6 rows as a DataFrame"],
-      table: [["situation","tool"],["fits into memory, seconds","pandas"],["large files, SQL is fine","DuckDB + pandas"],["new pipeline, much computing","Polars"],["many writers, one truth","a database"],["too large for one machine","Spark or a warehouse"]] },
-    { tag: "INTERVIEW", n: "Typical question", h: "“The script takes an hour. What do you do?”", 
-      p: ["Do not answer with a tool, answer with a sequence. First measure: which step takes the hour? Reading, a join, a loop? A profile over a tenth of the data shows it in minutes. Then the largest item only. If reading is slow: fewer columns, Parquet. If a function per row is slow: column expressions. If a join makes the table explode: fix the keys, as this is a **mistake** and not a question of speed. If the memory is full and the computer swaps: types, chunks.",
-          "Then say what you check: the result must be the same as before, so compare with the old one on a part of the data, with a tolerance for decimals. And name the point at which you stop: if it takes a minute and runs once a night, nobody gains from ten seconds. An hour of your working time costs more than a larger machine for a month. Follow-ups usually are: why is `apply` slow, what does a category do, how do you calculate a mean in chunks, what does “lazy” mean? You know all the answers."],
-      c: ["key","Measure, take the largest item, compare the result, stop when it is good enough."], on: ["cpu"], o: {"mem":{"l":"Typical question","c":["“it takes an hour”","profile: 55 minutes in apply(axis=1)","a column expression: seconds"],"hl":[2]}},
-      f: [["cpu","mem","good","profile: 55 minutes in apply(axis=1)"]], note: "pd.testing.assert_series_equal(old, new, rtol=1e-6)", m: ["“it takes an hour”","profile: 55 minutes in apply(axis=1)","a column expression: seconds"] },
-    { tag: "RECAP", n: "The order", h: "What do you take along?", 
-      p: ["First measure, with `memory_usage(deep=True)` and a profile. Then types: `category` for few different values, small numbers where they cannot overflow. Then calculate with whole columns, and if that does not work, `zip` instead of `iterrows` or `apply(axis=1)`. No appending and no searching in loops. Read only the columns you need, from Parquet. What is too large goes through in chunks with sums that can be combined. Only then change the tool, and only for the heavy step.",
-          "Of the taxi rides 10 MB are left instead of 79, and the hour of waiting has become a matter of seconds, without a cluster. This closes the module: you know how labels meet, how to select and to write safely, to clean, to group, to join, to deal with time, and now also how to keep it fast. In the next module the tables leave your computer: pipelines that bring data together every day, check them, and can be repeated if something goes wrong."],
-      c: ["key","Types, columns, less data, chunks, and only then another tool."], on: ["cpu"], o: {"mem":{"l":"The order","c":["79 MB, row by row","types + column expressions + Parquet","10 MB and seconds"],"hl":[2]}},
-      f: [["cpu","mem","good","types + column expressions + Parquet"]], note: "memory_usage(deep=True) · astype(\"category\") · read_parquet(columns=[…])", m: ["79 MB, row by row","types + column expressions + Parquet","10 MB and seconds"] },
-  ],
-  code: { title: 'PYTHON', name: "taxi.py", lib: "pandas 2.2", src: `import timeit
-import numpy as np
-import pandas as pd
-
-n = 200_000
-rng = np.random.default_rng(1)
-zones = np.array(["Airport", "Centre", "Harbour", "North", "South", "Station"], dtype=object)
-df = pd.DataFrame({"zone": zones[rng.integers(0, 6, n)], "km": rng.random(n) * 20 + 0.1,
-                   "passengers": rng.integers(1, 6, n), "euro": rng.random(n) * 60})
-
-small = df.assign(zone=df["zone"].astype("category"), km=df["km"].astype("float32"), euro=df["euro"].astype("float32"),
-                  passengers=pd.to_numeric(df["passengers"], downcast="integer"))
-print("types:", small.dtypes.astype(str).to_dict())
-mb = lambda d: d.memory_usage(deep=True).sum() / 1e6
-print(f"numbers: {df['km'].memory_usage(index=False) / 1e6} MB -> {small['km'].memory_usage(index=False) / 1e6} MB")
-print("whole table at least 6 times smaller:", mb(df) > 6 * mb(small))
-print("deep=True shows more for text:", df["zone"].memory_usage(deep=True) > 3 * df["zone"].memory_usage())
-
-part = df.head(5_000)
-ways = {"iterrows": lambda: [r["euro"] / r["km"] for _, r in part.iterrows()],
-        "apply": lambda: part.apply(lambda r: r["euro"] / r["km"], axis=1).tolist(),
-        "zip": lambda: [a / b for a, b in zip(part["euro"], part["km"])],
-        "columns": lambda: (part["euro"] / part["km"]).tolist()}
-assert all(np.allclose(f(), ways["columns"]()) for f in ways.values())
-ms = {k: min(timeit.repeat(f, number=1, repeat=2)) * 1000 for k, f in ways.items()}
-print("from slow to fast:", sorted(ms, key=ms.get, reverse=True))
-print("iterrows / columns more than 100:", ms["iterrows"] > 100 * ms["columns"])
-
-a = pd.Series([100], dtype="int8")
-print("\\nint8: 100 + 100 =", (a + a).tolist(), "  sum of a column:", pd.Series([100, 100], dtype="int8").sum())
-print("float32 of 16777217:", int(np.float32(16_777_217)))`, out: `types: {'zone': 'category', 'km': 'float32', 'passengers': 'int8', 'euro': 'float32'}
-numbers: 1.6 MB -> 0.8 MB
-whole table at least 6 times smaller: True
-deep=True shows more for text: True
-from slow to fast: ['iterrows', 'apply', 'zip', 'columns']
-iterrows / columns more than 100: True
-
-int8: 100 + 100 = [-56]   sum of a column: 200
-float32 of 16777217: 16777216
-` },
-  codes: [{ title: 'PYTHON', name: "chunks.py", lib: "pandas 2.2", src: `import tempfile
-from pathlib import Path
-import numpy as np
-import pandas as pd
-
-n = 60_000
-rng = np.random.default_rng(1)
-rides = pd.DataFrame({"zone": np.array(["North", "South", "Centre"])[rng.integers(0, 3, n)],
-                      "km": rng.random(n).round(3), "euro": rng.integers(5, 60, n)})
-
-with tempfile.TemporaryDirectory() as folder:
-    csv, parquet = Path(folder, "rides.csv"), Path(folder, "rides.parquet")
-    rides.to_csv(csv, index=False)
-    rides.astype({"zone": "category"}).to_parquet(parquet)
-    print("Parquet is smaller:", parquet.stat().st_size < csv.stat().st_size)
-    print("types kept:", pd.read_parquet(parquet).dtypes.astype(str).to_dict())
-    north = pd.read_parquet(parquet, columns=["zone", "euro"], filters=[("zone", "==", "North")])
-    print("only matching rows:", len(north) == (rides["zone"] == "North").sum(), north.columns.tolist())
-
-    total, parts = None, 0
-    for part in pd.read_csv(csv, usecols=["zone", "euro"], chunksize=25_000):
-        s = part.groupby("zone")["euro"].agg(["sum", "count"])       # small: one row per zone
-        total = s if total is None else total.add(s, fill_value=0)
-        parts += 1
-
-total["mean"] = total["sum"] / total["count"]                        # divide only at the end
-at_once = rides.groupby("zone")["euro"].mean()
-print("parts:", parts, " same as at once:", np.allclose(total["mean"], at_once))`, out: `Parquet is smaller: True
-types kept: {'zone': 'category', 'km': 'float64', 'euro': 'int64'}
-only matching rows: True ['zone', 'euro']
-parts: 3  same as at once: True
-` }, { title: 'PYTHON', name: "stream.py", src: `"""Evaluate a file of any size with constant memory: read, reduce, combine."""
-import csv
-import io
-from itertools import islice
-
-text = "zone,euro\\n" + "\\n".join(f"{z},{e}" for z, e in [("North", 10), ("North", 20), ("North", 60), ("South", 7), ("South", 9), ("North", 30)])
-
-def chunks(rows, size):
-    while part := list(islice(rows, size)):
-        yield part
-
-def reduce_part(part):
-    out = {}
-    for row in part:
-        s, n, top = out.get(row["zone"], (0, 0, 0))
-        e = int(row["euro"])
-        out[row["zone"]] = (s + e, n + 1, max(top, e))
-    return out
-
-def combine(a, b):
-    merged = dict(a)
-    for zone, (s, n, top) in b.items():
-        s0, n0, top0 = merged.get(zone, (0, 0, 0))                   # a zone may be missing in a part
-        merged[zone] = (s0 + s, n0 + n, max(top0, top))
-    return merged
-
-total, means = {}, []
-for part in chunks(csv.DictReader(io.StringIO(text)), 2):
-    small = reduce_part(part)
-    means.append(small["North"][0] / small["North"][1])
-    total = combine(total, small)
-    print("part:", small)
-print("total:", total)
-print("mean of North:", total["North"][0] / total["North"][1], " mean of the partial means:", sum(means) / len(means))`, out: `part: {'North': (30, 2, 20)}
-part: {'North': (60, 1, 60), 'South': (7, 1, 7)}
-part: {'South': (9, 1, 9), 'North': (30, 1, 30)}
-total: {'North': (120, 4, 60), 'South': (16, 2, 9)}
-mean of North: 30.0  mean of the partial means: 35.0
-` }],
-  quiz: [["Which is a loop in disguise?",["`df[\"a\"] / df[\"b\"]`","`df.apply(f, axis=1)`","`np.where(m, a, b)`"],1,"It builds a Series for each row and calls Python."],["What can you not simply combine from chunks?",["The sum","The maximum","The median"],2,"It needs to see all the values."],["What does `memory_usage` count for object columns without `deep=True`?",["Only the pointers","The texts as well","Nothing"],0,"So texts look much smaller than they are."]],
-  cheat: ["Order: measure → types → columns instead of rows → read less → chunks → another tool.","`df.memory_usage(deep=True)`; `astype(\"category\")`; `pd.to_numeric(s, downcast=\"integer\")`; `float32`.","Overflow: `int8` ends at 127, without an error. No float32 for money and ids.","Column expression ≫ `zip` > `itertuples` > `apply(axis=1)` > `iterrows`.","Never append or search in a loop: collect a list, use `merge` or `groupby`.","`read_csv(usecols=, dtype=, engine=\"pyarrow\")`; better `read_parquet(columns=, filters=)`.","`for part in pd.read_csv(f, chunksize=n)`: reduce, `total.add(part, fill_value=0)`, divide at the end.","DuckDB: SQL directly on Parquet, result with `.df()`. Polars: lazy, all cores, no Index."],
-}),
-/* == end pandas-performance == */
 };
