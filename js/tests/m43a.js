@@ -1223,4 +1223,323 @@ assert len([s for s in sent if not s.startswith("--")]) == 1, "one statement"`, 
         ORDER BY seats DESC, p.title""").fetchall()`],
 ],
 /* == end django-orm-queries == */
+/* == django-orm-performance == */
+'django-orm-performance': [
+  ["m", "What does “N+1” describe?", ["A query that returns one row too many","One query for a list and one more for each of its rows","An index with one column too many","A list that counts from 1"], 1, "It grows with the number of rows, and the result is right, so nobody notices."],
+  ["m", "The page shows 20 shows with play and room, both loaded lazily. How many queries are that?", ["1","3","21","41"], 3, "One for the list, and two for each of the 20 rows."],
+  ["m", "For which relation is `select_related` made?", ["`ForeignKey` and `OneToOneField`: one row at the other end","`ManyToManyField`","The way back from a play to its shows","Every relation"], 0, "It writes a JOIN. With many rows at the other end the JOIN would double the list."],
+  ["m", "What does `prefetch_related(\"bookings\")` send?", ["One query with a JOIN","One query per show","One further query: `… WHERE show_id IN (…)`","Nothing, it only creates an index"], 2, "Django then sorts the bookings to their shows in Python."],
+  ["m", "You prefetched `bookings`. Which expression sends a query again?", ["`len(show.bookings.all())`","`show.bookings.filter(paid=True)`","`for b in show.bookings.all()`","`show.bookings.count()`"], 1, "The prefetched rows answer only the question `.all()`, not a new filter."],
+  ["m", "How do you prefetch only the paid bookings?", ["`prefetch_related(\"bookings__paid\")`","`prefetch_related(\"bookings\").filter(paid=True)`","`select_related(\"paid_bookings\")`","`Prefetch(\"bookings\", queryset=Booking.objects.filter(paid=True), to_attr=\"paid\")`"], 3, "With `to_attr` the list gets its own name, and `bookings.all()` stays complete."],
+  ["m", "You need only the **number** of bookings per show. What fits?", ["`annotate(n=Count(\"bookings\"))`","`prefetch_related(\"bookings\")` and `len`","`select_related(\"bookings\")`","`iterator()`"], 0, "Then the database counts, and no booking is loaded."],
+  ["m", "What does `fetch_mode(FETCH_PEERS)` do at the first access to `show.play`?", ["It fetches the play of this one show","It fetches the plays of all shows that came from the same queryset","It raises an exception","It fetches all plays of the table"], 1, "So 21 queries become 2, without naming the relation beforehand."],
+  ["m", "What do the fetch modes of Django 6.1 **not** cover?", ["Foreign keys","Columns left out by `defer`","Managers of the other direction such as `show.bookings.all()`","`OneToOneField`"], 2, "There you still need `prefetch_related`."],
+  ["m", "What happens with `fetch_mode(FETCH_RAISE)` when the template asks for a relation that was not loaded?", ["It is empty","A warning appears in the log","The query is sent, but only once","`FieldFetchBlocked` is raised"], 3, "So a new N+1 fails in the first test."],
+  ["m", "`show.play_id` with `FETCH_RAISE`: what happens?", ["Nothing special, the number is in the own row","`FieldFetchBlocked`","One query","`None`"], 0, "Only the object behind the key would have to be fetched."],
+  ["m", "A test for the number of queries has only one row in the table. What is wrong?", ["`assertNumQueries` needs ten rows","With one row N+1 is hardly to be told from the good way","The test is too slow","Nothing"], 1, "Take at least two or three rows."],
+  ["m", "When is `defer(\"text\")` worthwhile?", ["Always, it costs nothing","For numbers","For wide columns that the page does not show","For primary keys"], 2, "With small columns there is no difference, and touching the column costs a query per object."],
+  ["m", "What does `iterator(chunk_size=2000)` change?", ["It sends 2,000 queries","It sorts by the primary key","It loads only 2,000 rows in total","Rows come in packages and are not kept in the cache"], 3, "So a million rows fit through a small memory."],
+  ["m", "Why is `OFFSET 100000` slow?", ["The database reads the first 100,000 rows and throws them away","The number is too large for an integer","Django loads them all into Python","Because of the network"], 0, "Better continue at the last key: `filter(pk__gt=last)`."],
+  ["m", "What do you see in `print(qs.explain())`?", ["The Python code of the queryset","How the database will proceed, for example which index it uses","The time of the last run","The number of queries of the page"], 1, "`explain(analyze=True)` on PostgreSQL also runs the query."],
+  ["m", "Which filter can hardly use an ordinary index?", ["`starts__gte=…`","`room_id=3`","`title__icontains=\"ham\"`","`pk__in=[1, 2]`"], 2, "It begins with a wildcard. PostgreSQL has trigram indexes for it."],
+  ["m", "Why is a cache in front of an N+1 page only half a solution?", ["Caches cannot hold HTML","The cache doubles the queries","Django forbids it","When the cache is empty, all visitors wait for the slow page at once"], 3, "Repair the queries first, then cache if it is still needed."],
+  ["m", "A dropdown of a form lists 300 shows, and `__str__` uses `self.play.title`. What do you do?", ["`select_related(\"play\")` in the queryset of the form field","Remove `__str__`","Raise `list_per_page`","Use `iterator()`"], 0, "Otherwise each line asks for its play."],
+  ["m", "`Play.objects.prefetch_related(\"shows__bookings\")`: how many queries for 50 plays?", ["1","3","51","101"], 1, "One per level: plays, shows, bookings."],
+  ["o", `count = 0
+plays = {1: "Hamlet", 2: "Faust"}
+shows = [1, 2, 1, 1, 2]
+def ask(ids):
+    global count; count += 1
+    return {i: plays[i] for i in ids}
+
+for play_id in shows: ask([play_id])
+one_by_one = count
+count = 0
+found = ask(set(shows))
+titles = [found[i] for i in shows]
+print(one_by_one, count, len(titles))`, ["5 2 5","5 1 5","2 1 2","5 5 5"], 1, "Collect the keys, ask once with IN, and distribute the answers: that is a prefetch."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("""CREATE TABLE show (id INTEGER, title TEXT); CREATE TABLE booking (show_id INTEGER, name TEXT);
+INSERT INTO show VALUES (1, 'Hamlet'), (2, 'Faust'), (3, 'Medea');
+INSERT INTO booking VALUES (1, 'Ada'), (1, 'Ben'), (2, 'Cem');""")
+rows = db.execute("SELECT s.title FROM show s JOIN booking b ON b.show_id = s.id ORDER BY s.id").fetchall()
+print([t for t, in rows])`, ["['Hamlet', 'Faust', 'Medea']","['Hamlet', 'Faust']","['Hamlet', 'Hamlet', 'Faust']","['Hamlet', 'Hamlet', 'Faust', 'Medea']"], 2, "With many at the other end a JOIN doubles rows and loses the empty ones. So select_related refuses such relations."],
+  ["o", `from collections import defaultdict
+shows = [1, 2, 3]
+bookings = [(2, "Ada"), (1, "Ben"), (2, "Cem")]
+by_show = defaultdict(list)
+for show, name in bookings: by_show[show].append(name)
+print([by_show[s] for s in shows])`, ["[['Ben'], ['Ada', 'Cem'], []]","[['Ada'], ['Ben'], ['Cem']]","[['Ben'], ['Ada', 'Cem']]","[['Ada', 'Cem'], ['Ben'], []]"], 0, "The second half of a prefetch in Python. A show without bookings gets an empty list and no query."],
+  ["o", `def packages(keys, size):
+    last, result = 0, []
+    while rows := [k for k in keys if k > last][:size]:
+        result.append(rows); last = rows[-1]
+    return result
+
+print(packages([2, 3, 5, 8, 13], 2))`, ["[[2, 3], [5, 8]]","[[2, 3], [3, 5], [5, 8], [8, 13]]","[[2, 3, 5, 8, 13]]","[[2, 3], [5, 8], [13]]"], 3, "Each package begins behind the last key. Gaps in the numbers do no harm."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE booking (id INTEGER PRIMARY KEY, evening INTEGER)")
+plan = lambda: db.execute("EXPLAIN QUERY PLAN SELECT * FROM booking WHERE evening = 3").fetchone()[3].split()[0]
+before = plan()
+db.execute("CREATE INDEX e ON booking (evening)")
+print(before, plan())`, ["SEARCH SEARCH","SCAN SEARCH","SCAN SCAN","SEARCH SCAN"], 1, "Without an index the whole table is read, with it the matching rows are looked up."],
+  ["o", `class Show:
+    asked = 0
+    def __init__(self, title): self._title = title
+    @property
+    def title(self):
+        Show.asked += 1
+        return self._title
+    def __str__(self): return f"«{self.title}»"
+
+shows = [Show("Hamlet"), Show("Faust")]
+text = ", ".join(str(s) for s in shows) + f" ({len(shows)})"
+print(text, Show.asked)`, ["«Hamlet», «Faust» (2) 0","«Hamlet», «Faust» (2) 1","«Hamlet», «Faust» (2) 2","«Hamlet», «Faust» (2) 4"], 2, "A property that asks is called once for every line, although nobody sees it in the loop."],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.test.utils import CaptureQueriesContext
+class Play(models.Model): title = models.CharField(max_length=9)
+class Show(models.Model): play = models.ForeignKey(Play, on_delete=models.CASCADE)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+p = Play.objects.create(title="Hamlet")
+for _ in range(4): Show.objects.create(play=p)
+def count(qs):
+    with CaptureQueriesContext(connection) as sent: [s.play.title for s in qs]
+    return len(sent)
+print(count(Show.objects.all()), count(Show.objects.select_related("play")), count(Show.objects.prefetch_related("play")))`, ["4 1 2","5 1 2","2 1 2","5 1 5"], 1, "Even though it is four times the same play, lazy loading asks four times.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db.models import FETCH_PEERS
+from django.test.utils import CaptureQueriesContext
+class Play(models.Model): title = models.CharField(max_length=9)
+class Show(models.Model): play = models.ForeignKey(Play, on_delete=models.CASCADE, related_name="shows")
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+for t in ("Hamlet", "Faust", "Medea"): Show.objects.create(play=Play.objects.create(title=t))
+with CaptureQueriesContext(connection) as a: [s.play.title for s in Show.objects.fetch_mode(FETCH_PEERS)]
+with CaptureQueriesContext(connection) as b: [len(p.shows.all()) for p in Play.objects.fetch_mode(FETCH_PEERS)]
+print(len(a), len(b))`, ["2 2","4 4","2 4","1 2"], 2, "FETCH_PEERS works for the foreign key, but not for the manager of the other direction.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.core.exceptions import FieldFetchBlocked
+from django.db.models import FETCH_RAISE
+class Play(models.Model): title = models.CharField(max_length=9)
+class Show(models.Model): play = models.ForeignKey(Play, on_delete=models.CASCADE)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+Show.objects.create(play=Play.objects.create(title="Hamlet"))
+show = Show.objects.fetch_mode(FETCH_RAISE).get()
+print(show.play_id, end=" ")
+try: print(show.play.title)
+except FieldFetchBlocked as e: print(e)`, ["1 Fetching of Show.play blocked.","1 Hamlet","Fetching of Show.play_id blocked.","1 None"], 0, "The key stands in the own row. The object behind it was not loaded.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db.models import Prefetch
+class Show(models.Model): title = models.CharField(max_length=9)
+class Booking(models.Model):
+    show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings"); paid = models.BooleanField()
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+s = Show.objects.create(title="Hamlet")
+for paid in (True, False, False): Booking.objects.create(show=s, paid=paid)
+paid = Booking.objects.filter(paid=True)
+a = Show.objects.prefetch_related(Prefetch("bookings", paid)).get()
+b = Show.objects.prefetch_related(Prefetch("bookings", paid, to_attr="paid")).get()
+print(len(a.bookings.all()), len(b.bookings.all()), len(b.paid))`, ["3 3 1","1 1 1","1 3 1","3 1 1"], 2, "Without to_attr `bookings.all()` suddenly contains only the paid ones. That is a trap for the next reader.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.test.utils import CaptureQueriesContext
+class Play(models.Model): title = models.CharField(max_length=9); text = models.TextField(default="long")
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+for t in ("Hamlet", "Faust"): Play.objects.create(title=t)
+with CaptureQueriesContext(connection) as a: [p.title for p in Play.objects.defer("text")]
+with CaptureQueriesContext(connection) as b: [p.text for p in Play.objects.defer("text")]
+print(len(a), len(b), list(Play.objects.order_by("pk").values_list("title", flat=True)))`, ["1 1 ['Hamlet', 'Faust']","1 3 ['Hamlet', 'Faust']","1 2 [('Hamlet',), ('Faust',)]","3 3 ['Hamlet', 'Faust']"], 1, "Whoever touches a deferred column pays one query per object.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+class Show(models.Model): title = models.CharField(max_length=9)
+class Booking(models.Model): show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings")
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+from django.core.exceptions import FieldError
+Show.objects.create(title="Hamlet")
+try: print(len(Show.objects.select_related("bookings")))
+except FieldError as e: print(type(e).__name__, end=" ")
+print(len(Show.objects.prefetch_related("bookings")))`, ["1 1","0 1","FieldError 0","FieldError 1"], 3, "select_related takes only relations with one row at the other end.", {"lib":"Django 6.1"}],
+  ["t", "What is the N+1 problem, why is it so frequent in Django, and how do you find it?", "A list is loaded with one query, and then each row causes further queries, because relations are loaded lazily on access. In Django `show.play.title` looks like an attribute, and it often stands in a template, a serializer or __str__, far away from the query. The result is right, so no functional test fails. I find it by counting: Debug Toolbar while developing, assertNumQueries with several rows in tests, traces with many short database spans in production."],
+  ["t", "Compare `select_related` and `prefetch_related`.", "select_related writes a JOIN into the same query and builds the related objects from it. It works for foreign keys and one-to-one relations, where there is one row at the other end. prefetch_related sends one more query per relation with an IN list and joins in Python. It works for all relations, also many-to-many and backwards. A JOIN repeats wide rows; a prefetch loads all related rows into memory. Both can be combined along a path."],
+  ["t", "You use `prefetch_related`, and still there is one query per row. What are the possible reasons?", "The prefetched rows are used only for `.all()`. A filter, order_by, first or values on the manager is a new queryset and asks again. The remedy is filtering in Python, or a Prefetch object with its own queryset and to_attr. Other reasons: a different relation than the prefetched one is touched, a further level such as booking.customer was forgotten, or the objects were loaded again by another query, for example in a property or a permission check."],
+  ["t", "Explain the three fetch modes of Django 6.1 and when you use each.", "FETCH_ONE is the default: accessing a relation that is not loaded fetches it for this one object. FETCH_PEERS fetches it for all objects that came from the same queryset, so N+1 becomes one extra query without naming the relation; good as a default for a model or for generic code. FETCH_RAISE raises FieldFetchBlocked; good for lists, exports and hot endpoints where everything must be loaded on purpose. They cover foreign keys, one-to-one and deferred fields, not reverse managers."],
+  ["t", "How do you prevent a page from becoming slow again after you have repaired it?", "I put loading, ordering and annotations into one named queryset method and set FETCH_RAISE there, so that an access to something not loaded fails. Beside it stands a test with assertNumQueries and at least three rows, because with one row N+1 is invisible. In production I watch the number of queries per request by tracing. If a template needs a new relation, the test fails, and there is exactly one place to change."],
+  ["t", "How do you process ten million rows in a management command?", "Not with a plain loop, since the queryset keeps every object. Either iterator with a chunk_size, which streams the rows, or better for long jobs packages along the primary key: filter(pk__gt=last), order by pk, slice. Each package is a short transaction, holds no cursor open and can be continued after an interruption by remembering the last key. I write with bulk_update or update, load only the columns I need, and log the progress."],
+  ["t", "When do `only()` and `defer()` help, and what is the danger?", "They leave out columns, which pays if a column is really wide: long texts, JSON or binary data in a list that does not show them. With small columns it is not measurable. The danger is that some code, perhaps a method or __str__, touches the deferred column, and then there is one query per object, a new N+1. FETCH_PEERS reduces that to one, FETCH_RAISE makes it visible. If no objects are needed, values_list is simpler and cheaper."],
+  ["t", "A single query takes two seconds. How do you go about it?", "I take its SQL and run explain with analyze on a database with realistic amounts of data. I look for sequential scans over large tables, wrong estimates and sorts. Then I check the conditions: functions on a column or a leading wildcard cannot use a plain index. I add an index that begins with the filtered columns, perhaps a partial one, and measure again. If it is an aggregation over everything, I consider a prepared table or materialised view instead."],
+  ["t", "Why not simply put `select_related` for everything into the default manager?", "Then every query of the project, also exists checks, small lookups and updates that load an object, joins tables it does not need. Rows get wider, plans get more complicated, and nobody sees at the call site what is loaded. Which relations are needed depends on the page, so loading belongs into named queryset methods or into the view. A general default that is harmless is rather the fetch mode FETCH_PEERS, because it costs something only when a relation is used."],
+  ["t", "In which order do you optimise a slow page?", "First I count the queries; many similar ones mean N+1, repaired with select_related, prefetch_related or annotate. Next I look at the slowest single query and its plan, and at indexes. Then at Python: too many objects, a heavy serializer or template, where values or pagination help. A cache comes last, because it hides the problem only until it is empty, and brings questions of invalidation. After every step I measure, so that I know what has helped."],
+  ["c", "Prefetch by hand", "Write `prefetch(parents, fetch, key, to_attr, limit=None)`. `parents` is a list of objects with `id`. `fetch(ids)` stands for the query: it gets a sorted list of ids **without doubles** and returns dicts; `key` is the name of the entry that contains the id of the parent. Set on every parent the attribute `to_attr` with the list of its rows, in the order of `fetch`, at most `limit` per parent; parents without rows get an empty list of their own. The same id may occur several times among the parents (different objects). `fetch` is called at most once per 500 ids, and not at all without parents. Return the number of calls.", `def prefetch(parents, fetch, key, to_attr, limit=None):
+    for p in parents:
+        setattr(p, to_attr, fetch([p.id])[:limit])
+    return len(parents)`, `class Obj:
+    def __init__(self, id): self.id = id
+calls = []
+data = [{"show": s, "n": n} for n, s in enumerate([1, 2, 1, 3, 1, 99])]
+def fetch(ids):
+    calls.append(ids); return [d for d in data if d["show"] in ids]
+a, b, c, d = Obj(1), Obj(4), Obj(2), Obj(1)
+assert prefetch([a, b, c, d], fetch, "show", "bookings") == 1 and calls == [[1, 2, 4]], calls
+assert [r["n"] for r in a.bookings] == [0, 2, 4] and [r["n"] for r in d.bookings] == [0, 2, 4] and [r["n"] for r in c.bookings] == [1]
+assert b.bookings == []
+prefetch([a, b], fetch, "show", "two", limit=2)
+assert [r["n"] for r in a.two] == [0, 2] and b.two == []
+b.two.append(1); assert b.bookings == [], "own lists"
+a.bookings.clear(); assert len(d.bookings) == 3, "two objects with the same id must not share a list"
+del calls[:]
+assert prefetch([], fetch, "show", "x") == 0 and calls == []
+many = [Obj(i) for i in range(1100, 0, -1)]
+assert prefetch(many, fetch, "show", "x") == 3 and [len(c) for c in calls] == [500, 500, 100] and calls[0][0] == 1`, `from collections import defaultdict
+
+def prefetch(parents, fetch, key, to_attr, limit=None):
+    ids = sorted({p.id for p in parents})
+    groups, calls = defaultdict(list), 0
+    for start in range(0, len(ids), 500):
+        calls += 1
+        for row in fetch(ids[start:start + 500]):
+            groups[row[key]].append(row)
+    for p in parents:
+        rows = groups[p.id]
+        setattr(p, to_attr, list(rows if limit is None else rows[:limit]))
+    return calls`],
+  ["c", "Lazy relations with three modes", "Write `load(rows, fetch, mode=\"one\")`. `rows` are dicts with `id` and `play_id` (may be `None`). Return a list of objects with `id`, `play_id` and the attribute `play`, which is fetched only at the first access and then kept. `fetch(ids)` gets a sorted list without doubles and returns a dict id → play. Modes: `\"one\"` fetches only for this object; `\"peers\"` for all objects of this list that still exist and have not fetched their play yet; `\"raise\"` raises `Blocked` with the text `play blocked`. A `play_id` of `None` gives `None` in every mode without fetching. If the play is missing in the answer of `fetch`, the access raises `LookupError`, but the peers that were found are kept. The list must not keep objects alive that nobody uses any more.", `class Blocked(Exception): pass
+
+class Show:
+    def __init__(self, row, fetch):
+        self.id, self.play_id = row["id"], row["play_id"]
+        self.play = fetch([self.play_id])[self.play_id]
+
+def load(rows, fetch, mode="one"):
+    return [Show(r, fetch) for r in rows]`, `import gc
+calls, plays = [], {1: "Hamlet", 2: "Faust"}
+def fetch(ids): calls.append(ids); return {i: plays[i] for i in ids if i in plays}
+rows = [{"id": i, "play_id": p} for i, p in enumerate([1, 2, 1, None, 9])]
+one = load(rows, fetch)
+assert calls == [], "nothing at loading"
+assert one[0].play == "Hamlet" and one[0].play == "Hamlet" and one[2].play == "Hamlet" and calls == [[1], [1]], calls
+del calls[:]
+peers = load(rows, fetch, "peers")
+assert peers[3].play is None and calls == []
+assert peers[1].play == "Faust" and peers[0].play == "Hamlet" and calls == [[1, 2, 9]], calls
+try: peers[4].play
+except LookupError: pass
+else: raise AssertionError("play 9 does not exist")
+del calls[:]
+some = load(rows, fetch, "peers")
+del some[1]; gc.collect()
+assert some[0].play == "Hamlet" and calls == [[1, 9]], calls
+strict = load(rows, fetch, "raise")
+assert strict[0].play_id == 1 and strict[3].play is None
+try: strict[0].play
+except Blocked as e: assert str(e) == "play blocked"
+else: raise AssertionError("must be blocked")`, `import weakref
+
+class Blocked(Exception): pass
+MISSING = object()
+
+class Show:
+    def __init__(self, row, fetch, mode, peers):
+        self.id, self.play_id = row["id"], row["play_id"]
+        self._fetch, self._mode, self._peers, self._play = fetch, mode, peers, MISSING
+
+    @property
+    def play(self):
+        if self.play_id is None:
+            return None
+        if self._play is MISSING:
+            if self._mode == "raise":
+                raise Blocked("play blocked")
+            group = [self]
+            if self._mode == "peers":
+                group = [p for ref in self._peers if (p := ref()) is not None and p.play_id is not None and p._play is MISSING]
+            found = self._fetch(sorted({s.play_id for s in group}))
+            for s in group:
+                if s.play_id in found:
+                    s._play = found[s.play_id]
+            if self._play is MISSING:
+                raise LookupError(self.play_id)
+        return self._play
+
+def load(rows, fetch, mode="one"):
+    peers = []
+    shows = [Show(r, fetch, mode, peers) for r in rows]
+    peers.extend(weakref.ref(s) for s in shows)
+    return shows`],
+  ["c", "A detector for N+1", "Write `suspects(queries, limit=3)`. `queries` is a list of SQL texts in the order in which they were sent. Two queries are of the same shape if they differ only in values: replace texts in single quotes (`''` inside is a doubled quote), whole and decimal numbers that stand alone (not digits within names such as `t1`) and complete `IN (…)` lists by `?`, and treat several blanks and line breaks as one blank. Return a list of `(count, shape)` for shapes that occur at least `limit` times, the most frequent first, equal ones in the order of their first appearance. An IN list becomes `IN (?)`, whatever its length. Only statements that begin with `SELECT` count (any case).", `from collections import Counter
+
+def suspects(queries, limit=3):
+    return [(n, q) for q, n in Counter(queries).most_common() if n >= limit]`, `q = ["SELECT * FROM show ORDER BY id LIMIT 20"]
+for i in range(4): q += [f"SELECT t1.title  FROM play t1\\n WHERE t1.id = {i}", f"SELECT * FROM room WHERE name = 'It''s {i}'"]
+q += [f"UPDATE show SET sold = {i}" for i in range(9)] + ["SELECT * FROM b WHERE id IN (1, 2)", "select 1.5", "SELECT * FROM b WHERE id IN (7)", "SELECT * FROM b WHERE id IN (3, 4, 5)", "SELECT * FROM b WHERE id IN ('a', 'b)')"]
+got = suspects(q)
+assert got == [(4, "SELECT t1.title FROM play t1 WHERE t1.id = ?"), (4, "SELECT * FROM room WHERE name = ?"), (4, "SELECT * FROM b WHERE id IN (?)")], got
+assert suspects(q, 5) == [] and suspects([]) == []
+assert suspects(["select 1.5", "select 22"], 2) == [(2, "select ?")]
+assert suspects(["SELECT a FROM t WHERE x = 1 AND y = 'b 2'"] * 2, 2) == [(2, "SELECT a FROM t WHERE x = ? AND y = ?")]`, `import re
+from collections import Counter
+
+def shape(sql):
+    sql = re.sub(r"'(?:[^']|'')*'", "?", sql)
+    sql = re.sub(r"(?<![\\w.])\\d+(?:\\.\\d+)?(?!\\w)", "?", sql)
+    sql = re.sub(r"\\bIN \\(\\?(?:\\s*,\\s*\\?)*\\)", "IN (?)", sql, flags=re.I)
+    return " ".join(sql.split())
+
+def suspects(queries, limit=3):
+    count = Counter(shape(q) for q in queries if q.lstrip()[:6].upper() == "SELECT")
+    return [(n, s) for s, n in count.most_common() if n >= limit]`],
+],
+/* == end django-orm-performance == */
 };
