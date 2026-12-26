@@ -753,232 +753,6 @@ assert simulate([], 1, "wait") == "done" and simulate([("out", 0)], 0, "wait") =
     return "done"`],
 ],
 /* == end subprocess-deep == */
-/* == mmap-compression == */
-'mmap-compression': [
-  ["m", "Why does compressing JPEG files bring almost nothing?", ["They are already compressed, no repetitions are left","Pictures may not be compressed","They are too small","`gzip` works only with text encodings"], 0, "The result can even become a few bytes larger."],
-  ["m", "Which compression is the best choice for your own large logs in Python 3.14?", ["`bz2`","`zstd`","`lzma` at the highest level","None, logs do not shrink"], 1, "Much faster than gzip at about the same or a smaller size, and in the standard library."],
-  ["m", "When is `xz` (lzma) a good choice?", ["For live logs","For encrypted data","For something that is packed once and downloaded very often","For small network messages"], 2, "Packing takes long, but the file becomes the smallest."],
-  ["m", "What does `gzip` level 9 compared with 6 usually bring?", ["Half the size","Faster decompression","A better checksum","Hardly any smaller files at several times the time"], 3, "That is why Python 3.15 changed its default to 6."],
-  ["m", "How do you compress a file of 50 GB with little memory?", ["`gzip.open(dst, \"wb\")` and `shutil.copyfileobj`","`gzip.compress(open(src, \"rb\").read())`","`zlib.compress` in a thread","Read it with `readlines`"], 0, "The data goes through in pieces."],
-  ["m", "Why is `seek` in a `.gz` file expensive?", ["The file has to be written anew","Everything before the position has to be decompressed","It needs administrator rights","gzip does not know `seek`"], 1, "Compressed data has no fixed places to jump to."],
-  ["m", "What is the main difference between ZIP and `tar.gz`?", ["ZIP cannot contain folders","tar is encrypted","ZIP compresses each file alone, `tar.gz` everything together in one stream","ZIP is limited to Windows"], 2, "So ZIP can take out single files, and tar.gz shrinks small similar files better."],
-  ["m", "Where does a ZIP file keep its directory?", ["At the beginning","In a second file","In each entry only","At the end"], 3, "That is why it cannot be read properly before it has arrived completely."],
-  ["m", "What is “zip slip”?", ["Names such as `../../x` in an archive lead out of the target folder","A ZIP that is missing its end","Unpacking too slowly","A wrong checksum"], 0, "Check each path after resolving it, or use filters."],
-  ["m", "What does `tarfile`’s `filter=\"data\"` do?", ["It unpacks only text files","It refuses paths and links that lead outside, and devices, and tames rights","It checks for viruses","It limits the size"], 1, "It has been the default only since Python 3.14. It does not limit the size."],
-  ["m", "Why does looking at `info.file_size` not protect against a bomb?", ["It is always 0","It counts only folders","It is a claim by whoever made the archive","It is given in bits"], 2, "Count while unpacking and stop at your own limit."],
-  ["m", "Which limits belong to unpacking foreign archives?", ["Only the size of the upload","Only the time","The length of the names","Total bytes, number of files and ratio"], 3, "Ten million empty files are also an attack."],
-  ["m", "Why is an archive unpacked into a temporary folder first?", ["So that either everything or nothing becomes visible","Because it is faster","Because `zipfile` demands it","To save space"], 0, "After an error the folder simply disappears."],
-  ["m", "Two archives of the same files have different hashes. What is a typical reason?", ["SHA-256 is random","Times of creation and the order of files","The compression is lossy","The files are encrypted"], 1, "Sort the names, set fixed times, `mtime=0`."],
-  ["m", "What does `mmap.mmap(f.fileno(), 0, access=ACCESS_READ)` do at first?", ["It reads the whole file","It copies it to `/tmp`","It only sets up the mapping; pages are read when touched","It locks the file"], 2, "So even a huge file opens at once."],
-  ["m", "When does `mmap` pay off least?", ["For a binary search in a large sorted file","When 20 processes read the same model","For an index with many jumps","When reading a file once from front to back"], 3, "There `read` in pieces is as fast and simpler."],
-  ["m", "What happens if somebody shortens a file that you have mapped, and you access the missing part?", ["The process can crash with `SIGBUS`","An `IndexError`","You get zeros","The file grows again"], 0, "No Python exception, that is the danger of mmap with changing files."],
-  ["m", "In which order do you compress and encrypt?", ["First encrypt, then compress","First compress, then encrypt","The order does not matter","Never both"], 1, "Encrypted data looks like chance and no longer shrinks."],
-  ["m", "1000 small JSON files each compressed alone hardly shrink. Why?", ["JSON cannot be compressed","The level is too low","The repetitions lie between the files, not within one","Small files are not allowed"], 2, "Together in one stream, as in `tar.gz`, they shrink to a fraction."],
-  ["m", "Which program keeps Linux rights and links completely?", ["ZIP","gzip","zlib","tar"], 3, "ZIP knows only a part of them, gzip none at all: it has just one stream."],
-  ["o", `import zlib
-data = b"ab" * 5000
-print(len(zlib.compress(data)) < 100, zlib.decompress(zlib.compress(data)) == data)`, ["True True","False True","True False","False False"], 0, "Many repetitions, and nothing is lost."],
-  ["o", `import zlib, random
-noise = random.Random(1).randbytes(10_000)
-print(len(zlib.compress(noise)) > len(noise))`, ["False","True","zlib.error","None"], 1, "Chance has no repetitions. The header makes it even larger."],
-  ["o", `import gzip, io
-raw = io.BytesIO()
-with gzip.open(raw, "wt", encoding="utf-8", newline="\\n") as f:
-    f.write("a\\nb\\n")
-raw.seek(0)
-with gzip.open(raw, "rt", encoding="utf-8") as f:
-    print([line.strip() for line in f])`, ["['a\\nb\\n']","[b'a', b'b']","['a', 'b']","['a', 'b', '']"], 2, "In text mode a compressed file behaves like a normal one."],
-  ["o", `import zlib
-d = zlib.decompressobj()
-out = d.decompress(zlib.compress(bytes(1000)), 10)
-print(len(out), d.eof)`, ["1000 True","10 True","1000 False","10 False"], 3, "`max_length` limits the output, there is more to come."],
-  ["o", `import io, zipfile
-b = io.BytesIO()
-with zipfile.ZipFile(b, "w") as z:
-    z.writestr("a.txt", "one"); z.writestr("d/b.txt", "two")
-with zipfile.ZipFile(b) as z:
-    print(z.namelist(), z.read("d/b.txt"))`, ["['a.txt', 'd/b.txt'] b'two'","['a.txt', 'd/', 'd/b.txt'] b'two'","['a.txt', 'b.txt'] b'two'","['a.txt', 'd/b.txt'] 'two'"], 0, "A single file is read directly, as bytes. Folders need no entry of their own."],
-  ["o", `import io, zipfile
-b = io.BytesIO()
-with zipfile.ZipFile(b, "w") as z:
-    z.writestr("../x.txt", "hi")
-with zipfile.ZipFile(b) as z:
-    print(z.namelist())`, ["['x.txt']","['../x.txt']","[]","ValueError"], 1, "The dangerous name is really in there. Only `extract` cleans it; whoever joins it by hand is hit."],
-  ["o", `import io, tarfile, tempfile
-b = io.BytesIO()
-with tarfile.open(fileobj=b, mode="w") as t:
-    t.addfile(tarfile.TarInfo("../x"))
-b.seek(0)
-try:
-    with tarfile.open(fileobj=b) as t: t.extractall(tempfile.mkdtemp(), filter="data")
-    print("done")
-except tarfile.FilterError as e:
-    print(type(e).__name__)`, ["done","AbsolutePathError","OutsideDestinationError","FileNotFoundError"], 2, "The data filter refuses names that lead out of the target."],
-  ["o", `import gzip
-a = gzip.compress(b"x", mtime=0); b = gzip.compress(b"x", mtime=1)
-print(a == b, gzip.decompress(a) == gzip.decompress(b))`, ["True True","False False","True False","False True"], 3, "The time stands in the header. The content is the same."],
-  ["o", `import io, zipfile
-b = io.BytesIO()
-with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("zeros", bytes(100_000))
-with zipfile.ZipFile(b) as z:
-    i = z.getinfo("zeros")
-    print(i.file_size, i.compress_size < 1000)`, ["100000 True","100000 False","0 True","1000 True"], 0, "More than a hundred to one. That is how a bomb works."],
-  ["o", `import io, tarfile
-b = io.BytesIO()
-with tarfile.open(fileobj=b, mode="w") as t:
-    for n in ("b", "a"):
-        i = tarfile.TarInfo(n); i.size = 1; t.addfile(i, io.BytesIO(n.encode()))
-b.seek(0)
-with tarfile.open(fileobj=b) as t:
-    print(t.getnames(), t.extractfile("a").read())`, ["['a', 'b'] b'a'","['b', 'a'] b'a'","['b', 'a'] a","['b', 'a'] None"], 1, "tar keeps the order in which files were added. For equal bytes sort yourself."],
-  ["o", `import mmap, os, tempfile
-p = os.path.join(tempfile.mkdtemp(), "f")
-open(p, "wb").write(b"hello world")
-with open(p, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
-    print(m[0:5], m.find(b"world"), len(m))`, ["hello 6 11","b'hello' 7 11","b'hello' 6 11","b'hello' 6 4096"], 2, "A mapped file behaves like bytes and has exactly its length.", {"local":"mmap"}],
-  ["o", `import mmap, os, tempfile
-p = os.path.join(tempfile.mkdtemp(), "f")
-open(p, "wb").write(b"abc")
-with open(p, "r+b") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY) as m:
-    m[0:1] = b"X"
-    print(m[:], open(p, "rb").read())`, ["b'Xbc' b'Xbc'","b'abc' b'abc'","TypeError","b'Xbc' b'abc'"], 3, "ACCESS_COPY changes only your own view, ACCESS_WRITE would change the file.", {"local":"mmap"}],
-  ["t", "How do you choose a compression method?", "By three questions: who has to read it, how often is it packed and unpacked, and what kind of data is it? For exchange with unknown partners I take gzip, since everybody knows it. For my own logs, backups and caches zstd: at a similar size much faster in both directions, in the standard library since 3.14. For something that is packed once and downloaded very often, xz may pay off. I do not compress already compressed data. I hardly ever take the highest level, and I measure with my own data before deciding."],
-  ["t", "Compare ZIP and `tar.gz`.", "ZIP compresses each file separately and has a directory at the end. So single files can be listed and read quickly, and it is familiar on every system. `tar` strings files together with their rights, owners and links, and the compression goes over the whole stream. That yields smaller archives with many similar files, and it can be unpacked while it is still arriving, but for a single file everything before it must be read. For Linux backups I take tar with zstd, for downloads by users ZIP, for photos without compression."],
-  ["t", "Which dangers do foreign archives hold, and how do you unpack them safely?", "First, names and links that lead out of the target folder and overwrite files. I resolve each path and check that it lies below the target, or use `filter=\"data\"` with `tarfile`. Second, bombs: small archives with huge contents or millions of entries. I limit bytes, number and ratio, and count while unpacking, because the stated sizes are claims. Third, special things such as devices, which I refuse. I unpack into an empty temporary folder and rename it only when everything was fine. The contents remain foreign afterwards too."],
-  ["t", "What is a decompression bomb, and where can it hit you besides ZIP uploads?", "A small amount of data that becomes enormous when decompressed, because repetitions such as zeros can be represented extremely briefly; with gzip about a thousand to one, with others much more. It fills memory or the disk. Besides archives it hits web servers that accept compressed request bodies, HTTP clients that decompress answers automatically, image libraries, PDF and Office files, which are ZIPs themselves. The remedy is always the same: decompress in pieces with an upper limit, for example with `max_length`, and stop."],
-  ["t", "How do you compress large amounts of data with constant memory?", "As a stream. `gzip.open`, `lzma.open` or `zstd.open` return file objects that compress while I write. With `shutil.copyfileobj` I push the source through in pieces. The layers can be put on top of each other: tar into the compressor, this into a file or a socket. For reading it works in the same way, in text mode even line by line. Without a file object I use `compressobj` and at the end call `flush`. Jumping is not possible in this way; if I need it, I compress in blocks and note where they begin."],
-  ["t", "What does `mmap` do, and when do you use it?", "It maps a file into the address space of the process. Access works like with bytes, and the operating system loads the pages only when they are touched, and drops them again if memory is scarce. Several processes share the pages. I use it for large files that do not change, with many jumps: indices, binary search in sorted records, big matrices or models used by several workers. For reading once in order it brings nothing. Disadvantages: a file that is shortened leads to a crash, and waiting for the disk is invisible in the code."],
-  ["t", "Why can two archives with the same files be different, and why does that matter?", "The formats store more than the content: times of the files and of creation, owners, the order in which the file system delivered them. In addition other versions of the compressor produce other, equally correct bytes. It matters if hashes serve to recognise changes, for caches, and for builds that others are to verify. I sort the names, set times and owners to fixed values, use `mtime=0` with gzip, and pin the tools. If only the content is of interest, I calculate the hash over the uncompressed data instead."],
-  ["t", "A nightly backup takes nine hours. How do you look for the cause?", "I measure where the time goes: reading, compressing or writing. If one processor core is at 100 percent, it is the compression. Then I look at the level, since the highest costs several times as much for almost nothing, at the method, zstd instead of gzip, and at the data: photos and videos should only be stored. After that I would use several cores, zstd can do it by itself. If the disk is the limit instead, a faster compression even helps, since less is written. And only changed files should be read at all."],
-  ["t", "How does compression work in principle?", "Most general methods combine two ideas. First, passages that have appeared before are replaced by a reference with distance and length. How far back the method looks and how thoroughly it searches is determined by window and level. Second, frequent symbols get short codes and rare ones long codes. Both exploit regularity, so text and logs shrink well, while already compressed, encrypted or random data does not. It is lossless: decompressing restores exactly the same bytes, unlike JPEG or MP3."],
-  ["t", "How should a web service accept compressed uploads?", "It limits the size of the request itself before reading it completely. The decompression runs in pieces with an upper limit, and beyond that the request is refused with 413. The stated sizes do not count. For archives there are the checks of names, types and number, and unpacking into a temporary folder that is deleted on failure. The work belongs in a worker process with limited memory and time, not in the event loop. Results are stored under my own names, and what is delivered later gets a fixed content type."],
-  ["c", "Decompress with a limit", "Write `gunzip(chunks, limit)`: `chunks` is an iterable of `bytes` pieces of a gzip stream, cut anywhere. Yield decompressed pieces (never empty ones, each at most 65536 bytes). As soon as more than `limit` bytes in total would come out, raise `ValueError` without having yielded more than `limit` bytes. Never hold more than about 64 KiB of output at once (use `max_length`). A stream that ends too early raises `EOFError`; bytes after the end are ignored.", `import gzip
-def gunzip(chunks, limit):
-    data = gzip.decompress(b"".join(chunks))
-    if len(data) > limit:
-        raise ValueError("too big")
-    yield data`, `import gzip, random
-data = random.Random(3).randbytes(3000) + bytes(300_000); packed = gzip.compress(data)
-def cut(b, n): return [b[i:i + n] for i in range(0, len(b), n)]
-for n in (1, 7, 10_000):
-    got = list(gunzip(cut(packed, n), 303_000))
-    assert b"".join(got) == data and all(0 < len(g) <= 65536 for g in got)
-seen = 0
-try:
-    for piece in gunzip([gzip.compress(bytes(20_000_000))], 100_000): seen += len(piece)
-except ValueError: assert seen <= 100_000
-else: raise AssertionError("bomb")
-try: list(gunzip(cut(packed, 50)[:-1], 10**9))
-except EOFError: pass
-else: raise AssertionError("cut off")
-assert b"".join(gunzip([gzip.compress(b"abc") + b"rest"], 3)) == b"abc"
-assert list(gunzip([gzip.compress(b"")], 0)) == []`, `import zlib
-def gunzip(chunks, limit):
-    d, total = zlib.decompressobj(wbits=31), 0
-    for data in chunks:
-        while data and not d.eof:
-            piece = d.decompress(data, 65536)
-            data = d.unconsumed_tail
-            total += len(piece)
-            if total > limit:
-                raise ValueError(f"more than {limit} bytes")
-            if piece:
-                yield piece
-        while not d.eof:
-            piece = d.decompress(b"", 65536)
-            if not piece:
-                break
-            total += len(piece)
-            if total > limit:
-                raise ValueError(f"more than {limit} bytes")
-            yield piece
-        if d.eof:
-            return
-    raise EOFError("the stream ends too early")`],
-  ["c", "Check an archive", "Write `problems(entries, max_files, max_bytes, max_ratio)`. `entries` is a list of dicts with `name`, `kind` (`\"file\"`, `\"dir\"`, `\"link\"`, `\"device\"`), `size`, `packed`. Return a sorted list of `(name, reason)`; reasons: `\"outside\"` (absolute, a drive such as `C:`, or leaving the root by `..` at any point; `\\` counts like `/`), `\"kind\"` (link or device), `\"twice\"` (a path that already appeared, compared without regard to case after removing `.` and empty parts; reported for each repetition), `\"ratio\"` (size > max_ratio * packed, only from 1000 bytes on). For the whole archive `(\"*\", \"files\")` if there are more entries than allowed and `(\"*\", \"bytes\")` if the sum of sizes is too large.", `def problems(entries, max_files, max_bytes, max_ratio):
-    return [(e["name"], "outside") for e in entries if e["name"].startswith("..")]`, `def E(name, kind="file", size=10, packed=10): return dict(name=name, kind=kind, size=size, packed=packed)
-P = lambda *e, f=10, b=10**6, r=100: problems(list(e), f, b, r)
-assert P(E("a/b.txt"), E("a/../c"), E("d", "dir")) == []
-assert P(E("../x"), E("/etc/x"), E("a/../../b"), E("C:\\\\x"), E("a\\\\..\\\\..\\\\y")) == sorted([(n, "outside") for n in ("../x", "/etc/x", "a/../../b", "C:\\\\x", "a\\\\..\\\\..\\\\y")])
-assert P(E("l", "link"), E("n", "device")) == [("l", "kind"), ("n", "kind")]
-assert P(E("A/x"), E("a/./X"), E("a//x")) == [("a/./X", "twice"), ("a//x", "twice")]
-assert P(E("z", size=100_000, packed=100), E("s", size=900, packed=1)) == [("z", "ratio")]
-assert P(E("1"), E("2"), f=1) == [("*", "files")] and P(E("1", size=60, packed=60), E("2", size=60, packed=60), b=100) == [("*", "bytes")]
-assert P(E("../l", "link")) == [("../l", "kind"), ("../l", "outside")]`, `import re
-def problems(entries, max_files, max_bytes, max_ratio):
-    out, seen = [], set()
-    for e in entries:
-        name = e["name"]
-        path = name.replace("\\\\", "/")
-        parts, outside = [], path.startswith("/") or bool(re.match(r"[A-Za-z]:", path))
-        for p in path.split("/"):
-            if p in ("", "."):
-                continue
-            if p == "..":
-                if parts:
-                    parts.pop()
-                else:
-                    outside = True
-            else:
-                parts.append(p)
-        if outside:
-            out.append((name, "outside"))
-        if e["kind"] not in ("file", "dir"):
-            out.append((name, "kind"))
-        key = "/".join(parts).lower()
-        if key in seen:
-            out.append((name, "twice"))
-        seen.add(key)
-        if e["size"] >= 1000 and e["size"] > max_ratio * e["packed"]:
-            out.append((name, "ratio"))
-    if len(entries) > max_files:
-        out.append(("*", "files"))
-    if sum(e["size"] for e in entries) > max_bytes:
-        out.append(("*", "bytes"))
-    return sorted(out)`],
-  ["c", "Blocks to jump in", "Write `pack(data, block)` and the class `Reader(packed)`. `pack` compresses `data` in blocks of `block` bytes, so that single parts can be read later, and returns one `bytes` object (choose your own format, it must contain everything). `Reader(packed).read(start, stop)` returns `data[start:stop]` (0 ≤ start, borders beyond the end are cut) and decompresses only the blocks it needs. Count the decompressed blocks in the attribute `unpacked`. `len(reader)` is the original length. Use `zlib`.", `import zlib
-def pack(data, block):
-    return zlib.compress(data)
-class Reader:
-    def __init__(self, packed): self.data, self.unpacked = zlib.decompress(packed), 1
-    def __len__(self): return len(self.data)
-    def read(self, start, stop): return self.data[start:stop]`, `data = "".join(f"line {i}\\n" for i in range(20_000)).encode(); p = pack(data, 4096)
-assert isinstance(p, bytes) and len(p) < len(data) / 2
-r = Reader(p); assert len(r) == len(data) and r.unpacked == 0
-assert r.read(100_000, 100_010) == data[100_000:100_010] and r.unpacked == 1
-assert r.read(4090, 4100) == data[4090:4100] and r.unpacked == 3
-assert Reader(p).read(0, 10**9) == data
-assert r.read(len(data) - 3, len(data) + 50) == data[-3:] and r.read(50, 50) == b"" and r.read(10**9, 10**9 + 1) == b""
-assert Reader(pack(b"", 10)).read(0, 5) == b"" and len(Reader(pack(b"", 10))) == 0
-q = Reader(pack(data, 4096)); q.read(4096, 8192); assert q.unpacked == 1, "exactly one block"`, `import struct, zlib
-def pack(data, block):
-    blocks = [zlib.compress(data[i:i + block]) for i in range(0, len(data), block)]
-    head = struct.pack("<QII", len(data), block, len(blocks))
-    return head + struct.pack(f"<{len(blocks)}I", *map(len, blocks)) + b"".join(blocks)
-class Reader:
-    def __init__(self, packed):
-        self.packed, self.unpacked = packed, 0
-        self.size, self.block, n = struct.unpack_from("<QII", packed)
-        lengths = struct.unpack_from(f"<{n}I", packed, 16)
-        self.at = [16 + 4 * n]
-        for length in lengths:
-            self.at.append(self.at[-1] + length)
-    def __len__(self):
-        return self.size
-    def read(self, start, stop):
-        stop = min(stop, self.size)
-        if start >= stop:
-            return b""
-        first, last = start // self.block, (stop - 1) // self.block
-        out = []
-        for i in range(first, last + 1):
-            out.append(zlib.decompress(self.packed[self.at[i]:self.at[i + 1]]))
-            self.unpacked += 1
-        skip = start - first * self.block
-        return b"".join(out)[skip:skip + stop - start]`],
-],
-/* == end mmap-compression == */
 /* == signals-exit == */
 'signals-exit': [
   ["m", "`KEEP_DRY_RUN=false` is set. What does `if os.environ.get(\"KEEP_DRY_RUN\"):` do?", ["The branch is executed, since the text \"false\" is not empty","The branch is skipped","A `ValueError` is raised","It depends on the shell"], 0, "Everything in the environment is text and has to be converted."],
@@ -1206,4 +980,230 @@ assert log == ["late"] and c.calls == []`, `class Cleanup:
         return False`],
 ],
 /* == end signals-exit == */
+/* == mmap-compression == */
+'mmap-compression': [
+  ["m", "Why does compressing JPEG files bring almost nothing?", ["They are already compressed, no repetitions are left","Pictures may not be compressed","They are too small","`gzip` works only with text encodings"], 0, "The result can even become a few bytes larger."],
+  ["m", "Which compression is the best choice for your own large logs in Python 3.14?", ["`bz2`","`zstd`","`lzma` at the highest level","None, logs do not shrink"], 1, "Much faster than gzip at about the same or a smaller size, and in the standard library."],
+  ["m", "When is `xz` (lzma) a good choice?", ["For live logs","For encrypted data","For something that is packed once and downloaded very often","For small network messages"], 2, "Packing takes long, but the file becomes the smallest."],
+  ["m", "What does `gzip` level 9 compared with 6 usually bring?", ["Half the size","Faster decompression","A better checksum","Hardly any smaller files at several times the time"], 3, "That is why Python 3.15 changed its default to 6."],
+  ["m", "How do you compress a file of 50 GB with little memory?", ["`gzip.open(dst, \"wb\")` and `shutil.copyfileobj`","`gzip.compress(open(src, \"rb\").read())`","`zlib.compress` in a thread","Read it with `readlines`"], 0, "The data goes through in pieces."],
+  ["m", "Why is `seek` in a `.gz` file expensive?", ["The file has to be written anew","Everything before the position has to be decompressed","It needs administrator rights","gzip does not know `seek`"], 1, "Compressed data has no fixed places to jump to."],
+  ["m", "What is the main difference between ZIP and `tar.gz`?", ["ZIP cannot contain folders","tar is encrypted","ZIP compresses each file alone, `tar.gz` everything together in one stream","ZIP is limited to Windows"], 2, "So ZIP can take out single files, and tar.gz shrinks small similar files better."],
+  ["m", "Where does a ZIP file keep its directory?", ["At the beginning","In a second file","In each entry only","At the end"], 3, "That is why it cannot be read properly before it has arrived completely."],
+  ["m", "What is “zip slip”?", ["Names such as `../../x` in an archive lead out of the target folder","A ZIP that is missing its end","Unpacking too slowly","A wrong checksum"], 0, "Check each path after resolving it, or use filters."],
+  ["m", "What does `tarfile`’s `filter=\"data\"` do?", ["It unpacks only text files","It refuses paths and links that lead outside, and devices, and tames rights","It checks for viruses","It limits the size"], 1, "It has been the default only since Python 3.14. It does not limit the size."],
+  ["m", "Why does looking at `info.file_size` not protect against a bomb?", ["It is always 0","It counts only folders","It is a claim by whoever made the archive","It is given in bits"], 2, "Count while unpacking and stop at your own limit."],
+  ["m", "Which limits belong to unpacking foreign archives?", ["Only the size of the upload","Only the time","The length of the names","Total bytes, number of files and ratio"], 3, "Ten million empty files are also an attack."],
+  ["m", "Why is an archive unpacked into a temporary folder first?", ["So that either everything or nothing becomes visible","Because it is faster","Because `zipfile` demands it","To save space"], 0, "After an error the folder simply disappears."],
+  ["m", "Two archives of the same files have different hashes. What is a typical reason?", ["SHA-256 is random","Times of creation and the order of files","The compression is lossy","The files are encrypted"], 1, "Sort the names, set fixed times, `mtime=0`."],
+  ["m", "What does `mmap.mmap(f.fileno(), 0, access=ACCESS_READ)` do at first?", ["It reads the whole file","It copies it to `/tmp`","It only sets up the mapping; pages are read when touched","It locks the file"], 2, "So even a huge file opens at once."],
+  ["m", "When does `mmap` pay off least?", ["For a binary search in a large sorted file","When 20 processes read the same model","For an index with many jumps","When reading a file once from front to back"], 3, "There `read` in pieces is as fast and simpler."],
+  ["m", "What happens if somebody shortens a file that you have mapped, and you access the missing part?", ["The process can crash with `SIGBUS`","An `IndexError`","You get zeros","The file grows again"], 0, "No Python exception, that is the danger of mmap with changing files."],
+  ["m", "In which order do you compress and encrypt?", ["First encrypt, then compress","First compress, then encrypt","The order does not matter","Never both"], 1, "Encrypted data looks like chance and no longer shrinks."],
+  ["m", "1000 small JSON files each compressed alone hardly shrink. Why?", ["JSON cannot be compressed","The level is too low","The repetitions lie between the files, not within one","Small files are not allowed"], 2, "Together in one stream, as in `tar.gz`, they shrink to a fraction."],
+  ["m", "Which program keeps Linux rights and links completely?", ["ZIP","gzip","zlib","tar"], 3, "ZIP knows only a part of them, gzip none at all: it has just one stream."],
+  ["o", `import zlib
+data = b"ab" * 5000
+print(len(zlib.compress(data)) < 100, zlib.decompress(zlib.compress(data)) == data)`, ["True True","False True","True False","False False"], 0, "Many repetitions, and nothing is lost."],
+  ["o", `import zlib, random
+noise = random.Random(1).randbytes(10_000)
+print(len(zlib.compress(noise)) > len(noise))`, ["False","True","zlib.error","None"], 1, "Chance has no repetitions. The header makes it even larger."],
+  ["o", `import gzip, io
+raw = io.BytesIO()
+with gzip.open(raw, "wt", encoding="utf-8", newline="\\n") as f:
+    f.write("a\\nb\\n")
+raw.seek(0)
+with gzip.open(raw, "rt", encoding="utf-8") as f:
+    print([line.strip() for line in f])`, ["['a\\nb\\n']","[b'a', b'b']","['a', 'b']","['a', 'b', '']"], 2, "In text mode a compressed file behaves like a normal one."],
+  ["o", `import zlib
+d = zlib.decompressobj()
+out = d.decompress(zlib.compress(bytes(1000)), 10)
+print(len(out), d.eof)`, ["1000 True","10 True","1000 False","10 False"], 3, "`max_length` limits the output, there is more to come."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as z:
+    z.writestr("a.txt", "one"); z.writestr("d/b.txt", "two")
+with zipfile.ZipFile(b) as z:
+    print(z.namelist(), z.read("d/b.txt"))`, ["['a.txt', 'd/b.txt'] b'two'","['a.txt', 'd/', 'd/b.txt'] b'two'","['a.txt', 'b.txt'] b'two'","['a.txt', 'd/b.txt'] 'two'"], 0, "A single file is read directly, as bytes. Folders need no entry of their own."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as z:
+    z.writestr("../x.txt", "hi")
+with zipfile.ZipFile(b) as z:
+    print(z.namelist())`, ["['x.txt']","['../x.txt']","[]","ValueError"], 1, "The dangerous name is really in there. Only `extract` cleans it; whoever joins it by hand is hit."],
+  ["o", `import io, tarfile, tempfile
+b = io.BytesIO()
+with tarfile.open(fileobj=b, mode="w") as t:
+    t.addfile(tarfile.TarInfo("../x"))
+b.seek(0)
+try:
+    with tarfile.open(fileobj=b) as t: t.extractall(tempfile.mkdtemp(), filter="data")
+    print("done")
+except tarfile.FilterError as e:
+    print(type(e).__name__)`, ["done","AbsolutePathError","OutsideDestinationError","FileNotFoundError"], 2, "The data filter refuses names that lead out of the target."],
+  ["o", `import gzip
+a = gzip.compress(b"x", mtime=0); b = gzip.compress(b"x", mtime=1)
+print(a == b, gzip.decompress(a) == gzip.decompress(b))`, ["True True","False False","True False","False True"], 3, "The time stands in the header. The content is the same."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("zeros", bytes(100_000))
+with zipfile.ZipFile(b) as z:
+    i = z.getinfo("zeros")
+    print(i.file_size, i.compress_size < 1000)`, ["100000 True","100000 False","0 True","1000 True"], 0, "More than a hundred to one. That is how a bomb works."],
+  ["o", `import io, tarfile
+b = io.BytesIO()
+with tarfile.open(fileobj=b, mode="w") as t:
+    for n in ("b", "a"):
+        i = tarfile.TarInfo(n); i.size = 1; t.addfile(i, io.BytesIO(n.encode()))
+b.seek(0)
+with tarfile.open(fileobj=b) as t:
+    print(t.getnames(), t.extractfile("a").read())`, ["['a', 'b'] b'a'","['b', 'a'] b'a'","['b', 'a'] a","['b', 'a'] None"], 1, "tar keeps the order in which files were added. For equal bytes sort yourself."],
+  ["o", `import mmap, os, tempfile
+p = os.path.join(tempfile.mkdtemp(), "f")
+open(p, "wb").write(b"hello world")
+with open(p, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+    print(m[0:5], m.find(b"world"), len(m))`, ["hello 6 11","b'hello' 7 11","b'hello' 6 11","b'hello' 6 4096"], 2, "A mapped file behaves like bytes and has exactly its length.", {"local":"mmap"}],
+  ["o", `import mmap, os, tempfile
+p = os.path.join(tempfile.mkdtemp(), "f")
+open(p, "wb").write(b"abc")
+with open(p, "r+b") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY) as m:
+    m[0:1] = b"X"
+    print(m[:], open(p, "rb").read())`, ["b'Xbc' b'Xbc'","b'abc' b'abc'","TypeError","b'Xbc' b'abc'"], 3, "ACCESS_COPY changes only your own view, ACCESS_WRITE would change the file.", {"local":"mmap"}],
+  ["t", "How do you choose a compression method?", "By three questions: who has to read it, how often is it packed and unpacked, and what kind of data is it? For exchange with unknown partners I take gzip, since everybody knows it. For my own logs, backups and caches zstd: at a similar size much faster in both directions, in the standard library since 3.14. For something that is packed once and downloaded very often, xz may pay off. I do not compress already compressed data. I hardly ever take the highest level, and I measure with my own data before deciding."],
+  ["t", "Compare ZIP and `tar.gz`.", "ZIP compresses each file separately and has a directory at the end. So single files can be listed and read quickly, and it is familiar on every system. `tar` strings files together with their rights, owners and links, and the compression goes over the whole stream. That yields smaller archives with many similar files, and it can be unpacked while it is still arriving, but for a single file everything before it must be read. For Linux backups I take tar with zstd, for downloads by users ZIP, for photos without compression."],
+  ["t", "Which dangers do foreign archives hold, and how do you unpack them safely?", "First, names and links that lead out of the target folder and overwrite files. I resolve each path and check that it lies below the target, or use `filter=\"data\"` with `tarfile`. Second, bombs: small archives with huge contents or millions of entries. I limit bytes, number and ratio, and count while unpacking, because the stated sizes are claims. Third, special things such as devices, which I refuse. I unpack into an empty temporary folder and rename it only when everything was fine. The contents remain foreign afterwards too."],
+  ["t", "What is a decompression bomb, and where can it hit you besides ZIP uploads?", "A small amount of data that becomes enormous when decompressed, because repetitions such as zeros can be represented extremely briefly; with gzip about a thousand to one, with others much more. It fills memory or the disk. Besides archives it hits web servers that accept compressed request bodies, HTTP clients that decompress answers automatically, image libraries, PDF and Office files, which are ZIPs themselves. The remedy is always the same: decompress in pieces with an upper limit, for example with `max_length`, and stop."],
+  ["t", "How do you compress large amounts of data with constant memory?", "As a stream. `gzip.open`, `lzma.open` or `zstd.open` return file objects that compress while I write. With `shutil.copyfileobj` I push the source through in pieces. The layers can be put on top of each other: tar into the compressor, this into a file or a socket. For reading it works in the same way, in text mode even line by line. Without a file object I use `compressobj` and at the end call `flush`. Jumping is not possible in this way; if I need it, I compress in blocks and note where they begin."],
+  ["t", "What does `mmap` do, and when do you use it?", "It maps a file into the address space of the process. Access works like with bytes, and the operating system loads the pages only when they are touched, and drops them again if memory is scarce. Several processes share the pages. I use it for large files that do not change, with many jumps: indices, binary search in sorted records, big matrices or models used by several workers. For reading once in order it brings nothing. Disadvantages: a file that is shortened leads to a crash, and waiting for the disk is invisible in the code."],
+  ["t", "Why can two archives with the same files be different, and why does that matter?", "The formats store more than the content: times of the files and of creation, owners, the order in which the file system delivered them. In addition other versions of the compressor produce other, equally correct bytes. It matters if hashes serve to recognise changes, for caches, and for builds that others are to verify. I sort the names, set times and owners to fixed values, use `mtime=0` with gzip, and pin the tools. If only the content is of interest, I calculate the hash over the uncompressed data instead."],
+  ["t", "A nightly backup takes nine hours. How do you look for the cause?", "I measure where the time goes: reading, compressing or writing. If one processor core is at 100 percent, it is the compression. Then I look at the level, since the highest costs several times as much for almost nothing, at the method, zstd instead of gzip, and at the data: photos and videos should only be stored. After that I would use several cores, zstd can do it by itself. If the disk is the limit instead, a faster compression even helps, since less is written. And only changed files should be read at all."],
+  ["t", "How does compression work in principle?", "Most general methods combine two ideas. First, passages that have appeared before are replaced by a reference with distance and length. How far back the method looks and how thoroughly it searches is determined by window and level. Second, frequent symbols get short codes and rare ones long codes. Both exploit regularity, so text and logs shrink well, while already compressed, encrypted or random data does not. It is lossless: decompressing restores exactly the same bytes, unlike JPEG or MP3."],
+  ["t", "How should a web service accept compressed uploads?", "It limits the size of the request itself before reading it completely. The decompression runs in pieces with an upper limit, and beyond that the request is refused with 413. The stated sizes do not count. For archives there are the checks of names, types and number, and unpacking into a temporary folder that is deleted on failure. The work belongs in a worker process with limited memory and time, not in the event loop. Results are stored under my own names, and what is delivered later gets a fixed content type."],
+  ["c", "Decompress with a limit", "Write `gunzip(chunks, limit)`: `chunks` is an iterable of `bytes` pieces of a gzip stream, cut anywhere. Yield decompressed pieces (never empty ones, each at most 65536 bytes). As soon as more than `limit` bytes in total would come out, raise `ValueError` without having yielded more than `limit` bytes. Never hold more than about 64 KiB of output at once (use `max_length`). A stream that ends too early raises `EOFError`; bytes after the end are ignored.", `import gzip
+def gunzip(chunks, limit):
+    data = gzip.decompress(b"".join(chunks))
+    if len(data) > limit:
+        raise ValueError("too big")
+    yield data`, `import gzip, random
+data = random.Random(3).randbytes(3000) + bytes(300_000); packed = gzip.compress(data)
+def cut(b, n): return [b[i:i + n] for i in range(0, len(b), n)]
+for n in (1, 7, 10_000):
+    got = list(gunzip(cut(packed, n), 303_000))
+    assert b"".join(got) == data and all(0 < len(g) <= 65536 for g in got)
+seen = 0
+try:
+    for piece in gunzip([gzip.compress(bytes(20_000_000))], 100_000): seen += len(piece)
+except ValueError: assert seen <= 100_000
+else: raise AssertionError("bomb")
+try: list(gunzip(cut(packed, 50)[:-1], 10**9))
+except EOFError: pass
+else: raise AssertionError("cut off")
+assert b"".join(gunzip([gzip.compress(b"abc") + b"rest"], 3)) == b"abc"
+assert list(gunzip([gzip.compress(b"")], 0)) == []`, `import zlib
+def gunzip(chunks, limit):
+    d, total = zlib.decompressobj(wbits=31), 0
+    for data in chunks:
+        while data and not d.eof:
+            piece = d.decompress(data, 65536)
+            data = d.unconsumed_tail
+            total += len(piece)
+            if total > limit:
+                raise ValueError(f"more than {limit} bytes")
+            if piece:
+                yield piece
+        while not d.eof:
+            piece = d.decompress(b"", 65536)
+            if not piece:
+                break
+            total += len(piece)
+            if total > limit:
+                raise ValueError(f"more than {limit} bytes")
+            yield piece
+        if d.eof:
+            return
+    raise EOFError("the stream ends too early")`],
+  ["c", "Check an archive", "Write `problems(entries, max_files, max_bytes, max_ratio)`. `entries` is a list of dicts with `name`, `kind` (`\"file\"`, `\"dir\"`, `\"link\"`, `\"device\"`), `size`, `packed`. Return a sorted list of `(name, reason)`; reasons: `\"outside\"` (absolute, a drive such as `C:`, or leaving the root by `..` at any point; `\\` counts like `/`), `\"kind\"` (link or device), `\"twice\"` (a path that already appeared, compared without regard to case after removing `.` and empty parts; reported for each repetition), `\"ratio\"` (size > max_ratio * packed, only from 1000 bytes on). For the whole archive `(\"*\", \"files\")` if there are more entries than allowed and `(\"*\", \"bytes\")` if the sum of sizes is too large.", `def problems(entries, max_files, max_bytes, max_ratio):
+    return [(e["name"], "outside") for e in entries if e["name"].startswith("..")]`, `def E(name, kind="file", size=10, packed=10): return dict(name=name, kind=kind, size=size, packed=packed)
+P = lambda *e, f=10, b=10**6, r=100: problems(list(e), f, b, r)
+assert P(E("a/b.txt"), E("a/../c"), E("d", "dir")) == []
+assert P(E("../x"), E("/etc/x"), E("a/../../b"), E("C:\\\\x"), E("a\\\\..\\\\..\\\\y")) == sorted([(n, "outside") for n in ("../x", "/etc/x", "a/../../b", "C:\\\\x", "a\\\\..\\\\..\\\\y")])
+assert P(E("l", "link"), E("n", "device")) == [("l", "kind"), ("n", "kind")]
+assert P(E("A/x"), E("a/./X"), E("a//x")) == [("a/./X", "twice"), ("a//x", "twice")]
+assert P(E("z", size=100_000, packed=100), E("s", size=900, packed=1)) == [("z", "ratio")]
+assert P(E("1"), E("2"), f=1) == [("*", "files")] and P(E("1", size=60, packed=60), E("2", size=60, packed=60), b=100) == [("*", "bytes")]
+assert P(E("../l", "link")) == [("../l", "kind"), ("../l", "outside")]`, `import re
+def problems(entries, max_files, max_bytes, max_ratio):
+    out, seen = [], set()
+    for e in entries:
+        name = e["name"]
+        path = name.replace("\\\\", "/")
+        parts, outside = [], path.startswith("/") or bool(re.match(r"[A-Za-z]:", path))
+        for p in path.split("/"):
+            if p in ("", "."):
+                continue
+            if p == "..":
+                if parts:
+                    parts.pop()
+                else:
+                    outside = True
+            else:
+                parts.append(p)
+        if outside:
+            out.append((name, "outside"))
+        if e["kind"] not in ("file", "dir"):
+            out.append((name, "kind"))
+        key = "/".join(parts).lower()
+        if key in seen:
+            out.append((name, "twice"))
+        seen.add(key)
+        if e["size"] >= 1000 and e["size"] > max_ratio * e["packed"]:
+            out.append((name, "ratio"))
+    if len(entries) > max_files:
+        out.append(("*", "files"))
+    if sum(e["size"] for e in entries) > max_bytes:
+        out.append(("*", "bytes"))
+    return sorted(out)`],
+  ["c", "Blocks to jump in", "Write `pack(data, block)` and the class `Reader(packed)`. `pack` compresses `data` in blocks of `block` bytes, so that single parts can be read later, and returns one `bytes` object (choose your own format, it must contain everything). `Reader(packed).read(start, stop)` returns `data[start:stop]` (0 ≤ start, borders beyond the end are cut) and decompresses only the blocks it needs. Count the decompressed blocks in the attribute `unpacked`. `len(reader)` is the original length. Use `zlib`.", `import zlib
+def pack(data, block):
+    return zlib.compress(data)
+class Reader:
+    def __init__(self, packed): self.data, self.unpacked = zlib.decompress(packed), 1
+    def __len__(self): return len(self.data)
+    def read(self, start, stop): return self.data[start:stop]`, `data = "".join(f"line {i}\\n" for i in range(20_000)).encode(); p = pack(data, 4096)
+assert isinstance(p, bytes) and len(p) < len(data) / 2
+r = Reader(p); assert len(r) == len(data) and r.unpacked == 0
+assert r.read(100_000, 100_010) == data[100_000:100_010] and r.unpacked == 1
+assert r.read(4090, 4100) == data[4090:4100] and r.unpacked == 3
+assert Reader(p).read(0, 10**9) == data
+assert r.read(len(data) - 3, len(data) + 50) == data[-3:] and r.read(50, 50) == b"" and r.read(10**9, 10**9 + 1) == b""
+assert Reader(pack(b"", 10)).read(0, 5) == b"" and len(Reader(pack(b"", 10))) == 0
+q = Reader(pack(data, 4096)); q.read(4096, 8192); assert q.unpacked == 1, "exactly one block"`, `import struct, zlib
+def pack(data, block):
+    blocks = [zlib.compress(data[i:i + block]) for i in range(0, len(data), block)]
+    head = struct.pack("<QII", len(data), block, len(blocks))
+    return head + struct.pack(f"<{len(blocks)}I", *map(len, blocks)) + b"".join(blocks)
+class Reader:
+    def __init__(self, packed):
+        self.packed, self.unpacked = packed, 0
+        self.size, self.block, n = struct.unpack_from("<QII", packed)
+        lengths = struct.unpack_from(f"<{n}I", packed, 16)
+        self.at = [16 + 4 * n]
+        for length in lengths:
+            self.at.append(self.at[-1] + length)
+    def __len__(self):
+        return self.size
+    def read(self, start, stop):
+        stop = min(stop, self.size)
+        if start >= stop:
+            return b""
+        first, last = start // self.block, (stop - 1) // self.block
+        out = []
+        for i in range(first, last + 1):
+            out.append(zlib.decompress(self.packed[self.at[i]:self.at[i + 1]]))
+            self.unpacked += 1
+        skip = start - first * self.block
+        return b"".join(out)[skip:skip + stop - start]`],
+],
+/* == end mmap-compression == */
 };
