@@ -1342,4 +1342,230 @@ def find_unsafe(source):
     return sorted(out)`],
 ],
 /* == end tls-certificates == */
+/* == web-scraping == */
+'web-scraping': [
+  ["m", "You need data from a website. What do you check first?", ["Whether there is an API, a download or embedded JSON","Which browser the operators use","Whether Playwright is installed","How many IP addresses you can use"], 0, "Structured sources are more reliable and cause both sides less work."],
+  ["m", "Why not take HTML apart with regular expressions?", ["They are forbidden for HTML","HTML is a nested tree, and small changes in notation break the pattern","They are slower than a browser","They cannot find digits"], 1, "Line breaks, attributes in another order or tags that were not closed are enough."],
+  ["m", "Which way to a table column is the most stable?", ["The seventh `td` of the page","`div > div:nth-child(3)`","The position of the heading with the right name in the header row","The colour of the cell"], 2, "Then columns may be added or moved."],
+  ["m", "What is the worst result of a changed page?", ["An exception","An empty log","A 404","Wrong data that look right and that nobody notices"], 3, "That is why structure, values and quantity are checked."],
+  ["m", "What does `soup.select_one(\"#x\")` return if nothing is found?", ["`None`","An empty string","An empty list","An exception"], 0, "The error then shows only at the next access, as AttributeError."],
+  ["m", "Why separate fetching and parsing?", ["To need two computers","The parsing can then be tested with saved pages, and old pages can be read again","Because of the GIL","It is a rule of robots.txt"], 1, "Bytes in, data out: a pure function."],
+  ["m", "`httpx` gets only `<div id=\"app\"></div>`. What does this mean?", ["The site is broken","The encoding is wrong","JavaScript builds the content in the browser","You have been blocked for certain"], 2, "First look in the network tab for where the data come from."],
+  ["m", "What is right when waiting in Playwright?", ["`time.sleep(3)` after each click","Load the page three times","Not at all","Wait for the element that you need, with an upper limit"], 3, "Fixed pauses are sometimes too short and usually too long."],
+  ["m", "What is `robots.txt`?", ["A request to automatic programs which areas they should not visit","A technical lock","A list of all pages","A licence for the content"], 0, "It does not prevent anything, but whoever ignores it acts in bad faith."],
+  ["m", "What should the `User-Agent` of your program contain?", ["That of a widespread browser","An honest name and a way of contacting you","Your password","Nothing at all"], 1, "Then the operators can write to you instead of blocking you."],
+  ["m", "A site suddenly answers with a CAPTCHA. What do you do?", ["Use a service that solves it","Change the IP address","Stop and ask the operators","Fetch faster before it gets worse"], 2, "It says that automatic access is not wanted here."],
+  ["m", "What is the use of `If-None-Match` with a stored `ETag`?", ["The page is compressed","The page is encrypted","The server allows more requests","If nothing has changed, 304 comes without a body"], 3, "It costs both sides almost nothing."],
+  ["m", "Why give the parser `r.content` instead of `r.text`?", ["It can then take the encoding that the page itself names into account","It is shorter","`r.text` contains no tags","`content` is already parsed"], 0, "Otherwise umlauts may be broken if the header is missing."],
+  ["m", "Data are publicly visible on a page. May you use them for anything?", ["Yes, public means free","No, terms of use, copyright and data protection still apply","Yes, if robots.txt is missing","Only if you copy them by hand"], 1, "Possible, allowed and fair are three different things."],
+  ["m", "When is Scrapy worthwhile?", ["For a single page a day","For pages that need JavaScript","For thousands of pages, since queue, limits, repetition and cache are included","For reading CSV files"], 2, "For small things `httpx` and BeautifulSoup are enough."],
+  ["m", "What do you do with relative links such as `../a?x=1`?", ["Ignore them","Put the domain in front as text","Remove the dots","`urljoin(page, href)`"], 3, "It observes the path of the page, `..`, and complete addresses."],
+  ["m", "The tide table changes once a day. How often do you fetch it?", ["About once a day, with an ETag","Every ten seconds, to be up to date","Every minute","As often as the server allows"], 0, "The rhythm is determined by the data, not by your computer."],
+  ["m", "Why always name the parser in `BeautifulSoup(html, \"lxml\")`?", ["Otherwise it reads only the first line","Parsers repair broken HTML differently, and the default depends on what is installed","Otherwise it loads images","It is needed for CSS"], 1, "Without it the result could be different on another computer."],
+  ["m", "A page answers with 200, but contains no table. What is probable?", ["The table is empty","HTTP is wrong","A login page, a consent banner or a block","The parser is too old"], 2, "Status 200 says only that something came."],
+  ["m", "What belongs in the calculation before you build 50 scrapers?", ["Only the time for writing","The number of tags","The price of the domain","The constant maintenance, since each one breaks some day"], 3, "A paid API or an agreement is often cheaper."],
+  ["o", `from urllib.parse import urljoin
+p = "https://h.example/tides/today"
+print(urljoin(p, "pier"), urljoin(p, "/a"), urljoin(p, "https://x.org/b"))`, ["https://h.example/tides/pier https://h.example/a https://x.org/b","https://h.example/tides/today/pier https://h.example/a https://x.org/b","https://h.example/pier https://h.example/tides/a https://x.org/b","https://h.example/tides/pier https://h.example/tides/a https://h.example/b"], 0, "Like in a folder: the last part is replaced."],
+  ["o", `from urllib.robotparser import RobotFileParser
+r = RobotFileParser()
+r.parse("User-agent: *\\nDisallow: /search\\nCrawl-delay: 2".splitlines())
+print(r.can_fetch("gull", "https://h.example/search?q=1"), r.can_fetch("gull", "https://h.example/tides"), r.crawl_delay("gull"))`, ["True True 2","False True 2","False False 2","False True None"], 1, "/search with everything after it is not wanted."],
+  ["o", `from urllib.robotparser import RobotFileParser
+r = RobotFileParser()
+r.parse("User-agent: gull\\nDisallow: /\\n\\nUser-agent: *\\nDisallow:".splitlines())
+print(r.can_fetch("gull/2.1", "https://h.example/a"), r.can_fetch("other", "https://h.example/a"))`, ["True True","True False","False True","False False"], 2, "The group for the name applies. An empty Disallow forbids nothing."],
+  ["o", `from html.parser import HTMLParser
+class P(HTMLParser):
+    out = []
+    def handle_starttag(self, tag, attrs): self.out.append(tag)
+    def handle_data(self, d): self.out.append(d.strip())
+P().feed("<tr><td>06:12<td>3.4 m")
+print(P.out)`, ["['tr', 'td', '06:12', '/td', 'td', '3.4 m']","['06:12', '3.4 m']","[]","['tr', 'td', '06:12', 'td', '3.4 m']"], 3, "The parser of the standard library reports events, tags do not have to be closed."],
+  ["o", `import re
+html = '<td class="h">3.4</td>\\n<td>0.6\\n</td><td>1.2</td>'
+print(re.findall(r"<td>(.*?)</td>", html))`, ["['1.2']","['3.4', '0.6', '1.2']","['0.6', '1.2']","[]"], 0, "An attribute and a line break, and two of three values are missing. Without an error."],
+  ["o", `import html
+print(html.unescape("Tom &amp; Kim &lt;3 &euro;5"), html.escape("<b>"))`, ["Tom &amp; Kim <3 €5 <b>","Tom & Kim <3 €5 &lt;b&gt;","Tom & Kim &lt;3 €5 &lt;b&gt;","Tom & Kim <3 5 <b>"], 1, "A real parser does unescaping for you."],
+  ["o", `from urllib.parse import urldefrag, urlsplit
+u = urldefrag("https://H.example/a?x=1#now")
+print(u.url, u.fragment, urlsplit("https://H.example/a").hostname)`, ["https://h.example/a?x=1 now h.example","https://H.example/a now H.example","https://H.example/a?x=1 now h.example","https://H.example/a?x=1#now now h.example"], 2, "The fragment points inside the page, so for a list of seen pages it is removed."],
+  ["o", `titles = ["Year", "Time", "Height"]
+row = ["2026", "06:12", "3.4"]
+want = {"time": {"Time", "Clock"}, "height": {"Height", "Level"}}
+print({k: row[i] for k, names in want.items() for i, t in enumerate(titles) if t in names})`, ["{'time': '2026', 'height': '06:12'}","{'Time': '06:12', 'Height': '3.4'}","{'time': '06:12'}","{'time': '06:12', 'height': '3.4'}"], 3, "Columns by name: the additional year does not disturb."],
+  ["o", `def number(s): return float(s.replace("m", "").strip().replace(".", "").replace(",", "."))
+print(number("1.234,5 m"), number("3.4 m"))`, ["1234.5 34.0","1234.5 3.4","1.2345 3.4","ValueError"], 0, "A function for one notation silently makes nonsense of the other. Check the range."],
+  ["o", `import json, re
+page = '<script type="application/ld+json">{"name": "Pier", "geo": {"lat": 54.1}}</script>'
+m = re.search(r'ld\\+json">(.*?)</script>', page, re.S)
+print(json.loads(m[1])["geo"]["lat"])`, ["'54.1'","54.1","Pier","None"], 1, "Embedded JSON brings types along: a number, not a text."],
+  ["o", `seen, todo, order = {"/"}, ["/"], []
+links = {"/": ["/a", "/b"], "/a": ["/", "/b"], "/b": ["/a", "/c"], "/c": []}
+while todo:
+    p = todo.pop(0); order.append(p)
+    for l in links[p]:
+        if l not in seen: seen.add(l); todo.append(l)
+print(order)`, ["['/', '/a', '/', '/b']","['/', '/a', '/b', '/b', '/c']","['/', '/a', '/b', '/c']","['/', '/b', '/c', '/a']"], 2, "Marked as seen when it is put into the queue, so each page comes only once."],
+  ["o", `def check(rows):
+    if not 2 <= len(rows) <= 5: return "quantity"
+    if not all(-2 <= h <= 20 for _, h in rows): return "value"
+    if rows != sorted(rows): return "order"
+    return "ok"
+print(check([("06:12", 3.4), ("12:31", 0.6)]), check([("06:12", 2026), ("12:31", 1)]), check([]))`, ["ok ok quantity","ok value ok","order value quantity","ok value quantity"], 3, "Each check finds another kind of changed page."],
+  ["t", "How would you scrape a website? Describe your procedure.", "First I clarify whether scraping is necessary: API, download, embedded JSON, or a question to the operators. Then I read robots.txt and the terms of use and check whether personal or protected data are involved. For the construction I separate fetching, saving the raw page, parsing, checking and storing. I fetch with an honest `User-Agent`, slowly, with a cache and `ETag`. I parse with BeautifulSoup and selectors that hang on the meaning. I check structure, values and quantity and raise an error with the saved page if something does not fit. Tests run with saved pages, and an alarm reports failures."],
+  ["t", "How do you make a scraper robust against changes of the page?", "Completely robust it never becomes, so I aim for two things: rare failures and loud ones. Rare by selectors on ids, `data-` attributes or headings instead of positions and generated class names, and by finding table columns by name. Loud by checks: do the expected elements exist exactly once, are the values in a sensible range, is the quantity as usual? If not, no data are stored; an exception with the reason and the raw page is saved. Since parsing is a pure function, I add the new page as a test and repair it quickly. Meanwhile the old value with its date is shown."],
+  ["t", "Which legal and ethical questions do you clarify before scraping?", "What the terms of use say, especially if a login is needed, since then I have agreed to them. What kind of content it is: single facts are usually less critical than texts, images or a large part of a database. Whether personal data are included, since data protection applies even to publicly visible ones. What I want to do with the data, since publishing or selling is judged differently from private evaluation. I do not get around technical barriers. The answer depends on the country and the case, so I ask for legal advice for anything commercial. And I ask myself whether the operators would mind."],
+  ["t", "When do you need a real browser, and what does it cost?", "If the content is created only by JavaScript and the source of the data cannot be used directly, or if interactions are necessary. Then I use Playwright, wait for certain elements instead of fixed times, take the finished HTML, and parse it with the same function. The costs are considerable: a lot of memory, seconds per page, more traffic for the site, and more sources of errors. That is why I first look in the network tab, since the page itself often fetches JSON. Images and fonts can be blocked. For large quantities I would first look for an agreement with the operators."],
+  ["t", "What does robots.txt regulate and what not?", "It tells automatic programs, separated by their name, which paths they should not visit, sometimes also a pause between requests and the address of the sitemap. It is a convention, standardised in RFC 9309, and not a technical barrier. I read it once a day, check every address against it, and use the same name as in the `User-Agent`. It does not grant any rights to the content: terms of use, copyright and data protection apply independently of it. If it is missing, there are simply no wishes stated; if the server cannot deliver it because of an error, I wait."],
+  ["t", "How do you keep the load on a foreign site small?", "I fetch only what I need and only as often as it changes. I store pages and ask with `If-None-Match` or `If-Modified-Since`, so that mostly a 304 without a body comes. Per site there is one connection at a time with a pause of at least one second or the `Crawl-delay` given. I observe `Retry-After` and slow down when answers become slower. A sitemap saves following links, and a list of seen addresses prevents loops. Large jobs run at night. A restart must not begin from the beginning, so the progress is saved."],
+  ["t", "Why do you save the raw pages?", "For three reasons. If parsing fails or the design has changed, I can look at exactly the page that caused it, and it becomes a test case. If I later discover an error in my evaluation or need another field, I can read all old pages again without visiting the site again, and the past could not be fetched anyway. And I can prove where a value came from and when. I save them compressed with the address, time and header. If personal data are included, though, I have to limit how long I keep them, and sometimes I must not keep them at all."],
+  ["t", "Compare BeautifulSoup, lxml, Scrapy and Playwright.", "BeautifulSoup is a comfortable interface for searching in parsed HTML; it needs a parser below it and does not fetch anything. lxml is a fast parser with XPath and CSS selectors, less forgiving in its use. Scrapy is a framework for whole crawls: queue, simultaneous requests, limits, repetition, robots.txt, export. Playwright controls a real browser and executes JavaScript; it is actually made for tests. For a page a day I take `httpx` with BeautifulSoup, for thousands Scrapy, and Playwright only if the content does not exist otherwise. They can be combined."],
+  ["t", "Your scraper gets 403 answers. How do you proceed?", "I stop the automatic run first, so as not to make things worse. Then I check whether my behaviour is the cause: too many requests, a missing or misleading `User-Agent`, a path forbidden by robots.txt, or an expired login. I read the content of the answer, since it often gives the reason. If the access is evidently not wanted, I do not get around it with other addresses or a false identity, but write to the operators, explain the purpose and the amount, and ask for a way, perhaps an API. If the answer is no, I look for another source."],
+  ["t", "How do you test a scraper?", "The parsing function gets bytes and returns data, so I test it with saved pages: the current design, older ones, and special cases such as an empty table, missing fields, other number formats. I test the checks with deliberately damaged pages: a renamed column, an impossible value, a login page. For fetching I use a replaced transport and check pauses, cache, 304 and robots.txt without a network. In addition a small check runs regularly against the real page and reports if the structure has changed. In normal test runs the foreign site is never called."],
+  ["c", "Read a table by its headings", "Write `read_table(html, want)` with `html.parser` of the standard library. Take the first `<table>`. The headings are the texts of the `th` cells. `want` is a dict field → set of accepted headings. Return a list of dicts field → text for each row that contains `td`. Tags may be unclosed (`<tr><td>a<td>b`), texts may contain further tags and entities (`<b>3.4</b> m`, `&amp;`); collapse whitespace to single blanks and strip. Raise `LookupError` if there is no table, a wanted column does not appear exactly once, or a row has fewer cells than needed.", `import re
+def read_table(html, want):
+    cells = re.findall(r"<td>(.*?)</td>", html)
+    return [dict(zip(want, cells))]`, `W = {"time": {"Time"}, "height": {"Height", "Height (m)"}}
+a = '<p>x<td>no</td></p><table class=x><tr><th>Time<th> Height\\n<tr><td>06:12<td><b>3.4</b>\\n m<tr><td>12:31<td>0.6 &amp; more</table><table><tr><td>z</table>'
+assert read_table(a, W) == [{"time": "06:12", "height": "3.4 m"}, {"time": "12:31", "height": "0.6 & more"}], read_table(a, W)
+b = "<TABLE><thead><tr><th>Year</th><th>Height <i>(m)</i></th><th>Time</th></tr></thead><tbody><tr><td>2026</td><td>3.4</td><td>06:12</td></tr></tbody></TABLE>"
+assert read_table(b, W) == [{"time": "06:12", "height": "3.4"}]
+assert read_table("<table><tr><th>Time<th>Height</table>", W) == []
+for bad in ("<h1>Sign in</h1>", b.replace("Time", "Clock"), b.replace("Year", "Time"), "<table><tr><th>Time<th>Height<tr><td>06:12</table>"):
+    try: read_table(bad, W)
+    except LookupError: continue
+    raise AssertionError(bad)`, `from html.parser import HTMLParser
+class Table(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.state, self.rows, self.cell = "before", [], None
+    def handle_starttag(self, tag, attrs):
+        if tag == "table" and self.state == "before":
+            self.state = "in"
+        elif self.state == "in" and tag == "tr":
+            self.rows.append([])
+            self.cell = None
+        elif self.state == "in" and tag in ("td", "th"):
+            if not self.rows:
+                self.rows.append([])
+            self.cell = [tag, ""]
+            self.rows[-1].append(self.cell)
+    def handle_endtag(self, tag):
+        if tag == "table" and self.state == "in":
+            self.state = "after"
+        if tag in ("td", "th", "tr", "table"):
+            self.cell = None
+    def handle_data(self, data):
+        if self.cell and self.state == "in":
+            self.cell[1] += data
+def read_table(html, want):
+    t = Table()
+    t.feed(html)
+    t.close()
+    if t.state == "before":
+        raise LookupError("no table")
+    rows = [[(tag, " ".join(text.split())) for tag, text in row] for row in t.rows]
+    titles = next(([text for _, text in row] for row in rows if any(tag == "th" for tag, _ in row)), [])
+    where = {}
+    for field, names in want.items():
+        hits = [i for i, title in enumerate(titles) if title in names]
+        if len(hits) != 1:
+            raise LookupError(f"column {field!r} not found, got {titles}")
+        where[field] = hits[0]
+    out = []
+    for row in rows:
+        if any(tag == "td" for tag, _ in row):
+            out.append({field: row[i][1] for field, i in where.items()})
+    return out`],
+  ["c", "Plan the visit", "Write `crawl(start, fetch, links, allowed, limit)`. `fetch(url)` returns the page or raises `OSError`; `links(page)` returns the href texts; `allowed(url)` says whether robots.txt permits it. Visit breadth first from `start`. Make links complete with `urljoin`, remove the fragment, and follow only `http`/`https` with the same host **and** port as `start`. Each address at most once (differences only in the fragment do not count), `allowed` asked before each `fetch`, at most `limit` calls of `fetch`. Return a dict with `pages` (url → page, in order), `failed` (list of urls with OSError) and `left_out` (list of urls not allowed). `start` itself also has its fragment removed and is checked.", `def crawl(start, fetch, links, allowed, limit):
+    pages, todo = {}, [start]
+    while todo:
+        url = todo.pop(); pages[url] = fetch(url)
+        todo += links(pages[url])
+    return {"pages": pages, "failed": [], "left_out": []}`, `S = "https://h.example"
+site = {"/": ["a", "/b#x", "mailto:x@y", "https://other.example/", "http://h.example:81/z", "/secret", "javascript:void(0)"], "/a": ["b", "./", "/c?p=1#top"], "/b": ["/broken", "/a"], "/c?p=1": ["/d", "/c?p=1#end"], "/d": []}
+calls = []
+def fetch(u):
+    calls.append(u); assert len(calls) == len(set(calls)), "twice " + u
+    p = u.removeprefix(S)
+    if p not in site: raise OSError(u)
+    return site[p]
+ok = lambda u: "secret" not in u
+r = crawl(S + "/#start", fetch, list, ok, 100)
+assert list(r["pages"]) == [S + p for p in ("/", "/a", "/b", "/c?p=1", "/d")], list(r["pages"])
+assert r["failed"] == [S + "/broken"] and r["left_out"] == [S + "/secret"]
+calls.clear(); r = crawl(S + "/", fetch, list, ok, 3); assert len(calls) == 3 and len(r["pages"]) == 3
+calls.clear(); assert crawl(S + "/secret", fetch, list, ok, 9) == {"pages": {}, "failed": [], "left_out": [S + "/secret"]} and calls == []`, `from collections import deque
+from urllib.parse import urldefrag, urljoin, urlsplit
+def crawl(start, fetch, links, allowed, limit):
+    def place(url):
+        u = urlsplit(url)
+        return u.hostname, u.port or {"http": 80, "https": 443}.get(u.scheme)
+    start = urldefrag(start).url
+    out = {"pages": {}, "failed": [], "left_out": []}
+    todo, seen, calls = deque([start]), {start}, 0
+    while todo and calls < limit:
+        url = todo.popleft()
+        if not allowed(url):
+            out["left_out"].append(url)
+            continue
+        calls += 1
+        try:
+            page = fetch(url)
+        except OSError:
+            out["failed"].append(url)
+            continue
+        out["pages"][url] = page
+        for href in links(page):
+            link = urldefrag(urljoin(url, href)).url
+            if urlsplit(link).scheme in ("http", "https") and place(link) == place(start) and link not in seen:
+                seen.add(link)
+                todo.append(link)
+    return out`],
+  ["c", "Notice a changed page", "Write the class `Watch(fields, history=7, tolerance=0.5)`. `fields` is a dict name → function that returns True for a sensible value (exceptions in it count as False). `check(rows)` gets a list of dicts and returns a list of problems (empty = fine): `\"missing: NAME\"` if a field is missing in at least one row; `\"invalid: NAME n/m\"` if n of m rows that have the field contain a value that is not sensible; `\"quantity: n, usual m\"` if the number of rows differs from the median of the last `history` good runs by more than `tolerance` times this median (only from 3 good runs on; no rows at all are always a problem, `\"quantity: 0\"` if there is no history yet). Order: fields as in `fields` (missing before invalid), then the quantity. Only runs without problems go into the history.", `class Watch:
+    def __init__(self, fields, history=7, tolerance=0.5): self.fields = fields
+    def check(self, rows):
+        return [] if rows else ["quantity: 0"]`, `F = {"time": lambda v: len(v) == 5, "height": lambda v: -2 <= float(v) <= 20}
+def R(n, **k): return [{"time": "06:12", "height": "3.4", **k} for _ in range(n)]
+w = Watch(F)
+assert w.check([]) == ["quantity: 0"] and w.check(R(28)) == [] and w.check(R(1)) == [], "too little history"
+assert w.check(R(28, height="2026")) == ["invalid: height 28/28"]
+assert w.check(R(30)) == [] and w.check(R(13)) == ["quantity: 13, usual 28"], "median of 28, 1, 30"
+assert w.check(R(14)) == [] and w.check([])[0].startswith("quantity: 0, usual")
+bad = R(27) + [{"time": None, "height": "x"}, {"time": "12:00"}]
+assert w.check(bad) == ["invalid: time 1/29", "missing: height", "invalid: height 1/28"], w.check(bad)
+v = Watch(F, history=3); [v.check(R(n)) for n in (10, 10, 10, 14, 14)]
+assert v.check(R(20)) == [], "only the last three count: median 14"
+assert v.check(R(4)) == ["quantity: 4, usual 14"]`, `from statistics import median
+class Watch:
+    def __init__(self, fields, history=7, tolerance=0.5):
+        self.fields, self.history, self.tolerance, self.runs = fields, history, tolerance, []
+    @staticmethod
+    def sensible(test, value):
+        try:
+            return bool(test(value))
+        except Exception:
+            return False
+    def check(self, rows):
+        problems = []
+        for name, test in self.fields.items():
+            values = [r[name] for r in rows if name in r]
+            if len(values) < len(rows):
+                problems.append(f"missing: {name}")
+            wrong = sum(not self.sensible(test, v) for v in values)
+            if wrong:
+                problems.append(f"invalid: {name} {wrong}/{len(values)}")
+        n = len(rows)
+        if len(self.runs) >= 3:
+            usual = median(self.runs[-self.history:])
+            if not n or abs(n - usual) > self.tolerance * usual:
+                problems.append(f"quantity: {n}, usual {usual:g}")
+        elif not n:
+            problems.append("quantity: 0")
+        if not problems:
+            self.runs.append(n)
+        return problems`],
+],
+/* == end web-scraping == */
 };

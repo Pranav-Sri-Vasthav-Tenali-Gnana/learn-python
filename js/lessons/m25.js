@@ -1370,4 +1370,245 @@ old.example              EXPIRED    -0.5 of 97 days left
   cheat: ["Client: `ctx = ssl.create_default_context()`; private CA: `ctx.load_verify_locations(\"ca.pem\")`; pass it on: `httpx.Client(verify=ctx)`.","Never `verify=False`, `CERT_NONE`, `check_hostname = False`; Ruff reports it (`S501`).","Checked are: signatures up to a known root, validity, name.","`unable to get local issuer` → load the CA or complete the chain · `Hostname mismatch` → right name · `expired` → renew, check the clock.","Look: `openssl s_client -connect host:443 -servername host -showcerts`.","Server: `create_default_context(ssl.Purpose.CLIENT_AUTH)` + `load_cert_chain(crt, key)`; better a proxy in front.","mTLS: server `verify_mode = CERT_REQUIRED`, client `load_cert_chain`; who ≠ may. A refusal shows only when reading (TLS 1.3).","Key never into Git; renew automatically (ACME); measure `notAfter` from outside every day."],
 }),
 /* == end tls-certificates == */
+/* == web-scraping == */
+'web-scraping': lesson({
+  min: 32,
+  learn: ["Look for an API or embedded data before scraping","Take data out of HTML with BeautifulSoup and stable selectors","Notice when a page has changed","Use a real browser only when it is necessary","Fetch politely: robots.txt, rate, cache, name","Know the questions of law and fairness"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["site","The site","globe","made for people"],["fetch","Fetch","cloud","slowly, with a name"],["parse","Parse","filter","HTML → data"],["rules","Rules","file","robots.txt, terms, law"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The tide table", h: "How do I get data from a page?", 
+      p: ["`gull` needs the tides. The harbour office publishes them, but only as a web page: a table with time and height, made for people. So you write a program that fetches the page and cuts out the numbers. `html.split(\"<td>\")[7]` works on the first evening. In March the office gives the page a new design, and `gull` reports a tide of 2,026 metres: the seventh cell now contains the year. Nobody noticed for three days, since there was no error message.",
+          "In the same week the office blocks the address of `gull`: the program had fetched the page every ten seconds, although the table changes once a day. Two mistakes that belong together. A page is not an interface; nobody has promised you that it stays the same. And it belongs to somebody who pays for it. This lesson shows both: how to take data out of HTML reliably, and how to behave as a guest."],
+      c: ["key","A page is made for people. It changes without asking you, and it belongs to somebody."], bad: ["site"], o: {"mem":{"l":"The tide table","c":["html.split(\"<td>\")[7]","new design","tide: 2,026 metres"],"hl":[2]}},
+      f: [["site","mem","bad","new design"]], note: "<td>06:12</td><td>3.4 m</td>", m: ["html.split(\"<td>\")[7]","new design","tide: 2,026 metres"] },
+    { tag: "CONCEPT", n: "First look elsewhere", h: "Do I have to scrape at all?", 
+      p: ["Before you write a line, look for the data in a better form. Is there an API, a download as CSV, a feed? Look in the page itself: many contain their data as JSON, in `<script type=\"application/ld+json\">` for search engines, or in a block from which the page builds itself. And open the developer tools of the browser, the tab “Network”: if the page loads its table afterwards, you will see a request that returns clean JSON.",
+          "This has less to do with laziness than with reliability: a structured source changes more rarely and says clearly when something is missing. Notice, though, that an address found in the network tab is not a public interface either; nobody has promised it to you, and the terms of the site apply there too. The best way is often the most unusual: write an email and ask. The harbour office sent a CSV file the next day, and since then the subject has been closed for the tides."],
+      c: ["key","API, download, embedded JSON, a friendly question. Only then HTML."], on: ["site"], o: {"mem":{"l":"First look elsewhere","c":["look for an API or JSON in the page","then ask","only then HTML"],"hl":[2]}},
+      f: [["site","mem","good","then ask"]], note: "<script type=\"application/ld+json\">{\"@type\": \"Event\", \"startDate\": …}</script>", m: ["look for an API or JSON in the page","then ask","only then HTML"] },
+    { tag: "CONCEPT", n: "A tree, not a text", h: "Why no regular expressions?", 
+      p: ["HTML is a tree: a table contains rows, rows contain cells, cells contain text and perhaps a link. A regular expression sees only characters, and it fails at a line break, at another order of the attributes, at a `>` in a comment. A parser builds the tree, even from the sloppy HTML of the real web, with tags that nobody closed. `BeautifulSoup(html, \"lxml\")` is the usual tool; `lxml` is the fast parser below it, `html.parser` the one that needs no installation.",
+          "Always name the parser, since they repair broken HTML in different ways: `lxml` closes an open `<td>` before the next one, `html.parser` nests them. Otherwise it depends on what happens to be installed. Give it bytes, `r.content`, instead of `r.text`: then it can look at the encoding that the page itself names. If you need a lot of speed, take `lxml` directly or `selectolax`; for a few thousand pages a day fetching takes much longer than parsing, and comfort matters more."],
+      c: ["key","Parser instead of regex, name it, and feed it bytes."], on: ["parse"], o: {"mem":{"l":"A tree, not a text","c":["<tr><td>06:12<td>3.4 m","the parser closes the tags","tr → td, td"],"hl":[2]}},
+      f: [["parse","mem","good","the parser closes the tags"]], note: "soup = BeautifulSoup(r.content, \"lxml\")", m: ["<tr><td>06:12<td>3.4 m","the parser closes the tags","tr → td, td"] },
+    { tag: "CONCEPT", n: "Selectors", h: "How do I point at the right element?", 
+      p: ["`soup.select(\"table.tides tr\")` takes CSS selectors and returns a list, `select_one` the first one or `None`. `#tides` is the id, `.high` a class, `td:nth-of-type(2)` the second cell, `a[href^=\"/station\"]` an attribute that begins like this. With `el.get_text(\" \", strip=True)` you get the text, with `el[\"href\"]` an attribute; `el.get(\"href\")` returns `None` if it is missing. Links are often relative: `urljoin(page, href)` makes complete ones.",
+          "Which selector lasts long? One that hangs on the meaning: an id, a `data-` attribute, a heading. Not one on the appearance: `div > div:nth-child(3) > span.css-1x7` breaks at the next small change, and class names made by machines change with each release. For tables the best trick is to read the heading row and to find the columns by name. Then somebody may add a column in front of it, and your program does not notice it, in the good sense."],
+      c: ["key","Hang selectors on the meaning, and find columns by their heading, not by their number."], on: ["parse"], o: {"mem":{"l":"Selectors","c":["new design of the page","div > div:nth-child(3) > span: breaks","th “Height”: stays"],"hl":[2]}},
+      f: [["parse","mem","good","div > div:nth-child(3) > span: breaks"]], note: "columns = [th.get_text(strip=True) for th in table.select(\"th\")]", m: ["new design of the page","div > div:nth-child(3) > span: breaks","th “Height”: stays"],
+      table: [["Selector","finds"],["`#tides`","id"],["`.high`","class"],["`table tr`","rows somewhere below"],["`td:nth-of-type(2)`","the second cell"],["`a[href^=\"/s\"]`","attribute begins with it"]] },
+    { tag: "PROBLEM", n: "Silently wrong", h: "How do I notice a changed page?", 
+      p: ["The worst case is not a crash but wrong data that look right. So check like with every input from outside. Structure: is there exactly one table, are the expected headings there? Values: is the height a number between −2 and 20, is the time a time? Quantity: normally 28 rows, today 0 or 300? If something does not fit, raise an exception with the address and save the page, so that you can look at it later.",
+          "Separate fetching and parsing: a function that turns bytes into data and never touches the network. You then test it with saved pages from the past, and if the design changes, you add the new one. That also helps with old data: if you keep the raw pages, you can read them again after a correction. An empty page with status 200 deserves special attention: a login page, a consent banner or a block often looks exactly like that."],
+      c: ["key","Check structure, values, quantity. Better no value than a wrong one."], bad: ["parse"], o: {"mem":{"l":"Silently wrong","c":["tide 2,026 m","not between −2 and 20","PageChanged, page saved, message sent"],"hl":[2]}},
+      f: [["parse","mem","bad","not between −2 and 20"]], note: "if not -2 <= height <= 20: raise PageChanged(url, \"height\", height)", m: ["tide 2,026 m","not between −2 and 20","PageChanged, page saved, message sent"] },
+    { tag: "CONCEPT", n: "A real browser", h: "What if the page is empty?", 
+      p: ["Some pages contain hardly anything except JavaScript that builds the content in the browser. `httpx` sees only the empty shell. First look in the network tab for the source of the data; usually it is there. If not, you need a browser that you control: Playwright starts Chromium, Firefox or WebKit, opens the page, waits, and clicks. `page.get_by_role(\"button\", name=\"Show tides\")` finds elements as a person does. It is actually a tool for testing your own pages.",
+          "The price is high: a browser needs hundreds of megabytes and seconds instead of milliseconds. And waiting is the art: never `sleep(3)`, but wait for what you need; the functions of Playwright do that by themselves up to a limit. Take what you need from the finished page, `page.content()`, and give it to the same parsing function as before. Block images and fonts if you do not need them, which saves the site traffic as well."],
+      c: ["key","Only if the data really exist nowhere else. Then wait for elements, not for seconds."], on: ["fetch"], o: {"mem":{"l":"A real browser","c":["httpx: <div id=\"app\"></div>","Playwright: builds the page","page.content() → the same parser"],"hl":[2]}},
+      f: [["fetch","mem","good","Playwright: builds the page"]], note: "page.goto(url); page.get_by_role(\"table\").wait_for(); html = page.content()", m: ["httpx: <div id=\"app\"></div>","Playwright: builds the page","page.content() → the same parser"] },
+    { tag: "CONCEPT", n: "robots.txt", h: "May I come in?", 
+      p: ["At `/robots.txt` a site says which areas automatic programs should not visit. `User-agent: *` and `Disallow: /search` means: nobody into the search, please. It is not a lock but a request, and there is a standard for it, RFC 9309. Whoever ignores it shows bad faith, and that counts, in a dispute too. In Python `urllib.robotparser` reads it: `rp.can_fetch(\"gull\", url)`. Some name a `Crawl-delay`, seconds between two calls.",
+          "Ask with the same name with which you appear, `User-Agent: gull/2.1 (+https://gull.example/bot)`. Pretending to be a normal browser in order not to be noticed is precisely what makes a guest an intruder. If the file is missing with a 404, there are no such rules; if the server answers with 5xx, stay outside for now. Fetch it once a day, not before each page. And it does not replace the terms of use: something can be allowed for programs in general and nevertheless forbidden in your case."],
+      c: ["key","Read robots.txt, keep to it, and appear with your real name."], on: ["rules"], o: {"mem":{"l":"robots.txt","c":["Disallow: /search","can_fetch → False","leave it out"],"hl":[2]}},
+      f: [["rules","mem","good","can_fetch → False"]], note: "rp = RobotFileParser(); rp.parse(text.splitlines()); rp.can_fetch(\"gull\", url)", m: ["Disallow: /search","can_fetch → False","leave it out"] },
+    { tag: "SOLUTION", n: "Polite fetching", h: "How often may I come?", 
+      p: ["Everything from the lesson about many requests applies here, only more strictly, since nobody has invited you. One connection at a time per site, a pause of one or several seconds, `Retry-After` observed, large jobs at night. Better still: do not ask at all. Keep what you have already fetched, and ask only as often as the thing changes. A tide table once a day; every ten seconds was 8,640 times too often.",
+          "For “has something changed?” there is a tool in HTTP. The answer brings an `ETag` or `Last-Modified`; next time you send it along as `If-None-Match` or `If-Modified-Since`. If nothing is new, 304 comes without a body, which costs both sides almost nothing. For finding pages there is often a `sitemap.xml` with all addresses and the date of the last change; then you do not have to follow links. If you do, remember what you have seen, limit the depth, and stay on this one site."],
+      c: ["key","One at a time, with pauses, from the cache if possible, and ask with ETag."], on: ["fetch"], o: {"mem":{"l":"Polite fetching","c":["If-None-Match: \"a1\"","nothing new","304, no body"],"hl":[2]}},
+      f: [["fetch","mem","good","nothing new"]], note: "headers = {\"If-None-Match\": old_etag}   →   304 Not Modified", m: ["If-None-Match: \"a1\"","nothing new","304, no body"] },
+    { tag: "THEORY", n: "Law and fairness", h: "May I, just because it works?", 
+      p: ["“Publicly visible” does not mean “free for every use”. Four questions, which you should clear up before the first line. Terms of use: do they forbid automatic access, above all if you had to log in and agree to them? Copyright: single facts such as a tide are mostly free, texts, pictures and whole collections not; in the EU databases have a protection of their own. Personal data: names and profiles fall under data protection, even if everybody can see them.",
+          "Fourth, access: whoever gets past a login, a block or a CAPTCHA leaves the area of the harmless in many countries. If a site blocks you, this is an answer: stop and ask, do not change the address. What is allowed differs from country to country and case to case, and this lesson is no legal advice; for anything commercial or with personal data ask somebody who knows. Beyond the law there remains a simple question of fairness: would the operators mind if they knew what I do? Then ask them."],
+      c: ["warn","Technically possible, allowed and fair are three different things."], bad: ["rules"], o: {"mem":{"l":"Law and fairness","c":["a block, a CAPTCHA","not a puzzle but an answer","stop and ask"],"hl":[2]}},
+      f: [["rules","mem","bad","not a puzzle but an answer"]], note: "facts? personal data? terms? behind a login?", m: ["a block, a CAPTCHA","not a puzzle but an answer","stop and ask"],
+      table: [["Question","Careful with"],["What is it?","texts, pictures, whole databases"],["Whom does it concern?","names, profiles, contact data"],["What did I agree to?","terms of use, login"],["What do I do with it?","publishing, selling, training models"]] },
+    { tag: "TRADE-OFF", n: "Which tool?", h: "When do I need Scrapy?", 
+      p: ["For one page a day `httpx` and BeautifulSoup are enough, 40 lines. For thousands of pages of a site a framework is worthwhile: Scrapy brings the queue, limits per site, repetition, a cache, robots.txt and exporting with it, and you write only what is to be taken out of a page. Playwright only for pages that need a browser. And services that promise to get around every block are a sign that you are doing something the site does not want.",
+          "Before you build, calculate the maintenance. Each scraper breaks some day, perhaps twice a year, and usually on the day when you need it. With 50 sites one is always broken. A paid API or an agreement is then often cheaper than your time. If the data matter for a decision, you also need an answer to the question what happens in the meantime: the old value with its date, a second source, or an honest “not available today”."],
+      c: ["key","Small: httpx and BeautifulSoup. Many pages: Scrapy. Browser: only if necessary. And count maintenance."], on: ["fetch"], o: {"mem":{"l":"Which tool?","c":["50 scrapers","each breaks twice a year","two repairs a week"],"hl":[2]}},
+      f: [["fetch","mem","good","each breaks twice a year"]], note: "class Tides(scrapy.Spider): custom_settings = {\"ROBOTSTXT_OBEY\": True, \"DOWNLOAD_DELAY\": 2}", m: ["50 scrapers","each breaks twice a year","two repairs a week"] },
+    { tag: "CASE", n: "The second version", h: "What does the tide program look like now?", 
+      p: ["Until the CSV came, the second version did its work. Once a day it asks for the page with `If-None-Match`; mostly 304 comes. If something new comes, it saves the bytes with the date, then parses. The parsing function finds the table by its heading “Tides”, the columns by their names, and turns every row into a `Tide(time, height)`. It checks: between 2 and 5 tides a day, heights from −2 to 20, times in rising order.",
+          "In May the design changed again. This time there was no tide of 2,026 metres but a message at 6 in the morning: “PageChanged: column Height not found, got Time, Level”. `gull` went on showing the old table, which is valid for a month anyway, with a note. The repair took five minutes: one more accepted name, one more saved page in the tests. This is what a good scraper is like: it does not never break, but it breaks loudly, early, and is quickly repaired."],
+      c: ["key","It will break. Make sure that it breaks loudly and is quickly repaired."], on: ["parse"], o: {"mem":{"l":"The second version","c":["column renamed","PageChanged at 6 a.m.","five minutes, one more test page"],"hl":[2]}},
+      f: [["parse","mem","good","PageChanged at 6 a.m."]], note: "PageChanged: column 'Height' not found, got ['Time', 'Level']", m: ["column renamed","PageChanged at 6 a.m.","five minutes, one more test page"] },
+    { tag: "INTERVIEW", n: "Read a page", h: "“How would you scrape this site?”", 
+      p: ["Begin with the questions, not with the tool. Is there an API or embedded data? What do robots.txt and the terms of use say, are personal data involved? How often do the data change? That already sets you apart. Then the construction: fetch politely with a name, cache and pauses, save the raw page, a pure function for parsing with selectors on the meaning, checks for structure and values, and an alarm if something does not fit. Fetching and parsing separately, so that it can be tested.",
+          "Follow-ups: “Why no regex?” HTML is a tree. “The page is empty in `httpx`?” JavaScript: look for the data source, otherwise Playwright. “How do you recognise a changed design?” By checks and by the quantity. “What do you do when you are blocked?” Slow down, stop, ask; not get around it. “robots.txt is only a request, isn’t it?” Yes, and I keep to it. “50 sites?” Scrapy, monitoring per site, and calculate whether buying is cheaper."],
+      c: ["key","May I, is there something better, how often? Then: fetch, save, parse, check, alarm."], on: ["rules"], o: {"mem":{"l":"Read a page","c":["“scrape this site”","first the questions","then five clearly separated steps"],"hl":[2]}},
+      f: [["rules","mem","good","first the questions"]], note: "fetch → save raw → parse(bytes) → check → store", m: ["“scrape this site”","first the questions","then five clearly separated steps"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Scraping is the last choice, after an API, a download, embedded JSON and a friendly question. If it has to be, treat HTML as a tree, choose selectors by meaning, find columns by their heading, and check everything that you take out, because the page will change without telling you. Keep the raw pages and separate fetching from parsing.",
+          "Behave like a guest: with a name, slowly, with a cache, keeping to robots.txt, and gone when somebody says no. With this the module closes. You began with bytes on a socket, built HTTP on them, made the calls reliable and many at once, understood who is at the other end, and at the end read pages that nobody wrote for you. Whatever strange error message a network library shows you now, you know the layer from which it comes."],
+      c: ["key","Last choice, stable selectors, loud checks, polite guest."], on: ["rules"], o: {"mem":{"l":"The rules","c":["data on a page","is there a better source?","fetch politely, parse, check"],"hl":[2]}},
+      f: [["rules","mem","good","is there a better source?"]], note: "tides = parse(fetch(url)); check(tides)", m: ["data on a page","is there a better source?","fetch politely, parse, check"],
+      table: [["Need","Tool"],["parse HTML","`BeautifulSoup(r.content, \"lxml\")`"],["point at something","`select`, `select_one`, `get_text(strip=True)`"],["complete links","`urllib.parse.urljoin`"],["needs JavaScript","Playwright"],["thousands of pages","Scrapy"],["may I?","`urllib.robotparser`, terms, ask"],["something new?","`ETag` → `If-None-Match` → 304"]] },
+  ],
+  code: { title: 'PYTHON', name: "tides.py", lib: "bs4", src: `# A scraper that breaks loudly: columns by heading, checks, two designs of the same page
+import json
+from dataclasses import dataclass
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+
+class PageChanged(Exception):
+    pass
+
+@dataclass
+class Tide:
+    time: str
+    height: float
+    link: str | None
+
+NAMES = {"time": {"Time"}, "height": {"Height", "Height (m)"}}
+
+def parse(html: bytes, page: str) -> list[Tide]:          # bytes in, data out, no network
+    soup = BeautifulSoup(html, "lxml")                  # html.parser would not close the open cells
+    heading = soup.find(["h1", "h2"], string=lambda s: s and "Tides" in s)
+    table = heading and heading.find_next("table")
+    if not table:
+        raise PageChanged("no table after the heading Tides")
+    titles = [th.get_text(" ", strip=True) for th in table.select("th")]
+    where = {}
+    for field, names in NAMES.items():
+        hits = [i for i, t in enumerate(titles) if t in names]
+        if len(hits) != 1:
+            raise PageChanged(f"column {field!r} not found, got {titles}")
+        where[field] = hits[0]
+    tides = []
+    for row in table.select("tr:has(td)"):
+        cells = row.select("td")
+        text = cells[where["height"]].get_text(strip=True).removesuffix("m").strip().replace(",", ".")
+        try:
+            height = float(text)
+        except ValueError:
+            raise PageChanged(f"height {text!r}") from None
+        if not -2 <= height <= 20:
+            raise PageChanged(f"height {height} is impossible")
+        a = row.select_one("a[href]")
+        tides.append(Tide(cells[where["time"]].get_text(strip=True), height, a and urljoin(page, a["href"])))
+    if not 2 <= len(tides) <= 5 or tides != sorted(tides, key=lambda t: t.time):
+        raise PageChanged(f"{len(tides)} tides, or not in order")
+    return tides
+
+old = b"""<h2>Tides today</h2><table class="css-1x7">
+<tr><th>Time<th>Height
+<tr><td>06:12<td>3.4 m
+<tr><td><a href="detail?id=2">12:31</a><td>0,6 m
+<tr><td>18:40<td>3.7 m</table>"""                          # nobody closed the tags
+new = b"""<h1>Tides</h1><table><thead><tr><th>Year</th><th>Time</th><th>Height (m)</th></tr></thead>
+<tr><td>2026</td><td>06:12</td><td>3.4</td></tr><tr><td>2026</td><td>12:31</td><td>0.6</td></tr></table>"""
+
+page = "https://harbour.example/tides/today"
+for t in parse(old, page):
+    print(t)
+print("new design:", [(t.time, t.height) for t in parse(new, page)])
+print("the first version would say:", new.decode().split("<td>")[1].split("<")[0], "metres")
+for name, broken in {"renamed": new.replace(b"Height (m)", b"Level"), "wrong value": new.replace(b"3.4", b"2026"),
+                     "login page": b"<h1>Please sign in</h1>", "empty": b"<h1>Tides</h1><table><th>Time<th>Height</table>"}.items():
+    try:
+        parse(broken, page)
+    except PageChanged as e:
+        print(f"{name:12} PageChanged: {e}")
+
+shop = b'<script type="application/ld+json">{"@type": "Place", "name": "Pier", "geo": {"latitude": 54.1}}</script>'
+data = json.loads(BeautifulSoup(shop, "html.parser").select_one('script[type="application/ld+json"]').string)
+print("embedded JSON is better:", data["name"], data["geo"]["latitude"])`, out: `Tide(time='06:12', height=3.4, link=None)
+Tide(time='12:31', height=0.6, link='https://harbour.example/tides/detail?id=2')
+Tide(time='18:40', height=3.7, link=None)
+new design: [('06:12', 3.4), ('12:31', 0.6)]
+the first version would say: 2026 metres
+renamed      PageChanged: column 'height' not found, got ['Year', 'Time', 'Level']
+wrong value  PageChanged: height 2026.0 is impossible
+login page   PageChanged: no table after the heading Tides
+empty        PageChanged: 0 tides, or not in order
+embedded JSON is better: Pier 54.1
+` },
+  codes: [{ title: 'PYTHON', name: "guest.py", src: `# A polite guest: robots.txt, pauses, cache with ETag, every page only once
+from html.parser import HTMLParser
+from urllib.parse import urldefrag, urljoin, urlsplit
+from urllib.robotparser import RobotFileParser
+
+PAGES = {                                                  # a small site, with the version of each page
+    "/robots.txt": ("", "User-agent: *\\nDisallow: /search\\nCrawl-delay: 2\\n"),
+    "/": ("v1", '<a href="/tides">Tides</a> <a href="/search?q=a">Search</a> <a href="https://other.example/">Other</a>'),
+    "/tides": ("v1", '<a href="/">Home</a> <a href="tides/pier#now">Pier</a> <a href="/tides/buoy">Buoy</a>'),
+    "/tides/pier": ("v1", '<a href="/tides">back</a>'),
+    "/tides/buoy": ("v1", '<a href="/tides/pier">Pier</a>'),
+}
+
+class Site:
+    def __init__(self):
+        self.calls, self.sent, self.clock = [], 0, 0
+
+    def get(self, url, headers):
+        etag, body = PAGES[urlsplit(url).path]
+        self.calls.append((self.clock, url))
+        if etag and headers.get("If-None-Match") == etag:
+            return 304, etag, ""
+        self.sent += len(body)
+        return 200, etag, body
+
+class Links(HTMLParser):                                   # the parser of the standard library
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a" and (href := dict(attrs).get("href")):
+            self.found.append(href)
+
+def visit(site, start, cache, name="gull/2.1 (+https://gull.example/bot)"):
+    rules = RobotFileParser()
+    rules.parse(site.get(urljoin(start, "/robots.txt"), {})[2].splitlines())
+    pause = rules.crawl_delay(name) or 1
+    todo, seen, left_out = [start], {start}, []
+    while todo:
+        url = todo.pop(0)
+        if not rules.can_fetch(name, url):
+            left_out.append(url)
+            continue
+        site.clock += pause                                # in reality: sleep
+        etag, body = cache.get(url, (None, ""))
+        status, new_etag, new_body = site.get(url, {"User-Agent": name, "If-None-Match": etag})
+        if status == 200:
+            cache[url] = (new_etag, new_body)
+        parser = Links()
+        parser.feed(cache[url][1])
+        for href in parser.found:
+            link = urldefrag(urljoin(url, href)).url       # relative → complete, without #now
+            if urlsplit(link).netloc == urlsplit(start).netloc and link not in seen:
+                seen.add(link)
+                todo.append(link)
+    return left_out
+
+cache = {}
+for day in (1, 2):
+    site = Site()
+    left_out = visit(site, "https://harbour.example/", cache)
+    print(f"day {day}: {len(site.calls)} calls in {site.clock} s, {site.sent} bytes, left out {left_out}")
+print("pages:", [urlsplit(u).path for u in cache])`, out: `day 1: 5 calls in 8 s, 289 bytes, left out ['https://harbour.example/search?q=a']
+day 2: 5 calls in 8 s, 47 bytes, left out ['https://harbour.example/search?q=a']
+pages: ['/', '/tides', '/tides/pier', '/tides/buoy']
+` }, { title: 'PYTHON', name: "browser.py", norun: true, src: `# Only when the data exist nowhere else: a real browser with Playwright
+from playwright.sync_api import sync_playwright
+
+from tides import parse
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page(user_agent="gull/2.1 (+https://gull.example/bot)")
+    page.route("**/*.{png,jpg,woff2}", lambda route: route.abort())   # saves both sides traffic
+    page.goto("https://harbour.example/tides")
+    page.get_by_role("button", name="Show tides").click()             # waits until it can be clicked
+    page.get_by_role("table").wait_for(timeout=10_000)                # not: sleep(3)
+    print(parse(page.content().encode(), page.url))                   # the same function as before
+    browser.close()` }],
+  quiz: [["What do you do first when you need data from a site?",["Start Playwright","Look for an API, a download or embedded JSON","Write a regular expression"],1,"A structured source is more reliable and spares both sides work."],["Which way to a table column lasts longest?",["Find it by its heading","`td:nth-child(7)`","`span.css-1x7`"],0,"Position and appearance change more often than the meaning."],["A site blocks your program. What is the right reaction?",["Change the IP address","Pretend to be a normal browser","Stop, slow down and ask the operators"],2,"A block is an answer. Getting around it can have legal consequences as well."]],
+  cheat: ["First: API, download, `<script type=\"application/ld+json\">`, network tab, ask. Only then HTML.","`soup = BeautifulSoup(r.content, \"lxml\")`; `select`, `select_one` (→ `None`), `get_text(\" \", strip=True)`, `el.get(\"href\")`.","Selectors on the meaning (id, `data-`, heading); columns by the name in `th`; links with `urljoin`.","Separate: fetch → save raw page → `parse(bytes)` → check (structure, values, quantity) → `PageChanged`.","Empty page: JavaScript → look for the source of the data, otherwise Playwright (`wait_for`, never `sleep`).","`robots.txt`: `RobotFileParser().parse(lines)`, `can_fetch(name, url)`, `crawl_delay(name)`; an honest `User-Agent`.","One at a time, pauses, cache, `ETag` → `If-None-Match` → 304.","Terms, copyright, personal data, login: clear up first. A block or CAPTCHA means stop."],
+}),
+/* == end web-scraping == */
 };
