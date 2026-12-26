@@ -201,4 +201,246 @@ server gone: nobody is listening any more
   cheat: ["Client: `with socket.create_connection((host, port), timeout=5) as s: s.sendall(data)`.","Server: `create_server((host, port))` → loop `conn, addr = s.accept()` → thread or event loop; port 0 = a free one.","`recv(n)`: 1 to n bytes; `b\"\"` = closed; never “the message”.","Framing: `\\n` at the end (`conn.makefile(\"rb\")`) or the length in front (`len(d).to_bytes(4, \"big\") + d`, `read_exactly`).","Upper limit before reading; no `pickle` from strangers; network order is `\"big\"` or `struct` with `!`.","Always `settimeout`; quiet connections need a sign of life.","`gaierror` name · `TimeoutError` way · `ConnectionRefusedError` nobody listens · `ConnectionResetError` broken off.","`sendall` finished ≠ delivered: number, answer, repetition. TCP: must arrive; UDP: only the newest counts."],
 }),
 /* == end sockets-python == */
+/* == selectors-nonblocking == */
+'selectors-nonblocking': lesson({
+  min: 32,
+  learn: ["Explain why one thread can serve thousands of connections","Use non-blocking sockets and read BlockingIOError","Write a server with selectors","Handle partial sending and slow receivers","Build a small event loop with generators","Say what asyncio does for you"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["loop","The loop","clock","one thread"],["sel","Selector","filter","who is ready?"],["socks","Sockets","globe","thousands, mostly quiet"],["state","State per client","db","buffers in and out"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Ten thousand stations", h: "Do I need ten thousand threads?", 
+      p: ["`gull` is a success: every buoy along the coast gets one. 10,000 stations keep their connection open, and each says something once a minute. The server from the last lesson starts a thread for each of them. That makes 10,000 threads that do almost nothing: they stand in `recv` and wait. Each costs memory and the system has to manage them all. At some point it says “can’t start new thread”, and the next buoy stays outside.",
+          "Look at what really happens: 10,000 messages per minute, that is about 170 per second, and each takes a fraction of a millisecond. A single thread would be bored with that. The only problem is the waiting. A thread that waits in `recv` for buoy 1 cannot serve buoy 2 in the meantime. So we need another question to the system. Not “give me the next bytes of buoy 1”, but “which of my 10,000 connections has something for me?”"],
+      c: ["key","The work is small, the waiting is large. So wait for all of them in one place."], bad: ["socks"], o: {"mem":{"l":"Ten thousand stations","c":["10,000 connections, 170 messages per second","one thread each","10,000 threads that wait"],"hl":[2]}},
+      f: [["socks","mem","bad","one thread each"]], note: "which of the 10,000 has something for me?", m: ["10,000 connections, 170 messages per second","one thread each","10,000 threads that wait"] },
+    { tag: "CONCEPT", n: "Not waiting", h: "What does recv do when nothing is there?", 
+      p: ["`sock.setblocking(False)` turns a socket into an impatient one. `recv` returns at once: either bytes, or, if nothing is there, a `BlockingIOError`. This is not an error in the usual sense but an answer: “it would have to wait at the moment, come back later”. In the same way `accept` when nobody knocks, and `send` when the buffer of the system is full. `b\"\"` keeps its meaning: closed. So “nothing there” and “finished” are clearly separated.",
+          "With this alone a server could be built: a loop over all sockets, `recv` on each, catch the exception, on to the next. It works, and it is terrible: the processor runs at 100 % and gets the answer “nothing” ten thousand times in each round. That is called busy waiting. Whoever puts a `sleep(0.1)` into it to calm it down has invented a delay instead. The solution must come from the one who knows when something arrives, the operating system."],
+      c: ["key","BlockingIOError means “not now”, b\"\" means “never again”."], on: ["socks"], o: {"mem":{"l":"Not waiting","c":["recv() on a quiet, non-blocking socket","the system has nothing","BlockingIOError at once"],"hl":[2]}},
+      f: [["socks","mem","good","the system has nothing"]], note: "sock.setblocking(False)", m: ["recv() on a quiet, non-blocking socket","the system has nothing","BlockingIOError at once"] },
+    { tag: "THEORY", n: "Asking the system", h: "What does a selector do?", 
+      p: ["The operating system has a function for exactly this question: here is a list of sockets, wake me as soon as something happens on at least one. The oldest is `select`; it gets the whole list with each call, and that becomes slow with many. Linux has `epoll`, macOS and BSD `kqueue`: there you register each socket once, and each call returns only those that are ready. With 10,000 quiet connections and 3 ready ones you get 3. The effort depends on what happens, not on how many there are.",
+          "Python’s module `selectors` chooses the best one for your system: `selectors.DefaultSelector()`. It has three verbs. `register(sock, EVENT_READ, data)` adds, with any object of yours attached. `select(timeout)` waits and returns a list of `(key, events)`. `unregister(sock)` removes. “Ready to read” means: the next `recv` will not wait. That includes a closed connection, since then it returns `b\"\"` at once, and for a listening socket it means that somebody is at the door."],
+      c: ["key","Register once, wait for all, get only the ready ones."], on: ["sel"], o: {"mem":{"l":"Asking the system","c":["10,000 registered, 3 have data","sel.select()","a list with 3 entries"],"hl":[2]}},
+      f: [["sel","mem","good","sel.select()"]], note: "for key, events in sel.select(timeout=1): key.data(key.fileobj)", m: ["10,000 registered, 3 have data","sel.select()","a list with 3 entries"],
+      table: [["Verb","Meaning"],["`register(sock, EVENT_READ, data)`","from now on watch this one"],["`select(timeout)`","wait until something is ready, or the time is up"],["`modify(sock, events, data)`","watch for something else"],["`unregister(sock)`","no longer watch, before closing"]] },
+    { tag: "CONCEPT", n: "The loop", h: "What does a server with one thread look like?", 
+      p: ["At the beginning one socket is registered, the listening one, with the function `on_accept` as data. Then runs an endless loop: `for key, events in sel.select(): key.data(key.fileobj)`. If the listening socket is ready, `on_accept` takes the new client, makes it non-blocking and registers it with `on_read`. If a client is ready, `on_read` fetches what is there. That is all. This pattern has a name, reactor, and it stands in the middle of nginx, Redis, Node.js and `asyncio`.",
+          "The functions attached are called callbacks. Each must be short, since as long as it runs, the loop stands still, and with it all others. A `time.sleep(1)`, a query to a database, a long calculation: during this time nobody is served, no matter how many are waiting. One thread serves thousands only on this condition. In return you get something for free: between two callbacks nothing else is running, so data shared by the clients needs no locks."],
+      c: ["key","Wait, call the function of each ready one, wait again. And no callback may dawdle."], on: ["loop"], o: {"mem":{"l":"The loop","c":["listening socket ready","on_accept(): register the client","next time the client itself is ready"],"hl":[2]}},
+      f: [["loop","mem","good","on_accept(): register the client"]], note: "while True: for key, _ in sel.select(): key.data(key.fileobj)", m: ["listening socket ready","on_accept(): register the client","next time the client itself is ready"] },
+    { tag: "PROBLEM", n: "Memory per client", h: "Where does half a message stay?", 
+      p: ["In a thread half a message simply stood in a local variable while `recv` waited for the rest. That does not work here: `on_read` gets `temp=1`, must return at once, and the next call for this client comes perhaps ten seconds later, with a hundred others in between. So everything that a thread would remember has to be put away in an object per client: what has been read so far, what is still to be sent, who it is, when it was last heard from.",
+          "The usual shape is a class `Client` with `inbuf`, `outbuf` and a method `on_read`. It appends to the buffer, takes out complete messages, and leaves the rest, the same framing as in the last lesson. `data` in `register` is the place where this object hangs. The upper limit for the buffer now matters twice, since one client that sends without a line break fills the memory of all. You notice what has become of the simple loop: the logic has been turned inside out. We will repair that at the end."],
+      c: ["key","What a thread keeps in local variables stands here in an object per client."], bad: ["state"], o: {"mem":{"l":"Memory per client","c":["temp=1, then others, then 2.5\\n","client.inbuf keeps it","temp=12.5 is complete"],"hl":[2]}},
+      f: [["state","mem","bad","client.inbuf keeps it"]], note: "sel.register(conn, EVENT_READ, Client(conn))", m: ["temp=1, then others, then 2.5\\n","client.inbuf keeps it","temp=12.5 is complete"] },
+    { tag: "PROBLEM", n: "Slow receivers", h: "What if send does not take everything?", 
+      p: ["The server sends a storm warning to all, 200 KB with a map. For a buoy with a poor connection the buffer of the system is full after 64 KB. A blocking `sendall` would wait, and with it all 10,000. The non-blocking `send` takes what fits and returns the number. The rest stays with you: put it into `outbuf` and tell the selector that you now also want to know when there is room, `sel.modify(sock, EVENT_READ | EVENT_WRITE, client)`.",
+          "As soon as it reports “ready to write”, you send on, and when `outbuf` is empty, you take `EVENT_WRITE` out again. This is the most frequent beginner’s mistake: a socket is almost always ready to write, so whoever leaves it registered gets a loop that turns at 100 %. And a limit is needed here too: if a client never reads, its `outbuf` grows for ever. Beyond a certain size, disconnect it or leave out messages. This is called backpressure, and each system with a fast sender needs an answer to it."],
+      c: ["key","Send what fits, keep the rest, watch for EVENT_WRITE only while there is a rest."], bad: ["state"], o: {"mem":{"l":"Slow receivers","c":["200 KB to a slow buoy","send() takes 64 KB","the rest waits in outbuf"],"hl":[2]}},
+      f: [["state","mem","bad","send() takes 64 KB"]], note: "n = sock.send(outbuf); del outbuf[:n]", m: ["200 KB to a slow buoy","send() takes 64 KB","the rest waits in outbuf"] },
+    { tag: "CONCEPT", n: "Time", h: "How do time limits work in the loop?", 
+      p: ["Sockets no longer have a `timeout` of their own here, since nobody waits in `recv`. The time belongs to the loop. `select(timeout)` returns at the latest after this time, even if nothing has happened, with an empty list. So the loop calculates each time: which appointment is next? It keeps a heap of `(time, function)`, waits at most until the first one, and then executes everything that is due. That is how `asyncio.sleep`, `call_later` and every `timeout` work.",
+          "For `gull` that means: a station that has said nothing for 90 seconds is disconnected. For that you do not need 10,000 timers. One appointment every 10 seconds goes through all clients and looks at `last_heard`. Take `time.monotonic()` for it, not `time.time()`: this one jumps when the clock is set. And because a callback can last longer than planned, an appointment is never exact, only “not before”. If your loop is overloaded, all timers come late, a good value for monitoring."],
+      c: ["key","select waits at most until the next appointment. A timer means “not before”, never “exactly”."], on: ["loop"], o: {"mem":{"l":"Time","c":["next appointment in 0.4 s","select(timeout=0.4)","sockets or the appointment, whichever comes first"],"hl":[2]}},
+      f: [["loop","mem","good","select(timeout=0.4)"]], note: "heapq.heappush(timers, (monotonic() + 10, check_silence))", m: ["next appointment in 0.4 s","select(timeout=0.4)","sockets or the appointment, whichever comes first"] },
+    { tag: "THEORY", n: "Ready or finished", h: "Is that the same on Windows?", 
+      p: ["What we have seen is called readiness: the system says “now it would work”, and you do it yourself. The other way is completion: you say “read 4,096 bytes and put them there”, and are told when it is done. Windows has worked like this for a long time, IOCP, and on Linux `io_uring` does it. That is why `asyncio` uses a different loop on Windows, the `ProactorEventLoop`, and why there `selectors` is only the old `select` with at most 512 sockets.",
+          "A second border concerns everything that is not a socket. Files on the disk always count as “ready”, although reading can take long, so an event loop does not help with them. The same goes for `getaddrinfo`, the lookup of names, which simply blocks. Both are therefore given to a thread by `asyncio`, `asyncio.to_thread` or `loop.run_in_executor`. When somebody tells you that everything runs in one thread, that is almost right: there are a few helpers in the background for the things that cannot be asked."],
+      c: ["key","Readiness: “now it works”. Completion: “it is done”. Files and DNS need a thread."], on: ["sel"], o: {"mem":{"l":"Ready or finished","c":["read a file in the loop","always “ready”, but slow","the loop stands still"],"hl":[2]}},
+      f: [["sel","mem","good","always “ready”, but slow"]], note: "data = await asyncio.to_thread(path.read_bytes)", m: ["read a file in the loop","always “ready”, but slow","the loop stands still"] },
+    { tag: "SOLUTION", n: "Generators", h: "Can the code look like before again?", 
+      p: ["Callbacks tear a simple course of events apart. What we would like to write: read a line, answer, read the next one. A generator can do exactly that, since it can pause in the middle and keeps its local variables. `yield` says to the loop: “wake me when this socket is ready to read”. The loop registers the socket with the generator as data, serves others, and when the selector reports it, continues with `next(gen)`. The code reads like the version with threads, but there is only one.",
+          "With `yield from` such functions can be nested: `line = yield from read_line(sock)`. That is the core of `asyncio`, there it is called `await`, the generator a coroutine, and the thing that keeps it going a `Task`. In the program of this lesson the whole loop has about 25 lines. It has no cancelling, no proper error handling and no timers, for which `asyncio` needs some thousand lines. But if you have understood these 25, no error message from the event loop will frighten you any more."],
+      c: ["key","yield means: wake me when it is ready. await is the same with a better name."], on: ["loop"], o: {"mem":{"l":"Generators","c":["line = yield from read_line(sock)","the generator pauses, others run","goes on in the same line"],"hl":[2]}},
+      f: [["loop","mem","good","the generator pauses, others run"]], note: "def serve(sock): line = yield from read_line(sock)", m: ["line = yield from read_line(sock)","the generator pauses, others run","goes on in the same line"] },
+    { tag: "TRADE-OFF", n: "Threads or loop", h: "When is which one better?", 
+      p: ["Threads: simple code, every library works, a blocked one does not stop the others. Good up to some hundreds of connections. The loop: tens of thousands of connections in one thread, little memory, no locks between two callbacks. But all the code has to play along, one blocking call stops everyone, and a calculation too. For pure calculation neither helps, there you need processes. And a loop uses only one core; servers therefore start several processes with one loop each.",
+          "In practice you hardly ever write with `selectors` directly. You take `asyncio.start_server`, or a web server such as uvicorn, which often uses `uvloop`, the same idea in C. Directly it is useful for small tools without dependencies, for example watching over several child processes and a socket at the same time, and for understanding. `socketserver` and `subprocess.communicate` in the standard library use `selectors` themselves. That `communicate` can read two pipes at once is exactly this."],
+      c: ["key","Few connections or foreign blocking code: threads. Many quiet connections: the loop."], on: ["loop"], o: {"mem":{"l":"Threads or loop","c":["10,000 quiet connections","threads: 10,000 stacks","loop: 10,000 small objects"],"hl":[2]}},
+      f: [["loop","mem","good","threads: 10,000 stacks"]], note: "server = await asyncio.start_server(handle, \"0.0.0.0\", 5000)", m: ["10,000 quiet connections","threads: 10,000 stacks","loop: 10,000 small objects"] },
+    { tag: "CASE", n: "The loop stands still", h: "Why does everybody wait for one?", 
+      p: ["After the change to one thread, the harbour master reports that every few minutes all answers take two seconds. The number of clients is not high, the processor is at 10 %. The cause is found in a callback: when a station reports for the first time, it looks up its name by DNS, `socket.gethostbyaddr`. It blocks, sometimes for two seconds. In the old server that affected one thread, here everybody. The smallest blocking call in the most rarely used branch is enough.",
+          "How do you find something like that? Measure the duration of each callback, and write a line into the log if it exceeds 50 ms. `asyncio` does that by itself in debug mode, `PYTHONASYNCIODEBUG=1`. Or measure how late a timer is: an appointment every 100 ms that comes after 2,100 ms tells you everything. The repair: do the slow thing in a thread or a process, and get the result back through the loop. And be suspicious of every library that does not say `async` and yet talks to the network."],
+      c: ["key","Measure how long each callback takes. The slowest one is the delay of all."], bad: ["loop"], o: {"mem":{"l":"The loop stands still","c":["gethostbyaddr() in a callback, 2 s","the loop stands still","10,000 stations wait"],"hl":[2]}},
+      f: [["loop","mem","bad","the loop stands still"]], note: "if monotonic() - start > 0.05: log.warning(\"slow callback %s\", f)", m: ["gethostbyaddr() in a callback, 2 s","the loop stands still","10,000 stations wait"] },
+    { tag: "INTERVIEW", n: "One thread, thousands", h: "“How does an event loop work?”", 
+      p: ["Three sentences: the sockets are non-blocking. A selector asks the operating system which are ready and waits for all at once. For each ready one the loop continues the piece of code that was waiting for it, until it has to wait again. Then the condition: no piece may block. And the reason why it works: servers mostly wait, they rarely calculate. Whoever then draws the circle “timers, select, callbacks” has explained `asyncio` and Node.js at the same time.",
+          "Follow-ups: “Is that parallel?” No, only one thing runs at a time, but many are under way. “Why does nobody need locks?” Between two `await` nobody else runs; across an `await` you do need them. “epoll or select?” `select` looks at all sockets with each call, `epoll` reports only the ready ones. “What about files?” Always ready, therefore a thread. “How do you notice a blocked loop?” By late timers. “What is backpressure?” What you do when the receiver is slower than the sender."],
+      c: ["key","Non-blocking, ask for all, continue the ready ones, never block."], on: ["loop"], o: {"mem":{"l":"One thread, thousands","c":["“event loop?”","select → continue → select","one thread, thousands under way"],"hl":[2]}},
+      f: [["loop","mem","good","select → continue → select"]], note: "timers → select(until the next one) → run the ready ones → again", m: ["“event loop?”","select → continue → select","one thread, thousands under way"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Threads that only wait are expensive. Non-blocking sockets and a selector turn it round: a single thread waits for all and works only on those that are ready. The state of each client lives in an object of its own, with a buffer for reading and one for writing, both with an upper limit. `EVENT_WRITE` is registered only while something remains to be sent.",
+          "Time limits belong to the loop, and no callback may block, not for a file, not for DNS, not for a long calculation. Generators give the code back its natural order, and out of this grew `async` and `await`. You will rarely write such a loop yourself, but you will often have to understand one that stands still. Now we have bytes, borders and many connections. In the next lesson we speak the language of the web over them: HTTP, by hand."],
+      c: ["key","Wait for all in one place, work briefly, keep the state in objects."], on: ["sel"], o: {"mem":{"l":"The rules","c":["10,000 threads","selector and state per client","one thread"],"hl":[2]}},
+      f: [["sel","mem","good","selector and state per client"]], note: "select → recv → buffer → message → send → select", m: ["10,000 threads","selector and state per client","one thread"],
+      table: [["Situation","Do this"],["`BlockingIOError`","not an error: wait for the selector"],["`b\"\"`","`unregister`, then `close`"],["`send` takes only a part","`outbuf` and `EVENT_WRITE` until it is empty"],["client is silent","`last_heard` and an appointment in the loop"],["file, DNS, calculation","thread or process"],["real project","`asyncio.start_server`"]] },
+  ],
+  code: { title: 'PYTHON', name: "one_thread.py", local: "sockets and threads", src: `# One thread, many stations: callbacks, a state per client, slow receivers
+import selectors
+import socket
+import threading
+
+sel = selectors.DefaultSelector()
+clients, log = set(), []
+
+class Client:
+    def __init__(self, sock):
+        self.sock, self.inbuf, self.outbuf = sock, b"", bytearray()
+
+    def ready(self, events):
+        if events & selectors.EVENT_WRITE:
+            self.push()
+        if events & selectors.EVENT_READ:
+            data = self.sock.recv(4096)               # cannot wait: the selector said so
+            if not data:
+                return self.close()
+            self.inbuf += data
+            *lines, self.inbuf = self.inbuf.split(b"\\n")
+            for line in lines:
+                log.append(line)
+                for c in clients:                     # everybody gets it, no locks necessary
+                    c.outbuf += line.upper() + b"\\n"
+                    c.push()
+
+    def push(self):
+        if self.outbuf:
+            try:
+                n = self.sock.send(self.outbuf)       # perhaps only a part
+                del self.outbuf[:n]
+            except BlockingIOError:
+                pass
+        wanted = selectors.EVENT_READ | (selectors.EVENT_WRITE if self.outbuf else 0)
+        sel.modify(self.sock, wanted, self.ready)
+
+    def close(self):
+        sel.unregister(self.sock)
+        self.sock.close()
+        clients.discard(self)
+
+def on_accept(events):
+    sock, _ = server.accept()
+    sock.setblocking(False)
+    c = Client(sock)
+    clients.add(c)
+    sel.register(sock, selectors.EVENT_READ, c.ready)
+
+server = socket.create_server(("127.0.0.1", 0))
+server.setblocking(False)
+sel.register(server, selectors.EVENT_READ, on_accept)
+stop = threading.Event()
+
+def loop():
+    while not stop.is_set():
+        for key, events in sel.select(timeout=0.05):
+            key.data(events)
+
+t = threading.Thread(target=loop)                      # only so that the program can play the stations itself
+t.start()
+
+quiet, other = socket.socketpair()
+quiet.setblocking(False)
+try:
+    quiet.recv(1)
+except BlockingIOError as e:
+    print("nothing there:", type(e).__name__)
+quiet.close(); other.close()
+
+def read_until(i, wanted):                             # everybody hears everything: skip the others
+    while (line := readers[i].readline().strip()) != wanted:
+        pass
+    return line
+
+address = server.getsockname()
+stations = [socket.create_connection(address, timeout=5) for _ in range(50)]
+readers = [s.makefile("rb") for s in stations]
+for i, s in enumerate(stations):
+    s.sendall(b"hello %d\\n" % i)
+    read_until(i, b"HELLO %d" % i)                     # wait until the server knows this one
+stations[0].sendall(b"sto")                            # half a message ...
+stations[1].sendall(b"calm\\n")                         # ... somebody else in between
+print("station 49 hears:", read_until(49, b"CALM"))
+stations[0].sendall(b"rm\\n")
+print("station 49 hears:", read_until(49, b"STORM"))
+stop.set(); t.join()
+print("threads for", len(clients), "clients: 1 | messages:", len(log), log[-2:])
+for s in stations:
+    s.close()`, out: `nothing there: BlockingIOError
+station 49 hears: b'CALM'
+station 49 hears: b'STORM'
+threads for 50 clients: 1 | messages: 52 [b'calm', b'storm']
+` },
+  codes: [{ title: 'PYTHON', name: "mini_loop.py", local: "sockets", src: `# An event loop in 25 lines: yield means “wake me when this socket is ready”
+import selectors
+import socket
+from collections import deque
+
+class Loop:
+    def __init__(self):
+        self.sel, self.ready, self.waiting = selectors.DefaultSelector(), deque(), 0
+
+    def spawn(self, gen):
+        self.ready.append(gen)
+
+    def run(self):
+        while self.ready or self.waiting:
+            while self.ready:
+                gen = self.ready.popleft()
+                try:
+                    sock, event = next(gen)            # runs up to the next yield
+                except StopIteration:
+                    continue                           # this one is finished
+                self.sel.register(sock, event, gen)
+                self.waiting += 1
+            for key, _ in self.sel.select() if self.waiting else []:
+                self.sel.unregister(key.fileobj)
+                self.waiting -= 1
+                self.ready.append(key.data)            # goes on in the next round
+
+def read_line(sock):
+    line = b""
+    while not line.endswith(b"\\n"):
+        yield sock, selectors.EVENT_READ               # asyncio: await
+        chunk = sock.recv(1)
+        if not chunk:
+            break
+        line += chunk
+    return line.decode().strip()
+
+def write(sock, text):
+    data = text.encode() + b"\\n"
+    while data:
+        yield sock, selectors.EVENT_WRITE
+        data = data[sock.send(data):]
+
+def server(sock):
+    while line := (yield from read_line(sock)):        # reads like the version with threads
+        print("  server got", line)
+        yield from write(sock, "ok " + line)
+    sock.close()
+
+def station(name, sock, values):
+    for v in values:
+        yield from write(sock, f"{name}={v}")
+        answer = yield from read_line(sock)
+        results.append((name, answer))
+    sock.close()
+
+results, loop = [], Loop()
+for name, values in {"pier": [12.5, 12.6], "buoy": [9.1]}.items():
+    a, b = socket.socketpair()
+    a.setblocking(False); b.setblocking(False)
+    loop.spawn(server(b))
+    loop.spawn(station(name, a, values))
+loop.run()
+print(sorted(results))`, out: `  server got buoy=9.1
+  server got pier=12.5
+  server got pier=12.6
+[('buoy', 'ok buoy=9.1'), ('pier', 'ok pier=12.5'), ('pier', 'ok pier=12.6')]
+` }],
+  quiz: [["What does `BlockingIOError` from a non-blocking `recv` mean?",["The connection is broken","At the moment nothing is there, ask again later","The other side has closed"],1,"Closed would be b\"\". The selector tells you when it is worth asking again."],["Why is `EVENT_WRITE` registered only while something remains to be sent?",["It is not allowed together with EVENT_READ","It costs a system call","A socket is almost always ready to write, the loop would turn at 100 %"],2,"select would return at once each time."],["A callback calls a blocking database query of 2 seconds. What happens?",["All clients wait 2 seconds","Only this client waits","The selector switches to another thread"],0,"There is only one thread. So no callback may block."]],
+  cheat: ["`sock.setblocking(False)`: `recv`, `send`, `accept` never wait; “not now” = `BlockingIOError`, closed = `b\"\"`.","`sel = selectors.DefaultSelector()`; `register(sock, EVENT_READ, data)`; `for key, events in sel.select(timeout)`.","State per client: `inbuf`, `outbuf`, `last_heard`; upper limits for both buffers.","Sending: `n = sock.send(outbuf); del outbuf[:n]`; `EVENT_WRITE` only while there is a rest.","Closing: first `sel.unregister(sock)`, then `sock.close()`.","Time: `select` waits at most until the next appointment (heap, `monotonic`).","Never block in the loop: files, DNS, calculations → `asyncio.to_thread` or a process.","`yield` “wake me when it is ready” → `await`; epoll reports only the ready ones, `select` looks at all."],
+}),
+/* == end selectors-nonblocking == */
 };

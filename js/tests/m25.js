@@ -212,4 +212,258 @@ class Station:
         return len(self.open)`],
 ],
 /* == end sockets-python == */
+/* == selectors-nonblocking == */
+'selectors-nonblocking': [
+  ["m", "Why can one thread serve thousands of connections?", ["Most of them wait most of the time, and the system reports which are ready","Because Python switches off the GIL for sockets","Because each connection gets its own core","Because TCP bundles the connections"], 0, "The work is small, only the waiting has to be shared."],
+  ["m", "What does a non-blocking `recv` do when no data is there?", ["It returns `b\"\"`","It raises `BlockingIOError` at once","It waits for one second","It returns `None`"], 1, "`b\"\"` would mean that the other side has closed."],
+  ["m", "What is wrong with asking all sockets again and again in a loop?", ["Sockets become invalid by it","The order gets lost","The processor works at 100 % without doing anything useful","It is forbidden with TCP"], 2, "Busy waiting. The selector sleeps until something really happens."],
+  ["m", "What does `sel.select(timeout=1)` return if nothing happens?", ["`None`","A `TimeoutError`","All registered sockets","An empty list after about a second"], 3, "So the loop gets a chance to do what is due."],
+  ["m", "What does “ready to read” mean?", ["The next `recv` will not wait","A complete message has arrived","At least 4096 bytes are there","The connection is new"], 0, "It can also return `b\"\"`, since a closed connection counts as ready as well."],
+  ["m", "What does readiness of a listening socket mean?", ["The server is overloaded","A client is waiting to be accepted","All clients have gone","The port has become free"], 1, "`accept` would not wait now."],
+  ["m", "What is the advantage of `epoll` over `select`?", ["It encrypts","It works on every system","It reports only the ready sockets instead of going through all of them each time","It needs no registration"], 2, "With 10,000 quiet connections this is the decisive difference."],
+  ["m", "Where does half a message of a client stay in a server with one thread?", ["In a global variable","In a local variable of the callback","In the selector itself","In an object that belongs to this client"], 3, "The callback has to return at once, so local variables are lost."],
+  ["m", "When should `EVENT_WRITE` be registered?", ["Only as long as something remains to be sent","Always, together with `EVENT_READ`","Only when connecting","Never, `send` cannot fail"], 0, "A socket is almost always ready to write, otherwise the loop would never sleep."],
+  ["m", "`sock.send(data)` returns 65536 for 200,000 bytes. What do you do?", ["Raise an error","Keep the rest and send it when there is room again","Send everything once more","Nothing, the system sends the rest"], 1, "`send` takes only what fits into the buffer of the system."],
+  ["m", "A client never reads its messages. What happens without a limit?", ["TCP deletes old messages","The client is disconnected automatically","The send buffer for it grows in the memory of the server","The selector reports an error"], 2, "Backpressure: limit, discard or disconnect."],
+  ["m", "What happens if a callback calls `time.sleep(2)`?", ["Only this client waits","The selector starts a second thread","The callback is interrupted","All clients wait two seconds"], 3, "There is only one thread, and nobody takes it away from the callback."],
+  ["m", "How do time limits work in an event loop?", ["`select` waits at most until the next appointment, then what is due is executed","Each socket has a thread for its clock","By signals of the operating system","By `time.sleep` in each callback"], 0, "The appointments lie in a heap, sorted by time."],
+  ["m", "Why `time.monotonic()` for appointments?", ["It is more precise than nanoseconds","It never jumps when the clock is set","It counts only while the process is working","It returns whole numbers"], 1, "With `time.time()` an adjustment could trigger or delay all time limits."],
+  ["m", "Why does an event loop not help with reading files?", ["Files cannot be opened in it","Files are always read completely","Files always count as ready, but reading can block","Only one file may be open"], 2, "So `asyncio` gives them to a thread."],
+  ["m", "What is the relation between generators and event loops?", ["Generators run in threads of their own","The loop needs generators to sort sockets","Generators make sockets non-blocking","A generator can pause at a point where it has to wait and be continued later"], 3, "That is what became `async` and `await`."],
+  ["m", "Why are no locks needed between two callbacks?", ["Only one runs at a time, and it is not interrupted by another","Because dicts are locked","Because each callback works on copies","Because the GIL has been switched off"], 0, "Across an `await` others may run, there the data can change."],
+  ["m", "What do you do first when a client has closed (`b\"\"`)?", ["`sel.modify(sock, EVENT_WRITE)`","`sel.unregister(sock)`, then `sock.close()`","Nothing, the selector notices it","Call `recv` again"], 1, "A closed socket that is still registered leads to errors or to an endless loop."],
+  ["m", "How do you notice that something blocks the event loop?", ["By a `BlockingIOError`","By many open files","Timers come late, and callbacks take longer than some milliseconds","By a high number of clients"], 2, "`asyncio` reports slow callbacks in debug mode."],
+  ["m", "When are threads the better choice?", ["With 50,000 quiet connections","For heavy calculations","Whenever memory is scarce","With few connections and libraries that block"], 3, "The code stays simple, and a waiting thread does not hinder the others."],
+  ["o", `def f():
+    x = yield 1
+    print("got", x, end=" ")
+    yield 2
+g = f()
+print(next(g), end=" "); print(g.send("a"))`, ["1 got None 2","1 got a 2","got a 1 2","1 2 got a"], 1, "The generator pauses at yield and goes on there with its variables."],
+  ["o", `from collections import deque
+def task(n, k):
+    for i in range(k):
+        out.append(f"{n}{i}"); yield
+out, q = [], deque([task("a", 2), task("b", 3)])
+while q:
+    t = q.popleft()
+    try: next(t); q.append(t)
+    except StopIteration: pass
+print(" ".join(out))`, ["a0 b0 a1 b1 b2","a0 a1 b0 b1 b2","a0 b0 b1 b2 a1","a0 b0 a1 b1"], 0, "Each runs up to its next yield, then the other gets its turn."],
+  ["o", `def inner():
+    a = yield "need"
+    return a * 2
+def outer():
+    r = yield from inner()
+    yield r
+g = outer()
+print(next(g), g.send(21))`, ["need 21","None 42","need 42","42 need"], 2, "yield from passes everything through and gives back the return value of the inner one."],
+  ["o", `import heapq
+t = []
+for when, name in ((5, "c"), (1, "a"), (3, "b")): heapq.heappush(t, (when, name))
+now = 3
+due = []
+while t and t[0][0] <= now: due.append(heapq.heappop(t)[1])
+print(due, t[0][0] - now)`, ["['a'] 0","['c', 'a', 'b'] 0","['b', 'a'] 2","['a', 'b'] 2"], 3, "What is due comes in the order of time, and select may then sleep for 2."],
+  ["o", `out = bytearray(b"abcdefgh")
+def send(data): return min(3, len(data))
+calls = 0
+while out:
+    n = send(out); del out[:n]; calls += 1
+print(calls)`, ["3","1","8","2"], 0, "3, 3 and 2 bytes. Each time only as much as fits."],
+  ["o", `import selectors
+r, w = selectors.EVENT_READ, selectors.EVENT_WRITE
+both = r | w
+print(bool(both & w), bool(r & w), both & ~w == r)`, ["True True True","True False True","False False True","True False False"], 1, "The events are bits that can be combined and tested."],
+  ["o", `buffers = {}
+got = []
+for who, data in [(7, b"te"), (8, b"x\\n"), (7, b"mp\\nz")]:
+    buffers[who] = buffers.get(who, b"") + data
+    *lines, buffers[who] = buffers[who].split(b"\\n")
+    got += [(who, l) for l in lines]
+print(got, buffers[7])`, ["[(7, b'te'), (8, b'x'), (7, b'mp')] b'z'","[(8, b'x'), (7, b'mp')] b'z'","[(8, b'x'), (7, b'temp')] b'z'","[(7, b'temp'), (8, b'x')] b''"], 2, "A buffer for each client, so nothing gets mixed."],
+  ["o", `import socket
+a, b = socket.socketpair()
+a.setblocking(False)
+try:
+    a.recv(10)
+except BlockingIOError:
+    print("not now", end=" ")
+b.close()
+print(a.recv(10))
+a.close()`, ["not now BlockingIOError","b'' b''","not now None","not now b''"], 3, "After closing, the socket answers for ever with the empty sign.", {"local":"sockets"}],
+  ["o", `import selectors, socket
+sel = selectors.DefaultSelector()
+a, b = socket.socketpair()
+sel.register(a, selectors.EVENT_READ, "station")
+print(len(sel.select(timeout=0.05)), end=" ")
+b.sendall(b"x")
+print([k.data for k, e in sel.select(timeout=2)])
+sel.close(); a.close(); b.close()`, ["0 ['station']","1 ['station']","0 [b'x']","0 []"], 0, "First nothing, then the entry with the data attached by you.", {"local":"sockets"}],
+  ["o", `import selectors, socket
+sel = selectors.DefaultSelector()
+a, b = socket.socketpair()
+sel.register(a, selectors.EVENT_READ | selectors.EVENT_WRITE)
+[(k, e)] = sel.select(timeout=2)
+print(e == selectors.EVENT_WRITE)
+sel.close(); a.close(); b.close()`, ["False","True","ValueError","TimeoutError"], 1, "Nothing to read, but room for writing: almost always the case.", {"local":"sockets"}],
+  ["o", `import socket
+a, b = socket.socketpair()
+a.setblocking(False)
+total = 0
+try:
+    while True: total += a.send(b"x" * 100_000)
+except BlockingIOError:
+    print("full", total > 0)
+a.close(); b.close()`, ["full False","OSError","full True","It never ends"], 2, "Nobody reads. When the buffer of the system is full, the answer is “not now”.", {"local":"sockets"}],
+  ["o", `import selectors, socket
+sel = selectors.DefaultSelector()
+a, b = socket.socketpair()
+sel.register(a, selectors.EVENT_READ)
+b.sendall(b"hello")
+n = [len(sel.select(timeout=1)) for _ in range(3)]
+a.recv(100)
+print(n, len(sel.select(timeout=0.05)))
+sel.close(); a.close(); b.close()`, ["[1, 0, 0] 0","[1, 1, 1] 1","[0, 0, 1] 0","[1, 1, 1] 0"], 3, "It is reported as long as something is there to read, not only once.", {"local":"sockets"}],
+  ["t", "Explain in your own words how an event loop works.", "All sockets are non-blocking. The loop registers those it is waiting for with a selector, together with the code to be continued. Then it calls `select`, which sleeps until at least one socket is ready or the next timer is due. For each ready one the loop continues the waiting piece of code until it has to wait again, then it takes the next one. After that everything begins anew. So one thread keeps thousands of operations under way, since most of them only wait. The condition is that no piece of code blocks or calculates for long."],
+  ["t", "What are the consequences of a blocking call in an event loop, and how do you find it?", "As long as it lasts, no other callback runs: no connection is served, no timer fires, new clients wait. The processor may be almost idle, which misleads people. Typical causes are DNS lookups, reading files, synchronous database drivers or `requests` in a coroutine. I find it by measuring the duration of callbacks, by the debug mode of `asyncio`, which reports everything above 100 ms, or by a timer whose lateness I record. The remedy is an asynchronous library, a thread with `asyncio.to_thread`, or a process for calculations."],
+  ["t", "How do you deal with a receiver that is slower than the sender?", "A non-blocking `send` takes only what fits into the buffer of the system. I keep the rest in a buffer per client and register `EVENT_WRITE` until it is empty. This buffer needs an upper limit, otherwise a client that does not read fills the memory. Beyond it there are several answers, depending on the task: read no more from the source until there is room, discard old messages if only the newest counts, or close the connection. In `asyncio` this is what `await writer.drain()` is for. This control is called backpressure."],
+  ["t", "Compare `select`, `epoll` and `kqueue`.", "All three answer the question which sockets are ready. With `select` the program passes the whole list with each call, and the system goes through all of them; that grows with the number of connections, and the number is limited. With `epoll` on Linux and `kqueue` on macOS and BSD sockets are registered once; the system notes events as they come and returns only the ready ones. The effort therefore depends on the activity. In Python `selectors.DefaultSelector` chooses the best one available. On Windows this is only `select`, which is why `asyncio` uses IOCP there."],
+  ["t", "What is the difference between readiness and completion?", "With readiness the system reports that an operation would not have to wait at the moment, and the program carries it out itself, as with `epoll`. With completion the program orders the operation including the target buffer, and the system reports when it is finished, as with IOCP on Windows or `io_uring` on Linux. The first fits non-blocking sockets well, but not files, since these always count as ready. The second works for files too. `asyncio` hides the difference behind the same interface with different loops."],
+  ["t", "How did generators lead to `async` and `await`?", "A server with callbacks tears a sequence of steps into many functions, and the state has to be moved into objects. A generator can pause in the middle of a function and keeps its local variables. If it yields the socket for which it is waiting, a loop can register it, run others meanwhile, and continue it later. With `yield from` such functions can be nested and return values. `asyncio` was first built in exactly this way; `async def` and `await` then gave the same mechanism its own syntax, so that coroutines cannot be confused with normal generators."],
+  ["t", "When do you use threads, when an event loop, when processes?", "Threads if the number of connections is moderate and the libraries block: the code is simple, and a waiting thread releases the GIL. An event loop if there are thousands of connections that mostly wait and asynchronous libraries exist for everything; it saves memory and most locks. Processes if much is calculated in Python, since then neither of the others uses several cores in the usual build. They are often combined: several processes with one loop each, and in the loop a small pool of threads for calls that block."],
+  ["t", "Which state does a server with one thread have to keep for each client?", "The buffer with what has been read but is not yet a complete message, the buffer with what is still to be sent, the state of the protocol, for example whether the client has logged in, and the time at which it was last heard from. In a thread much of this would be in local variables. I put it into an object that is attached to the registration in the selector. Both buffers need upper limits. When the connection is closed, the object is removed from all collections, otherwise the memory grows with every client that has ever been there."],
+  ["t", "How would you disconnect stations that have been silent for 90 seconds, with 10,000 connections?", "Each client notes the time of its last message with `time.monotonic()`. I do not need a timer per client; a single recurring appointment every ten seconds goes through all of them and closes those that have been silent for too long. Going through 10,000 entries takes a millisecond or so. With many more I would keep them ordered by the last message in an `OrderedDict` and look only at the front. In addition the protocol gets a sign of life, so that quiet but healthy stations are not disconnected."],
+  ["t", "Why does nobody write their servers with `selectors` directly, and what is it good for nevertheless?", "Because a real server needs much more: timers, cancelling, error handling, TLS, clean closing, support for different systems. `asyncio` or servers such as uvicorn bring all this tested. Directly it is useful for small tools without dependencies, for example a program that watches several pipes and sockets at the same time, as `subprocess.communicate` does. Above all it is the model with which behaviour can be explained: why a blocking call stops everything, why `await` is a point at which others run, and why slow receivers need limits."],
+  ["c", "A small scheduler", "Write `run(tasks)`: `tasks` is a dict name → generator. A generator yields a number of seconds to pause (0 is allowed) and may `return` a value. Simulate the time (no real waiting): at each moment continue the task whose wake-up time is the earliest; with equal times the one that has been waiting for longer (at the start: order of the dict). Send the current time into the generator with `send` (the first call with `next`). Return `(end time, results)` with a dict name → return value; a task that raises gets the exception object as its result and does not stop the others.", `def run(tasks):
+    results = {}
+    for name, gen in tasks.items():
+        try:
+            while True: next(gen)
+        except StopIteration as e: results[name] = e.value
+    return 0, results`, `log = []
+def t(name, *pauses):
+    for p in pauses:
+        now = yield p
+        log.append((now, name))
+    return name.upper()
+end, res = run({"a": t("a", 2, 2), "b": t("b", 1, 1, 1), "c": t("c")})
+assert log == [(1, "b"), (2, "a"), (2, "b"), (3, "b"), (4, "a")], log
+assert end == 4 and res == {"a": "A", "b": "B", "c": "C"}
+log.clear(); run({"x": t("x", 0, 0), "y": t("y", 0, 0)}); assert [n for _, n in log] == ["x", "y", "x", "y"], "take turns"
+def bad():
+    yield 1; raise ValueError("no")
+end, res = run({"bad": bad(), "ok": t("ok", 5)})
+assert end == 5 and isinstance(res["bad"], ValueError) and res["ok"] == "OK"
+assert run({}) == (0, {})`, `import heapq
+def run(tasks):
+    now, order, results, heap = 0, 0, {}, []
+    for name, gen in tasks.items():
+        heap.append((0, order, name, gen, None))
+        order += 1
+    while heap:
+        now, _, name, gen, value = heapq.heappop(heap)
+        try:
+            pause = next(gen) if value is None else gen.send(now)
+        except StopIteration as e:
+            results[name] = e.value
+        except Exception as e:
+            results[name] = e
+        else:
+            heapq.heappush(heap, (now + pause, order, name, gen, True))
+            order += 1
+    return now, results`],
+  ["c", "Send with backpressure", "Write the class `Outbox(send, limit)`. `send(data)` is the non-blocking send: it returns the number of bytes taken or raises `BlockingIOError`. `put(data)` queues bytes and immediately tries to send as much as possible. If more than `limit` bytes would then still be waiting, raise `OverflowError` (the object is then `closed`, the buffer is emptied). `writable()` is called when the selector reports room; it goes on sending. The attribute `wants_write` is True exactly while something is waiting. Call `send` again after a partial success until everything is gone or `BlockingIOError` comes. After closing `put` raises ValueError.", `class Outbox:
+    wants_write = closed = False
+    def __init__(self, send, limit): self.send = send
+    def put(self, data): self.send(data)
+    def writable(self): pass`, `class Net:
+    def __init__(self, room): self.room, self.got, self.calls = room, b"", 0
+    def send(self, d):
+        self.calls += 1
+        assert d, "never send nothing"
+        if not self.room: raise BlockingIOError
+        n = min(self.room, len(d), 4); self.room -= n; self.got += bytes(d[:n]); return n
+n = Net(100); o = Outbox(n.send, 10)
+o.put(b"hello world"); assert n.got == b"hello world" and not o.wants_write
+n.room = 5; o.put(b"abcdefgh"); assert n.got.endswith(b"abcde") and o.wants_write
+n.room = 1; o.writable(); assert n.got.endswith(b"abcdef") and o.wants_write
+o.put(b"XY"); assert n.got.endswith(b"abcdef"), "keep the order"
+n.room = 50; o.writable(); assert n.got.endswith(b"abcdefghXY") and not o.wants_write
+c = n.calls; o.writable(); o.put(b""); assert n.calls == c
+n.room = 0; o.put(b"x" * 10); assert o.wants_write
+try: o.put(b"y")
+except OverflowError: assert o.closed and not o.wants_write
+else: raise AssertionError("limit")
+try: o.put(b"z")
+except ValueError: pass
+else: raise AssertionError("closed")`, `class Outbox:
+    def __init__(self, send, limit):
+        self.send, self.limit, self.buffer, self.closed = send, limit, bytearray(), False
+    @property
+    def wants_write(self):
+        return bool(self.buffer)
+    def put(self, data):
+        if self.closed:
+            raise ValueError("closed")
+        self.buffer += data
+        self.writable()
+        if len(self.buffer) > self.limit:
+            self.closed = True
+            self.buffer.clear()
+            raise OverflowError("receiver too slow")
+    def writable(self):
+        while self.buffer:
+            try:
+                n = self.send(self.buffer)
+            except BlockingIOError:
+                return
+            del self.buffer[:n]`],
+  ["c", "A loop with events and time", "Write `loop(select, handlers, timers, until)`. The time comes from `select(timeout)`: it returns `(now, names)`, the current time and the list of ready names, after at most `timeout` seconds. Start at time 0. `handlers`: name → function called without arguments. `timers`: list of `(time, function)`; a function may return a number, then it is due again that many seconds after its planned time. In each round: calculate the timeout until the next timer or `until` (never negative), call `select`, first handlers of the ready names in order, then all due timers in the order of time (with equal times in the order of insertion). Timers due repeatedly in one round run repeatedly. End as soon as `now >= until`, after having executed everything of this round. Return the list of timeouts used.", `def loop(select, handlers, timers, until):
+    used, now = [], 0
+    while now < until:
+        now, names = select(1); used.append(1)
+        for n in names: handlers[n]()
+    return used`, `log = []
+def world(events):
+    events, t = sorted(events), [0]
+    def select(timeout):
+        assert timeout >= 0
+        end = t[0] + timeout; names = []
+        if events and events[0][0] <= end:
+            t[0] = max(t[0], events[0][0])
+            while events and events[0][0] <= t[0]: names.append(events.pop(0)[1])
+        else: t[0] = end
+        return t[0], names
+    return select
+H = {n: (lambda n=n: log.append(n)) for n in "xy"}
+used = loop(world([(3, "x"), (3, "y")]), H, [(5, lambda: log.append("t5")), (2, lambda: log.append("t2"))], 6)
+assert log == ["t2", "x", "y", "t5"] and used == [2, 3, 2, 1], (log, used)
+log.clear(); used = loop(world([]), H, [(1, lambda: log.append("tick") or 2)], 6)
+assert log == ["tick"] * 3 and used == [1, 2, 2, 1], (log, used)
+log.clear(); loop(world([(4, "x")]), H, [(4, lambda: log.append("b")), (4, lambda: log.append("a"))], 4)
+assert log == ["x", "b", "a"], log
+late = iter([(10, [])]); log.clear()
+assert loop(lambda t: next(late), H, [(1, lambda: log.append(1) or 3)], 10) == [1] and log == [1] * 4, log`, `import heapq
+def loop(select, handlers, timers, until):
+    heap, order, used, now = [], 0, [], 0
+    for when, function in timers:
+        heapq.heappush(heap, (when, order, function))
+        order += 1
+    while now < until:
+        next_time = min(until, heap[0][0]) if heap else until
+        timeout = max(0, next_time - now)
+        used.append(timeout)
+        now, names = select(timeout)
+        for name in names:
+            handlers[name]()
+        while heap and heap[0][0] <= now:
+            when, _, function = heapq.heappop(heap)
+            again = function()
+            if again is not None:
+                heapq.heappush(heap, (when + again, order, function))
+                order += 1
+    return used`],
+],
+/* == end selectors-nonblocking == */
 };
