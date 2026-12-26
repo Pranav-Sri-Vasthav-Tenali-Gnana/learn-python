@@ -1145,4 +1145,228 @@ with_aiohttp good 39, at once at most 10, failed [('p7', 'ClientResponseError')]
   cheat: ["`async with httpx.AsyncClient(timeout=10) as c: r = await c.get(url)`; one client for all tasks.","aiohttp: `async with session.get(url) as r: await r.json()`; `ClientTimeout(total=20)`, `TCPConnector(limit_per_host=10)`.","At once: `asyncio.Semaphore(n)` around the call, time limits inside.","Per second: `start = max(now, next); next = start + 1/rate; await asyncio.sleep(start - now)`.","Failures: catch expected ones in the task and return them; never swallow `CancelledError`.","Very many: `Queue(maxsize=100)`, n workers, write results immediately; `queue.shutdown()` from 3.13 on.","429 → pause for all, observe `Retry-After`; workers = rate × duration.","Synchronous program: `ThreadPoolExecutor(10).map(fetch, urls)` with a shared `httpx.Client`."],
 }),
 /* == end aiohttp-clients == */
+/* == tls-certificates == */
+'tls-certificates': lesson({
+  min: 32,
+  learn: ["Say what TLS protects and what it does not","Explain a chain of certificates up to a trusted root","Read the usual certificate errors and repair the cause","Use a private CA without switching checking off","Set up mutual TLS with ssl contexts","Watch over the expiry of certificates"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","checks before it speaks"],["cert","Certificate","file","name, key, signature"],["ca","CA","key","who vouches for it?"],["ctx","SSL context","filter","the rules of checking"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "verify=False", h: "What is so bad about this one word?", 
+      p: ["The new server of the harbour has an address inside the company network, `https://store.harbour.internal`. `gull` calls it and gets `CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate`. The first answer on the internet says: `verify=False`. It works, the warning is hidden, and the matter is forgotten. A year later a security test finds that anybody in the harbour Wi-Fi can put themselves between station and server, read all measurements and the access token with them, and send wrong ones.",
+          "The connection was encrypted the whole time, but with the wrong one. Encryption without checking is a sealed letter to an unknown recipient. The error message was not an obstacle but a correct statement: “I do not know the one who vouches for this server.” The right answer is one line too: tell the client whom to trust. In this lesson we see what a certificate says, how it is checked, and what each of the usual errors wants to tell you."],
+      c: ["warn","verify=False encrypts, but for whoever happens to be there."], bad: ["client"], o: {"mem":{"l":"verify=False","c":["verify=False","somebody in the Wi-Fi answers","encrypted, with the wrong one"],"hl":[2]}},
+      f: [["client","mem","bad","somebody in the Wi-Fi answers"]], note: "ssl.SSLCertVerificationError: unable to get local issuer certificate", m: ["verify=False","somebody in the Wi-Fi answers","encrypted, with the wrong one"] },
+    { tag: "THEORY", n: "What TLS promises", h: "What does the s in https do?", 
+      p: ["TLS lies between the socket and your protocol. It promises three things. Nobody can read along. Nobody can change something without it being noticed. And you are talking to the one whose name you called. The first two need keys that both sides agree on at the beginning, the third needs a certificate. The handshake does both: the client says what it can do and sends its half of a key, the server answers with its half, its certificate, and a signature that proves it owns the key belonging to it.",
+          "With TLS 1.3 this costs one round trip, with 1.2 two. Everything older than 1.2 counts as broken, and Python refuses it by default. What TLS does not hide: which address you are talking to, usually also the name, and how much you send. And what it does not promise: that the server is honest. A fraudulent site can have a perfectly valid certificate for its own name. The lock says who, not how good."],
+      c: ["key","Nobody reads, nobody changes, and the name is right. Nothing more, but nothing less."], on: ["client"], o: {"mem":{"l":"What TLS promises","c":["client: my half of the key","server: its half, certificate, signature","from here on encrypted"],"hl":[2]}},
+      f: [["client","mem","good","server: its half, certificate, signature"]], note: "with ctx.wrap_socket(sock, server_hostname=\"store.harbour.internal\") as tls: …", m: ["client: my half of the key","server: its half, certificate, signature","from here on encrypted"], hub: [["rest","dns-tcp-tls"]] },
+    { tag: "THEORY", n: "The chain", h: "Why do I believe a stranger’s certificate?", 
+      p: ["A certificate is a small signed document: “This public key belongs to `api.example`, valid until 3 March, signed: Issuer X.” So the question moves on: who is X, and who vouches for X? Again a certificate, signed by a root. A root signs itself, and there is no proof for it any more, only a decision: it lies in a list on your computer, delivered with the operating system or with the package `certifi`. About 150 roots are in there, and you trust them all.",
+          "When checking, the client goes up the chain: is each signature right, is each certificate valid today, may the issuer issue certificates at all, does it end at a root from my list? And finally the most important question: does the name I called appear in the certificate? This last check is separate and was forgotten in early programs. Without it any valid certificate would do, including the one of the attacker for their own domain."],
+      c: ["key","Signature by signature up to a root you know. And then the name still has to be right."], on: ["ca"], o: {"mem":{"l":"The chain","c":["store.harbour.internal","signed by Harbour CA","Harbour CA is in my list"],"hl":[2]}},
+      f: [["ca","mem","good","signed by Harbour CA"]], note: "chain: server → intermediate → root (in the list)", m: ["store.harbour.internal","signed by Harbour CA","Harbour CA is in my list"],
+      table: [["Question","Error if not"],["Do I know the root?","`unable to get local issuer certificate`"],["Is it valid today?","`certificate has expired`"],["Is the name in it?","`Hostname mismatch`"],["Signed by a CA at all?","`self-signed certificate`"]] },
+    { tag: "CONCEPT", n: "The context", h: "Where are the rules for checking?", 
+      p: ["In Python all settings stand in an `ssl.SSLContext`. `ssl.create_default_context()` gives you a sensible one for clients: checking is compulsory, the name is compared, TLS 1.2 at least, the roots of the system are loaded. From it you make encrypted sockets with `wrap_socket`, and you can pass it to all libraries: `httpx.Client(verify=ctx)`, `aiohttp.TCPConnector(ssl=ctx)`, `urllib.request.urlopen(url, context=ctx)`, `asyncio.open_connection(..., ssl=ctx)`. Create it once, loading the roots takes several milliseconds.",
+          "Never create a context with bare settings of your own, and never copy lines such as `ctx.check_hostname = False` from the internet. For a server there is `create_default_context(ssl.Purpose.CLIENT_AUTH)`: “I am a server and check clients”; the name confuses everybody at first. It needs a certificate and a private key, `load_cert_chain(\"server.crt\", \"server.key\")`. In practice, though, a proxy such as nginx or Caddy or the load balancer usually does TLS in front of your Python program."],
+      c: ["key","create_default_context once, then pass it on. It holds all the rules."], on: ["ctx"], o: {"mem":{"l":"The context","c":["ctx = create_default_context()","httpx, aiohttp, urllib, asyncio","the same rules everywhere"],"hl":[2]}},
+      f: [["ctx","mem","good","httpx, aiohttp, urllib, asyncio"]], note: "ctx = ssl.create_default_context(); client = httpx.Client(verify=ctx)", m: ["ctx = create_default_context()","httpx, aiohttp, urllib, asyncio","the same rules everywhere"] },
+    { tag: "PROBLEM", n: "Reading errors", h: "Which message means what?", 
+      p: ["“unable to get local issuer certificate”: the chain does not end at a root you know. Either it is a private CA that you have to load, or the server is configured wrongly and does not send its intermediate certificate. Browsers often fetch it themselves or remember it, Python does not; so “it works in the browser” proves nothing. “self-signed certificate”: somebody made it themselves, or a program in between, a company proxy or a virus scanner, opens the connection and presents its own.",
+          "“certificate has expired” means what it says, or your clock is wrong, popular on small devices after a power failure. “Hostname mismatch”: you called by IP address or by a short name, but the certificate contains the full one. `openssl s_client -connect host:443 -servername host -showcerts` shows what the server really sends. First look, then act. And with every one of these messages the check has done its work: it was right to say no."],
+      c: ["key","Unknown issuer: load the CA or complete the chain. Mismatch: call by the right name."], bad: ["cert"], o: {"mem":{"l":"Reading errors","c":["works in the browser, not in Python","the intermediate certificate is missing","repair the server"],"hl":[2]}},
+      f: [["cert","mem","bad","the intermediate certificate is missing"]], note: "openssl s_client -connect store.harbour.internal:443 -servername store.harbour.internal", m: ["works in the browser, not in Python","the intermediate certificate is missing","repair the server"] },
+    { tag: "SOLUTION", n: "A CA of your own", h: "How do I do it right in the company?", 
+      p: ["For names that exist only in your network no public CA issues a certificate. So the company runs one itself, a private CA. Its root certificate is not secret, it may be distributed, and every client gets it: `ctx.load_verify_locations(\"harbour-ca.pem\")`. That is the line that belonged in place of `verify=False`. The private key of the CA on the other hand is the most precious secret of the house: whoever has it can issue a certificate for any name.",
+          "For `httpx` you pass the context, for `requests` the path, `verify=\"harbour-ca.pem\"`. Without a change to the code it works with environment variables: `SSL_CERT_FILE` for everything that is based on Python’s default context, `REQUESTS_CA_BUNDLE` for `requests`. Or you install the root in the operating system and use the package `truststore`, which asks this. One note for private CAs: since Python 3.13 checking is stricter, and old, sloppily made certificates without the prescribed extensions are refused. Issue them anew rather than weakening the check."],
+      c: ["key","Do not switch off the check, extend the list: load_verify_locations."], on: ["ca"], o: {"mem":{"l":"A CA of your own","c":["private CA","its root certificate to all clients","checking stays on, everything works"],"hl":[2]}},
+      f: [["ca","mem","good","its root certificate to all clients"]], note: "ctx = ssl.create_default_context(); ctx.load_verify_locations(\"harbour-ca.pem\")", m: ["private CA","its root certificate to all clients","checking stays on, everything works"] },
+    { tag: "CONCEPT", n: "Both sides", h: "How does the server know who is calling?", 
+      p: ["Normally only the server identifies itself; the client comes later with a password or a token. With mutual TLS, mTLS, the client also presents a certificate. The server demands it with `ctx.verify_mode = ssl.CERT_REQUIRED` and checks it against its CA. For stations in the harbour this is ideal: each has its own key that never leaves it, there is no common password, and a stolen station is blocked individually. Between services in a data centre it is widespread too.",
+          "On the client: `ctx.load_cert_chain(\"pier.crt\", \"pier.key\")`. On the server `getpeercert()` then tells who it is, for example `pier` in the name. Notice: a valid certificate says who somebody is, not what they may do. This check remains your task. And a surprise with TLS 1.3: the client regards the handshake as finished before the server has checked its certificate. The refusal therefore arrives only at the first reading, not when connecting. Whoever looks only at the connecting wrongly believes that all is well."],
+      c: ["key","Server: CERT_REQUIRED and a CA. Client: load_cert_chain. Who is not yet what may."], on: ["ctx"], o: {"mem":{"l":"Both sides","c":["client shows “pier”","server checks against its CA","getpeercert() → who, then: what may it do?"],"hl":[2]}},
+      f: [["ctx","mem","good","server checks against its CA"]], note: "ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=\"harbour-ca.pem\"); ctx.verify_mode = ssl.CERT_REQUIRED", m: ["client shows “pier”","server checks against its CA","getpeercert() → who, then: what may it do?"] },
+    { tag: "PROBLEM", n: "Expired", h: "Why did everything fail at midnight?", 
+      p: ["Expired certificates have brought down large services again and again: everything works, and at one second all clients refuse. Certificates are becoming ever shorter-lived. Since March 2026 public ones are valid for at most 200 days, from March 2027 for 100, from 2029 for 47. So renewing by hand with an entry in the calendar is over. Automation is the answer, the protocol for it is called ACME, and tools such as Certbot or Caddy speak it with Let’s Encrypt.",
+          "But automatic systems fail silently as well, for example because the renewed file is there but the server has never read it again. Therefore watch from outside: connect every day, read `notAfter`, and warn if less than a third of the lifetime is left. With `ssl.cert_time_to_seconds` this is ten lines. Watch precisely what the clients see, not the file on the disk. And do not forget the private ones: the root of the company, issued for ten years, runs out some day too."],
+      c: ["key","Renew automatically, watch from outside, warn early."], bad: ["cert"], o: {"mem":{"l":"Expired","c":["renewed on the disk","the server still uses the old one","the client sees: expired"],"hl":[2]}},
+      f: [["cert","mem","bad","the server still uses the old one"]], note: "days = (ssl.cert_time_to_seconds(cert[\"notAfter\"]) - time.time()) / 86400", m: ["renewed on the disk","the server still uses the old one","the client sees: expired"] },
+    { tag: "PROBLEM", n: "The private key", h: "What if it is in the repository?", 
+      p: ["The certificate is public, the key belonging to it is not. Whoever has it can pretend to be your server. So it does not belong in the repository, not in a container image, and not in an email. File permissions so that only the server process can read it, `chmod 600`, or a secret store. If it did get out, deleting is not enough: a new key, a new certificate, and have the old one revoked. Revoking works only moderately well in practice, which is one of the reasons for the short lifetimes.",
+          "One consolation comes from the way keys are agreed on today: for each connection both sides generate fresh ones and throw them away afterwards. Whoever steals the key of the server later cannot read recorded old connections with it; this is called forward secrecy. TLS 1.3 always does it. And new versions of OpenSSL additionally agree on a key in a way that is meant to withstand quantum computers, without your having to do anything. Keep OpenSSL up to date, then you get such things as a gift."],
+      c: ["key","Certificate public, key secret. If it leaks: new key, not only a deleted file."], bad: ["cert"], o: {"mem":{"l":"The private key","c":["server.key in the repository","anybody can play the server","new key, new certificate, revoke the old one"],"hl":[2]}},
+      f: [["cert","mem","bad","anybody can play the server"]], note: "-----BEGIN PRIVATE KEY-----   →   never into Git", m: ["server.key in the repository","anybody can play the server","new key, new certificate, revoke the old one"] },
+    { tag: "TRADE-OFF", n: "Who does TLS", h: "In Python or in front of it?", 
+      p: ["For a web service on the internet let a proxy do it: Caddy, nginx, Traefik or the load balancer of the cloud. It renews certificates, knows HTTP/2 and 3, and is hardened. Behind it your program speaks plain HTTP on `127.0.0.1`. If the way from the proxy to the program leads through a network, though, encrypt there too: “internal” is no protection, as the harbour Wi-Fi has shown. In clusters a service mesh often does this, with mTLS, invisible to your program.",
+          "As a client you have TLS in Python itself, always. So here it is worth knowing the context. When is switching off the check all right? In a test against your own computer perhaps, but even there a CA for tests is hardly more work: the package `trustme` makes one in three lines, and `mkcert` for the browser. Then the test runs through the same code as production, and no switch is left lying around that somebody turns by mistake."],
+      c: ["key","Server: let a proxy do it. Client: a context. Tests: a CA for tests, not verify=False."], on: ["ctx"], o: {"mem":{"l":"Who does TLS","c":["test with verify=False","the switch gets into production","trustme: a real CA for tests"],"hl":[2]}},
+      f: [["ctx","mem","good","the switch gets into production"]], note: "ca = trustme.CA(); cert = ca.issue_cert(\"localhost\"); ca.configure_trust(ctx)", m: ["test with verify=False","the switch gets into production","trustme: a real CA for tests"] },
+    { tag: "CASE", n: "The way out of verify=False", h: "How do you get rid of it?", 
+      p: ["We search for `verify=False`, `CERT_NONE` and `check_hostname = False`, and find eleven places. Three are tests. Four go to the storage server: here the CA of the company was missing; now one function `make_context()` loads it, and all clients get it from there. Two call by IP address: we enter the name. One goes to a printer with a self-made certificate from 2014 that cannot be changed: here we load exactly this one certificate as trusted, and it is checked against nothing else.",
+          "The last one was the interesting one. The server was configured wrongly, its intermediate certificate was missing. In the browser nobody noticed, and three teams had switched checking off independently of one another. One line in the configuration of the server, and all eleven places were clean. So that it stays that way, a rule of the linter now forbids `verify=False`: Ruff reports it as `S501`. And the access token that had travelled over the unchecked connection for a year? It was replaced the same day."],
+      c: ["key","Each verify=False has a cause that can be repaired. And afterwards a linter rule."], on: ["ca"], o: {"mem":{"l":"The way out of verify=False","c":["11 × verify=False","missing CA, IP instead of name, incomplete chain","one make_context() for all"],"hl":[2]}},
+      f: [["ca","mem","good","missing CA, IP instead of name, incomplete chain"]], note: "ruff check --select S501", m: ["11 × verify=False","missing CA, IP instead of name, incomplete chain","one make_context() for all"],
+      table: [["Cause","Repair"],["private CA","`load_verify_locations`"],["IP or short name","call by the name in the certificate"],["intermediate is missing","configure the server"],["self-signed device","trust exactly this certificate"],["test","CA for tests, `trustme`"]] },
+    { tag: "INTERVIEW", n: "What the check does", h: "“Why not simply verify=False?”", 
+      p: ["The answer in two sentences: encryption protects only if I know with whom I am encrypting. Without checking, somebody in between can terminate the connection, read everything, and pass it on, and neither side notices. Then show that you know the right way: private root into the context, complete the chain, use the right name. If you add that you would change the tokens that had travelled over it, you have understood what the error means.",
+          "Follow-ups: “What is checked?” Signatures up to a known root, the period of validity, the name. “Difference between certificate and key?” One public, one secret. “What is mTLS?” The client identifies itself with a certificate too. “What does TLS not hide?” Address, usually the name, amount and time. “Works in the browser, not in Python?” Very often a missing intermediate certificate. “How do you avoid an expiry?” Renew automatically and watch from outside."],
+      c: ["key","Without checking you are encrypting for the attacker. Then name the right way."], on: ["client"], o: {"mem":{"l":"What the check does","c":["“verify=False helps”","man in the middle","load the CA, repair the chain, new tokens"],"hl":[2]}},
+      f: [["client","mem","good","man in the middle"]], note: "signature chain + validity + name = check", m: ["“verify=False helps”","man in the middle","load the CA, repair the chain, new tokens"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["TLS promises that nobody reads along, nobody changes anything, and that the name is right. The last one is proved by a certificate, a chain of signatures up to a root in your list. All the rules stand in a context: create it once with `create_default_context`, add your own CA if necessary, and pass it to every client. A certificate error is a statement about a cause, not an obstacle.",
+          "Private keys stay private, renewal runs automatically, and somebody watches the expiry from outside. If both sides have to identify themselves, mTLS is the clean way. With this the way from the byte to the secure request is complete. In the last lesson of the module we use it all to read pages that were made for people and not for programs, web scraping, and ask not only how that works, but also when you may."],
+      c: ["key","Create the context once, keep checking on, extend the list, watch the expiry."], on: ["ctx"], o: {"mem":{"l":"The rules","c":["CERTIFICATE_VERIFY_FAILED","read the cause","CA, name, chain or clock"],"hl":[2]}},
+      f: [["ctx","mem","good","read the cause"]], note: "ctx = ssl.create_default_context(cafile=\"harbour-ca.pem\")", m: ["CERTIFICATE_VERIFY_FAILED","read the cause","CA, name, chain or clock"],
+      table: [["Need","Tool"],["client","`ssl.create_default_context()`"],["private CA","`ctx.load_verify_locations(…)`, `SSL_CERT_FILE`"],["server","`create_default_context(Purpose.CLIENT_AUTH)`, `load_cert_chain`"],["mTLS","server `CERT_REQUIRED`, client `load_cert_chain`"],["look","`openssl s_client -connect … -showcerts`"],["expiry","`ssl.cert_time_to_seconds(cert[\"notAfter\"])`"]] },
+  ],
+  code: { title: 'PYTHON', name: "own_ca.py", lib: "cryptography", src: `# A private CA, a server, a client: every usual certificate error, without a network
+import datetime as dt
+import ssl
+import tempfile
+from pathlib import Path
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization as ser
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+folder = tempfile.TemporaryDirectory()
+F, NOW = Path(folder.name), dt.datetime.now(dt.timezone.utc)
+
+def issue(name, issuer=None, ca=False, days=(-1, 90)):
+    key = ec.generate_private_key(ec.SECP256R1())
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+    by_name, by_key = (issuer[0].subject, issuer[1]) if issuer else (subject, key)
+    usage = {k: False for k in ("content_commitment", "key_encipherment", "data_encipherment",
+                                "key_agreement", "encipher_only", "decipher_only")}
+    cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(by_name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(NOW + dt.timedelta(days=days[0])).not_valid_after(NOW + dt.timedelta(days=days[1]))
+            .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False)
+            .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=ca, crl_sign=ca, **usage), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(by_key.public_key()), critical=False)
+            .sign(by_key, hashes.SHA256()))
+    pem = cert.public_bytes(ser.Encoding.PEM)
+    secret = key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption())
+    path = F / f"{len(list(F.iterdir()))}.pem"
+    path.write_bytes(secret + pem)                       # both in one file, only for this experiment
+    public = path.with_suffix(".crt")
+    public.write_bytes(pem)
+    return cert, key, path, public
+
+def talk(client_ctx, server_ctx, name):
+    """A whole TLS conversation in memory: what one writes, the other reads."""
+    a, b = ssl.MemoryBIO(), ssl.MemoryBIO()
+    client = client_ctx.wrap_bio(a, b, server_hostname=name)
+    server = server_ctx.wrap_bio(b, a, server_side=True)
+    steps = {"client": [client.do_handshake, lambda: client.write(b"temp=12.5"), lambda: client.read(100)],
+             "server": [server.do_handshake, lambda: server.read(100), lambda: server.write(b"ok")]}
+    log, answer = [], None
+    for _ in range(20):
+        for side, todo in steps.items():
+            while todo:
+                try:
+                    answer = todo[0]()
+                    log.append(side)
+                    todo.pop(0)
+                except ssl.SSLWantReadError:
+                    break                                 # waits for the other side
+                except ssl.SSLCertVerificationError as e:
+                    return f"{side} refuses: {e.verify_message}"
+                except ssl.SSLError as e:
+                    return f"{side} hears after {log.count(side)} step(s): {e.reason}"
+    peer = server.getpeercert()
+    who = dict(x[0] for x in peer["subject"])["commonName"] if peer else "nobody in particular"
+    return f"{client.version()}, the server knows: {who}"
+
+NAME = "store.harbour.internal"
+root = issue("Harbour CA", ca=True)
+good, old = issue(NAME, root), issue(NAME, root, days=(-90, -1))
+alone, other = issue(NAME), issue("evil.example", root)
+pier = issue("pier", root)
+
+def server(who, demand=False):
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=root[3])
+    ctx.load_cert_chain(who[2])
+    if demand:
+        ctx.verify_mode = ssl.CERT_REQUIRED
+    return ctx
+
+plain = ssl.create_default_context()                      # knows only the public roots
+ours = ssl.create_default_context(cafile=root[3])         # knows Harbour CA
+print("CA unknown     ", talk(plain, server(good), NAME))
+print("CA loaded      ", talk(ours, server(good), NAME))
+print("short name     ", talk(ours, server(good), "store"))
+print("expired        ", talk(ours, server(old), NAME))
+print("self-signed    ", talk(ours, server(alone), NAME))
+
+blind = ssl.create_default_context()
+blind.check_hostname = False                              # what verify=False does
+blind.verify_mode = ssl.CERT_NONE
+print("verify=False   ", talk(blind, server(other), NAME), "<- that was evil.example!")
+
+print("mTLS without   ", talk(ours, server(good, demand=True), NAME))
+ours.load_cert_chain(pier[2])
+print("mTLS with pier ", talk(ours, server(good, demand=True), NAME))
+folder.cleanup()`, out: `CA unknown      client refuses: self-signed certificate in certificate chain
+CA loaded       TLSv1.3, the server knows: nobody in particular
+short name      client refuses: Hostname mismatch, certificate is not valid for 'store'.
+expired         client refuses: certificate has expired
+self-signed     client refuses: self-signed certificate
+verify=False    TLSv1.3, the server knows: nobody in particular <- that was evil.example!
+mTLS without    server hears after 0 step(s): PEER_DID_NOT_RETURN_A_CERTIFICATE
+mTLS with pier  TLSv1.3, the server knows: pier
+` },
+  codes: [{ title: 'PYTHON', name: "contexts.py", local: "ssl", src: `# What is set in a context, a check for weakened ones, and a look at the expiry
+import ssl
+
+def weak_points(ctx):
+    if ctx.verify_mode != ssl.CERT_REQUIRED:
+        yield "certificate is not checked"
+    if not ctx.check_hostname:
+        yield "name is not compared"
+    if ctx.minimum_version < ssl.TLSVersion.TLSv1_2:
+        yield "outdated TLS version allowed"
+
+client = ssl.create_default_context()
+blind = ssl.create_default_context()
+try:
+    blind.verify_mode = ssl.CERT_NONE
+except ValueError as e:
+    print("Python resists:", e)
+blind.check_hostname = False
+blind.verify_mode = ssl.CERT_NONE
+for name, ctx in {"default": client, "verify=False": blind}.items():
+    print(f"{name:12} {ctx.verify_mode.name:14} weak points: {list(weak_points(ctx))}")
+print("server:", ssl.create_default_context(ssl.Purpose.CLIENT_AUTH).verify_mode.name, "(clients need no certificate by default)")
+
+def expiry(cert, now):
+    begin, end = (ssl.cert_time_to_seconds(cert[k]) for k in ("notBefore", "notAfter"))
+    left, life = end - now, end - begin
+    state = "EXPIRED" if left <= 0 else "renew!" if left < life / 3 else "fine"
+    return f"{state:8} {left / 86400:6.1f} of {life / 86400:.0f} days left"
+
+now = ssl.cert_time_to_seconds("Dec 26 12:00:00 2026 GMT")
+for host, begin, end in [
+    ("gull.example", "Dec  1 00:00:00 2026 GMT", "Mar  1 00:00:00 2027 GMT"),
+    ("store.harbour.internal", "Oct 10 00:00:00 2026 GMT", "Jan  8 00:00:00 2027 GMT"),
+    ("old.example", "Sep 20 00:00:00 2026 GMT", "Dec 25 23:59:59 2026 GMT"),
+]:
+    print(f"{host:24}", expiry({"notBefore": begin, "notAfter": end}, now))`, out: `Python resists: Cannot set verify_mode to CERT_NONE when check_hostname is enabled.
+default      CERT_REQUIRED  weak points: []
+verify=False CERT_NONE      weak points: ['certificate is not checked', 'name is not compared']
+server: CERT_NONE (clients need no certificate by default)
+gull.example             fine       64.5 of 90 days left
+store.harbour.internal   renew!     12.5 of 90 days left
+old.example              EXPIRED    -0.5 of 97 days left
+` }],
+  quiz: [["What is the danger of `verify=False`?",["The data is sent unencrypted","The connection is encrypted, but perhaps with an attacker in between","The connection becomes slower"],1,"Without checking the certificate you do not know with whom you agreed on the key."],["A private CA has signed the server. What is the right thing to do in the client?",["Load its root certificate into the context","Set `check_hostname = False`","Copy the private key of the server"],0,"`ctx.load_verify_locations(\"ca.pem\")`: the check stays on, the list gets longer."],["The page works in the browser, Python reports “unable to get local issuer certificate”. A frequent cause?",["Python does not know TLS 1.3","The password is wrong","The server does not send its intermediate certificate"],2,"Browsers often add it themselves. `openssl s_client -showcerts` shows what is sent."]],
+  cheat: ["Client: `ctx = ssl.create_default_context()`; private CA: `ctx.load_verify_locations(\"ca.pem\")`; pass it on: `httpx.Client(verify=ctx)`.","Never `verify=False`, `CERT_NONE`, `check_hostname = False`; Ruff reports it (`S501`).","Checked are: signatures up to a known root, validity, name.","`unable to get local issuer` → load the CA or complete the chain · `Hostname mismatch` → right name · `expired` → renew, check the clock.","Look: `openssl s_client -connect host:443 -servername host -showcerts`.","Server: `create_default_context(ssl.Purpose.CLIENT_AUTH)` + `load_cert_chain(crt, key)`; better a proxy in front.","mTLS: server `verify_mode = CERT_REQUIRED`, client `load_cert_chain`; who ≠ may. A refusal shows only when reading (TLS 1.3).","Key never into Git; renew automatically (ACME); measure `notAfter` from outside every day."],
+}),
+/* == end tls-certificates == */
 };

@@ -1165,4 +1165,181 @@ async def first_good(calls, delay):
         await asyncio.gather(*left, return_exceptions=True)`],
 ],
 /* == end aiohttp-clients == */
+/* == tls-certificates == */
+'tls-certificates': [
+  ["m", "What is the real danger of `verify=False`?", ["You no longer know with whom you are encrypting, somebody in between can read everything","The data is sent as plain text","The server refuses the connection","The connection falls back to HTTP/1.0"], 0, "Encryption without checking protects only against passive listeners."],
+  ["m", "What does TLS promise?", ["That the server is honest","That nobody reads or changes the data and that the name of the other side is right","That nobody sees which address you talk to","That the data arrives"], 1, "A fraudulent site can have a valid certificate for its own name."],
+  ["m", "What is in a certificate?", ["The private key of the server","The password of the CA","A name, a public key, a period of validity, and the signature of an issuer","The data of the connection"], 2, "It is public. The private key belonging to it stays on the server."],
+  ["m", "Why does your computer trust a root certificate?", ["Because it was signed by another CA","Because it is especially long","Because the server says so","Because it lies in a list that was delivered with the system or a package"], 3, "A root signs itself. There is no further proof, only the decision for the list."],
+  ["m", "What must be checked besides the chain and validity?", ["That the called name appears in the certificate","That the certificate is in English","That the server runs Linux","That the port is 443"], 0, "Otherwise any valid certificate for any other domain would do."],
+  ["m", "A private CA has signed the internal server. What do you do in the client?", ["`verify=False`","`ctx.load_verify_locations(\"ca.pem\")`","Copy the private key of the CA","Use HTTP"], 1, "The check stays switched on, only the list grows."],
+  ["m", "It works in the browser, in Python: “unable to get local issuer certificate”. Frequent cause?", ["Python is too old for HTTPS","The certificate has expired","The server does not send its intermediate certificate, and the browser gets it by itself","The port is wrong"], 2, "`openssl s_client -showcerts` shows what is really sent."],
+  ["m", "What does “Hostname mismatch” mean?", ["The certificate has expired","DNS is broken","The CA is unknown","The name you called is not in the certificate"], 3, "Often you call by an IP address or a short name."],
+  ["m", "A small device reports “certificate is not yet valid” for all sites after a power failure. Cause?", ["Its clock is wrong","The Wi-Fi is too slow","All sites have been hacked","TLS 1.3 is missing"], 0, "Validity is compared with the clock of the device."],
+  ["m", "What is `ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)` for?", ["For clients that call servers","For a server","For self-signed certificates","For tests without checking"], 1, "The purpose names what is to be checked: clients."],
+  ["m", "What is mutual TLS?", ["Two encryptions one after the other","TLS over UDP","The client identifies itself with a certificate too","Client and server share a key file"], 2, "The server needs `CERT_REQUIRED` and a CA to check against."],
+  ["m", "A client has a valid certificate with the name “pier”. What does that prove?", ["That it may do everything","That it is not infected","That its password is right","Who it is; what it may do you have to check separately"], 3, "Authentication is not authorisation."],
+  ["m", "With mTLS and TLS 1.3 the certificate of the client is missing. When does the client notice?", ["Only at the first reading after the handshake","At DNS","Already when creating the context","Never"], 0, "For the client the handshake is finished before the server has checked."],
+  ["m", "What belongs in a Git repository?", ["The private key, if the repository is private","At most the public root certificate of your CA","The key of the CA","All of it, encrypted with base64"], 1, "Whoever has a private key can pretend to be its owner."],
+  ["m", "A private key has leaked. What is to be done?", ["Delete the file from the repository","Change the password of the server","Create a new key and certificate and have the old one revoked","Wait until it expires"], 2, "It is in the history and in copies. Deleting makes nothing undone."],
+  ["m", "How should you watch over the expiry of certificates?", ["With an entry in the calendar","By looking at the file on the disk","Not at all, automation never fails","Connect regularly from outside, read `notAfter`, warn early"], 3, "The file may be new while the server still uses the old one."],
+  ["m", "What does “forward secrecy” mean?", ["If the server’s key is stolen later, recorded connections still cannot be decrypted","Data is sent in advance","The key is valid for ever","The certificate is renewed automatically"], 0, "For each connection fresh keys are generated and then discarded."],
+  ["m", "Who usually does TLS for a Python web service on the internet?", ["Each function by itself","A proxy such as nginx or Caddy, or the load balancer","The database","The browser alone"], 1, "They also take care of renewal and of HTTP/2 and 3."],
+  ["m", "How do you test HTTPS code cleanly?", ["With `verify=False`","Only in production","With a CA for tests, for example from `trustme`","With HTTP instead of HTTPS"], 2, "Then the same code with checking runs in the test."],
+  ["m", "Which environment variable makes Python’s default context use another file with roots?", ["`PYTHONPATH`","`HTTPS_PROXY`","`TLS_VERIFY`","`SSL_CERT_FILE`"], 3, "For `requests` it is `REQUESTS_CA_BUNDLE`."],
+  ["o", `import ssl
+c = ssl.create_default_context()
+print(c.verify_mode.name, c.check_hostname)`, ["CERT_REQUIRED True","CERT_OPTIONAL True","CERT_NONE False","CERT_REQUIRED False"], 0, "The default for clients checks everything.", {"local":"ssl"}],
+  ["o", `import ssl
+c = ssl.create_default_context()
+try:
+    c.verify_mode = ssl.CERT_NONE
+    print("off")
+except ValueError:
+    print("refused", c.verify_mode.name)`, ["off","refused CERT_REQUIRED","refused CERT_NONE","SSLError"], 1, "As long as the name is to be compared, checking cannot be switched off.", {"local":"ssl"}],
+  ["o", `import ssl
+c = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+print(c.verify_mode.name, c.check_hostname)`, ["CERT_REQUIRED True","CERT_REQUIRED False","CERT_NONE False","CERT_OPTIONAL False"], 2, "A server does not demand a certificate from clients by default.", {"local":"ssl"}],
+  ["o", `import ssl
+a = ssl.cert_time_to_seconds("Jan  1 00:00:00 2027 GMT")
+b = ssl.cert_time_to_seconds("Mar  1 00:00:00 2027 GMT")
+print((b - a) / 86400)`, ["60.0","5097600.0","2.0","59.0"], 3, "January has 31 days, February 28 in 2027.", {"local":"ssl"}],
+  ["o", `import ssl
+E = ssl.SSLCertVerificationError
+print(issubclass(E, ssl.SSLError), issubclass(E, OSError), issubclass(E, ValueError))`, ["True True True","True True False","True False True","False True False"], 0, "So a broad `except ValueError` can swallow a certificate error too.", {"local":"ssl"}],
+  ["o", `import ssl
+c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+print(c.verify_mode.name, c.check_hostname, len(c.get_ca_certs()))`, ["CERT_NONE False 0","CERT_REQUIRED True 0","CERT_REQUIRED True 150","CERT_OPTIONAL True 0"], 1, "It checks, but knows no roots yet: nothing would be accepted.", {"local":"ssl"}],
+  ["o", `import ssl
+c = ssl.create_default_context()
+print(c.minimum_version >= ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3 > ssl.TLSVersion.TLSv1_2)`, ["False True","True False","True True","False False"], 2, "Older versions than 1.2 are refused by default.", {"local":"ssl"}],
+  ["o", `import ssl
+pem = ssl.DER_cert_to_PEM_cert(b"abc")
+print(pem.splitlines())`, ["['abc']","['-----BEGIN PRIVATE KEY-----', 'YWJj', '-----END PRIVATE KEY-----']","['YWJj']","['-----BEGIN CERTIFICATE-----', 'YWJj', '-----END CERTIFICATE-----']"], 3, "PEM is only base64 between two lines. It is not encrypted.", {"local":"ssl"}],
+  ["o", `cert = {"subject": ((("countryName", "IN"),), (("commonName", "pier"),)), "subjectAltName": (("DNS", "a.example"), ("DNS", "b.example"))}
+print(dict(x[0] for x in cert["subject"])["commonName"], [v for k, v in cert["subjectAltName"] if k == "DNS"])`, ["pier ['a.example', 'b.example']","IN ['a.example']","pier ['DNS', 'DNS']","KeyError"], 0, "This is the shape of getpeercert(): tuples in tuples."],
+  ["o", `def match(name, pattern):
+    if not pattern.startswith("*."): return name == pattern
+    first, _, rest = name.partition(".")
+    return bool(first) and rest == pattern[2:]
+print(match("a.x.org", "*.x.org"), match("a.b.x.org", "*.x.org"), match("x.org", "*.x.org"))`, ["True True True","True False False","True True False","True False True"], 1, "A wildcard replaces exactly one part of the name."],
+  ["o", `import hashlib, hmac
+pinned = hashlib.sha256(b"cert of the printer").hexdigest()
+seen = [b"cert of the printer", b"another cert"]
+print([hmac.compare_digest(hashlib.sha256(c).hexdigest(), pinned) for c in seen])`, ["[True, True]","[False, False]","[True, False]","[False, True]"], 2, "A fingerprint accepts exactly this certificate and no other."],
+  ["o", `life = [398, 200, 100, 47]
+print([round(d * 2 / 3) for d in life], sum(3650 / d for d in life[-1:]) > 70)`, ["[265, 133, 67, 31] False","[133, 67, 33, 16] True","[398, 200, 100, 47] True","[265, 133, 67, 31] True"], 3, "After two thirds one renews. With 47 days that is more than 70 certificates in ten years."],
+  ["t", "Why is `verify=False` dangerous although the connection is encrypted?", "Encryption protects the content from everybody except the partner with whom the keys were agreed on. Without checking the certificate I do not know who that is. Somebody who controls the Wi-Fi, DNS or a router can answer in the name of the server, decrypt everything, read or change it, and pass it on through a second connection. Neither side notices anything. In this way passwords and tokens can be stolen. The right solution is to repair the cause: load the private CA, complete the chain, or use the right name. Afterwards I replace secrets that travelled over such connections."],
+  ["t", "How does a client check the certificate of a server?", "The server sends its certificate and the intermediate ones. The client builds a chain from it up to a root that lies in its list of trusted ones. It checks each signature, each period of validity against its clock, and whether the issuers are allowed to issue certificates. Then it compares the called name with the names in the certificate. Finally the server proves in the handshake with a signature that it has the private key belonging to it, since the certificate itself is public and could be copied by anyone. If one check fails, the connection is broken off before data flows."],
+  ["t", "Your program reports `CERTIFICATE_VERIFY_FAILED`. How do you proceed?", "I read the exact reason in the message. For “unable to get local issuer certificate” I look with `openssl s_client -showcerts` whether the server sends the complete chain; if not, the server has to be repaired. If it is a private CA, I load its root into the context. For “Hostname mismatch” I check by which name I am calling. For “expired” I check the certificate and the clock of the computer. For “self-signed” I ask who is really answering, for example a company proxy. I never switch the check off, not even for a short time, since such things stay."],
+  ["t", "What is mTLS, and when would you use it?", "In mutual TLS the client also identifies itself with a certificate, which the server checks against a CA. This replaces shared passwords or tokens: the private key never leaves the client, and each client can be blocked individually. It suits communication between services, devices such as measuring stations, and partners with whom one exchanges data by machine. The effort lies in issuing, distributing and renewing the certificates, so it needs automation. It proves the identity; what this identity may do has to be checked by the application. For normal users in a browser it is too cumbersome."],
+  ["t", "How do you run a private CA responsibly?", "The key of the root is kept offline or in a hardware module and signs only an intermediate CA, which issues the certificates for servers. The root certificate is distributed to all clients, by system management or in base images. Certificates are short-lived and renewed automatically, for example by ACME with a tool such as step-ca. If possible the CA is limited to internal names, so that a theft does not make it possible to imitate the whole internet. There is a list of what has been issued, and a plan for replacing the root before it expires."],
+  ["t", "Describe the difference between certificate, public key and private key.", "The two keys belong together mathematically: what is signed with the private one can be checked with the public one. The private one stays on the server and proves its identity. The public one may be known to everyone, but by itself says nothing about whom it belongs to. That is what the certificate is for: a document that links the public key with a name and a period, signed by a CA. So certificates can be passed on without risk, while the private key must never appear in repositories, images or logs. If it leaks, a new pair is needed."],
+  ["t", "How do you prevent an outage caused by an expired certificate?", "First automation: certificates are issued and renewed by a tool, long before they expire, and the server reads the new ones without manual work. Second, monitoring from outside: a job connects every day to each host as a client would, reads the date of expiry, and reports if less than a third of the lifetime remains. This finds cases in which the file was renewed but the service was not reloaded. Third, a list of all certificates, including internal ones, clients, and the CA itself. Since lifetimes are becoming ever shorter, renewing by hand is no longer realistic."],
+  ["t", "Where do you terminate TLS, at the proxy or in the application?", "For services on the internet I let a proxy or load balancer do it: it is proven, renews certificates, and supports HTTP/2 and 3. The application behind it speaks HTTP, at best only on the same machine. If the way from there leads through a network, I encrypt this section as well, often with mTLS, since internal networks are not automatically trustworthy. In the application itself I terminate TLS if it has to know the identity of the client certificate directly, or if there is no proxy, as on a device. The application must trust forwarded headers only from the proxy."],
+  ["t", "How do you find and remove all places where checking is switched off?", "I search for `verify=False`, `CERT_NONE`, `check_hostname = False`, `ssl=False` and environment variables that have the same effect. For each place I find out the cause, usually a private CA, a call by IP, or an incomplete chain, and repair it there. All clients get their context from one common function that loads the CA. For tests I use a CA for tests. Then I switch on a rule of the linter, such as `S501` in Ruff, so that nothing new is added. Secrets that were sent over unchecked connections are replaced."],
+  ["t", "What does TLS not protect against?", "Not against a dishonest or hacked server: it says who, not how trustworthy. Not against errors in the application, such as injection or missing permissions. Addresses, usually the name of the host, and the amount and time of the traffic remain visible to observers. After decryption, at the proxy or in logs, the data lies there in plain text. If the computer of one side is infected or an additional root has been installed there, somebody can read along. And if a private key is stolen, the thief can pretend to be the server until the certificate is no longer valid."],
+  ["c", "Does the name match?", "Write `name_matches(host, names)` as a client checks it. `names` are the DNS entries of the certificate. Upper and lower case do not matter, one dot at the end of `host` is ignored. An entry `*.example.org` matches exactly one non-empty further part in front (`a.example.org`, not `example.org`, not `a.b.example.org`). `*` is valid only as the complete first part and only if at least two further parts follow (`*.org` and `a*.example.org` never match anything). If `host` is an IP address (use `ipaddress`), DNS entries never match, not even an identical text. Empty hosts: False.", `def name_matches(host, names):
+    import fnmatch
+    return any(fnmatch.fnmatch(host, n) for n in names)`, `M = name_matches
+assert M("api.example.org", ["x.org", "api.example.org"]) and M("API.Example.org.", ["api.EXAMPLE.org"])
+assert M("a.example.org", ["*.example.org"]) and not M("example.org", ["*.example.org"])
+assert not M("a.b.example.org", ["*.example.org"]) and not M(".example.org", ["*.example.org"])
+assert not M("example.org", ["*.org"]) and not M("abc.example.org", ["a*.example.org"]) and not M("a.b.org", ["a.*.org"])
+assert not M("10.0.0.1", ["10.0.0.1"]) and not M("10.0.0.1", ["*.0.0.1"]) and not M("::1", ["::1"])
+assert not M("evil-example.org", ["example.org"]) and not M("a[b].example.org", ["a[b].example.com"])
+assert not M("", ["", "*.example.org"]) and not M("x", []) and M("localhost", ["localhost"])`, `import ipaddress
+def name_matches(host, names):
+    host = host.lower().removesuffix(".")
+    if not host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    first, _, rest = host.partition(".")
+    for name in names:
+        name = name.lower()
+        if "*" not in name:
+            if name == host:
+                return True
+            continue
+        star, _, tail = name.partition(".")
+        if star == "*" and "*" not in tail and "." in tail and first and rest == tail:
+            return True
+    return False`],
+  ["c", "Check a chain", "Certificates are dicts with `subject`, `issuer`, `begin`, `end` (numbers), `ca` (bool), `key`, `signed_by` (key of the issuer). Write `check(chain, roots, now)`. `chain[0]` is the certificate of the server, the others are intermediate ones in any order, perhaps with superfluous ones. `roots` is a list of trusted certificates. Return \"ok\" or the first reason: go from the server upwards; for each certificate (the root included) first check `begin <= now <= end`, otherwise \"expired\" or \"not yet valid\". Then look for the issuer: a certificate whose `subject` equals `issuer`, whose `key` equals `signed_by`, and which has `ca` True, first in `roots`, then in the intermediate ones. Found in the roots: check its time, done. None found: \"self-signed\" if `subject == issuer` and `signed_by == key`, otherwise \"unknown issuer\". Loops must not run for ever (\"unknown issuer\").", `def check(chain, roots, now):
+    return "ok" if chain[-1]["issuer"] in [r["subject"] for r in roots] else "unknown issuer"`, `def C(s, i, k, by, ca=False, b=0, e=100): return dict(subject=s, issuer=i, key=k, signed_by=by, ca=ca, begin=b, end=e)
+root = C("Root", "Root", "R", "R", True); mid = C("Mid", "Root", "M", "R", True); leaf = C("srv", "Mid", "S", "M")
+assert check([leaf, mid], [root], 50) == "ok" and check([leaf, C("X", "Y", "x", "y", True), mid], [root], 50) == "ok"
+assert check([leaf], [root], 50) == "unknown issuer", "intermediate is missing"
+assert check([leaf, mid], [], 50) == "unknown issuer" and check([leaf], [mid], 50) == "ok"
+assert check([C("srv", "srv", "S", "S")], [root], 50) == "self-signed"
+assert check([leaf, mid], [root], 101) == "expired" and check([C("srv", "Mid", "S", "M", b=60), mid], [root], 50) == "not yet valid"
+assert check([leaf, mid], [C("Root", "Root", "R", "R", True, e=40)], 50) == "expired", "the root too"
+assert check([C("evil", "srv", "E", "S"), leaf, mid], [root], 50) == "unknown issuer", "srv is no CA"
+assert check([C("srv", "Mid", "S", "fake"), mid], [root], 50) == "unknown issuer", "wrong signature"
+a, b = C("A", "B", "a", "b", True), C("B", "A", "b", "a", True); assert check([C("s", "A", "s", "a"), a, b], [root], 50) == "unknown issuer"`, `def check(chain, roots, now):
+    def time(c):
+        return "expired" if now > c["end"] else "not yet valid" if now < c["begin"] else None
+    def issuer(c, among):
+        for x in among:
+            if x["ca"] and x["subject"] == c["issuer"] and x["key"] == c["signed_by"]:
+                return x
+    current, middle = chain[0], list(chain[1:])
+    while True:
+        if problem := time(current):
+            return problem
+        if root := issuer(current, roots):
+            return time(root) or "ok"
+        above = issuer(current, middle)
+        if above is None:
+            itself = current["subject"] == current["issuer"] and current["signed_by"] == current["key"]
+            return "self-signed" if itself else "unknown issuer"
+        middle.remove(above)
+        current = above`],
+  ["c", "Find switched-off checks", "Write `find_unsafe(source)`. Search Python source with `ast` and return a sorted list `(line, what)`: `\"verify\"` for a keyword argument `verify=False` in any call; `\"ssl\"` for a keyword argument `ssl=False`; `\"hostname\"` for an assignment of `False` to an attribute `check_hostname`; `\"mode\"` for an assignment of an attribute or name `CERT_NONE` (such as `ssl.CERT_NONE`) to an attribute `verify_mode`; `\"unverified\"` for every use of an attribute or name `_create_unverified_context`. Only real code counts, not comments or strings. For calls the line of the keyword's value counts. Annotated assignments need not be considered.", `def find_unsafe(source):
+    return [(i, "verify") for i, l in enumerate(source.splitlines(), 1) if "verify=False" in l]`, `src = '''import ssl, httpx  # verify=False
+text = "verify=False"
+httpx.get(url,
+          verify = False)
+c = httpx.Client(verify=ctx); d = httpx.Client(verify=0)
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_NONE
+a.verify_mode = CERT_NONE; b.check_hostname = True
+session.get(u, ssl=False)
+ssl._create_default_https_context = ssl._create_unverified_context
+check_hostname = False
+x.check_hostname = y.check_hostname = False
+ctx.verify_mode = ssl.CERT_REQUIRED
+def f(verify=False): pass
+'''
+got = find_unsafe(src)
+assert got == [(4, "verify"), (6, "hostname"), (7, "mode"), (8, "mode"), (9, "ssl"), (10, "unverified"), (12, "hostname"), (12, "hostname")], got
+assert find_unsafe("") == [] and find_unsafe("f(**{'verify': False})") == []`, `import ast
+def find_unsafe(source):
+    out = []
+    def called(node):
+        return node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
+    def is_false(node):
+        return isinstance(node, ast.Constant) and node.value is False
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call):
+            for k in node.keywords:
+                if k.arg in ("verify", "ssl") and is_false(k.value):
+                    out.append((k.value.lineno, k.arg))
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if not isinstance(target, ast.Attribute):
+                    continue
+                if target.attr == "check_hostname" and is_false(node.value):
+                    out.append((node.lineno, "hostname"))
+                if target.attr == "verify_mode" and called(node.value) == "CERT_NONE":
+                    out.append((node.lineno, "mode"))
+        if called(node) == "_create_unverified_context":
+            out.append((node.lineno, "unverified"))
+    return sorted(out)`],
+],
+/* == end tls-certificates == */
 };
