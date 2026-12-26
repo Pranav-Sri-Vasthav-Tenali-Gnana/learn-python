@@ -707,4 +707,237 @@ spec: {minAvailable: 2, selector: {matchLabels: {app: rides}}}` }],
   cheat: ["Pods are exchangeable: no state in memory or on the disk, one image for all environments.","`/livez` asks only itself, `/readyz`: started, not stopping, own pool usable. Startup probe for a slow start.","Memory: limit = request. CPU: request always, a limit only with a reason and ≥ 1.","One process per pod. Connections = pods × processes × pool, below the limit of the database.","HPA: `ceil(pods × actual / target)`, tolerance 10 %, CPU in percent of the **request**, down after 5 minutes.","Services that wait: scale by requests in progress, not by CPU. `maxReplicas` protects the database.","Rollout: `maxUnavailable: 0`, `preStop: {sleep: {seconds: 5}}`, preStop + drain < grace period, PodDisruptionBudget.","Secret = base64, not encrypted. Prefer files and workload identity."],
 }),
 /* == end kubernetes-python == */
+/* == kubernetes-jobs-workers == */
+'kubernetes-jobs-workers': lesson({
+  min: 36,
+  learn: ["Choose between worker, Job and CronJob","Write jobs that may run twice","Know the traps of schedules in a cluster","Run Celery on Kubernetes without losing tasks","Scale workers by the length of the queue","Talk to the cluster from Python and understand operators"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["work","The work","doc","invoices, mails"],["queue","The queue","inbox","waiting jobs"],["job","Job & CronJob","clock","once or on time"],["ctrl","Controller","eye","wanted = real?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Seventeen invoices", h: "Why did one customer get the same letter so often?", 
+      p: ["Every night at two o'clock the bike rental company writes the invoices of the day. This was done by a small loop in the web service: sleep until two, then write. As long as there was one container it worked. On the warm Saturday there were seventeen pods, and each of them had the loop. The first complaint came on Sunday at eight, and by noon there were four thousand.",
+          "Not all work is a request. Some things happen at a time of day, some take an hour, some are to be done soon but not while the customer waits. They do not belong into a web process, which is copied, stopped and moved at will. Kubernetes has a form of its own for each of these: the **worker** which runs all the time, the **Job** that is done once, and the **CronJob** that starts Jobs on a schedule. In all of them the same rule applies, and it was broken here: whatever may run twice will some day run twice."],
+      c: ["key","Work without a request needs a place of its own. In a copied web process it runs once per copy."], on: ["work"], o: {"mem":{"l":"Seventeen invoices","c":["a loop \"at two write invoices\"","17 pods","17 times the same invoice"],"hl":[2]}},
+      f: [["work","mem","good","17 pods"]], note: "while True: await sleep_until(2); write_invoices()   # in each pod", m: ["a loop \"at two write invoices\"","17 pods","17 times the same invoice"] },
+    { tag: "CONCEPT", n: "Three forms", h: "Worker, Job or CronJob?", 
+      p: ["A **worker** is a Deployment like the web service, only without a port: it fetches jobs from a queue, day and night. Good for many small things that come at any time: send a mail, make a picture smaller. A **Job** starts one or more pods, waits until they end with exit code 0, and is finished. Good for something large and rare: a migration, an import, the training of a model. A **CronJob** creates a new Job at given times, like the old `cron`, but in the cluster.",
+          "Take the same image for all of them, with another command: `python -m rides.worker`, `python -m rides.invoices --day 2026-12-25`. So the code fits together, and there is only one thing to build and check. The request for resources differs, though: the nightly report may take 4 GB for ten minutes, and the web service does not have to reserve them the whole day. This separation alone is often worth the move."],
+      c: ["key","Always and small: worker. Once and large: Job. On time: CronJob. One image, different commands."], on: ["job"], o: {"mem":{"l":"Three forms","c":["migration before the rollout","Job: one pod, exit code 0","finished, the pod is gone"],"hl":[2]}},
+      f: [["job","mem","good","Job: one pod, exit code 0"]], note: "args: [\"python\", \"-m\", \"rides.invoices\", \"--day\", \"2026-12-25\"]", m: ["migration before the rollout","Job: one pod, exit code 0","finished, the pod is gone"] },
+    { tag: "THEORY", n: "The Job", h: "What happens when it fails?", 
+      p: ["Only the exit code counts. 0 means done, everything else failed. An exception that nobody catches ends Python with 1, which is right. A `try … except: log` around everything ends with 0, and the Job seems fine although nothing was done. After a failure a new pod is started, with growing pauses of 10, 20, 40 seconds, up to six minutes. `backoffLimit`, 6 by default, says how often. Then the Job stays *Failed*, and somebody should be told.",
+          "Three more numbers belong to each Job. `activeDeadlineSeconds` ends one that hangs. `ttlSecondsAfterFinished` clears away the finished one with its pods, otherwise they pile up for years. And with `podFailurePolicy` you distinguish: if your program ends with 42 for \"the data are wrong\", repeating is useless and the Job fails at once; if the server was taken away, it does not count as an attempt. So give your errors different exit codes, `sys.exit(42)`."],
+      c: ["key","Exit code 0 = done. Swallowed exceptions make a failed Job green. Always set a deadline and a ttl."], on: ["job"], o: {"mem":{"l":"The Job","c":["except Exception: log.error(…)","exit code 0","\"Completed\", but no invoice was written"],"hl":[2]}},
+      f: [["job","mem","good","exit code 0"]], note: "backoffLimit: 3 · activeDeadlineSeconds: 3600 · ttlSecondsAfterFinished: 86400", m: ["except Exception: log.error(…)","exit code 0","\"Completed\", but no invoice was written"] },
+    { tag: "CONCEPT", n: "The CronJob", h: "Which traps does a schedule have?", 
+      p: ["`schedule: \"0 2 * * *\"` means at two o'clock, in the time zone of the control plane, mostly UTC. With `timeZone: \"Europe/Oslo\"` it is what you mean. But 02:30 does not exist on one day in March and comes twice on one in October, so avoid the time between two and three. If the last run still goes on, the next one starts beside it by default, `concurrencyPolicy: Allow`. For invoices take `Forbid`: then the new one is left out. `Replace` ends the old one.",
+          "The documentation says openly that a CronJob starts *about* once: in rare cases twice or not at all, for example when the control plane is just being replaced. `startingDeadlineSeconds: 3600` permits it to catch up for an hour. And a run that did not happen makes no noise. So let the program report success, with a metric `last_success_timestamp` or a call to a monitoring service, and raise an alarm when this is **older** than 26 hours."],
+      c: ["key","timeZone, concurrencyPolicy: Forbid, startingDeadlineSeconds. And an alarm when nothing happened."], on: ["job"], o: {"mem":{"l":"The CronJob","c":["the run takes 70 minutes, schedule every hour","Allow","two at a time, then three …"],"hl":[2]}},
+      f: [["job","mem","good","Allow"]], note: "timeZone: Europe/Oslo · schedule: \"15 4 * * *\" · concurrencyPolicy: Forbid", m: ["the run takes 70 minutes, schedule every hour","Allow","two at a time, then three …"] },
+    { tag: "PROBLEM", n: "Twice", h: "What happens if the Job is killed in the middle?", 
+      p: ["After 1,900 of 4,000 invoices the server is taken away. Kubernetes starts a new pod, which begins at the front: 1,900 customers get a second invoice. No setting of the cluster prevents this, since the cluster does not know what an invoice is. The program must be **idempotent**: running twice has the same effect as running once. For this each piece of work needs a name that is always the same, here the customer and the day.",
+          "A unique key in the database does the rest: `INSERT … ON CONFLICT (customer, day) DO NOTHING`. Whoever writes the row may send the mail, and best through the outbox, in the same transaction. In addition save in small portions, so that a new start does not begin at zero. And take the day as an argument, never `date.today()`: a repetition at half past midnight would otherwise calculate another day, and you could not repeat last Tuesday at all."],
+      c: ["warn","Every job runs twice some day. Without a fixed name for each piece of work the customer notices it."], bad: ["work"], o: {"mem":{"l":"Twice","c":["killed after 1,900 of 4,000, started again","without a key: 1,900 double invoices","with a key: 0"],"hl":[2]}},
+      f: [["work","mem","bad","without a key: 1,900 double invoices"]], note: "INSERT INTO invoice (customer, day, …) VALUES (…) ON CONFLICT DO NOTHING RETURNING id", m: ["killed after 1,900 of 4,000, started again","without a key: 1,900 double invoices","with a key: 0"] },
+    { tag: "SOLUTION", n: "Divide the work", h: "How do ten pods share one Job?", 
+      p: ["4,000 invoices of two seconds each take over two hours. With `parallelism: 10` ten pods run at the same time. How do they know who does what? The simplest way is `completionMode: Indexed`: each pod gets a number, `JOB_COMPLETION_INDEX`, from 0 to `completions` − 1, and takes the customers with `id % 10 == index`. No queue, no agreement, and if pod 7 fails, only a new number 7 is started.",
+          "Do not use Python's `hash()` on texts for that: it is different in each process, on purpose, so that nobody can attack dicts. Two pods would then divide differently, and some customers would be done twice and others not at all. `zlib.crc32(key.encode()) % n` is the same everywhere. If the pieces are of very different sizes, one pod works for an hour while nine are finished. Then a queue is better, from which each fetches the next: `SELECT … FOR UPDATE SKIP LOCKED` in PostgreSQL is enough for this."],
+      c: ["key","Indexed Job: number from JOB_COMPLETION_INDEX, division by a stable remainder. Never by hash()."], on: ["job"], o: {"mem":{"l":"Divide the work","c":["4,000 invoices × 2 s = 133 min","completions 10, parallelism 10","about 14 min, since the shares are not quite equal"],"hl":[2]}},
+      f: [["job","mem","good","completions 10, parallelism 10"]], note: "mine = zlib.crc32(customer.encode()) % total == int(os.environ[\"JOB_COMPLETION_INDEX\"])", m: ["4,000 invoices × 2 s = 133 min","completions 10, parallelism 10","about 14 min, since the shares are not quite equal"] },
+    { tag: "CONCEPT", n: "Celery in the cluster", h: "Which Deployments do you need?", 
+      p: ["Three. The **worker**, as many copies as the load demands. **beat**, the clock of Celery, exactly one: two of them would send each job twice. So `replicas: 1` and `strategy: Recreate`, which stops the old one before the new one starts; or do without it, and let CronJobs put the jobs into the queue. And, if you want, **Flower** or an exporter for the metrics. The broker, Redis or RabbitMQ, is better run by somebody else than by yourself.",
+          "One Deployment **per queue** pays: mails in `fast` with many greenlets and little memory, reports in `heavy` with one process and 4 GB. Otherwise ten reports block all the mails. `--concurrency` must be set, since Celery takes the number of processors as its default, and you know from the second lesson that this is 64. Leave the liveness probe out, or build it with a file that the worker touches at regular intervals: `celery inspect ping` starts a whole Python each time and is slow under load."],
+      c: ["key","Worker n times, beat exactly once with Recreate, one Deployment per queue, concurrency set by hand."], on: ["queue"], o: {"mem":{"l":"Celery in the cluster","c":["reports and mails in one queue","10 reports of 5 minutes","the password mail waits 5 minutes"],"hl":[2]}},
+      f: [["queue","mem","good","10 reports of 5 minutes"]], note: "celery -A rides worker -Q heavy --concurrency=1 --prefetch-multiplier=1", m: ["reports and mails in one queue","10 reports of 5 minutes","the password mail waits 5 minutes"] },
+    { tag: "PROBLEM", n: "The lost task", h: "What happens to a task during a deployment?", 
+      p: ["At SIGTERM Celery stops politely: it fetches nothing new and finishes what is running, without a limit. If the report takes ten minutes and the grace period is 30 seconds, SIGKILL comes. And since Celery confirms a message **before** the work by default, it is gone: no report, no error. With `acks_late=True` it confirms afterwards, and with `task_reject_on_worker_lost=True` the task comes back even if its process was killed. Of course only for tasks that may run twice.",
+          "Give the pod the time it needs: `terminationGracePeriodSeconds: 900` for `heavy`. Since Celery 5.5 there is also a *soft shutdown*, `worker_soft_shutdown_timeout`: it waits so long and then puts unfinished tasks back. With Redis there is one more number, the **visibility timeout** of one hour: whoever has not confirmed by then is considered dead, and the task is given to a second worker, although the first is still working on it. So keep tasks short. A task of two hours is better cut into a hundred small ones."],
+      c: ["warn","Confirmed before the work + SIGKILL = task lost. Confirmed afterwards = perhaps twice. Choose afterwards."], bad: ["queue"], o: {"mem":{"l":"The lost task","c":["report 10 min, grace period 30 s, default settings","SIGKILL","the task has vanished without an error"],"hl":[2]}},
+      f: [["queue","mem","bad","SIGKILL"]], note: "@app.task(acks_late=True, reject_on_worker_lost=True)", m: ["report 10 min, grace period 30 s, default settings","SIGKILL","the task has vanished without an error"] },
+    { tag: "THEORY", n: "Scale by the queue", h: "How many workers do you need?", 
+      p: ["CPU is the wrong measure here too: a worker that sends mails waits. Take the length of the queue. **KEDA** asks Redis, RabbitMQ, SQS or Kafka and gives the number to the autoscaler: with `listLength: 20` there is one worker per 20 waiting jobs. At night, when the queue is empty, it goes down to **zero**, which the normal autoscaler does not do by itself. With expensive machines, such as those with a GPU, this decides about the bill.",
+          "Better than the length is the **waiting time**: a thousand jobs of 10 ms are harmless, ten of ten minutes are not. Calculate it: jobs per second × seconds per job = processes that are busy on average, by Little's law. With 5 mails per second of 0.8 seconds each that is 4 processes, and with a reserve 6. If the load is above that for long, the queue grows without limit, and no patience helps. An alarm belongs on the age of the oldest job, not on the length."],
+      c: ["key","Workers = jobs per second × seconds per job, plus a reserve. Alarm on the age of the oldest job."], on: ["queue"], o: {"mem":{"l":"Scale by the queue","c":["5 mails/s × 0.8 s","4 processes busy","6 with a reserve, 3 pods with 2 each"],"hl":[2]}},
+      f: [["queue","mem","good","4 processes busy"]], note: "triggers: [{type: redis, metadata: {listName: fast, listLength: \"20\"}}]", m: ["5 mails/s × 0.8 s","4 processes busy","6 with a reserve, 3 pods with 2 each"], hub: [["java","probes-scaling"]] },
+    { tag: "SOLUTION", n: "From Python", h: "How does your program start a Job?", 
+      p: ["A customer clicks *Export all my rides*, which takes ten minutes and 2 GB. Instead of keeping a worker of that size ready, the service can start a Job itself. The package `kubernetes` speaks with the API of the cluster: `config.load_incluster_config()` takes the token which every pod can have, `BatchV1Api().create_namespaced_job(…)` creates it. A manifest is nothing but a nested dict. For asyncio there is `kubernetes_asyncio`, since the normal package blocks.",
+          "Three things to look out for. The pod needs a **ServiceAccount** with a Role that permits exactly `create` on `jobs` in this namespace, never `cluster-admin`; whoever breaks into the web service otherwise owns the cluster. Give the Job a name that follows from the order, `export-812`: if the request is repeated, the API answers 409 *Conflict*, and nothing runs twice. And no user input in `command`, only in arguments or variables. For many small jobs a queue remains cheaper, because each pod takes seconds to start."],
+      c: ["key","A manifest is a dict. A fixed name makes creating idempotent. The smallest role possible."], on: ["ctrl"], o: {"mem":{"l":"From Python","c":["POST /exports twice for order 812","Job name export-812","201, then 409: only one runs"],"hl":[2]}},
+      f: [["ctrl","mem","good","Job name export-812"]], note: "BatchV1Api().create_namespaced_job(\"rides\", body=job)", m: ["POST /exports twice for order 812","Job name export-812","201, then 409: only one runs"] },
+    { tag: "THEORY", n: "The controller loop", h: "How does Kubernetes itself work?", 
+      p: ["All of it, from the Deployment to the CronJob, is built upon one idea. A *controller* reads the **wanted** state, looks at the **actual** one, and takes a step in the direction of the difference. Then it begins again, forever. It reacts to levels and not to events: if a message is lost, or the controller itself crashes, the next round repairs it. This is called *reconcile*, and you can use it in any Python program which keeps two systems in agreement.",
+          "An **operator** is such a loop for things of your own. You define a new kind, *CustomResourceDefinition*, for example `kind: Station` with a town and a number of docks, and your program creates all that belongs to it. In Python **kopf** makes this easy: a function with `@kopf.on.create(\"stations\")`. For well-known software there are finished ones: CloudNativePG for PostgreSQL, the Prometheus operator. Writing your own pays only if many teams need the same thing again and again; for one service a Helm chart is enough."],
+      c: ["key","Read wanted, read actual, one step towards it, again. Idempotent, and lost events do no harm."], on: ["ctrl"], o: {"mem":{"l":"The controller loop","c":["wanted 3, actual 5","reconcile","2 are stopped, and in the next round there is nothing to do"],"hl":[2]}},
+      f: [["ctrl","mem","good","reconcile"]], note: "@kopf.on.create(\"stations\") def create(spec, name, **_): …", m: ["wanted 3, actual 5","reconcile","2 are stopped, and in the next round there is nothing to do"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "And if you have no Kubernetes?", 
+      p: ["Begin small. If you need \"every night at four\" and \"send a mail afterwards\" and have one server, then `cron` with `docker compose run` and a worker beside the web service are perfectly right. Cloud services offer the same without a cluster: Cloud Run Jobs, ECS tasks, a scheduler with a queue. Kubernetes pays when many teams run many services, and it costs: updates several times a year, know-how, somebody who is on call.",
+          "In the cluster: something at a fixed time is a CronJob. Many small things are a queue with workers. One large thing is a Job. If steps depend on each other, \"import, then calculate, then send, and repeat only what failed\", take a workflow tool instead of building it from CronJobs with guessed distances: Airflow, Prefect or Argo Workflows for data, Temporal for business processes that last for days. The chain of CronJobs \"at 2, 3 and 4\" breaks on the day on which the first one takes 70 minutes."],
+      c: ["key","Fixed time → CronJob. Many small → queue. One large → Job. Steps with dependencies → workflow tool."], on: ["job"], o: {"mem":{"l":"Which one?","c":["import at 2, calculate at 3","the import takes 70 minutes","half the data is calculated, without an error"],"hl":[2]}},
+      f: [["job","mem","good","the import takes 70 minutes"]], note: "one server, one team: cron + docker compose is a good solution", m: ["import at 2, calculate at 3","the import takes 70 minutes","half the data is calculated, without an error"] },
+    { tag: "RECAP", n: "The night", h: "What do you take along?", 
+      p: ["Work without a request does not live in the web process. A worker for the many small things, a Job for the large one, a CronJob for the clock, all from the same image. Every piece of work has a fixed name, so that twice does no harm. The exit code tells the truth, there is a deadline, and an alarm sounds when nothing has happened. Workers confirm afterwards, get enough time at the end, and are scaled by the queue. And under all of it runs one simple loop: wanted, actual, one step.",
+          "In the bike rental company a CronJob starts at a quarter past four, ten pods with a number, 14 minutes, a unique key on customer and day. In the last weeks the server was taken away twice in the middle, and nobody noticed. The four parts of this module are now one picture: a small image, a program that can stop, a cluster with honest numbers, and work in its right place. One question is left: who builds, checks and deploys all that forty times a week? No human being. That is the next module."],
+      c: ["key","Worker, Job, CronJob · a fixed name for each piece of work · confirm afterwards · alarm on silence."], on: ["work"], o: {"mem":{"l":"The night","c":["04:15, 10 pods, one of them killed","started again, the key prevents doubles","4,000 invoices, each exactly once"],"hl":[2]}},
+      f: [["work","mem","good","started again, the key prevents doubles"]], note: "next module: CI/CD & release engineering", m: ["04:15, 10 pods, one of them killed","started again, the key prevents doubles","4,000 invoices, each exactly once"] },
+  ],
+  code: { title: 'PYTHON', name: "invoices.py", src: `import sqlite3, zlib
+
+class ServerGone(Exception): "the server was taken away"
+
+def run(db, customers, day, index=0, total=1, dies_after=None, key=True):
+    """One pod of the Job: its own share, one short transaction per invoice."""
+    written = 0
+    for customer in customers:
+        if zlib.crc32(customer.encode()) % total != index: continue
+        with db:                                                   # invoice and mail together, or neither
+            if key and not db.execute("INSERT INTO invoice VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING 1", (customer, day)).fetchall():
+                continue                                           # was there already
+            db.execute("INSERT INTO outbox VALUES (?, ?)", (customer, day))
+        written += 1
+        if written == dies_after: raise ServerGone
+    return written
+
+def job(db, *args, backoff_limit=3, dies=(), **kw):
+    """Kubernetes: a new pod until one ends with exit code 0."""
+    for attempt in range(backoff_limit + 1):
+        try: run(db, *args, dies_after=dies[attempt] if attempt < len(dies) else None, **kw); return attempt + 1
+        except ServerGone: pass
+    raise RuntimeError("BackoffLimitExceeded")
+
+customers = [f"customer-{n}" for n in range(4000)]
+for key in (False, True):
+    db = sqlite3.connect(":memory:")
+    db.executescript("CREATE TABLE invoice (customer, day, PRIMARY KEY (customer, day)); CREATE TABLE outbox (customer, day);")
+    pods = job(db, customers, "2026-12-25", dies=[1900], key=key)
+    mails, different = db.execute("SELECT count(*), count(DISTINCT customer) FROM outbox").fetchone()
+    print(f"{'with' if key else 'without'} a unique key: {pods} pods, {mails} mails to {different} customers, {mails - different} double")
+
+shares = [run(db, customers, "2026-12-26", index=i, total=10) for i in range(10)]
+print("\\nten pods share it:", shares, "together", sum(shares))
+print("with 2 s per invoice:", f"alone {4000 * 2 / 60:.0f} min, ten pods {max(shares) * 2 / 60:.0f} min")`, out: `without a unique key: 2 pods, 5900 mails to 4000 customers, 1900 double
+with a unique key: 2 pods, 4000 mails to 4000 customers, 0 double
+
+ten pods share it: [378, 385, 434, 403, 368, 404, 389, 395, 431, 413] together 4000
+with 2 s per invoice: alone 133 min, ten pods 14 min
+` },
+  codes: [{ title: 'PYTHON', name: "lost_task.py", src: `from heapq import heappop, heappush
+
+def simulate(jobs, grace, late, visibility=3600, deploy_at=100):
+    """One worker, one deployment. Does the task get done, and how often? Times in seconds."""
+    result = {}
+    for name, seconds in jobs.items():
+        done, events = [], [(deploy_at - 20, "start", 1)]          # the first worker begins 20 s before the deployment
+        while events:
+            at, what, attempt = heappop(events)
+            if what == "start":
+                end = at + seconds
+                killed = attempt == 1 and end > deploy_at + grace
+                if killed and late: heappush(events, (deploy_at + grace, "start", 2))        # back into the queue
+                if not killed: done.append(end)
+                if late and seconds > visibility and attempt < 3 and not killed:
+                    heappush(events, (at + visibility, "start", attempt + 1))                # considered dead
+        result[name] = len(done)
+    return result
+
+jobs = {"mail 2 s": 2, "report 10 min": 600, "export 2 h": 7200}
+print(f"{'settings':42}", *(f"{n:>14}" for n in jobs))
+for text, kw in [("default: confirm before, 30 s", dict(grace=30, late=False)), ("acks_late, 30 s", dict(grace=30, late=True)),
+                 ("acks_late, 900 s", dict(grace=900, late=True)), ("acks_late, 3 h (visibility timeout 1 h!)", dict(grace=10800, late=True))]:
+    print(f"{text:42}", *(f"{['lost', 'once', 'twice', '3 × or more'][n]:>14}" for n in simulate(jobs, **kw).values()))
+
+print("\\nHow many processes? jobs per second × seconds per job")
+for name, rate, seconds in [("mails", 5, 0.8), ("pictures", 2, 6), ("reports", 0.01, 300)]:
+    busy = rate * seconds
+    print(f"  {name:9} {busy:5.1f} busy → {int(-(-busy * 1.4 // 1))} with a reserve")`, out: `settings                                         mail 2 s  report 10 min     export 2 h
+default: confirm before, 30 s                        once           lost           lost
+acks_late, 30 s                                      once           once          twice
+acks_late, 900 s                                     once           once          twice
+acks_late, 3 h (visibility timeout 1 h!)             once           once    3 × or more
+
+How many processes? jobs per second × seconds per job
+  mails       4.0 busy → 6 with a reserve
+  pictures   12.0 busy → 17 with a reserve
+  reports     3.0 busy → 5 with a reserve
+` }, { title: 'PYTHON', name: "reconcile.py", src: `from itertools import count
+
+class Cluster:
+    """A tiny cluster: names of pods with their image."""
+    def __init__(self): self.pods, self.number = {}, count(1)
+    def start(self, image): name = f"rides-{next(self.number)}"; self.pods[name] = image; return f"start {name} ({image})"
+    def stop(self, name): del self.pods[name]; return f"stop {name}"
+
+def reconcile(wanted, cluster, surge=1):
+    """One step from the actual to the wanted state. None = nothing to do."""
+    new = [n for n, image in cluster.pods.items() if image == wanted["image"]]
+    old = [n for n in cluster.pods if n not in new]
+    if len(new) < wanted["replicas"] and len(cluster.pods) < wanted["replicas"] + surge: return cluster.start(wanted["image"])
+    if old: return cluster.stop(old[0])
+    if len(new) > wanted["replicas"]: return cluster.stop(new[-1])
+
+def until_calm(wanted, cluster):
+    steps = []
+    while step := reconcile(wanted, cluster): steps.append(step)
+    return steps
+
+cluster, wanted = Cluster(), {"image": "v1", "replicas": 3}
+print("first start: ", until_calm(wanted, cluster))
+print("once more:   ", until_calm(wanted, cluster), "← idempotent")
+del cluster.pods["rides-2"]                                        # a server fails, nobody sends a message
+print("a pod is gone:", until_calm(wanted, cluster))
+wanted["image"] = "v2"
+reconcile(wanted, cluster); reconcile(wanted, cluster)             # the controller itself crashes in the middle …
+print("new version: ", until_calm(wanted, cluster))                # … and the next one simply goes on
+wanted["replicas"] = 1
+print("fewer:       ", until_calm(wanted, cluster), "| left:", cluster.pods)`, out: `first start:  ['start rides-1 (v1)', 'start rides-2 (v1)', 'start rides-3 (v1)']
+once more:    [] ← idempotent
+a pod is gone: ['start rides-4 (v1)']
+new version:  ['start rides-6 (v2)', 'stop rides-3', 'start rides-7 (v2)', 'stop rides-4']
+fewer:        ['stop rides-7', 'stop rides-6'] | left: {'rides-5': 'v2'}
+` }, { title: 'PYTHON', name: "jobs.yaml", norun: true, src: `# ---- CronJob: ten pods with a number ----
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: invoices}
+spec:
+  schedule: "15 4 * * *"
+  timeZone: Europe/Oslo
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      completionMode: Indexed                                      # JOB_COMPLETION_INDEX = 0 … 9
+      completions: 10
+      parallelism: 10
+      backoffLimit: 3
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      podFailurePolicy: {rules: [{action: FailJob, onExitCodes: {operator: In, values: [42]}}]}      # wrong data: do not repeat
+      template:
+        spec:
+          restartPolicy: Never
+          containers: [{name: main, image: "registry.example.com/rides:4f2a91c", args: [python, -m, rides.invoices]}]
+---
+# ---- workers for one queue, scaled by its length (KEDA) ----
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: worker-heavy}
+spec:
+  scaleTargetRef: {name: worker-heavy}
+  minReplicaCount: 0
+  maxReplicaCount: 8
+  triggers: [{type: redis, metadata: {address: "redis:6379", listName: heavy, listLength: "2"}}]
+---
+# ---- the same cluster from Python (package kubernetes) ----
+# config.load_incluster_config()
+# def start_export(order: int):
+#     job = {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": f"export-{order}"},
+#            "spec": {"backoffLimit": 2, "ttlSecondsAfterFinished": 3600, "template": {"spec": {"restartPolicy": "Never",
+#                     "containers": [{"name": "main", "image": IMAGE, "args": ["python", "-m", "rides.export", str(order)]}]}}}}
+#     try: client.BatchV1Api().create_namespaced_job("rides", body=job)
+#     except client.ApiException as e:
+#         if e.status != 409: raise                                # 409: it exists already, that is fine` }],
+  quiz: [["A Job catches all exceptions, logs them, and ends normally. What does Kubernetes see?",["A failure, since something is in the log","Exit code 0, so success","A timeout"],1,"Only the exit code counts. Let the exception through."],["Celery with default settings: a worker is killed in the middle of a task. What happens to the task?",["It is repeated at once","It waits in the queue","It is lost, for it was confirmed before the work"],2,"`acks_late` and `reject_on_worker_lost` bring it back."],["How should ten pods divide texts among themselves?",["By zlib.crc32(key) % 10","By hash(key) % 10","By random.choice"],0,"hash() of a text is different in each process."]],
+  cheat: ["Worker (Deployment without port), Job (once), CronJob (on time). One image, different commands.","Job: exit code decides. `backoffLimit`, `activeDeadlineSeconds`, `ttlSecondsAfterFinished`, `podFailurePolicy`.","CronJob: `timeZone`, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds`. Alarm if the last success is too old.","Idempotent: fixed key per piece of work, `ON CONFLICT DO NOTHING`, day as an argument instead of `today()`.","Sharing: `completionMode: Indexed` + `crc32(key) % n`, or a queue with `SKIP LOCKED`.","Celery: one Deployment per queue, set `--concurrency`, beat once with `Recreate`, `acks_late`, long grace period.","Processes = jobs/s × seconds per job × reserve. KEDA scales by queue length, down to 0.","Controller: read wanted, read actual, one step. Repeating does no harm."],
+}),
+/* == end kubernetes-jobs-workers == */
 };

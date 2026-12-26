@@ -632,4 +632,237 @@ def review(container):
     return sorted(codes)`],
 ],
 /* == end kubernetes-python == */
+/* == kubernetes-jobs-workers == */
+'kubernetes-jobs-workers': [
+  ["m", "A web service with 17 pods contains a loop that writes invoices at night. How often are they written?", ["Once","17 times","Never","It depends on the Service"], 1, "Each copy does everything the program does."],
+  ["m", "Which form suits \"make each uploaded picture smaller, at any time\"?", ["A CronJob","A Job per year","A queue with workers","The startup of the web service"], 2, "Many small pieces that come at any time."],
+  ["m", "How does Kubernetes know that a Job succeeded?", ["By exit code 0 of its pod","By the word \"done\" in the log","By an HTTP request","By an empty queue"], 0, "So exceptions must not be swallowed."],
+  ["m", "What does `backoffLimit: 3` mean?", ["The Job runs for at most 3 minutes","Three pods run at the same time","Three Jobs are kept","After three failed repetitions the Job is considered failed"], 3, "The pauses in between grow: 10, 20, 40 seconds."],
+  ["m", "What is `ttlSecondsAfterFinished` for?", ["It ends a Job that hangs","It clears away finished Jobs with their pods","It delays the start","It limits the log"], 1, "Against hanging there is `activeDeadlineSeconds`."],
+  ["m", "A run of a CronJob is still working when the next one is due. What happens by default?", ["The next one waits","The old one is ended","Both run at the same time","The CronJob is switched off"], 2, "`concurrencyPolicy: Allow` is the default. `Forbid` prevents it."],
+  ["m", "In which time zone does `schedule: \"0 2 * * *\"` apply without further settings?", ["In that of the control plane, mostly UTC","In that of the user","In that of the image","In that of the database"], 0, "`timeZone: Europe/Oslo` states it clearly."],
+  ["m", "How do you notice that a CronJob has not run at all?", ["By the exit code","By its log","Kubernetes sends an e-mail","By an alarm on the age of the last success"], 3, "What does not run cannot report an error."],
+  ["m", "What does idempotent mean for a job?", ["It runs exactly once","Running it several times has the same effect as once","It never fails","It needs no database"], 1, "Exactly once cannot be guaranteed, the same effect can."],
+  ["m", "Why should the invoice job take the day as an argument instead of `date.today()`?", ["It is faster","`today()` does not work in containers","A repetition after midnight would otherwise calculate another day","For the time zone of the log"], 2, "And you can repeat any past day."],
+  ["m", "What does a pod of an Indexed Job get?", ["Its number in `JOB_COMPLETION_INDEX`","A list of its customers","The address of the other pods","A database of its own"], 0, "With it the program can choose its share."],
+  ["m", "Why not divide texts among pods with `hash(key) % n`?", ["hash is too slow","hash returns no numbers","n must be a prime number","The hash of a text is different in each process"], 3, "`zlib.crc32` or a hash from hashlib is stable."],
+  ["m", "How many copies of Celery beat may run?", ["One per worker","Exactly one","At least two for safety","As many as there are queues"], 1, "Two would send each scheduled job twice."],
+  ["m", "When does Celery confirm a message by default?", ["When the task has ended","After one hour","Before the task is executed","Never"], 2, "So a task is lost if the process is killed. `acks_late` changes this."],
+  ["m", "What does Celery do at SIGTERM?", ["It fetches nothing new and finishes running tasks","It ends at once","It repeats all tasks","It ignores the signal"], 0, "The pod needs a grace period that is long enough for this."],
+  ["m", "A task over Redis takes two hours, the visibility timeout is one hour, `acks_late` is on. What happens?", ["The task is aborted","Nothing special","The worker is restarted","A second worker gets the same task as well"], 3, "Without a confirmation the first one is considered dead."],
+  ["m", "Why does KEDA suit workers better than scaling by CPU?", ["It needs no cluster","It scales by the length of the queue, even down to zero","It makes tasks faster","It replaces the broker"], 1, "Workers often wait, and their CPU says little."],
+  ["m", "Mails arrive at 5 per second, each takes 0.8 s. How many processes are busy on average?", ["5","6.25","4","0.16"], 2, "Rate times duration, Little's law."],
+  ["m", "What does a controller in Kubernetes do again and again?", ["It compares the wanted with the actual state and takes a step towards it","It copies all pods","It reads the logs","It waits for exactly one event"], 0, "So lost events do no harm."],
+  ["m", "A service creates Jobs with the name `export-812`. What is the benefit of the fixed name?", ["It is easier to read in the log","Kubernetes demands numbers","The Job runs faster","A repeated request gets 409 and starts nothing twice"], 3, "The name makes the creation idempotent."],
+  ["o", `import zlib
+parts = [zlib.crc32(f"c{n}".encode()) % 4 for n in range(1000)]
+print(sum(parts.count(i) for i in range(4)), set(parts) == {0, 1, 2, 3}, zlib.crc32(b"c7") == zlib.crc32("c7".encode()))`, ["250 True True","1000 True True","1000 False True","1000 True False"], 1, "Each belongs to exactly one part, and the value is always the same."],
+  ["o", `done, mails = set(), []
+def run(customers, stop=None):
+    for i, c in enumerate(customers):
+        if i == stop: return 137
+        if (c, "25") in done: continue
+        done.add((c, "25")); mails.append(c)
+    return 0
+print(run("abcd", stop=2), run("abcd"), "".join(mails))`, ["137 0 ababcd","0 0 abcd","137 0 abcd","137 137 ab"], 2, "The second run skips a and b."],
+  ["o", `def pauses(n, first=10, most=360): return [min(first * 2**i, most) for i in range(n)]
+print(pauses(7), sum(pauses(3)))`, ["[10, 20, 40, 80, 160, 320, 360] 70","[10, 20, 30, 40, 50, 60, 70] 60","[10, 20, 40, 80, 160, 320, 640] 70","[20, 40, 80, 160, 320, 360, 360] 140"], 0, "Doubled each time, but at most six minutes."],
+  ["o", `import sys
+def main():
+    try: raise ValueError("no data")
+    except Exception: pass   # "only logged"
+def strict():
+    raise ValueError("no data")
+def exit_code(f):
+    try: f(); return 0
+    except SystemExit as e: return e.code
+    except Exception: return 1
+print(exit_code(main), exit_code(strict), exit_code(lambda: sys.exit(42)))`, ["1 1 42","0 0 42","0 1 1","0 1 42"], 3, "Swallowed means 0. Only the second and third are seen by Kubernetes."],
+  ["o", `def runs(duration, every, count, policy):
+    started, busy_until = [], 0
+    for at in range(0, every * count, every):
+        if policy == "Forbid" and at < busy_until: continue
+        started.append(at); busy_until = at + duration
+    return started
+print(runs(70, 60, 5, "Allow"), runs(70, 60, 5, "Forbid"))`, ["[0, 60, 120, 180, 240] [0, 70, 140, 210]","[0, 60, 120, 180, 240] [0, 120, 240]","[0, 120, 240] [0, 120, 240]","[0, 60, 120, 180, 240] [0, 60, 120, 180, 240]"], 1, "With Forbid every second run is left out, it is not made up for."],
+  ["o", `from datetime import datetime, timezone, timedelta
+last = datetime(2026, 12, 24, 4, 28, tzinfo=timezone.utc)
+now = datetime(2026, 12, 25, 7, 0, tzinfo=timezone.utc)
+age = now - last
+print(age > timedelta(hours=26), age)`, ["False 2:32:00","True 2:32:00","True 1 day, 2:32:00","False 1 day, 2:32:00"], 2, "26 hours and 32 minutes: today's run has not happened."],
+  ["o", `from math import ceil
+def workers(waiting, per_worker, most): return min(most, ceil(waiting / per_worker))
+print([workers(n, 20, 8) for n in (0, 1, 40, 41, 500)])`, ["[0, 1, 2, 3, 8]","[1, 1, 2, 3, 8]","[0, 0, 2, 2, 25]","[0, 1, 2, 2, 8]"], 0, "Down to zero, and never above the maximum."],
+  ["o", `def step(wanted, actual): return actual + (wanted > actual) - (wanted < actual)
+state, course = 5, []
+while (new := step(3, state)) != state:
+    state = new; course.append(state)
+course.append(step(3, state))
+print(course)`, ["[4, 3]","[5, 4, 3]","[3, 3]","[4, 3, 3]"], 3, "At the goal the step changes nothing any more."],
+  ["o", `class Api:
+    jobs = {}
+    def create(self, name, spec):
+        if name in self.jobs: return 409
+        self.jobs[name] = spec; return 201
+api = Api()
+print([api.create(f"export-{n}", {"n": i}) for i, n in enumerate([812, 813, 812])], api.jobs["export-812"])`, ["[201, 201, 201] {'n': 2}","[201, 201, 409] {'n': 0}","[201, 201, 409] {'n': 2}","[201, 409, 409] {'n': 0}"], 1, "The first one stays, the repetition is refused."],
+  ["o", `from collections import deque
+queue, log = deque(["report"]), []
+def work(late, killed):
+    task = queue.popleft()
+    if killed:
+        if late: queue.append(task)
+        return
+    log.append(task)
+work(late=False, killed=True); a = len(queue)
+queue.append("report"); work(late=True, killed=True); b = len(queue)
+work(late=True, killed=False)
+print(a, b, log)`, ["1 1 ['report']","0 0 []","0 1 ['report']","0 1 ['report', 'report']"], 2, "Confirmed before: gone. Confirmed late: it is there for the next worker."],
+  ["o", `from datetime import datetime
+from zoneinfo import ZoneInfo
+def offset(month, day): return datetime(2026, month, day, 4, 15, tzinfo=ZoneInfo("Europe/Oslo")).astimezone(ZoneInfo("UTC")).strftime("%H:%M")
+print(offset(1, 15), offset(7, 15))`, ["03:15 02:15","04:15 04:15","05:15 06:15","02:15 03:15"], 0, "With a fixed UTC time the local time would jump twice a year."],
+  ["o", `jobs = {"fast": [0.5] * 4, "heavy": [300, 300]}
+def last_mail(together, workers=1):
+    order = (jobs["heavy"] + jobs["fast"]) if together else jobs["fast"]
+    return sum(order) / workers
+print(last_mail(True), last_mail(False))`, ["602.0 600.0","2.0 2.0","302.0 2.0","602.0 2.0"], 3, "In one queue the mails wait behind the reports."],
+  ["t", "When do you use a worker, a Job or a CronJob?", "A worker is a Deployment without a port that takes tasks from a queue all the time; it suits many small tasks that arrive at any moment. A Job runs until its pods have ended successfully and is then finished; it suits large and rare work such as migrations or imports, with resources of its own. A CronJob creates such Jobs on a schedule. All use the same image with a different command. If steps depend on each other I take a workflow tool. In no case does this work belong into the web process, because that is copied and stopped at any time."],
+  ["t", "What must a job look like so that it may be interrupted at any time?", "It is idempotent: each piece of work has a fixed key, for example customer and day, and a unique constraint in the database makes sure that it takes effect only once. Side effects such as mails go through an outbox in the same transaction. It works in small portions and saves progress, so that a repetition continues where the last one ended. Input such as the day comes as an argument and does not depend on the clock. At SIGTERM it finishes the current portion and ends. The exit code tells honestly whether everything was done, and different kinds of errors have different codes."],
+  ["t", "Which settings of a CronJob do you always think about?", "The time zone, since otherwise UTC applies and the hour of the clock change makes trouble. concurrencyPolicy: Forbid, if two runs disturb each other. startingDeadlineSeconds, so that a missed start is made up for within a limit. In the Job: backoffLimit, activeDeadlineSeconds against hanging, ttlSecondsAfterFinished for cleaning up, resources of its own. Then monitoring: the program writes the time of the last success as a metric, and an alarm sounds if it is too old, because a run that did not happen produces no error. And since it may start twice, the job has to be idempotent in any case."],
+  ["t", "How do you run Celery on Kubernetes so that deployments lose no tasks?", "Tasks are confirmed after the work with acks_late, and reject_on_worker_lost brings them back if the process was killed; for that they must be idempotent. The pod gets a terminationGracePeriodSeconds longer than the longest usual task, because at SIGTERM Celery finishes what is running. The prefetch multiplier is 1 for long tasks, so that no worker hoards. With Redis the visibility timeout must be longer than the longest task, or it is executed twice. Long tasks are cut into short ones. The process gets the signal directly, so exec form in the image. beat runs once with strategy Recreate."],
+  ["t", "How do you decide how many workers you need?", "First by Little's law: arrival rate times duration gives the average number of busy processes. Then a reserve, since the load is not even, about 30 to 50 percent. The memory per process and the limits of the systems behind it, for example connections or the rate limit of a mail provider, set the maximum. For changing load I scale by the length of the queue or better by the waiting time, with KEDA, for expensive workers down to zero. Different kinds of tasks get queues and Deployments of their own. The alarm is set on the age of the oldest task, because this is what the customer feels."],
+  ["t", "How can several pods share one large piece of work?", "Statically with an Indexed Job: each pod gets a number and takes the keys whose stable hash modulo the number of pods equals it. No coordination is needed, and a failed index is repeated alone. The hash must be the same in all processes, so crc32 or sha256 and not Python's hash on strings. If the pieces differ much in size, a queue is better: each pod fetches the next piece, for example with SELECT FOR UPDATE SKIP LOCKED or from Redis. In both cases results are written idempotently, and the division must not change while the job is running."],
+  ["t", "Explain the reconcile loop, and why it is more robust than reacting to events.", "The loop reads the wanted state, observes the actual one, and takes the action that makes the difference smaller. Then it starts again. It needs no memory of what has happened, only the present state, so lost, doubled or late events do no harm, and after a crash the next instance just goes on. Every action has to be idempotent, and it is repeated until the difference is zero. Events are only used to begin a round sooner. The same pattern helps outside of Kubernetes as well, for example when synchronising subscriptions with a payment provider."],
+  ["t", "When is it worthwhile to write an operator, and when not?", "An operator pays when many teams need the same composed thing repeatedly and when running it needs knowledge that a program can apply: creating, backups, failover, updates. Then a custom resource gives them a simple interface, and with kopf it can be written in Python. For a single service it is too much: a Helm chart or Kustomize describes the resources just as well, without a program that itself must be operated, tested and upgraded and has wide rights in the cluster. For databases and similar software I take an existing operator or a managed service."],
+  ["t", "Your service shall start Kubernetes Jobs itself. What do you pay attention to?", "It gets a ServiceAccount of its own with a Role that permits only creating and reading Jobs in one namespace. The name of the Job follows from the business key, so a repeated request leads to 409 and not to a second run. User input goes only into arguments or environment variables, never into a shell command or the image name. The Job has limits, a deadline and a ttl, and there is an upper limit on how many may run at once, by a quota or in my own code. The normal client blocks, so in asyncio I use a thread or kubernetes_asyncio. For many small tasks I use a queue instead."],
+  ["t", "A nightly Job is green, but no data has been written. What do you look for?", "First whether the exit code is honest: a broad except that only logs lets the program end with 0. The same is true of shell scripts without set -e or a pipe whose first part fails. Then whether it had anything to do: a wrong day because of UTC, an empty source, a filter that excludes everything. I would let the program check its own result, for example the number of rows compared with yesterday, and end with an error if it is implausible. In addition it reports the number and the time of the last success as metrics. A test that lets the job fail on purpose shows whether somebody is told."],
+  ["c", "Progress that survives", "Write `run_job(items, key, handle, store, budget)`. `store` is a dict that survives restarts. For each item in order: if `key(item)` is already in `store`, skip it; else call `handle(item)` and note `store[key(item)] = \"done\"`. If `handle` raises an exception, note nothing, go on with the next item, and remember the failure. `budget` is the greatest number of `handle` calls in this run; when it is used up and there are still open items, stop. Return the exit code: `0` everything is done, `1` at least one failure in this run, `3` stopped because of the budget (a failure is more important). Two items with the same key are handled only once.", `def run_job(items, key, handle, store, budget):
+    for item in items:
+        handle(item)
+    return 0`, `seen = []
+def handle(x):
+    seen.append(x)
+    if x == "bad": raise ValueError(x)
+store = {}
+assert run_job(["a", "b", "c"], str, handle, store, 2) == 3 and seen == ["a", "b"]
+assert run_job(["a", "b", "c"], str, handle, store, 2) == 0 and seen == ["a", "b", "c"]
+assert run_job(["a", "b", "c"], str, handle, store, 0) == 0, "nothing to do, no budget needed"
+seen.clear(); store = {}
+assert run_job(["a", "bad", "c"], str, handle, store, 9) == 1 and seen == ["a", "bad", "c"] and set(store) == {"a", "c"}
+assert run_job(["a", "bad", "c"], str, lambda x: seen.append(x), store, 1) == 0 and seen[-1] == "bad", "repeats only the failed one"
+seen.clear()
+assert run_job(["A", "a", "b"], str.lower, handle, {}, 9) == 0 and seen == ["A", "b"]
+assert run_job(["bad", "x"], str, handle, {}, 1) == 1, "the failure counts more"
+assert run_job(["a"], str, handle, {}, 1) == 0, "budget exactly used up"`, `def run_job(items, key, handle, store, budget):
+    failed = False
+    for item in items:
+        name = key(item)
+        if name in store:
+            continue
+        if budget <= 0:
+            return 1 if failed else 3
+        budget -= 1
+        try:
+            handle(item)
+        except Exception:
+            failed = True
+        else:
+            store[name] = "done"
+    return 1 if failed else 0`],
+  ["c", "A queue with a visibility timeout", "Write `class Queue(visibility)`. `put(body)`; `get(now)` returns `(id, body, attempt)` of the oldest visible message or `None`, and hides it until `now + visibility`; `ack(id)` removes it and returns whether it was still there; `release(id)` makes it visible at once (for a polite end). A message that was not confirmed becomes visible again at `now >= until`, at its **old place** in the order, and `attempt` rises by one with each `get`, beginning with 1. `size()` counts all unconfirmed messages.", `from collections import deque
+
+class Queue:
+    def __init__(self, visibility):
+        self.items = deque()
+
+    def put(self, body):
+        self.items.append(body)
+
+    def get(self, now):
+        return self.items.popleft() if self.items else None
+
+    def ack(self, id): ...
+
+    def release(self, id): ...
+
+    def size(self):
+        return len(self.items)`, `q = Queue(60)
+q.put("a"); q.put("b"); q.put("a")
+one = q.get(0); assert one[1:] == ("a", 1)
+two = q.get(1); assert two[1:] == ("b", 1) and one[0] != two[0]
+assert q.size() == 3 and q.ack(two[0]) is True and q.ack(two[0]) is False and q.size() == 2
+assert q.get(59)[1:] == ("a", 1), "the third message, a different one"
+assert q.get(59.5) is None
+again = q.get(60); assert again == (one[0], "a", 2), "visible again after 60 s"
+q.release(again[0]); assert q.get(61) == (one[0], "a", 3), "released: at once"
+assert q.ack(one[0]) and q.size() == 1 and q.get(70) is None and q.get(119)[2] == 2
+q2 = Queue(10); q2.put(1); q2.put(2); q2.get(0)
+assert q2.get(10)[1] == 1, "the old place in the order"
+assert Queue(5).get(0) is None; q2.release(999); assert q2.size() == 2`, `from itertools import count
+
+class Queue:
+    def __init__(self, visibility):
+        self.visibility, self.items, self.ids = visibility, {}, count(1)
+
+    def put(self, body):
+        self.items[next(self.ids)] = [body, 0, float("-inf")]
+
+    def get(self, now):
+        for id, item in self.items.items():
+            if item[2] <= now:
+                item[1] += 1
+                item[2] = now + self.visibility
+                return id, item[0], item[1]
+        return None
+
+    def ack(self, id):
+        return self.items.pop(id, None) is not None
+
+    def release(self, id):
+        if id in self.items:
+            self.items[id][2] = float("-inf")
+
+    def size(self):
+        return len(self.items)`],
+  ["c", "Reconcile", "Write `plan(wanted, actual)`. Both are dicts from the name to a spec (any dict). Return a list of actions which leads from the actual to the wanted state: `(\"delete\", name)` for what is no longer wanted, `(\"create\", name, spec)`, and `(\"update\", name, changes)` with only those keys that differ; a key that disappears gets the value `None` in `changes`. Names in `actual` whose spec contains `\"owner\"` with another value than `\"us\"` belong to others and are **never** touched, not even if we want the same name (then `(\"conflict\", name)`). Compare without the key `owner`. Order: conflicts, deletes, creates, updates, each sorted by name. Change neither dict. If both agree the list is empty.", `def plan(wanted, actual):
+    actions = [("delete", name) for name in actual]
+    return actions + [("create", name, spec) for name, spec in wanted.items()]`, `import copy
+wanted = {"web": {"image": "v2", "n": 3}, "new": {"image": "v1"}, "db": {"image": "pg"}, "same": {"n": 1}}
+actual = {"web": {"image": "v1", "n": 3, "cpu": 1, "owner": "us"}, "old": {"n": 1, "owner": "us"}, "older": {"n": 1},
+          "db": {"image": "x", "owner": "team-b"}, "foreign": {"owner": "team-b"}, "same": {"n": 1, "owner": "us"}}
+before = copy.deepcopy((wanted, actual))
+assert plan(wanted, actual) == [("conflict", "db"), ("delete", "old"), ("delete", "older"), ("create", "new", {"image": "v1"}),
+                                ("update", "web", {"image": "v2", "cpu": None})], plan(wanted, actual)
+assert (wanted, actual) == before
+assert plan({}, {}) == [] and plan({"a": {"n": 1}}, {"a": {"n": 1}}) == []
+def apply(actual, actions):
+    actual = copy.deepcopy(actual)
+    for kind, name, *rest in actions:
+        if kind == "delete": del actual[name]
+        elif kind == "create": actual[name] = dict(rest[0])
+        elif kind == "update":
+            for k, v in rest[0].items():
+                if v is None: del actual[name][k]
+                else: actual[name][k] = v
+    return actual
+assert plan(wanted, apply(actual, plan(wanted, actual))) == [("conflict", "db")], "the second round has nothing left to do"
+assert [a[1] for a in plan({"b": {}, "a": {}}, {"d": {}, "c": {}})] == ["c", "d", "a", "b"]`, `def _bare(spec):
+    return {k: v for k, v in spec.items() if k != "owner"}
+
+def plan(wanted, actual):
+    foreign = {name for name, spec in actual.items() if spec.get("owner", "us") != "us"}
+    conflicts = [("conflict", name) for name in sorted(foreign & wanted.keys())]
+    deletes = [("delete", name) for name in sorted(actual.keys() - wanted.keys() - foreign)]
+    creates = [("create", name, dict(wanted[name])) for name in sorted(wanted.keys() - actual.keys())]
+    updates = []
+    for name in sorted((wanted.keys() & actual.keys()) - foreign):
+        new, old = _bare(wanted[name]), _bare(actual[name])
+        changes = {k: v for k, v in new.items() if k not in old or old[k] != v}
+        changes |= {k: None for k in old if k not in new}
+        if changes:
+            updates.append(("update", name, changes))
+    return conflicts + deletes + creates + updates`],
+],
+/* == end kubernetes-jobs-workers == */
 };
