@@ -640,4 +640,203 @@ gunicorn --max-requests 2000 --max-requests-jitter 200 board:app   # a plaster, 
   cheat: ["Leak = something still holds the objects. Repeat the work: does it rise again each time?","`tracemalloc.start()`, two snapshots, `after.compare_to(before, \"lineno\")[:5]`.","Holder: `gc.get_referrers(obj)`, `objgraph.show_growth()`, `objgraph.show_backrefs(obj)`.","Suspects: dict cache, `@cache` on methods, global lists, listeners, stored exceptions, endless tasks.","Cycle: only the collector frees it. The way back as `weakref.ref` avoids it.","Test: `w = weakref.ref(obj); del obj; assert w() is None`.","RSS rises, tracemalloc flat: C memory, use `memray run --native`.","Need less: generators, `array`/NumPy, `__slots__`, `sys.intern`, `deque(maxlen=…)`."],
 }),
 /* == end memory-profiling == */
+/* == optimising-python == */
+'optimising-python': lesson({
+  min: 36,
+  learn: ["Pull the levers in the right order, from the largest to the smallest","Replace a search in a list by a dict, set, heap or bisect","Recognise hidden quadratic code","Let loops run in C with built-ins and comprehensions","Use a cache correctly","Decide when NumPy, Numba or several processes are worth it"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["work","The work","bolt","what has to be done"],["algo","The algorithm","graph","how often"],["data","The structure","key","list, dict, heap"],["loop","The loop","cpu","Python or C"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Forty minutes", h: "How do you make a program 40 times faster?", 
+      p: ["The tram company plans new routes. A program tries out for each pair of stops how one gets from one to the other: 1,200 stops, 1.4 million pairs. It takes forty minutes, and the planners want an answer while they drink a coffee. The profile shows a broad plateau in `shortest`, in pure Python. In the office the suggestions fly about: “Rust!”, “more processors!”, “local variables, they are faster!”.",
+          "All three can be right, but in the wrong order they waste weeks. Local variables bring a few per cent. Eight processors bring at best a factor of eight. A better algorithm turned a similar program from hours into seconds, because it did not do the work faster but did not do it **at all**. This lesson goes through the levers from the largest to the smallest, and shows for each of them what it can bring and what it costs."],
+      c: ["key","Do not do the work faster. Do less of it first."], bad: ["work"], o: {"mem":{"l":"Forty minutes","c":["40 minutes","which lever first?","algorithm ×100, processes ×8, local variables ×1.05"],"hl":[2]}},
+      f: [["work","mem","bad","which lever first?"]], note: "1. not at all  2. less often  3. in C  4. at the same time", m: ["40 minutes","which lever first?","algorithm ×100, processes ×8, local variables ×1.05"] },
+    { tag: "THEORY", n: "The order of the levers", h: "What brings the most?", 
+      p: ["**First: leave it out.** Is the result needed at all? Has it been calculated already? Must it be for all 1,200 stops, or only for the 300 with a change of lines? **Second: a better algorithm** and a fitting data structure. This changes how the time *grows*, and the gain becomes larger with the data. **Third: fetch in one go**, instead of a thousand questions to the database one question.",
+          "**Fourth: let C work**, with built-in functions, NumPy or Polars. This brings a factor of 5 to 100, but the same at every size. **Fifth: compile** the hot spot with Numba, Cython or Rust. **Sixth: distribute** to several processes. Only then come the small tricks in the line itself. Each step costs more than the one before in time, dependencies and readability. After each one measure: often you are finished after the second."],
+      c: ["key","Leave out → algorithm → batch → C → compile → distribute → tricks. Measure after each step."], on: ["work"], o: {"mem":{"l":"The order of the levers","c":["40 min","a better algorithm: 90 s, NumPy: 20 s","finished, no Rust and no cluster needed"],"hl":[2]}},
+      f: [["work","mem","good","a better algorithm: 90 s, NumPy: 20 s"]], note: "from n² to n · log n at n = 100,000: about 6,000 times less work", m: ["40 min","a better algorithm: 90 s, NumPy: 20 s","finished, no Rust and no cluster needed"] },
+    { tag: "CONCEPT", n: "The algorithm", h: "What does “grows quadratically” cost?", 
+      p: ["Two lists are to be compared: which of the 90,000 departures belong to a stop with a lift? With two nested loops that is 90,000 × 300 = 27 million comparisons. With a set built once it is 90,000 look-ups. The typical repair always looks alike: *a loop within a loop* becomes *a preparation and one pass*. Sorting, grouping in a dict, or running sums are such preparations.",
+          "You recognise the growth with the doubling test from the first lesson of this module. Quadratic code is treacherous, for it is quick in the test with a hundred rows and stands still in production with a million. A good question is: “Do I calculate the same thing again?” The planning program searched for the way from each stop to each other one anew. A single run of Dijkstra delivers the ways from one stop to **all** others: 1,200 runs instead of 1.4 million."],
+      c: ["key","Loop in a loop → prepare once, go through once. Ask what is calculated again and again."], on: ["algo"], o: {"mem":{"l":"The algorithm","c":["1.4 million single searches","one run delivers all targets","1,200 runs"],"hl":[2]}},
+      f: [["algo","mem","good","one run delivers all targets"]], note: "with_lift = set(lifts); [d for d in departures if d.stop in with_lift]", m: ["1.4 million single searches","one run delivers all targets","1,200 runs"] },
+    { tag: "CONCEPT", n: "The structure", h: "Which container answers your question quickly?", 
+      p: ["Each data structure has one question that it answers quickly. “Is it in there?” and “Which one belongs to this key?”: **set** and **dict**, independent of the size. “What is the smallest?”, again and again, while new ones are added: **heapq**. “Where in this sorted sequence?”: **bisect**. “The oldest one first”: **deque**. “How often?”: `Counter`. A list answers only one question quickly: “What is at place number 17?”",
+          "For all other questions the list has to look at everything. That is unnoticeable with 20 entries and a disaster with 20,000 within a loop. For example the ten nearest stops of 1,200: `sorted(stops, key=distance)[:10]` sorts all of them, `heapq.nsmallest(10, stops, key=distance)` keeps only ten. And do not build a structure anew in each round: `if x in set(items)` within a loop is even slower than the list."],
+      c: ["key","“In there?” set · “belongs to?” dict · “smallest?” heapq · “where?” bisect · “oldest?” deque."], on: ["data"], o: {"mem":{"l":"The structure","c":["20,000 × “x in list”","up to 20,000 comparisons each","set: one look each"],"hl":[2]}},
+      f: [["data","mem","good","up to 20,000 comparisons each"]], note: "heapq.heappush(queue, (minutes, stop)); minutes, stop = heapq.heappop(queue)", m: ["20,000 × “x in list”","up to 20,000 comparisons each","set: one look each"] },
+    { tag: "PROBLEM", n: "Hidden loops", h: "Which harmless line is quadratic?", 
+      p: ["Some lines look like one step and are a whole loop. `queue.pop(0)` moves all the other elements one place forward. `list.insert(0, x)` does the same. `x in some_list` searches. `items[1:]` copies everything, and in a recursive function it does so at each level. `result = result + [x]` builds a new list each time, while `append` only adds. `max(list)` within the loop goes through everything again.",
+          "For texts: `text += piece` copies in principle the whole text each time. CPython has a trick for simple local names, but with attributes such as `self.text += …` it does not help. Collect in a list and call `\"\".join(parts)` at the end. In pandas `df = pd.concat([df, row])` within a loop is the same trap. When you see a line in the profile whose time per call grows with the data, you have found such a hidden loop."],
+      c: ["warn","pop(0), insert(0), `in list`, slices, `a = a + [x]`, `+=` with texts: each one is a loop within your loop."], bad: ["data"], o: {"mem":{"l":"Hidden loops","c":["while queue: x = queue.pop(0)","100,000 elements, each time moving the rest","deque.popleft(): one step"],"hl":[2]}},
+      f: [["data","mem","bad","100,000 elements, each time moving the rest"]], note: "from collections import deque; queue = deque(items); queue.popleft()", m: ["while queue: x = queue.pop(0)","100,000 elements, each time moving the rest","deque.popleft(): one step"] },
+    { tag: "THEORY", n: "What costs time in Python?", h: "Why is a loop in Python slow?", 
+      p: ["The interpreter carries out **bytecode** instructions. For `total += x * y` these are about ten: load names, check the types, create a new object for the result, count references. The multiplication itself takes a fraction of a nanosecond, and everything around it perhaps 30. So in Python not the calculating is expensive but the *administration* per step. A function call costs even more, 50 nanoseconds or so.",
+          "Two rules follow. Do as **few steps** in Python as possible, and as much as possible per step: `sum(numbers)` is one step in Python with a loop in C within it. And avoid small functions in the innermost loop, but only there. Newer versions help without any work: 3.11 was about 25 per cent faster than 3.10 on average, through specialised instructions. So before rewriting anything, look at whether an update of Python is due."],
+      c: ["key","Each Python step costs the administration, not the calculation. Few steps, each with much work in it."], on: ["loop"], o: {"mem":{"l":"What costs time in Python?","c":["for x in numbers: total += x","sum(numbers)","the same loop, but in C: several times faster"],"hl":[2]}},
+      f: [["loop","mem","good","sum(numbers)"]], note: "python -m dis file.py   # shows the instructions", m: ["for x in numbers: total += x","sum(numbers)","the same loop, but in C: several times faster"] },
+    { tag: "CONCEPT", n: "Loops in C", h: "Which built-in does it already?", 
+      p: ["Many loops exist ready-made in C: `sum`, `min`, `max`, `any`, `all`, `sorted`, `\"\".join`, `str.translate`, `list.count`, `Counter`, `zip`, and everything in **itertools**. A *comprehension* is faster than a loop with `append`, for the call of the method is left out. `any(…)` with a generator stops at the first hit. For sorting, `key=itemgetter(\"name\")` is faster than a lambda, and a `key` is called only once per element.",
+          "Regular expressions work in C as well: a single `re.sub` with a function can replace twenty calls of `replace`. But do not overdo it. `functools.reduce(lambda …)` calls a Python function per element and gains nothing. `map(f, x)` helps only if `f` itself is written in C, such as `map(int, texts)`. And three nested comprehensions in one line may be 10 per cent quicker, but nobody can read them any more."],
+      c: ["key","sum, sorted, join, Counter, itertools, comprehensions: the loop runs in C."], on: ["loop"], o: {"mem":{"l":"Loops in C","c":["result = []; for t in texts: result.append(int(t))","list(map(int, texts))","same result, fewer steps"],"hl":[2]}},
+      f: [["loop","mem","good","list(map(int, texts))"]], note: "total = sum(map(len, texts)); first = next((s for s in stops if s.lift), None)", m: ["result = []; for t in texts: result.append(int(t))","list(map(int, texts))","same result, fewer steps"] },
+    { tag: "THEORY", n: "The small tricks", h: "Are local variables still worth it?", 
+      p: ["Old guides say: copy globals into local names, for example `append = result.append` before the loop. The reason was right: a local name is a place with a number, and a global one has to be looked up in a dict. But since Python 3.11 the interpreter remembers where it found a global or an attribute, and most of the difference has disappeared. Today such tricks bring a few per cent in a tight loop, and otherwise nothing but strange code.",
+          "What still counts is taking work **out of the loop**. `len(stops)` or `config[\"speed\"] * 60 / 1000` in each round gives the same result every time: calculate it once before. A `try` without an exception costs nothing since 3.11, but an exception that is really raised costs a lot. Attribute chains such as `self.plan.stops[i].name` in the innermost loop become readable *and* quicker with a name of their own. Always measure it. Most of these tricks are not worth a line."],
+      c: ["key","Since 3.11 globals are cached. Take constant work out of the loop, but leave out the exotic tricks."], on: ["loop"], o: {"mem":{"l":"The small tricks","c":["for d in plan: d.min * cfg[\"speed\"] / 1000","factor = cfg[\"speed\"] / 1000 before the loop","one multiplication per round"],"hl":[2]}},
+      f: [["loop","mem","good","factor = cfg[\"speed\"] / 1000 before the loop"]], note: "factor = cfg[\"speed\"] / 1000; [d.min * factor for d in plan]", m: ["for d in plan: d.min * cfg[\"speed\"] / 1000","factor = cfg[\"speed\"] / 1000 before the loop","one multiplication per round"] },
+    { tag: "CONCEPT", n: "Caching", h: "When may you remember a result?", 
+      p: ["If a function always gives the same result for the same arguments, you may remember it. `@functools.lru_cache(maxsize=10_000)` in front of it, and the second call is a look into a dict. With recursion this can change everything: the number of ways through a grid costs billions of calls without a cache, and one per field with it. This is called **memoisation**, and it is the simplest form of dynamic programming.",
+          "Four conditions. The arguments must be *hashable*: no list, but a tuple. The result must not depend on anything else, neither the time nor the database. If it is a list, all callers get the same one, and a change hits them all. And the cache must have a limit, or it becomes the leak of the last lesson. `cache_info()` shows the hits: with a hit rate of 3 per cent the cache costs more than it brings."],
+      c: ["key","Same arguments, same result: lru_cache. Limit it, look at the hit rate, return nothing mutable."], on: ["work"], o: {"mem":{"l":"Caching","c":["ways(16, 16) without a cache: a billion calls","with @cache: 288","an answer at once"],"hl":[2]}},
+      f: [["work","mem","good","with @cache: 288"]], note: "ways.cache_info()   # CacheInfo(hits=225, misses=288, …)", m: ["ways(16, 16) without a cache: a billion calls","with @cache: 288","an answer at once"] },
+    { tag: "CONCEPT", n: "Vectorising", h: "When do you let NumPy work?", 
+      p: ["Are there many numbers and the same operation for all of them? Then put them into a **NumPy** array and calculate with the whole array: `np.hypot(x - px, y - py).argmin()` finds the nearest stop without a Python loop. The numbers lie close together, without objects around them, and the loop in C uses several numbers per processor instruction. A factor of 10 to 100 is usual. For tables Polars or DuckDB does the same.",
+          "But it is not free. Each call from Python costs about a microsecond, whatever the size. For three numbers a list is faster. Reading single elements `a[i]` in a Python loop is even **slower** than with a list, because an object is created each time. `np.vectorize` is only a loop in disguise. And intermediate results need memory: for 1.4 million pairs that is fine, for 90,000 × 90,000 you calculate in blocks."],
+      c: ["key","Whole arrays, no loop over single elements. Worth it from some hundred numbers on."], on: ["loop"], o: {"mem":{"l":"Vectorising","c":["nearest of 1,200 stops, for 1,000 people","1.2 million distances in one step","×50 against the loop"],"hl":[2]}},
+      f: [["loop","mem","good","1.2 million distances in one step"]], note: "d = np.hypot(px[:, None] - sx, py[:, None] - sy); nearest = d.argmin(axis=1)", m: ["nearest of 1,200 stops, for 1,000 people","1.2 million distances in one step","×50 against the loop"] },
+    { tag: "CASE", n: "One question instead of a thousand", h: "What if the time goes into waiting?", 
+      p: ["The page for a line shows 40 stops with their next trams. The code asks the database for the stops, and then in the loop for the trams of each one: 41 queries of 5 milliseconds, together 0.2 seconds. This is the **N+1 problem**. No faster Python helps here, for Python only waits. One query with `WHERE stop_id = ANY(…)` or a join delivers everything in 8 milliseconds.",
+          "The same pattern is found everywhere: writing single rows instead of `executemany` or COPY, single HTTP calls instead of a batch address, a file opened anew for each line. If the calls cannot be put together, let them run *at the same time*, with asyncio or a pool of threads. How do you recognise it? In the profile in wall time the broad box is `recv` or `execute`, and its number of calls grows with the data."],
+      c: ["key","Many small round trips → one large one. If that is not possible, at the same time."], on: ["work"], o: {"mem":{"l":"One question instead of a thousand","c":["41 queries × 5 ms = 205 ms","one query with a join","8 ms"],"hl":[2]}},
+      f: [["work","mem","good","one query with a join"]], note: "rows = db.execute(\"… WHERE stop_id = ANY(%s)\", [ids])", m: ["41 queries × 5 ms = 205 ms","one query with a join","8 ms"] },
+    { tag: "TRADE-OFF", n: "When Python is not enough", h: "Compile or distribute?", 
+      p: ["If the algorithm is good and it still takes too long, look at what kind of work it is. Loops over numbers: **Numba**, one line with `@njit`. Your own types or an existing C library: Cython or Rust with PyO3. Many independent pieces, for example one start stop each: a `ProcessPoolExecutor`, which gives up to a factor of the number of cores, minus the sending of the data. Free-threaded Python does the same with threads, if your packages are ready for it.",
+          "And what is it worth? One hour of a server costs a few cents, an hour of a developer much more. If the report runs once a month at night, forty minutes are fine. Code that is twice as fast but understood only by one person is expensive for years. So keep the simple version next to it, as a test: both have to deliver the same results. Write down why the quick one is there, with the numbers that you measured."],
+      c: ["key","Numbers in loops: Numba. Independent pieces: processes. And first ask whether it is worth it."], on: ["loop"], o: {"mem":{"l":"When Python is not enough","c":["1,200 independent starts, 8 cores","ProcessPoolExecutor.map(from_stop, stops, chunksize=20)","about 6 times faster, not 8"],"hl":[2]}},
+      f: [["loop","mem","good","ProcessPoolExecutor.map(from_stop, stops, chunksize=20)"]], note: "assert fast(plan) == simple(plan)   # keep the simple version as a test", m: ["1,200 independent starts, 8 cores","ProcessPoolExecutor.map(from_stop, stops, chunksize=20)","about 6 times faster, not 8"] },
+    { tag: "RECAP", n: "The planning", h: "What do you take along?", 
+      p: ["What became of the forty minutes? One run of Dijkstra per start instead of one per pair, with a heap instead of a search in a list: 90 seconds. The stops as numbers and the neighbours in lists prepared once: 40 seconds. Then eight processes, one start each: 7 seconds. No Rust, no local variables, and a program that is shorter than before. The largest part came from the work that is no longer done.",
+          "The order stays the same everywhere: profile, leave out, algorithm, structure, batches, C, compile, distribute. After each step comes a measurement and a test that the result is the same. The new planning now runs in production, and one morning a call comes: “It hangs.” The processor is idle, there is no error in the log, and nobody dares to restart it before the cause is known. How to look into a hanging process is shown by the next lesson, **debugging in production**."],
+      c: ["key","The fastest code is the code that does not run. Then algorithm, then C, then more cores."], on: ["algo"], o: {"mem":{"l":"The planning","c":["40 min","Dijkstra per start, heap, 8 processes","7 s, and shorter than before"],"hl":[2]}},
+      f: [["algo","mem","good","Dijkstra per start, heap, 8 processes"]], note: "profile → less work → better structure → C → processes, measure each time", m: ["40 min","Dijkstra per start, heap, 8 processes","7 s, and shorter than before"],
+      table: [["You see","Take"],["`x in list` in a loop","set or dict"],["`pop(0)`, `insert(0, x)`","deque"],["smallest again and again","heapq"],["the same call again","lru_cache with a limit"],["a loop over many numbers","NumPy, then Numba"],["a query in a loop","one query for all"],["independent pieces","ProcessPoolExecutor"]] },
+  ],
+  code: { title: 'PYTHON', name: "routes.py", src: `import heapq, random
+from collections import defaultdict
+
+rng = random.Random(2)
+N = 60
+net = defaultdict(dict)
+for a in range(N):                                           # a ring, and some cross connections
+    for b in {(a + 1) % N, rng.randrange(N)} - {a}:
+        net[a][b] = net[b][a] = rng.randint(1, 9)
+
+class Work: steps = 0
+
+def shortest(start, goal):
+    """The old version: one target per search, and the next stop is searched for in a list."""
+    minutes, open_, done = {start: 0}, [start], set()
+    while open_:
+        stop = min(open_, key=minutes.get); Work.steps += len(open_)
+        open_.remove(stop); done.add(stop)
+        if stop == goal: return minutes[stop]
+        for other, m in net[stop].items():
+            if other not in done and minutes[stop] + m < minutes.get(other, 10**9):
+                minutes[other] = minutes[stop] + m
+                if other not in open_: open_.append(other)
+
+def from_stop(start):
+    """One run, all targets, with a heap."""
+    best, heap = {}, [(0, start)]
+    while heap:
+        m, stop = heapq.heappop(heap); Work.steps += 1
+        if stop in best: continue
+        best[stop] = m
+        for other, more in net[stop].items():
+            if other not in best: heapq.heappush(heap, (m + more, other))
+    return best
+
+old = {(a, b): shortest(a, b) for a in range(N) for b in range(N)}
+before, Work.steps = Work.steps, 0
+new = {(a, b): m for a in range(N) for b, m in from_stop(a).items()}
+print("same result:", old == new, f"  {len(new):,} pairs")
+print("more than 20 times fewer steps:", before > 20 * Work.steps)
+print("longest way:", max(new.values()), "minutes")`, out: `same result: True   3,600 pairs
+more than 20 times fewer steps: True
+longest way: 26 minutes
+` },
+  codes: [{ title: 'PYTHON', name: "hidden.py", src: `import timeit
+from collections import deque
+from functools import cache, lru_cache
+
+def best(f, number=1): return min(timeit.repeat(f, number=number, repeat=3))
+n = 40_000
+def with_list():
+    q = list(range(n))
+    while q: q.pop(0)
+def with_deque():
+    q = deque(range(n))
+    while q: q.popleft()
+print("deque more than 5 times faster than pop(0):", best(with_list) > 5 * best(with_deque))
+
+texts = [str(i) for i in range(20_000)]
+def loop():
+    total = 0
+    for t in texts: total = total + len(t)
+    return total
+print("same:", loop() == sum(map(len, texts)), "  in C it is faster:", best(loop, 20) > 1.2 * best(lambda: sum(map(len, texts)), 20))
+
+class Calls: n = 0
+def ways(x, y):
+    Calls.n += 1
+    return 1 if x == 0 or y == 0 else ways(x - 1, y) + ways(x, y - 1)
+print("ways(8, 8) =", ways(8, 8), "with", f"{Calls.n:,}", "calls")
+ways, Calls.n = cache(ways), 0                               # the recursion now finds the cached version
+print("ways(8, 8) =", ways(8, 8), "with", Calls.n, "calls,", ways.cache_info().hits, "hits")
+print("ways(16, 16) =", f"{ways(16, 16):,}")
+
+@lru_cache(maxsize=2)
+def stops_of(line): return ["Harbour", "Mill"]
+stops_of(7).append("oops")                                   # all callers share the same list
+print("the cache is spoilt:", stops_of(7))`, out: `deque more than 5 times faster than pop(0): True
+same: True   in C it is faster: True
+ways(8, 8) = 12870 with 25,739 calls
+ways(8, 8) = 12870 with 80 calls, 49 hits
+ways(16, 16) = 601,080,390
+the cache is spoilt: ['Harbour', 'Mill', 'oops']
+` }, { title: 'PYTHON', name: "vector.py", lib: "numpy", src: `import math, timeit
+import numpy as np
+
+rng = np.random.default_rng(4)
+sx, sy = rng.uniform(0, 20, 1200), rng.uniform(0, 20, 1200)    # stops
+px, py = rng.uniform(0, 20, 200), rng.uniform(0, 20, 200)      # people
+SX, SY, PX, PY = (a.tolist() for a in (sx, sy, px, py))
+
+def python():
+    return [min(range(1200), key=lambda i: math.hypot(SX[i] - x, SY[i] - y)) for x, y in zip(PX, PY)]
+def vector():
+    return np.hypot(px[:, None] - sx, py[:, None] - sy).argmin(axis=1)     # 200 × 1200 distances in one step
+
+print("same result:", python() == vector().tolist())
+slow, fast = min(timeit.repeat(python, number=1, repeat=2)), min(timeit.repeat(vector, number=1, repeat=5))
+print("NumPy more than 5 times faster:", slow > 5 * fast)
+
+three = [1.0, 2.0, 3.0]; small = np.array(three)
+slow, fast = min(timeit.repeat(lambda: small.sum(), number=20_000)), min(timeit.repeat(lambda: sum(three), number=20_000))
+print("but for three numbers the list wins:", slow > 1.5 * fast)`, out: `same result: True
+NumPy more than 5 times faster: True
+but for three numbers the list wins: True
+` }, { title: 'PYTHON', name: "spread.py", local: "it starts processes of its own", src: `from concurrent.futures import ProcessPoolExecutor
+
+def from_stop(start):
+    """An independent piece of work: nothing shared, a small result."""
+    x = start
+    for _ in range(20_000): x = (x * 1103515245 + 12345) % 2**31
+    return start, x % 90
+
+if __name__ == "__main__":                                   # needed, because each process loads this file
+    stops = range(40)
+    alone = [from_stop(s) for s in stops]
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        together = list(pool.map(from_stop, stops, chunksize=10))
+    print("same results in the same order:", alone == together)`, out: `same results in the same order: True
+` }],
+  quiz: [["What do you try first when a calculation is too slow?",["Rewriting it in Rust","Doing less work: leave it out, better algorithm","Copying globals into local names"],1,"This changes the growth. All other levers only bring a fixed factor."],["Which line hides a loop?",["d[key]","q.append(x)","q.pop(0)"],2,"All the other elements move one place forward."],["`rows` are fetched with one query per stop in a loop. What helps?",["One query for all the stops","NumPy","A faster processor"],0,"The time goes into round trips and not into calculation."]],
+  cheat: ["Order: leave out → algorithm → batch → C → compile → distribute → tricks. Measure after each.","“In there?” `set`/`dict`; smallest `heapq`; sorted `bisect`; oldest `deque`; how often `Counter`.","Hidden loops: `pop(0)`, `insert(0, x)`, `x in list`, `a = a + [x]`, `s += t`, slices.","In C: `sum`, `sorted(key=…)`, `\"\".join`, `map(int, …)`, comprehensions, `itertools`.","Cache: `@lru_cache(maxsize=…)`, hashable arguments, look at `cache_info()`, return nothing mutable.","NumPy: whole arrays, never `a[i]` in a Python loop; not worth it for a few numbers.","N+1: one query for all instead of one per row.","Keep the simple version as a test for the quick one."],
+}),
+/* == end optimising-python == */
 };
