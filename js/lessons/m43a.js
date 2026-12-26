@@ -298,4 +298,344 @@ from box_office.models import Booking                        # … then the mode
   cheat: ["Project = website (settings, URLs), app = package for one topic, listed in `INSTALLED_APPS`.","`from django.conf import settings`: lazy; your module first, then `global_settings`.","`django.setup()`: app configs → models → `ready()`. No model import before, no query during imports.","Middleware: in from top to bottom, out from bottom to top. No `get_response` = everything below is skipped.","Resolver: first match wins; converters such as `<int:pk>` give the view real numbers.","`Http404` → 404, `PermissionDenied` → 403, `SuspiciousOperation` → 400, everything else → 500 and log.","Model = data and rules, template = looks, view = request in, response out; actions in `services.py`.","Production: `DEBUG = False`, secrets from the environment, `ALLOWED_HOSTS`, `manage.py check --deploy`."],
 }),
 /* == end django-architecture == */
+/* == django-models == */
+'django-models': lesson({
+  min: 38,
+  learn: ["Read a model class as a table, and say what Django adds","Choose fields and their options, and keep null and blank apart","Connect models and choose on_delete deliberately, in Python or in the database","Put rules into the database with constraints, db_default and generated fields","Write querysets and managers of your own without breaking the default one","Tell abstract, multi-table and proxy inheritance apart"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cls","The class","code","class Show(models.Model)"],["field","The fields","layers","type and options"],["rel","The relations","graph","ForeignKey, on_delete"],["db","The table","db","columns, constraints"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The booking book", h: "How do plays and bookings get into the database?", 
+      p: ["Until now the Lantern Theatre keeps its bookings in a thick book: on every page an evening, below it names and numbers of seats. Twice this year an evening was sold over 100 seats, once two plays stood on the same evening, and nobody knows what “Hamlet, 7” meant. A program should prevent all three. For that the theatre needs tables with rules: plays, shows (one evening of a play) and bookings.",
+          "In Django you do not write the tables as SQL. You write Python classes that inherit from `models.Model`, and Django derives from them the table, the queries, the forms, the admin and the migrations. So the model file is the most important file of an app: a rule that stands here holds everywhere, a rule that is missing here has to be repeated everywhere. This lesson builds the three models step by step and asks at each point what Python checks and what the database checks."],
+      c: ["key","One class per table. Rules that stand in the model hold for forms, admin, commands and API alike."], on: ["cls"], o: {"mem":{"l":"The booking book","c":["104 names on a page for 100 seats","a rule in the model","the 101st seat is refused"],"hl":[2]}},
+      f: [["cls","mem","good","a rule in the model"]], note: "class Booking(models.Model): …", m: ["104 names on a page for 100 seats","a rule in the model","the 101st seat is refused"] },
+    { tag: "CONCEPT", n: "Class and table", h: "What does Django make of a class?", 
+      p: ["A model class has fields as class attributes. When the class is created, a metaclass collects them and puts a description into `Play._meta`: name of the table, list of fields, relations. The table is called `box_office_play`, app label plus class name, and it gets a column `id` that you did not write, because no field has `primary_key=True`. Since Django 6.0 this is a `BigAutoField` by default, 64 bits, so you never have to change it later on a large table.",
+          "An instance is one row. `Play(title=\"Hamlet\")` exists only in memory, and `save()` writes it: INSERT if it has no key yet, UPDATE afterwards. `Play.objects.create(…)` does both at once. The attribute is an ordinary Python value and nothing checks its type when you assign it: `play.minutes = \"abc\"` is accepted, and only on the way into the database it fails. Always write `__str__`; the admin, the shell and every error message show it, and “Play object (7)” helps nobody."],
+      c: ["key","Class = table, attribute = column, instance = row. The description lies in `_meta`, the key `id` comes by itself."], on: ["cls"], o: {"mem":{"l":"Class and table","c":["class Play in the app box_office","metaclass collects the fields","table box_office_play with id"],"hl":[2]}},
+      f: [["cls","mem","good","metaclass collects the fields"]], note: "Play._meta.db_table, Play._meta.get_fields()", m: ["class Play in the app box_office","metaclass collects the fields","table box_office_play with id"] },
+    { tag: "THEORY", n: "Fields and options", h: "Which field for which value?", 
+      p: ["Take the type that forbids the most. `CharField(max_length=80)` for short texts, `TextField` for long ones, `PositiveIntegerField` for a number of seats, `DecimalField(max_digits=7, decimal_places=2)` for money and never a float, `DateTimeField` for a moment, `DateField` for a day. `JSONField` is for things whose form you do not control, not a way to save yourself tables. The options say more: `unique`, `db_index`, `default`, `editable`, `help_text`, `validators`.",
+          "For a small fixed set there is `choices`. Write it as a class: `class Genre(models.TextChoices): DRAMA = \"drama\", \"Drama\"`. The first value lies in the database, the second is shown, and `play.get_genre_display()` delivers it. In the code you compare with `Play.Genre.DRAMA` and not with a text that somebody mistypes. A `default` may be a function; for a list or a dict it must be one, `default=list` without brackets, otherwise all rows share the same list. The system check finds that."],
+      c: ["key","The strictest type that fits, `TextChoices` for fixed sets, functions for changeable defaults."], on: ["field"], o: {"mem":{"l":"Fields and options","c":["genre = \"drama\" in the table","get_genre_display()","“Drama” on the page"],"hl":[2]}},
+      f: [["field","mem","good","get_genre_display()"]], note: "genre = models.CharField(max_length=10, choices=Genre, default=Genre.DRAMA)", m: ["genre = \"drama\" in the table","get_genre_display()","“Drama” on the page"] },
+    { tag: "PROBLEM", n: "null and blank", h: "Why does save() accept nonsense?", 
+      p: ["Two options sound alike and have nothing to do with each other. `null=True` concerns the **database**: the column may hold NULL. `blank=True` concerns the **validation**: a form may leave the field empty. For numbers and dates that may be missing you need both. For texts take only `blank=True`; the empty value is then `\"\"`. With `null=True` there would be two kinds of empty, and each query would have to ask for both. The exception is a text that is `unique`: several rows can hold NULL, but only one can hold `\"\"`.",
+          "The bigger surprise: `save()` does not validate. `Play(title=\"Hamlet\", genre=\"nonsense\").save()` works, because choices, validators and `blank` are checked only by `full_clean()`, and that is called by forms and the admin, not by `save()`, `create()` or `bulk_create()`. So a script writes what it likes. Two consequences. Whoever creates objects in code calls `full_clean()` before, where it matters. And what must *never* happen belongs into the database, as a constraint."],
+      c: ["warn","`null` is for the database, `blank` for forms. `save()` calls no validation."], bad: ["field"], o: {"mem":{"l":"null and blank","c":["Play(genre=\"nonsense\").save()","no check in Python, no rule in the database","the nonsense is stored"],"hl":[2]}},
+      f: [["field","mem","bad","no check in Python, no rule in the database"]], note: "play.full_clean()   # ValidationError: not a valid choice", m: ["Play(genre=\"nonsense\").save()","no check in Python, no rule in the database","the nonsense is stored"] },
+    { tag: "CONCEPT", n: "Relations", h: "How does a booking find its show?", 
+      p: ["A show belongs to one play: `play = models.ForeignKey(Play, on_delete=models.PROTECT, related_name=\"shows\")`. In the table there is a column `play_id` with an index and a foreign key rule. In Python `show.play` is the object, fetched when you ask for it, and `show.play_id` is only the number, without a query. In the other direction `play.shows` appears, a manager with all shows of the play. Without `related_name` it would be called `play.show_set`. Choose names that read well, because you will write them in queries every day.",
+          "`OneToOneField` is a foreign key that is also unique; use it for an extension such as a profile. `ManyToManyField` creates a third table with two foreign keys in the background. As soon as the connection has a property of its own, for example the *role* an actor plays, write this table yourself and name it with `through=`. Since you will almost always need such a property later, and changing over is tiresome, write the table from the beginning when in doubt."],
+      c: ["key","`ForeignKey` on the side of the many, `related_name` for the way back, `through=` once the connection has data."], on: ["rel"], o: {"mem":{"l":"Relations","c":["show.play_id","number from the own row","no query; show.play needs one"],"hl":[2]}},
+      f: [["rel","mem","good","number from the own row"]], note: "play.shows.filter(starts__gte=now)", m: ["show.play_id","number from the own row","no query; show.play needs one"], hub: [["sql","constraints-keys"]] },
+    { tag: "THEORY", n: "on_delete", h: "What happens to the shows when a play goes?", 
+      p: ["The question has no harmless answer, and so `on_delete` is compulsory. `CASCADE` deletes the shows too, and their bookings, and so on. `PROTECT` refuses with `ProtectedError` as long as there are shows. `RESTRICT` refuses too, except if the shows are deleted anyway by another way in the same call. `SET_NULL` empties the column and needs `null=True`. A rule of thumb: parts without a life of their own, such as the lines of an order, get CASCADE; things that a book-keeper asks for get PROTECT.",
+          "All of these are carried out by **Django**, not by the database. It looks for the dependent rows, sends their signals, and deletes them with statements of its own. In the database stands only an ordinary foreign key. So a `DELETE` by hand in SQL behaves differently. And with a million bookings Django may have to load all of them, if signals or further relations hang on them. The method `delete()` of the dependent objects, by the way, is never called in a cascade."],
+      c: ["key","CASCADE for parts, PROTECT for what has a value of its own, SET_NULL for loose references. Django does the work."], on: ["rel"], o: {"mem":{"l":"on_delete","c":["play.delete() with 3 shows, PROTECT","Django finds the shows first","ProtectedError, nothing deleted"],"hl":[2]}},
+      f: [["rel","mem","good","Django finds the shows first"]], note: "show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name=\"bookings\")", m: ["play.delete() with 3 shows, PROTECT","Django finds the shows first","ProtectedError, nothing deleted"] },
+    { tag: "VERSION", n: "In the database", h: "What is new with DB_CASCADE?", v: "Django 6.1", 
+      p: ["Django 6.1 has three more values: `DB_CASCADE`, `DB_SET_NULL` and `DB_SET_DEFAULT`. They write the rule into the foreign key, `ON DELETE CASCADE`, and leave the work to the database. Django then sends one single `DELETE`, looks for nothing and loads nothing. For large tables of dependent rows, for example log entries or seats, that is a difference of minutes. And a deletion by hand in SQL now follows the same rule as one from Python.",
+          "The price: nobody tells Python. There are no `pre_delete` and `post_delete` signals for the rows that disappear, so a file that belonged to them stays on the disk, and the return value of `delete()` counts only the rows that Django deleted itself. The two families cannot be mixed in one chain either: if a show refers to a play with `CASCADE`, a table that refers to the show may not use `DB_CASCADE`; the system check reports `fields.E323`. So decide per chain and not per field."],
+      c: ["key","`DB_CASCADE` = one DELETE, done by the database. Quick, but without signals, and not mixed with Python rules."], on: ["db"], o: {"mem":{"l":"In the database","c":["show with 40,000 entries, DB_CASCADE","DELETE FROM show WHERE id = 1","one statement, the entries are gone"],"hl":[2]}},
+      f: [["db","mem","good","DELETE FROM show WHERE id = 1"]], note: "show = models.ForeignKey(Show, on_delete=models.DB_CASCADE)", m: ["show with 40,000 entries, DB_CASCADE","DELETE FROM show WHERE id = 1","one statement, the entries are gone"] },
+    { tag: "SOLUTION", n: "Constraints", h: "Which rules does the database keep itself?", 
+      p: ["Now the three accidents of the booking book. In `class Meta` stands a list `constraints`. `CheckConstraint(condition=Q(sold__lte=F(\"seats\")), name=\"not_oversold\")` forbids an evening with more sold than existing seats. `UniqueConstraint(\"room\", \"starts\", name=\"one_show_per_room\")` forbids two shows in the same room at the same time. With `condition=` a unique rule holds only for a part of the rows, for example one active booking per seat, while cancelled ones do not count.",
+          "The database checks this at every write, from Python, from SQL, from ten servers at once. No check in Python can do that: between your question “is there a seat?” and your INSERT somebody else may be quicker. A violation arrives as `IntegrityError`. Since Django 4.1 `full_clean()` knows the constraints as well and turns them into friendly messages in a form, with `violation_error_message`. So the same line serves twice: polite in the form, strict in the table."],
+      c: ["key","What must never happen is a constraint. `full_clean()` explains it politely, the database enforces it."], on: ["db"], o: {"mem":{"l":"Constraints","c":["UPDATE sets sold = 101 of 100","CHECK (sold <= seats)","IntegrityError, the row stays"],"hl":[2]}},
+      f: [["db","mem","good","CHECK (sold <= seats)"]], note: "models.UniqueConstraint(\"room\", \"starts\", name=\"one_show_per_room\")", m: ["UPDATE sets sold = 101 of 100","CHECK (sold <= seats)","IntegrityError, the row stays"] },
+    { tag: "VERSION", n: "The database helps", h: "What are db_default and GeneratedField?", v: "Django 5.0", 
+      p: ["`default=` is a matter of Python: Django fills in the value, and the table knows nothing of it. Another program that writes into the same table has to know the value itself. `db_default=` writes the default into the table: `created = models.DateTimeField(db_default=Now())`. The clock of the database counts then, and a new column with a `db_default` does not break an older version of your code that still writes rows without it. That is worth gold when you deploy without a break.",
+          "A `GeneratedField` is calculated by the database: `free = GeneratedField(expression=F(\"seats\") - F(\"sold\"), output_field=models.IntegerField(), db_persist=True)`. You cannot write it, it can never be wrong, and it can be filtered and indexed. The expression may use only columns of the same row. After `save()` Django 6 has the new value in the object, on databases that support RETURNING. And since 5.2 `CompositePrimaryKey(\"show_id\", \"seat\")` exists for tables whose key consists of two columns; foreign keys to such a model and the admin do not work with it yet."],
+      c: ["key","`db_default`: the table knows the default. `GeneratedField`: the table calculates, always correctly."], on: ["db"], o: {"mem":{"l":"The database helps","c":["seats 100, sold 0, then save()","the database calculates seats - sold","show.free is 100, never written by hand"],"hl":[2]}},
+      f: [["db","mem","good","the database calculates seats - sold"]], note: "free = models.GeneratedField(expression=F(\"seats\") - F(\"sold\"), …)", m: ["seats 100, sold 0, then save()","the database calculates seats - sold","show.free is 100, never written by hand"] },
+    { tag: "CONCEPT", n: "Your own vocabulary", h: "How do queries get names?", 
+      p: ["“Shows from today on that are not sold out” is needed on the home page, in the newsletter and in the API. Instead of writing the filter three times, give it a name: `class ShowQuerySet(models.QuerySet): def upcoming(self): return self.filter(starts__gte=now())`, and `def available(self): return self.filter(sold__lt=F(\"seats\"))`. With `objects = ShowQuerySet.as_manager()` you write `Show.objects.upcoming().available()`, and it also works on `play.shows`. A **manager** is what hangs on the class and starts queries, a **queryset** what can be chained.",
+          "One trap: a manager whose `get_queryset()` hides rows, such as cancelled shows, as `objects`. Then the admin does not see them either, `full_clean` misses doubles, and nobody finds the row that a constraint complains about. The *first* manager in the class is the default one, and Django uses it for its own work. So let the first one show everything, and give the filtered one a second name: `objects = Manager()`, `public = PublicManager()`."],
+      c: ["key","Filters with names belong into a QuerySet class with `as_manager()`. The first manager hides nothing."], on: ["cls"], o: {"mem":{"l":"Your own vocabulary","c":["Show.objects.upcoming().available()","two named filters, chained","one SQL query, readable in three places"],"hl":[2]}},
+      f: [["cls","mem","good","two named filters, chained"]], note: "objects = ShowQuerySet.as_manager()", m: ["Show.objects.upcoming().available()","two named filters, chained","one SQL query, readable in three places"] },
+    { tag: "TRADE-OFF", n: "Inheritance", h: "One table or several?", 
+      p: ["There are three kinds, and they mean different things. **Abstract**: `class Meta: abstract = True`. The base class has no table, its fields are copied into every child. That is right for `created` and `changed` in many models. **Proxy**: `proxy = True`. No new table, only other Python: other methods, another order, a second entry in the admin for the same rows. Both cost nothing at run time, and you may use them without a second thought.",
+          "**Multi-table**: you inherit from an ordinary model. Then each class has its own table, and the child holds a hidden `OneToOneField` to the parent. Each access to the child is a JOIN, each save two statements, and `Person.objects.all()` gives you persons, not actors, without telling which is what. In most cases a foreign key or a field `kind` is easier to understand. In an interview the short answer is: abstract for shared columns, proxy for other behaviour, multi-table almost never."],
+      c: ["key","Abstract copies columns, proxy changes only behaviour, multi-table joins two tables at every access."], on: ["db"], o: {"mem":{"l":"Inheritance","c":["Actor(Person) with a table of its own","INSERT person, INSERT actor","every read is a JOIN"],"hl":[2]}},
+      f: [["db","mem","good","INSERT person, INSERT actor"]], note: "class Stamped(models.Model): …; class Meta: abstract = True", m: ["Actor(Person) with a table of its own","INSERT person, INSERT actor","every read is a JOIN"] },
+    { tag: "PROBLEM", n: "save() and its gaps", h: "What does save() write, and who goes around it?", 
+      p: ["`show.save()` writes **all** the columns of the object, also those you did not touch. If you loaded the show at 19:00 and somebody sold two seats at 19:01, your `save()` at 19:02 writes the old number back. So name what you changed: `show.save(update_fields=[\"starts\"])`, or let the database calculate: `Show.objects.filter(pk=7).update(sold=F(\"sold\") + 2)`. The lesson on transactions returns to this, because it is the most expensive error of all.",
+          "Many put rules into an overridden `save()`: “always write the slug”, “always send a mail”. But `update()`, `bulk_create()`, `bulk_update()` and `F` expressions go around it, and they send no `pre_save` and `post_save` either. So a `save()` method is suitable for a convenience, never for a guarantee. Guarantees are constraints and generated fields. And calls to the outside, mail or HTTP, have no business there at all: a test, an import or a migration would send them too."],
+      c: ["warn","`save()` writes all columns; `update()` and bulk operations go around `save()` and the signals."], bad: ["cls"], o: {"mem":{"l":"save() and its gaps","c":["two seats are sold while the form is open","show.save() writes all columns","sold goes back from 52 to 50"],"hl":[2]}},
+      f: [["cls","mem","bad","show.save() writes all columns"]], note: "show.save(update_fields=[\"starts\"])", m: ["two seats are sold while the form is open","show.save() writes all columns","sold goes back from 52 to 50"] },
+    { tag: "RECAP", n: "The three models", h: "What do you take along?", 
+      p: ["Read a model from the bottom to the top. Which rules must never be broken? They stand as constraints in `Meta`. What happens when something is deleted? That is said by `on_delete`, in Python or in the database, one way per chain. Which values can be empty, and is that `\"\"` or NULL? Which types and choices limit the rest? Then come the names for the frequent queries, in a QuerySet class, and at last a few small methods and `__str__`. Forms and the admin follow from all this by themselves.",
+          "The booking book of the Lantern Theatre is now three classes. The 101st seat fails at `not_oversold`, the second play on the same evening at `one_show_per_room`, and “Hamlet, 7” is a row with name, show and number of seats. The number of free seats is not written by anybody, the table calculates it. But so far these classes exist only in a Python file. How they become tables, and how the tables follow when the classes change, is the subject of the next lesson: migrations."],
+      c: ["key","First the rules of the database, then deletion, then empty values, then types, then names for queries."], on: ["db"], o: {"mem":{"l":"The three models","c":["three accidents in the booking book","two constraints and clear columns","none of them is possible any more"],"hl":[2]}},
+      f: [["db","mem","good","two constraints and clear columns"]], note: "Meta.constraints → on_delete → null and blank → types → QuerySet", m: ["three accidents in the booking book","two constraints and clear columns","none of them is possible any more"],
+      table: [["You want","You write"],["never more sold than seats","CheckConstraint(condition=Q(sold__lte=F(\"seats\")), name=…)"],["only one per room and time","UniqueConstraint(\"room\", \"starts\", name=…)"],["may be empty, a text","blank=True, without null"],["may be empty, a number or a date","null=True, blank=True"],["a default for every program","db_default="],["shared columns in many models","an abstract base class"]] },
+  ],
+  code: { title: 'PYTHON', name: "box_office_models.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from datetime import UTC, datetime
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import F, Q
+
+class Play(models.Model):
+    class Genre(models.TextChoices):
+        DRAMA = "drama", "Drama"
+        COMEDY = "comedy", "Comedy"
+    title = models.CharField(max_length=80, unique=True)
+    genre = models.CharField(max_length=10, choices=Genre, default=Genre.DRAMA)
+    minutes = models.PositiveIntegerField()
+    def __str__(self): return self.title
+
+class ShowQuerySet(models.QuerySet):
+    def available(self): return self.filter(sold__lt=F("seats"))
+    def after(self, moment): return self.filter(starts__gte=moment)
+
+class Show(models.Model):
+    play = models.ForeignKey(Play, on_delete=models.PROTECT, related_name="shows")
+    starts = models.DateTimeField()
+    seats = models.PositiveIntegerField(default=100)
+    sold = models.PositiveIntegerField(db_default=0)
+    free = models.GeneratedField(expression=F("seats") - F("sold"), output_field=models.IntegerField(), db_persist=True)
+    objects = ShowQuerySet.as_manager()
+    class Meta:
+        ordering = ["starts"]
+        constraints = [
+            models.CheckConstraint(condition=Q(sold__lte=F("seats")), name="not_oversold", violation_error_message="Too few seats."),
+            models.UniqueConstraint("starts", name="one_show_per_evening", violation_error_message="This evening is taken."),
+        ]
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+
+hamlet = Play.objects.create(title="Hamlet", minutes=240)
+print("table:", Play._meta.db_table, "| fields:", [f.name for f in Play._meta.concrete_fields], "|", hamlet.get_genre_display())
+
+evening = datetime(2026, 12, 31, 19, tzinfo=UTC)
+show = Show.objects.create(play=hamlet, starts=evening)
+print("sold", show.sold, "of", show.seats, "-> free", show.free)
+
+def attempt(what, action):
+    try:
+        with transaction.atomic(): action()
+        print(f"{what}: stored")
+    except IntegrityError as e: print(f"{what}: refused by the database ({e})")
+    except ValidationError as e: print(f"{what}: refused politely {e.messages}")
+
+attempt("genre nonsense, save()", Play(title="Faust", minutes=180, genre="nonsense").save)
+attempt("genre nonsense, full_clean()", Play(title="Medea", minutes=90, genre="nonsense").full_clean)
+attempt("101 of 100 seats", lambda: Show.objects.filter(pk=show.pk).update(sold=101))
+attempt("second play that evening", lambda: Show.objects.create(play=hamlet, starts=evening))
+attempt("the same in a form", Show(play=hamlet, starts=evening, sold=200).full_clean)
+Show.objects.filter(pk=show.pk).update(sold=100)
+print("available:", Show.objects.after(evening).available().count(), "| via the play:", hamlet.shows.count())`, out: `table: box_play | fields: ['id', 'title', 'genre', 'minutes'] | Drama
+sold 0 of 100 -> free 100
+genre nonsense, save(): stored
+genre nonsense, full_clean(): refused politely ["Value 'nonsense' is not a valid choice."]
+101 of 100 seats: refused by the database (CHECK constraint failed: not_oversold)
+second play that evening: refused by the database (UNIQUE constraint failed: box_show.starts)
+the same in a form: refused politely ['Too few seats.', 'This evening is taken.']
+available: 0 | via the play: 1
+` },
+  codes: [{ title: 'PYTHON', name: "delete_and_inherit.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.core.checks import run_checks
+from django.test.utils import CaptureQueriesContext
+
+class Stamped(models.Model):                                        # abstract: no table, the column is copied
+    note = models.CharField(max_length=20, blank=True)
+    class Meta: abstract = True
+
+class Play(Stamped): title = models.CharField(max_length=80)
+class Show(Stamped): play = models.ForeignKey(Play, on_delete=models.CASCADE, related_name="shows")
+class Booking(models.Model):
+    show = models.ForeignKey(Show, on_delete=models.CASCADE)
+    def delete(self, *args, **kwargs): print("never printed"); return super().delete(*args, **kwargs)
+class Contract(models.Model): play = models.ForeignKey(Play, on_delete=models.PROTECT)
+
+class Machine(models.Model): name = models.CharField(max_length=20)
+class LogEntry(models.Model): machine = models.ForeignKey(Machine, on_delete=models.DB_CASCADE)
+
+class Person(models.Model): name = models.CharField(max_length=20)
+class Actor(Person): role = models.CharField(max_length=20)         # multi-table: a second table
+class Guest(Person):                                                # proxy: no table, other behaviour
+    class Meta: proxy = True
+    def greet(self): return f"Good evening, {self.name}"
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+
+def show_sql(title, action):
+    with CaptureQueriesContext(connection) as queries: result = action()
+    print(title, "->", result)
+    for q in queries:
+        if q["sql"].split()[0] in ("SELECT", "INSERT", "DELETE"): print("   ", q["sql"][:88])
+
+hamlet = Play.objects.create(title="Hamlet")
+show = Show.objects.create(play=hamlet)
+Booking.objects.bulk_create([Booking(show=show) for _ in range(3)])
+contract = Contract.objects.create(play=hamlet)
+try: hamlet.delete()
+except models.ProtectedError as e: print("PROTECT:", len(e.protected_objects), "contract in the way, shows left:", Show.objects.count())
+contract.delete()
+show_sql("CASCADE in Python", hamlet.delete)
+
+machine = Machine.objects.create(name="fog")
+LogEntry.objects.bulk_create([LogEntry(machine=machine) for _ in range(1000)])
+show_sql("DB_CASCADE", machine.delete)
+print("log entries left:", LogEntry.objects.count())
+
+show_sql("multi-table save", Actor(name="Ada", role="Ophelia").save)
+show_sql("multi-table read", lambda: Actor.objects.get().role)
+print("proxy:", Guest.objects.get().greet(), "| tables:", len(connection.introspection.table_names()))
+
+class Ticket(models.Model): log = models.ForeignKey(LogEntry, on_delete=models.CASCADE, null=True)
+print([(e.id, e.obj.name) for e in run_checks()])`, out: `PROTECT: 1 contract in the way, shows left: 1
+CASCADE in Python -> (5, {'box.Booking': 3, 'box.Show': 1, 'box.Play': 1})
+    SELECT "box_show"."id" FROM "box_show" WHERE "box_show"."play_id" IN (1)
+    SELECT "box_contract"."id", "box_contract"."play_id" FROM "box_contract" WHERE "box_cont
+    DELETE FROM "box_booking" WHERE "box_booking"."show_id" IN (1)
+    DELETE FROM "box_show" WHERE "box_show"."id" IN (1)
+    DELETE FROM "box_play" WHERE "box_play"."id" IN (1)
+DB_CASCADE -> (1, {'box.Machine': 1})
+    DELETE FROM "box_machine" WHERE "box_machine"."id" IN (1)
+log entries left: 0
+multi-table save -> None
+    INSERT INTO "box_person" ("name") VALUES ('Ada') RETURNING "box_person"."id"
+    INSERT INTO "box_actor" ("person_ptr_id", "role") VALUES (1, 'Ophelia')
+multi-table read -> Ophelia
+    SELECT "box_person"."id", "box_person"."name", "box_actor"."person_ptr_id", "box_actor".
+proxy: Good evening, Ada | tables: 8
+[('fields.E323', 'log')]
+` }, { title: 'PYTHON', name: "mini_models.py", src: `# How a class becomes a table: 40 lines without Django (runs in the browser)
+import sqlite3
+
+class Field:
+    def __init__(self, sql, *, null=False, default=None, check=None):
+        self.sql, self.null, self.default, self.check = sql, null, default, check
+    def __set_name__(self, owner, name): self.name = name
+    def column(self):
+        rule = f" CHECK ({self.check})" if self.check else ""
+        return f"{self.name} {self.sql}{'' if self.null else ' NOT NULL'}{rule}"
+
+class ModelMeta(type):
+    def __new__(meta, name, bases, body):
+        cls = super().__new__(meta, name, bases, body)
+        cls._fields = [f for f in body.values() if isinstance(f, Field)]           # what Django keeps in _meta
+        cls._table = "box_" + name.lower()
+        return cls
+
+class Model(metaclass=ModelMeta):
+    id = None
+    def __init__(self, **values):
+        for f in self._fields: setattr(self, f.name, values.pop(f.name, f.default() if callable(f.default) else f.default))
+        if values: raise TypeError(f"unknown: {sorted(values)}")
+    @classmethod
+    def create_table(cls):
+        return f"CREATE TABLE {cls._table} (id INTEGER PRIMARY KEY, {', '.join(f.column() for f in cls._fields)})"
+    def save(self):
+        names = [f.name for f in self._fields]
+        values = [getattr(self, n) for n in names]                                  # ALL columns, changed or not
+        if self.id is None:
+            marks = ", ".join("?" * len(names))
+            self.id = db.execute(f"INSERT INTO {self._table} ({', '.join(names)}) VALUES ({marks})", values).lastrowid
+        else:
+            db.execute(f"UPDATE {self._table} SET {', '.join(n + ' = ?' for n in names)} WHERE id = ?", [*values, self.id])
+    @classmethod
+    def get(cls, id):
+        names = [f.name for f in cls._fields]
+        row = db.execute(f"SELECT {', '.join(names)} FROM {cls._table} WHERE id = ?", [id]).fetchone()
+        obj = cls(**dict(zip(names, row))); obj.id = id
+        return obj
+
+class Show(Model):
+    play = Field("TEXT")
+    seats = Field("INTEGER", default=100)
+    sold = Field("INTEGER", default=0, check="sold <= seats")
+
+db = sqlite3.connect(":memory:")
+print(Show.create_table())
+db.execute(Show.create_table())
+show = Show(play="Hamlet"); show.save()
+form, till = Show.get(show.id), Show.get(show.id)                                    # two people load the same show
+till.sold = 52; till.save()
+form.play = "Hamlet (new cast)"; form.save()                                         # writes sold = 0 back
+print("sold after both saves:", Show.get(show.id).sold)
+till.sold = 101
+try: till.save()
+except sqlite3.IntegrityError as e: print("refused:", e)`, out: `CREATE TABLE box_show (id INTEGER PRIMARY KEY, play TEXT NOT NULL, seats INTEGER NOT NULL, sold INTEGER NOT NULL CHECK (sold <= seats))
+sold after both saves: 0
+refused: CHECK constraint failed: sold <= seats
+` }, { title: 'PYTHON', name: "models.py", norun: true, src: `# box_office/models.py, as it stands in the project
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+from django.db.models.functions import Now
+from django.utils import timezone
+
+class Stamped(models.Model):
+    created = models.DateTimeField(db_default=Now(), editable=False)
+    class Meta: abstract = True
+
+class Room(models.Model):
+    name = models.CharField(max_length=40, unique=True)
+    seats = models.PositiveIntegerField()
+
+class ShowQuerySet(models.QuerySet):
+    def upcoming(self): return self.filter(starts__gte=timezone.now())
+    def available(self): return self.filter(sold__lt=F("seats"))
+
+class Show(Stamped):
+    play = models.ForeignKey("box_office.Play", on_delete=models.PROTECT, related_name="shows")
+    room = models.ForeignKey(Room, on_delete=models.PROTECT, related_name="shows")
+    starts = models.DateTimeField()
+    price = models.DecimalField(max_digits=6, decimal_places=2)
+    seats = models.PositiveIntegerField()
+    sold = models.PositiveIntegerField(db_default=0, editable=False)
+    objects = ShowQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["starts"]
+        indexes = [models.Index(fields=["starts", "room"])]
+        constraints = [
+            models.CheckConstraint(condition=Q(sold__lte=F("seats")), name="show_not_oversold"),
+            models.UniqueConstraint("room", "starts", name="show_one_per_room"),
+        ]
+    def __str__(self): return f"{self.play} · {self.starts:%d.%m. %H:%M}"
+
+class Booking(Stamped):
+    class State(models.TextChoices):
+        OPEN = "open", "Open"
+        PAID = "paid", "Paid"
+        CANCELLED = "cancelled", "Cancelled"
+    show = models.ForeignKey(Show, on_delete=models.PROTECT, related_name="bookings")
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    email = models.EmailField()
+    seats = models.PositiveSmallIntegerField()
+    state = models.CharField(max_length=10, choices=State, default=State.OPEN)
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(seats__gte=1, seats__lte=10), name="booking_1_to_10_seats"),
+            models.UniqueConstraint("show", "email", condition=~Q(state="cancelled"), name="booking_one_per_mail"),
+        ]` }],
+  quiz: [["What does save() check before writing?",["choices, validators and blank","Nothing of that: only full_clean() does","Only choices"],1,"Forms and the admin call full_clean(). In code you do it yourself, and constraints hold in any case."],["A text field may be empty. What do you write?",["blank=True","null=True","null=True, blank=True"],0,"Then empty is always the empty text, and there are not two kinds of empty."],["What does DB_CASCADE cost you?",["Speed","The check of the foreign key","Signals for the rows that disappear"],2,"The database deletes them without telling Python."]],
+  cheat: ["Class = table `app_model`, instance = row, `id` is added (BigAutoField), description in `_meta`.","`null` = database, `blank` = validation; texts only `blank=True`. `save()` does not call `full_clean()`.","`choices=Genre` with `TextChoices`; `default=list` without brackets.","`on_delete`: CASCADE parts, PROTECT values, SET_NULL loose. Django 6.1: `DB_CASCADE` & co. without signals, not mixed.","`CheckConstraint(condition=Q(…))`, `UniqueConstraint(…, condition=…)`: the database enforces, `full_clean()` explains.","`db_default` = default in the table; `GeneratedField` = calculated by the table.","`QuerySet.as_manager()` for named filters; the first manager must show all rows.","`save()` writes all columns: `update_fields=[…]`; `update()` and bulk go around `save()` and signals."],
+}),
+/* == end django-models == */
 };
