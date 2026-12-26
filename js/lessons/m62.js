@@ -1289,4 +1289,315 @@ Cancel() -> returned 50 | IDLE
   cheat: ["First the table: states × events; not listed = refused.","Few states: check at the start of each method; as a table: `match (state, event)`; many with data: state classes.","In `match` only names with a dot are compared: `State.IDLE`.","Slot: price and count; four checks: code, stock, money, change.","Change with a limited supply: backtracking, not “always the largest”.","Change from the box plus the inserted coins.","Check → DISPENSING → fallen: book it; jammed: all coins back.","Test: money in = box + inserted + paid out, after random events."],
 }),
 /* == end py-lld-vending-machine == */
+/* == py-lld-rate-limiter == */
+'py-lld-rate-limiter': lesson({
+  min: 36,
+  learn: ["Compare four algorithms by what they let through","Build a token bucket without a timer","Give all of them one small interface","Use the limiter as a decorator, sync and async","Share one limit between many servers with Redis","Say how long to wait, and what happens when Redis fails"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["call","Caller","bolt","one key each"],["lim","Limiter","gear","yes, or wait n seconds"],["store","Store","db","memory or Redis"],["clock","Clock","clock","passed in"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "100 per minute", h: "What does a limiter decide?", 
+      p: ["Your weather service allows each customer 100 requests per minute. One of them has a loop without a pause and sends 5,000. Without a limit the others wait too, or the database gives up. A limiter stands at the entrance and answers one question for each request: may this one come in now? It says yes, or it says “no, try again in 12 seconds”. In HTTP that is the status 429 with the header `Retry-After`.",
+          "“Write a rate limiter library” is a popular task because it is small and still has everything: an algorithm to choose, a clean interface, time that must be testable, several threads, and the step from one process to many servers. Ask first: a limit per what, user, address or key? What happens with too many, refuse or wait? One process or several? Are short bursts allowed? The last question decides the algorithm, and most people forget it."],
+      c: ["key","The answer is not only yes or no. A good limiter also says how long to wait."], on: ["call"], o: {"mem":{"l":"100 per minute","c":["5,000 requests from one customer","limiter: 100 per minute","4,900 times 429 with Retry-After"],"hl":[2]}},
+      f: [["call","mem","good","limiter: 100 per minute"]], note: "decision = limiter.check(\"ann\")      # -> allowed, retry_after", m: ["5,000 requests from one customer","limiter: 100 per minute","4,900 times 429 with Retry-After"] },
+    { tag: "CONCEPT", n: "Fixed window", h: "What is the simplest way?", 
+      p: ["Count per minute. The key is the customer plus the number of the minute, `int(now // 60)`, the value is a counter. For each request: add one, and allow it if the counter is at most 100. When the next minute begins, there is a new key and the count begins at zero. Two numbers per customer, one addition per request. With Redis it is two commands. For many internal purposes this is quite enough.",
+          "The weakness lies at the border between two windows. Somebody sends 100 requests at 11:59:59 and another 100 at 12:00:00. Both minutes are within the limit, but within two seconds 200 have come in, twice as many as planned. If the limit protects a database that can take just 100 per minute, that hurts. If it is only there to prevent abuse, it does not matter. Name this weakness on your own accord when you present the fixed window."],
+      c: ["key","One counter per key and window. Cheap, but at the border twice the limit gets through."], on: ["lim"], o: {"mem":{"l":"Fixed window","c":["100 at 11:59:59, 100 at 12:00:00","two windows, each full","200 in two seconds"],"hl":[2]}},
+      f: [["lim","mem","good","two windows, each full"]], note: "count[key, int(now // 60)] += 1", m: ["100 at 11:59:59, 100 at 12:00:00","two windows, each full","200 in two seconds"] },
+    { tag: "CONCEPT", n: "Sliding log", h: "How does it become exact?", 
+      p: ["Write down the time of each allowed request, per customer in a `deque`. With a new request first throw away on the left everything older than 60 seconds. If fewer than 100 are left, allow it and append the time. Now the window slides along: at any moment the last 60 seconds count, and there is no border at which one can cheat. And the waiting time is exact: the oldest entry plus 60 minus now.",
+          "The price is memory: up to 100 numbers per customer in place of two. With a million customers that is a hundred million numbers. For “5 logins per 15 minutes” it is perfect, since five numbers are nothing and exactness matters there. For “10,000 per hour” take something else. A small question that shows care: do refused requests count as well? If you write them down too, somebody who never pauses never gets in again. Usually only allowed ones are counted."],
+      c: ["key","A deque with the times of the last window. Exact, but one number for each request."], on: ["lim"], o: {"mem":{"l":"Sliding log","c":["5 logins in 15 minutes","deque with 5 times","exact, small enough"],"hl":[2]}},
+      f: [["lim","mem","good","deque with 5 times"]], note: "while log and log[0] <= now - window: log.popleft()", m: ["5 logins in 15 minutes","deque with 5 times","exact, small enough"] },
+    { tag: "CONCEPT", n: "Sliding counter", h: "Is there something in between?", 
+      p: ["Yes, an estimate from two counters: that of the current minute and that of the minute before. At 12:00:15 a quarter of the new minute has passed, so three quarters of the old one still lie in the last 60 seconds. The estimate is `previous * 0.75 + current`. With 80 in the old minute and 30 in the new one that makes 60 + 30 = 90, so there is still room. Two numbers per customer, and the double load at the border disappears almost entirely.",
+          "It is an estimate because it acts as if the requests of the old minute had been spread evenly. If they all came at the end, it is a little too generous, if at the beginning, a little too strict. For large limits this hardly matters, and so it is used by large services at the edge of their network. In an interview it is a strong answer to “the log needs too much memory”: you give up a little exactness and get constant memory."],
+      c: ["key","Previous window times the share that still counts, plus the current one. Two numbers, nearly exact."], on: ["lim"], o: {"mem":{"l":"Sliding counter","c":["80 before, 30 now, a quarter of the minute gone","80 × 0.75 + 30","90 of 100"],"hl":[2]}},
+      f: [["lim","mem","good","80 × 0.75 + 30"]], note: "estimate = previous * (1 - elapsed / window) + current", m: ["80 before, 30 now, a quarter of the minute gone","80 × 0.75 + 30","90 of 100"] },
+    { tag: "SOLUTION", n: "Token bucket", h: "How do you allow short bursts?", 
+      p: ["Think of a bucket with room for 10 tokens, into which 2 new ones fall per second. Each request takes one out. If the bucket is empty, it must wait. Whoever has been quiet for a while has a full bucket and may send 10 at once, after that 2 per second. So there are two numbers with a clear meaning: `rate`, the average in the long run, and `capacity`, the burst. This suits people and apps, which load much on opening and then hardly anything.",
+          "Nobody has to drop tokens into it. The bucket remembers how many there were and when that was. With the next request it calculates what has been added since: `min(capacity, tokens + (now - last) * rate)`. No thread, no timer, two numbers per customer, just like the expired hold in the cinema. The waiting time is `(1 - tokens) / rate`. That makes the token bucket the usual choice for libraries, and it is the one to write out in full in the interview."],
+      c: ["key","Refill by calculation: `min(capacity, tokens + elapsed * rate)`. Rate = average, capacity = burst."], on: ["lim"], o: {"mem":{"l":"Token bucket","c":["quiet for 5 s, 2 per second, room for 10","bucket is full","10 at once, then 2 per second"],"hl":[2]}},
+      f: [["lim","mem","good","bucket is full"]], note: "tokens = min(capacity, tokens + (now - last) * rate)", m: ["quiet for 5 s, 2 per second, room for 10","bucket is full","10 at once, then 2 per second"] },
+    { tag: "TRADE-OFF", n: "Which one when?", h: "How do you choose between the four?", 
+      p: ["Look at three things: is a burst welcome, how exact must it be, how much memory is there. Fixed window: simplest, twice the limit at the border. Sliding log: exact, memory per request. Sliding counter: nearly exact, two numbers. Token bucket: bursts on purpose, two numbers. A relative of the last is the *leaky bucket*, which lets requests out at an even pace, one every half second. It is for the other side, when *you* are calling a service that cannot stand bursts.",
+          "If somebody asks for one answer without more information, say: token bucket, because its two numbers can be explained, memory is constant and the waiting time falls out for free. Then name the case in which you would decide differently: logins, there the log. In the example program of this lesson all four get the same requests. You will see that they let different numbers through, and that none of them is “wrong”."],
+      c: ["key","Without further information: token bucket. For few and important events: the log."], on: ["lim"], o: {"mem":{"l":"Which one when?","c":["5 logins per 15 min · 100 API calls per min · calling a weak service","what matters?","log · token bucket · leaky bucket"],"hl":[2]}},
+      f: [["lim","mem","good","what matters?"]], note: "# memory: 2 numbers, n numbers, 2 numbers, 2 numbers", m: ["5 logins per 15 min · 100 API calls per min · calling a weak service","what matters?","log · token bucket · leaky bucket"],
+      table: [["Algorithm","Memory per key","Burst","Weakness"],["fixed window","1 counter","at the border","twice the limit"],["sliding log","n times","up to the limit","memory"],["sliding counter","2 counters","up to the limit","an estimate"],["token bucket","2 numbers","capacity","two numbers to choose"]] },
+    { tag: "CODE", n: "One interface", h: "What does the caller see?", 
+      p: ["All four have the same method: `check(key) -> Decision`, and `Decision` is a small frozen dataclass with `allowed` and `retry_after`. A plain `bool` would be too little, because the web layer needs the waiting time for its header. An exception for each refusal would be too much, since being refused is a normal answer here. The decorator, on the other hand, may raise `RateLimited`, because a function that was not called has no result to return.",
+          "Inside is a dict from key to state and a lock. Reading, calculating and writing belong together, otherwise two threads take the last token. One lock for all keys is enough, the calculation takes a microsecond. The clock comes from outside, `time.monotonic` by default: `time.time()` can jump backwards when the clock of the computer is set. And one more thing that is often forgotten: the dict grows with each new customer. Full buckets can be thrown away, because a new one is full as well."],
+      c: ["key","`check(key) -> Decision(allowed, retry_after)`. Clock from outside, one lock, tidy up full buckets."], on: ["call"], o: {"mem":{"l":"One interface","c":["1 million customers, each came once","full buckets are thrown away","the dict stays small"],"hl":[2]}},
+      f: [["call","mem","good","full buckets are thrown away"]], note: "class Limiter(Protocol): def check(self, key: str) -> Decision: ...", m: ["1 million customers, each came once","full buckets are thrown away","the dict stays small"] },
+    { tag: "CODE", n: "As a decorator", h: "How do you put it on a function?", 
+      p: ["`@limited(limiter, key=lambda user, *_: user)` is convenient: the function stays clean, the rule stands above it. The decorator has three layers, one for the parameters, one for the function, one for the call. `functools.wraps` keeps name and documentation. The `key` function takes the same arguments as the function itself and says whose limit counts. Without it all share one limit, which is right if the limit protects a service and wrong if it is per customer.",
+          "The limiter is passed in and not created inside, so two functions can share one limit and a test can use a small one with a false clock. What happens when it is refused? Two kinds: raise `RateLimited(retry_after)`, for a server that has to answer at once, or wait and then call, for a script that is calling a foreign service. Do not hide this choice. A function that suddenly sleeps for 40 seconds is a nasty surprise in a web server."],
+      c: ["key","Pass the limiter in, take the key from the arguments, and say clearly: raise or wait."], on: ["call"], o: {"mem":{"l":"As a decorator","c":["forecast(\"ann\") for the third time, limit 2","key = \"ann\"","RateLimited, retry_after 30"],"hl":[2]}},
+      f: [["call","mem","good","key = \"ann\""]], note: "@limited(limiter, key=lambda user: user)", m: ["forecast(\"ann\") for the third time, limit 2","key = \"ann\"","RateLimited, retry_after 30"] },
+    { tag: "CODE", n: "With async", h: "What changes with asyncio?", 
+      p: ["Two things. First, a normal `with lock:` around the calculation is allowed as long as no `await` stands in it: the calculation is so short that nobody notices. In pure asyncio code without threads no lock is needed at all, because nobody can interrupt between two `await`s. Second, waiting must be `await asyncio.sleep(seconds)`, never `time.sleep`, or the whole event loop stands still, with all other customers in it.",
+          "There is a trap in waiting: after the sleep the token may be gone, because others were waiting too. So a loop, `while not (d := limiter.check(key)).allowed: await asyncio.sleep(d.retry_after)`. If a hundred are waiting, all of them wake up for one token. It is better to *reserve*: the bucket may become negative, each one gets its own time and sleeps exactly once. That is fair as well, whoever comes first is served first. The example shows this with virtual time."],
+      c: ["key","`await asyncio.sleep`, never `time.sleep`. Reserve a place in place of asking again and again."], on: ["lim"], o: {"mem":{"l":"With async","c":["five tasks, 2 per second","tokens become 0, −1, −2, …","each sleeps once, in order"],"hl":[2]}},
+      f: [["lim","mem","good","tokens become 0, −1, −2, …"]], note: "self.tokens -= 1; wait = max(0, -self.tokens / self.rate)", m: ["five tasks, 2 per second","tokens become 0, −1, −2, …","each sleeps once, in order"] },
+    { tag: "PROBLEM", n: "Ten servers", h: "Why is the limit suddenly 1,000?", 
+      p: ["Each server has its own dict. The balancer distributes the requests over ten servers, each allows 100, so a customer gets up to 1,000 per minute. Dividing by ten does not work well, because the requests are not spread evenly and servers come and go. The state must be in one place that all can reach, and for this Redis is usual: fast, in memory, and entries expire by themselves.",
+          "Now the old problem comes back in a new place. Read the tokens, calculate in Python, write back: between reading and writing another server does the same, and both take the last token. A lock over the network would be slow. The solution is to take the calculation to the data: a Lua script that Redis executes as one step, nobody gets in between. For the fixed window `INCR` is enough, one command that adds and answers with the new number at once, plus `EXPIRE` for tidying up."],
+      c: ["warn","Read, calculate, write over the network: two servers take the same token. The calculation belongs in Redis, `INCR` or a Lua script."], bad: ["store"], o: {"mem":{"l":"Ten servers","c":["10 servers, each with its own dict","10 × 100","1,000 instead of 100"],"hl":[2]}},
+      f: [["store","mem","bad","10 × 100"]], note: "count = redis.incr(f\"rl:{key}:{int(now // 60)}\")      # adds and answers in one step", m: ["10 servers, each with its own dict","10 × 100","1,000 instead of 100"] },
+    { tag: "CASE", n: "Redis is gone", h: "Open or closed?", 
+      p: ["Redis does not answer. Do you let all requests through (fail open) or none (fail closed)? With a limit that only guards against too much load, open: a protection must not itself be the reason for a failure. With logins or codes sent by SMS, closed, or at least a small limit in memory of each server, because there an attacker is waiting for just this moment. Say it aloud, it is a question about the business and not about Python. And give the call to Redis a short time limit, 50 milliseconds, or the limiter slows everything down.",
+          "More changes that are asked for: several limits at once, 10 per second *and* 1,000 per hour. Then all must agree, and you may take tokens only if all have some, otherwise a refused request uses up the others. Costs: a large export takes 20 tokens, so `check(key, cost=20)`. Different customers: a function `limit_for(key)`. And tell the good ones in time: headers with the number that is left, so a client can slow down by itself."],
+      c: ["key","Protection against load: open when Redis fails. Protection against attackers: closed, or a small limit in memory."], on: ["store"], o: {"mem":{"l":"Redis is gone","c":["10 per second and 1,000 per hour","ask both, take only if both agree","a refusal costs nothing"],"hl":[2]}},
+      f: [["store","mem","good","ask both, take only if both agree"]], note: "except RedisError: return Decision(allowed=self.fail_open, retry_after=0)", m: ["10 per second and 1,000 per hour","ask both, take only if both agree","a refusal costs nothing"] },
+    { tag: "INTERVIEW", n: "What is judged", h: "Which tests belong to it?", 
+      p: ["Tests without a single `sleep`. The clock is a function that returns a variable, and the test turns it forward. Exactly the limit gets through, the next one does not. After `retry_after` seconds it does, and just before it does not. That last pair finds nearly all errors with `<` and `<=`. The border of the window: two bursts around it. Two keys do not disturb each other. After a long rest the bucket is full and not over-full, that is the `min`. Twenty threads, one bucket with 100 tokens, a clock that stands still: exactly 100 get through.",
+          "What costs points: a thread that fills in tokens. `time.time()` deep inside. Only `True` and `False` with no waiting time. No word about several servers. What earns points is the order: choose an algorithm with a reason, write the interface, one algorithm completely, then threads, then Redis in two sentences with Lua or `INCR`. For 45 minutes that is a full plan, and it can be stopped at any point with something that works."],
+      c: ["key","False clock, no sleep. Test exactly at `retry_after` and just before it."], on: ["clock"], o: {"mem":{"l":"What is judged","c":["retry_after = 0.5","at 0.49 no, at 0.5 yes","`<` or `<=` is right"],"hl":[2]}},
+      f: [["clock","mem","good","at 0.49 no, at 0.5 yes"]], note: "now[0] += decision.retry_after; assert limiter.check(\"ann\").allowed", m: ["retry_after = 0.5","at 0.49 no, at 0.5 yes","`<` or `<=` is right"] },
+    { tag: "RECAP", n: "The doorman", h: "What do you keep?", 
+      p: ["A limiter answers with yes or with a waiting time. Fixed window: one counter, twice the limit at the border. Log: exact and hungry. Sliding counter: a good estimate from two numbers. Token bucket: rate and burst, refilled by calculation. All of them have the same method `check(key)`, a clock from outside and a lock around read, calculate, write. In a decorator you pass in the limiter and the key function. In asyncio you wait with `asyncio.sleep` and reserve a place.",
+          "With several servers the state moves to Redis, together with the calculation. And you decide beforehand what happens if Redis fails. You have seen the idea behind the refill for the second time: nobody does anything on time, it is calculated when somebody asks. In the next lesson this trick is no longer enough. A task scheduler must really wake up at 07:00, even if nobody asks, and that needs a heap, a thread and a clock that one can wait for."],
+      c: ["key","Refill by calculation, one interface, the state where all servers can see it."], on: ["lim"], o: {"mem":{"l":"The doorman","c":["may this one come in?","bucket, clock, key","yes, or “in 12 seconds”"],"hl":[2]}},
+      f: [["lim","mem","good","bucket, clock, key"]], note: "limiter.check(key) → Decision(allowed, retry_after)", m: ["may this one come in?","bucket, clock, key","yes, or “in 12 seconds”"],
+      table: [["Question","Answer"],["burst allowed?","token bucket"],["few, important events?","sliding log"],["who refills?","nobody, it is calculated"],["several servers?","`INCR` or a Lua script in Redis"],["Redis fails?","open for load, closed for logins"]] },
+  ],
+  code: { title: 'PYTHON', name: "limiters.py", src: `import functools
+import math
+import time
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from threading import Lock
+
+@dataclass(frozen=True)
+class Decision:
+    allowed: bool
+    retry_after: float = 0.0
+
+class FixedWindow:
+    def __init__(self, limit, window, clock=time.monotonic):
+        self.limit, self.window, self.clock = limit, window, clock
+        self._state, self._lock = {}, Lock()
+
+    def check(self, key):
+        now = self.clock()
+        number = now // self.window
+        with self._lock:
+            old, count = self._state.get(key, (number, 0))
+            if old != number:
+                count = 0
+            if count >= self.limit:
+                return Decision(False, (number + 1) * self.window - now)
+            self._state[key] = number, count + 1
+            return Decision(True)
+
+class SlidingLog:
+    def __init__(self, limit, window, clock=time.monotonic):
+        self.limit, self.window, self.clock = limit, window, clock
+        self._state, self._lock = defaultdict(deque), Lock()
+
+    def check(self, key):
+        now = self.clock()
+        with self._lock:
+            log = self._state[key]
+            while log and log[0] <= now - self.window:
+                log.popleft()
+            if len(log) >= self.limit:
+                return Decision(False, log[0] + self.window - now)
+            log.append(now)
+            return Decision(True)
+
+class SlidingCounter:
+    def __init__(self, limit, window, clock=time.monotonic):
+        self.limit, self.window, self.clock = limit, window, clock
+        self._state, self._lock = {}, Lock()
+
+    def check(self, key):
+        now = self.clock()
+        number, elapsed = divmod(now, self.window)
+        with self._lock:
+            old, before, count = self._state.get(key, (number, 0, 0))
+            if old != number:
+                before, count = (count if old == number - 1 else 0), 0
+            estimate = before * (1 - elapsed / self.window) + count
+            if estimate + 1 > self.limit:
+                return Decision(False, self.window / self.limit)       # rough: one share of the window
+            self._state[key] = number, before, count + 1
+            return Decision(True)
+
+class TokenBucket:
+    def __init__(self, rate, capacity, clock=time.monotonic):
+        self.rate, self.capacity, self.clock = rate, capacity, clock
+        self._state, self._lock = {}, Lock()
+
+    def check(self, key, cost=1):
+        now = self.clock()
+        with self._lock:
+            tokens, last = self._state.get(key, (self.capacity, now))
+            tokens = min(self.capacity, tokens + (now - last) * self.rate)   # refill by calculation
+            allowed = tokens >= cost
+            self._state[key] = (tokens - cost if allowed else tokens), now
+            return Decision(allowed, 0.0 if allowed else (cost - tokens) / self.rate)
+
+    def tidy(self):
+        """A full bucket is the same as none."""
+        now = self.clock()
+        with self._lock:
+            self._state = {k: (t, last) for k, (t, last) in self._state.items()
+                           if t + (now - last) * self.rate < self.capacity}
+            return len(self._state)
+
+class RateLimited(Exception):
+    def __init__(self, retry_after):
+        super().__init__(f"try again in {math.ceil(retry_after)} s")
+        self.retry_after = retry_after
+
+def limited(limiter, key=lambda *args, **kwargs: "all"):
+    def decorate(function):
+        @functools.wraps(function)
+        def call(*args, **kwargs):
+            decision = limiter.check(key(*args, **kwargs))
+            if not decision.allowed:
+                raise RateLimited(decision.retry_after)
+            return function(*args, **kwargs)
+        return call
+    return decorate
+
+now = [0.0]
+clock = lambda: now[0]
+# 100 at second 59, 100 at second 60, then 5 per second for half a minute
+times = [59.0] * 100 + [60.0] * 100 + [61 + i / 5 for i in range(150)]
+for limiter in (FixedWindow(100, 60, clock), SlidingLog(100, 60, clock),
+                SlidingCounter(100, 60, clock), TokenBucket(100 / 60, 100, clock)):
+    got = []
+    for t in times:
+        now[0] = t
+        got.append(limiter.check("ann").allowed)
+    print(f"{type(limiter).__name__:15} at 59 s: {sum(got[:100]):3}  at 60 s: {sum(got[100:200]):3}  then: {sum(got[200:]):3}")
+
+now[0] = 0.0
+bucket = TokenBucket(rate=2, capacity=3, clock=clock)
+
+@limited(bucket, key=lambda user, city: user)
+def forecast(user, city):
+    """The weather."""
+    return f"{city}: sunny"
+
+for user in ("ann", "ann", "ann", "ann", "ben"):
+    try:
+        print(user, forecast(user, "Rome"), end=" | ")
+    except RateLimited as e:
+        print(user, "429, Retry-After", e.retry_after, end=" | ")
+print()
+now[0] = 0.49
+print("at 0.49:", bucket.check("ann").allowed, end=", ")
+now[0] = 0.5
+print("at 0.5:", bucket.check("ann").allowed, "|", forecast.__name__, "-", forecast.__doc__)
+print("buckets kept:", bucket.tidy(), end=" ")
+now[0] = 60.0
+print("a minute later:", bucket.tidy())`, out: `FixedWindow     at 59 s: 100  at 60 s: 100  then:   0
+SlidingLog      at 59 s: 100  at 60 s:   0  then:   0
+SlidingCounter  at 59 s: 100  at 60 s:   0  then:  51
+TokenBucket     at 59 s: 100  at 60 s:   1  then:  52
+ann Rome: sunny | ann Rome: sunny | ann Rome: sunny | ann 429, Retry-After 0.5 | ben Rome: sunny | 
+at 0.49: False, at 0.5: True | forecast - The weather.
+buckets kept: 1 a minute later: 0
+` },
+  codes: [{ title: 'PYTHON', name: "async_and_shared.py", local: "needs its own event loop", src: `import asyncio
+
+class AsyncBucket:
+    """Waits in place of refusing. Each one reserves a place, so everybody sleeps once."""
+    def __init__(self, rate, capacity, clock, sleep=asyncio.sleep):
+        self.rate, self.capacity, self.clock, self.sleep = rate, capacity, clock, sleep
+        self.tokens, self.last = float(capacity), clock()
+
+    async def acquire(self):
+        now = self.clock()                                   # no await until the token is taken: no lock
+        self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate) - 1
+        self.last = now
+        wait = max(0.0, -self.tokens / self.rate)
+        if wait:
+            await self.sleep(wait)
+        return wait
+
+async def waiting():
+    bucket = AsyncBucket(rate=20, capacity=2, clock=lambda: 0.0)      # the clock stands still: easy to check
+    order = []
+    async def job(name):
+        wait = await bucket.acquire()
+        order.append((name, wait))
+    await asyncio.gather(*(job(i) for i in range(6)))
+    print("each waits once, in order:", order)
+
+asyncio.run(waiting())
+
+class FakeRedis:
+    """A shared store. Each single command is one step, but between two commands others can get in."""
+    def __init__(self):
+        self.data = {}
+    async def get(self, key):
+        await asyncio.sleep(0)                               # the way over the network
+        return self.data.get(key, 0)
+    async def set(self, key, value):
+        await asyncio.sleep(0)
+        self.data[key] = value
+    async def incr(self, key):
+        await asyncio.sleep(0)
+        self.data[key] = self.data.get(key, 0) + 1
+        return self.data[key]
+
+async def read_then_write(redis, key, limit):
+    count = await redis.get(key)
+    if count >= limit:
+        return False
+    await redis.set(key, count + 1)
+    return True
+
+async def one_command(redis, key, limit):
+    return await redis.incr(key) <= limit
+
+class Down(FakeRedis):
+    async def incr(self, key):
+        raise ConnectionError("no answer")
+
+async def with_fallback(redis, key, limit, fail_open):
+    try:
+        return await one_command(redis, key, limit)
+    except ConnectionError:
+        return fail_open
+
+async def shared():
+    for check in (read_then_write, one_command):
+        redis = FakeRedis()
+        servers = [check(redis, "rl:ann:42", 5) for _ in range(20)]
+        print(f"{check.__name__:15} limit 5, 20 requests at once, let in:", sum(await asyncio.gather(*servers)))
+    print("own dict on each of 10 servers, limit 5:", sum(min(5, 50 // 10) for _ in range(10)), "of 50 let in")
+    print("Redis gone: weather", await with_fallback(Down(), "w", 5, True), "| login", await with_fallback(Down(), "l", 5, False))
+
+asyncio.run(shared())`, out: `each waits once, in order: [(0, 0.0), (1, 0.0), (2, 0.05), (3, 0.1), (4, 0.15), (5, 0.2)]
+read_then_write limit 5, 20 requests at once, let in: 20
+one_command     limit 5, 20 requests at once, let in: 5
+own dict on each of 10 servers, limit 5: 50 of 50 let in
+Redis gone: weather True | login False
+` }, { title: 'PYTHON', name: "bucket.lua", norun: true, src: `-- The whole calculation runs inside Redis as one step.
+-- KEYS[1] the bucket, ARGV: rate, capacity, cost
+local t = redis.call('TIME')
+local now = tonumber(t[1]) + tonumber(t[2]) / 1000000
+local rate, capacity, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local old = redis.call('HMGET', KEYS[1], 'tokens', 'last')
+local tokens = tonumber(old[1]) or capacity
+local last = tonumber(old[2]) or now
+tokens = math.min(capacity, tokens + math.max(0, now - last) * rate)
+local allowed = tokens >= cost
+if allowed then tokens = tokens - cost end
+redis.call('HSET', KEYS[1], 'tokens', tostring(tokens), 'last', tostring(now))
+redis.call('EXPIRE', KEYS[1], math.ceil(capacity / rate) + 1)
+return { allowed and 1 or 0, tostring(allowed and 0 or (cost - tokens) / rate) }` }],
+  quiz: [["Limit 100 per minute with a fixed window. How many can get through within two seconds?",["100","200","As many as you like"],1,"100 at the end of one window and 100 at the beginning of the next."],["Who drops new tokens into a token bucket?",["A thread, once per second","Redis","Nobody: with each request it is calculated what has been added"],2,"min(capacity, tokens + elapsed * rate). No timer is needed."],["Ten servers share a limit in Redis: GET, calculate, SET. What is the problem?",["Two servers read the same value and both take the last token","Redis cannot store numbers","SET is too slow"],0,"The calculation must be one step: INCR or a Lua script."]],
+  cheat: ["`check(key) -> Decision(allowed, retry_after)`; HTTP: 429 with `Retry-After`.","Fixed window: one counter; twice the limit at the border.","Sliding log: deque of times; exact, memory per request.","Sliding counter: `previous * (1 - elapsed/window) + current`.","Token bucket: `min(capacity, tokens + elapsed * rate)`; rate = average, capacity = burst.","Clock from outside (`time.monotonic`), a lock around read-calculate-write, throw away full buckets.","asyncio: `await asyncio.sleep`; reserve a place, so each one sleeps once.","Several servers: `INCR` + `EXPIRE` or a Lua script; decide between fail open and fail closed."],
+}),
+/* == end py-lld-rate-limiter == */
 };

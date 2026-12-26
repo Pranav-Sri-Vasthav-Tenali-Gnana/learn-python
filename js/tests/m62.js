@@ -1235,4 +1235,274 @@ assert refuses(ValueError, m.buy) and m.cancel() == 100, "sold out, the money is
         return back`],
 ],
 /* == end py-lld-vending-machine == */
+/* == py-lld-rate-limiter == */
+'py-lld-rate-limiter': [
+  ["m", "What should a rate limiter return besides yes or no?", ["The number of servers","How long the caller should wait","The name of the algorithm","The last request"], 1, "In HTTP this becomes the header `Retry-After` with status 429."],
+  ["m", "What is the weakness of the fixed window?", ["Around the border of two windows up to twice the limit gets through","It needs memory for each request","It cannot be used with Redis","It needs a thread"], 0, "100 at the end of one minute and 100 at the beginning of the next."],
+  ["m", "For which case is the sliding log a good choice?", ["10,000 requests per hour for a million customers","Even pace when calling a weak service","5 login attempts per 15 minutes","When memory is very tight"], 2, "It is exact, and five times per key are nothing."],
+  ["m", "What does the capacity of a token bucket mean?", ["The average per second","The number of customers","The waiting time","How many requests may come at once after a pause"], 3, "The rate determines the average, the capacity the burst."],
+  ["m", "How is a token bucket refilled in a good implementation?", ["By calculation with the next request, from the time that has passed","By a thread that runs each second","By a job at midnight","By the caller"], 0, "Two numbers are enough: tokens and the last time."],
+  ["m", "Why `min(capacity, …)` when refilling?", ["Because of rounding","Otherwise somebody could save up tokens for hours and then send thousands at once","So that it does not become negative","It is faster"], 1, "The bucket has an edge. What falls over it is lost."],
+  ["m", "Why `time.monotonic` and not `time.time`?", ["It is more exact by a factor of 1,000","`time.time` needs a lock","It never jumps backwards when the clock of the computer is set","It gives the date as well"], 2, "A jump backwards would give a negative elapsed time."],
+  ["m", "What does the sliding counter need per key?", ["All times of the last window","Nothing","One token","Two counters: the previous window and the current one"], 3, "From them it estimates the number in the last 60 seconds."],
+  ["m", "When is the estimate of the sliding counter too generous?", ["When the requests of the previous window came mostly at its end","When there were none","Always","When the clock stands still"], 0, "It assumes they were spread evenly."],
+  ["m", "What is the leaky bucket good for?", ["Allowing large bursts","Sending requests out at an even pace","Saving log files","Counting users"], 1, "For example when you call a service that cannot stand bursts."],
+  ["m", "Why is the limiter passed into the decorator and not created in it?", ["Decorators cannot create objects","To save a line","Several functions can share a limit, and tests can use a false clock","Because of `functools.wraps`"], 2, "Passing in what you depend on also helps here."],
+  ["m", "What is the `key` function of the decorator for?", ["It encrypts the call","It sorts the requests","It checks the password","It says from the arguments whose limit counts"], 3, "Without it all callers share one limit."],
+  ["m", "What must you not use for waiting inside `async def`?", ["`time.sleep`","`asyncio.sleep`","`await`","A loop"], 0, "It stops the whole event loop and with it all other tasks."],
+  ["m", "A hundred tasks wait for one token and ask again after waking up. What is better?", ["They ask more often","Each reserves a place and sleeps exactly once","A thread for each","A larger bucket"], 1, "The number of tokens may become negative. From this follows each one's own waiting time."],
+  ["m", "Ten servers, each with a limiter in memory with a limit of 100. How much can a customer get?", ["100","10","Up to 1,000","110"], 2, "Each server only counts what it sees itself."],
+  ["m", "Why does the calculation belong in a Lua script in Redis?", ["Lua is easier than Python","Redis cannot subtract","To save memory","Redis executes it as one step, so no other server can get in between"], 3, "Reading and writing separately would let two servers take the same token."],
+  ["m", "Which single Redis command is enough for the fixed window?", ["INCR","GET","LPUSH","TIME"], 0, "It adds one and returns the new number at once. EXPIRE is only for tidying up."],
+  ["m", "Redis fails. What suits a limit on login attempts?", ["Let everything through","Refuse, or use a small limit in the memory of each server","Wait until it is back","Restart the server"], 1, "Attackers would be waiting for just this gap. For a limit against load, open would be right."],
+  ["m", "Two limits: 10 per second and 1,000 per hour. What must you watch?", ["That the larger one is asked first","That both have the same key","That tokens are only taken if both agree","Nothing, two decorators are enough"], 2, "Otherwise a refused request uses up the budget of the other limit."],
+  ["m", "How do you keep the dict of buckets from growing without end?", ["With a larger computer","By limiting the number of customers","With a lock","Throw away buckets that would be full again by now"], 3, "A new bucket is full too, so nothing is lost."],
+  ["o", `def tokens(t, last, now, rate=2, cap=10):
+    return min(cap, t + (now - last) * rate)
+print(tokens(0, 0, 3), tokens(9, 0, 3), tokens(1, 5, 5))`, ["6 10 1","6 15 1","3 10 1","6 10 0"], 0, "0 + 6, then 9 + 6 cut off at 10, then no time passed."],
+  ["o", `count = {}
+def check(key, now, limit=2, window=60):
+    k = key, now // window
+    count[k] = count.get(k, 0) + 1
+    return count[k] <= limit
+print([check("a", t) for t in (58, 59, 59, 60, 61)], len(count))`, ["[True, True, False, False, False] 1","[True, True, False, True, True] 2","[True, True, True, True, True] 2","[True, True, False, True, False] 2"], 1, "At second 60 a new window begins. Four got through within four seconds."],
+  ["o", `from collections import deque
+log = deque([1, 5, 9])
+now, window = 11, 6
+while log and log[0] <= now - window:
+    log.popleft()
+print(list(log), log[0] + window - now)`, ["[5, 9] 0","[1, 5, 9] -4","[9] 4","[9] 9"], 2, "5 <= 5 goes as well. The remaining one falls out in 4 seconds."],
+  ["o", `previous, current, elapsed, window = 80, 30, 15, 60
+print(previous * (1 - elapsed / window) + current)`, ["110","50.0","90","90.0"], 3, "Three quarters of the old window still count: 60 + 30."],
+  ["o", `def wait(tokens, rate, cost=1):
+    return max(0, (cost - tokens) / rate)
+print(wait(0.5, 2), wait(3, 2), wait(0, 4, cost=2))`, ["0.25 0 0.5","0.25 -1.0 0.5","1.0 0 8","0.5 0 0.25"], 0, "max returns the int 0 when the other value is negative."],
+  ["o", `import functools
+def limited(n):
+    def deco(f):
+        left = [n]
+        @functools.wraps(f)
+        def call(*a):
+            left[0] -= 1
+            return f(*a) if left[0] >= 0 else "429"
+        return call
+    return deco
+@limited(2)
+def hi(): return "hi"
+@limited(1)
+def ho(): return "ho"
+print(hi(), ho(), hi(), hi(), ho(), hi.__name__)`, ["hi ho hi 429 ho hi","hi ho hi 429 429 hi","hi ho 429 429 429 call","hi ho hi 429 429 call"], 1, "Each decorated function has its own counter, and wraps keeps the name."],
+  ["o", `tokens, rate, waits = 2.0, 4, []
+for _ in range(5):
+    tokens -= 1
+    waits.append(max(0.0, -tokens / rate))
+print(waits)`, ["[0.0, 0.0, 0.0, 0.25, 0.5]","[0.0, 0.25, 0.5, 0.75, 1.0]","[0.0, 0.0, 0.25, 0.5, 0.75]","[0.0, 0.0, 0.25, 0.25, 0.25]"], 2, "Two are free. After that each one gets its own time slot."],
+  ["o", `import math
+for seconds in (0.2, 12.0, 12.01):
+    print(math.ceil(seconds), round(seconds), end="; ")`, ["0 0; 12 12; 12 12;","1 1; 12 12; 13 13;","1 0; 12 12; 12 12;","1 0; 12 12; 13 12;"], 3, "For `Retry-After` round up. With round() the client would come back too early."],
+  ["o", `now = [0]
+clock = lambda: now[0]
+start = clock()
+now[0] += 5
+print(clock() - start, clock is clock, now)`, ["5 True [5]","0 True [5]","5 False [5]","0 True [0]"], 0, "The function reads the list each time, so a test can turn the clock."],
+  ["o", `def check_all(limits):
+    for l in limits:
+        if l["left"] < 1:
+            return False
+        l["left"] -= 1
+    return True
+second, hour = {"left": 5}, {"left": 0}
+print(check_all([second, hour]), second, hour)`, ["False {'left': 5} {'left': 0}","False {'left': 4} {'left': 0}","True {'left': 4} {'left': -1}","False {'left': 4} {'left': -1}"], 1, "It was refused and still cost a token. Ask all of them first, then take."],
+  ["o", `import asyncio
+data = {"n": 0}
+async def add():
+    n = data["n"]
+    await asyncio.sleep(0)
+    data["n"] = n + 1
+async def main():
+    await asyncio.gather(*(add() for _ in range(5)))
+    print(data["n"])
+asyncio.run(main())`, ["5","0","1","4"], 2, "All read 0 before the first one writes. That is GET and SET over the network.", {"local":"needs its own event loop"}],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Decision:
+    allowed: bool
+    retry_after: float = 0.0
+d = Decision(False, 1.5)
+print(bool(d), d.allowed, d == Decision(False, 1.5))`, ["False False True","True False False","False False False","True False True"], 3, "An object without `__bool__` is always true. `if limiter.check(key):` would let everything through."],
+  ["t", "Compare the four usual algorithms for rate limiting.", "The fixed window counts per key and minute, needs one counter, but lets twice the limit through at the border. The sliding log stores the time of each request, is exact, but needs memory for each one. The sliding counter estimates from the previous and the current window, needs two numbers and is nearly exact. The token bucket refills evenly up to a capacity, needs two numbers and allows bursts on purpose. Without further information I take the token bucket, for few important events such as logins the log."],
+  ["t", "How does a token bucket work, and why does it need no thread?", "For each key it stores the number of tokens and the time of the last request. With a new request I calculate how much has been added since, that is elapsed time times rate, and cut it off at the capacity. If there is at least one token, I take it and allow the request. Otherwise the missing part divided by the rate gives the waiting time. Since the state is only interesting when somebody asks, nobody has to refill anything in between. A thread would be needless work for customers who do not come."],
+  ["t", "What interface would you give a library for rate limiting?", "One method check with a key, optionally with a cost, which returns a small object: allowed and retry_after. A bool alone is too little, because the web layer has to say how long to wait. An exception is too much, since being refused is a normal answer. All algorithms have the same method, so they can be exchanged. The clock is a parameter with time.monotonic as default. On top of this comes a decorator that gets the limiter and a key function and raises an exception when refused."],
+  ["t", "How do you write the decorator for a limiter, and what do you have to decide?", "It has three layers: parameters, function, call. The limiter is passed in so several functions can share it and tests can use a false clock. A key function gets the arguments of the call and returns whose limit counts. functools.wraps keeps the name and documentation. I have to decide whether the call raises an exception or waits when it is refused. In a web server it must raise at once, in a script that calls a foreign service waiting is practical. For async functions there is a version of its own with await asyncio.sleep."],
+  ["t", "What must you watch with a limiter in asyncio?", "Between two awaits nobody can interrupt, so the calculation needs no lock if there are no threads. Waiting must be done with await asyncio.sleep, because time.sleep would stop the whole event loop. After waking up the token may already be gone, so either ask again in a loop, or better reserve: the number of tokens may become negative, and each task calculates its own waiting time from it. Then each one sleeps exactly once, and they are served in the order in which they came."],
+  ["t", "How does a limit work across several servers?", "The state must be in a place that all of them reach, usually Redis. Reading, calculating and writing back must not be separate commands, since two servers would read the same value and both take the last token. For the fixed window INCR is enough, because it adds and returns the new value in one step, and EXPIRE tidies up. For the token bucket I write the calculation as a Lua script that Redis executes without interruption. The time then best comes from Redis too, because the clocks of the servers differ slightly."],
+  ["t", "What happens when the store of the limiter fails?", "That must be decided beforehand, and it depends on the purpose. If the limit protects against too much load, I let the requests through, because a protection must not itself become the reason for a failure. If it protects against attacks, for example on logins, I refuse, or fall back to a small limit in the memory of each server. In both cases the call to the store has a short time limit, so that a slow Redis does not slow all requests down, and the failure is recorded and reported."],
+  ["t", "How do you test a rate limiter without waiting?", "The clock is a function that is passed in, and in the test it returns a variable that I move forward. I check that exactly the limit gets through and the next one does not, that a request is refused just before retry_after and allowed exactly at it, that two keys do not influence each other, that the bucket is full after a long rest and not over-full, and what happens at the border of a window. For threads I let the clock stand still and start twenty of them: exactly as many as there are tokens must get through."],
+  ["t", "A customer complains that they are refused although they stay under the limit. What could be the reasons?", "Perhaps the limit is per address and several people sit behind the same one, so the key is wrong. Perhaps refused requests count as well, so somebody who tries again at once never gets out. The limit per minute may be implemented as a bucket with a small capacity, so that bursts are refused although the average is fine. With several limits a refused request may use up tokens of another. I would record the key, the rule and the state for each refusal and return the remaining number in the headers."],
+  ["t", "How do you combine several limits, for example per second and per hour?", "I ask all limits first and take tokens only if all of them agree. Otherwise a request refused by the hourly limit costs tokens of the limit per second. In one process this needs one lock around both, in Redis one script that gets both keys. The waiting time is the largest of those reported. In the interface I wrap this in a class with the same method check that holds a list of limiters. So the caller does not notice whether there is one limit or three."],
+  ["c", "Token bucket", "Write `class TokenBucket(rate, capacity, clock)` with `check(key, cost=1)` → `(allowed, retry_after)`. A new key begins full. If refused, nothing is taken, and `retry_after` is the time until `cost` tokens are there; if allowed it is 0. `cost > capacity`: `ValueError`, it would never work. `left(key)` returns the number of tokens now, without changing anything and without creating an entry for unknown keys (`len(bucket)` = number of stored keys).", `class TokenBucket:
+    def __init__(self, rate, capacity, clock):
+        self.rate, self.capacity, self.clock = rate, capacity, clock
+        self.tokens, self.last = capacity, clock()
+    def check(self, key, cost=1):
+        now = self.clock()
+        self.tokens += (now - self.last) * self.rate
+        self.last = now
+        self.tokens -= cost
+        return self.tokens >= 0, 0`, `now = [0.0]
+b = TokenBucket(2, 4, lambda: now[0])
+assert len(b) == 0 and b.left("a") == 4 and len(b) == 0
+assert [b.check("a") for _ in range(4)] == [(True, 0)] * 4
+assert b.check("a") == (False, 0.5) and b.check("a") == (False, 0.5), "a refusal takes nothing"
+assert b.check("b") == (True, 0) and len(b) == 2, "each key has its own bucket"
+now[0] = 0.25
+assert b.check("a") == (False, 0.25)
+now[0] = 0.5
+assert b.check("a") == (True, 0) and b.left("a") == 0
+now[0] = 1000.0
+assert b.left("a") == 4, "never more than the capacity"
+assert b.check("a", 3) == (True, 0) and b.check("a", 3) == (False, 1.0) and b.left("a") == 1
+try:
+    b.check("a", 5)
+except ValueError:
+    pass
+else:
+    raise AssertionError("more than the bucket can ever hold")`, `class TokenBucket:
+    def __init__(self, rate, capacity, clock):
+        self.rate, self.capacity, self.clock = rate, capacity, clock
+        self._state = {}
+
+    def __len__(self):
+        return len(self._state)
+
+    def left(self, key):
+        now = self.clock()
+        tokens, last = self._state.get(key, (self.capacity, now))
+        return min(self.capacity, tokens + (now - last) * self.rate)
+
+    def check(self, key, cost=1):
+        if cost > self.capacity:
+            raise ValueError("costs more than the bucket can hold")
+        tokens = self.left(key)
+        allowed = tokens >= cost
+        self._state[key] = (tokens - cost if allowed else tokens), self.clock()
+        return allowed, (0 if allowed else (cost - tokens) / self.rate)`],
+  ["c", "All or none", "Write `class Several(*rules, clock)`: each rule is `(limit, window)`, as a sliding log. `check(key)` → 0 if **all** rules agree (only then is the request noted), otherwise the seconds until all of them would agree. A time counts as long as it is newer than `now - window`. Store each time only once per key, and throw away what is older than the longest window.", `from collections import defaultdict, deque
+
+class Several:
+    def __init__(self, *rules, clock):
+        self.rules, self.clock = rules, clock
+        self.logs = [defaultdict(deque) for _ in rules]
+    def check(self, key):
+        now = self.clock()
+        for (limit, window), logs in zip(self.rules, self.logs):
+            log = logs[key]
+            while log and log[0] <= now - window:
+                log.popleft()
+            if len(log) >= limit:
+                return log[0] + window - now
+            log.append(now)
+        return 0`, `now = [0]
+s = Several((2, 1), (5, 60), clock=lambda: now[0])
+assert [s.check("a"), s.check("a"), s.check("a")] == [0, 0, 1] and s.check("b") == 0
+now[0] = 1
+assert [s.check("a"), s.check("a"), s.check("a")] == [0, 0, 1]
+now[0] = 2
+assert s.check("a") == 0
+assert s.check("a") == 58, "the fifth is in: the first falls out at 60"
+now[0] = 59
+assert s.check("a") == 1 and s.check("a") == 1
+now[0] = 60
+assert s.check("a") == 0 and s.check("a") == 0 and s.check("a") == 1, "two fell out at 60"
+now[0] = 500
+assert [s.check("a"), s.check("a"), s.check("a")] == [0, 0, 1]
+t = Several((1, 10), (2, 100), clock=lambda: now[0])
+assert t.check("x") == 0 and [t.check("x") for _ in range(5)] == [10] * 5
+now[0] = 510
+assert t.check("x") == 0, "refused requests must not use up the longer limit"
+assert t.check("x") == 90`, `from collections import defaultdict, deque
+
+class Several:
+    def __init__(self, *rules, clock):
+        self._rules, self._clock = rules, clock
+        self._longest = max(window for _, window in rules)
+        self._logs = defaultdict(deque)
+
+    def check(self, key):
+        now, log = self._clock(), self._logs[key]
+        while log and log[0] <= now - self._longest:
+            log.popleft()
+        wait = 0
+        for limit, window in self._rules:
+            if len(log) >= limit:
+                nth = log[-limit]                      # must have fallen out of this window
+                wait = max(wait, nth + window - now)
+        if wait <= 0:
+            log.append(now)
+            return 0
+        return wait`],
+  ["c", "A limiter for async functions", "Write the decorator `paced(rate, capacity, clock, sleep)` for `async def` functions: up to `capacity` calls start at once, after that one every `1 / rate` seconds, in the order of the calls. Each call waits at most once, with `await sleep(seconds)`; no sleep if there is no need to wait. Tokens refill up to `capacity`. Name and documentation of the function are kept. (`rate` and `capacity` are numbers, `clock()` gives the time.)", `import time
+
+def paced(rate, capacity, clock, sleep):
+    def decorate(f):
+        async def call(*args, **kwargs):
+            time.sleep(0.001)
+            return await f(*args, **kwargs)
+        return call
+    return decorate`, `import asyncio
+now, slept = [0.0], []
+async def sleep(s):
+    slept.append(s)
+@paced(rate=4, capacity=2, clock=lambda: now[0], sleep=sleep)
+async def get(x, *, plus=0):
+    """Gets it."""
+    return x + plus
+def run(coro):
+    try:
+        while True:
+            coro.send(None)
+    except StopIteration as e:
+        return e.value
+assert get.__name__ == "get" and get.__doc__ == "Gets it."
+assert [run(get(i, plus=1)) for i in range(5)] == [1, 2, 3, 4, 5]
+assert slept == [0.25, 0.5, 0.75], slept
+now[0] = 0.75
+slept.clear()
+run(get(0))
+assert slept == [0.25], "the three reserved places are used up exactly now"
+now[0] = 100.0
+slept.clear()
+[run(get(0)) for _ in range(3)]
+assert slept == [0.25], "never more than the capacity saved up"
+@paced(1, 1, lambda: now[0], sleep)
+async def other():
+    raise KeyError("own error")
+try:
+    run(other())
+except KeyError:
+    pass
+slept.clear()
+try:
+    run(other())
+except KeyError:
+    pass
+assert slept == [1.0], "each function has its own bucket, errors count as well"`, `import functools
+
+def paced(rate, capacity, clock, sleep):
+    def decorate(function):
+        tokens, last = capacity, clock()
+
+        @functools.wraps(function)
+        async def call(*args, **kwargs):
+            nonlocal tokens, last
+            now = clock()
+            tokens = min(capacity, tokens + (now - last) * rate) - 1
+            last = now
+            if tokens < 0:
+                await sleep(-tokens / rate)
+            return await function(*args, **kwargs)
+        return call
+    return decorate`],
+],
+/* == end py-lld-rate-limiter == */
 };
