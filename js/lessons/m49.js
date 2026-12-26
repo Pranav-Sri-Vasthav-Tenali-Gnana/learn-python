@@ -533,4 +533,247 @@ def child_exit(server, worker):
   cheat: ["Counter: only rises, `rate(x_total[5m])`. Gauge: a state, `set / inc / dec`. Histogram: durations and sizes.","Names: base units, unit at the end, `_total` for counters. One object per metric, at module level.","`sum(rate(…))`, never `rate(sum(…))`: restarts would become jumps.","Percentile: `histogram_quantile(0.95, sum by (le) (rate(x_bucket[5m])))`. Never average percentiles.","Buckets: about ten, and your promise is one of the limits.","Labels: few, known values. Route template instead of path, never an id.","RED for requests: rate, errors, duration. USE for resources: utilisation, saturation, errors.","Several workers: `PROMETHEUS_MULTIPROC_DIR`, `MultiProcessCollector`, `child_exit`. Jobs: time of the last success."],
 }),
 /* == end metrics-python == */
+/* == opentelemetry-python == */
+'opentelemetry-python': lesson({
+  min: 38,
+  learn: ["Read a trace and see where the time of a request goes","Explain how a span finds its parent, within a process and across services","Read and write the header traceparent","Combine automatic and manual spans sensibly","Repair traces that fall apart at threads and queues","Choose a sampling method and know what it loses"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["req","The request","user","booking page"],["span","The span","clock","one step with a duration"],["ctx","The context","key","who is my parent"],["back","The backend","search","shows the waterfall"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Five seconds", h: "Where did the time go?", 
+      p: ["Last night the booking page took five seconds for some customers. The metric shows when and how many. The logs show single events. But a booking passes through the web service, the price service, PostgreSQL, Redis and the mail service, and each writes logs of its own. Which of them was slow? Were they called one after another or at the same time? You would have to collect lines from five places and subtract times by hand, from clocks that do not agree exactly.",
+          "A **trace** is the picture of one single request. It shows each step as a bar with beginning, end and name, and which step was started by which. A glance is enough: here is a bar of 5.0 seconds, `POST mail-service/send`, and it lies in the middle of the booking. So somebody sends the mail while the customer is waiting. **OpenTelemetry** is the common standard for this: one interface and one data format, for Python and all the other languages, with dozens of programs that can display the result."],
+      c: ["key","Metrics say that it is slow, a trace says where. One request, all steps, across all services."], on: ["req"], o: {"mem":{"l":"Five seconds","c":["booking page: 5.2 s","the trace shows 9 bars","mail service: 5.0 s of them"],"hl":[2]}},
+      f: [["req","mem","good","the trace shows 9 bars"]], note: "GET /bookings ├ SELECT … 12 ms ├ price 40 ms └ POST mail-service 5,000 ms", m: ["booking page: 5.2 s","the trace shows 9 bars","mail service: 5.0 s of them"] },
+    { tag: "CONCEPT", n: "Trace and span", h: "What is it made of?", 
+      p: ["One bar is a **span**. It has a name, a start and an end, a *span id* of 8 bytes, the id of its **parent**, and the *trace id* of 16 bytes, which is the same for all spans of a request. The span without a parent is the root. In addition there are attributes, for example `http.route=\"/bookings\"`, a status, and the kind: *server* for a request that was received, *client* for a call to somebody else, *producer* and *consumer* for queues, *internal* for the rest.",
+          "Notice what a span is not: it does not contain its children. Each span is sent on its own, as soon as it ends, by the service in which it ran. The root ends last and therefore usually arrives last. Only the backend, for example Jaeger, Grafana Tempo or a commercial one, collects all spans with the same trace id and builds the tree from the parent ids. If one span is missing, its children hang in the air, and many programs show “missing parent”."],
+      c: ["key","A span knows its parent and its trace, nothing else. The tree is built later."], on: ["span"], o: {"mem":{"l":"Trace and span","c":["span 3 has parent 1 and trace 4bf9…","the backend sorts by trace id","a tree of nine spans"],"hl":[2]}},
+      f: [["span","mem","good","the backend sorts by trace id"]], note: "{trace_id: \"4bf9…\", span_id: \"00f0…\", parent_id: \"a3ce…\", name: \"SELECT\", start, end}", m: ["span 3 has parent 1 and trace 4bf9…","the backend sorts by trace id","a tree of nine spans"] },
+    { tag: "THEORY", n: "The current span", h: "How does a span find its parent?", 
+      p: ["You write `with tracer.start_as_current_span(\"load prices\"):` in one function, and three calls deeper another library opens a span for its SQL query. Nobody passed anything on, and yet the SQL span has the right parent. The mechanism is the one from the lesson on logging: a **context variable** holds the current span. When a span starts, it reads its parent there, puts itself in its place, and at the end of the `with` block the old value returns.",
+          "Therefore everything holds that you know about `contextvars`. Every asyncio task gets a copy when it is created, so five parallel queries started with `gather` all have the same parent and lie next to each other in the picture. `tracer.start_span()` without *as current* creates a span, but does not make it the current one, and later spans do not become its children. That is a frequent reason for a flat trace. And the same variable gives the logs their trace id: `trace.get_current_span().get_span_context().trace_id`."],
+      c: ["key","The current span lies in a ContextVar. Who starts, reads the parent there and takes its place."], on: ["ctx"], o: {"mem":{"l":"The current span","c":["with span A: await query()","the library reads the current span","SQL span with parent A"],"hl":[2]}},
+      f: [["ctx","mem","good","the library reads the current span"]], note: "with tracer.start_as_current_span(\"load prices\") as span: …", m: ["with span A: await query()","the library reads the current span","SQL span with parent A"] },
+    { tag: "THEORY", n: "traceparent", h: "How does the trace get to the next service?", 
+      p: ["A context variable ends at the border of the process. So the caller writes the necessary numbers into an HTTP header. It is standardised by the W3C and is called **traceparent**: `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`. Four parts, separated by hyphens: the version, the trace id (32 hex digits), the id of the calling span (16), and flags. The last digit `1` means *sampled*: this trace is being recorded.",
+          "Writing is called **inject**, reading is called **extract**. The instrumentation of HTTPX or requests does the first, that of FastAPI, Django or Flask the second. The first span in the new service takes over the trace id and has the id from the header as its parent. An invalid header is ignored and a new trace begins; it must never lead to an error. A second header, `tracestate`, carries additions of single vendors. And `baggage` passes on own values, such as the customer number, but it goes to *every* service that is called, foreign ones too, so put nothing confidential in it."],
+      c: ["key","version-trace id-parent id-flags. The caller injects, the receiver extracts."], on: ["ctx"], o: {"mem":{"l":"traceparent","c":["web service calls the price service","header traceparent","same trace id, parent = the client span"],"hl":[2]}},
+      f: [["ctx","mem","good","header traceparent"]], note: "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", m: ["web service calls the price service","header traceparent","same trace id, parent = the client span"], hub: [["java","tracing-otel"],["rest","logging-tracing"]] },
+    { tag: "CONCEPT", n: "Automatic spans", h: "What do you get without writing code?", 
+      p: ["For most libraries there are ready-made **instrumentations**: FastAPI, Django, Flask, HTTPX, requests, SQLAlchemy, psycopg, Redis, Celery. They wrap the library’s functions and open a span around each request, each query, each call. You can switch them on without changing a line. `opentelemetry-bootstrap -a install` looks which libraries you use and installs the fitting packages. `opentelemetry-instrument uvicorn app:app` then starts the program with all of them.",
+          "The settings come from environment variables: `OTEL_SERVICE_NAME=booking`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318`. The service name is the most important, for without it everything is called `unknown_service`. That is enough for the first and most useful picture: who calls whom, and for how long. The limits: patching must happen **before** the application is imported and set up, a reloader such as `uvicorn --reload` can get in the way, and of your own functions nothing is to be seen, since no library knows them."],
+      c: ["key","Frameworks, HTTP clients and databases report by themselves. Set the service name, or everything is “unknown”."], on: ["span"], o: {"mem":{"l":"Automatic spans","c":["opentelemetry-instrument uvicorn app:app","no line of code changed","spans for HTTP, SQL and Redis"],"hl":[2]}},
+      f: [["span","mem","good","no line of code changed"]], note: "OTEL_SERVICE_NAME=booking opentelemetry-instrument uvicorn app:app", m: ["opentelemetry-instrument uvicorn app:app","no line of code changed","spans for HTTP, SQL and Redis"] },
+    { tag: "CONCEPT", n: "Manual spans", h: "Where do you add your own?", 
+      p: ["Where the automatic ones leave a gap that you cannot explain. If a request takes 800 ms and the SQL spans add up to 100, the rest is your code, and a span `calculate discounts` around the suspicious part shows it. A module takes its tracer with `tracer = trace.get_tracer(__name__)`, and the span can be a `with` block or a decorator, `@tracer.start_as_current_span(\"calculate discounts\")`, which recent versions support for `async def` as well.",
+          "Do not wrap every function. A span costs some ten microseconds and a few hundred bytes on the way to the backend. A loop with 10,000 spans is slow, expensive, and shows a picture that nobody can read; one span around the loop with the attribute `items.count` says the same. A good measure: steps that have a name in the language of the business, that can fail on their own, or that wait for something. For the durations of tiny functions there are **profilers**."],
+      c: ["key","Own spans for steps with a meaning of their own. Not for each function and never within a large loop."], on: ["span"], o: {"mem":{"l":"Manual spans","c":["request 800 ms, SQL 100 ms","span \"calculate discounts\" around the rest","640 ms found"],"hl":[2]}},
+      f: [["span","mem","good","span \"calculate discounts\" around the rest"]], note: "@tracer.start_as_current_span(\"calculate discounts\")", m: ["request 800 ms, SQL 100 ms","span \"calculate discounts\" around the rest","640 ms found"] },
+    { tag: "CONCEPT", n: "Attributes and errors", h: "What do you write on a span?", 
+      p: ["The **name** should have few variants, like the label of a metric: `GET /bookings/{id}` and not `GET /bookings/4711`. The backend groups by it. The number itself goes into an *attribute*: `span.set_attribute(\"booking.id\", 4711)`. Here ids are welcome, for a trace is a single case. For common things use the names of the **semantic conventions**: `http.response.status_code`, `db.query.text`, `messaging.system`, so that the tools understand them. No secrets and no personal data; the rules for logs apply here too.",
+          "If an exception leaves the `with` block, OpenTelemetry records it with its traceback and sets the **status** to `ERROR`. If you catch it yourself, you have to do that: `span.record_exception(error)` and `span.set_status(StatusCode.ERROR)`. An answer 404 is an error for the client span, but not for the server span: the service has worked as it should. Attributes must be set before the end of the span; afterwards it has already been handed over, and the call has no effect except a warning."],
+      c: ["key","Name with few variants, details as attributes. Exceptions that you catch have to be reported by yourself."], on: ["span"], o: {"mem":{"l":"Attributes and errors","c":["\"GET /bookings/4711\" as a name","a million different names","GET /bookings/{id} + booking.id=4711"],"hl":[2]}},
+      f: [["span","mem","good","a million different names"]], note: "span.set_attribute(\"booking.id\", 4711); span.set_status(StatusCode.ERROR)", m: ["\"GET /bookings/4711\" as a name","a million different names","GET /bookings/{id} + booking.id=4711"] },
+    { tag: "PROBLEM", n: "Torn traces", h: "Why does the trace end in the middle?", 
+      p: ["Everything is instrumented, and yet a trace stops after the first service, or a request falls into three separate traces. The reason is always the same: the context got lost somewhere. In the process it is mostly a **ThreadPoolExecutor**, whose threads do not see the context of the caller; use `asyncio.to_thread`, hand over `copy_context().run`, or switch on the instrumentation for threading. Between services it is a proxy that removes unknown headers, or an HTTP client that nobody instrumented.",
+          "With **queues** a decision is needed. If the job runs at once, let it continue the trace: put `traceparent` into the headers of the message, and the worker extracts it. But if a worker fetches a hundred messages at a time, then the one span has a hundred parents, and that is not possible. For this there are **links**: the span of the batch begins a trace of its own and refers to the hundred others. Links also suit jobs that run hours later, because a trace that lasts six hours is of no use to anybody."],
+      c: ["warn","Threads, queues and proxies lose the context. Carry it over, and use links when there are several origins."], bad: ["ctx"], o: {"mem":{"l":"Torn traces","c":["pool.submit(load)","empty context in the thread","a second trace with a single span"],"hl":[2]}},
+      f: [["ctx","mem","bad","empty context in the thread"]], note: "links=[Link(context_of(message)) for message in batch]", m: ["pool.submit(load)","empty context in the thread","a second trace with a single span"] },
+    { tag: "SOLUTION", n: "Reading a trace", h: "Which patterns do you recognise?", 
+      p: ["**A staircase**: many short bars of the same kind, one after the other. Two hundred times `SELECT … WHERE id = ?`, 3 ms each: this is the N+1 problem, and one query with a join replaces them. **Bars below one another that do not need each other**: price, weather and seats are fetched one by one, 300 ms in total; with `asyncio.gather` it takes as long as the slowest. **One long bar**: look inside, or ask the owner of that service.",
+          "**A gap** in which no span lies: your own code is calculating, or the process is waiting without being asked, for a free connection of the pool, for the event loop, for the garbage collector. Here a manual span or a profiler helps. Finally look at what does *not have to* be in the request. The mail of the ferry company is such a case: the customer waits five seconds for something that they do not need. It belongs into a queue. The longest chain of bars that depend on each other is called the **critical path**; only what lies on it makes the request shorter."],
+      c: ["key","Staircase = N+1, one below the other = parallelise, gap = own code or waiting. Only the critical path counts."], on: ["back"], o: {"mem":{"l":"Reading a trace","c":["200 × SELECT, 3 ms each","a staircase of 600 ms","one query with a join: 8 ms"],"hl":[2]}},
+      f: [["back","mem","good","a staircase of 600 ms"]], note: "price ▬▬ · weather ▬▬▬ · seats ▬▬  →  gather: as long as the longest", m: ["200 × SELECT, 3 ms each","a staircase of 600 ms","one query with a join: 8 ms"] },
+    { tag: "TRADE-OFF", n: "Sampling", h: "Do you keep everything?", 
+      p: ["At 1,000 requests per second with twenty spans each there are 1.7 billion spans a day. Nobody pays for that, and nobody looks at them. So one keeps a part. With **head sampling** the decision falls at the beginning: for example 5 %, calculated from the trace id. All services that calculate with the same id come to the same result. In Python this is `ParentBased(TraceIdRatioBased(0.05))`. *ParentBased* means: if the caller has decided already, which the flag in `traceparent` shows, then stick to it.",
+          "Without this rule each service decides for itself, and you get traces with holes. The method is cheap, because spans that are not recorded cost almost nothing. But at the beginning nobody knows how the request will end. An error that occurs once in 10,000 requests is caught by 5 % only every twentieth time. The default setting records everything, and for a small service that is right. Metrics must not be calculated from the sampled traces without scaling them up; count before the sampling."],
+      c: ["key","Head sampling: decide once at the start by the trace id, everybody sticks to it. Cheap, but blind for what comes."], on: ["back"], o: {"mem":{"l":"Sampling","c":["5 % of 10,000 requests, one of them fails","the chance that this one was kept","1 in 20"],"hl":[2]}},
+      f: [["back","mem","good","the chance that this one was kept"]], note: "OTEL_TRACES_SAMPLER=parentbased_traceidratio  OTEL_TRACES_SAMPLER_ARG=0.05", m: ["5 % of 10,000 requests, one of them fails","the chance that this one was kept","1 in 20"] },
+    { tag: "CONCEPT", n: "Tail sampling", h: "Can you keep exactly the interesting ones?", 
+      p: ["Yes, if the decision falls at the **end**. All services send all spans to the **collector**, a separate program that stands between your services and the backend. It keeps the spans of a trace in memory for some seconds, and then applies rules: every trace with an error, every one above two seconds, and of the rest 1 %. So you lose nothing important and still save 95 % of the storage.",
+          "The price lies elsewhere. Your services must produce and send all spans, so there you save nothing. The collector needs memory for all open traces: traffic × waiting time. And if there are several collectors, all the spans of one trace must go to the same one, for which a first layer distributes them by trace id. Spans that come later than the waiting time are lost or decided separately. So many begin with head sampling and add tail sampling when an error was missing for the third time."],
+      c: ["key","The collector waits for the whole trace, then decides: all errors, all slow ones, a little of the rest."], on: ["back"], o: {"mem":{"l":"Tail sampling","c":["1,000 traces, 3 with errors, 10 slow","rules at the end","13 interesting + 1 % of the rest"],"hl":[2]}},
+      f: [["back","mem","good","rules at the end"]], note: "tail_sampling: status_code ERROR · latency > 2000 ms · probabilistic 1 %", m: ["1,000 traces, 3 with errors, 10 slow","rules at the end","13 interesting + 1 % of the rest"] },
+    { tag: "CONCEPT", n: "The way out", h: "How do the spans leave the program?", 
+      p: ["Not one by one. A `BatchSpanProcessor` puts finished spans into a queue in memory, and a thread sends them in packets, every five seconds or when 512 have come together. If the queue is full, 2,048 by default, further spans are thrown away; tracing must never slow down the service. The format is **OTLP**, over gRPC on port 4317 or HTTP on 4318. `SimpleSpanProcessor` sends each one at once and is only for tests, best with the `InMemorySpanExporter`.",
+          "Two traps in Python. At the end of the program the last packet has to go out: `provider.shutdown()`; short scripts and Lambda functions otherwise lose everything. And threads do not survive a `fork`: with Gunicorn set up the provider in the hook `post_fork`, not before. Send to a collector next to your service and not directly to the vendor. It takes the packets quickly, repeats after errors, removes secrets, and if you change the vendor, you change one configuration and not twenty services."],
+      c: ["key","Packets from a thread, OTLP to a collector. Call shutdown() at the end, set up after the fork."], on: ["back"], o: {"mem":{"l":"The way out","c":["a script ends after 2 s","the packet would go after 5 s","without shutdown() no span arrives"],"hl":[2]}},
+      f: [["back","mem","good","the packet would go after 5 s"]], note: "provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))", m: ["a script ends after 2 s","the packet would go after 5 s","without shutdown() no span arrives"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A trace is one request, a span one step with a parent. The current span lies in a context variable; between services the header `traceparent` carries it. Begin with the automatic instrumentation and a service name, add own spans only where a gap remains, give them names with few variants and details as attributes. Threads and queues lose the context, so carry it over or use links. Sample by the trace id, and let the collector keep all errors and slow requests.",
+          "The picture of the night is clear now. The booking page called the mail service directly and waited for its time limit of five seconds, for each booking. The repair is small: the mail goes into the queue, the page answers after 60 ms, and the worker continues the trace. So you know *that* it happened, *how often* and *where*. One question remains, an unpleasant one: why did a customer have to call before you noticed? That is about errors and alarms, the last lesson of this module."],
+      c: ["key","Where does the time go? Trace. Context is everything: ContextVar inside, traceparent outside."], on: ["back"], o: {"mem":{"l":"The rules","c":["mail within the request: 5.2 s","mail into the queue","60 ms, and the trace still contains the mail"],"hl":[2]}},
+      f: [["back","mem","good","mail into the queue"]], note: "context → span → traceparent → span → collector → waterfall", m: ["mail within the request: 5.2 s","mail into the queue","60 ms, and the trace still contains the mail"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_tracer.py", src: `import asyncio, contextvars, itertools
+from contextlib import contextmanager
+
+current = contextvars.ContextVar("current_span", default=None)
+clock = itertools.count()                                            # a clock that ticks at each question, so the output stays the same
+ids = itertools.count(1)
+finished = []                                                        # what an exporter would send
+
+class Span:
+    def __init__(self, name, parent):
+        self.name, self.parent_id = name, parent and parent.span_id
+        self.trace_id = parent.trace_id if parent else f"t{next(ids)}"
+        self.span_id, self.attributes, self.status = f"s{next(ids)}", {}, "OK"
+
+@contextmanager
+def span(name, **attributes):
+    s = Span(name, current.get()); s.attributes |= attributes; s.start = next(clock)
+    token = current.set(s)                                           # from now on I am the parent
+    try: yield s
+    except Exception as error: s.status = f"ERROR {type(error).__name__}"; raise
+    finally: current.reset(token); s.end = next(clock); finished.append(s)   # each one is sent alone, at its end
+
+async def query(sql):                                                # a library that knows nothing of our request
+    with span("SELECT", sql=sql): await asyncio.sleep(0)
+
+async def booking_page(number):
+    with span("GET /bookings/{id}", **{"booking.id": number}):
+        await query("booking")
+        with span("load extras"):
+            await asyncio.gather(query("seats"), query("weather"))   # two tasks, both copy the context
+        try:
+            with span("POST mail-service"): raise TimeoutError
+        except TimeoutError: pass
+
+def waterfall(spans):
+    children = {}
+    for s in sorted(spans, key=lambda s: s.start): children.setdefault(s.parent_id, []).append(s)
+    def show(parent, depth):
+        for s in children.get(parent, []):
+            more = " ".join(f"{k}={v}" for k, v in s.attributes.items())
+            print(f"{'  ' * depth + s.name:24}{' ' * s.start}{'#' * (s.end - s.start):14}".ljust(42), s.status, more)
+            show(s.span_id, depth + 1)
+    show(None, 0)
+
+await booking_page(4711)
+print("order of arrival:", [s.name.split()[0] for s in finished])
+print("one trace:", len({s.trace_id for s in finished}) == 1)
+waterfall(finished)`, out: `order of arrival: ['SELECT', 'SELECT', 'SELECT', 'load', 'POST', 'GET']
+one trace: True
+GET /bookings/{id}      ###########        OK booking.id=4711
+  SELECT                 #                 OK sql=booking
+  load extras              #####           OK 
+    SELECT                  ##             OK sql=seats
+    SELECT                   ##             OK sql=weather
+  POST mail-service              #              ERROR TimeoutError 
+` },
+  codes: [{ title: 'PYTHON', name: "traceparent.py", src: `import re, secrets
+
+def inject(headers, trace_id, span_id, sampled=True):
+    headers["traceparent"] = f"00-{trace_id}-{span_id}-{'01' if sampled else '00'}"
+
+def extract(headers):
+    """(trace_id, parent_id, sampled) or None. A broken header must never break the request."""
+    m = re.fullmatch(r"([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?", headers.get("traceparent", "").strip())
+    if not m or m[1] == "ff" or (m[1] == "00" and m[5]): return None
+    if not int(m[2], 16) or not int(m[3], 16): return None              # only zeros is forbidden
+    return m[2], m[3], bool(int(m[4], 16) & 1)
+
+log = []
+def price_service(headers):
+    context = extract(headers)
+    trace_id, parent, sampled = context or (secrets.token_hex(16), None, True)      # no header: a new trace begins
+    log.append(("price", trace_id, parent)); return sampled
+
+trace_id, client_span = "4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7"
+headers = {}
+inject(headers, trace_id, client_span); print(headers["traceparent"])
+price_service(headers)
+print("same trace:", log[-1][1] == trace_id, " parent is the client span:", log[-1][2] == client_span)
+price_service({})
+print("without the header:", "same trace" if log[-1][1] == trace_id else "a trace of its own", "with parent", log[-1][2])
+for bad in ("", "00-abc-def-01", f"00-{'0' * 32}-{client_span}-01", f"ff-{trace_id}-{client_span}-01", headers["traceparent"].upper()):
+    print(f"{bad[:20]:22}", extract({"traceparent": bad}))
+print("future version, one field more:", extract({"traceparent": f"cc-{trace_id}-{client_span}-01-new"}) is not None)`, out: `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+same trace: True  parent is the client span: True
+without the header: a trace of its own with parent None
+                       None
+00-abc-def-01          None
+00-00000000000000000   None
+ff-4bf92f3577b34da6a   None
+00-4BF92F3577B34DA6A   None
+future version, one field more: True
+` }, { title: 'PYTHON', name: "sampling.py", src: `import random
+rng = random.Random(7)
+
+def by_ratio(trace_id, ratio): return trace_id & (2**64 - 1) < ratio * 2**64      # like TraceIdRatioBased: only the id decides
+
+requests = [{"id": rng.getrandbits(128), "ms": 60 if rng.random() > .01 else 4000, "error": rng.random() < .003} for _ in range(20_000)]
+SERVICES = 4
+
+# every service throws its own dice
+whole = sum(all(rng.random() < .05 for _ in range(SERVICES)) for _ in requests)
+some = sum(any(rng.random() < .05 for _ in range(SERVICES)) for _ in requests)
+print(f"own dice:  {some - whole} traces with holes, {whole} complete")
+
+# head sampling by the trace id: all come to the same result
+kept = [r for r in requests if by_ratio(r["id"], .05)]
+print(f"by the id: {len(kept)} complete, 0 with holes")
+errors = sum(r["error"] for r in requests)
+print(f"errors:    {sum(r['error'] for r in kept)} of {errors} kept by head sampling")
+print("5 % is contained in 20 %:", all(by_ratio(r["id"], .20) for r in kept))
+
+# tail sampling: the collector has seen the whole trace
+def rules(r): return r["error"] or r["ms"] > 2000 or by_ratio(r["id"], .01)
+tail = [r for r in requests if rules(r)]
+print(f"tail:      {sum(r['error'] for r in tail)} of {errors} errors, all slow ones, {len(tail) / len(requests):.1%} of the traces")`, out: `own dice:  3687 traces with holes, 0 complete
+by the id: 1023 complete, 0 with holes
+errors:    3 of 63 kept by head sampling
+5 % is contained in 20 %: True
+tail:      63 of 63 errors, all slow ones, 2.3% of the traces
+` }, { title: 'PYTHON', name: "real_setup.py", norun: true, src: `# Without code:   pip install opentelemetry-distro opentelemetry-exporter-otlp
+#                 opentelemetry-bootstrap -a install
+#                 OTEL_SERVICE_NAME=booking OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318 opentelemetry-instrument uvicorn app:app
+# With code:
+from opentelemetry import context, propagate, trace
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
+from opentelemetry.trace import Link, SpanKind, StatusCode
+
+def setup(app):                                                       # Gunicorn: call it in post_fork
+    provider = TracerProvider(resource=Resource.create({"service.name": "booking", "service.version": "2026.12.3"}),
+                              sampler=ParentBased(TraceIdRatioBased(0.05)))
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))        # OTLP over HTTP, port 4318
+    trace.set_tracer_provider(provider)
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="health,metrics")
+    HTTPXClientInstrumentor().instrument()
+    return provider                                                   # provider.shutdown() at the end
+
+tracer = trace.get_tracer(__name__)
+
+async def book(order):
+    with tracer.start_as_current_span("calculate discounts") as span:
+        span.set_attribute("booking.persons", len(order.persons))
+        try: price = await discounts(order)
+        except RuleMissing as error:                                  # caught here, so report it yourself
+            span.record_exception(error); span.set_status(StatusCode.ERROR, "rule missing")
+            price = order.full_price
+    headers = {}
+    with tracer.start_as_current_span("send mail job", kind=SpanKind.PRODUCER):
+        propagate.inject(headers)                                     # writes traceparent
+        await queue.publish({"order": order.id}, headers=headers)
+    return price
+
+def work(message):                                                    # one message: the trace goes on
+    with tracer.start_as_current_span("mail job", context=propagate.extract(message.headers), kind=SpanKind.CONSUMER):
+        send_mail(message)
+
+def work_batch(messages):                                             # many messages: a trace of its own with links
+    links = [Link(trace.get_current_span(propagate.extract(m.headers)).get_span_context()) for m in messages]
+    with tracer.start_as_current_span("mail batch", links=links, kind=SpanKind.CONSUMER): send_all(messages)` }],
+  quiz: [["What does the header traceparent contain?",["Version, trace id, id of the calling span, flags","All spans so far","The name of the service and the duration"],0,"With it the next service continues the trace and knows the parent."],["A job in a ThreadPoolExecutor appears as a trace of its own. Why?",["Threads are not supported","The context with the current span was not handed over","The exporter is too slow"],1,"copy_context().run or asyncio.to_thread carry it over."],["You want to keep all traces with errors. What do you need?",["Head sampling with 5 %","A shorter trace id","Tail sampling in the collector"],2,"At the beginning nobody knows yet how the request will end."]],
+  cheat: ["Trace = one request, span = one step: name, start, end, trace id, span id, parent id, attributes, status.","Parent = the current span in a ContextVar: `with tracer.start_as_current_span(\"…\") as span:`","Between services: `traceparent: 00-<32 hex>-<16 hex>-01`. `inject` when calling, `extract` when receiving.","Start: `OTEL_SERVICE_NAME=x opentelemetry-instrument …`, own spans only for gaps.","Name with few variants, ids as attributes. Caught exceptions: `record_exception` + `set_status`.","Threads: `copy_context().run`. Queues: header in the message; batches: links.","Head: `ParentBased(TraceIdRatioBased(0.05))`. Tail in the collector: errors, slow ones, 1 % of the rest.","`BatchSpanProcessor` → OTLP (4317 gRPC, 4318 HTTP) → collector. `shutdown()` at the end, set up after fork."],
+}),
+/* == end opentelemetry-python == */
 };

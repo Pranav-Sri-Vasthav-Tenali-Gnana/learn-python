@@ -474,4 +474,254 @@ assert len({many.clean(path=f"/bookings/{n}")["path"] for n in range(10_000)}) =
         return "other"`],
 ],
 /* == end metrics-python == */
+/* == opentelemetry-python == */
+'opentelemetry-python': [
+  ["m", "What does a trace show?", ["The mean of all requests","The steps of one single request with their durations, across services","All log lines of a day","The use of the CPU"], 1, "It answers where the time went."],
+  ["m", "What do all spans of a request have in common?", ["The trace id","The span id","The parent id","The name"], 0, "By the trace id the backend collects them."],
+  ["m", "Who builds the tree of a trace?", ["The first service","The root span, which contains its children","The exporter in each service","The backend, from the parent ids"], 3, "Each span is sent alone and knows only its parent."],
+  ["m", "How does a span find its parent within a process?", ["By the stack of the interpreter","By a parameter","By a context variable with the current span","By the name of the function"], 2, "So it works across libraries and in asyncio tasks."],
+  ["m", "What is the difference between `start_span` and `start_as_current_span`?", ["Only the second makes the span the parent of those that follow","The first is for asyncio","The second sends at once","None"], 0, "With `start_span` alone the trace becomes flat."],
+  ["m", "What are the parts of `traceparent`?", ["Service, host, port, time","Version, trace id, id of the calling span, flags","User, session, signature","Trace id and duration"], 1, "`00-<32 hex>-<16 hex>-01`."],
+  ["m", "What does the last part `01` of `traceparent` say?", ["Version 1","The first span","An error occurred","The trace is being sampled, that is recorded"], 3, "With `00` the callee should not record either."],
+  ["m", "A service receives an invalid `traceparent`. What should it do?", ["Answer with 400","Repair it","Ignore it and begin a new trace","Switch off tracing"], 2, "Observation must never break the request."],
+  ["m", "What does `opentelemetry-instrument uvicorn app:app` do?", ["It starts the program with ready-made spans for the libraries it uses","It translates the program to C","It installs a backend","It writes spans around each function"], 0, "Your own functions remain invisible."],
+  ["m", "Why is the setting `OTEL_SERVICE_NAME` so important?", ["Without it nothing starts","It is the password","It sets the port","Otherwise all services are called `unknown_service`"], 3, "It is the first thing by which one filters."],
+  ["m", "Which span name is good?", ["`GET /bookings/4711`","`GET /bookings/{id}`","`request of Mara at 22:14`","`4711`"], 1, "Few variants in the name, details as attributes."],
+  ["m", "You catch an exception within a span. What does the span know of it?", ["Everything, by itself","Only the type","Nothing, unless you call `record_exception` and `set_status`","The span is thrown away"], 2, "Automatically it is recorded only when it leaves the `with` block."],
+  ["m", "A worker processes 100 messages in one go. How is that shown?", ["A span with links to the 100 traces","A span with 100 parents","100 roots without connection","It cannot be shown"], 0, "A span has at most one parent. Links refer to others."],
+  ["m", "The trace shows 200 bars `SELECT … WHERE id = ?`, one after the other. What is it?", ["A deadlock","Good caching","The N+1 problem","Too few connections"], 2, "One query with a join, or eager loading, replaces them."],
+  ["m", "What is head sampling?", ["Keeping the first requests of the day","Deciding at the start of the trace whether it is recorded","Shortening attributes","Keeping only root spans"], 1, "Cheap, but errors that come later are not known yet."],
+  ["m", "Why does `TraceIdRatioBased` decide by the trace id and not by chance?", ["Because it is faster","Because chance is not allowed","So that errors are kept","So that all services come to the same decision for a trace"], 3, "Otherwise there would be traces with holes."],
+  ["m", "What does `ParentBased(…)` add?", ["If the caller has already decided, the decision is taken over","It keeps only spans with a parent","It doubles the rate","It keeps all errors"], 0, "The flag in `traceparent` carries the decision."],
+  ["m", "What does tail sampling cost?", ["Nothing","It loses all errors","It needs a second trace id","All spans must be sent, and the collector needs memory for open traces"], 3, "In return the rules know the result of the request."],
+  ["m", "A script of two seconds sends no spans. Why?", ["Scripts cannot be traced","`BatchSpanProcessor` waits for the next packet; `provider.shutdown()` is missing","The trace id is missing","`traceparent` is missing"], 1, "At the end the queue has to be emptied."],
+  ["m", "Why is a collector put between the services and the vendor?", ["OpenTelemetry demands it","It calculates metrics faster than Python","It buffers, repeats, filters, samples, and one can change the vendor in one place","It replaces the logs"], 2, "The services only send OTLP to a near address."],
+  ["o", `import contextvars
+from contextlib import contextmanager
+current = contextvars.ContextVar("c", default=None); out = []
+@contextmanager
+def span(name):
+    out.append((name, current.get())); t = current.set(name)
+    try: yield
+    finally: current.reset(t)
+with span("a"):
+    with span("b"): pass
+    with span("c"): pass
+print(out)`, ["[('a', None), ('b', 'a'), ('c', 'b')]","[('a', None), ('b', 'a'), ('c', 'a')]","[('a', None), ('b', None), ('c', None)]","[('a', 'a'), ('b', 'b'), ('c', 'c')]"], 1, "After b the old value a returns, so c is a sister of b."],
+  ["o", `import asyncio, contextvars
+current = contextvars.ContextVar("c", default=None); out = []
+async def step(name):
+    out.append((name, current.get())); current.set(name)
+    await asyncio.sleep(0)
+current.set("root")
+await asyncio.gather(step("a"), step("b"))
+await step("c")
+await step("d")
+print(out)`, ["[('a', 'root'), ('b', 'root'), ('c', 'root'), ('d', 'c')]","[('a', 'root'), ('b', 'a'), ('c', 'b'), ('d', 'c')]","[('a', 'root'), ('b', 'root'), ('c', 'b'), ('d', 'c')]","[('a', 'root'), ('b', 'root'), ('c', 'root'), ('d', 'root')]"], 0, "`gather` makes tasks with copies. A plain `await` runs in the same context, so without a reset c stays the current one."],
+  ["o", `header = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+version, trace, parent, flags = header.split("-")
+print(len(trace) // 2, len(parent) // 2, bool(int(flags, 16) & 1))`, ["32 16 True","16 8 False","16 8 True","8 16 True"], 2, "16 bytes trace id, 8 bytes span id. Bit 0 of the flags means sampled."],
+  ["o", `spans = [("select", 2, 1), ("price", 3, 1), ("get", 1, None), ("cache", 4, 3)]
+children = {}
+for name, id, parent in spans: children.setdefault(parent, []).append((name, id))
+def depth(parent=None, d=0):
+    return [x for n, i in children.get(parent, []) for x in [(n, d), *depth(i, d + 1)]]
+print(depth())`, ["[('select', 0), ('price', 0), ('get', 1), ('cache', 2)]","[('get', 0), ('cache', 1), ('select', 1), ('price', 1)]","[('get', 0), ('select', 1), ('price', 2), ('cache', 3)]","[('get', 0), ('select', 1), ('price', 1), ('cache', 2)]"], 3, "The order of arrival does not matter. The parent ids give the tree."],
+  ["o", `def keep(trace_id, ratio): return trace_id & (2**64 - 1) < ratio * 2**64
+ids = [0, 2**62, 2**63, 2**64 - 1, 2**100]
+print([keep(i, 0.5) for i in ids])`, ["[True, True, False, False, True]","[True, True, True, False, False]","[True, False, True, False, True]","[True, True, False, False, False]"], 0, "Only the lower 64 bits count: of 2**100 they are zero."],
+  ["o", `def rate(ids, r): return {i for i in ids if i % 100 < r}
+ids = range(1000)
+five, twenty = rate(ids, 5), rate(ids, 20)
+print(len(five), len(twenty), five <= twenty, five & twenty == five)`, ["5 20 True True","50 200 True True","50 200 False False","50 200 True False"], 1, "Whoever is in the 5 % is also in the 20 %. So a service with a higher rate still has the complete traces of the others."],
+  ["o", `bars = {"price": 100, "weather": 180, "seats": 60}
+print(sum(bars.values()), max(bars.values()), sum(bars.values()) - max(bars.values()))`, ["340 340 0","180 340 160","340 180 160","340 60 280"], 2, "One after another 340 ms, in parallel as long as the longest."],
+  ["o", `class Span:
+    def __init__(self): self.attributes, self.ended = {}, False
+    def set_attribute(self, k, v):
+        if not self.ended: self.attributes[k] = v
+    def end(self): self.ended = True
+s = Span()
+s.set_attribute("booking.id", 1); s.set_attribute("booking.id", 2); s.end(); s.set_attribute("ms", 5)
+print(s.attributes)`, ["{'booking.id': 1}","{'booking.id': 2, 'ms': 5}","{'booking.id': 1, 'ms': 5}","{'booking.id': 2}"], 3, "The last value wins, and after the end nothing changes any more."],
+  ["o", `from collections import deque
+queue, dropped = deque(), 0
+for n in range(3000):
+    if len(queue) < 2048: queue.append(n)
+    else: dropped += 1
+packets = []
+while queue: packets.append(len([queue.popleft() for _ in range(min(512, len(queue)))]))
+print(dropped, packets)`, ["952 [512, 512, 512, 512]","0 [3000]","952 [2048]","0 [512, 512, 512, 512, 512, 440]"], 0, "If the queue is full, spans are thrown away; the service is never held up."],
+  ["o", `def decide(parent_sampled, own): return own if parent_sampled is None else parent_sampled
+print([decide(p, o) for p, o in [(None, True), (None, False), (True, False), (False, True)]])`, ["[True, False, False, True]","[True, False, True, False]","[True, True, True, False]","[False, False, True, True]"], 1, "With a parent only its decision counts."],
+  ["o", `spans = [("GET", 0, 800), ("SQL", 10, 60), ("SQL", 70, 120), ("mail", 700, 790)]
+covered = set()
+for name, a, b in spans[1:]: covered |= set(range(a, b))
+root = spans[0]
+print(root[2] - root[1] - len(covered))`, ["190","800","610","580"], 2, "50 + 50 + 90 ms are explained, 610 are the gap: own code or waiting."],
+  ["o", `trace = [{"error": False, "ms": 60}, {"error": True, "ms": 40}, {"error": False, "ms": 2500}, {"error": True, "ms": 3000}]
+rules = [lambda t: t["error"], lambda t: t["ms"] > 2000]
+print([any(rule(t) for rule in rules) for t in trace], sum(all(rule(t) for rule in rules) for t in trace))`, ["[False, True, True, True] 3","[False, True, False, True] 1","[True, False, False, False] 1","[False, True, True, True] 1"], 3, "Tail sampling keeps a trace if any rule fits."],
+  ["t", "Explain trace, span and context propagation.", "A trace is the record of one request, a span one step of it with name, start, end, attributes and status. All spans share the trace id, and each knows the id of its parent, so the backend can build a tree. Within a process the current span lies in a context variable; whoever starts a span reads its parent there. Between processes the context is written into a header, usually the W3C traceparent with version, trace id, calling span id and flags. The caller injects it, the receiver extracts it and continues with the same trace id. For queues the header is put into the message."],
+  ["t", "When do you write spans yourself although there is automatic instrumentation?", "The automatic one covers borders: incoming requests, outgoing calls, queries, cache. I add my own where a gap remains that nobody can explain, or for steps that have a meaning in the business, for example calculating discounts or producing the PDF, since they can fail and take time on their own. I give them a name with few variants and attributes such as the number of items or the booking id. I do not wrap each function and never each round of a loop, because that costs time and money and makes the trace unreadable. For durations inside a calculation a profiler is the better tool."],
+  ["t", "A trace breaks off in the middle or falls into several traces. How do you search?", "Somewhere the context got lost, so I look at the border between the last span that fits and the first that does not. Inside a process it is often a thread pool that was called with submit, a callback from another library, or a span started without being made current. Between services I check whether traceparent really goes out and arrives: the client may not be instrumented, a proxy may remove the header, or the two sides use different formats such as B3 and W3C. With queues the header must be in the message. Another reason is sampling that is decided by each service for itself instead of by the parent."],
+  ["t", "Compare head sampling and tail sampling.", "Head sampling decides at the first span, normally by a ratio calculated from the trace id, and the decision travels in the flag of traceparent. It is cheap, because spans that are not recorded are neither built nor sent, and needs no further component. But it does not know the result, so rare errors are mostly missing. Tail sampling decides in the collector when the trace is complete: all errors, all slow requests, a small share of the rest. For this all spans must be sent, the collector needs memory and must get all spans of a trace. Many combine them: a high ratio at the head and rules at the end."],
+  ["t", "How do you connect logs, metrics and traces?", "The key is the trace id. A processor or a logging filter reads the current span and writes trace_id and span_id into each log line, so I get from the trace to its lines and back. For metrics exemplars attach the trace id of a real request to a histogram bucket, and a click on the peak opens a slow trace. In addition the same resource attributes, service.name, version, environment, stand on all three. The usual way in an incident goes from the alarm on a metric to a typical trace and then to the logs of the span that failed."],
+  ["t", "What does tracing cost, and how do you keep it small?", "In the process a recorded span costs some ten microseconds and memory until it is sent, one that is not sampled almost nothing. The BatchSpanProcessor sends from a thread, so the request does not wait, and throws spans away when its queue is full. The large costs are transport and storage: a thousand requests per second with twenty spans are over a billion spans a day. So I sample, exclude health checks and metrics endpoints, avoid spans in loops, and limit long attributes such as SQL texts. The collector next to the service takes over repetition and compression."],
+  ["t", "You see a slow trace. What do you look at?", "First at the critical path: which chain of steps determines the end? Only they make the request faster. Then I look for patterns. Many equal short spans one after another are N+1 queries. Calls one below the other that do not need each other can run in parallel with gather or a TaskGroup. A single long span leads me into the other service or to the query plan. A gap without spans is own computation or waiting, for a connection from the pool, a lock or the event loop. Finally I ask what need not be in the request at all, for example sending a mail, and move it into a queue."],
+  ["t", "What is OpenTelemetry, and what is it not?", "It is a standard with implementations for many languages: an API to create spans, metrics and logs, an SDK that samples and exports, conventions for names, the OTLP format, instrumentations for common libraries, and the collector that receives, processes and passes on. It is not a backend: one needs something like Jaeger, Tempo or a commercial product to store and display. The advantage is independence. Libraries and applications are instrumented once, and the vendor can be changed in the configuration of the collector. Libraries should depend only on the API, which does nothing when no SDK is installed."],
+  ["t", "Which data must not appear in spans?", "The same as in logs: passwords, tokens, cookies, card data and, as far as possible, personal data. With traces there are some special places: the full SQL text with values instead of placeholders, URLs with tokens in the query string, recorded request headers, and messages of exceptions. Baggage is even more delicate, since it is sent on with every outgoing request, to foreign services too. I check what the instrumentations record by default, set attributes on purpose, and remove suspicious keys in the collector as a second line. Access to the backend should be limited, and the retention short."],
+  ["t", "How do you test that your tracing works?", "In unit tests I use a TracerProvider with a SimpleSpanProcessor and the InMemorySpanExporter. After a call I look at the finished spans: names, parents, attributes, status after an error. For the borders I test that an outgoing request carries traceparent and that an incoming one is continued with the same trace id, including the case of a broken header. In a test environment I send one real request and check that it appears as a single trace through all services and queues. In operation I watch the number of dropped spans and the share of traces with a missing parent."],
+  ["c", "A small tracer", "Write the class `Tracer(clock)` with `span(name, **attributes)` as a context manager. `clock()` returns the time. In the block one gets an object with `set(key, value)`. Finished spans land in `tracer.finished` as dicts with `name`, `parent` (name of the parent or None), `start`, `end`, `attributes`, `error` (name of the exception class or None), in the order of their end. Exceptions go on. The parent is the span that is current in this context, also with asyncio tasks. Two tracers know nothing of each other.", `from contextlib import contextmanager
+
+class Tracer:
+    def __init__(self, clock):
+        self.clock, self.finished = clock, []
+    @contextmanager
+    def span(self, name, **attributes):
+        yield self
+    def set(self, key, value):
+        pass`, `import asyncio, itertools
+t = Tracer(itertools.count().__next__)
+with t.span("a", x=1) as a:
+    with t.span("b") as b: b.set("n", 2)
+    a.set("y", 3)
+assert [s["name"] for s in t.finished] == ["b", "a"]
+assert t.finished[0] == {"name": "b", "parent": "a", "start": 1, "end": 2, "attributes": {"n": 2}, "error": None}
+assert t.finished[1] == {"name": "a", "parent": None, "start": 0, "end": 3, "attributes": {"x": 1, "y": 3}, "error": None}
+t.finished.clear()
+try:
+    with t.span("c"):
+        with t.span("d"): raise KeyError("x")
+except KeyError: pass
+else: assert False, "the exception goes on"
+assert [(s["name"], s["error"]) for s in t.finished] == [("d", "KeyError"), ("c", "KeyError")]
+with t.span("e"): pass
+assert t.finished[-1]["parent"] is None, "the old value returns after an error"
+t.finished.clear()
+async def work(name):
+    with t.span(name):
+        await asyncio.sleep(0)
+        with t.span(name + "1"): await asyncio.sleep(0)
+async def main():
+    with t.span("root"): await asyncio.gather(work("p"), work("q"))
+await main()
+assert {s["name"]: s["parent"] for s in t.finished} == {"p1": "p", "q1": "q", "p": "root", "q": "root", "root": None}
+u = Tracer(itertools.count().__next__)
+with t.span("outer"):
+    with u.span("other"): pass
+assert u.finished[0]["parent"] is None`, `from contextlib import contextmanager
+from contextvars import ContextVar
+
+class Span:
+    def __init__(self, name, parent, start, attributes):
+        self.data = {"name": name, "parent": parent, "start": start, "end": None, "attributes": attributes, "error": None}
+
+    def set(self, key, value):
+        self.data["attributes"][key] = value
+
+class Tracer:
+    def __init__(self, clock):
+        self.clock, self.finished = clock, []
+        self.current = ContextVar("current", default=None)
+
+    @contextmanager
+    def span(self, name, **attributes):
+        span = Span(name, self.current.get(), self.clock(), attributes)
+        token = self.current.set(name)
+        try:
+            yield span
+        except BaseException as error:
+            span.data["error"] = type(error).__name__
+            raise
+        finally:
+            self.current.reset(token)
+            span.data["end"] = self.clock()
+            self.finished.append(span.data)`],
+  ["c", "The header traceparent", "Write `extract(headers)` and `child(headers, new_id)`. `extract` returns `(trace_id, parent_id, sampled)` or None if the header `traceparent` is missing or invalid: four parts with 2, 32, 16 and 2 lower-case hex digits, version not `ff`, trace id and parent id not only zeros; in version `00` nothing may follow, higher versions may have more parts after a hyphen. `child(headers, new_id)` returns the header value for an outgoing call: the same trace id and sampled flag with the new span id `new_id(8)`; without a valid header a new trace id `new_id(16)` (drawn first) and sampled. `new_id(n)` returns n bytes as hex. The names of the headers may have any case.", `def extract(headers):
+    parts = headers["traceparent"].split("-")
+    return parts[1], parts[2], True
+
+def child(headers, new_id):
+    return headers["traceparent"]`, `T, P = "4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7"
+assert extract({"traceparent": f"00-{T}-{P}-01"}) == (T, P, True)
+assert extract({"TraceParent": f"00-{T}-{P}-00"}) == (T, P, False)
+assert extract({"traceparent": f"00-{T}-{P}-03"}) == (T, P, True), "only bit 0 counts"
+assert extract({"traceparent": f"cc-{T}-{P}-01-what-ever"}) == (T, P, True) and extract({"traceparent": f"cc-{T}-{P}-01"}) is not None
+for bad in ("", "x", f"00-{T}-{P}", f"00-{T}-{P}-01-x", f"ff-{T}-{P}-01", f"00-{T.upper()}-{P}-01", f"00-{'0' * 32}-{P}-01",
+            f"00-{T}-{'0' * 16}-01", f"00-{T[1:]}-{P}-01", f"cc-{T}-{P}-01x", f"00-{T}-{P}-01\\n"):
+    assert extract({"traceparent": bad}) is None, bad
+assert extract({}) is None
+fake = iter(["a" * 32, "b" * 16, "c" * 16, "d" * 16])
+def new_id(n):
+    v = next(fake); assert len(v) == 2 * n, "length"; return v
+assert child({}, new_id) == f"00-{'a' * 32}-{'b' * 16}-01"
+assert child({"traceparent": f"00-{T}-{P}-01"}, new_id) == f"00-{T}-{'c' * 16}-01"
+assert child({"traceparent": f"cc-{T}-{P}-00-x"}, new_id) == f"00-{T}-{'d' * 16}-00"`, `import re
+
+PATTERN = re.compile(r"([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?")
+
+def extract(headers):
+    value = next((v for k, v in headers.items() if k.lower() == "traceparent"), "")
+    m = PATTERN.fullmatch(value)
+    if not m:
+        return None
+    version, trace_id, parent_id, flags, rest = m.groups()
+    if version == "ff" or (version == "00" and rest):
+        return None
+    if not int(trace_id, 16) or not int(parent_id, 16):
+        return None
+    return trace_id, parent_id, bool(int(flags, 16) & 1)
+
+def child(headers, new_id):
+    context = extract(headers)
+    trace_id, sampled = (context[0], context[2]) if context else (new_id(16), True)
+    return f"00-{trace_id}-{new_id(8)}-{'01' if sampled else '00'}"`],
+  ["c", "Tail sampling", "Write `TailSampler(wait, rules)`. `add(span, now)` takes a dict with at least `trace`. `flush(now)` decides about all traces whose **first** span came `wait` seconds ago or more, and returns the spans of the traces that are kept, trace by trace in the order of their beginning. A trace is kept if any `rule(spans)` is true. The decision holds: a late span of a trace already decided is returned at the next `flush` if the trace was kept, or thrown away otherwise. `open` is the number of traces that are waiting.", `class TailSampler:
+    def __init__(self, wait, rules):
+        self.wait, self.rules, self.open = wait, rules, 0
+    def add(self, span, now):
+        pass
+    def flush(self, now):
+        return []`, `def s(trace, name, error=False, ms=10): return {"trace": trace, "name": name, "error": error, "ms": ms}
+sampler = TailSampler(10, [lambda spans: any(x["error"] for x in spans), lambda spans: max(x["ms"] for x in spans) > 2000])
+names = lambda spans: [x["name"] for x in spans]
+sampler.add(s("A", "a1"), 0); sampler.add(s("B", "b1"), 1); sampler.add(s("A", "a2", error=True), 9); sampler.add(s("C", "c1", ms=5000), 2)
+assert sampler.open == 3 and sampler.flush(9) == []
+assert names(sampler.flush(10)) == ["a1", "a2"] and sampler.open == 2
+assert names(sampler.flush(12)) == ["c1"] and sampler.open == 0, "B is thrown away, C is slow"
+assert sampler.flush(99) == []
+sampler.add(s("A", "a3"), 100); sampler.add(s("B", "b2", error=True), 100)
+assert sampler.open == 0, "both are decided already"
+assert names(sampler.flush(100)) == ["a3"] and sampler.flush(200) == []
+sampler.add(s("D", "d1", error=True), 300); sampler.add(s("E", "e1", error=True), 299)
+assert names(sampler.flush(400)) == ["d1", "e1"], "in the order in which the traces began to arrive"`, `class TailSampler:
+    def __init__(self, wait, rules):
+        self.wait, self.rules = wait, rules
+        self.traces, self.decided, self.late = {}, {}, []
+
+    @property
+    def open(self):
+        return len(self.traces)
+
+    def add(self, span, now):
+        trace = span["trace"]
+        if trace in self.decided:
+            if self.decided[trace]:
+                self.late.append(span)
+            return
+        self.traces.setdefault(trace, (now, []))[1].append(span)
+
+    def flush(self, now):
+        out, self.late = self.late, []
+        for trace, (start, spans) in list(self.traces.items()):
+            if now - start < self.wait:
+                continue
+            del self.traces[trace]
+            self.decided[trace] = any(rule(spans) for rule in self.rules)
+            if self.decided[trace]:
+                out += spans
+        return out`],
+],
+/* == end opentelemetry-python == */
 };
