@@ -1286,4 +1286,207 @@ def book(session: Session, *, show_id: int, seat: str, by: User) -> Booking:
   cheat: ["Packages by topic (`bookings/`), not by kind (`routers/`, `models/`). Door: `__init__.py`; the rest is private.","Imports only downwards: route → service → data. No HTTP in the service. No circles: third package, argument or event.","`create_app(settings)` + `lifespan`; `uvicorn app.main:create_app --factory`. Register everything before the first request.","Dependencies: app → include_router → router → route. `mount` = foreign application.","Settings checked at the start, all errors at once, `SecretStr`, properties instead of the name of the environment.","`DomainError` with a code → one exception handler. One action, one transaction, one place that commits.","Events turn the direction round; important ones through an outbox table. Versions double only the edge.","Guard lines by tests: imports, login on each route, saved `openapi.json`. First a modular monolith."],
 }),
 /* == end fastapi-large-apps == */
+/* == litestar-robyn-others == */
+'litestar-robyn-others': lesson({
+  min: 32,
+  learn: ["Name criteria for a framework before comparing names","Describe Litestar and what it does differently from FastAPI","Judge what a Rust server such as Robyn really brings","Read benchmarks without being taken in","Keep your own code so free that a change stays possible","Give a reasoned recommendation in an interview"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["crit","Criteria","list","first what, then who"],["full","Ready-made","package","Django, Litestar"],["thin","Thin","layers","Starlette, Flask, FastAPI"],["num","Numbers","gauge","what benchmarks say"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "“Which framework is best?”", h: "Why is that the wrong question?", 
+      p: ["Every few months a table goes round in which a new framework is ten times as fast as FastAPI. In the team somebody asks whether you should change. In the interview somebody asks why you took FastAPI. Whoever answers with taste, “it is modern”, loses in both cases. Whoever can name **criteria** and weigh them wins, even if the other person would have decided differently.",
+          "So this lesson is no list of ten names. It looks at Litestar, Robyn and a few others, because by comparison you see what a framework really decides: how data are checked, how parts come together, how much is included, what it runs on. For the programs one remark: Litestar and Robyn are not installed in this course. You see their form as code to read, and small versions of your own show the idea behind them. Versions are of December 2026; look them up before you decide."],
+      c: ["key","First criteria and weights, then names. A decision without a reason cannot be defended."], on: ["crit"], o: {"mem":{"l":"“Which framework is best?”","c":["“ten times as fast”","fast at what?","the question before the answer"],"hl":[2]}},
+      f: [["crit","mem","good","fast at what?"]], note: "criterion → weight → evidence → decision", m: ["“ten times as fast”","fast at what?","the question before the answer"], hub: [["fast","first-app"]] },
+    { tag: "THEORY", n: "Seven criteria", h: "What does a framework really decide?", 
+      p: ["**What is included**: login, admin pages, ORM, tasks, or only routes? **Data**: which library checks them, and does documentation arise from it? **Structure**: does it prescribe one? **Running**: ASGI or WSGI, or a server of its own? These four are technical, and you can try them out in an afternoon. The other three decide more often, and are forgotten more often.",
+          "**People**: does the team know it, do you find colleagues who know it, how many answers are there? **Life**: how many maintainers, how often a release, how are security holes dealt with, what happened with the last large version? **Way back**: how much of your code knows the framework, and what would leaving cost? Give each criterion a weight from your project before you look at the candidates. Afterwards you would, without noticing, choose the weights so that your favourite wins."],
+      c: ["key","Included, data, structure, running, people, life, way back. Weigh them before you look at names."], on: ["crit"], o: {"mem":{"l":"Seven criteria","c":["weights after the choice","the favourite always wins","so write them down first"],"hl":[2]}},
+      f: [["crit","mem","good","the favourite always wins"]], note: "score = sum(weight * points)", m: ["weights after the choice","the favourite always wins","so write them down first"] },
+    { tag: "CONCEPT", n: "Litestar", h: "What does it do differently from FastAPI?", 
+      p: ["Litestar stands closest to FastAPI: ASGI, type hints, OpenAPI from the signature. Formerly it was called Starlite and rested on Starlette; today it has a base of its own. It brings **more along**: controllers as classes, guards for permissions, stores for caches and sessions, response caching, plugins for SQLAlchemy. Settings such as dependencies, guards or headers can be given on **layers**, app, router, controller, handler, and the innermost wins.",
+          "For data it relies on `msgspec`, which reads and writes JSON very fast, and also accepts Pydantic, attrs and dataclasses. Its **DTOs** derive an input or output form from a model: “everything but the id”. With that you save classes. Two things surprise people coming from FastAPI: a handler must say whether it is sync, and whether it should go into a thread (`sync_to_thread`); and dependencies are given by **name** in a dict instead of with `Depends` in the signature."],
+      c: ["key","Litestar: like FastAPI, but with more included, layers for settings, DTOs and msgspec."], on: ["full"], o: {"mem":{"l":"Litestar","c":["dependencies={\"db\": provide_db}","parameter db in the handler","bound by name"],"hl":[2]}},
+      f: [["full","mem","good","parameter db in the handler"]], note: "@get(\"/{show_id:int}\", guards=[staff], sync_to_thread=False)", m: ["dependencies={\"db\": provide_db}","parameter db in the handler","bound by name"] },
+    { tag: "THEORY", n: "Bound by name", h: "How do the two ways of injecting differ?", 
+      p: ["In FastAPI the function itself says who makes a part: `db: Annotated[Session, Depends(session)]`. You see the source at once, and the editor jumps to it. But the handler knows the factory, and a change for one area only is possible through overrides or a second function. In Litestar the handler only says `db: Session`, and **somewhere outside**, on the router or on the app, it stands who provides `db`. One area can thus have another `db` without changing any handler.",
+          "The price is the search: where does `db` come from? You have to look through the layers, and a spelling mistake is found only at the start or even later. pytest has the same idea with its fixtures, and the same strengths and complaints. There is no winner. Explicit is easier to read, by name is easier to exchange. The second program contains both in a few lines so that you can compare them."],
+      c: ["key","`Depends` names the source in the function. By name the layer outside decides. Readable against exchangeable."], on: ["full"], o: {"mem":{"l":"Bound by name","c":["db on the app · db on the /reports router","the inner layer wins","handlers stay the same"],"hl":[2]}},
+      f: [["full","mem","good","the inner layer wins"]], note: "Router(path=\"/reports\", dependencies={\"db\": replica})", m: ["db on the app · db on the /reports router","the inner layer wins","handlers stay the same"], hub: [["fast","depends-basics"]] },
+    { tag: "CONCEPT", n: "Robyn", h: "What does a server in Rust bring?", 
+      p: ["Robyn has no Uvicorn below it. The server, the router and the HTTP part are written in Rust and run in several threads; Python is called only for your function. For very small answers this is clearly faster in tables, since there nearly everything is server work. The interface resembles Flask: `@app.get(\"/\")`, a `request`, a return value. It is a young project with 0.x versions, and its own server also means: no ASGI middleware, no Starlette ecosystem.",
+          "Think of what happens in a real route. The server needs 0.05 milliseconds, your Python and Pydantic 0.5, the database 5. If the server becomes ten times as fast, the request becomes 0.8 percent faster. And as soon as your function runs, the GIL is the same as everywhere. It is worth looking at for proxies, counters or very many tiny answers. By the way, you can also have Rust below FastAPI: Granian is an ASGI server in Rust, and changing to it is a change of the start command."],
+      c: ["key","A server in Rust makes the server part faster. If the time lies in Python and the database, you do not notice."], on: ["thin"], o: {"mem":{"l":"Robyn","c":["0.05 + 0.5 + 5 ms","server ×10","5.55 → 5.505 ms"],"hl":[2]}},
+      f: [["thin","mem","good","server ×10"]], note: "granian --interface asgi app.main:app", m: ["0.05 + 0.5 + 5 ms","server ×10","5.55 → 5.505 ms"] },
+    { tag: "THEORY", n: "The common floor", h: "What do they all stand on?", 
+      p: ["Between server and application there is an agreement, so that not every framework needs a server of its own. The old one is **WSGI**: a function that gets one request and returns one response, a thread for each. The newer one is **ASGI**: an `async` function with `scope`, `receive` and `send`, which also permits websockets and long streams. FastAPI, Starlette, Litestar, Quart and modern Django speak ASGI; Flask and classic Django speak WSGI.",
+          "Whoever stays on this floor can exchange parts: Uvicorn, Hypercorn or Granian below, middleware for compression or tracing in between, a foreign application mounted at a path. A FastAPI app can carry an old Flask one under `/old` by an adapter, and both run in one process. Robyn, Sanic with its own server and aiohttp have left this floor or never stood on it. That is no mistake, but a price: whatever you need must exist in their own world."],
+      c: ["key","ASGI is the common floor: servers, middleware and applications can be exchanged. Own servers give that up."], on: ["thin"], o: {"mem":{"l":"The common floor","c":["async def app(scope, receive, send)","Uvicorn, Granian, Hypercorn","the same application"],"hl":[2]}},
+      f: [["thin","mem","good","Uvicorn, Granian, Hypercorn"]], note: "app.mount(\"/old\", WSGIMiddleware(flask_app))", m: ["async def app(scope, receive, send)","Uvicorn, Granian, Hypercorn","the same application"] },
+    { tag: "CASE", n: "The others in one sentence", h: "Who else is there?", 
+      p: ["**Django** with DRF or Django Ninja: everything included, admin pages, migrations, login; Ninja gives it type hints and OpenAPI. **Flask**: small, old, everywhere; by habit WSGI, thousands of extensions, no types. **Quart** is Flask for async. **Starlette**: the base of FastAPI, without checks and documentation; good for gateways and libraries. **aiohttp**: server and client, older than ASGI, good for long connections.",
+          "**Falcon** and **BlackSheep**: small and fast, with few helpers. **Sanic**: a server of its own and async early on. **gRPC**: no web framework, but the right question when two services of your own speak to each other; there a schema in a file comes first, and a browser does not count. And sometimes the best answer is no framework: a function at a cloud provider, or a tool that makes an API directly from the tables. Remember one sentence for each, not a table of features."],
+      c: ["key","One sentence for each: Django has everything, Flask is small and old, Starlette is the base, Falcon is lean."], on: ["thin"], o: {"mem":{"l":"The others in one sentence","c":["admin pages and forms needed?","Django","not FastAPI plus ten packages"],"hl":[2]}},
+      f: [["thin","mem","good","Django"]], note: "Django Ninja: @api.get(\"/shows/{show_id}\", response=ShowOut)", m: ["admin pages and forms needed?","Django","not FastAPI plus ten packages"] },
+    { tag: "PROBLEM", n: "Benchmarks", h: "What does the table not say?", 
+      p: ["“Hello World: 5,000 against 50,000 requests per second.” Four questions take the air out of it. **What is measured?** An answer without a database measures only the server and the router. **How many workers and which settings?** Often one candidate runs with eight processes and the other with one. **Is the work the same?** One checks the input and documents it, the other does neither. **Which number?** Average and maximum throughput say nothing about p99 at normal load, and that is what your users feel.",
+          "Reckon with Amdahl: if a part makes up the share p of the time and becomes s times as fast, the whole becomes `1 / ((1 − p) + p / s)` times as fast. With one percent for the framework even infinitely fast gives 1.01. So measure your own route first: where does the time go? In nine of ten cases it is a query, a missing index, too large an answer. A morning with the profiler brings more than a change of framework in a quarter."],
+      c: ["warn","Hello World measures what you do not have. Reckon the share of the framework in your own route."], bad: ["num"], o: {"mem":{"l":"Benchmarks","c":["share 1 %, 10 times as fast","total 1.009 times","index: 20 times"],"hl":[2]}},
+      f: [["num","mem","bad","total 1.009 times"]], note: "1 / ((1 - p) + p / s)", m: ["share 1 %, 10 times as fast","total 1.009 times","index: 20 times"], hub: [["fast","profiling-load"]] },
+    { tag: "CONCEPT", n: "Life expectancy", h: "How do you see whether a project will last?", 
+      p: ["Your application lives five to ten years, longer than many frameworks have existed. So look at it as you would at a supplier. How many people have released something in the last year, one or ten? How often do releases come, and are security holes fixed within days? How was the last break, with a guide and an overlap or not? Is there a foundation or company behind it, or one person in the evening? Who uses it that would have to look after it if need be?",
+          "FastAPI has very many users, much learning material and a company around its author, but still a 0.x version. Litestar has several maintainers and clear rules for versions, but far fewer users; its third version was announced for 2026. Robyn is small and moves fast. Django has a foundation, a calendar for releases and long support. None of it is a reason against a choice; you should only know it beforehand, and note it with the decision."],
+      c: ["key","Maintainers, releases, security, last break, users. Your application will live longer than the fashion."], on: ["crit"], o: {"mem":{"l":"Life expectancy","c":["one maintainer, 0.x","possible, but known and written down","with a way back"],"hl":[2]}},
+      f: [["crit","mem","good","possible, but known and written down"]], note: "pip index versions litestar   # how often, how recent?", m: ["one maintainer, 0.x","possible, but known and written down","with a way back"] },
+    { tag: "PROBLEM", n: "The way back", h: "What makes a change expensive?", 
+      p: ["Not the routes. Two hundred route functions of three lines are rewritten in a week. Expensive is everything that has eaten its way inwards: `HTTPException` in services, `Depends` in the logic, `Request` as an argument in five layers, ORM objects as the format of the interface. Whoever builds as in the last lesson, with services that take ordinary arguments and raise their own errors, can change the outermost layer without touching the core.",
+          "Test it with a question: would your rules run in a command line program? If yes, you are free. So you need no “framework-independent framework”, no layer of your own around FastAPI for the sake of a change that never comes. That costs every day and leaks in the end. And if you do change, then route by route: a proxy in front sends one path after the other to the new application, and both run side by side. This is called the **strangler** pattern."],
+      c: ["warn","What is expensive is not the framework at the edge but the framework in the core."], bad: ["crit"], o: {"mem":{"l":"The way back","c":["services without HTTP","exchange 200 thin routes","one path after the other through the proxy"],"hl":[2]}},
+      f: [["crit","mem","bad","exchange 200 thin routes"]], note: "def book(session, *, show_id, seat, by) -> Booking   # knows no framework", m: ["services without HTTP","exchange 200 thin routes","one path after the other through the proxy"] },
+    { tag: "CASE", n: "Four projects", h: "What would you take?", 
+      p: ["A box office with forms, admin pages for five employees, and an API for the app: **Django**, with Ninja or DRF. Whoever takes FastAPI here builds login, admin pages and migrations by hand. An API for a web app and mobile apps, a team that likes types, much calling of other services: **FastAPI**. The same, but the team wants more included, clearer rules and msgspec: **Litestar** is a serious candidate.",
+          "A gateway that checks tokens and passes on bytes: **Starlette**, or no Python at all but the proxy itself. A model for predictions that calculates for 300 milliseconds: the framework does not matter, take the one the team knows, and think about batches and processes. An old Flask application that earns money: **stay**, tidy up, add types. The most frequent right answer to “should we change?” is no; the second most frequent is “for the new part, yes”."],
+      c: ["key","Forms and admin: Django. Typed API: FastAPI or Litestar. Gateway: Starlette. Old and running: stay."], on: ["full"], o: {"mem":{"l":"Four projects","c":["“should we change?”","what hurts today?","usually another remedy"],"hl":[2]}},
+      f: [["full","mem","good","what hurts today?"]], note: "decision, reasons, what we give up, when we look again", m: ["“should we change?”","what hurts today?","usually another remedy"] },
+    { tag: "TRADE-OFF", n: "Write it down", h: "How does a team decide?", 
+      p: ["Write a page, an **architecture decision record**: the situation, the weighted criteria, two or three candidates, the choice, what you give up by it, and when you look at it again. That takes two hours, and in three years it saves the question “who came up with that?”. Then build one real, difficult piece with the two best, not a Hello World: a route with login, transaction, file and test. After two days you know more than after two weeks of reading.",
+          "Do not let the table decide alone. If the sum says A and everybody feels bad about it, a criterion is missing; look for it. If two are close together, take the more boring one, thus the more widespread. New things cost learning time and surprises, and a team can bear only a few of them at once. Spend that budget where your product differs from others, and that is rarely the web framework."],
+      c: ["key","A page with reasons, a real trial piece, and in case of doubt the more boring one."], on: ["crit"], o: {"mem":{"l":"Write it down","c":["A 3.9, B 3.8","no difference","take what the team knows"],"hl":[2]}},
+      f: [["crit","mem","good","no difference"]], note: "docs/adr/0007-web-framework.md", m: ["A 3.9, B 3.8","no difference","take what the team knows"] },
+    { tag: "RECAP", n: "The end of the module", h: "What do you take along?", 
+      p: ["Frameworks differ in seven things: what is included, data, structure, running, people, life and the way back. Litestar is FastAPI's closest relative, with more included and binding by name. Robyn moves the server to Rust, and you notice that only if the server was the bottleneck. Benchmarks measure what they measure. And whoever keeps the framework at the edge can change his mind.",
+          "With this the module on FastAPI from the inside is complete. You have seen how a plan arises from a signature, how the tree of dependencies is resolved, how Pydantic checks in Rust, where functions run, how a large application keeps its order, and how one chooses. For the interview take this sentence along: “I chose it because of these three criteria, I gave up this for it, and I would change it if that happened.” It fits every tool, not only this one."],
+      c: ["key","Name the criteria, name the price, name the condition under which you would change."], on: ["crit"], o: {"mem":{"l":"The end of the module","c":["because of … · gave up … · would change if …","three parts of an answer","for every tool"],"hl":[2]}},
+      f: [["crit","mem","good","three parts of an answer"]], note: "criteria → trial piece → page → look again", m: ["because of … · gave up … · would change if …","three parts of an answer","for every tool"],
+      table: [["Framework","Strength","Price"],["Django (+ Ninja, DRF)","everything included, long support","heavy for a small API"],["FastAPI","types, documentation, many users","no structure, 0.x"],["Litestar","more included, layers, msgspec","fewer users"],["Starlette","small base, ASGI","no checks, no documentation"],["Flask","known everywhere, extensions","WSGI, no types"],["Robyn","server in Rust","young, own world"],["none","proxy, function, gRPC","think about it first"]] },
+  ],
+  code: { title: 'PYTHON', name: "compare.py", src: `# Weigh, reckon, decide: criteria with weights, and Amdahl against the benchmark table
+POINTS = {                                                            # 1–5, from your own trial piece, not from a blog
+    "Django":    dict(included=5, types=3, speed=3, people=5, life=5, async_=3),
+    "FastAPI":   dict(included=3, types=5, speed=4, people=5, life=4, async_=5),
+    "Litestar":  dict(included=4, types=5, speed=5, people=2, life=3, async_=5),
+    "Starlette": dict(included=1, types=2, speed=5, people=3, life=4, async_=5),
+    "Robyn":     dict(included=2, types=3, speed=5, people=1, life=2, async_=4)}
+PROJECTS = {
+    "box office with admin pages": dict(included=5, people=3, life=4, types=1),
+    "API for app and partners":    dict(types=5, people=4, life=3, async_=3, included=2),
+    "gateway, only passes on":     dict(speed=5, async_=5, life=3)}
+MUST = {"box office with admin pages": {"included": 4}}               # knock-out criteria come first
+
+def rank(weights, must=()):
+    fit = {n: p for n, p in POINTS.items() if all(p[k] >= v for k, v in dict(must).items())}
+    return sorted(((round(sum(p[k] * w for k, w in weights.items()) / sum(weights.values()), 2), n) for n, p in fit.items()), reverse=True)
+
+def stable(weights, must=()):                                         # does the winner stay if one weight changes by 1?
+    winner = rank(weights, must)[0][1]
+    return all(rank({**weights, k: max(0, w + d)}, must)[0][1] == winner for k, w in weights.items() for d in (-1, 1))
+
+for name, weights in PROJECTS.items():
+    order = rank(weights, MUST.get(name, {}))
+    print(f"{name:29}", ", ".join(f"{n} {s}" for s, n in order[:3]), "| stable" if stable(weights, MUST.get(name, {})) else "| shaky: try both")
+
+def amdahl(share, factor): return 1 / ((1 - share) + share / factor)
+parts = {"server": 0.05, "framework": 0.10, "Pydantic": 0.35, "your code": 0.5, "queries": 9.0}; total = sum(parts.values())
+print(f"\\none request: {total:.1f} ms")
+for part, factor, what in (("server", 10, "server in Rust"), ("framework", 5, "other framework"), ("Pydantic", 4, "msgspec"), ("queries", 6, "one index")):
+    print(f"   {what:16} {factor:2} × on {parts[part] / total:5.1%} → whole request {amdahl(parts[part] / total, factor):.2f} ×")
+hello = {k: v for k, v in parts.items() if k in ("server", "framework")}; share = hello["server"] / sum(hello.values())
+print(f"   the same server in Hello World: {amdahl(share, 10):.2f} ×")`, out: `box office with admin pages   Django 4.85, Litestar 3.31 | stable
+API for app and partners      FastAPI 4.59, Django 4.06, Litestar 3.82 | stable
+gateway, only passes on       Starlette 4.77, Litestar 4.54, FastAPI 4.38 | stable
+
+one request: 10.0 ms
+   server in Rust   10 × on  0.5% → whole request 1.00 ×
+   other framework   5 × on  1.0% → whole request 1.01 ×
+   msgspec           4 × on  3.5% → whole request 1.03 ×
+   one index         6 × on 90.0% → whole request 4.00 ×
+   the same server in Hello World: 1.43 ×
+` },
+  codes: [{ title: 'PYTHON', name: "two_ways.py", src: `# Two ways of injecting: named in the function (FastAPI) and by name through layers (Litestar), standard library
+import inspect
+from typing import Annotated, get_args, get_origin, get_type_hints
+
+class Depends:
+    def __init__(self, f): self.f = f
+def explicit(f, overrides={}):                                        # the function says who makes it
+    values = {}
+    for name, hint in get_type_hints(f, include_extras=True).items():
+        if get_origin(hint) is Annotated and isinstance(d := get_args(hint)[1], Depends): values[name] = explicit(overrides.get(d.f, d.f), overrides)
+    return f(**values)
+
+class Layer:                                                          # app → router → handler: the innermost wins
+    def __init__(self, parent=None, dependencies=(), guards=()): self.parent, self.own, self.guards = parent, dict(dependencies), list(guards)
+    def chain(self): return (self.parent.chain() if self.parent else []) + [self]
+    def provider(self, name):
+        for depth, layer in reversed(list(enumerate(self.chain()))):
+            if name in layer.own: return layer.own[name], depth
+        raise LookupError(f"nobody provides {name!r}")
+    def handler(self, f):
+        self.check(f); return lambda: self.call(f)
+    def check(self, f, path=()):                                      # at the start: does everything have a source?
+        for name in inspect.signature(f).parameters:
+            if name in path: raise LookupError(f"circle at {name!r}")
+            self.check(self.provider(name)[0], (*path, name))
+    def call(self, f, cache=None):
+        cache = {} if cache is None else cache
+        if not cache:
+            for layer in self.chain():
+                for guard in layer.guards: guard()                    # guards add up, from outside in
+        for name in inspect.signature(f).parameters:
+            if name not in cache: cache[name] = self.call(self.provider(name)[0], cache | {"": 0})
+        return f(**{n: cache[n] for n in inspect.signature(f).parameters})
+
+def primary(): return "primary"
+def replica(): return "replica"
+def report_a(db: Annotated[str, Depends(primary)]): return f"report from {db}"
+print("explicit:", explicit(report_a), "| for one area only by an override:", explicit(report_a, {primary: replica}))
+
+log = []
+def repo(db): return f"repo({db})"
+def report(repo): return f"report from {repo}"
+app = Layer(dependencies={"db": primary, "repo": repo}, guards=[lambda: log.append("login")])
+reports = Layer(app, {"db": replica}, [lambda: log.append("staff")])
+print("by name, app:   ", app.handler(report)(), log); log.clear()
+print("by name, router:", reports.handler(report)(), log)
+print("where from?", {n: f"{reports.provider(n)[0].__name__}, layer {reports.provider(n)[1]}" for n in ("db", "repo")})
+for wrong in (lambda repoo: 1,):
+    try: reports.handler(wrong)
+    except LookupError as e: print("found at the start:", e)`, out: `explicit: report from primary | for one area only by an override: report from replica
+by name, app:    report from repo(primary) ['login']
+by name, router: report from repo(replica) ['login', 'staff']
+where from? {'db': 'replica, layer 1', 'repo': 'repo, layer 0'}
+found at the start: nobody provides 'repoo'
+` }, { title: 'PYTHON', name: "same_route.py", norun: true, src: `# The same route four times. Look at what repeats: the call of the service.
+
+# FastAPI
+@router.post("/shows/{show_id}/bookings", status_code=201)
+def create(show_id: int, data: BookingIn, db: Db, user: CurrentUser) -> BookingOut:
+    return services.book(db, show_id=show_id, seat=data.seat, by=user)
+
+# Litestar 2: a controller, dependencies by name, guards, a DTO instead of a second class
+class BookingController(Controller):
+    path = "/shows/{show_id:int}/bookings"
+    dependencies = {"db": Provide(provide_session, sync_to_thread=False)}
+    guards = [logged_in]
+    return_dto = BookingReadDTO
+    @post(sync_to_thread=True)
+    def create(self, show_id: int, data: BookingIn, db: Session, request: Request) -> Booking:
+        return services.book(db, show_id=show_id, seat=data.seat, by=request.user)
+app = Litestar([BookingController], plugins=[SQLAlchemyPlugin(config)])
+
+# Django Ninja: Django below, types above
+@api.post("/shows/{show_id}/bookings", response={201: BookingOut}, auth=django_auth)
+def create(request, show_id: int, data: BookingIn):
+    return 201, services.book(show_id=show_id, seat=data.seat, by=request.user)
+
+# Starlette: everything by hand, nothing hidden
+async def create(request: Request) -> Response:
+    data = BookingIn.model_validate_json(await request.body())
+    booking = await run_in_threadpool(services.book_with_session, show_id=request.path_params["show_id"], seat=data.seat, by=request.user)
+    return Response(BookingOut.model_validate(booking).model_dump_json(), 201, media_type="application/json")` }],
+  quiz: [["The framework makes up 1 % of the time of your route. Another one is ten times as fast. What do you gain?",["Ten times the speed","About 1 %","About 10 %"],1,"Amdahl: 1 / (0.99 + 0.001) = 1.009."],["Where is it written in Litestar who provides the parameter db?",["In the signature, with Depends","In a dict on the handler or a layer around it, by name","In an environment variable"],1,"The innermost layer that knows the name wins."],["What makes changing a framework expensive?",["The number of routes","Framework objects within the services","The version of Python"],1,"Thin routes are quickly rewritten. HTTPException in the core is not."]],
+  cheat: ["First weights, then names: included, data, structure, running, people, life, way back.","Litestar: ASGI, controllers, guards, DTOs, stores, msgspec; dependencies by name in layers, the innermost wins; `sync_to_thread`.","`Depends`: source in the function (readable). By name: source outside (exchangeable), search in the layers.","Robyn: server and router in Rust, own world without ASGI, 0.x. Rust below FastAPI: Granian.","Django: everything included. Flask: small, WSGI. Starlette: base. Ninja: Django with types.","Benchmarks: what, how many workers, the same work, which number? Amdahl: `1 / ((1-p) + p/s)`.","Way back: services know no framework; change path by path through a proxy (strangler).","Answer: because of … , gave up … , would change if … . One page (ADR). In doubt the more boring one."],
+}),
+/* == end litestar-robyn-others == */
 };

@@ -1586,4 +1586,276 @@ def load(cls, *sources):
     return settings`],
 ],
 /* == end fastapi-large-apps == */
+/* == litestar-robyn-others == */
+'litestar-robyn-others': [
+  ["m", "What comes first when choosing a framework?", ["A table of benchmarks","Criteria with weights from your own project","The number of stars on GitHub","The newest version"], 1, "If the weights are chosen afterwards, the favourite always wins."],
+  ["m", "Which three criteria decide often and are forgotten often?", ["Colour, name, logo","Routes, tests, folders","People, life expectancy, the way back","CPU, memory, network"], 2, "Technical ones are easy to try out, these are not."],
+  ["m", "What is Litestar closest to?", ["FastAPI: ASGI, type hints, OpenAPI","Flask: WSGI without types","gRPC","Celery"], 0, "It brings more along and binds dependencies by name."],
+  ["m", "How does a Litestar handler get its `db` parameter?", ["By `Depends` in the signature","From a global variable","From the request header","By name, from a dict on the handler or a layer around it"], 3, "The innermost layer that provides the name wins."],
+  ["m", "Which library does Litestar mainly rely on for JSON?", ["`pickle`","`msgspec`","`simplejson`","`lxml`"], 1, "It also accepts Pydantic, attrs and dataclasses."],
+  ["m", "What is a DTO in Litestar used for?", ["To open the database","To start threads","To derive an input or output form from a model, for example without the id","To run tests"], 2, "With it you save separate classes for each direction."],
+  ["m", "What does `sync_to_thread=True` say in Litestar?", ["The sync handler should run in a thread, so that it does not hold up the loop","The handler becomes a coroutine","Several requests share one thread","The answer is sent twice"], 0, "FastAPI decides that by itself from `def`; Litestar wants to be told."],
+  ["m", "What is the strength of `Depends` compared with binding by name?", ["It is faster","It needs no types","It works in workers too","You see in the function itself where a part comes from"], 3, "By name it is easier to exchange, but you have to search."],
+  ["m", "What distinguishes Robyn from FastAPI in operation?", ["It needs Uvicorn","It brings a server and a router of its own in Rust","It runs only on Windows","It needs no Python"], 1, "For this it leaves the ASGI world with its middleware."],
+  ["m", "A request takes 0.05 ms in the server, 0.5 ms in Python and 5 ms in the database. The server becomes ten times as fast. What do you gain?", ["About ten times","About 50 %","Less than 1 %","Nothing changes in the server"], 2, "5.55 ms become 5.505 ms."],
+  ["m", "How do you get a server in Rust below a FastAPI application?", ["With Granian, by changing the start command","Not at all","By rewriting it for Robyn","With `scope=\"lifespan\"`"], 0, "It speaks ASGI, so the application stays as it is."],
+  ["m", "What do ASGI frameworks have in common?", ["The same documentation page","The same ORM","The same company","The application is a callable with `scope`, `receive` and `send`"], 3, "That is why servers and middleware can be exchanged."],
+  ["m", "A project needs admin pages, forms, login and migrations for five employees. What suggests itself?", ["Starlette","Django","Robyn","gRPC"], 1, "With FastAPI you would build all that by hand."],
+  ["m", "What does a “Hello World” benchmark measure above all?", ["The database","Your business rules","Server and router","The network of your customers"], 2, "It measures exactly what hardly counts in a real route."],
+  ["m", "Which question about a benchmark is the least important?", ["Which colour the diagram has","How many worker processes ran","Whether both did the same work","Whether p99 or the average is shown"], 0, "The other three can turn the result round."],
+  ["m", "What makes a later change of the framework expensive?", ["Many thin routes","Many tests","Type hints","`HTTPException`, `Request` and `Depends` within the services"], 3, "What stands only at the edge is quickly exchanged."],
+  ["m", "What is the strangler pattern?", ["Switching everything over in one night","Moving one path after the other to the new application through a proxy","Stopping all old workers","A lock for databases"], 1, "Old and new run side by side until nothing is left of the old one."],
+  ["m", "What belongs in an architecture decision record?", ["The complete source code","Only the name of the winner","Situation, criteria, candidates, choice, price, date of the next look","The passwords of the test system"], 2, "In three years it answers “why did we do that?”."],
+  ["m", "Two candidates get 3.9 and 3.8 points. What do you do?", ["Take the more widespread one that the team knows","Take 3.9, for the table decides","Add criteria until one is clearly in front","Take both"], 0, "Such a difference lies within the error of the estimates."],
+  ["m", "An old Flask application runs well and earns money. The usually right answer to “should we rewrite it in FastAPI?”", ["Yes, at once","Yes, but in Robyn","Only if the tests are missing","No; tidy it up, and use something new for new parts at most"], 3, "What hurts today usually has another remedy."],
+  ["o", `def amdahl(p, s): return 1 / ((1 - p) + p / s)
+print(round(amdahl(0.5, 2), 2), round(amdahl(0.01, 1000), 2), round(amdahl(0.9, 10), 2))`, ["2.0 10.0 9.0","1.33 1.01 5.26","1.33 1.0 10.0","1.5 1.01 5.26"], 1, "Even an infinitely fast part of 1 % brings only 1 %."],
+  ["o", `points = {"A": {"x": 5, "y": 1}, "B": {"x": 3, "y": 3}}
+def best(w): return max(points, key=lambda n: sum(points[n][k] * v for k, v in w.items()))
+print(best({"x": 2, "y": 1}), best({"x": 1, "y": 2}), best({"x": 1, "y": 1}))`, ["A B B","B A A","A B A","A A B"], 2, "With equal weights both have 6, and `max` takes the first. Whoever chooses the weights chooses the winner."],
+  ["o", `layers = [{"db": "primary", "user": "login"}, {"db": "replica"}, {}]
+def provider(name): return next((l[name] for l in reversed(layers) if name in l), "missing")
+print(provider("db"), provider("user"), provider("mail"))`, ["replica login missing","primary login missing","replica missing missing","primary login login"], 0, "The innermost layer that knows the name wins; if it does not know it, you go on outwards."],
+  ["o", `from collections import ChainMap
+app, router = {"db": "primary", "cache": "redis"}, {"db": "replica"}
+deps = ChainMap({}, router, app)
+app["cache"] = "memory"
+print(deps["db"], deps["cache"], len(deps))`, ["primary memory 3","replica redis 2","replica memory 3","replica memory 2"], 3, "`ChainMap` looks through its dicts from left to right and sees later changes. It counts equal keys once."],
+  ["o", `import asyncio
+async def app(scope, receive, send):
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": scope["path"].encode()})
+def shout(inner):
+    async def outer(scope, receive, send):
+        async def loud(m): await send({**m, "body": m["body"].upper()} if "body" in m else m)
+        await inner(scope, receive, loud)
+    return outer
+sent = []
+async def send(m): sent.append(m.get("body", m.get("status")))
+asyncio.run(shout(app)({"path": "/ada"}, None, send))
+print(sent)`, ["[200, b'/ada']","[200, b'/ADA']","[b'/ADA']","[b'/ADA', 200]"], 1, "A middleware in nine lines without any framework. It fits below each ASGI application."],
+  ["o", `def wsgi(environ, start_response):
+    start_response("200 OK", [("X-Path", environ["PATH_INFO"])])
+    yield b"Ham"
+    yield b"let"
+seen = []
+body = wsgi({"PATH_INFO": "/x"}, lambda status, headers: seen.append(status))
+print(len(seen), end=" ")
+print(b"".join(body), len(seen))`, ["0 b'Hamlet' 1","1 b'Hamlet' 1","0 b'Hamlet' 0","1 b'Ham' 2"], 0, "As a generator the application only begins when the server fetches the first piece."],
+  ["o", `def book(seats, seat):
+    if seat in seats: raise LookupError("taken")
+    return {**seats, seat: "Ada"}
+def fastapi_like(seat):
+    try: return 201, book({1: "Ben"}, seat)[seat]
+    except LookupError as e: return 409, str(e)
+def command(seat):
+    try: return f"ok {book({1: 'Ben'}, seat)[seat]}"
+    except LookupError as e: return f"error {e}"
+print(fastapi_like(1), command(2))`, ["(201, 'Ada') ok Ada","(409, 'taken') error taken","(409, 'Ben') ok Ada","(409, 'taken') ok Ada"], 3, "Two edges, one core. That is all “being independent of a framework” means."],
+  ["o", `times = [10] * 98 + [900, 1000]
+times.sort()
+average = sum(times) / len(times)
+p50, p99 = times[len(times) // 2], times[int(len(times) * 0.99)]
+print(average, p50, p99)`, ["28.8 28.8 900","10 10 1000","28.8 10 1000","28.8 10 10"], 2, "The average describes nobody: most wait 10 ms and a few a whole second."],
+  ["o", `moved = ("/v2", "/shows")
+def target(path): return "new" if any(path == m or path.startswith(m + "/") for m in moved) else "old"
+print([target(p) for p in ("/shows", "/shows/7", "/showstoppers", "/v2/x", "/")])`, ["['new', 'new', 'old', 'new', 'old']","['new', 'new', 'new', 'new', 'old']","['old', 'new', 'old', 'new', 'old']","['new', 'new', 'old', 'new', 'new']"], 0, "The heart of a strangler proxy. Mind the slash, otherwise foreign paths come along."],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
+async def show(request): return JSONResponse({"id": request.path_params["id"], "n": request.query_params.get("n")})
+app = Starlette(routes=[Route("/shows/{id}", show), Route("/typed/{id:int}", show)])
+c = TestClient(app)
+print(c.get("/shows/7?n=2").json(), c.get("/typed/7").json(), c.get("/typed/x").status_code)`, ["{'id': 7, 'n': 2} {'id': 7, 'n': None} 422","{'id': '7', 'n': '2'} {'id': 7, 'n': None} 404","{'id': '7', 'n': '2'} {'id': '7', 'n': None} 404","{'id': '7', 'n': 2} {'id': 7, 'n': None} 422"], 1, "Without FastAPI everything stays a text unless the path itself says `int`. And a wrong type is simply no match.", {"lib":"Starlette 1.11"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from fastapi import FastAPI
+from starlette.applications import Starlette
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
+old = Starlette(routes=[Route("/hello", lambda r: PlainTextResponse(r.url.path + " " + r.scope["root_path"]))])
+app = FastAPI(); app.mount("/old", old)
+c = TestClient(app)
+print(c.get("/old/hello").text, "|", c.get("/hello").status_code, len(app.openapi()["paths"]))`, ["/hello /old | 404 0","/old/hello | 200 1","/old/hello /old | 404 0","/old/hello /old | 200 0"], 2, "The mounted application knows its prefix from `root_path`. It does not appear in the documentation.", {"lib":"Starlette 1.11"}],
+  ["o", `from fastapi import FastAPI
+from fastapi.routing import APIRoute
+from starlette.applications import Starlette
+from starlette.routing import Route
+import inspect
+print(issubclass(FastAPI, Starlette), issubclass(APIRoute, Route), inspect.iscoroutinefunction(FastAPI.__call__), list(inspect.signature(FastAPI.__call__).parameters)[1:])`, ["True True False ['environ', 'start_response']","False False True ['scope', 'receive', 'send']","True False True ['request']","True True True ['scope', 'receive', 'send']"], 3, "FastAPI is a Starlette and stands on the common floor ASGI.", {"lib":"FastAPI 0.168"}],
+  ["t", "Why did you choose FastAPI for your last project? Give a model of a good answer.", "We had an API for a web app and partners, a team that likes types, and many calls to other services. The three heaviest criteria were therefore checking and documentation from one source, async, and that new colleagues know it. We gave up what Django brings along: admin pages, login, migrations; we built a small part of that ourselves. We also accepted a 0.x version, so we pin it and compare the saved schema. We would decide differently if most of the work were forms and administration. The services know no FastAPI, so the way back is open."],
+  ["t", "Compare FastAPI and Litestar.", "Both are ASGI, use type hints and create OpenAPI. Litestar has more included: controllers, guards, stores, response caching, DTOs, plugins for SQLAlchemy; it uses msgspec for JSON and allows settings on layers from the app to the handler, where the innermost wins. Dependencies are bound by name instead of with Depends, which makes them easier to exchange and harder to trace. FastAPI has far more users, material and extensions, and people know it. Speed differs mainly for tiny answers. With a team that knows neither I would build one difficult route in both and then decide."],
+  ["t", "What do you say when somebody wants to change the framework because of a benchmark?", "I ask what was measured, with how many workers, whether both did the same work, and which number is shown. Then we measure one of our own routes and see which share the framework has. If it is one percent, even an infinitely fast one brings one percent, by Amdahl. Usually a query, the size of the answer or a blocked loop stands at the top, and there an index or a page helps by factors. If the share is really large, for instance with very many tiny answers, I first try another ASGI server, since that changes only the start command."],
+  ["t", "What are ASGI and WSGI, and why does it matter for the choice?", "Both are agreements between server and application. WSGI: a sync function for each request, one thread or process is occupied until the answer is ready. ASGI: an async callable with scope, receive and send, which also covers websockets, long streams and the lifespan. Whoever stays on ASGI can exchange servers and middleware and mount other applications; a WSGI application can be carried along by an adapter. Frameworks with a server of their own, such as Robyn, give that up in return for speed in the server part. So I ask which tools I need around it, for instance for tracing."],
+  ["t", "How do you keep an application independent of its framework without overdoing it?", "I keep the framework at the edge. Routes are thin: read values, call a service, answer. Services take ordinary arguments, raise their own errors and know no request, no Depends and no HTTPException. The test is whether the same rules would run in a command line program. What I do not do is build my own layer around the framework, with interfaces for routes and responses, for a change that will probably never come. Such a layer costs every day and does not hold in the end. Good separation is useful even if nobody ever changes, because it makes tests simple."],
+  ["t", "How do you replace an old application by a new one without stopping operation?", "With the strangler pattern. A proxy stands in front and at first sends everything to the old one. I take one path, preferably one with little risk, build it new, compare the answers of both for a while with real traffic, and then switch it over; back is one line in the proxy. Both use the same database at first, and only one of them may change the tables. Login must work in both, for example with a common session or token. So it goes path by path, and at the end the old one is switched off. A rewrite in one night fails too often."],
+  ["t", "Which framework would you take for a system with forms, admin pages and a small API, and why?", "Django. Login, rights, admin pages, forms, migrations and an ORM are there, well tested and with long support, and exactly these are most of the work. For the API I add Django Ninja if the team likes type hints, or DRF if it already knows it. With FastAPI I would have to choose ten packages, connect them and look after them. The price is a heavier framework, a strong opinion on structure, and an ORM whose async parts are younger. If the API later grew much larger than the rest, it could become an application of its own."],
+  ["t", "How do you judge whether an open source project will last?", "I look at who has released in the last year and how many people that are, how often releases come, how quickly security holes were closed, and how the last incompatible version was introduced. Then who stands behind it, a foundation, a company or one person, and which larger users depend on it. Open questions and how they are answered tell more than stars. For a small project I ask what we would do if it stopped: could we maintain it, how deep is it in our code? If the answers are acceptable, I take it and write the risk into the decision."],
+  ["t", "What does a Rust server bring, and what does it not bring?", "It makes accepting connections, parsing HTTP and routing faster and uses several threads without the GIL. For tiny answers, proxies and many open connections that is visible. It does not change what happens in my function: Python code, validation and above all the database. In an ordinary route the server part is about one percent. I can have it without a new framework, since Granian serves ASGI applications. With Robyn I would also take over its own world, with other middleware and a younger community. So first measure, then try the server, and only then think about the framework."],
+  ["t", "Describe how your team would make a decision about a framework.", "We write down the situation and five to seven criteria with weights before anybody names a product, and mark which of them are musts. Two or three candidates that fulfil the musts remain. With each we build the same difficult piece in one or two days: login, a transaction, a file, a test. Then we give points with reasons and check whether the winner stays if a weight changes a little. If it is close, the more widespread one wins. The result is one page with the price and a date for looking again. Whoever was against it is named with their argument, too."],
+  ["c", "Weigh and check", "Write `decide(points, weights, must=None)`. `points` is a dict from candidate to `{criterion: 1–5}`, `weights` a dict from criterion to a whole number ≥ 0, `must` a dict from criterion to the minimum. Return a dict: `\"out\"` = dict from excluded candidate to the sorted list of the criteria not met (a missing criterion counts as 0 points); `\"ranking\"` = list `(name, score)` of the others, best first, for equal scores in alphabetical order, `score` = weighted average rounded to 2 places (0.0 if all weights are 0); rank by the exact, not the rounded value; `\"stable\"` = `True` if the first stays the first whenever **one** single weight is changed by +1 or −1 (not below 0), with the same rule for ties; with fewer than two in the ranking always `True`; `\"close\"` = the names of all others whose exact average lies at most 0.1 below the first, in the order of the ranking. Use exact arithmetic (`fractions`).", `def decide(points, weights, must=None):
+    ranking = sorted(((n, sum(p[k] * w for k, w in weights.items())) for n, p in points.items()), key=lambda x: -x[1])
+    return {"out": {}, "ranking": ranking, "stable": True, "close": []}`, `P = {"Django": dict(inc=5, typ=3, ppl=5), "FastAPI": dict(inc=3, typ=5, ppl=5), "Litestar": dict(inc=4, typ=5, ppl=2)}
+r = decide(P, dict(inc=1, typ=3, ppl=2)); assert r == {"out": {}, "ranking": [("FastAPI", 4.67), ("Django", 4.0), ("Litestar", 3.83)], "stable": True, "close": []}, r
+r = decide(P, dict(inc=2, typ=2)); assert r["ranking"] == [("Litestar", 4.5), ("Django", 4.0), ("FastAPI", 4.0)] and r["stable"] is False and r["close"] == []
+r = decide(P, dict(inc=1, typ=1, ppl=1)); assert r["ranking"][:2] == [("Django", 4.33), ("FastAPI", 4.33)] and r["stable"] is False and r["close"] == ["FastAPI"], r
+r = decide(P, dict(typ=1), {"inc": 4, "ppl": 3, "x": 0}); assert r["out"] == {"FastAPI": ["inc"], "Litestar": ["ppl"]} and r["ranking"] == [("Django", 3.0)] and r["stable"] and r["close"] == []
+assert decide(P, dict(typ=1), {"x": 1})["out"] == {n: ["x"] for n in P} and decide(P, {}, {"x": 1})["ranking"] == [] and decide(P, {}, {"x": 1})["stable"]
+r = decide(P, dict(typ=0)); assert r["ranking"] == [("Django", 0.0), ("FastAPI", 0.0), ("Litestar", 0.0)] and r["stable"] is False and r["close"] == ["FastAPI", "Litestar"]
+r = decide({"b": {"q": 3, "z": 1}, "a": {"q": 3}}, dict(q=299, z=1)); assert [n for n, _ in r["ranking"]] == ["b", "a"] and r["ranking"][1][1] == 2.99 and r["close"] == ["a"] and r["stable"] is False`, `from fractions import Fraction
+
+def decide(points, weights, must=None):
+    out = {}
+    for name, p in points.items():
+        missing = sorted(k for k, least in (must or {}).items() if p.get(k, 0) < least)
+        if missing:
+            out[name] = missing
+
+    def rank(w):
+        total = sum(w.values())
+        scores = {name: Fraction(sum(p.get(k, 0) * v for k, v in w.items()), total) if total else Fraction(0)
+                  for name, p in points.items() if name not in out}
+        return sorted(scores.items(), key=lambda x: (-x[1], x[0]))
+
+    ranking = rank(weights)
+    stable, close = True, []
+    if len(ranking) > 1:
+        first, best = ranking[0]
+        stable = all(rank({**weights, k: max(0, v + d)})[0][0] == first for k, v in weights.items() for d in (1, -1))
+        close = [name for name, score in ranking[1:] if best - score <= Fraction(1, 10)]
+    return {"out": out, "ranking": [(n, round(float(s), 2)) for n, s in ranking], "stable": stable, "close": close}`],
+  ["c", "Dependencies by name through layers", "Write the class `Layer(parent=None, provide=None, guards=())` with `sub(provide=None, guards=())`, which makes an inner layer, and `handler(f)`, which returns a function without arguments. `provide` is a dict from name to function. Every parameter of `f` is filled by name: the **innermost** layer (seen from that of the handler) that knows the name provides the function, whose own parameters are filled in the same way, again beginning with the innermost layer. A parameter with a default value keeps it if nobody provides the name. If a provider asks for **its own** name, it gets the one from the next layer **further out** than its own. Each provider runs at most once per call of the handler. Guards of all layers run first, from outside in, in their order; an exception stops everything. Everything must be checked at once in `handler(f)`: `LookupError(\"nobody provides x\")` or `LookupError(\"circle at x\")` (`x` = the name which would be resolved for the second time). Later changes to the dict given have no effect.", `class Layer:
+    def __init__(self, parent=None, provide=None, guards=()): self.parent, self.provide, self.guards = parent, provide or {}, guards
+    def sub(self, provide=None, guards=()): return Layer(self, provide, guards)
+    def handler(self, f): return f`, `log = []
+def primary(): log.append("primary"); return "primary"
+def repo(db): log.append("repo"); return f"repo({db})"
+app = Layer(provide={"db": primary, "repo": repo}, guards=[lambda: log.append("g1"), lambda: log.append("g2")])
+r = app.sub({"db": lambda: "replica"}, [lambda: log.append("g3")])
+def h(repo, db, page=1): return repo, db, page
+a, b = app.handler(h), r.handler(h); assert log == []
+assert a() == ("repo(primary)", "primary", 1) and log == ["g1", "g2", "primary", "repo"], log
+log.clear(); assert b() == ("repo(replica)", "replica", 1) and log == ["g1", "g2", "g3", "repo"]; a(); assert log.count("primary") == 1
+assert app.sub({"page": lambda: 7}).handler(h)()[2] == 7
+log.clear(); w = app.sub({"db": lambda db: f"timed({db})"}).sub({"db": lambda db: f"logged({db})"}); assert w.handler(lambda db: db)() == "logged(timed(primary))" and w.handler(h)()[0] == "repo(logged(timed(primary)))"
+def fails(f, *a):
+    try: f(*a)
+    except LookupError as e: return e.args[0]
+assert fails(app.handler, lambda nix: 1) == "nobody provides nix" and fails(app.sub({"x": lambda nix: 1}).handler, lambda x: 1) == "nobody provides nix"
+assert fails(Layer(provide={"a": lambda b: 1, "b": lambda a: 1}).handler, lambda a: 1) == "circle at a" and fails(Layer(provide={"a": lambda a: 1}).handler, lambda a: 1) == "nobody provides a"
+def stop(): raise PermissionError
+s = app.sub({}, [stop]).handler(h); log.clear()
+try: s(); raise AssertionError
+except PermissionError: assert log == ["g1", "g2"]
+d = {"x": lambda: 1}; l = Layer(provide=d); f = l.handler(lambda x: x); d["x"] = lambda: 2; assert f() == 1 and l.handler(lambda x: x)() == 1`, `import inspect
+
+class Layer:
+    def __init__(self, parent=None, provide=None, guards=()):
+        self.parent, self.provide, self.guards = parent, dict(provide or {}), list(guards)
+
+    def sub(self, provide=None, guards=()):
+        return Layer(self, provide, guards)
+
+    def _chain(self):
+        return (self.parent._chain() if self.parent else []) + [self]
+
+    def handler(self, f):
+        chain = self._chain()
+
+        def find(name, below):
+            return next((i for i in range(below - 1, -1, -1) if name in chain[i].provide), None)
+
+        def needs(g, own=None, depth=None):
+            for name, p in inspect.signature(g).parameters.items():
+                where = find(name, depth if name == own else len(chain))
+                if where is not None:
+                    yield name, where
+                elif p.default is p.empty:
+                    raise LookupError(f"nobody provides {name}")
+
+        def check(g, path, own=None, depth=None):
+            for name, where in needs(g, own, depth):
+                if (name, where) in path:
+                    raise LookupError(f"circle at {name}")
+                check(chain[where].provide[name], [*path, (name, where)], name, where)
+
+        def call(g, cache, own=None, depth=None):
+            values = {}
+            for name, where in needs(g, own, depth):
+                if (name, where) not in cache:
+                    cache[name, where] = call(chain[where].provide[name], cache, name, where)
+                values[name] = cache[name, where]
+            return g(**values)
+
+        def run():
+            for layer in chain:
+                for guard in layer.guards:
+                    guard()
+            return call(f, {})
+
+        check(f, [])
+        return run`],
+  ["c", "A switch for a move, path by path", "Write the class `Switch(old, new)`. `old` and `new` are functions `path -> answer`. `move(prefix, percent=100, compare=False)` sets a rule for `prefix` and everything below it (`/shows` fits `/shows` and `/shows/7`, not `/showstoppers`; `/` fits everything); the **longest** fitting prefix counts, a rule for the same prefix is replaced. `call(path, user)` answers: without a rule from `old`. With a rule `sum(user.encode()) % 100 < percent` decides whether this user gets `new`; so everybody always sees the same side. If `new` raises an exception, the answer comes from `old`, and the prefix is counted in `switch.errors` (dict prefix → number); after 3 errors of a prefix its rule is switched off (`old` answers) until `move` is called again for it, which also sets its counter to 0. With `compare=True` the users who get `old` cause a call of `new` as well: if it differs, `(path, old_answer, new_answer)` goes into `switch.differences`; for an exception the new answer is the text of `repr(e)`; this neither counts as an error nor changes the answer. Exceptions of `old` always go out, and then nothing is compared.", `class Switch:
+    def __init__(self, old, new): self.old, self.new, self.errors, self.differences = old, new, {}, []
+    def move(self, prefix, percent=100, compare=False): pass
+    def call(self, path, user): return self.old(path)`, `calls = []
+def old(p): calls.append("o"); return "old" + p
+def new(p):
+    calls.append("n")
+    if "bad" in p: raise ValueError(p)
+    return "new" + p if "same" not in p else "old" + p
+s = Switch(old, new); assert s.call("/shows", "Ada") == "old/shows"
+s.move("/shows"); assert s.call("/shows", "u") == "new/shows" and s.call("/shows/7", "u") == "new/shows/7" and s.call("/showstoppers", "u") == "old/showstoppers"
+s.move("/shows/admin", 0); assert s.call("/shows/admin/x", "u") == "old/shows/admin/x" and s.call("/shows/adminx", "u")[:3] == "new"
+u = {n: sum(n.encode()) % 100 for n in ("Ada", "Ben", "Cleo", "Zoe")}; s.move("/p", 50)
+assert all((s.call("/p", n) == "new/p") == (v < 50) for n, v in u.items()) and len({v < 50 for v in u.values()}) == 2
+for i in range(3): assert s.call("/shows/bad", "u") == "old/shows/bad"
+assert s.errors == {"/shows": 3} and s.call("/shows", "u") == "old/shows" and s.call("/p", "Ada")[4:] == "p"
+calls.clear(); s.call("/shows/7", "u"); assert calls == ["o"]
+s.move("/shows"); assert s.call("/shows", "u") == "new/shows" and s.errors.get("/shows", 0) == 0
+c = Switch(old, new); c.move("/", 0, compare=True); assert c.call("/x", "u") == "old/x" and c.call("/same", "u") == "old/same" and c.call("/bad", "u") == "old/bad"
+assert c.differences == [("/x", "old/x", "new/x"), ("/bad", "old/bad", "ValueError('/bad')")] and not c.errors.get("/")
+def broken(p): raise KeyError(p)
+b = Switch(broken, new); b.move("/", 0, True); calls.clear()
+try: b.call("/x", "u"); raise AssertionError
+except KeyError: assert b.differences == [] and calls == []
+b.move("/", 100)
+try: b.call("/bad", "u"); raise AssertionError
+except KeyError: assert b.errors == {"/": 1}`, `class Switch:
+    def __init__(self, old, new):
+        self.old, self.new = old, new
+        self.rules, self.errors, self.differences = {}, {}, []
+
+    def move(self, prefix, percent=100, compare=False):
+        self.rules[prefix] = (percent, compare)
+        self.errors.pop(prefix, None)
+
+    def _rule(self, path):
+        fitting = [p for p in self.rules if p == "/" or path == p or path.startswith(p + "/")]
+        return max(fitting, key=len, default=None)
+
+    def call(self, path, user):
+        prefix = self._rule(path)
+        if prefix is None or self.errors.get(prefix, 0) >= 3:
+            return self.old(path)
+        percent, compare = self.rules[prefix]
+        if sum(user.encode()) % 100 < percent:
+            try:
+                return self.new(path)
+            except Exception:
+                self.errors[prefix] = self.errors.get(prefix, 0) + 1
+                return self.old(path)
+        answer = self.old(path)
+        if compare:
+            try:
+                other = self.new(path)
+            except Exception as e:
+                other = repr(e)
+            if other != answer:
+                self.differences.append((path, answer, other))
+        return answer`],
+],
+/* == end litestar-robyn-others == */
 };
