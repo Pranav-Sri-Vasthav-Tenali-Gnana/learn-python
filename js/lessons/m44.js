@@ -244,4 +244,273 @@ def test_schema_is_saved():
   cheat: ["Starlette = web (ASGI, routes, middleware), Pydantic = data, FastAPI = signature → plan.","At import: path as a pattern, `Dependant` with path, query, header, cookie, body, dependencies; checkers in Rust.","Source: mark → special type → name in the path → simple type: query → rest: body. Two models: keys in the body.","`Annotated[int, Query(ge=1)] = 1`: real type, real default, reusable as a name.","Request: middleware → first route → body → dependencies → checks (all errors together, 422) → function → response.","Response model filters and checks; mistake = 500. Own `Response`: unchecked. An instance of the model is not checked again.","`app.openapi()` is built once and kept; `openapi.json` in Git shows changes.","Fixed paths before `{…}`, or `{show:int}`. Route class: `get_route_handler()`. Pin the version, 0.x."],
 }),
 /* == end fastapi-internals == */
+/* == dependency-injection-deep == */
+'dependency-injection-deep': lesson({
+  min: 36,
+  learn: ["Draw the tree of a route and say in which order it is resolved","Explain what the cache within a request uses as its key","Say what runs before and after the response with yield","Handle exceptions in a dependency without swallowing them","Choose between the scopes function, request and lifespan","Build a small container yourself and judge when you need one"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["tree","Tree","layers","what needs what"],["cache","Cache","database","once per request"],["yield","yield","refresh","open, hand over, close"],["repl","Exchange","split","tests and variants"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Who makes the session?", h: "Why does the function not simply build what it needs?", 
+      p: ["Ada's route needs a database session, the current user and a mail sender. If it builds them itself, three things go wrong. A test cannot give it another database. Nobody closes the session when an exception flies. And every route repeats the same ten lines. **Dependency injection** turns this round: the function only says **what** it needs, and somebody else brings it. In FastAPI you say it with `Depends`.",
+          "The word sounds larger than the matter. It is an ordinary argument, only that the framework passes it. The FastAPI course has shown how to write such dependencies. Now we look at what happens in between: in which order they are called, why the session is opened only once although three functions want it, what exactly runs after the response, and where an exception goes. Those are the places where real applications lose connections."],
+      c: ["key","A function says what it needs. Somebody else makes it, hands it over and clears it away."], on: ["tree"], o: {"mem":{"l":"Who makes the session?","c":["session, user, mail sender","parameters instead of calls inside","exchangeable, closed for certain"],"hl":[2]}},
+      f: [["tree","mem","good","parameters instead of calls inside"]], note: "def book(show: int, db: Db, user: CurrentUser): …", m: ["session, user, mail sender","parameters instead of calls inside","exchangeable, closed for certain"], hub: [["fast","depends-basics"]] },
+    { tag: "THEORY", n: "A tree", h: "What does FastAPI read at import?", 
+      p: ["A dependency is anything that can be called: a function, a class, an object with `__call__`. FastAPI reads its signature just as that of a route. If it has a `Depends` in it as well, it goes on reading there. The result is a **tree**, or more exactly a graph: `book` needs `current_user` and `session`; `current_user` needs `token` and again `session`. All parameters of the tree, such as headers and queries, appear in the documentation of the route.",
+          "With each request the tree is resolved **from the leaves**: first what needs nothing, then what builds on it, last your function. Among neighbours the order of the parameters counts, one after the other and never at the same time. Two dependencies that each wait 100 milliseconds for a service thus take 200. If you want both at once, write one dependency with `asyncio.gather` in it."],
+      c: ["key","The tree is read at import and resolved from the leaves for each request, one after the other."], on: ["tree"], o: {"mem":{"l":"A tree","c":["a: 100 ms, b: 100 ms","in turn, not side by side","200 ms before your function"],"hl":[2]}},
+      f: [["tree","mem","good","in turn, not side by side"]], note: "book ← current_user ← token, session · book ← session", m: ["a: 100 ms, b: 100 ms","in turn, not side by side","200 ms before your function"] },
+    { tag: "CONCEPT", n: "Once per request", h: "Why is there only one session?", 
+      p: ["`session` stands in the tree twice, but is called only once. FastAPI keeps a dict for each request: key is the **function object**, value is the result. At the second place the result is taken from there. So the user and the booking come from the same session and lie in the same transaction. After the request the dict is gone; it is no cache between requests.",
+          "The key explains some riddles. Two lambdas with the same text are two objects and thus two calls. `Depends(Role(\"admin\"))` written in two places creates two objects and checks twice; keep the object in a variable. OAuth scopes and the lifetime belong to the key too. With `use_cache=False` you ask for a call of your own, for example for a second session that writes a log even if the first one is rolled back."],
+      c: ["key","The key is the function object. The same function gives the same result within one request."], on: ["cache"], o: {"mem":{"l":"Once per request","c":["Depends(session) three times","one call, one object","one transaction"],"hl":[2]}},
+      f: [["cache","mem","good","one call, one object"]], note: "Depends(session, use_cache=False)   # a session of its own", m: ["Depends(session) three times","one call, one object","one transaction"] },
+    { tag: "THEORY", n: "yield", h: "What stands before, what after?", 
+      p: ["With `yield` a dependency has two halves. The first runs before your function, the second afterwards. Inside, FastAPI makes a context manager of it and puts it on a stack. Whatever was opened last is closed first, so a transaction ends before its connection goes back. That holds also when an exception flies: the second half runs, if it stands in a `finally` or `with`.",
+          "**When** exactly is the second half run? Normally after the response has been sent and after the background tasks. That is good for streaming: the generator can still read from the database. But the connection also stays in use as long as a slow client is loading. And the client already has its answer: if your `commit()` stands after the `yield` and fails, it has read “201 Created” for a booking that does not exist. So commit in the function or in the service, never after the `yield`."],
+      c: ["key","The half after `yield` runs after the response. It clears up. It must not decide anything any more."], on: ["yield"], o: {"mem":{"l":"yield","c":["commit() after yield fails","the client has long read 201","commit before the response"],"hl":[2]}},
+      f: [["yield","mem","good","the client has long read 201"]], note: "def session(): with Session(engine) as s: yield s", m: ["commit() after yield fails","the client has long read 201","commit before the response"], hub: [["fast","yield-dependencies"]] },
+    { tag: "CONCEPT", n: "How long does it live?", h: "Which of the three lifetimes?", 
+      p: ["`Depends(session)` lives for the whole **request**, until the response has been sent. `Depends(session, scope=\"function\")` ends as soon as your function has returned and **before** the response goes out. The connection is free earlier, and an error on closing still becomes a 500. For that the response must not read from it any more, so no streaming from the database. New versions also know `scope=\"lifespan\"`: made once at the start, shared by all requests, cleared away at the end. That fits a connection pool or an HTTP client.",
+          "There is one law, the same as in every container: **a longer life must not depend on a shorter one.** If a pool for the whole application held on to the session of one request, it would later use a closed session. FastAPI checks that at import and raises a `DependencyScopeError`. Without such a scope you use the `lifespan` function and `request.state`, as older applications do."],
+      c: ["key","function < request < lifespan. What lives longer must not need what lives shorter."], on: ["yield"], o: {"mem":{"l":"How long does it live?","c":["pool (lifespan) ← session (request) ← handler","arrows only towards the longer life","otherwise DependencyScopeError"],"hl":[2]}},
+      f: [["yield","mem","good","arrows only towards the longer life"]], note: "Pool = Annotated[Engine, Depends(make_pool, scope=\"lifespan\")]", m: ["pool (lifespan) ← session (request) ← handler","arrows only towards the longer life","otherwise DependencyScopeError"], hub: [["fast","lifespan-events"]] },
+    { tag: "PROBLEM", n: "Exceptions", h: "What does a dependency see of your error?", 
+      p: ["If your function raises an exception, FastAPI throws it into the dependency at the `yield`. So `except` there sees it, also an `HTTPException` and also a validation error of another parameter. You can roll back, count, translate one error into another. But you must **raise it again**. If you only write a log entry and let it go, FastAPI has neither a response nor an exception. It then raises a `FastAPIError` itself, and the real reason is nowhere to be found.",
+          "After the response nothing can be changed any more. An `HTTPException` in the second half after a normal run comes too late: the client keeps its 200, and only the log shows the error. The safest form therefore has no `except` at all: `with Session(engine) as s: yield s`. The context manager rolls back and closes by itself. Turn errors into responses in an exception handler, not in dependencies."],
+      c: ["warn","`except` without `raise` swallows the error. The client sees a 500 without a reason."], bad: ["yield"], o: {"mem":{"l":"Exceptions","c":["except Exception: log(e)","no response, no exception","a second, unrelated error"],"hl":[2]}},
+      f: [["yield","mem","bad","no response, no exception"]], note: "try: yield s / except Exception: s.rollback(); raise", m: ["except Exception: log(e)","no response, no exception","a second, unrelated error"] },
+    { tag: "CASE", n: "Permissions", h: "How do dependencies become building blocks?", 
+      p: ["Often you do not need a value, but a condition: only staff may cancel a show. Such a dependency returns nothing and raises 403. It stands in `dependencies=[Depends(require_staff)]` of the route, the router or the whole app. If the rule needs a setting, write a function that returns a function, or a class with `__call__`: `require(\"shows.cancel\")`. The object is made at import, with each request it is only called.",
+          "The best building blocks rest on each other. `token` reads the header, `current_user` finds the user, `active_user` refuses blocked ones, `require(...)` checks a right. Each knows only the one below it. The route asks for the topmost it needs, and thanks to the cache the user is loaded only once. The same goes for objects: `ShowById` loads the show or raises 404, and five routes begin with a finished `show`. But keep an eye on it: one parameter may hide three queries."],
+      c: ["key","Small dependencies resting on each other. The route asks only for the topmost."], on: ["tree"], o: {"mem":{"l":"Permissions","c":["token → current_user → active_user → require(\"cancel\")","each knows only the one below","one query for the user"],"hl":[2]}},
+      f: [["tree","mem","good","each knows only the one below"]], note: "Staff = Annotated[User, Depends(require(\"shows.cancel\"))]", m: ["token → current_user → active_user → require(\"cancel\")","each knows only the one below","one query for the user"], hub: [["fast","class-dependencies"]] },
+    { tag: "CONCEPT", n: "Exchange", h: "How do tests get another database?", 
+      p: ["`app.dependency_overrides[session] = fake_session`: before each call FastAPI looks into this dict and takes the replacement if there is one. The key is again the function object, so you must import exactly the one that the route uses. The replacement has a signature of its own, which is read anew; it may have dependencies itself. Everything that rests on it gets the replacement too, without knowing.",
+          "The dict belongs to the app and stays until you clear it. A forgotten entry changes tests that run later, and the result depends on the order. So set it in a fixture and clear it after the `yield`. And do not exchange too much: whoever overrides `current_user` in every test never checks the login. Exchange the edges, such as the mail service and the payment, and let your own code run with a real test database."],
+      c: ["key","Exchange at the edge of the application, by the function object, and clear up afterwards."], on: ["repl"], o: {"mem":{"l":"Exchange","c":["overrides[get_mailer] = lambda: outbox","all routes get the outbox","no mail goes out"],"hl":[2]}},
+      f: [["repl","mem","good","all routes get the outbox"]], note: "app.dependency_overrides.clear()", m: ["overrides[get_mailer] = lambda: outbox","all routes get the outbox","no mail goes out"], hub: [["fast","dependency-overrides"]] },
+    { tag: "PROBLEM", n: "Threads and pools", h: "Where do connections go?", 
+      p: ["Every `def` dependency runs in the thread pool, and that takes some ten microseconds more than an `async def`. For something that only reads a value, write `async def`; for everything that really waits without `await`, stay with `def`. With `yield` in a `def` the first and the second half may run in **different threads**. A lock that must be released by its own thread, or a SQLite connection with its thread check, breaks there.",
+          "The second trap is the size of the pool. Forty threads may want a session at once, the connection pool often has fifteen. If each request keeps its connection until a slow client has read everything, 15 slow clients are enough to stop the application. What helps: `scope=\"function\"`, short transactions, and a limit. New versions know `Depends(session, max_concurrency=10)`: the eleventh waits without occupying a thread. The limit belongs to the `Depends` object, so share it by an `Annotated` name."],
+      c: ["warn","A connection held until the client has read everything is a connection too long."], bad: ["yield"], o: {"mem":{"l":"Threads and pools","c":["40 threads, 15 connections, slow clients","all connections waiting for the network","timeouts in the pool"],"hl":[2]}},
+      f: [["yield","mem","bad","all connections waiting for the network"]], note: "Db = Annotated[Session, Depends(session, scope=\"function\")]", m: ["40 threads, 15 connections, slow clients","all connections waiting for the network","timeouts in the pool"], hub: [["fast","async-pitfalls"]] },
+    { tag: "CONCEPT", n: "Without FastAPI", h: "Who brings the session to a worker?", 
+      p: ["`Depends` works only where FastAPI calls. A background worker, a command line program or a scheduled job has no request, and there `Depends(session)` is nothing but a strange default value. So the inner code must not know `Depends`. Write services as ordinary functions or classes that take what they need: `book(session, mailer, show, seat)`. The route is then the thin layer that asks for the parts and hands them on.",
+          "At the start of every program there is one place that puts the parts together, the **composition root**. For the web this is a file of small dependencies, for the worker a function with three `with` lines. This also makes tests easier: most of them call the service directly with a test session and need neither the app nor overrides. Whoever writes `Depends` in the service has tied it to the web for ever."],
+      c: ["key","`Depends` belongs in the outermost layer. Services take ordinary arguments."], on: ["repl"], o: {"mem":{"l":"Without FastAPI","c":["route, worker, command line","the same book(session, mailer, …)","three ways of putting it together"],"hl":[2]}},
+      f: [["repl","mem","good","the same book(session, mailer, …)"]], note: "with Session(engine) as s: book(s, SmtpMailer(), show=3, seat=\"C4\")", m: ["route, worker, command line","the same book(session, mailer, …)","three ways of putting it together"] },
+    { tag: "TRADE-OFF", n: "A container?", h: "When do you need a library of your own?", 
+      p: ["A **container** is a register: for the type `Mailer` it knows how to make one, and how long it lives. You ask it for a `BookingService`, it reads the constructor, builds all parts and hands over the finished object. In Java and C# this is everyday life. Python has libraries for it, such as `dependency-injector`, `dishka` or `punq`. The advantage: the same register for the web, workers and commands, and lifetimes in one place.",
+          "The price is indirection. “Go to definition” ends at the register, errors in the wiring appear at run time, new people have to learn a second system. With two or three services you need none: `Depends` in the web and a function in the worker are enough. If there are thirty services with several variants and three entry points, a container pays for itself. You can write a small one in 40 lines, as the second program shows; so you know what you would be buying."],
+      c: ["key","First `Depends` and ordinary arguments. A container only with many services and several entry points."], on: ["repl"], o: {"mem":{"l":"A container?","c":["3 services: a function · 30 services, 3 programs: a container","grow into it","do not begin with it"],"hl":[2]}},
+      f: [["repl","mem","good","grow into it"]], note: "container.register(Mailer, SmtpMailer, life=\"app\")", m: ["3 services: a function · 30 services, 3 programs: a container","grow into it","do not begin with it"] },
+    { tag: "PROBLEM", n: "Hidden work", h: "What has become too much?", 
+      p: ["Dependencies are convenient, and that is why they grow. After a year the simplest route has a tree of 25 nodes: tenant, settings, feature flags, limits, user, rights, audit. Each does “only a small query”. Nobody sees it, for in the route there stands one parameter. Measure it: print the tree with `route.dependant`, count queries per request, and keep the way to `/health` empty.",
+          "A second danger is logic in the wrong place. A dependency that books, sends a mail or changes the state surprises everybody who only wanted a value. Dependencies should **obtain** and **check**, not act. And for things that concern every request, also those with a 404, a middleware is right. Global dependencies on the app run for every route, also for the ones added next year, and that is good for safety and bad for speed."],
+      c: ["warn","One parameter may hide ten queries. Look at the tree now and then."], bad: ["tree"], o: {"mem":{"l":"Hidden work","c":["25 nodes, 9 queries","for a route that returns one name","make the tree visible"],"hl":[2]}},
+      f: [["tree","mem","bad","for a route that returns one name"]], note: "def show(d, n=0): print(\"  \" * n + d.call.__name__); [show(x, n + 1) for x in d.dependencies]", m: ["25 nodes, 9 queries","for a route that returns one name","make the tree visible"], hub: [["fast","global-dependencies"]] },
+    { tag: "RECAP", n: "From the leaves", h: "What do you take along?", 
+      p: ["At import FastAPI reads a tree of everything callable. For each request it resolves it from the leaves, in order, and keeps each result under the function object. Halves after `yield` run in reverse order, normally after the response. An exception comes in at the `yield` and must go out again. Lifetimes nest: function within request within lifespan.",
+          "For the interview remember two sentences. “Dependency injection means that a function gets its parts instead of making them; this makes it testable and gives the parts one owner.” And: “`Depends` is the outer layer, my services take ordinary arguments.” With that you can also answer when somebody asks for a container. The next lesson turns to the other half of FastAPI: how Pydantic builds a checker from a class, and how to make it strict, fast and your own."],
+      c: ["key","Resolve from the leaves, keep once per request, clear up in reverse, raise errors again."], on: ["tree"], o: {"mem":{"l":"From the leaves","c":["obtain, check, clear up","not book, not decide","short trees"],"hl":[2]}},
+      f: [["tree","mem","good","not book, not decide"]], note: "function < request < lifespan", m: ["obtain, check, clear up","not book, not decide","short trees"],
+      table: [["Question","Answer","Trap"],["Order?","leaves first, in turn","two services are not asked at once"],["How often?","once per request and function","two lambdas are two keys"],["After yield?","after the response","commit comes too late"],["Error?","thrown in at yield","except without raise"],["How long?","function, request, lifespan","longer needs shorter"],["In tests?","dependency_overrides","not cleared"],["In a worker?","ordinary arguments","Depends in the service"]] },
+  ],
+  code: { title: 'PYTHON', name: "order.py", lib: "FastAPI 0.168", src: `# Order, cache, exceptions and lifetimes, seen in a log
+import warnings; warnings.simplefilter("ignore")
+from typing import Annotated
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from fastapi.testclient import TestClient
+
+app, log = FastAPI(), []
+def pool():
+    log.append("pool open"); yield "pool"; log.append("pool closed")
+Pool = Annotated[str, Depends(pool, scope="lifespan")]
+def session(p: Pool):
+    log.append("session")
+    try: yield "session"
+    except Exception as e: log.append(f"rollback:{type(e).__name__}"); raise       # and raise again!
+    finally: log.append("closed")
+Db = Annotated[str, Depends(session)]
+def user(db: Db): log.append("user"); return "Ada"
+def rights(db: Db, who: Annotated[str, Depends(user)]): log.append("rights"); return who
+Staff = Annotated[str, Depends(rights)]
+
+@app.get("/book")
+def book(who: Staff, db: Db, later: BackgroundTasks): later.add_task(log.append, "mail"); log.append("function"); return who
+@app.get("/taken")
+def taken(db: Db): raise HTTPException(409, "seat taken")
+@app.get("/checked")
+def checked(db: Db, seats: Annotated[int, Query(le=6)]): log.append("function")
+@app.get("/twice")
+def twice(a: Db, b: Annotated[str, Depends(session, use_cache=False)]): return 1
+def quiet():
+    try: yield
+    except Exception: log.append("swallowed")
+@app.get("/quiet", dependencies=[Depends(quiet)])
+def swallowed(): raise ValueError("the real reason")
+def short(): log.append("short+"); yield; log.append("short-")
+@app.get("/stream", dependencies=[Depends(short, scope="function")])
+def stream(db: Db):
+    def rows(): log.append("rows"); yield "C4"
+    return StreamingResponse(rows())
+
+def tree(d, depth=0):
+    if d.call: print("   " + "  " * depth + d.call.__name__)
+    for x in d.dependencies: tree(x, depth + 1)
+print("the tree of /book:"); tree(next(r for r in app.routes if r.path == "/book").dependant)
+
+with TestClient(app, raise_server_exceptions=False) as client:
+    print("start:", log)
+    for path in ("/book", "/taken", "/checked?seats=9", "/twice", "/quiet", "/stream"):
+        log.clear(); code = client.get(path).status_code; print(f"{path:17} {code} {log}")
+    app.dependency_overrides[session] = lambda: "test session"
+    log.clear(); client.get("/book"); print("exchanged:       ", log); app.dependency_overrides.clear(); log.clear()
+print("end:", log)
+def long(x: Annotated[None, Depends(short, scope="function")]): yield
+try: app.get("/wrong", dependencies=[Depends(long, scope="request")])(lambda: 1)
+except Exception as e: print(type(e).__name__, "longer needs shorter")`, out: `the tree of /book:
+   book
+     rights
+       session
+         pool
+       user
+         session
+           pool
+     session
+       pool
+start: ['pool open']
+/book             200 ['session', 'user', 'rights', 'function', 'mail', 'closed']
+/taken            409 ['session', 'rollback:HTTPException', 'closed']
+/checked?seats=9  422 ['session', 'rollback:RequestValidationError', 'closed']
+/twice            200 ['session', 'session', 'closed', 'closed']
+/quiet            500 ['swallowed']
+/stream           200 ['short+', 'session', 'short-', 'rows', 'closed']
+exchanged:        ['user', 'rights', 'function', 'mail']
+end: ['pool closed']
+DependencyScopeError longer needs shorter
+` },
+  codes: [{ title: 'PYTHON', name: "container.py", src: `# A container with lifetimes, cache and clearing up (standard library)
+import inspect
+from contextlib import contextmanager
+from typing import get_type_hints
+
+class WiringError(Exception): pass
+ORDER = {"call": 0, "request": 1, "app": 2}
+
+class Container:
+    def __init__(self): self.recipes, self.app_scope = {}, Scope(self, None, "app")
+    def register(self, kind, recipe=None, life="call"): self.recipes[kind] = (recipe or kind, life); return self
+    def check(self):                                                  # find errors at the start, not at three in the morning
+        def visit(kind, path):
+            if kind in path: raise WiringError("circle: " + " → ".join(k.__name__ for k in (*path, kind)))
+            if kind not in self.recipes: raise WiringError(f"nobody makes {kind.__name__}")
+            recipe, life = self.recipes[kind]
+            for need in needs(recipe).values():
+                visit(need, (*path, kind))
+                if ORDER[self.recipes[need][1]] < ORDER[life] and self.recipes[need][1] != "call": raise WiringError(f"{kind.__name__} ({life}) needs {need.__name__} ({self.recipes[need][1]})")
+        for kind in self.recipes: visit(kind, ())
+        return self
+    @contextmanager
+    def request(self):
+        scope = Scope(self, self.app_scope, "request")
+        try: yield scope
+        except BaseException as e: scope.close(e); raise
+        else: scope.close()
+
+def needs(recipe):
+    f = recipe.__init__ if inspect.isclass(recipe) else recipe
+    return {n: t for n, t in get_type_hints(f).items() if n != "return"} if inspect.isfunction(f) else {}
+
+class Scope:
+    def __init__(self, container, parent, life): self.c, self.parent, self.life, self.made, self.open = container, parent, life, {}, []
+    def get(self, kind):
+        recipe, life = self.c.recipes[kind]
+        if life == "app" and self.parent: return self.parent.get(kind)
+        if kind in self.made: return self.made[kind]
+        parts = {name: self.get(t) for name, t in needs(recipe).items()}          # leaves first
+        thing = recipe(**parts)
+        if inspect.isgenerator(thing): self.open.append(thing); thing = next(thing)
+        if life == self.life: self.made[kind] = thing
+        return thing
+    def close(self, error=None):
+        while self.open:                                              # the last one opened closes first
+            g = self.open.pop()
+            try: g.throw(error) if error else next(g)
+            except StopIteration: pass
+            except BaseException as e:
+                if e is not error: raise
+
+log = []
+class Pool: pass
+class Session: pass
+class Mailer: pass
+def make_pool(): log.append("pool+"); yield Pool(); log.append("pool-")
+def make_session(pool: Pool):
+    log.append("session+")
+    try: yield Session()
+    except Exception as e: log.append(f"rollback {e}"); raise
+    finally: log.append("session-")
+class Booking:
+    def __init__(self, db: Session, mail: Mailer): self.db = db
+class Report:
+    def __init__(self, db: Session, booking: Booking): self.db, self.booking = db, booking
+
+c = Container().register(Pool, make_pool, "app").register(Session, make_session, "request").register(Mailer).register(Booking).register(Report).check()
+with c.request() as r: report = r.get(Report); print("one session:", report.db is report.booking.db)
+try:
+    with c.request() as r: print("another request, another one:", r.get(Session) is not report.db); raise ValueError("taken")
+except ValueError as e: print("the error comes out:", e)
+c.app_scope.close(); print(log)
+class A:
+    def __init__(self, b: "B"): ...
+class B:
+    def __init__(self, a: A): ...
+class Cache:
+    def __init__(self, db: Session): ...
+for wrong in (lambda: Container().register(A).register(B).check(), lambda: Container().register(Booking).check(), lambda: Container().register(Pool, make_pool, "app").register(Session, make_session, "request").register(Cache, life="app").check()):
+    try: wrong()
+    except WiringError as e: print("found at the start:", e)`, out: `one session: True
+another request, another one: True
+the error comes out: taken
+['pool+', 'session+', 'session-', 'session+', 'rollback taken', 'session-', 'pool-']
+found at the start: circle: A → B → A
+found at the start: nobody makes Session
+found at the start: Cache (app) needs Session (request)
+` }, { title: 'PYTHON', name: "layers.py", norun: true, src: `# web/deps.py: the only file that knows Depends
+def make_engine():
+    engine = create_engine(settings.database_url, pool_size=15)
+    yield engine
+    engine.dispose()
+Engine_ = Annotated[Engine, Depends(make_engine, scope="lifespan")]
+
+def session(engine: Engine_):
+    with Session(engine) as s:                                        # rolls back and closes by itself
+        yield s
+Db = Annotated[Session, Depends(session, scope="function", max_concurrency=15)]
+
+def require(right: str):
+    async def check(user: CurrentUser) -> User:
+        if right not in user.rights: raise HTTPException(403)
+        return user
+    return Depends(check)
+CancelShows = Annotated[User, require("shows.cancel")]                # one object, shared
+
+# web/bookings.py: thin
+@router.post("/shows/{show_id}/bookings", status_code=201)
+def create(show_id: int, data: BookingIn, db: Db, user: CurrentUser, mailer: Mail) -> BookingOut:
+    return services.book(db, mailer, show_id=show_id, seat=data.seat, by=user)
+
+# worker.py: the same service without a request
+def expire_reservations() -> None:
+    with Session(engine) as db:
+        services.expire(db, SmtpMailer(settings), older_than=timedelta(minutes=10))` }],
+  quiz: [["Three functions in the tree want Depends(session). How often is session called per request?",["Three times","Once","Once for the whole application"],1,"The result is kept for this request under the function object."],["commit() stands after the yield and fails. What has the client got?",["A 500","The success response, for it has already gone out","Nothing"],1,"The second half normally runs after the response."],["A dependency catches an exception at yield and only logs it. What happens?",["The client gets a 200","FastAPI has neither response nor exception and raises an error of its own","The function is called again"],1,"Always raise again, otherwise the real reason disappears."]],
+  cheat: ["At import a tree of everything callable; per request resolved from the leaves, in turn, not side by side.","Cache per request, key: function object (+ OAuth scopes, lifetime). `use_cache=False` = a call of its own.","`yield`: last opened, first closed; second half after response and background tasks. Commit before!","Errors come in at `yield` (also HTTPException, 422): clear up, then `raise`.","Lifetimes: `scope=\"function\"` < `\"request\"` (normal) < `\"lifespan\"`. Longer must not need shorter.","`def` dependencies use threads; the halves may run in different ones. `max_concurrency=` limits.","Tests: `app.dependency_overrides[f] = g`, then `.clear()`. Exchange only the edges.","Services take ordinary arguments; `Depends` stays in the web layer. Container only with many services and entry points."],
+}),
+/* == end dependency-injection-deep == */
 };

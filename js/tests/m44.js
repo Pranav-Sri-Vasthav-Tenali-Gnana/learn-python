@@ -301,4 +301,353 @@ assert breaking(old, {"GET /a": S({"n": ("int", False)}, {"id": ("int", False)})
     return sorted(problems)`],
 ],
 /* == end fastapi-internals == */
+/* == dependency-injection-deep == */
+'dependency-injection-deep': [
+  ["m", "What does dependency injection mean?", ["A function imports its parts itself","A function gets its parts from outside instead of making them","A class inherits from a framework","All objects are global"], 1, "In FastAPI the outside is the framework, in a test it is you."],
+  ["m", "In which order is the tree of a route resolved?", ["The function first, then its dependencies","In alphabetical order","From the leaves up to the function","All at the same time"], 2, "What needs nothing comes first."],
+  ["m", "Two dependencies wait 100 ms each for a service. How long do both take together?", ["About 200 ms, for they run one after the other","About 100 ms, for FastAPI starts them together","About 50 ms","It depends on the number of workers"], 0, "For both at once write one dependency with `asyncio.gather`."],
+  ["m", "What is the key of the cache within a request?", ["The name of the parameter","The type annotation","The path of the route","The function object, with OAuth scopes and lifetime"], 3, "So two lambdas with the same text are called twice."],
+  ["m", "How long does the result of an ordinary dependency stay in this cache?", ["Until the server stops","For this one request","For five minutes","Until the function changes"], 1, "It is no replacement for a real cache between requests."],
+  ["m", "When does the code after `yield` normally run?", ["Before your function","Immediately after your function, before the response","After the response and the background tasks","When the server stops"], 2, "With `scope=\"function\"` it runs before the response."],
+  ["m", "Why must `commit()` not stand after the `yield`?", ["If it fails, the client has already received a success","It is too slow there","The session is already closed","FastAPI forbids it at import"], 0, "Commit in the service or in the route."],
+  ["m", "Two dependencies with `yield` have been opened, first the connection, then the transaction. What is closed first?", ["The connection","Both at once","It is random","The transaction"], 3, "It works like a stack: last opened, first closed."],
+  ["m", "What sees the `except` around a `yield`?", ["Only database errors","Exceptions of your function, also an `HTTPException`","Nothing, exceptions go past it","Only errors of the server"], 1, "Clear up there and raise the exception again."],
+  ["m", "A dependency catches an exception and does not raise it again. What does the client get?", ["200 with an empty body","The original error","A 500, and the real reason is lost","422"], 2, "FastAPI has neither response nor exception and raises a `FastAPIError`."],
+  ["m", "Which law holds for lifetimes?", ["What lives longer must not need what lives shorter","All must live equally long","The shorter must not need the longer","Only one lifetime per application is allowed"], 0, "Otherwise a pool would hold on to a session that has long been closed."],
+  ["m", "What is `Depends(make_pool, scope=\"lifespan\")` good for in new versions?", ["For a pool per request","For a session that ends before the response","For dependencies without `yield`","For something that is made once at the start and shared by all"], 3, "Its second half runs when the application stops."],
+  ["m", "Why does `Depends(Role(\"admin\"))`, written in two places of one tree, check twice?", ["Because classes are never kept","Because two different objects are two keys","Because roles are not allowed to be kept","Because `Role` has no `yield`"], 1, "Put the object into a variable or an `Annotated` name."],
+  ["m", "How does a test replace the session of all routes?", ["By changing the source code","By a second app","By `app.dependency_overrides[session] = fake`","By `use_cache=False`"], 2, "The key is the function object that the route uses."],
+  ["m", "What do you have to do after a test with `dependency_overrides`?", ["Clear the entries, for they stay in the app","Nothing, they are valid for one request","Start the server again","Import the module again"], 0, "A fixture with `yield` and `clear()` does it reliably."],
+  ["m", "Where should `Depends` stand in a larger application?", ["In every service function","In the database models","In the worker","Only in the web layer; services take ordinary arguments"], 3, "Then workers and command line programs can use the same services."],
+  ["m", "A `def` dependency with `yield` takes a `threading.RLock` before and releases it after. What can happen?", ["Nothing, both halves run in the same thread","The second half runs in another thread and must not release it","The lock is released twice","The function is not called"], 1, "The halves are sent to the thread pool separately."],
+  ["m", "What does `max_concurrency=10` at `Depends` limit?", ["The number of requests per second","The number of parameters","How many calls of this dependency are open at the same time","The number of workers"], 2, "With `yield` a call counts until its second half is done."],
+  ["m", "When does a container of your own pay for itself?", ["With many services, several variants and several entry points","As soon as there is one database","Always, from the first day","When FastAPI is used"], 0, "With a few services, functions and `Depends` are easier to read."],
+  ["m", "A route returns one name and has a tree of 25 dependencies. What is the first step?", ["Take more workers","Switch the cache off","Turn all of them into middleware","Make the tree and its queries visible"], 3, "`route.dependant` contains it. Then you see what the route does not need."],
+  ["o", `calls = []
+def session(): calls.append("s"); return object()
+def solve(f, cache, needs):
+    if f in cache: return cache[f]
+    cache[f] = f(*[solve(n, cache, needs) for n in needs.get(f, [])]); return cache[f]
+def user(s): calls.append("u"); return s
+def book(u, s): calls.append("b"); return u is s
+print(solve(book, {}, {user: [session], book: [user, session]}), "".join(calls))`, ["False susb","True sub","True bus","False sub"], 1, "Leaves first, and the session only once."],
+  ["o", `f, g = (lambda: 1), (lambda: 1)
+class Role:
+    def __init__(self, r): self.r = r
+    def __call__(self): return self.r
+admin = Role("admin")
+print(len({f, g}), len({admin, admin}), len({Role("admin"), Role("admin")}))`, ["2 1 2","1 1 1","1 1 2","2 2 2"], 0, "Function objects and instances without `__eq__` are compared by identity."],
+  ["o", `from contextlib import contextmanager
+log = []
+@contextmanager
+def dep(n):
+    log.append(n + "+")
+    try: yield n
+    finally: log.append(n + "-")
+try:
+    with dep("a"), dep("b"): log.append("f"); raise ValueError
+except ValueError: log.append("!")
+print(" ".join(log))`, ["a+ b+ f a- b- !","a+ b+ f ! b- a-","a+ b+ f !","a+ b+ f b- a- !"], 3, "In reverse order, and before the exception arrives outside."],
+  ["o", `from contextlib import contextmanager
+@contextmanager
+def quiet():
+    try: yield
+    except ValueError: pass
+@contextmanager
+def loud():
+    try: yield
+    except ValueError: raise
+def run(dep):
+    try:
+        with dep(): raise ValueError
+        return "no error, no result"
+    except ValueError: return "error"
+print(run(quiet), "|", run(loud))`, ["error | error","no error, no result | error","error | no error, no result","no error, no result | no error, no result"], 1, "That is exactly the state in which FastAPI has nothing to send."],
+  ["o", `def session():
+    print("open", end=" ")
+    try: yield "s"
+    finally: print("close", end=" ")
+g = session()
+s = next(g)
+print("work", s, end=" ")
+try: g.throw(KeyError("x"))
+except KeyError: print("out")`, ["open work s out","open close work s out","open work s close out","work s open close out"], 2, "FastAPI does nothing else: `next`, work, then go on or throw in."],
+  ["o", `ORDER = {"function": 0, "request": 1, "lifespan": 2}
+def ok(who, needs): return ORDER[needs] >= ORDER[who]
+pairs = [("request", "lifespan"), ("lifespan", "request"), ("request", "function"), ("function", "request"), ("request", "request")]
+print([ok(*p) for p in pairs])`, ["[True, False, False, True, True]","[False, True, True, False, True]","[True, False, False, True, False]","[True, True, False, True, True]"], 0, "You may only need what lives at least as long as you do."],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from typing import Annotated
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+app, n = FastAPI(), []
+def dep(): n.append(1); return len(n)
+A = Annotated[int, Depends(dep)]
+def mid(a: A): return a
+@app.get("/")
+def f(a: A, m: Annotated[int, Depends(mid)], c: Annotated[int, Depends(dep, use_cache=False)]): return [a, m, c]
+t = TestClient(app)
+print(t.get("/").json(), t.get("/").json())`, ["[1, 2, 3] [4, 5, 6]","[1, 1, 1] [1, 1, 1]","[1, 1, 2] [1, 1, 2]","[1, 1, 2] [3, 3, 4]"], 3, "Kept within the request, a call of its own on demand, and everything anew with the next request.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from fastapi import BackgroundTasks, Depends, FastAPI
+from fastapi.testclient import TestClient
+app, log = FastAPI(), []
+def dep(n):
+    def f(): log.append(n + "+"); yield; log.append(n + "-")
+    return f
+@app.get("/", dependencies=[Depends(dep("r")), Depends(dep("f"), scope="function")])
+def f(b: BackgroundTasks): b.add_task(log.append, "task"); log.append("fn")
+TestClient(app).get("/")
+print(" ".join(log))`, ["r+ f+ fn task f- r-","r+ f+ fn f- task r-","r+ f+ fn f- r- task","f+ r+ fn r- f- task"], 1, "The function scope ends before the response, the request scope after the background tasks.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from typing import Annotated
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.testclient import TestClient
+app = FastAPI()
+def before(): raise HTTPException(401)
+def after():
+    yield
+    raise HTTPException(418)
+@app.get("/a", dependencies=[Depends(before)])
+def a(): return 1
+@app.get("/b", dependencies=[Depends(after)])
+def b(): return 1
+@app.get("/c", dependencies=[Depends(after, scope="function")])
+def c(): return 1
+t = TestClient(app, raise_server_exceptions=False)
+print([t.get(p).status_code for p in ("/a", "/b", "/c")])`, ["[401, 418, 418]","[401, 500, 500]","[401, 200, 418]","[200, 200, 418]"], 2, "After the response it is too late. With the function scope the response has not been sent yet.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from typing import Annotated
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+app = FastAPI()
+def db(): return "real"
+def user(d: Annotated[str, Depends(db)]): return "Ada@" + d
+@app.get("/")
+def f(u: Annotated[str, Depends(user)]): return u
+t = TestClient(app)
+app.dependency_overrides[db] = lambda q: q
+print(t.get("/").status_code, t.get("/?q=test").json(), user("x"))`, ["422 Ada@test Ada@x","200 Ada@real Ada@x","422 Ada@real Ada@x","200 Ada@test Ada@test"], 0, "The replacement has its own signature: `q` becomes a query parameter of the route. A frequent trap with lambdas.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from typing import Annotated
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+app = FastAPI()
+class Page:
+    def __init__(self, limit: int = 50, offset: int = 0): self.limit, self.offset = min(limit, 100), offset
+@app.get("/")
+def f(p: Annotated[Page, Depends()]): return [p.limit, p.offset]
+t = TestClient(app)
+print(t.get("/").json(), t.get("/?limit=500&offset=3").json(), t.get("/?limit=x").status_code)`, ["[50, 0] [500, 3] 422","[50, 0] [100, 3] 500","[None, None] [100, 3] 422","[50, 0] [100, 3] 422"], 3, "`Depends()` without an argument takes the annotated class, and its constructor gives the parameters.", {"lib":"FastAPI 0.168"}],
+  ["o", `from typing import Annotated
+from fastapi import Depends, FastAPI
+app = FastAPI()
+def short(): yield
+def make(dep_scope, own_scope):
+    def outer(x: Annotated[None, Depends(short, scope=dep_scope)]): yield
+    try: app.get("/")(lambda: 1); app.get("/x", dependencies=[Depends(outer, scope=own_scope)])(lambda: 1); return "ok"
+    except Exception as e: return type(e).__name__
+print(make("function", "request"), make("request", "function"))`, ["ok ok","DependencyScopeError ok","ok DependencyScopeError","DependencyScopeError DependencyScopeError"], 1, "What lives longer must not need what lives shorter. FastAPI checks it at import.", {"lib":"FastAPI 0.168"}],
+  ["t", "Explain step by step how FastAPI resolves the dependencies of a request.", "At import it has read the signatures and built a tree. For a request it goes through the dependencies of the route in their order and first resolves what each of them needs, so from the leaves. Before each call it looks for an override and into the cache of this request, whose key is the function object with scopes and lifetime. Functions with yield become context managers on a stack. async functions are awaited, ordinary ones run in a thread. Validation errors are collected. Only when everything is there is my function called, and afterwards the stack is emptied in reverse."],
+  ["t", "What happens after the yield, and what must not stand there?", "The second half clears up: close the session, give back a connection, stop a timer. By default it runs after the response and the background tasks, in reverse order. Therefore nothing may stand there that decides the result. A commit there can fail after the client has read 201, and an HTTPException there changes nothing any more. I commit in the service. If the connection should be free before a slow client has read everything, I use the function scope, but then a streaming response must not read from the session."],
+  ["t", "How do you handle exceptions in a dependency with yield?", "My function's exception is thrown in at the yield, including HTTPException and validation errors. If I only need to clear up, I use with or finally and no except at all, since the context manager of the session rolls back by itself. If I need except, for a rollback or a metric, I raise again at the end. Otherwise FastAPI has neither a response nor an exception, raises an error of its own, and the reason is lost. Turning domain errors into responses I do in an exception handler, in one place, not in dependencies."],
+  ["t", "Compare the lifetimes function, request and lifespan with an example each.", "Request is the normal case: a session that lives until the response has been sent, also while streaming. Function ends when my function has returned, before the response: good for a session if the result is already complete, because the connection is free earlier and errors on closing can still become a 500. Lifespan is made once at the start and shared: a connection pool, an HTTP client, a loaded model. The rule is that the longer must not need the shorter, for otherwise the pool would hold a closed session. In older versions I use the lifespan function and state for that."],
+  ["t", "Why should services not know anything about Depends?", "Because Depends only works where FastAPI makes the call. In a worker, a command line program or a scheduled job nobody resolves it, and the function gets a strange default object. If the service takes a session and a mailer as ordinary arguments, the same code runs everywhere and can be tested without the app. The route is a thin layer: it asks for the parts with Depends and passes them on. Each program has one place where the parts are put together. It also means that I could exchange the framework without touching the rules of the business."],
+  ["t", "How do dependency overrides work, and which mistakes are typical?", "dependency_overrides is a dict of the app from the original function to a replacement. Before each call FastAPI looks into it, so everything that rests on that function gets the replacement as well. Typical mistakes: the key is another object than the route uses, for instance a lambda or a new instance; the replacement has parameters that suddenly become query parameters; the entry is not cleared and changes other tests; and too much is replaced, so that login and rights are never tested. I replace only the edges, such as mail and payment, within a fixture that clears up."],
+  ["t", "An application stops with timeouts of the connection pool although the database is bored. How can dependencies be the reason?", "Each request takes a connection by a dependency with yield and gives it back only after the response has been sent. Slow clients, streaming or background tasks thus hold connections without using them. On top of that forty threads may want connections, while the pool has fifteen. I look at how long connections are checked out and whether they are idle in a transaction. Then I end the session with the function scope, move long background work to a worker, keep transactions short and limit the number of open calls, rather than simply making the pool larger."],
+  ["t", "How do you build a check of permissions with dependencies?", "In layers. One dependency reads the token, one loads the user, one refuses blocked users, and a factory require(\"shows.cancel\") returns a dependency that checks a right and raises 403. The route asks only for the top one, and because of the cache the user is loaded once. For whole areas I put it on the router, so that new routes are protected without anyone thinking of it. Rights on a single object, such as Ada's own booking, need the object, so they stand in a dependency that loads it or in the service. Tests check each role against each route."],
+  ["t", "Do you need a dependency injection container in Python?", "Usually not at first. Functions take arguments, modules are single objects, and Depends covers the web layer. A container maps types to recipes with lifetimes and builds whole object graphs. That is worth it when there are many services, several variants and several entry points such as web, worker and command line that would otherwise repeat the wiring. The price: the wiring becomes invisible to the editor, errors appear at run time, people have to learn it. If I take one, I check the wiring at the start and in a test, and services still do not know the container."],
+  ["t", "What are the dangers of a large dependency tree, and how do you keep it healthy?", "A single parameter can hide ten queries, and since dependencies run in turn their waiting times add up. Global dependencies also run for the health check and for every future route. I make the tree visible, for instance by printing route.dependant, count the queries per request in a test, and set a limit. Dependencies should obtain and check, not act: no bookings, no mails. What concerns every request, also those without a route, belongs in a middleware. And what only one route needs may simply be a function call in this route."],
+  ["c", "Resolve a tree", "Write `solve(f, cache=None, overrides=None)`. A dependency is a function whose parameters have default values of the class `Depends(f, use_cache=True)`. `solve` resolves these from the leaves, in the order of the parameters, calls `f` with them **by name** and returns the result. Parameters without a `Depends` keep their default value; one without any default raises `TypeError` with the name of the function and of the parameter in the text (before anything is called). `cache` is a dict from function to result; results are kept there under the **original** function and used again, unless `use_cache=False` (then it is called again, but an existing entry is not overwritten). `overrides` replaces a function by another, whose own signature counts. A circle raises `RecursionError` with the text `\"a -> b -> a\"` (names of the functions), before anything is called.", `class Depends:
+    def __init__(self, f, use_cache=True): self.f, self.use_cache = f, use_cache
+
+def solve(f, cache=None, overrides=None):
+    return f()`, `log = []
+def s(): log.append("s"); return len(log)
+def u(db=Depends(s), role="staff"): log.append("u"); return (db, role)
+def b(who=Depends(u), db=Depends(s), other=Depends(s, use_cache=False), *, n=3): log.append("b"); return who, db, other, n
+assert solve(b) == ((1, "staff"), 1, 3, 3) and log == ["s", "u", "s", "b"], log
+log.clear(); cache = {}
+assert solve(b, cache) == ((1, "staff"), 1, 3, 3) and cache[s] == 1 and cache[u] == (1, "staff"); assert solve(u, cache) == (1, "staff") and len(log) == 4
+log.clear(); assert solve(b, None, {s: lambda: "test"}) == (("test", "staff"), "test", "test", 3) and log == ["u", "b"]
+log.clear(); assert solve(b, None, {u: lambda q=Depends(s): q + 100})[0] == 101
+c2 = {}; solve(u, c2, {s: lambda: 9}); assert c2[s] == 9
+def none(): log.append("none")
+def two(a=Depends(none), b=Depends(none)): return (a, b)
+log.clear(); assert solve(two) == (None, None) and log == ["none"]
+def bad(db=Depends(s), *, show): ...
+def deep(x=Depends(s), y=Depends(bad)): ...
+log.clear()
+for f in (bad, deep):
+    try: solve(f); raise AssertionError
+    except TypeError as e: assert "bad" in str(e) and "show" in str(e) and log == []
+def one(x=None): ...
+def other(x=Depends(one)): ...
+one.__defaults__ = (Depends(other),)
+def start(q=Depends(s), z=Depends(one)): ...
+try: solve(start); raise AssertionError
+except RecursionError as e: assert str(e) == "one -> other -> one" and log == [], e`, `import inspect
+
+class Depends:
+    def __init__(self, f, use_cache=True): self.f, self.use_cache = f, use_cache
+
+def solve(f, cache=None, overrides=None):
+    cache = {} if cache is None else cache
+    overrides = overrides or {}
+
+    def parameters(g):
+        return inspect.signature(overrides.get(g, g)).parameters.items()
+
+    def check(g, path):
+        if g in path:
+            circle = [*path[path.index(g):], g]
+            raise RecursionError(" -> ".join(x.__name__ for x in circle))
+        for name, p in parameters(g):
+            if isinstance(p.default, Depends):
+                check(p.default.f, [*path, g])
+            elif p.default is p.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+                raise TypeError(f"{g.__name__}: nothing for {name}")
+
+    def run(g, use_cache=True):
+        if use_cache and g in cache:
+            return cache[g]
+        values = {name: run(p.default.f, p.default.use_cache)
+                  for name, p in parameters(g) if isinstance(p.default, Depends)}
+        result = overrides.get(g, g)(**values)
+        cache.setdefault(g, result)
+        return result
+
+    check(f, [])
+    return run(f)`],
+  ["c", "A stack that clears up", "Write the class `Stack` with `enter(gen_func, *args)`, `close(error=None)` and use as a context manager. `enter` calls the generator function, runs it up to the `yield` and returns the value; if it ends without a `yield`, raise `RuntimeError(\"no yield\")`. `close` finishes all of them in reverse order. Without an error they go on after the `yield`. With an error it is **thrown in** at the `yield`: if the generator raises the same one again, it goes on to the next generator; if it raises another, that one counts from now on; if it swallows the error and ends, the next ones run **without** an error. A generator that has a second `yield` raises `RuntimeError(\"second yield\")`, which counts as an error like any other. An error raised while clearing up never keeps the other generators from being finished. At the end `close` raises the last valid error, or returns `True` if an error came in and was swallowed, otherwise `False`. In a `with` block a swallowed error is **not** raised.", `class Stack:
+    def __enter__(self): return self
+    def __exit__(self, kind, error, tb): return self.close(error)
+    def enter(self, gen_func, *args):
+        return next(gen_func(*args))
+    def close(self, error=None):
+        return False`, `log = []
+def dep(n, mode="plain"):
+    log.append(n + "+")
+    try: yield n
+    except Exception as e:
+        log.append(f"{n}:{e}")
+        if mode == "swallow": return
+        if mode == "other": raise KeyError(n)
+        raise
+    finally: log.append(n + "-")
+    if mode == "late": raise OSError("late")
+    if mode == "two": yield 2
+with Stack() as s:
+    assert s.enter(dep, "a") == "a" and s.enter(dep, "b") == "b"; log.append("f")
+assert log == ["a+", "b+", "f", "b-", "a-"], log
+def run(*modes, error=ValueError("x")):
+    log.clear()
+    try:
+        with Stack() as s:
+            for i, m in enumerate(modes): s.enter(dep, "abc"[i], m)
+            if error: raise error
+        return "quiet"
+    except Exception as e: return type(e).__name__
+assert run("plain", "plain") == "ValueError" and log == ["a+", "b+", "b:x", "b-", "a:x", "a-"], log
+assert run("plain", "swallow") == "quiet" and log == ["a+", "b+", "b:x", "b-", "a-"], log
+assert run("plain", "other") == "KeyError" and log[-2] == "a:'b'" and run("swallow", "other") == "quiet"
+assert run("plain", "late", error=None) == "OSError" and log == ["a+", "b+", "b-", "a:late", "a-"], log
+assert run("plain", "two", error=None) == "RuntimeError" and log[-2:] == ["a:second yield", "a-"], log
+assert run("plain", error=None) == "quiet"
+s = Stack(); s.enter(dep, "a", "swallow"); assert s.close(ValueError("v")) is True and s.close() is False
+s.enter(dep, "a"); assert s.close() is False and log[-1] == "a-"
+def empty():
+    return
+    yield
+try: Stack().enter(empty); raise AssertionError
+except RuntimeError as e: assert str(e) == "no yield"
+try:
+    with Stack() as s: log.clear(); s.enter(dep, "a"); s.enter(empty)
+except RuntimeError: assert log == ["a+", "a:no yield", "a-"], log`, `class Stack:
+    def __init__(self): self.open = []
+
+    def __enter__(self): return self
+
+    def __exit__(self, kind, error, tb): return self.close(error)
+
+    def enter(self, gen_func, *args):
+        generator = gen_func(*args)
+        try:
+            value = next(generator)
+        except StopIteration:
+            raise RuntimeError("no yield") from None
+        self.open.append(generator)
+        return value
+
+    def close(self, error=None):
+        came_in, first = error is not None, error
+        while self.open:
+            generator = self.open.pop()
+            try:
+                if error is None:
+                    next(generator)
+                else:
+                    generator.throw(error)
+            except StopIteration:
+                error = None
+            except BaseException as e:
+                error = e
+            else:
+                try:
+                    generator.close()
+                except BaseException:
+                    pass
+                error = RuntimeError("second yield")
+        if error is not None:
+            if error is first:
+                return self._raise(error)
+            raise error
+        return came_in
+
+    @staticmethod
+    def _raise(error):
+        raise error`],
+  ["c", "Does the wiring fit?", "Write `check(recipes)`, which finds errors in a wiring before the start. `recipes` is a dict from name to `(needs, life)`, `needs` a list of names, `life` one of `\"call\"`, `\"request\"`, `\"app\"`. Return a sorted list of texts: `\"x needs y, which nobody makes\"`; `\"circle: a -> b -> a\"` (each circle once, beginning with the name that comes first in the alphabet); `\"x (app) lives longer than y (request)\"`. A `\"call\"` thing is made anew for each user and lives **with** it; so it counts itself never as too short, but passes on what it needs: if `x (app)` needs `m (call)` and that needs `y (request)`, the last message is reported for `x` and `y`, also through several `\"call\"` things. Direct and indirect paths to the same `y` give one message. Missing names and circles must not break the rest of the check.", `def check(recipes):
+    return [f"{x} needs {y}, which nobody makes" for x, (needs, _) in recipes.items() for y in needs if y not in recipes]`, `ok = {"pool": ([], "app"), "session": (["pool"], "request"), "mail": ([], "call"), "booking": (["session", "mail"], "call"), "report": (["booking", "session"], "request")}
+assert check(ok) == [] and check({}) == []
+assert check({**ok, "cache": (["session"], "app")}) == ["cache (app) lives longer than session (request)"]
+assert check({**ok, "job": (["booking", "session"], "app")}) == ["job (app) lives longer than session (request)"]
+assert check({**ok, "outer": (["booking"], "call"), "job": (["outer"], "app")}) == ["job (app) lives longer than session (request)"]
+assert check({"a": (["x", "y"], "call"), "b": (["x"], "app")}) == ["a needs x, which nobody makes", "a needs y, which nobody makes", "b needs x, which nobody makes"]
+assert check({"b": (["c"], "call"), "c": (["a"], "call"), "a": (["b"], "call"), "z": (["b"], "app")}) == ["circle: a -> b -> c -> a"]
+assert check({"a": (["a"], "app")}) == ["circle: a -> a"]
+assert check({"a": (["b", "c"], "call"), "b": (["a"], "call"), "c": (["a"], "call")}) == ["circle: a -> b -> a", "circle: a -> c -> a"]
+assert check({"p": (["q"], "app"), "q": (["r", "p"], "request"), "r": (["nix"], "call")}) == ["circle: p -> q -> p", "p (app) lives longer than q (request)", "r needs nix, which nobody makes"]`, `def check(recipes):
+    problems = set()
+
+    def circles(name, path):
+        for need in recipes[name][0]:
+            if need not in recipes:
+                problems.add(f"{name} needs {need}, which nobody makes")
+            elif need in path:
+                circle = path[path.index(need):]
+                start = circle.index(min(circle))
+                circle = circle[start:] + circle[:start]
+                problems.add("circle: " + " -> ".join([*circle, circle[0]]))
+            else:
+                circles(need, [*path, need])
+
+    def request_things(name, seen):
+        for need in recipes[name][0]:
+            if need not in recipes or need in seen:
+                continue
+            life = recipes[need][1]
+            if life == "request":
+                yield need
+            elif life == "call":
+                yield from request_things(need, seen | {need})
+
+    for name, (_, life) in recipes.items():
+        circles(name, [name])
+        if life == "app":
+            for need in request_things(name, {name}):
+                problems.add(f"{name} (app) lives longer than {need} (request)")
+    return sorted(problems)`],
+],
+/* == end dependency-injection-deep == */
 };
