@@ -536,4 +536,150 @@ def moving_sums(x, n):
     return [b - a for a, b in zip(c, c[n:])]`],
 ],
 /* == end vectorisation == */
+/* == numpy-random-linalg == */
+'numpy-random-linalg': [
+  ["m", "What does `np.random.default_rng(42)` guarantee?", ["That every number is really accidental","The same stream of numbers in each run (with the same version of NumPy)","That no number appears twice","That other programs cannot use the seed"], 1, "The numbers are calculated from a state, and the seed sets the state."],
+  ["m", "Which numbers can `rng.integers(1, 7)` return?", ["1 to 7","0 to 6","1 to 6","1.0 to 7.0"], 2, "The end is not included, unless you say `endpoint=True`."],
+  ["m", "Why should `default_rng(42)` not stand inside a function that is called often?", ["Each call would start the stream again and return the same numbers","It takes several seconds","Functions cannot hold a generator","The seed may be used only once"], 0, "Create it once and pass it as a parameter."],
+  ["m", "What is the problem with `np.random.seed(0)`?", ["It works only with whole numbers","It is slower with every call","It was removed in NumPy 2","It sets one hidden generator that the whole program shares"], 3, "Every foreign draw changes your later numbers."],
+  ["m", "How do you give eight parallel workers independent streams?", ["All get the seed 42","Each calls `np.random.seed()`","`rng.spawn(8)`, one child per task","They share one generator without a lock"], 2, "One seed repeats everything, and the streams do not overlap in practice."],
+  ["m", "What do you use for a password reset token?", ["The module `secrets`","`np.random.default_rng()`","`random.random()`","`np.random.seed(time)`"], 0, "The numbers of NumPy can be calculated from earlier ones."],
+  ["m", "You simulate 10,000 tries. How many do you need for an error a tenth as large?", ["20,000","100,000","1,000,000","10,000,000"], 2, "The error shrinks with the root, so 100 times as many."],
+  ["m", "What does `rng.choice(a, 3, replace=False)` do?", ["It replaces three elements","It draws three elements without putting them back","It draws the first three elements","It draws three elements and may repeat them"], 1, "With replace=True, the default, an element can come several times."],
+  ["m", "Which shape has `np.ones((3, 2)) @ np.ones((2, 5))`?", ["(2, 2)","(3, 2, 5)","an error","(3, 5)"], 3, "The inner lengths are equal and disappear."],
+  ["m", "What is the difference between `a * b` and `a @ b` for two matrices?", ["`*` multiplies element by element, `@` is the matrix product","`@` is only a newer form of `*`","`*` is the matrix product","`@` works only with vectors"], 0, "With `*` broadcasting applies, with `@` the inner lengths must fit."],
+  ["m", "Why is `A @ (B @ v)` quicker than `(A @ B) @ v`?", ["Because it uses less exact numbers","Because brackets are calculated in parallel","Because only products of a matrix with a vector are needed","It is not quicker"], 2, "A matrix times a matrix costs n³ steps, times a vector n²."],
+  ["m", "How do you solve `A @ x = b`?", ["`np.linalg.inv(A) @ b`","`np.linalg.solve(A, b)`","`b / A`","`np.linalg.det(A) * b`"], 1, "Quicker and more accurate than by the inverse."],
+  ["m", "What does a condition number of 10¹⁰ mean?", ["The matrix has 10¹⁰ elements","The solution takes 10¹⁰ steps","The matrix is singular","Relative errors of the input can grow by a factor of up to 10¹⁰"], 3, "About ten of the 16 digits can be lost."],
+  ["m", "When does `solve` raise `LinAlgError: Singular matrix`?", ["When a row is exactly a combination of the others","When b contains zeros","When the solution is negative","When A is larger than b"], 0, "Almost singular matrices give a worthless result without an error."],
+  ["m", "There are 100 measurements and 3 unknowns. Which function?", ["`np.linalg.solve`","`np.linalg.det`","`np.linalg.lstsq`","`np.linalg.eig`"], 2, "No exact solution exists, so the smallest squared distances are looked for."],
+  ["m", "Why is `inv(A.T @ A) @ A.T @ y` a bad way for a fit?", ["It gives a table instead of a vector","`A.T @ A` squares the condition number","It works only for square A","It needs the seed"], 1, "Half of the digits can be lost. lstsq works on A itself."],
+  ["m", "`(x**2).mean() - x.mean()**2` gives a negative variance. Why?", ["x contains negative numbers","`mean` rounds to whole numbers","`**` has the wrong priority","Two almost equal large numbers are subtracted, and only rounding error remains"], 3, "Subtract the mean first, then square, as `x.var()` does."],
+  ["m", "How do you prevent an overflow in softmax?", ["Subtract the largest value before `exp`","Use `np.log` instead","Sort the values","Divide the result by 1,000"], 0, "exp(1000) is inf. Moving all the values does not change the shares."],
+  ["m", "`np.allclose([1e-12], [0])` is `True`. Why?", ["Both are rounded to whole numbers","1e-12 is stored as 0","The absolute tolerance is 10⁻⁸ by default","allclose compares only the types"], 2, "For tiny quantities set `atol=0` or a suitable value."],
+  ["m", "What do the singular values from `np.linalg.svd(T)` say?", ["How many rows T has","How strong each of the directions in the table is","Which elements are missing","The mean of each column"], 1, "Directions with values near 0 can be left out."],
+  ["o", `import numpy as np
+a, b = np.random.default_rng(7), np.random.default_rng(7)
+x = a.random(3)
+y = b.random(3)
+print((x == y).all(), a.random() == b.random(), (a.random(3) == x).all())`, ["False False False","True False False","True True False","True True True"], 2, "Same seed, same stream. But the stream goes on: the next three are others.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+def dice():
+    return int(np.random.default_rng(3).integers(1, 7))
+
+rng = np.random.default_rng(3)
+one = [dice() for _ in range(50)]
+two = [int(rng.integers(1, 7)) for _ in range(50)]
+print(len(set(one)), len(set(two)), max(two))`, ["1 6 6","6 6 6","1 6 7","1 1 6"], 0, "The function starts anew in each call. The common generator throws all six faces, and never a 7.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+a = np.array([[1, 2], [3, 4]])
+print((a * a).tolist(), (a @ a).tolist())`, ["[[7, 10], [15, 22]] [[1, 4], [9, 16]]","[[1, 4], [9, 16]] [[1, 4], [9, 16]]","[[2, 4], [6, 8]] [[7, 10], [15, 22]]","[[1, 4], [9, 16]] [[7, 10], [15, 22]]"], 3, "The star squares each element. The first element of the matrix product is 1·1 + 2·3 = 7.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+print((np.ones((4, 2, 3)) @ np.ones((3, 5))).shape, (np.ones((2, 3)) @ np.ones(3)).shape, np.ones(3) @ np.ones(3))`, ["(4, 2, 5) (2, 1) 3.0","(4, 2, 5) (2,) 3.0","(4, 3, 5) (2,) [1. 1. 1.]","(2, 5) (2,) 3.0"], 1, "The front dimension is a stack. A flat vector loses its length, and two of them give a number.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+A = np.array([[3.0, 1.0], [1.0, 2.0]])
+x = np.linalg.solve(A, [9, 8])
+print(x.round(6).tolist(), np.allclose(A @ x, [9, 8]))`, ["[2.0, 3.0] True","[3.0, 2.0] True","[3.0, 4.0] False","[2.0, 3.0] False"], 0, "3·2 + 3 = 9 and 2 + 2·3 = 8.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+print(1e16 + 1 - 1e16, 1e16 - 1e16 + 1, 2.0**53 + 1 == 2.0**53)`, ["1.0 1.0 False","0.0 0.0 True","0.0 1.0 True","1.0 1.0 True"], 2, "In 1e16 + 1 the one has no room. The order of the steps decides.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+v = np.array([1000.0, 1000.0])
+with np.errstate(all="ignore"):
+    print(np.exp(v) / np.exp(v).sum(), np.exp(v - v.max()) / np.exp(v - v.max()).sum())`, ["[0.5 0.5] [0.5 0.5]","[inf inf] [0.5 0.5]","[0. 0.] [1. 1.]","[nan nan] [0.5 0.5]"], 3, "inf / inf is nan. After moving, exp(0) = 1 stands everywhere.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+print(np.isclose(0.1 + 0.2, 0.3), 0.1 + 0.2 == 0.3, np.allclose([1e-9], [2e-9]), np.allclose([1e-9], [2e-9], atol=0))`, ["True False False False","True False True False","True True True True","False False True False"], 1, "With the default the absolute tolerance swallows tiny values, although one is twice the other.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+A = np.column_stack([np.ones(3), [0, 1, 2]])
+(base, slope), rest, rank, _ = np.linalg.lstsq(A, [1, 3, 5])
+print(round(float(base), 6), round(float(slope), 6), rank)`, ["0.0 1.0 3","2.0 1.0 2","1.0 2.0 2","1.0 2.0 3"], 2, "The points lie exactly on y = 1 + 2t. Two columns that do not depend on each other: rank 2.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+T = np.outer([1, 2, 3], [1, 10])
+s = np.linalg.svd(T, compute_uv=False)
+print(T.tolist(), np.linalg.matrix_rank(T), len(s), bool(s[1] < 1e-9))`, ["[[1, 10], [2, 20], [3, 30]] 1 2 True","[[1, 10], [2, 20], [3, 30]] 2 2 False","[[1, 2, 3], [10, 20, 30]] 1 3 True","[[1, 10], [2, 20], [3, 30]] 3 2 True"], 0, "All rows are multiples of [1, 10]: one single direction, so the second value is practically 0.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+rng = np.random.default_rng(0)
+p = (rng.random(100_000) < 0.25).mean()
+error = np.sqrt(p * (1 - p) / 100_000)
+print(round(float(error), 4), bool(abs(p - 0.25) < 5 * error))`, ["0.1369 True","0.0014 True","0.0014 False","0.4330 True"], 1, "sqrt(0.25 · 0.75 / 100,000) ≈ 0.0014, that is 0.14 percentage points.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+try:
+    print(np.linalg.solve([[1, 2], [2, 4]], [3, 6]))
+except np.linalg.LinAlgError as e:
+    print(e, "|", np.linalg.matrix_rank([[1, 2], [2, 4]]))`, ["[3. 0.]","[1. 1.]","Singular matrix | 2","Singular matrix | 1"], 3, "There are endlessly many solutions, for the second row says nothing new. Rank 1.", {"lib":"numpy 2.1"}],
+  ["t", "How do you make an experiment with random numbers repeatable?", "I create one generator with np.random.default_rng(seed) at the start, write the seed into the log, and pass the generator to every function that needs chance. I do not use np.random.seed, because that is a hidden global state which any library can change. For parallel work I create children with spawn, one per task, so that the order of finishing does not matter. I also note the version of NumPy, since the methods may produce other numbers in a new version. For tests I check properties and tolerances instead of long lists of random values."],
+  ["t", "Why should one not calculate the inverse of a matrix to solve a system of equations?", "solve decomposes the matrix once and then substitutes; the inverse solves the same system for every column of the identity matrix and then needs a further multiplication. With 1,000 unknowns I measured 21 against 72 ms. It is also less accurate, especially for badly conditioned matrices, because more rounding errors come together. If the same matrix is used with many right sides, I pass them together to solve or keep the LU decomposition. The inverse itself is needed only rarely, for example when its elements have a meaning, as with a covariance matrix."],
+  ["t", "What is the condition number, and what do you do if it is large?", "It says how strongly a relative error in the input can appear in the result of a system of equations. With 10 to the power of k, up to k of the 16 digits of a float64 are lost. In my example a change of the right side by a tenth of a cent turned the solution from 5 and 0 into minus 19,995 and 10,000. The cause mostly lies in the data: columns that say almost the same or have very different scales. So I scale the columns, remove duplicates, or use lstsq or a regularisation such as ridge. A more careful algorithm alone cannot add information."],
+  ["t", "Explain why the order of additions matters for decimals.", "A float64 stores about 16 significant digits. If a small number is added to a very large one, its last digits, or all of them, have no room. In a running total the sum becomes ever larger, so more and more is lost with each step. In float32 a million times 0.1 gave 100,958 as a running total. NumPy’s sum adds pairwise, in the form of a tree, so numbers of similar size meet, and the result was 100,000.09. For exact sums there is math.fsum. The practical rule is to use float64 for long sums and not to subtract nearly equal large numbers."],
+  ["t", "How do you estimate by simulation the probability that at least two of 23 people share a birthday?", "I create days = rng.integers(0, 365, (n, 23)), one row per try. I sort each row, np.sort(days, axis=1), and check whether two neighbours are equal: (np.diff(sorted, axis=1) == 0).any(axis=1). The mean of this mask is the estimate, about 0.507. The error is the root of p times one minus p by n, so with 100,000 tries about 0.0016, and I state it together with the result. For more accuracy I need a hundred times as many tries per digit, or the exact formula, with which I check the simulation."],
+  ["t", "What does least squares mean, and how do you do it in NumPy?", "With more equations than unknowns there is mostly no exact solution. One looks for the x for which the sum of the squared differences between A @ x and y is the smallest. For a line the matrix has a column of ones for the base and a column with the input. np.linalg.lstsq(A, y) returns solution, sum of the squared rests, rank and singular values. The formula with the inverse of A.T @ A is worse, because it squares the condition number. Afterwards I look at the rests: a pattern in them says that the model is wrong."],
+  ["t", "What is the difference between `np.dot`, `*` and `@`?", "The star multiplies element by element with broadcasting, so the shapes must fit from the right or be 1. The @ operator is the matrix product by np.matmul: the last dimension of the left one and the second to last of the right one must be equal, and further dimensions in front are treated as a stack. np.dot does the same for one and two dimensions, but for more it combines each with each, which is rarely wanted. For vectors both give the scalar product. I write @ because its meaning is clear to every reader."],
+  ["t", "How do you use random numbers in a program with several processes?", "Each process needs its own stream. The same seed everywhere gives the same numbers, so four processes would only repeat one experiment and the result would look more certain than it is. I create one generator in the main program and call spawn(n), which derives independent children from one seed sequence. Each task gets a child as an argument. If I gave it to the worker instead, the result would depend on which worker takes which task. In this way one seed repeats the whole run. A generator must not be shared between threads without a lock, either."],
+  ["t", "What is the SVD good for? Give an example.", "The singular value decomposition writes a matrix as a product of directions on the left, strengths and directions on the right, sorted by strength. If only few strengths are large, the table is in truth simpler than it looks. By keeping the first k one gets the best approximation with rank k. This is used for principal component analysis, for compressing pictures, for removing noise and in recommendation systems, where the directions can be read as tastes. lstsq uses it too, so that columns depending on each other cause no crash. With np.linalg.svd I pass full_matrices=False, or it creates unnecessarily large matrices."],
+  ["t", "A test compares calculated decimals with `==` and fails from time to time. How do you repair it?", "Decimals are rounded in binary, and the result depends on the order of the steps, the processor and the library. So I compare with a tolerance: np.testing.assert_allclose(result, expected, rtol=1e-7), which also reports where the difference is. I choose the relative tolerance by the accuracy of the method and an absolute one only if values near zero are expected, because the default of np.allclose, 1e-8, hides real errors for tiny quantities. If the test uses random numbers, I fix the seed and allow for the error of the simulation. For amounts of money I would use whole cents or Decimal instead."],
+  ["c", "Two dice", "Write `chance(rng, total, n)`. It throws two dice `n` times with the generator `rng` and returns the pair (share of throws whose sum is `total`, estimated error `sqrt(p·(1−p)/n)`), both as Python `float`. No Python loop, and no generator of its own.", `import numpy as np
+
+def chance(rng, total, n):
+    rng = np.random.default_rng(0)
+    p = (rng.integers(1, 6, n) + rng.integers(1, 6, n) == total).mean()
+    return p, 0.0`, `import numpy as np
+r = np.random.default_rng(1)
+p, e = chance(r, 7, 200_000)
+assert type(p) is float and type(e) is float
+assert abs(p - 6 / 36) < 5 * e and abs(e - 0.000833) < 1e-4, (p, e)
+q, e = chance(r, 12, 200_000)
+assert abs(q - 1 / 36) < 5 * e and q > 0, "a 6 must be possible"
+assert chance(np.random.default_rng(5), 7, 1000) == chance(np.random.default_rng(5), 7, 1000)
+assert len({chance(r, 7, 1000)[0] for _ in range(8)}) > 1, "use the generator that was passed"
+assert chance(r, 13, 100) == (0.0, 0.0)`, `import numpy as np
+
+def chance(rng, total, n):
+    p = (rng.integers(1, 7, (n, 2)).sum(axis=1) == total).mean()
+    return float(p), float(np.sqrt(p * (1 - p) / n))`, {"lib":"numpy 2.1"}],
+  ["c", "Prices from receipts", "Write `prices(counts, totals)`. `counts` has the shape (receipts, products), `totals` (receipts,). Return the prices per product. With as many receipts as products solve exactly, with more by least squares. Raise a `ValueError` if there are fewer receipts than products or if the condition number of `counts` is above 10⁸.", `import numpy as np
+
+def prices(counts, totals):
+    return np.linalg.inv(counts) @ totals`, `import numpy as np
+assert np.allclose(prices(np.array([[2, 1], [1, 3]]), np.array([11, 13])), [4, 3])
+r = prices(np.array([[1, 0], [1, 0], [0, 1]]), np.array([3.9, 4.1, 3.0]))
+assert np.allclose(r, [4, 3]), "more receipts: the mean of 3.9 and 4.1"
+for c, t in [([[1, 1]], [7]), ([[1, 2], [2, 4]], [5, 10]), ([[1, 2], [2, 4.00000001]], [5, 10])]:
+    try:
+        prices(np.array(c), np.array(t))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"{c} should be refused")`, `import numpy as np
+
+def prices(counts, totals):
+    m, n = counts.shape
+    if m < n:
+        raise ValueError("not enough receipts")
+    if np.linalg.cond(counts) > 1e8:
+        raise ValueError("the receipts say almost the same")
+    return np.linalg.lstsq(counts, totals)[0] if m > n else np.linalg.solve(counts, totals)`, {"lib":"numpy 2.1"}],
+  ["c", "Variance in one pass", "Plain Python, without NumPy: write `variance(numbers)` for an iterator that can be run through only once. Use Welford's method: for each x, `n += 1`, `d = x - mean`, `mean += d / n`, `s += d * (x - mean)`. Return `s / n`; raise a `ValueError` if there is nothing. The naive formula (mean of the squares minus square of the mean) is too inaccurate.", `def variance(numbers):
+    numbers = list(numbers)
+    n = len(numbers)
+    return sum(x * x for x in numbers) / n - (sum(numbers) / n) ** 2`, `assert abs(variance(iter([1, 2, 3, 4])) - 1.25) < 1e-12
+assert variance([5]) == 0
+big = [1e9 + x for x in (4, 7, 13, 16)]
+assert abs(variance(iter(big)) - 22.5) < 1e-6, variance(iter(big))
+assert abs(variance([1e9 + x % 2 for x in range(1000)]) - 0.25) < 1e-6
+try:
+    variance([])
+except ValueError:
+    pass
+else:
+    raise AssertionError("empty should raise ValueError")`, `def variance(numbers):
+    n, mean, s = 0, 0.0, 0.0
+    for x in numbers:
+        n += 1
+        d = x - mean
+        mean += d / n
+        s += d * (x - mean)
+    if not n:
+        raise ValueError("no numbers")
+    return s / n`],
+],
+/* == end numpy-random-linalg == */
 };

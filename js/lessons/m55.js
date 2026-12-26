@@ -770,4 +770,187 @@ wrong length: d: 4 and 2
   cheat: ["`if/else` → `np.where(c, a, b)`; limits → `np.maximum(x, 0)`, `np.minimum`, `np.clip`.","Levels: `table[np.searchsorted(limits, x)]`; any conditions: `np.select([...], [...], default=…)`.","The axis you name disappears: `(3, 4).sum(axis=0)` → `(4,)`. With `keepdims=True` it stays as 1.","Neighbours: `np.diff`, `x[1:] - x[:-1]`; windows: `c = np.cumsum(np.r_[0, x]); c[n:] - c[:-n]`.","`np.einsum(\"sd,d->s\", a, b)`: same letter = multiply, missing on the right = add up. Matrix product: `@`.","Division: `np.divide(a, b, out=np.zeros_like(a), where=b != 0)`. `np.where` calculates both sides.","`np.vectorize`, `apply_along_axis` = Python loops. Memory: `out=`, `+=`, blocks.","A loop is right for state, tiny arrays, early stop. Slow then? `numba.njit`."],
 }),
 /* == end vectorisation == */
+/* == numpy-random-linalg == */
+'numpy-random-linalg': lesson({
+  min: 36,
+  learn: ["Create random numbers with a Generator and repeat an experiment","Give parallel workers streams that do not overlap","Estimate a probability by simulation and say how accurate it is","Use matmul, and tell it from the product of the elements","Solve equations and fit a line without calculating an inverse","Recognise numerical instability and rewrite the formula"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["rng","The Generator","gear","a stream of numbers"],["sim","The simulation","chart","many tries, one mean"],["mat","The matrix","graph","a machine for vectors"],["num","The rounding","shield","16 digits, no more"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A small café", h: "What do chance and equations have in common?", 
+      p: ["A café wants to know two things. How many cakes must it bake so that they are enough on 95 of 100 days? Nobody knows tomorrow's guests, but one can **simulate** ten thousand days and count. And on an old receipt the single prices are missing: two coffees and a cake cost 11 euros, a coffee and three cakes 13. What does a coffee cost? That is a small **system of equations**. For both questions NumPy has a tool: `np.random` and `np.linalg`.",
+          "They have more in common than you think. Both work on whole arrays, both are the base of statistics and machine learning, and both have the same enemy: results that *look* right. A simulation that cannot be repeated is no proof. An equation solved carelessly gives numbers with eight digits, of which none is right. This lesson shows the few habits that prevent it: a generator with a seed, `solve` instead of `inv`, and a look at the size of the numbers."],
+      c: ["key","Simulate what is uncertain, solve what is linear, and check both."], on: ["sim"], o: {"mem":{"l":"A small café","c":["2 coffees + 1 cake = 11, 1 coffee + 3 cakes = 13","np.linalg.solve","coffee 4, cake 3"],"hl":[2]}},
+      f: [["sim","mem","good","np.linalg.solve"]], note: "rng = np.random.default_rng(42); x = np.linalg.solve(A, b)", m: ["2 coffees + 1 cake = 11, 1 coffee + 3 cakes = 13","np.linalg.solve","coffee 4, cake 3"] },
+    { tag: "CONCEPT", n: "The Generator", h: "Where do random numbers come from?", 
+      p: ["`rng = np.random.default_rng(42)` creates a **Generator**. Inside is a state of a few numbers and a formula that calculates the next state from it. Nothing about it is accidental: with the same seed 42 the same numbers come in the same order. That is a gift, for an experiment can be repeated and an error searched for. Without a seed the generator takes one from the operating system, and each run is different.",
+          "From this stream the methods make what you need: `rng.integers(1, 7, 10)` throws ten dice, where the end is **not** included; `rng.random(5)` gives decimals from 0 to below 1; `rng.normal(30, 5, 100)` a bell curve around 30; `rng.poisson(30, 365)` numbers of guests per day; `rng.choice(a, 3, replace=False)` draws without putting back; `rng.permutation(a)` mixes. The shape always comes last. For passwords and tokens none of this is suitable, because whoever sees some numbers can calculate the next ones: use `secrets` there."],
+      c: ["key","Same seed, same numbers. `integers` excludes the end. For secrets take the module `secrets`."], on: ["rng"], o: {"mem":{"l":"The Generator","c":["np.random.default_rng(42).integers(1, 7, 5)","the state decides","[1 5 4 3 3], in every run"],"hl":[2]}},
+      f: [["rng","mem","good","the state decides"]], note: "rng.integers(1, 7, size=(1000, 2))   # 1,000 throws with two dice", m: ["np.random.default_rng(42).integers(1, 7, 5)","the state decides","[1 5 4 3 3], in every run"] },
+    { tag: "PROBLEM", n: "The old way", h: "What is wrong with np.random.seed?", 
+      p: ["In many old programs you read `np.random.seed(0)` and then `np.random.randint(…)`. This uses **one hidden generator** for the whole program. If a library somewhere draws one number more, all your later numbers change. If two parts set the same seed, they get the same “chance”. If a test sets the seed and another one relies on it, the order of the tests decides about the result. It is a global variable with all its disadvantages.",
+          "Since NumPy 1.17 the way is: create a generator **once** at the start and hand it to the functions as a parameter: `def day(rng): …`. So each function shows that it uses chance, and a test passes its own one. The new generator uses the method PCG64, which is quicker and statistically better than the old Mersenne Twister. The most common mistake with it: calling `default_rng(42)` *inside* the function. Then each call starts again from the beginning and returns the same “random” numbers."],
+      c: ["warn","Never create the generator within the function that is called often. Create it once and pass it on."], bad: ["rng"], o: {"mem":{"l":"The old way","c":["def dice(): return default_rng(42).integers(1, 7)","each call starts anew","1, 1, 1, 1 …"],"hl":[2]}},
+      f: [["rng","mem","bad","each call starts anew"]], note: "def day(rng): return rng.poisson(30)", m: ["def dice(): return default_rng(42).integers(1, 7)","each call starts anew","1, 1, 1, 1 …"] },
+    { tag: "CONCEPT", n: "Parallel streams", h: "How do four workers get different numbers?", 
+      p: ["You divide the simulation among four processes. If all start with the seed 42, they calculate the same thing four times, and the result looks four times as certain as it is. Seeds such as 42, 43, 44 are mostly fine with NumPy, since a seed is mixed thoroughly first. But if a second experiment starts with 43, the two share streams, and nobody notices.",
+          "The clean way is `rng.spawn(4)`: one generator creates four children whose streams are, for all practical purposes, independent. Each worker gets one. The whole can still be repeated from the one seed, no matter in which order the workers finish. Pass the child with the **task**, not with the worker, or else the result depends on who takes which task. A limit to know: NumPy promises the same numbers for the same version. Methods such as `integers` may change with a new version, if they become better. So for a test, do not write down long lists of random numbers."],
+      c: ["key","`rng.spawn(n)`: one seed, n independent streams, one per task."], on: ["rng"], o: {"mem":{"l":"Parallel streams","c":["default_rng(42).spawn(2)","two children of one seed","different streams, but the same in each run"],"hl":[2]}},
+      f: [["rng","mem","good","two children of one seed"]], note: "jobs = [pool.submit(simulate, child) for child in rng.spawn(4)]", m: ["default_rng(42).spawn(2)","two children of one seed","different streams, but the same in each run"] },
+    { tag: "CONCEPT", n: "Simulate", h: "How many cakes are enough?", 
+      p: ["About 30 guests come per day, and each buys a cake with a probability of 40 %. How many cakes are needed so that they last on 95 % of the days? One could derive it with formulas. Simulating is easier: `guests = rng.poisson(30, 100_000)`, then `cakes = rng.binomial(guests, 0.4)`, and `np.quantile(cakes, 0.95)` gives the answer, 18. Three lines, no loop, a hundred thousand days. When the rules become more complicated, a formula soon fails, but the simulation only gets one line longer.",
+          "How accurate is it? The error shrinks with the **root** of the number of tries. For an estimated share p it is about `sqrt(p * (1 - p) / n)`. With 100,000 throws of two dice the sum 7 came in 16.619 % of the cases; exact is 16.667 %, and the formula says ±0.12 percentage points. For one more digit you need a hundred times as many tries. So give this error along with the result, and do not print six digits when three are right."],
+      c: ["key","Error ≈ sqrt(p·(1−p)/n): for one more digit you need 100 times as many tries."], on: ["sim"], o: {"mem":{"l":"Simulate","c":["100,000 throws, sum 7","0.16619 ± 0.0012","exact is 1/6 = 0.16667"],"hl":[2]}},
+      f: [["sim","mem","good","0.16619 ± 0.0012"]], note: "np.quantile(rng.binomial(rng.poisson(30, 100_000), 0.4), 0.95)", m: ["100,000 throws, sum 7","0.16619 ± 0.0012","exact is 1/6 = 0.16667"] },
+    { tag: "THEORY", n: "The matrix product", h: "What does @ do that * does not?", 
+      p: ["`a * b` multiplies element by element. `a @ b` is the **matrix product**: each row of a meets each column of b, partner by partner multiplied and added up. The table of orders `(guest, product)` times the prices `(product,)` gives the bill per guest. The rule for the shapes: the **inner** lengths must be equal and disappear, the outer ones stay: `(3, 2) @ (2, 4)` gives `(3, 4)`. If they do not fit, the message is *Input operand 1 has a mismatch in its core dimension 0*.",
+          "It helps to see a matrix as a machine: a vector goes in, another one comes out. Two machines one after the other are again one, and that is the product. So the order matters, `a @ b` is not `b @ a`. But the brackets may be moved, and that is worth money: `(A @ A) @ v` took 4.2 ms for 500 × 500, `A @ (A @ v)` 0.08 ms, with the same result. Always calculate from the side of the vector. With more dimensions `@` works on the last two and treats the rest as a stack, so `(5, 2, 3) @ (3, 4)` gives `(5, 2, 4)`."],
+      c: ["key","`@`: rows with columns, inner lengths equal. `*`: element by element."], on: ["mat"], o: {"mem":{"l":"The matrix product","c":["[[1, 2], [3, 4]] with itself","* gives [[1, 4], [9, 16]]","@ gives [[7, 10], [15, 22]]"],"hl":[2]}},
+      f: [["mat","mem","good","* gives [[1, 4], [9, 16]]"]], note: "bills = orders @ prices   # (guest, product) @ (product,) → (guest,)", m: ["[[1, 2], [3, 4]] with itself","* gives [[1, 4], [9, 16]]","@ gives [[7, 10], [15, 22]]"] },
+    { tag: "CONCEPT", n: "solve", h: "What does a coffee cost?", 
+      p: ["Write the receipts as a matrix: one row per receipt, one column per product. `A = [[2, 1], [1, 3]]`, the totals `b = [11, 13]`, and we look for x with `A @ x = b`. `np.linalg.solve(A, b)` gives `[4. 3.]`: a coffee costs 4 euros, a cake 3. Always do the check, it is one line: `np.allclose(A @ x, b)`. Inside, NumPy calls LAPACK, a library which has been improved for decades; it removes one unknown after the other, as at school.",
+          "At school you may have learnt: x = A⁻¹·b. Do **not** calculate it like that. `np.linalg.inv(A) @ b` does more work and is less accurate. With 1,000 unknowns it took 72 ms and `solve` 21. You hardly ever need the inverse itself. If the same A comes with many different b, pass them all at once as the columns of a matrix, or keep the decomposition with `scipy.linalg.lu_factor`. “Never invert, solve” is a sentence that interviewers like to hear."],
+      c: ["key","`np.linalg.solve(A, b)`, never `inv(A) @ b`. Then check: `np.allclose(A @ x, b)`."], on: ["mat"], o: {"mem":{"l":"solve","c":["A = [[2, 1], [1, 3]], b = [11, 13]","solve","x = [4. 3.]"],"hl":[2]}},
+      f: [["mat","mem","good","solve"]], note: "x = np.linalg.solve(A, b)", m: ["A = [[2, 1], [1, 3]], b = [11, 13]","solve","x = [4. 3.]"] },
+    { tag: "PROBLEM", n: "Almost the same", h: "When is a solution worthless?", 
+      p: ["If the second receipt is just twice the first, it says nothing new. Then there are endlessly many solutions, and `solve` raises `LinAlgError: Singular matrix`. That is the good case, for it is loud. The bad one is: the second receipt is **almost** twice the first. With `[[1, 2], [2, 4.0000001]]` and the totals `[5, 10]` you get `[5, 0]`. If the second total is 10.001 instead, a rounding by a tenth of a cent, you get `[-19995, 10000]`. No error, no warning.",
+          "The measure for this is the **condition number**: `np.linalg.cond(A)`, here 2.5 · 10⁸. It says by how much a small relative error in the input can grow in the result. A rule of thumb: with a condition of 10ᵏ you lose k of your 16 digits, and data that are measured to three digits allow no large k at all. The cause lies mostly in the data: two columns that say almost the same, such as length in metres and in feet. Remove one; a better algorithm does not help."],
+      c: ["warn","Look at `np.linalg.cond(A)`. If it is large, small errors in the input become huge ones in the result."], bad: ["mat"], o: {"mem":{"l":"Almost the same","c":["total 10 → 10.001","condition 2.5 · 10⁸","[5, 0] becomes [−19995, 10000]"],"hl":[2]}},
+      f: [["mat","mem","bad","condition 2.5 · 10⁸"]], note: "np.linalg.cond([[1, 2], [2, 4.0000001]])   # 2.5e8", m: ["total 10 → 10.001","condition 2.5 · 10⁸","[5, 0] becomes [−19995, 10000]"] },
+    { tag: "CONCEPT", n: "Fitting a line", h: "What if there are more equations than unknowns?", 
+      p: ["On warm days the café sells more ice cream. There are 30 days of data but only two unknowns: base and increase per degree. No line hits all the points, so one looks for the one with the smallest sum of squared distances: **least squares**. Build the matrix with a column of ones for the base and a column with the temperatures, `A = np.column_stack([np.ones_like(t), t])`, and call `np.linalg.lstsq(A, y)`. It returns four things: the solution, the sum of the squared rests, the rank, and the singular values.",
+          "The textbook formula is again a trap: `inv(A.T @ A) @ A.T @ y`. Forming `A.T @ A` **squares** the condition number, so half of the digits can be lost at once. `lstsq` works with a decomposition of A itself (SVD) and copes even with columns that depend on each other. The same model hides behind `LinearRegression` in scikit-learn. After the fit look at the rests `y - A @ x`: if they show a pattern, for example an arch, a line was the wrong model, no matter how nice the numbers look."],
+      c: ["key","More equations than unknowns: `lstsq`. Never by way of `A.T @ A`, that squares the condition."], on: ["mat"], o: {"mem":{"l":"Fitting a line","c":["points (1, 2), (2, 3), (3, 5)","lstsq with a column of ones","y = 0.33 + 1.5 · t"],"hl":[2]}},
+      f: [["mat","mem","good","lstsq with a column of ones"]], note: "(base, slope), rest, rank, sv = np.linalg.lstsq(A, y)", m: ["points (1, 2), (2, 3), (3, 5)","lstsq with a column of ones","y = 0.33 + 1.5 · t"] },
+    { tag: "THEORY", n: "Main directions", h: "What is hidden in a table of tastes?", 
+      p: ["Four guests rate three cakes from 1 to 5: `[[5, 5, 1], [4, 4, 1], [1, 1, 5], [1, 1, 4]]`. That is twelve numbers, but in truth only two things are at work: a taste for fruit (cakes 1 and 2) and one for chocolate (cake 3). The **singular value decomposition** finds this: `U, s, Vt = np.linalg.svd(T, full_matrices=False)`. The values in `s` say how strong each direction is: 9.89, 5.58 and 0. The third is zero, so two directions describe the table completely, and `np.linalg.matrix_rank(T)` says 2.",
+          "Keep only the strongest directions, `(U[:, :k] * s[:k]) @ Vt[:k]`, and you have the best approximation with k directions. Principal component analysis works like this (after subtracting the column means), as do compressing pictures and early recommendation systems. The relative of it for symmetric matrices are the **eigenvectors**: directions in which the machine only stretches and does not turn. `[[2, 1], [1, 2]]` turns `[1, 1]` into `[3, 3]`, so 3 is an eigenvalue. For symmetric matrices use `np.linalg.eigh`, which is quicker and more accurate than `eig`."],
+      c: ["key","The SVD divides a table into directions, sorted by strength. The small ones may be left out."], on: ["mat"], o: {"mem":{"l":"Main directions","c":["a 4 × 3 table of tastes","svd: s = 9.89, 5.58, 0","two directions are enough"],"hl":[2]}},
+      f: [["mat","mem","good","svd: s = 9.89, 5.58, 0"]], note: "U, s, Vt = np.linalg.svd(T, full_matrices=False)", m: ["a 4 × 3 table of tastes","svd: s = 9.89, 5.58, 0","two directions are enough"] },
+    { tag: "PROBLEM", n: "Lost digits", h: "Why is the variance negative?", 
+      p: ["A `float64` has about 16 digits, wherever the decimal point stands. `1e16 + 1` is `1e16` again: the one has no room. This is harmless as long as you add numbers of similar size. It becomes dangerous when you **subtract two almost equal large numbers**. The leading digits cancel each other, and what remains is the rounding error. The textbook formula for the variance, mean of the squares minus square of the mean, does exactly this. For `[1e9 + 4, 1e9 + 7, 1e9 + 13, 1e9 + 16]` it gives **−128**. A variance cannot be negative. `x.var()` gives 22.5, which is right.",
+          "The remedy is to rewrite the formula: first subtract the mean, then square. NumPy has ready functions for the usual cases: `np.log1p(x)` for log(1 + x) with a tiny x, `np.expm1`, `np.hypot`, `np.logaddexp`. And the exponential function overflows early: `np.exp(1000)` is `inf`. So a *softmax* subtracts the largest value first, which does not change the result and keeps every number small. If a result is `nan`, search for `inf - inf` and `inf / inf`."],
+      c: ["warn","Subtracting almost equal large numbers destroys digits. Subtract first, then square; use `log1p`, `var`, `logaddexp`."], bad: ["num"], o: {"mem":{"l":"Lost digits","c":["(x²).mean() − x.mean()² near 1e9","the leading digits cancel","−128 instead of 22.5"],"hl":[2]}},
+      f: [["num","mem","bad","the leading digits cancel"]], note: "p = np.exp(v - v.max()); p /= p.sum()   # softmax without overflow", m: ["(x²).mean() − x.mean()² near 1e9","the leading digits cancel","−128 instead of 22.5"] },
+    { tag: "TRADE-OFF", n: "Accurate enough", h: "How do you compare decimals, and how do you add them?", 
+      p: ["`0.1 + 0.2 == 0.3` is `False` in arrays too. Compare with a tolerance: `np.allclose(a, b)`. It accepts a relative difference of 10⁻⁵ plus an absolute one of 10⁻⁸. Mind the second part: `np.allclose([1e-10], [0])` is `True`, so for tiny quantities such as atoms or probabilities you must set `atol=0`. In tests `np.testing.assert_allclose(a, b, rtol=1e-7)` is better, since it says where the difference is, and its absolute tolerance is 0 by default.",
+          "How you add makes a difference as well. A million times 0.1 in `float32` gives 100000.086 with `sum()`, but 100958.34 as the last value of `cumsum()`. In the running total a small number is added to an ever larger one, and each time some digits fall off. `sum()` adds in a tree, small ones with small ones (*pairwise summation*), and so the errors stay small. With `sum(dtype=np.float64)` even the rest disappears. Use `float32` for storing, and `float64` for long sums."],
+      c: ["key","`allclose` with a suitable tolerance; long sums in `float64`."], on: ["num"], o: {"mem":{"l":"Accurate enough","c":["1,000,000 · 0.1 in float32","sum() 100000.086, cumsum()[-1] 100958.34","the way of adding decides"],"hl":[2]}},
+      f: [["num","mem","good","sum() 100000.086, cumsum()[-1] 100958.34"]], note: "np.testing.assert_allclose(result, expected, rtol=1e-7)", m: ["1,000,000 · 0.1 in float32","sum() 100000.086, cumsum()[-1] 100958.34","the way of adding decides"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Create one Generator with a seed, pass it on, and split it with `spawn` for parallel work. Simulate in whole arrays, and give the error along with the result: it shrinks with the root of the number of tries. Use `@` for matrix products and calculate from the side of the vector. Solve equations by `solve`, fits by `lstsq`, and never form an inverse. Look at the condition number. Do not subtract almost equal large numbers, and compare with a tolerance.",
+          "The café now bakes 18 cakes, and on 95 of 100 days they are enough. A coffee costs 4 euros. When the owner asks how sure that is, there are two answers: ±0.1 points for the simulation, and a small condition number for the receipts. With this the module ends. You know how an array looks inside, how to select, stretch and calculate without loops. In the next module the columns get names: pandas builds its tables from exactly these arrays."],
+      c: ["key","One generator, `solve` instead of `inv`, and always the question: how many digits are right?"], on: ["mat"], o: {"mem":{"l":"The rules","c":["cakes: 18 for 95 % of the days","coffee: 4 euros, cake: 3","both checked"],"hl":[2]}},
+      f: [["mat","mem","good","coffee: 4 euros, cake: 3"]], note: "rng = default_rng(seed) · solve(A, b) · cond(A) · allclose", m: ["cakes: 18 for 95 % of the days","coffee: 4 euros, cake: 3","both checked"] },
+  ],
+  code: { title: 'PYTHON', name: "cafe.py", lib: "numpy 2.1", src: `import numpy as np
+
+rng = np.random.default_rng(42)
+print("dice", rng.integers(1, 7, 5), " again with the same seed", np.random.default_rng(42).integers(1, 7, 5))
+def bad_dice(): return int(np.random.default_rng(42).integers(1, 7))      # starts anew in each call
+print("generator inside the function:", [bad_dice() for _ in range(5)])
+a, b = np.random.default_rng(42).spawn(2)
+print("two children:", a.integers(0, 100, 3), b.integers(0, 100, 3))
+
+guests = rng.poisson(30, 100_000)                                          # 100,000 simulated days
+cakes = rng.binomial(guests, 0.4)
+print("\\ncakes on an average day", round(cakes.mean(), 1), " enough on 95 % of the days:", int(np.quantile(cakes, 0.95)))
+
+for n in (1_000, 100_000):
+    p = (rng.integers(1, 7, (n, 2)).sum(axis=1) == 7).mean()
+    print(f"{n:7} throws: sum 7 in {p:.4f} ± {np.sqrt(p * (1 - p) / n):.4f}   exact {1 / 6:.4f}")
+
+A = np.array([[2.0, 1.0], [1.0, 3.0]])                                     # receipts: coffees and cakes
+total = np.array([11.0, 13.0])
+x = np.linalg.solve(A, total)
+print("\\ncoffee and cake:", x.round(6), " check:", np.allclose(A @ x, total))
+orders = np.array([[1, 0], [2, 2], [0, 3]])
+print("bills:", (orders @ x).round(6))`, out: `dice [1 5 4 3 3]  again with the same seed [1 5 4 3 3]
+generator inside the function: [1, 1, 1, 1, 1]
+two children: [49 91 58] [ 7 46 18]
+
+cakes on an average day 12.0  enough on 95 % of the days: 18
+   1000 throws: sum 7 in 0.1680 ± 0.0118   exact 0.1667
+ 100000 throws: sum 7 in 0.1658 ± 0.0012   exact 0.1667
+
+coffee and cake: [4. 3.]  check: True
+bills: [ 4. 14.  9.]
+` },
+  codes: [{ title: 'PYTHON', name: "stability.py", lib: "numpy 2.1", src: `import numpy as np
+
+A = np.array([[1, 2], [2, 4.0000001]])                                     # the second receipt says almost nothing new
+print(f"condition number {np.linalg.cond(A):.1e}")
+for second in (10, 10.001):
+    print(f"  second total {second}: x = {np.linalg.solve(A, [5, second]).round(1) + 0.0}")
+try: np.linalg.solve([[1, 2], [2, 4]], [5, 10])
+except np.linalg.LinAlgError as e: print("  exactly twice:", e)
+
+t, y = np.array([1.0, 2.0, 3.0]), np.array([2.0, 3.0, 5.0])
+M = np.column_stack([np.ones_like(t), t])
+(base, slope), rest, rank, _ = np.linalg.lstsq(M, y)
+print(f"\\nline: y = {base:.2f} + {slope:.2f} t, rests {(y - M @ [base, slope]).round(2)}")
+print(f"condition of M {np.linalg.cond(M):.1f}, of M.T @ M {np.linalg.cond(M.T @ M):.1f}: squared")
+
+x = np.array([1e9 + 4, 1e9 + 7, 1e9 + 13, 1e9 + 16])
+print("\\nvariance by the textbook:", (x**2).mean() - x.mean()**2, " by var():", x.var())
+print("log(1 + 1e-17):", np.log(1 + 1e-17), " log1p:", np.log1p(1e-17))
+v = np.array([1000.0, 1001.0])
+with np.errstate(over="ignore", invalid="ignore"): print("softmax direct:", np.exp(v) / np.exp(v).sum())
+p = np.exp(v - v.max())
+print("softmax moved: ", (p / p.sum()).round(4))
+
+f = np.full(1_000_000, 0.1, dtype=np.float32)
+print("\\na million times 0.1 in float32: sum", round(float(f.sum()), 1), " running total", round(float(np.cumsum(f)[-1])))
+print("allclose([1e-10], [0]):", np.allclose([1e-10], [0]), " with atol=0:", np.allclose([1e-10], [0], atol=0))`, out: `condition number 2.5e+08
+  second total 10: x = [5. 0.]
+  second total 10.001: x = [-19995.  10000.]
+  exactly twice: Singular matrix
+
+line: y = 0.33 + 1.50 t, rests [ 0.17 -0.33  0.17]
+condition of M 6.8, of M.T @ M 46.1: squared
+
+variance by the textbook: -128.0  by var(): 22.5
+log(1 + 1e-17): 0.0  log1p: 1e-17
+softmax direct: [nan nan]
+softmax moved:  [0.2689 0.7311]
+
+a million times 0.1 in float32: sum 100000.1  running total 100958
+allclose([1e-10], [0]): True  with atol=0: False
+` }, { title: 'PYTHON', name: "solve.py", src: `"""What solve does: remove one unknown after the other, always with the largest pivot. Plain Python."""
+
+def solve(A, b, pivot=True):
+    M = [[*map(float, row), float(v)] for row, v in zip(A, b, strict=True)]
+    n = len(M)
+    for k in range(n):
+        if pivot:                                              # the row with the largest number comes to the top
+            best = max(range(k, n), key=lambda i: abs(M[i][k]))
+            M[k], M[best] = M[best], M[k]
+        if M[k][k] == 0: raise ValueError("singular matrix")
+        for i in range(k + 1, n):                              # take k out of all the rows below
+            f = M[i][k] / M[k][k]
+            M[i] = [x - f * y for x, y in zip(M[i], M[k])]
+    x = [0.0] * n
+    for k in reversed(range(n)):                               # and backwards: one unknown after the other
+        x[k] = (M[k][n] - sum(M[k][j] * x[j] for j in range(k + 1, n))) / M[k][k]
+    return x
+
+print("coffee, cake:", [round(v, 6) for v in solve([[2, 1], [1, 3]], [11, 13])])
+print("three unknowns:", [round(v, 6) for v in solve([[0, 2, 1], [1, 1, 1], [2, 0, 3]], [7, 6, 11])])
+
+tiny = [[1e-20, 1], [1, 1]]                                     # the solution is almost exactly [1, 1]
+print("\\nwithout the largest pivot:", solve(tiny, [1, 2], pivot=False))
+print("with it:                  ", solve(tiny, [1, 2]))
+try: solve([[1, 2], [2, 4]], [5, 10])
+except ValueError as e: print("second row = 2 · first:", e)`, out: `coffee, cake: [4.0, 3.0]
+three unknowns: [1.0, 2.0, 3.0]
+
+without the largest pivot: [0.0, 1.0]
+with it:                   [1.0, 1.0]
+second row = 2 · first: singular matrix
+` }],
+  quiz: [["Where do you create the generator?",["In each function that needs chance, with a fixed seed","Once at the start, and pass it on","Nowhere, np.random.seed is enough"],1,"In the function it would start from the beginning at each call."],["How do you solve A @ x = b?",["np.linalg.solve(A, b)","np.linalg.inv(A) @ b","b / A"],0,"Quicker and more accurate than the inverse."],["You want one more right digit from a simulation. How many tries do you need?",["10 times as many","Twice as many","100 times as many"],2,"The error shrinks with the root of the number."]],
+  cheat: ["`rng = np.random.default_rng(seed)`: once, then pass it on. `integers(1, 7, n)`: end excluded.","Parallel: `rng.spawn(n)`, one child per task. Secrets: module `secrets`.","Error of a simulated share: `sqrt(p * (1 - p) / n)`.","`a @ b`: inner lengths equal; `A @ (A @ v)` instead of `(A @ A) @ v`.","`np.linalg.solve(A, b)`, check with `np.allclose(A @ x, b)`; never `inv(A) @ b`.","`np.linalg.lstsq(A, y)` for more equations than unknowns; `np.linalg.cond(A)` = growth of errors.","No difference of almost equal large numbers: `x.var()`, `np.log1p`, `np.expm1`, `np.logaddexp`.","Compare: `np.allclose(a, b, atol=…)`; long sums: `sum(dtype=np.float64)`."],
+}),
+/* == end numpy-random-linalg == */
 };
