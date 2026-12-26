@@ -1584,4 +1584,261 @@ def my_bookings(request): ...
   cheat: ["`cache.get(key, default)`, `set(key, value, timeout)`, `add` (only if free), `incr`, `get_or_set(key, function, timeout)`. Default 300 s, `None` for ever, `0` not at all.","`@cache_page(60)`: GET/HEAD, status 200; key = address + query string + `Vary` headers. The browser keeps it too.","Never `cache_page` above a view that reads session or user. `@vary_on_cookie` inside, or `@never_cache`.","`{% cache 600 name dependency … %}`; delete with `make_template_fragment_key(\"name\", [dependency])`.","Key: everything the value depends on. `KEY_PREFIX` per site, `VERSION` per format.","Change: `transaction.on_commit(lambda: cache.delete(key))`, or a new key by version, time or counter. Always a timeout too.","Stampede: lock with `cache.add`, hand out the old value, scatter the timeouts, or compute in advance.","LocMem is per process, Redis for all. `@condition(etag_func=…)` → 304. Test: read, change, read; Ada, then Ben."],
 }),
 /* == end django-caching == */
+/* == django-tasks-channels == */
+'django-tasks-channels': lesson({
+  min: 36,
+  learn: ["Decide which work may leave the request and which may not","Write tasks with the framework of Django 6.0 and say what it does not contain","Hand over ids after the commit, never objects inside a transaction","Make a task repeatable without damage","Compare a database queue, Celery and RQ by what they cost","Choose between polling, server-sent events and websockets with Channels"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["req","Request","send","must answer quickly"],["queue","Queue","list","jobs that wait"],["work","Worker","cpu","a process of its own"],["live","Live connection","link","SSE, websockets"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Four seconds for a click", h: "Must Ada wait for the mail?", 
+      p: ["Ada books two seats. The view saves the booking in 20 milliseconds. Then it makes a PDF with the tickets, sends a mail, and tells the accounting. Together that takes four seconds, and Ada looks at a spinning wheel. If the mail server does not answer, she sees a 500, although her booking is saved, and so she clicks once more. The slowest and weakest neighbour decides about your page.",
+          "Only the booking has to be finished before the answer. The rest can happen **afterwards**, in another process: the view writes a note, “make the tickets for booking 17”, into a queue, and answers at once. A worker takes the note and does the work. Since version 6.0 Django has an interface of its own for this. The second half of the lesson is about the way back: how does the browser learn that the tickets are ready?"],
+      c: ["key","Do in the request only what the answer needs. Everything else goes into a queue."], on: ["req"], o: {"mem":{"l":"Four seconds for a click","c":["save 20 ms, PDF 900 ms, mail 3 s","view: save and put a note into the queue","answer after 25 ms"],"hl":[2]}},
+      f: [["req","mem","good","view: save and put a note into the queue"]], note: "send_tickets.enqueue(booking.pk)", m: ["save 20 ms, PDF 900 ms, mail 3 s","view: save and put a note into the queue","answer after 25 ms"], hub: [["rest","background-jobs"]] },
+    { tag: "THEORY", n: "The tasks framework", h: "What did Django 6.0 bring?", v: "Django 6.0", 
+      p: ["`@task` from `django.tasks` turns a function at module level into a `Task`. `send_tickets.enqueue(17)` hands it over and returns a `TaskResult` with `id`, `status`, `attempts`, `errors` and `return_value`. The status is `READY`, `RUNNING`, `FAILED` or `SUCCESSFUL`. In the decorator stand `priority` from −100 to 100, `queue_name` and `backend`; with `task.using(run_after=…)` you change them for a single call.",
+          "Which queue is behind it is decided in the settings `TASKS`, as with caches and databases. A library can so offer tasks without prescribing Celery or Redis to you. Arguments and return values must be JSON: numbers, texts, lists, dicts. A `Booking` object is refused with a `TypeError`. And a tuple arrives as a list. That is deliberate, for between `enqueue` and the work there may be minutes, another process, another machine."],
+      c: ["key","`@task` and `enqueue` are the common interface. What carries out the work is a setting."], on: ["queue"], o: {"mem":{"l":"The tasks framework","c":["send_tickets.enqueue(booking)","an object is not JSON","TypeError"],"hl":[2]}},
+      f: [["queue","mem","good","an object is not JSON"]], note: "from django.tasks import task", m: ["send_tickets.enqueue(booking)","an object is not JSON","TypeError"] },
+    { tag: "PROBLEM", n: "No worker included", h: "What does the default setting do?", 
+      p: ["Whoever installs Django 6 and writes `enqueue` expects work in the background. But the default is `ImmediateBackend`: it runs the task **at once, in the same process**, and only then does `enqueue` return. Ada waits four seconds as before. The second built-in one, `DummyBackend`, does nothing and only remembers the calls, for tests. A real queue and a worker are **not** contained in Django.",
+          "So you need a package. `django-tasks-db` stores the jobs in a table of your database, and `python manage.py db_worker` works them off. This needs no new service, and is enough for most sites. Other packages use Redis or call Celery. Another surprise of the default: exceptions in the task do not come out of `enqueue`. They end up in `result.errors`, and the status is `FAILED`. If nobody looks there or into the log, the mails are missing silently."],
+      c: ["warn","The default runs the task at once, in the request. For the background you need a backend and a worker."], bad: ["work"], o: {"mem":{"l":"No worker included","c":["TASKS not set, task takes 4 s","ImmediateBackend works within enqueue()","Ada waits 4 s"],"hl":[2]}},
+      f: [["work","mem","bad","ImmediateBackend works within enqueue()"]], note: "TASKS = {\"default\": {\"BACKEND\": \"django_tasks_db.DatabaseBackend\"}}", m: ["TASKS not set, task takes 4 s","ImmediateBackend works within enqueue()","Ada waits 4 s"] },
+    { tag: "PROBLEM", n: "Too early", h: "Why does the worker not find the booking?", 
+      p: ["`with transaction.atomic(): booking = …create(…); send_tickets.enqueue(booking.pk)`. Sometimes the worker reports `Booking.DoesNotExist`, but when you look, the booking is there. The worker was faster than the commit: it asked at a moment when only your transaction could see the row. And if the transaction is rolled back afterwards, a mail goes out for a booking that never existed.",
+          "So enqueue only after the commit: `transaction.on_commit(partial(send_tickets.enqueue, booking.pk))`. Celery has `delay_on_commit` for it. If your queue lies in the **same database**, there is a finer way: the row of the job is saved in the same transaction as the booking. Then both are there or neither is, and the worker cannot see it too early. With Redis as queue a small gap stays: the process may die between commit and enqueue. Whoever cannot live with that stores the job in a table first, an **outbox**."],
+      c: ["warn","Enqueued before the commit, the worker finds nothing, or works for a booking that is rolled back."], bad: ["queue"], o: {"mem":{"l":"Too early","c":["enqueue within atomic, queue in Redis","worker asks before the commit","DoesNotExist"],"hl":[2]}},
+      f: [["queue","mem","bad","worker asks before the commit"]], note: "transaction.on_commit(partial(send_tickets.enqueue, booking.pk))", m: ["enqueue within atomic, queue in Redis","worker asks before the commit","DoesNotExist"], hub: [["sql","acid"]] },
+    { tag: "CONCEPT", n: "Ids, not objects", h: "What belongs in the job?", 
+      p: ["Hand over the **id**, and load the row in the task. Between the two somebody may have changed the booking, and the task should see the newest state, not a photograph from before. If the row is gone, the task simply ends: cancelled in the meantime is not an error. If on the other hand the old state is what matters, for instance the price at the moment of booking, then hand over exactly this value and say so in the name of the argument.",
+          "A task also outlives your code. If you roll out a new version while 500 jobs wait, the new worker gets the old arguments. So add new parameters with a default value, do not rename the function in the same step, and leave the old name for one release. Keep jobs small: one job per mail and not one job for 10,000 mails. If that one breaks at number 6,000, nobody knows what has already gone out."],
+      c: ["key","Ids in, newest state out. Jobs small, new parameters with a default."], on: ["queue"], o: {"mem":{"l":"Ids, not objects","c":["10,000 mails in one task, crash at 6,000","start again from the beginning","6,000 people get it twice"],"hl":[2]}},
+      f: [["queue","mem","good","start again from the beginning"]], note: "@task def send_tickets(booking_id: int, language: str = \"en\"): …", m: ["10,000 mails in one task, crash at 6,000","start again from the beginning","6,000 people get it twice"] },
+    { tag: "THEORY", n: "At least once", h: "What if a job runs twice?", 
+      p: ["A worker takes a job, sends the mail, and dies before it can write “done”. Has the job been carried out? The queue cannot know. Most give it out again: **at least once**. The alternative would be “at most once”, and then mails get lost. So write each task in such a way that running it twice does no harm. That is called **idempotent**, and it is your task, not that of the queue.",
+          "Three ways. Set instead of add: `status = \"paid\"` can be repeated, `count += 1` cannot. Remember that it happened: `Booking.objects.filter(pk=pk, mailed_at=None).update(mailed_at=now)` changes exactly one row the first time and none the second. Or give the other side a key: payment providers accept an `Idempotency-Key` and charge only once. For mails a small gap remains: mark first and one may be lost, mark afterwards and one may come twice. Decide which is worse."],
+      c: ["key","The queue delivers at least once. Your task must bear being repeated."], on: ["work"], o: {"mem":{"l":"At least once","c":["worker dies after sending, before “done”","job is given out again","second mail, unless you check"],"hl":[2]}},
+      f: [["work","mem","good","job is given out again"]], note: "if not Booking.objects.filter(pk=pk, mailed_at=None).update(mailed_at=now()): return", m: ["worker dies after sending, before “done”","job is given out again","second mail, unless you check"], hub: [["rest","idempotency-keys"]] },
+    { tag: "CONCEPT", n: "Try again", h: "How often, and how long in between?", 
+      p: ["The mail server is overloaded for ten minutes. If the task tries again at once, it only makes that worse. Wait longer each time: 10 seconds, 20, 40, 80, up to an upper limit. This is **exponential backoff**. And add a random part, otherwise 500 jobs all come back in the same second. After five or six attempts it is over, the job is marked as failed, and somebody gets a message.",
+          "Not every error deserves a repetition. A timeout or a 503 may be better in a minute; an invalid address stays invalid. So repeat only for certain exceptions. The interface of Django 6 has **no** setting for retries; the package behind it decides, or your code enqueues again by `run_after`. In Celery you write `autoretry_for`, `retry_backoff=True` and `max_retries`. And set a time limit for every call to the outside, or a silent server occupies a worker for ever."],
+      c: ["key","Wait longer each time, with some chance in it, a limited number of times, only for passing errors."], on: ["work"], o: {"mem":{"l":"Try again","c":["attempts 1, 2, 3, 4, 5","10 s, 20 s, 40 s, 80 s + random","then failed and a message"],"hl":[2]}},
+      f: [["work","mem","good","10 s, 20 s, 40 s, 80 s + random"]], note: "delay = random.uniform(0, min(600, 10 * 2 ** attempt))", m: ["attempts 1, 2, 3, 4, 5","10 s, 20 s, 40 s, 80 s + random","then failed and a message"] },
+    { tag: "TRADE-OFF", n: "Table, Celery or RQ", h: "Which queue for which site?", 
+      p: ["A **table** in your PostgreSQL: no new service, jobs in the same transaction, visible in the admin. The worker takes a row with `SELECT … FOR UPDATE SKIP LOCKED`, so that two workers never take the same one. That carries some hundred jobs per second, more than most sites ever have. SQLite does not know this kind of lock, so there only one worker is safe.",
+          "**Celery** with Redis or RabbitMQ is the old hand: retries, schedules by `beat`, chains and groups, rates, thousands of jobs per second. In return there are several processes to watch, and many settings with surprising defaults: the job is confirmed **before** it runs, so a crash loses it, unless you set `acks_late=True`. **RQ** is smaller and needs only Redis. Start with the table. Change if you need workflows or real volume, and thanks to `@task` your own code hardly notices."],
+      c: ["key","Start with a table in the database. Celery for schedules, chains and large volume."], on: ["queue"], o: {"mem":{"l":"Table, Celery or RQ","c":["2,000 jobs a day, one PostgreSQL","table + db_worker","one process more, no new service"],"hl":[2]}},
+      f: [["queue","mem","good","table + db_worker"]], note: "queryset.select_for_update(skip_locked=True).filter(status=\"ready\")[:1]", m: ["2,000 jobs a day, one PostgreSQL","table + db_worker","one process more, no new service"] },
+    { tag: "CASE", n: "Work and watch", h: "How do you notice that the queue stands still?", 
+      p: ["The worker is a process of its own: systemd or the container platform starts it, restarts it after a crash, and stops it in an orderly way. When it gets `SIGTERM`, it should finish the current job and take no new one. After each deployment it must be restarted too, otherwise it goes on working with yesterday’s code. Give slow and fast work separate **queues**: if 5,000 newsletters stand before Ada’s ticket, she waits an hour.",
+          "The most important number is the **age of the oldest waiting job**. Not the length: 500 short jobs are gone in ten seconds. If the age rises for five minutes, the worker is dead or too slow, and this deserves an alarm. The second number is that of failed jobs. Look at them each day, repair the reason, enqueue them again. Finished rows are deleted after some days, or the table grows for ever."],
+      c: ["key","Restart workers on deployment, separate queues by urgency, watch the age of the oldest job."], on: ["work"], o: {"mem":{"l":"Work and watch","c":["newsletter 5,000 jobs, then a ticket, one queue","the ticket is number 5,001","an hour late"],"hl":[2]}},
+      f: [["work","mem","good","the ticket is number 5,001"]], note: "@task(queue_name=\"urgent\", priority=50) def send_tickets(…): …", m: ["newsletter 5,000 jobs, then a ticket, one queue","the ticket is number 5,001","an hour late"] },
+    { tag: "CONCEPT", n: "Is it ready yet?", h: "How does the browser learn of it?", 
+      p: ["The page says “Your tickets are being prepared”. The simplest way is **polling**: every two seconds the browser asks `GET /bookings/17/status/`. That is unspectacular and right in most cases. With 200 waiting visitors it is 100 small requests a second. Second, **server-sent events**: one response that never ends, in which the server writes lines `data: ready`. It goes only from server to browser, and the browser connects again by itself.",
+          "With SSE each visitor holds a connection. A synchronous worker would be occupied by it completely, so this needs ASGI and an async generator in a `StreamingHttpResponse`. Third, **websockets**: both sides may send at any time. They are right for a chat, for seats that several people choose at once, for games. For “ready” they are too much. Django itself speaks no websockets; for that there is Channels."],
+      c: ["key","Polling first, SSE for messages from the server, websockets only if both sides talk."], on: ["live"], o: {"mem":{"l":"Is it ready yet?","c":["“PDF is ready”, once, after 5 s","polling every 2 s","three requests, no new technology"],"hl":[2]}},
+      f: [["live","mem","good","polling every 2 s"]], note: "StreamingHttpResponse(events(), content_type=\"text/event-stream\")", m: ["“PDF is ready”, once, after 5 s","polling every 2 s","three requests, no new technology"], hub: [["rest","websockets-sse"]] },
+    { tag: "THEORY", n: "Channels", h: "What is a consumer?", 
+      p: ["Channels extends Django by websockets. An ASGI server such as Daphne or Uvicorn takes the connection, a `ProtocolTypeRouter` sends HTTP to Django as before and websockets to a **consumer**. That is a class with `connect`, `receive_json` and `disconnect`, one object per connection. Wrap it with `AuthMiddlewareStack`, so that `self.scope[\"user\"]` is known, and with `AllowedHostsOriginValidator`, since the same-origin rule of the browser does **not** hold for websockets.",
+          "Many visitors look at the seating plan of the same evening. They sit in different processes, on different servers. So there are **groups**: each consumer joins `show_17`, and whoever sends to the group reaches them all. The messages run through a **channel layer**, usually Redis. `InMemoryChannelLayer` only works within one process. A message to a method is chosen by its type: `{\"type\": \"seat.taken\"}` calls `seat_taken`."],
+      c: ["key","A consumer is one connection. Groups reach all, and need Redis between the processes."], on: ["live"], o: {"mem":{"l":"Channels","c":["Ada takes seat C4 in process 1","group_send(\"show_17\", …) via Redis","Ben in process 3 sees it grey"],"hl":[2]}},
+      f: [["live","mem","good","group_send(\"show_17\", …) via Redis"]], note: "await self.channel_layer.group_send(\"show_17\", {\"type\": \"seat.taken\", \"seat\": \"C4\"})", m: ["Ada takes seat C4 in process 1","group_send(\"show_17\", …) via Redis","Ben in process 3 sees it grey"] },
+    { tag: "PROBLEM", n: "The lost message", h: "What if the connection breaks?", 
+      p: ["In the train Ben’s connection breaks for eight seconds. During this time three seats are taken. The channel layer keeps nothing for him: who is not there gets nothing, and if a consumer reads too slowly, messages are dropped as well. After the reconnection his plan shows seats as free that have long been sold. A live connection is a **messenger, not a memory**.",
+          "So the truth stays in the database. On connecting the consumer first sends the whole state, then the changes, each with a number. If a number is missing, the client asks for the whole state again. And whether a seat is really free is decided only when booking, by a constraint in the database, never by the colour in the browser. The same goes for sending: do it after the commit, or everybody sees a seat as taken that a rollback has set free again."],
+      c: ["warn","Messages may get lost. On connecting send the whole state, and let the database decide."], bad: ["live"], o: {"mem":{"l":"The lost message","c":["offline for 8 s, three messages","nobody stores them for Ben","plan is wrong until the state is sent again"],"hl":[2]}},
+      f: [["live","mem","bad","nobody stores them for Ben"]], note: "async def connect(self): await self.accept(); await self.send_json(await plan(self.show))", m: ["offline for 8 s, three messages","nobody stores them for Ben","plan is wrong until the state is sent again"] },
+    { tag: "RECAP", n: "Out of the request", h: "What do you take along?", 
+      p: ["The request does only what the answer needs. The rest becomes a task: a function at module level, called with ids, enqueued after the commit. Django 6 gives you the interface, and a package gives you the queue and the worker. The queue delivers at least once, so the task must bear repetition. It tries again with growing distances, and somebody watches the age of the oldest job.",
+          "For the way back take the simplest thing that is enough: ask again, server-sent events, websockets. Whatever you send live may get lost, so the truth lies in the database. In all of this new places have come up where something can go wrong between two processes. How you test that, together with all the rest, without waiting minutes for the tests, is the topic of the next lesson."],
+      c: ["key","Id, after the commit, repeatable, watched. And live messages are hints, not truth."], on: ["queue"], o: {"mem":{"l":"Out of the request","c":["book → commit → enqueue → worker → mark as mailed","browser asks for the status","“Your tickets are ready”"],"hl":[2]}},
+      f: [["queue","mem","good","browser asks for the status"]], note: "on_commit(partial(task.enqueue, pk)) · if not …filter(mailed_at=None).update(…): return", m: ["book → commit → enqueue → worker → mark as mailed","browser asks for the status","“Your tickets are ready”"],
+      table: [["Question","Answer","If you forget it"],["When to enqueue?","after the commit","DoesNotExist, mail without a booking"],["What to hand over?","id, plain values","old state, TypeError"],["Runs twice?","mark, set, key","two mails, two charges"],["Fails?","backoff, limited, message","lost silently"],["Which backend?","table, then Celery","default works in the request"],["Is it alive?","age of the oldest job","noticed by customers"],["Way back?","polling, SSE, websocket","connections nobody needs"]] },
+  ],
+  code: { title: 'PYTHON', name: "table_queue.py", lib: "Django 6.1", src: `# The tasks framework with its default backend, and a small real queue in a table with a worker of its own
+import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TASKS={"default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}, "table": {"BACKEND": f"{__name__}.TableBackend", "QUEUES": ["default", "urgent"]}})
+django.setup()
+from django.db import connection, models
+import logging
+from datetime import timedelta
+from functools import partial
+from django.db import transaction
+from django.tasks import task, TaskResult, TaskResultStatus as S
+from django.tasks.backends.base import BaseTaskBackend
+from django.utils import timezone
+from django.utils.crypto import get_random_string
+from django.utils.module_loading import import_string
+logging.disable()
+
+class Booking(models.Model):
+    guest = models.TextField(); mailed_at = models.DateTimeField(null=True)
+class Job(models.Model):
+    path, queue, args = models.TextField(), models.TextField(), models.JSONField()
+    priority, attempts, status = models.IntegerField(), models.IntegerField(default=0), models.TextField(default="ready")
+    run_after = models.DateTimeField(null=True)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class TableBackend(BaseTaskBackend):                                  # a job is a row
+    supports_defer = supports_priority = True
+    def enqueue(self, task, args, kwargs):
+        self.validate_task(task)
+        result = TaskResult(task=task, id=get_random_string(32), status=S.READY, enqueued_at=timezone.now(), started_at=None, finished_at=None,
+                            last_attempted_at=None, args=args, kwargs=kwargs, backend=self.alias, errors=[], worker_ids=[])
+        Job.objects.create(path=task.module_path, queue=task.queue_name, args=result.args, priority=task.priority, run_after=task.run_after)
+        return result
+def work(now, max_attempts=3):                                        # what db_worker does in an endless loop
+    ready = Job.objects.filter(models.Q(run_after=None) | models.Q(run_after__lte=now), status="ready").order_by("-priority", "pk")
+    while job := ready.first():                                       # PostgreSQL: select_for_update(skip_locked=True)
+        job.attempts += 1
+        try: print(f"   {job.path.split('.')[-1]}{tuple(job.args)}, attempt {job.attempts}:", import_string(job.path).call(*job.args)); job.status = "done"
+        except ConnectionError as e:
+            job.status = "failed" if job.attempts == max_attempts else "ready"
+            job.run_after = now + timedelta(seconds=10 * 2 ** job.attempts); print("  ", e, "→", job.status)
+        job.save()
+
+@task
+def total(prices): return {"sum": sum(prices), "kind": type(prices).__name__}
+@task
+def broken(): raise ValueError("no paper")
+r = total.enqueue((18, 24)); print("immediate:", r.status, r.return_value, "| attempts", r.attempts)
+r = broken.enqueue(); print("error stays inside:", r.status, r.errors[0].exception_class.__name__)
+try: total.enqueue([Booking(guest="Ada")])
+except TypeError as e: print("object:", type(e).__name__)
+
+mails, down = [], [True]
+@task(backend="table", queue_name="urgent", priority=50)
+def send_tickets(pk):
+    if down and down.pop(): raise ConnectionError("mail server is busy")
+    if not Booking.objects.filter(pk=pk, mailed_at=None).update(mailed_at=timezone.now()): return "already sent"
+    mails.append(pk); return "sent"
+@task(backend="table")
+def newsletter(n): return "sent"
+newsletter.enqueue(1)
+with transaction.atomic():
+    ada = Booking.objects.create(guest="Ada"); transaction.on_commit(partial(send_tickets.enqueue, ada.pk))
+    print("inside the transaction, jobs:", Job.objects.count())
+print("after the commit, jobs:", Job.objects.count())
+try:
+    with transaction.atomic():
+        ben = Booking.objects.create(guest="Ben"); transaction.on_commit(partial(send_tickets.enqueue, ben.pk)); raise RuntimeError
+except RuntimeError: print("rolled back, jobs:", Job.objects.count())
+now = timezone.now(); work(now); print("20 seconds later:"); work(now + timedelta(seconds=21))
+Job.objects.filter(path__endswith="send_tickets").update(status="ready"); print("the same job once more:"); work(now + timedelta(hours=1))
+print("mails:", mails)`, out: `immediate: SUCCESSFUL {'sum': 42, 'kind': 'list'} | attempts 1
+error stays inside: FAILED ValueError
+object: TypeError
+inside the transaction, jobs: 1
+after the commit, jobs: 2
+rolled back, jobs: 2
+   mail server is busy → ready
+   newsletter(1,), attempt 1: sent
+20 seconds later:
+   send_tickets(1,), attempt 2: sent
+the same job once more:
+   send_tickets(1,), attempt 3: already sent
+mails: [1]
+` },
+  codes: [{ title: 'PYTHON', name: "groups.py", src: `# Workers that die, backoff with chance, and live groups with numbered messages (standard library)
+import asyncio, random
+def deliver(jobs, task, dies):                                        # at least once: a job goes only after “done”
+    queue, runs = list(jobs), 0
+    while queue:
+        runs += 1; task(queue[0])
+        if runs in dies: continue                                     # the worker died before it could confirm
+        queue.pop(0)
+    return runs
+sent, marked = [], set()
+def careless(pk): sent.append(pk)
+def careful(pk):
+    if pk not in marked: marked.add(pk); sent.append(pk)
+for task in (careless, careful): sent.clear(); print(task.__name__, "runs", deliver([17, 18, 19], task, dies={2}), "mails", sent)
+
+random.seed(3)
+print("backoff:", [min(600, 10 * 2 ** n) for n in range(8)])
+def busiest(times): times = [int(t) for t in times]; return max(times.count(t) for t in set(times))
+print("500 jobs come back, most in one second: fixed", busiest([40] * 500), "| with chance", busiest(random.uniform(0, 40) for _ in range(500)))
+
+class Layer:                                                          # like a channel layer: groups, limited, no memory
+    def __init__(self, capacity=3): self.groups, self.capacity = {}, capacity
+    def join(self, group): box = asyncio.Queue(self.capacity); self.groups.setdefault(group, set()).add(box); return box
+    def leave(self, group, box): self.groups[group].discard(box)
+    def send(self, group, message):
+        for box in self.groups.get(group, ()):
+            if not box.full(): box.put_nowait(message)                # full: this message is lost
+class Show:
+    def __init__(self, layer): self.taken, self.number, self.layer = set(), 0, layer
+    def take(self, seat): self.taken.add(seat); self.number += 1; self.layer.send("show_17", (self.number, seat))
+class Visitor:
+    def __init__(self, show): self.show, self.loads = show, 0; self.connect()
+    def connect(self): self.box = self.show.layer.join("show_17"); self.load()
+    def load(self): self.seen, self.number, self.loads = set(self.show.taken), self.show.number, self.loads + 1
+    def read(self):
+        while not self.box.empty():
+            number, seat = self.box.get_nowait()
+            if number > self.number + 1: return self.load()           # a number is missing: whole state again
+            if number == self.number + 1: self.seen.add(seat); self.number = number
+async def evening():
+    show = Show(Layer()); ada, ben = Visitor(show), Visitor(show)
+    show.take("C4"); ada.read(); ben.read(); print("both see:", ada.seen, ben.seen)
+    show.layer.leave("show_17", ben.box); show.take("C5"); show.take("C6"); ada.read()
+    print("Ben was offline:", sorted(ada.seen - ben.seen), "missing"); show.layer.groups["show_17"].add(ben.box)
+    show.take("C7"); ben.read(); print("next message, gap noticed:", sorted(ben.seen), "| whole state loaded", ben.loads, "times")
+asyncio.run(evening())`, out: `careless runs 4 mails [17, 18, 18, 19]
+careful runs 4 mails [17, 18, 19]
+backoff: [10, 20, 40, 80, 160, 320, 600, 600]
+500 jobs come back, most in one second: fixed 500 | with chance 20
+both see: {'C4'} {'C4'}
+Ben was offline: ['C5', 'C6'] missing
+next message, gap noticed: ['C4', 'C5', 'C6', 'C7'] | whole state loaded 2 times
+` }, { title: 'PYTHON', name: "live.py", norun: true, src: `# settings: pip install django-tasks-db, then: python manage.py db_worker
+INSTALLED_APPS += ["django_tasks_db"]
+TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend", "QUEUES": ["default", "urgent"]}}
+
+# box_office/tasks.py
+@task(queue_name="urgent")
+def send_tickets(booking_id):
+    booking = Booking.objects.filter(pk=booking_id).first()           # newest state
+    if booking is None: return
+    if not Booking.objects.filter(pk=booking_id, mailed_at=None).update(mailed_at=timezone.now()): return
+    booking.send_mail()
+
+# the same in Celery
+@shared_task(autoretry_for=(ConnectionError,), retry_backoff=10, retry_backoff_max=600, max_retries=6, acks_late=True)
+def send_tickets(booking_id): ...
+send_tickets.delay_on_commit(booking.pk)                              # since Celery 5.4
+
+# asgi.py with Channels: pip install channels channels-redis daphne
+application = ProtocolTypeRouter({
+    "http": get_asgi_application(),
+    "websocket": AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter([path("ws/shows/<int:pk>/", SeatConsumer.as_asgi())])))})
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer", "CONFIG": {"hosts": [REDIS_URL]}}}
+
+class SeatConsumer(AsyncJsonWebsocketConsumer):
+    async def connect(self):
+        if not self.scope["user"].is_authenticated: return await self.close(code=4401)
+        self.group = f"show_{self.scope['url_route']['kwargs']['pk']}"
+        await self.channel_layer.group_add(self.group, self.channel_name)
+        await self.accept()
+        await self.send_json(await whole_plan(self.group))            # state first, then changes
+    async def disconnect(self, code):
+        if hasattr(self, "group"): await self.channel_layer.group_discard(self.group, self.channel_name)
+    async def seat_taken(self, event):                                # type "seat.taken"
+        await self.send_json({"n": event["n"], "seat": event["seat"]})
+
+# from normal code, after the commit
+transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(f"show_{show.pk}", {"type": "seat.taken", "n": n, "seat": "C4"}))` }],
+  quiz: [["Django 6 without any setting for TASKS. What does send_tickets.enqueue(17) do?",["It puts the job into the database for a worker","It runs the task at once, and returns only then","It starts a thread"],1,"The default is ImmediateBackend. A queue and a worker come from a package."],["A worker sometimes reports DoesNotExist, but the booking is there later. The cause?",["The job was enqueued before the commit","The queue has lost the id","The worker uses an old version of Python"],0,"transaction.on_commit() solves it, or a queue in the same database."],["Why must a task bear being run twice?",["Because Django calls every task twice","Because a worker can die after the work and before the confirmation","Because two users can click"],1,"The queue delivers at least once. The task checks whether the work is already done."]],
+  cheat: ["`@task` from `django.tasks`, `task.enqueue(17)`, `task.using(priority=50, run_after=…)`. Arguments: JSON only.","Django contains only `ImmediateBackend` (default, works at once) and `DummyBackend`. Queue + worker: `django-tasks-db`, `db_worker`.","`transaction.on_commit(partial(task.enqueue, pk))`; Celery: `delay_on_commit`.","Hand over the id, load the newest state, end quietly if the row is gone. Small jobs, new parameters with a default.","At least once: `if not …filter(mailed_at=None).update(mailed_at=now()): return`.","Retry: 10, 20, 40, 80 s + chance, limited, only for passing errors. A timeout on every call to the outside.","Watch: age of the oldest job, number of failed ones. Restart workers on deployment. Separate queue for urgent work.","Way back: polling, then SSE (ASGI), then websockets (Channels + Redis). Whole state on connecting, then numbered changes."],
+}),
+/* == end django-tasks-channels == */
 };

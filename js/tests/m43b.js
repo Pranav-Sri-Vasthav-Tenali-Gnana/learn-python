@@ -1740,4 +1740,363 @@ class Smooth:
         return entry["value"]`],
 ],
 /* == end django-caching == */
+/* == django-tasks-channels == */
+'django-tasks-channels': [
+  ["m", "Which work must stay in the request?", ["Making the PDF","Sending the mail","Saving the booking the answer speaks about","Informing the accounting"], 2, "Only what the answer needs. Everything else may follow later."],
+  ["m", "What does Django 6 contain for tasks?", ["The interface, a backend that works at once, and a dummy","A queue in Redis and a worker","A complete copy of Celery","Only the decorator, without a backend"], 0, "Queue and worker come from a package such as `django-tasks-db`."],
+  ["m", "What happens by default when a task raises an exception?", ["`enqueue` raises it","The transaction is rolled back","The task is repeated three times","It stands in `result.errors`, and the status is `FAILED`"], 3, "Nobody notices unless you look there or into the log."],
+  ["m", "Why is `task.enqueue(booking)` refused?", ["Because `booking` is not saved","Because arguments must be JSON","Because tasks take no arguments","Because the model is too large"], 1, "Hand over `booking.pk` and load the row in the task."],
+  ["m", "Where must a task function be defined?", ["In a class","In `views.py`","At module level","Within another function"], 2, "The worker finds it by its path, `box_office.tasks.send_tickets`."],
+  ["m", "A worker reports `DoesNotExist` for a booking that you can see. What was wrong?", ["The job was enqueued before the commit","The id was a text","The worker needs more memory","The database is read-only"], 0, "Before the commit only your own transaction sees the row."],
+  ["m", "What is the advantage of a queue in the same database?", ["It is faster than Redis","It needs no worker","Jobs cannot fail","Job and booking are saved in the same transaction: both or neither"], 3, "The gap between commit and enqueue disappears."],
+  ["m", "What is an outbox?", ["A folder for sent mails","A table in which the message is stored in the same transaction, before it goes to the queue","The list of failed jobs","A channel layer"], 1, "A second step carries the rows to the queue and repeats that if necessary."],
+  ["m", "Why load the row in the task instead of handing over its values?", ["It saves memory in Redis","JSON knows no numbers","Then the task sees the newest state","Otherwise the worker needs a login"], 2, "If the old state matters, for example the price paid, hand over exactly this value."],
+  ["m", "What does “at least once” mean?", ["A job may run several times, but is not lost","A job runs exactly once","A job runs at most once","A job runs at least every minute"], 0, "The worker can die after the work and before the confirmation."],
+  ["m", "Which statement can be repeated without harm?", ["`count += 1`","`send_mail(...)`","`balance -= 18`","`status = \"paid\"`"], 3, "Setting is idempotent, adding is not."],
+  ["m", "What does `filter(pk=pk, mailed_at=None).update(mailed_at=now())` return the second time?", ["`None`","`0`","`1`","It raises an exception"], 1, "The number tells you whether you were the first. Everything happens in one SQL statement."],
+  ["m", "Why does backoff need chance?", ["Because timers are inaccurate","To make guessing harder","So that 500 failed jobs do not all return in the same second","Because the interface demands it"], 2, "Otherwise the recovering neighbour is knocked over again."],
+  ["m", "Which error should **not** be repeated?", ["An invalid mail address","A timeout","A 503 of the neighbour","A broken connection"], 0, "It will be just as invalid in ten minutes."],
+  ["m", "What does `SKIP LOCKED` do for a queue in a table?", ["It deletes finished jobs","It sorts by priority","It makes the table faster to write","Two workers never take the same row, and neither waits for the other"], 3, "SQLite does not know it, so only one worker is safe there."],
+  ["m", "When does Celery confirm a job by default?", ["After successful work","Before the function runs","When the result is read","Never"], 1, "With `acks_late=True` it does so afterwards. Then the task must bear repetition."],
+  ["m", "Which number shows best that the queue is stuck?", ["The number of all jobs ever","The length of the queue","The age of the oldest waiting job","The memory of the worker"], 2, "500 short jobs are gone in ten seconds; an age that keeps rising is an alarm."],
+  ["m", "Ada waits for a PDF that takes five seconds. What do you build first?", ["Polling of a status address every two seconds","A websocket with Channels","A longer timeout","A second server"], 0, "Three small requests are the simplest solution."],
+  ["m", "What does a channel layer do with messages for a visitor who is offline?", ["It keeps them for a day","It sends them by mail","It stores them in the database","Nothing, they are lost for this visitor"], 3, "That is why the consumer sends the whole state on connecting."],
+  ["m", "Why does a websocket need `AllowedHostsOriginValidator`?", ["For compression","Foreign pages could otherwise open it with the visitor’s cookie","Because Redis demands it","To count the connections"], 1, "The same-origin rule of the browser does not stop websockets."],
+  ["o", `import json
+def enqueue(*args): return json.loads(json.dumps(args))
+a = enqueue((18, 24), {1: "x"})
+try: enqueue({1, 2}); b = "ok"
+except TypeError: b = "TypeError"
+print(a, b)`, ["[(18, 24), {1: 'x'}] ok","[[18, 24], {1: 'x'}] TypeError","[[18, 24], {'1': 'x'}] TypeError","[[18, 24], {'1': 'x'}] ok"], 2, "Tuples become lists, keys become texts, and a set does not go at all."],
+  ["o", `sent = []
+def run(jobs, dies_after):
+    jobs, n = list(jobs), 0
+    while jobs:
+        n += 1; sent.append(jobs[0])
+        if n != dies_after: jobs.pop(0)
+run([1, 2, 3], 2)
+print(sent)`, ["[1, 2, 2, 3]","[1, 2, 3]","[1, 3]","[1, 1, 2, 3]"], 0, "In the second run the worker dies before the confirmation, so job 2 comes again."],
+  ["o", `row = {"mailed": None}
+def claim(now):
+    if row["mailed"] is None: row["mailed"] = now; return 1
+    return 0
+out = []
+for now in (10, 11, 12):
+    if not claim(now): out.append("skip"); continue
+    out.append("mail")
+print(out, row["mailed"])`, ["['mail', 'mail', 'mail'] 12","['skip', 'mail', 'skip'] 11","['mail', 'skip', 'skip'] 12","['mail', 'skip', 'skip'] 10"], 3, "Only the first one changes the row."],
+  ["o", `def delay(n, base=10, top=100): return min(top, base * 2 ** n)
+print([delay(n) for n in range(6)], sum(delay(n) for n in range(3)))`, ["[10, 20, 40, 80, 160, 320] 70","[10, 20, 40, 80, 100, 100] 70","[20, 40, 80, 100, 100, 100] 140","[10, 20, 30, 40, 50, 60] 60"], 1, "It doubles each time, up to the upper limit."],
+  ["o", `jobs, hooks, rows = [], [], []
+def booking(pk, ok):
+    mine = [lambda: jobs.append(pk)]
+    if ok: rows.append(pk); [h() for h in mine]
+def careless(pk, ok):
+    jobs.append(pk)
+    if ok: rows.append(pk)
+booking(1, True); booking(2, False); careless(3, False)
+print(rows, jobs)`, ["[1] [1, 3]","[1] [1, 2, 3]","[1, 3] [1, 3]","[1] [1]"], 0, "Job 3 belongs to a booking that was rolled back."],
+  ["o", `from collections import deque
+class Box(deque): pass
+boxes = {"ada": Box(maxlen=None), "ben": Box()}
+def send(m):
+    for name, b in boxes.items():
+        if len(b) < 2: b.append(m)
+send(1); send(2); boxes["ada"].popleft(); send(3)
+print(list(boxes["ada"]), list(boxes["ben"]))`, ["[2, 3] [1, 2, 3]","[1, 2, 3] [1, 2]","[2, 3] [1, 2]","[2, 3] [2, 3]"], 2, "Ben reads too slowly, his box is full, and message 3 is lost for him."],
+  ["o", `import heapq
+q = []
+for n, (prio, name) in enumerate([(0, "news"), (50, "ticket"), (0, "report"), (50, "refund")]): heapq.heappush(q, (-prio, n, name))
+print([heapq.heappop(q)[2] for _ in range(3)])`, ["['news', 'ticket', 'report']","['refund', 'ticket', 'news']","['ticket', 'news', 'refund']","['ticket', 'refund', 'news']"], 3, "High priority first, and within the same one in order of arrival."],
+  ["o", `from django.conf import settings
+settings.configure()
+from django.tasks import task
+@task
+def add(a, b): return a, b
+r = add.enqueue(1, b=(2, 3))
+print(r.status, r.return_value, r.is_finished, r.attempts)`, ["READY None False 0","SUCCESSFUL [1, [2, 3]] True 1","SUCCESSFUL (1, (2, 3)) True 1","RUNNING None False 1"], 1, "The default backend has already finished when `enqueue` returns, and tuples have become lists.", {"lib":"Django 6.1"}],
+  ["o", `import logging
+from django.conf import settings
+settings.configure(); logging.disable()
+from django.tasks import task
+@task
+def bad(): return 1 / 0
+r = bad.enqueue()
+try: r.return_value
+except ValueError as e: text = str(e)
+print(r.status, len(r.errors), r.errors[0].exception_class.__name__, text)`, ["FAILED 1 ZeroDivisionError Task failed","FAILED 1 ZeroDivisionError division by zero","SUCCESSFUL 0 None None","FAILED 3 ZeroDivisionError Task failed"], 0, "The exception stays in the result. Only reading `return_value` complains.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}})
+from django.tasks import task, default_task_backend as backend
+ran = []
+@task
+def mail(pk): ran.append(pk)
+r = mail.enqueue(17)
+print(ran, r.status, [(x.task.name, x.args) for x in backend.results])`, ["[17] SUCCESSFUL [('mail', [17])]","[] READY []","[] READY [('mail', [17])]","[] FAILED [('mail', [17])]"], 2, "The dummy carries out nothing and remembers the calls: practical in tests.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure()
+from django.tasks import task
+from django.tasks.exceptions import InvalidTask
+@task(priority=5)
+def mail(pk): return pk
+out = [mail.priority, mail.using(priority=50).priority, mail.priority]
+try: mail.using(priority=500)
+except InvalidTask: out.append("InvalidTask")
+print(out, mail.name, mail.call(3))`, ["[5, 50, 50, 'InvalidTask'] mail 3","[5, 50, 5] mail 3","[5, 5, 5, 'InvalidTask'] mail None","[5, 50, 5, 'InvalidTask'] mail 3"], 3, "`using` gives a new task and leaves the old one. Allowed are −100 to 100. `call` runs the function directly.", {"lib":"Django 6.1"}],
+  ["o", `from datetime import datetime
+from django.conf import settings
+settings.configure()
+from django.tasks import task
+from django.tasks.exceptions import InvalidTask
+def outer():
+    @task
+    def inner(): pass
+@task
+def later(): pass
+out = []
+for f in (outer, lambda: later.using(run_after=datetime(2027, 1, 1)), lambda: later.using(queue_name="urgent")):
+    try: f(); out.append("ok")
+    except InvalidTask as e: out.append(str(e).split()[0])
+print(out)`, ["['ok', 'ok', 'ok']","['Task', 'Backend', 'Queue']","['ok', 'Backend', 'Queue']","['Task', 'ok', 'ok']"], 1, "Functions within functions cannot be found by a worker, the default backend cannot postpone, and queues must be entered in `QUEUES`.", {"lib":"Django 6.1"}],
+  ["t", "How do you decide what goes into a background task?", "I ask what the answer to the user needs. Saving the booking must succeed before I say so; PDF, mail and other systems can follow. Reasons to move work out are long duration, a neighbour that may fail, and the wish to repeat it. In return the user learns the result later, errors are no longer visible directly, and there is a worker to operate. For work of a few milliseconds a task is not worth it. And if the user has to wait for the result anyway, I also need a way back, usually polling."],
+  ["t", "What does the tasks framework in Django 6 give you, and what not?", "It gives a common interface: the decorator task, enqueue, a TaskResult with status, errors and return value, priority, queue name and run_after, and the setting TASKS that chooses the backend. So libraries can offer tasks without choosing a queue for me. It does not contain a real queue or a worker: the default runs the task immediately in the request, the dummy only records it. It has no setting for retries, no schedules and no chains. For operation I add a package such as django-tasks-db, or keep Celery if I need those."],
+  ["t", "Why should you enqueue after the commit, and what is still not solved by that?", "Before the commit other connections do not see the row, so a quick worker finds nothing; and after a rollback a job would exist for something that never happened. transaction.on_commit solves both. What remains is the moment between the commit and the call of the queue: if the process dies there, the booking exists, but no job. If that is not acceptable, the job is written into a table in the same transaction, either because the queue itself lies in this database or as an outbox that a second process empties."],
+  ["t", "What does idempotent mean for a task, and how do you achieve it?", "Running it twice has the same effect as running it once. That is necessary because queues deliver at least once: a worker can die after the work, before the confirmation. I set values instead of adding, I claim the work with an update that contains the old state in its filter and look at the number of changed rows, and I give external services an idempotency key. For mails a small gap remains; I choose whether losing one or sending two is worse, and mark before or after accordingly."],
+  ["t", "How do you set up retries sensibly?", "Only for errors that pass, such as timeouts, broken connections, 429 and 503; a wrong address fails at once. The distance doubles, for example from 10 seconds to a limit of 10 minutes, with a random part, so that many jobs do not return together. The number is limited, and after that the job is marked as failed and somebody is told. Each call to the outside has a timeout, or a silent server blocks the worker. And the task must be idempotent, as each repetition may meet half-finished work."],
+  ["t", "Database table, RQ or Celery: how do you choose?", "I start with a table in PostgreSQL: no new service, job and data in one transaction, some hundred jobs per second with SKIP LOCKED, and I can look at it with SQL. RQ is small and simple if Redis is there anyway. Celery is worth it for schedules, chains, rate limits and thousands of jobs per second, but it wants a broker, several processes and knowledge of its defaults, such as confirming before the work. Since my code uses the task interface of Django, a later change mostly concerns the settings."],
+  ["t", "How do you operate workers?", "As processes of their own, started and restarted by systemd or the container platform. On SIGTERM they finish the current job and take no new one. With each deployment they are restarted, and because old jobs may still wait, new parameters get defaults and functions keep their old name for a release. Urgent and slow work have separate queues. I watch the age of the oldest waiting job and the number of failed ones, with alarms, and delete finished rows after some days. A small heartbeat task shows that the whole chain works."],
+  ["t", "Polling, server-sent events or websockets: when do you take which?", "Polling when a result comes once and a second does not matter: no new technology, works everywhere. Server-sent events when the server sends messages again and again and the client only listens, such as progress or notices; the browser reconnects by itself, but every visitor holds a connection, so I need ASGI. Websockets when both sides send often, for a chat or common editing. They cost the most: Channels, Redis between processes, own rules for login, origin and reconnection. I begin with the simplest that is enough."],
+  ["t", "How do you build a live seating plan that is still right after a broken connection?", "The truth is in the database. When a visitor connects, the consumer joins the group first and then sends the complete state with a number. After each commit a message with the next number goes to the group. If the client sees that a number is missing, or reconnects, it loads the whole state again, since the channel layer keeps nothing for absent ones and drops messages for slow ones. Whether a seat is free is decided by a unique constraint when booking, and the loser gets a clear message."],
+  ["t", "What do you check about security with websockets?", "The browser does not apply the same-origin rule to websockets and sends the cookies along, so I check the Origin header, in Channels with AllowedHostsOriginValidator. The user comes from the session by AuthMiddlewareStack, and connect rejects strangers. For each message I check rights and form again, since a connection may live for hours and the user may have been blocked in the meantime. I limit size and number of messages. No token stands in the address, since addresses land in logs. And it runs only over wss."],
+  ["c", "A queue with retries", "Write the class `Queue(clock, tasks, max_attempts=3, base=10)`. `tasks` is a dict from name to function. `enqueue(name, *args, priority=0, delay=0)` returns a number from 1 and stores a job; an unknown name raises `KeyError`. `step()` takes the next job that is due (`clock() >= due time`): highest priority first, then the earliest due time, then the smallest number; it carries it out and returns the number, or `None` if nothing is due. If the function raises `Again`, the job is due again after `base * 2 ** (attempts - 1)` seconds, but after `max_attempts` attempts it is `\"failed\"`; every other exception makes it `\"failed\"` at once. `status(n)` returns `(status, attempts)` with `\"ready\"`, `\"done\"` or `\"failed\"`. `oldest()` returns how many seconds ago the oldest waiting job **became due for the first time** (0 if none is due). `retry_failed()` makes all failed ones ready again at once, with 0 attempts, and returns their number.", `class Again(Exception): pass
+
+class Queue:
+    def __init__(self, clock, tasks, max_attempts=3, base=10): self.clock, self.tasks, self.jobs = clock, tasks, []
+    def enqueue(self, name, *args, priority=0, delay=0): self.jobs.append((name, args)); return len(self.jobs)
+    def step(self):
+        name, args = self.jobs.pop(0)
+        self.tasks[name](*args)
+        return 1`, `now, log, fail = 0, [], []
+def mail(x):
+    log.append(x)
+    if x in fail: raise Again
+def bad(): raise ValueError
+q = Queue(lambda: now, {"mail": mail, "bad": bad})
+assert q.step() is None and q.oldest() == 0
+a, b, c, d = q.enqueue("mail", "a"), q.enqueue("mail", "b", priority=5), q.enqueue("mail", "c", delay=20), q.enqueue("mail", "d")
+assert (a, b, c, d) == (1, 2, 3, 4) and [q.step() for _ in range(4)] == [2, 1, 4, None] and log == ["b", "a", "d"]
+assert q.status(1) == ("done", 1) and q.status(3) == ("ready", 0) and q.oldest() == 0
+now = 27; assert q.oldest() == 7 and q.step() == 3 and q.oldest() == 0
+e = q.enqueue("bad"); assert q.step() == e and q.status(e) == ("failed", 1)
+fail.append("x"); f = q.enqueue("mail", "x"); assert q.step() == f and q.status(f) == ("ready", 1) and q.step() is None
+now = 36.9; assert q.step() is None; now = 37; assert q.oldest() == 10 and q.step() == f; now = 56; assert q.step() is None
+now = 57; assert q.step() == f and q.status(f) == ("failed", 3) and q.step() is None
+fail.clear(); assert q.retry_failed() == 2 and q.status(f) == ("ready", 0); assert [q.step(), q.step()] == [e, f] and q.status(f) == ("done", 1)
+try: q.enqueue("nix")
+except KeyError: pass
+else: raise AssertionError("unknown task")
+g = q.enqueue("mail", "g", delay=5); h = q.enqueue("mail", "h", delay=1); now = 100; assert q.step() == h and q.step() == g`, `class Again(Exception): pass
+
+class Queue:
+    def __init__(self, clock, tasks, max_attempts=3, base=10):
+        self.clock, self.tasks, self.max, self.base, self.jobs = clock, tasks, max_attempts, base, {}
+
+    def enqueue(self, name, *args, priority=0, delay=0):
+        self.tasks[name]
+        n, due = len(self.jobs) + 1, self.clock() + delay
+        self.jobs[n] = {"n": n, "name": name, "args": args, "priority": priority, "due": due, "first": due, "status": "ready", "attempts": 0}
+        return n
+
+    def _due(self):
+        return [j for j in self.jobs.values() if j["status"] == "ready" and self.clock() >= j["due"]]
+
+    def step(self):
+        due = self._due()
+        if not due:
+            return None
+        job = min(due, key=lambda j: (-j["priority"], j["due"], j["n"]))
+        job["attempts"] += 1
+        try:
+            self.tasks[job["name"]](*job["args"])
+            job["status"] = "done"
+        except Again:
+            if job["attempts"] >= self.max:
+                job["status"] = "failed"
+            else:
+                job["due"] = self.clock() + self.base * 2 ** (job["attempts"] - 1)
+        except Exception:
+            job["status"] = "failed"
+        return job["n"]
+
+    def status(self, n):
+        return self.jobs[n]["status"], self.jobs[n]["attempts"]
+
+    def oldest(self):
+        return max((self.clock() - j["first"] for j in self._due()), default=0)
+
+    def retry_failed(self):
+        failed = [j for j in self.jobs.values() if j["status"] == "failed"]
+        for j in failed:
+            j.update(status="ready", attempts=0, due=self.clock(), first=self.clock())
+        return len(failed)`],
+  ["c", "The outbox", "Write the class `Shop(send)`, a tiny database with an outbox. `transaction()` is a context manager; within it `book(guest)` stores a booking and in the **same** transaction a message, and returns the id (from 1, numbers of rolled-back bookings may be used again). `book` outside a transaction raises `RuntimeError`, as does a transaction within another. An exception in the block rolls back both and is passed on. `bookings` (dict id → guest) and `waiting` (list of ids) show only committed data, even within the block. `relay(limit=None)` sends waiting messages in order by `send(id)`: a message is removed only after `send` has succeeded; if `send` raises `ConnectionError`, `relay` stops and leaves this message and all later ones. It returns the number of messages sent. `relay` must never run within a transaction (`RuntimeError`).", `from contextlib import contextmanager
+
+class Shop:
+    def __init__(self, send): self.send, self.bookings, self.waiting = send, {}, []
+    @contextmanager
+    def transaction(self): yield
+    def book(self, guest):
+        self.bookings[len(self.bookings) + 1] = guest
+        self.send(len(self.bookings))
+        return len(self.bookings)
+    def relay(self, limit=None): return 0`, `sent, down = [], []
+def send(pk):
+    if pk in down: raise ConnectionError
+    sent.append(pk)
+s = Shop(send)
+def refuses(f):
+    try: f()
+    except RuntimeError: return True
+    return False
+assert refuses(lambda: s.book("eve"))
+with s.transaction():
+    a, b = s.book("ada"), s.book("ben")
+    assert s.bookings == {} and s.waiting == [] and refuses(s.relay)
+    def nested():
+        with s.transaction(): pass
+    assert refuses(nested)
+    s.book("cem")
+assert (a, b) == (1, 2) and s.bookings == {1: "ada", 2: "ben", 3: "cem"} and s.waiting == [1, 2, 3] and sent == []
+try:
+    with s.transaction(): s.book("dan"); raise KeyError("no seat")
+except KeyError: pass
+else: raise AssertionError("must be passed on")
+assert len(s.bookings) == 3 and s.waiting == [1, 2, 3], "neither booking nor message"
+down.append(2); assert s.relay() == 1 and sent == [1] and s.waiting == [2, 3] and s.relay() == 0
+down.clear(); assert s.relay(limit=1) == 1 and s.waiting == [3] and s.relay() == 1 and sent == [1, 2, 3] and s.relay() == 0
+with s.transaction(): assert s.book("eva") == 4
+assert s.waiting == [4]`, `from contextlib import contextmanager
+
+class Shop:
+    def __init__(self, send):
+        self.send, self.bookings, self.waiting, self.open = send, {}, [], None
+
+    @contextmanager
+    def transaction(self):
+        if self.open is not None:
+            raise RuntimeError("transaction already open")
+        self.open = {}
+        try:
+            yield self
+        except BaseException:
+            self.open = None
+            raise
+        new, self.open = self.open, None
+        self.bookings |= new
+        self.waiting += new
+
+    def book(self, guest):
+        if self.open is None:
+            raise RuntimeError("no transaction")
+        pk = max([0, *self.bookings, *self.open]) + 1
+        self.open[pk] = guest
+        return pk
+
+    def relay(self, limit=None):
+        if self.open is not None:
+            raise RuntimeError("inside a transaction")
+        n = 0
+        while self.waiting and (limit is None or n < limit):
+            try:
+                self.send(self.waiting[0])
+            except ConnectionError:
+                break
+            self.waiting.pop(0)
+            n += 1
+        return n`],
+  ["c", "A live plan without gaps", "Write `Hub(capacity=3)` and `Client(hub)`. The hub keeps a dict `state` and a number. `hub.change(key, value)` changes the state (`None` removes the key), increases the number and puts `(number, key, value)` into the box of every connected client; if a box already holds `capacity` messages, the message is dropped for this client. `Client(hub)` is connected and starts with a copy of the state. `client.read()` works off its box: messages with a number not greater than its own are ignored, the next one is applied, and if one is missing, the client takes the whole state from the hub, empties its box and counts `reloads` up by one. `client.disconnect()`: from now on nothing arrives, its box is emptied; `client.connect()` connects again and takes the whole state (counts as reload too; the first connection does not; calling it while connected does nothing). `client.view` is its state. If messages at the **end** were dropped, `read()` cannot see it; therefore `hub.tick()` sends every connected client `(number, None, None)`, always, even into a full box: it changes nothing, but shows a gap.", `class Hub:
+    def __init__(self, capacity=3): self.state, self.number, self.clients, self.capacity = {}, 0, [], capacity
+    def change(self, key, value):
+        self.state[key] = value
+        for c in self.clients: c.box.append((self.number, key, value))
+    def tick(self): pass
+
+class Client:
+    def __init__(self, hub): self.hub, self.box, self.view, self.reloads = hub, [], hub.state, 0; hub.clients.append(self)
+    def read(self):
+        for n, key, value in self.box: self.view[key] = value`, `h = Hub(); h.change("A1", "ada"); a, b = Client(h), Client(h)
+assert a.view == {"A1": "ada"} and a.reloads == 0
+h.change("A2", "ben"); assert a.view == {"A1": "ada"}, "a copy, not the state itself"
+a.read(); assert a.view == {"A1": "ada", "A2": "ben"} == h.state and a.reloads == 0
+h.change("A1", None); a.read(); assert a.view == {"A2": "ben"} and "A1" not in h.state
+b.disconnect(); h.change("B1", "cem"); b.read(); assert "B1" not in b.view and b.reloads == 0
+b.connect(); assert b.view == h.state and b.reloads == 1; b.connect(); assert b.reloads == 1
+h.change("B2", "dan"); b.read(); assert b.view["B2"] == "dan" and b.reloads == 1
+a.read()
+for i in range(4): h.change(f"C{i}", i)
+a.read(); assert "C3" not in a.view and a.view["C1"] == 1 and a.reloads == 0, "the last one was dropped"
+h.tick(); a.read(); assert a.view == h.state and a.reloads == 1
+h.tick(); a.read(); assert a.reloads == 1, "no gap"
+b.read(); h.change("D", 1); b.read(); assert b.view == h.state and b.reloads == 2
+for i in range(5): h.change("E", i)
+h.tick(); a.read(); assert a.view["E"] == 4 and a.reloads == 2
+h.change("F", 1); c = Client(h); c.read(); assert c.view == h.state and c.reloads == 0 and c.view is not h.state
+a.disconnect(); h.tick(); a.read(); assert "F" not in a.view`, `class Hub:
+    def __init__(self, capacity=3):
+        self.state, self.number, self.clients, self.capacity = {}, 0, [], capacity
+
+    def change(self, key, value):
+        self.number += 1
+        if value is None:
+            self.state.pop(key, None)
+        else:
+            self.state[key] = value
+        for client in self.clients:
+            if len(client.box) < self.capacity:
+                client.box.append((self.number, key, value))
+
+    def tick(self):
+        for client in self.clients:
+            client.box.append((self.number, None, None))
+
+class Client:
+    def __init__(self, hub):
+        self.hub, self.box, self.reloads = hub, [], 0
+        self._join()
+
+    def _join(self):
+        self.hub.clients.append(self)
+        self._load()
+
+    def _load(self):
+        self.box.clear()
+        self.view, self.number = dict(self.hub.state), self.hub.number
+
+    def connect(self):
+        if self not in self.hub.clients:
+            self._join()
+            self.reloads += 1
+
+    def disconnect(self):
+        if self in self.hub.clients:
+            self.hub.clients.remove(self)
+        self.box.clear()
+
+    def read(self):
+        while self.box:
+            number, key, value = self.box.pop(0)
+            missing = number > self.number if key is None else number > self.number + 1
+            if missing:
+                self._load()
+                self.reloads += 1
+                return
+            if key is None or number <= self.number:
+                continue
+            self.number = number
+            if value is None:
+                self.view.pop(key, None)
+            else:
+                self.view[key] = value`],
+],
+/* == end django-tasks-channels == */
 };
