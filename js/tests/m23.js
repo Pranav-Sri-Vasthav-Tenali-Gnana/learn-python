@@ -596,4 +596,161 @@ else: raise AssertionError("give up")`, `def update(store, key, change, tries=5)
     raise RuntimeError(f"{key!r}: too many concurrent changes")`],
 ],
 /* == end atomic-temp-files == */
+/* == subprocess-deep == */
+'subprocess-deep': [
+  ["m", "Why should the command be passed to `subprocess.run` as a list?", ["Each element arrives as exactly one argument, without a shell interpreting it","A list is faster than a text","Texts are forbidden since Python 3","So that Windows can sort them"], 0, "Blanks, semicolons and `$(…)` in a name remain ordinary characters."],
+  ["m", "`subprocess.run([\"false\"])` without `check`. What happens?", ["`CalledProcessError`","Nothing visible; only `returncode` is 1","The program is repeated","`OSError`"], 1, "With `check=True` a failure becomes an exception."],
+  ["m", "Why does `Popen(cmd, stdout=PIPE)` followed by `p.wait()` hang with much output?", ["`wait` has an error","The child has crashed","The pipe is full, the child waits for a reader and the parent for the child","Python locks the GIL"], 2, "`communicate()` reads while it is waiting."],
+  ["m", "How big is a pipe’s buffer on Linux by default?", ["512 bytes","1 GiB","Unlimited","64 KiB"], 3, "That is why tests with little output do not find the deadlock."],
+  ["m", "What does `communicate()` do?", ["It serves stdin, stdout and stderr at the same time and waits for the end","It sends a signal to the child","It opens a network connection","It returns the first line"], 0, "`run` uses it internally."],
+  ["m", "What does a `returncode` of `-9` mean on Linux?", ["Nine errors","The process was ended by signal 9","The program was not found","It ran for 9 seconds"], 1, "Negative numbers stand for signals. Often it was the OOM killer."],
+  ["m", "Which exception comes when the program is not installed?", ["`CalledProcessError`","`TimeoutExpired`","`FileNotFoundError`","`ImportError`"], 2, "Nothing was started. `shutil.which` checks it beforehand."],
+  ["m", "What protects against argument injection such as a file named `-rf`?", ["`shell=True`","`check=True`","Quotation marks around the name","`--` before the name or an absolute path"], 3, "The list keeps out the shell, but the program still interprets options."],
+  ["m", "What is `shlex.quote` right for?", ["For a text that a POSIX shell will interpret, such as with ssh","For `cmd.exe`","For every list passed to `run`","For SQL"], 0, "In a list the additional quotation marks would become a part of the argument."],
+  ["m", "A scheduled job hangs, by hand it runs. The child asks “overwrite?”. What helps?", ["`check=True`","`stdin=subprocess.DEVNULL`","`shell=True`","`encoding=\"utf-8\"`"], 1, "The child sees the end of the input at once instead of waiting."],
+  ["m", "`run(..., shell=True, timeout=5)` returns only after minutes. Why?", ["The timeout counts in minutes","The shell ignores signals","Only the shell was killed; its children live and hold the pipe open","`run` repeats the command"], 2, "A process group reaches the whole family."],
+  ["m", "How do you end a child and everything it has started, on Linux?", ["`p.kill()` twice","`os.remove(p.pid)`","`del p`","Start it with `process_group=0`, then `os.killpg`"], 3, "The signal goes to all processes of the group."],
+  ["m", "What is the right order for ending?", ["`terminate()`, wait a few seconds, then `kill()`","`kill()`, then `terminate()`","Only `kill()`","`wait()`, then `terminate()`"], 0, "So the program can still clean up. On Windows both are equally hard."],
+  ["m", "A program writes 5 GB to the standard output. How do you get it into a file?", ["`capture_output=True` and then write","Pass the open file as `stdout=`","`shell=True` and `>`","`print` in a loop"], 1, "The child writes directly, not a byte passes through Python."],
+  ["m", "What does `stderr=subprocess.STDOUT` do?", ["It suppresses errors","It turns errors into exceptions","Both streams go into the same pipe","It swaps the two"], 2, "So there is only one pipe to read, in the right order."],
+  ["m", "The lines of a child arrive only all at once at the end. Why?", ["`for line in p.stdout` waits for the end","Pipes sort lines","Python has the GIL","The child collects its output in a buffer when it writes into a pipe"], 3, "Python children: `-u`. The parent cannot change it from outside."],
+  ["m", "Why do passwords not belong in the arguments of a program?", ["Other users see them in the list of processes","They are too long","Special characters are lost","The program forgets them"], 0, "Use an environment variable, stdin or a file with tight rights."],
+  ["m", "Text appears on `stderr`, and `returncode` is 0. Has it failed?", ["Yes, always","No, many programs write progress and warnings there","Only on Windows","Only with `check=True`"], 1, "Only the return code decides."],
+  ["m", "Which output of `git` should a program read?", ["The coloured one","That of `git status`","`git status --porcelain`","That of the help"], 2, "It is made for machines and does not change with version and language."],
+  ["m", "What is the main reason for `Popen` instead of `run`?", ["It is safer","It needs no list","It checks the return code","You want to do something while the child is still running"], 3, "Reading along, several at once, a dialogue. Otherwise `run`."],
+  ["o", `import shlex
+print(shlex.split("cp 'my file.txt' /tmp"))`, ["['cp', 'my file.txt', '/tmp']","['cp', \"'my\", \"file.txt'\", '/tmp']","['cp', \"'my file.txt'\", '/tmp']","['cp', 'my', 'file.txt', '/tmp']"], 0, "It splits like a shell and removes the quotation marks."],
+  ["o", `print("cp 'my file.txt' /tmp".split())`, ["['cp', 'my file.txt', '/tmp']","['cp', \"'my\", \"file.txt'\", '/tmp']","[\"cp 'my file.txt' /tmp\"]","['cp', 'my', 'file.txt', '/tmp']"], 1, "`str.split` knows nothing of quotation marks. So write the list yourself."],
+  ["o", `import shlex
+print(shlex.quote("a.txt"), shlex.quote("a; ls"))`, ["'a.txt' 'a; ls'","a.txt a\\; ls","a.txt 'a; ls'","a.txt \"a; ls\""], 2, "Only what needs it is quoted, in single quotation marks."],
+  ["o", `import shlex
+print(shlex.join(["echo", "a b", "$HOME"]))`, ["echo a b $HOME","echo \"a b\" \"$HOME\"","'echo' 'a b' '$HOME'","echo 'a b' '$HOME'"], 3, "Useful for the log: you can copy it into a shell."],
+  ["o", `import subprocess, sys
+r = subprocess.run([sys.executable, "-c", "import sys; sys.exit(3)"])
+print(r.returncode)`, ["3","0","None","CalledProcessError"], 0, "No exception without `check=True`.", {"local":"starts a process"}],
+  ["o", `import subprocess, sys
+try:
+    subprocess.run([sys.executable, "-c", "1/0"], check=True, capture_output=True, encoding="utf-8")
+except subprocess.CalledProcessError as e:
+    print(e.returncode, e.stderr.split()[-4:])`, ["0 []","1 ['ZeroDivisionError:', 'division', 'by', 'zero']","1 []","3 ['ZeroDivisionError:', 'division', 'by', 'zero']"], 1, "The traceback of the child stands in its stderr, and only there.", {"local":"starts a process"}],
+  ["o", `import subprocess, sys
+r = subprocess.run([sys.executable, "-c", "print('hi')"], capture_output=True)
+print(type(r.stdout).__name__, len(r.stdout.split()))`, ["str 1","NoneType 0","bytes 1","list 1"], 2, "Without `encoding` or `text=True` you get bytes.", {"local":"starts a process"}],
+  ["o", `import subprocess, sys
+r = subprocess.run([sys.executable, "-c", "import sys; print(len(sys.argv[1:]))", "a b", "; ls"], capture_output=True, encoding="utf-8")
+print(r.stdout.strip())`, ["4","1","3","2"], 3, "Two elements of the list, two arguments, no matter what is in them.", {"local":"starts a process"}],
+  ["o", `import subprocess
+try:
+    subprocess.run(["surely-not-there-4711"], check=True)
+except Exception as e:
+    print(type(e).__name__)`, ["FileNotFoundError","CalledProcessError","ModuleNotFoundError","PermissionError"], 0, "It never ran, so there is no return code either.", {"local":"starts a process"}],
+  ["o", `import subprocess, sys
+code = "import sys; print('out'); print('err', file=sys.stderr)"
+r = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
+print(repr(r.stdout.strip()), r.stderr)`, ["'out' ","'out' None","'out err' None","'out' err"], 1, "What was not captured is None, not an empty text.", {"local":"starts a process"}],
+  ["o", `import subprocess, sys
+r = subprocess.run([sys.executable, "-c", "print(input()[::-1])"], input="abc\\n", capture_output=True, encoding="utf-8")
+print(r.stdout.strip(), r.returncode)`, ["abc 0"," 1","cba 0","cba None"], 2, "`input=` goes to the standard input of the child.", {"local":"starts a process"}],
+  ["o", `import subprocess, sys
+p = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+a = p.poll()
+p.communicate(b"x\\n")
+print(a, p.returncode)`, ["0 0","None None","0 None","None 0"], 3, "`poll` returns None as long as the child runs, afterwards the return code is known.", {"local":"starts a process"}],
+  ["t", "What does a good call of an external program look like, and why?", "`subprocess.run` with a list, so that no shell interprets anything; `check=True`, so that a failure becomes an exception; a `timeout`, so that nothing hangs for ever; captured output with an explicit encoding if it is small; `stdin=DEVNULL` in jobs without a user. I catch `FileNotFoundError`, `CalledProcessError` and `TimeoutExpired` at one place and take the last lines of `stderr` into the message, since the standard text does not contain them. All of this belongs in one helper function that also logs the command and its duration."],
+  ["t", "Explain the deadlock with `Popen`, `PIPE` and `wait()`.", "The output of the child goes into a pipe, a buffer of the operating system with limited space, 64 KiB on Linux. When it is full, the child’s write call blocks until somebody reads. The parent, however, is in `wait()` and waits for the child to end. Both wait for each other for ever. With small output nothing is noticed, so tests pass. `communicate()` solves it because it reads all pipes at the same time while waiting. Reading first `stdout` completely and then `stderr` has the same problem if `stderr` becomes full meanwhile."],
+  ["t", "What is shell injection, and what is the right protection?", "With `shell=True` a shell interprets the text. If a part comes from outside, it can contain `;`, `|` or `$(…)` and thereby execute further commands with the rights of my program. Filtering characters is error-prone. The right protection is to use no shell: a list in which each argument stands alone and reaches the program unchanged. In addition I protect against options hidden in names, with `--` or absolute paths, and check values such as branches against permitted ones. If a remote shell is unavoidable, `shlex.quote`."],
+  ["t", "A child is still running after the timeout. How does that happen, and what do you do?", "`run` kills only the process it started. If this was a shell or a tool that starts others itself, those survive, and since they have inherited the pipe, my program may even go on waiting for its end. I therefore avoid `shell=True` and start the child in a process group of its own, `process_group=0`. When the time is up I send `SIGTERM` to the group with `os.killpg`, give it a few seconds for cleaning up, and then send `SIGKILL`. On Windows I use a job object or go through the children with `psutil`."],
+  ["t", "How do you show the progress of a program that runs for a long time?", "I use `Popen` with `stdout=PIPE` and `stderr=STDOUT`, so there is only a single pipe, and read it line by line in a loop. Since it is always being read, it cannot become full. After the loop I wait and check the return code myself. If lines arrive late, the child is buffering because it does not write into a terminal; for Python `-u` helps, other programs have switches. If I need both streams separately or many children at the same time, I use `asyncio.create_subprocess_exec` or a thread per stream."],
+  ["t", "How do you connect two programs as in `a | b` without a shell?", "I start the first with `stdout=PIPE` and the second with `stdin=first.stdout`. Then I close `first.stdout` in my program: otherwise a reader remains, and the first one would not learn by a broken pipe that the second has stopped. Then I call `communicate()` on the second and `wait()` on the first and check both return codes. In a shell only the last one counts without `pipefail`. Often it is simpler to do one of the two steps in Python, for example filtering the lines."],
+  ["t", "When do you call an external program, and when do you use a library?", "For copying, searching, packing and HTTP the standard library or a package is better: it runs on all systems, gives exceptions with details, needs no quoting and does not start a process for each file. An external program is right if it is the reference for its task, such as `git`, `ffmpeg` or `pg_dump`, if it should be separated from my process because of memory or crashes, or if there is no good library. Then I read its output for machines, JSON or porcelain, and fix the language of its messages."],
+  ["t", "How do you test code that starts external programs?", "I pass the function that starts them into my code or replace it in the test. A fake notes the commands and returns prepared results, so I check quickly that the right arguments are built and how my code reacts to a failure, a timeout and strange output. Because the fake knows nothing of the real program, I add a few integration tests with the real one, which are skipped if it is missing. For testing my helper itself I start `sys.executable` with small scripts, since Python is certainly there."],
+  ["t", "How do you pass secrets to a child process?", "Not as an argument: the command line can be seen by other users with `ps`, and it often ends up in logs. Environment variables are better, but they are inherited by all further children and can be read by the same user. Even better is the standard input, if the program supports it, or a file with rights only for the owner whose path I pass. In my helper I mask secrets in the log. And I give the child only the variables it needs instead of copying my whole environment."],
+  ["t", "What does `check=True` not notice?", "It looks only at the return code. A program can return 0 although it did nothing useful, for example if a pattern matched no file, or it writes warnings only to `stderr`. In a shell pipeline only the last program counts, so an error in the first one stays hidden. Conversely some programs use numbers other than 0 without there being an error: `grep` returns 1 when it finds nothing, `diff` when there are differences. There I evaluate `returncode` myself. And for important results I check the result, for example whether the file exists and has a plausible size."],
+  ["c", "Build a safe command", "Write `command(program, options, files)` returning a list for `subprocess`. `options` is a dict: a name with one letter becomes `-x`, a longer one `--name`; `_` in names becomes `-`. `True` only sets the switch, `False` and `None` leave it out, a list repeats the option, every other value follows as an own element (`str`), for long names as `--name=value`. Then `--` and the files as text follow, but only if there are files. Raise `ValueError` for a name that does not consist of letters, digits, `_`, or for a zero byte in any value.", `def command(program, options, files):
+    out = [program]
+    for k, v in options.items():
+        out += ["--" + k, v]
+    return out + files`, `from pathlib import PurePosixPath
+assert command("tar", {"c": True, "f": "a b.tar", "v": False}, ["-rf", PurePosixPath("x/y")]) == ["tar", "-c", "-f", "a b.tar", "--", "-rf", "x/y"]
+assert command("rsync", {"dry_run": True, "exclude": ["*.tmp", ".git"], "bwlimit": 100, "z": None}, []) == ["rsync", "--dry-run", "--exclude=*.tmp", "--exclude=.git", "--bwlimit=100"]
+assert command("x", {"v": [True, True], "n": 0}, []) == ["x", "-v", "-v", "-n", "0"]
+for o, f in (({"a b": 1}, []), ({"x;ls": True}, []), ({"": 1}, []), ({"x": "a\\0b"}, []), ({}, ["a\\0"])):
+    try: command("x", o, f)
+    except ValueError: continue
+    raise AssertionError((o, f))`, `import re
+def command(program, options, files):
+    def text(v):
+        v = str(v)
+        if "\\0" in v:
+            raise ValueError("zero byte")
+        return v
+    out = [program]
+    for name, value in options.items():
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_]*", name):
+            raise ValueError(name)
+        for v in value if isinstance(value, list) else [value]:
+            if v is None or v is False:
+                continue
+            if len(name) == 1:
+                out += ["-" + name] + ([] if v is True else [text(v)])
+            else:
+                flag = "--" + name.replace("_", "-")
+                out.append(flag if v is True else f"{flag}={text(v)}")
+    if files:
+        out += ["--", *map(text, files)]
+    return out`],
+  ["c", "One helper for all", "Write `sh(args, timeout=10, input=None)`: start the program (a list, no shell), return its stdout as `str` (UTF-8, broken bytes replaced). Errors become `CommandError` with the attribute `kind`: `\"missing\"` (not found), `\"timeout\"`, `\"failed\"`; for `\"failed\"` also `code`, and the text of the exception contains the last line of stderr that is not empty. Without `input` the child sees an empty standard input.", `import subprocess
+class CommandError(Exception):
+    def __init__(self, kind, text="", code=None):
+        super().__init__(text); self.kind, self.code = kind, code
+def sh(args, timeout=10, input=None):
+    return subprocess.run(args, capture_output=True, text=True).stdout`, `import sys
+py = sys.executable
+assert sh([py, "-c", "import sys; print(sys.argv[1])", "a; b"]).strip() == "a; b"
+assert sh([py, "-c", "import sys; sys.stdout.buffer.write(b'\\\\xffo\\\\xc3\\\\xbc')"]) == "\\ufffdoü"
+assert sh([py, "-c", "import sys; print(sys.stdin.read())"], input="ü").strip() in ("ü", "\\u00c3\\u00bc")
+def kind(*a, **k):
+    try: sh(*a, **k)
+    except CommandError as e: return e
+    raise AssertionError("CommandError expected")
+assert kind(["surely-not-there-4711"]).kind == "missing"
+assert kind([py, "-c", "import time; time.sleep(30)"], timeout=1).kind == "timeout"
+e = kind([py, "-c", "import sys; print('first\\\\ndisk full\\\\n', file=sys.stderr); sys.exit(7)"])
+assert (e.kind, e.code) == ("failed", 7) and "disk full" in str(e) and "first" not in str(e)
+assert kind([py, "-c", "input()"], timeout=5).kind == "failed", "stdin must be empty"`, `import subprocess
+class CommandError(Exception):
+    def __init__(self, kind, text="", code=None):
+        super().__init__(text); self.kind, self.code = kind, code
+def sh(args, timeout=10, input=None):
+    try:
+        r = subprocess.run(args, capture_output=True, timeout=timeout, input=(input or "").encode("utf-8"))
+    except FileNotFoundError:
+        raise CommandError("missing", f"not found: {args[0]}") from None
+    except subprocess.TimeoutExpired:
+        raise CommandError("timeout", f"longer than {timeout} s") from None
+    if r.returncode:
+        lines = [l for l in r.stderr.decode("utf-8", "replace").splitlines() if l.strip()]
+        raise CommandError("failed", lines[-1] if lines else "no message", r.returncode)
+    return r.stdout.decode("utf-8", "replace")`, {"local":"starts processes"}],
+  ["c", "The pipe as a model", "Simulate the deadlock without processes. `simulate(steps, capacity)`: `steps` is a list for the child: `(\"out\", n)` and `(\"err\", n)` write n bytes into the pipe `out` or `err`, each with room for `capacity` bytes. The function takes a third argument `reader`: `\"wait\"` (reads nothing until the child ends), `\"out first\"` (reads only `out` until the child ends, then `err`), `\"both\"` (reads both all the time). A write larger than the capacity is allowed if the pipe is being read. Return `\"done\"` or `(\"deadlock\", index of the step that blocks)`.", `def simulate(steps, capacity, reader):
+    total = sum(n for _, n in steps)
+    return "done" if total <= capacity else ("deadlock", len(steps) - 1)`, `s = [("out", 30), ("err", 40), ("out", 40)]
+assert simulate(s, 64, "wait") == ("deadlock", 2)
+assert simulate(s, 64, "out first") == "done" and simulate(s, 64, "both") == "done"
+assert simulate(s, 70, "wait") == "done", "each pipe has its own room"
+t = [("err", 64), ("out", 500), ("err", 1), ("out", 1)]
+assert simulate(t, 64, "wait") == ("deadlock", 1)
+assert simulate(t, 64, "out first") == ("deadlock", 2) and simulate(t, 64, "both") == "done"
+assert simulate([], 1, "wait") == "done" and simulate([("out", 0)], 0, "wait") == "done"`, `def simulate(steps, capacity, reader):
+    read = {"wait": (), "out first": ("out",), "both": ("out", "err")}[reader]
+    full = {"out": 0, "err": 0}
+    for i, (pipe, n) in enumerate(steps):
+        if pipe in read:
+            continue
+        full[pipe] += n
+        if full[pipe] > capacity:
+            return ("deadlock", i)
+    return "done"`],
+],
+/* == end subprocess-deep == */
 };
