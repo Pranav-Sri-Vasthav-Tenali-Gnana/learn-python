@@ -538,7 +538,7 @@ def cancel_order(uow: SqlUnitOfWork, order_id: int) -> None:
       p: ["Do not start with moving files, but with looking. Draw the import graph: import-linter has an interface for this in the browser, and a short script with `ast` does it too. Look in the history for files that are changed together. Then draw the modules you would like to have on paper, with the people from the business beside you. Usually two or three are clear and the rest is mud. Begin with the clearest one, which has the fewest connections.",
           "Make a folder for it, move the code, and leave the old import paths as forwarding for a while. Write `api.py` with exactly what others use today. Add the contract to the linter, with the present violations as exceptions. After a week you have one real module, a check that protects it, and an example for the others. That is worth more than a plan for all eight. The rest you do while working on it anyway: whoever touches something puts it in the right place."],
       c: ["key","One module, one door, one check. Then the next, along the work that is due anyway."], on: ["mod"], o: {"mem":{"l":"The first week","c":["340 violations on the first day","noted as exceptions","no new ones, and every week a few less"],"hl":[2]}},
-      f: [["mod","mem","good","noted as exceptions"]], note: "ignore_imports = shop.sales.views -> shop.stock.models   # to be removed", m: ["340 violations on the first day","noted as exceptions","no new ones, and every week a few less"] },
+      f: [["mod","mem","good","noted as exceptions"]], note: "ignored_imports = shop.sales.views -> shop.stock.models   # to be removed", m: ["340 violations on the first day","noted as exceptions","no new ones, and every week a few less"] },
     { tag: "INTERVIEW", n: "“Would you start with microservices?”", h: "What convinces?", 
       p: ["“No, with a modular monolith. At the beginning nobody knows the right borders, and in one program I can move them with a refactoring. I cut by business, each module gets a small door and its own schema, and a linter guards both. Modules talk by call if they need an answer, otherwise by event. If a part has a real reason, a different load or its own team, I take it out, as the seam is there.” This shows judgement instead of fashion.",
           "Further questions: “How do you prevent a tangle in Python?” import-linter or Tach in CI. “Shared tables?” No, one owner. “How do you do reports?” View or read model. “What about `utils`?” Small and without business; what contains business belongs in a module. “What is a distributed monolith?” Services that can only be deployed together: the disadvantages of both. “When a service?” Name two real reasons."],
@@ -670,7 +670,7 @@ type = "forbidden"
 source_modules = ["shop.sales", "shop.billing", "shop.returns"]
 forbidden_modules = ["shop.stock.models", "shop.stock.service"]
 allow_indirect_imports = true
-ignore_imports = ["shop.sales.report -> shop.stock.models"]       # from the first day, to be removed
+ignored_imports = ["shop.sales.report -> shop.stock.models"]       # from the first day, to be removed
 
 [[tool.importlinter.contracts]]
 name = "Billing and returns do not know each other"
@@ -701,4 +701,215 @@ def reserve(session, sku: str, count: int, order_id: int) -> Reservation:
   cheat: ["One program, one deployment, walls inside. Cut by business, not by technology.","Door: `module/api.py`, a few functions, only ids and frozen dataclasses. Everything else is private.","Guard it: import-linter (forbidden, protected, independence, layers) or Tach in CI. No circles.","Data: each table has one owner, one schema per module, no joins across the border.","Answer needed: call. Consequence for others: event, in the same process or through the outbox.","Old project: note violations as exceptions, allow no new ones, one module after the other.","Service only with a reason: own team or quite different needs. More CPU: the same program as a worker.","Taking out: exchange what is behind the door, move the data, with a switch and a way back."],
 }),
 /* == end modular-monolith == */
+/* == resilience-python == */
+'resilience-python': lesson({
+  min: 36,
+  learn: ["Give each call over the network a time limit, and a whole request a budget","Repeat only what can be repeated, with growing pauses and jitter","Explain retry storms and prevent them","Open a circuit breaker when the other side is down","Limit parallel calls with bulkheads","Decide what happens without the other side: fallbacks"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["call","The call","server","to the payment provider"],["time","Time limits","clock","per attempt and in total"],["retry","Retries","refresh","pause, jitter, budget"],["break","Breaker, bulkhead","shield","protect yourself and them"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One slow service", h: "Why is the whole shop down?", 
+      p: ["Friday evening. The service for product recommendations gets slow: 30 seconds instead of 50 milliseconds. Nobody needs it, really. But each product page calls it and waits. The 40 threads of the web server are all waiting after a few seconds. Now the payment page does not answer either, nor the health check, and the orchestrator restarts the machines. One unimportant thing has taken down everything.",
+          "A service that is *down* is harmless, since the error comes at once. A **slow** one is dangerous, for it uses up your threads, connections and patience. Over the network each call can be slow, fail, or succeed without you learning of it. **Resilience** means deciding beforehand what happens then. There are a handful of tools for it: time limit, retry, circuit breaker, bulkhead, fallback. Each solves one problem and creates another one. This lesson shows both."],
+      c: ["key","Slow is worse than broken. Without a limit an unimportant service takes down the important ones."], on: ["call"], o: {"mem":{"l":"One slow service","c":["recommendations take 30 s","40 threads are waiting","even the payment page does not answer"],"hl":[2]}},
+      f: [["call","mem","good","40 threads are waiting"]], note: "requests.get(url)   # waits without end", m: ["recommendations take 30 s","40 threads are waiting","even the payment page does not answer"] },
+    { tag: "CONCEPT", n: "Time limits", h: "How long do you wait at most?", 
+      p: ["Every call over the network gets a time limit. `requests` has none by default, `httpx` five seconds. There are several: *connect* for setting up the connection, *read* for the pause between two pieces of data, *pool* for waiting for a free connection. An important detail: a read timeout of 5 seconds does **not** limit the whole duration. A server that sends one byte every four seconds keeps you for hours. The whole is limited by `asyncio.timeout(3)` around it.",
+          "Which number? Look at the measured times: if 99 percent of the answers come within 400 milliseconds, one second is generous and 30 is absurd. Ask from the other side too: how long will the customer wait? Connecting is quick or does not work at all, so take one second or less. Database, cache and locks need limits as well: `statement_timeout`, `socket_timeout`, `lock.acquire(timeout=…)`. Whatever waits without a limit will one day wait for ever."],
+      c: ["key","A limit for each call, derived from measured times. A read timeout does not limit the total duration."], on: ["time"], o: {"mem":{"l":"Time limits","c":["one byte every 4 s, read timeout 5 s","never reached","asyncio.timeout(3) around it ends it"],"hl":[2]}},
+      f: [["time","mem","good","never reached"]], note: "httpx.AsyncClient(timeout=httpx.Timeout(2, connect=0.5))", m: ["one byte every 4 s, read timeout 5 s","never reached","asyncio.timeout(3) around it ends it"] },
+    { tag: "CONCEPT", n: "A budget for the request", h: "What if five calls each take two seconds?", 
+      p: ["Your page has promised an answer within three seconds. It makes four calls, each with a limit of two seconds and up to three attempts. In the worst case that is 24 seconds, and the customer has been gone for a long time. You work for somebody who no longer exists. So one gives the *request* a **deadline**: a point in time that is set at the beginning and passed on. Each call gets the smaller of its own limit and the rest of the time.",
+          "If the rest is too small, do not even begin. In asyncio `asyncio.timeout_at(deadline)` does this for a whole block, and nested limits work as you would expect: the nearest one wins. Between services pass the rest on in a header, so that the next one does not go on calculating either; gRPC does this by itself. A deadline is a **point in time** and not a duration, for a duration begins anew with each step, and that is exactly the mistake."],
+      c: ["key","One point in time for the whole request. Each step gets only what is left."], on: ["time"], o: {"mem":{"l":"A budget for the request","c":["3 s promised, 2.6 s used up","the next call has a limit of 2 s","it gets 0.4 s, or is not begun"],"hl":[2]}},
+      f: [["time","mem","good","the next call has a limit of 2 s"]], note: "async with asyncio.timeout_at(deadline): …", m: ["3 s promised, 2.6 s used up","the next call has a limit of 2 s","it gets 0.4 s, or is not begun"] },
+    { tag: "CONCEPT", n: "Repeating", h: "Which errors do you try again?", 
+      p: ["Many errors pass: a connection that was cut, 503 during a deployment, 429 with too many requests. A second attempt often works. Others do not pass: 400, 401, 404, 422 are the same on the tenth attempt. So repeat only what **can** pass. And only what **may** be done twice: after a timeout you do not know whether the payment went through. `GET`, `PUT`, `DELETE` are idempotent, `POST` is only with an idempotency key.",
+          "Between the attempts there must be a pause that grows: 0.2, 0.4, 0.8 seconds, *exponential backoff*. If the server says `Retry-After`, obey. And limit both the number of attempts, usually three, and the total time. In Python **tenacity** is widespread, **stamina** sits on top of it with good defaults: it demands that you name the exceptions, adds jitter, and limits attempts and time. Write no loop of your own with `except Exception`: it would also repeat your own bugs."],
+      c: ["key","Only what can pass, and only what may happen twice. Growing pauses, few attempts, a total limit."], on: ["retry"], o: {"mem":{"l":"Repeating","c":["422 invalid address","three attempts, three times the same","do not repeat"],"hl":[2]}},
+      f: [["retry","mem","good","three attempts, three times the same"]], note: "@stamina.retry(on=httpx.TransportError, attempts=3, timeout=5)", m: ["422 invalid address","three attempts, three times the same","do not repeat"],
+      table: [["Answer","Again?"],["connection refused, 502, 503","yes"],["429","yes, after Retry-After"],["timeout","only if idempotent"],["400, 401, 404, 422","no"]] },
+    { tag: "PROBLEM", n: "The retry storm", h: "Why does repeating make it worse?", 
+      p: ["The payment service manages 1000 requests per second and gets 900. It stumbles for a second. All 900 fail and come again, together with the 900 new ones: 1800. It collapses, everybody repeats three times, and now it gets 3600. Even when the original cause is long gone, it does not get up again, because the repetitions alone are too many. This is called a **retry storm**. It gets really bad with several layers: if three services in a row repeat three times each, the last one gets 27 requests out of one.",
+          "Three things help. **Jitter**: a random pause between zero and the calculated value, so that not everybody returns at the same instant. **Repeat in one place only**, best at the outermost or directly at the unreliable call, not in every layer. And a **budget**: at most ten percent additional requests through repetition. If this is used up, errors are passed on at once. In quiet times you repeat, in a storm you do not."],
+      c: ["warn","Three layers with three attempts each make 27 requests. Jitter, one place, and a budget."], bad: ["retry"], o: {"mem":{"l":"The retry storm","c":["900 per second, all fail","three attempts each","3600 per second at a service that manages 1000"],"hl":[2]}},
+      f: [["retry","mem","bad","three attempts each"]], note: "pause = random.uniform(0, min(cap, base * 2 ** attempt))", m: ["900 per second, all fail","three attempts each","3600 per second at a service that manages 1000"] },
+    { tag: "CONCEPT", n: "The circuit breaker", h: "When do you stop trying?", 
+      p: ["If the last 20 calls have all failed, the 21st will hardly work. Still, each one waits for two seconds until its limit. A **circuit breaker** remembers how it went. *Closed*: everything passes through, errors are counted. If there are too many, it goes to *open*: all calls fail **at once**, without touching the network. After a pause it becomes *half open*: one single call is let through as a test. If it works, it closes again; otherwise it stays open for another pause.",
+          "It protects both sides: you, because nobody waits any longer, and the other service, which gets peace to recover. It needs one breaker per target, not one for everything, and it must count the right things: timeouts and 5xx, but not a 404, which is a perfectly good answer. In Python there are *pybreaker* and *purgatory*. Each process has its own state, and that is mostly good enough. And without an idea of what to do when it is open, it is only a faster way to an error."],
+      c: ["key","Closed, open, half open. Fail at once instead of waiting, and leave the other side in peace."], on: ["break"], o: {"mem":{"l":"The circuit breaker","c":["20 failures in a row","open for 30 s","errors in microseconds, then one test call"],"hl":[2]}},
+      f: [["break","mem","good","open for 30 s"]], note: "breaker = CircuitBreaker(fail_max=5, reset_timeout=30)", m: ["20 failures in a row","open for 30 s","errors in microseconds, then one test call"], hub: [["sys","circuit-breakers"]] },
+    { tag: "CONCEPT", n: "Bulkheads", h: "How do you keep a leak in one compartment?", 
+      p: ["A ship has bulkheads so that a leak fills only one chamber. In your program that means: each foreign service gets only a **limited share** of your resources. If at most ten calls at a time may go to the recommendations, then 30 of 40 threads remain for everything else, however slow it is. In asyncio that is a `Semaphore(10)`, with threads an own `ThreadPoolExecutor(10)`, for connections `httpx.Limits(max_connections=10)`.",
+          "What happens with the eleventh? If it waits for a free place without a limit, you have only moved the queue. So wait briefly or not at all: “full, no recommendations today”. The same thought in the large: own database pools for the website and for reports, own workers for slow tasks, own machines for the payment. And at the entrance: whoever has more requests than they can process should refuse some with 503, quickly, instead of answering all of them too late. This is *load shedding*."],
+      c: ["key","A limited share for each target, and the overflow is refused quickly instead of queued."], on: ["break"], o: {"mem":{"l":"Bulkheads","c":["recommendations hang, limit 10","10 threads are stuck","30 still serve everything else"],"hl":[2]}},
+      f: [["break","mem","good","10 threads are stuck"]], note: "slots = asyncio.Semaphore(10)", m: ["recommendations hang, limit 10","10 threads are stuck","30 still serve everything else"] },
+    { tag: "SOLUTION", n: "Fallbacks", h: "What do you show instead?", 
+      p: ["All the tools so far make the error come quickly. The most important question remains: **what then?** That is not a technical decision. Recommendations: leave them out, or show the bestsellers from the cache. Exchange rate: the one from an hour ago, with a note. Stock: “available, delivery time will be confirmed”. Payment: accept the order and collect the money later through a queue; perhaps, if the business carries the risk. For some things there is no substitute, and then an honest error message is the right one.",
+          "Discuss it beforehand and write it beside the call. Two warnings. A fallback that is never executed does not work in an emergency, so test it, best in operation as well, by switching the service off on purpose. And it must not be more difficult than the original: if the cache is down and everybody goes to the database instead, that is down next. And say in the log and in the metrics that you are running on the fallback, otherwise nobody notices for three weeks."],
+      c: ["key","Decide beforehand with the business: leave out, old value, later, or honest error. And test it."], on: ["call"], o: {"mem":{"l":"Fallbacks","c":["exchange rate service down","rate of one hour ago","the shop goes on selling, a metric reports it"],"hl":[2]}},
+      f: [["call","mem","good","rate of one hour ago"]], note: "except Unavailable: return cache.last_known(\"USD\"), \"stale\"", m: ["exchange rate service down","rate of one hour ago","the shop goes on selling, a metric reports it"] },
+    { tag: "CONCEPT", n: "The right order", h: "How are the parts put together?", 
+      p: ["From the outside to the inside: fallback, total time limit, retry, circuit breaker, bulkhead, time limit per attempt, call. Read it as a sentence: “Within three seconds try it up to three times, if the breaker allows it and a place is free, at most one second each; and if all that fails, take the substitute.” The breaker sits **inside** the retry, so it counts each attempt, and when it opens, the retry must stop at once: an open breaker is not an error that is worth repeating.",
+          "The time limit per attempt must be inside the retry, or else there is only one attempt. The total limit outside, or else there is none. Put all this into **one** client class per foreign service: `PaymentClient` with `charge`, and nobody outside sees the parts. That is the adapter from the first lesson of this module. Then the settings are in one place, and a test can check them: what happens with 503, 503, 200? With a timeout? With 422?"],
+      c: ["key","Fallback( total limit( retry( breaker( bulkhead( limit per attempt( call )))))). All in one client class."], on: ["retry"], o: {"mem":{"l":"The right order","c":["3 s in total, 1 s per attempt","first one hangs, second one 503, third one works","an answer after 1.5 s"],"hl":[2]}},
+      f: [["retry","mem","good","first one hangs, second one 503, third one works"]], note: "an open breaker ends the retry immediately", m: ["3 s in total, 1 s per attempt","first one hangs, second one 503, third one works","an answer after 1.5 s"] },
+    { tag: "PROBLEM", n: "What does not need repetition", h: "Is a direct call right at all?", 
+      p: ["The best call over the network is the one that you do not make within the request. The confirmation mail does not have to be sent before the customer gets an answer: into a queue, which repeats it for hours if necessary. Product data from the other service can be kept as a copy of your own, updated by events; then the other one may be down for a day. Three calls that do not depend on each other run at the same time with `asyncio.gather`, so that the slowest counts and not the sum.",
+          "Also look at the chain. If your answer needs five services in a row that each work 99.9 percent of the time, you are at 99.5 at best: 3.6 hours a month. No retry changes this fundamentally. Fewer dependencies do. For each one ask: do we need the answer *now*? Do we need it *fresh*? Do we need it *at all*? With each “no” a source of failures disappears, and with it the need for all the tools above."],
+      c: ["warn","First ask whether the call has to be in the request. A queue, a copy of the data, or leaving it out beats every retry."], bad: ["call"], o: {"mem":{"l":"What does not need repetition","c":["5 services in a row, 99.9 % each","0.999 ** 5","99.5 %: 3.6 hours a month"],"hl":[2]}},
+      f: [["call","mem","bad","0.999 ** 5"]], note: "now? fresh? at all?", m: ["5 services in a row, 99.9 % each","0.999 ** 5","99.5 %: 3.6 hours a month"] },
+    { tag: "TRADE-OFF", n: "Library, proxy or your own?", h: "Where do these rules live?", 
+      p: ["In the **code**, with tenacity or stamina, a breaker library and semaphores, they know the meaning: this call may be repeated, that one not, and this is the substitute. A **service mesh** such as Istio or Linkerd puts a proxy beside each service, which sets time limits, repeats, and opens breakers, for all languages in the same way. But it knows only status codes and no fallbacks. If both repeat, they multiply. Decide which layer does it.",
+          "For the start little is enough: time limits everywhere, retry with jitter for idempotent calls, a semaphore for the unimportant ones, and an idea of what happens on failure. That covers most of it. A circuit breaker pays off when you have many calls to a target that fails for minutes. Every setting is a guess until you have measured and tried it. Slow the service down on purpose in the test environment, by three seconds, and look at what happens. *Toxiproxy* is made for this."],
+      c: ["key","Limits, retry with jitter, semaphore, fallback in the code. A mesh as an addition, but only one of them repeats."], on: ["break"], o: {"mem":{"l":"Library, proxy or your own?","c":["mesh repeats 3 times, code repeats 3 times","multiplied","9 requests out of one"],"hl":[2]}},
+      f: [["break","mem","good","multiplied"]], note: "toxiproxy: 3 s delay → does the shop survive?", m: ["mesh repeats 3 times, code repeats 3 times","multiplied","9 requests out of one"] },
+    { tag: "INTERVIEW", n: "“A foreign service is slow. What do you do?”", h: "In which order do you answer?", 
+      p: ["“First a time limit, as slow is worse than broken. Then limited parallel calls, so that it cannot take all my threads. Then retry, but only for errors that pass and calls that may run twice, with jitter and a budget. If it stays down, a circuit breaker, so that nobody waits. And with the business I clarify what we show instead. But before that I would ask whether the call has to be in the request at all.” The last sentence is the one that distinguishes you.",
+          "Further questions: “Why jitter?” Otherwise all come back at the same moment. “What does a read timeout limit?” The pause between data, not the total. “What does half open mean?” One test call. “Where is the breaker, inside or outside of the retry?” Inside. “How do you find the numbers?” Measured percentiles and the patience of the customer. “How do you test it?” Fake server with delays and errors, and in the test environment a proxy that breaks things."],
+      c: ["key","Limit, bulkhead, retry with jitter, breaker, fallback. And first: does the call have to be here?"], on: ["call"], o: {"mem":{"l":"“A foreign service is slow. What do you do?”","c":["“Where does the time go?”","attempts × limit + pauses","name the total, not only the parts"],"hl":[2]}},
+      f: [["call","mem","good","attempts × limit + pauses"]], note: "worst case = attempts × timeout + Σ pauses", m: ["“Where does the time go?”","attempts × limit + pauses","name the total, not only the parts"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Each call has a time limit, each request a deadline. Repeat only what can pass and may happen twice, with growing random pauses, in one place, and with a budget. Limit how much a foreign service may take from you. If it is down, stop asking for a while. And decide beforehand what the customer then sees. All this in one client class per service, with tests for the bad cases.",
+          "Better than all this is one dependency less. What none of these tools solves: a process over several services that fails halfway. Order stored, money collected, and the warehouse says no. A retry does not help there, and a database transaction does not reach over the border. You need the outbox, compensation, and receivers that tolerate doubles. That is the next lesson."],
+      c: ["key","Limit, repeat, protect, replace. And leave out what does not have to be there."], on: ["break"], o: {"mem":{"l":"The rules","c":["recommendations hang on Friday evening","limit 0.5 s, 10 places, bestsellers","the customers notice nothing"],"hl":[2]}},
+      f: [["break","mem","good","limit 0.5 s, 10 places, bestsellers"]], note: "fallback(limit(retry(breaker(bulkhead(call)))))", m: ["recommendations hang on Friday evening","limit 0.5 s, 10 places, bestsellers","the customers notice nothing"] },
+  ],
+  code: { title: 'PYTHON', name: "breaker.py", src: `import random
+
+class Unavailable(Exception): pass
+class Open(Unavailable): pass
+
+class Breaker:
+    def __init__(self, clock, fail_max=3, pause=30):
+        self.clock, self.fail_max, self.pause = clock, fail_max, pause
+        self.failures, self.opened = 0, None
+
+    @property
+    def state(self):
+        if self.opened is None: return "closed"
+        return "half open" if self.clock() - self.opened >= self.pause else "open"
+
+    def call(self, function):
+        if self.state == "open": raise Open("not even tried")
+        try:
+            result = function()
+        except Unavailable:
+            self.failures += 1
+            if self.state == "half open" or self.failures >= self.fail_max:
+                self.opened = self.clock()
+            raise
+        self.failures, self.opened = 0, None
+        return result
+
+class World:
+    """Simulated time. The service is down from second 10 to 75; a call to it then takes 2 s."""
+    def __init__(self): self.now, self.asked = 0.0, 0
+    def service(self):
+        self.asked += 1
+        down = 10 <= self.now < 75
+        self.now += 2 if down else 0.05
+        if down: raise Unavailable("timeout")
+        return "tx"
+
+def run(with_breaker):
+    world = World()
+    breaker = Breaker(lambda: world.now)
+    waited, states = 0.0, []
+    for second in range(0, 120, 2):                                   # a customer every two seconds
+        world.now = max(world.now, second)
+        start = world.now
+        try: breaker.call(world.service) if with_breaker else world.service()
+        except Unavailable: waited += world.now - start
+        if not states or states[-1][1] != breaker.state: states.append((second, breaker.state))
+    return world.asked, round(waited), states
+
+for with_breaker in False, True:
+    asked, waited, states = run(with_breaker)
+    print(f"breaker {with_breaker!s:5}: {asked} calls, customers waited {waited} s for errors")
+print(states)`, out: `breaker False: 60 calls, customers waited 66 s for errors
+breaker True : 30 calls, customers waited 8 s for errors
+[(0, 'closed'), (14, 'open'), (78, 'closed')]
+` },
+  codes: [{ title: 'PYTHON', name: "retry_storm.py", src: `import random
+
+def storm(jitter, attempts=4, budget=None, capacity=1000, load=900, seconds=60, seed=1):
+    """A service with a fixed capacity. It is completely down in the seconds 5 to 7."""
+    rng, arriving, retries_in, ok, lost = random.Random(seed), {}, {}, 0, 0
+    for now in range(seconds):
+        waiting = [(0, load)] + sorted(arriving.pop(now, {}).items())     # (attempt, number)
+        room = 0 if 5 <= now < 8 else capacity
+        total = sum(n for _, n in waiting)
+        if total > capacity: room = int(room * capacity / total)            # overload also costs capacity
+        allowed = None if budget is None else int(load * budget)
+        for attempt, number in waiting:
+            served = min(number, round(room * number / total)) if total else 0
+            ok += served
+            failed = number - served
+            again = failed if attempt + 1 < attempts else 0
+            if allowed is not None:
+                again = min(again, allowed); allowed -= again
+            lost += failed - again
+            for i in range(10 if jitter else 1):                            # ten groups with their own pause
+                part = again // 10 + (i < again % 10) if jitter else again
+                pause = rng.randint(1, 2 ** (attempt + 2)) if jitter else 2 ** attempt
+                slot = arriving.setdefault(now + pause, {})
+                slot[attempt + 1] = slot.get(attempt + 1, 0) + part
+        retries_in[now] = total
+    recovered = next((t for t in range(8, seconds) if all(retries_in[u] <= capacity for u in range(t, seconds))), None)
+    return max(retries_in.values()), recovered, round(100 * lost / (load * seconds), 1)
+
+# with so little reserve, jitter alone does not save the service; the budget does
+print("load 900/s, capacity 1000/s, down for 3 seconds")
+for name, options in {"no retry": dict(jitter=False, attempts=1), "4 attempts, no jitter": dict(jitter=False),
+                      "4 attempts, jitter": dict(jitter=True), "jitter + 10 % budget": dict(jitter=True, budget=0.1)}.items():
+    peak, recovered, lost = storm(**options)
+    print(f"{name:22} peak {peak:5}/s, normal again at {str(recovered) + ' s':7} lost {lost} %")`, out: `load 900/s, capacity 1000/s, down for 3 seconds
+no retry               peak   900/s, normal again at 8 s     lost 5.0 %
+4 attempts, no jitter  peak  3076/s, normal again at None s  lost 50.7 %
+4 attempts, jitter     peak  4268/s, normal again at None s  lost 34.8 %
+jitter + 10 % budget   peak   990/s, normal again at 8 s     lost 4.6 %
+` }, { title: 'PYTHON', name: "payment_client.py", norun: true, src: `import asyncio
+import httpx, stamina
+
+class PaymentDown(Exception): """Not reachable. The caller decides what then."""
+class CardRefused(Exception): """An answer, not a failure. Never repeat."""
+class _Again(Exception): pass
+
+class PaymentClient:
+    """Everything about calling the provider is in here, and nothing of it outside."""
+    def __init__(self, base_url: str, breaker):
+        self.http = httpx.AsyncClient(
+            base_url=base_url,
+            timeout=httpx.Timeout(1.0, connect=0.3, pool=0.2),            # per attempt
+            limits=httpx.Limits(max_connections=20),                      # bulkhead
+        )
+        self.breaker = breaker
+
+    async def charge(self, order_id: int, cents: int) -> str:
+        try:
+            async with asyncio.timeout(3):                                # everything together
+                return await self._attempts(order_id, cents)
+        except (_Again, BreakerOpen, TimeoutError) as error:
+            raise PaymentDown(order_id) from error
+
+    @stamina.retry(on=_Again, attempts=3, wait_initial=0.1, wait_max=1)   # exponential, with jitter
+    async def _attempts(self, order_id, cents):
+        async with self.breaker:                                          # raises BreakerOpen: not repeated
+            try:
+                answer = await self.http.post("/charges", json={"cents": cents},
+                                              headers={"Idempotency-Key": f"order-{order_id}"})
+            except httpx.TransportError as error:                         # includes the time limits
+                raise _Again from error
+            if answer.status_code in (429, 502, 503, 504):
+                raise _Again(answer.status_code)
+        if answer.status_code == 402:                                     # outside the breaker: a good answer
+            raise CardRefused(order_id)
+        answer.raise_for_status()
+        return answer.json()["id"]` }],
+  quiz: [["What does a read timeout of 5 seconds limit?",["The whole duration of the request","The pause between two pieces of data","The number of attempts"],1,"A trickling server can still hold you for hours. Put a total limit around it."],["Why random pauses when repeating?",["So that not all clients return at the same instant","So that the server does not recognise them","Because random numbers are faster"],0,"Otherwise the next wave follows with the same height."],["The breaker is open. What does the retry do?",["It repeats until it closes","It waits for 30 seconds","It stops at once, and the fallback takes over"],2,"An open breaker means: at the moment trying is useless."]],
+  cheat: ["Each call: a time limit from measured times. Whole request: a deadline, `asyncio.timeout_at`.","Repeat only what passes (connection, 502, 503, 429) and may happen twice (idempotent, key).","Pause: `random.uniform(0, min(cap, base * 2 ** attempt))`. Few attempts, one layer, a budget.","Breaker: closed → open (fail at once) → half open (one test call). One per target.","Bulkhead: `Semaphore`, own pool, `httpx.Limits`. Refuse the overflow quickly.","Fallback: leave out, old value, later, honest error. Decide beforehand and test it.","Order: fallback(total limit(retry(breaker(bulkhead(limit per attempt(call)))))).","First ask: does the call have to be in the request? Queue, copy of the data, leave out."],
+}),
+/* == end resilience-python == */
 };

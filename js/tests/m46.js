@@ -816,4 +816,298 @@ assert len(circles(big)[0]) == 300`, `def circles(depends):
     return sorted(list(g) for g in groups if len(g) > 1)`],
 ],
 /* == end modular-monolith == */
+/* == resilience-python == */
+'resilience-python': [
+  ["m", "Why is a slow service often worse than one that is down?", ["It keeps threads and connections occupied while you wait","It costs more electricity","It sends wrong data","It cannot be restarted"], 0, "An error comes at once. Waiting uses up everything you have."],
+  ["m", "Which time limit does `requests.get(url)` have by default?", ["5 seconds","None","30 seconds","60 seconds"], 1, "httpx has five seconds. Always set it yourself."],
+  ["m", "What does a read timeout limit?", ["The whole request","The size of the answer","The pause between two pieces of received data","The number of redirects"], 2, "For the total duration you need a limit around it."],
+  ["m", "What is the advantage of a deadline over a duration?", ["It is easier to print","It needs no clock","It is valid for ever","It is a fixed point in time, so each further step gets only the rest"], 3, "A duration would begin again with each step."],
+  ["m", "Which answer should you repeat?", ["503 Service Unavailable","404 Not Found","422 Unprocessable Content","401 Unauthorized"], 0, "It can pass. The others will be the same at the next attempt."],
+  ["m", "A `POST /charges` ended with a timeout. When may you repeat it?", ["Always","If it carries an idempotency key","Only after an hour","If the amount is small"], 1, "You do not know whether the money was collected."],
+  ["m", "What is exponential backoff?", ["Fewer and fewer attempts per day","Doubling the time limit","Pauses between the attempts that double","Reducing the data"], 2, "0.2, 0.4, 0.8 seconds, with an upper limit."],
+  ["m", "What is jitter for?", ["It measures the network","It shortens the time limit","It makes attempts faster","It spreads the repetitions over time so that not all return together"], 3, "`random.uniform(0, pause)`."],
+  ["m", "Three services in a row each make up to three attempts. How many requests can the last one get out of one?", ["27","9","3","6"], 0, "They multiply. So repeat in only one layer."],
+  ["m", "What does a retry budget limit?", ["The money for a provider","The share of repetitions in all the requests","The length of the pauses","The number of services"], 1, "For example 10 percent. In a storm it is used up at once, and errors are passed on."],
+  ["m", "What does an open circuit breaker do with a call?", ["It lets it wait","It sends it to another server","It lets it fail at once, without touching the network","It repeats it three times"], 2, "So nobody waits, and the other side can recover."],
+  ["m", "What happens in the state “half open”?", ["Half of the calls go through","The breaker is broken","All calls are repeated","A single call is let through as a test"], 3, "If it works, it closes, otherwise it stays open for another pause."],
+  ["m", "Which result should a circuit breaker not count as a failure?", ["404 Not Found","Timeout","Connection refused","500 Internal Server Error"], 0, "The service works. It simply does not know this thing."],
+  ["m", "What is a bulkhead in a program?", ["A firewall","A limited share of threads, connections or places for each target","A backup of the database","A second time limit"], 1, "A leak fills only one chamber."],
+  ["m", "The ten places for recommendations are taken. What is best for the eleventh call?", ["Wait without a limit","Open a further place","Give up quickly and use the fallback","Restart the server"], 2, "Otherwise the queue just moves somewhere else."],
+  ["m", "Who should decide what is shown when the exchange rate service is down?", ["The library","The database","The first developer who notices","The business, together with the developers, beforehand"], 3, "It is a question of risk and not of technology."],
+  ["m", "In which order are retry and breaker nested?", ["The breaker is inside the retry, and if it is open, the retry stops","The retry is inside the breaker, and the breaker counts only once","The order does not matter","They must not be combined"], 0, "So each attempt is counted, and an open breaker is not repeated."],
+  ["m", "Your answer needs five services in a row, each with 99.9 %. What is the best measure?", ["More attempts","Fewer dependencies in the request: queue, copy of the data, leaving out","Longer time limits","A faster programming language"], 1, "The availabilities multiply. A dependency that does not exist cannot fail."],
+  ["m", "The service mesh repeats three times, and your code does too. What is the consequence?", ["The error is found faster","The mesh switches your code off","Up to nine requests out of one","Three requests, since they know each other"], 2, "Decide which layer repeats."],
+  ["m", "Why must a fallback be tested regularly?", ["Because the law demands it","Because it gets slower","Because it uses memory","Because otherwise nobody notices that it no longer works until it is needed"], 3, "Switch the service off on purpose."],
+  ["o", `def pauses(base, cap, attempts):
+    return [min(cap, base * 2 ** a) for a in range(attempts)]
+print(pauses(1, 10, 6))`, ["[1, 2, 4, 8, 10, 10]","[1, 2, 4, 8, 16, 32]","[2, 4, 8, 10, 10, 10]","[1, 1, 2, 3, 5, 8]"], 0, "Doubling, with an upper limit."],
+  ["o", `timeout, attempts, base = 2, 3, 1
+worst = attempts * timeout + sum(base * 2 ** a for a in range(attempts - 1))
+print(worst)`, ["6","9","13","7"], 1, "Three times two seconds plus pauses of one and two. After the last attempt nobody waits."],
+  ["o", `deadline, now, log = 3.0, 0.0, []
+for name, limit, takes in (("a", 2, 1.8), ("b", 2, 0.9), ("c", 2, 1.0)):
+    allowed = min(limit, deadline - now)
+    log.append((name, round(allowed, 1), takes <= allowed))
+    now += min(takes, allowed)
+print(log)`, ["[('a', 2, True), ('b', 2, True), ('c', 2, True)]","[('a', 2, True), ('b', 1.2, True), ('c', 1.2, True)]","[('a', 2, True), ('b', 1.2, True), ('c', 0.3, False)]","[('a', 2, True), ('b', 1.2, False), ('c', 0.3, False)]"], 2, "For the third only 0.3 seconds are left. It should not even be begun."],
+  ["o", `calls = 0
+def layer(depth):
+    global calls
+    if depth == 0:
+        calls += 1
+        raise ConnectionError
+    for _ in range(3):
+        try: return layer(depth - 1)
+        except ConnectionError: pass
+    raise ConnectionError
+
+try: layer(3)
+except ConnectionError: print(calls)`, ["3","9","12","27"], 3, "3 × 3 × 3. Each layer triples it."],
+  ["o", `class Breaker:
+    def __init__(self): self.failures = 0
+    def call(self, ok):
+        if self.failures >= 3: return "open"
+        if ok: self.failures = 0; return "ok"
+        self.failures += 1; return "error"
+
+b = Breaker()
+print([b.call(ok) for ok in (False, False, True, False, False, False, True)])`, ["['error', 'error', 'ok', 'error', 'error', 'error', 'open']","['error', 'error', 'ok', 'error', 'open', 'open', 'open']","['error', 'error', 'ok', 'error', 'error', 'error', 'ok']","['error', 'error', 'open', 'open', 'open', 'open', 'open']"], 0, "A success resets the counter. After three failures in a row it is open, even if the call would now work."],
+  ["o", `import asyncio
+async def main():
+    try:
+        async with asyncio.timeout(0.01):
+            await asyncio.sleep(10)
+    except TimeoutError as e:
+        return type(e).__name__, isinstance(e, OSError)
+print(asyncio.run(main()))`, ["('CancelledError', False)","('TimeoutError', True)","('TimeoutError', False)","('Timeout', True)"], 1, "asyncio.timeout raises the built-in TimeoutError, which is a subclass of OSError. `except OSError` catches it as well."],
+  ["o", `import asyncio
+async def main():
+    slots, busy, most, refused = asyncio.Semaphore(2), 0, 0, 0
+    async def call():
+        nonlocal busy, most, refused
+        if slots.locked():
+            refused += 1
+            return
+        async with slots:
+            busy += 1; most = max(most, busy)
+            await asyncio.sleep(0)
+            busy -= 1
+    await asyncio.gather(*(call() for _ in range(5)))
+    return most, refused
+print(asyncio.run(main()))`, ["(5, 0)","(2, 0)","(2, 3)","(3, 2)"], 2, "Two places, three are refused at once instead of waiting."],
+  ["o", `def again(status, method, key=None):
+    passes = status in (429, 502, 503, 504)
+    return passes and (method in ("GET", "PUT", "DELETE") or key is not None)
+
+print(again(503, "GET"), again(503, "POST"), again(404, "GET"), again(504, "POST", "k1"))`, ["True True False True","True False True True","True False False False","True False False True"], 3, "It must be able to pass and be allowed to happen twice."],
+  ["o", `cache = {"USD": 1.08}
+def rate(code, service):
+    try:
+        cache[code] = service(code)
+        return cache[code], "fresh"
+    except ConnectionError:
+        return cache.get(code), "stale"
+
+def down(code): raise ConnectionError
+print(rate("USD", lambda c: 1.1), rate("USD", down), rate("CHF", down))`, ["(1.1, 'fresh') (1.1, 'stale') (None, 'stale')","(1.1, 'fresh') (1.08, 'stale') (None, 'stale')","(1.1, 'fresh') (1.1, 'fresh') (None, 'stale')","(1.1, 'fresh') (1.1, 'stale') (1.1, 'stale')"], 0, "The last known value. If there has never been one, you need another answer."],
+  ["o", `hours = 30 * 24
+for n in (1, 5):
+    print(round((1 - 0.999 ** n) * hours, 1), end=" ")`, ["0.7 0.7 ","0.7 3.6 ","7.2 36.0 ","0.1 0.5 "], 1, "Hours of failure per month. Five dependencies in a row make 3.6 out of 0.7."],
+  ["o", `import random
+random.seed(1)
+base = 8
+same = [base for _ in range(1000)]
+jitter = [random.uniform(0, base) for _ in range(1000)]
+def most(pauses): return max(sum(int(p) == s for p in pauses) for s in range(9))
+print(most(same), most(jitter) < 200)`, ["1000 False","125 True","1000 True","8 True"], 2, "Without jitter all thousand return in the same second, with it about 125 per second."],
+  ["o", `errors = [503, 422, 200]
+def call():
+    return errors.pop(0)
+def run():
+    for attempt in range(1, 4):
+        status = call()
+        if status == 200: return attempt, "ok"
+        if status < 500: return attempt, "final"
+    return attempt, "gave up"
+print(run(), errors)`, ["(3, 'ok') []","(1, 'final') [422, 200]","(3, 'gave up') []","(2, 'final') [200]"], 3, "503 is repeated, 422 ends it: the request itself is wrong."],
+  ["t", "A foreign service that you call gets slow. Which measures do you take, and in which order?", "First a time limit, derived from measured times, plus a limit for the whole request, because waiting uses up threads and connections. Second a bulkhead, so that this service gets only a limited share of my resources. Third a retry, but only for errors that pass and calls that may run twice, with growing random pauses and a budget. Fourth a circuit breaker, which fails at once when nothing works. And I clarify with the business what we show instead. Before all this I ask whether the call has to be in the request at all, or could go into a queue or be replaced by a copy of the data."],
+  ["t", "What is a retry storm, and how do you prevent it?", "A service is briefly overloaded, all its clients repeat, and the repetitions come on top of the normal load. So it stays overloaded, even if the original cause is long gone. With several layers that each repeat, the attempts multiply. I repeat only in one layer, with few attempts and exponentially growing pauses, to which a random part is added, so that the waves are smoothed. A budget allows at most, say, ten percent additional requests. A circuit breaker stops trying altogether. On the side of the service it helps to refuse requests early with 503 or 429 and Retry-After."],
+  ["t", "Explain the states of a circuit breaker and when you use one.", "Closed is the normal state: calls go through, and failures are counted. If there are too many, it opens: all calls fail at once without the network. After a pause it is half open and lets one call through as a test; if it succeeds it closes, otherwise it stays open. It pays off with many calls to a target that sometimes fails for minutes: nobody waits for the time limit, and the target gets peace. One breaker per target, and only real failures count, no 404. It needs a fallback, or else it is merely a faster error."],
+  ["t", "Which errors do you repeat, and which not? What about timeouts?", "I repeat what can pass: refused or broken connections, 502, 503, 504, and 429 after the time in Retry-After. I do not repeat what lies with the request, so 400, 401, 403, 404, 422, and not my own programming errors, which is why I never write except Exception around it. A timeout is a special case: the request may have been executed. So I repeat it only if the operation is idempotent, by its nature like GET and PUT, or through an idempotency key. If neither is the case, I have to ask the other side what has become of it."],
+  ["t", "How do you choose time limits?", "From measurements and from the patience of the user. I look at the 99th or 99.9th percentile of the normal duration and set the limit somewhat above, not at 30 seconds out of a feeling of safety. Connecting gets a short limit, as it either works quickly or not at all. For the whole request there is a deadline that follows from what we promise the user, and each step gets only the rest. I calculate the worst case: attempts times limit plus pauses must fit into it. Then I watch how often the limit is hit, and adjust it."],
+  ["t", "What is a bulkhead, and how do you implement it in Python?", "A limit on how much of my resources a single dependency can take, so that a leak fills only one chamber. In asyncio code I use a semaphore for each target; with threads an own ThreadPoolExecutor with few threads; for HTTP the connection limits of httpx; for the database separate pools for the website and for reports. It is important what happens when all places are taken: I wait only very briefly or refuse at once and use the fallback, since otherwise a queue would arise in front of it. The size follows from requests per second times normal duration, plus a reserve."],
+  ["t", "How do you combine fallback, retry, breaker, bulkhead and time limits?", "From the outside to the inside: fallback, total limit, retry, breaker, bulkhead, limit per attempt, call. The breaker is within the retry so that it counts every attempt; when it is open the retry stops immediately. The limit per attempt must be inside, so that a hanging attempt can be followed by a second one; the total limit outside, so that the sum is bounded. I hide all of it in a client class for each foreign service, which raises my own exceptions such as PaymentDown. So the settings are in one place, and I can test the whole with a fake server."],
+  ["t", "How do you test that your application survives the failure of a service?", "On three levels. Unit tests of the client class with a fake transport: 503, 503, 200 must succeed, 422 must not be repeated, a hanging answer must end within the total limit, and the breaker must open. For this the clock and the pauses are replaced, so that nothing really waits. In the test environment a proxy such as Toxiproxy that adds three seconds, cuts connections or limits bandwidth, while a load test is running. And in operation we switch off unimportant services on purpose at an agreed time, and see whether the fallback, the metrics and the alarms work."],
+  ["t", "What good fallbacks are there? Give examples and their risks.", "Leaving out: no recommendations, page complete all the same. An old value: the exchange rate or product text from the cache, marked with its age; risk: a price that is too old. A simplified answer: bestsellers instead of personal suggestions. Later: accept the order and collect the money through a queue; risk: the card is refused afterwards. An honest error with a hint when to try again, if nothing may be guessed, for example for a bank balance. Which one fits is for the business to decide. And it has to be simpler than the original and be tested, or it fails together with it."],
+  ["t", "Where should retries be implemented: in the client library, in the application or in a service mesh?", "In exactly one place for each call, since otherwise they multiply. The application knows the meaning: whether the operation is idempotent, how much time is left, and what the substitute is. So I put it in the client class there, for example with stamina. A mesh is good for things that are the same everywhere, such as repeating refused connections during a deployment, and for languages without good libraries. But it does not see whether a POST may run twice. I also check what the SDK of the provider does itself, because many repeat by default, and switch one of the two off."],
+  ["c", "Retry with total time", "Write `retry(call, sleep, clock, *, attempts=3, base=0.1, cap=2.0, total=5.0, jitter=lambda x: x)`. Repeat only for `Temporary`. The pause after attempt n (from 0) is `jitter(min(cap, base * 2 ** n))`; if the exception has an attribute `retry_after` that is not None, the pause is at least that. If the pause would bring you to or beyond the time `start + total`, or there are no attempts left, raise the last exception **without** waiting. Return the result.", `class Temporary(Exception):
+    retry_after = None
+
+def retry(call, sleep, clock, *, attempts=3, base=0.1, cap=2.0, total=5.0, jitter=lambda x: x):
+    return call()`, `class T:
+    def __init__(self, *results, takes=0): self.now, self.results, self.slept, self.takes = 100.0, list(results), [], takes
+    def call(self):
+        self.now += self.takes
+        r = self.results.pop(0)
+        if isinstance(r, Exception): raise r
+        return r
+    def sleep(self, s): self.slept.append(round(s, 3)); self.now += s
+    def run(self, **o): return retry(self.call, self.sleep, lambda: self.now, **o)
+def temp(after=None):
+    e = Temporary(); e.retry_after = after; return e
+t = T(temp(), temp(), "ok"); assert t.run() == "ok" and t.slept == [0.1, 0.2]
+t = T(temp(), temp(), last := temp(), "ok")
+try: t.run()
+except Temporary as e: assert e is last and t.slept == [0.1, 0.2] and t.results == ["ok"]
+else: raise SystemExit("only three attempts")
+t = T(*[temp() for _ in range(6)], 7); assert t.run(attempts=9, base=1, cap=3, total=99) == 7 and t.slept == [1, 2, 3, 3, 3, 3]
+t = T(temp(1.5), 1); assert t.run() == 1 and t.slept == [1.5]
+t = T(temp(5), 1)
+try: t.run()
+except Temporary: assert t.slept == []
+else: raise SystemExit("5 seconds do not fit any more")
+t = T(temp(), temp(), 1, takes=2.45)
+try: t.run()
+except Temporary: assert t.slept == [0.1]
+else: raise SystemExit("total time")
+t = T(ValueError(), 1)
+try: t.run()
+except ValueError: assert t.slept == []
+t = T(temp(), 1); t.run(jitter=lambda x: x / 2); assert t.slept == [0.05]`, `class Temporary(Exception):
+    retry_after = None
+
+def retry(call, sleep, clock, *, attempts=3, base=0.1, cap=2.0, total=5.0, jitter=lambda x: x):
+    deadline = clock() + total
+    for attempt in range(attempts):
+        try:
+            return call()
+        except Temporary as error:
+            pause = max(jitter(min(cap, base * 2 ** attempt)), error.retry_after or 0)
+            if attempt + 1 == attempts or clock() + pause >= deadline:
+                raise
+            sleep(pause)`],
+  ["c", "A circuit breaker", "Write the class `Breaker(clock, fail_max=3, pause=30, counts=(ConnectionError, TimeoutError))`. `call(function, *args)` returns the result or passes the exception through. Only exceptions of the types in `counts` are failures; every other result, including other exceptions, resets the counter. After `fail_max` failures in a row it opens: `call` raises `Open` without calling the function. When `pause` seconds have passed since opening, **one** call is let through: success (or an uncounted exception) closes it, a failure opens it again from now on. `state` is \"closed\", \"open\" or \"half open\".", `class Open(Exception): pass
+
+class Breaker:
+    def __init__(self, clock, fail_max=3, pause=30, counts=(ConnectionError, TimeoutError)):
+        self.state = "closed"
+    def call(self, function, *args):
+        return function(*args)`, `now, calls = [0], []
+b = Breaker(lambda: now[0], fail_max=2, pause=10)
+def ok(x=1): calls.append("ok"); return x
+def bad(): calls.append("bad"); raise ConnectionError
+def other(): calls.append("other"); raise KeyError
+def do(f, *a):
+    try: return b.call(f, *a)
+    except Exception as e: return type(e).__name__
+assert do(ok, 5) == 5 and do(bad) == "ConnectionError" and do(ok) == 1 and do(bad) == "ConnectionError" and b.state == "closed"
+assert do(other) == "KeyError" and do(bad) == "ConnectionError" and b.state == "closed", "a KeyError resets the counter"
+assert do(bad) == "ConnectionError" and b.state == "open"
+calls.clear(); now[0] = 9.9
+assert do(ok) == "Open" and calls == []
+now[0] = 10; assert b.state == "half open"
+assert do(bad) == "ConnectionError" and b.state == "open" and calls == ["bad"], "one failure is enough when half open"
+now[0] = 19; assert do(ok) == "Open"
+now[0] = 20; assert do(other) == "KeyError" and b.state == "closed"
+assert do(bad) == "ConnectionError" and b.state == "closed", "the counter begins at zero"
+c = Breaker(lambda: now[0], fail_max=1)
+def nested():
+    try: c.call(ok)
+    except Open: return "second call was refused"
+    return "second call went through"
+try: c.call(bad)
+except ConnectionError: pass
+now[0] += 30
+assert c.call(nested) == "second call was refused", "only ONE call as a test"`, `class Open(Exception): pass
+
+class Breaker:
+    def __init__(self, clock, fail_max=3, pause=30, counts=(ConnectionError, TimeoutError)):
+        self.clock, self.fail_max, self.pause, self.counts = clock, fail_max, pause, counts
+        self.failures, self.opened, self.testing = 0, None, False
+
+    @property
+    def state(self):
+        if self.opened is None:
+            return "closed"
+        return "half open" if self.clock() - self.opened >= self.pause else "open"
+
+    def call(self, function, *args):
+        state = self.state
+        if state == "open" or self.testing:
+            raise Open
+        self.testing = state == "half open"
+        try:
+            result = function(*args)
+        except self.counts:
+            self.failures += 1
+            if state == "half open" or self.failures >= self.fail_max:
+                self.opened = self.clock()
+            raise
+        except BaseException:
+            self._close()
+            raise
+        else:
+            self._close()
+            return result
+        finally:
+            self.testing = False
+
+    def _close(self):
+        self.failures, self.opened = 0, None`],
+  ["c", "All together, with a substitute", "Write the async function `page(sources, total, slots)`. `sources` maps a name to `(function, fallback)`; `function` is async without arguments. Load all at the same time, but at most `slots` at once. `total` seconds apply to everything together: what is not ready by then is cancelled. For each source that fails or is not ready, `fallback` is used. Return `(results, missing)`: a dict in the order of `sources`, and a sorted list of the names with a fallback.", `import asyncio
+
+async def page(sources, total, slots):
+    results = {}
+    for name, (function, fallback) in sources.items():
+        results[name] = await function()
+    return results, []`, `import asyncio, time
+async def main():
+    busy = most = 0
+    cancelled = []
+    def source(value, seconds=0, error=None):
+        async def f():
+            nonlocal busy, most
+            busy += 1; most = max(most, busy)
+            try:
+                await asyncio.sleep(seconds)
+                if error: raise error
+                return value
+            except asyncio.CancelledError:
+                cancelled.append(value); raise
+            finally: busy -= 1
+        return f
+    r = await page({"a": (source(1), 0), "b": (source(2, error=ValueError()), "B"), "c": (source(3), 0)}, 5, 9)
+    assert r == ({"a": 1, "b": "B", "c": 3}, ["b"]) and list(r[0]) == ["a", "b", "c"] and most == 3
+    start = time.perf_counter()
+    r = await page({"z": (source("z", 30), None), "a": (source("a", 0), 0), "h": (source("h", 30), [])}, 0.3, 9)
+    assert r == ({"z": None, "a": "a", "h": []}, ["h", "z"]) and time.perf_counter() - start < 5
+    assert sorted(cancelled) == ["h", "z"] and busy == 0, "hanging calls must be cancelled"
+    most = 0
+    r = await page({i: (source(i, 0.001), None) for i in range(8)}, 5, 2)
+    assert r == ({i: i for i in range(8)}, []) and most == 2
+    r = await page({"a": (source("a", 30), "A"), "b": (source("b"), "B")}, 0.2, 1)
+    assert r[0]["a"] == "A" and r[1] == ["a", "b"], "b never got a place"
+    assert await page({}, 1, 1) == ({}, [])
+asyncio.run(main())`, `import asyncio
+
+async def page(sources, total, slots):
+    places = asyncio.Semaphore(slots)
+    done = {}
+
+    async def load(name, function):
+        async with places:
+            try:
+                done[name] = await function()
+            except Exception:
+                pass                                    # the fallback is used
+
+    try:
+        async with asyncio.timeout(total):
+            await asyncio.gather(*(load(name, function) for name, (function, _) in sources.items()))
+    except TimeoutError:
+        pass                                            # gather has cancelled the rest
+    results = {name: done.get(name, fallback) for name, (_, fallback) in sources.items()}
+    return results, sorted(name for name in sources if name not in done)`],
+],
+/* == end resilience-python == */
 };
