@@ -175,4 +175,180 @@ three partners asyncio     CPU:  4.6  waiting:  0.1  →  4.6 processes, limited
   cheat: ["Ask: what, how much, how fast, how fresh, what must never happen.","Per second = per day ÷ 86,400 × peak factor.","Little: at once = rate × time. Cores = rate × CPU time.","Plan 60–70 % load and the loss of one machine.","Django: many screens. FastAPI: API and waiting. What the team knows.","One PostgreSQL first; each further store needs a question.","Monolith with modules, started as web, worker and clock.","For each choice: decision, reason, price, limit."],
 }),
 /* == end hld-python-stack == */
+/* == scaling-python-services == */
+'scaling-python-services': lesson({
+  min: 33,
+  learn: ["Find the real bottleneck before adding machines","Choose processes, threads and pods sensibly","Scale automatically and know its limits","Protect the database from many pods","Move hot paths out of Python","Use caches without a stampede"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["load","Load","chart","rate, peak, jump"],["pod","Pods","layers","processes, threads"],["share","Shared parts","db","database, cache"],["hot","Hot path","code","out of Python"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The quiz app", h: "What happens at 20:15?", 
+      p: ["A quiz show on television has an app. All day long 50 people play. At 20:15 the presenter says “Join in now!”, and within 20 seconds there are 200,000. The app answers for ten seconds, then only spinning wheels are seen. The team had added pods beforehand, 40 instead of 4. It did not help. On the contrary: the forty pods opened 1,600 connections to the database, and that gave up.",
+          "Scaling does not mean “more of everything”. It means finding the part that is full, relieving exactly this one, and knowing which will be full next. In Python there is a second question: whether more processes are needed or less Python. In this lesson we go from the inside to the outside: process, pod, group of pods, then the shared parts behind them, and at the end the hot path that is given to another language. After each step stands the question: what is the limit now?"],
+      c: ["key","More pods relieve only what is in the pods. What everybody shares gets fuller."], on: ["load"], o: {"mem":{"l":"The quiz app","c":["4 → 40 pods","40 connections each","1,600 connections: the database gives up"],"hl":[2]}},
+      f: [["load","mem","good","40 connections each"]], note: "# the bottleneck moves; ask after each step where it is now", m: ["4 → 40 pods","40 connections each","1,600 connections: the database gives up"] },
+    { tag: "CONCEPT", n: "Up or out", h: "Larger machine or more machines?", 
+      p: ["**Up**: a larger machine. No change in the code, no new kind of failure, but a limit and a single point that can fail. For databases this is the first and often the best way, for a server with 64 cores can do a great deal. **Out**: more machines of the same kind. For this the service must be **stateless**: no request may depend on ending up at the same process as the one before. What is remembered lies in the database, in Redis or in a signed cookie.",
+          "In Python the trap already lies within one machine. A dictionary at module level as a cache, a counter in a variable, a file under `/tmp`: with one process everything works. With four worker processes each has its own, and the player sees 10 points, then 0, then 10. So a Python service is distributed from the second process on. Whoever takes this seriously from the beginning can go from 4 to 400 later without changing the code."],
+      c: ["warn","From the second worker process on, a global variable is no longer shared state."], on: ["pod"], o: {"mem":{"l":"Up or out","c":["scores = {} in the module","4 workers","4 different scores"],"hl":[2]}},
+      f: [["pod","mem","good","4 workers"]], note: "redis.zincrby(\"scores\", 10, player)   # not: scores[player] += 10", m: ["scores = {} in the module","4 workers","4 different scores"] },
+    { tag: "CONCEPT", n: "Inside a pod", h: "How many processes and threads?", 
+      p: ["A pod with 1 CPU gets one worker process for code that calculates. A second one would only make both take turns. With 4 CPUs, four. If requests mainly wait, threads are added, for example 1 process with 20 threads, or asyncio. The old formula `2 × cores + 1` comes from times when the machine belonged to the application alone. In a container `os.cpu_count()` also returns the cores of the **machine**, not the limit of the pod. With 64 cores and a limit of 1 you then start 129 processes. Since 3.13 `os.process_cpu_count()` is a little better, but it does not see the limit of the container either.",
+          "So set the number explicitly. Many small pods or few large ones? Memory decides. Each process loads all modules, 150 to 400 MB with pandas or models. With `preload_app` in Gunicorn, processes share what was loaded before the `fork`. For large models few pods with several processes are better, for light services one process per pod, since Kubernetes then restarts and distributes more finely."],
+      c: ["warn","`cpu_count()` in a container reports the cores of the machine. Set the number of workers yourself."], on: ["pod"], o: {"mem":{"l":"Inside a pod","c":["64 cores, limit 1 CPU","2 × 64 + 1 workers","129 processes take turns on one core"],"hl":[2]}},
+      f: [["pod","mem","good","2 × 64 + 1 workers"]], note: "gunicorn app:app --workers 1 --threads 20   # pod with 1 CPU, mostly waiting", m: ["64 cores, limit 1 CPU","2 × 64 + 1 workers","129 processes take turns on one core"] },
+    { tag: "THEORY", n: "Automatic scaling", h: "Does the autoscaler save us at 20:15?", 
+      p: ["The autoscaler looks every 15 seconds at the average load and orders pods until it fits. Then a pod needs a machine, the image, the start of Python, the import of all modules, a warm-up: 40 to 90 seconds, minutes if a machine has to be started. It is good for the slow rise over the morning. A jump by a factor of 4,000 within 20 seconds is over before the first new pod answers. The program calculates it: during these 90 seconds most requests are lost.",
+          "What helps: **scale by the clock**, because the show is in the calendar. At 20:00 there are 60 pods. **Shorten the start**: a small image, late imports, no migration at startup. **Take the load off the peak**: spread the requests by letting the app wait a random time between 0 and 10 seconds. And **queue up honestly**: a waiting page from the CDN is better than an error. For scaling, take a measure that rises early, requests in progress or the length of the queue, not the CPU, which stays low in a service that waits."],
+      c: ["warn","An autoscaler needs a minute or more. A jump is over by then."], bad: ["load"], o: {"mem":{"l":"Automatic scaling","c":["50 → 200,000 players in 20 s","new pods after 90 s","scale before, by the clock"],"hl":[2]}},
+      f: [["load","mem","bad","new pods after 90 s"]], note: "# cron: 20:00 → 60 pods; 23:00 → 4 pods", m: ["50 → 200,000 players in 20 s","new pods after 90 s","scale before, by the clock"] },
+    { tag: "PROBLEM", n: "The shared database", h: "Why did 40 pods make it worse?", 
+      p: ["Each pod has a connection pool: `pool_size=20, max_overflow=20`. With 40 pods that is up to 1,600 connections. PostgreSQL allows 100 by default, and each one is a process with several MB. Even if it allowed more: with 16 cores, about 40 active queries are the best. Beyond this they only get in each other's way. So the pools of **all** pods together must fit the database, not each pool its pod: 40 connections divided by 40 pods is one per pod.",
+          "That is too few for one pod and too inflexible. So a **PgBouncer** is put between them: the pods open 1,600 cheap connections to it, and it leads them to 40 real ones, one per transaction. It cannot do magic, though. If the queries take too long, they now queue in front of the bouncer. After that the next steps are: fewer queries through a cache, shorter transactions, read replicas for reads. And only at the very end splitting the data over several servers."],
+      c: ["warn","Pods × pool size must fit the database. Otherwise scaling is an attack on it."], bad: ["share"], o: {"mem":{"l":"The shared database","c":["40 pods × 40 connections","PgBouncer","40 real connections"],"hl":[2]}},
+      f: [["share","mem","bad","PgBouncer"]], note: "pods * (pool_size + max_overflow) <= max_connections - reserve", m: ["40 pods × 40 connections","PgBouncer","40 real connections"] },
+    { tag: "CONCEPT", n: "Cache", h: "How do 200,000 people read the same question?", 
+      p: ["All of them ask for the same thing: question 7. That is the best case there is. **On the way**: a CDN answers `GET /question/7` with `Cache-Control: max-age=5`, and Python sees one request per region instead of 200,000. **In Redis**: results that are expensive but the same for many. **In the process**: `lru_cache` or a dictionary with a time limit for a few seconds, the quickest of all, but one per process. From outside to inside: what is answered earlier costs nothing further back.",
+          "Each cache needs an answer to three questions. How old may it be? Who deletes it if something changes? What happens if it is empty? The third is often forgotten. And what is personal, for example the player's score, does not belong in a common cache, or somebody sees the points of another person. So separate the two: the question from the CDN, the score with a request of its own, small and quick."],
+      c: ["key","Answer as far out as possible: CDN, then Redis, then the process. Personal data separately."], on: ["share"], o: {"mem":{"l":"Cache","c":["200,000 × question 7","CDN, 5 seconds","a handful of requests reach Python"],"hl":[2]}},
+      f: [["share","mem","good","CDN, 5 seconds"]], note: "response.headers[\"Cache-Control\"] = \"public, max-age=5, stale-while-revalidate=10\"", m: ["200,000 × question 7","CDN, 5 seconds","a handful of requests reach Python"] },
+    { tag: "PROBLEM", n: "The stampede", h: "What happens when the cache expires?", 
+      p: ["The ranking takes 2 seconds to calculate and stands in the cache for 60. Then it expires. At this moment 3,000 requests per second arrive, all find nothing, and **all** begin to calculate. After two seconds 6,000 calculations are running, the database collapses, none finishes, so the cache stays empty. This is a stampede. The cache has not solved the problem but postponed it to the worst moment, always exactly at the full minute.",
+          "**Single flight**: the first one calculates, all the others wait for its result. Within a process this is a dictionary of running tasks, across processes a short lock in Redis with `SET key NX EX 10`. **Renew earlier**: before the expiry one request renews it, the others still get the old value. **Scatter**: not 60 seconds for all, but 60 plus a random part, so that not everything expires at once. The second program shows the difference: 100 calculations or one."],
+      c: ["warn","When a popular entry expires, all of them calculate at once. Let only one do it."], bad: ["share"], o: {"mem":{"l":"The stampede","c":["cache empty, 100 requests","single flight","1 calculation, 99 wait for it"],"hl":[2]}},
+      f: [["share","mem","bad","single flight"]], note: "if redis.set(f\"lock:{key}\", 1, nx=True, ex=10): recalculate()", m: ["cache empty, 100 requests","single flight","1 calculation, 99 wait for it"] },
+    { tag: "CONCEPT", n: "Writing much", h: "Where do 200,000 answers go?", 
+      p: ["Reading can be cached, writing cannot. Within ten seconds 200,000 answers arrive, and each one is an `INSERT` with a commit, 20,000 per second. The database can do perhaps 5,000. Two things help. **Collect**: 1,000 answers in one statement cost hardly more than ten single ones, as shown in the lesson on bulk operations. **Even out**: the web tier only puts the answer into a queue and replies “received”. Workers take portions from it at the speed the database can bear. The peak of ten seconds becomes a calm minute.",
+          "The queue must be safe itself, otherwise answers get lost: Redis Streams, Kafka or SQS, not a list in the process. And it needs a limit and an alarm: how old is the oldest entry? If the ranking may be a minute behind, all is well. Only later do you think about **replicas** for reading, which lag behind a little, so that a player may not see their own answer at once. And quite at the end about **sharding**, for example by player id. It costs joins and transactions across the parts."],
+      c: ["key","Collect and even out: a queue turns a peak into a calm flow, portions make each write cheap."], on: ["share"], o: {"mem":{"l":"Writing much","c":["20,000 answers per second","queue, portions of 1,000","20 statements per second"],"hl":[2]}},
+      f: [["share","mem","good","queue, portions of 1,000"]], note: "# alarm on the age of the oldest message, not only on the length", m: ["20,000 answers per second","queue, portions of 1,000","20 statements per second"] },
+    { tag: "CONCEPT", n: "Hot paths", h: "When is Python itself the limit?", 
+      p: ["Only if the profiler shows CPU time in your own functions. **Amdahl's law** then tells what is possible at most: if 30 % of the time lies in one function, and it becomes infinitely fast, the whole is only 1.4 times as fast. With 90 % it is ten times. So first measure (`py-spy` works on the running process), then look at the largest part. Often it is not calculation at all but JSON, building ORM objects, or the logging of large texts.",
+          "Then in this order: **a better algorithm**, a set instead of a list; no language makes up for `n²`. **Work done by C**: NumPy, Polars, `orjson`, or the database itself. **Compile it yourself**: Numba for loops with numbers, Cython, or Rust with PyO3 for a small, clearly defined function. **A separate service** in another language only if it also has another load or another team. Each stage costs more in upkeep than the one before. Most services never get past the second."],
+      c: ["key","Profile, better algorithm, library in C, own extension, own service. In this order."], on: ["hot"], o: {"mem":{"l":"Hot paths","c":["30 % of the time in one function","infinitely fast","the whole only 1.4 × faster"],"hl":[2]}},
+      f: [["hot","mem","good","infinitely fast"]], note: "py-spy top --pid 1234;  speedup = 1 / ((1 - p) + p / s)", m: ["30 % of the time in one function","infinitely fast","the whole only 1.4 × faster"] },
+    { tag: "CONCEPT", n: "Processes for calculating", h: "How do you use all cores?", 
+      p: ["The GIL lets only one thread at a time execute Python code. For calculation you need several processes: more workers, a `ProcessPoolExecutor`, or, much better in a web service, a **queue** with worker pods of its own. For a request that calculates for two seconds blocks a web worker for as long. If four such come, the whole pod stands still, also the health check, and Kubernetes restarts it. Then it gets worse. Separate the slow from the quick, so that one does not take the other along.",
+          "Since 3.13 there is the **free-threaded** build without a GIL, since 3.14 officially supported. Threads then really calculate at the same time and share memory, which is attractive for large models. The price: single-threaded code is a little slower, and all C extensions have to be ready for it. Sub-interpreters, `InterpreterPoolExecutor` in 3.14, are a middle way. For most web services nothing changes: several processes are simple, proven and also protect against memory leaks."],
+      c: ["warn","Long calculations do not belong in web workers. Four of them stop a pod, including its health check."], on: ["hot"], o: {"mem":{"l":"Processes for calculating","c":["2 s calculation in the request","queue + worker pods","web answers in 10 ms"],"hl":[2]}},
+      f: [["hot","mem","good","queue + worker pods"]], note: "with ProcessPoolExecutor() as pool: result = await loop.run_in_executor(pool, score, data)", m: ["2 s calculation in the request","queue + worker pods","web answers in 10 ms"] },
+    { tag: "CONCEPT", n: "Measuring", h: "Which numbers do you watch?", 
+      p: ["For each part ask three: **utilisation** (how busy?), **saturation** (how much is waiting?), **errors**. Saturation warns first: requests waiting for a worker, for a connection from the pool, tasks in the queue, delay of the event loop. For users count the rate, the errors and the duration, as **percentiles**, not as an average. If 99 requests take 10 ms and one takes 5 seconds, the average is 60 ms and says nothing. The 99th percentile shows it.",
+          "And test before the show. A load test with `locust` or `k6` against a copy that is as large as production, with increasing load, until something gives way. It **will** be something else than you thought. Pay attention to the traps: the load generator itself is at its limit, all virtual players take the same path, the caches are warm. The result is a sentence: “With 60 pods we can take 25,000 requests per second, then the pool of the database is full.” With it you can plan."],
+      c: ["key","Watch what is waiting, not only what is busy. And look at percentiles, not at averages."], on: ["load"], o: {"mem":{"l":"Measuring","c":["load test with rising load","first limit found","“25,000/s, then the pool is full”"],"hl":[2]}},
+      f: [["load","mem","good","first limit found"]], note: "locust --users 20000 --spawn-rate 1000 --host https://staging…", m: ["load test with rising load","first limit found","“25,000/s, then the pool is full”"] },
+    { tag: "CONCEPT", n: "Overload", h: "What if it is not enough after all?", 
+      p: ["A service without a limit takes everything in, gets slower, clients run into their timeout and send **again**. The load doubles just when it is too much. So set limits. For the queue in front of the workers: rather an immediate 503 than an answer after 30 seconds that nobody is waiting for any more. For each call to others: a timeout. For repetitions: increasing pauses with random parts, and at most three. For a failing partner: a circuit breaker that does not even ask for a while.",
+          "And plan which functions can be left out. The ranking may be a minute old. Avatars can be missing. What must work is: receive the answer to question 7. This **graceful degradation** is a list that is written with the editors, not at 20:16. With a feature flag you then switch off, one after the other, what is dispensable. Users forgive a missing picture. They do not forgive a wheel that spins for ten minutes."],
+      c: ["warn","Repetitions without a pause make a small overload into a large one."], on: ["share"], o: {"mem":{"l":"Overload","c":["overload","refuse early, switch off extras","the core goes on working"],"hl":[2]}},
+      f: [["share","mem","good","refuse early, switch off extras"]], note: "sleep = min(30, 0.5 * 2 ** attempt) * random.random()", m: ["overload","refuse early, switch off extras","the core goes on working"] },
+    { tag: "RECAP", n: "The second show", h: "What was different?", 
+      p: ["At 20:00 the clock brings 60 pods with one process and 20 threads each. The question comes from the CDN. The app spreads its requests over ten seconds. Answers go into a queue and are written in portions, 1,000 per `INSERT`. PgBouncer holds 40 connections. The ranking is calculated by one worker every 30 seconds, and nobody else. At the peak there are 25,000 requests per second, the 99th percentile is 180 milliseconds, and the database is at 40 %. The pods would not even have been the problem.",
+          "In an interview begin with the question “what is full?”. Then go from outside to inside: CDN, cache, web, queue, database, and for each name the next limit. For Python add: stateless from the second process, workers by CPU limit, connections across all pods, long calculations out of the web. And if somebody says “then we rewrite it in Go”: ask for the profile. In this case Python used 8 % of the time."],
+      c: ["key","Relieve what is full, from outside to inside. Then ask for the next limit."], on: ["load"], o: {"mem":{"l":"The second show","c":["CDN → cache → web × 60 → queue → 40 connections","25,000/s","p99 180 ms"],"hl":[2]}},
+      f: [["load","mem","good","25,000/s"]], note: "what is full? → relieve it → what is full now?", m: ["CDN → cache → web × 60 → queue → 40 connections","25,000/s","p99 180 ms"],
+      table: [["Full","Relief"],["reading the same thing","CDN, cache, single flight"],["CPU of the pods","more pods, less Python"],["connections","PgBouncer, smaller pools"],["writing","queue, portions"],["a jump","scale by the clock, spread requests"],["one function","algorithm, C library, extension"]] },
+  ],
+  code: { title: 'PYTHON', name: "showtime.py", src: `from math import ceil
+
+PER_POD = 500                                            # requests per second that one pod can do
+START = 90                                               # seconds until a new pod answers
+
+def demand(t):                                           # the show begins at second 60
+    return 200 if t < 60 else min(25_000, 200 + (t - 60) * 1240) if t < 180 else 12_000
+
+def run(pods, autoscale=True, share=1.0, limit=100):
+    ready, starting, waiting, lost, served = pods, [], 0.0, 0, 0
+    worst = 0
+    for t in range(400):
+        ready += sum(n for at, n in starting if at == t)
+        starting = [(at, n) for at, n in starting if at > t]
+        rate = demand(t) * share
+        waiting += rate
+        done = min(waiting, ready * PER_POD)
+        waiting -= done
+        served += done
+        gone = max(0, waiting - ready * PER_POD * 2)     # nobody waits longer than 2 seconds
+        waiting -= gone
+        lost += gone
+        worst = max(worst, gone / rate if rate else 0)
+        if autoscale and t % 15 == 0:                    # the autoscaler looks every 15 seconds
+            want = min(limit, ceil(rate / (PER_POD * 0.65)))
+            missing = want - ready - sum(n for _, n in starting)
+            if missing > 0:
+                starting.append((t + START, missing))
+    return served, lost, worst, ready
+
+print(f"{'plan':<34}{'served':>11}{'lost':>11}{'worst second':>14}")
+for title, kw in [("4 pods, no autoscaler", dict(pods=4, autoscale=False)), ("4 pods, autoscaler", dict(pods=4)),
+                  ("60 pods from 20:00 on", dict(pods=60)), ("4 pods, CDN takes 90 %", dict(pods=4, share=0.1)),
+                  ("10 pods, CDN takes 90 %", dict(pods=10, share=0.1))]:
+    served, lost, worst, ready = run(**kw)
+    print(f"{title:<34}{served:>11,.0f}{lost:>11,.0f}{worst:>13.0%}")
+
+print("connections:", *(f"{pods} pods × {size} = {pods * size}" for pods, size in ((4, 40), (40, 40), (60, 1))), sep="\\n   ")
+print("Amdahl:", {f"{p:.0%} of the time": round(1 / (1 - p), 1) for p in (0.08, 0.3, 0.9)}, "at most")`, out: `plan                                   served       lost  worst second
+4 pods, no autoscaler                 689,640  4,697,960          92%
+4 pods, autoscaler                  3,238,640  2,152,960          92%
+60 pods from 20:00 on               5,391,600          0           0%
+4 pods, CDN takes 90 %                499,900     39,260          20%
+10 pods, CDN takes 90 %               539,160          0           0%
+connections:
+   4 pods × 40 = 160
+   40 pods × 40 = 1600
+   60 pods × 1 = 60
+Amdahl: {'8% of the time': 1.1, '30% of the time': 1.4, '90% of the time': 10.0} at most
+` },
+  codes: [{ title: 'PYTHON', name: "stampede.py", src: `import asyncio
+
+class Cache:
+    def __init__(self, seconds, single_flight, early=0.0):
+        self.seconds, self.single, self.early = seconds, single_flight, early
+        self.data, self.running, self.calculations = {}, {}, 0
+
+    async def calculate(self, key):
+        self.calculations += 1
+        await asyncio.sleep(0.02)                        # an expensive query
+        value = f"ranking no. {self.calculations}"
+        self.data[key] = value, now() + self.seconds
+        self.running.pop(key, None)
+        return value
+
+    async def get(self, key):
+        value, until = self.data.get(key, (None, 0))
+        if until - self.early > now():
+            return value
+        if not self.single:
+            return await self.calculate(key)
+        if key not in self.running:                      # the first one calculates
+            self.running[key] = asyncio.create_task(self.calculate(key))
+        if until > now():                                # still valid: do not wait for the new one
+            return value
+        return await self.running[key]                   # the others wait for the first one
+
+now = lambda: asyncio.get_running_loop().time()
+
+async def crowd(cache, n=100):
+    start = now()
+    answers = await asyncio.gather(*(cache.get("top") for _ in range(n)))
+    return len(set(answers)), now() - start > 0.015
+
+async def main():
+    for title, cache in (("without protection", Cache(0.05, False)), ("single flight", Cache(0.05, True)), ("and renewed early", Cache(0.2, True, early=0.15))):
+        await crowd(cache)                               # the cache is empty: the first rush
+        first = cache.calculations
+        await asyncio.sleep(0.06)                        # expired, or, with “early”, about to expire
+        different, had_to_wait = await crowd(cache)
+        await asyncio.sleep(0.03)
+        print(f"{title:<20} first rush: {first:>3} calculations, second: {cache.calculations - first:>3}, waited: {had_to_wait}")
+
+await main()`, out: `without protection   first rush: 100 calculations, second: 100, waited: True
+single flight        first rush:   1 calculations, second:   1, waited: True
+and renewed early    first rush:   1 calculations, second:   1, waited: False
+` }],
+  quiz: [["40 pods with a pool of 40 connections each. What is the danger?",["The pods get too little CPU","1,600 connections overwhelm the database","The cache gets too large"],1,"The pools of all pods together must fit the database. PgBouncer helps."],["The load jumps from 50 to 200,000 players within 20 seconds. What helps?",["An autoscaler by CPU","Pods in advance by the clock, and a CDN","A larger thread pool"],1,"New pods need a minute or more. The jump is over by then."],["A popular cache entry expires, and 3,000 requests calculate it anew. What is the remedy?",["Single flight: one calculates, the others wait","A shorter time limit","More pods"],0,"And renew before the expiry, with a random part in the time."]],
+  cheat: ["First ask: what is full? Then relieve this and ask again.","From the second process on: no state in global variables.","Workers by the CPU limit of the pod, not by `cpu_count()`.","Pods × pool size ≤ connections of the database. PgBouncer.","Autoscaler for slow rises, the clock for known peaks.","Cache as far out as possible; single flight against the stampede.","Hot path: profile → algorithm → C library → extension → service.","Overload: refuse early, timeouts, pauses with random parts."],
+}),
+/* == end scaling-python-services == */
 };

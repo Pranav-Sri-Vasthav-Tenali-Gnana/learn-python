@@ -186,4 +186,270 @@ class Gate:
         return {k: (self.running[k], len(self.refused[k])) for k in self.limits}`],
 ],
 /* == end hld-python-stack == */
+/* == scaling-python-services == */
+'scaling-python-services': [
+  ["m", "A service is slow. What do you do before adding pods?", ["Find out which part is full","Double the pool of connections","Rewrite it in another language","Switch on the autoscaler"], 0, "More pods relieve only what lies in the pods."],
+  ["m", "What does “stateless” mean for a web process?", ["It has no database","It never stores logs","No request depends on reaching the same process as the one before","It is restarted after each request"], 2, "State lies in the database, in Redis or in a signed cookie."],
+  ["m", "A module contains `scores = {}`, and there are four worker processes. What happens?", ["All share the dictionary","Each process has its own dictionary with other scores","Python raises an error","The dictionary is locked by the GIL"], 1, "From the second process on, a Python service is distributed."],
+  ["m", "What does `os.cpu_count()` return in a container with a limit of 1 CPU on a machine with 64 cores?", ["1","0","The number of threads","64"], 3, "So never derive the number of workers from it without checking."],
+  ["m", "A pod has 1 CPU, and its requests mainly wait for the database. What suits it?", ["One process with several threads, or asyncio","129 processes","Four processes for calculation","One process with one thread"], 0, "Threads can wait together, and the one core is enough for the calculation."],
+  ["m", "Why does an autoscaler not help against a jump within 20 seconds?", ["It can only remove pods","It needs a human to confirm","New pods need a minute or more until they answer","It works only at night"], 2, "For known events you scale by the clock beforehand."],
+  ["m", "Which measure suits scaling a service that mainly waits?", ["The CPU load","Requests in progress, or the length of the queue","The size of the image","The number of tables"], 1, "The CPU stays low there, even if the service is overloaded."],
+  ["m", "40 pods, each with `pool_size=20` and `max_overflow=20`. How many connections may there be?", ["40","800","20","1,600"], 3, "Pods × (pool_size + max_overflow). The database must be able to bear it."],
+  ["m", "What does PgBouncer do?", ["It leads many cheap client connections to a few real ones","It caches results of queries","It makes slow queries quick","It splits tables over several servers"], 0, "If the queries themselves are too slow, they now wait in front of it."],
+  ["m", "Where should a question that is the same for 200,000 players be answered?", ["In the database","In each worker process","In a CDN with a short time limit","In the queue"], 2, "Then only a handful of requests reach Python."],
+  ["m", "What does not belong in a common cache?", ["The text of the question","The personal score of a player","The logo","The list of all shows"], 1, "Otherwise somebody sees the data of another person."],
+  ["m", "What is a cache stampede?", ["A cache that is too large","Two caches with different contents","A cache without a time limit","Many requests calculate the same entry at once because it has just expired"], 3, "Single flight lets only one of them calculate."],
+  ["m", "What do you gain by renewing an entry before it expires?", ["Nobody has to wait, since the old value is still valid","The cache needs less memory","The value is never old","The time limit is no longer needed"], 0, "One request renews it, the others get the old value meanwhile."],
+  ["m", "How do you make 20,000 single inserts per second bearable for a database?", ["With more indexes","With a commit per row","With a queue and inserts in portions","With a read replica"], 2, "Collecting makes writing cheap, the queue evens out the peak."],
+  ["m", "A function takes 30 % of the time and is made infinitely fast. How much faster is the whole?", ["30 times","About 1.4 times","3 times","Infinitely"], 1, "Amdahl: 1 / (1 − 0.3)."],
+  ["m", "What comes first when Python code is too slow according to the profile?", ["A new service in Go","Cython","More threads","A better algorithm"], 3, "No language makes up for `n²`."],
+  ["m", "Why should a calculation of 2 seconds not run in a web worker?", ["It blocks the worker, and a few of them stop the pod, including its health check","The browser forbids it","Python cannot calculate for so long","The result gets lost"], 0, "Give it to worker pods through a queue."],
+  ["m", "Which number warns first of an overload?", ["The average duration","The size of the logs","What is waiting: for workers, connections, in the queue","The number of pods"], 2, "Utilisation can be at 90 % without harm; growing queues cannot."],
+  ["m", "99 requests take 10 ms, one takes 5 seconds. Which number shows the problem?", ["The median","The maximum or a high percentile","The number of requests","The average of the fastest ten"], 1, "The median is 10 ms and looks perfect."],
+  ["m", "Clients repeat a failed request at once and without a limit. What happens under overload?", ["The load is spread evenly","The server recovers quicker","Nothing, repetitions are free","The load grows just when it is already too high"], 3, "So increasing pauses with random parts, and few attempts."],
+  ["o", `from math import ceil
+rate, per_pod = 25_000, 500
+print(ceil(rate / per_pod), ceil(rate / (per_pod * 0.65)))`, ["50 50","50 77","50 33","12 77"], 1, "At 65 % load each pod takes 325 per second."],
+  ["o", `def speedup(p, s):
+    return round(1 / ((1 - p) + p / s), 2)
+print(speedup(0.5, 2), speedup(0.5, 1000), speedup(0.9, 10))`, ["2.0 1000.0 10.0","1.0 2.0 9.0","1.33 2.0 5.26","1.5 500.5 9.1"], 2, "With half of the time the whole can at most become twice as fast."],
+  ["o", `import statistics
+times = [10] * 99 + [5000]
+print(statistics.mean(times), statistics.median(times), sorted(times)[98], max(times))`, ["59.9 10.0 10 5000","10 10.0 10 5000","59.9 59.9 5000 5000","5010 10.0 5000 5000"], 0, "The average belongs to nobody: no request took 60 ms."],
+  ["o", `workers = [{}, {}, {}, {}]
+def add(i, player):
+    s = workers[i % 4]
+    s[player] = s.get(player, 0) + 10
+    return s[player]
+print([add(i, "Ann") for i in range(6)])`, ["[10, 20, 30, 40, 50, 60]","[10, 10, 10, 10, 10, 10]","[10, 20, 10, 20, 10, 20]","[10, 10, 10, 10, 20, 20]"], 3, "Each process counts for itself."],
+  ["o", `import asyncio
+calls = 0
+async def load():
+    global calls
+    calls += 1
+    await asyncio.sleep(0.001)
+    return 7
+async def main():
+    task = None
+    async def get():
+        nonlocal task
+        if task is None:
+            task = asyncio.create_task(load())
+        return await task
+    print(sum(await asyncio.gather(*(get() for _ in range(5)))), calls)
+await main()`, ["35 5","35 1","7 1","7 5"], 1, "All five wait for the same task."],
+  ["o", `attempts = [min(30, 0.5 * 2 ** n) for n in range(8)]
+print(attempts)`, ["[0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]","[0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0]","[0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 30, 30]","[1, 2, 4, 8, 16, 30, 30, 30]"], 2, "The pause doubles, up to 30 seconds."],
+  ["o", `from collections import Counter
+def shard(player, n):
+    return player % n
+moved = sum(shard(p, 4) != shard(p, 5) for p in range(1000))
+print(moved)`, ["800","200","1000","250"], 0, "With simple modulo, one more server moves 80 % of all keys. That is what consistent hashing is for."],
+  ["o", `pods, reserve = 40, 10
+max_connections = 100
+print((max_connections - reserve) // pods, 40 * (20 + 20))`, ["2 800","90 1600","4 1600","2 1600"], 3, "Two connections per pod are possible, 40 were configured."],
+  ["o", `load, capacity, waiting, line = [5, 5, 20, 5, 5, 5], 8, 0, []
+for x in load:
+    waiting = max(0, waiting + x - capacity)
+    line.append(waiting)
+print(line)`, ["[0, 0, 12, 0, 0, 0]","[0, 0, 12, 9, 6, 3]","[0, 0, 20, 17, 14, 11]","[0, 0, 12, 12, 12, 12]"], 1, "A short peak still has an effect long afterwards."],
+  ["o", `import asyncio
+async def main():
+    gate = asyncio.Semaphore(2)
+    async def request():
+        if gate.locked():
+            return 503
+        async with gate:
+            await asyncio.sleep(0.001)
+            return 200
+    print(await asyncio.gather(*(request() for _ in range(4))))
+await main()`, ["[200, 200, 200, 200]","[503, 503, 503, 503]","[200, 200, 503, 503]","[200, 503, 200, 503]"], 2, "Refuse at once instead of letting everybody wait."],
+  ["o", `rows = 20_000
+for size in (1, 100, 1000):
+    print(rows // size, end=" ")`, ["20000 200 20","20000 2000 200","1 100 1000","20 200 20000"], 0, "Portions of 1,000 make 20 statements out of 20,000."],
+  ["o", `now = 100
+cache = {"a": ("old", 105), "b": ("old", 95)}
+def state(key, early=10):
+    value, until = cache[key]
+    return "fresh" if until - early > now else "renew" if until > now else "wait"
+print(state("a"), state("b"), state("a", 0))`, ["fresh wait fresh","renew renew fresh","wait wait renew","renew wait fresh"], 3, "Shortly before the expiry one renews, and the others still use the old value."],
+  ["t", "A Python service has to bear ten times the load. How do you proceed?", "First a load test and measurements, to find out what is full: CPU of the pods, connections, the database, a partner. Then I relieve it from outside to inside: CDN and cache for equal reads, more pods if the service is stateless, a queue with portions for writing, PgBouncer and smaller pools in front of the database. Long calculations go to workers of their own. After each step I measure again, because the bottleneck moves. At the end there is a sentence with the number up to which it holds, and what the next limit is."],
+  ["t", "How do you choose the number of workers and threads in a container?", "I set them explicitly, because cpu_count returns the cores of the machine and not the limit of the pod. For code that calculates, one process per CPU of the limit. If requests mainly wait, threads or asyncio are added, as many as the waiting time allows and the connections of the database permit. I prefer small pods with one process for light services, and few pods with several processes and preloading if each process needs a lot of memory. Then I check the choice with a load test."],
+  ["t", "Why can more pods make a service slower?", "Because all of them share something behind. Each pod opens its pool, and in total there are thousands of connections, for which the database needs memory and which hinder each other in locks and on the cores. A common cache or a partner with a limit may also be overwhelmed, and empty local caches cause additional requests at the start. So the sum over all pods has to fit the shared part. Remedies are PgBouncer, smaller pools, a cache in front of the database and a queue that evens out the load."],
+  ["t", "What are the limits of automatic scaling, and what do you do about it?", "It reacts to a measurement and needs time: the interval, the decision, a machine, the image, the start of Python. That is a minute or more. For slow changes this is enough, not for jumps. For known peaks I scale by the clock, keep a reserve and shorten the start. The clients can spread their requests, and a CDN catches most of the reads. I choose a measure that rises early, such as requests in progress or the length of the queue, and set an upper limit so that the database is not overrun."],
+  ["t", "Explain the cache stampede and three remedies.", "A popular entry expires, and all requests of this moment calculate it anew, so the database gets the full load that the cache had kept away, and may collapse. First, single flight: only one calculates, the others wait, in the process with a common task, across processes with a short lock in Redis. Second, renew before the expiry while the old value is still delivered. Third, scatter the time limits with a random part, so that many entries do not expire together. A job that refreshes regularly also works."],
+  ["t", "When do you move code out of Python, and how?", "When a profile shows that calculation in our own functions takes a large part of the time, and Amdahl's law says that it is worth it. First I look for a better algorithm or for unnecessary work. Then for a library in C, such as NumPy, Polars or orjson, or I let the database calculate. If this is not enough, Numba, Cython or a small Rust extension with PyO3 for exactly this function. I take a separate service in another language only if load or team differ as well, because it brings a network and operation."],
+  ["t", "How does the GIL affect scaling, and what does the free-threaded build change?", "With the GIL one process executes Python code on one core at a time, so for calculation I scale with processes: more workers, a process pool or worker pods. For waiting, threads and asyncio are enough. The free-threaded build, officially supported since 3.14, lets threads calculate at the same time and share memory, which is interesting for large models. But single threads are a little slower, and extensions must be compatible. For normal web services separate processes remain a simple and robust way."],
+  ["t", "What do you measure in order to recognise bottlenecks?", "For each resource the utilisation, the saturation and the errors. Saturation, that is what is waiting, warns first: requests before a free worker, waiting for a connection, length and age of the queue, delay of the event loop. For users the rate, the errors and the duration as percentiles, since an average hides the slow ones. In addition tracing, to see in which part a slow request spends its time, and a profiler such as py-spy on the running process. All of this I look at during a load test, not only in an emergency."],
+  ["t", "How should a service behave under overload?", "It should stay useful for part of the users instead of being slow for all. So the queue in front of the workers is limited, and surplus requests get a 503 or 429 at once with a hint when to come back. Every call to others has a timeout, repetitions are few, with growing random pauses, and a circuit breaker gives a failing partner a rest. Functions that can be left out are switched off by a flag. Which ones these are has been decided with the product people beforehand, and it has been tested."],
+  ["t", "How do you scale the database behind a Python service?", "First by asking it less: indexes and better queries, a cache, no N+1. Then a pool that is limited across all pods, with PgBouncer. Then a larger machine, which goes further than many believe. For reads replicas, where I have to accept a small delay and read one's own changes from the primary. Writes are collected in portions through a queue, and large tables are partitioned. Sharding over several servers comes last, since joins, transactions and moving data become difficult."],
+  ["c", "Single flight", "Write the class `SingleFlight` with `async def do(key, function)`: `function` is an async function without arguments. If a call for `key` is already running, all others wait for its result and do **not** call `function`. After it has finished, the next call starts anew (this is not a cache). An exception goes to **all** who wait for it. If one of the waiting tasks is cancelled, even the first one, the others still get the result. Different keys run at the same time.", `class SingleFlight:
+    async def do(self, key, function):
+        return await function()`, `import asyncio
+async def main():
+    f, calls = SingleFlight(), []
+    def job(name, result, t=0.01):
+        async def run():
+            calls.append(name)
+            await asyncio.sleep(t)
+            if isinstance(result, Exception): raise result
+            return result
+        return run
+    assert await asyncio.gather(*(f.do("a", job("a", 1)) for _ in range(50))) == [1] * 50
+    assert calls == ["a"], f"{len(calls)} calls"
+    assert await f.do("a", job("a2", 2)) == 2, "afterwards it starts anew"
+    calls.clear()
+    assert await asyncio.gather(f.do("x", job("x", 1)), f.do("y", job("y", 2))) == [1, 2] and sorted(calls) == ["x", "y"]
+    calls.clear()
+    got = await asyncio.gather(*(f.do("e", job("e", ValueError("no"))) for _ in range(3)), return_exceptions=True)
+    assert [type(g) for g in got] == [ValueError] * 3 and calls == ["e"]
+    assert await f.do("e", job("e", 5)) == 5, "after an error it goes on"
+    calls.clear()
+    first = asyncio.create_task(f.do("c", job("c", 7, 0.3)))
+    await asyncio.sleep(0.002)
+    second = asyncio.create_task(f.do("c", job("c", 8)))
+    await asyncio.sleep(0.002)
+    first.cancel()
+    assert await second == 7 and calls == ["c"], "the others still get the result"
+    assert first.cancelled()
+await main()`, `import asyncio
+
+class SingleFlight:
+    def __init__(self):
+        self.running = {}
+
+    async def do(self, key, function):
+        task = self.running.get(key)
+        if task is None:
+            task = self.running[key] = asyncio.create_task(function())
+            task.add_done_callback(lambda t: self.running.pop(key, None))
+        return await asyncio.shield(task)            # who is cancelled does not stop the common work`],
+  ["c", "Consistent hashing", "With `hash(key) % n`, one more server moves nearly all keys. Write the class `Ring(servers, points=100)`: each server gets `points` places on a ring, calculated with `md5(f\"{server}#{i}\")` as a number (`int(hexdigest, 16)`). `find(key)` returns the server whose place comes next at or after `md5(key)`; after the end it starts from the beginning. `add(server)` and `remove(server)` change the ring. `find` must work with binary search, not by going through all places. Without a server `find` raises `LookupError`.", `from hashlib import md5
+class Ring:
+    def __init__(self, servers, points=100):
+        self.servers = list(servers)
+    def add(self, server):
+        self.servers.append(server)
+    def remove(self, server):
+        self.servers.remove(server)
+    def find(self, key):
+        return self.servers[int(md5(key.encode()).hexdigest(), 16) % len(self.servers)]`, `from collections import Counter
+from hashlib import md5
+import bisect
+keys = [f"player {i}" for i in range(4000)]
+r = Ring(["a", "b", "c", "d"])
+before = {k: r.find(k) for k in keys}
+share = Counter(before.values())
+assert set(share) == set("abcd") and min(share.values()) > 500, share
+h = lambda t: int(md5(t.encode()).hexdigest(), 16)
+places = sorted((h(f"{s}#{i}"), s) for s in "abcd" for i in range(100))
+for k in keys[:300]:
+    want = next((s for p, s in places if p >= h(k)), places[0][1])
+    assert before[k] == want, k
+r.add("e")
+after = {k: r.find(k) for k in keys}
+moved = [k for k in keys if before[k] != after[k]]
+assert all(after[k] == "e" for k in moved), "keys may only move to the new server"
+assert len(moved) < 1300, f"{len(moved)} of 4000 moved"
+r.remove("e")
+assert {k: r.find(k) for k in keys} == before
+r.remove("a")
+assert all(r.find(k) == before[k] for k in keys if before[k] != "a")
+for s in "bcd": r.remove(s)
+try:
+    r.find("x")
+except LookupError:
+    pass
+else:
+    raise AssertionError("LookupError expected")`, `from bisect import bisect_left, insort
+from hashlib import md5
+
+def place(text):
+    return int(md5(text.encode()).hexdigest(), 16)
+
+class Ring:
+    def __init__(self, servers, points=100):
+        self.points, self.places = points, []
+        for s in servers:
+            self.add(s)
+
+    def add(self, server):
+        for i in range(self.points):
+            insort(self.places, (place(f"{server}#{i}"), server))
+
+    def remove(self, server):
+        self.places = [p for p in self.places if p[1] != server]
+
+    def find(self, key):
+        if not self.places:
+            raise LookupError("no server")
+        i = bisect_left(self.places, (place(key), ""))
+        return self.places[i % len(self.places)][1]`],
+  ["c", "The circuit breaker", "Write the class `Breaker(limit, pause, clock)` with `call(function)`. It calls `function()` and returns its result. After `limit` errors **in a row** it is open: for `pause` seconds each call raises `Open` at once without calling the function. After that exactly **one** attempt is allowed through: if it succeeds, everything is normal again; if it fails, the pause begins anew. Exceptions of the function go on to the caller. `state` gives `\"closed\"`, `\"open\"` or `\"half-open\"` (pause over, attempt still due). Define the exception `Open` yourself.", `class Open(Exception):
+    pass
+class Breaker:
+    state = "closed"
+    def __init__(self, limit, pause, clock):
+        self.limit = limit
+    def call(self, function):
+        return function()`, `now, calls = [0], []
+b = Breaker(3, 10, lambda: now[0])
+def ok(): calls.append("ok"); return 5
+def bad(): calls.append("bad"); raise OSError
+def tries(f):
+    try:
+        return b.call(f)
+    except OSError:
+        return "error"
+    except Open:
+        return "open"
+assert [tries(f) for f in (bad, bad, ok, bad, bad)] == ["error", "error", 5, "error", "error"] and b.state == "closed", "only errors in a row count"
+assert tries(bad) == "error" and b.state == "open"
+n = len(calls)
+now[0] = 9.9
+assert tries(ok) == "open" and len(calls) == n, "an open breaker does not call"
+now[0] = 10
+assert b.state == "half-open"
+assert tries(bad) == "error" and b.state == "open", "one failure is enough now"
+now[0] = 19
+assert tries(ok) == "open"
+now[0] = 20
+def nested():
+    assert tries(ok) == "open", "only one attempt at a time"
+    return "fine"
+assert b.call(nested) == "fine" and b.state == "closed"
+assert [tries(bad), tries(bad)] == ["error", "error"] and b.state == "closed", "the count begins anew"`, `class Open(Exception):
+    pass
+
+class Breaker:
+    def __init__(self, limit, pause, clock):
+        self.limit, self.pause, self.clock = limit, pause, clock
+        self.errors, self.since, self.trying = 0, None, False
+
+    @property
+    def state(self):
+        if self.since is None:
+            return "closed"
+        return "half-open" if self.clock() - self.since >= self.pause else "open"
+
+    def call(self, function):
+        state = self.state
+        if state == "open" or self.trying:
+            raise Open
+        self.trying = state == "half-open"
+        try:
+            result = function()
+        except Exception:
+            self.errors += 1
+            if self.errors >= self.limit:
+                self.since = self.clock()
+            raise
+        else:
+            self.errors, self.since = 0, None
+            return result
+        finally:
+            self.trying = False`],
+],
+/* == end scaling-python-services == */
 };
