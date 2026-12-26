@@ -259,4 +259,289 @@ if __name__ == "__main__":
   cheat: ["`boto3.client(\"s3\", config=Config(...))` once per process. Session = who and where, resource = no longer extended.","Credentials: code → environment → config and credentials files → role of the machine. The first one wins.","Who am I? `boto3.client(\"sts\").get_caller_identity()[\"Arn\"]`","Lists: `client.get_paginator(op).paginate(...)`, `page.get(\"Contents\", [])`. `PageSize` per call, `MaxItems` in total.","Waiting: `client.get_waiter(\"table_exists\").wait(..., WaiterConfig={\"Delay\": 2, \"MaxAttempts\": 30})`","Errors: `except ClientError as e:` and `e.response[\"Error\"][\"Code\"]`, else `raise`. No answer at all: `BotoCoreError`.","`Config(retries={\"mode\": \"standard\", \"total_max_attempts\": 5}, connect_timeout=2, read_timeout=5, max_pool_connections=50)`","Threads: share clients, never sessions or resources. asyncio: `asyncio.to_thread(client.op, ...)`."],
 }),
 /* == end boto3-deep == */
+/* == lambda-python == */
+'lambda-python': lesson({
+  min: 38,
+  learn: ["Write a handler and read its event and context","Explain what is kept between two calls and what is not","Say what makes a cold start slow, and what helps","Use SnapStart without copying secrets and random numbers","Pack dependencies into a ZIP, a layer or an image","Choose memory, time limit and concurrency by reasons"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["ev","The event","bell","a photo has arrived"],["env","The environment","box","memory, CPU, /tmp"],["fn","The handler","code","handler(event, context)"],["out","The outside","db","S3, database"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A photo arrives", h: "Who makes the thumbnail?", 
+      p: ["Every photo that a customer uploads to the lab needs a small preview. A server that waits for photos would be possible, but on a Tuesday morning there are three, and on the Saturday of a wedding 3,400 within an hour. One machine is bored on Tuesday and overloaded on Saturday. So you would need several machines, something that adds and removes them, updates for the operating system, and somebody who is woken up when one dies.",
+          "**AWS Lambda** turns it around: you hand over a Python function, and AWS runs it when something happens. If 200 photos come at the same time, up to 200 copies run next to each other; if none comes, none runs, and you pay nothing. You no longer see a server, but it is still there, and it has habits: the first call is slower, global variables survive, sometimes a call comes twice, and after 15 minutes everything is over. This lesson makes the habits visible."],
+      c: ["key","You write a function, AWS runs as many copies as there are events, and you pay per millisecond. The machine below it still has habits."], on: ["ev"], o: {"mem":{"l":"A photo arrives","c":["3 photos on Tuesday, 3,400 on Saturday","one call of the function per photo","0 to 200 copies, without a server of your own"],"hl":[2]}},
+      f: [["ev","mem","good","one call of the function per photo"]], note: "def handler(event, context): make_thumbnail(event)", m: ["3 photos on Tuesday, 3,400 on Saturday","one call of the function per photo","0 to 200 copies, without a server of your own"], hub: [["java","aws-compute"]] },
+    { tag: "CONCEPT", n: "The handler", h: "What does the function get and return?", 
+      p: ["A Lambda function is an ordinary Python function with two parameters. The name is up to you and is entered in the settings as `module.function`, for example `thumbs.handler`. **event** is a dict made from JSON, and each source has its own shape: S3 sends `Records` with bucket and key, API Gateway sends path, headers and body, a scheduled call sends almost nothing. **context** is an object about this one call: `aws_request_id` for the logs and `get_remaining_time_in_millis()` for the time that is left.",
+          "What you return is turned into JSON. `datetime`, `Decimal` and `set` therefore lead to a `Runtime.MarshalError`. If somebody is waiting for the answer, as with API Gateway, they get it; with S3 events nobody reads it. If the function raises an exception, the call counts as failed, and what happens then depends on the source. The handler has to be a normal function: with `async def` Lambda would receive a coroutine and never run it. If you want asyncio, call `asyncio.run(main(event))` in the handler."],
+      c: ["key","`handler(event, context)`: event is a dict whose shape the source decides, and the result must be JSON."], on: ["fn"], o: {"mem":{"l":"The handler","c":["{\"Records\": [{\"s3\": {…}}]}","handler(event, context)","{\"thumbnails\": 1}"],"hl":[2]}},
+      f: [["fn","mem","good","handler(event, context)"]], note: "key = event[\"Records\"][0][\"s3\"][\"object\"][\"key\"]", m: ["{\"Records\": [{\"s3\": {…}}]}","handler(event, context)","{\"thumbnails\": 1}"] },
+    { tag: "THEORY", n: "The environment", h: "What happens at the first call?", 
+      p: ["For the first event Lambda builds an **environment**: a tiny virtual machine with your memory and a directory `/tmp`. It loads your code, starts Python and imports your module; everything at module level runs now. This is the **init** phase. Then it calls the handler. Afterwards the environment is not deleted but *frozen*: no CPU, but the memory stays. If another event comes within some minutes, it thaws the environment and calls only the handler. The first kind is called a **cold start**, the second a warm one.",
+          "One environment works on **one** event at a time. If two events come at the same time, a second environment is built, with its own init and its own variables. So “global” means: per environment, not for the whole function. From this follows the most important rule for writing: what is expensive and the same for all, such as clients, connections, configuration and models, belongs to module level. What belongs to one event stays in the handler. With that alone most warm calls save some hundred milliseconds."],
+      c: ["key","Module level runs once per environment, the handler for each event. One environment handles one event at a time."], on: ["env"], o: {"mem":{"l":"The environment","c":["5 events one after another","one environment","1 × init, 5 × handler"],"hl":[2]}},
+      f: [["env","mem","good","one environment"]], note: "s3 = boto3.client(\"s3\")          # module level: once per environment", m: ["5 events one after another","one environment","1 × init, 5 × handler"] },
+    { tag: "PROBLEM", n: "What stays", h: "Whose photo is this?", 
+      p: ["The memory survives, and that can bite. Somebody writes `results = []` at module level and appends to it in the handler. In the test it works, since each test starts anew. In operation the second customer gets the thumbnails of the first one too, and the list grows until the memory is full. The same happens with a default value `def handler(event, context, seen=[])`, with a cache without a limit, and with files in `/tmp`, which stay as well and fill the 512 MB that are included.",
+          "The opposite mistake is to **rely** on it. A counter in a global variable counts per environment and vanishes at any time without warning; what has to last belongs into a database. And work that goes on in the background after `return` is frozen in the middle of a sentence: a thread that still sends a mail goes to sleep and wakes up, perhaps, at the next event. So finish everything before you return. Python’s `atexit` is no help either, since an environment is usually removed without a farewell."],
+      c: ["warn","Global state is a cache that you may lose, never a memory that you may need. And nothing about one customer belongs into it."], bad: ["env"], o: {"mem":{"l":"What stays","c":["results = [] at module level","the second event lands in the same environment","the thumbnails of both customers"],"hl":[2]}},
+      f: [["env","mem","bad","the second event lands in the same environment"]], note: "def handler(event, context):  results = []   # new for each event", m: ["results = [] at module level","the second event lands in the same environment","the thumbnails of both customers"] },
+    { tag: "THEORY", n: "Cold starts", h: "Where do two seconds go?", 
+      p: ["A cold start has two parts. AWS fetches the package and starts the machine; you see little of it. Then Python imports, and that part is yours. `import pandas` reads hundreds of files and can cost a second or more, `boto3` with one client a few hundred milliseconds. Measure it with `python -X importtime -c \"import thumbs\"`; the log line `REPORT` of Lambda shows the whole as `Init Duration`. The module “Imports & Packaging” explains why imports are slow, and here you pay for it: since August 2025 the init phase is billed for ZIP packages as well.",
+          "What helps, in this order: throw out what you do not need; import large packages inside the function that needs them, if only few events do; give more memory, because then there is more CPU at the start too. Only then come the paid ways: **provisioned concurrency** keeps a number of environments ready all the time, and SnapStart, the next step. And ask first whether it matters. With steady traffic often fewer than one call in a hundred is cold, and nobody waits for a thumbnail."],
+      c: ["key","You pay for what you import. Remove, import later, more memory, and only then SnapStart or provisioned concurrency."], on: ["env"], o: {"mem":{"l":"Cold starts","c":["handler needs 40 ms, import pandas 1,500 ms","cold: 1,540 ms, warm: 40 ms","the package decides, not your code"],"hl":[2]}},
+      f: [["env","mem","good","cold: 1,540 ms, warm: 40 ms"]], note: "REPORT … Duration: 41.02 ms  Billed Duration: 1583 ms  Init Duration: 1541.55 ms", m: ["handler needs 40 ms, import pandas 1,500 ms","cold: 1,540 ms, warm: 40 ms","the package decides, not your code"] },
+    { tag: "CONCEPT", n: "SnapStart", h: "Can the start be photographed?", 
+      p: ["With **SnapStart** (Python 3.12 and newer) Lambda runs the init phase once, when you *publish a version*. It takes a picture of the whole memory and starts every new environment from this picture instead of importing again. Two seconds become a few hundred milliseconds. In Python you pay for keeping the picture and for each restore. It works only with published versions and aliases, and not together with provisioned concurrency, EFS or more than 512 MB in `/tmp`.",
+          "The catch: **all copies are twins.** What was calculated before the picture is the same in each: an id made by `uuid4()` at module level, a random generator with its seed, a time stamp, an open connection that has long been closed on the other side, credentials that expire. So make such things in the handler, or in a hook: the managed runtime brings `snapshot_restore_py` with the decorators `@register_before_snapshot` and `@register_after_restore`. Before the picture you close connections, after the restore you open new ones and seed again."],
+      c: ["key","SnapStart starts from a picture of the memory. Everything unique, random or connected has to be made after the restore."], on: ["env"], o: {"mem":{"l":"SnapStart","c":["INSTANCE_ID = uuid4() at module level","200 environments from one picture","200 times the same id"],"hl":[2]}},
+      f: [["env","mem","good","200 environments from one picture"]], note: "@register_after_restore  def fresh(): random.seed(); connect()", m: ["INSTANCE_ID = uuid4() at module level","200 environments from one picture","200 times the same id"] },
+    { tag: "CONCEPT", n: "Packing", h: "How do the dependencies get there?", 
+      p: ["The runtime contains Python, the standard library and a version of boto3. Everything else you bring along. **ZIP**: code and packages in one file, unpacked at most 250 MB. **Layer**: a ZIP with a directory `python/` that several functions can share, up to five of them, and it counts towards the 250 MB. **Container image**: up to 10 GB, built with a Dockerfile, right for large libraries. Among the runtimes is Python 3.14, and since November 2026 also 3.15.",
+          "The classic error appears only at the first call: `Unable to import module 'thumbs': cannot import name '_imaging' from 'PIL'`. Pillow contains compiled code, and you built the package on Windows or a Mac. It has to be the one for Linux and for the right processor: `pip install --platform manylinux2014_x86_64 --only-binary=:all: --target package pillow`, or `aarch64` for the cheaper Graviton machines. `sam build --use-container` does it for you. And pack boto3 yourself with a fixed version, since otherwise it changes under your feet when AWS updates the runtime."],
+      c: ["key","ZIP up to 250 MB unpacked, layers for what is shared, image up to 10 GB. Compiled packages must be those for Linux and the right processor."], on: ["fn"], o: {"mem":{"l":"Packing","c":["Pillow installed on Windows, uploaded as a ZIP","first call","Unable to import module: no Linux library"],"hl":[2]}},
+      f: [["fn","mem","good","first call"]], note: "pip install --platform manylinux2014_aarch64 --only-binary=:all: --target package pillow", m: ["Pillow installed on Windows, uploaded as a ZIP","first call","Unable to import module: no Linux library"] },
+    { tag: "CONCEPT", n: "Memory is CPU", h: "Why is more memory sometimes cheaper?", 
+      p: ["You set only one number, the memory, from 128 MB to 10,240 MB. The processor grows with it: at 1,769 MB you get one full core, at 128 MB about a fourteenth of it. You pay for memory times time. So a function that calculates runs twice as fast with twice the memory and costs the same, and you get the shorter waiting time for free. Above one core plain Python has nothing more to gain, because one thread uses only one core, unless a library such as Pillow or NumPy works in threads of its own.",
+          "A function that mostly *waits*, for a database or an API, gets no faster by more memory, only more expensive. So measure: the open tool *AWS Lambda Power Tuning* calls your function with several sizes and draws the curve. The line `REPORT` also shows `Max Memory Used`. If it comes close to the limit, the process is killed in the middle, and in the log stands `Runtime exited with error: signal: killed`, without a traceback. So leave some air above it."],
+      c: ["key","Memory also buys processor time. If it calculates, more is faster for the same price; if it waits, more is only more expensive."], on: ["env"], o: {"mem":{"l":"Memory is CPU","c":["1 s of calculation at 512 MB, then at 1,024 MB","0.5 GB·s, 0.5 GB·s","the same price, half the time"],"hl":[2]}},
+      f: [["env","mem","good","0.5 GB·s, 0.5 GB·s"]], note: "price ≈ requests × $0.20 / million + GB × seconds × $0.0000166667", m: ["1 s of calculation at 512 MB, then at 1,024 MB","0.5 GB·s, 0.5 GB·s","the same price, half the time"] },
+    { tag: "CONCEPT", n: "Failing", h: "Who tries again after an error?", 
+      p: ["It depends on who calls. **Synchronous** (API Gateway, `invoke`): the caller gets the error and has to decide. **Asynchronous** (S3, SNS, EventBridge): Lambda puts the event into a queue of its own, answers at once, and after an error it tries twice more, after one and then two minutes. If that fails too, the event is *gone*, unless you have set a destination or a dead-letter queue for it. **From a queue or a stream** (SQS, Kinesis): Lambda fetches batches itself, and what happens to a batch is the topic of a later lesson.",
+          "Set a **time limit**. The default is 3 seconds, the maximum 15 minutes. When it is reached, the process is stopped at once, no `finally` runs, and in the log stands `Task timed out`. So the time limits of your calls must be shorter than that of the function, so that you see a proper error. For longer lists ask `context.get_remaining_time_in_millis()` in the loop, and stop in good time with a mark of how far you came. And repeated events mean: the function has to be **idempotent**."],
+      c: ["key","Asynchronous events are tried three times in all and are then lost, unless you set a destination. After the time limit no `finally` runs."], on: ["ev"], o: {"mem":{"l":"Failing","c":["S3 event, the function raises","3 attempts, then nothing","without an on-failure destination the photo stays without a preview"],"hl":[2]}},
+      f: [["ev","mem","good","3 attempts, then nothing"]], note: "if context.get_remaining_time_in_millis() < 5_000: return save_progress(done)", m: ["S3 event, the function raises","3 attempts, then nothing","without an on-failure destination the photo stays without a preview"] },
+    { tag: "PROBLEM", n: "The endless loop", h: "Why does the bill show a million calls?", 
+      p: ["The function reads `photo.jpg` from the bucket and writes `photo-small.jpg` back into the **same** bucket. The new file triggers the function, which makes `photo-small-small.jpg` out of it, and so on, day and night. AWS recognises some such circles and stops them, but do not rely on that. Write into another bucket, or restrict the trigger to a prefix such as `uploads/` and write to `previews/`. As a brake set a reserved concurrency for the function and an alarm on the costs.",
+          "Two more traps lie in the S3 event. The key is **URL-encoded**: the photo `Anna & Tom.jpg` arrives as `Anna+%26+Tom.jpg`, and whoever uses it directly gets `NoSuchKey`, but only for names with blanks or special characters. `urllib.parse.unquote_plus` repairs it. And the event can come twice, or late, when the photo has been deleted. So derive the name of the result from the name of the source: the second run then overwrites the same file with the same content, and no harm is done."],
+      c: ["warn","Never write where your own trigger listens. Decode the key. Expect each event twice."], bad: ["ev"], o: {"mem":{"l":"The endless loop","c":["key \"Anna+%26+Tom.jpg\"","unquote_plus(key)","\"Anna & Tom.jpg\""],"hl":[2]}},
+      f: [["ev","mem","bad","unquote_plus(key)"]], note: "key = unquote_plus(record[\"s3\"][\"object\"][\"key\"])", m: ["key \"Anna+%26+Tom.jpg\"","unquote_plus(key)","\"Anna & Tom.jpg\""] },
+    { tag: "CONCEPT", n: "Too many at once", h: "Why does the database go down?", 
+      p: ["Lambda grows faster than anything behind it. On Saturday 900 environments run at the same time, and each has opened its own connection to PostgreSQL, which allows 100. A pool inside the function is no help, since an environment works on only one event at a time, so a single connection is enough for it. What helps is a proxy in between, such as **RDS Proxy** or PgBouncer, which shares few real connections among many functions, or a database that is made for it, like DynamoDB.",
+          "Or you slow down on purpose. An account may run 1,000 environments per region at first, for **all** functions together. **Reserved concurrency** cuts a part of it for one function, and that has two effects: nobody else can take it away, and the function itself never gets beyond it. With 50 the database is safe. Asynchronous events then wait in the queue of Lambda, while synchronous callers get the error 429. If events should wait in an orderly way, put an SQS queue in front."],
+      c: ["key","The number of environments is the number of connections. Limit it with reserved concurrency, a proxy or a queue."], on: ["out"], o: {"mem":{"l":"Too many at once","c":["900 events at the same time, database allows 100","900 connections","“too many clients already”"],"hl":[2]}},
+      f: [["out","mem","good","900 connections"]], note: "aws lambda put-function-concurrency --function-name thumbs --reserved-concurrent-executions 50", m: ["900 events at the same time, database allows 100","900 connections","“too many clients already”"] },
+    { tag: "CONCEPT", n: "Powertools", h: "What do you not have to write yourself?", 
+      p: ["Every function needs the same things: logs as JSON with the request id, metrics, traces, checked input. **Powertools for AWS Lambda** is the open library for this, installed as `aws-lambda-powertools` or as a ready layer from AWS. `Logger` writes one JSON line per message and adds the function name, the request id and whether it was a cold start. `Metrics` writes the numbers into the log in a format that CloudWatch turns into metrics, so there is no extra call. `Tracer` draws the path through X-Ray.",
+          "Further parts: `event_source` turns the dict into an object with attributes, so that `event.records` replaces the chain of brackets, `parser` checks it with Pydantic, `APIGatewayRestResolver` gives you routes as in Flask, `BatchProcessor` handles partial failures, and `idempotent` stores results under a key in DynamoDB. Version 3 needs Python 3.10 or newer. Each import costs start time, so take only what you use. The program `thumbs.py` shows the core of it without a library: the JSON line, the metric and the decorator are about twenty lines."],
+      c: ["key","Powertools: Logger, Metrics, Tracer, typed events, batches, idempotency. Take what you need, not everything."], on: ["fn"], o: {"mem":{"l":"Powertools","c":["print(\"done\")","logger.info(\"done\", extra={…})","a JSON line with request id and cold_start, searchable"],"hl":[2]}},
+      f: [["fn","mem","good","logger.info(\"done\", extra={…})"]], note: "@logger.inject_lambda_context  @metrics.log_metrics(capture_cold_start_metric=True)", m: ["print(\"done\")","logger.info(\"done\", extra={…})","a JSON line with request id and cold_start, searchable"] },
+    { tag: "TRADE-OFF", n: "Fit or not", h: "When is Lambda the wrong place?", 
+      p: ["Lambda fits work that comes in pieces: events, small APIs with uneven traffic, jobs of a few minutes, glue between services. It does not fit work beyond 15 minutes, open WebSocket connections in your own process, GPUs, or a load that is high all day and night, because then a container that is always busy is cheaper. A rule of thumb for the price: if the function would run more than about half of the day without a pause, calculate a container on ECS or Fargate against it.",
+          "For long processes made of steps, “order, wait for payment, print, send”, do not let a function wait. Step Functions keeps the state outside, and since December 2025 there are **durable functions**: the Python code calls `context.step(…)` and `context.wait(…)`, Lambda stores each result, ends the function while it waits, and later replays it. Whatever you choose: keep the logic in plain functions without `event` and `context`. Then the handler is a thin shell, your tests need no AWS, and moving to a container costs an afternoon."],
+      c: ["key","Good for uneven, short, independent pieces. Bad for long, steady or connected work. Keep the logic out of the handler."], on: ["env"], o: {"mem":{"l":"Fit or not","c":["50 requests per second, day and night, 200 ms each","about 10 environments busy all the time","a container is cheaper"],"hl":[2]}},
+      f: [["env","mem","good","about 10 environments busy all the time"]], note: "def handler(event, context): return to_json(make_preview(parse(event)))   # the shell", m: ["50 requests per second, day and night, 200 ms each","about 10 environments busy all the time","a container is cheaper"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Create clients at module level and keep everything about one event inside the handler. Global state is a cache, not a memory. Import little, since cold starts are mostly imports. With SnapStart make ids, random numbers and connections after the restore. Choose memory by measuring, a time limit longer than those of your calls, and a reserved concurrency that your database survives. Expect every event twice, decode the key, and never write to where your own trigger listens.",
+          "On the Saturday of the next wedding 3,400 photos come within an hour. Up to 50 environments work side by side, each photo takes 0.8 seconds with 1 GB, and the whole day costs about five cents. On Sunday nothing runs. Two previews are missing, since their photos were broken, and they lie in the queue for failures, where somebody can look at them. Now the customers want to see their pictures and upload new ones, directly from the browser. How that works without sending a gigabyte through your function is shown by the next lesson."],
+      c: ["key","Module level once, handler per event, idempotent, limited, and the logic outside. Then Lambda is boring, as it should be."], on: ["fn"], o: {"mem":{"l":"The rules","c":["3,400 photos × 0.8 s × 1 GB","2,720 GB·s","about 5 cents"],"hl":[2]}},
+      f: [["fn","mem","good","2,720 GB·s"]], note: "init (once) → handler → handler → … → gone without a farewell", m: ["3,400 photos × 0.8 s × 1 GB","2,720 GB·s","about 5 cents"],
+      table: [["Limit","Value","What follows"],["Time","15 minutes","long work: steps, containers"],["Memory","128 MB to 10 GB","one core at 1,769 MB"],["ZIP unpacked","250 MB","larger: image up to 10 GB"],["Concurrency","1,000 per region at first","reserve a part"],["Asynchronous errors","3 attempts","set a destination"]] },
+  ],
+  code: { title: 'PYTHON', name: "runtime.py", src: `"""A tiny Lambda: what runs once, what runs for each event, and what stays."""
+SOURCE = '''
+print("   init: loading the model")
+results, calls = [], 0
+
+def handler(event, context):
+    global calls
+    calls += 1
+    results.append(event["photo"])                      # the mistake: lives as long as the environment
+    own = [event["photo"]]                              # right: new for each event
+    return {"environment": context["name"], "calls": calls, "results": list(results), "own": own}
+'''
+
+class Environment:
+    def __init__(self, name):
+        self.name, self.busy_until, self.module = name, 0, {}
+        exec(SOURCE, self.module)                       # the import: only once
+
+class Lambda:
+    def __init__(self, limit=1000, init=2.0, run=0.5):
+        self.environments, self.limit, self.init, self.run = [], limit, init, run
+
+    def invoke(self, now, photo):
+        free = next((e for e in self.environments if e.busy_until <= now), None)
+        cold = free is None
+        if cold:
+            if len(self.environments) == self.limit: return "429 throttled"
+            free = Environment(f"env{len(self.environments) + 1}")
+            self.environments.append(free)
+        took = self.run + (self.init if cold else 0)
+        free.busy_until = now + took
+        answer = free.module["handler"]({"photo": photo}, {"name": free.name})
+        return f"{'cold' if cold else 'warm'} {took} s  {answer}"
+
+print("one after another: one environment")
+aws = Lambda()
+for now, photo in [(0, "anna"), (10, "tom"), (20, "lea")]: print(aws.invoke(now, photo))
+print("at the same time: one environment each, and at most two")
+aws = Lambda(limit=2)
+for photo in ("anna", "tom", "lea"): print(aws.invoke(0, photo))
+print("later the first one is free again")
+print(aws.invoke(60, "ben"))`, out: `one after another: one environment
+   init: loading the model
+cold 2.5 s  {'environment': 'env1', 'calls': 1, 'results': ['anna'], 'own': ['anna']}
+warm 0.5 s  {'environment': 'env1', 'calls': 2, 'results': ['anna', 'tom'], 'own': ['tom']}
+warm 0.5 s  {'environment': 'env1', 'calls': 3, 'results': ['anna', 'tom', 'lea'], 'own': ['lea']}
+at the same time: one environment each, and at most two
+   init: loading the model
+cold 2.5 s  {'environment': 'env1', 'calls': 1, 'results': ['anna'], 'own': ['anna']}
+   init: loading the model
+cold 2.5 s  {'environment': 'env2', 'calls': 1, 'results': ['tom'], 'own': ['tom']}
+429 throttled
+later the first one is free again
+warm 0.5 s  {'environment': 'env1', 'calls': 2, 'results': ['anna', 'ben'], 'own': ['ben']}
+` },
+  codes: [{ title: 'PYTHON', name: "snapshot.py", src: `"""SnapStart: every environment is a copy of one picture. What is a twin, and what is not?"""
+import copy, random
+
+class Module:
+    """What your module has in its memory after the init phase."""
+    def __init__(self, rng):
+        self.rng = rng                                  # a generator with its seed
+        self.instance_id = rng.getrandbits(64)          # “unique”, made at module level
+        self.connection = "open"
+        self.after_restore = []
+
+    def handler(self):
+        if self.connection != "open": raise ConnectionError("server closed the connection")
+        return self.instance_id, self.rng.getrandbits(64)
+
+def start(n, picture):
+    """n new environments, all from the same picture."""
+    copies = []
+    for _ in range(n):
+        module = copy.deepcopy(picture)
+        module.connection = "dead"                      # nobody was at the other end for hours
+        for hook in module.after_restore: hook(module)
+        copies.append(module)
+    return copies
+
+picture = Module(random.Random(2026))
+try: start(1, picture)[0].handler()
+except ConnectionError as error: print("without a hook:", error)
+
+picture.after_restore = [lambda m: setattr(m, "connection", "open")]
+answers = [m.handler() for m in start(200, picture)]
+print("200 environments, different ids:", len({a for a, _ in answers}), " different random numbers:", len({b for _, b in answers}))
+
+def fresh(module):
+    module.connection = "open"
+    module.rng = random.SystemRandom()                  # asks the operating system, has no seed to copy
+    module.instance_id = module.rng.getrandbits(64)
+picture.after_restore = [fresh]
+answers = [m.handler() for m in start(200, picture)]
+print("with a hook after the restore:  ", len({a for a, _ in answers}), "                          ", len({b for _, b in answers}))`, out: `without a hook: server closed the connection
+200 environments, different ids: 1  different random numbers: 1
+with a hook after the restore:   200                            200
+` }, { title: 'PYTHON', name: "thumbs.py", src: `"""The handler as a thin shell, the logic without AWS, and the core of Powertools in a few lines."""
+import functools, json
+from pathlib import PurePosixPath
+from urllib.parse import unquote_plus
+
+COLD = True
+def logged(function):
+    """One JSON line per call, with a metric in the embedded format of CloudWatch."""
+    @functools.wraps(function)
+    def handler(event, context):
+        global COLD
+        line = {"function": "thumbs", "request_id": context.aws_request_id, "cold_start": COLD}
+        COLD = False
+        try:
+            result = function(event, context)
+            line |= {"level": "INFO", "made": result["made"], "skipped": result["skipped"],
+                     "_aws": {"CloudWatchMetrics": [{"Namespace": "lab", "Dimensions": [["function"]], "Metrics": [{"Name": "made"}]}]}}
+            return result
+        except Exception as error:
+            line |= {"level": "ERROR", "error": repr(error)}
+            raise                                       # Lambda has to see the failure
+        finally:
+            print(json.dumps(line))
+    return handler
+
+def preview_of(key):
+    """uploads/anna/1.jpg -> previews/anna/1.webp; None for what is not ours."""
+    path = PurePosixPath(key)
+    if path.parts[0] != "uploads" or path.suffix.lower() not in {".jpg", ".png"}: return None
+    return str(PurePosixPath("previews", *path.parts[1:]).with_suffix(".webp"))
+
+STORE = {"uploads/Anna & Tom/1.jpg": b"x" * 5000, "uploads/lea/2.PNG": b"y" * 3000}
+
+@logged
+def handler(event, context):
+    made = skipped = 0
+    for record in event["Records"]:
+        if context.get_remaining_time_in_millis() < 1000: raise TimeoutError("not enough time left")
+        key = unquote_plus(record["s3"]["object"]["key"])
+        target = preview_of(key)
+        if target is None or key not in STORE:          # our own previews, or deleted meanwhile
+            skipped += 1
+            continue
+        STORE[target] = STORE[key][:100]                # the same event twice: the same result
+        made += 1
+    return {"made": made, "skipped": skipped}
+
+class Context:
+    def __init__(self, id, left=30_000): self.aws_request_id, self.left = id, left
+    def get_remaining_time_in_millis(self): return self.left
+
+def s3_event(*keys): return {"Records": [{"s3": {"object": {"key": k}}} for k in keys]}
+
+photos = s3_event("uploads/Anna+%26+Tom/1.jpg", "uploads/lea/2.PNG")
+print(handler(photos, Context("r1")))
+print(handler(photos, Context("r2")), "files:", len(STORE))
+print(handler(s3_event("previews/lea/2.webp", "uploads/gone.jpg"), Context("r3")))
+try: handler(photos, Context("r4", left=200))
+except TimeoutError: print("Lambda will try again")
+print(sorted(STORE)[:2])`, out: `{"function": "thumbs", "request_id": "r1", "cold_start": true, "level": "INFO", "made": 2, "skipped": 0, "_aws": {"CloudWatchMetrics": [{"Namespace": "lab", "Dimensions": [["function"]], "Metrics": [{"Name": "made"}]}]}}
+{'made': 2, 'skipped': 0}
+{"function": "thumbs", "request_id": "r2", "cold_start": false, "level": "INFO", "made": 2, "skipped": 0, "_aws": {"CloudWatchMetrics": [{"Namespace": "lab", "Dimensions": [["function"]], "Metrics": [{"Name": "made"}]}]}}
+{'made': 2, 'skipped': 0} files: 4
+{"function": "thumbs", "request_id": "r3", "cold_start": false, "level": "INFO", "made": 0, "skipped": 2, "_aws": {"CloudWatchMetrics": [{"Namespace": "lab", "Dimensions": [["function"]], "Metrics": [{"Name": "made"}]}]}}
+{'made': 0, 'skipped': 2}
+{"function": "thumbs", "request_id": "r4", "cold_start": false, "level": "ERROR", "error": "TimeoutError('not enough time left')"}
+Lambda will try again
+['previews/Anna & Tom/1.webp', 'previews/lea/2.webp']
+` }, { title: 'PYTHON', name: "powertools.py", norun: true, src: `import io, random
+import boto3
+from aws_lambda_powertools import Logger, Metrics
+from aws_lambda_powertools.metrics import MetricUnit
+from aws_lambda_powertools.utilities.data_classes import S3Event, event_source
+from aws_lambda_powertools.utilities.typing import LambdaContext
+from PIL import Image                                         # from a layer, built for Linux
+from snapshot_restore_py import register_after_restore, register_before_snapshot
+
+logger = Logger(service="thumbs")
+metrics = Metrics(namespace="lab", service="thumbs")
+s3 = boto3.client("s3")                                       # once per environment, or once in the picture
+
+@register_before_snapshot
+def before():
+    logger.info("the picture is taken now")                   # close connections to databases here
+
+@register_after_restore
+def after():
+    random.seed()                                             # otherwise all copies draw the same numbers
+
+@logger.inject_lambda_context
+@metrics.log_metrics(capture_cold_start_metric=True)
+@event_source(data_class=S3Event)
+def handler(event: S3Event, context: LambdaContext) -> dict:
+    for record in event.records:
+        key = record.s3.get_object.key                        # already decoded
+        photo = s3.get_object(Bucket=event.bucket_name, Key=key)["Body"].read()
+        with Image.open(io.BytesIO(photo)) as image:
+            image.thumbnail((400, 400))
+            out = io.BytesIO()
+            image.convert("RGB").save(out, "WEBP")
+        s3.put_object(Bucket="lab-previews", Key=key, Body=out.getvalue(), ContentType="image/webp")
+        metrics.add_metric(name="previews", unit=MetricUnit.Count, value=1)
+        logger.info("done", extra={"key": key, "bytes": len(photo)})
+    return {"previews": len(list(event.records))}` }],
+  quiz: [["Where do you create the boto3 client?",["At module level: once per environment","In the handler: new for each event","In a layer"],0,"Module level runs in the init phase only. Warm calls find the client ready."],["200 environments start from one SnapStart picture. ID = uuid4() stands at module level. How many different ids are there?",["200","1","It depends on the region"],1,"All start from the same memory. Unique things have to be made after the restore."],["An S3 event fails three times. What happens to it?",["It waits until the function works again","S3 deletes the photo","It is lost, unless a destination or dead-letter queue is set"],2,"Asynchronous calls get two more attempts, then the event is discarded."]],
+  cheat: ["`def handler(event, context)`: event = dict of the source, result = JSON. Never `async def`; `asyncio.run` inside.","Module level: once per environment (clients, configuration). Handler: everything about one event.","Global state survives, sometimes. `/tmp` too. After `return` everything is frozen.","Cold start = imports. Fewer packages, later imports, more memory, SnapStart, provisioned concurrency.","SnapStart: Python 3.12+, published versions. Ids, random numbers, connections after the restore.","Memory buys CPU: one core at 1,769 MB. Time limit up to 15 minutes, the default is 3 seconds.","S3 event: `unquote_plus(key)`, never write to where your trigger listens, expect doubles.","`aws-lambda-powertools`: Logger, Metrics, typed events, batches, idempotency."],
+}),
+/* == end lambda-python == */
 };

@@ -264,4 +264,241 @@ raises(AttributeError, getattr, Stub(), "_private")`, `class Stub:
             raise AssertionError(f"never used: {[name for name, *_ in self.queue]}")`],
 ],
 /* == end boto3-deep == */
+/* == lambda-python == */
+'lambda-python': [
+  ["m", "What are the two parameters of a Lambda handler?", ["request and response","event (data of the source) and context (about this call)","bucket and key","args and kwargs"], 1, "Their names are free, their order is not."],
+  ["m", "When does code at module level run?", ["Once per environment, in the init phase","Before every event","Once for the whole function, for ever","Only during deployment"], 0, "So clients and configuration belong there."],
+  ["m", "How many events does one environment work on at the same time?", ["Up to 10","As many as there are cores","One","1,000"], 2, "For a second simultaneous event a second environment is built."],
+  ["m", "`results = []` stands at module level and is filled in the handler. What happens?", ["It is emptied before each event","A NameError","All environments share one list","Later events in the same environment see the results of earlier ones"], 3, "The memory survives between warm calls."],
+  ["m", "What happens to a thread that is still running when the handler returns?", ["It is frozen and perhaps goes on at a later event","It runs to its end in the background","Python waits for it","It is moved to another environment"], 0, "Finish everything before you return."],
+  ["m", "What is the largest part of most cold starts in Python that you can influence?", ["The network of AWS","The imports of your packages","The size of the event","The log group"], 1, "`python -X importtime` shows them, `Init Duration` the sum."],
+  ["m", "What does SnapStart do?", ["It keeps environments warm all the time","It compiles Python to machine code","It starts new environments from a picture of the memory after the init phase","It takes screenshots of errors"], 2, "For Python 3.12 and newer, with published versions."],
+  ["m", "What must NOT be made at module level when SnapStart is on?", ["A compiled regular expression","A boto3 client","A dict with settings","A unique id with uuid4()"], 3, "All environments would share it, since they are copies of one picture."],
+  ["m", "Which dependency problem shows up only at the first call in the cloud?", ["A package with compiled code was built for another operating system","A missing docstring","A function name that is too long","A wrong type hint"], 0, "Take the wheel for manylinux and the right processor."],
+  ["m", "What does a layer contain?", ["Settings for the memory","A ZIP with files, for Python under `python/`, that several functions can use","A second handler","A copy of the event"], 1, "Up to five layers, and all together count towards the 250 MB."],
+  ["m", "A function mainly calculates. You double its memory from 512 MB to 1,024 MB. What happens roughly?", ["Twice the price, the same time","Half the price, half the time","The same price, half the time","Nothing at all"], 2, "CPU grows with memory, and the price is memory times time."],
+  ["m", "From which memory size does a function get one full processor core?", ["128 MB","512 MB","10,240 MB","1,769 MB"], 3, "A single Python thread gains nothing from more than that."],
+  ["m", "An asynchronous event (S3) fails. How often is the function called for it in all?", ["Three times","Once","Until it works","15 times"], 0, "The first attempt and two repetitions. Set a destination for what is left."],
+  ["m", "What happens when the time limit of the function is reached?", ["`finally` blocks run, then it ends","The process is stopped at once, without `finally`","A TimeoutError that you can catch","The limit is extended once"], 1, "So the time limits of your own calls must be shorter."],
+  ["m", "The function writes its result into the bucket that triggers it. What is the danger?", ["S3 refuses it","The result is encrypted twice","It triggers itself again and again","The event becomes too large"], 2, "Use another bucket, or a prefix that the trigger does not watch."],
+  ["m", "An S3 event contains the key `Anna+%26+Tom.jpg`. What do you do?", ["Use it as it is","Remove the plus signs","Call `json.loads`","Decode it with `unquote_plus`"], 3, "The key in the event is URL-encoded."],
+  ["m", "What does reserved concurrency of 50 mean?", ["This function has 50 environments for itself and never uses more","50 environments are always warm","50 events per environment","50 seconds at most"], 0, "It guarantees and limits. Keeping environments warm is provisioned concurrency."],
+  ["m", "900 environments want a connection to a PostgreSQL that allows 100. What helps?", ["A connection pool inside the function","A proxy such as RDS Proxy, or a limit for the concurrency","More memory","A longer time limit"], 1, "A pool per environment is useless, because it works on one event at a time."],
+  ["m", "What does Powertools `Metrics` do?", ["It sends an HTTP request for each number","It writes to DynamoDB","It writes the numbers in a special JSON format into the log, and CloudWatch makes metrics of it","It measures only the memory"], 2, "The embedded metric format costs no extra call."],
+  ["m", "For which load is Lambda usually the wrong choice?", ["Three photos per day","Sudden peaks","A nightly job of four minutes","A steady high load, day and night"], 3, "A container that is always busy is then cheaper."],
+  ["o", `SOURCE = """
+n = 0
+def handler(event):
+    global n
+    n += 1
+    return n
+"""
+def environment():
+    module = {}
+    exec(SOURCE, module)
+    return module["handler"]
+
+a, b = environment(), environment()
+print(a({}), a({}), b({}), a({}))`, ["1 2 3 4","1 2 1 3","1 1 1 1","1 2 2 3"], 1, "Each environment has its own globals. A global counter counts per environment."],
+  ["o", `def handler(event, seen=[]):
+    seen.append(event)
+    return len(seen)
+
+print([handler(x) for x in "abc"])`, ["[1, 2, 3]","[1, 1, 1]","[3, 3, 3]","[0, 1, 2]"], 0, "A default value is created once and stays, like everything else in a warm environment."],
+  ["o", `from urllib.parse import unquote, unquote_plus
+key = "uploads/Anna+%26+Tom.jpg"
+print(unquote(key) == unquote_plus(key), unquote_plus(key))`, ["True uploads/Anna & Tom.jpg","False uploads/Anna+&+Tom.jpg","False uploads/Anna & Tom.jpg","True uploads/Anna+%26+Tom.jpg"], 2, "`unquote` leaves the plus signs alone, only `unquote_plus` turns them into blanks."],
+  ["o", `import copy, random
+picture = random.Random(7)
+copies = [copy.deepcopy(picture) for _ in range(3)]
+numbers = [c.random() for c in copies]
+copies[0].seed(1)
+print(len(set(numbers)), copies[0].random() == copies[1].random())`, ["3 False","3 True","1 True","1 False"], 3, "Copies of a generator draw the same numbers until one of them gets a new seed."],
+  ["o", `import json, datetime
+def answer(result):
+    try: return json.dumps(result)
+    except TypeError as error: return type(error).__name__
+
+print(answer({"n": 1}), answer({"when": datetime.date(2026, 6, 20)}), answer({1, 2}))`, ["{\"n\": 1} TypeError TypeError","{\"n\": 1} {\"when\": \"2026-06-20\"} [1, 2]","{\"n\": 1} {\"when\": \"2026-06-20\"} TypeError","TypeError TypeError TypeError"], 0, "The result of a handler has to be JSON. Convert dates and sets yourself."],
+  ["o", `def cost(calls, seconds, gb):
+    return round(calls * 0.20 / 1e6 + calls * seconds * gb * 0.0000166667, 3)
+
+print(cost(3400, 0.8, 1), cost(3400, 0.4, 2), cost(3400, 0.8, 2))`, ["0.046 0.092 0.092","0.046 0.046 0.091","0.046 0.023 0.091","0.091 0.046 0.046"], 1, "Twice the memory at half the time costs the same. Twice the memory at the same time costs double."],
+  ["o", `def attempts(works_at, source):
+    limit = {"sync": 1, "async": 3}[source]
+    for n in range(1, limit + 1):
+        if n >= works_at: return n
+    return "lost"
+
+print(attempts(2, "sync"), attempts(2, "async"), attempts(4, "async"))`, ["2 2 4","1 2 3","lost 2 lost","lost 2 4"], 2, "Synchronous callers must repeat themselves, asynchronous events get three attempts."],
+  ["o", `async def handler(event, context):
+    return {"ok": True}
+
+result = handler({}, None)
+print(type(result).__name__)
+result.close()`, ["dict","NoneType","function","coroutine"], 3, "Lambda calls the function and gets a coroutine that nobody runs. Write a normal handler and use asyncio.run inside."],
+  ["o", `class Context:
+    left = 10_000
+    def get_remaining_time_in_millis(self): return self.left
+
+def handler(items, context):
+    done = []
+    for x in items:
+        if context.get_remaining_time_in_millis() < 3_000: break
+        context.left -= 2_500
+        done.append(x)
+    return done, items[len(done):]
+
+print(handler([1, 2, 3, 4, 5], Context()))`, ["([1, 2, 3], [4, 5])","([1, 2, 3, 4], [5])","([1, 2], [3, 4, 5])","([1, 2, 3, 4, 5], [])"], 0, "After three items 2,500 ms are left, less than the reserve. The rest is handed on."],
+  ["o", `store = {"uploads/a.jpg": 1}
+def handler(key):
+    if not key.startswith("uploads/"): return "skipped"
+    store[key.replace("uploads/", "previews/", 1)] = store[key]
+    return "made"
+
+print(handler("uploads/a.jpg"), handler("uploads/a.jpg"), handler("previews/a.jpg"), len(store))`, ["made made made 3","made made skipped 2","made made skipped 3","made skipped skipped 2"], 1, "The second run overwrites the same name, and the preview triggers nothing."],
+  ["o", `busy, environments = [0, 0], 2
+def invoke(now, run=5):
+    for i in range(len(busy)):
+        if busy[i] <= now:
+            busy[i] = now + run
+            return i
+    return 429
+
+print([invoke(t) for t in (0, 1, 2, 5, 6)])`, ["[0, 1, 0, 1, 0]","[0, 1, 429, 429, 0]","[0, 1, 429, 0, 1]","[0, 0, 0, 0, 0]"], 2, "With a limit of two the third simultaneous event is refused. At 5 the first environment is free again."],
+  ["o", `from pathlib import PurePosixPath
+def preview(key):
+    p = PurePosixPath(key)
+    return str(PurePosixPath("previews", *p.parts[1:]).with_suffix(".webp"))
+
+print(preview("uploads/anna/1.final.jpg"), preview("uploads/2.png"))`, ["previews/anna/1.webp previews/2.webp","previews/uploads/anna/1.final.webp previews/uploads/2.webp","previews/1.final.webp previews/2.webp","previews/anna/1.final.webp previews/2.webp"], 3, "with_suffix replaces only the last ending. The result has a fixed name for each source."],
+  ["t", "Explain the life of a Lambda environment.", "For an event without a free environment Lambda creates one: it fetches the code, starts the runtime and imports the module, so everything at module level runs. That is the init phase, and together with the first call it is the cold start. Then the handler works on one event. Afterwards the environment is frozen, its memory and /tmp stay, and the next event thaws it and runs only the handler. After some time without events, or after a new version, it is removed without notice. So I create clients at module level, keep data of one event in the handler, and store nothing important only in memory."],
+  ["t", "How do you reduce cold starts of a Python function?", "First I measure: Init Duration in the REPORT line, and the imports with python -X importtime. Then I remove packages that are not needed, replace heavy ones, and import rarely used ones inside the function. More memory brings more CPU for the import. If that is not enough, SnapStart starts from a snapshot of the initialised memory, for Python 3.12 and newer; then unique ids, random seeds and connections have to be renewed after the restore. Provisioned concurrency keeps environments ready and costs money all the time. Before all this I ask whether anybody waits at all, since for events in the background a cold start does not matter."],
+  ["t", "What do you have to watch out for with SnapStart?", "All environments start from the same picture of the memory, so whatever was calculated in the init phase is identical in each. Unique ids, tokens and seeds of random generators would be repeated, which can be a security problem. Connections in the picture are dead, and credentials or cached data may have expired. I therefore create such things in the handler or in hooks after the restore. It works only with published versions and aliases and not together with provisioned concurrency, EFS or large ephemeral storage. In Python caching and restoring are billed, so I check whether the function has enough cold starts to be worth it."],
+  ["t", "How do you choose memory and time limit for a function?", "Memory also determines the CPU share: one full core at 1,769 MB. For functions that calculate I try several sizes, for example with Lambda Power Tuning, since more memory often makes it faster for the same price. For functions that wait for the network I take little, but leave a reserve above Max Memory Used, because the process is killed without a traceback otherwise. The time limit I set a little above the slowest normal run, not to 15 minutes, so that a hanging call is noticed early. The time limits of the HTTP and database calls are shorter than that, so that I see a clear error instead of Task timed out."],
+  ["t", "A Lambda function has brought down the database. How did it happen, and what do you change?", "Each environment works on one event and holds its own connection. When many events arrive at once, Lambda starts hundreds of environments, and the database runs out of connections. A pool inside the function does not help. I limit the number by reserved concurrency, so the function never exceeds what the database can bear, and put a queue in front so that events wait instead of being refused. A proxy such as RDS Proxy shares few connections among many environments. One connection per environment is created at module level and checked before use. In the long run I ask whether a store like DynamoDB fits better."],
+  ["t", "Compare ZIP, layer and container image for deploying Python functions.", "A ZIP with code and packages is the simplest form, may be 250 MB unpacked, and starts quickly. A layer is a ZIP that several functions share, for example for Pillow or a common library; it counts towards the same limit, and its version must be updated in every function, so for one function alone it is not worth it. A container image may be 10 GB, uses the usual Docker tools and suits large libraries, but you update the base image yourself. In all cases packages with compiled code must be built for Linux and the processor of the function. I pin boto3 instead of relying on the version in the runtime."],
+  ["t", "What happens to errors in the different kinds of invocation?", "With a synchronous call, for example through API Gateway, the caller receives the error, and Lambda repeats nothing. With an asynchronous one, for example from S3, SNS or EventBridge, Lambda has already accepted the event; it tries the function two more times with pauses, and then discards the event or sends it to an on-failure destination, which I always configure. With sources that are polled, such as SQS and Kinesis, the message stays in the queue or stream and comes back, until it expires or goes to a dead-letter queue. In all cases events can arrive several times, so the function has to be idempotent."],
+  ["t", "How do you structure a Lambda function so that it can be tested?", "The handler is only a thin shell: it reads the event, calls a normal function with normal arguments, and turns the result into the form that the source expects. The logic knows neither event nor context, so I test it like any other Python code. Dependencies such as the S3 client are passed in, and in tests I use a stub or moto. For the shell I keep real example events as JSON files and a small context object with request id and remaining time. In addition a few tests run against the deployed function in a test account, because permissions and triggers can only be checked there."],
+  ["t", "When would you not use Lambda?", "When the load is high and steady, a container that is always busy is cheaper. When a job takes longer than 15 minutes or needs a GPU, Lambda is not possible. Applications with long-lived connections, large models in memory or very strict latency fit better on ECS, EKS or a machine. If the backend cannot cope with sudden growth, Lambda makes it worse unless it is limited. For processes with several steps and long waiting times I do not write a long function but use Step Functions or durable functions. Since my logic does not depend on the handler, I can change the platform later without rewriting it."],
+  ["t", "Which risks does global state have in Lambda, and what is it good for?", "It is good as a cache: clients, connections, configuration and models are loaded once per environment and reused by warm calls. The risks come from the uncertain lifetime. Data of one event that is left in a global list or in /tmp can be seen by the next event, perhaps of another customer, and it can fill the memory. On the other hand it disappears without notice, and each environment has its own, so counters or locks in it are wrong. I therefore store only things that are the same for all events and can be rebuilt, give caches a time limit, and keep everything that must last in a database."],
+  ["c", "A small runtime", "Write the class `Runtime(source, limit)`. `invoke(event, now, duration)` works like Lambda: it takes the free environment that was created first (free: its last call ended at or before `now`); if there is none, it creates one by running `source` (Python text) in a new dict, but never more than `limit`, otherwise it raises `Throttled`. Then it calls `handler(event)` of this environment and returns `(result, cold)`. The environment is busy until `now + duration`. If the handler raises, the exception goes on, and the environment stays usable. `count` is the number of environments.", `class Throttled(Exception): pass
+
+class Runtime:
+    def __init__(self, source, limit):
+        self.source, self.count = source, 1
+    def invoke(self, event, now, duration):
+        module = {}
+        exec(self.source, module)
+        return module["handler"](event), True`, `SRC = """
+n = 0
+def handler(event):
+    global n
+    n += 1
+    if event == "bad": raise ValueError("bad")
+    return (event, n)
+"""
+r = Runtime(SRC, 2)
+assert r.count == 0
+assert r.invoke("a", 0, 5) == (("a", 1), True)
+assert r.invoke("b", 5, 5) == (("b", 2), False), "free again at 5"
+assert r.invoke("c", 6, 1) == (("c", 1), True) and r.count == 2
+try: r.invoke("d", 6, 1)
+except Throttled: pass
+else: raise AssertionError("limit")
+assert r.invoke("e", 7, 1) == (("e", 2), False), "the second one is free at 7"
+assert r.invoke("f", 10, 1) == (("f", 3), False), "both free: the oldest"
+try: r.invoke("bad", 20, 5)
+except ValueError: pass
+assert r.invoke("g", 21, 1) == (("g", 3), False), "the failed one is busy until 25, so the second"
+assert r.invoke("h", 25, 1) == (("h", 5), False) and r.count == 2`, `class Throttled(Exception): pass
+
+class Runtime:
+    def __init__(self, source, limit):
+        self.source, self.limit, self.environments = source, limit, []
+
+    @property
+    def count(self):
+        return len(self.environments)
+
+    def invoke(self, event, now, duration):
+        env = next((e for e in self.environments if e["until"] <= now), None)
+        cold = env is None
+        if cold:
+            if self.count >= self.limit:
+                raise Throttled
+            module = {}
+            exec(self.source, module)
+            env = {"module": module, "until": 0}
+            self.environments.append(env)
+        env["until"] = now + duration
+        return env["module"]["handler"](event), cold`],
+  ["c", "Read an S3 event", "Write `photos(event)` as a generator of `(bucket, key, size)` for the records of an S3 event. Take only records whose `eventName` starts with `ObjectCreated:`. The key is URL-encoded (blanks as `+`). Skip keys that end in `/` (folders) and keys that start with `previews/`. The same bucket and key is yielded only once, even if it comes several times; the size is that of the last record of this object, and the order is that of the first appearance. An event without `Records` (the test event of S3) yields nothing.", `def photos(event):
+    for r in event["Records"]:
+        yield r["s3"]["bucket"]["name"], r["s3"]["object"]["key"], r["s3"]["object"].get("size")`, `def rec(key, name="ObjectCreated:Put", size=1, bucket="lab"):
+    o = {"key": key} if size is None else {"key": key, "size": size}
+    return {"eventName": name, "s3": {"bucket": {"name": bucket}, "object": o}}
+assert list(photos({"Event": "s3:TestEvent"})) == []
+assert list(photos({"Records": [rec("uploads/Anna+%26+Tom.jpg")]})) == [("lab", "uploads/Anna & Tom.jpg", 1)]
+assert list(photos({"Records": [rec("a%2Bb.jpg")]})) == [("lab", "a+b.jpg", 1)], "a real plus sign"
+ev = {"Records": [rec("a.jpg", size=1), rec("b.jpg", "ObjectRemoved:Delete", None), rec("dir/"), rec("previews/a.webp"), rec("c.jpg", "ObjectCreated:CompleteMultipartUpload", 7), rec("a.jpg", size=5), rec("a.jpg", size=3, bucket="other")]}
+assert list(photos(ev)) == [("lab", "a.jpg", 5), ("lab", "c.jpg", 7), ("other", "a.jpg", 3)]
+import types
+assert isinstance(photos({}), types.GeneratorType)`, `from urllib.parse import unquote_plus
+
+def photos(event):
+    found = {}
+    for record in event.get("Records", []):
+        if not record["eventName"].startswith("ObjectCreated:"):
+            continue
+        bucket = record["s3"]["bucket"]["name"]
+        key = unquote_plus(record["s3"]["object"]["key"])
+        if key.endswith("/") or key.startswith("previews/"):
+            continue
+        found[bucket, key] = record["s3"]["object"].get("size")
+    for (bucket, key), size in found.items():
+        yield bucket, key, size`],
+  ["c", "Stop in good time", "Write the decorator `resumable(reserve_ms)` for a function `step(item)`. The decorated function is a handler `handler(event, context)`: `event[\"items\"]` is a list, `event.get(\"start\", 0)` the position to begin at. Before each item it asks `context.get_remaining_time_in_millis()`; if less than `reserve_ms` is left, it stops and returns `{\"done\": n, \"next\": {\"items\": items, \"start\": position}}`, where n is the number handled in this call. When all are done, `next` is None. If not even one item could be handled, raise `RuntimeError`, for otherwise it would go in circles for ever (an empty rest is no error). The original function is available as `handler.__wrapped__`.", `def resumable(reserve_ms):
+    def deco(step):
+        def handler(event, context):
+            for item in event["items"]: step(item)
+            return {"done": len(event["items"]), "next": None}
+        return handler
+    return deco`, `class Ctx:
+    def __init__(self, left): self.left = left
+    def get_remaining_time_in_millis(self): return self.left
+seen = []
+@resumable(1000)
+def step(item):
+    seen.append(item); ctx.left -= 400
+event = {"items": [1, 2, 3, 4, 5]}
+ctx = Ctx(2000); a = step(event, ctx)
+assert seen == [1, 2, 3] and a["done"] == 3 and a["next"] == {"items": [1, 2, 3, 4, 5], "start": 3}, a
+ctx = Ctx(2000); b = step(a["next"], ctx)
+assert seen == [1, 2, 3, 4, 5] and b == {"done": 2, "next": None}
+ctx = Ctx(999)
+try: step(event, ctx)
+except RuntimeError: pass
+else: raise AssertionError("no progress")
+assert step({"items": []}, ctx) == {"done": 0, "next": None}
+assert step({"items": [1], "start": 1}, ctx) == {"done": 0, "next": None}
+ctx = Ctx(1000); assert step({"items": [9]}, ctx) == {"done": 1, "next": None}, "exactly the reserve is enough"
+assert step.__wrapped__.__name__ == "step" and event == {"items": [1, 2, 3, 4, 5]}`, `import functools
+
+def resumable(reserve_ms):
+    def deco(step):
+        @functools.wraps(step)
+        def handler(event, context):
+            items, start = event["items"], event.get("start", 0)
+            for position in range(start, len(items)):
+                if context.get_remaining_time_in_millis() < reserve_ms:
+                    if position == start:
+                        raise RuntimeError("no time for a single item")
+                    return {"done": position - start, "next": {"items": items, "start": position}}
+                step(items[position])
+            return {"done": max(0, len(items) - start), "next": None}
+        return handler
+    return deco`],
+],
+/* == end lambda-python == */
 };
