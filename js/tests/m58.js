@@ -452,4 +452,240 @@ class Pool:
         return started`],
 ],
 /* == end airflow == */
+/* == dagster-prefect == */
+'dagster-prefect': [
+  ["m", "What is an asset in Dagster?", ["A run of a job","A piece of data that stays, such as a table, together with the function that makes it","A machine that calculates","A licence"], 1, "The table is in the centre and not the step."],
+  ["m", "How do you tell Dagster that `daily_rides` is made from `clean_rides`?", ["By `clean_rides >> daily_rides`","By the order in the file","By a parameter with the name `clean_rides`","By a time an hour later"], 2, "The parameters of the function are the arrows."],
+  ["m", "What does “to materialise an asset” mean?", ["To carry out its function and store the result","To draw it on the page","To delete its old versions","To convert it to Parquet"], 0, "Until then the asset is only described."],
+  ["m", "When is an asset stale?", ["When it is older than a day","When nobody has read it","When its file is large","When its code or one of its sources is newer than itself"], 3, "The tool knows it because it knows the origin."],
+  ["m", "What does `AutomationCondition.eager()` say?", ["Calculate at once and for ever","Make the asset anew as soon as something before it is new","Make it at midnight","Do not wait for the sources"], 1, "A condition for the data instead of a time for the job."],
+  ["m", "What do daily partitions of an asset bring?", ["Smaller log files","Faster SQL by themselves","You see which days are missing, and can make single days anew","An own server per day"], 2, "A backfill means choosing a range of days."],
+  ["m", "What happens after a failed asset check with `blocking=True`?", ["The assets behind it are not made","The table is deleted","The check is repeated for ever","Only a warning appears"], 0, "Wrong data goes no further."],
+  ["m", "How do you test an asset?", ["Only in production","Only with a running server","Not at all, it is a description","You call its function with a small table"], 3, "It is an ordinary function with parameters."],
+  ["m", "What is special about the graph in Prefect?", ["It must be drawn on the page","It arises while the flow is running","It may contain only ten tasks","It is written in YAML"], 1, "Therefore if, while and try are allowed."],
+  ["m", "What does Prefect need in order to watch a script?", ["A new file format","A graph fixed in advance","`@flow` on the main function and `@task` on the steps","A database in the script"], 2, "You still start it like any Python script."],
+  ["m", "What does `.map(stations)` do on a Prefect task?", ["It starts the task once per element, side by side","It draws the stations on a map","It calls the task once with the list","It sorts the stations"], 0, "`.submit()` does the same for a single call and returns a future."],
+  ["m", "What does a worker of a work pool do?", ["It stores the results of all flows","It writes the flows","It opens your network for the server","It fetches due runs from the server and starts them in your network"], 3, "The server knows only states, not your data."],
+  ["m", "A flow with cached tasks breaks at step 7. What happens at the restart?", ["Everything runs again","Steps with the same inputs take their stored result, and it goes on with step 7","Nothing runs any more","Step 7 is skipped"], 1, "The condition is a common place for stored results."],
+  ["m", "What stands in a dbt model?", ["A CREATE TABLE with all its columns","A Python class","A single SELECT","A list of times"], 2, "dbt makes the table or the view of it."],
+  ["m", "Which two things does `{{ ref('clean_rides') }}` do?", ["It puts in the right name of the table and tells dbt the dependency","It copies the table and deletes the old one","It tests and documents the table","It loads the table into Python and back"], 0, "So the same file works in development and in production."],
+  ["m", "Which part of ELT is dbt?", ["E, extracting","L, loading","All of them","T, transforming within the database"], 3, "It moves no data but sends SQL."],
+  ["m", "When has a dbt test passed?", ["When its query returns TRUE","When its query finds no offending rows","When it runs under a second","When the table has rows"], 1, "A test is a search for offenders."],
+  ["m", "Which models may use `source('app', 'rides')`?", ["All","Only the marts","Only those of the layer staging","None"], 2, "If the app changes a name, only one file has to be changed."],
+  ["m", "What does `dbt build --select state:modified+` do?", ["It builds the changed models and everything behind them","It builds everything except the changed ones","It builds only the changed ones","It shows the changes without building"], 0, "The plus sign stands for the models that depend on them."],
+  ["m", "The logic of an incremental model has changed. What has to be done?", ["Nothing, dbt recalculates old rows by itself","Delete the project","Raise the `unique_key`","One run with `--full-refresh`, or make the old days anew"], 3, "Otherwise the old rows remain calculated by the old logic."],
+  ["o", `import inspect
+def raw(): ...
+def weather(): ...
+def clean(raw): ...
+def daily(clean, weather): ...
+graph = {f.__name__: list(inspect.signature(f).parameters) for f in (raw, weather, clean, daily)}
+print(graph["daily"], [n for n, p in graph.items() if not p])`, ["['daily'] ['raw', 'weather']","['clean', 'weather'] ['raw', 'weather']","['clean', 'weather'] []","['raw', 'clean', 'weather'] ['raw']"], 1, "That is how the parameters become arrows. Two assets need nothing."],
+  ["o", `made = {"raw": 1, "weather": 9, "clean": 2, "daily": 3, "stations": 2}
+needs = {"raw": [], "weather": [], "clean": ["raw"], "stations": ["raw"], "daily": ["clean", "weather"]}
+def stale(name): return any(made[n] > made[name] or stale(n) for n in needs[name])
+print([n for n in made if stale(n)])`, ["['daily']","['clean', 'daily', 'stations']","['weather', 'daily']","[]"], 0, "The weather was made at 9, daily at 3. Nothing else depends on the weather."],
+  ["o", `needs = {"clean": ["raw"], "daily": ["clean"], "report": ["daily"], "stations": ["raw"]}
+def behind(name):
+    direct = {n for n, before in needs.items() if name in before}
+    return direct | {m for n in direct for m in behind(n)}
+print(sorted(behind("clean")), len(behind("raw")))`, ["['daily'] 2","['daily', 'report'] 2","['daily', 'report', 'stations'] 4","['daily', 'report'] 4"], 3, "From raw one reaches clean, stations, daily and report."],
+  ["o", `cache, calls = {}, []
+def task(f):
+    def call(*args):
+        key = (f.__name__, args)
+        if key not in cache:
+            calls.append(key); cache[key] = f(*args)
+        return cache[key]
+    return call
+@task
+def load(day): return day * 10
+@task
+def total(a, b): return a + b
+total(load(1), load(2)); total(load(1), load(3))
+print(len(calls), len(cache))`, ["6 6","4 4","5 5","3 3"], 2, "load for 1, 2 and 3, and total for two pairs. load(1) comes from the cache the second time."],
+  ["o", `pages = {1: ["a", "b"], 2: ["c"], 3: []}
+log = []
+def fetch(page): log.append(page); return pages[page]
+page, rows = 1, []
+while part := fetch(page):
+    rows += part; page += 1
+print(log, len(rows))`, ["[1, 2] 3","[1, 2, 3] 3","[1, 2, 3] 4","[1] 2"], 1, "The number of calls is known only while running. The third call returns the empty list and ends the loop."],
+  ["o", `import re
+sql = "SELECT * FROM {{ ref('stg_rides') }} JOIN {{ ref('weather') }} USING (day)"
+print(re.findall(r"ref\\('(\\w+)'\\)", sql), re.sub(r"\\{\\{ ref\\('(\\w+)'\\) \\}\\}", r"prod.\\1", sql)[14:28])`, ["['stg_rides', 'weather'] prod.stg_rides","['weather'] prod.weather","[\"ref('stg_rides')\", \"ref('weather')\"] prod.stg_rides","['stg_rides', 'weather'] {{ ref('stg_ri"], 0, "From the same text come the arrows and the SQL that is sent."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE t (id INTEGER)")
+db.executemany("INSERT INTO t VALUES (?)", [(1,), (2,), (2,), (None,), (None,)])
+unique = db.execute("SELECT id FROM t WHERE id IS NOT NULL GROUP BY id HAVING count(*) > 1").fetchall()
+not_null = db.execute("SELECT count(*) FROM t WHERE id IS NULL").fetchone()[0]
+print(unique, not_null)`, ["[] 2","[(2,), (None,)] 2","[(1,), (2,)] 1","[(2,)] 2"], 3, "The tests look for offenders: one double value, and two missing ones."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE src (id INTEGER, t INTEGER)"); db.execute("CREATE TABLE model (id INTEGER, t INTEGER)")
+def run():
+    top = db.execute("SELECT coalesce(max(t), 0) FROM model").fetchone()[0]
+    return db.execute("INSERT INTO model SELECT * FROM src WHERE t > ?", (top,)).rowcount
+db.executemany("INSERT INTO src VALUES (?, ?)", [(1, 10), (2, 20)])
+a = run()
+db.executemany("INSERT INTO src VALUES (?, ?)", [(3, 15), (4, 30)])
+print(a, run(), run())`, ["2 1 0","2 2 0","2 2 2","2 1 1"], 0, "Row 3 with the time 15 arrived late and is never taken. An overlap is missing."],
+  ["o", `models = {"stg": "failed", "daily": None, "report": None, "other": None}
+needs = {"stg": [], "daily": ["stg"], "report": ["daily"], "other": []}
+for name in needs:
+    if models[name] is None:
+        blocked = any(models[n] in ("failed", "skipped") for n in needs[name])
+        models[name] = "skipped" if blocked else "ok"
+print(list(models.values()))`, ["['failed', 'ok', 'ok', 'ok']","['failed', 'skipped', 'ok', 'ok']","['failed', 'skipped', 'skipped', 'ok']","['failed', 'failed', 'failed', 'ok']"], 2, "Skipping goes on through the graph. What does not depend on it is built."],
+  ["o", `days = [f"03-{d:02}" for d in range(1, 8)]
+made = {"03-01", "03-02", "03-04", "03-05"}
+print("".join("#" if d in made else "." for d in days), next(d for d in days if d not in made))`, ["##.##.. 03-06","##.##.. 03-03","####... 03-05","..#..## 03-01"], 1, "That is the bar of partitions. The hole on the third is seen at once."],
+  ["o", `def clean(rows): return [r for r in rows if r > 0]
+registry = {}
+def asset(f): registry[f.__name__] = f; return f
+@asset
+def clean_rides(raw_rides): return clean(raw_rides)
+print(clean([3, -1]), registry["clean_rides"]([3, -1]), clean_rides is registry["clean_rides"])`, ["[3] None False","[3, -1] [3] True","[3] [3] False","[3] [3] True"], 3, "The logic stands in clean(), the wrapper is one line, and both can be tested without a server."],
+  ["o", `def due(policy, sources_new, clock):
+    if policy == "eager": return any(sources_new)
+    if policy == "on_cron": return clock and all(sources_new)
+    return False
+print(due("eager", [True, False], False), due("on_cron", [True, False], True), due("on_cron", [True, True], True))`, ["True True True","False False True","True False False","True False True"], 3, "Eager starts as soon as one source is new. on_cron waits at the given time until all sources have been renewed."],
+  ["t", "How does thinking in assets differ from thinking in tasks?", "With tasks I describe actions and their order; the tool can tell me that they succeeded, but not which table they made. With assets I describe the data that is to exist and how each table is made from others. The dependencies follow from this, and the tool knows origin, age, partitions and quality of each table. It can say what is stale and calculate only that. For the question “where does this number come from” this is far better. For actions without lasting data, such as sending mails, tasks remain the more natural form."],
+  ["t", "How does an orchestrator recognise that a table is out of date?", "It stores for each materialisation the version of the code and the versions or times of the sources that were used. If one of the sources is materialised again, or the code of the function changes, the stored state no longer matches the current one, and the asset is stale, as is everything behind it. The tool can then make only this branch anew, at once or when a condition holds. The same idea stands behind Makefiles, build caches and dbt’s selection state:modified. A change in an outside system it only learns if somebody reports it or it is observed."],
+  ["t", "Explain Prefect to somebody who knows Airflow.", "In Airflow I describe a graph that is known before the run. In Prefect I put @flow and @task on ordinary Python functions and call them; the graph arises while running, so loops with an unknown end, conditions and exceptions work as usual. I can start the flow locally like a script. In operation deployments and work pools take over: a worker in my network fetches runs from the server and starts them as process or container. Retries, caching of results, schedules and automations are there. In exchange the page knows less beforehand and is less centred on tables."],
+  ["t", "What is dbt, and what is it not?", "dbt organises transformations in SQL within a database. Each model is a file with a SELECT, dbt makes tables or views of it, derives the order from ref(), runs tests and creates documentation with the lineage. With it analysts work as programmers do: Git, review, environments, CI. dbt does not load data from source systems, it is not a database, and as a command line program it has no scheduler. So it is mostly started by Airflow, Dagster, a CI job or the paid dbt platform."],
+  ["t", "Which layers does a dbt project have, and why?", "Staging has one model for each source table, only with renaming, types and simple cleaning; only this layer uses source(). Intermediate contains joint steps that several models need. Marts are the tables for people and tools, arranged by subject. The benefit: if a source changes, I correct one file; logic stands in one place; and readers know where to look. Staging is often a view, marts are tables or incremental. Without rules the number of nearly equal models grows, and different reports show different numbers for the same term."],
+  ["t", "How do incremental dbt models work, and what are their dangers?", "On the first run the whole SELECT is carried out. Later is_incremental() is true, and a filter takes only new rows, which are appended, merged by a unique_key or exchanged by partition. Dangers: late rows older than the maximum are lost, so I look back a few days; deleted rows remain; after a change of the logic old rows keep old results until a full refresh; and first and later runs take different paths, both of which must be tested. I begin with a normal table and change only when the time for building really hurts."],
+  ["t", "How do you set up CI for a dbt project with 200 models?", "For each pull request I build in a schema of its own. With state:modified+ and the stored manifest of production dbt selects only the changed models and those behind them, and with defer it reads unchanged predecessors from production, so it takes minutes. dbt build runs the data tests and unit tests along with it. In addition a linter for the SQL. Useful is a comparison of the numbers of rows and sums between the new and the old table, shown in the pull request. After merging, the same command runs against production, and the schema of the pull request is removed."],
+  ["t", "When do you choose Airflow, Dagster, Prefect or dbt?", "dbt when most of the work is SQL in one database; it can be combined with each of the others. Prefect when there are many Python scripts which should get repetition, schedules and visibility with little change. Dagster for a new platform in which tables, their freshness, checks and testing are in the centre. Airflow when many systems have to be connected, experienced people are to be found, and a managed service is desired. I would build a small pipeline with two candidates including a failure and a backfill, and count the costs of operation honestly."],
+  ["t", "How do you keep your pipelines independent of the orchestrator?", "I write the logic as plain functions that get everything as parameters, such as a day, a connection or a table, and return results, and transformations as SQL files. The file for the orchestrator contains only thin wrappers with names, dependencies, schedule and retries. The tests call the functions without the orchestrator. I do not use its special variables deep in the logic. Then a change of tool, for example after a takeover or a new licence, means writing wrappers anew and not rewriting the calculations. It also makes local work faster."],
+  ["t", "What does data lineage help with?", "Lineage shows from which tables and columns something was made. If a number is wrong I go back step by step to the cause instead of searching through code. Before a change I see who would be hit and can inform the owners. For data protection I find where a personal field has travelled. And the tool can rebuild only the affected part. It comes nearly free if dependencies are declared by ref() or parameters, as the graph is then the code. Lineage drawn by hand is out of date after weeks. Breaks occur where data leaves the system, for example into a spreadsheet."],
+  ["c", "Assets from parameters", "Write the class `Assets()`. `asset(f)` is a decorator that registers `f` under its name and returns it unchanged. `make(name)` returns the value of the asset; it first makes the assets named by the parameters, **each at most once per call of `make`**. An unknown name gives `KeyError`, a circle gives `ValueError`. After each `make`, `self.made` contains the names in the order in which they were made in this call.", `import inspect
+
+class Assets:
+    def __init__(self):
+        self.f, self.made = {}, []
+
+    def asset(self, f):
+        self.f[f.__name__] = f
+
+    def make(self, name):
+        self.made.append(name)
+        return self.f[name]()`, `a = Assets()
+@a.asset
+def raw(): return [3, -1, 4]
+@a.asset
+def clean(raw): return [r for r in raw if r > 0]
+@a.asset
+def count(clean): return len(clean)
+@a.asset
+def mean(clean, count): return sum(clean) / count
+assert clean([1, -5]) == [1], "the function stays callable"
+assert a.make("mean") == 3.5 and a.made == ["raw", "clean", "count", "mean"]
+assert a.make("raw") == [3, -1, 4] and a.made == ["raw"]
+@a.asset
+def x(y): return 1
+@a.asset
+def y(x): return 1
+@a.asset
+def lost(nowhere): return 1
+for name, error in (("x", ValueError), ("lost", KeyError), ("zoo", KeyError)):
+    try: a.make(name)
+    except error: pass
+    else: assert False, name
+assert a.make("count") == 2`, `import inspect
+
+class Assets:
+    def __init__(self):
+        self.f, self.made = {}, []
+
+    def asset(self, f):
+        self.f[f.__name__] = f
+        return f
+
+    def make(self, name):
+        self.made = []
+        values, open_ = {}, set()
+
+        def one(n):
+            if n in values:
+                return values[n]
+            if n in open_:
+                raise ValueError(f"circle at {n}")
+            f = self.f[n]
+            open_.add(n)
+            values[n] = f(*[one(p) for p in inspect.signature(f).parameters])
+            self.made.append(n)
+            return values[n]
+        return one(name)`],
+  ["c", "A small dbt", "Write `build(db, models)` for an SQLite connection. `models` is `{name: sql}`; in the SQL other models are named by `{{ ref('name') }}`, with any number of spaces inside the braces. Create a table with the name of each model in the right order, replacing an existing one. Return the list of names in the order built. A `ref` to an unknown model gives `KeyError`, a circle `ValueError`, both before anything is created.", `import re
+
+def build(db, models):
+    for name, sql in models.items():
+        db.execute(f"CREATE TABLE {name} AS {sql}")
+    return list(models)`, `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE src (s TEXT, n INTEGER)")
+db.executemany("INSERT INTO src VALUES (?, ?)", [("A", 1), ("A", 2), ("B", -1)])
+models = {"report": "SELECT s, sum(n) AS n FROM {{ref('clean')}} GROUP BY s", "clean": "SELECT * FROM src WHERE n > 0",
+          "both": "SELECT r.s FROM {{ ref('report') }} r JOIN {{  ref('clean')  }} c ON r.s = c.s"}
+order = build(db, models)
+assert sorted(order) == ["both", "clean", "report"] and order.index("clean") < order.index("report") < order.index("both")
+assert db.execute("SELECT * FROM report").fetchall() == [("A", 3)]
+db.execute("INSERT INTO src VALUES ('B', 5)")
+build(db, models)
+assert db.execute("SELECT * FROM report ORDER BY s").fetchall() == [("A", 3), ("B", 5)], "replaced"
+for wrong, error in (({"a": "SELECT 1", "b": "SELECT * FROM {{ ref('zoo') }}"}, KeyError),
+                     ({"d": "SELECT 1", "a": "SELECT * FROM {{ ref('b') }}", "b": "SELECT * FROM {{ ref('a') }}"}, ValueError)):
+    try: build(db, wrong)
+    except error: pass
+    else: assert False, error
+tables = {n for (n,) in db.execute("SELECT name FROM sqlite_master")}
+assert tables == {"src", "clean", "report", "both"}, "check first, then create"`, `import re
+
+REF = re.compile(r"\\{\\{\\s*ref\\('(\\w+)'\\)\\s*\\}\\}")
+
+def build(db, models):
+    needs = {name: set(REF.findall(sql)) for name, sql in models.items()}
+    for before in needs.values():
+        for name in before:
+            if name not in models:
+                raise KeyError(name)
+    order = []
+    while len(order) < len(models):
+        ready = [n for n in models if n not in order and needs[n] <= set(order)]
+        if not ready:
+            raise ValueError("circle")
+        order += ready
+    for name in order:
+        db.execute(f"DROP TABLE IF EXISTS {name}")
+        db.execute(f"CREATE TABLE {name} AS {REF.sub(lambda m: m[1], models[name])}")
+    return order`],
+  ["c", "What is stale?", "Write `plan(needs, made)`. `needs` is `{name: [sources]}` without circles, `made` is `{name: time}` for assets that were already made. An asset must be made if it was never made, if a source is newer than it, or if one of its sources must be made. Return the list of the names to be made in an order that respects the dependencies; if several are possible, take the order of `needs` as the first criterion among those that are ready.", `def plan(needs, made):
+    return [n for n in needs if n not in made]`, `needs = {"report": ["daily"], "raw": [], "weather": [], "clean": ["raw"], "stations": ["raw"], "daily": ["clean", "weather"]}
+made = {"raw": 1, "weather": 1, "clean": 2, "stations": 2, "daily": 3, "report": 4}
+assert plan(needs, made) == []
+assert plan(needs, made | {"weather": 9}) == ["daily", "report"]
+assert plan(needs, made | {"raw": 9}) == ["clean", "stations", "daily", "report"]
+assert plan(needs, {}) == ["raw", "weather", "clean", "stations", "daily", "report"]
+without = {k: v for k, v in made.items() if k != "clean"}
+assert plan(needs, without) == ["clean", "daily", "report"]`, `def plan(needs, made):
+    order = []
+    while len(order) < len(needs):
+        order += [n for n in needs if n not in order and set(needs[n]) <= set(order)]
+    todo = set()
+    for name in order:
+        if name not in made or any(s in todo or made[s] > made[name] for s in needs[name]):
+            todo.add(name)
+    result = []
+    while len(result) < len(todo):
+        for name in needs:
+            if name in todo and name not in result and not (set(needs[name]) & todo) - set(result):
+                result.append(name)
+                break
+    return result`],
+],
+/* == end dagster-prefect == */
 };

@@ -471,4 +471,247 @@ def test_all_dags_can_be_read():
   cheat: ["`@dag(schedule=…, start_date=fixed, catchup=False, max_active_runs=1)`, `@task(retries=3, execution_timeout=…)`.","Logical date: Airflow 2 = start of the interval, Airflow 3 = moment of the start. Never `today()`.","Old days: `airflow backfill create --dag-id … --from-date … --to-date …`.","Trigger rules: `all_success` (default), `all_done` (clean up), `none_failed_min_one_success` (after a branch).","XCom: paths and numbers. Data into S3 or a table.","Sensors: `deferrable=True` or `mode=\"reschedule\"`, with a `timeout`.","`.expand(station=…)`: one task per element; `pool=` protects a source.","Assets: `outlets=[rides]` → `schedule=[rides]`. Test: no `import_errors`, `dag.test()`."],
 }),
 /* == end airflow == */
+/* == dagster-prefect == */
+'dagster-prefect': lesson({
+  min: 34,
+  learn: ["Say how thinking in assets differs from thinking in tasks","Define assets, partitions and checks in the style of Dagster","Turn ordinary Python into a flow with Prefect","Write transformations as SELECT statements with dbt, with ref, tests and incremental models","Read lineage and rebuild only what has changed","Choose an orchestrator for a given team"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["asset","The asset","db","a table with a maker"],["flow","The flow","code","Python, watched"],["model","The SQL model","list","a SELECT with a name"],["team","The team","star","who runs it, who reads it"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Green tasks, old numbers", h: "Where does this number come from?", 
+      p: ["The mayor points at the report: “1,284 rides at the Harbour. Where does this come from, and is it up to date?” Kim opens Airflow and sees forty green tasks with names such as `transform_2` and `load_final`. Which of them made the table `daily_rides`? Kim searches through the code for half an hour. The answer is: a task of another DAG, and it ran before the weather was corrected. All tasks were green, and the number was old all the same.",
+          "Airflow knows *what was done*. The mayor asks *what is there*. Three tools begin at other points. **Dagster** puts the table into the centre and derives the steps from it. **Prefect** takes ordinary Python and watches it running, without prescribing a graph. **dbt** writes the transformations within the database as SQL files that know each other. They do not exclude each other: dbt often runs *within* Airflow or Dagster. At the end of the lesson stands a table for choosing. We build the core of two of them ourselves, since it is small."],
+      c: ["key","Tasks say what was done. Assets say what is there, where it comes from and how old it is."], on: ["asset"], o: {"mem":{"l":"Green tasks, old numbers","c":["“where does 1,284 come from?”","forty green tasks","half an hour of searching"],"hl":[2]}},
+      f: [["asset","mem","good","forty green tasks"]], note: "daily_rides ← clean_rides ← raw_rides      # that is what the mayor wants to see", m: ["“where does 1,284 come from?”","forty green tasks","half an hour of searching"] },
+    { tag: "CONCEPT", n: "The asset", h: "What if you begin with the table?", 
+      p: ["An **asset** is a piece of data that stays: a table, a file, a model. In Dagster you write a function with the name of the asset, and it says how the asset is *made*: `@dg.asset def daily_rides(clean_rides): …`. The parameter `clean_rides` names another asset, and with that the arrow is there. Nobody writes `a >> b`. The graph follows from who needs whom. To carry out the function and store its result is called **materialising**.",
+          "This is the same turn as from commands to a recipe in a `Makefile`: you say what is to exist, and the tool finds out what has to be done. The page shows no list of runs but a map of the data. A click on `daily_rides` shows when it was made last, by which code, from what, with how many rows. A new colleague understands the map without having read the code. For steps that leave no data, such as sending a mail, this thinking suits less, and for them Dagster has *ops* and *jobs*."],
+      c: ["key","The function carries the name of the table. Its parameters are the arrows. Running it means materialising."], on: ["asset"], o: {"mem":{"l":"The asset","c":["def daily_rides(clean_rides)","the parameter names another asset","arrow clean_rides → daily_rides"],"hl":[2]}},
+      f: [["asset","mem","good","the parameter names another asset"]], note: "@dg.asset\\ndef daily_rides(clean_rides): …", m: ["def daily_rides(clean_rides)","the parameter names another asset","arrow clean_rides → daily_rides"] },
+    { tag: "THEORY", n: "Fresh or stale", h: "What has to be calculated anew?", 
+      p: ["As the tool knows the origin, it can answer a question that a list of tasks cannot answer: *is this still right?* An asset is **stale** if one of its sources was made later than it, or if its own code has changed since. If Kim repairs the weather, `daily_rides` and everything behind it is marked as stale, and `stations` beside it is not. So you calculate anew only what is necessary. In the program below this takes ten lines: a stored version for each asset, made of the version of the code and those of its sources.",
+          "From this follows another way of scheduling. Instead of “at four o’clock” you say **under which condition** an asset shall be renewed: `AutomationCondition.eager()` means as soon as something before it is new, `on_cron` means at this time, but only when the sources have been renewed since. The question changes from “when does the job run?” to “how old may this table be?”. This is exactly the question that you can discuss with the mayor."],
+      c: ["key","Stale = a source or the code is newer. The condition says how old an asset may be, not when a job runs."], on: ["asset"], o: {"mem":{"l":"Fresh or stale","c":["weather corrected","daily_rides is older than its source","stale: only this branch is made anew"],"hl":[2]}},
+      f: [["asset","mem","good","daily_rides is older than its source"]], note: "@dg.asset(automation_condition=dg.AutomationCondition.eager())", m: ["weather corrected","daily_rides is older than its source","stale: only this branch is made anew"] },
+    { tag: "CONCEPT", n: "Partitions and checks", h: "How do days and rules get in?", 
+      p: ["With `partitions_def=DailyPartitionsDefinition(start_date=\"2026-01-01\")` an asset consists of days. The page shows a bar with green and grey days, and you see at a glance that the 3rd of March is missing. A backfill means marking the range with the mouse. The function asks for `context.partition_key` and gets the day, just what the lesson on designing pipelines demanded. If another asset has weeks, a *mapping* says which seven days belong to it.",
+          "An **asset check** is a rule attached to the table: `@dg.asset_check(asset=daily_rides, blocking=True)`. It returns whether it has passed, plus numbers such as the count of rows, and these appear as a curve over time. If it is blocking, nothing behind it is calculated. Resources such as the database connection are handed in from outside, as with fixtures in pytest. In a test you call the asset simply as a function with a small table: `daily_rides(pl.DataFrame(…))`, without a server. That is one of the reasons why programmers like Dagster."],
+      c: ["key","Partitions make missing days visible, checks belong to the table, and an asset is testable like a function."], on: ["asset"], o: {"mem":{"l":"Partitions and checks","c":["bar of days: 3 March is grey","click, “materialise”","exactly this day is made"],"hl":[2]}},
+      f: [["asset","mem","good","click, “materialise”"]], note: "@dg.asset_check(asset=daily_rides, blocking=True)", m: ["bar of days: 3 March is grey","click, “materialise”","exactly this day is made"] },
+    { tag: "CONCEPT", n: "Prefect: the flow", h: "What if you do not want to rebuild anything?", 
+      p: ["Kim’s colleague has a script of eighty lines with `if`, loops and `try`. In Airflow it would have to be cut into a graph that is fixed in advance. In **Prefect** two decorators are enough: `@flow` over the main function, `@task` over the steps. Then you start it like any other script, `python rides.py`. While it runs, Prefect records each call, with state, duration and log. The graph is not drawn beforehand but **arises while running**.",
+          "So everything that Python can do is allowed: an `if` upon a result, a loop until the last page has been fetched, one flow calling another. `task.submit()` starts it in the background and returns a future, `.map(stations)` does so for a list. The price of the freedom: before the run nobody knows the graph, so the page can show only afterwards what happened, and it knows less about tables. Prefect fits teams that have many scripts and want repetition, a schedule and a view of what happened without learning a new way of writing."],
+      c: ["key","@flow and @task on ordinary Python. The graph arises while running, so if and while are allowed."], on: ["flow"], o: {"mem":{"l":"Prefect: the flow","c":["script with loops and try","two decorators","history, repetition, schedule, page"],"hl":[2]}},
+      f: [["flow","mem","good","two decorators"]], note: "@task(retries=3, retry_delay_seconds=[10, 60, 300])", m: ["script with loops and try","two decorators","history, repetition, schedule, page"] },
+    { tag: "SOLUTION", n: "Prefect in operation", h: "Where does the flow run at night?", 
+      p: ["The simplest way is `rides.serve(name=\"night\", cron=\"0 2 * * *\")`: the script stays alive as a small service and starts the flow at two. For more there are *deployments* and **work pools**: the Prefect server knows the plan and puts the run into a pool, and a *worker* in your network fetches it and starts a process, a Docker container or a pod in Kubernetes. The server never reaches into your network, and your data does not pass through it. It knows only states.",
+          "Useful is the **caching** of tasks: with a `cache_policy` of the inputs and the code, a task with the same inputs is not carried out again but its stored result is taken. If a flow breaks at step seven, a new start jumps over the first six. This needs a place for storing results that all workers can reach. *Automations* react to events: “if the flow `rides` has not succeeded by six, send a message” is the watch from outside from two lessons ago, ready-made."],
+      c: ["key","serve() for the beginning, work pools for containers. Cached tasks make a restart cheap."], on: ["flow"], o: {"mem":{"l":"Prefect in operation","c":["broken at step 7 of 9","start again, the inputs are the same","steps 1 to 6 come from the cache"],"hl":[2]}},
+      f: [["flow","mem","good","start again, the inputs are the same"]], note: "rides.serve(name=\"night\", cron=\"0 2 * * *\")", m: ["broken at step 7 of 9","start again, the inputs are the same","steps 1 to 6 come from the cache"] },
+    { tag: "CONCEPT", n: "dbt: a SELECT with a name", h: "Who writes the CREATE TABLE?", 
+      p: ["Most transformations are SQL anyway. In **dbt** each table is a file with just one `SELECT`: `models/daily_rides.sql`. dbt makes `CREATE TABLE AS` or `CREATE VIEW` out of it, depending on `materialized`. Other tables are not named directly but by `{{ ref('clean_rides') }}`. This little function does two things. It puts in the right name, `dev_kim.clean_rides` on Kim’s side and `prod.clean_rides` at night. And it tells dbt about the arrow, so that dbt knows the order.",
+          "The double braces are Jinja, a template language, so SQL gets variables, loops and *macros*. dbt itself moves no data: it sends SQL to the database, to Snowflake, BigQuery, DuckDB or PostgreSQL. It is the T in ELT. The effect on teams was large: people who know SQL suddenly work with Git, reviews, tests and documentation. The job title for it is *analytics engineer*. Use the Jinja sparingly, though. A model with four nested loops is something nobody can read, and nobody finds the error in it."],
+      c: ["key","One file = one SELECT = one table. ref() puts in the name and draws the arrow. dbt sends SQL, it moves no data."], on: ["model"], o: {"mem":{"l":"dbt: a SELECT with a name","c":["FROM {{ ref('clean_rides') }}","dbt puts in prod.clean_rides","and knows the order"],"hl":[2]}},
+      f: [["model","mem","good","dbt puts in prod.clean_rides"]], note: "SELECT station, count(*) AS n FROM {{ ref('clean_rides') }} GROUP BY station", m: ["FROM {{ ref('clean_rides') }}","dbt puts in prod.clean_rides","and knows the order"] },
+    { tag: "CONCEPT", n: "Tests and layers", h: "How do you keep 200 models in order?", 
+      p: ["In a YAML file beside the models you write what must hold: `unique`, `not_null`, `accepted_values`, `relationships` for foreign keys. Each test becomes a query that looks for *offenders*; if it finds none, the test has passed. `dbt build` goes through the graph and tests each model directly after building it, and whatever lies behind a failed one is skipped. Then there are **unit tests** with invented input rows, for complicated calculations. The descriptions from the same file become a website with the map of all tables.",
+          "For the order a convention has become usual. `staging`: one model per source table, only renaming and types. `intermediate`: joint steps. `marts`: the tables for people, by subject. Raw tables are named with `{{ source('app', 'rides') }}`, and only staging may do so. If the app renames a column, you change one file and not forty. Without this rule you get after two years 600 models of which 200 say nearly the same, and nobody dares to delete one."],
+      c: ["key","Tests look for offenders. staging → intermediate → marts, and only staging touches the source."], on: ["model"], o: {"mem":{"l":"Tests and layers","c":["station IS NULL in 3 rows","the test not_null finds 3 offenders","models behind it are skipped"],"hl":[2]}},
+      f: [["model","mem","good","the test not_null finds 3 offenders"]], note: "data_tests: [unique, not_null]", m: ["station IS NULL in 3 rows","the test not_null finds 3 offenders","models behind it are skipped"] },
+    { tag: "SOLUTION", n: "Incremental and changed only", h: "How does it stay fast?", 
+      p: ["A model with `materialized='incremental'` is built completely the first time. Afterwards `is_incremental()` is true, and a filter takes only the new rows: `WHERE updated_at > (SELECT max(updated_at) FROM {{ this }})`. With `unique_key` they are merged by the key. All the traps of the lesson on designing pipelines hold here too: late rows need an overlap, and after a change of the logic you need `--full-refresh`. The strategy `microbatch` replaces whole days instead, with a look back of a few days, and is often the more robust choice.",
+          "In a pull request nobody wants to build 200 models. dbt compares with the state in production: `dbt build --select state:modified+` builds only the changed ones and what lies behind them, and `--defer` reads everything before them from production. So the check takes two minutes and not an hour. The pattern behind it is the same as with stale assets: whoever knows the graph and the versions can leave out work. Exactly that is the profit from describing instead of commanding."],
+      c: ["key","Incremental: complete once, then only new rows with overlap. state:modified+ builds the changed part in the pull request."], on: ["model"], o: {"mem":{"l":"Incremental and changed only","c":["one model of 200 changed","state:modified+","1 + 6 models are built, the rest is read from production"],"hl":[2]}},
+      f: [["model","mem","good","state:modified+"]], note: "dbt build --select state:modified+ --defer --state prod-artifacts/", m: ["one model of 200 changed","state:modified+","1 + 6 models are built, the rest is read from production"] },
+    { tag: "VERSION", n: "How things stand", h: "Which news should you know?", v: "December 2026", 
+      p: ["The market is moving together. On 1 June 2026 **Fivetran and dbt Labs** completed their merger: the loading and the transforming come from one house. dbt has been given a new engine, *Fusion*, written in Rust. It understands the SQL instead of only filling templates, finds misspelt columns before a query runs, and is much faster at reading large projects. dbt Core 2.0, based on it, was in an alpha version at the time of writing. The classic dbt Core in Python, version 1, is still what most projects use.",
+          "In July 2026 **Prefect announced** that it will take over Dagster Labs. Both projects are to keep their names, licences and releases; in July there were Dagster 1.13 and Prefect 3.7. Whether that remains so for years, nobody can promise. Draw the conclusion that also helps with every other tool: keep the logic in functions and SQL files that do not know the orchestrator, and let the wrapper be thin. Then a change costs weeks and not a year. And look at the date of such news, this one included."],
+      c: ["key","Fivetran + dbt, Prefect + Dagster: the owners change. Logic in plain functions and SQL survives it."], on: ["team"], o: {"mem":{"l":"How things stand","c":["orchestrator exchanged","logic in clean_rides(raw) without decorator parts","only thin wrappers are written anew"],"hl":[2]}},
+      f: [["team","mem","good","logic in clean_rides(raw) without decorator parts"]], note: "@dg.asset\\ndef clean_rides(raw_rides): return clean(raw_rides)      # clean() knows nothing of Dagster", m: ["orchestrator exchanged","logic in clean_rides(raw) without decorator parts","only thin wrappers are written anew"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "How does a team decide?", 
+      p: ["Ask first what you have. Much SQL in one database: **dbt**, first started by a simple schedule, and an orchestrator only when more joins it. Many scripts in Python by people who are no data engineers: **Prefect**. A new platform where tables, their freshness and quality are to be in the centre, and people who like testing: **Dagster**. Hundreds of connected jobs, many foreign systems, a cloud that offers it ready-made, new colleagues who should know it: **Airflow**, which since version 3 also knows assets.",
+          "Then ask what operation costs. Each of the three orchestrators needs a server and a database, or a paid cloud. Count that honestly, for a team of two a nightly GitHub Action with dbt is sometimes the best platform. Do not choose by the length of the list of functions. Build the same small pipeline with two candidates in two days, including one failure at night, one backfill and one test. After that the team usually knows. And never run two orchestrators side by side for ever: then nobody knows again who made which table."],
+      c: ["key","Much SQL: dbt. Many scripts: Prefect. Tables in the centre: Dagster. Many systems and people: Airflow."], on: ["team"], o: {"mem":{"l":"Which one?","c":["two candidates, two days","the same pipeline with a failure and a backfill","a decision from experience"],"hl":[2]}},
+      f: [["team","mem","good","the same pipeline with a failure and a backfill"]], note: "dbt + one orchestrator, not three", m: ["two candidates, two days","the same pipeline with a failure and a backfill","a decision from experience"],
+      table: [["Tool","In the centre","The graph is"],["Airflow","the task, since 3 also assets","known before the run"],["Dagster","the asset, the table","known before the run"],["Prefect","the Python function","arises while running"],["dbt","the SQL model","from ref(), before the run"]] },
+    { tag: "CASE", n: "The question again", h: "How long does it take now?", 
+      p: ["Kim turns the pipeline over in three weeks. The transformations in SQL become fourteen dbt models. Loading the rides and the weather stays in Python, the functions `load(day)` are unchanged, only wrapped as assets with daily partitions. Dagster reads the dbt project and shows each model as an asset of its own, so the map goes from the app to the report without a gap. Each table has an owner, a sentence of description and between two and five checks.",
+          "On Monday the mayor asks again: “1,284 rides at the Harbour, where from?” Kim clicks on `daily_rides`. Made at 4:31, from `clean_rides` of 4:24 and `weather` of 3:10, 312 rows, all checks green, and here is the SQL. It takes twenty seconds. On Wednesday the weather service corrects its data of Monday. The day turns yellow, *stale*, and is made anew with the three tables behind it, not with all fourteen. The mayor does not notice anything of it, and that is what was wanted."],
+      c: ["key","The map from source to report answers “where from” and “how old” in seconds."], on: ["asset"], o: {"mem":{"l":"The question again","c":["weather of Monday corrected","the day is stale","3 tables are made anew, 11 are not"],"hl":[2]}},
+      f: [["asset","mem","good","the day is stale"]], note: "raw_rides → clean_rides → daily_rides → report", m: ["weather of Monday corrected","the day is stale","3 tables are made anew, 11 are not"] },
+    { tag: "RECAP", n: "Describing instead of commanding", h: "What do you take along?", 
+      p: ["Assets put the table into the centre: the parameters are the arrows, and from versions the tool knows what is stale. Prefect watches ordinary Python, and its graph arises while running. dbt makes tables out of SELECT files, with `ref()` as the arrow and tests that look for offenders. All of them can leave out work because they know who needs whom. Keep the logic free of the tool, then you can change it.",
+          "Spring comes, and the city buys a neighbouring network: 900 million rides per year, plus the positions of the bicycles every ten seconds. The nightly SQL on one server takes eleven hours, and Polars on Kim’s largest machine runs out of memory. The orchestrator orders the work correctly, but the work no longer fits on one machine. For the first time there is a real reason to divide it among many. The next lesson shows how Spark does this, and what it costs."],
+      c: ["key","Who needs whom, and which version: from these two the tool derives everything else."], on: ["team"], o: {"mem":{"l":"Describing instead of commanding","c":["900 million rides a year","SQL on one server: 11 hours","divide the work among many machines"],"hl":[2]}},
+      f: [["team","mem","good","SQL on one server: 11 hours"]], note: "raw → clean → daily, and only what is stale", m: ["900 million rides a year","SQL on one server: 11 hours","divide the work among many machines"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_assets.py", src: `import inspect, hashlib
+
+ASSETS, STORE, CHECKS, log = {}, {}, {}, []
+
+def asset(f):                                                    # the name is the table, the parameters are the arrows
+    ASSETS[f.__name__] = f
+    return f
+def check(name):
+    return lambda f: CHECKS.setdefault(name, []).append(f) or f
+def needs(name): return list(inspect.signature(ASSETS[name]).parameters)
+
+def version(name):
+    """What the version ought to be now: the code and the versions of the sources."""
+    code = ASSETS[name].__code__
+    parts = [code.co_code.hex(), repr(code.co_consts), *(version(n) for n in needs(name))]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
+def stale(): return [n for n in ASSETS if n not in STORE or STORE[n][1] != version(n)]
+
+def materialise(name):
+    if name in STORE and STORE[name][1] == version(name): return STORE[name][0]
+    value = ASSETS[name](*[materialise(n) for n in needs(name)])
+    for rule in CHECKS.get(name, []):
+        if not rule(value): raise ValueError(f"{name}: {rule.__name__} failed, nothing behind it is made")
+    STORE[name] = (value, version(name)); log.append(name)
+    return value
+
+@asset
+def raw_rides(): return [("Harbour", 12), ("Town hall", 7), ("Harbour", -3), ("Harbour", 25)]
+@asset
+def weather(): return {"rain": True}
+@asset
+def clean_rides(raw_rides): return [r for r in raw_rides if r[1] > 0]
+@asset
+def stations(raw_rides): return sorted({s for s, _ in raw_rides})
+@asset
+def daily_rides(clean_rides, weather): return {"Harbour": sum(s == "Harbour" for s, _ in clean_rides), **weather}
+@check("clean_rides")
+def not_empty(rows): return len(rows) > 0
+
+for name in ASSETS: print(f"{name:12} <- {needs(name)}")
+print("result:", materialise("daily_rides"), "| made:", log)
+print("stale:", stale())                                          # nobody has asked for stations yet
+log.clear(); materialise("daily_rides"); print("again:", log)
+
+@asset
+def weather(): return {"rain": False}                              # Kim corrects the weather
+print("stale after the correction:", stale())
+log.clear(); print(materialise("daily_rides"), "| made:", log)
+
+@asset
+def clean_rides(raw_rides): return [r for r in raw_rides if r[1] > 100]
+try: materialise("daily_rides")
+except ValueError as e: print(e)
+print("the old table is still there:", STORE["daily_rides"][0])`, out: `raw_rides    <- []
+weather      <- []
+clean_rides  <- ['raw_rides']
+stations     <- ['raw_rides']
+daily_rides  <- ['clean_rides', 'weather']
+result: {'Harbour': 2, 'rain': True} | made: ['raw_rides', 'clean_rides', 'weather', 'daily_rides']
+stale: ['stations']
+again: []
+stale after the correction: ['weather', 'stations', 'daily_rides']
+{'Harbour': 2, 'rain': False} | made: ['weather', 'daily_rides']
+clean_rides: not_empty failed, nothing behind it is made
+the old table is still there: {'Harbour': 2, 'rain': False}
+` },
+  codes: [{ title: 'PYTHON', name: "mini_dbt.py", src: `import re, sqlite3
+from graphlib import TopologicalSorter
+
+models = {                                                         # one file = one SELECT
+    "stg_rides": "SELECT id AS ride_id, trim(station) AS station, day, sec / 60.0 AS minutes FROM {{ source('app', 'rides') }}",
+    "daily_rides": "SELECT station, day, count(*) AS n, round(avg(minutes), 1) AS avg_min FROM {{ ref('stg_rides') }} GROUP BY station, day",
+    "report": "SELECT station, sum(n) AS n FROM {{ ref('daily_rides') }} GROUP BY station ORDER BY n DESC",
+    "stations": "SELECT DISTINCT station FROM {{ ref('stg_rides') }}",
+}
+tests = [("stg_rides", "ride_id", "unique"), ("stg_rides", "station", "not_null"), ("daily_rides", "n", "not_null")]
+
+def parents(sql): return set(re.findall(r"ref\\('(\\w+)'\\)", sql))
+def compile_(sql, schema):                                         # ref() puts in the name of the surroundings
+    sql = re.sub(r"\\{\\{ ref\\('(\\w+)'\\) \\}\\}", rf"{schema}_\\1", sql)
+    return re.sub(r"\\{\\{ source\\('(\\w+)', '(\\w+)'\\) \\}\\}", r"\\1_\\2", sql)
+
+OFFENDERS = {"unique": "SELECT {c} FROM {t} GROUP BY {c} HAVING count(*) > 1", "not_null": "SELECT 1 FROM {t} WHERE {c} IS NULL"}
+
+def build(db, schema, only=None):
+    result, broken = {}, set()
+    for name in TopologicalSorter({m: parents(sql) for m, sql in models.items()}).static_order():
+        if only and name not in only: continue
+        if parents(models[name]) & broken: result[name] = "skipped"; broken.add(name); continue
+        db.execute(f"DROP TABLE IF EXISTS {schema}_{name}")
+        db.execute(f"CREATE TABLE {schema}_{name} AS {compile_(models[name], schema)}")
+        bad = [f"{rule}({col})" for m, col, rule in tests if m == name
+               and db.execute(OFFENDERS[rule].format(c=col, t=f"{schema}_{name}")).fetchall()]
+        result[name] = "ok" if not bad else "failed: " + ", ".join(bad)
+        if bad: broken.add(name)
+    return result
+
+def behind(changed):                                               # state:modified+
+    found = set(changed)
+    while more := {m for m, sql in models.items() if parents(sql) & found} - found: found |= more
+    return found
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE app_rides (id INTEGER, station TEXT, day TEXT, sec INTEGER)")
+db.executemany("INSERT INTO app_rides VALUES (?, ?, ?, ?)", [(1, "Harbour ", "Mon", 720), (2, "Harbour", "Mon", 600), (3, "Town hall", "Tue", 300)])
+print(compile_(models["daily_rides"], "prod"))
+print(build(db, "prod"))
+print(db.execute("SELECT * FROM prod_report").fetchall(), db.execute("SELECT * FROM prod_daily_rides").fetchall())
+print("daily_rides changed, build only:", sorted(behind({"daily_rides"})))
+db.execute("INSERT INTO app_rides VALUES (3, NULL, 'Tue', 60)")
+print(build(db, "dev"))`, out: `SELECT station, day, count(*) AS n, round(avg(minutes), 1) AS avg_min FROM prod_stg_rides GROUP BY station, day
+{'stg_rides': 'ok', 'daily_rides': 'ok', 'stations': 'ok', 'report': 'ok'}
+[('Harbour', 2), ('Town hall', 1)] [('Harbour', 'Mon', 2, 11.0), ('Town hall', 'Tue', 1, 5.0)]
+daily_rides changed, build only: ['daily_rides', 'report']
+{'stg_rides': 'failed: unique(ride_id), not_null(station)', 'daily_rides': 'skipped', 'stations': 'skipped', 'report': 'skipped'}
+` }, { title: 'PYTHON', name: "three_tools.py", norun: true, src: `# --- Dagster: the table is the function
+import dagster as dg
+
+days = dg.DailyPartitionsDefinition(start_date="2026-01-01")
+
+@dg.asset(partitions_def=days, retry_policy=dg.RetryPolicy(max_retries=3))
+def raw_rides(context: dg.AssetExecutionContext) -> str:
+    return fetch_raw(context.partition_key)                        # the day, as text
+
+@dg.asset(partitions_def=days, automation_condition=dg.AutomationCondition.eager())
+def clean_rides(context: dg.AssetExecutionContext, raw_rides: str) -> dg.MaterializeResult:
+    n = load(context.partition_key, raw_rides)
+    return dg.MaterializeResult(metadata={"rows": n})              # appears as a curve on the page
+
+@dg.asset_check(asset=clean_rides, blocking=True)
+def enough_rows() -> dg.AssetCheckResult:
+    n = count_rows("clean_rides")
+    return dg.AssetCheckResult(passed=n > 10_000, metadata={"rows": n})
+
+defs = dg.Definitions(assets=[raw_rides, clean_rides], asset_checks=[enough_rows])
+
+# --- Prefect: ordinary Python, watched
+from prefect import flow, task
+from prefect.cache_policies import INPUTS, TASK_SOURCE
+
+@task(retries=3, retry_delay_seconds=[10, 60, 300], cache_policy=INPUTS + TASK_SOURCE, persist_result=True)
+def fetch_page(day: str, page: int) -> list[dict]: ...
+
+@flow(log_prints=True)
+def rides(day: str):
+    page = 1
+    while rows := fetch_page(day, page):                           # the graph arises while running
+        save(day, page, rows); page += 1
+    reports = make_report.map(stations(day))                       # one task per station, side by side
+    reports.wait()
+
+if __name__ == "__main__":
+    rides.serve(name="night", cron="0 2 * * *")
+
+# --- dbt: models/marts/daily_rides.sql
+"""
+{{ config(materialized='incremental', unique_key=['station', 'day']) }}
+SELECT station, day, count(*) AS n
+FROM {{ ref('stg_rides') }}
+{% if is_incremental() %}
+WHERE day >= (SELECT max(day) FROM {{ this }}) - INTERVAL '3 days'
+{% endif %}
+GROUP BY station, day
+"""` }],
+  quiz: [["How does Dagster know that `daily_rides` needs the table `clean_rides`?",["From the time of the runs","From the parameter `clean_rides` of the function","From a line `clean_rides >> daily_rides`"],1,"The parameters of an asset name the assets before it."],["Which tool suits a script with a `while` loop over pages of unknown number, without rebuilding it?",["dbt","Prefect","A crontab"],1,"In Prefect the graph arises while running, so any Python is allowed."],["What does `{{ ref('stg_rides') }}` do in dbt?",["It puts in the name of the table and tells dbt the order","It copies the table","It tests the table"],0,"One function, two effects: the right schema and the arrow in the graph."]],
+  cheat: ["Task = what was done. Asset = what is there, from what, how old.","Dagster: `@dg.asset`, parameters = arrows; `partitions_def`, `@dg.asset_check(blocking=True)`, `AutomationCondition.eager()`.","Stale: the code or a source is newer. Only that is made anew.","Prefect: `@flow`, `@task(retries=…)`, `.submit()`, `.map()`, `flow.serve(cron=…)`, work pools for containers.","dbt: one file = one SELECT; `{{ ref('…') }}`, `{{ source('…', '…') }}`; `dbt build` builds and tests.","Layers: staging → intermediate → marts. Only staging touches the source.","Incremental: `is_incremental()`, overlap, `unique_key`; after a change of logic `--full-refresh`.","In the pull request: `dbt build --select state:modified+ --defer`."],
+}),
+/* == end dagster-prefect == */
 };
