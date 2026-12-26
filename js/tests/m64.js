@@ -1277,4 +1277,341 @@ def ssh_command(host, args, folder=None, env=None, user=None, port=22, jump=None
     return [*result, f"{user}@{host}" if user else host, command]`],
 ],
 /* == end ssh-fabric-ansible == */
+/* == gui-textual == */
+'gui-textual': [
+  ["m", "What does `root.mainloop()` do?", ["It draws the window once","It starts a thread for each widget","It waits for events and calls the functions registered for them, until the window is closed","It repeats the whole program"], 2, "Every toolkit has such a loop."],
+  ["m", "What is wrong with `Button(root, text=\"Start\", command=start())`?", ["`start` is called at once while building the window, and the button gets its result","The brackets are missing around `root`","`command` is only allowed in Qt","Nothing"], 0, "Pass the function itself: `command=start`."],
+  ["m", "You have created a label, but it does not appear. What is probably missing?", ["`label.show()`","`label.draw()`","A colour","`label.grid(...)` or `label.pack()`"], 3, "Only a layout manager gives it a place in the window."],
+  ["m", "What happens if you use `pack` and `grid` for widgets in the same container?", ["`grid` wins","tkinter reports an error","Both are applied one after the other","The window becomes twice as large"], 1, "In different frames you may use different managers."],
+  ["m", "A callback runs a loop with `time.sleep(1)` and changes the label each time. What do you see?", ["The numbers count down nicely","An exception","The window is frozen, and at the end you see only the last value","The label flickers"], 2, "Drawing happens in the loop, which is only reached again after the callback."],
+  ["m", "What does `root.after(200, tick)` do?", ["It registers `tick` for a call in about 200 ms and comes back at once","It waits 200 ms and then calls `tick`","It calls `tick` 200 times","It calls `tick` every 200 ms for ever"], 0, "For a repetition `tick` must call `after` again."],
+  ["m", "Why should a countdown calculate `end - time.monotonic()` instead of subtracting 0.2 on each tick?", ["Because floats are not allowed","Because `after` is too quick","Because it saves memory","Because ticks come later than planned, and the errors would add up"], 3, "`after` promises only “not before”."],
+  ["m", "Why `time.monotonic()` and not `time.time()` for the timer?", ["It is more exact to the nanosecond","It does not jump when the clock of the computer is set","It works without an import","It returns whole seconds"], 1, "For durations always take the monotonic clock."],
+  ["m", "How long may a callback take at most, as a rule of thumb?", ["5 seconds","1 second","About 50 ms","1 microsecond"], 2, "Above about 100 ms a person feels the delay."],
+  ["m", "Who may change widgets?", ["Only the thread in which the event loop runs","Every thread that has a lock","Only the thread that is a daemon","All threads, since the GIL protects them"], 0, "This holds for tkinter, Qt and Textual."],
+  ["m", "Why is `root.update()` in the middle of long work a risky tip?", ["It deletes the widgets","It is slower than `sleep`","It ends the main loop","It also carries out clicks, so the same function can be started again while it is running"], 3, "A thread together with a disabled button is the clean solution."],
+  ["m", "What is the advantage of a model without any line about the interface?", ["The window opens faster","It can be tested without a screen and used with several interfaces","It needs no classes","The toolkit requires it"], 1, "In the lesson three interfaces use the same `TeaTimer`."],
+  ["m", "What does `button.clicked.connect(self.start)` do in Qt?", ["It clicks the button","It opens a network connection","It connects a signal with a slot, which is then called on each click","It creates a thread"], 2, "A signal can have many receivers."],
+  ["m", "For which case does Textual fit best?", ["A tool for administrators who work on servers through SSH","A picture editor","A game with 3D graphics","An application for phones"], 0, "It draws in the terminal and needs no window system."],
+  ["m", "An `async` method in Textual calls `requests.get(...)`, which takes four seconds. What happens?", ["Textual moves it into a thread","A `SyntaxError`","Nothing, because it is async","The whole interface stands still for four seconds"], 3, "The call blocks the loop. Use `@work(thread=True)` or an async library."],
+  ["m", "What does `@work(exclusive=True)` do in Textual?", ["Only one user may use the application","It runs in the background and cancels the previous worker of this kind","It locks the file","It runs before all other callbacks"], 1, "Good for a search field: only the last answer counts."],
+  ["m", "How do you test a Textual application without a terminal?", ["It cannot be tested","With `root.update()`","With `async with app.run_test() as pilot:` and `pilot.click(...)`","With `selenium`"], 2, "`pilot.press(\"s\")` presses keys."],
+  ["m", "What does PyInstaller put into the finished program?", ["Python itself, your modules and the libraries they import","Only your source code","A link to a Python on the internet","Machine code compiled from C"], 0, "So the user needs no Python. Nuitka is the tool that translates to C."],
+  ["m", "The finished program does not find `bell.wav`. What is the most probable cause?", ["WAV is not supported","The file is too large","The signature is missing","The file was not named with `--add-data`, or is looked for in the current folder"], 3, "Find it with `Path(__file__).parent / \"bell.wav\"`."],
+  ["m", "Where do the settings of a user belong?", ["Beside the program file","In the folder for the user's settings, for example from `platformdirs.user_config_dir`","Into the source code","To `C:\\`"], 1, "Users often may not write beside the program."],
+  ["o", `calls = []
+def start():
+    calls.append("start")
+def button(command):
+    return command
+a = button(command=start)
+b = button(command=start())
+print(calls, callable(a), callable(b))`, ["[] True True","['start', 'start'] True False","['start'] True False","['start'] True True"], 2, "With brackets the function runs at once, and the button gets `None`."],
+  ["o", `from collections import deque
+events, log = deque(["a", "b"]), []
+def handle(e):
+    log.append(e)
+    if e == "a":
+        events.append("c")
+while events:
+    handle(events.popleft())
+print("".join(log))`, ["abc","acb","ab","cab"], 0, "What a callback adds goes to the end of the queue."],
+  ["o", `import heapq
+now, timers, shown = 0, [], []
+def tick():
+    shown.append(now)
+    heapq.heappush(timers, (now + 200, 1))
+def slow():
+    global now
+    now += 700
+heapq.heappush(timers, (0, 1)); heapq.heappush(timers, (300, 2))
+while timers[0][0] <= 1300:
+    at, kind = heapq.heappop(timers)
+    now = max(now, at)
+    tick() if kind == 1 else slow()
+print(shown)`, ["[0, 200, 400, 600, 800, 1000, 1200]","[0, 200, 1000, 1000, 1000, 1200]","[0, 200, 900, 1100, 1300]","[0, 200, 1000, 1200]"], 3, "While `slow` runs from 300 to 1000, no tick can happen. The missed ones are not made up for."],
+  ["o", `def text(left):
+    m, s = divmod(int(-(-left // 1)), 60)
+    return f"{m}:{s:02}"
+print(text(120), text(119.2), text(59.99), text(0.1), text(0))`, ["2:00 1:59 0:59 0:00 0:00","2:00 2:00 1:00 0:01 0:00","2:00 1:59 1:00 0:01 0:00","2:0 2:0 1:0 0:1 0:0"], 1, "Rounded up, so that 0:00 appears only when the tea is really ready."],
+  ["o", `ticks = [0.2, 0.23, 0.2, 0.31, 0.26]
+counted = 120 - 0.2 * len(ticks)
+real = 120 - sum(ticks)
+print(round(counted, 2), round(real, 2))`, ["119.0 119.0","118.8 119.0","119.0 118.8","120.0 118.8"], 2, "Whoever counts ticks believes there is more time left than there really is."],
+  ["o", `class Signal:
+    def __init__(self): self.slots = []
+    def connect(self, f): self.slots.append(f)
+    def emit(self, *a):
+        for f in self.slots: f(*a)
+out, s = [], Signal()
+s.connect(out.append)
+s.connect(lambda x: out.append(x * 2))
+s.emit(3)
+s.emit(1)
+print(out)`, ["[3, 6, 1, 2]","[3, 1, 6, 2]","[6, 2]","[3, 6]"], 0, "All receivers are called for each signal, in the order in which they were connected."],
+  ["o", `class App:
+    log = []
+    def __init__(self): self.__dict__["left"] = 0
+    def __setattr__(self, name, value):
+        old = getattr(self, name)
+        self.__dict__[name] = value
+        if old != value:
+            self.log.append((old, value))
+a = App()
+for v in (5, 5, 4):
+    a.left = v
+print(a.log)`, ["[(0, 5), (5, 5), (5, 4)]","[(5, 5), (5, 4)]","[(0, 5)]","[(0, 5), (5, 4)]"], 3, "This is how `reactive` works: the watcher is called only for a real change."],
+  ["o", `import queue
+q, log = queue.Queue(), []
+def look():
+    try:
+        log.append(q.get_nowait())
+    except queue.Empty:
+        log.append("nothing yet")
+look()
+q.put("teas")
+look(); look()
+print(log)`, ["['teas', 'nothing yet', 'nothing yet']","['nothing yet', 'teas', 'nothing yet']","['nothing yet', 'teas', 'teas']","queue.Empty"], 1, "`get_nowait` never waits, so the loop is not blocked."],
+  ["o", `buttons = []
+for tea in ("green", "black"):
+    buttons.append(lambda: tea)
+fixed = [lambda t=tea: t for tea in ("green", "black")]
+print([b() for b in buttons], [b() for b in fixed])`, ["['green', 'black'] ['green', 'black']","['black', 'black'] ['black', 'black']","['black', 'black'] ['green', 'black']","['green', 'green'] ['green', 'black']"], 2, "The classic with buttons made in a loop: the lambda looks up `tea` only on the click."],
+  ["o", `import asyncio
+async def main():
+    log = []
+    async def search(word):
+        await asyncio.sleep(0.05)
+        log.append(word)
+    task = None
+    for word in ("g", "gr", "gre"):
+        if task:
+            task.cancel()
+        task = asyncio.create_task(search(word))
+        await asyncio.sleep(0)
+    await task
+    print(log)
+await main()`, ["['gre']","['g', 'gr', 'gre']","['g']","[]"], 0, "This is how `exclusive=True` works: the new search cancels the old one."],
+  ["o", `import tkinter as tk
+root = tk.Tk(); root.withdraw()
+v, log = tk.StringVar(value="2:00"), []
+b = tk.Button(root, command=lambda: v.set("1:59"))
+log.append(v.get())
+b.invoke()
+log.append(v.get())
+b.config(state="disabled")
+v.set("x")
+b.invoke()
+log.append(v.get())
+root.destroy()
+print(log)`, ["['2:00', '1:59', '1:59']","['2:00', '1:59', 'x']","['2:00', '2:00', 'x']","['1:59', '1:59', '1:59']"], 1, "A disabled button does nothing, not even with `invoke`.", {"local":"opens a window"}],
+  ["o", `import tkinter as tk
+root = tk.Tk(); root.withdraw()
+log = []
+root.after(0, log.append, "after")
+log.append("next line")
+root.update()
+root.destroy()
+print(log)`, ["['after', 'next line']","['next line']","['next line', 'after']","['after']"], 2, "`after` only registers. It is called when the loop has its turn.", {"local":"opens a window"}],
+  ["t", "Why does a window freeze during long work, and what do you do about it?", "An interface has a single event loop that takes clicks, calls callbacks and draws, all in one thread. While my callback runs, the loop does nothing else, so nothing is drawn and clicks wait in the queue. A callback should therefore take less than about 50 ms. Longer work that waits, such as network or files, goes into a thread, and calculation goes into a process, because of the GIL. Meanwhile I disable the button and show progress. The result comes back through a queue, a signal or `call_from_thread`, so that only the loop changes widgets. The same thinking applies to asyncio."],
+  ["t", "Why may only one thread change widgets, and how does a result get there from another thread?", "Toolkits keep a lot of common state about widgets, layout and drawing, and for reasons of speed and simplicity they do not protect it with locks. If two threads change it at once, the result is wrong drawings, crashes or deadlocks, often only seldom and on other computers. So the thread hands over data only. In tkinter it puts it into a `queue.Queue`, and a function called with `after` collects it. In Qt it sends a signal, which Qt delivers to the thread of the receiver. In Textual one uses `call_from_thread`. Errors must be handed over in the same way, for otherwise the interface waits for ever."],
+  ["t", "How do you structure a program with an interface so that it can be tested?", "I separate a model from the interface. The model contains data and rules, for example start, pause, remaining time, and knows no widget. It gets external things such as clock, files or network as arguments, so the test can replace them. The interface is thin: it passes on events and shows the state. Changes are reported by callbacks or signals, or the interface asks regularly. Then most tests are ordinary unit tests without a screen. For the interface I write a few tests that press buttons, with `invoke`, pytest-qt or the pilot of Textual, and check whether the parts are connected properly."],
+  ["t", "tkinter, Qt, Textual or web: how do you decide?", "I ask who uses it and where. For a small tool on a few computers tkinter is enough, since it is included and packs small. For a large desktop program with tables, docked windows and good looks I take Qt with PySide6 and accept the size and the learning. If the users work in the terminal or on servers, Textual is quick to build and works through SSH. As soon as many people on different systems should use it, or data is shared, I take a web application: nothing has to be installed, updated or signed. The logic is separate in each case, so that a change remains possible."],
+  ["t", "How do you build a countdown in a graphical interface correctly?", "At the start I store the end time, `monotonic()` plus the duration. A function `tick` calculates the rest from it, shows it and registers itself again with `after`, `QTimer` or `set_interval`, about five times a second. So the loop stays free, and delays of single ticks do not add up. I take the monotonic clock, because the normal one can be changed by the user or by synchronisation. When the rest is zero, I stop the timer, so that it rings only once. On a new start I cancel the old timer first, for otherwise two run at the same time. In the test the clock is passed in and moved by hand."],
+  ["t", "What are signals and slots, and which pattern stands behind them?", "It is the observer pattern. An object announces with a signal that something has happened, for example `clicked` or a signal of its own with data. Any number of functions, the slots, can be connected with it and are called. The sender does not know its receivers, so the parts are loosely coupled and can be replaced or tested alone. In Qt signals are also the safe way between threads: if sender and receiver live in different threads, the call is put into the event queue of the receiver. One must watch that connections are removed or their objects disappear, for otherwise functions of old windows are still called."],
+  ["t", "How do you deliver a Python program to people who have no Python?", "With PyInstaller I pack interpreter, modules and libraries into a folder or a single file. Data files and dynamically imported modules I have to name myself. I build on each target system separately, usually in the CI, and test the result on a clean machine without Python. The programs are signed, for otherwise Windows and macOS warn; on the Mac notarisation is added. An installer creates the entry in the menu. Settings and logs go to the user's folders. And I plan from the start how updates arrive and how I get an error report, because there is no console in which somebody could see a traceback."],
+  ["t", "What does Textual do differently from older libraries for the terminal such as curses?", "curses gives access to positions and characters, and everything else, such as buttons, scrolling or a mouse, you build yourself, and it is missing in Python on Windows. Textual offers finished widgets, a layout and a look described in a kind of CSS, colours and mouse on all systems. Events arrive as messages to methods, attributes can be reactive and draw anew on a change. Underneath runs asyncio, so background work and network fit in naturally. There are developer tools with a console and live CSS, tests without a terminal through `run_test`, and the same application can be served in the browser."],
+  ["t", "Which errors occur typically only after packing with PyInstaller?", "Files that are found in the development folder but not in the package, because they were not added or are looked for relative to the current folder. Modules that are only imported by name, such as plugins or database drivers. With `--windowed` there is no stdout, so a `print` or a library that writes to it can fail, and error messages are invisible. Programs with multiprocessing start themselves again and again without `freeze_support()`. A single file starts slowly, as it unpacks itself, and virus scanners suspect it. So I test the package itself, on a computer without Python, and write a log file from the first version."],
+  ["t", "How are the event loop of an interface and that of asyncio related, and can one use both?", "Both are the same idea: one thread, a queue of things that are ready, and short pieces of work one after the other. That is why the same rule holds in both, never block. Textual is built on asyncio, so handlers can be `async`. tkinter has a loop of its own, and two loops cannot run in the same thread at the same time. There one either lets asyncio run in a second thread and hands over work with `run_coroutine_threadsafe` and results through a queue, or calls one loop regularly from the other. For Qt there is `PySide6.QtAsyncio`, which lets asyncio run on the loop of Qt."],
+  ["c", "The model of the timer", "Write `TeaTimer(clock)`. `clock` is a function without arguments that returns seconds as a number. Methods: `start(seconds)` starts anew (even if one is running), `pause()` stops the time, `resume()` lets it go on; both do nothing if they do not fit. `remaining()` gives the seconds left, never below 0, and 0 before the first start. `text()` gives `M:SS`, **rounded up** to whole seconds. `ringing()` returns `True` exactly **once** for each start, on the first call after the time is over, otherwise `False`. During a pause the time stands still, no matter how long it takes.", `class TeaTimer:
+    def __init__(self, clock):
+        self.clock = clock
+        self.left = 0
+    def start(self, seconds): self.left = seconds
+    def pause(self): pass
+    def resume(self): pass
+    def remaining(self): return self.left
+    def text(self): return str(self.left)
+    def ringing(self): return self.left == 0`, `now = [1000.0]
+t = TeaTimer(lambda: now[0])
+assert t.remaining() == 0 and t.text() == "0:00" and t.ringing() is False, "nothing started yet"
+t.pause(); t.resume()
+t.start(120)
+assert t.text() == "2:00" and t.ringing() is False
+now[0] += 30.5
+assert t.remaining() == 89.5 and t.text() == "1:30"
+t.pause()
+now[0] += 5000
+assert t.remaining() == 89.5 and t.ringing() is False, "the time stands still"
+t.pause(); t.resume(); t.resume()
+now[0] += 89
+assert t.remaining() == 0.5 and t.text() == "0:01" and not t.ringing()
+now[0] += 7
+assert t.remaining() == 0 and t.text() == "0:00"
+assert [t.ringing(), t.ringing()] == [True, False], "it rings once"
+t.start(605)
+assert t.text() == "10:05" and t.ringing() is False
+now[0] += 10
+t.start(60)
+now[0] += 60
+assert t.ringing() is True, "exactly at the end"
+t.start(10); t.pause(); t.start(20)
+now[0] += 5
+assert t.remaining() == 15, "a new start ends the pause"`, `import math
+
+class TeaTimer:
+    def __init__(self, clock):
+        self.clock = clock
+        self.end = self.paused = None                    # paused: the seconds left during a pause
+        self.rang = True
+
+    def start(self, seconds):
+        self.end, self.paused, self.rang = self.clock() + seconds, None, False
+
+    def pause(self):
+        if self.end is not None and self.paused is None:
+            self.paused = self.remaining()
+
+    def resume(self):
+        if self.paused is not None:
+            self.end, self.paused = self.clock() + self.paused, None
+
+    def remaining(self):
+        if self.paused is not None:
+            return self.paused
+        return 0 if self.end is None else max(0, self.end - self.clock())
+
+    def text(self):
+        minutes, seconds = divmod(math.ceil(self.remaining()), 60)
+        return f"{minutes}:{seconds:02}"
+
+    def ringing(self):
+        if self.rang or self.paused is not None or self.remaining() > 0:
+            return False
+        self.rang = True
+        return True`],
+  ["c", "A small event loop", "Write the class `Loop` with a time of its own, `now` (in ms, begins at 0). `after(ms, callback, *args)` registers a call and returns an id. `cancel(id)` removes it; unknown or finished ids are ignored. `work(ms)` is called by a callback and means that it takes so long: `now` grows. `run(until)` carries out everything that is due up to and including `until`, in the order of the due time, and for equal times in the order of registering. If the due time lies in the future, `now` jumps there; it never goes back. If a callback raises an exception, append it to the list `errors` and go on. At the end `now` is at least `until`. Callbacks may call `after` and `cancel`.", `class Loop:
+    def __init__(self):
+        self.now, self.errors, self.todo = 0, [], []
+    def after(self, ms, callback, *args):
+        callback(*args)
+    def cancel(self, id): pass
+    def work(self, ms): pass
+    def run(self, until): pass`, `loop, log = Loop(), []
+note = lambda name: log.append((loop.now, name))
+b = loop.after(20, note, "b")
+loop.after(10, note, "a")
+c = loop.after(20, note, "c")
+d = loop.after(30, note, "d")
+loop.cancel(c); loop.cancel(c); loop.cancel(12345)
+loop.run(20)
+assert log == [(10, "a"), (20, "b")] and loop.now == 20, log
+loop.run(25)
+assert loop.now == 25 and len(log) == 2
+loop.cancel(b)
+loop.run(30)
+assert log[-1] == (30, "d")
+loop, log = Loop(), []
+def tick():
+    log.append(loop.now)
+    loop.after(100, tick)
+loop.after(0, tick)
+loop.after(150, loop.work, 400)
+loop.run(800)
+assert log == [0, 100, 550, 650, 750], f"during the work nothing else runs: {log}"
+assert loop.now == 800
+loop, log = Loop(), []
+e = ValueError("x")
+def broken(): raise e
+loop.after(5, broken)
+z = loop.after(9, log.append, "never")
+loop.after(6, loop.cancel, z)
+loop.after(7, log.append, 7)
+loop.run(10)
+assert log == [7] and loop.errors == [e]`, `import heapq
+
+class Loop:
+    def __init__(self):
+        self.now, self.errors = 0, []
+        self._timers, self._calls, self._n = [], {}, 0
+
+    def after(self, ms, callback, *args):
+        self._n += 1
+        self._calls[self._n] = (callback, args)
+        heapq.heappush(self._timers, (self.now + ms, self._n))
+        return self._n
+
+    def cancel(self, id):
+        self._calls.pop(id, None)
+
+    def work(self, ms):
+        self.now += ms
+
+    def run(self, until):
+        while self._timers and self._timers[0][0] <= until:
+            at, id = heapq.heappop(self._timers)
+            if id not in self._calls:
+                continue
+            callback, args = self._calls.pop(id)
+            self.now = max(self.now, at)
+            try:
+                callback(*args)
+            except Exception as e:
+                self.errors.append(e)
+        self.now = max(self.now, until)`],
+  ["c", "Attributes that report changes", "Write the descriptor `reactive(default)`, similar to the one in Textual. `left = reactive(120)` in a class: each object has its own value, and before the first assignment the default. On an assignment, first a method `validate_left(self, value)` of the object is called if there is one, and its result is stored. If the stored value then differs from the old one, call `watch_left(self, old, new)` if there is one, **after** storing. If it is equal, call nothing. Access through the class (`App.left`) returns the descriptor itself. Two reactive attributes and two objects must not disturb each other. The class may not need any base class.", `class reactive:
+    def __init__(self, default):
+        self.value = default
+    def __get__(self, obj, owner=None):
+        return self.value
+    def __set__(self, obj, value):
+        self.value = value`, `class App:
+    left = reactive(120)
+    tea = reactive("green")
+    def __init__(self): self.log = []
+    def validate_left(self, value): return max(0, value)
+    def watch_left(self, old, new): self.log.append((old, new, self.left))
+a, b = App(), App()
+assert a.left == 120 and a.tea == "green" and a.log == []
+a.left = 119
+assert a.log == [(120, 119, 119)], "stored first, then reported"
+a.left = 119
+assert len(a.log) == 1, "no change, no report"
+assert b.left == 120 and b.log == [], "each object has its own value"
+a.left = -5
+assert a.left == 0 and a.log[-1] == (119, 0, 0)
+a.left = -9
+assert len(a.log) == 2, "after validating it is the same value"
+b.left = 120
+assert b.log == [], "the default counts as the old value"
+a.tea = "black"
+assert a.tea == "black" and a.left == 0 and b.tea == "green" and len(a.log) == 2
+assert isinstance(App.left, reactive)
+class Chain:
+    x, y = reactive(1), reactive(2)
+    def watch_x(self, old, new): self.y = new * 2
+c = Chain(); c.x = 5
+assert (c.x, c.y) == (5, 10)`, `class reactive:
+    def __init__(self, default):
+        self.default = default
+
+    def __set_name__(self, owner, name):
+        self.name, self.key = name, "_reactive_" + name
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        return obj.__dict__.get(self.key, self.default)
+
+    def __set__(self, obj, value):
+        old = self.__get__(obj)
+        validate = getattr(obj, "validate_" + self.name, None)
+        if validate:
+            value = validate(value)
+        obj.__dict__[self.key] = value
+        watch = getattr(obj, "watch_" + self.name, None)
+        if watch and value != old:
+            watch(old, value)`],
+],
+/* == end gui-textual == */
 };
