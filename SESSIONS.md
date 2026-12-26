@@ -37,7 +37,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 ## Tier 2: everything else
 - [x] **S15** · S · m21 Clean Code & Refactoring + m34 Packaging, Dependencies & Release (14): 14 lessons, 182 hand-made scenes · done 2026-12-26
 - [ ] **S16** · S · m36 Data Structures & Algorithms: Advanced + m24 Serialization & Data Formats (16) ⏸ partial: m36 is ready; m24 has 3 of 6 lessons, all browser-checked (next: toml-yaml-ini), then browser check and READY
-- [ ] **S17** · S · m23 Files, Processes & the Operating System + m25 Networking & HTTP Clients (13) ⏸ partial: m23 is ready; m25 (7 lessons) remains
+- [x] **S17** · S · m23 Files, Processes & the Operating System + m25 Networking & HTTP Clients (13) · 13 lessons, 169 hand-made scenes · done 2026-12-26
 - [ ] **S18** · O · m30 Native Extensions + m31 Profiling & Troubleshooting (11)
 - [ ] **S19** · S · m42 Flask + m40 NoSQL, Cache & Search from Python (13)
 - [ ] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17) · ▶ running

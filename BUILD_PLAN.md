@@ -177,6 +177,7 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - A Bash command longer than about 30,000 characters is refused on Windows: write long files with the Write tool.
 - The message for an unhashable member of a set or key changed in 3.14: print the exception type, not the text.
 - Lesson programs share one Python worker in the browser: a program that writes and imports its own package must first delete that name from `sys.modules`; write files with `newline="\n"` when sizes or hashes are printed (Windows writes `\r\n`, Pyodide does not).
+- Programs with threads, sockets or time must print the same every time: wait for an event of your own (not for any message), and keep rates well below the limit you show; one.sh runs each twice (3.14 and 3.15) and finds the rest. `r.code` in a scene takes one string with `\n`, `M:` exactly 3 parts, RECAP paragraph 1 at least 60 words.
 
 ## Gotchas from S08 (m35, m37)
 - `r.map(id, label, x, y, w)`: w is a plain number, and `.set(key, value)` takes one pair (chain it). `{ w: 150 }` or an object draws no box, and checkplays does NOT notice it: only walkplays in Chrome does (“text too wide”).
