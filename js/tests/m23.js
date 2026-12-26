@@ -349,4 +349,251 @@ def free_name(folder, name):
             n += 1`],
 ],
 /* == end pathlib-shutil == */
+/* == atomic-temp-files == */
+'atomic-temp-files': [
+  ["m", "Why is `open(\"state.json\", \"w\")` dangerous for a valuable file?", ["It is emptied before the new content exists","It cannot be read by others","It has the wrong encoding","It is written too slowly"], 0, "A crash, a full disk or an exception in between leaves nothing."],
+  ["m", "What does atomic mean for `os.replace`?", ["The file is written particularly fast","Everybody sees either the old or the new version, never something in between","Only one process may run","The file cannot be deleted"], 1, "Only the name changes, in a single step."],
+  ["m", "Where should the temporary file for an atomic replacement lie?", ["In `/tmp`","In the home folder","In the same folder as the target","In memory"], 2, "Renaming works only within one file system."],
+  ["m", "What happens with `os.replace` over the border of two file systems?", ["It copies automatically","It waits","It creates a link","It raises an `OSError`"], 3, "`shutil.move` would copy, but this is no longer atomic."],
+  ["m", "Why `os.fsync` before `os.replace`?", ["So that after a power failure the new name does not point to an empty content","So that Windows closes the file","Because replace otherwise fails","To gain speed"], 0, "The system may write names and contents in any order."],
+  ["m", "What is the difference between `os.rename` and `os.replace`?", ["rename works over drives","rename fails on Windows if the target exists, replace overwrites on every system","replace is not atomic","rename copies"], 1, "On Linux both behave the same."],
+  ["m", "Why is a fixed name such as `/tmp/keep.txt` a bad idea?", ["`/tmp` is slow","The name is too short","Two runs collide, and somebody else can have put a link there","Files in `/tmp` cannot be read"], 2, "`tempfile` chooses a random name and creates the file as surely new."],
+  ["m", "Why should `tempfile.mktemp()` not be used?", ["It creates a folder","It needs administrator rights","It deletes the file too early","It returns only a name; between this and opening it others can create the file"], 3, "`mkstemp` or `NamedTemporaryFile` create it at once."],
+  ["m", "What does `NamedTemporaryFile(delete_on_close=False)` make possible?", ["Closing the file and letting another program open it until the `with` block ends","Never deleting the file","Using it without a name","Keeping it in memory"], 0, "Important on Windows, where an open file cannot be opened a second time by others."],
+  ["m", "What is `SpooledTemporaryFile` good for?", ["For printing","It stays in memory until it exceeds a size, then it moves to the disk","It is shared between processes","It compresses"], 1, "Web frameworks use it for uploads."],
+  ["m", "Two processes read a state, change it, and save it atomically. What can happen?", ["The file is half written","Nothing, atomic is enough","The changes of one of them are lost","An exception"], 2, "Lost update: read, change and write belong together under a lock."],
+  ["m", "Why is `open(\"keep.lock\", \"x\")` suitable as a lock?", ["It encrypts the file","The file is deleted automatically","It waits until the lock is free","Checking and creating happen in one step"], 3, "Only one of several processes can create it."],
+  ["m", "What is the weak point of a lock file created with `\"x\"`?", ["After a crash it stays behind and blocks everybody","It works only on Linux","Two can create it at the same time","It needs much memory"], 0, "A lock of the system is released with the process."],
+  ["m", "What happens to an `flock` when the process is killed with `kill -9`?", ["It stays until the restart","The system releases it","Another process must delete it","The file is deleted"], 1, "The lock hangs on the open file, and the system closes all files."],
+  ["m", "Why should you lock `state.json.lock` instead of `state.json`?", ["The ending `.lock` is prescribed","JSON files cannot be locked","`state.json` is replaced, then each one holds a lock on another file","Because of the rights"], 2, "The lock belongs to the content, not to the name."],
+  ["m", "What does `fcntl.LOCK_NB` do?", ["It locks only for reading","It locks only one block","It never releases the lock","Instead of waiting it raises an error at once if the lock is taken"], 3, "Good for scheduled jobs: end quietly if one is running already."],
+  ["m", "Which rights does a file created by `tempfile.mkstemp` have on Linux?", ["Only the owner may read and write","Everybody may read","Everybody may write","The same as the target"], 0, "So take over the rights of the old file before replacing if others are to read it."],
+  ["m", "`json.dump` breaks off in the middle with a `TypeError`. What is in a file opened with `\"w\"`?", ["The old content","A piece of the new content","Always nothing","Valid JSON without the wrong field"], 1, "json.dump writes piece by piece. With a temporary file the old one would be untouched."],
+  ["m", "When is SQLite better than a JSON file with `atomic_write`?", ["For a configuration with ten lines","When people want to edit the file","With several writers or many entries that change singly","Never, it needs a server"], 2, "Transactions and locks between processes are built in."],
+  ["m", "A journal in which lines are only appended is damaged by a crash. What is broken?", ["All entries","The first line","Nothing can ever be broken","At most the end, that is the last line"], 3, "When reading you recognise an incomplete last line and leave it out."],
+  ["o", `import os, tempfile
+d = tempfile.mkdtemp(); p = os.path.join(d, "a"); t = os.path.join(d, "t")
+open(p, "w").close()
+with open(t, "w") as f: f.write("new")
+os.replace(t, p)
+print(open(p).read(), os.listdir(d))`, ["new ['a']","new ['a', 't']"," ['a']","FileExistsError"], 0, "The old content is replaced, and the temporary name is gone."],
+  ["o", `import os, tempfile
+with tempfile.TemporaryDirectory() as d:
+    open(os.path.join(d, "x"), "w").close()
+    a = os.path.exists(d)
+print(a, os.path.exists(d))`, ["True True","True False","False False","OSError: the folder is not empty"], 1, "At the end of the block the folder is deleted with everything in it."],
+  ["o", `import os, tempfile
+with tempfile.NamedTemporaryFile(delete_on_close=False) as f:
+    f.close()
+    a = os.path.exists(f.name)
+print(a, os.path.exists(f.name))`, ["False False","True True","True False","ValueError: closed file"], 2, "Closing does not delete it, the end of the block does."],
+  ["o", `import json, io
+f = io.StringIO()
+try:
+    json.dump({"a": 1, "b": {1, 2}}, f)
+except TypeError:
+    print(repr(f.getvalue()))`, ["''","'{\"a\": 1}'","'{\"a\": 1, \"b\": [1, 2]}'","'{\"a\": 1, \"b\": '"], 3, "It writes piece by piece. In a real file this rest would remain."],
+  ["o", `import os, tempfile
+p = os.path.join(tempfile.mkdtemp(), "lock")
+got = []
+for who in "ab":
+    try:
+        with open(p, "x"): got.append(who)
+    except FileExistsError:
+        got.append("-")
+print(got)`, ["['a', '-']","['a', 'b']","['-', '-']","['-', 'b']"], 0, "The file still exists, so the second one cannot create it."],
+  ["o", `state = {"n": 100}
+a = dict(state); b = dict(state)
+a["n"] += 5; state = a
+b["n"] += 3; state = b
+print(state["n"])`, ["108","103","105","100"], 1, "The lost update in small: b started from the old state."],
+  ["o", `import tempfile
+f = tempfile.SpooledTemporaryFile(max_size=5, mode="w+b")
+f.write(b"abc"); a = f._rolled
+f.write(b"defg"); b = f._rolled
+f.seek(0); print(a, b, f.read())`, ["True True b'abcdefg'","False False b'abcdefg'","False True b'abcdefg'","False True b'defg'"], 2, "From the sixth byte on it moves to the disk, for the user nothing changes."],
+  ["o", `from pathlib import PurePosixPath as P
+p = P("/data/state.json")
+print(p.with_name("." + p.name + ".tmp"), p.with_suffix(".tmp"))`, ["/data/state.json.tmp /data/state.tmp",".state.json.tmp state.tmp","/data/.state.tmp /data/state.json.tmp","/data/.state.json.tmp /data/state.tmp"], 3, "with_name changes the last part, with_suffix only the ending. Both stay in the folder."],
+  ["o", `log = '{"a": 1}\\n{"b": 2}\\n{"c": '
+import json
+good = []
+for line in log.split("\\n"):
+    try: good.append(json.loads(line))
+    except ValueError: break
+print(good)`, ["[{'a': 1}, {'b': 2}]","[{'a': 1}, {'b': 2}, {'c': None}]","[]","JSONDecodeError"], 0, "A crash cut off the last line of the journal, everything before it is usable."],
+  ["o", `steps = []
+class W:
+    def __enter__(self): steps.append("tmp"); return self
+    def __exit__(self, t, e, tb): steps.append("delete" if t else "replace")
+for bad in (0, 1):
+    try:
+        with W(): 1 / (1 - bad)
+    except ZeroDivisionError: steps.append("error")
+print(steps)`, ["['tmp', 'replace', 'tmp', 'replace', 'error']","['tmp', 'replace', 'tmp', 'delete', 'error']","['tmp', 'replace', 'tmp', 'delete']","['tmp', 'delete', 'tmp', 'delete', 'error']"], 1, "Success swaps, an error cleans up, and the exception goes on to the caller."],
+  ["o", `version, content = 1, "old"
+def save(new, seen):
+    global version, content
+    if seen != version: return False
+    version += 1; content = new
+    return True
+print(save("a", 1), save("b", 1), content, version)`, ["True True b 3","True False b 2","True False a 2","False False old 1"], 2, "The second writer had seen version 1, but now it is 2. It has to read again."],
+  ["o", `import os, tempfile
+d = tempfile.mkdtemp(); p = os.path.join(d, "s")
+with open(p, "w") as f: f.write("old")
+try:
+    with open(p, "w") as f:
+        raise RuntimeError
+except RuntimeError:
+    print(repr(open(p).read()))`, ["'old'","RuntimeError","None","''"], 3, "Opening alone emptied the file. That is the gap."],
+  ["t", "How do you write a file so that a crash can never destroy it?", "I write the new version into a temporary file in the same folder, flush it, call `os.fsync`, and close it. Then `os.replace` puts it in the place of the old one. This step is atomic, so at each moment there is a complete version: before it the old one, after it the new one. If an exception occurs, I delete the temporary file and pass the exception on. In addition I take over the rights of the old file, since temporary files are readable only for the owner. I pack this into a context manager."],
+  ["t", "Why does the temporary file have to be in the same folder as the target?", "`os.replace` changes only an entry in the file system and therefore works only within a single one. `/tmp` is often a separate one, frequently even in memory. Then the call fails with an error about a cross-device link. A move by copying would work, but the target would be incomplete for a while, and exactly this is to be avoided. In the same folder it is in addition certain that the rights to write are there and that a full disk is noticed before the swap and not after it."],
+  ["t", "What does `os.fsync` add to the pattern with `os.replace`?", "`replace` protects against a crash of the program and against readers who come at the wrong moment. The operating system, however, writes contents and names to the drive later and not necessarily in this order. After a power failure the new name may point to a file whose content never arrived. `fsync` on the temporary file before the swap forces the content down first. If the change itself must also survive for certain, I call it for the folder as well. It costs milliseconds, so I leave it out for caches."],
+  ["t", "What is a lost update with files, and how do you prevent it?", "Two processes read the same state, each one changes its copy and writes it back. The second writer overwrites the change of the first, although every single write was atomic. No error appears. Reading, changing and writing therefore have to be protected together: with a lock that is taken before reading and released after writing. Alternatively with a version number that is checked before writing, and a repetition if it has changed. Or by giving each process its own file. With several writers I usually take SQLite."],
+  ["t", "Compare a lock file with a lock of the operating system.", "A lock file is created with mode `x`: whoever succeeds has the lock. That is simple and works everywhere, but after a crash the file remains and blocks everybody, and cleaning up automatically has its own races. A lock of the system, `flock` or `msvcrt.locking`, hangs on an open file; when the process ends, no matter how, it is released. It can wait or report at once. Both are only an agreement and unreliable on network drives. I prefer the system’s lock, usually through `filelock`."],
+  ["t", "How do you ensure that a scheduled job never runs twice at the same time?", "At the start the job opens a lock file of its own and tries to take a lock of the system without waiting. If this fails, a run is still active; the job writes a line into the log and ends without an error. If it succeeds, it holds the file open until the end. If the job crashes, the system releases the lock. A lock file by existence alone would remain after a crash. If the job can run on several computers, I need a lock in the database or in the scheduler itself, since file locks do not reach over the network reliably."],
+  ["t", "Which risks do temporary files have, and how does `tempfile` help?", "Folders such as `/tmp` can be written by everybody. A predictable name leads to collisions between two runs, and an attacker can put a link there beforehand, so that my program overwrites another file. In addition others could read the content. `tempfile` chooses a random name, creates the file exclusively, so that it must be new, and gives rights only to the owner. The context managers clean up, even after an exception. `mktemp` should not be used, since it returns only a name and the gap comes back."],
+  ["t", "A program writes a state of 200 MB atomically every second. What do you propose?", "Atomic replacement writes everything anew for each small change; that costs time and wears out the drive. If only little changes, I append the changes to a journal, a line per change, and write the whole state anew atomically only from time to time, after which the journal begins again. At the start I read the state and then the journal, leaving out an incomplete last line. As this is in principle what a database does, I would look at SQLite first: transactions, only changed pages are written, and locks between processes."],
+  ["t", "What does a reader see that opens the file while it is being replaced?", "On Linux either the old or the new version, each complete. If it had opened the file before the replacement, it keeps the old content until it closes it, since the content lives as long as somebody has it open. If it opens it anew, it gets the new one. On Windows the replacement usually fails with a `PermissionError` as long as somebody has the target open; there I try again a few times with short pauses. A program that opens the file twice can see two different versions, so it should read everything at once."],
+  ["t", "How would you test `atomic_write`?", "With a real temporary folder. First the normal case: the content is new and no other file remains. Then an exception in the block: the old content is unchanged, the exception comes out, and the temporary file is gone. Then an error in `os.replace` itself, which I produce by monkeypatching, with the same expectations. In addition a missing target and the rights on Linux. For the crash I start a process that is killed in the middle of writing and check that the file is still valid. A real power failure cannot be tested in this way."],
+  ["c", "Atomic for bytes", "Write `replace_bytes(path, chunks, fs)`: write all pieces from the iterable `chunks` atomically to `path`. `fs` offers `create(path)` (returns an object with `write` and `close`; error if it exists), `sync(path)`, `replace(a, b)`, `delete(path)`. The temporary name is `path + \".tmp\"`. Order: create, write, close, sync, replace. On any exception close the file (once), delete the temporary file and pass the exception on; if `create` itself fails, delete nothing.", `def replace_bytes(path, chunks, fs):
+    f = fs.create(path)
+    for c in chunks:
+        f.write(c)
+    f.close()`, `class FS:
+    def __init__(self, fail=None, **files): self.files, self.log, self.fail = files, [], fail
+    def _do(self, what):
+        self.log.append(what)
+        if what == self.fail: raise OSError(what)
+    def create(self, p):
+        self._do("create")
+        if p in self.files: raise FileExistsError(p)
+        self.files[p] = b""; fs = self
+        class F:
+            def write(self, b): fs._do("write"); fs.files[p] += b
+            def close(self): fs._do("close")
+        return F()
+    def sync(self, p): self._do("sync")
+    def replace(self, a, b): self._do("replace"); self.files[b] = self.files.pop(a)
+    def delete(self, p): self._do("delete"); del self.files[p]
+fs = FS(s=b"old"); replace_bytes("s", [b"a", b"b"], fs)
+assert fs.files == {"s": b"ab"} and fs.log == ["create", "write", "write", "close", "sync", "replace"], fs.log
+for step in ("write", "sync", "replace"):
+    fs = FS(step, s=b"old")
+    try: replace_bytes("s", [b"a"], fs)
+    except OSError as e: assert str(e) == step
+    else: raise AssertionError("pass it on")
+    assert fs.files == {"s": b"old"} and fs.log.count("close") == 1 and fs.log[-1] == "delete", (step, fs.log)
+def bad(): yield b"x"; raise KeyError("source")
+fs = FS(s=b"old")
+try: replace_bytes("s", bad(), fs)
+except KeyError: pass
+assert fs.files == {"s": b"old"} and fs.log == ["create", "write", "close", "delete"], fs.log
+fs = FS(**{"s": b"old", "s.tmp": b"of somebody else"})
+try: replace_bytes("s", [b"a"], fs)
+except FileExistsError: pass
+assert fs.files["s.tmp"] == b"of somebody else"`, `def replace_bytes(path, chunks, fs):
+    tmp = path + ".tmp"
+    f = fs.create(tmp)
+    closed = False
+    try:
+        for c in chunks:
+            f.write(c)
+        closed = True
+        f.close()
+        fs.sync(tmp)
+        fs.replace(tmp, path)
+    except BaseException:
+        if not closed:
+            f.close()
+        fs.delete(tmp)
+        raise`],
+  ["c", "A journal that survives", "Write the class `Journal(file)` for a dict that survives crashes. `file` is a text file object opened with `\"a+\"` (methods `seek`, `read`, `write`, `flush`). Each change is one JSON line: `[\"set\", key, value]` or `[\"del\", key]`. On creation read the existing lines; ignore an incomplete or invalid LAST line, but raise `ValueError` for an invalid earlier one. Methods: `set(k, v)`, `delete(k)` (KeyError if missing, writes nothing), attribute `data`. Write the line and flush before changing `data`. If the last line was cut off without a line break, begin with a line break when writing next (such a broken line in the middle is then skipped when reading, if it is directly followed by a valid line written after it: treat a line that is invalid as acceptable only if it starts with `[` and is not valid JSON; any other content is a ValueError).", `import json
+class Journal:
+    def __init__(self, file):
+        self.file, self.data = file, {}
+    def set(self, k, v): self.data[k] = v
+    def delete(self, k): del self.data[k]`, `import io, json
+def new(text=""):
+    f = io.StringIO(); f.write(text); return f
+f = new(); j = Journal(f)
+j.set("a", 1); j.set("b", [2]); j.delete("a")
+assert j.data == {"b": [2]}
+assert [json.loads(x) for x in f.getvalue().splitlines()] == [["set", "a", 1], ["set", "b", [2]], ["del", "a"]]
+try: j.delete("zz")
+except KeyError: pass
+else: raise AssertionError
+assert f.getvalue().count("\\n") == 3
+assert Journal(new(f.getvalue())).data == {"b": [2]}
+g = new('["set", "a", 1]\\n["set", "b"'); k = Journal(g)
+assert k.data == {"a": 1}
+k.set("c", 3)
+assert Journal(new(g.getvalue())).data == {"a": 1, "c": 3}, g.getvalue()
+try: Journal(new('garbage\\n["set", "a", 1]\\n'))
+except ValueError: pass
+else: raise AssertionError("damaged")
+class Full(io.StringIO):
+    def write(self, s): raise OSError("disk full")
+h = Journal(Full())
+try: h.set("x", 1)
+except OSError: pass
+assert h.data == {}, "first the disk, then the memory"`, `import json
+class Journal:
+    def __init__(self, file):
+        self.file, self.data = file, {}
+        file.seek(0)
+        text = file.read()
+        self.cut = bool(text) and not text.endswith("\\n")
+        for line in text.splitlines():
+            try:
+                what, key, *value = json.loads(line)
+            except ValueError:
+                if not line.startswith("["):
+                    raise ValueError(f"damaged journal: {line!r}") from None
+                continue
+            if what == "set":
+                self.data[key] = value[0]
+            else:
+                self.data.pop(key, None)
+    def _write(self, entry):
+        self.file.write("\\n" * self.cut + json.dumps(entry) + "\\n")
+        self.file.flush()
+        self.cut = False
+    def set(self, k, v):
+        self._write(["set", k, v])
+        self.data[k] = v
+    def delete(self, k):
+        if k not in self.data:
+            raise KeyError(k)
+        self._write(["del", k])
+        del self.data[k]`],
+  ["c", "Change without a lock", "Write `update(store, key, change, tries=5)`. `store.get(key)` returns `(value, version)`, for a missing key `(None, 0)`. `store.put(key, value, expected)` writes only if the version is still `expected` and returns True or False. Calculate `change(value)`, try to write, and repeat with a freshly read value if somebody was faster. Return the new value. If `change` returns the same value (`==`), write nothing. After `tries` failed attempts raise `RuntimeError`.", `def update(store, key, change, tries=5):
+    value, version = store.get(key)
+    new = change(value)
+    store.put(key, new, version)
+    return new`, `class Store:
+    def __init__(self, busy=0): self.d, self.busy, self.puts, self.gets = {}, busy, 0, 0
+    def get(self, k): self.gets += 1; return self.d.get(k, (None, 0))
+    def put(self, k, v, expected):
+        self.puts += 1
+        if self.busy:
+            self.busy -= 1; old, n = self.d.get(k, (0, 0)); self.d[k] = ((old or 0) + 100, n + 1)
+        if self.d.get(k, (None, 0))[1] != expected: return False
+        self.d[k] = (v, expected + 1); return True
+s = Store(); inc = lambda v: (v or 0) + 1
+assert update(s, "a", inc) == 1 and update(s, "a", inc) == 2 and s.d["a"] == (2, 2)
+t = Store(busy=2); assert update(t, "a", inc) == 201 and t.puts == 3 and t.gets == 3
+n = s.puts; assert update(s, "a", lambda v: v) == 2 and s.puts == n
+u = Store(busy=99)
+try: update(u, "a", inc, tries=3)
+except RuntimeError: assert u.puts == 3
+else: raise AssertionError("give up")`, `def update(store, key, change, tries=5):
+    for _ in range(tries):
+        value, version = store.get(key)
+        new = change(value)
+        if new == value or store.put(key, new, version):
+            return new
+    raise RuntimeError(f"{key!r}: too many concurrent changes")`],
+],
+/* == end atomic-temp-files == */
 };
