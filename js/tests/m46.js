@@ -1110,4 +1110,262 @@ async def page(sources, total, slots):
     return results, sorted(name for name in sources if name not in done)`],
 ],
 /* == end resilience-python == */
+/* == sagas-outbox-python == */
+'sagas-outbox-python': [
+  ["m", "What is the dual write problem?", ["Two systems have to be written, and a crash in between leaves them different","Two users write the same row","A table has two primary keys","A file is opened twice"], 0, "`commit()` and `publish()` can never be atomic."],
+  ["m", "Does `try/except` around `publish` solve the dual write problem?", ["Yes, if it catches Exception","No, a killed process executes no except","Yes, with a second attempt","Only in asyncio"], 1, "And even if it runs, the broker may be down for longer."],
+  ["m", "Where is the outbox table?", ["In the broker","In a database of its own","In the same database as the data that are changed","At the receiver"], 2, "Only then can one transaction cover both."],
+  ["m", "Which delivery does an outbox with a relay guarantee?", ["At most once","Exactly once","None","At least once"], 3, "The relay can die between sending and marking."],
+  ["m", "When may the relay mark a row as sent?", ["After the broker has confirmed the message","Before sending","When reading it","After an hour"], 0, "Otherwise a message could be lost after all."],
+  ["m", "What does Debezium do with an outbox table?", ["It deletes it","It reads new rows from the log of the database and sends them to Kafka","It replaces the database","It checks the JSON"], 1, "Change data capture: no polling and the right order of commits."],
+  ["m", "Why is “read all rows with id > last id” dangerous?", ["Ids can be negative","It is too slow","A smaller id can be committed later than a larger one","The broker does not know ids"], 2, "The sequence gives out the number at INSERT, but a row is visible only after COMMIT."],
+  ["m", "What does `FOR UPDATE SKIP LOCKED` do?", ["It deletes locked rows","It locks the whole table","It waits for all locks","It takes only rows that no other transaction is holding"], 3, "So several workers share a table without getting in each other’s way."],
+  ["m", "Two relays run in parallel. What can be lost?", ["The order of events","Events","The database","Nothing at all"], 0, "With one active relay, or division by key, it is kept."],
+  ["m", "What is stored in an inbox table?", ["All mails","The ids of the events already processed","Failed requests","The passwords of the senders"], 1, "In the same transaction as the work."],
+  ["m", "Which operation is idempotent by nature?", ["`points = points + 10`","`INSERT INTO invoices …` without a unique column","`UPDATE orders SET status = 'paid' WHERE id = 17`","Sending a mail"], 2, "Executed twice it gives the same result."],
+  ["m", "Who creates the idempotency key for `POST /orders`?", ["The database","The server with the answer","The load balancer","The client, before the first attempt"], 3, "Only then can it send the same one again if it has received no answer."],
+  ["m", "A known idempotency key comes with a different body. What do you answer?", ["422, because the client has made a mistake","201 with a new order","200 with the old answer","500"], 0, "The key belongs to exactly one request."],
+  ["m", "What is a compensation?", ["A database rollback","A new business operation that offsets the effect of an earlier one","Damages paid to the customer","A second attempt"], 1, "The refund appears on the statement as an entry of its own."],
+  ["m", "What does “pivot” mean in a saga?", ["The first step","The slowest step","The step after which there is no going back","The coordinator"], 2, "Before it you compensate, after it you repeat until it works."],
+  ["m", "When is orchestration better than choreography?", ["With exactly one step","Never","When no broker is available","With many steps, or when money is involved, and one has to see the state"], 3, "In one place stands what the process is and where each order is at the moment."],
+  ["m", "What does a saga lack compared with a database transaction?", ["Isolation: others see the intermediate states","Durability","A beginning","Speed only"], 0, "Therefore an honest state such as PENDING."],
+  ["m", "A saga has been waiting for the payment’s answer for an hour. What is the first sensible thing to do?", ["Refund at once","Send the same command again with the same idempotency key","Delete the order","Mark it as paid"], 1, "You do not know whether it went through. With the key a repetition is harmless."],
+  ["m", "What is reconciliation?", ["Resetting a database","An apology to the customer","A regular comparison of two systems that finds differences","Merging two tables"], 2, "Only here, only there, different amounts."],
+  ["m", "Order and stock are in the same database. What do you need for consistency?", ["A saga","An outbox","Two-phase commit","An ordinary transaction"], 3, "All the effort of this lesson arises only across a border."],
+  ["o", `orders, broker = [], []
+def place(i, crash):
+    orders.append(i)
+    if crash: return
+    broker.append(i)
+
+place(17, False); place(18, True); place(19, False)
+print([i for i in orders if i not in broker])`, ["[18]","[]","[17, 19]","[18, 19]"], 0, "Order 18 exists, but nobody hears of it."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("CREATE TABLE orders (id INT); CREATE TABLE outbox (id INT);")
+try:
+    with db:
+        db.execute("INSERT INTO orders VALUES (17)")
+        db.execute("INSERT INTO outbox VALUES (17)")
+        raise RuntimeError
+except RuntimeError:
+    pass
+print(db.execute("SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM outbox)").fetchone())`, ["(1, 1)","(0, 0)","(1, 0)","(0, 1)"], 1, "One transaction: both or neither."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE inbox (id TEXT PRIMARY KEY)")
+print([db.execute("INSERT INTO inbox VALUES (?) ON CONFLICT DO NOTHING", (i,)).rowcount for i in "aba"])`, ["[1, 1, 1]","[1, 0, 1]","[1, 1, 0]","[0, 0, 1]"], 2, "rowcount 0 means: seen before, so do not repeat the work."],
+  ["o", `committed = [101]                       # transaction 100 is still running
+last, sent = 0, []
+def poll():
+    global last
+    for i in sorted(i for i in committed if i > last):
+        sent.append(i); last = i
+poll()
+committed.append(100)
+committed.append(102)
+poll()
+print(sent)`, ["[101, 100, 102]","[100, 101, 102]","[101]","[101, 102]"], 3, "100 was committed later and is never sent."],
+  ["o", `seen, points = set(), 0
+def handle(event_id, n):
+    global points
+    if event_id in seen: return
+    seen.add(event_id); points += n
+for e in (("a", 10), ("b", 10), ("a", 10)): handle(*e)
+print(points)`, ["20","30","10","0"], 0, "The repetition of a has no effect."],
+  ["o", `store = {}
+def post(key, body):
+    if key in store:
+        old_body, answer = store[key]
+        return answer if old_body == body else 422
+    store[key] = body, f"order {len(store) + 1}"
+    return store[key][1]
+
+print(post("k1", "cup"), post("k1", "cup"), post("k1", "pen"), post("k2", "cup"))`, ["order 1 order 2 422 order 3","order 1 order 1 422 order 2","order 1 order 1 order 1 order 2","order 1 422 422 order 2"], 1, "Same key and body: the same answer. Different body: an error of the client."],
+  ["o", `def saga(steps, fails):
+    log, undo = [], []
+    for step, back in steps:
+        if step == fails:
+            return log + undo[::-1]
+        log.append(step); undo.append(back)
+    return log
+
+print(saga([("reserve", "release"), ("coupon", "return coupon"), ("charge", "refund")], "charge"))`, ["['reserve', 'coupon', 'refund', 'return coupon', 'release']","['reserve', 'coupon', 'release', 'return coupon']","['reserve', 'coupon', 'return coupon', 'release']","['reserve', 'coupon']"], 2, "Backwards. Here refused was a clear answer, so the charge itself needs no compensation."],
+  ["o", `ours = {17: 5990, 18: 1200, 19: 300}
+theirs = {17: 5990, 18: 1250, 20: 800}
+print(sorted(ours.keys() - theirs), sorted(theirs.keys() - ours), [i for i in ours.keys() & theirs.keys() if ours[i] != theirs[i]])`, ["[19] [20] []","[18, 19] [18, 20] []","[20] [19] [18]","[19] [20] [18]"], 3, "Only here, only there, different: the three results of each comparison."],
+  ["o", `status = {17: "PENDING", 18: "CONFIRMED"}
+def cancel(i):
+    if status[i] == "PENDING": return 409
+    status[i] = "CANCELLED"
+    return 200
+print(cancel(17), cancel(18), status[17])`, ["409 200 PENDING","200 200 CANCELLED","409 200 CANCELLED","409 409 PENDING"], 0, "PENDING works as a semantic lock while the saga is running."],
+  ["o", `stock, reserved = 5, {}
+def reserve(order, n, now):
+    free = stock - sum(c for c, until in reserved.values() if until > now)
+    if free < n: return False
+    reserved[order] = (n, now + 15)
+    return True
+print(reserve(1, 4, 0), reserve(2, 3, 10), reserve(3, 3, 20))`, ["True False False","True False True","True True False","True True True"], 1, "At minute 20 the reservation has expired and frees itself, even if the saga has died."],
+  ["o", `events = ["placed", "paid", "cancelled"]
+state = "new"
+order = {"new": 0, "placed": 1, "paid": 2, "cancelled": 3}
+for e in ("placed", "cancelled", "paid"):       # arrived in the wrong order
+    if order[e] > order[state]: state = e
+print(state)`, ["paid","new","cancelled","placed"], 2, "With a rank or a version number a late event can do no harm."],
+  ["o", `sagas = [(17, "waiting: charge", 3), (18, "confirmed", 1), (19, "waiting: ship", 58)]
+now = 60
+print([i for i, state, since in sagas if state.startswith("waiting") and now - since >= 5])`, ["[17, 19]","[17, 18]","[19]","[17]"], 3, "Only 17 has been silent for too long. The finished one does not count."],
+  ["t", "Explain the transactional outbox pattern from beginning to end.", "The problem is that the change in the database and the message to the broker cannot be made atomic. So I write the event as a row into an outbox table, in the same transaction as the change. Either both are committed or neither. A relay reads the open rows in order, publishes them, waits for the confirmation of the broker, and marks them as sent. If it dies in between, it sends some again; so delivery is at least once, and each event has an id by which receivers notice doubles. Instead of a relay of my own, Debezium can read the log of the database."],
+  ["t", "How do you make a receiver of events idempotent?", "The best way is an operation that is idempotent by nature, such as setting a status instead of adding something, or a unique column such as the order number on the invoice. If that is not possible, I use an inbox table with the event id as primary key. In one transaction I insert the id with ON CONFLICT DO NOTHING and do the work only if the row was new. If the work fails, the id is rolled back as well, and the repetition can succeed. For effects outside the database, for example payments, I pass the id on as an idempotency key."],
+  ["t", "How do you implement an idempotency key for `POST /orders`?", "The client creates a random key before the first attempt and sends it with every repetition. The server has a table with customer, key, a hash of the body, status and answer. At the beginning it inserts the key; if this conflicts, somebody was there before. If the answer is finished and the hash is the same, it returns the stored answer. If the hash is different, 422. If the first one is still running, 409. Order and answer are stored in one transaction. After a server error the key is released again. Old keys are deleted after, for example, 24 hours."],
+  ["t", "Choreography or orchestration? Explain with an order.", "With choreography each service reacts to events: the warehouse hears OrderPlaced, reserves, and announces StockReserved, whereupon the payment charges. Nobody knows the whole, which is pleasant with two or three steps and loose coupling. With more steps the process becomes invisible, and errors are hard to follow. With orchestration one service holds the state of the process and sends commands. It can be read in one place, time limits and compensations are there, and I can show the state of each order. With money or more than three steps I choose this, taking care that no rules of the other services wander into it."],
+  ["t", "What does the pivot in a saga mean, and how does it influence the order of the steps?", "The pivot is the step at which it is decided that the process will be completed, often the payment. In front of it I put all steps that can be compensated, for example reserving goods and a coupon. If one of them or the pivot fails, I go back. Behind it come only steps that will succeed sooner or later by repetition, such as creating the parcel or sending the invoice. If they fail, I do not go back but try again. This order avoids having to undo things that cannot be undone, such as a mail that has been read."],
+  ["t", "Why does a saga have no isolation, and how do you live with it?", "Each step is committed on its own, so others see the state in between: reserved goods, an order that will perhaps be cancelled. I make this state explicit: PENDING, which the customer sees as “is being checked” and which prevents other changes, like a semantic lock. Reservations have an expiry time, so that they free themselves if something gets stuck. Before the decisive step I read values again and compare versions. And I write changes so that their order does not matter, thus differences instead of absolute values. I discuss with the business which intermediate states are bearable."],
+  ["t", "Why should a relay not simply remember the highest id that it has sent?", "Because ids are assigned when inserting, but rows become visible when committing. A transaction with id 100 can take longer than one with 101. The relay sees 101, remembers it, and will skip 100 for ever when it appears a moment later. It is a rare error that nobody finds in tests. So I mark each single row as sent and search for unmarked ones, with a partial index for speed. If I need a position, I must wait until all older transactions are finished, or read the log of the database, in which the order of the commits is stored."],
+  ["t", "A step of a saga gives no answer. What do you do?", "Every waiting state has a time, and a job looks for those that have been waiting for too long. I do not compensate immediately, since the step may have succeeded, and only the answer got lost. First I send the same command again with the same idempotency key, a few times with growing pauses. Then I ask the other service for the state of this operation. If that brings nothing either, the saga goes into a list for people, with an alarm and a possibility of continuing or cancelling it. In addition I measure the age of the oldest open saga, as silence is otherwise noticed only by the customer."],
+  ["t", "What is reconciliation, and why do you need it although you have outbox and inbox?", "It is a regular comparison of two systems that are supposed to agree, for example payments at the provider and paid orders with us. I look for entries that exist only on one side, and for different amounts. Outbox and inbox prevent the known errors, but not a bug in the code, a manual change in the database, a lost webhook or a wrong mapping. The comparison finds the unknown ones. Its result is at first a list for a person; cases that occur often I automate. This requires that for each field it is clear which system is right."],
+  ["t", "When do you need neither outbox nor saga?", "When everything takes place in one database: then an ordinary transaction gives atomicity and isolation for free. That is a strong reason to keep closely connected parts in one program. I also need no outbox if the loss of a message does no harm, such as a statistics event or the invalidation of a cache that expires anyway. And if the second system can be derived completely from the first at any time, a periodic comparison may be enough. I introduce these patterns where money, goods or promises to customers cross a border between systems."],
+  ["c", "An outbox without gaps", "Complete `Outbox(db)` with sqlite3. `add(type, body)` inserts into the outbox (id is assigned automatically) **without** committing; the caller decides. `relay(send, limit=100)` reads open rows in order of id and calls `send(id, type, body)` (body as a dict) for each. After each success the row is marked as sent and committed. If `send` raises an exception, stop (the order must be kept) and return; it is not passed on. Return the number sent. `open()` returns the number of open rows, `clean(keep)` deletes sent rows except for the `keep` newest ones.", `import json, sqlite3
+
+class Outbox:
+    def __init__(self, db):
+        self.db = db
+        db.execute("CREATE TABLE outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, body TEXT, sent INT NOT NULL DEFAULT 0)")
+        db.commit()
+    def add(self, type, body): pass
+    def relay(self, send, limit=100): return 0
+    def open(self): return 0
+    def clean(self, keep): pass`, `import sqlite3
+db = sqlite3.connect(":memory:"); o = Outbox(db)
+db.execute("CREATE TABLE orders (id INT)"); db.commit()
+def place(i, fail=False):
+    with db:
+        db.execute("INSERT INTO orders VALUES (?)", (i,)); o.add("placed", {"id": i})
+        if fail: raise KeyError
+place(1)
+try: place(2, fail=True)
+except KeyError: pass
+assert o.open() == 1 and db.execute("SELECT count(*) FROM orders").fetchone()[0] == 1, "add must not commit"
+place(3); place(4); got = []
+def send(i, t, b):
+    if b["id"] == 3 and not got.count("tried"): got.append("tried"); raise ConnectionError
+    got.append((t, b["id"]))
+assert o.relay(send) == 1 and got == [("placed", 1), "tried"] and o.open() == 2, "stop at an error"
+assert not db.in_transaction
+assert o.relay(send, limit=1) == 1 and o.relay(send) == 1 and got[2:] == [("placed", 3), ("placed", 4)] and o.relay(send) == 0
+place(5); o.clean(1)
+assert db.execute("SELECT count(*) FROM outbox").fetchone()[0] == 2 and o.open() == 1
+def dies(i, t, b): got.append(b["id"]); raise SystemExit
+try: o.relay(dies)
+except SystemExit: pass
+assert o.open() == 1, "not marked, so it will be sent again"`, `import json, sqlite3
+
+class Outbox:
+    def __init__(self, db):
+        self.db = db
+        db.execute("CREATE TABLE outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, body TEXT, sent INT NOT NULL DEFAULT 0)")
+        db.commit()
+
+    def add(self, type, body):
+        self.db.execute("INSERT INTO outbox (type, body) VALUES (?, ?)", (type, json.dumps(body)))
+
+    def relay(self, send, limit=100):
+        rows = self.db.execute("SELECT id, type, body FROM outbox WHERE sent = 0 ORDER BY id LIMIT ?", (limit,)).fetchall()
+        count = 0
+        for id, type, body in rows:
+            try:
+                send(id, type, json.loads(body))
+            except Exception:
+                break
+            with self.db:
+                self.db.execute("UPDATE outbox SET sent = 1 WHERE id = ?", (id,))
+            count += 1
+        return count
+
+    def open(self):
+        return self.db.execute("SELECT count(*) FROM outbox WHERE sent = 0").fetchone()[0]
+
+    def clean(self, keep):
+        with self.db:
+            self.db.execute("""DELETE FROM outbox WHERE sent = 1 AND id NOT IN
+                               (SELECT id FROM outbox WHERE sent = 1 ORDER BY id DESC LIMIT ?)""", (keep,))`],
+  ["c", "Idempotency keys", "Write the class `Idempotent(clock, keep=86400)`. `handle(customer, key, body, work)` returns `(status, answer)`. New key: call `work(body)`, which returns `(status, answer)`, and store the result. The same key of the same customer with the same body: stored result, without calling `work`. With a different body: `(422, \"key was used for another request\")`. If the first call is still running (`work` itself calls `handle` with the same key): `(409, \"still running\")`. Results with status 500 or above, and exceptions from `work` (these pass through), are not stored. After `keep` seconds a key counts as new. Without a key (None) `work` is always called.", `class Idempotent:
+    def __init__(self, clock, keep=86400):
+        pass
+    def handle(self, customer, key, body, work):
+        return work(body)`, `now, n = [0], [0]
+def work(body):
+    n[0] += 1
+    return 201, f"order {n[0]}"
+api = Idempotent(lambda: now[0], keep=100)
+assert api.handle("ann", "k", {"a": 1}, work) == (201, "order 1") == api.handle("ann", "k", {"a": 1}, work) and n == [1]
+assert api.handle("ann", "k", {"a": 2}, work) == (422, "key was used for another request") and n == [1]
+assert api.handle("bob", "k", {"a": 2}, work) == (201, "order 2"), "keys belong to a customer"
+assert api.handle("ann", None, {}, work)[1] == "order 3" and api.handle("ann", None, {}, work)[1] == "order 4"
+inner = []
+def nested(body):
+    inner.append(api.handle("ann", "n", body, work)); return 201, "outer"
+assert api.handle("ann", "n", {}, nested) == (201, "outer") and inner == [(409, "still running")]
+answers = [(503, "busy"), (400, "no")]
+flaky = lambda b: answers.pop(0)
+assert api.handle("ann", "f", {}, flaky) == (503, "busy") and api.handle("ann", "f", {}, flaky) == (400, "no") == api.handle("ann", "f", {}, flaky)
+def crash(b): raise OSError
+try: api.handle("ann", "c", {}, crash)
+except OSError: pass
+else: raise SystemExit("the exception must pass through")
+assert api.handle("ann", "c", {}, work)[0] == 201
+now[0] = 99; assert api.handle("ann", "k", {"a": 1}, work)[1] == "order 1"
+now[0] = 100; assert api.handle("ann", "k", {"a": 9}, work) == (201, "order 6")`, `class Idempotent:
+    def __init__(self, clock, keep=86400):
+        self.clock, self.keep, self.entries = clock, keep, {}
+
+    def handle(self, customer, key, body, work):
+        if key is None:
+            return work(body)
+        entry = self.entries.get((customer, key))
+        if entry and self.clock() - entry["since"] < self.keep:
+            if entry["body"] != body:
+                return 422, "key was used for another request"
+            return entry["result"] or (409, "still running")
+        entry = self.entries[customer, key] = {"body": body, "result": None, "since": self.clock()}
+        try:
+            result = work(body)
+            if result[0] < 500:
+                entry["result"] = result
+            return result
+        finally:
+            if entry["result"] is None:
+                del self.entries[customer, key]`],
+  ["c", "Reconcile", "Write `reconcile(orders, payments, today, grace=1)`. `orders` is a list of `(order_id, cents, status, day)`, `payments` a list of `(payment_id, order_id, cents)`; several payments per order are added up (refunds are negative). Expected: status \"paid\" → sum = cents; every other status → sum = 0. Return a dict with sorted lists of order numbers: `\"unpaid\"`: expected money, but sum 0; `\"wrong amount\"`: expected money, but another sum than 0 and than expected; `\"unexpected\"`: money although none is expected; `\"unknown\"`: payments for an order that does not exist with a sum other than 0. Orders from the last `grace` days (`today - day < grace`) are left out completely, also when they have payments.", `def reconcile(orders, payments, today, grace=1):
+    return {"unpaid": [], "wrong amount": [], "unexpected": [], "unknown": []}`, `orders = [(1, 100, "paid", 1), (2, 200, "paid", 1), (3, 300, "paid", 1), (4, 400, "cancelled", 1), (5, 500, "cancelled", 2),
+          (6, 600, "paid", 9), (7, 700, "paid", 10), (8, 800, "open", 1), (9, 900, "paid", 3)]
+payments = [("a", 1, 100), ("b", 3, 100), ("c", 3, 150), ("d", 4, 400), ("e", 4, -400), ("f", 5, 500), ("g", 99, 70),
+            ("h", 98, 5), ("i", 98, -5), ("j", 9, 450), ("k", 9, 450), ("l", 7, 1)]
+assert reconcile(orders, payments, 10) == {"unpaid": [2, 6], "wrong amount": [3], "unexpected": [5], "unknown": [99]}
+assert reconcile(orders, payments, 10, grace=2)["unpaid"] == [2] and reconcile(orders, payments, 10, grace=0)["wrong amount"] == [3, 7]
+assert reconcile([], [], 1) == {"unpaid": [], "wrong amount": [], "unexpected": [], "unknown": []}
+assert reconcile([(2, 5, "paid", 0), (1, 5, "paid", 0)], [], 5)["unpaid"] == [1, 2]`, `from collections import Counter
+
+def reconcile(orders, payments, today, grace=1):
+    result = {"unpaid": [], "wrong amount": [], "unexpected": [], "unknown": []}
+    received = Counter()
+    for _, order_id, cents in payments:
+        received[order_id] += cents
+    known = set()
+    for order_id, cents, status, day in orders:
+        known.add(order_id)
+        if today - day < grace:
+            continue
+        got = received[order_id]
+        if status == "paid" and got == 0:
+            result["unpaid"].append(order_id)
+        elif status == "paid" and got != cents:
+            result["wrong amount"].append(order_id)
+        elif status != "paid" and got != 0:
+            result["unexpected"].append(order_id)
+    result["unknown"] = [i for i, cents in received.items() if i not in known and cents]
+    return {name: sorted(ids) for name, ids in result.items()}`],
+],
+/* == end sagas-outbox-python == */
 };

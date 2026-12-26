@@ -912,4 +912,213 @@ class PaymentClient:
   cheat: ["Each call: a time limit from measured times. Whole request: a deadline, `asyncio.timeout_at`.","Repeat only what passes (connection, 502, 503, 429) and may happen twice (idempotent, key).","Pause: `random.uniform(0, min(cap, base * 2 ** attempt))`. Few attempts, one layer, a budget.","Breaker: closed → open (fail at once) → half open (one test call). One per target.","Bulkhead: `Semaphore`, own pool, `httpx.Limits`. Refuse the overflow quickly.","Fallback: leave out, old value, later, honest error. Decide beforehand and test it.","Order: fallback(total limit(retry(breaker(bulkhead(limit per attempt(call)))))).","First ask: does the call have to be in the request? Queue, copy of the data, leave out."],
 }),
 /* == end resilience-python == */
+/* == sagas-outbox-python == */
+'sagas-outbox-python': lesson({
+  min: 36,
+  learn: ["Show why writing to a database and sending a message can never be atomic","Build a transactional outbox and its relay with SQL","Make a receiver idempotent with an inbox table","Offer an idempotency key in your own API","Compare choreography and orchestration of a saga","Handle the visible intermediate states, and reconcile"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["db","Order and outbox","database","one transaction"],["relay","Relay","refresh","carries events on"],["in","Receiver and inbox","server","notices doubles"],["saga","Saga","branch","steps and compensation"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two systems, one truth", h: "What if the program dies between two lines?", 
+      p: ["`db.commit()` and in the next line `broker.publish(\"order.placed\")`. If the process dies between the two, the order is there, but no other service hears of it: no parcel, no invoice. If you turn the lines round, the event is out, and then the commit fails: a parcel for an order that does not exist. A `try` around it does not help, since a process that is killed does not execute an `except`.",
+          "This is called the **dual write problem**, and it appears wherever two systems have to agree: database and broker, database and search index, database and payment provider. A transaction reaches only to the border of its own system. Transactions over several systems exist (*two-phase commit*), but brokers and web APIs do not take part in them, and if the coordinator dies, everybody is locked. So we take another way: write to **one** place only, and derive the rest from it, repeatedly, until it is done."],
+      c: ["key","Two systems cannot be written atomically. Write one, and derive the other from it."], on: ["db"], o: {"mem":{"l":"Two systems, one truth","c":["commit, power failure, publish","order without an event","nobody packs, and no error is seen"],"hl":[2]}},
+      f: [["db","mem","good","order without an event"]], note: "db.commit()  ⚡  broker.publish(…)", m: ["commit, power failure, publish","order without an event","nobody packs, and no error is seen"] },
+    { tag: "CONCEPT", n: "The outbox", h: "How do order and event get into one transaction?", 
+      p: ["You do not send the event but **write it into a table** in the same database, within the same transaction as the order. This table is called `outbox`. Now the commit decides about both: either the order and its event exist, or neither. No distributed transaction, no broker needed, only one `INSERT` more. The broker may even be down at this moment; the customer notices nothing of it.",
+          "In the row stand a unique id, the type, the key such as the order number, the contents as JSON, and the time. The content is what others are to receive, so a contract, and not the whole ORM object. With SQLAlchemy you do it in the unit of work: when committing, the events that the aggregates have noted go into the session as `OutboxRow`. Then nobody can forget it. What you must not do is call the broker “additionally, to be faster”, inside the transaction: then you have the old problem again."],
+      c: ["key","Event as a row in the same transaction. One commit decides about both."], on: ["db"], o: {"mem":{"l":"The outbox","c":["INSERT order, INSERT outbox, COMMIT","both or neither","the event cannot be lost any more"],"hl":[2]}},
+      f: [["db","mem","good","both or neither"]], note: "INSERT INTO outbox (id, type, key, body) VALUES (…)", m: ["INSERT order, INSERT outbox, COMMIT","both or neither","the event cannot be lost any more"] },
+    { tag: "CONCEPT", n: "The relay", h: "Who brings the events to the broker?", 
+      p: ["A process of its own, the **relay**, reads the table, publishes, waits for the confirmation of the broker, and marks the row as sent. If it dies between sending and marking, it sends the row again after its restart. So the outbox gives **at least once**, never exactly once. This is fine as long as the receivers know it. More about that in the next step but one.",
+          "Asking the table once a second is quite enough for most, and the load is tiny with a partial index on the open rows. To be quicker, use `LISTEN/NOTIFY` in PostgreSQL as a wake-up call, with asking as a safety net. For large amounts there is *change data capture*: Debezium reads the log of the database and sends each new outbox row on to Kafka, without a relay of your own. Delete sent rows after some days, or keep them in partitions by day that you drop."],
+      c: ["key","Read, send, wait for the confirmation, mark. Sent twice is possible, forgotten is not."], on: ["relay"], o: {"mem":{"l":"The relay","c":["relay sends, dies before marking","row still counts as open","the event goes out a second time"],"hl":[2]}},
+      f: [["relay","mem","good","row still counts as open"]], note: "CREATE INDEX ON outbox (id) WHERE sent_at IS NULL", m: ["relay sends, dies before marking","row still counts as open","the event goes out a second time"], hub: [["kafka","outbox"],["kafka","debezium-cdc"]] },
+    { tag: "PROBLEM", n: "Several relays and the order", h: "What goes wrong with two workers?", 
+      p: ["For safety you run two relays. Both read the same ten rows, and everything goes out twice. `SELECT … FOR UPDATE SKIP LOCKED` helps: each takes rows that nobody else is holding. But now the order is gone. Relay A holds “placed”, relay B sends “cancelled” first. If the order matters, let only one be active at a time, with an *advisory lock*, or divide by key so that all events of an order go to the same relay.",
+          "A second trap is nearly invisible: the numbers. A `BIGSERIAL` is assigned at the INSERT, not at the COMMIT. Transaction 100 takes long, 101 commits first. A relay that remembers “I have got everything up to 101” will **never** see row 100. So do not remember a highest number, but mark each row, `sent_at IS NULL`. Whoever needs positions has to wait until no older transaction is open any more; Debezium reads the log, in which the order of the commits is right."],
+      c: ["warn","Numbers are assigned at INSERT, visible at COMMIT. “Everything after the last id” loses rows. Mark each row."], bad: ["relay"], o: {"mem":{"l":"Several relays and the order","c":["101 is committed before 100","relay remembers 101","100 is never sent"],"hl":[2]}},
+      f: [["relay","mem","bad","relay remembers 101"]], note: "WHERE sent_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 100", m: ["101 is committed before 100","relay remembers 101","100 is never sent"] },
+    { tag: "CONCEPT", n: "The inbox", h: "How does the receiver notice a double?", 
+      p: ["Each event has an id. The receiver has a table `inbox` with this id as primary key. In **one** transaction it inserts the id and does its work. If the id is there already, the INSERT conflicts, and it knows: seen, confirm, done. If its work fails, the id is rolled back too, and the next attempt may try again. The mirror image of the outbox: there event and change together, here change and “seen” together.",
+          "Often it works without a table, if the operation is idempotent by nature: `SET status = 'paid'` may run twice, `points = points + 10` may not. A unique column does the same, such as `UNIQUE (order_id)` on invoices. What is not enough is a check beforehand, `if not exists(id): …`, since two workers may ask at the same time. And if the work lies outside the database, for example a mail, the inbox does not cover it completely; pass on a key there, or accept a rare second mail."],
+      c: ["key","Event id as primary key, in the same transaction as the work. The conflict says: already done."], on: ["in"], o: {"mem":{"l":"The inbox","c":["event 8f1c comes twice","second INSERT: conflict","confirmed without repeating the work"],"hl":[2]}},
+      f: [["in","mem","good","second INSERT: conflict"]], note: "INSERT INTO inbox (event_id) VALUES (:id) ON CONFLICT DO NOTHING", m: ["event 8f1c comes twice","second INSERT: conflict","confirmed without repeating the work"] },
+    { tag: "SOLUTION", n: "Idempotency keys in your API", h: "What if the customer presses twice?", 
+      p: ["The app sends `POST /orders`, the network breaks, and no answer comes. Has the order been placed? The app has to be able to try again without fear. So it creates a random key **before** the first attempt and sends it in the header `Idempotency-Key`, with each repetition the same one. The server stores key, fingerprint of the request, and answer, in the same transaction as the order. If the key comes again, it returns the stored answer.",
+          "Three cases need a decision. The key is known, but the body is different: 422, since the client has a bug. The first request is still running: 409, “come back in a moment”. The first one failed: with a 5xx delete the key, so that another attempt is possible. Keep keys for as long as clients may repeat, commonly 24 hours. A key belongs to one customer, so store both together, or else somebody could read a foreign answer."],
+      c: ["key","The client creates the key before the first attempt. The server stores key, fingerprint and answer together with the order."], on: ["in"], o: {"mem":{"l":"Idempotency keys in your API","c":["same key, second attempt","order already exists","the same answer, no second order"],"hl":[2]}},
+      f: [["in","mem","good","order already exists"]], note: "Idempotency-Key: 5e0c…   →   201 the same order", m: ["same key, second attempt","order already exists","the same answer, no second order"] },
+    { tag: "CONCEPT", n: "A saga", h: "How do you undo over several services?", 
+      p: ["Order, payment and warehouse are three services with three databases. A common transaction does not exist. A **saga** divides the process into local transactions, each of which is committed for itself, and gives each step a **compensation**: reserved → released, collected → refunded. If step three fails, the compensations of the earlier ones run, backwards. The end result is again right, but on the way everybody could see the intermediate state.",
+          "Not every step can be undone. A mail has been read, a parcel is on the lorry. So sort the steps: first those that can be **compensated**, then the one that decides, the *pivot*, usually the payment, and after it only steps that you can **repeat** until they work. Before the pivot you go back, after it only forwards. Whoever orders it like this gets rid of most of the difficult cases. A compensation is not a rollback either, but a new business event: the refund appears on the statement."],
+      c: ["key","Local transactions with a compensation each. Before the pivot backwards, after it only forwards."], on: ["saga"], o: {"mem":{"l":"A saga","c":["reserve, charge, ship","card refused at the pivot","release the goods; after a successful charge ship is repeated until it works"],"hl":[2]}},
+      f: [["saga","mem","good","card refused at the pivot"]], note: "compensatable → pivot → retriable", m: ["reserve, charge, ship","card refused at the pivot","release the goods; after a successful charge ship is repeated until it works"], hub: [["sys","sagas-outbox"]] },
+    { tag: "CONCEPT", n: "Choreography or orchestration", h: "Who holds the threads?", 
+      p: ["**Choreography**: nobody leads. The order announces `OrderPlaced`, the warehouse hears it, reserves, and announces `StockReserved`, the payment hears that. No central place, few dependencies, pleasant with two or three steps. With seven nobody can say any more what the process is; it is spread over five services, and a circle of events is quickly built. For the question “why is order 17 stuck?” you search five logs.",
+          "**Orchestration**: a process manager in the order service holds the state and sends commands: “reserve”, “charge”. The answers come back to it, and it decides. The process can be read in one place, and so can the state of each order. In return this place knows all the others and must not collect their rules. As soon as there is money in it, or more than three steps, I take this. Whether you write it yourself as a state machine with a table or take a durable workflow such as Temporal, is a question of quantity."],
+      c: ["key","Two or three steps: events. More, or money: one place that holds the state."], on: ["saga"], o: {"mem":{"l":"Choreography or orchestration","c":["“why is order 17 stuck?”","choreography: five logs","orchestration: one row"],"hl":[2]}},
+      f: [["saga","mem","good","choreography: five logs"]], note: "saga(order_id=17, state=\"charging\", since=\"12:03\")", m: ["“why is order 17 stuck?”","choreography: five logs","orchestration: one row"],
+      table: [["Question","Choreography","Orchestration"],["where is the process","spread out","in one place"],["who knows whom","listeners know events","the leader knows all"],["suits","2 to 3 steps","many steps, money"]] },
+    { tag: "PROBLEM", n: "Everybody sees the middle", h: "What happens to somebody who looks in between?", 
+      p: ["A database transaction is isolated; a saga is not. Between reserve and charge the last cup is gone, and somebody else reads “sold out”. A minute later the payment fails, and the cup is back. Or: the customer cancels while the saga is still running, and two processes work on the same order at the same time. These are the cases which are forgotten in the drawing on the whiteboard.",
+          "The most important remedy is an honest state: `PENDING` instead of `CONFIRMED`, visible to everybody as “we are checking your order”. This works as a *semantic lock*: whoever wants to change a pending order has to wait or is refused. Second, reserve with an expiry date rather than deduct, so that forgotten reservations free themselves. Third, read the value again before the decisive step, with a version number: is the price still the same? And fourth, calculate so that the order does not matter, `stock = stock - 3` instead of `stock = 7`."],
+      c: ["warn","A saga has no isolation. An honest PENDING state, reservations that expire, and a version check before deciding."], bad: ["saga"], o: {"mem":{"l":"Everybody sees the middle","c":["customer cancels while the payment is running","order is PENDING","409, or noted and done after the saga"],"hl":[2]}},
+      f: [["saga","mem","bad","order is PENDING"]], note: "UPDATE orders SET status = 'CANCELLED' WHERE id = 17 AND status <> 'PENDING'", m: ["customer cancels while the payment is running","order is PENDING","409, or noted and done after the saga"] },
+    { tag: "CONCEPT", n: "When an answer is missing", h: "How does a saga notice that it is stuck?", 
+      p: ["You send “charge” and no answer comes. Not after a minute, not after an hour. So the state needs a time, `waiting_since`, and a job that looks for old ones. What does it do? It must not simply compensate, because perhaps the payment went through. It must not simply repeat either, unless the command has an idempotency key. The right order: send the same command again with the **same key**. If that fails several times, **ask** the other side for the state. And if nobody answers, call a human.",
+          "For that the saga needs a list “needs attention”, with a person who looks at it, and a button to continue. The same goes for compensations: they may not fail, so they are repeated until they work, and if that takes a day, somebody has to know. The most dangerous condition is not the error, but the silence. A metric “oldest saga in the state PENDING” finds more than any log."],
+      c: ["key","Each waiting state has a time limit. Repeat with the same key, ask, call a human."], on: ["saga"], o: {"mem":{"l":"When an answer is missing","c":["no answer to “charge” for 5 minutes","same command, same key","the provider answers with the first result"],"hl":[2]}},
+      f: [["saga","mem","good","same command, same key"]], note: "SELECT * FROM sagas WHERE state LIKE '%ing' AND since < now() - interval '5 min'", m: ["no answer to “charge” for 5 minutes","same command, same key","the provider answers with the first result"] },
+    { tag: "SOLUTION", n: "Reconciliation", h: "How do you know that everything agrees?", 
+      p: ["With all the care, sometimes something will not fit: a bug, a manual change in the database, a provider that loses a webhook. So compare regularly. Every night a job takes all payments of the provider and all paid orders and looks for three things: money without an order, an order without money, and different amounts. For banks this has been normal for centuries, and is called **reconciliation**.",
+          "The result is a list and not an automatic repair, at least at first. If the same case occurs often, automate it. For search indexes and caches it is simpler: there the database is right, and the comparison overwrites the copy. For this you need a clear answer to the question “which system is right for this field?”. Write it down. Two systems that both believe they are right are the actual cause of many problems for which people look for a technology."],
+      c: ["key","Compare every night: only here, only there, different. And say for each field which system is right."], on: ["relay"], o: {"mem":{"l":"Reconciliation","c":["provider: 1204 payments, shop: 1203 paid orders","difference found","one webhook was lost, order 881"],"hl":[2]}},
+      f: [["relay","mem","good","difference found"]], note: "SELECT … FROM payments FULL OUTER JOIN orders USING (order_id) WHERE …", m: ["provider: 1204 payments, shop: 1203 paid orders","difference found","one webhook was lost, order 881"] },
+    { tag: "INTERVIEW", n: "“Order stored, but no event”", h: "Can you draw it step by step?", 
+      p: ["“Two systems cannot be written atomically. So I write the event into an outbox table in the same transaction as the order. A relay reads open rows, publishes with confirmation, and marks them. It can send twice, so each event has an id, and the receiver stores it in an inbox in the same transaction as its work. If the process goes over several services, it is a saga: local transactions with compensations, held by a state in one place. Each waiting state has a time limit. And at night we compare.”",
+          "Further questions: “Why not two-phase commit?” Brokers and HTTP APIs do not take part, and it blocks. “Exactly once?” At least once plus idempotence gives an *effect* that happens once. “How do you keep the order?” One relay per key. “Why not remember the highest id?” Commit order. “Where does the key come from?” From the client, before the first attempt. “What if a compensation fails?” Repeat, then a human."],
+      c: ["key","Dual write → outbox → at least once → inbox → saga → time limits → reconciliation."], on: ["db"], o: {"mem":{"l":"“Order stored, but no event”","c":["“Exactly once?”","delivery: no. Effect: yes","at least once + idempotent receiver"],"hl":[2]}},
+      f: [["db","mem","good","delivery: no. Effect: yes"]], note: "draw: order → outbox → relay → broker → inbox → work", m: ["“Exactly once?”","delivery: no. Effect: yes","at least once + idempotent receiver"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Never write to two systems in a row and hope. Outbox: event and change in one transaction. Relay: at least once, mark each row. Inbox: id and work in one transaction. Your own API takes an idempotency key. Processes over services are sagas: compensate before the pivot, repeat after it. The state is honest and visible, each waiting has a limit, and a nightly comparison finds what slipped through.",
+          "And one more thing: each of these tools is work that you have only because the process goes over a border. If order and stock are in the same database, an ordinary transaction does all of this for free. That is the strongest argument for the modular monolith. In the outbox, by the way, you have collected something of value: a list of everything that has happened. What if that was not the by-product, but the truth itself? That is event sourcing, the last lesson of this module."],
+      c: ["key","One place is written, everything else follows from it, repeatedly and without damage."], on: ["in"], o: {"mem":{"l":"The rules","c":["commit ⚡ publish","outbox, relay, inbox","the event arrives, and works once"],"hl":[2]}},
+      f: [["in","mem","good","outbox, relay, inbox"]], note: "same database? then an ordinary transaction is enough", m: ["commit ⚡ publish","outbox, relay, inbox","the event arrives, and works once"] },
+  ],
+  code: { title: 'PYTHON', name: "outbox_inbox.py", src: `import json, sqlite3, uuid
+
+shop, stock = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")     # two services, two databases
+shop.executescript("""CREATE TABLE orders (id INTEGER PRIMARY KEY, sku TEXT, count INT);
+    CREATE TABLE outbox (id TEXT PRIMARY KEY, body TEXT, sent INT DEFAULT 0);""")
+stock.executescript("""CREATE TABLE items (sku TEXT PRIMARY KEY, count INT CHECK (count >= 0));
+    CREATE TABLE inbox (event_id TEXT PRIMARY KEY);
+    INSERT INTO items VALUES ('cup', 10);""")
+
+class PowerFailure(Exception): pass
+
+def place(order_id, sku, count, fails=False):
+    with shop:                                                              # one transaction for both
+        shop.execute("INSERT INTO orders VALUES (?, ?, ?)", (order_id, sku, count))
+        shop.execute("INSERT INTO outbox (id, body) VALUES (?, ?)", (uuid.uuid4().hex, json.dumps({"sku": sku, "count": count})))
+        if fails: raise PowerFailure
+
+def relay(deliver, dies_before_marking=False):
+    for event_id, body in shop.execute("SELECT id, body FROM outbox WHERE sent = 0 ORDER BY rowid").fetchall():
+        deliver(event_id, json.loads(body))
+        if dies_before_marking: raise PowerFailure
+        with shop: shop.execute("UPDATE outbox SET sent = 1 WHERE id = ?", (event_id,))
+
+def careless(event_id, event):
+    with stock: stock.execute("UPDATE items SET count = count - ? WHERE sku = ?", (event["count"], event["sku"]))
+
+def with_inbox(event_id, event):
+    with stock:                                                             # “seen” and work together
+        new = stock.execute("INSERT INTO inbox VALUES (?) ON CONFLICT DO NOTHING", (event_id,)).rowcount
+        if new: stock.execute("UPDATE items SET count = count - ? WHERE sku = ?", (event["count"], event["sku"]))
+
+def number(db, sql): return db.execute(sql).fetchone()[0]
+
+try: place(16, "cup", 1, fails=True)
+except PowerFailure: pass
+print("after a failure:", number(shop, "SELECT count(*) FROM orders"), "orders,", number(shop, "SELECT count(*) FROM outbox"), "events")
+
+for order_id, receiver in (17, careless), (18, with_inbox):
+    with stock: stock.execute("UPDATE items SET count = 10")
+    place(order_id, "cup", 3)
+    try: relay(receiver, dies_before_marking=True)
+    except PowerFailure: pass
+    relay(receiver)                                                         # restart: the row is still open
+    print(f"{receiver.__name__:10} stock {number(stock, 'SELECT count FROM items')} (7 is right), open events {number(shop, 'SELECT count(*) FROM outbox WHERE sent = 0')}")`, out: `after a failure: 0 orders, 0 events
+careless   stock 4 (7 is right), open events 0
+with_inbox stock 7 (7 is right), open events 0
+` },
+  codes: [{ title: 'PYTHON', name: "saga_state.py", src: `STEPS = [("reserve", "release"), ("charge", None), ("ship", None)]        # charge is the pivot
+PIVOT = "charge"
+
+class Saga:
+    """The state is a row in a table. Every message may come twice or not at all."""
+    def __init__(self, order_id, send):
+        self.order_id, self.send, self.state, self.since, self.undo = order_id, send, "new", 0, []
+
+    def go(self, state, now, command=None):
+        self.state, self.since = state, now
+        if command: self.send(command, key=f"{self.order_id}-{command}")
+
+    def start(self, now): self.go("waiting: reserve", now, "reserve")
+
+    def answer(self, command, ok, now):
+        if self.state != f"waiting: {command}":
+            return "ignored (old or double)"
+        names = [step for step, _ in STEPS] + ["done"]
+        if ok:
+            following = names[names.index(command) + 1]
+            self.undo += [c for step, c in STEPS if step == command and c]
+            if following == "done": self.go("confirmed", now)
+            else: self.go(f"waiting: {following}", now, following)
+        elif names.index(command) > names.index(PIVOT):
+            self.go(self.state, now, command)                             # after the pivot only forwards
+        else:
+            for compensation in reversed(self.undo): self.send(compensation, key=f"{self.order_id}-{compensation}")
+            self.go("cancelled", now)
+        return self.state
+
+    def look(self, now, limit=5):
+        """The job that searches for silence: the same command with the same key."""
+        if self.state.startswith("waiting") and now - self.since >= limit:
+            self.go(self.state, now, self.state.removeprefix("waiting: "))
+
+def play(title, *events):
+    sent = []
+    saga = Saga(17, lambda command, key: sent.append(command))
+    saga.start(0)
+    for event in events:
+        result = saga.look(event) if isinstance(event, int) else saga.answer(*event)
+        if result and "ignored" in result: sent.append("(ignored)")
+    print(f"{title:24} {' '.join(sent):52} {saga.state}")
+
+play("all good", ("reserve", True, 1), ("charge", True, 2), ("ship", True, 3))
+play("card refused", ("reserve", True, 1), ("charge", False, 2))
+play("lorry broken down", ("reserve", True, 1), ("charge", True, 2), ("ship", False, 3), ("ship", True, 9))
+play("answer lost, then twice", ("reserve", True, 1), 4, 7, ("charge", True, 8), ("charge", True, 8), ("ship", True, 9))`, out: `all good                 reserve charge ship                                  confirmed
+card refused             reserve charge release                               cancelled
+lorry broken down        reserve charge ship ship                             confirmed
+answer lost, then twice  reserve charge charge ship (ignored)                 confirmed
+` }, { title: 'PYTHON', name: "relay_postgres.py", norun: true, src: `import asyncio, json
+import aio_pika
+from sqlalchemy import text
+
+TAKE = text("""
+    SELECT id, type, key, body FROM outbox
+    WHERE sent_at IS NULL
+    ORDER BY id LIMIT 100
+    FOR UPDATE SKIP LOCKED""")
+
+async def relay(engine, exchange, wake_up: asyncio.Event):
+    """One active relay keeps the order: the advisory lock belongs to this connection."""
+    async with engine.connect() as leader:
+        await leader.execute(text("SELECT pg_advisory_lock(4711)"))
+        while True:
+            async with engine.begin() as db:
+                rows = (await db.execute(TAKE)).all()
+                for row in rows:
+                    await exchange.publish(                               # waits for the confirmation
+                        aio_pika.Message(json.dumps(row.body).encode(), message_id=str(row.id),
+                                         delivery_mode=aio_pika.DeliveryMode.PERSISTENT),
+                        routing_key=row.type)
+                if rows:
+                    await db.execute(text("UPDATE outbox SET sent_at = now() WHERE id = ANY(:ids)"),
+                                     {"ids": [row.id for row in rows]})
+            if not rows:
+                try:
+                    async with asyncio.timeout(1):                        # NOTIFY wakes us, otherwise ask each second
+                        await wake_up.wait()
+                    wake_up.clear()
+                except TimeoutError:
+                    pass` }],
+  quiz: [["Why does the event go into a table first?",["So that it is committed together with the order","Because a table is faster than a broker","So that it can be edited by hand"],0,"One transaction decides about both. The relay sends it afterwards."],["The relay dies after sending and before marking. What happens?",["The event is lost","The event is sent a second time","The order is rolled back"],1,"At least once. That is why the receiver has an inbox."],["The payment went through, and then shipping fails. What does the saga do?",["It refunds at once","Nothing","It repeats the shipping until it works"],2,"After the pivot it only goes forwards."]],
+  cheat: ["Dual write: commit and publish can never be atomic. Write one place, derive the other.","Outbox: event as a row in the same transaction. Relay: read, send, wait for confirmation, mark.","Not “id > last id”: numbers are assigned at INSERT and visible at COMMIT. Mark rows, `SKIP LOCKED`.","Inbox: `INSERT … ON CONFLICT DO NOTHING` with the event id, in the same transaction as the work.","API: `Idempotency-Key` from the client. Same body: stored answer. Different: 422. Still running: 409.","Saga: compensatable → pivot → retriable. Choreography for 2 to 3 steps, orchestration for more.","Visible state PENDING, reservations with expiry, time limit for each waiting state.","Every night: only here, only there, different. And who is right for which field?"],
+}),
+/* == end sagas-outbox-python == */
 };
