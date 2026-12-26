@@ -1567,235 +1567,6 @@ longest climb with 2000 elements: naive 1998 | by size 0 (0 stays at the top)
   cheat: ["Kahn: count `waits`, take those with 0, cross out, `waits[h] -= 1`; result too short → circle.","“a needs b” is the edge b → a. Stable order: heap instead of deque.","`TopologicalSorter({task: needs}).static_order()`; `CycleError.args[1]` is the circle.","In parallel: `prepare()`, `get_ready()`, `done(x)`, `is_active()`. Limit: the critical path.","Union-find: `while p[x] != x: p[x] = p[p[x]]; x = p[x]`; always join the representatives, small below large.","`union` returns False → the edge closes a circle. Only for undirected graphs, only joining.","Kruskal: `sorted(edges)`, take if `union(a, b)`, n − 1 edges. O(E log E).","Prim: like Dijkstra, but the heap is sorted by the single edge weight."],
 }),
 /* == end topological-union-find == */
-/* == dp-foundations == */
-'dp-foundations': lesson({
-  min: 30,
-  learn: ["Recognise a task for dynamic programming","Get from a slow recursion to a memo in one line","Turn the memo into a table, and the table into two variables","Solve coins, climbing stairs and house robber","Explain why greedy fails at coins","Return the solution itself, not only its value"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["state","State","box","what does f(i) mean?"],["memo","Memo","layers","top-down, remember"],["table","Table","list","bottom-up, fill"],["small","Little memory","trend","only the last values"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "The same question a million times", h: "Why is a short recursion sometimes hopeless?", 
-      p: ["You climb a staircase with one or two steps at a time. In how many ways can you reach step 40? From step n you came either from n − 1 or from n − 2, so `ways(n) = ways(n-1) + ways(n-2)`. Three lines, and right. But for 40 it takes more than 300 million calls. The function asks for `ways(5)` again and again, millions of times, and calculates it anew each time.",
-          "Dynamic programming means: solve each smaller question only once, and remember the answer. There is no more to it. The name is old and says nothing. It frightens many people in interviews, because the solutions look like magic, a table with a strange formula. But nobody finds the table first. There is a safe way: write the slow recursion, add a memory, and only then, if necessary, build a table. In this lesson we walk this way four times."],
-      c: ["key","Solve every smaller question once and remember the answer. That is dynamic programming."], on: ["state"], o: {"mem":{"l":"The same question a million times","c":["ways(40) naive","331,160,281 calls","with memory: 41 different questions"],"hl":[2]}},
-      f: [["state","mem","good","331,160,281 calls"]], note: "ways(n) = ways(n - 1) + ways(n - 2)", m: ["ways(40) naive","331,160,281 calls","with memory: 41 different questions"] },
-    { tag: "CONCEPT", n: "Two signs", h: "How do you recognise such a task?", 
-      p: ["First: the solution is made of solutions to smaller tasks of the same kind. The best way to pay 11 cents consists of one coin and the best way to pay the rest. Second: the smaller tasks overlap, so the same rest appears by many ways. If the second is missing, as in merge sort, where the halves have nothing in common, remembering brings nothing; it is ordinary divide and conquer.",
-          "In the text you hear it by certain words: “in how many ways”, “the smallest number”, “the largest sum”, “is it possible”, together with a sequence of decisions: take or leave, one step or two, cut here or there. If all solutions themselves are to be listed, it is mostly backtracking and not this. And if at each step one choice is surely the best without looking further, greedy is enough. But this must be shown, and we will see how badly it can go wrong."],
-      c: ["key","Smaller tasks of the same kind, and they overlap: count, minimum, maximum, possible or not."], on: ["state"], o: {"mem":{"l":"Two signs","c":["“how many ways”, “fewest”, “largest sum”","decisions, one after the other","think of DP"],"hl":[2]}},
-      f: [["state","mem","good","decisions, one after the other"]], note: "overlap → remember; no overlap → divide and conquer", m: ["“how many ways”, “fewest”, “largest sum”","decisions, one after the other","think of DP"],
-      table: [["Question","Usually"],["how many, how much at best, is it possible?","dynamic programming"],["list all","backtracking"],["one choice is always right","greedy"]] },
-    { tag: "SOLUTION", n: "Three sentences", h: "How do you find the formula?", 
-      p: ["Say three sentences before you write. First the state: “`f(i)` is the number of ways to reach step i.” What does the function give, and what do the parameters mean? If this sentence is unclear, everything after it goes wrong. Second the choice: “the last step was one or two high, so `f(i) = f(i-1) + f(i-2)`.” Look at the last decision only, and go through all possibilities. Third the beginning: `f(0) = 1`, `f(1) = 1`.",
-          "Why is `f(0)` equal to one and not zero? There is exactly one way to do nothing. This is the most frequent mistake when counting: for “in how many ways” the empty case is 1, for “how much at least” it is 0, and for “impossible” infinity or minus infinity. Check the formula by hand with the smallest cases, up to 3 or 4, before you write code. That takes one minute, and saves ten minutes of searching in the table."],
-      c: ["key","State in one sentence, last decision, beginning. Only then write."], on: ["state"], o: {"mem":{"l":"Three sentences","c":["state f(i)","f(i-1) + f(i-2)","f(0) = 1, f(1) = 1"],"hl":[2]}},
-      f: [["state","mem","good","f(i-1) + f(i-2)"]], note: "counting: empty case 1 · minimum: 0 or infinity · possible: True", m: ["state f(i)","f(i-1) + f(i-2)","f(0) = 1, f(1) = 1"] },
-    { tag: "CASE", n: "The memo", h: "How do you make it quick with one line?", 
-      p: ["Write `@cache` from `functools` above the function. Python then remembers for each argument the result, and each question is calculated once. From 300 million calls it becomes about 80. The time is now: number of different states times the work per state. For the stairs n states with a constant amount of work, so O(n). This formula for the cost holds for every solution of this kind, and you can say it immediately.",
-          "Three points to watch. The arguments must be hashable, so tuples, not lists; better still, hand over an index and keep the list outside. The recursion goes n deep, and at about a thousand Python stops. And the memory belongs to the function: if you define it inside the solving function, it disappears with it; a global `@cache` keeps everything for ever, and mixes up the results if it depends on something outside that has changed. So: write the inner function inside, with `@cache` above it."],
-      c: ["key","`@cache` above an inner function with small, hashable arguments. Time = states × work per state."], on: ["memo"], o: {"mem":{"l":"The memo","c":["40 steps","41 states × O(1)","O(n)"],"hl":[2]}},
-      f: [["memo","mem","good","41 states × O(1)"]], note: "from functools import cache", m: ["40 steps","41 states × O(1)","O(n)"] },
-    { tag: "CONCEPT", n: "The table", h: "How do you turn the recursion round?", 
-      p: ["The memo asks from the top: what do I need? The table fills from the bottom: first the smallest cases, then everything that is built on them. `dp[0] = 1`, then for i from 1 to n the same formula. The order must be such that everything on the right side is already there. It is exactly a topological order of the states: `f(i)` needs `f(i-1)`, so go upwards.",
-          "The table has no recursion limit, and is mostly two to five times as fast, because there are no function calls. The memo is easier to find, and calculates only states that are really needed. In an interview begin with the memo, since it comes directly from the formula, and offer the table as the second step. Reserve one place more than needed, `[0] * (n + 1)`, so that index i really means “i steps” or “the first i elements”. That prevents most errors by one."],
-      c: ["key","Same formula, other direction: the smallest cases first. `n + 1` places."], on: ["table"], o: {"mem":{"l":"The table","c":["dp = [1, 1]","2, 3, 5, 8","each value from the two before"],"hl":[2]}},
-      f: [["table","mem","good","2, 3, 5, 8"]], note: "dp = [0] * (n + 1); dp[0] = 1; for i in range(1, n + 1): …", m: ["dp = [1, 1]","2, 3, 5, 8","each value from the two before"],
-      table: [["Point","Memo","Table"],["found","directly from the formula","needs an order"],["depth","recursion limit","none"],["calculates","only what is needed","everything"]] },
-    { tag: "CONCEPT", n: "Only what you still need", h: "When are two variables enough?", 
-      p: ["`f(i)` needs only the two values before it. So why keep the whole table? Two variables are enough: `a, b = b, a + b`. O(n) time, O(1) memory. In Python the two assignments at once are a help here, because the right side is calculated completely before anything is changed. In other languages you need a third variable, and forgetting it is a classic mistake.",
-          "The rule: look how far back the formula reaches. One step back: one variable. Two steps: two. A whole row, as in the tasks of the next lesson: one row. In an interview this is the third step, after memo and table, and often asked as “can you do it with less memory?”. But if the solution itself is wanted, and not only its value, you need the table after all, or at least the decisions, since otherwise you cannot find the way back."],
-      c: ["key","How far back does the formula reach? So much memory is needed, no more."], on: ["small"], o: {"mem":{"l":"Only what you still need","c":["a, b = 1, 1","a, b = b, a + b","1 2 3 5 8 …"],"hl":[2]}},
-      f: [["small","mem","good","a, b = b, a + b"]], note: "for _ in range(n): a, b = b, a + b", m: ["a, b = 1, 1","a, b = b, a + b","1 2 3 5 8 …"] },
-    { tag: "CASE", n: "House robber", h: "How do you decide between taking and leaving?", 
-      p: ["In a row of houses there is money, but you may never take two neighbours. What is the largest sum? The state: `best(i)` is the largest sum from the first i houses. The last decision: house i is left, then it stays at `best(i-1)`; or it is taken, then the one before is forbidden, so `best(i-2) + money`. Take the larger one. This “take or leave” is the most frequent pattern of all, and you will meet it again as the knapsack problem.",
-          "Two variables are enough: `skip, take = max(skip, take), skip + money`. Variations: the houses stand in a circle, so the first and the last are neighbours. Then calculate twice, once without the first, once without the last, and take the larger one. Or they form a tree: for each node give back two values, with it and without it. The tempting idea of taking all even or all odd houses is wrong: with 5, 1, 1, 5 you have to leave two houses in a row."],
-      c: ["key","Take or leave: `max(best(i-1), best(i-2) + money)`."], on: ["table"], o: {"mem":{"l":"House robber","c":["2, 7, 9, 3, 1","2 + 9 + 1 = 12","not 7 + 3"],"hl":[2]}},
-      f: [["table","mem","good","2 + 9 + 1 = 12"]], note: "a, b = 0, 0; for x in money: a, b = b, max(b, a + x)", m: ["2, 7, 9, 3, 1","2 + 9 + 1 = 12","not 7 + 3"] },
-    { tag: "PROBLEM", n: "Greedy and the coins", h: "Why is “always the largest coin” wrong?", 
-      p: ["The coins are 1, 3 and 4, and you have to pay 6 with as few as possible. Greedy takes the largest one: 4, then 1, then 1, three coins. But 3 + 3 are only two. With euro coins greedy works, because they are chosen suitably; with others it does not, and you cannot see it from the outside. It can get even worse: with 3 and 4 greedy takes 4 for 6, and then says “impossible”.",
-          "The state: `f(a)` is the smallest number of coins for the amount a. The last coin was one of the possible ones, so `f(a) = 1 + min(f(a - c))` over all coins c that fit. `f(0) = 0`, and what cannot be paid is infinity. That is `amount` states with as many steps as there are coins, O(amount · coins). In an interview give the counterexample 1, 3, 4 with 6 yourself, before you are asked about greedy. It shows that you have a reason for the table."],
-      c: ["warn","Greedy needs a proof. The coins 1, 3, 4 and the amount 6 refute it."], bad: ["state"], o: {"mem":{"l":"Greedy and the coins","c":["6 with 1, 3, 4","greedy 4 + 1 + 1","better 3 + 3"],"hl":[2]}},
-      f: [["state","mem","bad","greedy 4 + 1 + 1"]], note: "f[a] = 1 + min((f[a - c] for c in coins if c <= a), default=inf)", m: ["6 with 1, 3, 4","greedy 4 + 1 + 1","better 3 + 3"] },
-    { tag: "CASE", n: "In how many ways?", h: "Why does the order of the loops matter?", 
-      p: ["Now not the fewest coins, but the number of ways to pay the amount. 1 + 3 and 3 + 1 should count as the same. If the outer loop runs over the amounts and the inner one over the coins, every order is counted separately. Then the last coin of 4 may be 1 or 3, and both sequences are in it. This is right for the stairs, where the order matters, but wrong for coins.",
-          "Turn the loops round: outside the coins, inside the amounts. Then first all amounts are paid only with coin 1, then coin 3 is added, and so on. In each payment the coins therefore appear in a fixed order, so each combination counts once. Two identical lines, other order, other question. That is one of the most popular traps, and the best way to see it is a tiny example by hand: amount 4 with 1 and 3 gives two combinations, but three sequences."],
-      c: ["key","Coins outside: combinations. Amounts outside: sequences."], on: ["table"], o: {"mem":{"l":"In how many ways?","c":["amount 4, coins 1 and 3","1111, 13, 31: 3 sequences","1111, 13: 2 combinations"],"hl":[2]}},
-      f: [["table","mem","good","1111, 13, 31: 3 sequences"]], note: "for c in coins: for a in range(c, amount + 1): ways[a] += ways[a - c]", m: ["amount 4, coins 1 and 3","1111, 13, 31: 3 sequences","1111, 13: 2 combinations"] },
-    { tag: "CASE", n: "The solution itself", h: "How do you get the coins and not only their number?", 
-      p: ["The value says “two coins”, but which ones? Note at each state which decision was the best: `last[a] = c`. At the end go back from the goal: take `last[6]`, that is 3, go to amount 3, take `last[3]`, that is 3, go to 0, done. This is the same technique as `came_from` with shortest ways, and that is no accident: states are nodes, decisions are edges, and we are looking for the shortest way through a graph without circles.",
-          "You can also do it without a second table: go back and check which decision leads to exactly this value, `f[a] == f[a - c] + 1`. This saves memory and costs a little time. Do not store whole lists in each cell; it is convenient, but copying makes O(n²) out of O(n). And if there are several best solutions, say which one your code gives, or ask whether a certain one is wanted."],
-      c: ["key","Note the decision at each state, and at the end go back from the goal."], on: ["table"], o: {"mem":{"l":"The solution itself","c":["last[6] = 3, last[3] = 3, 0","back from the goal","[3, 3]"],"hl":[2]}},
-      f: [["table","mem","good","back from the goal"]], note: "while a: out.append(last[a]); a -= last[a]", m: ["last[6] = 3, last[3] = 3, 0","back from the goal","[3, 3]"] },
-    { tag: "CONCEPT", n: "The longest increasing one", h: "What if the last element belongs to the state?", 
-      p: ["In `10, 9, 2, 5, 3, 7, 101` the longest increasing subsequence is 2, 5, 7, 101, length 4; you may leave out elements but not change the order. “The best within the first i” is not enough as a state, because you do not know which element is the last, and so not what may follow. So: `f(i)` is the length of the longest one that **ends** at i. Then `f(i) = 1 + max(f(j))` over all smaller elements before it. O(n²).",
-          "This is an important trick: if the formula does not work out, some information is missing in the state. Add it. The same idea solves the largest sum of a connected part, known as Kadane’s algorithm: “the best sum that ends here” is either the element alone, or added to the one before. For the subsequence there is also O(n log n) with `bisect`: keep for each length the smallest possible last element. It is short, but nobody finds it without having seen it once."],
-      c: ["key","If the formula does not work out, the state lacks something. Often “ends exactly here” helps."], on: ["small"], o: {"mem":{"l":"The longest increasing one","c":["f(i) = best that ends at i","1 + max(f(j)) with a[j] < a[i]","answer: max over all"],"hl":[2]}},
-      f: [["small","mem","good","1 + max(f(j)) with a[j] < a[i]"]], note: "cur = max(x, cur + x) # Kadane: largest sum that ends here", m: ["f(i) = best that ends at i","1 + max(f(j)) with a[j] < a[i]","answer: max over all"] },
-    { tag: "PROBLEM", n: "Typical mistakes", h: "Where does it go wrong?", 
-      p: ["The state is not said clearly, and in the middle of the code its meaning changes. The empty case is 0 where it should be 1. `min` over nothing raises a ValueError, so `default=inf`. Infinity is returned at the end instead of -1 or `None`. The table has n places instead of n + 1. The memory has a list as an argument, and `TypeError: unhashable type` appears. Or a parameter is missing in the state, and different situations share one result: that is the worst one, because it gives wrong answers without an error.",
-          "A good protection: write the slow, obviously right recursion as well, and compare both on many small random inputs. In an interview two examples by hand are enough. And ask about the size: `amount` up to 10,000 is fine, up to 10¹² no table is possible. The cost depends on the value of the number and not on its length. This is called pseudo-polynomial, and a good candidate mentions it."],
-      c: ["warn","If something is missing in the state, the memo mixes different situations: wrong, without an error."], bad: ["memo"], o: {"mem":{"l":"Typical mistakes","c":["amount = 10¹²","table with 10¹² places","impossible: look for another idea"],"hl":[2]}},
-      f: [["memo","mem","bad","table with 10¹² places"]], note: "assert all(fast(x) == slow(x) for x in small_random_inputs)", m: ["amount = 10¹²","table with 10¹² places","impossible: look for another idea"] },
-    { tag: "INTERVIEW", n: "A task aloud", h: "“Fewest coins for this amount.”", 
-      p: ["“May I use each coin any number of times? Is there always a solution?” Then the counterexample to greedy: 1, 3, 4 for 6. Then the three sentences: “f(a) is the smallest number of coins for exactly a. The last coin is one of c, so f(a) is 1 plus the minimum of f(a − c). f(0) is 0, what is impossible is infinity.” Now the formula stands, and the rest is typing. Say the cost before the code: amount times number of coins.",
-          "Then write the version you are safer with. For most people it is the memo. Test 6 with 1, 3, 4, then 0, then an impossible one. “Large amounts?” The memo reaches the recursion limit, so the table. “Which coins?” Note the last one and go back. If you get stuck, do not look for the formula, but ask: what was the last decision, and what is left after it? This question opens nearly every one of these tasks."],
-      c: ["key","Refute greedy, say the three sentences, name the cost, then write."], on: ["state"], o: {"mem":{"l":"A task aloud","c":["what was the last decision?","what is left after it?","the formula"],"hl":[2]}},
-      f: [["state","mem","good","what is left after it?"]], note: "O(amount · len(coins)) time, O(amount) memory", m: ["what was the last decision?","what is left after it?","the formula"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["Two signs: smaller tasks of the same kind, and they overlap. Three sentences: what does the state mean, what was the last decision, where does it begin? Then memo with `@cache`, then the table from small to large, then only as much memory as the formula reaches back. Time is always the number of states times the work per state.",
-          "Patterns of this lesson: sum of the possibilities for counting, minimum over the last coin, take or leave, “ends exactly here”. When counting combinations, the coins run in the outer loop. Greedy needs a proof. Whoever wants the solution itself notes the decisions, and goes back from the goal. In the next lesson the state gets two dimensions, for two texts or for weight and value; the way to the solution stays the same."],
-      c: ["key","State, last decision, beginning. Memo, table, little memory. In this order."], on: ["state"], o: {"mem":{"l":"The rules","c":["slow recursion","@cache","table, then two variables"],"hl":[2]}},
-      f: [["state","mem","good","@cache"]], note: "test: 0, 1, impossible, and against the slow version", m: ["slow recursion","@cache","table, then two variables"],
-      table: [["Pattern","Formula"],["count ways","f(i-1) + f(i-2)"],["fewest coins","1 + min f(a - c)"],["take or leave","max(f(i-1), f(i-2) + x)"],["ends here","max(x, f(i-1) + x)"]] },
-  ],
-  code: { title: 'PYTHON', name: "stairs.py", src: `from functools import cache
-
-calls = 0
-def slow(n):
-    global calls
-    calls += 1
-    return 1 if n < 2 else slow(n - 1) + slow(n - 2)
-print("slow:  ", slow(20), "with", calls, "calls")
-
-def memo(n):
-    count = 0
-    @cache
-    def f(i):
-        nonlocal count
-        count += 1
-        return 1 if i < 2 else f(i - 1) + f(i - 2)
-    return f(n), count
-print("memo:  ", memo(20)[0], "with", memo(20)[1], "calculated states")
-
-def table(n):
-    dp = [1] * (n + 1)
-    for i in range(2, n + 1):
-        dp[i] = dp[i - 1] + dp[i - 2]
-    return dp[n]
-
-def two(n):
-    a, b = 1, 1
-    for _ in range(n):
-        a, b = b, a + b
-    return a
-print("table: ", table(20), "| two variables:", two(20))
-print("40 steps:", two(40), "ways, naive", 2 * two(40) - 1, "calls")
-try:
-    memo(10_000)
-except RecursionError:
-    print("memo(10000): RecursionError | two variables: a number with", len(str(two(10_000))), "digits")`, out: `slow:   10946 with 21891 calls
-memo:   10946 with 21 calculated states
-table:  10946 | two variables: 10946
-40 steps: 165580141 ways, naive 331160281 calls
-memo(10000): RecursionError | two variables: a number with 2090 digits
-` },
-  codes: [{ title: 'PYTHON', name: "coins.py", src: `from math import inf
-
-def greedy(coins, amount):
-    out = []
-    for c in sorted(coins, reverse=True):
-        while c <= amount:
-            out.append(c)
-            amount -= c
-    return out if amount == 0 else None
-
-def fewest(coins, amount):
-    f, last = [0] + [inf] * amount, [0] * (amount + 1)
-    for a in range(1, amount + 1):
-        for c in coins:
-            if c <= a and f[a - c] + 1 < f[a]:
-                f[a], last[a] = f[a - c] + 1, c          # note the decision
-    if f[amount] == inf:
-        return None
-    out = []
-    while amount:                                        # and go back from the goal
-        out.append(last[amount])
-        amount -= last[amount]
-    return out
-
-for coins, amount in [((1, 3, 4), 6), ((3, 4), 6), ((1, 5, 10, 25), 63), ((5, 10), 3), ((1,), 0)]:
-    print(f"{amount:3} with {coins}: greedy {greedy(coins, amount)}, best {fewest(coins, amount)}")
-
-def combinations(coins, amount):
-    ways = [1] + [0] * amount
-    for c in coins:                                      # coins outside: each selection once
-        for a in range(c, amount + 1):
-            ways[a] += ways[a - c]
-    return ways[amount]
-
-def sequences(coins, amount):
-    ways = [1] + [0] * amount
-    for a in range(1, amount + 1):                       # amounts outside: every order counts
-        ways[a] = sum(ways[a - c] for c in coins if c <= a)
-    return ways[amount]
-print("4 with 1 and 3:", combinations((1, 3), 4), "combinations,", sequences((1, 3), 4), "sequences")
-print("1 euro in cents:", combinations((1, 2, 5, 10, 20, 50, 100), 100), "combinations")`, out: `  6 with (1, 3, 4): greedy [4, 1, 1], best [3, 3]
-  6 with (3, 4): greedy None, best [3, 3]
- 63 with (1, 5, 10, 25): greedy [25, 25, 10, 1, 1, 1], best [1, 1, 1, 10, 25, 25]
-  3 with (5, 10): greedy None, best None
-  0 with (1,): greedy [], best []
-4 with 1 and 3: 2 combinations, 3 sequences
-1 euro in cents: 4563 combinations
-` }, { title: 'PYTHON', name: "rows_of_numbers.py", src: `import random
-from bisect import bisect_left
-from itertools import combinations
-
-def rob(money):
-    a, b = 0, 0                                          # best up to the one before last, and up to the last
-    for x in money:
-        a, b = b, max(b, a + x)
-    return b
-
-def rob_circle(money):
-    return max(rob(money[1:]), rob(money[:-1])) if len(money) > 1 else sum(money)
-
-def rob_slow(money):                                     # obviously right, only for small lists
-    n = range(len(money))
-    return max(sum(money[i] for i in s) for k in range(len(money) + 1) for s in combinations(n, k)
-               if all(b - a > 1 for a, b in zip(s, s[1:])))
-
-print("houses:", rob([2, 7, 9, 3, 1]), rob([5, 1, 1, 5]), "| in a circle:", rob_circle([5, 1, 1, 5]))
-rng = random.Random(0)
-tests = [[rng.randrange(20) for _ in range(rng.randrange(9))] for _ in range(200)]
-print("200 random tests against the slow one:", all(rob(t) == rob_slow(t) for t in tests))
-
-def lis(a):                                              # f[i]: the longest one that ends at i
-    f, before = [1] * len(a), [None] * len(a)
-    for i, x in enumerate(a):
-        for j in range(i):
-            if a[j] < x and f[j] + 1 > f[i]:
-                f[i], before[i] = f[j] + 1, j
-    i, out = max(range(len(a)), key=f.__getitem__, default=None), []
-    while i is not None:
-        out.append(a[i])
-        i = before[i]
-    return out[::-1]
-
-def lis_length(a):                                       # O(n log n)
-    ends = []                                            # ends[k]: smallest last element for length k + 1
-    for x in a:
-        i = bisect_left(ends, x)
-        ends[i:i + 1] = [x]
-    return len(ends)
-a = [10, 9, 2, 5, 3, 7, 101, 18]
-print("longest increasing:", lis(a), "| length with bisect:", lis_length(a))
-
-def best_part(a):                                        # Kadane
-    best = cur = a[0]
-    for x in a[1:]:
-        cur = max(x, cur + x)
-        best = max(best, cur)
-    return best
-print("largest sum of a part:", best_part([-2, 1, -3, 4, -1, 2, 1, -5, 4]), best_part([-3, -1, -2]))`, out: `houses: 12 10 | in a circle: 6
-200 random tests against the slow one: True
-longest increasing: [2, 5, 7, 101] | length with bisect: 4
-largest sum of a part: 6 -1
-` }],
-  quiz: [["What costs a solution with a memo?",["Number of different states times the work per state","Always O(n²)","As much as the recursion without memo"],0,"Each state is calculated once. This formula holds for the table too."],["Coins 1, 3, 4 and the amount 6. What does “always the largest” give?",["2 coins, the best solution","3 coins, but 2 are possible","No solution"],1,"4 + 1 + 1 against 3 + 3. Greedy needs a proof."],["You count ways to pay. The coins run in the inner loop, the amounts outside. What do you count?",["Combinations","Only the shortest one","Sequences: 1 + 3 and 3 + 1 separately"],2,"For combinations the coins must be outside."]],
-  cheat: ["Signs: smaller tasks of the same kind that overlap; “how many”, “fewest”, “largest”, “possible?”.","Three sentences: state f(i) means …; the last decision was …; it begins with ….","Memo: `@cache` above an inner function, hashable arguments. Time = states × work.","Table: `[…] * (n + 1)`, from small to large. Memory: as far as the formula reaches back.","Fewest coins: `f[a] = 1 + min(f[a - c])`, `f[0] = 0`, impossible = inf. Greedy: wrong for 1, 3, 4.","Counting: `ways[0] = 1`; coins outside = combinations, amounts outside = sequences.","Take or leave: `a, b = b, max(b, a + x)`. Kadane: `cur = max(x, cur + x)`.","Solution itself: note `last[state]`, go back from the goal."],
-}),
-/* == end dp-foundations == */
 /* == dp-advanced == */
 'dp-advanced': lesson({
   min: 32,
@@ -2040,6 +1811,236 @@ grid: 7
   cheat: ["Two values in the state = table. Draw it small: which neighbours does a cell need?","Knapsack: `max(best[i-1][w], best[i-1][w-g] + v)`. O(n · W).","One row: `range(W, g-1, -1)` = each once, `range(g, W+1)` = any number of times.","Reach a sum: `bits |= bits << x`, then `bits >> s & 1`.","LCS: equal → diagonal + 1, otherwise max(above, left). Row and column 0 are 0.","Edit distance: equal → diagonal, otherwise 1 + min(replace ↖, delete ↑, insert ←). Edges i and j.","Section: `min(go(i,k) + go(k,j) for k …) + price`, fill by length, O(n³). Parts disturb each other → ask about the last step.","Set as bits: `mask | 1 << k`, `mask >> k & 1`, up to about n = 20."],
 }),
 /* == end dp-advanced == */
+/* == greedy-intervals == */
+'greedy-intervals': lesson({
+  min: 28,
+  learn: ["Say what a greedy solution is and when it is allowed","Prove it in three sentences by exchanging","Merge, insert and count overlapping intervals","Choose as many appointments as possible: sort by end","Look for a counterexample before you write","Decide between sorting by start and by end"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["greedy","Greedy","trend","take the best now"],["proof","Proof","scale","by exchange"],["merge","Merging","box","sorted by start"],["pick","Choosing","list","sorted by end"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Never look back", h: "When may you simply take the best thing now?", 
+      p: ["You have one room and many requests for it, each with a start and an end. How do you accept as many as possible? You could try all selections, or build a table. But there is a solution with one sentence: always take the one that ends first, and leave out everything that overlaps with it. No table, no going back, sorted once and gone through once. Such a method is called greedy: at each step it takes what looks best now, and never changes its mind.",
+          "Greedy solutions are short and quick, and that is exactly their danger. In the lesson on coins the greedy idea was wrong, and nobody noticed it from the code. So this lesson has two halves. The one is a family of tasks about intervals that you will meet constantly, in interviews as well as in calendars and logs. The other is the question of how you know that greedy is right: with a counterexample if it is not, and with an exchange if it is."],
+      c: ["key","Greedy takes the best now and never looks back. Quick, but only right with a reason."], on: ["greedy"], o: {"mem":{"l":"Never look back","c":["earliest end first","leave out what overlaps","most appointments"],"hl":[2]}},
+      f: [["greedy","mem","good","leave out what overlaps"]], note: "O(n log n) for sorting, then one walk", m: ["earliest end first","leave out what overlaps","most appointments"] },
+    { tag: "CONCEPT", n: "Do they overlap?", h: "How do you compare two intervals?", 
+      p: ["An interval has a start and an end. Two of them, a and b, overlap if each begins before the other one ends: `a.start < b.end and b.start < a.end`. Many people try to list all cases, begins before, lies inside, stands out at the back, and forget one. The other way round is easier: they do not overlap if one ends before the other begins. The condition above is exactly the opposite of it.",
+          "And what if one ends at 10 and the other begins at 10? For meetings this is no conflict: half-open intervals, `[start, end)`, the end does not belong to it. For days of a hotel booking or for numbers “from 1 to 5, both included” it may be one, and then it says `<=`. Ask about this, in every task of this kind, because a single character decides about the result. In Python code half-open is the custom, like `range` and slices, and it makes lengths simple: `end - start`."],
+      c: ["key","Overlap: each begins before the other ends. Ask whether touching counts."], on: ["merge"], o: {"mem":{"l":"Do they overlap?","c":["9–10 and 10–11","9 < 11 and 10 < 10?","no: no conflict"],"hl":[2]}},
+      f: [["merge","mem","good","9 < 11 and 10 < 10?"]], note: "overlap = a_start < b_end and b_start < a_end", m: ["9–10 and 10–11","9 < 11 and 10 < 10?","no: no conflict"] },
+    { tag: "SOLUTION", n: "Merge", h: "How do you turn overlapping ones into one?", 
+      p: ["Sort by start. Then only the last merged interval can overlap with the next one: everything before it ended earlier. So go through: if the next one begins before or at the end of the last, extend it, otherwise begin a new one. When extending take `max(end, new_end)`, for the next one can lie completely inside. Whoever simply takes the new end makes a long interval short; that is the classic mistake here.",
+          "Why is one comparison with the last one enough? Because of the sorting: all that follow begin later still. If the current one does not touch the last block, nobody after it will. This thought, “after sorting only the neighbour counts”, carries nearly the whole family. The cost is O(n log n) for sorting and O(n) for the walk. Free times are the gaps between the merged blocks. So the calendars of several people: throw all together, merge, and read off the gaps."],
+      c: ["key","Sort by start, compare only with the last block, and extend with `max`."], on: ["merge"], o: {"mem":{"l":"Merge","c":["1–8, 2–4","2 ≤ 8: overlaps","1–max(8, 4) = 1–8"],"hl":[2]}},
+      f: [["merge","mem","good","2 ≤ 8: overlaps"]], note: "if out and s <= out[-1][1]: out[-1][1] = max(out[-1][1], e) else: out.append([s, e])", m: ["1–8, 2–4","2 ≤ 8: overlaps","1–max(8, 4) = 1–8"] },
+    { tag: "CASE", n: "As many as possible", h: "Which appointment do you take first?", 
+      p: ["One room, many requests, as many as possible are to take place. Which rule? The one that begins first may last all day. The shortest one may lie across the border of two others, and prevent both. The one with the fewest conflicts sounds clever, and is wrong too. Right is: the one that ends first. It leaves the most time for the rest, and that is the only thing that counts for the future.",
+          "So sort by end, remember the end of the last accepted one, and accept each that begins at or after it. Four lines. The same solution answers “how many must be removed so that nothing overlaps?”: all minus accepted ones. And “with how few arrows do you hit all balloons?”: shoot at the end of the first one, everything that it hits is done. If the appointments bring different amounts of money, however, greedy is over. Then it needs a table: take it or leave it, with `bisect` for the last one that fits before."],
+      c: ["key","Sort by end, take what begins at or after the last end. Only right if all count the same."], on: ["pick"], o: {"mem":{"l":"As many as possible","c":["1–4, 3–5, 5–7","take 1–4, 3–5 overlaps, take 5–7","2"],"hl":[2]}},
+      f: [["pick","mem","good","take 1–4, 3–5 overlaps, take 5–7"]], note: "for s, e in sorted(items, key=lambda x: x[1]): if s >= last: count += 1; last = e", m: ["1–4, 3–5, 5–7","take 1–4, 3–5 overlaps, take 5–7","2"] },
+    { tag: "CONCEPT", n: "The proof by exchange", h: "How do you know that it is right?", 
+      p: ["Three sentences are enough. First: take any best solution, and look at its first appointment. Second: replace it by the one that ends first of all. Nothing that comes afterwards is disturbed, because the new one ends no later than the old one. So the solution still has the same number. Third: therefore there is a best solution that begins with our choice, and for the rest the same thing holds again.",
+          "This pattern works for almost every greedy proof: “take a best solution, exchange its choice for mine, show that it does not get worse.” If the exchange does not succeed, you have mostly found a counterexample in the same moment. Try it with “the shortest one first”: replace the first appointment by the shortest one, and suddenly it can overlap with two others. In an interview nobody expects formal mathematics. But these three sentences distinguish somebody who knows from somebody who hopes."],
+      c: ["key","Take a best solution, exchange its first choice for yours, show that nothing gets worse."], on: ["proof"], o: {"mem":{"l":"The proof by exchange","c":["best solution: A, X, Y","replace A by the one with the earliest end","still allowed, same number"],"hl":[2]}},
+      f: [["proof","mem","good","replace A by the one with the earliest end"]], note: "end(mine) <= end(A) <= start(X)", m: ["best solution: A, X, Y","replace A by the one with the earliest end","still allowed, same number"] },
+    { tag: "PROBLEM", n: "The counterexample", h: "How do you find out quickly that greedy is wrong?", 
+      p: ["Greedy ideas sound convincing, so test them before you write. Build small cases on purpose: two against one, a very long one, a very short one in the middle, equal values. For “shortest first”: 1–5, 4–7, 6–10. The shortest is 4–7, and it blocks both others, 1 instead of 2. For “most valuable first” one expensive thing against two medium ones. For “the largest coin first” 1, 3, 4 with 6.",
+          "At the computer it is even simpler: write the slow, certainly right solution over all subsets, and compare with thousands of small random cases. If greedy is wrong, the difference mostly appears within a second, and you have a counterexample for free. If nothing appears, this is no proof, but a good reason to look for one. If you cannot decide in an interview, say so openly: “I suspect greedy, let me look for a counterexample.” This is what experienced people do."],
+      c: ["warn","“It sounds sensible” is no reason. Look for a counterexample: two small ones against a large one."], bad: ["proof"], o: {"mem":{"l":"The counterexample","c":["1–5, 4–7, 6–10","shortest first: 1","earliest end: 2"],"hl":[2]}},
+      f: [["proof","mem","bad","shortest first: 1"]], note: "for case in random_small_cases: assert greedy(case) == brute_force(case)", m: ["1–5, 4–7, 6–10","shortest first: 1","earliest end: 2"],
+      table: [["Rule","Counterexample"],["earliest start","0–9, 1–2, 3–4"],["shortest first","1–5, 4–7, 6–10"],["largest coin","1, 3, 4 with 6"]] },
+    { tag: "CASE", n: "How many at the same time?", h: "What is the largest number of overlaps?", 
+      p: ["How many rooms, how many servers, how many people in the shop at most? You know the solution with a heap from the lesson on heaps. Here is the second one: do not look at intervals but at events. Each start is +1, each end is −1. Sort all events by time, and add them up; the highest value on the way is the answer. This is called a sweep line: a line moves over the time and only stops where something changes.",
+          "With equal times the order decides. If 10 as the end and 10 as the start is no conflict, −1 has to come before +1. In Python this happens by itself if you sort pairs `(time, change)`, since −1 is smaller than +1. If touching does count, sort it the other way round. The method can do much more than count: with the amount instead of ±1 you get the load over time, and with small whole numbers a difference array is enough, without sorting."],
+      c: ["key","Start +1, end −1, sort, running sum. The highest value is the answer."], on: ["merge"], o: {"mem":{"l":"How many at the same time?","c":["9 +1, 9 +1, 10 −1, 10 +1, 11 −1, 12 −1","1 2 1 2 1 0","2 rooms"],"hl":[2]}},
+      f: [["merge","mem","good","1 2 1 2 1 0"]], note: "best = max(accumulate(d for _, d in sorted(events)), default=0)", m: ["9 +1, 9 +1, 10 −1, 10 +1, 11 −1, 12 −1","1 2 1 2 1 0","2 rooms"] },
+    { tag: "CASE", n: "Insert and intersect", h: "What if the lists are sorted already?", 
+      p: ["A sorted list without overlaps, and one new interval is added. Do not sort again: three parts. All that end before the new one begins stay as they are. All that overlap are swallowed: the smallest start, the largest end. The rest stays again. O(n) in one walk. With `bisect` you find the borders in O(log n), but putting it into the list still costs O(n), so it is mostly not worth it.",
+          "Two sorted lists, when are both free at the same time? Two pointers: the common part of two intervals is `max(starts)` to `min(ends)`, if that is not empty. Then the one that ends first moves on, since it cannot meet anything else any more. That is again a greedy choice, with an obvious reason. The same thought helps for differences: which times remain if you take away the bookings from the opening hours? In all of them it helps to draw the bars on paper first."],
+      c: ["key","Common part: `max` of the starts, `min` of the ends. Then the one that ends first moves on."], on: ["merge"], o: {"mem":{"l":"Insert and intersect","c":["1–5 and 3–8","max(1, 3), min(5, 8)","3–5"],"hl":[2]}},
+      f: [["merge","mem","good","max(1, 3), min(5, 8)"]], note: "lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1]); if lo < hi: out.append((lo, hi))", m: ["1–5 and 3–8","max(1, 3), min(5, 8)","3–5"] },
+    { tag: "CASE", n: "How far do I get?", h: "Which greedy tasks have nothing to do with intervals?", 
+      p: ["In a list each number says how far you may jump at most from there. Do you reach the end? You need no table: remember the furthest place that can be reached so far, and go through the list. If you stand at a place behind it, it is over. For the fewest jumps you count one each time the reach of the last jump is used up. Secretly this is about intervals again: from each place one goes to i + a[i], and you cover a line with as few as possible.",
+          "Another classic are petrol stations on a round trip: at each one you get fuel, up to the next one you use some. If the sum is negative, it is impossible. Otherwise go through and add up; as soon as the tank is negative, no place so far can be the start, so begin anew behind it. Why? Whoever reached a place in between arrived there with at least 0 in the tank, and failed nevertheless. That is a reason in one sentence, and with it O(n²) becomes O(n)."],
+      c: ["key","Remember only the furthest reach, or the running sum, and say why nothing else counts."], on: ["greedy"], o: {"mem":{"l":"How far do I get?","c":["[2, 3, 1, 1, 4]","reach 2, then 4","end reached with 2 jumps"],"hl":[2]}},
+      f: [["greedy","mem","good","reach 2, then 4"]], note: "for i, x in enumerate(a): if i > reach: return False; reach = max(reach, i + x)", m: ["[2, 3, 1, 1, 4]","reach 2, then 4","end reached with 2 jumps"] },
+    { tag: "CONCEPT", n: "Sort by what?", h: "How do you find the right key?", 
+      p: ["Mostly the art lies in the sorting key. Try the candidates: start, end, length, value, value per weight, latest possible time. An example: tasks with a duration and a deadline, one after the other, the largest delay is to be as small as possible. Sort by deadline; the duration plays no part. Proof by exchange: if two neighbours stand in the wrong order, swapping them never makes the worst delay larger.",
+          "This exchange of two neighbours gives you the key by itself. Write down what is better, a before b or b before a, and simplify. For waiting times: a before b costs b the duration of a, so short ones first. For the largest number made of several numbers: compare `a + b` with `b + a` as text; that needs `functools.cmp_to_key`, because it cannot be written as a simple key. If the comparison does not simplify to a rule per element, greedy is probably not the right tool."],
+      c: ["key","Compare two neighbours: when is a before b better? This gives the sorting key."], on: ["pick"], o: {"mem":{"l":"Sort by what?","c":["“3” and “30”","330 > 303","3 before 30"],"hl":[2]}},
+      f: [["pick","mem","good","330 > 303"]], note: "sorted(map(str, nums), key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))", m: ["“3” and “30”","330 > 303","3 before 30"],
+      table: [["Goal","Sort by"],["as many as possible","end"],["merge, rooms","start"],["smallest largest delay","deadline"],["smallest total waiting time","duration"]] },
+    { tag: "THEORY", n: "Greedy or a table?", h: "Where is the border?", 
+      p: ["Both build a solution step by step. Greedy knows the right choice at once, and follows one way; the table compares all choices. So greedy is a special case with a proof. Small changes to the task are enough to cross the border: objects that may be cut, greedy; whole ones, table. All appointments count the same, greedy; with different values, table. Euro coins, greedy; any coins, table.",
+          "You already know greedy algorithms with a proof: Dijkstra takes the nearest one, Kruskal the cheapest edge, and Huffman coding, which makes files smaller, always puts the two rarest characters together. And sometimes greedy is right although it is not the best: for tasks that nobody can solve exactly in reasonable time, such as distributing jobs evenly, or the shortest round trip, it gives a good solution quickly. Then you should say that it is an approximation, and measure how good it is."],
+      c: ["key","A small change in the task turns greedy into a table. Check the proof anew each time."], on: ["proof"], o: {"mem":{"l":"Greedy or a table?","c":["appointments, all equal: greedy","with prices: table + bisect","the proof fails at the exchange"],"hl":[2]}},
+      f: [["proof","mem","good","with prices: table + bisect"]], note: "best[i] = max(best[i - 1], price + best[bisect_right(ends, start)])", m: ["appointments, all equal: greedy","with prices: table + bisect","the proof fails at the exchange"] },
+    { tag: "CASE", n: "In real work", h: "Where do intervals appear?", 
+      p: ["Calendars and room bookings, shifts, validity of prices, blocks in log files, IP ranges, sections of a genome, marked passages in a text. In a database a booking must not overlap with any other. The query is the one from the beginning: `WHERE start < :end AND \"end\" > :start`. But first asking and then inserting is a race: two requests may both see a free room. PostgreSQL can forbid it itself, with an exclusion constraint over ranges.",
+          "Time brings traps of its own. Store moments in UTC, and appointments in the future together with the time zone, because rules can change. On the day the clocks change a day has 23 or 25 hours. Decide on half-open intervals everywhere: “valid from 1 March until 1 April” has no gap and no overlap with the next one, while “until 31 March, 23:59:59” leaves a hole of one second, through which sooner or later something falls."],
+      c: ["key","Half-open everywhere, UTC for moments, and let the database forbid overlaps."], on: ["merge"], o: {"mem":{"l":"In real work","c":["price A until 1 April, price B from 1 April","[start, end)","no gap, no overlap"],"hl":[2]}},
+      f: [["merge","mem","good","[start, end)"]], note: "EXCLUDE USING gist (room WITH =, during WITH &&)", m: ["price A until 1 April, price B from 1 April","[start, end)","no gap, no overlap"] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“What is the smallest number of meetings we must cancel?”", 
+      p: ["“Does it count as an overlap if one ends at 10 and the next begins at 10? I assume no. Are all meetings equally important? Good.” Then turn it round: “To cancel as few as possible means to keep as many as possible.” This turn is half the solution. “First idea: the shortest ones first. Counterexample: a short one in the middle, over two long ones. So by end: the one that ends first leaves the most room.”",
+          "Then the proof in three sentences, then four lines, then the test: empty, one, all the same, one inside another, touching. O(n log n). And the follow-ups: “What if they have different values?” Table with `bisect`. “How many rooms so that nobody has to cancel?” Sweep line or heap. “They arrive one after the other, and you must decide at once?” Then nobody can guarantee the best solution. You see how one task leads through the whole lesson."],
+      c: ["key","Turn the question round, refute the wrong rule, prove the right one, then four lines."], on: ["pick"], o: {"mem":{"l":"A task aloud","c":["cancel as few as possible","keep as many as possible","n − kept"],"hl":[2]}},
+      f: [["pick","mem","good","keep as many as possible"]], note: "return len(items) - kept", m: ["cancel as few as possible","keep as many as possible","n − kept"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Two intervals overlap if each begins before the other ends; ask about touching. Merge: sort by start, compare with the last block, extend with `max`. Choose as many as possible: sort by end. How many at the same time: events +1 and −1. Common part: `max` of the starts to `min` of the ends, and the one that ends first moves on.",
+          "Greedy needs a reason. First look for a counterexample, best two small ones against a large one, or by computer with random cases. Then the exchange: replace the choice of a best solution by your own, and show that nothing gets worse. The comparison of two neighbours often shows the sorting key. And if values come into it, check again: mostly a table is needed then. Test with empty, one, equal, nested and touching ones."],
+      c: ["key","Start for merging, end for choosing. Counterexample first, then exchange, then code."], on: ["greedy"], o: {"mem":{"l":"The rules","c":["task about intervals","draw, ask about touching, find the key","sort and one walk"],"hl":[2]}},
+      f: [["greedy","mem","good","draw, ask about touching, find the key"]], note: "test: [], one, equal, one inside another, touching", m: ["task about intervals","draw, ask about touching, find the key","sort and one walk"],
+      table: [["Task","Way"],["merge, free times","start, last block"],["most appointments, fewest cancelled","end"],["rooms","events or heap"],["with values","table + `bisect`"]] },
+  ],
+  code: { title: 'PYTHON', name: "intervals.py", src: `from itertools import accumulate, pairwise
+
+def overlap(a, b):                                       # half-open: touching is no overlap
+    return a[0] < b[1] and b[0] < a[1]
+print("overlap:", overlap((9, 10), (10, 11)), overlap((9, 12), (10, 11)))
+
+def merge(items):
+    out = []
+    for s, e in sorted(items):
+        if out and s <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], e)              # it may lie completely inside
+        else:
+            out.append([s, e])
+    return [tuple(x) for x in out]
+print("merged:", merge([(8, 10), (1, 3), (2, 6), (15, 18), (9, 9), (10, 11)]))
+
+def free(calendars, day):
+    blocks = merge(x for c in calendars for x in c)
+    edges = [(day[0], day[0]), *blocks, (day[1], day[1])]
+    return [(a[1], b[0]) for a, b in pairwise(edges) if a[1] < b[0]]
+ann, ben = [(9, 10), (12, 13)], [(9, 11), (12, 14), (16, 17)]
+print("both free:", free([ann, ben], (9, 18)))
+
+def insert(items, new):                                  # items: sorted, without overlaps
+    s, e = new
+    before = [x for x in items if x[1] < s]
+    after = [x for x in items if x[0] > e]
+    middle = items[len(before):len(items) - len(after)]
+    if middle:
+        s, e = min(s, middle[0][0]), max(e, middle[-1][1])
+    return [*before, (s, e), *after]
+print("inserted:", insert([(1, 2), (3, 5), (6, 7), (8, 10), (12, 16)], (4, 8)))
+
+def common(a, b):
+    i = j = 0
+    out = []
+    while i < len(a) and j < len(b):
+        lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1])
+        if lo < hi:
+            out.append((lo, hi))
+        if a[i][1] < b[j][1]:                            # who ends first moves on
+            i += 1
+        else:
+            j += 1
+    return out
+print("both busy:", common(ann, ben))
+
+def rooms(items):
+    events = [(s, 1) for s, _ in items] + [(e, -1) for _, e in items]
+    return max(accumulate(d for _, d in sorted(events)), default=0)
+print("rooms:", rooms([(9, 10), (9, 11), (10, 12)]), rooms([(9, 12), (9, 11), (10, 12)]), rooms([]))`, out: `overlap: False True
+merged: [(1, 6), (8, 11), (15, 18)]
+both free: [(11, 12), (14, 16), (17, 18)]
+inserted: [(1, 2), (3, 10), (12, 16)]
+both busy: [(9, 10), (12, 13)]
+rooms: 2 3 0
+` },
+  codes: [{ title: 'PYTHON', name: "greedy_or_not.py", src: `import random
+from bisect import bisect_right
+from itertools import combinations
+
+def choose(items, key):
+    out = []
+    for s, e in sorted(items, key=key):
+        if all(e <= a or s >= b for a, b in out):
+            out.append((s, e))
+    return len(out)
+
+rules = {"earliest start": lambda x: x[0], "shortest": lambda x: x[1] - x[0], "earliest end": lambda x: x[1]}
+
+def best(items):                                         # all selections: slow, but certainly right
+    for k in range(len(items), 0, -1):
+        for c in combinations(sorted(items), k):
+            if all(a[1] <= b[0] for a, b in zip(c, c[1:])):
+                return k
+    return 0
+
+rng = random.Random(4)
+cases = []
+for _ in range(1500):
+    starts = [rng.randrange(10) for _ in range(rng.randint(1, 5))]
+    cases.append([(s, s + rng.randint(1, 5)) for s in starts])
+for name, key in rules.items():
+    wrong = [c for c in cases if choose(c, key) != best(c)]
+    example = sorted(min(wrong, key=lambda c: (len(c), sorted(c)))) if wrong else "no counterexample"
+    print(f"{name:14}: wrong in {len(wrong):3} of {len(cases)} cases |", example)
+
+def most_valuable(items):                                # (start, end, price): a table is needed
+    items = sorted(items, key=lambda x: x[1])
+    ends, f = [e for _, e, _ in items], [0]
+    for i, (s, e, price) in enumerate(items):
+        f.append(max(f[i], price + f[bisect_right(ends, s, 0, i)]))
+    return f[-1]
+print("with prices:", most_valuable([(1, 3, 50), (2, 5, 90), (4, 6, 30), (6, 9, 40)]))`, out: `earliest start: wrong in  87 of 1500 cases | [(0, 2), (0, 4), (2, 7)]
+shortest      : wrong in  17 of 1500 cases | [(2, 5), (4, 7), (5, 10)]
+earliest end  : wrong in   0 of 1500 cases | no counterexample
+with prices: 130
+` }, { title: 'PYTHON', name: "other_greedy.py", src: `from functools import cmp_to_key
+from heapq import heapify, heappop, heappush
+from collections import Counter
+
+def jumps(a):                                            # fewest jumps to the end, or None
+    count = end = reach = 0
+    for i in range(len(a) - 1):
+        reach = max(reach, i + a[i])
+        if i == end:                                     # the last jump is used up
+            if reach == i:
+                return None
+            count, end = count + 1, reach
+    return count
+print("jumps:", jumps([2, 3, 1, 1, 4]), jumps([3, 2, 1, 0, 4]), jumps([0]))
+
+def start_station(fuel, use):
+    if sum(fuel) < sum(use):
+        return None
+    start = tank = 0
+    for i, (f, u) in enumerate(zip(fuel, use)):
+        tank += f - u
+        if tank < 0:                                     # no place up to here can be the start
+            start, tank = i + 1, 0
+    return start
+print("start at station:", start_station([1, 2, 3, 4, 5], [3, 4, 5, 1, 2]), start_station([2, 3], [3, 4]))
+
+def largest(nums):
+    parts = sorted(map(str, nums), key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))
+    return str(int("".join(parts)))
+print("largest number:", largest([3, 30, 34, 5, 9]), largest([0, 0]))
+
+def huffman(text):                                       # always join the two rarest
+    heap = [(n, i, {ch: ""}) for i, (ch, n) in enumerate(sorted(Counter(text).items()))]
+    heapify(heap)
+    number = len(heap)
+    while len(heap) > 1:
+        (n1, _, a), (n2, _, b) = heappop(heap), heappop(heap)
+        heappush(heap, (n1 + n2, number, {c: "0" + x for c, x in a.items()} | {c: "1" + x for c, x in b.items()}))
+        number += 1
+    return heap[0][2]
+code = huffman("abracadabra")
+bits = sum(len(code[c]) for c in "abracadabra")
+print("huffman:", dict(sorted(code.items(), key=lambda x: (len(x[1]), x[0]))), "|", bits, "bits instead of", 8 * 11)`, out: `jumps: 2 None 0
+start at station: 3 None
+largest number: 9534330 0
+huffman: {'a': '0', 'b': '110', 'c': '100', 'd': '101', 'r': '111'} | 23 bits instead of 88
+` }],
+  quiz: [["You want to accept as many appointments as possible. How do you sort?",["By start","By end","By length"],1,"The one that ends first leaves the most time for the rest."],["When merging, the next interval overlaps with the last block. What is the new end?",["The end of the next one","The sum of both","The larger one of both ends"],2,"The next one may lie completely inside the block."],["You suspect that a greedy rule is right. What do you do first?",["Write the code","Look for a small counterexample","Build a table in any case"],1,"If you find none, prove it by exchange."]],
+  cheat: ["Overlap (half-open): `a.start < b.end and b.start < a.end`. Ask whether touching counts.","Merge: sort by start; `if s <= last_end: last_end = max(last_end, e)`, otherwise new block.","As many as possible: sort by end; `if s >= last: take, last = e`. Fewest cancelled = n − kept.","Common part: `max(starts)` to `min(ends)`; the one that ends first moves on.","Rooms: events `(start, +1)`, `(end, -1)`, sorted, highest running sum. −1 before +1.","Proof by exchange: replace the choice of a best solution by yours, nothing gets worse.","Counterexample: two small ones against a large one; or random cases against brute force.","With values: table, `max(f[i], price + f[bisect_right(ends, start)])`."],
+}),
+/* == end greedy-intervals == */
 /* == tries-strings == */
 'tries-strings': lesson({
   min: 30,
@@ -2305,234 +2306,239 @@ sentence: True
   cheat: ["Trie: `node = node.setdefault(ch, {})`, mark at the end. Search O(L). Way without mark = only a beginning.","“Is it there?” → `set`. Words with this beginning → sorted list + `bisect_left` + `startswith`.","Trie pays for jokers, grids, the longest beginning, many patterns.","KMP: `while k and ch != p[k]: k = lps[k-1]`; `if ch == p[k]: k += 1`. O(n + m).","Period: `n - lps[-1]`, if it divides n. Rotation: `len(a) == len(b) and b in a + a`.","Rolling hash: `h = ((h - first*high)*B + new) % M`. Equal number → compare the text.","Palindromes: middles `(i, i)` and `(i, i+1)`, outwards, O(n²). Manacher: O(n).","At work: `in`, `find`, `re`, `difflib`. Collect parts, then `\"\".join(parts)`."],
 }),
 /* == end tries-strings == */
-/* == greedy-intervals == */
-'greedy-intervals': lesson({
-  min: 28,
-  learn: ["Say what a greedy solution is and when it is allowed","Prove it in three sentences by exchanging","Merge, insert and count overlapping intervals","Choose as many appointments as possible: sort by end","Look for a counterexample before you write","Decide between sorting by start and by end"],
+/* == dp-foundations == */
+'dp-foundations': lesson({
+  min: 30,
+  learn: ["Recognise a task for dynamic programming","Get from a slow recursion to a memo in one line","Turn the memo into a table, and the table into two variables","Solve coins, climbing stairs and house robber","Explain why greedy fails at coins","Return the solution itself, not only its value"],
   met: ["Input", "Operation", "Result"],
-  boxes: [["greedy","Greedy","trend","take the best now"],["proof","Proof","scale","by exchange"],["merge","Merging","box","sorted by start"],["pick","Choosing","list","sorted by end"]],
+  boxes: [["state","State","box","what does f(i) mean?"],["memo","Memo","layers","top-down, remember"],["table","Table","list","bottom-up, fill"],["small","Little memory","trend","only the last values"]],
   extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
   steps: [
-    { tag: "SETUP", n: "Never look back", h: "When may you simply take the best thing now?", 
-      p: ["You have one room and many requests for it, each with a start and an end. How do you accept as many as possible? You could try all selections, or build a table. But there is a solution with one sentence: always take the one that ends first, and leave out everything that overlaps with it. No table, no going back, sorted once and gone through once. Such a method is called greedy: at each step it takes what looks best now, and never changes its mind.",
-          "Greedy solutions are short and quick, and that is exactly their danger. In the lesson on coins the greedy idea was wrong, and nobody noticed it from the code. So this lesson has two halves. The one is a family of tasks about intervals that you will meet constantly, in interviews as well as in calendars and logs. The other is the question of how you know that greedy is right: with a counterexample if it is not, and with an exchange if it is."],
-      c: ["key","Greedy takes the best now and never looks back. Quick, but only right with a reason."], on: ["greedy"], o: {"mem":{"l":"Never look back","c":["earliest end first","leave out what overlaps","most appointments"],"hl":[2]}},
-      f: [["greedy","mem","good","leave out what overlaps"]], note: "O(n log n) for sorting, then one walk", m: ["earliest end first","leave out what overlaps","most appointments"] },
-    { tag: "CONCEPT", n: "Do they overlap?", h: "How do you compare two intervals?", 
-      p: ["An interval has a start and an end. Two of them, a and b, overlap if each begins before the other one ends: `a.start < b.end and b.start < a.end`. Many people try to list all cases, begins before, lies inside, stands out at the back, and forget one. The other way round is easier: they do not overlap if one ends before the other begins. The condition above is exactly the opposite of it.",
-          "And what if one ends at 10 and the other begins at 10? For meetings this is no conflict: half-open intervals, `[start, end)`, the end does not belong to it. For days of a hotel booking or for numbers “from 1 to 5, both included” it may be one, and then it says `<=`. Ask about this, in every task of this kind, because a single character decides about the result. In Python code half-open is the custom, like `range` and slices, and it makes lengths simple: `end - start`."],
-      c: ["key","Overlap: each begins before the other ends. Ask whether touching counts."], on: ["merge"], o: {"mem":{"l":"Do they overlap?","c":["9–10 and 10–11","9 < 11 and 10 < 10?","no: no conflict"],"hl":[2]}},
-      f: [["merge","mem","good","9 < 11 and 10 < 10?"]], note: "overlap = a_start < b_end and b_start < a_end", m: ["9–10 and 10–11","9 < 11 and 10 < 10?","no: no conflict"] },
-    { tag: "SOLUTION", n: "Merge", h: "How do you turn overlapping ones into one?", 
-      p: ["Sort by start. Then only the last merged interval can overlap with the next one: everything before it ended earlier. So go through: if the next one begins before or at the end of the last, extend it, otherwise begin a new one. When extending take `max(end, new_end)`, for the next one can lie completely inside. Whoever simply takes the new end makes a long interval short; that is the classic mistake here.",
-          "Why is one comparison with the last one enough? Because of the sorting: all that follow begin later still. If the current one does not touch the last block, nobody after it will. This thought, “after sorting only the neighbour counts”, carries nearly the whole family. The cost is O(n log n) for sorting and O(n) for the walk. Free times are the gaps between the merged blocks. So the calendars of several people: throw all together, merge, and read off the gaps."],
-      c: ["key","Sort by start, compare only with the last block, and extend with `max`."], on: ["merge"], o: {"mem":{"l":"Merge","c":["1–8, 2–4","2 ≤ 8: overlaps","1–max(8, 4) = 1–8"],"hl":[2]}},
-      f: [["merge","mem","good","2 ≤ 8: overlaps"]], note: "if out and s <= out[-1][1]: out[-1][1] = max(out[-1][1], e) else: out.append([s, e])", m: ["1–8, 2–4","2 ≤ 8: overlaps","1–max(8, 4) = 1–8"] },
-    { tag: "CASE", n: "As many as possible", h: "Which appointment do you take first?", 
-      p: ["One room, many requests, as many as possible are to take place. Which rule? The one that begins first may last all day. The shortest one may lie across the border of two others, and prevent both. The one with the fewest conflicts sounds clever, and is wrong too. Right is: the one that ends first. It leaves the most time for the rest, and that is the only thing that counts for the future.",
-          "So sort by end, remember the end of the last accepted one, and accept each that begins at or after it. Four lines. The same solution answers “how many must be removed so that nothing overlaps?”: all minus accepted ones. And “with how few arrows do you hit all balloons?”: shoot at the end of the first one, everything that it hits is done. If the appointments bring different amounts of money, however, greedy is over. Then it needs a table: take it or leave it, with `bisect` for the last one that fits before."],
-      c: ["key","Sort by end, take what begins at or after the last end. Only right if all count the same."], on: ["pick"], o: {"mem":{"l":"As many as possible","c":["1–4, 3–5, 5–7","take 1–4, 3–5 overlaps, take 5–7","2"],"hl":[2]}},
-      f: [["pick","mem","good","take 1–4, 3–5 overlaps, take 5–7"]], note: "for s, e in sorted(items, key=lambda x: x[1]): if s >= last: count += 1; last = e", m: ["1–4, 3–5, 5–7","take 1–4, 3–5 overlaps, take 5–7","2"] },
-    { tag: "CONCEPT", n: "The proof by exchange", h: "How do you know that it is right?", 
-      p: ["Three sentences are enough. First: take any best solution, and look at its first appointment. Second: replace it by the one that ends first of all. Nothing that comes afterwards is disturbed, because the new one ends no later than the old one. So the solution still has the same number. Third: therefore there is a best solution that begins with our choice, and for the rest the same thing holds again.",
-          "This pattern works for almost every greedy proof: “take a best solution, exchange its choice for mine, show that it does not get worse.” If the exchange does not succeed, you have mostly found a counterexample in the same moment. Try it with “the shortest one first”: replace the first appointment by the shortest one, and suddenly it can overlap with two others. In an interview nobody expects formal mathematics. But these three sentences distinguish somebody who knows from somebody who hopes."],
-      c: ["key","Take a best solution, exchange its first choice for yours, show that nothing gets worse."], on: ["proof"], o: {"mem":{"l":"The proof by exchange","c":["best solution: A, X, Y","replace A by the one with the earliest end","still allowed, same number"],"hl":[2]}},
-      f: [["proof","mem","good","replace A by the one with the earliest end"]], note: "end(mine) <= end(A) <= start(X)", m: ["best solution: A, X, Y","replace A by the one with the earliest end","still allowed, same number"] },
-    { tag: "PROBLEM", n: "The counterexample", h: "How do you find out quickly that greedy is wrong?", 
-      p: ["Greedy ideas sound convincing, so test them before you write. Build small cases on purpose: two against one, a very long one, a very short one in the middle, equal values. For “shortest first”: 1–5, 4–7, 6–10. The shortest is 4–7, and it blocks both others, 1 instead of 2. For “most valuable first” one expensive thing against two medium ones. For “the largest coin first” 1, 3, 4 with 6.",
-          "At the computer it is even simpler: write the slow, certainly right solution over all subsets, and compare with thousands of small random cases. If greedy is wrong, the difference mostly appears within a second, and you have a counterexample for free. If nothing appears, this is no proof, but a good reason to look for one. If you cannot decide in an interview, say so openly: “I suspect greedy, let me look for a counterexample.” This is what experienced people do."],
-      c: ["warn","“It sounds sensible” is no reason. Look for a counterexample: two small ones against a large one."], bad: ["proof"], o: {"mem":{"l":"The counterexample","c":["1–5, 4–7, 6–10","shortest first: 1","earliest end: 2"],"hl":[2]}},
-      f: [["proof","mem","bad","shortest first: 1"]], note: "for case in random_small_cases: assert greedy(case) == brute_force(case)", m: ["1–5, 4–7, 6–10","shortest first: 1","earliest end: 2"],
-      table: [["Rule","Counterexample"],["earliest start","0–9, 1–2, 3–4"],["shortest first","1–5, 4–7, 6–10"],["largest coin","1, 3, 4 with 6"]] },
-    { tag: "CASE", n: "How many at the same time?", h: "What is the largest number of overlaps?", 
-      p: ["How many rooms, how many servers, how many people in the shop at most? You know the solution with a heap from the lesson on heaps. Here is the second one: do not look at intervals but at events. Each start is +1, each end is −1. Sort all events by time, and add them up; the highest value on the way is the answer. This is called a sweep line: a line moves over the time and only stops where something changes.",
-          "With equal times the order decides. If 10 as the end and 10 as the start is no conflict, −1 has to come before +1. In Python this happens by itself if you sort pairs `(time, change)`, since −1 is smaller than +1. If touching does count, sort it the other way round. The method can do much more than count: with the amount instead of ±1 you get the load over time, and with small whole numbers a difference array is enough, without sorting."],
-      c: ["key","Start +1, end −1, sort, running sum. The highest value is the answer."], on: ["merge"], o: {"mem":{"l":"How many at the same time?","c":["9 +1, 9 +1, 10 −1, 10 +1, 11 −1, 12 −1","1 2 1 2 1 0","2 rooms"],"hl":[2]}},
-      f: [["merge","mem","good","1 2 1 2 1 0"]], note: "best = max(accumulate(d for _, d in sorted(events)), default=0)", m: ["9 +1, 9 +1, 10 −1, 10 +1, 11 −1, 12 −1","1 2 1 2 1 0","2 rooms"] },
-    { tag: "CASE", n: "Insert and intersect", h: "What if the lists are sorted already?", 
-      p: ["A sorted list without overlaps, and one new interval is added. Do not sort again: three parts. All that end before the new one begins stay as they are. All that overlap are swallowed: the smallest start, the largest end. The rest stays again. O(n) in one walk. With `bisect` you find the borders in O(log n), but putting it into the list still costs O(n), so it is mostly not worth it.",
-          "Two sorted lists, when are both free at the same time? Two pointers: the common part of two intervals is `max(starts)` to `min(ends)`, if that is not empty. Then the one that ends first moves on, since it cannot meet anything else any more. That is again a greedy choice, with an obvious reason. The same thought helps for differences: which times remain if you take away the bookings from the opening hours? In all of them it helps to draw the bars on paper first."],
-      c: ["key","Common part: `max` of the starts, `min` of the ends. Then the one that ends first moves on."], on: ["merge"], o: {"mem":{"l":"Insert and intersect","c":["1–5 and 3–8","max(1, 3), min(5, 8)","3–5"],"hl":[2]}},
-      f: [["merge","mem","good","max(1, 3), min(5, 8)"]], note: "lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1]); if lo < hi: out.append((lo, hi))", m: ["1–5 and 3–8","max(1, 3), min(5, 8)","3–5"] },
-    { tag: "CASE", n: "How far do I get?", h: "Which greedy tasks have nothing to do with intervals?", 
-      p: ["In a list each number says how far you may jump at most from there. Do you reach the end? You need no table: remember the furthest place that can be reached so far, and go through the list. If you stand at a place behind it, it is over. For the fewest jumps you count one each time the reach of the last jump is used up. Secretly this is about intervals again: from each place one goes to i + a[i], and you cover a line with as few as possible.",
-          "Another classic are petrol stations on a round trip: at each one you get fuel, up to the next one you use some. If the sum is negative, it is impossible. Otherwise go through and add up; as soon as the tank is negative, no place so far can be the start, so begin anew behind it. Why? Whoever reached a place in between arrived there with at least 0 in the tank, and failed nevertheless. That is a reason in one sentence, and with it O(n²) becomes O(n)."],
-      c: ["key","Remember only the furthest reach, or the running sum, and say why nothing else counts."], on: ["greedy"], o: {"mem":{"l":"How far do I get?","c":["[2, 3, 1, 1, 4]","reach 2, then 4","end reached with 2 jumps"],"hl":[2]}},
-      f: [["greedy","mem","good","reach 2, then 4"]], note: "for i, x in enumerate(a): if i > reach: return False; reach = max(reach, i + x)", m: ["[2, 3, 1, 1, 4]","reach 2, then 4","end reached with 2 jumps"] },
-    { tag: "CONCEPT", n: "Sort by what?", h: "How do you find the right key?", 
-      p: ["Mostly the art lies in the sorting key. Try the candidates: start, end, length, value, value per weight, latest possible time. An example: tasks with a duration and a deadline, one after the other, the largest delay is to be as small as possible. Sort by deadline; the duration plays no part. Proof by exchange: if two neighbours stand in the wrong order, swapping them never makes the worst delay larger.",
-          "This exchange of two neighbours gives you the key by itself. Write down what is better, a before b or b before a, and simplify. For waiting times: a before b costs b the duration of a, so short ones first. For the largest number made of several numbers: compare `a + b` with `b + a` as text; that needs `functools.cmp_to_key`, because it cannot be written as a simple key. If the comparison does not simplify to a rule per element, greedy is probably not the right tool."],
-      c: ["key","Compare two neighbours: when is a before b better? This gives the sorting key."], on: ["pick"], o: {"mem":{"l":"Sort by what?","c":["“3” and “30”","330 > 303","3 before 30"],"hl":[2]}},
-      f: [["pick","mem","good","330 > 303"]], note: "sorted(map(str, nums), key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))", m: ["“3” and “30”","330 > 303","3 before 30"],
-      table: [["Goal","Sort by"],["as many as possible","end"],["merge, rooms","start"],["smallest largest delay","deadline"],["smallest total waiting time","duration"]] },
-    { tag: "THEORY", n: "Greedy or a table?", h: "Where is the border?", 
-      p: ["Both build a solution step by step. Greedy knows the right choice at once, and follows one way; the table compares all choices. So greedy is a special case with a proof. Small changes to the task are enough to cross the border: objects that may be cut, greedy; whole ones, table. All appointments count the same, greedy; with different values, table. Euro coins, greedy; any coins, table.",
-          "You already know greedy algorithms with a proof: Dijkstra takes the nearest one, Kruskal the cheapest edge, and Huffman coding, which makes files smaller, always puts the two rarest characters together. And sometimes greedy is right although it is not the best: for tasks that nobody can solve exactly in reasonable time, such as distributing jobs evenly, or the shortest round trip, it gives a good solution quickly. Then you should say that it is an approximation, and measure how good it is."],
-      c: ["key","A small change in the task turns greedy into a table. Check the proof anew each time."], on: ["proof"], o: {"mem":{"l":"Greedy or a table?","c":["appointments, all equal: greedy","with prices: table + bisect","the proof fails at the exchange"],"hl":[2]}},
-      f: [["proof","mem","good","with prices: table + bisect"]], note: "best[i] = max(best[i - 1], price + best[bisect_right(ends, start)])", m: ["appointments, all equal: greedy","with prices: table + bisect","the proof fails at the exchange"] },
-    { tag: "CASE", n: "In real work", h: "Where do intervals appear?", 
-      p: ["Calendars and room bookings, shifts, validity of prices, blocks in log files, IP ranges, sections of a genome, marked passages in a text. In a database a booking must not overlap with any other. The query is the one from the beginning: `WHERE start < :end AND \"end\" > :start`. But first asking and then inserting is a race: two requests may both see a free room. PostgreSQL can forbid it itself, with an exclusion constraint over ranges.",
-          "Time brings traps of its own. Store moments in UTC, and appointments in the future together with the time zone, because rules can change. On the day the clocks change a day has 23 or 25 hours. Decide on half-open intervals everywhere: “valid from 1 March until 1 April” has no gap and no overlap with the next one, while “until 31 March, 23:59:59” leaves a hole of one second, through which sooner or later something falls."],
-      c: ["key","Half-open everywhere, UTC for moments, and let the database forbid overlaps."], on: ["merge"], o: {"mem":{"l":"In real work","c":["price A until 1 April, price B from 1 April","[start, end)","no gap, no overlap"],"hl":[2]}},
-      f: [["merge","mem","good","[start, end)"]], note: "EXCLUDE USING gist (room WITH =, during WITH &&)", m: ["price A until 1 April, price B from 1 April","[start, end)","no gap, no overlap"] },
-    { tag: "INTERVIEW", n: "A task aloud", h: "“What is the smallest number of meetings we must cancel?”", 
-      p: ["“Does it count as an overlap if one ends at 10 and the next begins at 10? I assume no. Are all meetings equally important? Good.” Then turn it round: “To cancel as few as possible means to keep as many as possible.” This turn is half the solution. “First idea: the shortest ones first. Counterexample: a short one in the middle, over two long ones. So by end: the one that ends first leaves the most room.”",
-          "Then the proof in three sentences, then four lines, then the test: empty, one, all the same, one inside another, touching. O(n log n). And the follow-ups: “What if they have different values?” Table with `bisect`. “How many rooms so that nobody has to cancel?” Sweep line or heap. “They arrive one after the other, and you must decide at once?” Then nobody can guarantee the best solution. You see how one task leads through the whole lesson."],
-      c: ["key","Turn the question round, refute the wrong rule, prove the right one, then four lines."], on: ["pick"], o: {"mem":{"l":"A task aloud","c":["cancel as few as possible","keep as many as possible","n − kept"],"hl":[2]}},
-      f: [["pick","mem","good","keep as many as possible"]], note: "return len(items) - kept", m: ["cancel as few as possible","keep as many as possible","n − kept"] },
+    { tag: "SETUP", n: "The same question a million times", h: "Why is a short recursion sometimes hopeless?", 
+      p: ["You climb a staircase with one or two steps at a time. In how many ways can you reach step 40? From step n you came either from n − 1 or from n − 2, so `ways(n) = ways(n-1) + ways(n-2)`. Three lines, and right. But for 40 it takes more than 300 million calls. The function asks for `ways(5)` again and again, millions of times, and calculates it anew each time.",
+          "Dynamic programming means: solve each smaller question only once, and remember the answer. There is no more to it. The name is old and says nothing. It frightens many people in interviews, because the solutions look like magic, a table with a strange formula. But nobody finds the table first. There is a safe way: write the slow recursion, add a memory, and only then, if necessary, build a table. In this lesson we walk this way four times."],
+      c: ["key","Solve every smaller question once and remember the answer. That is dynamic programming."], on: ["state"], o: {"mem":{"l":"The same question a million times","c":["ways(40) naive","331,160,281 calls","with memory: 41 different questions"],"hl":[2]}},
+      f: [["state","mem","good","331,160,281 calls"]], note: "ways(n) = ways(n - 1) + ways(n - 2)", m: ["ways(40) naive","331,160,281 calls","with memory: 41 different questions"] },
+    { tag: "CONCEPT", n: "Two signs", h: "How do you recognise such a task?", 
+      p: ["First: the solution is made of solutions to smaller tasks of the same kind. The best way to pay 11 cents consists of one coin and the best way to pay the rest. Second: the smaller tasks overlap, so the same rest appears by many ways. If the second is missing, as in merge sort, where the halves have nothing in common, remembering brings nothing; it is ordinary divide and conquer.",
+          "In the text you hear it by certain words: “in how many ways”, “the smallest number”, “the largest sum”, “is it possible”, together with a sequence of decisions: take or leave, one step or two, cut here or there. If all solutions themselves are to be listed, it is mostly backtracking and not this. And if at each step one choice is surely the best without looking further, greedy is enough. But this must be shown, and we will see how badly it can go wrong."],
+      c: ["key","Smaller tasks of the same kind, and they overlap: count, minimum, maximum, possible or not."], on: ["state"], o: {"mem":{"l":"Two signs","c":["“how many ways”, “fewest”, “largest sum”","decisions, one after the other","think of DP"],"hl":[2]}},
+      f: [["state","mem","good","decisions, one after the other"]], note: "overlap → remember; no overlap → divide and conquer", m: ["“how many ways”, “fewest”, “largest sum”","decisions, one after the other","think of DP"],
+      table: [["Question","Usually"],["how many, how much at best, is it possible?","dynamic programming"],["list all","backtracking"],["one choice is always right","greedy"]] },
+    { tag: "SOLUTION", n: "Three sentences", h: "How do you find the formula?", 
+      p: ["Say three sentences before you write. First the state: “`f(i)` is the number of ways to reach step i.” What does the function give, and what do the parameters mean? If this sentence is unclear, everything after it goes wrong. Second the choice: “the last step was one or two high, so `f(i) = f(i-1) + f(i-2)`.” Look at the last decision only, and go through all possibilities. Third the beginning: `f(0) = 1`, `f(1) = 1`.",
+          "Why is `f(0)` equal to one and not zero? There is exactly one way to do nothing. This is the most frequent mistake when counting: for “in how many ways” the empty case is 1, for “how much at least” it is 0, and for “impossible” infinity or minus infinity. Check the formula by hand with the smallest cases, up to 3 or 4, before you write code. That takes one minute, and saves ten minutes of searching in the table."],
+      c: ["key","State in one sentence, last decision, beginning. Only then write."], on: ["state"], o: {"mem":{"l":"Three sentences","c":["state f(i)","f(i-1) + f(i-2)","f(0) = 1, f(1) = 1"],"hl":[2]}},
+      f: [["state","mem","good","f(i-1) + f(i-2)"]], note: "counting: empty case 1 · minimum: 0 or infinity · possible: True", m: ["state f(i)","f(i-1) + f(i-2)","f(0) = 1, f(1) = 1"] },
+    { tag: "CASE", n: "The memo", h: "How do you make it quick with one line?", 
+      p: ["Write `@cache` from `functools` above the function. Python then remembers for each argument the result, and each question is calculated once. From 300 million calls it becomes about 80. The time is now: number of different states times the work per state. For the stairs n states with a constant amount of work, so O(n). This formula for the cost holds for every solution of this kind, and you can say it immediately.",
+          "Three points to watch. The arguments must be hashable, so tuples, not lists; better still, hand over an index and keep the list outside. The recursion goes n deep, and at about a thousand Python stops. And the memory belongs to the function: if you define it inside the solving function, it disappears with it; a global `@cache` keeps everything for ever, and mixes up the results if it depends on something outside that has changed. So: write the inner function inside, with `@cache` above it."],
+      c: ["key","`@cache` above an inner function with small, hashable arguments. Time = states × work per state."], on: ["memo"], o: {"mem":{"l":"The memo","c":["40 steps","41 states × O(1)","O(n)"],"hl":[2]}},
+      f: [["memo","mem","good","41 states × O(1)"]], note: "from functools import cache", m: ["40 steps","41 states × O(1)","O(n)"] },
+    { tag: "CONCEPT", n: "The table", h: "How do you turn the recursion round?", 
+      p: ["The memo asks from the top: what do I need? The table fills from the bottom: first the smallest cases, then everything that is built on them. `dp[0] = 1`, then for i from 1 to n the same formula. The order must be such that everything on the right side is already there. It is exactly a topological order of the states: `f(i)` needs `f(i-1)`, so go upwards.",
+          "The table has no recursion limit, and is mostly two to five times as fast, because there are no function calls. The memo is easier to find, and calculates only states that are really needed. In an interview begin with the memo, since it comes directly from the formula, and offer the table as the second step. Reserve one place more than needed, `[0] * (n + 1)`, so that index i really means “i steps” or “the first i elements”. That prevents most errors by one."],
+      c: ["key","Same formula, other direction: the smallest cases first. `n + 1` places."], on: ["table"], o: {"mem":{"l":"The table","c":["dp = [1, 1]","2, 3, 5, 8","each value from the two before"],"hl":[2]}},
+      f: [["table","mem","good","2, 3, 5, 8"]], note: "dp = [0] * (n + 1); dp[0] = 1; for i in range(1, n + 1): …", m: ["dp = [1, 1]","2, 3, 5, 8","each value from the two before"],
+      table: [["Point","Memo","Table"],["found","directly from the formula","needs an order"],["depth","recursion limit","none"],["calculates","only what is needed","everything"]] },
+    { tag: "CONCEPT", n: "Only what you still need", h: "When are two variables enough?", 
+      p: ["`f(i)` needs only the two values before it. So why keep the whole table? Two variables are enough: `a, b = b, a + b`. O(n) time, O(1) memory. In Python the two assignments at once are a help here, because the right side is calculated completely before anything is changed. In other languages you need a third variable, and forgetting it is a classic mistake.",
+          "The rule: look how far back the formula reaches. One step back: one variable. Two steps: two. A whole row, as in the tasks of the next lesson: one row. In an interview this is the third step, after memo and table, and often asked as “can you do it with less memory?”. But if the solution itself is wanted, and not only its value, you need the table after all, or at least the decisions, since otherwise you cannot find the way back."],
+      c: ["key","How far back does the formula reach? So much memory is needed, no more."], on: ["small"], o: {"mem":{"l":"Only what you still need","c":["a, b = 1, 1","a, b = b, a + b","1 2 3 5 8 …"],"hl":[2]}},
+      f: [["small","mem","good","a, b = b, a + b"]], note: "for _ in range(n): a, b = b, a + b", m: ["a, b = 1, 1","a, b = b, a + b","1 2 3 5 8 …"] },
+    { tag: "CASE", n: "House robber", h: "How do you decide between taking and leaving?", 
+      p: ["In a row of houses there is money, but you may never take two neighbours. What is the largest sum? The state: `best(i)` is the largest sum from the first i houses. The last decision: house i is left, then it stays at `best(i-1)`; or it is taken, then the one before is forbidden, so `best(i-2) + money`. Take the larger one. This “take or leave” is the most frequent pattern of all, and you will meet it again as the knapsack problem.",
+          "Two variables are enough: `skip, take = max(skip, take), skip + money`. Variations: the houses stand in a circle, so the first and the last are neighbours. Then calculate twice, once without the first, once without the last, and take the larger one. Or they form a tree: for each node give back two values, with it and without it. The tempting idea of taking all even or all odd houses is wrong: with 5, 1, 1, 5 you have to leave two houses in a row."],
+      c: ["key","Take or leave: `max(best(i-1), best(i-2) + money)`."], on: ["table"], o: {"mem":{"l":"House robber","c":["2, 7, 9, 3, 1","2 + 9 + 1 = 12","not 7 + 3"],"hl":[2]}},
+      f: [["table","mem","good","2 + 9 + 1 = 12"]], note: "a, b = 0, 0; for x in money: a, b = b, max(b, a + x)", m: ["2, 7, 9, 3, 1","2 + 9 + 1 = 12","not 7 + 3"] },
+    { tag: "PROBLEM", n: "Greedy and the coins", h: "Why is “always the largest coin” wrong?", 
+      p: ["The coins are 1, 3 and 4, and you have to pay 6 with as few as possible. Greedy takes the largest one: 4, then 1, then 1, three coins. But 3 + 3 are only two. With euro coins greedy works, because they are chosen suitably; with others it does not, and you cannot see it from the outside. It can get even worse: with 3 and 4 greedy takes 4 for 6, and then says “impossible”.",
+          "The state: `f(a)` is the smallest number of coins for the amount a. The last coin was one of the possible ones, so `f(a) = 1 + min(f(a - c))` over all coins c that fit. `f(0) = 0`, and what cannot be paid is infinity. That is `amount` states with as many steps as there are coins, O(amount · coins). In an interview give the counterexample 1, 3, 4 with 6 yourself, before you are asked about greedy. It shows that you have a reason for the table."],
+      c: ["warn","Greedy needs a proof. The coins 1, 3, 4 and the amount 6 refute it."], bad: ["state"], o: {"mem":{"l":"Greedy and the coins","c":["6 with 1, 3, 4","greedy 4 + 1 + 1","better 3 + 3"],"hl":[2]}},
+      f: [["state","mem","bad","greedy 4 + 1 + 1"]], note: "f[a] = 1 + min((f[a - c] for c in coins if c <= a), default=inf)", m: ["6 with 1, 3, 4","greedy 4 + 1 + 1","better 3 + 3"] },
+    { tag: "CASE", n: "In how many ways?", h: "Why does the order of the loops matter?", 
+      p: ["Now not the fewest coins, but the number of ways to pay the amount. 1 + 3 and 3 + 1 should count as the same. If the outer loop runs over the amounts and the inner one over the coins, every order is counted separately. Then the last coin of 4 may be 1 or 3, and both sequences are in it. This is right for the stairs, where the order matters, but wrong for coins.",
+          "Turn the loops round: outside the coins, inside the amounts. Then first all amounts are paid only with coin 1, then coin 3 is added, and so on. In each payment the coins therefore appear in a fixed order, so each combination counts once. Two identical lines, other order, other question. That is one of the most popular traps, and the best way to see it is a tiny example by hand: amount 4 with 1 and 3 gives two combinations, but three sequences."],
+      c: ["key","Coins outside: combinations. Amounts outside: sequences."], on: ["table"], o: {"mem":{"l":"In how many ways?","c":["amount 4, coins 1 and 3","1111, 13, 31: 3 sequences","1111, 13: 2 combinations"],"hl":[2]}},
+      f: [["table","mem","good","1111, 13, 31: 3 sequences"]], note: "for c in coins: for a in range(c, amount + 1): ways[a] += ways[a - c]", m: ["amount 4, coins 1 and 3","1111, 13, 31: 3 sequences","1111, 13: 2 combinations"] },
+    { tag: "CASE", n: "The solution itself", h: "How do you get the coins and not only their number?", 
+      p: ["The value says “two coins”, but which ones? Note at each state which decision was the best: `last[a] = c`. At the end go back from the goal: take `last[6]`, that is 3, go to amount 3, take `last[3]`, that is 3, go to 0, done. This is the same technique as `came_from` with shortest ways, and that is no accident: states are nodes, decisions are edges, and we are looking for the shortest way through a graph without circles.",
+          "You can also do it without a second table: go back and check which decision leads to exactly this value, `f[a] == f[a - c] + 1`. This saves memory and costs a little time. Do not store whole lists in each cell; it is convenient, but copying makes O(n²) out of O(n). And if there are several best solutions, say which one your code gives, or ask whether a certain one is wanted."],
+      c: ["key","Note the decision at each state, and at the end go back from the goal."], on: ["table"], o: {"mem":{"l":"The solution itself","c":["last[6] = 3, last[3] = 3, 0","back from the goal","[3, 3]"],"hl":[2]}},
+      f: [["table","mem","good","back from the goal"]], note: "while a: out.append(last[a]); a -= last[a]", m: ["last[6] = 3, last[3] = 3, 0","back from the goal","[3, 3]"] },
+    { tag: "CONCEPT", n: "The longest increasing one", h: "What if the last element belongs to the state?", 
+      p: ["In `10, 9, 2, 5, 3, 7, 101` the longest increasing subsequence is 2, 5, 7, 101, length 4; you may leave out elements but not change the order. “The best within the first i” is not enough as a state, because you do not know which element is the last, and so not what may follow. So: `f(i)` is the length of the longest one that **ends** at i. Then `f(i) = 1 + max(f(j))` over all smaller elements before it. O(n²).",
+          "This is an important trick: if the formula does not work out, some information is missing in the state. Add it. The same idea solves the largest sum of a connected part, known as Kadane’s algorithm: “the best sum that ends here” is either the element alone, or added to the one before. For the subsequence there is also O(n log n) with `bisect`: keep for each length the smallest possible last element. It is short, but nobody finds it without having seen it once."],
+      c: ["key","If the formula does not work out, the state lacks something. Often “ends exactly here” helps."], on: ["small"], o: {"mem":{"l":"The longest increasing one","c":["f(i) = best that ends at i","1 + max(f(j)) with a[j] < a[i]","answer: max over all"],"hl":[2]}},
+      f: [["small","mem","good","1 + max(f(j)) with a[j] < a[i]"]], note: "cur = max(x, cur + x) # Kadane: largest sum that ends here", m: ["f(i) = best that ends at i","1 + max(f(j)) with a[j] < a[i]","answer: max over all"] },
+    { tag: "PROBLEM", n: "Typical mistakes", h: "Where does it go wrong?", 
+      p: ["The state is not said clearly, and in the middle of the code its meaning changes. The empty case is 0 where it should be 1. `min` over nothing raises a ValueError, so `default=inf`. Infinity is returned at the end instead of -1 or `None`. The table has n places instead of n + 1. The memory has a list as an argument, and `TypeError: unhashable type` appears. Or a parameter is missing in the state, and different situations share one result: that is the worst one, because it gives wrong answers without an error.",
+          "A good protection: write the slow, obviously right recursion as well, and compare both on many small random inputs. In an interview two examples by hand are enough. And ask about the size: `amount` up to 10,000 is fine, up to 10¹² no table is possible. The cost depends on the value of the number and not on its length. This is called pseudo-polynomial, and a good candidate mentions it."],
+      c: ["warn","If something is missing in the state, the memo mixes different situations: wrong, without an error."], bad: ["memo"], o: {"mem":{"l":"Typical mistakes","c":["amount = 10¹²","table with 10¹² places","impossible: look for another idea"],"hl":[2]}},
+      f: [["memo","mem","bad","table with 10¹² places"]], note: "assert all(fast(x) == slow(x) for x in small_random_inputs)", m: ["amount = 10¹²","table with 10¹² places","impossible: look for another idea"] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“Fewest coins for this amount.”", 
+      p: ["“May I use each coin any number of times? Is there always a solution?” Then the counterexample to greedy: 1, 3, 4 for 6. Then the three sentences: “f(a) is the smallest number of coins for exactly a. The last coin is one of c, so f(a) is 1 plus the minimum of f(a − c). f(0) is 0, what is impossible is infinity.” Now the formula stands, and the rest is typing. Say the cost before the code: amount times number of coins.",
+          "Then write the version you are safer with. For most people it is the memo. Test 6 with 1, 3, 4, then 0, then an impossible one. “Large amounts?” The memo reaches the recursion limit, so the table. “Which coins?” Note the last one and go back. If you get stuck, do not look for the formula, but ask: what was the last decision, and what is left after it? This question opens nearly every one of these tasks."],
+      c: ["key","Refute greedy, say the three sentences, name the cost, then write."], on: ["state"], o: {"mem":{"l":"A task aloud","c":["what was the last decision?","what is left after it?","the formula"],"hl":[2]}},
+      f: [["state","mem","good","what is left after it?"]], note: "O(amount · len(coins)) time, O(amount) memory", m: ["what was the last decision?","what is left after it?","the formula"] },
     { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["Two intervals overlap if each begins before the other ends; ask about touching. Merge: sort by start, compare with the last block, extend with `max`. Choose as many as possible: sort by end. How many at the same time: events +1 and −1. Common part: `max` of the starts to `min` of the ends, and the one that ends first moves on.",
-          "Greedy needs a reason. First look for a counterexample, best two small ones against a large one, or by computer with random cases. Then the exchange: replace the choice of a best solution by your own, and show that nothing gets worse. The comparison of two neighbours often shows the sorting key. And if values come into it, check again: mostly a table is needed then. Test with empty, one, equal, nested and touching ones."],
-      c: ["key","Start for merging, end for choosing. Counterexample first, then exchange, then code."], on: ["greedy"], o: {"mem":{"l":"The rules","c":["task about intervals","draw, ask about touching, find the key","sort and one walk"],"hl":[2]}},
-      f: [["greedy","mem","good","draw, ask about touching, find the key"]], note: "test: [], one, equal, one inside another, touching", m: ["task about intervals","draw, ask about touching, find the key","sort and one walk"],
-      table: [["Task","Way"],["merge, free times","start, last block"],["most appointments, fewest cancelled","end"],["rooms","events or heap"],["with values","table + `bisect`"]] },
+      p: ["Two signs: smaller tasks of the same kind, and they overlap. Three sentences: what does the state mean, what was the last decision, where does it begin? Then memo with `@cache`, then the table from small to large, then only as much memory as the formula reaches back. Time is always the number of states times the work per state.",
+          "Patterns of this lesson: sum of the possibilities for counting, minimum over the last coin, take or leave, “ends exactly here”. When counting combinations, the coins run in the outer loop. Greedy needs a proof. Whoever wants the solution itself notes the decisions, and goes back from the goal. In the next lesson the state gets two dimensions, for two texts or for weight and value; the way to the solution stays the same."],
+      c: ["key","State, last decision, beginning. Memo, table, little memory. In this order."], on: ["state"], o: {"mem":{"l":"The rules","c":["slow recursion","@cache","table, then two variables"],"hl":[2]}},
+      f: [["state","mem","good","@cache"]], note: "test: 0, 1, impossible, and against the slow version", m: ["slow recursion","@cache","table, then two variables"],
+      table: [["Pattern","Formula"],["count ways","f(i-1) + f(i-2)"],["fewest coins","1 + min f(a - c)"],["take or leave","max(f(i-1), f(i-2) + x)"],["ends here","max(x, f(i-1) + x)"]] },
   ],
-  code: { title: 'PYTHON', name: "intervals.py", src: `from itertools import accumulate, pairwise
+  code: { title: 'PYTHON', name: "stairs.py", src: `from functools import cache
 
-def overlap(a, b):                                       # half-open: touching is no overlap
-    return a[0] < b[1] and b[0] < a[1]
-print("overlap:", overlap((9, 10), (10, 11)), overlap((9, 12), (10, 11)))
+calls = 0
+def slow(n):
+    global calls
+    calls += 1
+    return 1 if n < 2 else slow(n - 1) + slow(n - 2)
+print("slow:  ", slow(20), "with", calls, "calls")
 
-def merge(items):
-    out = []
-    for s, e in sorted(items):
-        if out and s <= out[-1][1]:
-            out[-1][1] = max(out[-1][1], e)              # it may lie completely inside
-        else:
-            out.append([s, e])
-    return [tuple(x) for x in out]
-print("merged:", merge([(8, 10), (1, 3), (2, 6), (15, 18), (9, 9), (10, 11)]))
+def memo(n):
+    count = 0
+    @cache
+    def f(i):
+        nonlocal count
+        count += 1
+        return 1 if i < 2 else f(i - 1) + f(i - 2)
+    return f(n), count
+print("memo:  ", memo(20)[0], "with", memo(20)[1], "calculated states")
 
-def free(calendars, day):
-    blocks = merge(x for c in calendars for x in c)
-    edges = [(day[0], day[0]), *blocks, (day[1], day[1])]
-    return [(a[1], b[0]) for a, b in pairwise(edges) if a[1] < b[0]]
-ann, ben = [(9, 10), (12, 13)], [(9, 11), (12, 14), (16, 17)]
-print("both free:", free([ann, ben], (9, 18)))
+def table(n):
+    dp = [1] * (n + 1)
+    for i in range(2, n + 1):
+        dp[i] = dp[i - 1] + dp[i - 2]
+    return dp[n]
 
-def insert(items, new):                                  # items: sorted, without overlaps
-    s, e = new
-    before = [x for x in items if x[1] < s]
-    after = [x for x in items if x[0] > e]
-    middle = items[len(before):len(items) - len(after)]
-    if middle:
-        s, e = min(s, middle[0][0]), max(e, middle[-1][1])
-    return [*before, (s, e), *after]
-print("inserted:", insert([(1, 2), (3, 5), (6, 7), (8, 10), (12, 16)], (4, 8)))
+def two(n):
+    a, b = 1, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
+print("table: ", table(20), "| two variables:", two(20))
+print("40 steps:", two(40), "ways, naive", 2 * two(40) - 1, "calls")
 
-def common(a, b):
-    i = j = 0
-    out = []
-    while i < len(a) and j < len(b):
-        lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1])
-        if lo < hi:
-            out.append((lo, hi))
-        if a[i][1] < b[j][1]:                            # who ends first moves on
-            i += 1
-        else:
-            j += 1
-    return out
-print("both busy:", common(ann, ben))
-
-def rooms(items):
-    events = [(s, 1) for s, _ in items] + [(e, -1) for _, e in items]
-    return max(accumulate(d for _, d in sorted(events)), default=0)
-print("rooms:", rooms([(9, 10), (9, 11), (10, 12)]), rooms([(9, 12), (9, 11), (10, 12)]), rooms([]))`, out: `overlap: False True
-merged: [(1, 6), (8, 11), (15, 18)]
-both free: [(11, 12), (14, 16), (17, 18)]
-inserted: [(1, 2), (3, 10), (12, 16)]
-both busy: [(9, 10), (12, 13)]
-rooms: 2 3 0
+notes = {0: 1, 1: 1}                                     # the same memory, written by hand
+def by_hand(i):
+    if i not in notes:
+        notes[i] = by_hand(i - 1) + by_hand(i - 2)
+    return notes[i]
+try:
+    by_hand(10_000)
+except RecursionError:
+    print("10,000 steps deep: RecursionError | two variables: a number with", len(str(two(10_000))), "digits")`, out: `slow:   10946 with 21891 calls
+memo:   10946 with 21 calculated states
+table:  10946 | two variables: 10946
+40 steps: 165580141 ways, naive 331160281 calls
+10,000 steps deep: RecursionError | two variables: a number with 2090 digits
 ` },
-  codes: [{ title: 'PYTHON', name: "greedy_or_not.py", src: `import random
-from bisect import bisect_right
+  codes: [{ title: 'PYTHON', name: "coins.py", src: `from math import inf
+
+def greedy(coins, amount):
+    out = []
+    for c in sorted(coins, reverse=True):
+        while c <= amount:
+            out.append(c)
+            amount -= c
+    return out if amount == 0 else None
+
+def fewest(coins, amount):
+    f, last = [0] + [inf] * amount, [0] * (amount + 1)
+    for a in range(1, amount + 1):
+        for c in coins:
+            if c <= a and f[a - c] + 1 < f[a]:
+                f[a], last[a] = f[a - c] + 1, c          # note the decision
+    if f[amount] == inf:
+        return None
+    out = []
+    while amount:                                        # and go back from the goal
+        out.append(last[amount])
+        amount -= last[amount]
+    return out
+
+for coins, amount in [((1, 3, 4), 6), ((3, 4), 6), ((1, 5, 10, 25), 63), ((5, 10), 3), ((1,), 0)]:
+    print(f"{amount:3} with {coins}: greedy {greedy(coins, amount)}, best {fewest(coins, amount)}")
+
+def combinations(coins, amount):
+    ways = [1] + [0] * amount
+    for c in coins:                                      # coins outside: each selection once
+        for a in range(c, amount + 1):
+            ways[a] += ways[a - c]
+    return ways[amount]
+
+def sequences(coins, amount):
+    ways = [1] + [0] * amount
+    for a in range(1, amount + 1):                       # amounts outside: every order counts
+        ways[a] = sum(ways[a - c] for c in coins if c <= a)
+    return ways[amount]
+print("4 with 1 and 3:", combinations((1, 3), 4), "combinations,", sequences((1, 3), 4), "sequences")
+print("1 euro in cents:", combinations((1, 2, 5, 10, 20, 50, 100), 100), "combinations")`, out: `  6 with (1, 3, 4): greedy [4, 1, 1], best [3, 3]
+  6 with (3, 4): greedy None, best [3, 3]
+ 63 with (1, 5, 10, 25): greedy [25, 25, 10, 1, 1, 1], best [1, 1, 1, 10, 25, 25]
+  3 with (5, 10): greedy None, best None
+  0 with (1,): greedy [], best []
+4 with 1 and 3: 2 combinations, 3 sequences
+1 euro in cents: 4563 combinations
+` }, { title: 'PYTHON', name: "rows_of_numbers.py", src: `import random
+from bisect import bisect_left
 from itertools import combinations
 
-def choose(items, key):
-    out = []
-    for s, e in sorted(items, key=key):
-        if all(e <= a or s >= b for a, b in out):
-            out.append((s, e))
-    return len(out)
+def rob(money):
+    a, b = 0, 0                                          # best up to the one before last, and up to the last
+    for x in money:
+        a, b = b, max(b, a + x)
+    return b
 
-rules = {"earliest start": lambda x: x[0], "shortest": lambda x: x[1] - x[0], "earliest end": lambda x: x[1]}
+def rob_circle(money):
+    return max(rob(money[1:]), rob(money[:-1])) if len(money) > 1 else sum(money)
 
-def best(items):                                         # all selections: slow, but certainly right
-    for k in range(len(items), 0, -1):
-        for c in combinations(sorted(items), k):
-            if all(a[1] <= b[0] for a, b in zip(c, c[1:])):
-                return k
-    return 0
+def rob_slow(money):                                     # obviously right, only for small lists
+    n = range(len(money))
+    return max(sum(money[i] for i in s) for k in range(len(money) + 1) for s in combinations(n, k)
+               if all(b - a > 1 for a, b in zip(s, s[1:])))
 
-rng = random.Random(4)
-cases = []
-for _ in range(1500):
-    starts = [rng.randrange(10) for _ in range(rng.randint(1, 5))]
-    cases.append([(s, s + rng.randint(1, 5)) for s in starts])
-for name, key in rules.items():
-    wrong = [c for c in cases if choose(c, key) != best(c)]
-    example = sorted(min(wrong, key=lambda c: (len(c), sorted(c)))) if wrong else "no counterexample"
-    print(f"{name:14}: wrong in {len(wrong):3} of {len(cases)} cases |", example)
+print("houses:", rob([2, 7, 9, 3, 1]), rob([5, 1, 1, 5]), "| in a circle:", rob_circle([5, 1, 1, 5]))
+rng = random.Random(0)
+tests = [[rng.randrange(20) for _ in range(rng.randrange(9))] for _ in range(200)]
+print("200 random tests against the slow one:", all(rob(t) == rob_slow(t) for t in tests))
 
-def most_valuable(items):                                # (start, end, price): a table is needed
-    items = sorted(items, key=lambda x: x[1])
-    ends, f = [e for _, e, _ in items], [0]
-    for i, (s, e, price) in enumerate(items):
-        f.append(max(f[i], price + f[bisect_right(ends, s, 0, i)]))
-    return f[-1]
-print("with prices:", most_valuable([(1, 3, 50), (2, 5, 90), (4, 6, 30), (6, 9, 40)]))`, out: `earliest start: wrong in  87 of 1500 cases | [(0, 2), (0, 4), (2, 7)]
-shortest      : wrong in  17 of 1500 cases | [(2, 5), (4, 7), (5, 10)]
-earliest end  : wrong in   0 of 1500 cases | no counterexample
-with prices: 130
-` }, { title: 'PYTHON', name: "other_greedy.py", src: `from functools import cmp_to_key
-from heapq import heapify, heappop, heappush
-from collections import Counter
+def lis(a):                                              # f[i]: the longest one that ends at i
+    f, before = [1] * len(a), [None] * len(a)
+    for i, x in enumerate(a):
+        for j in range(i):
+            if a[j] < x and f[j] + 1 > f[i]:
+                f[i], before[i] = f[j] + 1, j
+    i, out = max(range(len(a)), key=f.__getitem__, default=None), []
+    while i is not None:
+        out.append(a[i])
+        i = before[i]
+    return out[::-1]
 
-def jumps(a):                                            # fewest jumps to the end, or None
-    count = end = reach = 0
-    for i in range(len(a) - 1):
-        reach = max(reach, i + a[i])
-        if i == end:                                     # the last jump is used up
-            if reach == i:
-                return None
-            count, end = count + 1, reach
-    return count
-print("jumps:", jumps([2, 3, 1, 1, 4]), jumps([3, 2, 1, 0, 4]), jumps([0]))
+def lis_length(a):                                       # O(n log n)
+    ends = []                                            # ends[k]: smallest last element for length k + 1
+    for x in a:
+        i = bisect_left(ends, x)
+        ends[i:i + 1] = [x]
+    return len(ends)
+a = [10, 9, 2, 5, 3, 7, 101, 18]
+print("longest increasing:", lis(a), "| length with bisect:", lis_length(a))
 
-def start_station(fuel, use):
-    if sum(fuel) < sum(use):
-        return None
-    start = tank = 0
-    for i, (f, u) in enumerate(zip(fuel, use)):
-        tank += f - u
-        if tank < 0:                                     # no place up to here can be the start
-            start, tank = i + 1, 0
-    return start
-print("start at station:", start_station([1, 2, 3, 4, 5], [3, 4, 5, 1, 2]), start_station([2, 3], [3, 4]))
-
-def largest(nums):
-    parts = sorted(map(str, nums), key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))
-    return str(int("".join(parts)))
-print("largest number:", largest([3, 30, 34, 5, 9]), largest([0, 0]))
-
-def huffman(text):                                       # always join the two rarest
-    heap = [(n, i, {ch: ""}) for i, (ch, n) in enumerate(sorted(Counter(text).items()))]
-    heapify(heap)
-    number = len(heap)
-    while len(heap) > 1:
-        (n1, _, a), (n2, _, b) = heappop(heap), heappop(heap)
-        heappush(heap, (n1 + n2, number, {c: "0" + x for c, x in a.items()} | {c: "1" + x for c, x in b.items()}))
-        number += 1
-    return heap[0][2]
-code = huffman("abracadabra")
-bits = sum(len(code[c]) for c in "abracadabra")
-print("huffman:", dict(sorted(code.items(), key=lambda x: (len(x[1]), x[0]))), "|", bits, "bits instead of", 8 * 11)`, out: `jumps: 2 None 0
-start at station: 3 None
-largest number: 9534330 0
-huffman: {'a': '0', 'b': '110', 'c': '100', 'd': '101', 'r': '111'} | 23 bits instead of 88
+def best_part(a):                                        # Kadane
+    best = cur = a[0]
+    for x in a[1:]:
+        cur = max(x, cur + x)
+        best = max(best, cur)
+    return best
+print("largest sum of a part:", best_part([-2, 1, -3, 4, -1, 2, 1, -5, 4]), best_part([-3, -1, -2]))`, out: `houses: 12 10 | in a circle: 6
+200 random tests against the slow one: True
+longest increasing: [2, 5, 7, 101] | length with bisect: 4
+largest sum of a part: 6 -1
 ` }],
-  quiz: [["You want to accept as many appointments as possible. How do you sort?",["By start","By end","By length"],1,"The one that ends first leaves the most time for the rest."],["When merging, the next interval overlaps with the last block. What is the new end?",["The end of the next one","The sum of both","The larger one of both ends"],2,"The next one may lie completely inside the block."],["You suspect that a greedy rule is right. What do you do first?",["Write the code","Look for a small counterexample","Build a table in any case"],1,"If you find none, prove it by exchange."]],
-  cheat: ["Overlap (half-open): `a.start < b.end and b.start < a.end`. Ask whether touching counts.","Merge: sort by start; `if s <= last_end: last_end = max(last_end, e)`, otherwise new block.","As many as possible: sort by end; `if s >= last: take, last = e`. Fewest cancelled = n − kept.","Common part: `max(starts)` to `min(ends)`; the one that ends first moves on.","Rooms: events `(start, +1)`, `(end, -1)`, sorted, highest running sum. −1 before +1.","Proof by exchange: replace the choice of a best solution by yours, nothing gets worse.","Counterexample: two small ones against a large one; or random cases against brute force.","With values: table, `max(f[i], price + f[bisect_right(ends, start)])`."],
+  quiz: [["What costs a solution with a memo?",["Number of different states times the work per state","Always O(n²)","As much as the recursion without memo"],0,"Each state is calculated once. This formula holds for the table too."],["Coins 1, 3, 4 and the amount 6. What does “always the largest” give?",["2 coins, the best solution","3 coins, but 2 are possible","No solution"],1,"4 + 1 + 1 against 3 + 3. Greedy needs a proof."],["You count ways to pay. The coins run in the inner loop, the amounts outside. What do you count?",["Combinations","Only the shortest one","Sequences: 1 + 3 and 3 + 1 separately"],2,"For combinations the coins must be outside."]],
+  cheat: ["Signs: smaller tasks of the same kind that overlap; “how many”, “fewest”, “largest”, “possible?”.","Three sentences: state f(i) means …; the last decision was …; it begins with ….","Memo: `@cache` above an inner function, hashable arguments. Time = states × work.","Table: `[…] * (n + 1)`, from small to large. Memory: as far as the formula reaches back.","Fewest coins: `f[a] = 1 + min(f[a - c])`, `f[0] = 0`, impossible = inf. Greedy: wrong for 1, 3, 4.","Counting: `ways[0] = 1`; coins outside = combinations, amounts outside = sequences.","Take or leave: `a, b = b, max(b, a + x)`. Kadane: `cur = max(x, cur + x)`.","Solution itself: note `last[state]`, go back from the goal."],
 }),
-/* == end greedy-intervals == */
+/* == end dp-foundations == */
 };
