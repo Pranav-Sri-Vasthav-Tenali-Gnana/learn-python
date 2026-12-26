@@ -279,4 +279,276 @@ def clear(ctx: typer.Context, yes: bool = False):
     save(ctx.obj, {})`, {"lib":"typer"}],
 ],
 /* == end typer-rich == */
+/* == automation-scripts == */
+'automation-scripts': [
+  ["m", "What is the main advantage of separating `plan()` and `apply()`?", ["The script needs less memory","All decisions are known as a list before anything is changed","The files are moved in parallel","No tests are needed any more"], 1, "The list can be shown, counted, limited and tested."],
+  ["m", "A script has `if not dry_run:` in front of nine places. What is the danger?", ["It becomes slow","`dry_run` could be `None`","One place is forgotten, and the dry run changes something","Python allows only one such check"], 2, "With a plan there is a single place where it is decided."],
+  ["m", "What does idempotent mean?", ["A second run changes nothing more","It runs only once","It never fails","It needs no input"], 0, "So after trouble you can simply start it again."],
+  ["m", "Which call is idempotent?", ["`open(\"list.txt\", \"a\").write(\"x\\n\")`","`counter += 1`","`os.mkdir(\"out\")`","`Path(\"out\").mkdir(parents=True, exist_ok=True)`"], 3, "It describes the state “the folder exists”. `os.mkdir` raises an error the second time."],
+  ["m", "How do you make sending an invoice by mail repeatable?", ["Send it twice on purpose","Remember the number of the invoice in a table with a unique key, and look there first","Wait one minute before sending","Use `exist_ok=True`"], 1, "A sent mail has no state you could look at, so the script needs a memory."],
+  ["m", "Why do you write to `x.pdf.part` and then call `os.replace`?", ["It saves disk space","`os.replace` compresses the file","Under the final name there is never half a file","So that two processes can write"], 2, "Renaming within a file system is atomic."],
+  ["m", "Why must the temporary file lie beside the target and not in `/tmp`?", ["`/tmp` is always full","Because of the file extension","`/tmp` is readable by all","Renaming only works within one file system"], 3, "Otherwise `os.replace` raises an `OSError`, or it would have to copy after all."],
+  ["m", "You move a file by copying. What is the safest order?", ["Copy to a temporary name, rename, then delete the source","Delete the source, copy, rename","Rename the source, delete it, copy","Copy to the final name, delete the source at the same time"], 0, "At any moment there is at least one complete copy."],
+  ["m", "Why is `if not lock.exists(): lock.touch()` not a safe lock?", ["`touch` does not create files","Two processes can both look before either of them creates it","`exists` is too slow","It works only on Linux"], 1, "`os.O_CREAT | os.O_EXCL` looks and creates in one step."],
+  ["m", "What is the advantage of `fcntl.flock` or `filelock` over a file made with `O_EXCL`?", ["It works across the internet","It needs no file","It is visible to people","The operating system frees the lock when the process dies"], 3, "A plain lock file stays after `kill -9`, and the job never runs again."],
+  ["m", "The drive with the source is not connected. What does a synchronisation without a limit do?", ["It waits","It reports an error in any case","It takes the source for empty and deletes everything in the target","Nothing, because there is no source"], 2, "A limit for unusual plans stops this."],
+  ["m", "Why do you pass a list and not a text to `subprocess.run`?", ["No shell reads it, so odd file names stay file names","A list is faster to type","Text is only allowed on Windows","So that the output is a list too"], 0, "Otherwise a name such as `a; rm -rf ~` becomes dangerous together with `shell=True`."],
+  ["m", "What happens without `check=True` if the called program fails?", ["Python ends","The program is started again","A warning appears","Nothing: `returncode` is set, and the script goes on"], 3, "With `check=True` you get a `CalledProcessError`."],
+  ["m", "Which error is worth trying again?", ["404 Not Found","503 Service Unavailable","A wrong password","A `KeyError` in your own code"], 1, "Repeat only what can pass by itself."],
+  ["m", "Why is a little chance added to the pauses between attempts?", ["To confuse attackers","Because `sleep` is inexact","So that many clients do not all come back at the same moment","So that the log becomes more readable"], 2, "Otherwise the service that has just restarted is overrun at once."],
+  ["m", "One of 200 receipts cannot be read. What does a good nightly script do?", ["It notes the problem, does the other 199 and ends with an exit code other than 0","It stops at once and leaves the rest","It ignores the problem and ends with 0","It deletes the receipt"], 0, "The work is done, and still somebody hears of the problem."],
+  ["m", "Which single line in the log helps most in the morning?", ["“Started”","The value of all variables","“Everything ok”","A summary such as `moved=41 skipped=3 failed=1 seconds=12.4`"], 3, "Numbers show what is unusual, even if no error occurred."],
+  ["m", "What does the block `# /// script` do when you start the file with `python rates.py`?", ["Python installs the packages","Nothing, it is only a comment","A SyntaxError","Python creates an environment"], 1, "Only tools such as `uv run` or `pipx run` read it."],
+  ["m", "`docker stop` sends SIGTERM. What happens in a Python script without a handler?", ["`KeyboardInterrupt` is raised","All `finally` blocks run","The process ends at once, without `finally`","The signal is ignored"], 2, "A handler that calls `sys.exit` makes an ordinary exception of it."],
+  ["m", "What is a dead man's switch in monitoring?", ["A button that ends the script","An alarm when the regular sign of success is missing","An alarm on every error","A second script that starts the first one again"], 1, "It also notices jobs that did not start at all."],
+  ["o", `import os, tempfile
+path = os.path.join(tempfile.mkdtemp(), "job.lock")
+def take():
+    try:
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL))
+        return "mine"
+    except FileExistsError:
+        return "busy"
+first, second = take(), take()
+os.unlink(path)
+print(first, second, take())`, ["mine mine mine","mine busy mine","mine busy busy","busy busy mine"], 1, "After the file is removed, the lock is free again."],
+  ["o", `import tempfile
+from pathlib import Path
+f = Path(tempfile.mkdtemp()) / "a.txt"
+for _ in range(2):
+    lines = f.read_text().splitlines() if f.exists() else []
+    if "on=1" not in lines:
+        lines.append("on=1")
+    f.write_text("\\n".join(lines))
+print(f.read_text().count("on=1"))`, ["1","2","0","3"], 0, "“The line is there” instead of “append the line”."],
+  ["o", `import tempfile
+from pathlib import Path
+d = Path(tempfile.mkdtemp())
+(d / "a").write_text("x")
+for _ in range(2):
+    (d / "a").unlink(missing_ok=True)
+try:
+    (d / "a").unlink()
+except OSError as e:
+    print(type(e).__name__, list(d.iterdir()))`, ["OSError []","FileNotFoundError ['a']","PermissionError []","FileNotFoundError []"], 3, "With `missing_ok=True` the second deletion is no error."],
+  ["o", `import os, tempfile
+d = tempfile.mkdtemp()
+a, b = os.path.join(d, "a"), os.path.join(d, "b")
+open(a, "w").write("new")
+open(b, "w").write("old")
+os.replace(a, b)
+print(open(b).read(), os.path.exists(a), len(os.listdir(d)))`, ["old True 2","new True 2","new False 1","FileExistsError"], 2, "`os.replace` replaces an existing target on every system."],
+  ["o", `wanted, actual = {"a": 1, "b": 2, "c": 3}, {"b": 2, "c": 9, "d": 4}
+plan = [("create", k) for k in sorted(wanted.keys() - actual.keys())]
+plan += [("update", k) for k in sorted(wanted.keys() & actual.keys()) if wanted[k] != actual[k]]
+plan += [("delete", k) for k in sorted(actual.keys() - wanted.keys())]
+print(plan)`, ["[('create', 'a'), ('update', 'c'), ('delete', 'd')]","[('create', 'a'), ('update', 'b'), ('update', 'c'), ('delete', 'd')]","[('create', 'd'), ('update', 'c'), ('delete', 'a')]","[('create', 'a'), ('delete', 'd')]"], 0, "`b` is already right and does not appear in the plan."],
+  ["o", `delays, wait = [], 1
+for attempt in range(6):
+    delays.append(min(wait, 10))
+    wait *= 2
+print(delays, sum(delays))`, ["[1, 2, 4, 8, 16, 32] 63","[2, 4, 8, 10, 10, 10] 44","[1, 2, 4, 8, 10, 10] 35","[1, 2, 3, 4, 5, 6] 21"], 2, "The pause doubles up to an upper limit of 10."],
+  ["o", `calls = []
+def fetch():
+    calls.append(1)
+    if len(calls) < 3:
+        raise TimeoutError
+    return "ok"
+for attempt in range(5):
+    try:
+        result = fetch()
+        break
+    except TimeoutError:
+        result = "gave up"
+print(result, len(calls), attempt)`, ["ok 5 4","ok 3 2","gave up 3 2","ok 3 3"], 1, "The third call succeeds, and `break` ends the loop. Counting began at 0."],
+  ["o", `from contextlib import contextmanager
+log = []
+@contextmanager
+def lock():
+    log.append("take")
+    try:
+        yield
+    finally:
+        log.append("free")
+try:
+    with lock():
+        log.append("work")
+        raise KeyboardInterrupt
+except KeyboardInterrupt:
+    log.append("stop")
+print(*log)`, ["take work stop free","take work stop","take free work stop","take work free stop"], 3, "`finally` runs before the exception reaches the caller."],
+  ["o", `from pathlib import PurePosixPath as P
+folder = ""
+print(P(folder) / "archive", P("/data") / "/archive", P("/data") / folder)`, ["archive /archive /data","/archive /data/archive /data","archive /data/archive /data","archive /archive /data/"], 0, "An empty text means “here”, and an absolute part throws away everything before it. So check the configuration."],
+  ["o", `import re
+block = "# /// script\\n# dependencies = [\\"rich\\"]\\n# ///\\nimport rich\\n"
+m = re.search(r"(?m)^# /// script$\\s((?:^#(?:| .*)$\\s)+)^# ///$", block)
+print([line[2:] for line in m[1].splitlines()])`, ["['/// script', 'dependencies = [\"rich\"]']","['dependencies = [\"rich\"]', '///']","['dependencies = [\"rich\"]']","['import rich']"], 2, "The tool takes the lines between the marks, removes `# ` and reads the rest as TOML."],
+  ["o", `import logging, io
+out = io.StringIO()
+log = logging.getLogger("q-auto"); log.propagate = False
+log.addHandler(logging.StreamHandler(out)); log.setLevel("INFO")
+log.debug("look"); log.info("moved=%d", 3)
+try:
+    1 / 0
+except ZeroDivisionError:
+    log.exception("failed")
+text = out.getvalue()
+print("look" in text, "moved=3" in text, "Traceback" in text)`, ["True True True","False True True","False True False","False False True"], 1, "`debug` lies below the level, and `exception` adds the traceback."],
+  ["o", `import subprocess, sys
+r = subprocess.run([sys.executable, "-c", "import sys; print('a;b'); sys.exit(3)"], capture_output=True, text=True)
+try:
+    r.check_returncode()
+except subprocess.CalledProcessError as e:
+    print(r.stdout.strip(), r.returncode, e.returncode)`, ["a 3 3","a;b 0 3","a;b 3 1","a;b 3 3"], 3, "`check=True` calls exactly this check for you.", {"local":"starts a process"}],
+  ["t", "How do you make a script fit to run every night without supervision?", "I ask four questions. What if it runs twice: it describes states instead of steps, so a second run has nothing to do. What if it dies in the middle: it writes under a temporary name and renames, and deletes sources last. What if two run at once: it takes a lock that the system frees after a crash. What if it does not run at all: it gives a sign of life after success, and the alarm comes when that is missing. On top come a plan with a dry run, limits, a log with a summary, time limits for the network and correct exit codes."],
+  ["t", "Explain idempotence with an example, and what you do if a step cannot be idempotent by nature.", "An operation is idempotent if doing it again changes nothing more. “Append this line” is not, “make sure this line is in the file” is. So you compare the wanted state with the actual one and only do the difference. Sending a mail or booking money has no state that you can look at. Then I store a key for the action, for example the invoice number, in a table with a unique constraint and check it first. If the other side supports it, I send the key along, so that it recognises repetitions even if my process died between sending and storing."],
+  ["t", "How do you write a file so that a crash never leaves a broken one?", "I write the content to a temporary file in the same folder, close it, and then rename it with `os.replace` to the final name. Within one file system the renaming is atomic, so a reader sees either the complete old file or the complete new one. If it must also survive a power failure, I call `flush` and `os.fsync` before renaming. If writing fails, I delete the temporary file. It must not lie on another drive, because then renaming fails or becomes copying, and the guarantee is gone."],
+  ["t", "Which ways are there to prevent two runs of a script at the same time, and what are their weaknesses?", "A file created with `O_CREAT | O_EXCL` is simple and free of races, but it stays after a hard crash, so one must check whether its owner is still alive. Locks of the operating system, `flock` or `msvcrt.locking`, or the package filelock, disappear with the process and are my normal choice on one computer. systemd does not start a service again while it is still running, so there it is solved already. With several computers I need a common place, such as an advisory lock in PostgreSQL or a key with an expiry in Redis, and there one has to consider that the lock can expire while the work is still going on."],
+  ["t", "What belongs in the log of an automation script and what does not?", "At the start the version, the options and the important folders. For each change one line with what and from where to where, so that one can trace it or undo it. Expected problems as warnings, unexpected errors with the traceback. At the end a line of numbers with done, skipped, failed and the duration, so that unusual nights stand out. A run number keeps parallel or successive runs apart. What does not belong there: passwords, tokens, complete personal data, and thousands of lines about things that did not change. And the log must be limited, by rotation or by the system."],
+  ["t", "When do you repeat a failed call, and how?", "Only if the error can pass by itself: a timeout, a broken connection, 429 or 503. Errors such as 400, 401, 404 or a bug in my code stay the same. Also only if a repetition does no harm, so the call is idempotent or carries a key. The pauses grow, for example 1, 2, 4, 8 seconds, with an upper limit and a random part, so that not all clients return at once; if the server sends `Retry-After`, I follow it. Each attempt has a time limit, and after a fixed number I give up and pass on the last error."],
+  ["t", "What do you pay attention to when calling other programs from Python?", "I use `subprocess.run` with a list of arguments and without a shell, so that file names with blanks or special characters cause no trouble and nobody can inject commands. `check=True` makes a failure visible, `timeout` ends a hanging program, and with `capture_output` I put stderr into the log, because it holds the real reason. At the start I check with `shutil.which` whether the program is there, since cron has a shorter PATH than my shell. Large outputs I send into a file instead of into memory. And if a good library exists, I prefer it to parsing text."],
+  ["t", "What is PEP 723, and when do you use it instead of a project with `pyproject.toml`?", "PEP 723 defines a comment block at the top of a script that contains, in TOML, the required Python version and the packages. Python itself ignores it, tools such as `uv run` or `pipx run` read it, build a matching environment in a cache and start the script there. I use it for single files: helpers for the team, reproductions of a bug, small nightly jobs. As soon as there are several modules, tests, or others import the code, I make a proper project with `pyproject.toml` and an entry point. For repeatable results I add limits or a lock file with `uv lock --script`."],
+  ["t", "How do you protect yourself against a script that deletes too much?", "First it does not delete, it moves to a dated trash folder that is emptied later. Second it works with a plan, and the plan has a limit: more than a fixed number or a share of all files stops the run and needs an explicit option. This catches the classic case of an empty source because a drive was missing. Third it checks its configuration, for example that no folder is empty or the root, and that a marker file exists in the source. A dry run is the default for people. And there is a backup whose restoring I have really tried."],
+  ["t", "A script has not run for three months and nobody noticed. How do you prevent this?", "Alarms on errors do not help here, because a job that does not start sends no error. I turn the check round: after every success the job reports to a monitoring service, or writes the time of its last success as a metric or a file. The monitoring knows how often it is expected and raises the alarm if the sign is missing, with some tolerance. I also check the result itself, for example that the newest backup is less than a day old and not much smaller than the last one. The monitor should run on a different computer from the job."],
+  ["c", "Write safely", "Write `write_lines(path, lines)`. `lines` is an iterable of texts and may be a generator that **fails in the middle**. Each text becomes a line that ends with `\\n`. Under `path` there must always be either the old complete content or the new complete one: if there is an exception, it is passed on, the old file is unchanged, and no other file is left in the folder. Missing parent folders are created. If the content is already exactly the same, do **not** replace the file. Return `True` if the file was written, otherwise `False`.", `def write_lines(path, lines):
+    with open(path, "w") as f:
+        for line in lines:
+            f.write(line + "\\n")
+    return True`, `import os, tempfile
+from pathlib import Path
+d = Path(tempfile.mkdtemp())
+p = d / "deep" / "er" / "a.txt"
+assert write_lines(p, ["one", "two"]) is True and p.read_text(encoding="utf-8") == "one\\ntwo\\n"
+assert [x.name for x in p.parent.iterdir()] == ["a.txt"], "no temporary file may be left"
+def broken():
+    yield "new"
+    raise ValueError("line 2")
+try:
+    write_lines(p, broken())
+except ValueError:
+    pass
+else:
+    raise AssertionError("pass the exception on")
+assert p.read_text(encoding="utf-8") == "one\\ntwo\\n", "the old content must stay"
+assert [x.name for x in p.parent.iterdir()] == ["a.txt"], "tidy up after an error too"
+real, calls = os.replace, []
+os.replace = lambda a, b, **k: (calls.append(1), real(a, b, **k))[1]
+try:
+    before = p.stat().st_mtime_ns
+    assert write_lines(p, iter(["one", "two"])) is False and p.stat().st_mtime_ns == before, "same content: do not write"
+    assert write_lines(str(p), ["é"]) is True and p.read_text(encoding="utf-8") == "é\\n"
+finally:
+    os.replace = real
+assert write_lines(d / "empty.txt", []) is True and (d / "empty.txt").read_text() == ""`, `import os
+from pathlib import Path
+
+def write_lines(path, lines):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    try:
+        with open(part, "w", encoding="utf-8", newline="\\n") as f:
+            for line in lines:
+                f.write(line + "\\n")
+        if path.exists() and path.read_bytes() == part.read_bytes():
+            return False
+        os.replace(part, path)
+        return True
+    finally:
+        part.unlink(missing_ok=True)`],
+  ["c", "Plan with a limit", "Write `plan(source, target, limit)` and `apply(actions, source, target)`. `source` and `target` are dicts name → content. `plan` changes nothing and returns a list of tuples: first `(\"copy\", name)` for names that are missing in the target or have different content, sorted by name, then `(\"delete\", name)` for names that are only in the target, sorted. If **more than** `limit` deletions would be needed, or if `source` is empty although `target` is not, raise `TooMuch` with the number of deletions in its text. `apply` carries out the actions on `target`. An action that no longer fits (the source has disappeared, the target is already deleted) is skipped. It returns the number of actions really carried out.", `class TooMuch(Exception):
+    pass
+def plan(source, target, limit):
+    return [("copy", name) for name in source]
+def apply(actions, source, target):
+    for kind, name in actions:
+        target[name] = source[name]`, `s, t = {"b": 2, "a": 1, "c": 3}, {"c": 3, "b": 9, "z": 0, "y": 0}
+s0, t0 = dict(s), dict(t)
+p = plan(s, t, 2)
+assert p == [("copy", "a"), ("copy", "b"), ("delete", "y"), ("delete", "z")], p
+assert (s, t) == (s0, t0), "a plan changes nothing"
+assert apply(p, s, t) == 4 and t == s
+assert plan(s, t, 0) == [], "the second plan is empty"
+for source, target, limit, number in (({"a": 1}, {"a": 1, "x": 1, "y": 1}, 1, "2"), ({}, {"x": 1}, 10, "1")):
+    try:
+        plan(source, target, limit)
+    except TooMuch as e:
+        assert number in str(e)
+    else:
+        raise AssertionError("this plan must be refused")
+assert plan({}, {}, 0) == []
+s, t = {"a": 1, "b": 2}, {"x": 0, "y": 0}
+p = plan(s, t, 5)
+del s["a"]; del t["x"]
+assert apply(p, s, t) == 2 and t == {"b": 2}, "what no longer fits is skipped"`, `class TooMuch(Exception):
+    pass
+
+def plan(source, target, limit):
+    gone = sorted(target.keys() - source.keys())
+    if len(gone) > limit or (target and not source):
+        raise TooMuch(f"{len(gone)} deletions")
+    missing = object()
+    changed = sorted(n for n in source if target.get(n, missing) != source[n])
+    return [("copy", n) for n in changed] + [("delete", n) for n in gone]
+
+def apply(actions, source, target):
+    done = 0
+    for kind, name in actions:
+        if kind == "copy" and name in source:
+            target[name] = source[name]
+        elif kind == "delete" and name in target:
+            del target[name]
+        else:
+            continue
+        done += 1
+    return done`],
+  ["c", "Patient, but not stubborn", "Write `retry(call, attempts=5, sleep=time.sleep, chance=random.random)`. It calls `call()` and returns the result. For `TimeoutError` and `ConnectionError` (and their subclasses) it tries again, at most `attempts` calls in all. Before the next attempt it waits `min(2 ** n, 10) + chance()` seconds, where `n` is 0 before the second call, 1 before the third, and so on. If the exception has an attribute `retry_after` that is not `None`, exactly this value is waited instead. All other exceptions are passed on at once. After the last failure do not wait any more, but raise the **last** exception. `attempts` below 1 is a `ValueError`.", `import random, time
+def retry(call, attempts=5, sleep=time.sleep, chance=random.random):
+    while True:
+        try:
+            return call()
+        except Exception:
+            sleep(1)
+            return None`, `def run(script, attempts=5):
+    slept, todo = [], list(script)
+    def call():
+        x = todo.pop(0)
+        if isinstance(x, BaseException):
+            raise x
+        return x
+    try:
+        result = retry(call, attempts, sleep=slept.append, chance=lambda: 0.5)
+    except Exception as e:
+        result = e
+    return result, slept, len(todo)
+assert run(["ok"]) == ("ok", [], 0)
+assert run([TimeoutError(), ConnectionResetError(), None]) == (None, [1.5, 2.5], 0), "None is a result too"
+last = TimeoutError("last")
+r, slept, left = run([TimeoutError() for _ in range(5)] + [last, "never"], 6)
+assert r is last and slept == [1.5, 2.5, 4.5, 8.5, 10.5] and left == 1, slept
+bug = KeyError("x")
+assert run([bug, "never"]) == (bug, [], 1), "a bug does not pass by itself"
+busy = ConnectionError(); busy.retry_after = 0
+long = TimeoutError(); long.retry_after = 30
+unknown = TimeoutError(); unknown.retry_after = None
+assert run([busy, long, unknown, "ok"]) == ("ok", [0, 30, 4.5], 0)
+assert isinstance(run([], 0)[0], ValueError)
+r, slept, left = run([last, "never"], 1)
+assert r is last and slept == []`, `import random
+import time
+
+def retry(call, attempts=5, sleep=time.sleep, chance=random.random):
+    if attempts < 1:
+        raise ValueError("at least one attempt")
+    for n in range(attempts):
+        try:
+            return call()
+        except (TimeoutError, ConnectionError) as e:
+            if n == attempts - 1:
+                raise
+            wait = getattr(e, "retry_after", None)
+            sleep(min(2 ** n, 10) + chance() if wait is None else wait)`],
+],
+/* == end automation-scripts == */
 };
