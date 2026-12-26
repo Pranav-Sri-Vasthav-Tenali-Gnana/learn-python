@@ -911,4 +911,240 @@ spark.stop()` }],
   cheat: ["Driver plans, executors calculate. Action → job, shuffle → stage, partition → task.","Lazy: `filter select withColumn groupBy join`. Action: `count show collect write`. Each action starts anew.","Wide = shuffle: `groupBy join distinct orderBy` and window functions.","`explain(mode=\"formatted\")`: from the bottom up; count `Exchange`; look at `PushedFilters` and `ReadSchema`.","100 to 200 MB per partition; `spark.sql.shuffle.partitions` (200) rather higher, AQE joins small ones.","`repartition(n)` shuffles, evenly. `coalesce(n)` without a shuffle; never `coalesce(1)` after heavy steps.","Before `partitionBy(\"day\")`: `repartition(\"day\")`. `overwrite` only with `partitionOverwriteMode=dynamic`.","Only small results to the driver: `toPandas()` after `groupBy`. No loop with an action."],
 }),
 /* == end pyspark-basics == */
+/* == pyspark-tuning == */
+'pyspark-tuning': lesson({
+  min: 36,
+  learn: ["Find the slow place in the Spark UI within minutes","Recognise skew and remove it by a broadcast, by AQE or by salting","Say which join Spark takes and what it costs","Prevent joins that multiply rows","Estimate what a Python function costs, and write it with Arrow","Set memory and cores without guessing"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["ui","The web page","chart","where is the time?"],["skew","The skew","layers","one key, half the rows"],["join","The join","list","two tables meet"],["py","Your function","code","Python beside the JVM"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One task runs for 48 minutes", h: "What is everybody waiting for?", 
+      p: ["The nightly job joins each ride with the positions of the bicycles at its station. It runs on twenty machines and takes fifty minutes. Kim’s first idea is to double the machines. The bill doubles, and the job takes 49 minutes. For the time does not lie in the *work* but in the *waiting*: 199 of 200 tasks are finished after two minutes, and one runs for 48. It is the task that got the key “Central station”.",
+          "Tuning Spark seldom means turning some of its two hundred settings. It means finding the *one* place where the time goes, and there are only a few kinds: one key is too large, too much travels through the network, too much is read, the wrong join is taken, rows multiply, or Python calculates each row by itself. In this lesson each kind gets its sign in the web page and its remedy. The order is always the same: **look, then guess, then change one thing, then look again**."],
+      c: ["key","A stage lasts as long as its longest task. First look where the time is, then change one thing."], on: ["skew"], o: {"mem":{"l":"One task runs for 48 minutes","c":["twice as many machines","the bill doubles","50 → 49 minutes"],"hl":[2]}},
+      f: [["skew","mem","good","the bill doubles"]], note: "199 tasks: 2 min   ·   1 task: 48 min", m: ["twice as many machines","the bill doubles","50 → 49 minutes"] },
+    { tag: "CONCEPT", n: "Reading the UI", h: "Where do you look first?", 
+      p: ["While the application runs, its page stands on port 4040 of the driver, and later in the *history server*. Begin at **SQL / DataFrame**: there is the plan as a picture, with real numbers of rows on each arrow. Look for the place where they jump, from 900 million to 40 billion for example. Click from there to the longest **stage**. Its summary shows for the duration and the data of the tasks the minimum, the quarters, the median and the maximum. This one table answers most questions.",
+          "Is the maximum much larger than the median, there is **skew**. Are all tasks equally slow and is *Shuffle Read* large, too much travels. Does *Spill (Disk)* appear, the partitions are too large for the memory. Is *GC Time* red, the memory is nearly full. Are there twenty thousand tasks of 50 milliseconds, the partitions are too small. And if there are long gaps between the stages in the timeline, it is the driver that is working, often with listing files or with your own Python loop."],
+      c: ["key","SQL tab: where do the rows jump? Then the longest stage: compare the median and the maximum."], on: ["ui"], o: {"mem":{"l":"Reading the UI","c":["median 2 min, maximum 48 min","Shuffle Read: median 90 MB, maximum 21 GB","skew, not too few machines"],"hl":[2]}},
+      f: [["ui","mem","good","Shuffle Read: median 90 MB, maximum 21 GB"]], note: "http://localhost:4040  →  SQL  →  longest stage  →  Summary Metrics", m: ["median 2 min, maximum 48 min","Shuffle Read: median 90 MB, maximum 21 GB","skew, not too few machines"] },
+    { tag: "THEORY", n: "Skew", h: "Why does hashing not help?", 
+      p: ["In a shuffle `hash(key) % 200` decides the target. That spreads the **keys** evenly, not the **rows**. If a fifth of all rides belongs to Central station, one task gets a fifth of the table, no matter how good the hash is. More partitions do not help either, because a single key cannot be divided by hashing. The same picture appears in every real data set: one large customer, one popular product, one country. And very often the largest key is `null` or an empty text.",
+          "With a simple count skew does little, since each task sums up beforehand and Central station travels as one row per task. It hurts where *all* rows of a key must come together: in a join, in a window function `partitionBy(\"station\")`, with `collect_list` or `applyInPandas`. So check your keys before a big join: `groupBy(\"station\").count().orderBy(F.desc(\"count\")).show(10)`. This costs a minute, and it tells you whether one key is a thousand times larger than the middle one."],
+      c: ["key","The hash divides keys, not rows. One frequent key makes one huge task, and null is often the most frequent."], on: ["skew"], o: {"mem":{"l":"Skew","c":["200 partitions, one key with 20 % of the rows","180 million rows in one task","400 partitions: still 180 million"],"hl":[2]}},
+      f: [["skew","mem","good","180 million rows in one task"]], note: "rides.groupBy(\"station\").count().orderBy(F.desc(\"count\")).show(10)", m: ["200 partitions, one key with 20 % of the rows","180 million rows in one task","400 partitions: still 180 million"] },
+    { tag: "SOLUTION", n: "Dividing the key", h: "How do you break up a large key?", 
+      p: ["First let Spark do it. The adaptive execution recognises, for a sort-merge join, a partition as skewed when it is five times larger than the median **and** larger than 256 MB. It divides it into pieces and reads the counterpart of the other table several times. You need only leave AQE switched on. It does not help with window functions and `applyInPandas`, since there the whole group must stay together. And if one side is small, a broadcast is better; see the next step.",
+          "By hand it is called **salting**. Add a random number from 0 to 19 to the large side, and copy each row of the other side twenty times, once with each number. Then join on `(station, salt)`. Central station is now twenty keys and is spread among twenty tasks. The price: the other side becomes twenty times as large. So salt only the few large keys. For null keys no salt is needed: they find no partner in a join anyway, so filter them out before, or handle them separately."],
+      c: ["key","AQE divides skewed partitions in joins by itself. Salting: a random number on one side, copies on the other."], on: ["skew"], o: {"mem":{"l":"Dividing the key","c":["“Central” + 0…19","twenty keys instead of one","48 minutes become 3"],"hl":[2]}},
+      f: [["skew","mem","good","twenty keys instead of one"]], note: "big.withColumn(\"salt\", (F.rand() * 20).cast(\"int\"))", m: ["“Central” + 0…19","twenty keys instead of one","48 minutes become 3"] },
+    { tag: "CONCEPT", n: "The broadcast join", h: "What if one table is small?", 
+      p: ["The rides have 900 million rows, the stations 300. Why send all rides through the network for that? Better: give **each** executor a copy of the station table as a dictionary in memory. Then every task looks up its rides on the spot. No shuffle of the rides, no border, no skew. This is the **broadcast hash join**, and it is by far the most effective single trick in Spark. A job of forty minutes becomes one of four, and only one word has changed.",
+          "Spark does it by itself if it estimates a table at less than 10 MB (`spark.sql.autoBroadcastJoinThreshold`). But often it does not know the size, after a filter or your own function for example. Then you say it: `rides.join(F.broadcast(stations), \"station\")`. Do not exaggerate. The table is first fetched to the driver, then lies in every executor. With 2 GB and forty executors that is 80 GB of memory, and the driver may die. Up to some hundred megabytes it is mostly good."],
+      c: ["key","Small table to everybody instead of the large one through the network. F.broadcast() up to some hundred MB."], on: ["join"], o: {"mem":{"l":"The broadcast join","c":["900 million rides ⨝ 300 stations","copy 300 rows to 20 machines","no shuffle of the rides, no skew"],"hl":[2]}},
+      f: [["join","mem","good","copy 300 rows to 20 machines"]], note: "rides.join(F.broadcast(stations), \"station\")", m: ["900 million rides ⨝ 300 stations","copy 300 rows to 20 machines","no shuffle of the rides, no skew"] },
+    { tag: "THEORY", n: "The sort-merge join", h: "What happens with two large tables?", 
+      p: ["If both sides are large, both must travel. Spark distributes the two by the hash of the key, so that equal keys lie in the same partition. There it **sorts** both sides and walks through them side by side like two people comparing two sorted lists. This needs little memory, since it only ever holds the current key, and it can move what does not fit to disk. That is why Spark takes it for large tables: it is not the fastest, but it does not fall over.",
+          "Costs: two shuffles and two sorts. You save them by making the sides smaller *before*: filter, choose only the needed columns, aggregate first and then join. Often the wrong order stands in the code. If you want the sum per station and the name of its district, first calculate 300 sums and join these, and not 900 million rides. If two tables are joined by the same key every night, they can be stored in **buckets** by this key, and the shuffle is paid only once, when writing."],
+      c: ["key","Both sides are shuffled and sorted, then walked through. So first make them small, then join."], on: ["join"], o: {"mem":{"l":"The sort-merge join","c":["sum per station with the district","aggregate first: 300 rows","join 300 rows and not 900 million"],"hl":[2]}},
+      f: [["join","mem","good","aggregate first: 300 rows"]], note: "Exchange → Sort → SortMergeJoin ← Sort ← Exchange", m: ["sum per station with the district","aggregate first: 300 rows","join 300 rows and not 900 million"] },
+    { tag: "PROBLEM", n: "More rows than before", h: "Why is the sum too large?", 
+      p: ["A join gives a row for **each pair**. If a station stands twice in the station table, because somebody wrote “Harbour” with an old and a new district, every Harbour ride appears twice, and the sum of minutes is doubled. Nobody sees an error. If both sides have many rows per key, 10,000 rides times 5,000 positions at the same station make fifty million rows from one key. In the UI this is the arrow on which the number jumps, and it is the most frequent reason for jobs that never finish.",
+          "So check before joining that the key of the smaller side is unique, as a test and not by eye. Compare the number of rows before and after. Ask whether you need the columns at all or only want to know *whether* a partner exists: then `left_semi` is right, which never multiplies, and `left_anti` for “has no partner”. If you want the last position before each ride, you need no equality but a time window; first reduce the positions to one per bicycle and minute. And a `dropDuplicates` at the end only hides the mistake, at a high price."],
+      c: ["warn","A join gives all pairs. Check that the key is unique, compare the counts, use left_semi for “exists”."], bad: ["join"], o: {"mem":{"l":"More rows than before","c":["“Harbour” twice in the station table","each ride at the Harbour twice","sum of minutes doubled, no error"],"hl":[2]}},
+      f: [["join","mem","bad","each ride at the Harbour twice"]], note: "assert stations.count() == stations.select(\"station\").distinct().count()", m: ["“Harbour” twice in the station table","each ride at the Harbour twice","sum of minutes doubled, no error"] },
+    { tag: "CONCEPT", n: "What a UDF costs", h: "Why is my own function so slow?", 
+      p: ["The built-in functions run in the JVM, translated into machine code for the whole stage. If you write a **UDF** in Python, Spark cannot see into it. It starts a Python process beside each task, packs the rows, sends them over, Python calculates row by row, and everything goes back the same way. A function such as `lambda s: s.strip().lower()` is thus easily ten times slower than `F.lower(F.trim(\"station\"))`, which does the same thing. In the plan it stands as `BatchEvalPython`.",
+          "The second price is hidden. The optimiser does not know what your function does. So a filter with a UDF cannot be pushed into the Parquet file, and everything is read. It also assumes that it may call the function several times or not at all, so side effects do not belong in it. Therefore ask in this order: is there a built-in function (there are more than 400)? Can it be done with `F.when`, `F.regexp_extract`, or with higher functions such as `F.transform` for lists? Only then your own."],
+      c: ["key","A Python UDF costs the way there and back for each row, and the optimiser is blind. First look for a built-in function."], on: ["py"], o: {"mem":{"l":"What a UDF costs","c":["UDF: s.strip().lower()","rows go to Python and back","F.lower(F.trim(…)) stays in the JVM"],"hl":[2]}},
+      f: [["py","mem","good","rows go to Python and back"]], note: "BatchEvalPython [clean(station)]      # the sign in the plan", m: ["UDF: s.strip().lower()","rows go to Python and back","F.lower(F.trim(…)) stays in the JVM"] },
+    { tag: "CONCEPT", n: "Arrow and pandas UDFs", h: "And if it has to be Python?", v: "Spark 4.2", 
+      p: ["Then send **columns** instead of rows. With `@F.pandas_udf(\"double\")` your function gets a pandas series with up to 10,000 values and returns one of the same length. The data travels in the Arrow format, which needs no unpacking of single values, and inside you calculate with NumPy. That is often five to fifty times faster than the row-wise function. For whole groups there is `groupBy(\"station\").applyInPandas(f, schema)`: a DataFrame per station goes in, one comes out, ideal for a small model per station, but the group must fit into memory.",
+          "`mapInPandas` gets an iterator of batches, so you load a model once and not once per row. Since **Spark 4.2** ordinary Python UDFs also travel by Arrow by default. The packing thus becomes cheaper without a change to the code, but your function is still called once per value. The switch also has slightly different rules for converting types: a function that returns a number although a text was declared can now give another result. Therefore test before upgrading, and always return the declared type."],
+      c: ["key","pandas_udf calculates per batch, with Arrow in between. Since 4.2 simple UDFs travel by Arrow too, but calculate per value."], on: ["py"], o: {"mem":{"l":"Arrow and pandas UDFs","c":["1 million values","row by row: 1 million calls","in batches of 10,000: 100 calls"],"hl":[2]}},
+      f: [["py","mem","good","row by row: 1 million calls"]], note: "@F.pandas_udf(\"double\")\\ndef haversine(a: pd.Series, b: pd.Series) -> pd.Series: …", m: ["1 million values","row by row: 1 million calls","in batches of 10,000: 100 calls"] },
+    { tag: "CONCEPT", n: "Memory and cores", h: "Which settings matter?", 
+      p: ["Few. **Cores per executor**: four or five; with more they get in each other’s way with memory and storage. **`spark.executor.memory`**: is shared by all the cores of the executor. With 16 GB and four cores a task has about 2.4 GB for sorting and joining, since a part is reserved. If a partition needs more, Spark **spills** it to disk: slow, but no crash. So the first remedy for spilling is not more memory but **more partitions**, for then each is smaller.",
+          "Python processes live *outside* this memory, in the **overhead**, by default ten percent. With pandas UDFs that is too little, the container is killed from outside, and the log says only “exit code 137” or “killed by YARN”. Then raise `spark.executor.memoryOverhead`. If the driver dies, somebody has fetched too much, or a broadcast was too large. An `OutOfMemoryError` on a single executor is mostly skew. You see: each kind of crash points to one cause, and “simply more memory” is seldom the answer."],
+      c: ["key","Spilling: more partitions. Exit code 137 with Python: more overhead. Driver dead: collect or broadcast. One executor dead: skew."], on: ["ui"], o: {"mem":{"l":"Memory and cores","c":["exit code 137 during a pandas UDF","Python lives in the overhead","raise memoryOverhead, not memory"],"hl":[2]}},
+      f: [["ui","mem","good","Python lives in the overhead"]], note: "--executor-cores 4 --executor-memory 16g --conf spark.executor.memoryOverhead=4g", m: ["exit code 137 during a pandas UDF","Python lives in the overhead","raise memoryOverhead, not memory"] },
+    { tag: "CONCEPT", n: "Reading less", h: "What is the fastest shuffle?", 
+      p: ["The one that does not take place, and the fastest gigabyte is the one that is not read. Filter on the partition column **directly**: `F.col(\"day\") == \"2026-12-15\"` opens one folder. If you write `F.date_format(\"day\", \"yyyy-MM\") == \"2026-12\"`, Spark may have to look at everything, since a function stands around the column. Take a range instead. Check it in the plan under `PartitionFilters`. Choose only the needed columns, `select(\"station\", \"minutes\")`, for Parquet reads by column.",
+          "Then the files. A million files of 50 KB mean a million openings, and the driver works for minutes on the list alone before the first task begins. Join small ones regularly, to 128 MB up to 1 GB. If you filter by two columns often, sort within the files, so that the statistics of the row groups exclude whole parts. And *dynamic partition pruning* does something fine by itself: if you join with a filtered table of days, Spark uses its days to open only the matching folders of the large table."],
+      c: ["key","Filter on the bare partition column, choose columns, keep files between 128 MB and 1 GB."], on: ["ui"], o: {"mem":{"l":"Reading less","c":["date_format(day) = '2026-12'","function around the column","all 365 folders; a range opens 31"],"hl":[2]}},
+      f: [["ui","mem","good","function around the column"]], note: ".filter(F.col(\"day\").between(\"2026-12-01\", \"2026-12-31\")).select(\"station\", \"minutes\")", m: ["date_format(day) = '2026-12'","function around the column","all 365 folders; a range opens 31"] },
+    { tag: "CASE", n: "From 50 to 6 minutes", h: "In what order does Kim proceed?", 
+      p: ["**Look:** the longest stage has the median 2 and the maximum 48 minutes, with 21 GB in one task. **One:** the join with the 300 stations was a sort-merge join, because the size of the table was unknown after a UDF. `F.broadcast` instead: the first shuffle is gone, 50 → 41. **Two:** the UDF, which trimmed names, becomes `F.trim`. The filter is now pushed to the file, 41 → 30. **Three:** the join with the positions. The positions are reduced beforehand to one per bicycle and minute, instead of six: 30 → 21.",
+          "**Four:** Central station still takes 18 minutes. AQE did not divide it, since a window function by station came right behind. Kim changes the window to `partitionBy(\"station\", \"day\")`, which the question needed anyway. 21 → 6 minutes. Then Kim takes ten machines instead of twenty: nine minutes at half the price, and that is good enough for the night. For each step the numbers stand in the pull request. The settings of the cluster were not touched in any of the steps."],
+      c: ["key","Look, one change, measure, note. Four changes in the query, none in the settings."], on: ["ui"], o: {"mem":{"l":"From 50 to 6 minutes","c":["50 → 41 → 30 → 21 → 6 minutes","broadcast, no UDF, fewer rows, smaller groups","then half the machines: 9 minutes"],"hl":[2]}},
+      f: [["ui","mem","good","broadcast, no UDF, fewer rows, smaller groups"]], note: "median 2, max 48   →   median 1, max 2", m: ["50 → 41 → 30 → 21 → 6 minutes","broadcast, no UDF, fewer rows, smaller groups","then half the machines: 9 minutes"] },
+    { tag: "RECAP", n: "Look first", h: "What do you take along?", 
+      p: ["In the UI: where do the rows jump, and how far apart are the median and the maximum? Skew: broadcast, AQE, salt, or a smaller group. A small table goes to everybody. Large joins get smaller sides beforehand, and the key of one side is unique. Built-in functions before pandas UDFs before simple UDFs. Spilling calls for more partitions, exit code 137 for more overhead. The cheapest work is what is not read.",
+          "The job runs quickly now, and quickly it can also do nonsense. On Thursday the app sends the minutes as seconds. In six minutes, faster than ever, the wrong numbers of 900 million rides are in the table, and the correct ones have been overwritten. Nobody noticed, and nobody can go back. What is missing is a contract about what may come in, and a table that remembers its past. Pandera, data contracts, Iceberg and Delta are the subject of the last lesson of this module."],
+      c: ["key","Median and maximum, broadcast, unique keys, built-in functions, more partitions. One change at a time."], on: ["ui"], o: {"mem":{"l":"Look first","c":["Thursday: minutes come as seconds","the job is fast and green","the right numbers are overwritten"],"hl":[2]}},
+      f: [["ui","mem","good","the job is fast and green"]], note: "look → one change → measure → note", m: ["Thursday: minutes come as seconds","the job is fast and green","the right numbers are overwritten"] },
+  ],
+  code: { title: 'PYTHON', name: "skew.py", src: `import random, zlib
+from collections import Counter, defaultdict
+
+def bucket(key, n): return zlib.crc32(repr(key).encode()) % n
+def summary(sizes):
+    s = sorted(sizes); return f"median {s[len(s) // 2]:>5}, max {s[-1]:>6}"
+
+random.seed(7)
+names = [f"station {i}" for i in range(300)]
+rides = [("Central" if random.random() < .2 else random.choice(names), i) for i in range(100_000)]
+stations = [(n, "East" if i % 2 else "West") for i, n in enumerate(names)] + [("Central", "Centre")]
+
+def shuffle(rows, key, n):
+    parts = defaultdict(list)
+    for r in rows: parts[bucket(key(r), n)].append(r)
+    return [parts[i] for i in range(n)]
+
+for n in (200, 400):
+    print(f"{n} partitions:   ", summary(len(p) for p in shuffle(rides, lambda r: r[0], n)))
+print("largest keys:     ", Counter(k for k, _ in rides).most_common(2))
+
+SALT = 20
+big = [((k, random.randrange(SALT) if k == "Central" else 0), v) for k, v in rides]            # salt only the large key
+small = [((k, s), d) for k, d in stations for s in range(SALT if k == "Central" else 1)]        # copies on the other side
+left, right = shuffle(big, lambda r: r[0], 200), shuffle(small, lambda r: r[0], 200)
+print("with salt:        ", summary(map(len, left)), f"| other side {len(stations)} -> {len(small)} rows")
+
+def join(left, right):
+    table = defaultdict(list)
+    for k, d in right: table[k].append(d)
+    return [(k, v, d) for k, v in left for d in table[k]]
+salted = Counter(d for l, r in zip(left, right) for _, _, d in join(l, r))
+print("same result:      ", salted == Counter(d for _, _, d in join(rides, stations)), dict(salted)["Centre"])
+
+def split(sizes, factor=5, least=1000):                                 # what AQE does with a skewed partition
+    middle = sorted(sizes)[len(sizes) // 2]
+    out = []
+    for s in sizes:
+        pieces = -(-s // max(middle, 1)) if s > factor * middle and s > least else 1
+        out += [s // pieces] * pieces
+    return out
+sizes = [len(p) for p in shuffle(rides, lambda r: r[0], 200)]
+print("like AQE:         ", summary(split(sizes)))`, out: `200 partitions:    median   286, max  20511
+400 partitions:    median   252, max  20277
+largest keys:      [('Central', 19999), ('station 113', 320)]
+with salt:         median   479, max   1853 | other side 301 -> 320 rows
+same result:       True 19999
+like AQE:          median   284, max   1357
+` },
+  codes: [{ title: 'PYTHON', name: "joins.py", src: `def sort_merge(left, right):
+    """Both sides sorted, walked through side by side. Only the current key is held in memory."""
+    left, right = sorted(left), sorted(right)
+    out, j = [], 0
+    for key, value in left:
+        while j < len(right) and right[j][0] < key: j += 1
+        k = j
+        while k < len(right) and right[k][0] == key:
+            out.append((key, value, right[k][1])); k += 1
+    return out
+
+rides = [("Harbour", 12), ("Zoo", 7), ("Harbour", 25), ("Zoo", 3), ("Nowhere", 9)]
+stations = [("Harbour", "South"), ("Zoo", "West")]
+print(sort_merge(rides, stations))
+
+twice = stations + [("Harbour", "East")]                                 # old and new district
+good, bad = sort_merge(rides, stations), sort_merge(rides, twice)
+print("sum of minutes:", sum(m for _, m, _ in good), "->", sum(m for _, m, _ in bad), "| rows", len(good), "->", len(bad))
+
+def semi(left, right): keys = {k for k, _ in right}; return [r for r in left if r[0] in keys]
+def anti(left, right): keys = {k for k, _ in right}; return [r for r in left if r[0] not in keys]
+print("semi:", len(semi(rides, twice)), "| anti:", anti(rides, twice))
+
+def travels(large, small, machines, small_mb):
+    """Rows (large side) and MB (small side) that go through the network."""
+    return {"sort-merge": (large, small_mb), "broadcast": (0, small_mb * machines)}
+for name, mb in (("300 stations", 1), ("a table of 2 GB", 2048)):
+    way = travels(900_000_000, 300, 40, mb)
+    print(f"{name}: broadcast sends {way['broadcast'][1]:,} MB instead of {way['sort-merge'][0]:,} rides")
+
+print("one key, 10,000 rides x 5,000 positions =", f"{10_000 * 5_000:,}", "rows")`, out: `[('Harbour', 12, 'South'), ('Harbour', 25, 'South'), ('Zoo', 3, 'West'), ('Zoo', 7, 'West')]
+sum of minutes: 47 -> 84 | rows 4 -> 6
+semi: 4 | anti: [('Nowhere', 9)]
+300 stations: broadcast sends 40 MB instead of 900,000,000 rides
+a table of 2 GB: broadcast sends 81,920 MB instead of 900,000,000 rides
+one key, 10,000 rides x 5,000 positions = 50,000,000 rows
+` }, { title: 'PYTHON', name: "udf_cost.py", lib: "pyarrow", src: `import pickle, time
+import pyarrow as pa, pyarrow.compute as pc
+
+n = 300_000
+names = [" Harbour ", "Town hall", " Zoo"] * (n // 3)
+column = pa.array(names)
+def best(f): return min((lambda t: (f(), time.perf_counter() - t)[1])(time.perf_counter()) for _ in range(3))
+
+def row_udf(size=100):                                                   # the old way: pickled rows, one call per value
+    out = []
+    for i in range(0, n, size):
+        rows = pickle.loads(pickle.dumps([(s,) for s in names[i:i + size]]))
+        out += pickle.loads(pickle.dumps([(lambda s: s.strip().lower())(s) for (s,) in rows]))
+    return out
+
+def ship(array):                                                         # to the other process and back, as Arrow
+    sink = pa.BufferOutputStream()
+    batch = pa.record_batch([array], names=["s"])
+    with pa.ipc.new_stream(sink, batch.schema) as w: w.write_batch(batch)
+    return pa.ipc.open_stream(sink.getvalue()).read_all().column("s")
+
+def arrow_udf(): return ship(pc.utf8_lower(pc.utf8_trim_whitespace(ship(column))).combine_chunks())
+def built_in(): return pc.utf8_lower(pc.utf8_trim_whitespace(column))
+
+print("same result:", row_udf() == arrow_udf().to_pylist() == built_in().to_pylist())
+slow, fast, inside = best(row_udf), best(arrow_udf), best(built_in)
+print("batches with Arrow are faster than rows with pickle:", slow > 2 * fast)
+print("without the way there and back it is faster still:  ", fast > inside)
+print("calls:", f"{n:,} for the row-wise function,", n // 10_000, "for one with batches of 10,000")`, out: `same result: True
+batches with Arrow are faster than rows with pickle: True
+without the way there and back it is faster still:   True
+calls: 300,000 for the row-wise function, 30 for one with batches of 10,000
+` }, { title: 'PYTHON', name: "tuning_spark.py", norun: true, src: `import pandas as pd
+from pyspark.sql import SparkSession, functions as F, Window
+
+spark = (SparkSession.builder.appName("tuning")
+         .config("spark.sql.adaptive.enabled", "true")                    # the default since 3.2
+         .config("spark.sql.shuffle.partitions", "1000")
+         .config("spark.executor.cores", "4").config("spark.executor.memory", "16g")
+         .config("spark.executor.memoryOverhead", "4g")                   # Python processes live here
+         .getOrCreate())
+
+rides = (spark.read.parquet("s3://city/clean/rides/")
+         .filter(F.col("day").between("2026-12-01", "2026-12-31"))         # bare column: only 31 folders
+         .select("ride_id", "bike", "station", "day", "minute", "minutes", "lat", "lon"))
+stations = spark.read.parquet("s3://city/clean/stations/")
+
+rides.groupBy("station").count().orderBy(F.desc("count")).show(10)         # is there one huge key?
+assert stations.count() == stations.select("station").distinct().count()   # unique, or rows multiply
+
+named = rides.join(F.broadcast(stations), "station")                       # no shuffle of the rides
+
+# two large tables: make one of them small beforehand
+positions = (spark.read.parquet("s3://city/clean/positions/")
+             .groupBy("bike", "day", "minute").agg(F.avg("lat").alias("b_lat"), F.avg("lon").alias("b_lon")))
+joined = named.join(positions, ["bike", "day", "minute"], "left")
+
+# salting by hand, if AQE cannot help
+SALT = 20
+left = joined.withColumn("salt", F.when(F.col("station") == "Central", (F.rand(seed=1) * SALT).cast("int")).otherwise(0))
+
+@F.pandas_udf("double")
+def distance(a: pd.Series, b: pd.Series) -> pd.Series:                     # one call per batch, not per row
+    return ((a - b) ** 2) ** 0.5
+
+gap = Window.partitionBy("station", "day").orderBy("minute")               # smaller groups than only by station
+result = (joined.withColumn("off", distance("lat", "b_lat"))
+          .withColumn("before", F.lag("minute").over(gap)))
+result.explain(mode="formatted")                                           # BroadcastHashJoin? ArrowEvalPython? how many Exchange?
+
+def model_per_station(df: pd.DataFrame) -> pd.DataFrame:                   # the whole group must fit into memory
+    return pd.DataFrame({"station": [df.station.iloc[0]], "mean": [df.minutes.mean()]})
+result.groupBy("station").applyInPandas(model_per_station, schema="station string, mean double").show()` }],
+  quiz: [["In a stage the median of the tasks is 2 minutes, the maximum 48. What is the cause?",["Too few machines","One key with very many rows","Partitions that are too small"],1,"This is skew. More machines do not shorten the longest task."],["You join 900 million rides with 300 stations. What is the best way?",["Broadcast the stations","Sort both sides","Salt the stations"],0,"Each executor gets a copy, and the rides do not travel at all."],["After a join the sum of minutes is too large, without an error. What do you check first?",["The memory of the executors","Whether the key of the other table is unique","The number of partitions"],1,"A join gives a row for each pair. Double keys multiply the rows."]],
+  cheat: ["UI: SQL tab (where do the rows jump?) → longest stage → median against maximum.","Skew: `broadcast`, AQE (only joins, > 5 × median and > 256 MB), salt, smaller groups, remove `null` keys.","`F.broadcast(small)`: up to some hundred MB. By itself below 10 MB.","Large join: filter, `select`, aggregate first. The key of one side must be unique. “Exists?”: `left_semi`, `left_anti`.","Built-in `F.…` > `pandas_udf` > UDF. Signs in the plan: `ArrowEvalPython`, `BatchEvalPython`.","Spill: more partitions. Exit 137: `memoryOverhead`. Driver dead: `collect` or a broadcast.","Four cores per executor. Files of 128 MB to 1 GB.","Filter on the bare partition column, no function around it."],
+}),
+/* == end pyspark-tuning == */
 };

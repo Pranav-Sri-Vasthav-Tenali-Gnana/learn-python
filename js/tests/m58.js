@@ -898,4 +898,181 @@ def runtime(durations, cores):
     return total`],
 ],
 /* == end pyspark-basics == */
+/* == pyspark-tuning == */
+'pyspark-tuning': [
+  ["m", "199 of 200 tasks are finished after 2 minutes, one runs for 48. What helps?", ["Twice as many machines","More memory for the driver","Dividing or avoiding the one large key","Fewer partitions"], 2, "The stage lasts as long as its longest task."],
+  ["m", "Where in the Spark UI do you see skew most quickly?", ["In the summary of the stage: maximum far above the median","In the tab Environment","In the number of jobs","In the version of Spark"], 0, "Look at the duration and at Shuffle Read."],
+  ["m", "Why do 400 instead of 200 partitions not help against skew?", ["Because Spark allows only 200","Because the hash gets worse","Because the network is too slow","Because all rows of one key still go into one partition"], 3, "The hash divides keys, not rows."],
+  ["m", "Which key is very often the largest one, unnoticed?", ["The newest day","null or an empty text","The number 1","The longest name"], 1, "In a join null finds no partner anyway, so filter it out before."],
+  ["m", "When does AQE divide a skewed partition by itself?", ["Always, with every step","Only with window functions","With a join, if it is much larger than the median and larger than a limit","Only after a restart"], 2, "By default more than 5 times the median and more than 256 MB."],
+  ["m", "What does salting mean?", ["A random number is added to the key on one side, and the other side is copied for each number","The data is encrypted","The key is replaced by its hash","Random rows are removed"], 0, "So one large key becomes twenty smaller ones."],
+  ["m", "What does a broadcast join do?", ["It sends the large table to all","It sorts both tables","It sends a message to the driver","It gives each executor a copy of the small table, so the large one does not travel"], 3, "No shuffle of the large side, and no skew either."],
+  ["m", "When does Spark choose a broadcast by itself?", ["Always with fewer than 1000 rows","When it estimates one side at less than 10 MB","Never, one has to say so","When both sides are sorted"], 1, "After a UDF or a filter the estimate is often wrong. Then F.broadcast() helps."],
+  ["m", "Why does Spark take the sort-merge join for two large tables?", ["It is always the fastest","It needs no shuffle","It holds only the current key in memory and can use the disk","It removes doubles"], 2, "It costs two shuffles and two sorts, but it does not fall over."],
+  ["m", "You need the sum per station and the name of its district. What is the best order?", ["First the sum per station, then the join with 300 rows","First the join of all rides, then the sum","Both at the same time","It makes no difference"], 0, "Whoever makes the sides small beforehand sends less."],
+  ["m", "After a join the sum is twice as large as before. What is the most likely reason?", ["A rounding error","Skew","Too many partitions","The key occurs several times on the other side"], 3, "A join gives one row for each pair."],
+  ["m", "You only want to know whether a ride has a station. Which join?", ["inner","left_semi","cross","full"], 1, "It never multiplies rows. left_anti answers the opposite question."],
+  ["m", "What is slow about an ordinary Python UDF?", ["Python is not installed on the machines","It may have only one argument","The rows travel to a Python process and back, and it is called once per value","It runs on the driver"], 2, "In addition the optimiser cannot look into it."],
+  ["m", "Which is the best replacement for `lambda s: s.strip().lower()`?", ["`F.lower(F.trim(\"station\"))`","A pandas UDF","A loop on the driver","`df.collect()` and then Python"], 0, "A built-in function stays in the JVM and can be optimised."],
+  ["m", "What does a `pandas_udf` get?", ["One value","The whole table","A path","A pandas series with a batch of values"], 3, "By default up to 10,000 at once, transferred by Arrow."],
+  ["m", "What has changed for Python UDFs in Spark 4.2?", ["They were removed","They exchange their data by Arrow by default","They run in the JVM","They no longer need types"], 1, "The function itself is still called per value."],
+  ["m", "A stage shows a lot of “Spill (Disk)”. What do you try first?", ["Fewer partitions","`collect()`","More partitions, so that each is smaller","Another programming language"], 2, "A partition did not fit into the memory of a task."],
+  ["m", "Containers with pandas UDFs die with exit code 137. What do you raise?", ["`spark.executor.memoryOverhead`","`spark.sql.shuffle.partitions` to 10,000","The number of retries","`spark.driver.cores`"], 0, "Python lives outside the memory of the JVM."],
+  ["m", "Which filter opens only the needed folders of a table partitioned by day?", ["`F.date_format(\"day\", \"yyyy-MM\") == \"2026-12\"`","`F.month(\"day\") == 12`","A UDF with the day","`F.col(\"day\").between(\"2026-12-01\", \"2026-12-31\")`"], 3, "The bare column can be compared with the names of the folders."],
+  ["m", "What stands at the beginning of tuning?", ["Doubling the memory","Finding the longest stage and its reason in the UI","Rewriting everything in Scala","Salting all keys"], 1, "Look, one change, measure, note."],
+  ["o", `rows = ["C"] * 60 + ["A"] * 20 + ["B"] * 20
+def largest(n):
+    parts = [0] * n
+    for r in rows: parts["ABC".index(r) % n] += 1
+    return max(parts)
+print(largest(1), largest(2), largest(3), largest(100))`, ["100 60 60 60","100 80 60 60","100 50 33 1","100 80 60 1"], 1, "With two partitions A and C meet. From three on C stays alone, and never gets smaller than 60."],
+  ["o", `rows = [("C", i) for i in range(8)]
+salted = {}
+for key, i in rows:
+    salted.setdefault((key, i % 4), []).append(i)
+small = [("C", "Centre")]
+copies = [((k, s), d) for k, d in small for s in range(4)]
+print(len(salted), max(map(len, salted.values())), len(copies))`, ["4 2 4","1 8 4","4 2 1","8 1 8"], 0, "One key became four with two rows each. The small side was copied four times."],
+  ["o", `left = [("A", 1), ("A", 2), ("B", 3)]
+right = [("A", "x"), ("A", "y"), ("C", "z")]
+inner = [(k, v, d) for k, v in left for k2, d in right if k == k2]
+print(len(inner), sum(v for _, v, _ in inner), sum(v for _, v in left))`, ["3 6 6","2 3 6","4 6 3","4 6 6"], 3, "A has two rows on both sides: four pairs. The sum is right only by accident: B is missing, A counts twice."],
+  ["o", `left = [("A", 1), ("A", 2), ("B", 3), (None, 4)]
+keys = {"A", "C"}
+semi = [r for r in left if r[0] in keys]
+anti = [r for r in left if r[0] not in keys]
+print(len(semi), anti)`, ["1 [('B', 3)]","2 [('B', 3), (None, 4)]","2 [('B', 3)]","3 [(None, 4)]"], 1, "Semi never multiplies. Anti returns whatever has no partner, also the null key."],
+  ["o", `median = 100
+def pieces(size, factor=5, least=256):
+    return -(-size // median) if size > factor * median and size > least else 1
+print([pieces(s) for s in (90, 450, 600, 2150)])`, ["[1, 5, 6, 22]","[1, 1, 6, 21]","[1, 1, 6, 22]","[1, 1, 1, 22]"], 2, "450 is not more than five times the median. 2150 is divided into 22 pieces, rounded up."],
+  ["o", `calls = []
+def per_value(x): calls.append(1); return x * 2
+def per_batch(xs): calls.append(1); return [x * 2 for x in xs]
+data = list(range(25))
+a = [per_value(x) for x in data]; n = len(calls); calls.clear()
+b = [y for i in range(0, 25, 10) for y in per_batch(data[i:i + 10])]
+print(a == b, n, len(calls))`, ["True 25 3","True 25 25","False 25 3","True 25 2"], 0, "Same result, but three calls instead of 25. That is the profit of batches."],
+  ["o", `folders = [f"day=2026-12-{d:02}" for d in range(1, 32)] + [f"day=2026-11-{d:02}" for d in range(1, 31)]
+bare = [f for f in folders if "day=2026-12-10" <= f <= "day=2026-12-12"]
+print(len(folders), len(bare))`, ["62 2","61 2","62 3","61 3"], 3, "31 + 30 folders. The comparison with the names suffices to open only three."],
+  ["o", `steps = [("start", 50), ("broadcast", 41), ("no udf", 30), ("fewer rows", 21), ("window", 6)]
+gain = {b[0]: a[1] - b[1] for a, b in zip(steps, steps[1:])}
+print(max(gain, key=gain.get), sum(gain.values()))`, ["broadcast 44","window 44","no udf 50","window 50"], 1, "21 → 6 saves 15 minutes, the most. Together 44 of 50 minutes."],
+  ["o", `memory, reserved, cores = 16.0, 0.4, 4
+def per_task(cores): return round(memory * (1 - reserved) / cores, 1)
+print(per_task(4), per_task(8), per_task(2))`, ["4.0 2.0 8.0","2.4 4.8 1.2","2.4 1.2 4.8","1.6 0.8 3.2"], 2, "More cores in one executor share the same memory. So each task gets less."],
+  ["o", `from bisect import bisect_right
+positions = [3, 10, 25]
+def last_before(t):
+    i = bisect_right(positions, t)
+    return positions[i - 1] if i else None
+print([last_before(t) for t in (2, 3, 24, 99)])`, ["[None, 3, 10, 25]","[3, 3, 25, 25]","[None, None, 10, 25]","[3, 3, 10, 25]"], 0, "For each ride exactly one position, the last one before it. An equality join would give all pairs."],
+  ["o", `import random
+random.seed(1)
+def job(tasks, cores): return max(max(tasks), sum(tasks) / cores)
+even = [10] * 100
+skewed = [5] * 99 + [505]
+print(sum(even) == sum(skewed), job(even, 50), job(skewed, 50), job(skewed, 100))`, ["True 20.0 20.0 10.0","False 20.0 505 505","True 20.0 505 252.5","True 20.0 505 505"], 3, "The same amount of work. Skewed it takes 25 times as long, and more cores do not change that."],
+  ["o", `big_mb, small_mb, executors = 100_000, 50, 40
+sort_merge = big_mb + small_mb
+broadcast = small_mb * executors
+print(broadcast, broadcast < sort_merge, small_mb * executors < 1_000)`, ["50 True True","2000 True False","2000 False False","100050 True False"], 1, "2 GB travel instead of 100. The memory is needed in every executor, though."],
+  ["t", "A Spark job has suddenly become slow. How do you proceed?", "First I ask what has changed: amount of data, code, cluster. Then I open the SQL tab, compare the numbers of rows on the arrows with a good run, and look for jumps. From there I go to the longest stage and compare the median and maximum of duration, shuffle read and spill. A large difference points to skew, evenly slow tasks to too much data or a changed join, thousands of short ones to small files. I form an assumption, change exactly one thing, measure again and write it down. Settings of the cluster come last."],
+  ["t", "What is data skew, and which remedies are there?", "Few keys have very many rows, so after a shuffle one task gets much more than the others, and the whole stage waits for it. Remedies in my order: remove useless keys such as null beforehand; broadcast the other side if it is small; aggregate before the join; leave AQE switched on, which divides skewed partitions in joins; add a salt to the large keys and copy the other side accordingly; choose a finer key for window functions, for example station and day. More machines or partitions do not help, as one key stays in one partition."],
+  ["t", "Compare the broadcast hash join and the sort-merge join.", "In the broadcast join the small table is collected at the driver and copied to each executor, where it lies as a hash table. The large side stays where it is, so there is no shuffle and no skew, but the small one must fit into memory many times. In the sort-merge join both sides are shuffled by key, sorted, and walked through side by side. It is expensive, but works for any size, because it can use the disk. Spark chooses by estimated size, and I correct it with F.broadcast if the estimate is wrong."],
+  ["t", "How do you prevent a join from multiplying rows?", "I state beforehand which relation I expect, mostly many to one, and test that the key on the one side is unique, for example in a check that stops the job. After the join I compare the number of rows with that before. If I only want to know whether a partner exists, I use left_semi or left_anti. If there are several versions of a row, I choose the valid one first, with a window function or by its time of validity. A dropDuplicates after the join I avoid, since it hides the cause and costs another shuffle."],
+  ["t", "Why are Python UDFs slow, and what do you do instead?", "The JVM has to send the rows to a separate Python process, there the function is called per value, and the results travel back. In addition the optimiser cannot see into the function, so filters are not pushed to the source. First I look for built-in functions, F.when, regular expressions and higher-order functions for arrays. If Python is necessary I use pandas UDFs, which work on batches transferred by Arrow, or mapInPandas for models that are loaded once. Since Spark 4.2 simple UDFs also use Arrow by default, but the call per value remains."],
+  ["t", "Spilling, OutOfMemoryError, exit code 137: what do they mean?", "Spilling means that the data of a task did not fit into its share of memory and was written to disk: slow but correct, and more partitions help. An OutOfMemoryError in an executor often comes from skew, a group that is too large, or an exaggerated broadcast. Exit code 137 means the container was killed from outside because the total memory was exceeded, with Python often because the processes live in the overhead, so I raise memoryOverhead or make the batches smaller. If the driver dies, somebody has collected too much."],
+  ["t", "How do you choose cores and memory of the executors?", "I begin with four or five cores per executor, so that the memory is shared by few tasks and the access to the storage works well, and with about four gigabytes per core. With Python functions I plan more overhead. The number of executors follows from the desired time, and with dynamic allocation Spark adapts it. Then I look in the UI at whether memory is used, whether there is spilling and garbage collection, and adapt. I turn these values only after the query itself is reasonable, because skew or a wrong join cannot be bought away."],
+  ["t", "How do small files harm, and what do you do about them?", "Each file must be listed, opened and its footer read, and it makes tasks of its own. A million files of 50 KB therefore keep the driver and the storage busy long before anything is calculated, and compression works worse. They arise when many tasks write into many partitions, or from streams. I gather by repartition on the partition column before writing, partition more coarsely, and run a regular compaction that writes files of 128 MB to 1 GB. Table formats such as Iceberg and Delta have commands for that."],
+  ["t", "When do you take applyInPandas, and what must you watch out for?", "For calculations per group that are hard to express in SQL, for example fitting a small model or an interpolation per station. Each group arrives as a pandas DataFrame and may return any number of rows with a declared schema. The whole group has to fit into the memory of one Python process, and a large key becomes the bottleneck, because AQE cannot divide it. It always causes a shuffle. So I choose fine groups, reduce the columns beforehand, raise the overhead, and test the function with an ordinary small DataFrame."],
+  ["t", "How do you test Spark code?", "I write transformations as functions that take and return DataFrames, without reading or writing in them. In pytest a session with local[2] and few shuffle partitions runs once for all tests; small DataFrames are made in the test, and the result is compared with assertDataFrameEqual from pyspark.testing, which ignores the order. Particularly I test null keys, double keys, empty input and types. Speed cannot be judged this way, so I run important jobs regularly with real amounts and compare running time, shuffle volume and number of rows with the last run."],
+  ["c", "Salting", "Write `salt(big, small, n, hot)`. `big` is a list `(key, value)`, `small` a list `(key, info)`, `hot` a set of keys. Return `(big2, small2)` with keys `(key, salt)`. In `big2` the rows of a hot key get the salts 0, 1, …, n-1, 0, … in turn (counted for each key), all others 0. In `small2` rows of hot keys occur once for each salt, all others once with 0. A join over the new keys must give the same as before.", `def salt(big, small, n, hot):
+    big2 = [((k, i % n), v) for i, (k, v) in enumerate(big)]
+    small2 = [((k, 0), info) for k, info in small]
+    return big2, small2`, `def join(left, right):
+    return sorted((k[0] if isinstance(k, tuple) else k, v, d) for k, v in left for k2, d in right if k == k2)
+big = [("C", i) for i in range(10)] + [("A", 100), ("B", 200), ("D", 300)]
+small = [("A", "a"), ("B", "b"), ("C", "c"), ("C", "cc")]
+b2, s2 = salt(big, small, 4, {"C"})
+assert join(b2, s2) == join(big, small)
+from collections import Counter
+sizes = Counter(k for k, _ in b2)
+assert sizes[("C", 0)] == 3 and sizes[("C", 3)] == 2 and max(sizes.values()) == 3
+assert sizes[("A", 0)] == 1 and len(s2) == 2 + 2 * 4
+mixed = [("A", 0), ("C", 1), ("A", 2), ("C", 3)]
+assert [k for k, _ in salt(mixed, small, 2, {"C"})[0]] == [("A", 0), ("C", 0), ("A", 0), ("C", 1)], "counted per key"
+assert salt([], [], 3, set()) == ([], [])`, `def salt(big, small, n, hot):
+    seen, big2 = {}, []
+    for key, value in big:
+        s = 0
+        if key in hot:
+            s = seen.get(key, 0) % n
+            seen[key] = seen.get(key, 0) + 1
+        big2.append(((key, s), value))
+    small2 = [((key, s), info) for key, info in small for s in range(n if key in hot else 1)]
+    return big2, small2`],
+  ["c", "The sort-merge join", "Write `merge_join(left, right)` for two lists `(key, value)`, both already **sorted by key**. It is a generator that yields `(key, left value, right value)` for all pairs with an equal key. Double keys on both sides are possible. Walk through both lists only once; you may keep only the right rows of the current key. The inputs may be iterators. A key `None` does not occur.", `def merge_join(left, right):
+    for k, a in left:
+        for k2, b in right:
+            if k == k2:
+                yield k, a, b`, `L = [("A", 1), ("A", 2), ("C", 3), ("D", 4), ("D", 5)]
+R = [("A", "x"), ("A", "y"), ("B", "z"), ("D", "w"), ("E", "v")]
+expected = [("A", 1, "x"), ("A", 1, "y"), ("A", 2, "x"), ("A", 2, "y"), ("D", 4, "w"), ("D", 5, "w")]
+assert list(merge_join(L, R)) == expected
+assert list(merge_join(iter(L), iter(R))) == expected, "iterators can be read only once"
+assert list(merge_join([], R)) == [] and list(merge_join(L, [])) == []
+def endless():
+    i = 0
+    while True: yield (i, i); i += 1
+g = merge_join(endless(), endless())
+assert [next(g) for _ in range(3)] == [(0, 0, 0), (1, 1, 1), (2, 2, 2)], "lazy"`, `from itertools import groupby
+
+def merge_join(left, right):
+    groups = groupby(right, key=lambda r: r[0])
+    current, rows = None, []
+    finished = False
+    for key, a in left:
+        while not finished and (current is None or current < key):
+            try:
+                current, group = next(groups)
+                rows = [b for _, b in group]
+            except StopIteration:
+                finished = True
+                rows = []
+        if current == key:
+            for b in rows:
+                yield key, a, b
+        elif finished:
+            return`],
+  ["c", "Diagnosis of a stage", "Write `diagnose(tasks)`. `tasks` is a list of dictionaries with `seconds`, `read_mb` and `spill_mb`. Return the first word that applies: `\"empty\"` without tasks; `\"skew\"` if the largest `read_mb` is more than 5 times the median **and** over 256; `\"spill\"` if any task has spilled; `\"small\"` if there are more than 1000 tasks and the median of the seconds is under 0.2; otherwise `\"ok\"`. The median is the middle element of the sorted list, with an even number the upper one.", `def diagnose(tasks):
+    reads = [t["read_mb"] for t in tasks]
+    if max(reads) > 5 * sum(reads) / len(reads):
+        return "skew"
+    return "ok"`, `def T(seconds=60, read=100, spill=0): return {"seconds": seconds, "read_mb": read, "spill_mb": spill}
+assert diagnose([]) == "empty"
+assert diagnose([T()] * 10) == "ok"
+assert diagnose([T()] * 3 + [T(2880, 900, 50)]) == "skew", "the mean would hide it"
+assert diagnose([T(read=10)] * 5 + [T(read=200)]) == "ok", "20 times the median, but small"
+assert diagnose([T(read=100)] * 5 + [T(read=500, spill=1)]) == "spill", "exactly 5 times is not more"
+assert diagnose([T(0.05, 1)] * 1001) == "small" and diagnose([T(0.05, 1)] * 1000) == "ok"
+assert diagnose([T(read=10), T(read=300)]) == "ok", "upper median"`, `def diagnose(tasks):
+    if not tasks:
+        return "empty"
+
+    def median(name):
+        values = sorted(t[name] for t in tasks)
+        return values[len(values) // 2]
+
+    largest = max(t["read_mb"] for t in tasks)
+    if largest > 5 * median("read_mb") and largest > 256:
+        return "skew"
+    if any(t["spill_mb"] > 0 for t in tasks):
+        return "spill"
+    if len(tasks) > 1000 and median("seconds") < 0.2:
+        return "small"
+    return "ok"`],
+],
+/* == end pyspark-tuning == */
 };
