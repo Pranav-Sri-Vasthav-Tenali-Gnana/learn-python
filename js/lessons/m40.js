@@ -447,4 +447,237 @@ def mine():
   cheat: ["Before: how often read per change, how old may it be, what happens without it? First the index, then the cache.","Cache-aside: get → hit? → otherwise load → `set(ex=…)`. `is not None`, store “not found” briefly, catch errors.","Change: commit → delete the key. And always an expiry as well.","Stampede: jitter, lock (`SET NX EX`), single flight, hand out old values and renew in the background.","Key: kind, version, **member**, sorted parameters. Never `hash()`. Groups: a counter in the key, `INCR gen:north`.","`lru_cache`: per worker, no expiry, the same object for all. `cachetools.TTLCache` with a lock.","HTTP: `public, max-age` · `private`/`no-store` for one member · `no-cache` = ask each time · ETag → 304.","Measure the hit rate per kind of key. 90 → 95 % halves the queries. Test with an empty cache."],
 }),
 /* == end caching-patterns-python == */
+/* == redis-locks-limits == */
+'redis-locks-limits': lesson({
+  min: 33,
+  learn: ["Take and release a lock correctly: SET NX EX, a token, compare before deleting","Say why a lock with an expiry is never completely safe, and use a fencing token","Decide when the database is the better lock","Limit requests: fixed window, sliding window, token bucket","Hand out work with a stream and a consumer group","Deal with messages that are stuck, repeated or poisonous"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["proc","The process","cpu","may pause at any time"],["lock","The lock","lock","holds only for a while"],["lim","The limit","gauge","so many per minute"],["str","The stream","layers","work for many"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Twice the same mail", h: "Why did 40,000 members get two mails?", 
+      p: ["Every evening at six a job sends the reminders. It runs on three servers, so that it still runs if one of them fails, and each checks first: “has anybody begun already?” `if not r.get(\"job\"): r.set(\"job\", 1)`. Two servers ask in the same millisecond, both see nothing, both write, and both begin. 40,000 members get two mails, and on the next evening one server crashes in the middle, the mark remains, and nobody gets any at all.",
+          "These two mistakes are the whole subject. Between looking and writing somebody else fits in, so it has to be **one** command. And whoever holds something may die, so it has to end **by itself**. Redis offers the building blocks: one command that writes only if there is nothing, an expiry, and scripts that decide atomically. With them you build locks, limits, and queues, and each time the question remains what happens if a process pauses at the worst possible moment."],
+      c: ["warn","Looking first and writing afterwards are two steps. And without an expiry a dead process holds the lock for ever."], on: ["proc"], o: {"mem":{"l":"Twice the same mail","c":["GET job → nothing (server 1)","GET job → nothing (server 2)","both send 40,000 mails"],"hl":[2]}},
+      f: [["proc","mem","good","GET job → nothing (server 2)"]], note: "r.set(\"job:2026-12-26\", me, nx=True, ex=600)", m: ["GET job → nothing (server 1)","GET job → nothing (server 2)","both send 40,000 mails"] },
+    { tag: "CONCEPT", n: "A correct lock", h: "What are the three parts of a lock?", 
+      p: ["`ok = r.set(\"lock:job\", token, nx=True, ex=30)`. **NX**: only if the key does not exist, so exactly one succeeds. **EX**: after 30 seconds it disappears, even if the holder has died. Both in one command, for with `SETNX` and then `EXPIRE` a crash in between leaves a lock for ever. And the **token**: a random text, new for each attempt, that says who is the holder. Without it nobody can tell whose lock it is.",
+          "You need the token when releasing. If you simply call `delete`, the following may happen: your work took 35 seconds, the lock ended after 30, Ben has it now, and you delete **his**. So compare first, and only then delete, both in one step: a small Lua script, or since Redis 8.4 `DELEX lock:job IFEQ token`. In `redis-py` all of this is built in: `with r.lock(\"lock:job\", timeout=30, blocking_timeout=5):`. Read the source once; it does precisely these things."],
+      c: ["key","NX: only one. EX: ends by itself. Token: only the owner releases, compared and deleted in one step."], on: ["lock"], o: {"mem":{"l":"A correct lock","c":["my lock ended at 30 s, Ben has it","delete without comparing","Ben’s lock is gone, a third one gets in"],"hl":[2]}},
+      f: [["lock","mem","good","delete without comparing"]], note: "if redis.call(\"GET\", KEYS[1]) == ARGV[1] then return redis.call(\"DEL\", KEYS[1]) end", m: ["my lock ended at 30 s, Ben has it","delete without comparing","Ben’s lock is gone, a third one gets in"] },
+    { tag: "PROBLEM", n: "The pause", h: "Why can two still be inside?", 
+      p: ["A process can stand still at any time without noticing: the computer is overloaded, the virtual machine is moved, the network hangs. It takes the lock for 30 seconds, pauses for 40, and goes on as if nothing had happened. Meanwhile Ben has got the lock quite correctly. Now **both** are working. Checking the time before each step does not help, because the pause can come directly after the check. No lock with an expiry can prevent that, no matter how cleverly it is built.",
+          "What helps is asking the place where it is **written**. With each lock you also get a number that only grows, `INCR lock:job:n`, the **fencing token**. It is sent along with every write, and the storage refuses a number smaller than the largest it has seen: `UPDATE … SET …, fence = 34 WHERE id = 7 AND fence < 34`. The one who wakes up late has 33 and changes nothing. If the target cannot check that, the work must be harmless when done twice."],
+      c: ["warn","After a pause two believe they hold the lock. Only the place where it is written can refuse the late one."], bad: ["proc"], o: {"mem":{"l":"The pause","c":["Mia: fence 33, pauses 40 s","Ben: fence 34, writes","Mia writes with 33: refused"],"hl":[2]}},
+      f: [["proc","mem","bad","Ben: fence 34, writes"]], note: "UPDATE report SET body = %s, fence = %s WHERE id = 7 AND fence < %s", m: ["Mia: fence 33, pauses 40 s","Ben: fence 34, writes","Mia writes with 33: refused"] },
+    { tag: "CONCEPT", n: "Which lock", h: "Do you need a lock in Redis at all?", 
+      p: ["Ask what the lock is for. For **efficiency**: twice would be a waste, but not wrong, such as calculating a cache. Then a simple lock in one Redis is right, and if it fails once a year, nobody notices. For **correctness**: twice would be wrong, such as money or the last ladder. Then the rule belongs where the data lie: a unique constraint, a conditional `UPDATE`, `SELECT … FOR UPDATE`, or in PostgreSQL an *advisory lock*, which ends by itself with the connection.",
+          "And **Redlock**? It takes the lock on a majority of five independent Redis servers, so that the failure of one does no harm. It does not solve the pause, and there has been a famous argument about it between Martin Kleppmann and the author of Redis. For efficiency it is too much, for correctness too little without a fencing token. In a normal Redis with a replica you should know: if the main server dies just after your `SET`, the new one may not know your lock."],
+      c: ["key","Lock for efficiency: Redis, simple. For correctness: constraint, conditional UPDATE, FOR UPDATE in the database."], on: ["lock"], o: {"mem":{"l":"Which lock","c":["last ladder, two members","UPDATE … WHERE free > 0","the database decides, without any lock"],"hl":[2]}},
+      f: [["lock","mem","good","UPDATE … WHERE free > 0"]], note: "SELECT pg_try_advisory_xact_lock(42)", m: ["last ladder, two members","UPDATE … WHERE free > 0","the database decides, without any lock"] },
+    { tag: "CONCEPT", n: "Renewing", h: "What if the work takes longer than the lock?", 
+      p: ["If you choose the time short, the lock ends in the middle of the work. If you choose it long, everybody waits for ages after a crash. The way out is a **watchdog**: take 30 seconds, and a second thread renews to 30 again every 10 seconds, as long as the work goes on, `lock.extend(30, replace_ttl=True)`. If the process dies, the renewing ends too. If the renewing fails because the token no longer fits, the work must stop.",
+          "When waiting for a lock do not ask in a tight loop: pause a little between the attempts, longer each time and with some chance in it, and give up after a limit. Often it is better not to wait at all: with `blocking=False` the second one sees “somebody is at it already” and goes home. That is right for the evening job. By the way: a name with the date, `job:2026-12-26`, which is **not** deleted at the end, also prevents a second start after the first one has finished."],
+      c: ["key","Short time plus renewing by a watchdog. If renewing fails, stop. And often: do not wait but leave."], on: ["lock"], o: {"mem":{"l":"Renewing","c":["work 2 min, lock 30 s","every 10 s extend to 30","crash: free after 30 s at most"],"hl":[2]}},
+      f: [["lock","mem","good","every 10 s extend to 30"]], note: "with r.lock(\"job\", timeout=30, blocking=False) as lock: …", m: ["work 2 min, lock 30 s","every 10 s extend to 30","crash: free after 30 s at most"] },
+    { tag: "CONCEPT", n: "Limits", h: "How do you count “five per minute”?", 
+      p: ["Simple: a counter per minute. `INCR limit:mia:28304521`, and at the first one an expiry of 60 seconds; above five you refuse. This **fixed window** needs one number and one trip. Its weakness is at the border: five requests at 10:00:59 and five more at 10:01:00, that is ten in one second, all allowed. For protection against abuse this is usually good enough, and the simplicity is worth a lot.",
+          "Exact is the **sliding log**: a sorted set per member, with the time as the number. Delete everything older than 60 seconds (`ZREMRANGEBYSCORE`), count (`ZCARD`), and if there are fewer than five, add. All in one script, otherwise two slip through together. It costs memory, one entry per request. In between lies the **sliding counter**: count of this minute plus a share of the last one. If 15 seconds have passed, 75 % of the previous minute still counts. Two numbers, and nearly exact."],
+      c: ["key","Fixed window: one number, up to double at the border. Log: exact, much memory. Counter with a share: a good middle."], on: ["lim"], o: {"mem":{"l":"Limits","c":["5 at 10:00:59 + 5 at 10:01:00","fixed window: all allowed","10 within one second"],"hl":[2]}},
+      f: [["lim","mem","good","fixed window: all allowed"]], note: "estimate = previous * (1 - elapsed / 60) + current", m: ["5 at 10:00:59 + 5 at 10:01:00","fixed window: all allowed","10 within one second"] },
+    { tag: "CONCEPT", n: "Token bucket", h: "What if somebody may be quick for a moment?", 
+      p: ["A phone app opens and needs eight things at once, then nothing for a minute. “Five per minute” hits it, although it is harmless. The **token bucket** fits better: a bucket holds up to 10 tokens, and one drops in every 12 seconds. Each request takes one out; if it is empty, you refuse. So short peaks are allowed, and on average it stays at five per minute. You store only two numbers: tokens and the time of the last change. The refilling is calculated when somebody comes.",
+          "In Redis this is a script with a hash, and the time should come from Redis itself (`TIME`), because the clocks of your servers differ. Refuse with **429** and `Retry-After: 12`, so that good clients know when to come back. What if Redis is down? For a limit against overload let the requests through (*fail open*), for the login page rather not. And decide by whom you count: by account, by API key, or by address, where a whole school may stand behind one address."],
+      c: ["key","A bucket allows peaks and keeps the average. Two numbers, calculated on demand. Refuse with 429 and Retry-After."], on: ["lim"], o: {"mem":{"l":"Token bucket","c":["bucket 10, one per 12 s","8 at once: allowed","then 5 per minute on average"],"hl":[2]}},
+      f: [["lim","mem","good","8 at once: allowed"]], note: "tokens = min(10, tokens + (now - last) / 12)", m: ["bucket 10, one per 12 s","8 at once: allowed","then 5 per minute on average"] },
+    { tag: "CONCEPT", n: "Streams", h: "How do you hand out work to several workers?", 
+      p: ["With `LPUSH` and `BRPOP` a list is a quick queue, but whatever a worker has taken out is gone if it crashes. A **stream** is a log: `XADD mails * loan 4` appends an entry with a number such as `1798279260123-0`, and it stays. A **consumer group** divides the entries among its members: `XREADGROUP GROUP senders worker-1 COUNT 10 BLOCK 5000 STREAMS mails >`. The `>` means “those that nobody in my group has got yet”. After the work follows `XACK`.",
+          "Until then the entry stands in the list of the unfinished, the **PEL**, with the name of the worker, the time, and the number of deliveries. Another group, for the statistics for example, reads the same stream completely once more, on its own. That is the difference from a list. Entries do **not** disappear on `XACK`, so limit the length: `XADD mails MAXLEN ~ 100000 …`. The `~` allows Redis to cut in whole blocks, which is much quicker."],
+      c: ["key","XADD appends, XREADGROUP distributes, XACK confirms. Unconfirmed entries stay visible. Limit the length."], on: ["str"], o: {"mem":{"l":"Streams","c":["worker-1 gets 3 entries and dies","not confirmed: in the PEL","another worker can take them over"],"hl":[2]}},
+      f: [["str","mem","good","not confirmed: in the PEL"]], note: "r.xreadgroup(\"senders\", \"worker-1\", {\"mails\": \">\"}, count=10, block=5000)", m: ["worker-1 gets 3 entries and dies","not confirmed: in the PEL","another worker can take them over"] },
+    { tag: "PROBLEM", n: "Stuck", h: "Who finishes what a dead worker has begun?", 
+      p: ["Worker 1 has taken three entries and dies. In the PEL they wait for ever, since `>` returns only new ones. So each worker looks from time to time for old ones: `XAUTOCLAIM mails senders worker-2 60000` takes over what has been lying for more than 60 seconds. Since Redis 8.4 `XREADGROUP` can do both in one command, with `CLAIM 60000`. Choose the time clearly longer than the longest work, otherwise you take entries away from a living colleague.",
+          "From this follows the well-known rule: each entry comes **at least once**, so perhaps twice. The mail must carry a mark that prevents the second one: `SET sent:4 1 NX EX 86400`, or better a row in the database. And there is the **poison**: an entry that crashes every worker. Look at the number of deliveries (`XPENDING`), and after five attempts put it into a second stream, `mails:dead`, with the reason, confirm it, and raise an alarm. Otherwise it goes round for ever."],
+      c: ["warn","At least once means: sometimes twice. And after five failures an entry goes into the dead stream."], bad: ["str"], o: {"mem":{"l":"Stuck","c":["entry 4, delivered 5 times, 5 crashes","XADD mails:dead + XACK","the others move on, an alarm for you"],"hl":[2]}},
+      f: [["str","mem","bad","XADD mails:dead + XACK"]], note: "r.xautoclaim(\"mails\", \"senders\", \"worker-2\", min_idle_time=60_000)", m: ["entry 4, delivered 5 times, 5 crashes","XADD mails:dead + XACK","the others move on, an alarm for you"] },
+    { tag: "SOLUTION", n: "Later", h: "How do you say “do that in two hours”?", 
+      p: ["A stream knows only “now”. For “at six” or “try again in ten minutes” take a **sorted set** with the time as the number: `ZADD later 1798308000 remind:4`. A small loop asks every second for everything that is due, `ZRANGEBYSCORE later 0 now LIMIT 0 100`, and moves it into the stream. As several servers run this loop, the taking must be atomic: `ZREM later remind:4` returns 1 for exactly one of them, and only this one goes on.",
+          "Here too a crash may come at the wrong moment, between `ZREM` and `XADD`: the reminder is lost. So do both in one script; sorted set and stream then need the same part in curly brackets if you have a cluster. An appointment is moved by a new `ZADD` with the same name, and cancelled by `ZREM`, which is much easier than searching in a queue. Attempts after an error go the same way: the pause doubles, 1, 2, 4 minutes, with a little chance in it."],
+      c: ["key","Sorted set with the time as the number. Taking out and putting into the stream is one atomic step."], on: ["str"], o: {"mem":{"l":"Later","c":["ZREM on three servers","returns 1, 0, 0","only the first one hands it on"],"hl":[2]}},
+      f: [["str","mem","good","returns 1, 0, 0"]], note: "for job in r.zrangebyscore(\"later\", 0, time.time(), start=0, num=100): …", m: ["ZREM on three servers","returns 1, 0, 0","only the first one hands it on"] },
+    { tag: "CASE", n: "The right tool", h: "Pub/Sub, list, stream, or something else?", 
+      p: ["**Pub/Sub** is a loudspeaker: whoever is listening hears it, and nobody else ever does. Good for “the list has changed, please reload” to all the open pages, wrong for work. A **list** is enough for short jobs that may be lost, or with `LMOVE` into a second list as a small insurance. A **stream** if several must share the work, if it has to be confirmed, or if several groups read. A **sorted set** with the time as the number for “do this at six”.",
+          "**Celery**, RQ, or `arq` build on this and bring repetitions, schedules, and monitoring; do not write that again. **Kafka** or RabbitMQ when there are many services, days of history, or hundreds of thousands per second. And if the job and the data have to fit together, as with “loan stored *and* mail planned”, a table in PostgreSQL with `FOR UPDATE SKIP LOCKED` is often the simplest solution, because both lie in one transaction, and Redis cannot offer you that."],
+      c: ["key","Pub/Sub for listeners, streams for shared work, sorted sets for “later”, and a table if it belongs to the transaction."], on: ["str"], o: {"mem":{"l":"The right tool","c":["INSERT loan · XADD mail","crash in between","loan without a mail: better both in one table transaction"],"hl":[2]}},
+      f: [["str","mem","good","crash in between"]], note: "SELECT … FOR UPDATE SKIP LOCKED LIMIT 1", m: ["INSERT loan · XADD mail","crash in between","loan without a mail: better both in one table transaction"] },
+    { tag: "INTERVIEW", n: "Three questions", h: "What will you be asked about locks and limits?", 
+      p: ["“Write a lock with Redis on the board.” Three parts, then the release with the comparison, and then without being asked the sentence that counts: “It ends after 30 seconds, and if my process pauses longer, two are inside. So I use it to save work, and for correctness I take a condition in the database or a fencing token.” Whoever says that has understood more than whoever knows Redlock by heart.",
+          "“How would you limit an API to 100 per minute, with ten servers?” The counter must be shared, so in Redis; reading and counting in one script; token bucket if peaks are fine; 429 with `Retry-After`; and a decision about what happens without Redis. “Exactly once, can streams do that?” No system can promise the delivery exactly once over a network. At least once plus a receiver that recognises repetitions has the same effect, and this is what you build."],
+      c: ["key","Say what the lock cannot do. Shared counter, atomic. At least once + recognising repetitions = once in effect."], on: ["lock"], o: {"mem":{"l":"Three questions","c":["“exactly once?”","delivered twice, seen in the table","the effect happens once"],"hl":[2]}},
+      f: [["lock","mem","good","delivered twice, seen in the table"]], note: "INSERT INTO sent (key) VALUES ('remind-4') ON CONFLICT DO NOTHING", m: ["“exactly once?”","delivered twice, seen in the table","the effect happens once"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Look and write in one command. A lock has NX, an expiry, and a token, and only the owner releases it. Because processes pause, no such lock is quite safe: use it to save work, and for correctness take a condition in the database or a fencing token. Limits need a shared counter and one atomic step. Streams hand out work, unconfirmed entries are taken over, repetitions are recognised, and poison is put aside.",
+          "The evening job now has a name with the date and starts once. The mails run through a stream, four workers share them, and one entry with a broken address lay in the dead stream in the morning, with Ben’s name beside it. Meanwhile the city wants something new: each district describes its tools with its own fields, for drills the power, for tents the number of persons, for books the author. A table with 200 mostly empty columns? Or a database for documents? The next lesson is about MongoDB."],
+      c: ["key","One step, an end, an owner. The database decides what must be right. At least once, and recognise repetitions."], on: ["proc"], o: {"mem":{"l":"The rules","c":["three servers, 18:00","SET job:2026-12-26 NX","one works, two go home"],"hl":[2]}},
+      f: [["proc","mem","good","SET job:2026-12-26 NX"]], note: "lock → work → compare and delete", m: ["three servers, 18:00","SET job:2026-12-26 NX","one works, two go home"] },
+  ],
+  code: { title: 'PYTHON', name: "lock_and_fence.py", src: `import itertools, secrets
+
+class Redis:                                                       # only what a lock needs, with a clock you can turn
+    def __init__(self): self.now, self.d = 0.0, {}
+    def _live(self, k):
+        if k in self.d and self.now >= self.d[k][1]: del self.d[k]
+        return self.d.get(k)
+    def set_nx_ex(self, k, v, ex):
+        if self._live(k): return False
+        self.d[k] = (v, self.now + ex); return True
+    def delete(self, k): self.d.pop(k, None)
+    def delete_if(self, k, v):                                     # the Lua script, or DELEX … IFEQ
+        if (e := self._live(k)) and e[0] == v: del self.d[k]; return True
+        return False
+    def extend_if(self, k, v, ex):
+        if (e := self._live(k)) and e[0] == v: self.d[k] = (v, self.now + ex); return True
+        return False
+    def owner(self, k): e = self._live(k); return e and e[0]
+
+r = Redis()
+print("three servers at 18:00:", [r.set_nx_ex("job:2026-12-26", s, 600) for s in ("server 1", "server 2", "server 3")])
+
+print("\\nreleasing carelessly:")
+r.set_nx_ex("lock", "mia", 30); r.now += 35                        # Mia needs 35 seconds, her lock has ended
+r.set_nx_ex("lock", "ben", 30); r.delete("lock")                   # Mia deletes – but it is Ben’s
+print("  Zoe gets in while Ben is working:", r.set_nx_ex("lock", "zoe", 30)); r.delete("lock")
+r.set_nx_ex("lock", "mia", 30); r.now += 35; r.set_nx_ex("lock", "ben", 30)
+print("  with a comparison:", r.delete_if("lock", "mia"), "| owner is still", r.owner("lock")); r.delete("lock")
+
+print("\\nthe pause, and the fencing token:")
+numbers = itertools.count(33)
+report = {"body": "", "fence": 0}
+def write(body, fence):                                            # UPDATE … WHERE fence < :fence
+    if fence <= report["fence"]: return f"refused ({fence} is not newer than {report['fence']})"
+    report.update(body=body, fence=fence); return f"written with {fence}"
+r.set_nx_ex("lock", "mia", 30); mia = next(numbers)
+r.now += 40                                                        # Mia’s process pauses and does not notice
+r.set_nx_ex("lock", "ben", 30); ben = next(numbers)
+print("  Ben:", write("new", ben)); print("  Mia:", write("old", mia)); print("  report:", report)
+
+r.delete("lock"); token = secrets.token_hex(4); r.set_nx_ex("lock", token, 30); start = r.now
+while r.now - start < 120: r.now += 10; alive = r.extend_if("lock", token, 30)
+print("\\nafter 2 minutes with a watchdog:", alive); r.now += 30
+print("30 s after a crash it is free:", r.set_nx_ex("lock", "zoe", 30))`, out: `three servers at 18:00: [True, False, False]
+
+releasing carelessly:
+  Zoe gets in while Ben is working: True
+  with a comparison: False | owner is still ben
+
+the pause, and the fencing token:
+  Ben: written with 34
+  Mia: refused (33 is not newer than 34)
+  report: {'body': 'new', 'fence': 34}
+
+after 2 minutes with a watchdog: True
+30 s after a crash it is free: True
+` },
+  codes: [{ title: 'PYTHON', name: "limits_and_stream.py", src: `from collections import deque
+
+def fixed(limit=5, window=60, c={}):
+    c = {}
+    def allow(t): k = int(t // window); c[k] = c.get(k, 0) + 1; return c[k] <= limit
+    return allow
+def log(limit=5, window=60):
+    seen = deque()                                                 # the sorted set: ZREMRANGEBYSCORE, ZCARD, ZADD
+    def allow(t):
+        while seen and seen[0] <= t - window: seen.popleft()
+        if len(seen) >= limit: return False
+        seen.append(t); return True
+    return allow
+def counter(limit=5, window=60):
+    c = {}
+    def allow(t):
+        k, share = int(t // window), 1 - t % window / window
+        if c.get(k - 1, 0) * share + c.get(k, 0) + 1 > limit: return False
+        c[k] = c.get(k, 0) + 1; return True
+    return allow
+def bucket(size=5, every=12):
+    state = [float(size), 0.0]
+    def allow(t):
+        state[0] = min(size, state[0] + (t - state[1]) / every); state[1] = t
+        if state[0] < 1: return False
+        state[0] -= 1; return True
+    return allow
+
+border = [59] * 5 + [60] * 5                                       # five just before the minute, five just after
+steady = list(range(0, 600, 10))                                   # one every 10 seconds, that is 6 per minute
+for make in (fixed, log, counter, bucket):
+    a, b = make(), make()
+    print(f"{make.__name__:8} at the border: {sum(map(a, border)):2} of 10   steady: {sum(map(b, steady))} of 60")
+
+class Group:                                                       # a stream with one consumer group
+    def __init__(self): self.entries, self.next, self.pel, self.dead = [], 0, {}, []
+    def add(self, data): self.entries.append(data)
+    def read(self, who, now, count=2, idle=60, most=3):
+        for i, (owner, t, n) in list(self.pel.items()):            # first what has been lying around for too long
+            if now - t >= idle:
+                if n >= most: self.dead.append(self.entries[i]); del self.pel[i]; continue
+                self.pel[i] = (who, now, n + 1); return [(i, self.entries[i])]
+        new = range(self.next, min(self.next + count, len(self.entries))); self.next += len(new)
+        for i in new: self.pel[i] = (who, now, 1)
+        return [(i, self.entries[i]) for i in new]
+    def ack(self, i): return self.pel.pop(i, None) is not None
+
+g, sent, mails = Group(), set(), []
+for x in ("loan 1", "poison", "loan 3", "loan 4"): g.add(x)
+first = g.read("worker-1", 0); print("\\nworker-1 takes", first, "sends the first mail and dies before the XACK")
+mails.append(first[0][1]); sent.add(first[0][1])
+for now in range(10, 400, 10):
+    for i, data in g.read("worker-2", now):
+        if data == "poison": continue                              # crashes each time, no XACK
+        if data not in sent: sent.add(data); mails.append(data)    # recognise the repetition
+        g.ack(i)
+print("mails:", mails, "| dead:", g.dead, "| open:", g.pel)`, out: `fixed    at the border: 10 of 10   steady: 50 of 60
+log      at the border:  5 of 10   steady: 50 of 60
+counter  at the border:  5 of 10   steady: 41 of 60
+bucket   at the border:  5 of 10   steady: 54 of 60
+
+worker-1 takes [(0, 'loan 1'), (1, 'poison')] sends the first mail and dies before the XACK
+mails: ['loan 1', 'loan 3', 'loan 4'] | dead: ['poison'] | open: {}
+` }, { title: 'PYTHON', name: "with_redis.py", norun: true, src: `# redis-py 8 and a real server (not run here)
+import redis
+r = redis.Redis.from_url(url, decode_responses=True)
+
+try:
+    with r.lock("lock:report", timeout=30, blocking_timeout=5) as lock:      # token and Lua inside
+        fence = r.incr("lock:report:n")
+        for part in parts: work(part, fence); lock.extend(30, replace_ttl=True)   # LockNotOwnedError: stop at once
+except redis.exceptions.LockError: log.info("somebody else is at it, or the lock was lost")
+
+BUCKET = r.register_script("""
+local t = redis.call('TIME'); local now = t[1] + t[2] / 1000000
+local size, every = tonumber(ARGV[1]), tonumber(ARGV[2])
+local b = redis.call('HMGET', KEYS[1], 'n', 't')
+local n = math.min(size, (tonumber(b[1]) or size) + (now - (tonumber(b[2]) or now)) / every)
+local ok = n >= 1; if ok then n = n - 1 end
+redis.call('HSET', KEYS[1], 'n', tostring(n), 't', tostring(now))
+redis.call('EXPIRE', KEYS[1], math.ceil(size * every))
+return {ok and 1 or 0, tostring((1 - n) * every)}
+""")
+ok, wait = BUCKET(keys=[f"limit:{member}"], args=[10, 12])          # not ok: 429, Retry-After: ceil(wait)
+
+try: r.xgroup_create("mails", "senders", id="0", mkstream=True)
+except redis.ResponseError as e:
+    if "BUSYGROUP" not in str(e): raise                             # the group exists already
+r.xadd("mails", {"loan": 4}, maxlen=100_000, approximate=True)
+
+while running:
+    _, stuck, _ = r.xautoclaim("mails", "senders", me, min_idle_time=60_000, count=10)
+    fresh = r.xreadgroup("senders", me, {"mails": ">"}, count=10, block=5000)
+    for id, data in stuck + [e for _, es in fresh for e in es]:
+        if r.xpending_range("mails", "senders", id, id, 1)[0]["times_delivered"] > 5:
+            r.xadd("mails:dead", data | {"from": id})
+        else: send_once(f"remind-{data['loan']}", data)             # INSERT … ON CONFLICT DO NOTHING
+        r.xack("mails", "senders", id)` }],
+  quiz: [["Why does a lock need a random token?",["So that it is encrypted","So that only the owner releases it","So that it never ends"],1,"Otherwise you might delete the lock of somebody else after yours has expired."],["A process pauses longer than its lock lasts. What protects the data?",["A longer token","A fencing token that the storage checks","A second Redis"],1,"Only the place where it is written can refuse the late one."],["A worker dies before XACK. What about its entry?",["It is lost","It is delivered again after being claimed","It is deleted by Redis"],1,"It stays in the list of unfinished entries, so it can come twice."]],
+  cheat: ["Lock: `r.set(key, token, nx=True, ex=30)`. Release: compare and delete in one step (Lua, `DELEX … IFEQ`), or `r.lock(…)`.","Long work: watchdog with `extend`. If that fails: stop. Often `blocking=False` is right.","Pause longer than the lock → two inside. For correctness: fencing token, constraint, `UPDATE … WHERE`, `FOR UPDATE`.","Limits: fixed window (double at the border) · sliding log (exact, memory) · sliding counter · token bucket (peaks).","Refuse: 429 + `Retry-After`. Read and count in one script. Decide: without Redis let through or refuse?","Stream: `XADD … MAXLEN ~`, `XREADGROUP … >`, `XACK`, stuck: `XAUTOCLAIM`, poison after 5 → dead stream.","At least once → recognise repetitions (`ON CONFLICT DO NOTHING`).","Pub/Sub: only for listeners. Job belongs to the transaction: table with `SKIP LOCKED`."],
+}),
+/* == end redis-locks-limits == */
 };

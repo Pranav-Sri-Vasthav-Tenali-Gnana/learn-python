@@ -469,4 +469,269 @@ class Keys:
         return self.generations[group]`],
 ],
 /* == end caching-patterns-python == */
+/* == redis-locks-limits == */
+'redis-locks-limits': [
+  ["m", "`if not r.get(\"job\"): r.set(\"job\", 1)`. What is wrong with it?", ["get returns bytes","Another process can get in between the two commands","The value must be a text","Nothing at all"], 1, "Looking and writing have to be one command: SET with NX."],
+  ["m", "What does `ex=30` protect against in a lock?", ["A holder that dies and never releases it","Two holders at the same time","Other keys","Slow networks"], 0, "Without an expiry the lock would remain for ever."],
+  ["m", "Why not `SETNX` and then `EXPIRE`?", ["EXPIRE does not work on it","It is not allowed in a cluster","A crash between them leaves a lock without an end","SETNX is slower"], 2, "`SET key token NX EX 30` does both at once."],
+  ["m", "What is the token in the lock for?", ["For encryption","For sorting the waiting processes","For the statistics","So that only the owner releases it"], 3, "After an expiry the lock may belong to somebody else."],
+  ["m", "How must a lock be released?", ["Compare the token and delete, in one atomic step","Simply DEL","GET, compare in Python, DEL","Not at all"], 0, "Between a GET in Python and the DEL it could expire and change hands."],
+  ["m", "A process pauses for 40 seconds, its lock lasts 30. What can happen?", ["Redis stops the process","Two processes believe they hold the lock","The lock is extended automatically","Nothing, the token prevents it"], 1, "No lock with an expiry can exclude that."],
+  ["m", "What is a fencing token?", ["A password for Redis","A random text","A growing number that is sent along with each write, and the storage refuses smaller ones","A second lock"], 2, "So the one who wakes up late cannot overwrite anything."],
+  ["m", "“Two members want the last ladder.” What is the best protection?", ["A Redis lock around the page","Pub/Sub","A longer expiry","`UPDATE … WHERE free > 0` in the database"], 3, "The rule belongs where the data are."],
+  ["m", "For which purpose is a simple Redis lock right?", ["To avoid double work that would only be a waste","To transfer money","To make a unique number for an invoice","To replace constraints"], 0, "If it fails once, nobody comes to harm."],
+  ["m", "What does a watchdog do for a lock?", ["It deletes foreign locks","It renews the expiry as long as the work goes on","It counts the attempts","It reports to the administrator"], 1, "If the process dies, the renewing ends too, and the lock becomes free soon."],
+  ["m", "What is the weakness of the fixed window?", ["It needs much memory","It is not atomic","At the border up to double the number gets through in a short time","It works only with one server"], 2, "Five at the end of the minute and five at the beginning of the next one."],
+  ["m", "Which limit allows short peaks but keeps the average?", ["Fixed window","Sliding log","Pub/Sub","Token bucket"], 3, "The bucket holds a supply, and it is refilled steadily."],
+  ["m", "What does the exact sliding log cost?", ["One entry per request in memory","One Redis server per member","Accuracy","A second per request"], 0, "A sorted set with the times of all the requests in the window."],
+  ["m", "Which answer fits a request over the limit?", ["403","500","429 with Retry-After","200 with an empty list"], 2, "So good clients know when to come back."],
+  ["m", "What is the difference between a stream and a list as a queue?", ["A list keeps the order, a stream does not","In a stream entries stay until they are confirmed, and several groups can read it","Streams are only for numbers","There is none"], 1, "With BRPOP the entry is gone as soon as somebody has fetched it."],
+  ["m", "What does `>` mean in XREADGROUP?", ["All entries","Only entries greater than 0","The last entry","Entries that nobody in this group has got yet"], 3, "With a number instead you get your own unconfirmed ones."],
+  ["m", "A worker dies after XREADGROUP and before XACK. What happens to its entries?", ["They stay in the PEL until somebody claims them","They are lost","They go back to the beginning of the stream","Redis delivers them again by itself at once"], 0, "XAUTOCLAIM or XREADGROUP with CLAIM takes them over."],
+  ["m", "Why does a stream need MAXLEN?", ["Otherwise XADD fails","For the order","XACK does not remove entries, so it would grow for ever","For the groups"], 2, "With `~` Redis cuts whole blocks, which is quicker."],
+  ["m", "What do you do with an entry that crashes every worker?", ["Deliver it for ever","After a few attempts put it into a dead stream, confirm it and raise an alarm","Delete the stream","Restart Redis"], 1, "The number of deliveries stands in XPENDING."],
+  ["m", "What happens to a Pub/Sub message if nobody is listening?", ["It waits for an hour","It is stored in the PEL","It is delivered at the next connection","It is lost"], 3, "Good for “please reload”, wrong for work."],
+  ["o", `d = {}
+def set_nx(k, v): return d.setdefault(k, v) == v
+print([set_nx("job", s) for s in ("a", "b", "c")], d["job"])`, ["[True, False, False] a","[True, True, True] c","[False, False, True] c","[True, False, False] c"], 0, "Exactly one succeeds, and the others see that it is taken."],
+  ["o", `lock = {"owner": "ben"}
+def careless(me): lock["owner"] = None; return True
+def careful(me):
+    if lock["owner"] != me: return False
+    lock["owner"] = None; return True
+a = careful("mia"); x = lock["owner"]; b = careless("mia")
+print(a, x, b, lock["owner"])`, ["True None True None","False ben True None","False None False ben","False ben False ben"], 1, "Without the comparison Mia deletes the lock of Ben."],
+  ["o", `row = {"body": "", "fence": 0}
+def write(body, fence):
+    if fence <= row["fence"]: return 0
+    row.update(body=body, fence=fence); return 1
+print(write("Ben", 34), write("Mia", 33), write("Zoe", 35), row["body"])`, ["1 1 1 Zoe","1 1 0 Mia","1 0 1 Zoe","1 0 0 Ben"], 2, "The number 33 comes too late and changes no row."],
+  ["o", `def fixed(times, limit=3, window=10):
+    c, out = {}, []
+    for t in times:
+        k = t // window; c[k] = c.get(k, 0) + 1
+        out.append(c[k] <= limit)
+    return out
+print(sum(fixed([8, 9, 9, 9, 10, 10, 11, 12])))`, ["3","4","8","6"], 3, "Three from the first window and three from the second, six within four seconds."],
+  ["o", `from collections import deque
+def log(times, limit=3, window=10):
+    q, out = deque(), []
+    for t in times:
+        while q and q[0] <= t - window: q.popleft()
+        ok = len(q) < limit
+        if ok: q.append(t)
+        out.append(ok)
+    return out
+print(log([0, 1, 2, 3, 10, 11, 11]))`, ["[True, True, True, False, True, True, False]","[True, True, True, False, True, True, True]","[True, True, True, False, False, True, True]","[True, True, True, True, False, False, False]"], 0, "At 10 the entry of 0 has left the window, at 11 that of 1. The second one at 11 is too many."],
+  ["o", `def bucket(times, size=3, every=10):
+    n, last, out = size, 0, []
+    for t in times:
+        n = min(size, n + (t - last) / every); last = t
+        ok = n >= 1; n -= ok; out.append(int(ok))
+    return out
+print(bucket([0, 0, 0, 0, 10, 15, 20, 100, 100, 100, 100]))`, ["[1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]","[1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0]","[1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0]","[1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0]"], 1, "One token per ten seconds, and never more than three in the bucket."],
+  ["o", `def estimate(previous, current, elapsed, window=60): return previous * (1 - elapsed / window) + current
+print(estimate(80, 10, 15), estimate(80, 10, 60), estimate(80, 0, 0))`, ["90.0 10.0 0.0","30.0 10.0 80.0","70.0 10.0 80.0","70.0 90.0 0.0"], 2, "After 15 seconds, 75 percent of the previous minute still counts."],
+  ["o", `stream, nxt, pel = ["a", "b", "c"], 0, {}
+def read(who):
+    global nxt
+    if nxt == len(stream): return None
+    pel[nxt] = who; nxt += 1; return nxt - 1
+i, j, k = read("w1"), read("w2"), read("w1")
+pel.pop(j); print(read("w2"), {stream[n]: w for n, w in pel.items()}, len(stream))`, ["a {'b': 'w2'} 2","None {} 0","b {'a': 'w1'} 3","None {'a': 'w1', 'c': 'w1'} 3"], 3, "Nothing new is left, two are unconfirmed, and the stream still has all three."],
+  ["o", `seen, sent = set(), []
+def send_once(key, text):
+    if key in seen: return "seen"
+    seen.add(key); sent.append(text); return "sent"
+print([send_once(k, k) for k in ("4", "5", "4", "4")], len(sent))`, ["['sent', 'sent', 'seen', 'seen'] 2","['sent', 'sent', 'sent', 'sent'] 4","['sent', 'seen', 'seen', 'seen'] 1","['sent', 'sent', 'seen', 'seen'] 4"], 0, "Delivered at least once, but the effect happens once."],
+  ["o", `def life(work, ttl, renew=None):
+    end, t = ttl, 0
+    while t < work:
+        t += 1
+        if t > end: return f"lost at {t}"
+        if renew and t % renew == 0: end = t + ttl
+    return "kept"
+print(life(20, 30), life(40, 30), life(120, 30, 10), life(120, 30, 40))`, ["kept lost at 31 kept kept","kept kept kept lost at 31","kept lost at 31 kept lost at 31","lost at 20 lost at 31 kept lost at 40"], 2, "Renewing every 40 seconds is too late for a lock of 30 seconds."],
+  ["o", `import heapq
+later = []
+for at, what in ((18, "mail"), (6, "report"), (12, "count")): heapq.heappush(later, (at, what))
+def due(now):
+    out = []
+    while later and later[0][0] <= now: out.append(heapq.heappop(later)[1])
+    return out
+print(due(5), due(12), due(12), len(later))`, ["[] ['count'] [] 2","[] ['report', 'count'] [] 1","['report'] ['count'] [] 1","[] ['report', 'count'] ['report', 'count'] 1"], 1, "Like a sorted set with the time as the number: everything up to now, once."],
+  ["o", `import random
+random.seed(1)
+def waits(n, base=0.1, cap=2.0): return [random.uniform(0, min(cap, base * 2 ** i)) for i in range(n)]
+w = waits(8)
+print(all(x <= min(2.0, 0.1 * 2 ** i) for i, x in enumerate(w)), max(w) <= 2.0, len(set(w)))`, ["False True 8","True False 1","True True 1","True True 8"], 3, "Longer pauses each time, limited, and with chance, so that not all come back together."],
+  ["t", "Describe a correct lock with Redis, from taking to releasing.", "I take it with one command: SET with the name, a random token, NX and an expiry. NX makes sure that exactly one succeeds, the expiry frees it after a crash, and the token says who holds it. If the work takes longer, a second thread renews it regularly, and if that fails, I stop the work. I release it with a small script that deletes only if the token is still mine, since after an expiry it may belong to somebody else. In redis-py the class Lock does all of that. And I know its limit: after a long pause two processes may be inside, so for correctness I need something else too."],
+  ["t", "Why is a distributed lock with an expiry never completely safe, and what do you do?", "A process may pause at any place, for instance because the computer is overloaded, and does not notice that its lock has expired. Meanwhile another one gets it properly, and both write. A check before the writing does not help, because the pause may come right after it. The failure of the main server before the copying to the replica can have the same effect. The remedy is at the target: a growing number per lock that is sent along, and the storage refuses smaller ones. Or a condition in the database that decides on its own, or work that does no harm if done twice."],
+  ["t", "Which ways of limiting requests do you know, and when do you take which?", "The fixed window counts per minute; it needs one number, but at the border double the amount may pass. The sliding log stores each time in a sorted set and is exact, but costs memory per request; suitable for small limits such as logins. The sliding counter mixes this and the previous window by share and is nearly exact with two numbers. The token bucket allows short peaks and keeps the average, which fits APIs and apps. All of them need a counter shared by all servers and one atomic step. I answer with 429 and Retry-After, and decide what happens if Redis is down."],
+  ["t", "When do you take a lock in the database instead of Redis?", "Whenever correctness depends on it. The data lie there, so the rule can be checked in the same transaction: a unique constraint, a conditional UPDATE, SELECT FOR UPDATE, or an exclusion constraint for periods. In PostgreSQL there are also advisory locks that end with the transaction or the connection and therefore need no expiry. That saves me an additional system and the problem with the pause, because a connection that has been cut can no longer write. I take Redis if it is only about saving double work, if there is no common database, or if very many short locks would burden it."],
+  ["t", "How do consumer groups in Redis Streams work?", "Producers append entries with XADD, and each gets a growing number. A group remembers how far it has been read and divides new entries among its members; with XREADGROUP and the sign > each member gets others. Until XACK an entry stands in the list of unfinished ones with owner, time and number of deliveries. If a worker dies, another takes over after a while with XAUTOCLAIM. Several groups read the same stream independently. Entries remain after the confirmation, so I limit the length. Every entry arrives at least once, therefore the receiver has to recognise repetitions, and poison goes to a dead stream after some attempts."],
+  ["t", "What do “at most once”, “at least once” and “exactly once” mean?", "At most once: the message is confirmed before the work; if the worker crashes, it is lost, as with Pub/Sub or BRPOP. At least once: it is confirmed after the work; if the worker crashes in between, it comes again, so perhaps twice. Exactly once cannot be promised for the delivery over a network, because the confirmation itself can get lost. What can be achieved is the effect exactly once: delivery at least once, and the receiver stores the key of the message in the same transaction as the effect. If the key is there already, it does nothing and confirms."],
+  ["t", "A daily job runs on three servers and must start only once. How do you solve that?", "Each server tries at six o’clock to set a key with the date and NX, for example job:2026-12-26, with an expiry of several hours. One succeeds, the others leave without waiting. I do not delete the key at the end, for otherwise a server whose clock is a little behind would start a second time. If the server crashes in the middle, the work must be able to continue: for each member it is stored whether the mail has gone out. A job later in the evening checks whether everything was finished. If there is a database anyway, a row with a unique date does the same and stays as a record."],
+  ["t", "Which is right: Pub/Sub, list, stream, or a table as a queue?", "Pub/Sub reaches only those who are listening at the moment, so it is for hints such as “please reload”. A list is simple and quick, but a fetched entry is lost if the worker crashes. A stream keeps entries until they are confirmed, divides them among workers and lets several groups read; that fits most work in Redis. A table with FOR UPDATE SKIP LOCKED is right if the job must be created in the same transaction as the data, since otherwise a crash leaves one without the other. For many services, long history or a very high rate I take Kafka or RabbitMQ."],
+  ["t", "What do you have to watch out for when waiting for a lock?", "I do not ask in a tight loop, since that burdens Redis and the processor. Between the attempts I wait longer each time, up to a limit, and with some chance so that not all those waiting come back at the same moment. There is a total time after which I give up and say so, instead of blocking a request for ever. Often waiting is wrong altogether: if somebody else is already calculating the cache, I hand out the old value, and if the job is running, I leave. Locks in Redis are not fair, so whoever waits longest need not be next. And with two locks I always take them in the same order."],
+  ["t", "Redis with your limits fails. What should the application do?", "That depends on what the limit is for, and I decide it beforehand. If it protects against overload or shares something fairly, I let requests through, count that and raise an alarm, because a missing limiter should not switch off the service. If it protects against guessing passwords or against costs, I rather refuse or use a rough limit in each process as a substitute. In any case a short time limit is important, or else every request waits for a Redis that does not answer. After some failures I stop asking for a few seconds. I also test this case, since otherwise the exception ends as an error 500."],
+  ["c", "A lock with an owner", "Write the class `Locks(clock)`. `acquire(name, ttl)` returns a lock object or None if the name is taken by a lock that has not ended (`clock() >= end` means ended). Each lock object has `token` (random text, different each time) and `fence` (a whole number; for each name it begins with 1 and grows with each successful `acquire`, also after releasing). `release(lock)` returns True only if this lock still holds, otherwise False, and changes nothing then. `extend(lock, ttl)` sets the end to `clock() + ttl` under the same condition and returns True or False. `ttl <= 0` is a `ValueError`.", `class Locks:
+    def __init__(self, clock): self.clock, self.held = clock, {}
+    def acquire(self, name, ttl):
+        if name in self.held: return None
+        self.held[name] = True; return True
+    def release(self, lock): self.held.clear(); return True
+    def extend(self, lock, ttl): return True`, `now = [0]; L = Locks(lambda: now[0])
+a = L.acquire("job", 30)
+assert a and a.fence == 1 and isinstance(a.token, str) and len(a.token) >= 16 and L.acquire("job", 30) is None
+b = L.acquire("other", 30); assert b.fence == 1 and b.token != a.token
+now[0] = 29; assert L.acquire("job", 30) is None
+now[0] = 30; c = L.acquire("job", 30); assert c and c.fence == 2 and c.token != a.token
+assert L.release(a) is False and L.extend(a, 30) is False and L.acquire("job", 30) is None, "a must not touch c’s lock"
+now[0] = 50; assert L.extend(c, 30) is True
+now[0] = 79; assert L.acquire("job", 5) is None
+assert L.release(c) is True and L.release(c) is False
+d = L.acquire("job", 5); assert d.fence == 3, "the number grows after a release too"
+now[0] = 84; assert L.extend(d, 5) is False and L.release(d) is False, "ended is ended, even if nobody else has it"
+assert L.acquire("job", 1).fence == 4
+for bad in (0, -1):
+    try: L.acquire("new", bad); assert False
+    except ValueError: pass
+assert L.acquire("new", 1).fence == 1`, `import secrets
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Lock:
+    name: str
+    token: str
+    fence: int
+
+class Locks:
+    def __init__(self, clock):
+        self.clock, self.held, self.fences = clock, {}, {}
+
+    def _owns(self, lock):
+        token, end = self.held.get(lock.name, (None, 0))
+        return token == lock.token and self.clock() < end
+
+    def acquire(self, name, ttl):
+        if ttl <= 0:
+            raise ValueError("ttl must be positive")
+        if name in self.held and self.clock() < self.held[name][1]:
+            return None
+        self.fences[name] = self.fences.get(name, 0) + 1
+        lock = Lock(name, secrets.token_hex(16), self.fences[name])
+        self.held[name] = (lock.token, self.clock() + ttl)
+        return lock
+
+    def release(self, lock):
+        if not self._owns(lock):
+            return False
+        del self.held[lock.name]
+        return True
+
+    def extend(self, lock, ttl):
+        if not self._owns(lock):
+            return False
+        self.held[lock.name] = (lock.token, self.clock() + ttl)
+        return True`],
+  ["c", "Token bucket", "Write the class `Bucket(size, per_second, clock)` with `take(who, n=1)`. Each `who` has a bucket of their own that begins full. Before each request it is refilled by `per_second` tokens for each second that has passed, never above `size`. If there are at least `n` tokens, take them out and return `(True, 0)`. Otherwise nothing is taken, and the result is `(False, wait)`, with `wait` as the whole number of seconds, rounded up, after which `n` tokens would be there. `n > size` or `n < 1` is a `ValueError`. If the clock goes backwards, nothing is refilled or taken away. `cleanup()` forgets all buckets that are full again and returns how many.", `class Bucket:
+    def __init__(self, size, per_second, clock): self.size, self.rate, self.clock, self.d = size, per_second, clock, {}
+    def take(self, who, n=1):
+        self.d[who] = self.d.get(who, self.size) - n
+        return self.d[who] >= 0, 0
+    def cleanup(self): return 0`, `now = [100.0]; b = Bucket(4, 0.5, lambda: now[0])
+assert [b.take("mia")[0] for _ in range(5)] == [True] * 4 + [False] and b.take("ben") == (True, 0)
+assert b.take("mia") == (False, 2) and b.take("mia", 4) == (False, 8)
+now[0] = 101; assert b.take("mia") == (False, 1)
+now[0] = 102; assert b.take("mia") == (True, 0) and b.take("mia") == (False, 2), "refused requests cost nothing"
+now[0] = 103.5; assert b.take("mia") == (False, 1), "rounded up"
+now[0] = 90; assert b.take("mia")[0] is False and b.take("ben") == (True, 0)
+now[0] = 1000; assert b.take("mia", 4) == (True, 0) and b.take("mia") == (False, 2), "never more than the size"
+for bad in (0, -1, 5):
+    try: b.take("mia", bad); assert False
+    except ValueError: pass
+assert b.cleanup() == 1 and b.cleanup() == 0
+now[0] = 1007.9; assert b.cleanup() == 0
+now[0] = 1008; assert b.cleanup() == 1 and b.take("mia", 4) == (True, 0)`, `import math
+
+class Bucket:
+    def __init__(self, size, per_second, clock):
+        self.size, self.rate, self.clock, self.d = size, per_second, clock, {}
+
+    def _refill(self, who):
+        now = self.clock()
+        tokens, last = self.d.get(who, (self.size, now))
+        if now > last:
+            tokens, last = min(self.size, tokens + (now - last) * self.rate), now
+        return tokens, last
+
+    def take(self, who, n=1):
+        if not 1 <= n <= self.size:
+            raise ValueError(f"n must be between 1 and {self.size}")
+        tokens, last = self._refill(who)
+        ok = tokens >= n
+        self.d[who] = (tokens - n if ok else tokens, last)
+        return (True, 0) if ok else (False, math.ceil((n - tokens) / self.rate))
+
+    def cleanup(self):
+        full = [who for who in self.d if self._refill(who)[0] >= self.size]
+        for who in full:
+            del self.d[who]
+        return len(full)`],
+  ["c", "A consumer group", "Write the class `Group(clock, idle=60, most=3)`. `add(data)` appends and returns the number of the entry (from 0). `read(who)` returns `(number, data)` or None: first the entry with the **smallest number** that has been unconfirmed for at least `idle` seconds since its last delivery, then a new one. An entry that has already been delivered `most` times is not delivered again when its time is over but moves to `self.dead` (a list of `(number, data)`), and `read` looks further. `ack(number, who)` returns True only if the entry is unconfirmed and was last delivered to `who`. `pending()` returns a dict `{number: (who, deliveries)}`.", `class Group:
+    def __init__(self, clock, idle=60, most=3): self.clock, self.items, self.dead = clock, [], []
+    def add(self, data): self.items.append(data); return len(self.items)
+    def read(self, who): return self.items.pop(0) if self.items else None
+    def ack(self, number, who): return True
+    def pending(self): return {}`, `now = [0]; g = Group(lambda: now[0])
+assert g.read("w1") is None and [g.add(x) for x in "abc"] == [0, 1, 2]
+assert g.read("w1") == (0, "a") and g.read("w2") == (1, "b") and g.pending() == {0: ("w1", 1), 1: ("w2", 1)}
+assert g.ack(1, "w1") is False and g.ack(1, "w2") is True and g.ack(1, "w2") is False and g.ack(9, "w1") is False
+now[0] = 59; assert g.read("w2") == (2, "c") and g.read("w2") is None
+now[0] = 60; assert g.read("w2") == (0, "a") and g.pending()[0] == ("w2", 2)
+assert g.ack(0, "w1") is False, "it belongs to w2 now"
+now[0] = 118; assert g.read("w3") is None
+now[0] = 119; g.add("d"); assert g.read("w3") == (2, "c"), "old ones before new ones"
+now[0] = 120; assert g.read("w3") == (0, "a") and g.pending()[0] == ("w3", 3)
+now[0] = 180; assert g.read("w1") == (2, "c") and g.dead == [(0, "a")], "after three deliveries it is put aside"
+assert g.read("w1") == (3, "d") and g.read("w1") is None and g.pending() == {2: ("w1", 3), 3: ("w1", 1)}
+assert g.ack(2, "w1") and g.ack(3, "w1") and g.pending() == {} and g.ack(0, "w3") is False`, `class Group:
+    def __init__(self, clock, idle=60, most=3):
+        self.clock, self.idle, self.most = clock, idle, most
+        self.items, self.next, self.open, self.dead = [], 0, {}, []
+
+    def add(self, data):
+        self.items.append(data)
+        return len(self.items) - 1
+
+    def read(self, who):
+        now = self.clock()
+        for number in sorted(self.open):
+            _, since, deliveries = self.open[number]
+            if now - since < self.idle:
+                continue
+            if deliveries >= self.most:
+                del self.open[number]
+                self.dead.append((number, self.items[number]))
+                continue
+            self.open[number] = (who, now, deliveries + 1)
+            return number, self.items[number]
+        if self.next == len(self.items):
+            return None
+        number = self.next
+        self.next += 1
+        self.open[number] = (who, now, 1)
+        return number, self.items[number]
+
+    def ack(self, number, who):
+        if number not in self.open or self.open[number][0] != who:
+            return False
+        del self.open[number]
+        return True
+
+    def pending(self):
+        return {n: (who, deliveries) for n, (who, _, deliveries) in self.open.items()}`],
+],
+/* == end redis-locks-limits == */
 };
