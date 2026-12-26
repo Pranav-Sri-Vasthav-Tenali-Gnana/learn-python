@@ -2452,4 +2452,349 @@ not allowed: the king may not pass through check
   cheat: ["Board: `dict[(row, col), piece]`; piece = colour and kind, never with its own place.","Five pieces = table of directions + slides; the pawn gets its own function.","Slide: empty → go on, enemy → capture and stop, own piece → stop.","`attacked(square, by)`: look out from the square; for check, king moves and castling.","Legal = possible, make, own king not attacked, undo.","No legal move: check → mate, otherwise stalemate.","Move = `[(square, before, after)]` + castling rights + en passant square; undo writes `before`.","perft from the start: 20, 400, 8,902, 197,281."],
 }),
 /* == end py-lld-chess == */
+/* == py-lld-file-system == */
+'py-lld-file-system': lesson({
+  min: 36,
+  learn: ["Model files and folders as one tree","Treat a path as a list of names, with . and ..","Write one function that finds the place, and build all others on it","Move a folder without moving it into itself","Check permissions like Unix does, along the whole way","Add size, search, links and quotas without a rebuild"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["api","Commands","bolt","mkdir, write, ls, mv, rm"],["path","Path","search","a list of names"],["tree","Tree","layers","folders hold nodes"],["perm","Rights","lock","read, write, enter"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "mkdir -p", h: "What does a file system have to do?", 
+      p: ["“Design a file system in memory.” The interviewer usually gives the commands at once: `mkdir(\"/a/b\")`, `write(\"/a/b/notes.txt\", \"…\")`, `read`, `ls`, then `mv` and `rm`. It feels like something known, since everybody uses folders every day. That is why the round is about the details nobody ever thinks about: what is `/a/../b`? What happens if `/a` is a file? May one move a folder into itself? What does `ls` of a file show?",
+          "The questions at the beginning: Only one user or several with rights? Text or bytes? Does it have to be saved? Should `write` create missing folders? How large do the files get, may we keep everything as one string? We assume: text, in memory, missing folders are an error unless the caller asks for them. Rights come as a second step. Reply to each command either with a result or with one of Python’s own errors, `FileNotFoundError`, `IsADirectoryError`, they fit perfectly and everybody knows them."],
+      c: ["key","Not the commands are difficult but their edges. Python’s own errors already have the right names."], on: ["api"], o: {"mem":{"l":"mkdir -p","c":["read(\"/a\") and /a is a folder","not None, not \"\"","IsADirectoryError"],"hl":[2]}},
+      f: [["api","mem","good","not None, not \"\""]], note: "fs.mkdir(\"/home/ann\", parents=True); fs.write(\"/home/ann/todo.txt\", \"milk\")", m: ["read(\"/a\") and /a is a folder","not None, not \"\"","IsADirectoryError"] },
+    { tag: "CONCEPT", n: "A tree of nodes", h: "How do you model a folder?", 
+      p: ["There are two kinds of node. A `File` has content. A `Folder` has a dict from name to node, and such a node may again be a folder. That is the *composite* pattern: something that consists of parts of the same kind. Everything that makes sense for both has the same name in both, for example `size()`: for the file the length of the content, for the folder the sum of its children. Whoever calls `node.size()` need not know what it is.",
+          "Where does the name stand? In the folder, as the key, not in the node. You already know the reason: the name belongs to the relation between folder and child. Then renaming is one step in the dict of the folder, and the same file can stand in two folders under different names, which Unix calls a hard link. Does a node need a reference to its parent? For the basic commands no, because one always comes from above. Leave it out as long as nobody needs it, since it is a second truth that `mv` would have to keep right."],
+      c: ["key","File: content. Folder: `dict[name, node]`. The name stands in the folder, the parent nowhere."], on: ["tree"], o: {"mem":{"l":"A tree of nodes","c":["rename todo.txt to done.txt","children[\"done.txt\"] = children.pop(\"todo.txt\")","the file notices nothing"],"hl":[2]}},
+      f: [["tree","mem","good","children[\"done.txt\"] = children.pop(\"todo.txt\")"]], note: "@dataclass class Folder: children: dict[str, \"File | Folder\"]", m: ["rename todo.txt to done.txt","children[\"done.txt\"] = children.pop(\"todo.txt\")","the file notices nothing"] },
+    { tag: "CONCEPT", n: "Paths", h: "What is “/a//b/./../c”?", 
+      p: ["A path is not a string but a list of names. Turn it into one at the entrance, once, and then work only with the list. Rules: split at `/`, throw away empty parts and `.`, and with `..` remove the last name, if there is one. In the root `..` stays in the root. So `/a//b/./../c` becomes `[\"a\", \"c\"]`, and `/` becomes the empty list. A path that does not begin with `/` is relative, then the current folder is put in front.",
+          "One subtle point you may mention: with symbolic links this calculation on the text is wrong. If `/a/b` is a link to `/x/y`, then `/a/b/..` really is `/x` and not `/a`. Unix walks through the tree and goes up there. Without links both ways give the same result, so the simple one is right here, and `posixpath.normpath` does it for you. And what is a valid name? Not empty, no `/` in it, neither `.` nor `..`. Everything else is allowed, even spaces."],
+      c: ["key","At the entrance the path becomes a list of names. Empty parts and `.` go, `..` removes one."], on: ["path"], o: {"mem":{"l":"Paths","c":["/a//b/./../c","a, b, then b removed, c","[\"a\", \"c\"]"],"hl":[2]}},
+      f: [["path","mem","good","a, b, then b removed, c"]], note: "posixpath.normpath(\"/a//b/./../c\")      # '/a/c'", m: ["/a//b/./../c","a, b, then b removed, c","[\"a\", \"c\"]"] },
+    { tag: "CODE", n: "One function finds the place", h: "How do you avoid writing the same loop ten times?", 
+      p: ["Every command begins with the same walk: start at the root, take one name after the other, look in the dict, go down. On the way two errors are possible: the name does not exist, `FileNotFoundError`, or something is a file but the path goes on, `NotADirectoryError`. Write this loop *once*, as `_find(path)`. Then `read`, `ls`, `size` and `find` are nearly one-liners. Whoever writes the loop in each command has five slightly different versions after half an hour.",
+          "Commands that change something do not need the node but the folder *above* it and the last name: `_place(path)` returns `(folder, name)`. With this `mkdir`, `write`, `rm` and `mv` are two or three lines each. It works even if the last name does not exist yet, and that is exactly the case when creating something. The root has no folder above it, so `rm(\"/\")` is caught in this one place and not in each command. These two helpers are the real design of this task."],
+      c: ["key","`_find(path)` → node. `_place(path)` → (folder, name). All commands stand on these two."], on: ["path"], o: {"mem":{"l":"One function finds the place","c":["write(\"/a/b.txt\")","_place → folder a, name b.txt","folder.children[\"b.txt\"] = File(…)"],"hl":[2]}},
+      f: [["path","mem","good","_place → folder a, name b.txt"]], note: "folder, name = self._place(path); folder.children[name] = File(text)", m: ["write(\"/a/b.txt\")","_place → folder a, name b.txt","folder.children[\"b.txt\"] = File(…)"] },
+    { tag: "CODE", n: "Create, write, list", h: "Which edge cases do the simple commands have?", 
+      p: ["`mkdir`: if the name exists already, `FileExistsError`. With `parents=True` missing folders in between are created, and an existing one is not an error, just like `mkdir -p`. `write`: if there is a folder with this name, `IsADirectoryError`. Otherwise replace the content, and with `append=True` add to it. Is the content kept as one string, or as a list of pieces? Appending to a string copies everything each time. For a log with many small lines a list is better, joined when reading.",
+          "`ls`: for a folder the sorted names, for a file its own name, as in the shell. A dict keeps the order of insertion, so sort when reading. That costs n log n per call. If the folder is enormous and `ls` is asked all the time, one could keep a sorted list next to it, but do not begin with that. `read` returns the content, for a folder an error. For each command say what it returns. `None` for “not found” is a bad answer, because an empty file also exists."],
+      c: ["key","Say for each command: what if it exists, what if not, what if it is the other kind?"], on: ["api"], o: {"mem":{"l":"Create, write, list","c":["ls of a file","its own name","[\"todo.txt\"]"],"hl":[2]}},
+      f: [["api","mem","good","its own name"]], note: "return sorted(node.children) if isinstance(node, Folder) else [name]", m: ["ls of a file","its own name","[\"todo.txt\"]"] },
+    { tag: "PROBLEM", n: "Moving", h: "How can a folder disappear with mv?", 
+      p: ["Moving is wonderfully cheap in a tree: take the node out of the old dict, put it into the new one. A folder with a million files moves in one step, because only one entry changes. But `mv(\"/a\", \"/a/b\")`: take `/a` out of the root, put it into `/a/b`. Now `a` contains `b`, and `b` contains `a`, both cannot be reached from the root any more. No error, just gone, a ring that floats in memory. So check before changing anything: is the target inside the source?",
+          "With paths as lists this is a comparison: `target[:len(source)] == source`. Not with strings and `startswith`, because `/ab` begins with `/a` and still lies elsewhere. Other questions when moving: the target is an existing folder, then the thing goes *into* it, `mv x /tmp` makes `/tmp/x`. The target is an existing file: overwrite or error? The source is the root: error. And the order: first find and check everything, then change two dicts."],
+      c: ["warn","Never move a folder into itself. Compare lists of names, not strings with `startswith`."], bad: ["tree"], o: {"mem":{"l":"Moving","c":["mv /a /a/b","a hangs in b, b hangs in a","both cannot be reached any more"],"hl":[2]}},
+      f: [["tree","mem","bad","a hangs in b, b hangs in a"]], note: "if target[:len(source)] == source: raise ValueError(\"into itself\")", m: ["mv /a /a/b","a hangs in b, b hangs in a","both cannot be reached any more"] },
+    { tag: "CONCEPT", n: "Deleting", h: "What is different about rm?", 
+      p: ["A file: `del folder.children[name]`, done. Python frees the memory when nobody holds the node any more. A folder: only if it is empty, or with `recursive=True`. This is not pettiness. A command that deletes a thousand files without asking has to be asked for in plain words. Because the folder is one entry, the recursive case is one `del` as well, and you do not need to go through the tree at all. Unless something has to be counted or closed for each file.",
+          "With a hard link the picture becomes clearer still: the same `File` stands in two folders. `rm` removes one *name*, the content remains as long as another name exists. Unix therefore calls its function `unlink`. Undo comes up often too: do not delete, but move into a hidden folder `/.trash`, together with the old path. That is the cheap `mv` again, and restoring is `mv` back. So an extension is made of parts that already exist."],
+      c: ["key","`rm` removes a name. The content goes when the last name is gone. A trash folder is just `mv`."], on: ["tree"], o: {"mem":{"l":"Deleting","c":["todo.txt in /a and /b, rm /a/todo.txt","one name less","/b/todo.txt is still there"],"hl":[2]}},
+      f: [["tree","mem","good","one name less"]], note: "if node.children and not recursive: raise OSError(\"directory not empty\")", m: ["todo.txt in /a and /b, rm /a/todo.txt","one name less","/b/todo.txt is still there"] },
+    { tag: "SOLUTION", n: "Rights", h: "Who may read what?", 
+      p: ["Unix has three rights for three groups: read, write and execute, for the owner, for the group, for all others. Written as three digits, `750`: the owner 7 = 4 + 2 + 1, the group 5 = 4 + 1, others 0. For a file the meaning is clear. For a folder it is not, and that is a popular question: *read* means see the names, *write* means create and delete names in it, *execute* means go through it. So whether you may delete a file does not depend on the file but on its folder.",
+          "In the design each node gets an owner and a mode, and there is one function `allowed(user, node, right)`. Where is it called? In `_find`, for each folder on the way: whoever may not enter `/home/ann` may not read `/home/ann/open.txt`, whatever the file itself allows. And in `_place`, write for the last folder. Because all commands stand on these two helpers, that is enough: two places and not ten. If you had written the loop in each command, you would forget one now, and that would be a security hole."],
+      c: ["key","Right to enter for each folder on the way, right to write for the folder when creating and deleting."], on: ["perm"], o: {"mem":{"l":"Rights","c":["Ben reads /home/ann/open.txt (644), folder 700","may not go through /home/ann","PermissionError"],"hl":[2]}},
+      f: [["perm","mem","good","may not go through /home/ann"]], note: "allowed = mode >> shift & right      # shift 6 owner, 3 group, 0 others", m: ["Ben reads /home/ann/open.txt (644), folder 700","may not go through /home/ann","PermissionError"] },
+    { tag: "CODE", n: "Search and size", h: "How do you go through the whole tree?", 
+      p: ["`find(\"*.txt\")` and `size(\"/home\")` need all nodes below a point. Write one generator, `walk(node, path)`, which yields each node with its path, and everything else goes through it: `sum`, `max`, filters, all in one line each. Recursion is natural here, `yield from walk(child, …)`. With very deep trees, about a thousand levels, Python reaches its limit, then a list as a stack does the same. Say it, but take the recursion.",
+          "The size of a folder is calculated anew at each call, by going through everything below it. With a million files that takes a second. If it is asked all the time, each folder could store its sum, and each `write` would have to correct all folders up to the root. That is the usual exchange: reading quickly in return for writing more. It needs a way up, so either a parent reference or the list of folders passed on the way down, which `_find` has anyway. Begin without it."],
+      c: ["key","One generator `walk`, and search, size and counting are one line each."], on: ["tree"], o: {"mem":{"l":"Search and size","c":["all .txt files over 1 KB","walk + filter","no second loop through the tree"],"hl":[2]}},
+      f: [["tree","mem","good","walk + filter"]], note: "total = sum(len(n.text) for _, n in walk(root) if isinstance(n, File))", m: ["all .txt files over 1 KB","walk + filter","no second loop through the tree"] },
+    { tag: "TRADE-OFF", n: "One dict of paths", h: "Do you need a tree at all?", 
+      p: ["There is a much shorter solution: one dict from the full path to the content, `{\"/a/b.txt\": \"…\"}`. `read` and `write` are one step each and need no walk. Many begin like this, and for a task that only asks for `read` and `write` it is even the better answer. But then `ls(\"/a\")` comes: all paths have to be looked at, whether they begin with `/a/` and have no further slash. An empty folder does not exist at all, unless it gets an entry of its own.",
+          "And `mv(\"/a\", \"/z\")` changes the key of every file below it, a million files, a million steps, and in the middle of it the state is half and half. Object stores such as S3 are built exactly like this, because keys can be spread over thousands of machines without looking at a tree. That is why “renaming a folder” there means copying and deleting everything. So ask which commands are frequent. With `ls`, `mv` and rights, the tree wins clearly."],
+      c: ["key","Flat dict: quick to read, slow to list and move. The tree is the better choice as soon as folders matter."], on: ["tree"], o: {"mem":{"l":"One dict of paths","c":["1,000 files, mv /a /b","flat dict: 1,000 keys","tree: 1 entry"],"hl":[2]}},
+      f: [["tree","mem","good","flat dict: 1,000 keys"]], note: "{p for p in files if p.startswith(\"/a/\") and \"/\" not in p[3:]}      # ls in the flat dict", m: ["1,000 files, mv /a /b","flat dict: 1,000 keys","tree: 1 entry"] },
+    { tag: "CASE", n: "“Now add …”", h: "Which extensions come?", 
+      p: ["Limits: a user may have at most 10 MB. Then `write` needs the difference between new and old *before* it changes anything, and a sum per owner. Versions: each file keeps a list of contents instead of one, `read(path, version=2)`. Watching: “tell me when something in /inbox changes” is the event bus with paths as topics. Several users at once: one lock around the whole tree is a good beginning. One lock per folder is quicker and leads straight into deadlocks with `mv`, which needs two of them.",
+          "Symbolic links: a third kind of node that contains a path. `_find` then continues with this path, and needs a counter, because a link can point to itself. Unix gives up after 40. Saving: the tree as JSON, or better a journal of the commands that is replayed at the start, you know this from Splitwise. A cache for paths, `dict[path, node]`, looks tempting: finding in one step. But one `mv` makes a thousand entries wrong. So prefer to leave it."],
+      c: ["key","Limit: check the difference first. Link: a third kind of node and a counter. One lock is enough to begin with."], on: ["api"], o: {"mem":{"l":"“Now add …”","c":["link a → b, link b → a","_find follows and follows","after 40 steps: OSError"],"hl":[2]}},
+      f: [["api","mem","good","_find follows and follows"]], note: "if isinstance(node, Link): return self._find(node.target, hops + 1)", m: ["link a → b, link b → a","_find follows and follows","after 40 steps: OSError"] },
+    { tag: "INTERVIEW", n: "What is judged", h: "What is different in a good solution?", 
+      p: ["You can see it in the length of the commands. In a good solution `read`, `ls`, `mkdir`, `rm` have two to four lines each, because the walking and the errors stand in the helpers. In a weak one each has fifteen. Then the edges: root, trailing slash, `..` above the root, file in the middle of the path, moving into itself, an empty file that is not “missing”. Write them down as a list at the beginning and tick them off as tests.",
+          "A mean comparison helps: Python has a real file system, and `pathlib` in a temporary folder is a model that knows all the answers. Let random commands run on both and compare the results and the kind of error. That finds in a second what you would not think of in an hour. Which error the system raises may differ between Windows and Linux, so compare only whether there was one. And run the comparison with a fixed seed, or you will never see the same mistake twice."],
+      c: ["key","Short commands on two helpers. Test random commands against `pathlib` in a temporary folder."], on: ["path"], o: {"mem":{"l":"What is judged","c":["400 random commands","on your tree and on pathlib","both trees are equal at the end"],"hl":[2]}},
+      f: [["path","mem","good","on your tree and on pathlib"]], note: "assert ours == theirs, command      # the same random commands on both", m: ["400 random commands","on your tree and on pathlib","both trees are equal at the end"] },
+    { tag: "RECAP", n: "/home/ann", h: "What do you keep?", 
+      p: ["Two kinds of node, the folder holds a dict from name to node. The name belongs to the folder. A path becomes a list of names at the entrance. Two helpers, one finds a node, one finds the folder above it, and all commands are short. Moving changes two entries and checks beforehand that the target is not inside the source. Rights are checked in the helpers, along the whole way. `walk` goes through everything, and search and size are one line.",
+          "Such trees are everywhere: menus, categories in a shop, comments with replies, organisation charts, JSON itself. The questions remain the same, what is the way to a node, what happens when something is moved, is something calculated over the whole subtree. The next lesson is about money again: a shopping cart in which three discounts apply at the same time, and the order in which you calculate them decides how much the customer pays."],
+      c: ["key","Composite tree, path as a list, two helpers, one `walk`."], on: ["tree"], o: {"mem":{"l":"/home/ann","c":["folder, category, comment, JSON","nodes with nodes inside","the same four tools"],"hl":[2]}},
+      f: [["tree","mem","good","nodes with nodes inside"]], note: "_find(path) · _place(path) · walk(node)", m: ["folder, category, comment, JSON","nodes with nodes inside","the same four tools"],
+      table: [["Question","Answer"],["where is the name?","key in the folder"],["`/a/../b`?","list of names, `..` removes one"],["mv into itself?","compare the lists before changing"],["delete a file: which right?","write on the folder"],["flat dict instead?","quick to find, expensive to move"]] },
+  ],
+  code: { title: 'PYTHON', name: "memory_fs.py", src: `import posixpath
+from dataclasses import dataclass, field
+from fnmatch import fnmatch
+
+@dataclass
+class File:
+    text: str = ""
+    owner: str = "root"
+    mode: int = 0o644
+
+@dataclass
+class Folder:
+    children: dict = field(default_factory=dict)
+    owner: str = "root"
+    mode: int = 0o755
+
+READ, WRITE, ENTER = 4, 2, 1
+
+class FileSystem:
+    def __init__(self):
+        self._root, self.user, self.cwd = Folder(mode=0o777), "root", "/"
+
+    # --- the two helpers that everything stands on
+    def _names(self, path):
+        whole = posixpath.normpath(posixpath.join(self.cwd, path))
+        return [name for name in whole.split("/") if name]
+
+    def _check(self, node, right, path):
+        shift = 6 if self.user == node.owner else 0                 # no groups here
+        if self.user != "root" and not node.mode >> shift & right:
+            raise PermissionError(path)
+
+    def _find(self, names):
+        node = self._root
+        for i, name in enumerate(names):
+            here = "/" + "/".join(names[:i])
+            if not isinstance(node, Folder):
+                raise NotADirectoryError(here)
+            self._check(node, ENTER, here)                          # each folder on the way
+            if name not in node.children:
+                raise FileNotFoundError("/" + "/".join(names[:i + 1]))
+            node = node.children[name]
+        return node
+
+    def _place(self, path, right=WRITE):
+        names = self._names(path)
+        if not names:
+            raise PermissionError("not with the root")
+        folder = self._find(names[:-1])
+        if not isinstance(folder, Folder):
+            raise NotADirectoryError("/" + "/".join(names[:-1]))
+        self._check(folder, right, path)
+        self._check(folder, ENTER, path)
+        return folder, names[-1]
+
+    # --- the commands are short
+    def mkdir(self, path, parents=False):
+        names = self._names(path)
+        for i in range(1 if parents else len(names), len(names) + 1):
+            part = "/" + "/".join(names[:i])
+            if parents and names[:i] and self._exists(names[:i]):
+                continue
+            folder, name = self._place(part)
+            if name in folder.children:
+                raise FileExistsError(part)
+            folder.children[name] = Folder(owner=self.user)
+
+    def _exists(self, names):
+        try:
+            return self._find(names) is not None
+        except FileNotFoundError:
+            return False
+
+    def write(self, path, text, append=False):
+        names = self._names(path)
+        if self._exists(names):
+            node = self._find(names)
+            if isinstance(node, Folder):
+                raise IsADirectoryError(path)
+            self._check(node, WRITE, path)
+            node.text = node.text + text if append else text
+        else:
+            folder, name = self._place(path)
+            folder.children[name] = File(text, self.user)
+
+    def read(self, path):
+        node = self._find(self._names(path))
+        if isinstance(node, Folder):
+            raise IsADirectoryError(path)
+        self._check(node, READ, path)
+        return node.text
+
+    def ls(self, path="."):
+        names = self._names(path)
+        node = self._find(names)
+        if isinstance(node, File):
+            return [names[-1]]
+        self._check(node, READ, path)
+        return sorted(name + "/" * isinstance(child, Folder) for name, child in node.children.items())
+
+    def rm(self, path, recursive=False):
+        folder, name = self._place(path)
+        node = self._find(self._names(path))
+        if isinstance(node, Folder) and node.children and not recursive:
+            raise OSError(f"directory not empty: {path}")
+        del folder.children[name]
+
+    def mv(self, source, target):
+        old = self._names(source)
+        from_folder, from_name = self._place(source)
+        node = self._find(old)
+        new = self._names(target)
+        if self._exists(new) and isinstance(self._find(new), Folder):
+            new = new + [from_name]                                 # into an existing folder
+        if new[:len(old)] == old:
+            raise ValueError(f"cannot move {source} into itself")
+        to_folder, to_name = self._place("/" + "/".join(new))
+        if to_name in to_folder.children:
+            raise FileExistsError("/" + "/".join(new))
+        to_folder.children[to_name] = from_folder.children.pop(from_name)   # one step, however large it is
+
+    def chmod(self, path, mode):
+        self._find(self._names(path)).mode = mode
+
+    def walk(self, path="/"):
+        names = self._names(path)
+        todo = [("/" + "/".join(names), self._find(names))]
+        while todo:
+            here, node = todo.pop()
+            yield here, node
+            if isinstance(node, Folder):
+                todo += [(posixpath.join(here, n), c) for n, c in sorted(node.children.items(), reverse=True)]
+
+    def size(self, path="/"):
+        return sum(len(n.text) for _, n in self.walk(path) if isinstance(n, File))
+
+    def find(self, pattern, path="/"):
+        return [p for p, n in self.walk(path) if isinstance(n, File) and fnmatch(posixpath.basename(p), pattern)]
+
+fs = FileSystem()
+def attempt(f, *args, **kwargs):
+    try:
+        return f(*args, **kwargs)
+    except (OSError, ValueError) as e:
+        return f"{type(e).__name__}: {e}"
+
+fs.mkdir("/home/ann/work", parents=True)
+fs.write("/home/ann/todo.txt", "milk")
+fs.write("/home/ann/work/../todo.txt", ", tea", append=True)
+fs.write("/home/ann/work/plan.txt", "sleep")
+print(fs.ls("/home/ann"), fs.read("/home//ann/./todo.txt"), fs.size("/home"))
+fs.cwd = "/home/ann"
+print(fs.ls(), fs.ls("todo.txt"), fs.find("*.txt"))
+for call in ((fs.read, "/home"), (fs.read, "todo.txt/x"), (fs.read, "none/x"), (fs.mkdir, "work"), (fs.rm, "work"), (fs.rm, "/"),
+             (fs.mv, "/home", "/home/ann/work")):
+    print(" ", call[0].__name__, *call[1:], "->", attempt(*call))
+fs.mkdir("/home/annex")
+fs.mv("/home/ann", "/home/annex")                                   # /home/annex begins with /home/ann, still allowed
+print([p for p, _ in fs.walk("/home")])
+
+fs = FileSystem()
+fs.mkdir("/home")
+fs.mkdir("/tmp"); fs.chmod("/tmp", 0o777)
+fs.chmod("/home", 0o777)
+fs.user = "ann"
+fs.mkdir("/home/ann"); fs.write("/home/ann/open.txt", "for all")
+fs.write("/tmp/note", "by Ann")
+fs.chmod("/home/ann", 0o700)
+fs.user = "ben"
+print(attempt(fs.read, "/home/ann/open.txt"), "| the file itself is", oct(0o644))
+print(attempt(fs.write, "/tmp/note", "x"), "| but rm:", attempt(fs.rm, "/tmp/note"), fs.ls("/tmp"))`, out: `['todo.txt', 'work/'] milk, tea 14
+['todo.txt', 'work/'] ['todo.txt'] ['/home/ann/todo.txt', '/home/ann/work/plan.txt']
+  read /home -> IsADirectoryError: /home
+  read todo.txt/x -> NotADirectoryError: /home/ann/todo.txt
+  read none/x -> FileNotFoundError: /home/ann/none
+  mkdir work -> FileExistsError: /home/ann/work
+  rm work -> OSError: directory not empty: work
+  rm / -> PermissionError: not with the root
+  mv /home /home/ann/work -> ValueError: cannot move /home into itself
+['/home', '/home/annex', '/home/annex/ann', '/home/annex/ann/todo.txt', '/home/annex/ann/work', '/home/annex/ann/work/plan.txt']
+PermissionError: /home/ann | the file itself is 0o644
+PermissionError: /tmp/note | but rm: None []
+` },
+  codes: [{ title: 'PYTHON', name: "against_the_real_one.py", src: `import random
+import tempfile
+from pathlib import Path
+
+class Tiny:
+    """A tree of dicts: folder = dict, file = str. Checked against the real file system."""
+    def __init__(self):
+        self.root = {}
+
+    def _find(self, names):
+        node = self.root
+        for name in names:
+            if not isinstance(node, dict):
+                raise NotADirectoryError
+            node = node[name] if name in node else self._missing()
+        return node
+
+    def _missing(self):
+        raise FileNotFoundError
+
+    def _folder(self, names):
+        folder = self._find(names[:-1])
+        if not isinstance(folder, dict):
+            raise NotADirectoryError
+        return folder, names[-1]
+
+    def mkdir(self, names):
+        folder, name = self._folder(names)
+        if name in folder:
+            raise FileExistsError
+        folder[name] = {}
+
+    def write(self, names, text):
+        folder, name = self._folder(names)
+        if isinstance(folder.get(name), dict):
+            raise IsADirectoryError
+        folder[name] = text
+
+    def rmdir(self, names):
+        folder, name = self._folder(names)
+        node = self._find(names)
+        if not isinstance(node, dict):
+            raise NotADirectoryError
+        if node:
+            raise OSError
+        del folder[name]
+
+    def tree(self, node=None, path=()):
+        node = self.root if node is None else node
+        for name, child in node.items():
+            yield (*path, name), None if isinstance(child, dict) else child
+            if isinstance(child, dict):
+                yield from self.tree(child, (*path, name))
+
+def outcome(f, *args):
+    try:
+        f(*args)
+        return True
+    except OSError:                                    # which error it is differs between systems
+        return False
+
+rng = random.Random(4)
+with tempfile.TemporaryDirectory() as folder:
+    root, tiny, done = Path(folder), Tiny(), {True: 0, False: 0}
+    for step in range(400):
+        names = [rng.choice("abc") for _ in range(rng.randint(1, 3))]
+        real = root.joinpath(*names)
+        command = rng.choice(["mkdir", "mkdir", "write", "rmdir"])
+        if command == "write":
+            text = str(step)
+            ours, theirs = outcome(tiny.write, names, text), outcome(real.write_text, text)
+        else:
+            ours, theirs = outcome(getattr(tiny, command), names), outcome(getattr(real, command))
+        assert ours == theirs, (step, command, names)
+        done[ours] += 1
+    real_tree = {p.relative_to(root).parts: None if p.is_dir() else p.read_text() for p in root.rglob("*")}
+    print("the same tree at the end:", real_tree == dict(tiny.tree()), "| worked:", done[True], "refused:", done[False])
+
+flat = {f"/a/{i}/x.txt": i for i in range(1000)}       # the alternative: one dict of full paths
+moved = {("/b" + p[2:] if p.startswith("/a/") else p): v for p, v in flat.items()}
+print("flat dict: entries touched by mv /a /b:", sum(p not in flat for p in moved), "| in the tree: 1")`, out: `the same tree at the end: True | worked: 43 refused: 357
+flat dict: entries touched by mv /a /b: 1000 | in the tree: 1
+` }],
+  quiz: [["Where does the name of a file stand in a good design?",["In the file and in the folder","In the file","As a key in the dict of the folder"],2,"So renaming and moving are changes in folders, and one file may have two names."],["mv /a /a/b without a check. What happens?",["Both can no longer be reached from the root","An endless loop","Nothing"],0,"a hangs in b and b in a. So compare the lists of names first."],["Which right do you need to delete a file in Unix?",["Write on the file","Write and enter on its folder","Execute on the file"],1,"Deleting removes a name from the folder. The file itself is not asked."]],
+  cheat: ["Composite: `File(text)`, `Folder(children: dict[name, node])`; name = key, no parent reference.","Path → list of names: drop empty and `.`, `..` removes one (`posixpath.normpath`).","Helpers: `_find(names)` → node, `_place(path)` → (folder, name); all commands stand on them.","Errors: `FileNotFoundError`, `NotADirectoryError`, `IsADirectoryError`, `FileExistsError`.","`mv`: check `target[:len(source)] == source` first, then change two dicts.","Rights: enter for each folder on the way; create and delete need write on the folder.","`walk` as a generator; size, search and counting on top of it.","Flat dict of paths: finding quick, `ls` and `mv` slow (like S3)."],
+}),
+/* == end py-lld-file-system == */
 };

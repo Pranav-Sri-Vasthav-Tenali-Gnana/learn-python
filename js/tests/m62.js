@@ -2398,4 +2398,277 @@ assert g.play(999, 999) is None`, `class Game:
         self._over = False`],
 ],
 /* == end py-lld-chess == */
+/* == py-lld-file-system == */
+'py-lld-file-system': [
+  ["m", "Which pattern is behind files and folders in one tree?", ["Composite","Singleton","Observer","Factory"], 0, "A folder consists of nodes, which may again be folders."],
+  ["m", "What does a `Folder` contain in a good design?", ["Its full path","A dict from name to node","A list of all files below it","The content of its files"], 1, "Finding a child by name is one step then."],
+  ["m", "Why does a node not know its own name?", ["To save memory","Names are not strings","The name belongs to the entry in the folder, so renaming changes only one place","Because of the rights"], 2, "And the same file can have two names in two folders."],
+  ["m", "What is the first step with each path that comes in?", ["Look it up in a cache","Check its length","Convert it to upper case","Turn it into a list of names"], 3, "After that nobody has to think about slashes any more."],
+  ["m", "What becomes of `/a/./b//../c`?", ["[\"a\", \"c\"]","[\"a\", \"b\", \"c\"]","[\"c\"]","[\"a\", \".\", \"b\", \"..\", \"c\"]"], 0, "Empty parts and the dot are dropped, .. removes b."],
+  ["m", "What is `/../..` ?", ["An error","The root","The folder above the root","An empty file"], 1, "In the root .. stays in the root."],
+  ["m", "Which helper do commands such as mkdir, write, rm and mv need?", ["One that returns the full path","One that sorts the children","One that returns the folder above and the last name","One that returns the size"], 2, "It also works when the last name does not exist yet."],
+  ["m", "`read(\"/a/b\")`, but `/a` is a file. Which error fits?", ["FileNotFoundError","IsADirectoryError","PermissionError","NotADirectoryError"], 3, "The path goes on although a is not a folder."],
+  ["m", "Why is `None` a bad answer from `read` for a missing file?", ["It is easily confused with an empty file, and the mistake is noticed late","None cannot be returned","It is slow","Because of the type of the path"], 0, "An error says at once what is wrong."],
+  ["m", "How many steps does moving a folder with a million files take in the tree?", ["A million","One: only an entry changes from one dict to another","As many as it has levels","log n"], 1, "That is the great advantage over a flat dict with full paths."],
+  ["m", "How do you check that a folder is not moved into itself?", ["`target.startswith(source)` on the strings","It cannot happen","`target[:len(source)] == source` on the lists of names","By counting the files"], 2, "/annex begins with /ann as a string, but lies elsewhere."],
+  ["m", "What does the right “execute” mean for a folder?", ["Its programs may be started","It may be deleted","Its names may be listed","One may go through it to something inside"], 3, "Listing the names is “read”."],
+  ["m", "Whether you may delete a file in Unix depends on …", ["… the right to write on its folder","… the right to write on the file","… its size","… its owner alone"], 0, "Deleting changes the list of names in the folder."],
+  ["m", "Where do you check the right to enter?", ["In each command","In the helper that walks the path, for each folder on the way","Only at the last folder","When logging in"], 1, "One place that all commands go through. So none is forgotten."],
+  ["m", "A file has two hard links. What does `rm` of one of them do?", ["It deletes the content","It is forbidden","It removes one name, the other one still works","Both names disappear"], 2, "The content goes only with the last name."],
+  ["m", "What is a symbolic link in this design?", ["A second reference to the same file","A folder without children","A copy","A node of its own that contains a path"], 3, "When walking one goes on with this path, with a limit against rings."],
+  ["m", "Why does following links need a counter?", ["Links can point to each other in a ring","To count the files","For the rights","Because of the recursion depth of folders"], 0, "Unix gives up after 40 steps with an error."],
+  ["m", "What is the disadvantage of storing the size in each folder?", ["`size` becomes slower","Each write has to correct all folders up to the root","The size is then wrong in principle","It needs a database"], 1, "Reading quickly in exchange for writing more. Only if it is asked very often."],
+  ["m", "A single dict `{\"/a/b.txt\": \"…\"}` for everything. What is expensive?", ["Reading a file","Writing a file","Moving a folder and listing it","Nothing"], 2, "All entries have to be looked at. Object stores such as S3 have this property."],
+  ["m", "Which test finds the most errors with little effort?", ["Create a folder and list it","Compare the size with a table","Test only the root","Random commands on the design and on a real temporary folder, and compare"], 3, "The real file system is the model that knows all the answers."],
+  ["o", `import posixpath
+for p in ("/a//b/../c/", "/../x", "a/./b", "/"):
+    print(posixpath.normpath(p), end=" ")`, ["/a/c /x a/b /","/a/b/c /../x a/b /","/a/c/ /x a/b /","/a/c /x /a/b /"], 0, "A relative path remains relative, and the trailing slash goes."],
+  ["o", `print("/a/b".split("/"), [n for n in "/".split("/") if n])`, ["['a', 'b'] []","['', 'a', 'b'] []","['', 'a', 'b'] ['']","['a', 'b'] ['/']"], 1, "Before the first slash there is an empty part. The root becomes the empty list."],
+  ["o", `def parts(p):
+    out = []
+    for n in p.split("/"):
+        if n == "..":
+            out = out[:-1]
+        elif n not in ("", "."):
+            out.append(n)
+    return out
+print(parts("/a/b/../../../c"), parts("..."))`, ["['a', 'c'] []","['c'] []","['c'] ['...']","[] ['...']"], 2, "Going up in the root changes nothing. Three dots are an ordinary name."],
+  ["o", `root = {"a": {"b": {"x": "1"}}}
+node = root.pop("a")
+node["b"]["a"] = node
+print(root, node["b"]["a"] is node, len(node["b"]))`, ["{'a': {...}} True 2","{} False 1","RecursionError","{} True 2"], 3, "mv /a /a/b: root is empty, and a and b hold each other."],
+  ["o", `def size(node):
+    return len(node) if isinstance(node, str) else sum(map(size, node.values()))
+print(size({"a": "abc", "b": {"c": "", "d": {"e": "xy"}}, "f": {}}))`, ["5","3","6","TypeError"], 0, "3 + 0 + 2, and an empty folder gives 0."],
+  ["o", `def walk(node, path=""):
+    yield path or "/"
+    if isinstance(node, dict):
+        for name in sorted(node):
+            yield from walk(node[name], f"{path}/{name}")
+print(list(walk({"b": "", "a": {"c": ""}})))`, ["['/', '/b', '/a', '/a/c']","['/', '/a', '/a/c', '/b']","['/', '/a', '/b', '/a/c']","['/a', '/a/c', '/b']"], 1, "First the folder itself, then child by child, each one with everything below it."],
+  ["o", `mode = 0o754
+print([mode >> s & 7 for s in (6, 3, 0)], bool(mode >> 3 & 2), oct(mode & ~0o050))`, ["[7, 5, 4] True 0o704","[4, 5, 7] False 0o704","[7, 5, 4] False 0o704","[7, 5, 4] False 0o754"], 2, "The group has 5 = read + enter, so no 2. Then the group loses both."],
+  ["o", `a, b = ["home", "ann"], ["home", "annex"]
+s, t = "/home/ann", "/home/annex"
+print(t.startswith(s), b[:len(a)] == a, (a + ["x"])[:2] == a)`, ["True True True","False False True","True False False","True False True"], 3, "With strings annex would be “inside” ann. With lists it is right."],
+  ["o", `folder = {"b": 1, "a": 2, "B": 3, "10": 4, "9": 5}
+print(sorted(folder), list(folder)[0])`, ["['10', '9', 'B', 'a', 'b'] b","['9', '10', 'a', 'B', 'b'] b","['10', '9', 'a', 'b', 'B'] b","['10', '9', 'B', 'a', 'b'] 10"], 0, "Sorted by characters: digits, capitals, small letters. The dict itself keeps the order of insertion."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class File:
+    text: str
+f = File("one")
+a, b = {"x": f}, {"y": f}
+b["y"].text += " two"
+del b["y"]
+print(a["x"].text, b)`, ["one {}","one two {}","KeyError","one two {'y': None}"], 1, "Two names for one file. Changing through one is visible through the other, deleting one name is not."],
+  ["o", `for e in (NotADirectoryError("a"), IsADirectoryError("b"), FileExistsError("c"), KeyError("d")):
+    print(isinstance(e, OSError), end=" ")`, ["True True False False","False False False False","True True True False","True True True True"], 2, "They all belong to OSError, so one except is enough for the caller."],
+  ["o", `links = {"a": "b", "b": "c", "c": "a", "d": "file"}
+def follow(name, hops=0):
+    if hops > 5: return "too many"
+    return follow(links[name], hops + 1) if name in links else (name, hops)
+print(follow("d"), follow("a"))`, ["('file', 0) too many","('file', 1) RecursionError","file too many","('file', 1) too many"], 3, "a, b and c form a ring. Without the counter it would only end at the recursion limit."],
+  ["t", "How do you design the data structure of a file system in memory?", "I use two kinds of node. A file has content, a folder has a dict from name to node, and a node can again be a folder. This is the composite pattern. The name stands only as a key in the folder, so renaming and moving change only entries of folders. The root is a folder without a name. I leave out a reference to the parent, because all commands come from above with a path, and mv would have to keep it right. Common properties such as owner, mode and time stand in both."],
+  ["t", "Which two helper functions carry the whole design, and why?", "The first one walks from the root along a list of names and returns the node, or raises an error if a name is missing or a file stands in the middle of the path. The second one returns the folder above and the last name, which is needed for creating, writing, deleting and moving, also if the last name does not exist yet. All commands then consist of a few lines. Errors, special cases of the root and later the rights are treated in one place, so that no command can forget them."],
+  ["t", "How do you treat paths with `.`, `..` and double slashes?", "At the entrance each path is turned into a list of names. If it is relative, the current folder is put in front. Then I split at the slash, drop empty parts and single dots, and with two dots I remove the last name, if there is one, because above the root there is nothing. posixpath.normpath does this on the text. With symbolic links this calculation would not be exact, since the parent of the target is meant there, then one has to go up in the tree and not in the text."],
+  ["t", "What must you watch when moving a folder?", "Before changing anything I check whether the source exists and is not the root, whether the folder of the target exists, whether something with this name is already there, and above all whether the target lies inside the source. Otherwise the subtree would hang in itself and could not be reached from the root any more. I make this check with lists of names, since with strings /annex would count as inside /ann. If the target is an existing folder, the source goes into it. The move itself is then only one entry from one dict to another."],
+  ["t", "Explain the three Unix rights for folders and where you check them.", "Read on a folder means seeing the names in it. Write means creating, renaming and deleting entries, so deleting a file depends on its folder and not on the file. Execute means going through the folder to something inside. I check the right to go through in the helper that walks the path, for each folder on the way, and the right to write in the helper that returns the folder above. Then read and write on the file itself are checked in the commands. For each node the owner, the group and others are distinguished."],
+  ["t", "Compare a tree of nodes with a flat dict from full path to content.", "In the flat dict finding a file is a single step, and the code is very short. But listing a folder means going through all paths, empty folders need an entry of their own, and moving a folder changes the key of every file below it. In the tree finding costs one step per level, which is hardly noticeable, but listing and moving are cheap. For a file system I take the tree. Object stores use the flat form, because they have to distribute the keys over many machines and hardly ever rename."],
+  ["t", "How would you implement `find` and the size of a folder?", "I write a generator that goes through the tree from a given node and yields each path with its node. The search filters this by a pattern on the last name, for example with fnmatch, and the size adds up the lengths of all files. Both are then one line. The size costs as many steps as there are nodes below. If it is asked very often, each folder can store its sum, but then each write has to correct all folders on the way to the root. I would do that only after measuring."],
+  ["t", "How do you add symbolic links?", "They are a third kind of node that contains only a path. In the helper that walks the path I check whether the next node is a link. If so, the walk goes on with the path of the link, relative to the folder in which it stands, and the remaining names are attached. A counter limits the number of links followed, because two links may point to each other, and after for example 40 steps an error is raised. When deleting, only the link itself is removed. The target may be missing, then reading gives FileNotFoundError."],
+  ["t", "Which edge cases do you test in a file system?", "The root: list it, delete it, move it. Paths with double slashes, a slash at the end, with dots and with .. above the root. A file in the middle of a path. Creating something that exists, as the same and as the other kind. An empty file, which must not count as missing. Deleting a folder that is not empty. Moving into itself, into an existing folder, onto an existing name, and to a name that only begins the same way. In addition I let random commands run on my design and on a real temporary folder and compare the results."],
+  ["t", "How do you make the file system safe for several threads?", "I begin with a single lock around each public command, since they are all short, and nobody then sees a half-finished change, for example in mv between taking out and putting in. If measurements show that reading has to wait too often, a lock that allows many readers or one writer is the next step. A lock per folder allows more at once, but mv needs two of them, and with a fixed order of the locks one has to prevent two moves from waiting for each other. I would only do that with a real reason."],
+  ["c", "Clean paths", "Write `names(path, cwd=\"/\")` → list of names (absolute; relative paths begin at `cwd`; `.`, `..`, `//` and a slash at the end are resolved, `..` in the root stays there) and `inside(path, folder)` → True if `path` is the same as `folder` or lies below it (both absolute). An empty path: `ValueError`. Without `posixpath`.", `def names(path, cwd="/"):
+    return path.strip("/").split("/")
+
+def inside(path, folder):
+    return path.startswith(folder)`, `assert names("/") == [] and names("/a/b") == ["a", "b"] and names("/a//b/") == ["a", "b"]
+assert names("/a/./b/../c") == ["a", "c"] and names("/../../x") == ["x"]
+assert names("b", "/a") == ["a", "b"] and names("../b", "/a/c") == ["a", "b"] and names("..", "/") == []
+assert names("/b", "/a") == ["b"] and names(".", "/a/x/") == ["a", "x"]
+assert names("/...") == ["..."] and names("/a b/.c") == ["a b", ".c"]
+assert inside("/a/b", "/a") and inside("/a", "/a/") and inside("/x", "/") and inside("/", "/")
+assert not inside("/ab", "/a") and not inside("/a", "/a/b") and not inside("/a/../b", "/a")
+try:
+    names("")
+except ValueError:
+    pass
+else:
+    raise AssertionError("empty path")`, `def names(path, cwd="/"):
+    if not path:
+        raise ValueError("empty path")
+    whole = path if path.startswith("/") else cwd + "/" + path
+    found = []
+    for name in whole.split("/"):
+        if name == "..":
+            del found[-1:]
+        elif name not in ("", "."):
+            found.append(name)
+    return found
+
+def inside(path, folder):
+    path, folder = names(path), names(folder)
+    return path[:len(folder)] == folder`],
+  ["c", "The file system", "Write `class FS` with absolute paths without special cases (`\"/a/b\"`, root `\"/\"`): `mkdir(path)` creates missing folders as well, an existing folder is fine; `write(path, text)` creates or replaces (the folder must exist); `read(path)`; `ls(path)` → sorted names, for a file its own name; `rm(path)` deletes anything, except the root (`ValueError`). Errors: missing → `FileNotFoundError`; a file in the middle of the path, or in place of a folder for `mkdir` → `NotADirectoryError`; `read` or `write` on a folder → `IsADirectoryError`. After an error nothing has changed.", `class FS:
+    def __init__(self):
+        self.files = {}
+    def mkdir(self, path):
+        self.files[path] = None
+    def write(self, path, text):
+        self.files[path] = text
+    def read(self, path):
+        return self.files[path]
+    def ls(self, path):
+        return sorted(p.split("/")[-1] for p in self.files if p.startswith(path))
+    def rm(self, path):
+        del self.files[path]`, `def err(kind, f, *a):
+    try:
+        f(*a)
+    except Exception as e:
+        return type(e) is kind
+    return False
+fs = FS()
+assert fs.ls("/") == []
+fs.mkdir("/a/b/c"); fs.mkdir("/a/b"); fs.mkdir("/")
+fs.write("/a/z.txt", "one"); fs.write("/a/z.txt", ""); fs.write("/a/ab", "two")
+assert fs.ls("/") == ["a"] and fs.ls("/a") == ["ab", "b", "z.txt"] and fs.ls("/a/b/c") == [] and fs.ls("/a/ab") == ["ab"]
+assert fs.read("/a/z.txt") == "" and fs.read("/a/ab") == "two"
+assert err(FileNotFoundError, fs.read, "/x") and err(FileNotFoundError, fs.write, "/x/y", "") and err(FileNotFoundError, fs.ls, "/a/q")
+assert err(NotADirectoryError, fs.read, "/a/ab/x") and err(NotADirectoryError, fs.write, "/a/ab/x", "") and err(NotADirectoryError, fs.mkdir, "/a/ab")
+assert err(NotADirectoryError, fs.mkdir, "/a/ab/new/x") and fs.ls("/a") == ["ab", "b", "z.txt"]
+assert err(IsADirectoryError, fs.read, "/a") and err(IsADirectoryError, fs.write, "/a/b", "x") and err(IsADirectoryError, fs.write, "/", "x")
+assert err(ValueError, fs.rm, "/") and err(FileNotFoundError, fs.rm, "/a/none") and err(NotADirectoryError, fs.rm, "/a/ab/x")
+fs.rm("/a/b"); fs.rm("/a/z.txt")
+assert fs.ls("/a") == ["ab"] and err(FileNotFoundError, fs.ls, "/a/b/c")
+fs.rm("/a"); assert fs.ls("/") == []`, `class FS:
+    def __init__(self):
+        self._root = {}                      # folder: dict, file: str
+
+    def _names(self, path):
+        return [n for n in path.split("/") if n]
+
+    def _find(self, names):
+        node = self._root
+        for name in names:
+            if not isinstance(node, dict):
+                raise NotADirectoryError(name)
+            if name not in node:
+                raise FileNotFoundError(name)
+            node = node[name]
+        return node
+
+    def _folder(self, names):
+        folder = self._find(names)
+        if not isinstance(folder, dict):
+            raise NotADirectoryError("/".join(names))
+        return folder
+
+    def mkdir(self, path):
+        node = self._root
+        names = self._names(path)
+        for name in names:                   # a file on the way is met before anything is created
+            node = node.setdefault(name, {})
+            if not isinstance(node, dict):
+                raise NotADirectoryError(path)
+
+    def write(self, path, text):
+        *above, name = self._names(path) or [""]
+        folder = self._folder(above)
+        if not name or isinstance(folder.get(name), dict):
+            raise IsADirectoryError(path)
+        folder[name] = text
+
+    def read(self, path):
+        node = self._find(self._names(path))
+        if isinstance(node, dict):
+            raise IsADirectoryError(path)
+        return node
+
+    def ls(self, path):
+        names = self._names(path)
+        node = self._find(names)
+        return sorted(node) if isinstance(node, dict) else [names[-1]]
+
+    def rm(self, path):
+        names = self._names(path)
+        if not names:
+            raise ValueError("not the root")
+        folder = self._folder(names[:-1])
+        self._find(names)
+        del folder[names[-1]]`],
+  ["c", "Move and measure", "The tree consists of dicts (folder) and strings (file). Write `move(root, source, target)` with lists of names: if `target` is an existing folder, `source` goes into it under its own name; otherwise it gets the new name. Errors before any change: source missing or folder of the target missing → `KeyError`; name taken by a file, or by anything inside the target folder → `FileExistsError`; the target lies in the source (or is the same), or the source is the root → `ValueError`. And `largest(root, n)` → the `n` largest files as `(size, \"/path\")`, larger first, equal size by path.", `def move(root, source, target):
+    node = root
+    for name in source[:-1]:
+        node = node[name]
+    thing = node.pop(source[-1])
+    node = root
+    for name in target[:-1]:
+        node = node[name]
+    node[target[-1]] = thing
+
+def largest(root, n):
+    return []`, `import copy
+def err(kind, root, *a):
+    before = copy.deepcopy(root)
+    try:
+        move(root, *a)
+    except Exception as e:
+        return type(e) is kind and root == before
+    return False
+r = {"a": {"b": {"x": "123"}, "y": "12345"}, "ab": {}, "z": "123"}
+assert err(ValueError, r, ["a"], ["a", "b"]) and err(ValueError, r, ["a"], ["a", "b", "new"]) and err(ValueError, r, ["a"], ["a"])
+assert err(ValueError, r, [], ["ab"]) and err(KeyError, r, ["q"], ["ab"]) and err(KeyError, r, ["z"], ["q", "z"])
+assert err(FileExistsError, r, ["a", "y"], ["z"])
+assert largest(r, 2) == [(5, "/a/y"), (3, "/a/b/x")] and largest(r, 9)[-1] == (3, "/z") and largest({}, 3) == []
+b = r["a"]["b"]
+move(r, ["a", "b"], ["ab"])
+assert r["ab"]["b"] is b and "b" not in r["a"], "the same object, not a copy"
+move(r, ["z"], ["a", "new"])
+assert r["a"] == {"y": "12345", "new": "123"} and "z" not in r
+move(r, ["a"], ["ab"])
+assert list(r) == ["ab"] and sorted(r["ab"]) == ["a", "b"]
+r = {"d": {"f": "1"}, "f": "2"}
+assert err(FileExistsError, r, ["f"], ["d"]), "there is an f in d already"
+move(r, ["d", "f"], ["g"]); assert r == {"d": {}, "f": "2", "g": "1"}
+move(r, ["f"], []); assert r["f"] == "2"`, `def _find(root, names):
+    node = root
+    for name in names:
+        if not isinstance(node, dict):
+            raise KeyError(name)
+        node = node[name]
+    return node
+
+def move(root, source, target):
+    if not source:
+        raise ValueError("not the root")
+    thing = _find(root, source)
+    if source[:-1] == target:
+        return                                      # it is there already
+    try:
+        if isinstance(_find(root, target), dict):
+            target = target + [source[-1]]
+    except KeyError:
+        pass
+    if target[:len(source)] == source:
+        raise ValueError("into itself")
+    folder = _find(root, target[:-1])
+    if not isinstance(folder, dict):
+        raise KeyError(target[-2])
+    if target[-1] in folder:
+        raise FileExistsError("/".join(target))
+    del _find(root, source[:-1])[source[-1]]
+    folder[target[-1]] = thing
+
+def _files(node, path):
+    for name, child in node.items():
+        if isinstance(child, dict):
+            yield from _files(child, f"{path}/{name}")
+        else:
+            yield len(child), f"{path}/{name}"
+
+def largest(root, n):
+    return sorted(_files(root, ""), key=lambda f: (-f[0], f[1]))[:n]`],
+],
+/* == end py-lld-file-system == */
 };
