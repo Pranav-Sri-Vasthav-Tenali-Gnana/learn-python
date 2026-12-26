@@ -779,4 +779,185 @@ sends per second: 2,000,000 for each bid, 160,000 with the newest state every 25
   cheat: ["Polling if late is fine, SSE for one direction, websocket for both.","What counts is messages × receivers, not connections.","Broker → gateways → browsers. Build the JSON once.","Number per room. Subscribe, load the state, discard old numbers.","One small queue per connection: drop the oldest, or cut.","Database first, publish after the commit.","Presence expires; ping every 25 seconds.","Reconnect with a random pause; close lines slowly at a release."],
 }),
 /* == end hld-realtime-python == */
+/* == hld-data-platform == */
+'hld-data-platform': lesson({
+  min: 34,
+  learn: ["Separate analytics from the live database","Collect events without losing or doubling them","Lay out a data lake in columns and partitions","Handle late data and rerun a day safely","Serve quick numbers through an API","Keep trust in the numbers"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["in","Events","chart","collect, schema"],["lake","Lake","layers","raw, clean, ready"],["agg","Aggregation","gear","by day, late data"],["api","Numbers","route","API, dashboard"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Bikes in ten cities", h: "“How many rides were there yesterday?”", 
+      p: ["A bike-sharing company rents out bikes in ten cities. The management wants to know: how many rides yesterday, in which district are bikes missing in the morning, how many customers come back after a month? An analyst writes a query on the live database. It reads 400 million rows, takes eleven minutes, and during this time no bike in Berlin can be unlocked. After that analytics is forbidden, and everybody makes their own export into Excel.",
+          "A week later there are three numbers for “rides yesterday”: 81,204, 83,960 and 79,511. One counts aborted rides, one the time zone of London, one has lost an export. This is the real problem of such platforms: not the amount of data, but **trust**. We build it in four parts: events come in, the lake keeps them, the aggregation turns them into numbers, an API gives them out. And for each part we ask: what makes the number wrong here?"],
+      c: ["key","Analytics off the live database. And the goal is not much data but one number that is right."], on: ["in"], o: {"mem":{"l":"Bikes in ten cities","c":["query over 400 million rows","live database stands still","three exports, three numbers"],"hl":[2]}},
+      f: [["in","mem","good","live database stands still"]], note: "SELECT count(*) FROM rides WHERE …   -- 11 minutes, on the wrong database", m: ["query over 400 million rows","live database stands still","three exports, three numbers"] },
+    { tag: "CONCEPT", n: "Two kinds of database", h: "Why is the live database so slow at this?", 
+      p: ["The live database (**OLTP**) stores by **rows**: everything about ride 17 lies side by side. That is ideal for “unlock bike 17”: one place, all fields. Analytics (**OLAP**) asks the other way round: one or two fields, but of all rides. For the average duration a row store must read everything, also names, positions and notes, 200 bytes per ride, although only 8 of them are needed.",
+          "A **column** store puts all durations one behind the other. Then you read only what you need, and similar values next to each other can be compressed by a factor of five to ten: “Berlin, Berlin, Berlin …” becomes “Berlin, 400,000 times”. The second program measures it: a hundredth of the bytes. Parquet is the file format for this, and DuckDB, BigQuery, Snowflake, ClickHouse and Redshift work like this inside. In return a single change is expensive for them. So both exist: one for operation, one for questions."],
+      c: ["key","Rows for “everything about one”, columns for “one field of all”. That is why there are two systems."], on: ["lake"], o: {"mem":{"l":"Two kinds of database","c":["400 million rows × 200 bytes","only the column duration","8 bytes, and compressed"],"hl":[2]}},
+      f: [["lake","mem","good","only the column duration"]], note: "SELECT avg(duration) → reads 1 column of 25", m: ["400 million rows × 200 bytes","only the column duration","8 bytes, and compressed"] },
+    { tag: "CONCEPT", n: "Numbers", h: "How much is it, and how quickly?", 
+      p: ["83,000 rides a day are nothing. But there are also events: each bike reports its position every 30 seconds when moving, the app reports every tap. In total 60 million events a day, 700 per second on average, 3,000 at eight in the morning. At 300 bytes of JSON that is 18 GB a day, 6.5 TB a year. As compressed Parquet it is about 2.5 GB a day, 900 GB a year, 20 dollars a month in object storage. So **keep everything raw**. Storage is cheaper than regret.",
+          "Then ask how fresh it must be. “Yesterday's numbers at eight in the morning” is a nightly job. “How many bikes are at the station now” is a different system with a stream. “As live as possible” usually means: every 15 minutes is enough. The step from an hour to a second costs a factor of ten in operation and understanding. Most companies need one or two streams and a hundred nightly jobs. It is a frequent mistake to build it the other way round."],
+      c: ["warn","Ask how fresh it must be. The step from hours to seconds costs about ten times as much."], on: ["in"], o: {"mem":{"l":"Numbers","c":["60 million events/day","JSON 18 GB, Parquet 2.5 GB","about 20 dollars a month per year of data"],"hl":[2]}},
+      f: [["in","mem","good","JSON 18 GB, Parquet 2.5 GB"]], note: "60e6 / 86400 ≈ 700 per second, peak × 4", m: ["60 million events/day","JSON 18 GB, Parquet 2.5 GB","about 20 dollars a month per year of data"] },
+    { tag: "CONCEPT", n: "Collecting", h: "How do the events come in?", 
+      p: ["A small endpoint, `POST /events`, takes packets of up to 500 events, checks roughly, puts them into a log such as **Kafka**, and answers 202. It does **not** write to a database. The log is the buffer: if everything behind it stands still for six hours, nothing gets lost. Several readers can read it independently, one for the lake, one for the live map. Python with asyncio is quite enough here, because 3,000 events per second in packets of 100 are 30 requests per second.",
+          "From the live database you also need the tables: customers, stations, prices. A nightly copy is simple but misses what changed twice in between. **Change data capture** (Debezium) reads the log of the database and delivers every change as an event, without loading it with queries. What you should not do is write to both the database and Kafka from the application: these are two systems without a common transaction, and sooner or later they differ. That is the outbox problem again."],
+      c: ["key","Take in packets, put them into a log, answer. The log is the buffer and has several readers."], on: ["in"], o: {"mem":{"l":"Collecting","c":["app, bikes → POST in packets → Kafka","database → change data capture → Kafka","several readers"],"hl":[2]}},
+      f: [["in","mem","good","database → change data capture → Kafka"]], note: "POST /events → 202;  producer.send(\"rides\", key=bike_id, value=event)", m: ["app, bikes → POST in packets → Kafka","database → change data capture → Kafka","several readers"] },
+    { tag: "PROBLEM", n: "Schema", h: "What happens if somebody renames a field?", 
+      p: ["The app team renames `duration` to `duration_s` in a release. Nobody is told, since “nobody uses it”. The nightly job runs without an error, the field is simply empty, and the average duration drops to zero for 40 % of the rides. It is noticed three weeks later in a meeting. With code you would have got an error at once. Data fails **quietly**, and that is why the contract about its form must be written down and checked by a machine.",
+          "A **schema** for each kind of event: names, types, required fields, a version. It lies in the repository of the producer, and its tests check it: adding an optional field is allowed, removing or renaming one is not. For a rename you add the new one, fill both, and remove the old one later, exactly as with expand and contract in a migration. At the entrance, what does not match goes into a **quarantine**, not into the bin, with a counter and an alarm. And not everything is refused because of one bad event."],
+      c: ["warn","Code fails loudly, data fails quietly. Check the schema at the producer and at the entrance."], bad: ["in"], o: {"mem":{"l":"Schema","c":["duration → duration_s","job runs through, value is empty","noticed after three weeks"],"hl":[2]}},
+      f: [["in","mem","bad","job runs through, value is empty"]], note: "class RideEnded(BaseModel): event_id: UUID; at: AwareDatetime; duration_s: int", m: ["duration → duration_s","job runs through, value is empty","noticed after three weeks"] },
+    { tag: "CONCEPT", n: "Three layers", h: "How do you arrange the lake?", 
+      p: ["**Raw** (bronze): exactly as it came, never changed, only appended. It is the insurance: if a calculation was wrong for a year, everything can be calculated anew from here. **Clean** (silver): one row per event, doubles removed, types right, times in UTC, joined with the station. **Ready** (gold): tables for questions, such as “rides per day and city”, small, with names that people outside understand. Each layer is calculated only from the one before it.",
+          "In the storage the layers are folders with Parquet files, **partitioned** by day: `clean/rides/day=2026-12-24/part-0.parquet`. A query for one day then opens one folder instead of 365. Do not partition too finely, say by bike: millions of tiny files are slower than one large one; 100 MB to 1 GB per file is good. A **table format** such as Iceberg or Delta adds what a folder lacks: changes that become visible all at once, and a look at yesterday's state."],
+      c: ["key","Raw is never changed. Clean and ready can be calculated anew from it at any time."], on: ["lake"], o: {"mem":{"l":"Three layers","c":["raw → clean → ready","one folder per day","a query opens 1 of 365"],"hl":[2]}},
+      f: [["lake","mem","good","one folder per day"]], note: "lake/clean/rides/day=2026-12-24/part-0.parquet", m: ["raw → clean → ready","one folder per day","a query opens 1 of 365"] },
+    { tag: "PROBLEM", n: "Doubled and late", h: "Why is yesterday never quite finished?", 
+      p: ["A bike in an underground garage has no network. It stores its events and sends them the next morning, or after three days. So every event has **two times**: when it happened, and when it arrived. Rides are counted by the time they **happened**, otherwise the garage's rides would be on the wrong day. But then “yesterday” still changes today. And because every sender repeats if it gets no answer, events come twice. Without an `event_id` created by the bike, nobody can tell a repetition from a second ride.",
+          "So the nightly job calculates not only yesterday, but the last **three** days anew. Everything later goes through a weekly job. In the overview a number is marked as provisional until the day is closed. In a stream the same thing is called a **watermark**: “I now assume that nothing before 8:00 will come any more.” It is always a decision between waiting and being wrong. How late events really come can be measured: 99.2 % within an hour, 99.97 % within three days."],
+      c: ["warn","Count by the time it happened, not by arrival. And remove doubles by an id from the producer."], bad: ["agg"], o: {"mem":{"l":"Doubled and late","c":["ride on Monday, arrives on Wednesday","belongs to Monday","calculate the last 3 days anew"],"hl":[2]}},
+      f: [["agg","mem","bad","belongs to Monday"]], note: "SELECT … QUALIFY row_number() OVER (PARTITION BY event_id ORDER BY arrived) = 1", m: ["ride on Monday, arrives on Wednesday","belongs to Monday","calculate the last 3 days anew"] },
+    { tag: "CONCEPT", n: "Repeatable jobs", h: "What happens if the nightly job runs twice?", 
+      p: ["The wrong job says: “Append yesterday's numbers.” If it breaks off half-way and is started again, half of them are there twice. The right job says: “**Replace** the partition of 24 December.” It reads all of the day, calculates, writes to a temporary place and swaps in one step. It can run once, twice or ten times: the result is the same. For this the job must get its day as a **parameter** and never ask `date.today()`. Then a year can be calculated again by starting it 365 times.",
+          "Many jobs depend on each other: first clean, then ready, then the report. An **orchestrator** such as Airflow or Dagster knows this order, repeats, shows what is missing and lets you catch up a period. The calculation itself is mostly SQL, organised with `dbt` in small files with tests. Python is needed at the edges: fetching from foreign interfaces, calculating with models. For 60 million rows a day one machine with DuckDB or Polars is enough. Spark only comes into play when a day no longer fits on one machine."],
+      c: ["key","Replace the partition, do not append. The day is a parameter, never “today”."], on: ["agg"], o: {"mem":{"l":"Repeatable jobs","c":["append, run twice: 166,000 rides","replace, run twice: 83,000","the same however often"],"hl":[2]}},
+      f: [["agg","mem","good","replace, run twice: 83,000"]], note: "def build(day: date): write(tmp, compute(read(day))); swap(tmp, f\"day={day}\")", m: ["append, run twice: 166,000 rides","replace, run twice: 83,000","the same however often"] },
+    { tag: "CONCEPT", n: "Prepared numbers", h: "How does a chart load in 100 milliseconds?", 
+      p: ["The dashboard shows rides per day and city for a year. Calculated from the events that is 20 billion rows. Prepared it is 365 × 10 rows. So calculate at night what is asked for all the time: a **rollup** by day, city and kind of bike. Sums and counts can be added up further, from days to months. For the average you store sum and count, never the average itself: the average of averages is wrong as soon as the days are of different size.",
+          "**Different customers** cannot be added up. 3,000 on Monday and 3,000 on Tuesday are not 6,000, for many ride every day. Either you count for each period from the clean layer, or you store a **sketch** (HyperLogLog): a few KB per day that can be merged and count to about 1 % precisely. The same goes for medians and percentiles. This question comes up in almost every interview about analytics, because it shows whether somebody has once added up wrong numbers."],
+      c: ["warn","Sums can be added up. Averages, medians and different customers cannot."], on: ["agg"], o: {"mem":{"l":"Prepared numbers","c":["Mon 3,000 + Tue 3,000 customers","not 6,000","3,900, for many come again"],"hl":[2]}},
+      f: [["agg","mem","good","not 6,000"]], note: "store sum(duration), count(*);  hll_merge(users_sketch)", m: ["Mon 3,000 + Tue 3,000 customers","not 6,000","3,900, for many come again"] },
+    { tag: "CONCEPT", n: "The API", h: "How do the numbers get out?", 
+      p: ["A FastAPI service in front of the ready layer: `GET /metrics/rides?from=…&to=…&by=city`. Do not accept free SQL from outside, but a list of permitted **measures** and **dimensions**. The definition of “ride” (not aborted, longer than 60 seconds, by local time of the city) stands in exactly one place, and dashboard, monthly report and the API all use it. This is called a **semantic layer**, and it ends the quarrel with the three numbers.",
+          "The ready tables are small, so they can lie in PostgreSQL or ClickHouse, not in the lake, whose first byte takes a second. The answers can be cached until the next nightly run, because until then they do not change. In addition an answer says **how old** it is: `\"as_of\": \"2026-12-25T06:10Z\"`, `\"final\": false`. And there must be limits: at most 366 days, at most 10,000 rows, a timeout. For larger amounts there is an export as a file, made in the background, with a link."],
+      c: ["key","Permitted measures instead of free SQL. One definition per measure, and with each answer its age."], on: ["api"], o: {"mem":{"l":"The API","c":["rides = not aborted, over 60 s, local time","in one place","dashboard, report, API: the same number"],"hl":[2]}},
+      f: [["api","mem","good","in one place"]], note: "{\"rides\": 83960, \"as_of\": \"2026-12-25T06:10Z\", \"final\": false}", m: ["rides = not aborted, over 60 s, local time","in one place","dashboard, report, API: the same number"] },
+    { tag: "PROBLEM", n: "Trust", h: "How do you notice wrong numbers before the boss does?", 
+      p: ["Tests for code are not enough, for the code was right when the app renamed the field. So the **data** are tested after each run: is the number of rides within ±30 % of the same weekday last week? Is `station_id` never empty? Does each ride have a customer who exists? Do the sums agree with accounting? If something does not fit, the new partition is **not** published. The old number with the note “from yesterday” is better than a wrong new one.",
+          "Three more things belong to it. **Freshness**: an alarm if the table is older than 26 hours, since a job that never ran reports no error. **Origin** (lineage): from which tables does this number come, and who uses it? Without this nobody dares to delete anything. And an **owner** per table, with a name. Many data platforms do not fail because of technology. They fail because after a year 900 tables lie around, and nobody knows which of the seven called `rides_final` is the right one."],
+      c: ["warn","A job that has never run reports no error. Check freshness, amount and sums after every run."], bad: ["api"], o: {"mem":{"l":"Trust","c":["new partition","tests: amount, empty fields, sums","published, or yesterday's stays"],"hl":[2]}},
+      f: [["api","mem","bad","tests: amount, empty fields, sums"]], note: "assert 0.7 < rides / same_day_last_week < 1.3", m: ["new partition","tests: amount, empty fields, sums","published, or yesterday's stays"] },
+    { tag: "CONCEPT", n: "Privacy", h: "What about the movements of people?", 
+      p: ["Ride data are movement profiles: where somebody lives, works, and whom they visit on Fridays. So separate early. In the clean layer there is no name and no e-mail, but a key, and the table that connects both is accessible only to a few. The start and end are rounded to the station or to 200 metres. Analysts nearly never need more. Exact positions are deleted after 30 days, while the numbers per district may stay for years.",
+          "“Delete my data” is hard with files that are never changed. Two ways: Iceberg and Delta can rewrite rows. Or you encrypt what is personal with **a key per customer** and delete only the key: then all copies are unreadable, even in the raw layer and in the backup. It is called crypto-shredding. Think of it at the beginning; adding it later means rewriting years of data. And be careful with small numbers: “1 ride at 3 o'clock from this street” is a person, not a statistic."],
+      c: ["warn","Movement data identify people. Separate names, round places, and plan deletion from the start."], on: ["lake"], o: {"mem":{"l":"Privacy","c":["ann@… → key 7f3a","key deleted","all copies unreadable, even in the backup"],"hl":[2]}},
+      f: [["lake","mem","good","key deleted"]], note: "# show groups under 10 as “< 10”", m: ["ann@… → key 7f3a","key deleted","all copies unreadable, even in the backup"] },
+    { tag: "RECAP", n: "The same number everywhere", h: "What do we keep?", 
+      p: ["Bikes and the app send packets, the log takes them in, a small job writes them raw into the lake. Every night three days are calculated anew: doubles away, time in order, joined, tested, swapped. From the clean layer come small ready tables, and an API gives them out with their age. The live database notices nothing of all this. And “rides yesterday” is 83,960, in the dashboard, in the report and in the mail to the board.",
+          "In an interview ask first for freshness and the most important questions, not for the amount. Then draw the path: events, log, raw, clean, ready, API. Name columns and partitions as the reason for the speed. And show with three words that you have done it before: **late, twice, again**. That is, count by the time it happened, remove doubles by an id, and replace whole partitions. Only then talk about tools. For this size, one machine and SQL are enough."],
+      c: ["key","Late, twice, again: event time, event id, replace partitions. The rest is tools."], on: ["api"], o: {"mem":{"l":"The same number everywhere","c":["events → log → raw → clean → ready → API","tested before publishing","one number"],"hl":[2]}},
+      f: [["api","mem","good","tested before publishing"]], note: "late · twice · again", m: ["events → log → raw → clean → ready → API","tested before publishing","one number"],
+      table: [["What makes the number wrong","What helps"],["event comes twice","`event_id` from the producer"],["event comes late","event time, calculate 3 days anew"],["job runs twice","replace the partition"],["field renamed","schema, quarantine"],["averages added up","store sum and count"],["three definitions","one semantic layer"]] },
+  ],
+  code: { title: 'PYTHON', name: "lake.py", src: `from collections import defaultdict
+
+raw = []                                                 # only appended, never changed
+
+def arrive(on, *events):                                 # event: id, day it happened, city, seconds, rider
+    for e in events:
+        raw.append({"arrived": on, "id": e[0], "day": e[1], "city": e[2], "seconds": e[3], "rider": e[4]})
+
+def clean(day):                                          # one row per event, by the day it HAPPENED
+    seen = {}
+    for e in raw:
+        if e["day"] == day and isinstance(e["seconds"], int):
+            seen.setdefault(e["id"], e)                  # the first one wins, repetitions are dropped
+    return list(seen.values())
+
+def rollup(rows):
+    out = defaultdict(lambda: {"rides": 0, "seconds": 0})
+    for e in rows:
+        if e["seconds"] > 60:                            # the ONE definition of a ride
+            out[e["city"]]["rides"] += 1
+            out[e["city"]]["seconds"] += e["seconds"]
+    return dict(out)
+
+ready = {}
+
+def publish(day, new, before=None):                      # test first, then swap the whole partition
+    rides = sum(c["rides"] for c in new.values())
+    if before and not 0.5 < rides / before < 2:
+        return f"day {day}: NOT published, {rides} rides instead of about {before}"
+    ready[day] = new
+    return f"day {day}: {rides} rides"
+
+def nightly(today, days=3):
+    return [publish(d, rollup(clean(d))) for d in range(max(1, today - days), today)]
+
+arrive(1, ("a", 1, "Berlin", 600, "ann"), ("b", 1, "Berlin", 1200, "ben"), ("c", 1, "Munich", 30, "cat"))
+arrive(1, ("b", 1, "Berlin", 1200, "ben"))               # repeated, since the answer got lost
+arrive(2, ("d", 2, "Berlin", 300, "ann"), ("e", 2, "Munich", 900, "cat"))
+print("after day 1:", nightly(2))
+arrive(3, ("f", 1, "Munich", 700, "dan"))                # was in an underground garage
+arrive(3, ("g", 3, "Berlin", 400, "ann"))
+print("after day 3:", nightly(4))
+print("run again:  ", nightly(4))
+arrive(4, *((f"h{i}", 4, "Berlin", None if i % 4 else 500, "ann") for i in range(12)))   # field renamed by the app
+print("quarantine: ", sum(not isinstance(e["seconds"], int) for e in raw), "events")
+print(publish(4, rollup(clean(4)), before=12))
+
+berlin = [ready[d].get("Berlin", {"rides": 0, "seconds": 0}) for d in (1, 2, 3)]
+right = sum(d["seconds"] for d in berlin) / sum(d["rides"] for d in berlin)
+wrong = sum(d["seconds"] / d["rides"] for d in berlin) / 3
+print(f"average in Berlin: {right:.0f} s from sums, {wrong:.0f} s as average of averages")
+per_day = [len({e['rider'] for e in clean(d)}) for d in (1, 2, 3)]
+print("riders per day:", per_day, "sum", sum(per_day), "| really:", len({e["rider"] for d in (1, 2, 3) for e in clean(d)}))`, out: `after day 1: ['day 1: 2 rides']
+after day 3: ['day 1: 3 rides', 'day 2: 2 rides', 'day 3: 1 rides']
+run again:   ['day 1: 3 rides', 'day 2: 2 rides', 'day 3: 1 rides']
+quarantine:  9 events
+day 4: NOT published, 3 rides instead of about 12
+average in Berlin: 625 s from sums, 533 s as average of averages
+riders per day: [4, 2, 1] sum 7 | really: 4
+` },
+  codes: [{ title: 'PYTHON', name: "columns.py", src: `import json
+import random
+import zlib
+from array import array
+
+rng = random.Random(3)
+CITIES = ["Berlin", "Munich", "Hamburg", "Cologne"]
+rides = [{"id": f"{rng.getrandbits(64):016x}", "city": CITIES[i // 5000], "station": rng.randrange(300), "seconds": rng.randrange(60, 3600),
+          "lat": round(52 + rng.random(), 5), "lon": round(13 + rng.random(), 5), "note": "unlocked by app"} for i in range(20_000)]
+
+rows = "\\n".join(json.dumps(r) for r in rides).encode()          # row by row, as text
+columns = {                                                      # one block per column
+    "seconds": array("H", (r["seconds"] for r in rides)).tobytes(),
+    "station": array("H", (r["station"] for r in rides)).tobytes(),
+    "city": bytes(CITIES.index(r["city"]) for r in rides),       # dictionary: 1 byte instead of a name
+}
+packed = {name: zlib.compress(data) for name, data in columns.items()}
+print(f"rows as JSON: {len(rows):,} bytes, compressed {len(zlib.compress(rows)):,}")
+for name in columns:
+    print(f"column {name:<8}{len(columns[name]):>8,} bytes, compressed {len(packed[name]):>7,}")
+
+def average_rows():
+    found = [json.loads(line)["seconds"] for line in rows.split(b"\\n")]
+    return round(sum(found) / len(found)), len(rows)
+
+def average_column():
+    data = array("H", zlib.decompress(packed["seconds"]))
+    return round(sum(data) / len(data)), len(packed["seconds"])
+
+print("average, bytes read:", average_rows(), "or", average_column())
+
+SIZE = 1000                                                      # min and max per block: skip what cannot fit
+city = columns["city"]
+blocks = [(min(city[i:i + SIZE]), max(city[i:i + SIZE])) for i in range(0, len(city), SIZE)]
+want = CITIES.index("Hamburg")
+print("blocks to read for Hamburg:", sum(lo <= want <= hi for lo, hi in blocks), "of", len(blocks))`, out: `rows as JSON: 2,772,511 bytes, compressed 521,164
+column seconds   40,000 bytes, compressed  34,061
+column station   40,000 bytes, compressed  26,295
+column city      20,000 bytes, compressed      48
+average, bytes read: (1825, 2772511) or (1825, 34061)
+blocks to read for Hamburg: 5 of 20
+` }],
+  quiz: [["A bike sends Monday's ride only on Wednesday. On which day does it count?",["Wednesday, when it arrived","Monday, when it happened","It is dropped"],1,"Therefore the last days are calculated anew every night."],["The nightly job is started twice by mistake. What makes this harmless?",["It appends only new rows","It replaces the whole partition of the day","It runs quicker the second time"],1,"Replace, do not append, and take the day as a parameter."],["3,000 different customers on Monday and 3,000 on Tuesday. How many in both days?",["6,000","3,000","It cannot be said from these numbers"],2,"Different customers cannot be added up. Count anew or use a sketch."]],
+  cheat: ["Analytics never on the live database. Rows for operation, columns for questions.","First question: how fresh? Hours are enough nearly always.","Events in packets → log → raw. Raw is never changed.","Schema with version, tested at the producer; quarantine at the entrance.","Event time, not arrival. `event_id` against doubles.","Jobs: day as a parameter, replace the partition.","Store sums and counts, not averages. Different customers: sketch.","Test the data, then publish. One definition per number."],
+}),
+/* == end hld-data-platform == */
 };
