@@ -1804,4 +1804,316 @@ def run(jobs, attempts=3, base=1, cap=8):
     return log, failed`],
 ],
 /* == end py-lld-task-scheduler == */
+/* == py-lld-event-bus == */
+'py-lld-event-bus': [
+  ["m", "What does an event bus gain you?", ["The publisher does not have to know who reacts","Functions run faster","Exceptions no longer occur","The program needs less memory"], 0, "New reactions are new listeners, the publisher stays unchanged."],
+  ["m", "Which name suits an event best?", ["SendReceipt","OrderPaid","PayOrder","OrderManager"], 1, "A fact in the past tense. The others are wishes or a class name."],
+  ["m", "Why should an event be a frozen dataclass?", ["Only then can it be printed","The bus demands it","Several listeners get the same object, and none should change it for the others","It is sent faster"], 2, "In addition it can be compared, which is pleasant in tests."],
+  ["m", "What is inside a simple bus?", ["A thread per listener","A database","A list of all events","A dict from topic to a list of functions"], 3, "subscribe appends, publish goes through the list."],
+  ["m", "What is an advantage of classes as topics over names such as \"order.paid\"?", ["A typing error is noticed at once, and the type checker can help","They can be sent over the network","They need no import","Patterns with a star are possible"], 0, "With names a typing error is silent: nobody is listening."],
+  ["m", "Somebody listens to `OrderEvent` and should also get `OrderPaid(OrderEvent)`. How does the bus find it?", ["With `dir(event)`","It goes through `type(event).__mro__`","With `event.__dict__`","That is not possible"], 1, "The mro contains the class itself and all its base classes."],
+  ["m", "The first listener raises an exception, the loop has no `try`. What happens?", ["Only the first one is repeated","The error is written to a log","The remaining listeners get nothing, and the publisher gets the exception","Nothing"], 2, "Then a broken mail server lets a payment fail."],
+  ["m", "Why `except Exception` and not `except BaseException` in the bus?", ["BaseException does not exist","It is slower","Exception contains more","Otherwise KeyboardInterrupt and SystemExit would be swallowed too"], 3, "The program could no longer be ended with Ctrl+C."],
+  ["m", "What is a good return value for `subscribe`?", ["A function that ends exactly this registration","The number of listeners","The event","The bus"], 0, "It also works with lambdas and when the same function is registered twice."],
+  ["m", "A window has registered `window.update` and has been closed. Why is it not freed?", ["Windows are never freed","The bus holds the bound method, and that holds the window","The event holds it","Because of the mro"], 1, "Unsubscribe, or use weakref.WeakMethod."],
+  ["m", "Why does `weakref.ref(window.update)` not help?", ["Methods cannot be referenced weakly","It holds the window strongly","The bound method is created anew at each access and is gone at once","It needs a lock"], 2, "WeakMethod remembers object and function separately."],
+  ["m", "A listener removes itself from the list while the loop goes through it. What is the result?", ["An IndexError","A RuntimeError","It runs twice","The next listener is skipped without a message"], 3, "So go through a copy: `for l in tuple(listeners)`."],
+  ["m", "Which call lets async listeners run together without one error disturbing the others?", ["`asyncio.gather(*calls, return_exceptions=True)`","`asyncio.TaskGroup`","`await` in a loop","`asyncio.run` for each"], 0, "A TaskGroup cancels all others at the first error."],
+  ["m", "What must you do after `gather(..., return_exceptions=True)`?", ["Nothing","Look through the results for exceptions, or they are lost","Call it again","Cancel all tasks"], 1, "The errors are in the list as ordinary values."],
+  ["m", "`publish` should return at once, slow listeners come later. What do you need?", ["More listeners","A frozen dataclass","A queue with a limit, and a rule for when it is full","An outbox in any case"], 2, "Wait, throw away or refuse. That depends on what the events are for."],
+  ["m", "Why is one queue per listener better than one for all?", ["It needs less memory","The order becomes random","Errors disappear","A slow listener then only slows itself down"], 3, "With a common queue all wait behind the slowest one."],
+  ["m", "`commit()` and then `publish()`. The program crashes in between. What is the result?", ["The change is saved, but nobody hears about it","Both are undone","The event is sent after the restart","The database is broken"], 0, "That is what the outbox is for."],
+  ["m", "What makes the outbox pattern safe?", ["The event is sent twice","Event and change are written in the same transaction","The table is fast","It needs no database"], 1, "Either both are there or neither."],
+  ["m", "The relay publishes an event and crashes before it marks the row. What follows?", ["The event is lost","The row is deleted","The event is published again, so listeners must be idempotent","The order is undone"], 2, "At least once. Listeners remember the id of the event."],
+  ["m", "Booking the stock must succeed, otherwise the order must not be saved. Which form is right?", ["An event","An event with a queue","Redis Pub/Sub","A function call in the same transaction"], 3, "Listeners are for reactions that may happen, not for steps that must."],
+  ["o", `from collections import defaultdict
+bus, log = defaultdict(list), []
+bus["paid"].append(lambda e: log.append(e))
+bus["paid"].append(lambda e: log.append(e * 2))
+for topic, e in (("paid", 3), ("payed", 5)):
+    for f in bus[topic]:
+        f(e)
+print(log, len(bus))`, ["[3, 6] 2","[3, 6] 1","[3, 6, 5, 10] 2","[3, 6, 5] 1"], 0, "Nobody listens to \"payed\", and nobody notices. The defaultdict even creates an entry when reading."],
+  ["o", `listeners, log = [], []
+def once(): log.append("once"); listeners.remove(once)
+def b(): log.append("b")
+def c(): log.append("c")
+listeners += [once, b, c]
+for f in listeners:
+    f()
+print(log)`, ["['once', 'b', 'c']","['once', 'c']","['once', 'b']","['once']"], 1, "After removing, b stands at place 0, and the loop goes on with place 1."],
+  ["o", `class A: pass
+class B(A): pass
+topics = {A: "a", object: "all"}
+print([topics[c] for c in B.__mro__ if c in topics])`, ["['a']","['all', 'a']","['a', 'all']","[]"], 2, "The mro goes from the class up to object. Whoever listens to object gets everything."],
+  ["o", `from dataclasses import dataclass, FrozenInstanceError
+@dataclass(frozen=True)
+class Paid:
+    id: int
+    lines: list
+e = Paid(1, ["tea"])
+try:
+    e.id = 2
+except FrozenInstanceError:
+    e.lines.append("cake")
+print(e)`, ["Paid(id=2, lines=['tea'])","Paid(id=1, lines=['tea'])","FrozenInstanceError","Paid(id=1, lines=['tea', 'cake'])"], 3, "frozen protects the fields, not a list inside. Use a tuple in events."],
+  ["o", `def publish(listeners, e):
+    errors = []
+    for l in listeners:
+        try:
+            l(e)
+        except Exception as x:
+            errors.append(type(x).__name__)
+    return errors
+print(publish([lambda e: 1 / e, lambda e: e + "x", lambda e: e], 0))`, ["['ZeroDivisionError', 'TypeError']","['ZeroDivisionError']","[]","['TypeError', 'ZeroDivisionError']"], 0, "Each has its own try, so all three run."],
+  ["o", `def on(topic, bus={}):
+    def deco(f):
+        bus.setdefault(topic, []).append(f)
+        return f
+    return deco
+@on("a")
+@on("b")
+def f(): return "called"
+print(f(), {k: len(v) for k, v in on.__defaults__[0].items()})`, ["None {'b': 1, 'a': 1}","called {'b': 1, 'a': 1}","called {'a': 1, 'b': 1}","called {'a': 2}"], 1, "The lower decorator runs first. Since it returns f, both register the same function."],
+  ["o", `import weakref
+class Window:
+    def update(self): return "ok"
+w = Window()
+a, b = weakref.ref(w.update), weakref.WeakMethod(w.update)
+print(a() is None, b()(), end=" ")
+del w
+print(b())`, ["False ok None","True ok <bound method>","True ok None","False ok ok"], 2, "The bound method in a is gone at once. In CPython the window is freed with del, then b is dead too."],
+  ["o", `import asyncio
+async def ok(): return 1
+async def bad(): raise ValueError("x")
+async def main():
+    r = await asyncio.gather(ok(), bad(), ok(), return_exceptions=True)
+    print([x if isinstance(x, int) else repr(x) for x in r])
+asyncio.run(main())`, ["[1, 1]","ValueError: x","[1, None, 1]","[1, \"ValueError('x')\", 1]"], 3, "The error is an ordinary value in the list, at its own place.", {"local":"needs its own event loop"}],
+  ["o", `from collections import deque
+queue, log, busy = deque(), [], False
+def publish(e):
+    global busy
+    queue.append(e)
+    if busy: return
+    busy = True
+    while queue:
+        x = queue.popleft()
+        for name in "AB":
+            log.append(name + x)
+            if name + x == "A1": publish("2")
+    busy = False
+publish("1")
+print(log)`, ["['A1', 'B1', 'A2', 'B2']","['A1', 'A2', 'B2', 'B1']","['A1', 'B1']","['A1', 'A2', 'B1', 'B2']"], 0, "The nested event waits until the first is finished. So A and B see the same order."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE o (x)"); db.execute("CREATE TABLE outbox (x)")
+for n in (1, 2):
+    try:
+        with db:
+            db.execute("INSERT INTO o VALUES (?)", (n,))
+            if n == 2: raise RuntimeError
+            db.execute("INSERT INTO outbox VALUES (?)", (n,))
+    except RuntimeError:
+        pass
+print([db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("o", "outbox")])`, ["[2, 1]","[1, 1]","[2, 2]","[1, 0]"], 1, "`with db` rolls back on an error. Both tables fit together."],
+  ["o", `from collections import deque
+q = deque(maxlen=3)
+for e in range(5):
+    q.append(e)
+print(list(q), len(q) == q.maxlen)`, ["[0, 1, 2] True","[0, 1, 2, 3, 4] False","[2, 3, 4] True","[4] False"], 2, "A deque with maxlen throws the oldest away without a word. Good for statistics, bad for bookings."],
+  ["o", `from fnmatch import fnmatchcase
+patterns = ["order.*", "*.paid", "order.paid", "Order.*"]
+print([p for p in patterns if fnmatchcase("order.paid", p)], fnmatchcase("order.item.paid", "order.*"))`, ["['order.*', '*.paid', 'order.paid'] False","['order.paid'] False","['order.*', '*.paid', 'order.paid', 'Order.*'] True","['order.*', '*.paid', 'order.paid'] True"], 3, "The star of fnmatch also covers further dots. Say whether you want this."],
+  ["t", "What is an event bus, and when do you use one?", "It is an intermediary between parts of a program. One part publishes a fact, for example that an order has been paid, and the bus calls all functions that have registered for it. The publisher does not know them. I use it when several places may react to something and more are likely to be added, such as email, statistics and points. If exactly one place has to react, or the reaction must succeed for the whole to be valid, a normal function call is better. It can be read and followed more easily."],
+  ["t", "What is the difference between an event and a command?", "An event describes something that has happened, and has a name in the past tense, such as OrderPaid. It cannot be refused, and there may be no listener or many. A command is a request to do something, such as SendReceipt, has exactly one receiver, and can fail or be refused. If nobody receives it, that is an error. For commands I simply call a function or put a job into a queue. Putting commands on a bus hides who is responsible, without making the parts really independent."],
+  ["t", "How do you treat errors of listeners?", "Each listener is called in its own try block, so the others are served in any case and the publisher does not fail because of a side effect. I catch Exception, not BaseException, so that the program can be ended. The error goes with event and listener to a function that is passed in, which by default writes it into the log with the traceback. In tests this function can raise the error. If a listener must not lose anything, it gets a queue with retries and a list of failed events in place of a direct call."],
+  ["t", "Which problems arise when the list of listeners changes during `publish`?", "If a listener unsubscribes itself while the loop goes through the list, the following ones move up and one is skipped, without any error. If one registers a new listener, the loop may reach it too and in a bad case never end. So I go through a copy made at the beginning of publish. Then everybody who was registered at this moment gets the event. With several threads there is also a lock around changing and copying, but not around calling, because listeners may take a long time or use the bus themselves."],
+  ["t", "How can an event bus cause a memory leak?", "The bus usually lives as long as the program and holds a strong reference to each registered function. A bound method holds its object. So an object that has registered itself is never freed, even if nobody else needs it, and still reacts to events. The remedy is to unsubscribe when the object is closed, for example with the function that subscribe returns, or with a context manager. As an alternative the bus can use weak references, for bound methods with WeakMethod, since a normal weak reference to them is dead immediately."],
+  ["t", "How would you design `publish` for asyncio?", "It collects the listeners for the topic and starts all of them together with asyncio.gather and return_exceptions=True. One error then does not cancel the others, and I go through the results and report the exceptions. Normal functions are also allowed: I call them and only await if the result can be awaited. If the publisher should not wait, each slow listener gets its own queue with a limit and a task that works through it. Tasks that are started without a queue must be kept in a set, or they may be collected."],
+  ["t", "Explain the outbox pattern and the problem it solves.", "A change in the database and publishing an event are two systems and cannot be done in one step. If I commit first and the program crashes, the event is missing. If I publish first and the commit fails, there is an event for something that never happened. With the outbox I write the event as a row into a table in the same transaction as the change. A separate program reads unsent rows, publishes them and marks them. It may send one twice after a crash, so listeners remember the ids they have already handled."],
+  ["t", "Compare Redis Pub/Sub, a message queue and a log such as Kafka.", "Redis Pub/Sub passes a message on to all who are listening at this moment and then forgets it. Whoever was offline has missed it. A message queue keeps each message until a worker confirms it, and each message goes to one worker, so it is good for distributing work. A log keeps all events in order for a longer time. Each group of readers remembers its position, so several groups can read the same events, and one can start again from the beginning. In exchange running it is the most work."],
+  ["t", "What are the disadvantages of an event bus in a program?", "The flow becomes invisible: whoever reads the function that pays does not see what happens afterwards. Debugging becomes harder, because cause and effect are in different places. The order of listeners is easily relied upon although nobody promises it. Chains of events can form loops. Typing errors in names remain unnoticed. I limit this by using classes as topics, so all places can be found by searching, by keeping events few and well named, and by calling functions directly wherever exactly one part has to react."],
+  ["t", "What belongs in an event, only the id or the whole object?", "Only the id is small and never out of date, but each listener has to ask again, which causes load, and by then the object may have changed, so the listener no longer sees the state at the time of the event. The whole object saves asking but couples all listeners to its structure and may contain data that not everybody should see. I choose the id, the time and the few values that are typically needed, for example the amount. When events leave the program, they are a contract, then I add a version and only extend the fields."],
+  ["c", "The bus", "Write `class Bus(on_error)`: `subscribe(topic, listener)` → a function that ends exactly this registration (calling it twice does no harm; the same listener may be registered twice). Topics are classes; `publish(event)` calls all listeners of the class **and its base classes** in the order of their registration, over all classes. Exceptions (`Exception`) go to `on_error(event, listener, error)`, the others are served. Whoever is registered when `publish` begins gets the event, nobody else. Return: the number of listeners called.", `class Bus:
+    def __init__(self, on_error):
+        self.listeners = {}
+    def subscribe(self, topic, listener):
+        self.listeners.setdefault(topic, []).append(listener)
+        return lambda: self.listeners[topic].remove(listener)
+    def publish(self, event):
+        for listener in self.listeners.get(type(event), []):
+            listener(event)`, `class Base: pass
+class Paid(Base): pass
+class Other(Base): pass
+log, errors = [], []
+bus = Bus(lambda e, l, x: errors.append((type(e).__name__, l, type(x).__name__)))
+def bad(e): raise KeyError("x")
+stop1 = bus.subscribe(Paid, lambda e: log.append("1"))
+bus.subscribe(Base, lambda e: log.append("2"))
+bus.subscribe(Paid, bad)
+three = lambda e: log.append("3")
+stop3, again = bus.subscribe(Paid, three), bus.subscribe(Paid, three)
+assert bus.publish(Paid()) == 5 and log == ["1", "2", "3", "3"], log
+assert errors == [("Paid", bad, "KeyError")]
+log.clear()
+assert bus.publish(Other()) == 1 and log == ["2"] and bus.publish("text") == 0
+stop3(); stop3()
+log.clear()
+assert bus.publish(Paid()) == 4 and log == ["1", "2", "3"], "only one of the two registrations"
+def once(e):
+    log.append("once"); stop()
+    bus.subscribe(Paid, lambda e: log.append("new"))
+stop = bus.subscribe(Paid, once)
+bus.subscribe(Paid, lambda e: log.append("last"))
+log.clear(); bus.publish(Paid())
+assert log == ["1", "2", "3", "once", "last"], log
+log.clear(); bus.publish(Paid())
+assert log == ["1", "2", "3", "last", "new"], log
+def quit(e): raise SystemExit
+bus.subscribe(Other, quit)
+try:
+    bus.publish(Other())
+except SystemExit:
+    pass
+else:
+    raise AssertionError("SystemExit must get through")`, `class Bus:
+    def __init__(self, on_error):
+        self._entries, self._on_error = [], on_error
+
+    def subscribe(self, topic, listener):
+        entry = object()
+        self._entries.append((entry, topic, listener))
+        def stop():
+            self._entries = [e for e in self._entries if e[0] is not entry]
+        return stop
+
+    def publish(self, event):
+        found = [listener for _, topic, listener in self._entries if isinstance(event, topic)]
+        for listener in found:
+            try:
+                listener(event)
+            except Exception as error:
+                self._on_error(event, listener, error)
+        return len(found)`],
+  ["c", "One after the other", "Write `class OrderedBus`: `subscribe(topic, listener)`, `publish(topic, value)`. If a listener publishes something itself, this event waits until **all** listeners of the current one are finished. Only the outermost `publish` works through the waiting events. An exception of a listener ends the outermost `publish` and is raised; the waiting events are thrown away, and the bus can be used again afterwards. More than `limit` events in one go (default 100): `RuntimeError`, probably a loop.", `class OrderedBus:
+    def __init__(self, limit=100):
+        self.listeners = {}
+    def subscribe(self, topic, listener):
+        self.listeners.setdefault(topic, []).append(listener)
+    def publish(self, topic, value):
+        for listener in self.listeners.get(topic, []):
+            listener(value)`, `bus, log = OrderedBus(), []
+bus.subscribe("paid", lambda v: (log.append(f"a{v}"), bus.publish("points", v), bus.publish("level", v)))
+bus.subscribe("paid", lambda v: log.append(f"b{v}"))
+bus.subscribe("points", lambda v: (log.append(f"p{v}"), bus.publish("end", v)))
+bus.subscribe("level", lambda v: log.append(f"l{v}"))
+bus.subscribe("end", lambda v: log.append(f"e{v}"))
+bus.publish("paid", 1)
+assert log == ["a1", "b1", "p1", "l1", "e1"], log
+bus.publish("nobody", 1)
+def broken(v):
+    bus.publish("end", 9)
+    raise ValueError(v)
+bus.subscribe("bad", broken)
+try:
+    bus.publish("bad", 7)
+except ValueError as e:
+    assert e.args == (7,)
+else:
+    raise AssertionError("the error must be raised")
+log.clear()
+bus.publish("end", 2)
+assert log == ["e2"], "the waiting events were thrown away, the bus works again"
+loop, n = OrderedBus(limit=10), []
+loop.subscribe("x", lambda v: (n.append(v), loop.publish("x", v + 1)))
+try:
+    loop.publish("x", 0)
+except RuntimeError:
+    assert n == list(range(10)), n
+else:
+    raise AssertionError("endless")`, `from collections import defaultdict, deque
+
+class OrderedBus:
+    def __init__(self, limit=100):
+        self._listeners, self._waiting = defaultdict(list), deque()
+        self._busy, self._limit = False, limit
+
+    def subscribe(self, topic, listener):
+        self._listeners[topic].append(listener)
+
+    def publish(self, topic, value):
+        self._waiting.append((topic, value))
+        if self._busy:
+            return
+        self._busy, done = True, 0
+        try:
+            while self._waiting:
+                if done == self._limit:
+                    raise RuntimeError("too many events in one go, probably a loop")
+                done += 1
+                topic, value = self._waiting.popleft()
+                for listener in tuple(self._listeners.get(topic, ())):
+                    listener(value)
+        finally:
+            self._waiting.clear()
+            self._busy = False`],
+  ["c", "The outbox", "Tables: `orders(id INTEGER PRIMARY KEY, cents INT)` and `outbox(id INTEGER PRIMARY KEY, topic TEXT, body TEXT, sent INT DEFAULT 0)`. Write `pay(db, id, cents)`: order and event (`\"order.paid\"`, body as JSON `{\"id\": …, \"cents\": …}`) in one transaction; errors of the database are passed on, and then neither is there. And `relay(db, publish)`: sends unsent rows in the order of their ids with `publish(event_id, topic, dict)`, marks each one at once after publishing, and returns the number. If `publish` raises an exception, it stops there and passes the error on; what has been sent stays marked.", `import json
+
+def pay(db, id, cents):
+    db.execute("INSERT INTO outbox (topic, body) VALUES ('order.paid', ?)", (json.dumps({"id": id, "cents": cents}),))
+    db.commit()
+    db.execute("INSERT INTO orders VALUES (?, ?)", (id, cents))
+    db.commit()
+
+def relay(db, publish):
+    rows = db.execute("SELECT id, topic, body FROM outbox").fetchall()
+    for id, topic, body in rows:
+        publish(id, topic, body)
+    db.execute("UPDATE outbox SET sent = 1")
+    return len(rows)`, `import json, sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("CREATE TABLE orders (id INTEGER PRIMARY KEY, cents INT); CREATE TABLE outbox (id INTEGER PRIMARY KEY, topic TEXT, body TEXT, sent INT DEFAULT 0);")
+pay(db, 5, 100); pay(db, 6, 200)
+assert not db.in_transaction
+try:
+    pay(db, 5, 999)
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("order 5 exists already")
+assert not db.in_transaction and db.execute("SELECT count(*) FROM outbox").fetchone() == (2,), "no event without an order"
+got = []
+def flaky(id, topic, body):
+    if body["id"] == 6 and not any(g[0] == "down" for g in got):
+        got.append(("down",))
+        raise ConnectionError
+    got.append((id, topic, body))
+try:
+    relay(db, flaky)
+except ConnectionError:
+    pass
+else:
+    raise AssertionError("pass the error on")
+db.rollback()
+assert db.execute("SELECT sent FROM outbox ORDER BY id").fetchall() == [(1,), (0,)], "the first one stays marked"
+pay(db, 7, 300)
+assert relay(db, flaky) == 2 and relay(db, flaky) == 0
+assert got == [(1, "order.paid", {"id": 5, "cents": 100}), ("down",), (2, "order.paid", {"id": 6, "cents": 200}), (3, "order.paid", {"id": 7, "cents": 300})]`, `import json
+
+def pay(db, id, cents):
+    with db:
+        db.execute("INSERT INTO orders VALUES (?, ?)", (id, cents))
+        db.execute("INSERT INTO outbox (topic, body) VALUES (?, ?)",
+                   ("order.paid", json.dumps({"id": id, "cents": cents})))
+
+def relay(db, publish):
+    rows = db.execute("SELECT id, topic, body FROM outbox WHERE sent = 0 ORDER BY id").fetchall()
+    for id, topic, body in rows:
+        publish(id, topic, json.loads(body))
+        with db:
+            db.execute("UPDATE outbox SET sent = 1 WHERE id = ?", (id,))
+    return len(rows)`],
+],
+/* == end py-lld-event-bus == */
 };
