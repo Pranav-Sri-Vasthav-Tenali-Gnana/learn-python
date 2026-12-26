@@ -34,7 +34,7 @@ export default {
       p: ["A port is a `Protocol` with a few methods, written in the words of the use case: `Orders.get(order_id)`, `Payment.charge(order_id, amount)`. The adapter does not inherit from it. If its methods fit, it fits, and mypy or pyright check this at the place where you pass it in. So the adapter does not even have to import the port, and a class of a foreign library can be suitable by chance.",
           "Keep a port **small and in your own language**. `Payment.charge(...) -> Receipt` is good. `StripeClient.create_payment_intent(payload: dict)` as a port is not one, as it only repeats the provider, and with the next one you begin again. Exceptions belong to it as well: the adapter catches `stripe.CardError` and raises your own `CardRefused`. If the use case catches a foreign exception, the technology has crept in by the back door."],
       c: ["key","Port = small Protocol in your own words, including your own exceptions. Adapters need not inherit."], on: ["app"], o: {"mem":{"l":"Ports with Protocol","c":["class Payment(Protocol): def charge(…)","StripePayment, FakePayment","both fit, checked by the type checker"],"hl":[2]}},
-      f: [["app","mem","good","StripePayment, FakePayment"]], note: "class Orders(Protocol):\\n    def get(self, order_id: int) -> Order: …", m: ["class Payment(Protocol): def charge(…)","StripePayment, FakePayment","both fit, checked by the type checker"] },
+      f: [["app","mem","good","StripePayment, FakePayment"]], note: "class Orders(Protocol): def get(self, order_id: int) -> Order: …", m: ["class Payment(Protocol): def charge(…)","StripePayment, FakePayment","both fit, checked by the type checker"] },
     { tag: "CONCEPT", n: "Hexagon, onion, clean", h: "Are these different things?", 
       p: ["Three names, one idea. **Hexagonal architecture** or *ports and adapters* (Alistair Cockburn, 2005) stresses that there is no above and below, only inside and outside. The web page and the database are both outside, one on the driving side, the other on the driven side. **Onion** draws rings with the domain in the middle. **Clean architecture** (Robert C. Martin) adds names to the rings and the rule “imports only inwards”.",
           "In an interview it is enough to say: inside the rules, outside the technology, and imports point inwards. The six corners of the hexagon mean nothing; it is only drawn like this so that there is space for several ports. More important is the distinction of the two sides. **Driving** adapters call you: HTTP, command line, a worker, a test. **Driven** adapters are called by you: database, mail, payment, clock. Only for the driven side do you need a port as a Protocol; the driving side simply calls the use case."],
@@ -64,7 +64,7 @@ export default {
       p: ["On the first day all arrows point inwards. Then somebody is in a hurry and imports the session into the domain, “only here”. Nobody notices in the review. After a year there are forty such places. A rule that nobody checks is a wish. So let it be checked: **import-linter** reads a small configuration with the layers, and breaks the build if an import goes the wrong way. Four lines, one step in CI.",
           "Other signs are quieter. Use cases that take a `Request` or return an `HTTPException`. Domain functions with `async`, because somewhere at the very bottom something is loaded. Ports with thirty methods, or one with `execute(sql)`. Objects from the ORM that come out of the repository and load something later, when the session is already closed. In all these cases technology has crept inwards, and only the import looks clean."],
       c: ["warn","Without a check the arrows turn round. import-linter in CI, and watch out for types of the technology in the signatures."], bad: ["infra"], o: {"mem":{"l":"How it slips away","c":["from shop.adapters import session in the domain","lint-imports in CI","the build breaks, not the architecture"],"hl":[2]}},
-      f: [["infra","mem","bad","lint-imports in CI"]], note: "[importlinter:contract:layers]\\ntype = layers\\nlayers =\\n    shop.entrypoints\\n    shop.adapters\\n    shop.usecases\\n    shop.domain", m: ["from shop.adapters import session in the domain","lint-imports in CI","the build breaks, not the architecture"] },
+      f: [["infra","mem","bad","lint-imports in CI"]], note: "type = layers:  shop.entrypoints, shop.adapters, shop.usecases, shop.domain", m: ["from shop.adapters import session in the domain","lint-imports in CI","the build breaks, not the architecture"] },
     { tag: "INTERVIEW", n: "“What is hexagonal architecture?”", h: "Can you explain it with one example?", 
       p: ["“Inside are the rules and processes, outside the technology. The inside says what it needs with interfaces, the ports. Outside, adapters fulfil them. For example: `PlaceOrder` needs `Orders` and `Payment`, both are Protocols. In operation it gets PostgreSQL and Stripe, in the test a dict and a fake. All imports point inwards, so I can exchange the database without touching a rule, and test the rules without a database.” Then say when you would *not* do it.",
           "Further questions: “Is it not overkill?” For CRUD yes. “Where do you validate?” Form at the entrance, rules in the domain. “Where is the transaction?” Around the use case, through a unit of work. “Do you return ORM objects?” Not out of the repository. “How do you make sure that it stays like this?” import-linter. “How often do you really change the database?” Rarely; the true profit is the tests and a clear place for each thing."],
@@ -223,4 +223,482 @@ class StripePayment:                                                  # adapter:
   cheat: ["Domain: rules, pure Python. Use case: order of steps. Entrance: translates. Adapter: technology.","Imports point inwards: entrypoints → usecases → domain ← adapters.","Port = small `Protocol` in your own words with your own exceptions. Adapters need not inherit.","Composition root: one function `build(settings)` puts everything together.","Repository translates between rows and domain objects, and gives out no ORM objects.","Tests: domain without anything, use cases with fakes, adapters against the real thing. Same tests for fake and original.","Guard it with import-linter (`lint-imports`) in CI.","Only CRUD and no rules: leave it out. First step: pull out one pure function."],
 }),
 /* == end layered-hexagonal == */
+/* == ddd-python == */
+'ddd-python': lesson({
+  min: 35,
+  learn: ["Use the words of the business in the code","Write value objects and entities in Python","Draw aggregates and keep their rules inside","Load and save aggregates with a repository and a unit of work","Announce what has happened with domain events","Divide a large system into bounded contexts"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["lang","Language","file","words of the business"],["agg","Aggregate","layers","order with its lines"],["val","Value objects","tag","Money, Email, Quantity"],["ctx","Contexts","branch","sales, warehouse, billing"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "“Set status to 4”", h: "Why does nobody understand the code?", 
+      p: ["In the code of the shop stands `order.status = 4`, `order.flag2 = True`, `update_order(id, data)`. In the meeting the people from the warehouse say: “If an order has been picked, it cannot be cancelled any more, only returned.” Between the two sentences lies a translation that only exists in the heads of two developers. If one of them leaves, half of it is gone. And the rule itself is in three endpoints, twice right and once wrong.",
+          "**Domain-driven design** starts here: the code speaks the language of the business, and the rules live at one place, with the things that they are about. `order.cancel()` raises `AlreadyPicked`. The book by Eric Evans on it is from 2003, and most of it is not technology at all but listening. In this lesson you learn the building blocks that carry it, in Python: value objects, entities, aggregates, repositories, events. And where to stop."],
+      c: ["key","Code in the words of the business, and each rule in one place, with the thing it is about."], on: ["lang"], o: {"mem":{"l":"“Set status to 4”","c":["order.status = 4","order.cancel()","raises AlreadyPicked, in the words of the warehouse"],"hl":[2]}},
+      f: [["lang","mem","good","order.cancel()"]], note: "if order.status not in (4, 5): …   →   order.cancel()", m: ["order.status = 4","order.cancel()","raises AlreadyPicked, in the words of the warehouse"], hub: [["java","ddd-tactical-java"]] },
+    { tag: "CONCEPT", n: "One language", h: "What is ubiquitous language?", 
+      p: ["Everybody uses the same words: people from the business, developers, database, code, tests. If the warehouse says “pick”, there is a method `pick`, not `process_step_2`. If nobody can say what a `CustomerWrapper` is, it should not exist. When you do not find a name, you have usually not understood the thing yet; that is a reason to ask and not to invent something.",
+          "Tests are the best place to check it. `test_a_picked_order_cannot_be_cancelled` you can read aloud to somebody from the warehouse, and they say “right”, or “except for spare parts”. That one “except” is worth more than a week of refactoring. If the business changes a word, change it in the code too, at once; with an IDE that costs minutes. Write difficult words into a small glossary in the repository, with one sentence each and an example."],
+      c: ["key","The same words in talk, code and tests. A missing name is a sign of missing understanding."], on: ["lang"], o: {"mem":{"l":"One language","c":["“if it has been picked …”","def cancel(self): if self.picked: raise AlreadyPicked","the sentence is in the code"],"hl":[2]}},
+      f: [["lang","mem","good","def cancel(self): if self.picked: raise AlreadyPicked"]], note: "def test_a_picked_order_cannot_be_cancelled(): …", m: ["“if it has been picked …”","def cancel(self): if self.picked: raise AlreadyPicked","the sentence is in the code"] },
+    { tag: "CONCEPT", n: "Value objects", h: "Why not just a float and a str?", 
+      p: ["A **value object** is described by its content alone: 5 euros are 5 euros, no matter which ones. Two with the same content are equal, and they never change; a new value is a new object. In Python this is a `@dataclass(frozen=True, slots=True)`. Its strength: it checks itself when it is created. An `Email` that exists is valid. A `Quantity` is never negative. So no function after it needs to check again.",
+          "With plain types mistakes are waiting: `transfer(17, 59.9)`, which one is the amount? Euros plus dollars gives a number, and nobody notices. A `Money(amount, currency)` refuses to add different currencies, rounds in one place, and is easy to test. Start with two or three where mistakes are expensive: money, quantities with a unit, identifiers. For the last a `NewType(\"OrderId\", int)` is often enough; it costs nothing at runtime, and the type checker finds mix-ups."],
+      c: ["key","Frozen dataclass, equal by content, checked at birth. First for money, quantities and identifiers."], on: ["val"], o: {"mem":{"l":"Value objects","c":["Money(5, \"EUR\") + Money(5, \"USD\")","the class checks the currency","an error instead of a wrong 10"],"hl":[2]}},
+      f: [["val","mem","good","the class checks the currency"]], note: "@dataclass(frozen=True, slots=True) class Money: …", m: ["Money(5, \"EUR\") + Money(5, \"USD\")","the class checks the currency","an error instead of a wrong 10"] },
+    { tag: "CONCEPT", n: "Entities", h: "What stays the same if everything changes?", 
+      p: ["An **entity** has an identity that outlives its content. Order 17 remains order 17, even if the address, lines and status change. Two orders with the same content are two orders. So equality goes by the id: `eq=False` for the dataclass, or an `__eq__` that compares only the id, and a matching `__hash__`. The standard dataclass compares all fields, which is wrong here.",
+          "Whether something is an entity depends on the business. A banknote is a value for the shop and an entity for the central bank, which looks at the serial number. An address is usually a value: if somebody moves, they get a new one. And most of all, entities have **behaviour**. A class with only fields and setters, whose rules stand elsewhere, is called an *anemic model*. Then `order.status = \"paid\"` is possible from anywhere, and each rule is only a recommendation."],
+      c: ["key","Entity: equal by identity, changes over time, has methods instead of setters."], on: ["agg"], o: {"mem":{"l":"Entities","c":["order 17 with a new address","same id","still order 17"],"hl":[2]}},
+      f: [["agg","mem","good","same id"]], note: "@dataclass(eq=False) class Order: id: OrderId; …", m: ["order 17 with a new address","same id","still order 17"],
+      table: [["Question","Value object","Entity"],["equal if","content equal","id equal"],["changes","never, a new one","yes, through methods"],["example","Money, Address","Order, Customer"]] },
+    { tag: "CONCEPT", n: "Aggregates", h: "Who guards rules over several objects?", 
+      p: ["An order has lines. The rule “at most 500 euros without approval” concerns all the lines together. If anybody may change a line directly, `line.quantity = 99`, nobody checks it. So one draws a border: order and lines are an **aggregate**, and the order is its **root**. From outside you talk only to the root: `order.change_quantity(\"cup\", 3)`. It changes the line and checks the rule. The lines go out only as a tuple or copy.",
+          "A rule that must always hold is called an *invariant*. An aggregate is exactly as large as its invariants demand, and **not larger**. Does the customer belong in the order? No rule of the order needs the whole customer; the id is enough. Other aggregates are therefore referred to by id, not as an object. Small aggregates load quickly and get in each other’s way less often. The usual mistake is one that contains half of the database."],
+      c: ["key","Aggregate = what must be right together. Access only through the root. Others only by their id."], on: ["agg"], o: {"mem":{"l":"Aggregates","c":["line.quantity = 99 from outside","passes the root by","instead: order.change_quantity(\"cup\", 99) raises LimitExceeded"],"hl":[2]}},
+      f: [["agg","mem","good","passes the root by"]], note: "@property; def lines(self) -> tuple[Line, ...]: return tuple(self._lines)", m: ["line.quantity = 99 from outside","passes the root by","instead: order.change_quantity(\"cup\", 99) raises LimitExceeded"] },
+    { tag: "CONCEPT", n: "One transaction, one aggregate", h: "What must be right immediately?", 
+      p: ["Within an aggregate everything is right immediately: it is loaded whole, changed, and saved in one transaction. Between two aggregates it is enough if it is right **soon**. If an order is paid, the loyalty points of the customer may follow a second later. Ask the business: “Is it bad if the points come a minute later?” Almost always the answer is no, although all developers had assumed yes.",
+          "What happens if two people change the same order at once? Both load version 3, both save. The second one would overwrite the first. So the root carries a **version number**: `UPDATE … SET version = 4 WHERE id = 17 AND version = 3`. If no row is hit, somebody was faster, and you load again and repeat. That is optimistic locking; SQLAlchemy does it with `version_id_col`. With small aggregates it rarely happens, with giant ones all the time."],
+      c: ["key","One transaction changes one aggregate. Between aggregates “soon” is enough. A version number protects against overwriting."], on: ["agg"], o: {"mem":{"l":"One transaction, one aggregate","c":["two people change order 17","both have version 3","the second gets a conflict and repeats"],"hl":[2]}},
+      f: [["agg","mem","good","both have version 3"]], note: "__mapper_args__ = {\"version_id_col\": version}", m: ["two people change order 17","both have version 3","the second gets a conflict and repeats"] },
+    { tag: "CONCEPT", n: "Repository and unit of work", h: "How do aggregates get into the database?", 
+      p: ["A **repository** behaves like a collection of aggregates: `orders.get(17)`, `orders.add(order)`. One per aggregate root, none for the lines. It loads the whole aggregate and has few methods in the words of the use case, `overdue(today)`, but no general `filter(**kwargs)`. Lists and reports do not need aggregates; for these write a query directly, which returns simple rows. This saves the most trouble with the pattern.",
+          "The **unit of work** is the bracket around it: what belongs together is committed together. In Python a context manager: `with uow: order = uow.orders.get(17); order.cancel(); uow.commit()`. If an exception comes or the commit is missing, everything is rolled back. SQLAlchemy’s `Session` is such a thing already, so your class is only a thin wrapper with repositories in it. The gain is that the use case shows its transaction, and that tests get a version in memory."],
+      c: ["key","Repository: one per root, whole aggregates. Unit of work: one bracket around a use case. Reports go past both."], on: ["agg"], o: {"mem":{"l":"Repository and unit of work","c":["with uow: … exception in the middle","no commit","nothing of it is stored"],"hl":[2]}},
+      f: [["agg","mem","good","no commit"]], note: "with uow: uow.orders.get(17).cancel(); uow.commit()", m: ["with uow: … exception in the middle","no commit","nothing of it is stored"] },
+    { tag: "CONCEPT", n: "Domain events", h: "How does the rest learn of it?", 
+      p: ["Something has happened that interests others: `OrderCancelled(order_id=17, refund=…)`. A **domain event** is a small frozen object in the past tense. The aggregate does not send it, but notes it: `self.events.append(OrderCancelled(…))`. When committing, the unit of work collects the events and passes them to handlers: release the goods, send the mail, deduct the points. The `cancel` method knows none of them.",
+          "Where the handler runs is a decision. In the same transaction, if it must succeed or fail together, and only for a few. Otherwise afterwards: the event goes into an outbox table within the same transaction, and a worker carries it on. Mails belong there, for a rollback does not bring back a mail. Distinguish it from the *integration event* for other systems: this is a public contract with a version, whereas the domain event is your own and may be renamed any time."],
+      c: ["key","The aggregate notes what has happened, in the past tense. The unit of work passes it on, the outbox makes it safe."], on: ["ctx"], o: {"mem":{"l":"Domain events","c":["order.cancel()","notes OrderCancelled","release goods, mail, points, without cancel() knowing them"],"hl":[2]}},
+      f: [["ctx","mem","good","notes OrderCancelled"]], note: "@dataclass(frozen=True) class OrderCancelled: order_id: int; refund: Money", m: ["order.cancel()","notes OrderCancelled","release goods, mail, points, without cancel() knowing them"] },
+    { tag: "CONCEPT", n: "Rules without a home", h: "Where does a rule go that belongs to two?", 
+      p: ["“Orders over 200 euros are free of postage, except to islands, and club members always.” Is that the business of the order, the customer or the parcel service? If a rule needs several of them and does not belong to any, it is a **domain service**. In Python this is usually simply a function: `shipping_cost(order, address, membership) -> Money`. No class with the name `ShippingCostCalculatorService` is needed. It is pure, so without loading and saving.",
+          "If rules are put together or exchanged, such as discounts, a list of functions helps, each of which returns a discount or nothing, and one that chooses. In the business this is called a *policy*, so call it that in the code. Do not confuse it with the use case: that loads, saves and sends. The domain service only calculates and decides. If you find yourself writing `if` with business words in a use case, there is a function wanting to get out."],
+      c: ["key","Rule over several objects: a pure function in the domain. The use case loads and saves around it."], on: ["val"], o: {"mem":{"l":"Rules without a home","c":["postage depends on order, address, membership","belongs to nobody","shipping_cost(order, address, membership)"],"hl":[2]}},
+      f: [["val","mem","good","belongs to nobody"]], note: "DISCOUNTS = [volume_discount, club_discount, first_order]", m: ["postage depends on order, address, membership","belongs to nobody","shipping_cost(order, address, membership)"] },
+    { tag: "CONCEPT", n: "Bounded contexts", h: "Is a “product” the same everywhere?", 
+      p: ["In sales a product has a price, pictures and a description. In the warehouse it has a weight, a shelf and a stock. In billing it has a tax rate. Whoever makes one class `Product` out of it gets sixty fields, and each team is afraid to touch it. DDD says: the same word may mean different things, as long as the border is clear. Within a **bounded context** each word has exactly one meaning and one model.",
+          "So there are three small `Product` classes with the same product number, in three packages. Between the contexts go ids and events, not objects. When you talk to a foreign or old system, put a translator at the border, the *anti-corruption layer*, so that its strange fields and codes do not wander into your model. Contexts often follow departments and teams. They are also the natural seams at which one can later cut a system into services."],
+      c: ["key","Same word, several meanings: draw a border. Each context has its own model. Between them ids and events."], on: ["ctx"], o: {"mem":{"l":"Bounded contexts","c":["product in sales, warehouse, billing","three small classes","instead of one with sixty fields"],"hl":[2]}},
+      f: [["ctx","mem","good","three small classes"]], note: "sales.Product(sku, price)   warehouse.Product(sku, weight, shelf)", m: ["product in sales, warehouse, billing","three small classes","instead of one with sixty fields"], hub: [["java","ddd-strategic"]] },
+    { tag: "TRADE-OFF", n: "What is really necessary?", h: "Does everything need DDD?", 
+      p: ["No. The parts of a system are of different value. In the **core** you are different from your competitors: for the shop perhaps the price calculation and the delivery promise. There rich models and long talks with the business pay off. **Supporting** parts such as the management of returns get a simple solution. **Generic** ones such as login, invoices, payment you buy or take from a library. Effort belongs in the core.",
+          "The two halves are of different worth, too. Language, contexts and small aggregates help nearly every project. The patterns, repository, unit of work, domain service, are tools for complicated rules. Without rules they are ceremony. In Python they also get by with less than in the textbooks from Java: functions instead of service classes, Protocol instead of interface plus implementation, dataclasses instead of getters. If your domain consists of saving forms, save forms, and use the time elsewhere."],
+      c: ["key","Core: model carefully. Supporting: simple. Generic: buy. And language and contexts help even without the patterns."], on: ["lang"], o: {"mem":{"l":"What is really necessary?","c":["login for the shop","generic","use a library, no aggregate"],"hl":[2]}},
+      f: [["lang","mem","good","generic"]], note: "core → rich model    supporting → CRUD    generic → buy", m: ["login for the shop","generic","use a library, no aggregate"] },
+    { tag: "INTERVIEW", n: "“How large is an aggregate?”", h: "What do they want to hear?", 
+      p: ["“As large as the rules that must hold immediately, and no larger. An order with its lines, because the total limit concerns all lines. The customer is not in it, only the id. One transaction changes one aggregate, others follow by an event. If two people work on it at the same time, a version number notices it.” Whoever answers like this has understood it from use. Many recite definitions and then draw an aggregate with half of the company in it.",
+          "Further questions: “Entity or value object?” Does it matter *which* one, or only *what* it is? “What is an anemic model?” Data here, rules there. “A repository for lines?” No, only for the root. “How do you make a list with a thousand orders?” With a query, past the aggregates. “Where do you raise the event?” In the aggregate, and it is sent after the commit. “Where did DDD not help you?” Have an answer ready."],
+      c: ["key","As large as its invariants. Explain with a rule from the example, not with a definition."], on: ["agg"], o: {"mem":{"l":"“How large is an aggregate?”","c":["“Does the customer belong in the order?”","which rule needs it?","none, so only the customer_id"],"hl":[2]}},
+      f: [["agg","mem","good","which rule needs it?"]], note: "invariant → aggregate → transaction", m: ["“Does the customer belong in the order?”","which rule needs it?","none, so only the customer_id"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Speak the language of the business, also in the code. Values as frozen dataclasses that check themselves. Entities with identity and methods. An aggregate guards the rules that must hold immediately, is entered only through its root, stays small, and refers to others by id. One transaction per aggregate, with a version. Repositories load whole aggregates, reports go directly. Events in the past tense tell the rest.",
+          "Draw borders where words change their meaning. And invest where the business is different from others, not everywhere. With contexts you now have the seams of a large system. The next question is what to do with them: a program each with a network in between? Usually not at once. Let us first see how far one gets with a single program with real walls: the modular monolith."],
+      c: ["key","Language, values, small aggregates, events, borders. In the core with care, elsewhere simple."], on: ["lang"], o: {"mem":{"l":"The rules","c":["status = 4","order.cancel() raises AlreadyPicked","the rule is in one place and readable"],"hl":[2]}},
+      f: [["lang","mem","good","order.cancel() raises AlreadyPicked"]], note: "value · entity · aggregate · repository · event · context", m: ["status = 4","order.cancel() raises AlreadyPicked","the rule is in one place and readable"] },
+  ],
+  code: { title: 'PYTHON', name: "order_aggregate.py", src: `from dataclasses import dataclass, field
+from decimal import Decimal
+
+class DomainError(Exception): pass
+class LimitExceeded(DomainError): pass
+class AlreadyPicked(DomainError): pass
+
+@dataclass(frozen=True, slots=True)
+class Money:
+    amount: Decimal
+    currency: str = "EUR"
+
+    def __post_init__(self):
+        object.__setattr__(self, "amount", Decimal(self.amount).quantize(Decimal("0.01")))
+
+    def __add__(self, other):
+        if self.currency != other.currency:
+            raise DomainError(f"{self.currency} + {other.currency}")
+        return Money(self.amount + other.amount, self.currency)
+
+    def __mul__(self, count): return Money(self.amount * count, self.currency)
+    def __str__(self): return f"{self.amount} {self.currency}"
+
+@dataclass(frozen=True, slots=True)
+class Line:
+    sku: str
+    price: Money
+    quantity: int
+
+    def __post_init__(self):
+        if self.quantity < 1: raise DomainError("quantity must be at least 1")
+
+@dataclass(frozen=True)
+class OrderCancelled:
+    order_id: int
+    refund: Money
+
+@dataclass(eq=False)                                  # an entity: two orders are equal only if they are the same
+class Order:
+    LIMIT = Money("500")
+    id: int
+    customer_id: int                                  # another aggregate: only its id
+    status: str = "open"
+    _lines: dict[str, Line] = field(default_factory=dict)
+    events: list = field(default_factory=list)
+
+    @property
+    def lines(self): return tuple(self._lines.values())
+
+    @property
+    def total(self): return sum((l.price * l.quantity for l in self.lines), Money("0"))
+
+    def put(self, line: Line):
+        before = self._lines.copy()
+        self._lines[line.sku] = line
+        if self.total.amount > self.LIMIT.amount:     # the rule concerns all lines together
+            total, self._lines = self.total, before
+            raise LimitExceeded(f"{total} is more than {self.LIMIT}")
+
+    def pick(self): self.status = "picked"
+
+    def cancel(self):
+        if self.status == "picked":
+            raise AlreadyPicked(f"order {self.id} can only be returned")
+        self.status = "cancelled"
+        self.events.append(OrderCancelled(self.id, self.total))
+
+def attempt(what, *arguments):
+    try: what(*arguments); return "ok"
+    except DomainError as error: return f"{type(error).__name__}: {error}"
+
+print(Money("5") == Money("5.00"), Order(1, 9) == Order(1, 9), attempt(lambda: Money("5") + Money("5", "USD")))
+order = Order(17, customer_id=3)
+order.put(Line("cup", Money("12.50"), 4))
+print(attempt(order.put, Line("lamp", Money("99"), 5)), "| still", order.total)
+print(attempt(lambda: Line("pen", Money("1"), 0)))
+order.cancel()
+print(order.status, order.events)
+order = Order(18, 3); order.pick()
+print(attempt(order.cancel))`, out: `True False DomainError: EUR + USD
+LimitExceeded: 545.00 EUR is more than 500.00 EUR | still 50.00 EUR
+DomainError: quantity must be at least 1
+cancelled [OrderCancelled(order_id=17, refund=Money(amount=Decimal('50.00'), currency='EUR'))]
+AlreadyPicked: order 18 can only be returned
+` },
+  codes: [{ title: 'PYTHON', name: "unit_of_work.py", src: `import copy
+
+class Conflict(Exception): pass
+
+class UnitOfWork:
+    """In memory: works on copies, commit() checks the versions and passes the events on."""
+    def __init__(self, store, handlers):
+        self.store, self.handlers = store, handlers
+
+    def __enter__(self):
+        self.seen = {}
+        return self
+
+    def __exit__(self, *_): self.seen = {}                       # without commit nothing has happened
+
+    def get(self, order_id):
+        return self.seen.setdefault(order_id, copy.deepcopy(self.store[order_id]))
+
+    def commit(self):
+        events = []
+        for i, order in self.seen.items():
+            if self.store[i]["version"] != order["version"]:
+                raise Conflict(f"order {i} was changed by somebody else")
+        for i, order in self.seen.items():
+            events += order.pop("events", [])
+            order["version"] += 1
+            self.store[i] = order
+        for name, order_id in events:                            # only now, after the commit
+            for handler in self.handlers.get(name, []): handler(order_id)
+
+def cancel(order):
+    order["status"] = "cancelled"
+    order.setdefault("events", []).append(("OrderCancelled", order["id"]))
+
+store = {17: {"id": 17, "status": "open", "version": 1}}
+handlers = {"OrderCancelled": [lambda i: print(f"  mail: order {i} cancelled"), lambda i: print(f"  release goods of {i}")]}
+
+with UnitOfWork(store, handlers) as uow:
+    cancel(uow.get(17))                                          # forgotten commit
+print("without commit:", store[17]["status"])
+
+ann, bob = UnitOfWork(store, handlers), UnitOfWork(store, handlers)
+with ann, bob:
+    ann.get(17)["note"] = "gift"
+    cancel(bob.get(17))
+    bob.commit()
+    try: ann.commit()
+    except Conflict as error: print("ann:", error)
+print(store[17])`, out: `without commit: open
+  mail: order 17 cancelled
+  release goods of 17
+ann: order 17 was changed by somebody else
+{'id': 17, 'status': 'cancelled', 'version': 2}
+` }, { title: 'PYTHON', name: "sqlalchemy_mapping.py", norun: true, src: `from sqlalchemy import Column, ForeignKey, Integer, Numeric, String, Table
+from sqlalchemy.orm import registry, relationship, sessionmaker
+
+mapper = registry()
+orders = Table("orders", mapper.metadata,
+    Column("id", Integer, primary_key=True), Column("customer_id", Integer, nullable=False),
+    Column("status", String(20), nullable=False), Column("version", Integer, nullable=False))
+lines = Table("order_lines", mapper.metadata,
+    Column("id", Integer, primary_key=True), Column("order_id", ForeignKey("orders.id")),
+    Column("sku", String(40)), Column("price", Numeric(10, 2)), Column("quantity", Integer))
+
+# the classes Order and Line know nothing of SQLAlchemy; they are mapped from outside
+mapper.map_imperatively(Line, lines)
+mapper.map_imperatively(Order, orders, version_id_col=orders.c.version,
+    properties={"_lines": relationship(Line, cascade="all, delete-orphan", lazy="selectin")})
+
+class SqlUnitOfWork:
+    def __init__(self, sessions: sessionmaker): self.sessions = sessions
+    def __enter__(self):
+        self.session = self.sessions()
+        self.orders = SqlOrders(self.session)
+        return self
+    def commit(self):
+        for order in self.orders.seen:
+            for event in order.events:
+                self.session.add(OutboxRow.of(event))          # event and order in one transaction
+            order.events.clear()
+        self.session.commit()                                  # StaleDataError if somebody was faster
+    def __exit__(self, *_):
+        self.session.close()                                   # rolls back what was not committed
+
+def cancel_order(uow: SqlUnitOfWork, order_id: int) -> None:
+    with uow:
+        uow.orders.get(order_id).cancel()
+        uow.commit()` }],
+  quiz: [["Two `Money(5, 'EUR')` are equal, two orders with the same content are not. Why?",["Money is a value, an order has an identity","Orders are larger","Python compares classes like this by default"],0,"Values count by content, entities by id."],["What determines the size of an aggregate?",["The number of tables","The rules that must always hold together","The size of the team"],1,"And no more than that. Others are referred to by id."],["Where does `OrderCancelled` arise, and when is it passed on?",["In the endpoint, before saving","In the mail service, after sending","In the aggregate, passed on when committing"],2,"The aggregate notes it, and the unit of work passes it on."]],
+  cheat: ["Same words in talk, code and tests. Methods such as `cancel()` instead of `status = 4`.","Value: `@dataclass(frozen=True)`, equal by content, checks itself at birth.","Entity: equal by id (`eq=False`), changes through methods.","Aggregate: what must be right together. Access through the root, others by id, small.","One transaction per aggregate, with a version number against overwriting.","Repository per root, whole aggregates. Reports: a direct query. Unit of work: the bracket with commit.","Events in the past tense, noted in the aggregate, sent through the outbox.","Context: a word has one meaning. Between contexts ids, events, translators."],
+}),
+/* == end ddd-python == */
+/* == modular-monolith == */
+'modular-monolith': lesson({
+  min: 32,
+  learn: ["Say what a modular monolith is and what it saves you","Cut modules along the business, not along the technology","Give each module a small public interface","Keep the data of the modules apart in one database","Let modules talk by call or by event","Decide when a module should become a service"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["mod","Modules","layers","sales, stock, billing"],["api","Public interface","tag","what others may use"],["data","Data","database","one database, separate schemas"],["cut","Split","branch","only when there is a reason"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Everything imports everything", h: "Do we need microservices?", 
+      p: ["The shop has grown to 80,000 lines. A change to the tax calculation breaks the warehouse. The tests run for forty minutes. Somebody says: “We need microservices.” The hope is that networks between the parts will bring order. But whoever cuts a tangle into eight pieces gets a tangle with a network in between: each call can now fail, transactions stop at the border, and a change needs three deployments in the right order.",
+          "The tangle is not there because it is **one** program, but because it has no **walls**. There is a third way between the ball of mud and services: one program, one deployment, one database, but inside clearly separated modules with doors. That is called a **modular monolith**. For most teams it is the goal and not the way station. And if a part really has to go out some day, there is already a seam at which one can cut."],
+      c: ["key","The problem is missing walls, not the single program. Walls first, network only if there is a reason."], on: ["mod"], o: {"mem":{"l":"Everything imports everything","c":["tangle cut into 8 services","a tangle with a network","slower, and harder to change"],"hl":[2]}},
+      f: [["mod","mem","good","a tangle with a network"]], note: "one process, one deployment, walls inside", m: ["tangle cut into 8 services","a tangle with a network","slower, and harder to change"] },
+    { tag: "CONCEPT", n: "Cut along the business", h: "What becomes a module?", 
+      p: ["Many projects have folders `models/`, `views/`, `services/`, `utils/`. That sorts by technology. If you add a field to the returns, you touch all four, and in each folder everything lies side by side. The other cut is by business: `sales/`, `stock/`, `billing/`, `returns/`. In each of them is everything that belongs to it, from the endpoint to the table. A change now usually stays in one folder.",
+          "The measure for this is old: **high cohesion, loose coupling**. What changes together lies together, and what lies apart knows little of each other. Candidates are the bounded contexts from the previous lesson. You can also ask the history: `git log` shows which files are often changed in the same commit. If `sales` and `billing` are always changed together, the border is in the wrong place. Five to ten modules are enough at first. Too many small ones cannot be told apart from a tangle."],
+      c: ["key","Folders by business, not by technology. What changes together lies together."], on: ["mod"], o: {"mem":{"l":"Cut along the business","c":["new field for returns","by technology: 4 folders","by business: only returns/"],"hl":[2]}},
+      f: [["mod","mem","good","by technology: 4 folders"]], note: "shop/sales  shop/stock  shop/billing  shop/returns", m: ["new field for returns","by technology: 4 folders","by business: only returns/"] },
+    { tag: "CONCEPT", n: "A door for each module", h: "What may others use?", 
+      p: ["Each module has a small **public interface**, and everything else is private. In Python that is a file `shop/stock/api.py`, or the `__init__.py`, with a few functions: `reserve(sku, count, order_id)`, `available(sku)`. Others import only from there. `from shop.stock.models import StockRow` in `sales` is forbidden, as is `shop.stock._internal`. What crosses the door is simple: ids, numbers, small frozen dataclasses. No ORM objects, for with them half the table and an open session would come along.",
+          "Keep it narrow, and think of it as of an API for strangers. Every function in it is a promise. Behind the door the team may rebuild everything, change tables, exchange an algorithm, without asking anybody. Exactly that is what you buy with it. If a door has forty functions, the module is either cut wrongly, or others do work that belongs inside it."],
+      c: ["key","One file is the door. Only simple data passes through. Behind it everything may be changed."], on: ["api"], o: {"mem":{"l":"A door for each module","c":["from shop.stock.models import StockRow","reaches past the door","from shop.stock.api import reserve"],"hl":[2]}},
+      f: [["api","mem","good","reaches past the door"]], note: "shop/stock/api.py: reserve(sku, count, order_id) -> Reservation", m: ["from shop.stock.models import StockRow","reaches past the door","from shop.stock.api import reserve"] },
+    { tag: "PROBLEM", n: "Python has no walls", h: "Who prevents a forbidden import?", 
+      p: ["Java has `package-private` and modules. In Python everything can import everything; an underscore is only a request. In a hurry somebody writes `from shop.stock.models import StockRow`, it works, and the wall has a hole. So the check has to come from outside: **import-linter** in CI. With a contract of the type *forbidden* or *protected* you say that only `shop.stock` itself may import `shop.stock.models`. With *independence* you say that modules do not know each other at all.",
+          "Another tool is **Tach**, in which each module declares its dependencies and its interface. In an old project you will have hundreds of violations on the first day. Write them down as exceptions, let the build break only for **new** ones, and shorten the list a little every week. The second thing that has to be forbidden are circles: if `sales` imports `billing` and the other way round, they are in truth one module with two names."],
+      c: ["warn","An underscore is a request. Only a check in CI makes a wall out of it. And no circles."], bad: ["api"], o: {"mem":{"l":"Python has no walls","c":["sales imports billing, billing imports sales","a circle","neither can be understood or taken out alone"],"hl":[2]}},
+      f: [["api","mem","bad","a circle"]], note: "[importlinter:contract:stock]  type = protected", m: ["sales imports billing, billing imports sales","a circle","neither can be understood or taken out alone"] },
+    { tag: "CONCEPT", n: "Data has walls as well", h: "May sales look into the stock table?", 
+      p: ["The door is of no use if somebody goes through the cellar: `SELECT … FROM orders JOIN stock_items` in the sales module. Now sales depends on the columns of the warehouse, and no linter for imports sees it. So the rule is: each table belongs to **exactly one** module, and only this one reads and writes it. In PostgreSQL each module gets its own **schema**, `sales.orders`, `stock.items`, and if you are strict, its own role that may see only this one. Then the database itself guards the wall.",
+          "Foreign keys across the border are debatable. They protect against rubbish, but tie the modules together, also when deleting and moving. Many leave them out and store only the number. And reports that need everything? They get their own way: a view that the module offers officially, or a read model that is filled by events. What they must not do is become an excuse for joins everywhere."],
+      c: ["key","Each table has one owner. One schema per module, guarded by roles. No joins across the border."], on: ["data"], o: {"mem":{"l":"Data has walls as well","c":["JOIN stock.items in the sales module","tied to foreign columns","ask through stock.api instead"],"hl":[2]}},
+      f: [["data","mem","good","tied to foreign columns"]], note: "CREATE SCHEMA stock;  GRANT USAGE ON SCHEMA stock TO stock_role;", m: ["JOIN stock.items in the sales module","tied to foreign columns","ask through stock.api instead"] },
+    { tag: "CONCEPT", n: "Call or event", h: "How do modules talk with each other?", 
+      p: ["A **direct call** through the door is the simplest: `stock.api.reserve(…)`. It is quick, has an answer, and can stand in the same transaction. Use it if you need the answer to go on. But it makes the caller dependent: sales has to know stock. If placing an order calls stock, billing, mail and statistics, sales knows everybody.",
+          "With an **event** it is the other way round: sales announces `OrderPlaced`, and whoever is interested listens. Sales knows nobody any more. For that you do not need a broker; a dictionary of event types and functions in the same process is enough. The rule for choosing: do I need the answer, and is it part of my process? Call. Is it a consequence that others care about? Event. A circle between two modules can almost always be broken by turning one of the two calls into an event."],
+      c: ["key","Need the answer: call. Consequence for others: event. An event in the same process needs no broker."], on: ["api"], o: {"mem":{"l":"Call or event","c":["sales calls billing, billing calls sales","circle","sales announces OrderPlaced, billing listens"],"hl":[2]}},
+      f: [["api","mem","good","circle"]], note: "bus.publish(OrderPlaced(order_id=17))", m: ["sales calls billing, billing calls sales","circle","sales announces OrderPlaced, billing listens"],
+      table: [["Question","Call","Event"],["answer needed","yes","no"],["who knows whom","caller knows callee","listener knows the event"],["if it fails","caller fails too","repeat later"]] },
+    { tag: "PROBLEM", n: "Same transaction or not?", h: "What happens if a listener fails?", 
+      p: ["An event in the same process is delivered at once, within the same transaction. That is comfortable: if the billing fails, the order is rolled back as well. But it also means that a mistake in the statistics prevents orders, and that all of them have to be quick. So one distinguishes. What must hold together immediately goes into the same transaction, and there should be very little of it. The rest runs afterwards.",
+          "For the rest you use the **outbox** also within the monolith: the event is written into a table with the order, and a worker calls the listeners. If one fails, it alone is repeated. This has a second advantage: the listeners already live with delay and repetition. If a module later goes out as a service, nothing changes for them, except that the event now travels through a broker. Whoever has shared transactions across all modules cannot cut later."],
+      c: ["warn","Listeners in the same transaction: one error stops all. Use the outbox for everything that may come a second later."], bad: ["data"], o: {"mem":{"l":"Same transaction or not?","c":["statistics fails","same transaction: the order is refused","outbox: the order stands, statistics is repeated"],"hl":[2]}},
+      f: [["data","mem","bad","same transaction: the order is refused"]], note: "INSERT INTO outbox (type, body) VALUES ('OrderPlaced', …)", m: ["statistics fails","same transaction: the order is refused","outbox: the order stands, statistics is repeated"] },
+    { tag: "SOLUTION", n: "Tests and teams", h: "What do you gain in daily work?", 
+      p: ["Each module can be tested alone: `pytest shop/stock`, with fakes for the doors of the others. In CI you run only the modules that were changed, and those that depend on them, since the graph of imports is known. The forty minutes become five. In addition there are some tests through the whole program, since it is *one* program and starts in seconds: no eight containers, no contract tests between services.",
+          "For people it means: a module has an owner, noted in `CODEOWNERS`. A new colleague learns `returns/`, not 80,000 lines. A refactoring across a door is one commit, checked by the type checker, and either deployed completely or not at all. In a landscape of services the same would be a project with four deployments, two of them with both versions at the same time. This ease of moving borders is the biggest advantage, for you will draw some wrongly at the beginning."],
+      c: ["key","Tests per module, one owner per module, and borders can be moved with one commit."], on: ["mod"], o: {"mem":{"l":"Tests and teams","c":["border drawn in the wrong place","monolith: a refactoring","services: a project of several weeks"],"hl":[2]}},
+      f: [["mod","mem","good","monolith: a refactoring"]], note: "pytest shop/stock shop/sales   # only the changed ones and their dependents", m: ["border drawn in the wrong place","monolith: a refactoring","services: a project of several weeks"] },
+    { tag: "TRADE-OFF", n: "Monolith, modules or services?", h: "What does the network cost?", 
+      p: ["Services solve two problems very well: **teams** that want to deploy independently, and **parts** that need something quite different, such as a GPU, a hundred times more machines, or their own security zone. In return you pay with the network: calls take milliseconds instead of nanoseconds and can fail, there are no transactions across them, you need tracing, contracts, versions, and somebody on call for eight things instead of one.",
+          "A rule of thumb: with fewer than perhaps thirty developers the coordination is not the bottleneck, and one program is faster in every respect. The well-known large shops ran for years as monoliths with hundreds of developers, but with strict walls. Do not ask “which is modern?”, but “which pain do we have?”. If the deployment takes long, make the tests quicker. If one part needs more machines, start the same program several times with different roles, for example as web and as worker."],
+      c: ["key","Services for independent teams and very different needs. Otherwise the network costs more than it brings."], on: ["cut"], o: {"mem":{"l":"Monolith, modules or services?","c":["“the export needs a lot of CPU”","same program, started as a worker","no service necessary"],"hl":[2]}},
+      f: [["cut","mem","good","same program, started as a worker"]], note: "python -m shop web   ·   python -m shop worker", m: ["“the export needs a lot of CPU”","same program, started as a worker","no service necessary"], hub: [["java","monolith-to-microservices"],["sys","microservices"]] },
+    { tag: "SOLUTION", n: "Taking out one part", h: "How do you make a service out of a module?", 
+      p: ["Suppose the picture processing really must go out. With a modular monolith most of it is done: the door is there, the data are separate, others listen to events. First check that nobody goes round the door. Then replace the implementation behind the door: `images/api.py` now makes an HTTP call instead of a function call, with a time limit, repetition and an answer for the case of failure. The callers notice nothing, except that it may fail.",
+          "Then move the data: copy, write to both, compare, switch over. Do it for a part of the traffic first, controlled by a switch, and keep the way back open. This gradual replacement is known as the **strangler fig** pattern, after a plant that grows round a tree until it can stand alone. Take out *one* part, live with it for some months, and only then decide about the next. Most teams stop after one or two."],
+      c: ["key","Exchange the implementation behind the door, then the data, step by step with a way back. One part at a time."], on: ["cut"], o: {"mem":{"l":"Taking out one part","c":["images.api.resize(…)","function becomes an HTTP call","the callers stay the same, but can now get a time-out"],"hl":[2]}},
+      f: [["cut","mem","good","function becomes an HTTP call"]], note: "if flag(\"images-service\"): return client.resize(…)   else: return local.resize(…)", m: ["images.api.resize(…)","function becomes an HTTP call","the callers stay the same, but can now get a time-out"] },
+    { tag: "CASE", n: "The first week", h: "How do you begin in an existing project?", 
+      p: ["Do not start with moving files, but with looking. Draw the import graph: import-linter has an interface for this in the browser, and a short script with `ast` does it too. Look in the history for files that are changed together. Then draw the modules you would like to have on paper, with the people from the business beside you. Usually two or three are clear and the rest is mud. Begin with the clearest one, which has the fewest connections.",
+          "Make a folder for it, move the code, and leave the old import paths as forwarding for a while. Write `api.py` with exactly what others use today. Add the contract to the linter, with the present violations as exceptions. After a week you have one real module, a check that protects it, and an example for the others. That is worth more than a plan for all eight. The rest you do while working on it anyway: whoever touches something puts it in the right place."],
+      c: ["key","One module, one door, one check. Then the next, along the work that is due anyway."], on: ["mod"], o: {"mem":{"l":"The first week","c":["340 violations on the first day","noted as exceptions","no new ones, and every week a few less"],"hl":[2]}},
+      f: [["mod","mem","good","noted as exceptions"]], note: "ignore_imports = shop.sales.views -> shop.stock.models   # to be removed", m: ["340 violations on the first day","noted as exceptions","no new ones, and every week a few less"] },
+    { tag: "INTERVIEW", n: "“Would you start with microservices?”", h: "What convinces?", 
+      p: ["“No, with a modular monolith. At the beginning nobody knows the right borders, and in one program I can move them with a refactoring. I cut by business, each module gets a small door and its own schema, and a linter guards both. Modules talk by call if they need an answer, otherwise by event. If a part has a real reason, a different load or its own team, I take it out, as the seam is there.” This shows judgement instead of fashion.",
+          "Further questions: “How do you prevent a tangle in Python?” import-linter or Tach in CI. “Shared tables?” No, one owner. “How do you do reports?” View or read model. “What about `utils`?” Small and without business; what contains business belongs in a module. “What is a distributed monolith?” Services that can only be deployed together: the disadvantages of both. “When a service?” Name two real reasons."],
+      c: ["key","Modules first, services with a reason. Borders are cheaper to move inside one program."], on: ["cut"], o: {"mem":{"l":"“Would you start with microservices?”","c":["“What is a distributed monolith?”","8 services, deployed only together","costs of both, benefits of neither"],"hl":[2]}},
+      f: [["cut","mem","good","8 services, deployed only together"]], note: "reason for a service: own team or quite different needs", m: ["“What is a distributed monolith?”","8 services, deployed only together","costs of both, benefits of neither"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["One program with walls. Modules follow the business, and what changes together lies together. Each has a small door through which only simple data goes. Each table has one owner. Call if you need the answer, event if others are interested, and outbox for what may come later. A linter in CI guards the walls, because Python does not. No circles.",
+          "Take out a service only for a reason that you can name, and then one at a time. As soon as you do, or as soon as you call the payment provider, something new comes into play: the other side may be slow, or not answer at all. In one process a function call simply works. Over the network each call needs an answer to the question “and if not?”. That is the next lesson, resilience."],
+      c: ["key","Walls first. Doors, owners for data, events, a linter. The network only when there is a reason."], on: ["mod"], o: {"mem":{"l":"The rules","c":["80,000 lines, everything knows everything","six modules with doors","a change stays in one folder"],"hl":[2]}},
+      f: [["mod","mem","good","six modules with doors"]], note: "cohesion inside, few and small doors outside", m: ["80,000 lines, everything knows everything","six modules with doors","a change stays in one folder"] },
+  ],
+  code: { title: 'PYTHON', name: "walls.py", src: `import ast
+from itertools import combinations
+
+FILES = {
+    "shop.sales.api": "from shop.stock.api import reserve\\nfrom shop.billing.api import invoice",
+    "shop.sales.report": "from shop.stock.models import StockRow",
+    "shop.stock.api": "from shop.stock.models import StockRow",
+    "shop.stock.models": "",
+    "shop.billing.api": "from shop.sales.api import get_order",
+}
+EXCEPTIONS = {("shop.sales.report", "shop.stock.models")}                 # known since the first day
+
+def module(name): return name.split(".")[1]
+
+def imports(source):
+    return [n.module for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ImportFrom)]
+
+def past_the_door(files):
+    """Another module may only use <module>.api and the shared events."""
+    for name, source in files.items():
+        for target in imports(source):
+            if module(name) != module(target) and not target.endswith((".api", "shop.events")):
+                yield name, target
+
+def circles(files):
+    edges = {(module(a), module(b)) for a, source in files.items() for b in imports(source) if module(a) != module(b)}
+    return sorted((a, b) for a, b in edges if (b, a) in edges and a < b)
+
+found = set(past_the_door(FILES))
+print("past the door:", len(found), "| new ones:", sorted(found - EXCEPTIONS))
+print("circles:", circles(FILES))
+
+FILES["shop.billing.api"] = ""                                             # billing now listens to an event
+FILES["shop.sales.api"] = "from shop.stock.api import reserve\\nfrom shop.events import publish"
+FILES["shop.billing.listeners"] = "from shop.events import OrderPlaced"
+FILES["shop.sales.offer"] = "from shop.stock.models import StockRow"       # somebody in a hurry
+print("circles:", circles(FILES), "| new ones:", sorted(set(past_the_door(FILES)) - EXCEPTIONS))
+
+COMMITS = [{"sales", "stock"}, {"billing"}, {"sales", "billing"}, {"stock"}, {"sales", "stock"}, {"returns", "sales"}, {"sales", "stock"}]
+for a, b in combinations(["billing", "returns", "sales", "stock"], 2):
+    together = sum({a, b} <= c for c in COMMITS)
+    either = sum(bool({a, b} & c) for c in COMMITS)
+    if together / either >= 0.4:
+        print(f"{a} and {b}: changed together in {together} of {either} commits. Is the border right?")`, out: `past the door: 1 | new ones: []
+circles: [('billing', 'sales')]
+circles: [] | new ones: [('shop.sales.offer', 'shop.stock.models')]
+sales and stock: changed together in 3 of 6 commits. Is the border right?
+` },
+  codes: [{ title: 'PYTHON', name: "event_bus.py", src: `from collections import defaultdict
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class OrderPlaced:
+    order_id: int
+    lines: tuple[tuple[str, int], ...]
+
+class Bus:
+    """Same process. now=True: within the transaction. Otherwise through the outbox, repeated one by one."""
+    def __init__(self):
+        self.now, self.later, self.outbox = defaultdict(list), defaultdict(list), []
+
+    def on(self, event_type, now=False):
+        def register(function):
+            (self.now if now else self.later)[event_type].append(function)
+            return function
+        return register
+
+    def publish(self, event):
+        for listener in self.now[type(event)]: listener(event)            # an error here stops the order
+        self.outbox += [(listener, event) for listener in self.later[type(event)]]
+
+    def work(self):
+        still_open = []
+        for listener, event in self.outbox:
+            try: listener(event)
+            except Exception as error:
+                print(f"  {listener.__name__}: {error!r}, again later")
+                still_open.append((listener, event))
+        self.outbox = still_open
+
+bus, stock, invoices, statistics_down = Bus(), {"cup": 5}, [], True
+
+@bus.on(OrderPlaced, now=True)
+def reserve(event):                                                       # stock: must hold immediately
+    for sku, count in event.lines:
+        if stock[sku] < count: raise ValueError(f"only {stock[sku]} × {sku}")
+        stock[sku] -= count
+
+@bus.on(OrderPlaced)
+def write_invoice(event): invoices.append(event.order_id)
+
+@bus.on(OrderPlaced)
+def statistics(event):
+    if statistics_down: raise ConnectionError("statistics")
+
+def place_order(order_id, *lines):                                        # sales knows none of the three
+    try: bus.publish(OrderPlaced(order_id, lines))
+    except ValueError as error: return f"order {order_id} refused: {error}"
+    return f"order {order_id} placed"
+
+print(place_order(17, ("cup", 3)))
+print(place_order(18, ("cup", 3)))
+bus.work()
+statistics_down = False
+bus.work()
+print("stock", stock, "| invoices", invoices, "| still open", len(bus.outbox))`, out: `order 17 placed
+order 18 refused: only 2 × cup
+  statistics: ConnectionError('statistics'), again later
+stock {'cup': 2} | invoices [17] | still open 0
+` }, { title: 'PYTHON', name: "contracts.py", norun: true, src: `# pyproject.toml, checked in CI with:  lint-imports
+"""
+[tool.importlinter]
+root_package = "shop"
+
+[[tool.importlinter.contracts]]
+name = "Stock is entered only through its door"
+type = "forbidden"
+source_modules = ["shop.sales", "shop.billing", "shop.returns"]
+forbidden_modules = ["shop.stock.models", "shop.stock.service"]
+allow_indirect_imports = true
+ignore_imports = ["shop.sales.report -> shop.stock.models"]       # from the first day, to be removed
+
+[[tool.importlinter.contracts]]
+name = "Billing and returns do not know each other"
+type = "independence"
+modules = ["shop.billing", "shop.returns"]
+
+[[tool.importlinter.contracts]]
+name = "Inside a module: imports point inwards"
+type = "layers"
+containers = ["shop.sales", "shop.stock", "shop.billing"]
+layers = ["entrypoints", "adapters", "usecases", "domain"]
+"""
+
+# shop/stock/api.py: the door. Everything else in shop/stock is private.
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Reservation:                                                # no ORM object leaves the module
+    id: int
+    sku: str
+    count: int
+
+def reserve(session, sku: str, count: int, order_id: int) -> Reservation:
+    from shop.stock.service import reserve_items
+    row = reserve_items(session, sku, count, order_id)
+    return Reservation(row.id, row.sku, row.count)` }],
+  quiz: [["How do you cut a modular monolith?",["By technology: models, views, services","By business: sales, stock, billing","By size: 1000 lines each"],1,"What changes together lies together."],["Sales needs the stock of an article. Which way is right?",["A JOIN with the table of the stock module","Import `shop.stock.models`","Call `shop.stock.api.available(sku)`"],2,"Only through the door, and each table has one owner."],["When is a service of its own justified?",["If a team wants to deploy independently, or a part has quite different needs","If the program has more than 10,000 lines","If two modules call each other"],0,"Otherwise the network costs more than it brings."]],
+  cheat: ["One program, one deployment, walls inside. Cut by business, not by technology.","Door: `module/api.py`, a few functions, only ids and frozen dataclasses. Everything else is private.","Guard it: import-linter (forbidden, protected, independence, layers) or Tach in CI. No circles.","Data: each table has one owner, one schema per module, no joins across the border.","Answer needed: call. Consequence for others: event, in the same process or through the outbox.","Old project: note violations as exceptions, allow no new ones, one module after the other.","Service only with a reason: own team or quite different needs. More CPU: the same program as a worker.","Taking out: exchange what is behind the door, move the data, with a switch and a way back."],
+}),
+/* == end modular-monolith == */
 };
