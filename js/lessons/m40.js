@@ -1133,4 +1133,196 @@ def mine():
   cheat: ["Before: how often read per change, how old may it be, what happens without it? First the index, then the cache.","Cache-aside: get → hit? → otherwise load → `set(ex=…)`. `is not None`, store “not found” briefly, catch errors.","Change: commit → delete the key. And always an expiry as well.","Stampede: jitter, lock (`SET NX EX`), single flight, hand out old values and renew in the background.","Key: kind, version, **member**, sorted parameters. Never `hash()`. Groups: a counter in the key, `INCR gen:north`.","`lru_cache`: per worker, no expiry, the same object for all. `cachetools.TTLCache` with a lock.","HTTP: `public, max-age` · `private`/`no-store` for one member · `no-cache` = ask each time · ETag → 304.","Measure the hit rate per kind of key. 90 → 95 % halves the queries. Test with an empty cache."],
 }),
 /* == end caching-patterns-python == */
+/* == duckdb-embedded == */
+'duckdb-embedded': lesson({
+  min: 31,
+  learn: ["Say what an embedded analytical database is, and when it fits","Explain why columns are faster than rows for analysis","Read Parquet and CSV files directly with SQL","Move between DuckDB, pandas, Polars, and Arrow","Understand row groups, statistics, and pushdown","Handle data larger than memory, and one writer at a time","Choose between SQLite, DuckDB, PostgreSQL, and a warehouse"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["py","Your program","code","Python, one process"],["en","The engine","chart","counts in batches"],["fi","The files","list","Parquet, CSV"],["di","The database file","db","one file, one writer"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "80 million lines", h: "Which searches found nothing?", 
+      p: ["Mia wants to know what people typed when the search found nothing. The answer lies in the logs: 80 million lines from two years, 6 GB, in 24 files. With `csv` and a `Counter` that takes many minutes for each question, and each new question begins from the start. With pandas she would first have to load everything, and her laptop has 16 GB of memory. Ben proposes a server with a data warehouse, a loading job at night, and an invoice every month.",
+          "There is something in between. **DuckDB** is an analytical database without a server: `pip install duckdb`, `import duckdb`, done. It runs inside your Python process, like SQLite, but it is built for the opposite kind of work: not fetching one row by its key, but reading millions of rows and turning them into a small table. And it reads the files where they lie, without loading them first. This lesson shows how that can be so fast."],
+      c: ["key","DuckDB: SQL for analysis, inside your process, directly on files. No server, no loading."], on: ["fi"], o: {"mem":{"l":"80 million lines","c":["80 million lines in 24 files","one SQL query","a table with 10 rows"],"hl":[2]}},
+      f: [["fi","mem","good","one SQL query"]], note: "duckdb.sql(\"SELECT query, count(*) FROM 'logs/*.parquet' WHERE hits = 0 GROUP BY query\")", m: ["80 million lines in 24 files","one SQL query","a table with 10 rows"] },
+    { tag: "CONCEPT", n: "In the process", h: "Where is the server?", 
+      p: ["There is none. The engine is a library that is loaded with `import`, and your query runs in your own process. That has two pleasant consequences. Nothing travels over a network, and a DataFrame in memory need not be copied to somewhere else, since the engine can simply look at it. And there is nothing to install, start, or guard: it works in a notebook, in a test, in a small job in the cloud, and even in the browser.",
+          "`duckdb.connect()` opens a database in memory that disappears at the end. `duckdb.connect(\"shed.duckdb\")` keeps the tables in **one file**. Use a connection with `with`, then it is closed properly. The short form `duckdb.sql(…)` uses a common connection of the whole module: practical in a notebook, but not in a library or a server, where several parts would share tables and settings. There every part gets a connection of its own."],
+      c: ["key","A library, not a server. `connect()` in memory, `connect(\"file\")` in one file. Own connections in real programs."], on: ["py"], o: {"mem":{"l":"In the process","c":["PostgreSQL: program → network → server","DuckDB: program and engine in one process","nothing travels"],"hl":[2]}},
+      f: [["py","mem","good","DuckDB: program and engine in one process"]], note: "with duckdb.connect(\"shed.duckdb\") as con: con.sql(\"SELECT 42\").fetchall()", m: ["PostgreSQL: program → network → server","DuckDB: program and engine in one process","nothing travels"] },
+    { tag: "CONCEPT", n: "Rows or columns", h: "Why is PostgreSQL slower at counting?", 
+      p: ["PostgreSQL and SQLite store **rows**: everything about loan 17 side by side. That is right for “show loan 17” and for changing it. But for “average duration by district” they have to read all the rows with all twenty columns, although two are needed. DuckDB stores **columns**: all districts together, then all durations together. It reads two of the twenty and leaves the rest on the disk.",
+          "Besides, columns can be packed well, because similar things stand side by side. “north” forty thousand times becomes a list with four names and tiny numbers (*dictionary*), and “the same value 900 times” becomes one entry (*run length*). So less is read, and a processor can go through an array of equal numbers very quickly. The price: to insert or change a single row, all twenty columns have to be touched. Therefore write in large portions."],
+      c: ["key","Rows: fetch and change one thing. Columns: count over many. Few columns are read, and they pack well."], on: ["en"], o: {"mem":{"l":"Rows or columns","c":["20 columns, 2 needed","rows: read everything","columns: read a tenth"],"hl":[2]}},
+      f: [["en","mem","good","rows: read everything"]], note: "SELECT district, avg(days) FROM loans GROUP BY district", m: ["20 columns, 2 needed","rows: read everything","columns: read a tenth"] },
+    { tag: "CONCEPT", n: "Parquet", h: "What is in such a file?", 
+      p: ["**Parquet** is a file format with the same idea, and pandas, Polars, Spark, and all the warehouses understand it. The rows are divided into **row groups**, in DuckDB about 122,880 rows each, and inside each group the columns lie one after the other, packed. At the end is the **footer**: names, types, and for each column of each group where it begins, and its smallest and largest value. A reader first reads the footer and then knows where to look.",
+          "A CSV on the other hand knows nothing: no types, no positions, everything is text, and whoever wants the last column has to read all of it. The 6 GB of logs become about 700 MB as Parquet, often a fifth to a tenth. Parquet files are not changed but written anew, so it is a format for finished data. The conversion is a single line, and after that each question is cheaper."],
+      c: ["key","Parquet: row groups, inside them columns, at the end a footer with types, positions, minimum and maximum."], on: ["fi"], o: {"mem":{"l":"Parquet","c":["CSV: 6 GB of text, no types","COPY … TO … (FORMAT parquet)","700 MB, typed, with a footer"],"hl":[2]}},
+      f: [["fi","mem","good","COPY … TO … (FORMAT parquet)"]], note: "COPY (SELECT * FROM 'logs/*.csv') TO 'logs.parquet' (FORMAT parquet, COMPRESSION zstd)", m: ["CSV: 6 GB of text, no types","COPY … TO … (FORMAT parquet)","700 MB, typed, with a footer"] },
+    { tag: "CONCEPT", n: "Not reading", h: "How do you save the most time?", 
+      p: ["The fastest reading is the one that does not happen. **Projection pushdown**: only the columns that occur in the query are read. **Filter pushdown**: the condition travels down to the file. With `WHERE day >= '2026-12-01'` DuckDB compares the condition with the minimum and maximum of each row group, and skips those that cannot contain anything. Then there are only a few left out of 650. `EXPLAIN ANALYZE` shows how many rows were really read.",
+          "That works only if similar things lie close together. If the days are mixed at random, every group contains everything from January to December, and nothing can be skipped. So **sort** when writing, by what you filter most, usually time. And avoid `SELECT *`, since it takes the greatest advantage away. Folders help too: `year=2026/month=12/`, *hive partitioning*, lets whole files be skipped. But not too fine, for thousands of tiny files are slow again."],
+      c: ["key","Read only the needed columns, skip row groups by min and max. For this, sort when writing."], on: ["en"], o: {"mem":{"l":"Not reading","c":["WHERE day >= December","650 groups, min/max compared","28 are read"],"hl":[2]}},
+      f: [["en","mem","good","650 groups, min/max compared"]], note: "COPY (SELECT * FROM logs ORDER BY day) TO 'logs' (FORMAT parquet, PARTITION_BY (year, month))", m: ["WHERE day >= December","650 groups, min/max compared","28 are read"] },
+    { tag: "SOLUTION", n: "Files are tables", h: "How do you ask a folder?", 
+      p: ["In `FROM` you simply write a path: `FROM 'logs/*.parquet'`. DuckDB sees the ending and uses `read_parquet`. With `read_csv`, `read_json`, and `read_parquet` you can say more: `union_by_name=true` if the files have different columns, `filename=true` for a column that says where a row comes from, `hive_partitioning=true` for the folders. The `httpfs` extension also reads `https://` and `s3://`, and because of the footer it fetches only the pieces it needs from there.",
+          "It can also read other databases: `ATTACH 'host=… dbname=shed' AS pg (TYPE postgres)`, and then you join a table from PostgreSQL with a Parquet file in one query. That is fine for a report, but do not let it run over the production server at noon; take a read replica. If you need the same file often, create a view, or load it with `CREATE TABLE … AS`, for its own format is still quicker."],
+      c: ["key","`FROM 'folder/*.parquet'`. Options with `read_parquet(…)`. Also https, S3, PostgreSQL, and SQLite."], on: ["fi"], o: {"mem":{"l":"Files are tables","c":["24 files, no import","FROM 'logs/*.parquet'","one table"],"hl":[2]}},
+      f: [["fi","mem","good","FROM 'logs/*.parquet'"]], note: "SELECT * FROM read_parquet('logs/*/*.parquet', hive_partitioning=true, union_by_name=true)", m: ["24 files, no import","FROM 'logs/*.parquet'","one table"] },
+    { tag: "SOLUTION", n: "DataFrames", h: "What about pandas and Polars?", 
+      p: ["If you have a DataFrame called `tools`, then `duckdb.sql(\"SELECT * FROM tools\")` works: DuckDB finds no table of this name and looks among your Python variables (*replacement scan*). Back it goes with `.df()` for pandas, `.pl()` for Polars, `.arrow()` for Arrow, and `.fetchall()` for ordinary tuples. In between lies **Arrow**, a common layout of columns in memory, so that many kinds of data need not be copied at all.",
+          "So it is no “either or”. Large joins and groupings in SQL, then the small result to pandas for the drawing. The finding of variables by name is convenient but invisible: rename the variable, and the query breaks, and no editor notices. In real programs register explicitly, `con.register(\"tools\", df)`. And `con.sql(…)` returns a *relation* that computes nothing yet; you can build further on it, and only fetching starts the work."],
+      c: ["key","`FROM df` works. Back with `.df()`, `.pl()`, `.arrow()`. In real programs `con.register`."], on: ["py"], o: {"mem":{"l":"DataFrames","c":["df with 5 million rows","duckdb.sql(\"… FROM df GROUP BY …\")",".df() with 12 rows"],"hl":[2]}},
+      f: [["py","mem","good","duckdb.sql(\"… FROM df GROUP BY …\")"]], note: "top = con.sql(\"SELECT district, count(*) AS n FROM loans GROUP BY ALL\").pl()", m: ["df with 5 million rows","duckdb.sql(\"… FROM df GROUP BY …\")",".df() with 12 rows"] },
+    { tag: "CONCEPT", n: "In batches, on all cores", h: "Why is it so fast without a server?", 
+      p: ["A Python loop handles one value at a time, and with each one it checks the type anew. DuckDB handles **vectors** of 2,048 values: one check, then a tight loop in C++ that fits into the fast memory of the processor. In addition each row group can be given to another core: every core counts its part, and at the end the partial results are put together. For that a count needs only a sum, and an average the sum **and** the number.",
+          "And if the data does not fit into memory? Reading happens in a stream, so 100 GB with a small result are no problem. Only sorting, large joins, and groupings with many keys have to remember much; these write parts to the disk (*spilling*). By default DuckDB takes 80 % of the memory. In a container set `memory_limit` and `threads` yourself, and a `temp_directory` with enough room, or the system ends the process."],
+      c: ["key","Vectors instead of single values, all cores, partial results merged. In containers set `memory_limit`."], on: ["en"], o: {"mem":{"l":"In batches, on all cores","c":["4 cores, 4 parts","(sum, number) from each","the average from the merged parts"],"hl":[2]}},
+      f: [["en","mem","good","(sum, number) from each"]], note: "con.sql(\"SET memory_limit = '4GB'; SET threads = 4; SET temp_directory = '/tmp/duck'\")", m: ["4 cores, 4 parts","(sum, number) from each","the average from the merged parts"] },
+    { tag: "CONCEPT", n: "Convenient SQL", h: "What does DuckDB have that others lack?", 
+      p: ["Many small things that you will miss elsewhere. `GROUP BY ALL` groups by everything that is not aggregated. `SELECT * EXCLUDE (password)` leaves columns out. `FROM loans` alone is enough. `SUMMARIZE loans` shows minimum, maximum, share of NULL, and the number of different values for each column, the best first look at unknown data. `QUALIFY` filters after a window function, so that “the three most frequent per month” needs no subquery.",
+          "For times there is the `ASOF JOIN`: to each event the last earlier price. For estimates `approx_count_distinct`, which counts visitors quickly with an error of a few percent. Lists and structures are ordinary types, with `unnest` you turn them into rows. All this is comfortable, but not standard: whoever wants to take a query to PostgreSQL later has to rewrite it. For analyses this rarely matters. **Values** go in as parameters here too, never into the text."],
+      c: ["key","`SUMMARIZE`, `GROUP BY ALL`, `EXCLUDE`, `QUALIFY`, `ASOF JOIN`. And values always as parameters."], on: ["en"], o: {"mem":{"l":"Convenient SQL","c":["each month its three top searches","row_number() … QUALIFY … <= 3","no subquery"],"hl":[2]}},
+      f: [["en","mem","good","row_number() … QUALIFY … <= 3"]], note: "con.execute(\"SELECT * FROM loans WHERE district = ? AND days > ?\", [\"north\", 7])", m: ["each month its three top searches","row_number() … QUALIFY … <= 3","no subquery"] },
+    { tag: "PROBLEM", n: "One writer", h: "Why is the file locked?", 
+      p: ["Ben likes DuckDB so much that he wants to put it behind the web application. Four worker processes open `shed.duckdb`, and three of them get an `IOException`: *Could not set lock on file*. A database file belongs to **one** process that writes; or several processes may read, if all of them open it with `read_only=True`. Within the process several threads can work, each with its own `con.cursor()`, and two that change the same row get a conflict error.",
+          "That is no weakness but the plan: DuckDB is not meant for many small changes from many sides. Each single `INSERT` is a transaction of its own and touches all columns, a loop with `executemany` over a million rows takes very long. Load portions: from a file, from a DataFrame, or with `INSERT … SELECT`. And the lending of tools stays in PostgreSQL. DuckDB gets a copy each night as Parquet, and there everybody may ask as much as they like."],
+      c: ["warn","One writing process per file, or many reading ones. Load in portions, never row by row."], bad: ["di"], o: {"mem":{"l":"One writer","c":["4 worker processes open the file","“Could not set lock”","nightly Parquet, read_only=True"],"hl":[2]}},
+      f: [["di","mem","bad","“Could not set lock”"]], note: "con.execute(\"INSERT INTO loans SELECT * FROM df\")   # not a loop of single INSERTs", m: ["4 worker processes open the file","“Could not set lock”","nightly Parquet, read_only=True"] },
+    { tag: "PROBLEM", n: "Guessed types", h: "Why is the postcode wrong?", 
+      p: ["With CSV DuckDB guesses separators and types from a sample of 20,480 rows. Mostly that is right, but “01067” may turn into 1067, and in line 3,000,000 stands “n/a” where only numbers came before: *Conversion Error*. For anything that runs regularly give the **types** yourself: `types={'postcode': 'VARCHAR'}`, `nullstr='n/a'`. `store_rejects=true` collects bad lines in a table instead of ending, and you should look into this table, otherwise lines disappear silently.",
+          "The second danger: SQL here may read **files**. If users can enter SQL or parts of it, `SELECT * FROM read_text('/etc/passwd')` is a query like any other, and `COPY … TO` can write. So never open DuckDB for foreign SQL without locking it: `enable_external_access = false`, limits for memory and threads, and `lock_configuration = true`, so that nobody turns that back. A process with few rights around it is better still."],
+      c: ["warn","Give the types for CSV yourself. And foreign SQL can read files: switch external access off."], bad: ["fi"], o: {"mem":{"l":"Guessed types","c":["“01067” in the CSV","guessed as a number: 1067","types={'postcode': 'VARCHAR'}"],"hl":[2]}},
+      f: [["fi","mem","bad","guessed as a number: 1067"]], note: "SET enable_external_access = false; SET lock_configuration = true", m: ["“01067” in the CSV","guessed as a number: 1067","types={'postcode': 'VARCHAR'}"] },
+    { tag: "INTERVIEW", n: "Which one?", h: "When DuckDB, and when not?", 
+      p: ["“SQLite, DuckDB, PostgreSQL, warehouse: when do you take which?” SQLite: embedded, many small reads and writes, in an app or a device. DuckDB: embedded, big questions over many rows, by one person or one job. PostgreSQL: many users change at the same time, with rights and backups. A warehouse such as BigQuery or Snowflake: many teams, very many terabytes, central rights. Between DuckDB and the warehouse there is much more room than most people think, as a single machine manages hundreds of gigabytes today.",
+          "“And pandas or Polars?” Polars is just as fast and has expressions instead of SQL; choose what the team reads more easily. pandas for small data and everything around drawing and learning. “Your query over Parquet is slow. What do you check?” `EXPLAIN ANALYZE`: are too many columns read? Do the filters skip row groups, so is the data sorted? Thousands of small files? Is the memory running over to the disk? And does the network read from S3 each time?"],
+      c: ["key","SQLite: small and many. DuckDB: large questions, one process. PostgreSQL: many writers. Warehouse: many teams."], on: ["py"], o: {"mem":{"l":"Which one?","c":["slow query on Parquet","columns? sorted? tiny files? spilling?","EXPLAIN ANALYZE"],"hl":[2]}},
+      f: [["py","mem","good","columns? sorted? tiny files? spilling?"]], note: "con.sql(\"EXPLAIN ANALYZE SELECT query, count(*) FROM 'logs/*.parquet' WHERE hits = 0 GROUP BY ALL\")", m: ["slow query on Parquet","columns? sorted? tiny files? spilling?","EXPLAIN ANALYZE"] },
+    { tag: "RECAP", n: "The module in one picture", h: "Which store for which question?", 
+      p: ["DuckDB brings the analysis into your process. Columns instead of rows, Parquet with a footer, and the best trick is not to read: few columns, sorted data, skipped groups. Files and DataFrames are tables, the result goes back with `.df()` or `.pl()`. Load in portions, one writer per file, types given for CSV, and foreign SQL only behind locked doors.",
+          "And with that the shed has a place for each question. **PostgreSQL** holds the truth. **Redis** answers what is asked a thousand times and guards limits and locks. **MongoDB** suits things of changing shape. A **search engine** finds what people mean. **DuckDB** says what it all adds up to. Each additional store costs care and has to be kept in step, so the best answer is often: PostgreSQL, and nothing else yet. Mia’s list, by the way, had “leaf blower” at the top. The shed has bought one."],
+      c: ["key","PostgreSQL is the truth. Everything else is a copy for one kind of question, and has to earn its place."], on: ["di"], o: {"mem":{"l":"The module in one picture","c":["“leaf blower”, 41,000 searches without a result","one query, 2 seconds","the shed buys one"],"hl":[2]}},
+      f: [["di","mem","good","one query, 2 seconds"]], note: "truth: PostgreSQL · quick: Redis · shape: MongoDB · find: search · count: DuckDB", m: ["“leaf blower”, 41,000 searches without a result","one query, 2 seconds","the shed buys one"] },
+  ],
+  code: { title: 'PYTHON', name: "column_file.py", src: `# A tiny Parquet: row groups, columns, dictionary, footer with min and max
+import csv, io, json, random
+from array import array
+from collections import Counter
+
+random.seed(7)
+WORDS = ["drill", "ladder", "leaf blower", "hedge trimmer", "saw", "tile cutter"]
+NAMES = ["day", "query", "hits", "ms"]
+rows = []
+for i in range(40_000):
+    q = random.choices(WORDS, [30, 20, 9, 12, 25, 4])[0]
+    rows.append((i * 365 // 40_000, q, 0 if q in ("leaf blower", "tile cutter") else random.randrange(1, 9), random.randrange(2000)))
+
+def write(rows, size=4000):
+    out, groups = bytearray(), []
+    for start in range(0, len(rows), size):
+        group = {}
+        for name, values in zip(NAMES, zip(*rows[start:start + size])):
+            different = sorted(set(values)); small = len(different) <= 256          # few values: a dictionary and 1 byte each
+            data = bytes(map({w: i for i, w in enumerate(different)}.get, values)) if small else array("I", values).tobytes()
+            group[name] = {"at": len(out), "size": len(data), "min": different[0], "max": different[-1], "words": different if small else None}
+            out += data
+        groups.append(group)
+    footer = json.dumps(groups).encode()
+    return bytes(out) + footer + len(footer).to_bytes(4, "little")
+
+class File:
+    def __init__(self, data): self.data, self.read, self.groups = data, 0, 0
+    def get(self, at, size): self.read += size; return self.data[at:at + size]
+    def scan(self, columns, column, low, high):
+        n = len(self.data); size = int.from_bytes(self.get(n - 4, 4), "little")
+        for g in json.loads(self.get(n - 4 - size, size)):
+            if g[column]["max"] < low or g[column]["min"] > high: continue          # skipped without reading
+            self.groups += 1; found = []
+            for c in columns:
+                raw = self.get(g[c]["at"], g[c]["size"]); words = g[c]["words"]
+                found.append([words[b] for b in raw] if words else array("I", raw))
+            yield from zip(*found)
+
+def question(file):                                                                # searches without a result in December
+    return Counter(q for day, q, hits in file.scan(["day", "query", "hits"], "day", 334, 364) if hits == 0 and day >= 334)
+
+text = io.StringIO(); csv.writer(text).writerows(rows); csv_size = len(text.getvalue())
+def show(title, rows):
+    f = File(write(rows)); result = question(f)
+    print(f"{title:9} file {len(f.data):>7,} · read {f.read:>7,} bytes = {f.read / csv_size:5.1%} of the CSV · {f.groups} of 10 groups · {result.most_common()}")
+print(f"CSV       file {csv_size:>7,} · read all of it for each question")
+show("sorted", rows)
+mixed = rows[:]; random.shuffle(mixed); show("mixed", mixed)`, out: `CSV       file 742,414 · read all of it for each question
+sorted    file 285,775 · read  17,775 bytes =  2.4% of the CSV · 1 of 10 groups · [('leaf blower', 309), ('tile cutter', 140)]
+mixed     file 404,080 · read 244,080 bytes = 32.9% of the CSV · 10 of 10 groups · [('leaf blower', 309), ('tile cutter', 140)]
+` },
+  codes: [{ title: 'PYTHON', name: "sql_on_files.py", src: `# The same ideas with the standard library: files as tables, top per group, partial results
+import csv, glob, os, sqlite3, tempfile
+
+with tempfile.TemporaryDirectory() as folder:
+    for month, lines in {"11": [("leaf blower", 0, "01067"), ("drill", 4, "01069"), ("tile cutter", 0, "01067")],
+                         "12": [("leaf blower", 0, "01069"), ("leaf blower", 0, "01067"), ("saw", 2, "01067"), ("tile cutter", 0, "n/a")]}.items():
+        with open(os.path.join(folder, f"2026-{month}.csv"), "w", newline="") as f:
+            csv.writer(f).writerows([("query", "hits", "postcode"), *lines])
+
+    def read_csv(db, table, pattern, types):
+        db.execute(f"CREATE TABLE {table} (month TEXT, {', '.join(f'{c} {t}' for c, t in types.items())})")
+        for path in sorted(glob.glob(os.path.join(folder, pattern))):
+            with open(path, newline="") as f:
+                db.executemany(f"INSERT INTO {table} VALUES (?{', ?' * len(types)})", ([os.path.basename(path)[5:7], *r.values()] for r in csv.DictReader(f)))
+
+    db = sqlite3.connect(":memory:")
+    read_csv(db, "logs", "*.csv", {"query": "TEXT", "hits": "INTEGER", "postcode": "TEXT"})
+    read_csv(db, "guessed", "*.csv", {"query": "TEXT", "hits": "INTEGER", "postcode": "INTEGER"})
+    print("postcodes given:", [r[0] for r in db.execute("SELECT DISTINCT postcode FROM logs ORDER BY 1")])
+    print("and guessed:    ", [r[0] for r in db.execute("SELECT DISTINCT postcode FROM guessed ORDER BY 1")])
+    top = """SELECT month, query, n FROM (SELECT month, query, count(*) AS n, row_number() OVER (PARTITION BY month ORDER BY count(*) DESC, query) AS place
+             FROM logs WHERE hits = 0 GROUP BY month, query) WHERE place <= 1"""     # DuckDB: QUALIFY place <= 1, no subquery
+    print("top per month:", db.execute(top).fetchall())
+    db.close()
+
+# Several cores: each counts its part, then the parts are merged
+def partial(values): return len(values), sum(values)
+def merge(a, b): return a[0] + b[0], a[1] + b[1]
+parts = [[1, 2, 3], [10], [4, 4]]
+total = (0, 0)
+for p in parts: total = merge(total, partial(p))
+print("average:", total[1] / total[0], "| wrong, average of averages:", round(sum(sum(p) / len(p) for p in parts) / 3, 2))`, out: `postcodes given: ['01067', '01069', 'n/a']
+and guessed:     [1067, 1069, 'n/a']
+top per month: [('11', 'leaf blower', 1), ('12', 'leaf blower', 2)]
+average: 4.0 | wrong, average of averages: 5.33
+` }, { title: 'PYTHON', name: "with_duckdb.py", norun: true, src: `# duckdb 2.0 (not run here)
+import duckdb
+
+duckdb.sql("SUMMARIZE SELECT * FROM 'logs/2026-12.csv'").show()                    # the first look
+
+with duckdb.connect() as con:
+    con.execute("SET memory_limit = '4GB'")
+    con.execute("""COPY (SELECT *, year(at) AS year, month(at) AS month
+                         FROM read_csv('logs/*.csv', types = {'postcode': 'VARCHAR'}, nullstr = 'n/a') ORDER BY at)
+                   TO 'lake/logs' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (year, month), OVERWRITE_OR_IGNORE)""")
+
+    con.execute("CREATE VIEW logs AS FROM read_parquet('lake/logs/*/*/*.parquet', hive_partitioning = true)")
+    top = con.execute("""SELECT month, query, count(*) AS n, count(DISTINCT visitor) AS people
+                         FROM logs WHERE hits = 0 AND year = ?
+                         GROUP BY ALL
+                         QUALIFY row_number() OVER (PARTITION BY month ORDER BY n DESC) <= 3
+                         ORDER BY month, n DESC""", [2026]).df()                    # or .pl(), .arrow(), .fetchall()
+
+    con.register("tools", tools_df)                                                # a DataFrame, named explicitly
+    con.sql("SELECT t.name, count(*) AS n FROM logs l JOIN tools t ON l.clicked = t.id GROUP BY ALL").show()
+
+    con.execute("ATTACH 'dbname=shed host=replica' AS pg (TYPE postgres, READ_ONLY)")
+    con.sql("SELECT d.name, count(*) FROM logs l JOIN pg.public.districts d ON d.postcode = l.postcode GROUP BY ALL").show()
+    print(con.sql("EXPLAIN ANALYZE SELECT count(*) FROM logs WHERE at >= DATE '2026-12-01'").fetchall()[0][1])
+
+with duckdb.connect("report.duckdb", read_only=True) as con:                       # many processes may read
+    cursor = con.cursor()                                                          # one for each thread` }],
+  quiz: [["What kind of work is DuckDB built for?",["Many users changing single rows","Reading many rows and turning them into a small result","Passing on messages"],1,"An analytical database that runs inside your process."],["Why does it help to sort a Parquet file by day?",["The file is prettier","Then it can be changed","Row groups can be skipped by their minimum and maximum"],2,"If the days are mixed, each group contains everything."],["Four processes want to write into one `.duckdb` file. What happens?",["Only one can open it for writing","All of them write, the last one wins","It becomes a server"],0,"Or all of them open it with read_only=True."]],
+  cheat: ["`duckdb.connect()` in memory, `connect(\"x.duckdb\")` one file. A library in your process, no server.","Columns: only the needed ones are read, and they pack well. Bad for changing single rows.","Parquet: row groups, columns, footer with min/max. Sort by what you filter; no `SELECT *`.","`FROM 'logs/*.parquet'`, `read_csv(…, types = {…})`, `union_by_name`, `hive_partitioning`.","`FROM df`, back with `.df()`, `.pl()`, `.arrow()`. In programs `con.register(\"name\", df)`.","`SUMMARIZE`, `GROUP BY ALL`, `EXCLUDE`, `QUALIFY`, `ASOF JOIN`, `EXPLAIN ANALYZE`.","One writing process or many with `read_only=True`; per thread `con.cursor()`. Load in portions.","Containers: `memory_limit`, `threads`, `temp_directory`. Foreign SQL: `enable_external_access = false`."],
+}),
+/* == end duckdb-embedded == */
 };

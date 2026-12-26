@@ -1200,4 +1200,200 @@ class Keys:
         return self.generations[group]`],
 ],
 /* == end caching-patterns-python == */
+/* == duckdb-embedded == */
+'duckdb-embedded': [
+  ["m", "Where does DuckDB run?", ["On a server that you have to start","As a library inside your own process","Only in the cloud","Inside PostgreSQL"], 1, "There is nothing to start or to guard, and nothing travels over a network."],
+  ["m", "What do SQLite and DuckDB have in common?", ["Both store columns","Both are made for analysis","Both are embedded and keep a database in one file","Both need a password"], 2, "But SQLite is built for many small accesses, DuckDB for large questions."],
+  ["m", "Why is a column store quick for `SELECT district, avg(days) … GROUP BY district`?", ["It reads only the two columns that are needed","It has an index on everything","It stores the answer in advance","It leaves out rows at random"], 0, "A row store has to read past all the other columns as well."],
+  ["m", "What is a column store bad at?", ["Counting","Averages","Reading a few columns","Changing or inserting many single rows"], 3, "Each row touches all columns. So load in large portions."],
+  ["m", "Why do columns pack better than rows?", ["They are shorter","Similar values stand side by side","Text is left out","They are sorted automatically"], 1, "Dictionary and run length make use of the repetition."],
+  ["m", "What is in the footer of a Parquet file?", ["The last rows","A signature of the author","Types, positions of the columns, minimum and maximum for each row group","An index for each word"], 2, "A reader reads it first and then knows where to look."],
+  ["m", "What is projection pushdown?", ["Only the columns in the query are read","Only matching rows are read","The query runs on a graphics card","The result is shown on a screen"], 0, "For this reason `SELECT *` costs so much on wide files."],
+  ["m", "What does filter pushdown do with row groups?", ["It sorts them","It deletes them","It puts them together","It skips those whose minimum and maximum exclude a match"], 3, "The best reading is the one that does not happen."],
+  ["m", "You filter mostly by day, but all row groups are read. Why, most likely?", ["Parquet has no dates","The rows are not sorted by day, so each group contains all days","The file is too small to skip","DuckDB needs an index on the day"], 1, "Write the file with ORDER BY day."],
+  ["m", "How do you ask all the Parquet files of a folder?", ["Load each one into a table","With a loop and concat","`FROM 'logs/*.parquet'`","That does not work"], 2, "The path may contain wildcards, and the files become one table."],
+  ["m", "Files from different years have different columns. What helps?", ["`union_by_name = true`","`filename = true`","`SELECT *`","`threads = 1`"], 0, "Columns are matched by name, and missing ones become NULL."],
+  ["m", "`duckdb.sql(\"SELECT * FROM tools\")` works although no table exists. Why?", ["DuckDB creates an empty table","It asks PostgreSQL","The name is ignored","It finds the DataFrame in the Python variable `tools`"], 3, "That is called a replacement scan. In programs use con.register."],
+  ["m", "How does a result become a Polars DataFrame?", ["`.df()`","`.pl()`","`.show()`","`.fetchall()`"], 1, ".df() gives pandas and .arrow() gives Arrow."],
+  ["m", "Several cores calculate an average. What does each have to return?", ["Its average","Its largest value","Its sum and its number","All its values"], 2, "The average of averages is wrong if the parts have different sizes."],
+  ["m", "A large sort does not fit into memory. What does DuckDB do?", ["It writes parts to the disk and merges them","It returns the first million","It always ends with an error","It buys memory in the cloud"], 0, "That is called spilling. It needs a temp_directory with enough room."],
+  ["m", "In a container with 2 GB the process is killed. What do you set first?", ["`union_by_name`","`nullstr`","`filename`","`memory_limit`, and fewer threads"], 3, "The engine may otherwise aim at more memory than the container has."],
+  ["m", "Four web processes open the same file for writing. What happens?", ["All of them write in turn","One succeeds, the others get an error about the lock","The file is copied four times","DuckDB starts a server"], 1, "One writing process, or many with read_only=True."],
+  ["m", "What is the quick way to load a million rows?", ["executemany with single INSERTs","One transaction for each row","`INSERT INTO t SELECT * FROM df`, or directly from a file","Text with a million VALUES"], 2, "Portions suit columns, single rows do not."],
+  ["m", "The postcode 01067 has become 1067. What do you do?", ["Give the type VARCHAR for the column when reading","Add zeros in the report","Leave out the column","Use more threads"], 0, "CSV has no types, so they are guessed from a sample."],
+  ["m", "Users may enter their own SQL. What is the danger with DuckDB?", ["None, it only reads tables","The queries become too short","Their SQL is not standard","The SQL can read and write files of the machine"], 3, "enable_external_access = false, limits, lock_configuration, and few rights."],
+  ["o", `rows = [("north", 3, "a"), ("south", 5, "b"), ("north", 7, "c")]
+district, days, who = map(list, zip(*rows))
+print(days, sum(days) / len(days), who[1])`, ["[3, 5, 7] 5.0 a","[3, 5, 7] 5.0 b","(3, 5, 7) 5 b","[3, 5] 4.0 b"], 1, "zip turns rows into columns, and the average needs only one of them."],
+  ["o", `from itertools import groupby
+def pack(values): return [(v, len(list(g))) for v, g in groupby(values)]
+x = ["n", "s", "n", "n", "s"]
+print(len(pack(x)), len(pack(sorted(x))), pack(sorted(x))[0])`, ["2 2 ('n', 3)","5 2 ('n', 3)","4 5 ('n', 1)","4 2 ('n', 3)"], 3, "Run length encoding profits from sorted data."],
+  ["o", `values = ["north", "south", "north", "east"]
+words = sorted(set(values))
+codes = [words.index(v) for v in values]
+print(words, codes, words[codes[1]])`, ["['east', 'north', 'south'] [1, 2, 1, 0] south","['north', 'south', 'east'] [0, 1, 0, 2] south","['east', 'north', 'south'] [1, 2, 1, 0] north","['east', 'north', 'south'] [0, 1, 2, 1] south"], 0, "A dictionary: each word once, and small numbers in the column."],
+  ["o", `groups = [(1, 30), (31, 60), (61, 90)]
+def read(low, high): return [i for i, (a, b) in enumerate(groups) if b >= low and a <= high]
+print(read(50, 70), read(91, 99), read(30, 30))`, ["[1] [] [0]","[1, 2] [2] [0]","[1, 2] [] [0]","[0, 1, 2] [] [0, 1]"], 2, "A group is skipped if its range does not touch the one that is wanted."],
+  ["o", `mixed = [5, 1, 9, 2, 8, 3]
+def ranges(v): return [(min(v[i:i + 2]), max(v[i:i + 2])) for i in range(0, 6, 2)]
+hit = lambda v: sum(a <= 5 <= b for a, b in ranges(v))
+print(ranges(mixed), hit(mixed), hit(sorted(mixed)))`, ["[(1, 5), (2, 9), (3, 8)] 1 1","[(1, 5), (2, 9), (3, 8)] 3 1","[(5, 1), (9, 2), (8, 3)] 0 1","[(1, 5), (2, 9), (3, 8)] 3 3"], 1, "Mixed, every group might contain the 5. Sorted, only one can."],
+  ["o", `parts = [[2, 4], [9]]
+right = sum(map(sum, parts)) / sum(map(len, parts))
+wrong = sum(sum(p) / len(p) for p in parts) / len(parts)
+print(right, wrong)`, ["5.0 5.0","6.0 5.0","7.5 5.0","5.0 6.0"], 3, "Merge sums and numbers, not averages."],
+  ["o", `import csv, io
+f = io.StringIO("code,n\\n01067,3\\n01069,n/a\\n")
+rows = list(csv.DictReader(f))
+print(int(rows[0]["code"]), rows[0]["code"], rows[1]["n"].isdigit())`, ["1067 01067 False","01067 01067 False","1067 1067 False","1067 01067 True"], 0, "As a number the zero is lost. A CSV contains only text."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE t (m, q, n)")
+db.executemany("INSERT INTO t VALUES (?, ?, ?)", [(1, "a", 5), (1, "b", 9), (2, "c", 1), (2, "a", 4)])
+sql = "SELECT m, q FROM (SELECT *, row_number() OVER (PARTITION BY m ORDER BY n DESC) AS p FROM t) WHERE p = 1 ORDER BY m"
+print(db.execute(sql).fetchall())`, ["[(1, 'b')]","[(1, 'a'), (2, 'c')]","[(1, 'b'), (2, 'a')]","[(1, 'b'), (1, 'a')]"], 2, "The best in each group. In DuckDB QUALIFY saves the subquery."],
+  ["o", `read = []
+def scan():
+    for i in range(1000):
+        read.append(i); yield i
+from itertools import islice
+query = (x * 2 for x in scan() if x % 2)
+a = len(read); first = list(islice(query, 2))
+print(a, first, len(read))`, ["1000 [2, 6] 1000","0 [2, 6] 4","0 [2, 6] 1000","0 [0, 4] 3"], 1, "Like a relation: nothing happens until it is fetched, and then only as much as needed."],
+  ["o", `import heapq
+runs = [sorted(p) for p in ([5, 1], [4, 2], [3])]
+merged = heapq.merge(*runs)
+print(next(merged), next(merged), list(merged))`, ["5 4 [3, 2, 1]","1 5 [2, 4, 3]","1 2 [5, 4, 3]","1 2 [3, 4, 5]"], 3, "Sort parts, put them on the disk, and merge them: sorting beyond the memory."],
+  ["o", `from bisect import bisect_right
+prices = [(1, 5.0), (10, 6.0), (20, 7.5)]
+def asof(day):
+    i = bisect_right([d for d, _ in prices], day)
+    return prices[i - 1][1] if i else None
+print([asof(d) for d in (0, 1, 15, 99)])`, ["[None, 5.0, 6.0, 7.5]","[5.0, 5.0, 6.0, 7.5]","[None, None, 6.0, 7.5]","[None, 5.0, 7.5, 7.5]"], 0, "The idea of the ASOF JOIN: the last price that was valid at that time."],
+  ["o", `columns, width, rows = 20, 8, 1_000_000
+row_store = columns * width * rows
+column_store = 2 * width * rows
+print(row_store // 1_000_000, column_store // 1_000_000, row_store / column_store)`, ["160 16 0.1","20 2 10.0","160 16 10.0","160 40 4.0"], 2, "Two of twenty columns: a tenth of the bytes, even before packing."],
+  ["t", "What is DuckDB, and how does it differ from SQLite?", "Both are libraries that run inside my process, without a server, and keep a database in one file. SQLite stores rows and is built for many small reads and changes, for example in an app. DuckDB stores columns and is built for analysis: large scans, joins and groupings over millions of rows, processed in vectors and on all cores. It also reads Parquet, CSV and JSON files directly, as well as DataFrames from pandas and Polars. In exchange it is slow at many single changes, and only one process can write to a file. I use SQLite for the state of an application and DuckDB for questions about data."],
+  ["t", "Why are column stores faster for analyses?", "An analysis usually needs a few columns of very many rows. A row store has to read all the columns of each row, whereas a column store reads only those that are needed. The values of a column are of the same type and similar to each other, so they can be packed well with dictionaries and run lengths, and less has to come from the disk. Minimum and maximum of each block allow whole blocks to be skipped. And the processor works through arrays of equal values quickly, in vectors instead of one by one. The price is paid when changing single rows, because each one touches all the columns."],
+  ["t", "How is a Parquet file built, and what follows from it for writing?", "The rows are divided into row groups of perhaps a hundred thousand rows. In each group the columns lie one after another, packed and compressed. At the end the footer contains the schema, the positions, and statistics such as minimum and maximum for each column and group. A reader can therefore fetch only the needed columns and skip groups, even over a network. So I sort when writing by the column that is filtered most, avoid thousands of tiny files and tiny row groups, and divide into folders by something with few values, such as the month. Changing in place is not possible, one writes new files."],
+  ["t", "A query over Parquet files on S3 is slow. What do you look at?", "First EXPLAIN ANALYZE, to see how many rows and columns are really read. If there is a SELECT star, I name the columns. If the filter skips nothing, the data is not sorted by it, or a function around the column prevents the comparison. Many tiny files mean many requests, then I combine them. With folders for year and month I check whether the filter uses these columns. After that I look at memory: is it spilling to the disk? And at the distance: does the program run in the same region as the bucket? If the same data is asked often, I load it once into a local table."],
+  ["t", "How do DuckDB, pandas and Polars work together?", "DuckDB finds DataFrames by the name of their Python variable or, better in programs, by registering them explicitly. With df, pl or arrow the result comes back. Between them lies Arrow as a common layout in memory, so that many columns need not be copied. I do large joins, filters and groupings in SQL, directly on the files, and hand over the small result to pandas or Polars for further steps and drawings. Polars is similarly fast and offers expressions instead of SQL, so the choice is mostly one of taste and of the team. What I avoid is loading everything into pandas first and only then filtering."],
+  ["t", "Can you use DuckDB as the database of a web application?", "Not as the main one, if several processes change data. Only one process can open the file for writing, single small changes are slow, and there are no users with rights as on a server. For that I take PostgreSQL. For analyses within an application it is fine: a job writes Parquet files or a finished database file at night, and the web processes open it with read only. Each thread gets its own cursor, memory and threads are limited, and long queries do not run in the event loop but in a thread. The new file is put in place under a new name, so that readers never see a half-written one."],
+  ["t", "What do you watch out for when reading CSV files with DuckDB?", "CSV has no types, so separators and types are guessed from a sample. For anything that runs regularly I give the types, the format of dates and the text for missing values explicitly. Postcodes, phone numbers and article numbers have to be text, otherwise leading zeros disappear. A value that does not fit far down in the file causes a conversion error; I can collect such lines in a table of rejects, but then I check and report their number. If the files have different columns, I match by name. And then I convert once to Parquet, sorted, so that later questions are quick and typed."],
+  ["t", "What does DuckDB do if the data is larger than memory?", "Reading happens in a stream: row groups are loaded, processed and dropped again. So filtering and grouping with few keys work with any size. Operations that have to remember much, such as sorting, joins with two large sides, or groupings with many keys, write parts to a temporary folder and merge them later. This is slower, but it works. By default the limit is about 80 percent of the memory of the machine. In a container I set memory limit, threads and temp directory myself, because fewer threads also need less memory. And I check whether an earlier filter or fewer columns makes the problem disappear."],
+  ["t", "What security questions come with DuckDB?", "Its SQL can read and write files, load extensions and reach addresses on the internet. If parts of a query come from users, an attacker can read secrets of the machine. So values always go in as parameters, and names of columns come from a fixed list. If users really may write their own SQL, I switch off external access, lock the configuration, limit memory and threads, set a time limit from outside, and run it in a process or container with few rights and only the data that this user may see. DuckDB itself knows no users with different rights, so I have to separate the data beforehand."],
+  ["t", "How do you decide between PostgreSQL alone and additional stores?", "I start with PostgreSQL, because it can do more than many think: JSON, full-text search, queues and reasonable analyses. An additional store has to solve a measured problem: Redis for things that are asked very often and for limits, a search engine for a forgiving search with a ranking, documents for data of changing shape, DuckDB for large analyses that would slow down the production database. Each one costs operation, monitoring and knowledge, and above all its data has to be kept in step. PostgreSQL remains the truth, and the others are copies that I can rebuild. If I cannot rebuild it, I have made a mistake."],
+  ["c", "Skip the row groups", "Write `prune(groups, conditions)`. `groups` is a list of dicts: column → `(min, max)`. `conditions` is a list of `(column, op, value)`, joined with AND; `op` is one of `= < <= > >=`. Return the indexes of the groups that **may** contain a matching row, in order. If a group has no entry for the column, it has to be read. If the entry is `None`, the column consists only of NULL there, and nothing can match. No conditions: all groups. An unknown `op` is a `ValueError`, even if there are no groups.", `def prune(groups, conditions):
+    return [i for i, g in enumerate(groups) if all(g[c][0] <= v <= g[c][1] for c, op, v in conditions)]`, `G = [{"day": (1, 30), "ms": (5, 90)}, {"day": (31, 60), "ms": (2, 2000)}, {"day": (61, 90)}, {"day": None, "ms": (1, 1)}]
+assert prune(G, []) == [0, 1, 2, 3] and prune([], [("day", "=", 1)]) == []
+assert prune(G, [("day", "=", 31)]) == [1] and prune(G, [("day", "=", 30)]) == [0] and prune(G, [("day", "=", 99)]) == []
+assert prune(G, [("day", "<", 31)]) == [0] and prune(G, [("day", "<=", 31)]) == [0, 1]
+assert prune(G, [("day", ">", 60)]) == [2] and prune(G, [("day", ">=", 60)]) == [1, 2]
+assert prune(G, [("day", ">", 0)]) == [0, 1, 2], "greater than something below the minimum"
+assert prune(G, [("ms", ">", 1000)]) == [1, 2], "no statistics: read it"
+assert prune(G, [("day", ">", 10), ("ms", ">", 1000)]) == [1, 2] and prune(G, [("day", "<", 20), ("ms", ">", 1000)]) == []
+assert prune([{"q": ("drill", "ladder")}], [("q", "=", "hammer")]) == [0] and prune([{"q": ("drill", "ladder")}], [("q", "=", "saw")]) == []
+for g in (G, []):
+    try: prune(g, [("day", "!=", 3)]); assert False
+    except ValueError: pass`, `MAY = {
+    "=": lambda low, high, v: low <= v <= high,
+    "<": lambda low, high, v: low < v,
+    "<=": lambda low, high, v: low <= v,
+    ">": lambda low, high, v: high > v,
+    ">=": lambda low, high, v: high >= v,
+}
+
+def prune(groups, conditions):
+    for _, op, _ in conditions:
+        if op not in MAY:
+            raise ValueError(f"unknown operator {op!r}")
+
+    def may_match(group):
+        for column, op, value in conditions:
+            if column not in group:
+                continue                      # no statistics: cannot be excluded
+            if group[column] is None:
+                return False                  # only NULL
+            if not MAY[op](*group[column], value):
+                return False
+        return True
+
+    return [i for i, group in enumerate(groups) if may_match(group)]`],
+  ["c", "Guess the type", "Write `guess(values, null=(\"\",))` for the texts of a CSV column. Return `\"BIGINT\"`, `\"DOUBLE\"`, `\"DATE\"` or `\"VARCHAR\"`. Values in `null` are ignored; if nothing remains, it is `\"VARCHAR\"`. BIGINT: digits with an optional minus. **Leading zeros** make it VARCHAR (`01067`, `-07`, also `007.5`), but `0` and `0.5` are numbers. DOUBLE: digits, a point, digits, with an optional minus; integers and decimals mixed are DOUBLE. DATE: `YYYY-MM-DD`, and the day has to exist. Everything else, any other mixture, and spaces: VARCHAR. Only the digits 0 to 9 count.", `def guess(values, null=("",)):
+    try: [int(v) for v in values]; return "BIGINT"
+    except ValueError: pass
+    try: [float(v) for v in values]; return "DOUBLE"
+    except ValueError: return "VARCHAR"`, `assert guess(["1", "20", "-3", "0"]) == "BIGINT" and guess(["1", "2.5"]) == guess(["0.5", "-0.25", "10.0"]) == "DOUBLE"
+assert guess(["01067", "01069"]) == guess(["1", "007"]) == guess(["-07"]) == guess(["007.5"]) == "VARCHAR"
+assert guess(["2026-12-26", "2024-02-29"]) == "DATE" and guess(["2026-02-29"]) == guess(["2026-1-5"]) == guess(["20261226", "2026-12-26"]) == "VARCHAR"
+assert guess(["1", "", "3"]) == "BIGINT" and guess(["1", "n/a"]) == "VARCHAR" and guess(["1", "n/a", ""], null=("n/a", "")) == "BIGINT"
+assert guess([]) == guess(["", ""]) == "VARCHAR" and guess(["1", ""], null=()) == "VARCHAR"
+assert guess(["nan"]) == guess(["inf"]) == guess(["1e5"]) == guess(["1_000"]) == guess([" 1"]) == guess(["+1"]) == guess(["1."]) == guess([".5"]) == guess(["1\\n"]) == "VARCHAR"
+assert guess(["٣"]) == "VARCHAR", "only 0 to 9"
+assert guess(v for v in ["1", "2"]) == "BIGINT", "an iterator can be used once"`, `import re
+from datetime import date
+
+def kind(value):
+    if re.fullmatch(r"-?(0|[1-9][0-9]*)", value):
+        return "BIGINT"
+    if re.fullmatch(r"-?(0|[1-9][0-9]*)\\.[0-9]+", value):
+        return "DOUBLE"
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        try:
+            date.fromisoformat(value)
+            return "DATE"
+        except ValueError:
+            pass
+    return "VARCHAR"
+
+def guess(values, null=("",)):
+    kinds = {kind(v) for v in values if v not in null}
+    if kinds == {"BIGINT", "DOUBLE"}:
+        return "DOUBLE"
+    return kinds.pop() if len(kinds) == 1 else "VARCHAR"`],
+  ["c", "Partial results", "Several cores group their part each, then the parts are merged. Write `partial(rows)`, `merge(a, b)` and `final(p)`. `rows` are pairs `(key, value)`; a value may be `None` (NULL). `final(partial(rows))` is a dict key → `(count, count_values, sum, min, max, avg)`: `count` counts all the rows of the key, `count_values` only those without `None`; the rest ignores `None`, and if there are no values, `sum`, `min`, `max` and `avg` are `None`. `merge` must change neither `a` nor `b`, and the order of merging must not matter. What a partial result looks like is up to you.", `def partial(rows):
+    out = {}
+    for k, v in rows: out.setdefault(k, []).append(v)
+    return {k: sum(v) / len(v) for k, v in out.items()}
+def merge(a, b): return {k: (a.get(k, 0) + b.get(k, 0)) / 2 for k in a | b}
+def final(p): return p`, `import copy, random
+R = [("n", 3), ("s", 5), ("n", None), ("n", 7), ("e", None), ("s", 0)]
+F = {"n": (3, 2, 10, 3, 7, 5.0), "s": (2, 2, 5, 0, 5, 2.5), "e": (1, 0, None, None, None, None)}
+assert final(partial(R)) == F and final(partial([])) == {}
+a, b, c = partial(R[:2]), partial(R[2:3]), partial(R[3:])
+before = copy.deepcopy((a, b, c))
+assert final(merge(merge(a, b), c)) == F == final(merge(c, merge(b, a))) == final(merge(merge(partial([]), a), merge(c, b)))
+assert (a, b, c) == before, "merge must change nothing"
+m = merge(a, partial([])); merge(m, a); assert final(a) == {"n": (1, 1, 3, 3, 3, 3.0), "s": (1, 1, 5, 5, 5, 5.0)} and (a, b, c) == before
+assert final(partial([("x", -4), ("x", 0)])) == {"x": (2, 2, -4, -4, 0, -2.0)}
+rnd = random.Random(1); big = [(rnd.choice("abc"), rnd.choice([None, *range(-9, 9)])) for _ in range(500)]
+parts = [partial(big[i:i + 37]) for i in range(0, 500, 37)]; rnd.shuffle(parts); total = partial([])
+for p in parts: total = merge(total, p)
+assert final(total) == final(partial(big))`, `def combine(x, y):
+    """count, count_values, sum, min, max"""
+    if not x[1] or not y[1]:                      # one side has no values
+        rest = x if x[1] else y
+        return (x[0] + y[0], *rest[1:])
+    return x[0] + y[0], x[1] + y[1], x[2] + y[2], min(x[3], y[3]), max(x[4], y[4])
+
+def merge(a, b):
+    out = dict(a)
+    for key, state in b.items():
+        out[key] = combine(out[key], state) if key in out else state
+    return out
+
+def partial(rows):
+    out = {}
+    for key, v in rows:
+        state = (1, 0, None, None, None) if v is None else (1, 1, v, v, v)
+        out[key] = combine(out[key], state) if key in out else state
+    return out
+
+def final(p):
+    return {k: (*s, s[2] / s[1] if s[1] else None) for k, s in p.items()}`],
+],
+/* == end duckdb-embedded == */
 };
