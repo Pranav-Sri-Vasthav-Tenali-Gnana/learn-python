@@ -539,4 +539,284 @@ async def execute(fields, parent, resolvers, errors, path=()):
     return dict(zip(fields, values))`],
 ],
 /* == end graphql-python == */
+/* == websockets-python == */
+'websockets-python': [
+  ["m", "How does a WebSocket connection begin?", ["With an HTTP GET request that has the header `Upgrade: websocket`","With a UDP packet","With a POST that contains JSON","With a DNS query"], 0, "The server answers 101 Switching Protocols, and then the protocol changes."],
+  ["m", "Which status code does the server send when it accepts the handshake?", ["200","101","204","301"], 1, "Switching Protocols. After that there is no HTTP on this connection any more."],
+  ["m", "What is the main difference between SSE and WebSockets?", ["SSE is encrypted, WebSockets are not","SSE is faster","SSE goes only from the server to the client, a WebSocket in both directions","WebSockets work only on phones"], 2, "For one direction SSE is simpler and reconnects by itself."],
+  ["m", "What ends an event in an SSE stream?", ["A semicolon","The text END","The end of the connection","An empty line"], 3, "So a line break in the data has to become several data: lines."],
+  ["m", "What does the browser send when an EventSource reconnects?", ["The header `Last-Event-ID` with the last number it saw","All events that it has already seen","Nothing","The time of the interruption"], 0, "If you numbered the events, you can deliver what was missed."],
+  ["m", "Why does an auction server need two tasks for each WebSocket?", ["One for text and one for bytes","While one waits for messages from the client, the other must be able to send","One for each processor core","Python demands it"], 1, "`await receive` waits, and a bid of somebody else must not wait with it."],
+  ["m", "What happens in `for ws in clients: await ws.send_text(bid)` if one client has a full buffer?", ["It is skipped","Its message is dropped","All the clients behind it wait","The server ends"], 2, "send waits until the network takes something again."],
+  ["m", "A client’s queue is full, and it is about the current price. What is sensible?", ["Wait until there is space","Double the queue","Block the bidder","Throw away the old prices and keep the newest"], 3, "Nobody needs the old prices any more."],
+  ["m", "A client’s queue is full, and it is a chat. What is sensible?", ["Disconnect; it comes back and fetches what it missed","Drop a message in silence","Make all the others wait","Restart the server"], 0, "No message may be missing without being noticed."],
+  ["m", "What is a ping in a WebSocket good for?", ["It measures the speed of the browser","It finds dead connections and keeps idle ones alive in proxies","It transports small messages","It renews the certificate"], 1, "If no pong comes back in time, the connection is closed."],
+  ["m", "What does the close code 1006 mean?", ["Normal end","Message too large","The connection broke without a farewell; nobody sends this code","The server restarts"], 2, "The browser reports it when it got no close frame."],
+  ["m", "You start four workers, and part of the viewers sees no bids. Why?", ["Uvicorn supports no WebSockets with workers","The bids are too large","The browsers are too old","Each process knows only its own connections"], 3, "A common place such as Redis has to connect the processes."],
+  ["m", "What does Redis Pub/Sub guarantee to a subscriber who is away for a moment?", ["Nothing, the messages of this time are lost","Delivery within a minute","Delivery after the reconnection","Exactly one delivery"], 0, "Redis Streams store entries, Pub/Sub does not."],
+  ["m", "In which order do you connect a new viewer without a gap?", ["Read the state, then subscribe","Subscribe, then read the state, ignore duplicates","Only subscribe","Only read the state"], 1, "Otherwise a bid can slip in between."],
+  ["m", "Why must a WebSocket server check the `Origin` header?", ["For statistics","To choose the language","A foreign page can open the connection, and the cookies of the user come along","Because it is encrypted"], 2, "The CORS rules do not protect WebSockets."],
+  ["m", "Why not `wss://…?token=<token valid for a year>`?", ["Addresses may not contain a question mark","The token would be too long","WebSockets have no addresses","Addresses land in logs"], 3, "Take a ticket that works once and only for some seconds."],
+  ["m", "Why do clients reconnect after a random pause?", ["So that not all return in the same second after a deployment","So that the server does not recognise them","Because the ping needs time","To save battery"], 0, "Otherwise a freshly started server meets a stampede."],
+  ["m", "What is the default for `ping_interval` in the library websockets?", ["1 second","20 seconds","5 minutes","There is no ping"], 1, "And another 20 seconds for the answer."],
+  ["m", "nginx in front of an SSE address passes on the events only after a long time, all at once. Why?", ["SSE does not work with nginx","The events have no number","nginx collects the answer first (buffering)","The browser is waiting"], 2, "`X-Accel-Buffering: no` or `proxy_buffering off`."],
+  ["m", "The state of a parcel changes twice a day. What do you take?", ["A WebSocket","SSE with a ping every 15 seconds","Redis Streams in the browser","Polling every few minutes, with an ETag"], 3, "The simplest thing that is fast enough."],
+  ["o", `import base64, hashlib
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+def accept(key):
+    return base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+
+a = accept("dGhlIHNhbXBsZSBub25jZQ==")
+print(a == accept("dGhlIHNhbXBsZSBub25jZQ=="), len(a), len(base64.b64decode(a)))`, ["True 28 20","False 28 20","True 40 20","True 20 28"], 0, "The same key always gives the same answer: SHA-1 has 20 bytes, 28 characters in base64."],
+  ["o", `def head(size, masked):
+    extra = 0 if size < 126 else 2 if size < 65536 else 8
+    return 2 + extra + (4 if masked else 0)
+
+print(head(40, False), head(40, True), head(1000, False), head(100_000, True))`, ["2 2 4 10","1 5 3 13","2 6 4 14","2 6 2 6"], 2, "Two bytes at least, more for long messages, and four for the mask of the client."],
+  ["o", `def xor(data, mask):
+    return bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+
+mask = b"\\x01\\x02\\x03\\x04"
+print(xor(b"900", mask) == b"900", xor(xor(b"900", mask), mask))`, ["True b'900'","False b'831'","True b'\\x00\\x00\\x00'","False b'900'"], 3, "Applying the mask twice gives the original again. It is no encryption: the mask stands beside it."],
+  ["o", `def event(data, id=None):
+    lines = [] if id is None else [f"id: {id}"]
+    lines += [f"data: {x}" for x in data.split("\\n")]
+    return "\\n".join(lines) + "\\n\\n"
+
+print(repr(event("a\\nb", 7)))`, ["'id: 7\\ndata: a\\ndata: b\\n\\n'","'id: 7\\ndata: a\\nb\\n\\n'","'id: 7\\ndata: a\\n\\ndata: b\\n\\n'","'id: 7 data: a b'"], 0, "Each line of the data gets its own data:, and the empty line ends the event."],
+  ["o", `import asyncio
+q = asyncio.Queue(2)
+for price in (900, 910, 920, 930):
+    if q.full():
+        while not q.empty():
+            q.get_nowait()
+    q.put_nowait(price)
+print([q.get_nowait() for _ in range(q.qsize())])`, ["[900, 910]","[920, 930]","[930]","[910, 920, 930]"], 1, "At 920 it is full, so both old ones go. 930 fits in again."],
+  ["o", `import asyncio
+async def main():
+    got, stuck = [], asyncio.Event()
+    async def send(name, x):
+        if name == "lift":
+            await stuck.wait()
+        got.append(name)
+    async def loop():
+        for name in ("a", "lift", "b"):
+            await send(name, 900)
+    task = asyncio.create_task(loop())
+    for _ in range(5): await asyncio.sleep(0)
+    before = list(got)
+    stuck.set(); await task
+    return before, got
+
+print(await main())`, ["(['a', 'b'], ['a', 'b', 'lift'])","([], ['a', 'lift', 'b'])","(['a'], ['a', 'lift', 'b'])","(['a', 'lift', 'b'], ['a', 'lift', 'b'])"], 2, "b is quick, but it stands behind the slow one in the loop."],
+  ["o", `clients = {"a", "b", "c"}
+try:
+    for c in clients:
+        clients.discard("a"); clients.discard("b"); clients.add("d")
+    print("ok")
+except RuntimeError as e:
+    print(e)`, ["ok","dictionary changed size during iteration","'a'","Set changed size during iteration"], 3, "Somebody joins or leaves while the loop waits. Go over a copy: list(clients)."],
+  ["o", `class Bus:
+    def __init__(self): self.subscribers = []
+    def publish(self, m):
+        for s in self.subscribers: s.append(m)
+
+bus, a, b = Bus(), [], []
+bus.subscribers.append(a)
+bus.publish(1)
+bus.subscribers.append(b)
+bus.publish(2)
+bus.subscribers.remove(a)
+bus.publish(3)
+print(a, b)`, ["[1, 2] [2, 3]","[1, 2, 3] [1, 2, 3]","[1, 2] [1, 2, 3]","[1] [2, 3]"], 0, "Pub/Sub delivers only to those who are listening at this moment."],
+  ["o", `stored = [(41, "x"), (42, "y"), (43, "z")]
+queue = [(43, "z"), (44, "w")]             # arrived after subscribing
+def resume(last):
+    out = []
+    for n, m in stored + queue:
+        if n > last:
+            out.append(m); last = n
+    return out
+
+print(resume(42), resume(0))`, ["['z', 'z', 'w'] ['x', 'y', 'z', 'z', 'w']","['z', 'w'] ['x', 'y', 'z', 'w']","['w'] ['x', 'y', 'z', 'w']","['y', 'z', 'w'] ['x', 'y', 'z', 'w']"], 1, "43 stands in the store and in the queue. The number makes the duplicate harmless."],
+  ["o", `viewers, interval = 5000, 2
+print(viewers // interval, end=" ")
+bids_per_second, collected = 20, 10
+print(viewers * bids_per_second, viewers * collected)`, ["10000 100000 50000","2500 5000 5000","2500 100000 50000","2500 100 500"], 2, "Requests per second when polling; sends per second without and with collecting for 100 ms."],
+  ["o", `ALLOWED = {"https://auction.example"}
+def handshake(headers, tickets):
+    if headers.get("origin") not in ALLOWED: return 1008
+    if tickets.pop(headers.get("ticket"), None) is None: return 1008
+    return "accept"
+
+t = {"t1": "ada"}
+good = {"origin": "https://auction.example", "ticket": "t1"}
+evil = {"origin": "https://evil.example", "ticket": "t1"}
+print(handshake(evil, t), handshake(good, t), handshake(good, t))`, ["1008 accept accept","accept accept 1008","1008 1008 1008","1008 accept 1008"], 3, "The foreign origin is refused before the ticket is used, and a ticket works only once."],
+  ["o", `import asyncio
+async def main():
+    log = []
+    async def read():
+        await asyncio.sleep(0)
+        raise ConnectionError
+    async def write():
+        try: await asyncio.sleep(60)
+        finally: log.append("writer ended")
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(read()); tg.create_task(write())
+    except* ConnectionError:
+        log.append("disconnected")
+    return log
+print(await main())`, ["['disconnected']","['writer ended', 'disconnected']","['disconnected', 'writer ended']","['writer ended']"], 1, "The group ends the writer as soon as the reader fails, and only then goes on."],
+  ["t", "Compare polling, Server-Sent Events and WebSockets. When do you take which?", "With polling the client asks at intervals. It is simple and robust and right for things that change seldom, especially with an ETag. SSE is an HTTP answer that stays open and in which the server sends events; login, proxies and logging work as usual, and the browser reconnects by itself with the last id. It fits prices, notifications, progress and the output of language models. A WebSocket is a channel of its own in both directions with little overhead, for chats, games and common editing. It costs more: reconnection, login, heartbeats and proxies are my business. I begin with the simplest one that is fast enough."],
+  ["t", "How do you send a message to 5,000 WebSocket clients without one slow client holding up the others?", "I never await send in a loop over the clients. Each connection gets a limited queue and a writing task of its own. Publishing only calls put_nowait for each queue, which does not wait, so nobody depends on anybody else. If a queue is full, the client is too slow, and what happens then depends on the content: for prices I throw away the old values and keep the newest, for a chat I disconnect the client, which comes back and fetches the missing messages. A limit is essential, since otherwise dead clients fill the memory. For many messages I collect some for 100 milliseconds."],
+  ["t", "Your WebSocket application works with one worker, but not with four. Why, and what do you do?", "The list of connections lives in the memory of one process. A message that arrives in worker A is given only to the clients of worker A. So I need a connection between the processes: each one subscribes to a channel in Redis, messages are published there, and each process passes them on to its own clients. One subscription per process is enough. Pub/Sub does not store anything, so if no message may be lost I write it to the database or a Redis Stream first and use the message as a hint. Information about who is online also moves to Redis, with an expiry time."],
+  ["t", "A client loses its connection for 30 seconds. How do you make sure that it misses nothing?", "Each message has a rising number. The client remembers the last one and sends it when it reconnects, with SSE that happens automatically by Last-Event-ID. The server first subscribes to the live messages, then reads everything after this number from the store, sends it, and then goes on with the live ones. Because of this order there is no gap, but there may be duplicates, which are recognised by the number. For data where only the last state counts, such as a price, it is simpler: after connecting I send the complete state. The client waits for a random, growing time before it reconnects."],
+  ["t", "How do you secure a WebSocket endpoint?", "CORS does not protect WebSockets, so I compare the Origin header with my own pages before I accept, otherwise a foreign page can use the cookies of a user. For the login I use the cookie or a ticket that was given out by HTTP and is valid once and for a few seconds; I do not put long-lived tokens into the address, because it appears in logs. After that I check the rights for each message, validate the content, and limit the size, the rate and the number of connections per user. The connection is always wss. And if the rights are withdrawn, open connections must be closed."],
+  ["t", "How do you notice that a client is no longer there?", "If the client closes properly, a close frame arrives and receive raises or the loop ends. If the network disappears, TCP reports nothing for a long time. So the server sends a ping regularly, for example every 20 seconds, and closes if no pong comes back in time; the libraries do that by default. The ping also prevents proxies from cutting idle connections. In my code the removal from the hub stands in a finally block, so that it happens in every case. Entries about presence in Redis have an expiry time, because a crashed server cannot sign off its clients."],
+  ["t", "What happens to WebSocket connections during a deployment, and how do you prepare for it?", "All connections of the old server end. It should stop accepting new ones, send a close frame with code 1012 or 1001, and end after a grace period. The clients reconnect, and if they all did it at once, logins and queries would overload the new servers. So they wait for a random time that grows with each attempt. After reconnecting they say what they saw last and get the rest. I replace the servers one after another, so that only a part has to reconnect at a time. And I test this, by restarting a server on purpose while a load test is running."],
+  ["t", "How does SSE work technically, and which traps are there?", "The browser makes an ordinary GET, and the server answers with the type text/event-stream and does not end the answer. Events are blocks of lines with data, event and id, ended by an empty line. If the connection breaks, the EventSource reconnects and sends Last-Event-ID. Traps: proxies that buffer, so I switch that off by a header; idle connections are cut, so I send a comment line regularly; with HTTP/1.1 there are only six connections per host, so HTTP/2 is needed; EventSource cannot set headers, so the login goes by cookie; and line breaks in the data have to be split into several data lines."],
+  ["t", "How do you test code with WebSockets?", "I separate the logic from the connection. The hub with its queues is an ordinary class, and I test it with fake clients: one that gets stuck, one that breaks, one that joins while something is being sent. I check that the others get everything and that the slow one is treated according to the rule. The protocol of my messages gets tests for invalid and unknown types. For the whole way I use the test client of FastAPI or a real server on a free port with a client from the library websockets. And a load test with some thousand connections shows memory, delay and what happens during a restart."],
+  ["t", "How many WebSocket connections can a Python server hold, and what limits it?", "Idle connections are cheap: with asyncio each one costs some tens of kilobytes, so ten thousand per process are realistic if the limit for open files has been raised. What limits is the work: the number of messages times the number of receivers, JSON, compression and TLS, all on one core per process. 5,000 viewers and 20 bids a second are already 100,000 sends. So I encode a message only once, collect several within a short time, send only to those who are interested, switch compression off for small messages, and spread connections over several processes with Redis between them. I measure this with a load test instead of guessing."],
+  ["c", "A hub with queues", "Write the class `Hub(size, latest=False)`. `join()` returns a new `asyncio.Queue(size)` and remembers it, `leave(queue)` forgets it (also if it is unknown). `publish(message)` is **not** async and puts the message into all queues. If a queue is full: with `latest=True` it is emptied first, and then gets only the new message; otherwise the client is removed, its queue is emptied, and gets a single `None` as a sign to end. It returns the number of the queues that got the message.", `import asyncio
+
+class Hub:
+    def __init__(self, size, latest=False):
+        self.queues = []
+    def join(self):
+        self.queues.append(asyncio.Queue())
+        return self.queues[-1]
+    def leave(self, queue):
+        self.queues.remove(queue)
+    def publish(self, message):
+        return 0`, `def drain(q):
+    out = []
+    while not q.empty(): out.append(q.get_nowait())
+    return out
+h = Hub(2)
+a, b = h.join(), h.join()
+assert h.publish(1) == 2 and h.publish(2) == 2
+assert drain(a) == [1, 2]
+assert h.publish(3) == 1, "b was full"
+assert drain(b) == [None] and drain(a) == [3]
+assert h.publish(4) == 1 and b.empty(), "b no longer belongs to it"
+h.leave(b); h.leave(a)
+assert h.publish(5) == 0
+p = Hub(3, latest=True)
+s, f = p.join(), p.join()
+seen = []
+for price in range(900, 950, 10):
+    assert p.publish(price) == 2
+    seen += drain(f)
+assert seen == [900, 910, 920, 930, 940] and drain(s) == [930, 940]`, `import asyncio
+
+class Hub:
+    def __init__(self, size, latest=False):
+        self.size, self.latest, self.queues = size, latest, set()
+
+    def join(self):
+        queue = asyncio.Queue(self.size)
+        self.queues.add(queue)
+        return queue
+
+    def leave(self, queue):
+        self.queues.discard(queue)
+
+    def publish(self, message):
+        reached = 0
+        for queue in list(self.queues):
+            if queue.full():
+                while not queue.empty():
+                    queue.get_nowait()
+                if not self.latest:
+                    self.queues.discard(queue)
+                    queue.put_nowait(None)
+                    continue
+            queue.put_nowait(message)
+            reached += 1
+        return reached`],
+  ["c", "An SSE parser", "Write the class `EventSource`. `feed(text)` gets any piece of the stream and returns the list of the events completed by it, each as `(name, data)`. Lines end with `\\n`, an event with an empty line. `data:` lines are joined with a line break, `event:` sets the name (otherwise \"message\"), `id:` sets `last_id` when the event is complete, lines beginning with `:` are ignored. One blank after the colon is removed. A block without data yields no event (but its id counts). `reset()` throws away what is incomplete, `last_id` stays.", `class EventSource:
+    def __init__(self):
+        self.last_id = None
+    def feed(self, text):
+        return []
+    def reset(self):
+        pass`, `e = EventSource()
+assert e.feed("data: a\\n\\n") == [("message", "a")]
+assert e.feed("event: bid\\nid: 7\\nda") == [] and e.last_id is None, "not complete yet"
+assert e.feed("ta: 900\\n") == [] and e.feed("\\n") == [("bid", "900")] and e.last_id == "7"
+assert e.feed(": ping\\n\\n") == []
+assert e.feed("data: x\\ndata:  y\\ndata:z\\n\\ndata: next\\n\\n") == [("message", "x\\n y\\nz"), ("message", "next")]
+assert e.feed("id: 8\\n\\n") == [] and e.last_id == "8"
+assert e.feed('data: {"a": "b: c"}\\n\\n') == [("message", '{"a": "b: c"}')], "only the first colon separates"
+e.feed("id: 9\\ndata: lost"); e.reset()
+assert e.last_id == "8" and e.feed("data: new\\n\\n") == [("message", "new")]`, `class EventSource:
+    def __init__(self):
+        self.last_id, self.buffer = None, ""
+
+    def feed(self, text):
+        self.buffer += text
+        events = []
+        while "\\n\\n" in self.buffer:
+            block, self.buffer = self.buffer.split("\\n\\n", 1)
+            name, data = "message", []
+            for line in block.split("\\n"):
+                field, _, value = line.partition(":")
+                value = value.removeprefix(" ")
+                if field == "data":
+                    data.append(value)
+                elif field == "event":
+                    name = value
+                elif field == "id":
+                    self.last_id = value
+            if data:
+                events.append((name, "\\n".join(data)))
+        return events
+
+    def reset(self):
+        self.buffer = ""`],
+  ["c", "Go on without a gap", "Write the async generator `follow(store, bus, last)`. `store.after(n)` (async) returns a sorted list of `(number, message)` with number > n. `bus.subscribe()` returns an `asyncio.Queue` with the live messages of the same form, where `None` means the end; `bus.unsubscribe(queue)` ends it. Deliver every message with a number > `last` exactly once and in order, also if one arrives **while** the store is being read. Unsubscribe in every case, also if the consumer stops early.", `async def follow(store, bus, last):
+    for item in await store.after(last):
+        yield item
+    queue = bus.subscribe()
+    while (item := await queue.get()) is not None:
+        yield item`, `import asyncio
+class Bus:
+    def __init__(self): self.queues = []
+    def subscribe(self): q = asyncio.Queue(); self.queues.append(q); return q
+    def unsubscribe(self, q): self.queues.remove(q)
+    def publish(self, m):
+        for q in self.queues: q.put_nowait(m)
+class Store:
+    def __init__(self, bus): self.rows, self.bus = [(41, "a"), (42, "b"), (43, "c")], bus
+    async def after(self, n):
+        await asyncio.sleep(0)
+        self.rows.append((44, "d")); self.bus.publish((44, "d"))      # arrives while reading
+        result = [r for r in self.rows if r[0] > n]
+        self.rows.append((45, "e")); self.bus.publish((45, "e"))      # and one just after
+        self.bus.publish((46, "f")); self.bus.publish(None)
+        return result
+bus = Bus()
+got = [x async for x in follow(Store(bus), bus, 42)]
+assert got == [(43, "c"), (44, "d"), (45, "e"), (46, "f")], got
+assert bus.queues == [], "unsubscribe"
+bus = Bus()
+stream = follow(Store(bus), bus, 0)
+assert await anext(stream) == (41, "a")
+await stream.aclose()
+assert bus.queues == [], "also if the consumer stops early"`, `async def follow(store, bus, last):
+    queue = bus.subscribe()
+    try:
+        for number, message in await store.after(last):
+            last = number
+            yield number, message
+        while (item := await queue.get()) is not None:
+            if item[0] > last:
+                last = item[0]
+                yield item
+    finally:
+        bus.unsubscribe(queue)`],
+],
+/* == end websockets-python == */
 };

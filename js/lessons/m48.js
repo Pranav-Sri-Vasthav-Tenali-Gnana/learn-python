@@ -569,4 +569,327 @@ app.include_router(GraphQLRouter(schema, context_getter=context), prefix="/graph
   cheat: ["Schema: `Query`, `Mutation`, `Subscription`. `str` → `String!`, `Optional[str]` → `String`, snake_case → camelCase.","Resolver = one function per field. Siblings run at the same time. A blocking `def` stops the event loop.","N+1: one list plus one query per entry. Count the queries in a test.","DataLoader: `load(key)` collects, one batch per round of the loop. Same length, same order as the keys.","Loaders and user belong in the context, new for each request. After a change: `clear(key)`.","Errors: unexpected → `errors` (with `MaskErrors`), expected → a union type. Null climbs up to a nullable field.","Limits: depth, aliases, tokens, page size, cost, time. Own apps: persisted queries.","Rights at the object or field, not at the entrance: there are many ways to each object."],
 }),
 /* == end graphql-python == */
+/* == websockets-python == */
+'websockets-python': lesson({
+  min: 36,
+  learn: ["Explain how a WebSocket begins and what travels through it","Read and write at the same time on one connection","Send to thousands of clients without waiting for the slowest one","Notice dead connections and close politely","Use Server-Sent Events when only the server speaks","Spread messages over several servers with Redis and survive a reconnect"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cl","The browser","globe","watches the auction"],["conn","The connection","plug","stays open"],["hub","The hub","server","knows who is watching"],["bus","Redis","db","connects the servers"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The auction", h: "How does the browser learn of a new bid?", 
+      p: ["An auction house shows a painting, and 5,000 people watch the price. HTTP works in one direction: the browser asks, the server answers. So the page asks every two seconds: “Anything new?” That is 2,500 requests a second, and nearly all answers are “no”. Each one carries cookies and headers of a kilobyte, goes through login and database, and the price is still up to two seconds late. In the last seconds of an auction that is an eternity.",
+          "What is needed is a connection that stays open, on which the server can speak when it has something to say. There are two standards for it. A **WebSocket** is a channel in both directions. **Server-Sent Events**, SSE for short, are an HTTP answer that never ends, from the server to the browser only. Both are easy to start in Python. The difficult part comes afterwards: slow clients, dead connections, several servers, and messages that get lost while somebody rides through a tunnel."],
+      c: ["key","Polling asks in vain most of the time and is late all the same. An open connection lets the server speak."], on: ["cl"], o: {"mem":{"l":"The auction","c":["5,000 viewers ask every 2 s","2,500 requests a second","almost every answer is “nothing new”"],"hl":[2]}},
+      f: [["cl","mem","good","2,500 requests a second"]], note: "setInterval(() => fetch(\"/price\"), 2000)   // the version that we replace", m: ["5,000 viewers ask every 2 s","2,500 requests a second","almost every answer is “nothing new”"] },
+    { tag: "THEORY", n: "The handshake", h: "How does a WebSocket begin?", 
+      p: ["It begins as an ordinary HTTP request: `GET /auction/7` with the headers `Upgrade: websocket` and `Sec-WebSocket-Key`, a random text. The server answers with `101 Switching Protocols` and a value that it calculates from the key: the key plus a fixed text from the standard, then SHA-1, then base64. This is not a protection against attackers. It only proves that the other side really knows WebSockets and is not some old proxy that answers anything.",
+          "From then on the same TCP connection no longer carries HTTP. That has consequences for everything in between. Proxies must be told to pass on the `Upgrade` header, in nginx with `proxy_http_version 1.1` and two header lines. Your middleware for HTTP sees only the first request. And because it begins as HTTP, cookies come along, and login is possible exactly here, before you accept. Always use `wss://`, so with TLS: many company proxies break the unencrypted version."],
+      c: ["key","An HTTP request with `Upgrade`, answered with 101. Afterwards it is a different protocol on the same connection."], on: ["conn"], o: {"mem":{"l":"The handshake","c":["Sec-WebSocket-Key from the browser","key + fixed text, SHA-1, base64","Sec-WebSocket-Accept, status 101"],"hl":[2]}},
+      f: [["conn","mem","good","key + fixed text, SHA-1, base64"]], note: "base64(sha1(key + \"258EAFA5-E914-47DA-95CA-C5AB0DC85B11\"))", m: ["Sec-WebSocket-Key from the browser","key + fixed text, SHA-1, base64","Sec-WebSocket-Accept, status 101"] },
+    { tag: "THEORY", n: "Frames", h: "What travels over the line?", 
+      p: ["TCP delivers a stream of bytes without borders. WebSocket puts **messages** on top of it: each one is a *frame* with a small head. The first byte says whether it is text, bytes, a ping, a pong or the end. Then comes the length: up to 125 it fits into seven bits, for larger ones two or eight more bytes follow. A bid of 40 bytes costs 42 on the wire, instead of a kilobyte of headers for each question. That is the real saving.",
+          "Everything that the client sends is *masked*: combined by XOR with four random bytes that stand beside it. It is no encryption, but prevents that a malicious page makes a proxy believe that a frame is an HTTP answer. You need not program any of this; the library does it. But you must know one thing: a message arrives whole or not at all, and in order. What it **means**, you decide yourself. So give every message a field `type` from the first day on."],
+      c: ["key","Messages with a head of 2 to 14 bytes, whole and in order. The meaning is yours: give each one a `type`."], on: ["conn"], o: {"mem":{"l":"Frames","c":["{\"type\": \"bid\", \"amount\": 900}","30 bytes of text","32 bytes on the wire, 36 from the client"],"hl":[2]}},
+      f: [["conn","mem","good","30 bytes of text"]], note: "81 1e 7b 22 …   # text, 30 bytes", m: ["{\"type\": \"bid\", \"amount\": 900}","30 bytes of text","32 bytes on the wire, 36 from the client"] },
+    { tag: "CONCEPT", n: "Two directions", h: "How do you read and write at once?", 
+      p: ["The usual example is an endless loop: receive a message, send an answer. It is an echo, and nothing more. In the auction the server has to speak although this client says nothing, and `await receive_text()` waits. So you need **two tasks per connection**: one reads what comes from the client, the other sends what is there for it. A `TaskGroup` holds them together: when one ends, because the browser was closed, the other has to be ended as well.",
+          "In FastAPI it is `@app.websocket(\"/auction/{id}\")`, and you call `await ws.accept()` first. When the client leaves, `receive` raises `WebSocketDisconnect`; this is no error but the normal end. Put the farewell into `finally`, otherwise the hub still knows connections that have long been gone. The library **websockets**, version 17 at the end of 2026, is the choice without a web framework: `async for message in ws` ends by itself when the other side closes. Both need an asyncio program without blocking calls."],
+      c: ["key","One task reads, one writes, and they end together. Sign off in `finally`."], on: ["hub"], o: {"mem":{"l":"Two directions","c":["await ws.receive_text() waits","a new bid comes from somebody else","without a second task nobody is told"],"hl":[2]}},
+      f: [["hub","mem","good","a new bid comes from somebody else"]], note: "async with asyncio.TaskGroup() as tg: tg.create_task(read()); tg.create_task(write())", m: ["await ws.receive_text() waits","a new bid comes from somebody else","without a second task nobody is told"] },
+    { tag: "PROBLEM", n: "The slowest one", h: "Why do all of them wait for a phone?", 
+      p: ["The first version of the hub is a set of connections and a loop: `for ws in clients: await ws.send_text(bid)`. With ten colleagues in the office it works. Then somebody watches on a phone in a lift. The network takes nothing any more, the buffer of the system is full, and `await send` **waits**. It waits in the middle of the loop. The 4,000 people behind it in the set get no more bids, because one phone is slow.",
+          "Two more bugs are hidden in these two lines. If a connection breaks, `send` raises, and the loop ends, so the rest get nothing. And while the loop waits, somebody new joins, the set changes, and Python says `RuntimeError: Set changed size during iteration`. `asyncio.gather` over all of them solves the order, but the caller still waits for the slowest, and the next bid cannot be sent until then. The mistake is deeper: the one who bids must not depend on those who watch."],
+      c: ["warn","`await send` in a loop over the clients makes everybody wait for the slowest one, and one error ends it for all."], bad: ["hub"], o: {"mem":{"l":"The slowest one","c":["5,000 clients, one in a lift","for ws in clients: await ws.send_text(bid)","4,000 people see an old price"],"hl":[2]}},
+      f: [["hub","mem","bad","for ws in clients: await ws.send_text(bid)"]], note: "RuntimeError: Set changed size during iteration", m: ["5,000 clients, one in a lift","for ws in clients: await ws.send_text(bid)","4,000 people see an old price"] },
+    { tag: "SOLUTION", n: "A queue for each", h: "How do you separate them?", 
+      p: ["Each client gets a small `asyncio.Queue(maxsize=100)` and a writing task of its own. Publishing means: put the message into each queue with `put_nowait`. That never waits, 5,000 queues take a few milliseconds, and nobody hinders anybody. The writer takes from its queue and sends as fast as its client can. A slow phone now fills only its own queue. The size matters: a queue without a limit collects for a dead client until the memory is full.",
+          "What happens when one is full? It depends on the content. For a **price** only the last value counts: throw away the old ones and put in the new one. For a **chat** nothing may be missing: disconnect the client, it comes back and fetches what it missed. Never simply drop a message in silence. The library websockets has a ready function `broadcast(connections, message)`, which does not wait either; but it lets the buffers of slow clients grow until the ping fails, so it suits small messages."],
+      c: ["key","A limited queue and a writer for each client. When full: the newest value wins, or disconnect."], on: ["hub"], o: {"mem":{"l":"A queue for each","c":["queue of 100 is full","price: keep only the newest; chat: disconnect","nobody else notices"],"hl":[2]}},
+      f: [["hub","mem","good","price: keep only the newest; chat: disconnect"]], note: "queue.put_nowait(message)   # never waits; QueueFull says: too slow", m: ["queue of 100 is full","price: keep only the newest; chat: disconnect","nobody else notices"] },
+    { tag: "CONCEPT", n: "Is anybody there?", h: "How do you notice a dead connection?", 
+      p: ["If somebody closes the browser, the server hears it at once. If the phone loses its network, it hears **nothing**: TCP only notices when something is sent, and then after minutes. So your hub thinks that 8,000 people are watching when it is 5,000. That is what *ping* and *pong* are for: every 20 seconds the server sends a tiny frame, and if no answer comes within 20 seconds, it closes. Browser and library do this by themselves; `websockets` and Uvicorn both have 20 seconds as the default.",
+          "The ping is useful for a second reason: proxies and load balancers cut connections on which nothing happens, often after 60 seconds. When you close, give a code. `1000` is the normal end, `1008` means against the rules, for example not logged in, `1011` an error in the server, `1012` a restart. You never send `1006`: the browser reports it when the connection broke without any farewell. The codes from 4000 to 4999 are free for your own meanings."],
+      c: ["key","Ping every 20 seconds finds dead connections and keeps proxies awake. Close with a code that says why."], on: ["conn"], o: {"mem":{"l":"Is anybody there?","c":["phone without network","no pong for 20 s","the server closes, the hub forgets it"],"hl":[2]}},
+      f: [["conn","mem","good","no pong for 20 s"]], note: "await ws.close(code=1008, reason=\"not logged in\")", m: ["phone without network","no pong for 20 s","the server closes, the hub forgets it"],
+      table: [["Code","Meaning"],["1000, 1001","normal end, page left"],["1006","broke off, never sent by anybody"],["1008","against the rules"],["1011, 1012","server error, restart"],["4000 to 4999","yours"]] },
+    { tag: "CONCEPT", n: "Server-Sent Events", h: "What if only the server speaks?", 
+      p: ["Most viewers do not bid, they only watch. For them half a WebSocket is enough, and this is SSE: an ordinary HTTP answer with the type `text/event-stream` that does not end. Each event is a few lines, `event: bid`, `id: 42`, `data: {\"amount\": 900}`, and an **empty line** ends it. In the browser two lines suffice: `new EventSource(\"/auction/7/events\")` and a listener. If the connection breaks, the browser reconnects **by itself** and sends the last number in the header `Last-Event-ID`.",
+          "In Python it is an asynchronous generator; FastAPI has had `EventSourceResponse` built in since 0.135, before that one took the package `sse-starlette`. Because it is HTTP, login, compression, logging and proxies work as ever. The traps: proxies that collect the answer before passing it on, so send `X-Accel-Buffering: no` for nginx; a comment line `: ping` every 15 seconds; and without HTTP/2 a browser allows only six connections per host, which seven tabs exceed. Answers of language models come in this way too."],
+      c: ["key","SSE is an HTTP answer that does not end, with automatic reconnection. For one direction it is the simpler tool."], on: ["cl"], o: {"mem":{"l":"Server-Sent Events","c":["the server has a bid","id: 42, data: …, empty line","the browser gets an event, and remembers 42"],"hl":[2]}},
+      f: [["cl","mem","good","id: 42, data: …, empty line"]], note: "id: 42 · data: {\"amount\": 900} · then an empty line", m: ["the server has a bid","id: 42, data: …, empty line","the browser gets an event, and remembers 42"], hub: [["rest","websockets-sse"],["sys","realtime-push"]] },
+    { tag: "CONCEPT", n: "Several servers", h: "How does the bid reach the other half?", 
+      p: ["A hub in memory knows only the connections of **its own process**. As soon as you start four workers or a second machine, a bid that arrives at server A never reaches the viewers at server B. In tests with one worker everything works, in production a part of the people sees nothing. So the servers need a common place. The simplest is **Redis Pub/Sub**: every server subscribes to the channel `auction:7`, a bid is published there, and each server hands it on to its own clients.",
+          "One subscription per server and auction is enough, not one per client. Mind the promise that Pub/Sub makes: none. Who is not listening at this moment never gets the message, not even one second later. If nothing may be missing, take a **Redis Stream**, which stores the entries with numbers, or write to the database first and send only the hint. Keep state such as “who is online” in Redis too, with an expiry time, because a crashed server cannot sign anybody off."],
+      c: ["key","Memory belongs to one process. Pub/Sub connects the servers but stores nothing; a stream does."], on: ["bus"], o: {"mem":{"l":"Several servers","c":["bid at server A, viewer at server B","PUBLISH auction:7","every server passes it on to its own clients"],"hl":[2]}},
+      f: [["bus","mem","good","PUBLISH auction:7"]], note: "await redis.publish(f\"auction:{id}\", message)", m: ["bid at server A, viewer at server B","PUBLISH auction:7","every server passes it on to its own clients"] },
+    { tag: "PROBLEM", n: "The tunnel", h: "What is missing after a reconnect?", 
+      p: ["Every long connection breaks: tunnel, lift, sleeping laptop, and at the latest your next deployment, which cuts all 5,000 at once. Two things go wrong then. First, everybody returns in the same second, with login and database queries: a stampede on a server that has just started. So clients wait a random and growing time. The iterator form `async for ws in connect(url)` of `websockets` does this by itself; in the browser you write it yourself for a WebSocket, while EventSource has it built in.",
+          "Second, the messages in between are **gone**. For the auction there is a simple solution: after connecting, the server first sends the whole current state and then the changes. Subscribe **before** you read the state, or else a bid slips in between. For a chat number the messages; the client says “I have up to 42”, and gets the rest from the database or a stream. Then some may arrive twice, so ignore numbers that you already know. Never build on the hope that the connection holds."],
+      c: ["warn","Connections break, all at once during a deployment. Reconnect with a random pause, and begin with the state or the last number."], bad: ["conn"], o: {"mem":{"l":"The tunnel","c":["last number was 42, reconnect","subscribe, then send 43, 44 … from the store","nothing missing, duplicates ignored"],"hl":[2]}},
+      f: [["conn","mem","bad","subscribe, then send 43, 44 … from the store"]], note: "?since=42   or the header Last-Event-ID: 42", m: ["last number was 42, reconnect","subscribe, then send 43, 44 … from the store","nothing missing, duplicates ignored"] },
+    { tag: "CONCEPT", n: "Who may listen?", h: "How do you protect it?", 
+      p: ["The rule that a page may only call its own server, CORS, does **not** apply to WebSockets. A foreign page can open a connection to you, and the browser of the victim sends the cookie along. So compare the `Origin` header with a list of your own pages before you accept; the library has the parameter `origins`. A browser cannot set an `Authorization` header here either. Do not put a long-lived token into the address, since it lands in every log. Give out a ticket by HTTP that works once and for 30 seconds.",
+          "Being logged in is not enough. Each message needs the question whether this person may do *this*: join this auction, bid this amount. Check the content with Pydantic as you do for any request. Set a maximum size, a limit for messages per second and for connections per user, because an open connection is cheap for the attacker. And rights can end while the connection lives: the account is blocked, but the socket has been open since yesterday. Check again from time to time, or close it on purpose."],
+      c: ["key","Check `Origin`, a ticket instead of a token in the address, rights for each message, and limits."], on: ["cl"], o: {"mem":{"l":"Who may listen?","c":["evil.example opens wss://auction…","the cookie of the victim comes along","Origin is not in the list: refused"],"hl":[2]}},
+      f: [["cl","mem","good","the cookie of the victim comes along"]], note: "if ws.headers.get(\"origin\") not in ALLOWED: await ws.close(1008)", m: ["evil.example opens wss://auction…","the cookie of the victim comes along","Origin is not in the list: refused"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "Polling, SSE or WebSocket?", 
+      p: ["**Polling** every 30 seconds is not shameful: for the state of a parcel it is the best solution, simple and robust, and with an ETag it is cheap too. **SSE** if the server speaks often and the client seldom; it can always use an ordinary POST. News, prices, progress bars, answers of a language model. **WebSocket** if both speak often and quickly: chat with typing display, games, editing a document together. Many projects take a WebSocket and use it in one direction only, and pay for reconnection, login and proxies without need.",
+          "Calculate the operation. An idle connection costs some 10 to 50 kilobytes in Python, so ten thousand per process are possible; the limit is rather the number of messages. 5,000 viewers times 20 bids a second are 100,000 sends, too much for one process, so collect bids for 100 milliseconds. The limit for open files, `ulimit -n`, has to be raised. And balancers distribute connections and not messages, so after scaling up the new server is empty at first. There are also services that take all this away from you, such as Ably or Pusher."],
+      c: ["key","Polling for seldom, SSE for one direction, WebSocket for both. Then count sends, not connections."], on: ["hub"], o: {"mem":{"l":"Which one?","c":["5,000 viewers × 20 bids per second","100,000 sends","collect for 100 ms: 50,000 at most"],"hl":[2]}},
+      f: [["hub","mem","good","100,000 sends"]], note: "price of a parcel: poll. Ticker: SSE. Chat: WebSocket.", m: ["5,000 viewers × 20 bids per second","100,000 sends","collect for 100 ms: 50,000 at most"], hub: [["fast","websockets"],["fast","streaming-sse"]] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Take the simplest thing that is fast enough: polling, then SSE, then WebSocket. Two tasks per connection, one reads and one writes. Each client has a limited queue, and you decide beforehand what happens when it is full. Pings find the dead. Several processes need Redis between them. Every connection breaks, so begin after a reconnect with the state or the last number, and spread the return over time. Check origin, login and rights for every message.",
+          "In the auction the viewers get SSE now, and the 40 bidders a WebSocket. A bid goes into the database, then through Redis to all servers, and from there into 5,000 queues. The phone in the lift gets only the newest price when it is back, and nobody waits for it. The auction house now also wants to tell the **bank** and the shipping company when a painting is sold. These are not browsers but other servers. How you call them reliably is the next lesson."],
+      c: ["key","Simple before clever, a queue per client, Redis between the servers, and a plan for every broken connection."], on: ["bus"], o: {"mem":{"l":"The rules","c":["one phone in the lift, 4,999 others","a queue per client, the newest wins","all see the price at once"],"hl":[2]}},
+      f: [["bus","mem","good","a queue per client, the newest wins"]], note: "SSE for watching, WebSocket for bidding, Redis in between", m: ["one phone in the lift, 4,999 others","a queue per client, the newest wins","all see the price at once"] },
+  ],
+  code: { title: 'PYTHON', name: "frames.py", src: `import base64, hashlib, struct
+
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"                  # the same for the whole world, from RFC 6455
+
+def accept(key):
+    return base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+
+TEXT, CLOSE, PING, PONG = 1, 8, 9, 10
+
+def xor(data, mask):
+    return bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+
+def encode(opcode, payload, mask=None):
+    size, bit = len(payload), 128 if mask else 0
+    head = bytes([128 | opcode])                                # 128: this is the last part of the message
+    if size < 126: head += bytes([bit | size])
+    elif size < 65536: head += bytes([bit | 126]) + struct.pack(">H", size)
+    else: head += bytes([bit | 127]) + struct.pack(">Q", size)
+    return head + (mask + xor(payload, mask) if mask else payload)
+
+def decode(data):
+    """-> (opcode, payload, rest), or None if the frame is not complete yet"""
+    if len(data) < 2: return None
+    opcode, masked, size, at = data[0] & 15, data[1] & 128, data[1] & 127, 2
+    for marker, form, extra in (126, ">H", 2), (127, ">Q", 8):
+        if size == marker:
+            if len(data) < at + extra: return None
+            size, at = struct.unpack_from(form, data, at)[0], at + extra
+            break
+    mask = data[at:at + 4] if masked else None
+    at += 4 if masked else 0
+    if len(data) < at + size: return None
+    payload = data[at:at + size]
+    return opcode, xor(payload, mask) if masked else payload, data[at + size:]
+
+print("101 Switching Protocols, accept:", accept("dGhlIHNhbXBsZSBub25jZQ=="))
+
+bid = b'{"type": "bid", "amount": 900}'
+server, client = encode(TEXT, bid), encode(TEXT, bid, mask=b"\\x01\\x02\\x03\\x04")
+print("from the server:", len(server), "bytes, begins", server[:4].hex(" "))
+print("from the client:", len(client), "bytes, readable:", b"bid" in client)
+for size in 125, 126, 70_000: print(f"{size:6} bytes of content: head of {len(encode(TEXT, b'x' * size)) - size}")
+
+# TCP knows no borders: two and a half frames arrive in one piece
+stream = client + encode(PING, b"") + server[:10]
+while frame := decode(stream):
+    opcode, payload, stream = frame
+    print("frame", opcode, payload)
+print("still waiting for the rest of", len(stream), "bytes")`, out: `101 Switching Protocols, accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+from the server: 32 bytes, begins 81 1e 7b 22
+from the client: 36 bytes, readable: False
+   125 bytes of content: head of 2
+   126 bytes of content: head of 4
+ 70000 bytes of content: head of 10
+frame 1 b'{"type": "bid", "amount": 900}'
+frame 9 b''
+still waiting for the rest of 10 bytes
+` },
+  codes: [{ title: 'PYTHON', name: "hub.py", src: `import asyncio
+
+class Client:
+    """Stands for a connection. \`stuck\`: the phone in the lift, send() waits."""
+    def __init__(self, name): self.name, self.got, self.free = name, [], asyncio.Event(); self.free.set()
+    async def send(self, message):
+        await self.free.wait()
+        self.got.append(message)
+
+async def naive(clients, message):
+    for client in clients: await client.send(message)            # everybody behind the slow one waits
+
+class Hub:
+    def __init__(self, size, full): self.size, self.full, self.members = size, full, {}
+
+    async def serve(self, client):
+        """Runs as long as the client is connected."""
+        queue = self.members[client] = asyncio.Queue(self.size)
+        try:
+            while (message := await queue.get()) is not None: await client.send(message)
+        finally:
+            self.members.pop(client, None)                        # sign off, whatever happens
+
+    def publish(self, message):                                   # no await: it cannot be held up
+        for client, queue in list(self.members.items()):
+            try: queue.put_nowait(message)
+            except asyncio.QueueFull: self.full(self, client, queue, message)
+
+def newest_wins(hub, client, queue, message):                     # for a price
+    while not queue.empty(): queue.get_nowait()
+    queue.put_nowait(message)
+
+def disconnect(hub, client, queue, message):                      # for a chat: come back and fetch the rest
+    del hub.members[client]
+    while not queue.empty(): queue.get_nowait()
+    queue.put_nowait(None)
+
+async def rest():                                                 # let all the others run
+    for _ in range(20): await asyncio.sleep(0)
+
+async def main():
+    fast, slow, last = Client("fast"), Client("slow"), Client("last")
+    slow.free.clear()
+    task = asyncio.create_task(naive([fast, slow, last], 900))
+    await rest()
+    print("naive loop:  ", {c.name: c.got for c in (fast, slow, last)})
+    task.cancel()
+
+    for rule in newest_wins, disconnect:
+        clients = fast, slow, last = Client("fast"), Client("slow"), Client("last")
+        slow.free.clear()
+        hub = Hub(2, rule)
+        async with asyncio.TaskGroup() as group:
+            for client in clients: group.create_task(hub.serve(client))
+            await rest()
+            for bid in range(900, 960, 10):
+                hub.publish(bid)
+                await rest()
+            during = {c.name: len(c.got) for c in clients}
+            slow.free.set()                                       # the lift opens
+            await rest()
+            print(f"{rule.__name__:12} during: {during}, the slow one in the end: {slow.got}, members: {len(hub.members)}")
+            for queue in hub.members.values(): queue.put_nowait(None)
+
+await main()`, out: `naive loop:   {'fast': [900], 'slow': [], 'last': []}
+newest_wins  during: {'fast': 6, 'slow': 0, 'last': 6}, the slow one in the end: [900, 950], members: 3
+disconnect   during: {'fast': 6, 'slow': 0, 'last': 6}, the slow one in the end: [900], members: 2
+` }, { title: 'PYTHON', name: "sse.py", src: `import json
+
+def event(data, *, id=None, name=None):
+    """One event: lines, and an empty line at the end."""
+    lines = []
+    if name: lines.append(f"event: {name}")
+    if id is not None: lines.append(f"id: {id}")
+    lines += [f"data: {line}" for line in data.split("\\n")]        # a line break must not end the event
+    return "\\n".join(lines) + "\\n\\n"
+
+class Browser:
+    """What EventSource does: parse, remember the number, send it along when reconnecting."""
+    def __init__(self): self.last_id, self.seen, self.buffer = None, [], ""
+    def receive(self, chunk):
+        self.buffer += chunk
+        while "\\n\\n" in self.buffer:
+            block, self.buffer = self.buffer.split("\\n\\n", 1)
+            data, name = [], "message"
+            for line in block.split("\\n"):
+                field, _, value = line.partition(":")
+                value = value.removeprefix(" ")
+                if field == "data": data.append(value)
+                elif field == "event": name = value
+                elif field == "id": self.last_id = value
+                # a line that begins with ":" has an empty field name: a comment, ignored
+            if data: self.seen.append((name, "\\n".join(data)))
+    def broken(self): self.buffer = ""                              # half an event is thrown away
+
+HISTORY = [(n, {"amount": 890 + 10 * n}) for n in range(1, 6)]
+def stream(last_event_id=None):
+    since = int(last_event_id or 0)
+    yield ": hello\\n\\n"
+    for number, bid in HISTORY:
+        if number > since: yield event(json.dumps(bid), id=number, name="bid")
+
+browser = Browser()
+wire = "".join(stream())
+print(wire[:58])
+browser.receive(wire[:115])                                         # the tunnel begins in the middle of an event
+browser.broken()
+print("before the tunnel:", browser.seen, "last id", browser.last_id)
+for chunk in stream(browser.last_id): browser.receive(chunk)        # header Last-Event-ID
+print("afterwards:       ", [json.loads(d)["amount"] for _, d in browser.seen], "last id", browser.last_id)
+browser.receive(event("two\\nlines"))
+print(browser.seen[-1])`, out: `: hello
+
+event: bid
+id: 1
+data: {"amount": 900}
+
+event: bi
+before the tunnel: [('bid', '{"amount": 900}'), ('bid', '{"amount": 910}')] last id 2
+afterwards:        [900, 910, 920, 930, 940] last id 5
+('message', 'two\\nlines')
+` }, { title: 'PYTHON', name: "auction.py", norun: true, src: `import asyncio, json
+from contextlib import asynccontextmanager
+import redis.asyncio as redis
+from fastapi import Depends, FastAPI, Header, WebSocket, WebSocketDisconnect
+from fastapi.sse import EventSourceResponse, ServerSentEvent           # FastAPI 0.135 and later
+from pydantic import BaseModel, PositiveInt, ValidationError
+
+ALLOWED = {"https://auction.example"}
+class Bid(BaseModel): amount: PositiveInt
+
+class Hub:
+    """The connections of THIS process. Redis connects the processes."""
+    def __init__(self, client): self.redis, self.queues = client, {}
+    @asynccontextmanager
+    async def watch(self, auction: int):
+        queue = asyncio.Queue(100)
+        self.queues.setdefault(auction, set()).add(queue)
+        try: yield queue
+        finally: self.queues[auction].discard(queue)
+    async def listen(self):                                            # one subscription per process
+        async with self.redis.pubsub() as channel:
+            await channel.psubscribe("auction:*")
+            async for message in channel.listen():
+                if message["type"] != "pmessage": continue
+                bid = json.loads(message["data"])
+                for queue in list(self.queues.get(bid["auction"], ())):
+                    while queue.full(): queue.get_nowait()             # a price: the newest wins
+                    queue.put_nowait(bid)
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.hub = Hub(redis.from_url("redis://localhost"))
+    listener = asyncio.create_task(app.state.hub.listen())
+    yield
+    listener.cancel()
+app = FastAPI(lifespan=lifespan)
+
+@app.get("/auction/{auction}/events", response_class=EventSourceResponse)   # viewers: SSE
+async def events(auction: int, repo=Depends(get_repo), last_event_id: int = Header(0)):
+    async with app.state.hub.watch(auction) as queue:                  # subscribe first …
+        for bid in await repo.bids_since(auction, last_event_id):      # … then read what is stored
+            last_event_id = bid["id"]
+            yield ServerSentEvent(data=bid, event="bid", id=str(bid["id"]))
+        while True:
+            bid = await queue.get()
+            if bid["id"] > last_event_id:                              # it may come twice
+                yield ServerSentEvent(data=bid, event="bid", id=str(bid["id"]))
+
+@app.websocket("/auction/{auction}")                                   # bidders: WebSocket
+async def bidding(ws: WebSocket, auction: int, ticket: str, repo=Depends(get_repo)):
+    user = await repo.use_ticket(ticket)                               # works once, for 30 seconds
+    if ws.headers.get("origin") not in ALLOWED or user is None:
+        return await ws.close(1008)
+    await ws.accept()
+    async with app.state.hub.watch(auction) as queue:
+        async def write():
+            while True: await ws.send_json(await queue.get())
+        writer = asyncio.create_task(write())
+        try:
+            async for text in ws.iter_text():                          # ends when the browser leaves
+                try: bid = await repo.place_bid(auction, user, Bid.model_validate_json(text).amount)
+                except (ValidationError, repo.TooLow) as error:
+                    await ws.send_json({"type": "refused", "why": type(error).__name__})
+                else: await app.state.hub.redis.publish(f"auction:{auction}", json.dumps(bid))
+        finally: writer.cancel()` }],
+  quiz: [["Why is `for ws in clients: await ws.send_text(x)` a bad idea?",["Sets have no order","send_text works only once","One slow client makes all the following ones wait"],2,"Give each client a limited queue and a writing task of its own."],["Only the server sends, and the browser should reconnect by itself. What do you take?",["Server-Sent Events","A WebSocket","Polling every 100 ms"],0,"EventSource reconnects by itself and sends the last id along."],["What does Redis Pub/Sub do with a message while a server is restarting?",["It keeps it for a minute","This server never gets it","It sends it twice"],1,"Pub/Sub stores nothing. Use a stream or read the state again."]],
+  cheat: ["Polling: seldom. SSE: server → browser, reconnects by itself. WebSocket: both directions, often.","Handshake: HTTP GET with `Upgrade`, answer 101. Then frames: whole messages, in order.","One reading and one writing task per connection. Sign off in `finally`.","One `Queue(maxsize=…)` per client, `put_nowait`. Full: the newest wins (price) or disconnect (chat).","Ping every 20 s finds dead connections. Codes: 1000 end, 1008 rules, 1011 error, 1012 restart.","SSE: `id:`, `event:`, `data:`, empty line. `Last-Event-ID`, `X-Accel-Buffering: no`, HTTP/2.","Several processes: Redis Pub/Sub (stores nothing) or Streams. Subscribe first, then read the state.","Check `Origin`, a one-time ticket, rights and size of each message."],
+}),
+/* == end websockets-python == */
 };
