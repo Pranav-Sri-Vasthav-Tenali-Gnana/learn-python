@@ -522,4 +522,284 @@ def pivot(rows, index, columns, values):
     return list(out.values())`],
 ],
 /* == end matplotlib-seaborn == */
+/* == interactive-dashboards == */
+'interactive-dashboards': [
+  ["m", "What is a Plotly figure in Python?", ["A PNG in memory","A description with data and layout that becomes JSON","A piece of JavaScript code","A Matplotlib figure with a mouse"], 1, "plotly.js draws it in the browser."],
+  ["m", "Who does the zooming in a chart that was saved with `write_html`?", ["The browser, without any server","A Python process in the background","The Plotly company’s server","Nobody, it is a still picture"], 0, "The library and the data are in the file."],
+  ["m", "What can a reader of such an HTML file find in it?", ["Only the pixels","Only the title and the axes","Nothing without a password","All the values that were given to the figure, also the hover data"], 3, "So never pass columns that must not be seen."],
+  ["m", "What happens in Streamlit when a user changes a selectbox?", ["Only the chart below it is drawn","The page is loaded from the disk","The whole script runs again from top to bottom","A callback must be registered, otherwise nothing"], 2, "The widget then returns the new value."],
+  ["m", "A counter in a normal variable never gets beyond 1. Why?", ["Buttons work only once","Each run starts the script anew and sets it to 0","Streamlit rounds numbers","The cache holds it"], 1, "Use `st.session_state`."],
+  ["m", "What does `st.session_state` survive?", ["Further runs in the same tab","Reloading the page","A restart of the server","Changing to another computer"], 0, "What must last belongs into a database."],
+  ["m", "When do you use `st.cache_resource` instead of `st.cache_data`?", ["For large tables","For texts","For data that changes every second","For connections and models that exist once and must not be copied"], 3, "All users get the same object, so it must be thread-safe."],
+  ["m", "Why does `cache_data` hand out a copy?", ["To save memory","Because pickling is faster","So that a change by one user does not alter the table of the others","Python requires it"], 2, "With `cache_resource` such a change would be visible to all."],
+  ["m", "What does the underscore in `def rides(_engine, station)` mean under `@st.cache_data`?", ["The argument is private to the class","The argument is not part of the key, since it cannot be hashed","The argument is optional","The argument is deleted after the call"], 1, "The key consists of the other arguments."],
+  ["m", "Five input fields shall start only one run. What do you use?", ["`st.form` with `st.form_submit_button`","`st.cache_data`","Five fragments","`time.sleep`"], 0, "Within a form changes wait for the button."],
+  ["m", "What does `@st.fragment` do?", ["It splits the script into files","It runs the function in another process","It hides a part of the page","An interaction within it runs only this function again"], 3, "With `run_every` it also renews itself."],
+  ["m", "What runs in Dash when an input changes?", ["The whole program","All callbacks","The callbacks that have this input, and those that depend on their outputs","Only the JavaScript in the browser"], 2, "The dependencies form a graph."],
+  ["m", "What is `State` in a Dash callback good for?", ["It stores data on the server","Its value is sent along but does not start the callback","It is the old name of `Input`","It marks an output that does not change"], 1, "For form fields that count only when the button is pressed."],
+  ["m", "Why is a global variable that a callback writes to an error in Dash?", ["All users of a process share it, and other processes do not know it","Dash deletes global variables","Global variables are slow","Callbacks cannot read globals"], 0, "With one user and one process on the laptop it seems to work."],
+  ["m", "Where do you put a small intermediate result between two Dash callbacks?", ["Into a class attribute","Into a file with a fixed name","Into the title of the chart","Into `dcc.Store`"], 3, "It lies in the browser. Large or secret things stay on the server, and only a key travels."],
+  ["m", "Streamlit runs in three copies behind a load balancer. What do you need?", ["A shared global variable","Sticky sessions: a user always reaches the same copy","Three different addresses","Nothing"], 1, "The session lies in the memory of one process."],
+  ["m", "How do you make a chosen station shareable as a link in Streamlit?", ["With `st.session_state`","With `st.cache_data`","With `st.query_params`","With `st.secrets`"], 2, "The choice then stands in the address."],
+  ["m", "What does `AppTest` do?", ["It opens Chrome and clicks","It measures the loading time","It checks the design","It runs the Streamlit script without a browser and lets you ask the elements"], 3, "`at.selectbox[0].select(\"B\").run()` simulates a choice."],
+  ["m", "40 million rides shall be shown by month. What do you do first?", ["Group in the database or in Polars and draw the sums","Give all the points to Plotly","Raise the memory of the browser","Save the figure as PNG with all the points"], 0, "The browser should get 24 points."],
+  ["m", "A dashboard with customer data is reachable by a link that “nobody knows”. What do you say?", ["Fine, as long as it is long","Fine within the company","It needs a login, a link is no protection","It needs a longer cache time"], 2, "Links end up in histories, mails and logs."],
+  ["o", `def script(session, clicked):
+    n = 0
+    session.setdefault("n", 0)
+    if clicked:
+        n += 1
+        session["n"] += 1
+    return n, session["n"]
+
+s = {}
+print([script(s, c) for c in (False, True, True)])`, ["[(0, 0), (1, 1), (2, 2)]","[(0, 0), (1, 1), (1, 2)]","[(0, 0), (1, 1), (1, 1)]","[(0, 0), (0, 1), (0, 2)]"], 1, "The local variable starts anew in each run, the dictionary outside survives."],
+  ["o", `import json
+fig = {"data": [{"type": "bar", "x": ["Apr"], "y": [980]}], "layout": {"title": {"text": "Rides"}}}
+copy = json.loads(json.dumps(fig))
+copy["layout"]["title"]["text"] = "Trips"
+print(copy["data"] == fig["data"], fig["layout"]["title"]["text"], sorted(copy))`, ["True Rides ['data', 'layout']","True Trips ['data', 'layout']","False Rides ['data', 'layout']","True Rides ['layout', 'title']"], 0, "A figure is plain data and survives the way through JSON."],
+  ["o", `cache = {}
+def load(year):
+    if year not in cache:
+        cache[year] = [1, 2, 3]
+    return cache[year]
+
+load(2026).append(99)
+print(load(2026), load(2025))`, ["[1, 2, 3] [1, 2, 3]","[1, 2, 3, 99] [1, 2, 3, 99]","[99] [1, 2, 3]","[1, 2, 3, 99] [1, 2, 3]"], 3, "Without a copy one caller changes the value for all. That is why `cache_data` copies."],
+  ["o", `import copy
+cache, calls = {}, []
+def cached(f):
+    def inner(*args):
+        if args not in cache:
+            calls.append(args)
+            cache[args] = f(*args)
+        return copy.deepcopy(cache[args])
+    return inner
+
+@cached
+def load(station, year=2026): return [station, year]
+
+load("A"); load("A").clear(); load("A", 2026)
+print(len(calls), load("A"))`, ["1 ['A', 2026]","3 ['A', 2026]","2 ['A', 2026]","2 []"], 2, "(\"A\",) and (\"A\", 2026) are two keys in this small cache. The copy protects the stored value."],
+  ["o", `deps = {"rides": ["station"], "chart": ["rides", "unit"], "map": ["zoom"]}
+def affected(changed):
+    out, waiting = [], [changed]
+    while waiting:
+        x = waiting.pop(0)
+        for output, inputs in deps.items():
+            if x in inputs and output not in out:
+                out.append(output)
+                waiting.append(output)
+    return out
+print(affected("station"), affected("unit"), affected("zoom"))`, ["['rides', 'chart', 'map'] ['chart'] ['map']","['rides', 'chart'] ['chart'] ['map']","['rides'] ['chart'] ['map']","['rides', 'chart'] ['rides', 'chart'] ['map']"], 1, "In Dash a change runs only along the dependencies."],
+  ["o", `chosen = None
+def choose(user, station):
+    global chosen
+    chosen = station
+def show(user): return f"{user}: {chosen}"
+
+choose("mayor", "Town hall")
+choose("Kim", "Harbour")
+print(show("mayor"))`, ["mayor: Harbour","mayor: Town hall","mayor: None","NameError: name 'chosen' is not defined"], 0, "One variable for all users. The last one wins."],
+  ["o", `class Process:
+    def __init__(self): self.df = None
+workers = [Process(), Process()]
+requests = iter([0, 1, 0])
+def handle(action, value=None):
+    w = workers[next(requests)]
+    if action == "load": w.df = value
+    return w.df
+print(handle("load", "Harbour"), handle("draw"), handle("draw"))`, ["Harbour Harbour Harbour","Harbour None None","Harbour None Harbour","None None Harbour"], 2, "Sometimes it works, sometimes not, depending on which process answers."],
+  ["o", `from urllib.parse import parse_qs, urlencode
+query = urlencode({"station": "Town hall", "year": 2026})
+back = {k: v[0] for k, v in parse_qs(query).items()}
+print(query, back["year"] == 2026)`, ["station=Town hall&year=2026 True","station=Town+hall&year=2026 True","station=Town%20hall&year=2026 False","station=Town+hall&year=2026 False"], 3, "Everything in an address is text. Convert and check it."],
+  ["o", `runs = 0
+def script(form):
+    global runs
+    runs += 1
+
+fields = ["a", "b", "c", "d"]
+for f in fields: script(None)
+without = runs
+runs = 0
+pending = {}
+for f in fields: pending[f] = 1
+script(pending)
+print(without, runs, len(pending))`, ["4 4 4","4 1 4","1 4 4","4 1 1"], 1, "A form collects the inputs, and the button starts one run."],
+  ["o", `import time
+class Cache:
+    def __init__(self, ttl): self.ttl, self.at, self.loads = ttl, None, 0
+    def get(self, now):
+        if self.at is None or now - self.at >= self.ttl:
+            self.at, self.loads = now, self.loads + 1
+        return self.loads
+c = Cache(60)
+print([c.get(t) for t in (0, 30, 59, 60, 100, 125)])`, ["[1, 1, 1, 2, 2, 3]","[1, 1, 1, 1, 2, 2]","[1, 2, 3, 4, 5, 6]","[1, 1, 1, 2, 2, 2]"], 0, "Loaded at 0, at 60 and at 125: 65 seconds after the second time."],
+  ["o", `rides = [("Apr", 500), ("Apr", 480), ("May", 1020)]
+total = {}
+for m, n in rides: total[m] = total.get(m, 0) + n
+fig = {"data": [{"x": list(total), "y": list(total.values())}]}
+print(len(rides), "->", len(fig["data"][0]["x"]), fig["data"][0]["y"])`, ["3 -> 3 [500, 480, 1020]","3 -> 2 [980, 2000]","3 -> 2 [980, 1020]","2 -> 3 [980, 1020]"], 2, "Aggregate before drawing: the browser gets two points."],
+  ["o", `sessions = {"tab1": {"clicks": 3}, "tab2": {}}
+def open_page(tab): return sessions.setdefault(tab, {}).setdefault("clicks", 0)
+print(open_page("tab1"), open_page("tab2"), open_page("tab3"))`, ["3 3 3","0 0 0","3 0 3","3 0 0"], 3, "Each tab has a state of its own, and `setdefault` does not overwrite."],
+  ["t", "How do Streamlit and Dash differ in their model of execution?", "Streamlit runs the whole script again from top to bottom at each interaction. Widgets return their current value, so the code reads like a normal script, but everything is calculated again unless it is cached, and values survive only in session_state. Dash describes the page once and connects inputs and outputs by callbacks; at a change only the functions that depend on it run, and only their outputs are replaced. The Dash server keeps no state per user, so it scales over several processes, while Streamlit holds a session per tab. Streamlit is quicker to write, Dash gives more control for large pages."],
+  ["t", "What is the difference between st.cache_data and st.cache_resource?", "cache_data is for results that are data: tables, lists, texts. The result is stored under the arguments, and each caller gets a copy, so nobody can change it for the others. cache_resource is for things that exist once and cannot be copied, such as a connection pool or a loaded model. All sessions get the same object, so it has to be safe for threads and must not be changed per user. For both I give a time to live and a maximum number of entries, and I take care that a user’s private data is never stored under a key without the user."],
+  ["t", "A Streamlit app takes ten seconds after each click. How do you proceed?", "I first find out what runs: the whole script does, so I measure the parts with a timer. Mostly the loading is repeated, and cache_data with a time limit removes it. Then I move the calculation into the database, so that only the aggregated rows arrive. Many inputs that belong together go into a form, and a part that changes often into a fragment. I also check whether ten charts are really needed at once and whether far too many points are sent to the browser. If it is still slow, the calculation belongs into a job that stores its result beforehand."],
+  ["t", "Why must user data not lie in global variables of a dashboard?", "In a server process many users are served by the same program. A global variable belongs to the process, so one user overwrites the value of another, who then sees foreign data, which is both an error and a breach of privacy. In addition there are usually several processes, and the next request may reach one in which the variable was never set. On a laptop with one user both stay hidden. In Streamlit the place is session_state, in Dash the component itself, dcc.Store, or a cache on the server whose key travels. Global tables that are only read are fine."],
+  ["t", "When is a static HTML file enough, and what are its risks?", "It is enough when the reader wants to look, zoom, hover and hide lines, and when data that is a day old is sufficient. A job writes the files at night, any web server delivers them, and there is no process that can fail. The risks are the content and the size. All values of the figure, also hover columns, can be read in the source, so only aggregated and permitted data may be passed. Too many points make the file large and the browser slow. And if a choice needs new data from the database, the file cannot give it, so an app is required."],
+  ["t", "How do you test a dashboard?", "I separate three layers. Loading and calculating are ordinary functions, tested with small tables. Drawing is a function that returns a figure, and I check the type, values and title in fig.data and fig.layout. The app only connects them and gets a few tests as a whole: with AppTest for Streamlit I run the script without a browser, choose a value, press a button and check that no exception occurs and the number is right. In Dash I can call the callbacks as functions and use dash.testing with a browser for one or two paths. Pixels I do not compare."],
+  ["t", "How do you put a dashboard into operation safely?", "It gets a login, by OpenID Connect or a proxy in front, because a secret link protects nothing. The database user may only read, and only the views that are needed. Secrets come from the environment and not from the code. Inputs are passed as parameters and not put into SQL text. Uploads are limited in size and type. In a container I run several processes for Dash, and sticky sessions for several copies of Streamlit, with limits for memory. I log errors and response times, and I show on the page from when the data is, so that nobody trusts old numbers."],
+  ["t", "What is dcc.Store, and when is it the wrong place?", "dcc.Store keeps JSON data in the browser, for the duration of the page, the session or permanently, and callbacks can use it as input and output. So an intermediate result gets from one callback to the next without the server remembering anything. It is wrong for large data, because it travels over the network with every request that uses it, and for secret or trusted data, because users can read and change it. In these cases I store the result on the server, in Redis or a file with an expiry time, and only put a random key into the store."],
+  ["t", "What does scaling a Streamlit app to 500 users involve?", "Each tab holds a session with an open connection and its session_state in memory, and each run occupies a thread in a process with the GIL. So I keep session_state small, share tables by the cache, and calculate in the database. I measure memory and time for one session and estimate from it. Then I start several copies behind a load balancer with sticky sessions, since a session lives in one process only. The cache exists once per copy, which I take into account. If many calculate at the same time or the page has grown large, Dash or a real web application is more suitable."],
+  ["t", "Your team asks: Streamlit, Dash or Power BI? What do you want to know first?", "I ask who uses it, how many, and who shall change it. If the colleagues want to build charts themselves from clean tables, a BI tool is right, and code would only make us a bottleneck. If a data team shows a model or a special calculation to a few dozen people, Streamlit is done in a day. If it is a permanent tool with many connected charts, its own look and many users, Dash fits better. If it is for customers, with rights and payment, I propose a web application. I also ask how fresh the data must be and where the login comes from."],
+  ["c", "Your own rerun", "Write the class `App(script)`. `app.run(**inputs)` runs `script(ui)` anew and returns the list of what was shown. Inputs of earlier runs remain, except for buttons. `ui.select(key, options)` returns the current input or the first option (also if the input is not among the options). `ui.button(key)` is `True` only in the run in which it was passed as `True`. `ui.state` is a dict that survives, `ui.show(x)` appends to the output.", `class App:
+    def __init__(self, script):
+        self.script, self.out = script, []
+        self.state = {}
+    def select(self, key, options):
+        return options[0]
+    def button(self, key):
+        return True
+    def show(self, x):
+        self.out.append(x)
+    def run(self, **inputs):
+        self.script(self)
+        return self.out`, `def script(ui):
+    ui.state.setdefault("n", 0)
+    if ui.button("plus"):
+        ui.state["n"] += 1
+    ui.show(ui.state["n"])
+    ui.show(ui.select("station", ["A", "B"]))
+app = App(script)
+assert app.run() == [0, "A"]
+assert app.run(plus=True) == [1, "A"]
+assert app.run(station="B") == [1, "B"], "a button counts only once"
+assert app.run(plus=True) == [2, "B"], "the station remains chosen"
+assert app.run(station="Z") == [2, "A"], "unknown value: first option"
+other = App(script)
+assert other.run() == [0, "A"], "each app has its own state"`, `class App:
+    def __init__(self, script):
+        self.script, self.inputs, self.pressed, self.state, self.out = script, {}, set(), {}, []
+
+    def select(self, key, options):
+        value = self.inputs.get(key)
+        return value if value in options else options[0]
+
+    def button(self, key):
+        return key in self.pressed
+
+    def show(self, x):
+        self.out.append(x)
+
+    def run(self, **inputs):
+        self.pressed = {k for k, v in inputs.items() if v is True}
+        self.inputs.update({k: v for k, v in inputs.items() if v is not True})
+        self.out = []
+        self.script(self)
+        return self.out`],
+  ["c", "A cache with an end", "Write the decorator `cache_data(ttl, max_entries, clock)`. The result is stored under the arguments (positional and keyword; the order of keywords does not matter). Each caller gets a deep copy. After `ttl` seconds (`clock()` gives the time) the function is called anew. With more than `max_entries` entries the oldest stored one is removed. Parameters whose name begins with `_` are not part of the key.", `def cache_data(ttl, max_entries, clock):
+    def decorate(f):
+        store = {}
+        def inner(*args, **kwargs):
+            if args not in store:
+                store[args] = f(*args, **kwargs)
+            return store[args]
+        return inner
+    return decorate`, `now, calls = [0], []
+@cache_data(ttl=60, max_entries=2, clock=lambda: now[0])
+def load(_db, station, year=2026):
+    calls.append((station, year))
+    return [station, year]
+class Db: __hash__ = None
+load(Db(), "A").append("x")
+assert load(Db(), "A") == ["A", 2026] and len(calls) == 1, "copy, and _db is not in the key"
+assert load(Db(), "A", year=2026) == ["A", 2026] and load(Db(), station="A") == ["A", 2026] and len(calls) == 1, "same arguments, written differently"
+now[0] = 59; load(None, "A"); assert len(calls) == 1
+now[0] = 60; load(None, "A"); assert len(calls) == 2, "expired"
+load(None, "B"); load(None, "C"); assert len(calls) == 4
+load(None, "B"); assert len(calls) == 4
+load(None, "A"); assert len(calls) == 5, "A was the oldest and had to go"`, `import copy, functools, inspect
+
+def cache_data(ttl, max_entries, clock):
+    def decorate(f):
+        store, signature = {}, inspect.signature(f)
+
+        @functools.wraps(f)
+        def inner(*args, **kwargs):
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            key = tuple((k, v) for k, v in bound.arguments.items() if not k.startswith("_"))
+            now = clock()
+            if key not in store or now - store[key][0] >= ttl:
+                store.pop(key, None)
+                store[key] = (now, f(*args, **kwargs))
+                if len(store) > max_entries:
+                    del store[next(iter(store))]
+            return copy.deepcopy(store[key][1])
+        return inner
+    return decorate`],
+  ["c", "Callbacks in the right order", "Write the class `Dash(**values)`. `app.callback(output, *inputs)` is a decorator. `app.change(name, value)` sets the value and runs every callback that depends on it, directly or through others, **exactly once** and only after all its changed inputs are up to date. Return the list of the function names in the order they ran. `app.values` holds the current values. A callback that would close a circle raises `ValueError` at registration.", `class Dash:
+    def __init__(self, **values):
+        self.values, self.callbacks = values, []
+    def callback(self, output, *inputs):
+        def register(f):
+            self.callbacks.append((output, inputs, f))
+            return f
+        return register
+    def change(self, name, value):
+        self.values[name] = value
+        return []`, `app = Dash(station="A", unit="km", zoom=1)
+@app.callback("title", "rides", "mean")
+def title(r, m): return f"{r}/{m}"
+@app.callback("rides", "station")
+def rides(s): return {"A": 120, "B": 40}[s]
+@app.callback("mean", "rides", "unit")
+def mean(r, u): return f"{r / 4:.0f}{u}"
+@app.callback("map", "zoom")
+def draw(z): return z * 2
+assert app.change("station", "B") == ["rides", "mean", "title"], "title once, after mean"
+assert app.values["title"] == "40/10km"
+assert app.change("unit", "mi") == ["mean", "title"] and app.values["title"] == "40/10mi"
+assert app.change("zoom", 3) == ["draw"] and app.values["map"] == 6
+try:
+    @app.callback("station", "title")
+    def circle(t): return t
+except ValueError: pass
+else: assert False, "a circle"`, `class Dash:
+    def __init__(self, **values):
+        self.values, self.callbacks = values, {}
+
+    def _after(self, name):
+        found, waiting = set(), [name]
+        while waiting:
+            x = waiting.pop()
+            for output, (inputs, _) in self.callbacks.items():
+                if x in inputs and output not in found:
+                    found.add(output)
+                    waiting.append(output)
+        return found
+
+    def callback(self, output, *inputs):
+        def register(f):
+            if output in inputs or self._after(output) & set(inputs):
+                raise ValueError(f"circle through {output}")
+            self.callbacks[output] = (inputs, f)
+            return f
+        return register
+
+    def change(self, name, value):
+        self.values[name] = value
+        todo, ran = self._after(name), []
+        while todo:
+            output = next(o for o in self.callbacks if o in todo and not todo & set(self.callbacks[o][0]))
+            inputs, f = self.callbacks[output]
+            self.values[output] = f(*(self.values[i] for i in inputs))
+            ran.append(f.__name__)
+            todo.discard(output)
+        return ran`],
+],
+/* == end interactive-dashboards == */
 };

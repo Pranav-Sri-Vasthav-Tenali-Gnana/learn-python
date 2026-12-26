@@ -735,4 +735,256 @@ def test_axis_is_honest():
   cheat: ["`fig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")`; draw with `ax.…`, save with `fig.savefig`.","Functions take an `ax`. `plt.title` writes on the hidden “current” axes.","Time: line. Comparison: sorted bars from 0. Relation: scatter. Spread: histogram, box plot.","Lie factor = change in the picture / change in the data. It should be 1.","No second y axis, no doubled height and width, gaps as NaN.","Seaborn: tidy table + column names; `histplot(ax=…)` axes-level, `displot(col=…)` figure-level.","`barplot`: mean + 95 % CI (`seed=`), `errorbar=\"sd\"` for the spread, `countplot` for counting.","Server: `Figure()` or `plt.close(fig)`, backend Agg, tests ask the objects."],
 }),
 /* == end matplotlib-seaborn == */
+/* == interactive-dashboards == */
+'interactive-dashboards': lesson({
+  min: 34,
+  learn: ["Say what a Plotly figure really is and how to pass it on","Explain how Streamlit runs your script and where values survive","Cache data and connections correctly","Wire a Dash app with callbacks and keep it free of global state","Name the limits: users, memory, security, tests","Choose between a file, Streamlit, Dash and a finished BI tool"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["fig","The figure","chart","data and layout as JSON"],["app","The app","server","Python on the server"],["state","The state","db","who has chosen what?"],["user","The user","user","clicks in the browser"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "She wants to click", h: "Does the mayor need a web application?", 
+      p: ["The mayor liked the line with the 24 months. Now she would like to choose a station herself, zoom into a week, and see the exact number under the mouse. A picture cannot do that. In earlier times this meant: an API, a front end in JavaScript, a build, a project of a month. Today three Python libraries do it with one file, and they differ in one question: **where does the program run when somebody clicks?**",
+          "With a **Plotly** chart as an HTML file nothing runs on a server at all; the browser can do the zooming alone. With **Streamlit** your script runs again from top to bottom at each click. With **Dash** exactly those functions run that depend on the changed field. From this one difference follows almost everything else: how fast it is, where a value is kept, how many people can use it at the same time, and what goes wrong. So this lesson does not show 40 widgets but these three models."],
+      c: ["key","The question behind each tool: what runs, and where, when somebody clicks?"], on: ["user"], o: {"mem":{"l":"She wants to click","c":["zoom, hover, choose a station","does it need new data from the server?","no: an HTML file is enough"],"hl":[2]}},
+      f: [["user","mem","good","does it need new data from the server?"]], note: "file: nothing · Streamlit: the whole script · Dash: one function", m: ["zoom, hover, choose a station","does it need new data from the server?","no: an HTML file is enough"] },
+    { tag: "CONCEPT", n: "Plotly", h: "What is a figure here?", 
+      p: ["`fig = px.line(rides, x=\"month\", y=\"rides\", color=\"year\")` looks like Matplotlib and is something else. A Plotly figure is **no picture but a description**: a dictionary with two parts, `data`, the list of lines and bars with their values, and `layout`, titles and axes. It is written as JSON, and in the browser the JavaScript library plotly.js draws it. That is why it can zoom, hide a line by a click on the legend and show values under the mouse, without your program being there.",
+          "**Plotly Express**, `px`, is the short way: a tidy table and names of columns, as with Seaborn. `graph_objects` is the long way for everything special. You can mix them, since `px` returns the same figure: `fig.update_layout(…)`, `fig.add_hline(y=0)`. Everything from the last lesson stays true. `px.bar` begins at 0, but `px.line` cuts the axis to the data, so think about `fig.update_yaxes(rangemode=\"tozero\")`. And the title is still a statement."],
+      c: ["key","A Plotly figure is JSON: data + layout. The browser draws it, not Python."], on: ["fig"], o: {"mem":{"l":"Plotly","c":["px.line(…)","fig.to_dict()","{\"data\": [ … ], \"layout\": { … }}"],"hl":[2]}},
+      f: [["fig","mem","good","fig.to_dict()"]], note: "fig = px.line(rides, x=\"month\", y=\"rides\", color=\"year\")", m: ["px.line(…)","fig.to_dict()","{\"data\": [ … ], \"layout\": { … }}"] },
+    { tag: "CONCEPT", n: "As a file", h: "How do you send it to somebody?", 
+      p: ["`fig.write_html(\"rides.html\")` gives a file that anybody can open with a double click, without Python and without a server. The library plotly.js is in it, and that makes it several megabytes large. If the reader has internet, `include_plotlyjs=\"cdn\"` leaves it out, and only your data remains. For a page with ten charts include the library once and take the others by `fig.to_html(full_html=False, include_plotlyjs=False)`. For many reports this is all that is needed: a job makes the file at night, and a web server hands it out.",
+          "Two things are easily forgotten. **All the data is in the file.** Whoever opens the source text sees every value that you gave to the chart, also columns in `hover_data`. A chart of mean salaries must not be made from a table with names. And **size**: 500,000 points are a file of many megabytes and a browser that hangs. So aggregate first, in Polars or SQL, and draw the 300 sums. For a still picture `fig.write_image(\"rides.png\")` needs the package Kaleido, which uses a Chrome browser."],
+      c: ["key","`write_html` gives an interactive file without a server. All the values you pass are in it, readable for everybody."], on: ["fig"], o: {"mem":{"l":"As a file","c":["40 million rides in a chart","the browser must load and draw each one","aggregate first: 24 points"],"hl":[2]}},
+      f: [["fig","mem","good","the browser must load and draw each one"]], note: "fig.write_html(\"rides.html\", include_plotlyjs=\"cdn\")", m: ["40 million rides in a chart","the browser must load and draw each one","aggregate first: 24 points"] },
+    { tag: "THEORY", n: "Streamlit", h: "What happens at a click?", 
+      p: ["A Streamlit app is a script. `st.title`, `st.selectbox`, `st.line_chart` stand below each other, and `streamlit run app.py` makes a page of it. The model is radically simple: at **every** interaction the whole script runs again from top to bottom. `station = st.selectbox(\"Station\", names)` returns the first name at the first run, and after the click the chosen one. No callback, no event, no HTML. You read the file from above and know what is on the page.",
+          "The price is hidden in the same sentence. The script runs *completely* again, so it loads the 200 MB file again too, asks the database again, and a variable `clicks = 0` in the first line is 0 again at each run. Ordinary variables survive nothing. Beginners meet these two things on the first day: “Why is it so slow?” and “Why does my counter stay at 1?” The answers are the next two steps: the cache for data and the session state for what the user has done."],
+      c: ["key","Each interaction runs the whole script again. Widgets return their current value, variables start anew."], on: ["app"], o: {"mem":{"l":"Streamlit","c":["clicks = 0; if st.button(\"+\"): clicks += 1","the script starts anew at each click","never more than 1"],"hl":[2]}},
+      f: [["app","mem","good","the script starts anew at each click"]], note: "station = st.selectbox(\"Station\", names); st.line_chart(rides_of(station))", m: ["clicks = 0; if st.button(\"+\"): clicks += 1","the script starts anew at each click","never more than 1"] },
+    { tag: "CONCEPT", n: "Session state", h: "Where does a counter live?", 
+      p: ["`st.session_state` is a dictionary that belongs to **one browser tab** and survives the runs. `st.session_state.setdefault(\"clicks\", 0)` at the top, `st.session_state.clicks += 1` at the button. Each widget with a `key` is in it as well, `st.selectbox(\"Station\", names, key=\"station\")`. If you want to change a value *before* the page is drawn, give the button a callback, `on_click=reset`: it runs first, then the script. Setting the value of a widget after it was drawn in the same run is an error.",
+          "It does not survive everything: reloading the page makes a new session, and restarting the server deletes all of them. What must last belongs into a database, and what one wants to send as a link belongs into the address, `st.query_params[\"station\"] = station`. And never use a global variable of a module for a user’s choice. All users share the process, so the mayor suddenly sees the station that somebody else has just chosen. In a test with one browser you will never notice."],
+      c: ["key","`st.session_state`: one tab, survives the runs, not a reload. Links: `st.query_params`. Lasting: a database."], on: ["state"], o: {"mem":{"l":"Session state","c":["two users, global variable `chosen`","both write to the same one","the mayor sees a foreign station"],"hl":[2]}},
+      f: [["state","mem","good","both write to the same one"]], note: "st.session_state.setdefault(\"clicks\", 0)", m: ["two users, global variable `chosen`","both write to the same one","the mayor sees a foreign station"] },
+    { tag: "CONCEPT", n: "The cache", h: "How does it become fast?", 
+      p: ["Put loading into a function and write `@st.cache_data(ttl=\"1h\")` above it. At the first call the function runs, and the result is kept under its arguments. All further runs get it at once, for all users. The result is stored as a *copy*: if you change your table afterwards, the next user still gets the clean one. After the time in `ttl` it is loaded anew. Without a limit the cache grows with each new combination of arguments, so give `max_entries` too.",
+          "For things that cannot be copied, such as a database connection or a model of 2 GB, there is `@st.cache_resource`: one single object for all, **the same** one and no copy. So it must be safe for use by several threads. Arguments are used as the key; if one of them cannot be hashed, for example the connection, write an underscore in front: `def rides(_conn, station)`. And a user’s private data must never be cached under a key without that user: `orders()` would show the first user’s orders to everybody."],
+      c: ["key","`cache_data` for data (a copy for each), `cache_resource` for connections and models (one for all)."], on: ["app"], o: {"mem":{"l":"The cache","c":["load(\"2026\") takes 8 s, 50 clicks","cache_data with ttl one hour","8 s once, then milliseconds"],"hl":[2]}},
+      f: [["app","mem","good","cache_data with ttl one hour"]], note: "@st.cache_data(ttl=\"1h\", max_entries=100)", m: ["load(\"2026\") takes 8 s, 50 clicks","cache_data with ttl one hour","8 s once, then milliseconds"] },
+    { tag: "CONCEPT", n: "Only a part", h: "Must everything run again?", 
+      p: ["With a cache a run costs little. But a page with ten charts still draws all ten when somebody changes one field. Two tools help. A **form** collects: within `with st.form(\"search\"):` nothing happens while the user fills in, and only `st.form_submit_button` starts a run, one instead of five. A **fragment** separates: a function with `@st.fragment` runs alone when a widget within it is used, and the rest of the page stays as it is. With `run_every=\"10s\"` it renews itself, good for a live number.",
+          "If you find that you need many of these, look at the design. Calculate in the database and not in the script. Show one chart and tabs instead of ten at once, and remember that by default all tabs are calculated even if only one is seen. The right question is not “how do I make the script quicker” but “what does this click really need?” Exactly this question is the basis of Dash, where you answer it from the beginning."],
+      c: ["key","A form collects inputs into one run. A fragment runs alone. And calculate in the database."], on: ["app"], o: {"mem":{"l":"Only a part","c":["5 input fields, a run of 2 s","without a form 5 runs","with a form 1 run: 2 s instead of 10"],"hl":[2]}},
+      f: [["app","mem","good","without a form 5 runs"]], note: "@st.fragment(run_every=\"10s\")", m: ["5 input fields, a run of 2 s","without a form 5 runs","with a form 1 run: 2 s instead of 10"] },
+    { tag: "THEORY", n: "Dash", h: "What runs there at a click?", 
+      p: ["Dash turns it around. First you describe the page once: `app.layout = [dcc.Dropdown(names, id=\"station\"), dcc.Graph(id=\"chart\")]`. Then you say what depends on what: `@callback(Output(\"chart\", \"figure\"), Input(\"station\", \"value\"))` above a function that gets the value and returns the figure. When somebody chooses a station, the browser sends only this value, only this function runs, and only this chart is replaced. The rest of the page does not notice.",
+          "Dash derives a graph from it: the output of one callback can be the input of the next, and they run in the right order, side by side if possible. A circle is reported. `State` is an input that is sent along but starts nothing, for the fields of a form with a button. `PreventUpdate` or `no_update` says: change nothing. So you write more than in Streamlit and think in ids, as in a web page. For that a page with thirty charts stays quick, and the look can be controlled down to the last detail."],
+      c: ["key","Layout once, then callbacks: Input → function → Output. Only what depends on the change runs."], on: ["app"], o: {"mem":{"l":"Dash","c":["the dropdown changes","one callback, one output","1 of 30 charts is calculated"],"hl":[2]}},
+      f: [["app","mem","good","one callback, one output"]], note: "@callback(Output(\"chart\", \"figure\"), Input(\"station\", \"value\"))", m: ["the dropdown changes","one callback, one output","1 of 30 charts is calculated"] },
+    { tag: "PROBLEM", n: "Shared memory", h: "Why does it break with two workers?", 
+      p: ["A Dash server remembers **nothing** about a user. Each callback is a normal HTTP request that brings all its inputs along, and in operation several processes answer them, `gunicorn app:server --workers 4`. Whoever writes `global df` in a callback and reads it in the next one has two errors at once: all users of a process share the variable, and the next request perhaps goes to another process where it does not exist. On your laptop, with one process and one user, everything works.",
+          "So the state has to travel. A small intermediate result is put into `dcc.Store`, which lies in the browser, and comes along as an input. Remember that the user can read and change it. A large one lies in a cache on the server, Redis or files, and only its key travels. Loading a table that never changes at the start of the program is fine: reading together is harmless, writing is the problem. The same rule holds for every web server and for Streamlit too: **no user data in global variables**."],
+      c: ["warn","Global variables are shared by all users of a process and unknown to the other processes. Let the state travel."], bad: ["state"], o: {"mem":{"l":"Shared memory","c":["callback 1 writes df in process A","the next request goes to process B","NameError, or the data of somebody else"],"hl":[2]}},
+      f: [["state","mem","bad","the next request goes to process B"]], note: "dcc.Store(id=\"filtered\")     # in the browser: small and not secret", m: ["callback 1 writes df in process A","the next request goes to process B","NameError, or the data of somebody else"] },
+    { tag: "CONCEPT", n: "How many users?", h: "What does it cost in operation?", 
+      p: ["Streamlit holds an open connection for each tab and its session state in memory, and the script runs in a thread. Fifty people who look at a chart are no problem. Five hundred who start heavy calculations at the same time are, because of the GIL and the memory: 500 sessions with a table of 100 MB in `session_state` are 50 GB. If you start several copies, the load balancer must always send a user to the same one, *sticky sessions*. Dash does not need that, since every request is complete.",
+          "For both: the web process should not calculate for minutes. Dash has background callbacks with a queue for it; with Streamlit you start a job elsewhere and ask for the result. And whatever you do, put it behind a login. An internal dashboard with customer data that is “only known to those who have the link” is public. Streamlit knows `st.login` with OpenID Connect, for Dash a proxy such as oauth2-proxy stands in front. Read-only access to the database is a matter of course."],
+      c: ["key","Streamlit: an open session per tab, sticky sessions. Dash: stateless, more processes. Both: login and a database user that can only read."], on: ["app"], o: {"mem":{"l":"How many users?","c":["500 tabs × 100 MB in session_state","everything lies in the server","50 GB"],"hl":[2]}},
+      f: [["app","mem","good","everything lies in the server"]], note: "st.cache_data for shared tables, session_state only for small choices", m: ["500 tabs × 100 MB in session_state","everything lies in the server","50 GB"] },
+    { tag: "CONCEPT", n: "Tests", h: "Can a dashboard be tested?", 
+      p: ["Most of it needs no browser, if you separate: `rides_per_month(df, station)` is an ordinary function with an ordinary test, and `figure_for(data)` returns a Plotly figure, whose contents you can ask for: `fig.data[0].y`, `fig.layout.title.text`. The app itself should only connect the two. If a callback contains thirty lines of pandas, it is in the wrong place. A Dash callback, too, remains a normal function that can be called in a test.",
+          "For the whole there is a tool on board in Streamlit: `AppTest` runs the script without a browser. `at = AppTest.from_file(\"app.py\").run()`, then `at.selectbox[0].select(\"B\").run()`, and `at.metric[0].value` shows the result. This finds what breaks most often: an exception after a certain choice, a state that gets lost. For Dash there is `dash.testing`, which steers a real browser and is slower. Two or three such tests, “opens, choose, number is right”, are worth more than none."],
+      c: ["key","Calculate and draw in pure functions, test them directly. `AppTest` runs the Streamlit script without a browser."], on: ["user"], o: {"mem":{"l":"Tests","c":["select \"B\" in the test","the script runs again, without a browser","at.metric[0].value == \"41\""],"hl":[2]}},
+      f: [["user","mem","good","the script runs again, without a browser"]], note: "at = AppTest.from_file(\"app.py\").run(); assert not at.exception", m: ["select \"B\" in the test","the script runs again, without a browser","at.metric[0].value == \"41\""] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "What do you suggest to the city?", 
+      p: ["**An HTML file** if the reader only looks, zooms and hovers: no server, no login, no update at 3 a.m. **Streamlit** if a data team wants to show something internally in a day: filters, a model to try out, an upload. **Dash** if many people use it for years, with a layout of its own and thirty connected charts. **A notebook** with ipywidgets or marimo if the public is yourself. **A BI tool** such as Metabase, Superset or Power BI if the colleagues want to build charts themselves; then writing code would be the expensive way.",
+          "And if it is to become a product, for customers, with rights, payment and a mobile view, none of these: then it is a web application, FastAPI and a front end. The usual mistake is not choosing the wrong tool in the beginning but staying too long. A Streamlit script with 4,000 lines and eleven fragments wants to be something else. Because calculating and drawing stand in functions of their own, the change is not hard: the same `figure_for` works in the file, in Streamlit and in Dash."],
+      c: ["key","File → Streamlit → Dash → web application. Choose the smallest that is enough, and keep calculation separate."], on: ["user"], o: {"mem":{"l":"Which one?","c":["40 colleagues, internal, by Friday","Streamlit with cache and login","in a year decide anew"],"hl":[2]}},
+      f: [["user","mem","good","Streamlit with cache and login"]], note: "fig = figure_for(rides_per_month(df, station))     # the same everywhere", m: ["40 colleagues, internal, by Friday","Streamlit with cache and login","in a year decide anew"],
+      table: [["Tool","at a click","the state lies"],["Plotly HTML","nothing on the server","in the browser"],["Streamlit","the whole script","in the server, per tab"],["Dash","the dependent callbacks","in the browser, travels along"]] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A Plotly figure is JSON that the browser draws, and all its data is readable. Streamlit runs the whole script again at each interaction: load through `cache_data`, connections through `cache_resource`, choices in `session_state`. Dash runs only the callbacks that depend on the change, and the server remembers nothing. In neither of them does user data belong into a global variable. Aggregate before drawing, put it behind a login, and keep calculation and drawing in functions that you can test.",
+          "The city takes two of the solutions. Every night a job makes an HTML file for each station, for the web page. And for the mayor and her forty colleagues there is a small Streamlit app with a list of stations. On the third morning the app shows nothing: the nightly job had stopped halfway, and half of the rides were loaded twice after the restart. A dashboard is only as good as the pipeline behind it, and how to build those is the next module, Data Engineering."],
+      c: ["key","Know what runs at a click and where the state lies. Then every tool is easy to judge."], on: ["state"], o: {"mem":{"l":"The rules","c":["click on a station","file: browser · Streamlit: script · Dash: callback","three models, one question"],"hl":[2]}},
+      f: [["state","mem","good","file: browser · Streamlit: script · Dash: callback"]], note: "load → calculate → draw: three functions, and the app only connects them", m: ["click on a station","file: browser · Streamlit: script · Dash: callback","three models, one question"] },
+  ],
+  code: { title: 'PYTHON', name: "rerun_or_callback.py", src: `class Page:
+    """Streamlit in small: the whole script runs again at each interaction."""
+    def __init__(self, script): self.script, self.widgets, self.session, self.runs = script, {}, {}, 0
+    def selectbox(self, key, options): return self.widgets.get(key, options[0])
+    def button(self, key): return self.widgets.pop(key, False)                     # true for one run only
+    def run(self, **clicked):
+        self.widgets |= clicked; self.runs += 1; self.shown = []
+        self.script(self)
+        return self.shown
+
+cache, loads = {}, []
+def cached(f):
+    def inner(*args):
+        if args not in cache: cache[args] = f(*args)
+        return list(cache[args])                                                    # a copy for each caller
+    return inner
+
+@cached
+def load(station): loads.append(station); return {"A": [30, 40, 50], "B": [10, 11, 20]}[station]
+
+def script(st):
+    clicks = 0                                                                      # a normal variable
+    st.session.setdefault("clicks", 0)                                              # survives the runs
+    if st.button("plus"): clicks += 1; st.session["clicks"] += 1
+    rides = load(st.selectbox("station", ["A", "B"]))
+    st.shown = [f"variable {clicks}", f"session {st.session['clicks']}", f"sum {sum(rides)}"]
+    rides.append(999)                                                               # harmless: only the copy
+
+mayor, other = Page(script), Page(script)
+print("open      ", mayor.run())
+print("plus      ", mayor.run(plus=True))
+print("plus      ", mayor.run(plus=True))
+print("station B ", mayor.run(station="B"))
+print("other tab ", other.run())
+print("runs of the script:", mayor.runs + other.runs, "| really loaded:", loads)
+
+# Dash in small: the layout exists once, and a change runs only what depends on it
+class App:
+    def __init__(self, **values): self.values, self.callbacks, self.log = values, [], []
+    def callback(self, output, *inputs):
+        def register(f): self.callbacks.append((output, inputs, f)); return f
+        return register
+    def change(self, name, value):
+        self.values[name], waiting = value, [name]
+        while waiting:
+            changed = waiting.pop(0)
+            for output, inputs, f in self.callbacks:
+                if changed in inputs:
+                    self.log.append(f.__name__)
+                    self.values[output] = f(*(self.values[i] for i in inputs)); waiting.append(output)
+
+app = App(station="A", unit="rides")
+@app.callback("rides", "station")
+def rides_of(station): return load(station)
+@app.callback("title", "rides", "unit")
+def title(rides, unit): return f"{sum(rides)} {unit}"
+@app.callback("map", "zoom")
+def draw_map(zoom): return "never called here"
+
+app.change("station", "B"); print("callbacks:", app.log, "→", app.values["title"])
+app.log.clear(); app.change("unit", "trips"); print("callbacks:", app.log, "→", app.values["title"])`, out: `open       ['variable 0', 'session 0', 'sum 120']
+plus       ['variable 1', 'session 1', 'sum 120']
+plus       ['variable 1', 'session 2', 'sum 120']
+station B  ['variable 0', 'session 2', 'sum 41']
+other tab  ['variable 0', 'session 0', 'sum 120']
+runs of the script: 5 | really loaded: ['A', 'B']
+callbacks: ['rides_of', 'title'] → 41 rides
+callbacks: ['title'] → 41 trips
+` },
+  codes: [{ title: 'PYTHON', name: "plotly_figure.py", lib: "plotly", src: `import json
+import pandas as pd, plotly.express as px
+
+rides = pd.DataFrame({"month": ["Mar", "Apr", "May"] * 2, "year": ["2025"] * 3 + ["2026"] * 3,
+                      "rides": [740, 940, 990, 760, 980, 1020], "manager": ["Kim", "Lee", "Ada"] * 2})
+
+fig = px.line(rides, x="month", y="rides", color="year", title="4 % more rides than in April", hover_data=["manager"])
+content = json.loads(fig.to_json())
+print("a figure is:", list(content), "| lines:", [d["name"] for d in content["data"]], "| type:", content["data"][0]["type"])
+print("x of the first line:", content["data"][0]["x"])
+
+fig.update_yaxes(rangemode="tozero")                                    # px.line does not begin at 0 by itself
+fig.update_traces(line_color="lightgrey", selector={"name": "2025"})       # last year in the background
+print("changed:", fig.layout.yaxis.rangemode, fig.data[0].line.color)
+
+small, large = fig.to_html(include_plotlyjs="cdn"), fig.to_html(include_plotlyjs=True)
+print("with the library over 3 MB:", len(large) > 3_000_000, "| with a link under 20 KB:", len(small) < 20_000)
+print("everybody can read the hover data:", "Kim" in small)
+
+bars = px.bar(rides[rides.year == "2026"], x="month", y="rides")
+print("a test asks the figure:", bars.data[0].type, [int(v) for v in bars.data[0].y])`, out: `a figure is: ['data', 'layout'] | lines: ['2025', '2026'] | type: scatter
+x of the first line: ['Mar', 'Apr', 'May']
+changed: tozero lightgrey
+with the library over 3 MB: True | with a link under 20 KB: True
+everybody can read the hover data: True
+a test asks the figure: bar [760, 980, 1020]
+` }, { title: 'PYTHON', name: "test_app.py", lib: "streamlit", src: `import logging, warnings
+logging.disable(logging.CRITICAL); warnings.simplefilter("ignore")
+from streamlit.testing.v1 import AppTest
+
+SCRIPT = '''
+import streamlit as st
+
+RIDES = {"Town hall": [30, 40, 50], "Harbour": [10, 11, 20]}
+
+@st.cache_data
+def load(station):
+    return RIDES[station]
+
+def reset(): st.session_state.note = ""
+
+st.title("Bicycle rides")
+st.session_state.setdefault("clicks", 0)
+station = st.selectbox("Station", list(RIDES))
+if st.button("one more"): st.session_state.clicks += 1
+st.metric("rides", sum(load(station)))
+st.metric("clicks", st.session_state.clicks)
+st.text_input("note", key="note")
+st.button("reset", on_click=reset)
+'''
+
+at = AppTest.from_string(SCRIPT, default_timeout=60).run()
+print("opens without an exception:", not at.exception, "|", at.title[0].value, "| rides", at.metric[0].value)
+at.button[0].click().run(); at.button[0].click().run()
+print("two clicks:", at.metric[1].value)
+at.selectbox[0].select("Harbour").run()
+print("other station: rides", at.metric[0].value, "| clicks still", at.metric[1].value)
+at.text_input[0].input("ask Kim").run()
+print("note:", repr(at.session_state["note"]), end=" → ")
+at.button[1].click().run()
+print("after reset:", repr(at.session_state["note"]))
+print("a new session:", AppTest.from_string(SCRIPT, default_timeout=60).run().metric[1].value, "clicks")`, out: `opens without an exception: True | Bicycle rides | rides 120
+two clicks: 2
+other station: rides 41 | clicks still 2
+note: 'ask Kim' → after reset: ''
+a new session: 0 clicks
+` }, { title: 'PYTHON', name: "two_apps.py", norun: true, src: `# ---- app.py: streamlit run app.py ----
+import streamlit as st
+
+@st.cache_resource                                            # one connection for all sessions
+def database(): return create_engine(st.secrets["db_url"], pool_size=5)
+
+@st.cache_data(ttl="1h", max_entries=300)                     # a copy for each caller, renewed every hour
+def rides_per_month(_engine, station):                        # the underscore: not part of the key
+    return pd.read_sql(text("SELECT month, year, rides FROM rides_month WHERE station = :s"), _engine, params={"s": station})
+
+st.set_page_config("Bicycle rides", layout="wide")
+if not st.user.is_logged_in:
+    st.button("Log in", on_click=st.login); st.stop()         # nothing below this line runs
+
+station = st.selectbox("Station", stations(database()), key="station", bind="query-params")   # bind: since 1.55, the choice stands in the address
+data = rides_per_month(database(), station)
+st.plotly_chart(figure_for(data))
+
+@st.fragment(run_every="30s")                                 # only this part renews itself
+def live(): st.metric("bicycles free now", free_now(station))
+live()
+
+# ---- dash_app.py: gunicorn dash_app:server --workers 4 ----
+from dash import Dash, Input, Output, State, callback, dcc, html
+
+app = Dash(__name__); server = app.server
+app.layout = [
+    html.H1("Bicycle rides"),
+    dcc.Dropdown(STATIONS, STATIONS[0], id="station"),
+    dcc.Graph(id="chart"),
+    dcc.Store(id="monthly"),                                   # lies in the browser: small, not secret
+]
+
+@callback(Output("monthly", "data"), Input("station", "value"))
+def load(station): return rides_per_month(engine, station).to_dict("records")
+
+@callback(Output("chart", "figure"), Input("monthly", "data"))
+def draw(records): return figure_for(pd.DataFrame(records))    # no global variable anywhere` }],
+  quiz: [["A Streamlit script begins with `clicks = 0`, and a button does `clicks += 1`. After five clicks it shows",["5","1","0, always"],1,"Each click runs the script anew, so clicks starts at 0 again. Use st.session_state."],["Where do you store the choice of a user in a Dash app with four processes?",["In a global variable","In a file app.json","In the browser, for example dcc.Store or the component itself"],2,"The state travels with each request. Global variables are shared by users and unknown to other processes."],["You send a Plotly HTML file with mean salaries, made from a table with names in hover_data. What is the danger?",["Every reader finds the names in the file","The file opens only with Python","The zoom does not work"],0,"The complete data of the figure stands in the HTML."]],
+  cheat: ["Plotly: `px.line(df, x=…, y=…, color=…)`; figure = `data` + `layout`, JSON. All values are readable.","`fig.write_html(\"x.html\", include_plotlyjs=\"cdn\")`: interactive without a server.","Streamlit: the whole script runs again at each interaction. `st.session_state` survives, per tab.","`@st.cache_data(ttl=…)`: copy, for data. `@st.cache_resource`: one object for all, for connections.","`st.form`: one run for many inputs. `@st.fragment`: runs alone. `st.query_params`: links.","Dash: layout once, `@callback(Output(…), Input(…), State(…))`: only what depends on it runs.","No user data in globals. Dash: `dcc.Store` or Redis + key. Streamlit behind a balancer: sticky sessions.","Test: pure functions, `fig.data[0].y`, `AppTest.from_file(\"app.py\").run()`. Login in front of it."],
+}),
+/* == end interactive-dashboards == */
 };
