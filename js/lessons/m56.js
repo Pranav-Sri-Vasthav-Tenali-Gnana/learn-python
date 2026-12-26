@@ -217,4 +217,205 @@ with fill_value:     apples: 12  figs: 1  pears: 10  plums: 7
   cheat: ["Series = values + Index; DataFrame = dictionary of columns with one Index.","Calculations go by label: union of the labels, `NaN` without a partner; `a.add(b, fill_value=0)`.","Filter and sort keep the labels: `reset_index(drop=True)`. Double labels: `index.is_unique`.","Types: `Int64` (whole numbers with holes), `category` (few values), `object` = warning sign.","pandas 3: text is `str`; test with `pd.api.types.is_string_dtype(s)`.","Holes: `isna()`, never `==`; `count()` against `len()`; sums skip holes.","`pd.read_csv(f, dtype=…, parse_dates=[…], usecols=[…], na_values=[…])`; ids and postcodes as text.","First look: `shape`, `sample(5)`, `info()`, `describe()`, `value_counts(dropna=False)`. Store as Parquet."],
 }),
 /* == end pandas-foundations == */
+/* == pandas-selection == */
+'pandas-selection': lesson({
+  min: 35,
+  learn: ["Pick rows and columns with loc, iloc and masks","Combine conditions correctly and write them with query","Write into a table so that it surely arrives","Explain chained assignment and SettingWithCopyWarning","Describe Copy-on-Write and what it changes in pandas 3","Build new columns with assign, np.select and where"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["df","The table","db","flat listings"],["sel","Selecting","search","loc, iloc, mask"],["wr","Writing","tool","one step"],["mem","Memory","layers","copy or shared"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Flats for rent", h: "What do we want to pick?", 
+      p: ["A table of flat listings: city, rent, number of rooms, and as labels the numbers of the listings, 101 to 104. We want to answer questions such as “all flats below 1,000 euros with at least two rooms”, “only city and rent”, “the third row”. And we want to change something: correct a rent, mark a group, add the rent per room. That is daily work with pandas, and there are half a dozen ways to write each of them.",
+          "Reading is harmless: whoever picks wrongly sees it. Writing is treacherous. In older versions a line such as `df[df.city == \"Berlin\"][\"rent\"] = 0` ran, printed a warning and changed **nothing**. Another, very similar line changed the table and with it a second one that nobody was thinking of. Since pandas 3 there is one simple rule for this, Copy-on-Write. In this lesson you learn one safe form for reading and one for writing, and why the others fail."],
+      c: ["key","Two safe forms: `df.loc[rows, columns]` to read, `df.loc[rows, columns] = value` to write."], on: ["df"], o: {"mem":{"l":"Flats for rent","c":["which rows, which columns","df.loc[rent < 1000, [\"city\", \"rent\"]]","one step, no surprise"],"hl":[2]}},
+      f: [["df","mem","good","df.loc[rent < 1000, [\"city\", \"rent\"]]"]], note: "df.loc[101, \"rent\"]   # row label, column name", m: ["which rows, which columns","df.loc[rent < 1000, [\"city\", \"rent\"]]","one step, no surprise"] },
+    { tag: "CONCEPT", n: "loc and iloc", h: "Do you mean the name or the position?", 
+      p: ["`df.loc[rows, columns]` works with **labels**, `df.iloc[rows, columns]` with **positions** from 0. Both take a single value, a list, a slice or a mask. `df.loc[102, \"rent\"]` is one value, `df.iloc[1, 1]` the same one here. A difference that costs many an hour: a slice in `loc` **includes** its end, one in `iloc` does not. `df.loc[101:103]` gives three rows, `df.iloc[0:2]` two. With labels that makes sense, because nobody knows which label comes after `\"Köln\"`.",
+          "The shape of the result depends on your brackets. A single label gives a Series, a list gives a DataFrame: `df[\"rent\"]` is a column, `df[[\"rent\"]]` a table with one column. If a label is missing in a list, there is a `KeyError`; `df.reindex([101, 999])` instead gives a row of holes for 999. For a single cell in a loop there are `df.at[102, \"city\"]` and `df.iat[1, 0]`, which are faster than `loc`. But the loop itself is usually the mistake."],
+      c: ["key","`loc` = labels, end included. `iloc` = positions, end excluded."], on: ["sel"], o: {"mem":{"l":"loc and iloc","c":["loc[101:103] against iloc[0:2]","labels with end, positions without","3 rows against 2 rows"],"hl":[2]}},
+      f: [["sel","mem","good","labels with end, positions without"]], note: "df[\"rent\"]   # Series        df[[\"rent\"]]   # DataFrame", m: ["loc[101:103] against iloc[0:2]","labels with end, positions without","3 rows against 2 rows"],
+      table: [["you write","you get"],["df[\"rent\"]","a column as a Series"],["df[[\"city\", \"rent\"]]","a table with two columns"],["df.loc[101]","a row as a Series"],["df.loc[[101]]","a table with one row"],["df.loc[101, \"rent\"]","one value"]] },
+    { tag: "CONCEPT", n: "Masks", h: "How do you filter by content?", 
+      p: ["A comparison gives a Series of truth values, one per row: `df[\"rent\"] < 1000`. If you put it into the brackets, the rows with `True` remain: `df[df[\"rent\"] < 1000]`. With `loc` you choose columns at the same time: `df.loc[df[\"rent\"] < 1000, [\"city\", \"rent\"]]`. For frequent questions there are methods: `isin([\"Köln\", \"Bonn\"])` for “one of these”, `between(620, 900)` with both limits included, `str.contains(\"Berl\")` for a part of a text, `isna()` for holes.",
+          "The mask is itself a Series with labels, and it is matched **by label**. That is why a mask from another table with the same labels works, even in another order, and why one with missing labels raises an error. Give a mask a name when it becomes long: `cheap = df[\"rent\"] < 1000`, `big = df[\"rooms\"] >= 2`, then `df[cheap & big]` reads like a sentence. And `cheap.sum()` tells you at once how many rows will be left. Look at it before you delete or overwrite something."],
+      c: ["key","A comparison gives a mask, the mask picks rows. `mask.sum()` counts them."], on: ["sel"], o: {"mem":{"l":"Masks","c":["rent 900, 750, 620, 1400","< 1000","True, True, True, False"],"hl":[2]}},
+      f: [["sel","mem","good","< 1000"]], note: "df.loc[df[\"city\"].isin([\"Köln\", \"Bonn\"]), [\"city\", \"rent\"]]", m: ["rent 900, 750, 620, 1400","< 1000","True, True, True, False"] },
+    { tag: "PROBLEM", n: "Two conditions", h: "Why does `and` not work?", 
+      p: ["`df[df[\"rent\"] < 1000 and df[\"rooms\"] > 1]` raises a `ValueError`: “The truth value of a Series is ambiguous”. `and` wants to know from the left side whether it is true or false as a whole. A Series of four truth values cannot answer that: true if all are true, or if any is? So Python's `and`, `or` and `not` are useless here. Instead you calculate value by value with `&`, `|` and `~`.",
+          "Then the second trap follows at once. `&` binds more strongly than `<`, so `df[\"rent\"] < 1000 & df[\"rooms\"] > 1` first calculates `1000 & df[\"rooms\"]`, and the chain of comparisons ends in the same error message. **Every condition needs its brackets**: `(df[\"rent\"] < 1000) & (df[\"rooms\"] > 1)`. The same message appears with `if df[\"rent\"] > 0:`, where you must say what you mean: `.all()` or `.any()`. And if you want to know whether a table has rows, ask `if not df.empty:`."],
+      c: ["warn","`&`, `|`, `~` instead of `and`, `or`, `not`, and brackets around every condition."], bad: ["sel"], o: {"mem":{"l":"Two conditions","c":["a < 1000 & b > 1","& binds first: 1000 & b","ValueError"],"hl":[2]}},
+      f: [["sel","mem","bad","& binds first: 1000 & b"]], note: "df[(df[\"rent\"] < 1000) & (df[\"rooms\"] > 1)]", m: ["a < 1000 & b > 1","& binds first: 1000 & b","ValueError"] },
+    { tag: "TRADE-OFF", n: "query", h: "When is text easier to read?", 
+      p: ["`df.query(\"rent < 1000 and rooms > 1\")` says the same without brackets and without the repeated name of the table. In this text `and`, `or`, `not` and `in` are allowed, chains such as `600 <= rent <= 900` too, and `@limit` takes a variable from your program. In a chain of steps this is pleasant, because there is no name for the table in the middle: `df.assign(...).query(\"per_room < 400\")`. Column names with spaces go between backticks.",
+          "The price: your editor does not know the text, a typing mistake shows only at run time, and a rename of the column passes it by. And **never** build the text from something a user has typed. `query` evaluates it as an expression, so a foreign text can do more than compare. Use `@variable` for values, as with the parameters in SQL. My rule: short filters by hand in a notebook with `query`, everything in a program that lives long with named masks. Both are equally right, and the speed plays a part only with millions of rows."],
+      c: ["key","`query` reads well in chains. Values come in with `@name`, never by gluing text."], on: ["sel"], o: {"mem":{"l":"query","c":["limit = 800","query(\"rent < @limit\")","rows 102 and 103"],"hl":[2]}},
+      f: [["sel","mem","good","query(\"rent < @limit\")"]], note: "df.query(\"rent < @limit and city in ['Köln', 'Bonn']\")", m: ["limit = 800","query(\"rent < @limit\")","rows 102 and 103"] },
+    { tag: "CONCEPT", n: "New columns", h: "How do you calculate with columns?", 
+      p: ["`df[\"per_room\"] = df[\"rent\"] / df[\"rooms\"]` adds a column at the right, or replaces it if it exists. This changes the table itself. `df.assign(per_room=lambda d: d[\"rent\"] / d[\"rooms\"])` returns a **new** table and leaves the old one alone. The `lambda` receives the table as it is at that moment in the chain, so a later step can use columns that an earlier one created. Whole evaluations can be written that way, from top to bottom, one step per line in round brackets.",
+          "For ordering and choosing: `sort_values(\"per_room\", ascending=False)`, several keys with a list; `nlargest(3, \"rent\")` for the top without sorting everything; `drop(columns=[\"rooms\"])`, `rename(columns={\"rent\": \"warm\"})`. All of them return a new table. If you forget the assignment, nothing happens, and that is the most frequent beginner's mistake. The parameter `inplace=True` seems to be the remedy, but it is hardly ever faster and cannot be chained. Write `df = df.drop(...)`."],
+      c: ["key","Methods return a new table. Without an assignment the result is lost."], on: ["wr"], o: {"mem":{"l":"New columns","c":["df.sort_values(\"rent\") on its own line","a new table that nobody keeps","df is unchanged"],"hl":[2]}},
+      f: [["wr","mem","good","a new table that nobody keeps"]], note: "df.assign(per_room=lambda d: d[\"rent\"] / d[\"rooms\"]).nlargest(2, \"per_room\")", m: ["df.sort_values(\"rent\") on its own line","a new table that nobody keeps","df is unchanged"] },
+    { tag: "PROBLEM", n: "The chain", h: "Why does the assignment not arrive?", 
+      p: ["`df[df[\"city\"] == \"Berlin\"][\"rent\"] = 0` looks reasonable. But Python makes two calls out of it. The first, `df[mask]`, creates a **new** table with the Berlin rows. The second writes the zeros into this new table. No name points to it, so it disappears at once, and `df` is unchanged. pandas 2 noticed that and printed the `SettingWithCopyWarning`, which many people learned to overlook or to switch off.",
+          "It got worse with the order turned round: `df[\"rent\"][101] = 0`. The first call gave a view of the column, not a copy, and so the zero **did** arrive, although with a warning. The same pattern, sometimes with an effect and sometimes without, depending on the memory layout. This is called **chained assignment**. From the outside nobody can see which case it is. So never write two pairs of brackets in a row on the left side of `=`. In pandas 3 neither form arrives any more, and the warning is called `ChainedAssignmentError`."],
+      c: ["warn","Two pairs of brackets before `=` write into something temporary. Never do it."], bad: ["wr"], o: {"mem":{"l":"The chain","c":["df[mask][\"rent\"] = 0","a new table gets the 0 and vanishes","df is unchanged"],"hl":[2]}},
+      f: [["wr","mem","bad","a new table gets the 0 and vanishes"]], note: "df[df[\"city\"] == \"Berlin\"][\"rent\"] = 0   # wrong", m: ["df[mask][\"rent\"] = 0","a new table gets the 0 and vanishes","df is unchanged"] },
+    { tag: "SOLUTION", n: "Write with loc", h: "What does the safe form look like?", 
+      p: ["One pair of brackets, both details inside: `df.loc[df[\"city\"] == \"Berlin\", \"rent\"] = 0`. This is a **single** call to `df.loc.__setitem__`, and it goes to the table itself, so it surely arrives, in every version. On the right there can be a number, a list of fitting length or a Series, which is matched by label. That is handy: `df.loc[berlin, \"rent\"] = df[\"rent\"] * 1.05` takes from the right only the rows that are needed on the left.",
+          "Three things to watch. A new row label or column name is **created** silently: `df.loc[mask, \"rnet\"] = 0` makes a column `rnet`, and the typing mistake shows much later. The type: writing 1.5 into an `int64` column converts it in pandas 2 with a warning, in pandas 3 it is an error, so convert first. And if you want to go on working with a **part** of the table, say so: `berlin = df[df[\"city\"] == \"Berlin\"].copy()`. Then nobody has to wonder, and pandas 2 stays quiet."],
+      c: ["key","`df.loc[rows, \"column\"] = value`: one step, always arrives. For a part of your own: `.copy()`."], on: ["wr"], o: {"mem":{"l":"Write with loc","c":["df.loc[city == \"Berlin\", \"rent\"] = 0","one call to the table itself","0, 750, 620, 0"],"hl":[2]}},
+      f: [["wr","mem","good","one call to the table itself"]], note: "df.loc[df[\"city\"] == \"Berlin\", \"rent\"] *= 1.05   # rent as float64", m: ["df.loc[city == \"Berlin\", \"rent\"] = 0","one call to the table itself","0, 750, 620, 0"] },
+    { tag: "THEORY", n: "View or copy", h: "Why was it so confusing?", 
+      p: ["From the module “NumPy” you know views: a slice of an array uses the same memory, a mask creates a copy. pandas inherited this. `df[\"rent\"]` was a view, `df[mask]` a copy, and `df.iloc[0:2]` a view as well. So up to version 2: whoever took `first = df.iloc[0:2]` and changed a rent in it changed `df` too, in our test without any warning. A function that got a table and “only cleaned it a little” could damage the table of the caller.",
+          "As a protection people copied everywhere: `.copy()` in each second line, and pandas itself made careful copies inside methods such as `rename`, `reset_index` or `drop`, although only a name changed. A chain of ten steps moved the whole table ten times. So the old behaviour was at the same time dangerous and slow: dangerous because sharing was invisible, slow because of the fear of it. Both have the same root: nobody recorded who shares what with whom. Exactly this gap is closed by Copy-on-Write."],
+      c: ["warn","Up to pandas 2 a change to a part could change the original, or not, depending on how the part was made."], on: ["mem"], o: {"mem":{"l":"View or copy","c":["first = df.iloc[0:2]; first.iloc[0, 1] = 0","pandas 2: the same memory","df has changed as well"],"hl":[2]}},
+      f: [["mem","mem","good","pandas 2: the same memory"]], note: "first = df.iloc[0:2].copy()   # in pandas 2 the only safe form", m: ["first = df.iloc[0:2]; first.iloc[0, 1] = 0","pandas 2: the same memory","df has changed as well"] },
+    { tag: "VERSION", n: "Copy-on-Write", h: "Which rule applies since pandas 3?", v: "pandas 3.0", 
+      p: ["Since pandas 3.0 one sentence is enough: **every result behaves like a copy**. Whatever you get from a table by brackets, `loc`, `iloc` or a method, changing it never changes the original. The other way round too. Only a direct change to the object itself changes it, such as `df.loc[...] = ...` or `df[\"x\"] = ...`. The `SettingWithCopyWarning` no longer exists, and `.copy()` out of caution is no longer needed.",
+          "What stops working is code that relied on the shared memory. `df[\"rent\"][101] = 0` never arrives. `df[\"rent\"].replace(750, 0, inplace=True)` does not either, since the column is an object of its own; write `df[\"rent\"] = df[\"rent\"].replace(750, 0)`. And `df[\"rent\"].to_numpy()` gives a **read-only** array. In pandas 2 you can switch on the new behaviour in order to test: `pd.options.mode.copy_on_write = True`, or `\"warn\"`, which reports all the places that will change. The outputs of this lesson come from pandas 2.2 with this option; in version 3 it is always on."],
+      c: ["key","pandas 3: every result behaves like a copy. Only a change to the object itself changes it."], on: ["mem"], o: {"mem":{"l":"Copy-on-Write","c":["y = df[\"rent\"]; y.loc[101] = 0","pandas 2: df is changed","pandas 3: df stays as it is"],"hl":[2]}},
+      f: [["mem","mem","good","pandas 2: df is changed"]], note: "pd.options.mode.copy_on_write = True   # to test in pandas 2", m: ["y = df[\"rent\"]; y.loc[101] = 0","pandas 2: df is changed","pandas 3: df stays as it is"] },
+    { tag: "THEORY", n: "Copy late", h: "Does this not cost memory?", 
+      p: ["“Behaves like a copy” does not mean that it is copied at once. `other = df.rename(columns={\"rent\": \"warm\"})` creates a new table with new names that points to the **same** blocks of memory. pandas records that two tables use a block. As long as both only read, it stays that way, and the step costs almost nothing, no matter how large the table is. In our test `np.shares_memory` returns `True` after `rename`.",
+          "Only when somebody **writes** does pandas look: does another object use this block? If so, it is copied first and then changed; if not, it is written directly. Hence the name, copy on write. So the ten steps of a chain no longer move the table ten times. A trap remains: if you write `df2 = df.copy(deep=False)` or keep an old result in a name, the next write to `df` has to copy, since the block is still shared. Reuse the name, `df = df.rename(...)`, and the old object disappears and with it the reason for copying."],
+      c: ["key","Shared while reading, copied at the first write, and only if somebody else uses the block."], on: ["mem"], o: {"mem":{"l":"Copy late","c":["rename, then a write to the new table","shared: True, then a copy of this block","shared: False, the original is unchanged"],"hl":[2]}},
+      f: [["mem","mem","good","shared: True, then a copy of this block"]], note: "np.shares_memory(df[\"rent\"].to_numpy(), other[\"warm\"].to_numpy())", m: ["rename, then a write to the new table","shared: True, then a copy of this block","shared: False, the original is unchanged"] },
+    { tag: "CASE", n: "Values by condition", h: "How do you sort flats into classes?", 
+      p: ["Each flat is to get a class: up to 700 “cheap”, up to 1,000 “normal”, above that “dear”. With a loop and `if` it takes one Python step per row. For two cases there is `np.where(mask, \"yes\", \"no\")`, for several `np.select([m1, m2], [\"cheap\", \"normal\"], default=\"dear\")`: the **first** mask that fits wins, as with `elif`. For limits on one number `pd.cut(df[\"rent\"], [0, 700, 1000, np.inf], labels=[...])` is the shortest and gives an ordered category.",
+          "Two relatives often get mixed up. `s.where(mask)` **keeps** the values where the mask is true and puts holes elsewhere, `s.mask(mask)` does the opposite. For limits use `s.clip(upper=1000)`. And for a replacement by a table use `map`: `df[\"city\"].map({\"Köln\": \"NW\", \"Bonn\": \"NW\", \"Berlin\": \"BE\"})`; what is not in the dictionary becomes `NaN`, so check with `isna().any()`. All of these work on whole columns. `df.apply(f, axis=1)` works as well, but it calls Python for each row, and in the lesson about speed we measure what that costs."],
+      c: ["key","Two cases `np.where`, several `np.select`, limits `pd.cut`, a dictionary `map`."], on: ["wr"], o: {"mem":{"l":"Values by condition","c":["rent 900, 750, 620, 1400","select: < 700, < 1000, else","normal, normal, cheap, dear"],"hl":[2]}},
+      f: [["wr","mem","good","select: < 700, < 1000, else"]], note: "df[\"class\"] = np.select([df[\"rent\"] < 700, df[\"rent\"] < 1000], [\"cheap\", \"normal\"], \"dear\")", m: ["rent 900, 750, 620, 1400","select: < 700, < 1000, else","normal, normal, cheap, dear"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Say which rows and which columns in one pair of brackets: `df.loc[rows, columns]`. `loc` means labels and includes the end, `iloc` means positions. Conditions are joined by `&` and `|` and stand in brackets. Writing works only in one step, with `loc` or by assigning a whole column. Methods return a new table, so keep it. In pandas 3 every result behaves like a copy, and memory is copied only when somebody writes.",
+          "Whoever keeps to these forms can use the same program with pandas 2 and 3. That is also the best preparation for the upgrade: look for `][` on the left side of an equals sign, for `inplace=True` on a column, and for functions that change a table they have received. Test with `copy_on_write = \"warn\"`. In an interview the difference between chained assignment and `loc` is one of the most popular pandas questions, and now you can also explain why. Next the real world: tables with holes, duplicates and wrong types."],
+      c: ["key","`df.loc[rows, \"column\"] = value` is right in every version."], on: ["sel"], o: {"mem":{"l":"The rules","c":["read, filter, write","one pair of brackets each","works the same in pandas 2 and 3"],"hl":[2]}},
+      f: [["sel","mem","good","one pair of brackets each"]], note: "df.loc[mask, \"x\"] = v · (a) & (b) · df = df.method(...)", m: ["read, filter, write","one pair of brackets each","works the same in pandas 2 and 3"] },
+  ],
+  code: { title: 'PYTHON', name: "select.py", lib: "pandas 2.2", src: `import numpy as np
+import pandas as pd
+
+df = pd.DataFrame({"city": ["Berlin", "Köln", "Bonn", "Berlin"], "rent": [900, 750, 620, 1400],
+                   "rooms": [2, 2, 1, 4]}, index=[101, 102, 103, 104])
+
+print("loc[101:103]:", df.loc[101:103].index.tolist(), "  iloc[0:2]:", df.iloc[0:2].index.tolist())
+print("one label:", type(df.loc[101]).__name__, "  list:", type(df.loc[[101]]).__name__)
+
+cheap, big = df["rent"] < 1000, df["rooms"] > 1
+print("\\ncheap and big:", (cheap & big).sum(), "rows")
+print(df.loc[cheap & big, ["city", "rent"]])
+try:
+    df[cheap and big]
+except ValueError as e:
+    print("and:", str(e)[:44])
+
+limit = 800
+print("query:", df.query("rent < @limit and city in ['Köln', 'Bonn']").index.tolist())
+
+df["class"] = np.select([df["rent"] < 700, df["rent"] < 1000], ["cheap", "normal"], "dear")
+top = df.assign(per_room=lambda d: d["rent"] / d["rooms"]).nlargest(2, "per_room")
+print("\\n", top, sep="")
+
+df["rent"] = df["rent"].astype("float64")               # first the type, then the decimals
+df.loc[df["city"] == "Berlin", "rent"] *= 1.05
+print("\\nafter loc:", df["rent"].round(2).tolist())`, out: `loc[101:103]: [101, 102, 103]   iloc[0:2]: [101, 102]
+one label: Series   list: DataFrame
+
+cheap and big: 2 rows
+       city  rent
+101  Berlin   900
+102    Köln   750
+and: The truth value of a Series is ambiguous. Us
+query: [102, 103]
+
+       city  rent  rooms   class  per_room
+103    Bonn   620      1   cheap     620.0
+101  Berlin   900      2  normal     450.0
+
+after loc: [945.0, 750.0, 620.0, 1470.0]
+` },
+  codes: [{ title: 'PYTHON', name: "cow.py", lib: "pandas 2.2", src: `import warnings
+import numpy as np
+import pandas as pd
+
+def table():
+    return pd.DataFrame({"city": ["Berlin", "Köln", "Bonn", "Berlin"], "rent": [900, 750, 620, 1400]}, index=[101, 102, 103, 104])
+
+def mask_chain(df): df[df["city"] == "Berlin"]["rent"] = 0
+def column_chain(df): df["rent"][101] = 0
+def part(df):
+    first = df.iloc[0:2]
+    first.iloc[0, 1] = 0
+def on_column(df): df["rent"].replace(750, 0, inplace=True)
+def with_loc(df): df.loc[df["city"] == "Berlin", "rent"] = 0
+
+print(f"{'':14}{'pandas 2 as before':26}with Copy-on-Write (always in pandas 3)")
+for f in (mask_chain, column_chain, part, on_column, with_loc):
+    row = []
+    for cow in (False, True):
+        with pd.option_context("mode.copy_on_write", cow), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            df = table()
+            f(df)
+            row.append(str(df["rent"].tolist()))
+    print(f"{f.__name__:14}{row[0]:26}{row[1]}")
+
+with pd.option_context("mode.copy_on_write", True):
+    df = table()
+    other = df.rename(columns={"rent": "warm"})
+    shared = lambda: np.shares_memory(df["rent"].to_numpy(), other["warm"].to_numpy())
+    print("\\nafter rename, shared:", shared())
+    other.loc[101, "warm"] = 0
+    print("after writing, shared:", shared(), "  original:", df.loc[101, "rent"])`, out: `              pandas 2 as before        with Copy-on-Write (always in pandas 3)
+mask_chain    [900, 750, 620, 1400]     [900, 750, 620, 1400]
+column_chain  [0, 750, 620, 1400]       [900, 750, 620, 1400]
+part          [0, 750, 620, 1400]       [900, 750, 620, 1400]
+on_column     [900, 0, 620, 1400]       [900, 750, 620, 1400]
+with_loc      [0, 750, 620, 0]          [0, 750, 620, 0]
+
+after rename, shared: True
+after writing, shared: False   original: 900
+` }, { title: 'PYTHON', name: "lazycopy.py", src: `"""Copy-on-Write in 30 lines: share while reading, copy at the first write."""
+
+class Block:
+    def __init__(self, data):
+        self.data, self.users = data, 0
+
+class Column:
+    copies = 0
+
+    def __init__(self, block):
+        self.block = block
+        block.users += 1                          # pandas records it with weak references
+
+    def view(self):
+        return Column(self.block)                 # costs nothing: the same block
+
+    def __getitem__(self, i):
+        return self.block.data[i]
+
+    def __setitem__(self, i, value):
+        if self.block.users > 1:                  # somebody else reads here: copy first
+            self.block.users -= 1
+            self.block = Block(self.block.data[:])
+            self.block.users = 1
+            Column.copies += 1
+        self.block.data[i] = value
+
+rent = Column(Block([900, 750, 620, 1400]))
+steps = [rent.view() for _ in range(5)]
+print("five results, copies so far:", Column.copies)
+steps[0][0] = 0
+print("one has written, copies:", Column.copies, "| the writer:", steps[0].block.data, "| original:", rent.block.data)
+steps[0][1] = 0
+print("it writes again, copies:", Column.copies, "(the block is its own now)")
+print("the others still share:", steps[1].block is rent.block)`, out: `five results, copies so far: 0
+one has written, copies: 1 | the writer: [0, 750, 620, 1400] | original: [900, 750, 620, 1400]
+it writes again, copies: 1 (the block is its own now)
+the others still share: True
+` }],
+  quiz: [["How many rows does `df.loc[101:103]` give for the labels 101, 102, 103, 104?",["2","3","4"],1,"With loc the end is included."],["`df[df.city == \"Berlin\"][\"rent\"] = 0`: what happens?",["The Berlin rents become 0","All rents become 0","`df` stays unchanged"],2,"The zero lands in a temporary table."],["What applies to every result since pandas 3?",["It behaves like a copy","It is a view","It is copied at once"],0,"The actual copy is made only when somebody writes."]],
+  cheat: ["`df.loc[rows, cols]` labels, end included; `df.iloc[rows, cols]` positions, end excluded.","`df[\"a\"]` Series, `df[[\"a\"]]` DataFrame; missing labels: KeyError, or `reindex`.","`df[(df.a > 1) & (df.b < 5)]`; `~mask`; `isin`, `between`, `str.contains`; `mask.sum()`.","`df.query(\"a > @limit and b in [1, 2]\")`; never build the text from foreign input.","Write: `df.loc[mask, \"a\"] = value`. Never `df[mask][\"a\"] = value`.","pandas 3 = Copy-on-Write: results behave like copies; `df[\"a\"].replace(…, inplace=True)` has no effect on df.","`assign(new=lambda d: …)`, `sort_values`, `nlargest`, `drop`, `rename` return a new table.","`np.where`, `np.select`, `pd.cut`, `map`; `where` keeps, `mask` replaces, `clip` limits."],
+}),
+/* == end pandas-selection == */
 };
