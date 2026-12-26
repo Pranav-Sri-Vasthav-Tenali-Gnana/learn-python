@@ -40,7 +40,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [ ] **S17** · S · m23 Files, Processes & the Operating System + m25 Networking & HTTP Clients (13) · ▶ running
 - [ ] **S18** · O · m30 Native Extensions + m31 Profiling & Troubleshooting (11)
 - [ ] **S19** · S · m42 Flask + m40 NoSQL, Cache & Search from Python (13)
-- [ ] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17)
+- [ ] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17) · ▶ running
 - [ ] **S21** · S · m49 Observability + m50 Containers & Kubernetes for Python + m51 CI/CD & Release Engineering (12)
 - [ ] **S22** · S · m52 AWS for Python Developers + m53 Performance & Reliability Engineering + m54 Security Engineering in Python (14)
 - [ ] **S23** · S · m55 NumPy + m56 pandas (12)
