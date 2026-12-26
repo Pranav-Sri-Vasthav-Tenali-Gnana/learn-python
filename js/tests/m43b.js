@@ -843,4 +843,279 @@ assert needs(["show.x", "show_type.x"], R2) == (["show", "show_type"], [])`, `de
     return longest(select), longest(prefetch)`],
 ],
 /* == end drf-serializers == */
+/* == drf-views-routers == */
+'drf-views-routers': [
+  ["m", "In which order does DRF check a request before your method runs?", ["Limit, right, login, format","Format, login, right, limit","Right, login, limit, format","The order is random"], 1, "`initial()` does this. Only then `get` or `post` is called."],
+  ["m", "What does `request.data` contain in an `APIView`?", ["The parsed body, whether JSON or a form","Only values from the address","The raw bytes","The checked values of the serializer"], 0, "Values from the address are in `request.query_params`."],
+  ["m", "Where do you set the user when a booking is created in a generic view?", ["In `create()`, copied from the source code of DRF","In `get_queryset()`","In `perform_create()`, by `serializer.save(customer=self.request.user)`","In `get_serializer_class()`"], 2, "The small hook. Checks, status and headers stay as they are."],
+  ["m", "Why should a method never return `self.queryset` directly?", ["It is `None`","It is slower","It contains deleted rows","Its result would be stored and used for all later requests"], 3, "`get_queryset` calls `.all()` and so gets a fresh one for each request."],
+  ["m", "What does a router do?", ["It checks the rights","It makes addresses and names from the actions of a ViewSet","It distributes requests to several servers","It writes the documentation"], 1, "It calls `as_view` with a dict from method to action."],
+  ["m", "When does `router.register` need a `basename`?", ["When the ViewSet has no attribute `queryset`","Always","When there is more than one action","With `DefaultRouter` only"], 0, "Otherwise the name is derived from the model of the queryset."],
+  ["m", "Which danger lies in a `ModelViewSet`?", ["It has no pagination","It cannot check rights","It also offers PUT, PATCH and DELETE","It works only with SQLite"], 2, "Put together only what is needed from mixins, or limit `http_method_names`."],
+  ["m", "Which decorator gives `/bookings/7/cancel/`?", ["`@api_view([\"POST\"])`","`@action(detail=False)`","`@router.post(\"cancel\")`","`@action(detail=True, methods=[\"post\"])`"], 3, "`detail=True` stands for one object, `False` for the collection."],
+  ["m", "Why `self.get_object()` and not `Booking.objects.get(pk=pk)`?", ["It is shorter","It goes through `get_queryset` and checks the rights on the object","It locks the row","It needs no query"], 1, "Otherwise the action is open for foreign bookings."],
+  ["m", "What is the default of `DEFAULT_PERMISSION_CLASSES`?", ["`AllowAny`","`IsAuthenticated`","`IsAdminUser`","`DjangoModelPermissions`"], 0, "Without a setting of your own the API is public."],
+  ["m", "Why name `ordering_fields`?", ["Otherwise sorting is not possible","Because of the alphabet","Otherwise clients may sort by every readable field, also without an index","So that the order is random"], 2, "The filter takes all fields of the serializer by default."],
+  ["m", "What is dangerous about `filter(**request.query_params.dict())`?", ["It is slow","It works only for texts","It changes the data","A client can filter by any relation, for instance by the beginning of a password hash"], 3, "From the number of results the secret can be read letter by letter."],
+  ["m", "Why is page 5,000 slow with `PageNumberPagination`?", ["The JSON is larger","The database reads all rows before it and throws them away","The serializer runs 5,000 times","The router looks for the page"], 1, "`OFFSET` counts, it does not jump."],
+  ["m", "What does `CursorPagination` not offer?", ["A total and a jump to page 17","A link to the next page","A fixed size","A link back"], 0, "It continues behind the last value, so it does not know which page this is."],
+  ["m", "Which order does `CursorPagination` need?", ["None","By the primary key only","A fixed one without equal values, for example `(\"-starts\", \"id\")`","A random one"], 2, "With equal values rows would be skipped or shown twice."],
+  ["m", "Which answer does a throttle give when the limit is reached?", ["403","503","400","429, with `Retry-After`"], 3, "The header tells how many seconds the client should wait."],
+  ["m", "Why does a throttle need a shared cache such as Redis?", ["Because of the speed","Otherwise each process counts for itself","Because it stores passwords","Because DRF demands it"], 1, "`LocMemCache` belongs to one process, so with four workers four times as much gets through."],
+  ["m", "What is the `EXCEPTION_HANDLER` good for?", ["All errors get one shape, and exceptions of services become the right status","It prevents exceptions","It repeats failed requests","It writes the log only"], 0, "If it returns `None`, the exception goes on and becomes a 500."],
+  ["m", "When is a plain `APIView` better than a ViewSet?", ["For a list with filters","When the model has many fields","For a process such as “book and pay” that looks like no table","Never"], 2, "From top to bottom: check, call the service, answer."],
+  ["m", "What do you forget most easily with `client.post(url, data)` in a test?", ["The status","The transaction","`reverse()`","`format=\"json\"`"], 3, "By default a form is sent, and it has no nested lists."],
+  ["o", `class View:
+    def create(self, data): return self.perform_create(dict(data)) or 201
+    def perform_create(self, data): saved.append(data)
+class Mine(View):
+    def perform_create(self, data): saved.append({**data, "by": "ada"})
+saved = []
+print(View().create({"x": 1}), Mine().create({"x": 2}), saved)`, ["201 None [{'x': 1}, {'x': 2, 'by': 'ada'}]","201 201 [{'x': 1}, {'x': 2, 'by': 'ada'}]","201 201 [{'x': 1}, {'x': 2}]","None None [{'x': 1, 'by': 'ada'}, {'x': 2, 'by': 'ada'}]"], 1, "Only the small hook is replaced, the frame around it stays."],
+  ["o", `rows = [9, 8, 7, 6, 5, 4]
+def number(p): return rows[(p - 1) * 2:p * 2]
+def cursor(after): return [r for r in rows if r < after][:2]
+a = number(1)
+rows.insert(0, 10)
+print(a, number(2), cursor(a[-1]))`, ["[9, 8] [7, 6] [7, 6]","[9, 8] [8, 7] [8, 7]","[9, 8] [8, 7] [7, 6]","[10, 9] [8, 7] [7, 6]"], 2, "With numbers everything shifts by one, and 8 appears twice. The cursor continues behind 8."],
+  ["o", `class V:
+    queryset = None
+    def __init__(self, action): self.action = action
+    @classmethod
+    def as_view(cls, actions):
+        return lambda m: getattr(cls(actions[m]), actions[m])() if m in actions else 405
+    def list(self): return "list as " + self.action
+    def create(self): return "create"
+v = V.as_view({"get": "list"})
+print(v("get"), "|", v("post"))`, ["list as list | 405","list as get | create","list as list | create","list | 405"], 0, "Only what is connected can be reached. Everything else gives 405."],
+  ["o", `def allowed(times, now, n=3, window=60):
+    recent = [t for t in times if t > now - window]
+    return len(recent) < n
+print(allowed([0, 10, 20], 59), allowed([0, 10, 20], 60), allowed([0, 10, 20], 71), allowed([], 0))`, ["False False True True","True True True True","False True False True","False True True True"], 3, "At 60 the request of second 0 falls out of the window, so there is room again."],
+  ["o", `def handler(e):
+    known = {"NotFound": 404, "ParseError": 400}
+    return known.get(type(e).__name__)
+class NotFound(Exception): pass
+def dispatch(f):
+    try: return f()
+    except Exception as e:
+        status = handler(e)
+        if status is None: return "500 " + type(e).__name__
+        return status
+def a(): raise NotFound()
+def b(): return 1 / 0
+print(dispatch(a), dispatch(b), dispatch(lambda: 200))`, ["404 404 200","404 500 ZeroDivisionError 200","404 400 200","500 NotFound 500 ZeroDivisionError 200"], 1, "What the handler does not know remains a real error and must be seen."],
+  ["o", `size, max_size = "1000", 50
+def page_size(raw, default=20):
+    try: n = int(raw)
+    except (TypeError, ValueError): return default
+    return min(n, max_size) if n > 0 else default
+print(page_size("1000"), page_size("abc"), page_size("-5"), page_size(None), page_size("7"))`, ["1000 20 20 20 7","50 50 50 20 7","50 20 20 20 7","50 20 1 20 7"], 2, "Too much is cut off, nonsense falls back to the default."],
+  ["o", `import re
+def match(path):
+    for pattern, name in [(r"/shows/", "list"), (r"/shows/next/", "next"), (r"/shows/(?P<pk>[^/.]+)/", "detail")]:
+        if m := re.fullmatch(pattern, path): return name, m.groupdict()
+    return 404
+print(match("/shows/next/"), match("/shows/7/"), match("/shows/7"))`, ["('next', {}) ('detail', {'pk': '7'}) 404","('detail', {'pk': 'next'}) ('detail', {'pk': '7'}) 404","('next', {}) ('detail', {'pk': 7}) ('detail', {'pk': 7})","('next', {}) ('detail', {'pk': '7'}) ('detail', {'pk': '7'})"], 0, "That is why the router puts `next/` before `{pk}/`. The slash at the end belongs to the address."],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import mixins, viewsets
+from rest_framework.routers import SimpleRouter
+class A(viewsets.ReadOnlyModelViewSet): pass
+class B(mixins.CreateModelMixin, viewsets.GenericViewSet): pass
+def urls(cls): r = SimpleRouter(); r.register("x", cls, basename="x"); return [(u.name, sorted(u.callback.actions)) for u in r.urls]
+print(urls(A), urls(B))`, ["[('x-list', ['get']), ('x-detail', ['get'])] [('x-list', ['get', 'post'])]","[('x-list', ['get', 'post']), ('x-detail', ['delete', 'get'])] [('x-list', ['post'])]","[('x-list', ['get'])] [('x-list', ['post']), ('x-detail', ['post'])]","[('x-list', ['get']), ('x-detail', ['get'])] [('x-list', ['post'])]"], 3, "The router connects only actions that the class really has. No detail action, no detail address.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import exceptions as e, views
+from django.http import Http404
+def h(x): r = views.exception_handler(x, {}); return r and (r.status_code, r.data)
+print(h(Http404()), h(e.ValidationError({"a": ["x"]})), h(ValueError("x")))`, ["(404, {'detail': ErrorDetail(string='Not found.', code='not_found')}) (400, {'a': 'x'}) (500, {'detail': 'x'})","(404, {}) (400, {'detail': 'x'}) None","(404, {'detail': ErrorDetail(string='Not found.', code='not_found')}) (400, {'a': [ErrorDetail(string='x', code='invalid')]}) None","None (400, {'a': [ErrorDetail(string='x', code='invalid')]}) None"], 2, "Two shapes: `detail`, and field by field. Unknown exceptions are not touched.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"], ALLOWED_HOSTS=["*"], REST_FRAMEWORK={"DEFAULT_AUTHENTICATION_CLASSES": [], "UNAUTHENTICATED_USER": None}); django.setup()
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory
+@api_view(["POST"])
+def echo(request): return Response([request.data.get("n"), request.query_params.get("q")])
+f = APIRequestFactory()
+print(echo(f.post("/?q=1", {"n": 5}, format="json")).data, echo(f.post("/", {"n": 5})).data, echo(f.get("/")).status_code)`, ["[5, '1'] ['5', None] 405","[5, 1] [5, None] 405","['5', '1'] ['5', None] 404","[5, '1'] [5, None] 200"], 0, "JSON knows numbers, a form only texts. Everything from the address is text.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework.throttling import UserRateThrottle
+class T(UserRateThrottle): rate = "10/min"
+class D(UserRateThrottle): rate = "5/day"
+print((T().num_requests, T().duration), (D().num_requests, D().duration), T().parse_rate("2/hour"), T().parse_rate(None))`, ["(10, 1) (5, 24) (2, 60) None","(10, 60) (5, 86400) (2, 3600) (None, None)","(10, 60) (5, 24) (2, 3600) (0, 0)","(10, 'min') (5, 'day') (2, 'hour') (None, None)"], 1, "Only the first letter of the period counts: s, m, h, d.", {"lib":"Django REST framework 3.18"}],
+  ["o", `sent = 0
+def count(): global sent; sent += 1; return 8
+def page(n, size=3): global sent; sent += 1; return list(range(8))[(n - 1) * size:n * size]
+def by_number(n): total = count(); return {"count": total, "next": n * 3 < total, "results": page(n)}
+r = by_number(3)
+print(r, sent)`, ["{'count': 8, 'next': True, 'results': [6, 7]} 2","{'count': 2, 'next': False, 'results': [6, 7]} 1","{'count': 8, 'next': False, 'results': [6, 7]} 2","{'count': 8, 'next': False, 'results': [6, 7]} 1"], 2, "Each page costs a second query for the total. With millions of rows this one is the slower."],
+  ["t", "What is the difference between APIView, generic views and ViewSets?", "APIView gives the frame: parsed body, login, rights, limits, rendering, errors, and I write get and post myself. Generic views add a queryset and a serializer class, plus the ready operations as mixins, such as ListCreateAPIView. A ViewSet joins list and detail in one class with actions instead of HTTP methods, and a router makes the addresses. I take ViewSets for resources that behave like tables and APIView for processes such as booking or paying."],
+  ["t", "Which methods of a generic view do you override most often, and why not create()?", "get_queryset, to limit the rows to the user and to load relations along; get_serializer_class, to choose between reading and writing or by action; get_permissions, if rights depend on the action; and perform_create or perform_update, to hand over the user or call a service. If I rewrite create, I have to repeat validation, status 201 and headers, and lose improvements of later versions. If I need more than four of these, a plain APIView is probably clearer."],
+  ["t", "Compare page numbers with a cursor.", "Page numbers are simple, allow jumps and show a total. But the total is a COUNT on each request, OFFSET reads and discards all rows before, so late pages become slow, and when rows are added while leafing through, entries appear twice or are missed. The cursor remembers the last values and asks for rows behind them over an index: every page is equally fast, and nothing shifts. In return there is no total and no page 17, and the order must be fixed and unique. For endless lists I take the cursor, for small tables numbers."],
+  ["t", "How do you prevent an API built with DRF from being open by accident?", "The default is AllowAny, so in the settings I put IsAuthenticated and mark public views explicitly. ViewSets are built from the mixins that are needed, not from ModelViewSet by habit, because that includes PUT and DELETE. In production only the JSONRenderer is active. A test lists all routes with their actions and compares them with an expected list, so that every new endpoint is visible in the review, and another one calls each of them without a login and expects 401 or 403."],
+  ["t", "What does a throttle in DRF achieve, and what not?", "It counts requests per user, address or named scope in a moving window and answers 429 with Retry-After. That slows down buggy or greedy clients and makes guessing more expensive. It needs a cache shared by all processes, or each worker counts alone, and the right number of proxies, or addresses can be forged. Reading and writing the list is not atomic, so a few requests too many can pass. And the request has already reached Django, so it is no defence against a flood; that belongs in the proxy or CDN."],
+  ["t", "How do you design filters for a list endpoint?", "I decide which questions clients really have and list these fields explicitly, with django-filter for exact values and ranges. For each combination that is used often there is an index. The search gets a prefix or a full-text index instead of icontains on a large table. Sorting is limited by ordering_fields, always with the id as the last criterion so that pages are stable. Never do I hand query parameters straight to filter, because then somebody can ask across relations, for example for hashes of passwords."],
+  ["t", "How do you give all errors of an API the same shape?", "I write an exception handler and enter it in the settings. It first calls the handler of DRF, which turns APIException, Http404 and PermissionDenied into a response, and then rebuilds the data: status, title, a stable code, and the errors by field. Exceptions of my services, such as sold out, are mapped to 409 there, so views need no try. For unknown exceptions it returns None, so that they become a 500, land in the log and trigger an alarm. The shape is documented and does not change within a version."],
+  ["t", "How do you model “cancel a booking” in a REST API with DRF?", "As a POST to /bookings/7/cancel/, that is an action with detail=True on the ViewSet, because it is an operation with rules and not a simple change of a field. In it I fetch the booking with self.get_object, so that the restriction to own rows and object permissions apply, call the service that checks the state, refunds and sends mails, and return the new state. A repeated call must not refund twice, and a cancellation that is too late gives 409. Rights and limits can be set for this action alone."],
+  ["t", "What do you test in an API endpoint, and what not?", "I do not test that DRF can save or list. I test my decisions: without a login 401 or 403, a foreign object gives 404, wrong input gives 400 with the error under the right field, the service is called and the answer has the agreed fields. For lists I check that the number of queries stays the same with more rows. I use APITestCase, force_authenticate and format json. In addition a snapshot of the OpenAPI schema shows each change of the interface in the pull request."],
+  ["t", "A list endpoint gets slower and slower as the table grows. What could be the reasons?", "Without pagination everything is sent, so a size with an upper limit comes first. With page numbers the COUNT and large offsets grow with the table; a cursor avoids both. Filters or sorting without an index lead to full scans, icontains always does. In the serializer relations may cause a query per row, but that depends on the page, not on the table. I look at the queries in the Debug Toolbar, take the slowest to EXPLAIN, and then decide on an index, another pagination or fewer fields."],
+  ["c", "A router", "Write `routes(prefix, cls)` and the decorator `action(detail, methods=(\"get\",), path=None)`. `routes` returns a list of `(address, name, actions)`: `actions` is a dict method → name of the method in the class. First the list address `\"/shows/\"` with the name `\"shows-list\"` (`get` → `list`, `post` → `create`), then the actions with `detail=False` as `\"/shows/next/\"` and `\"shows-next\"`, then `\"/shows/{pk}/\"`, `\"shows-detail\"` (`get` → `retrieve`, `put` → `update`, `patch` → `partial_update`, `delete` → `destroy`), then those with `detail=True` as `\"/shows/{pk}/close/\"`. Only methods which the class has are connected; an address without any is left out. In address and name of an action, `_` becomes `-`; with `path` that is used for both. Methods are written in lower case. Inherited actions count too; actions appear sorted by name. If an action has the name of one of the six standard operations, `ValueError`.", `def action(detail, methods=("get",), path=None):
+    def decorator(f):
+        f.detail = detail
+        return f
+    return decorator
+
+def routes(prefix, cls):
+    return [(f"/{prefix}/", f"{prefix}-list", {"get": "list"})]`, `class Read:
+    def list(self): pass
+    def retrieve(self, pk): pass
+    @action(False)
+    def next_week(self): pass
+class Shows(Read):
+    def create(self): pass
+    @action(True, methods=["POST", "delete"])
+    def close(self, pk): pass
+    @action(True, path="as-pdf")
+    def pdf(self, pk): pass
+    def helper(self): pass
+assert routes("shows", Shows) == [("/shows/", "shows-list", {"get": "list", "post": "create"}), ("/shows/next-week/", "shows-next-week", {"get": "next_week"}),
+    ("/shows/{pk}/", "shows-detail", {"get": "retrieve"}), ("/shows/{pk}/close/", "shows-close", {"post": "close", "delete": "close"}), ("/shows/{pk}/as-pdf/", "shows-as-pdf", {"get": "pdf"})], routes("shows", Shows)
+class Only:
+    def destroy(self, pk): pass
+    def partial_update(self, pk): pass
+assert routes("x", Only) == [("/x/{pk}/", "x-detail", {"patch": "partial_update", "delete": "destroy"})]
+class Empty: pass
+assert routes("x", Empty) == []
+class Bad:
+    @action(True)
+    def update(self, pk): pass
+try: routes("x", Bad)
+except ValueError: pass
+else: raise AssertionError("update is a standard operation")`, `LIST = {"get": "list", "post": "create"}
+DETAIL = {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+
+def action(detail, methods=("get",), path=None):
+    def decorator(f):
+        f.detail, f.methods, f.path = detail, [m.lower() for m in methods], path
+        return f
+    return decorator
+
+def routes(prefix, cls):
+    extra = {n: getattr(cls, n) for n in sorted(dir(cls)) if hasattr(getattr(cls, n), "detail")}
+    for name in extra:
+        if name in (*LIST.values(), *DETAIL.values()):
+            raise ValueError(f"{name} is a standard operation")
+    result = []
+    for detail, standard, start, kind in ((False, LIST, f"/{prefix}/", "list"), (True, DETAIL, f"/{prefix}/{{pk}}/", "detail")):
+        actions = {m: a for m, a in standard.items() if hasattr(cls, a)}
+        if actions:
+            result.append((start, f"{prefix}-{kind}", actions))
+        for name, f in extra.items():
+            if f.detail == detail:
+                part = f.path or name.replace("_", "-")
+                result.append((f"{start}{part}/", f"{prefix}-{part}", {m: name for m in f.methods}))
+    return result`],
+  ["c", "Pages with a cursor", "Write `page(rows, order, size, cursor=None)`. `rows` is a list of dicts, `order` a tuple of field names such as `(\"-evening\", \"id\")`, `-` means descending; the last field is unique, and all values are numbers. Return `(items, cursor)`: at most `size` rows in this order that come **after** the cursor, and a new cursor, or `None` if nothing follows. The cursor is a text for the address (only letters, digits, `-`, `_`) and contains the values of the last row, not a position: rows that are added or deleted between two calls must not lead to doubled or missing rows, even if the row of the cursor itself is gone. A broken cursor raises `ValueError(\"bad cursor\")`. `rows` is not changed.", `def page(rows, order, size, cursor=None):
+    start = int(cursor or 0)
+    items = rows[start:start + size]
+    return items, str(start + size)`, `R = [{"id": i, "evening": e} for i, e in ((1, 5), (2, 9), (3, 5), (4, 7), (5, 9), (6, 1))]
+O = ("-evening", "id"); ids = lambda p: [r["id"] for r in p]
+a, c = page(R, O, 2); assert ids(a) == [2, 5] and isinstance(c, str) and all(x.isalnum() or x in "-_" for x in c)
+b, d = page(R, O, 2, c); assert ids(b) == [4, 1]
+e, f = page(R, O, 2, d); assert ids(e) == [3, 6] and f is None, "nothing follows"
+changed = [r for r in R if r["id"] != 5] + [{"id": 7, "evening": 10}, {"id": 8, "evening": 9}]
+assert ids(page(changed, O, 3, c)[0]) == [8, 4, 1], "row 5 is gone, 7 is before it, 8 behind it"
+assert page([], O, 2) == ([], None) and ids(page(R, ("id",), 10)[0]) == [1, 2, 3, 4, 5, 6] and page(R, ("id",), 6)[1] is None
+assert ids(page(R, ("-id",), 2, page(R, ("-id",), 2)[1])[0]) == [4, 3] and [r["id"] for r in R] == [1, 2, 3, 4, 5, 6]
+for bad in ("x", "%%%", "abcd", c[:-3], page(R, ("id",), 1)[1]):
+    try: page(R, O, 2, bad)
+    except ValueError as x: assert str(x) == "bad cursor"
+    else: raise AssertionError(bad)`, `import base64, json
+
+def page(rows, order, size, cursor=None):
+    fields = [(f.lstrip("-"), -1 if f.startswith("-") else 1) for f in order]
+    def key(row):
+        return [sign * row[name] for name, sign in fields]
+
+    found = sorted(rows, key=key)
+    if cursor is not None:
+        try:
+            last = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+            good = isinstance(last, list) and len(last) == len(fields) and all(type(v) in (int, float) for v in last)
+        except ValueError:
+            good = False
+        if not good:
+            raise ValueError("bad cursor")
+        found = [r for r in found if key(r) > last]
+    items = found[:size]
+    if len(found) <= size:
+        return items, None
+    text = json.dumps(key(items[-1]), separators=(",", ":"))
+    return items, base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")`],
+  ["c", "A moving window", "Write the class `Throttle(rates, clock)`. `rates` is a dict scope → text such as `\"3/min\"` or `None` (no limit); periods are `s`, `m`, `h`, `d`, and only the first letter counts. A wrong text raises `ValueError` when the object is made. `clock()` gives seconds. `check(scope, who)` returns `None` if the request may pass, otherwise the whole seconds to wait, rounded up and at least 1. Refused requests do **not** count. A request that is exactly as old as the period no longer counts. An unknown scope raises `KeyError`. `client(forwarded, address, proxies)` is a static method: with `proxies=0` or without `forwarded` it returns `address`; otherwise the entry of `forwarded` (separated by commas) that the outermost trusted proxy has written, that is the `proxies`-th from the end, or the first if there are fewer.", `class Throttle:
+    def __init__(self, rates, clock): self.rates, self.clock, self.count = rates, clock, {}
+    def check(self, scope, who):
+        n = self.count[scope, who] = self.count.get((scope, who), 0) + 1
+        return None if n <= int(self.rates[scope].split("/")[0]) else 60
+    @staticmethod
+    def client(forwarded, address, proxies): return forwarded.split(",")[0]`, `now = 0
+t = Throttle({"book": "3/min", "all": None, "slow": "1/hour", "fast": "2/s"}, lambda: now)
+assert [t.check("book", "ada") for _ in range(4)] == [None, None, None, 60] and t.check("book", "ben") is None
+now = 59.5; assert t.check("book", "ada") == 1
+now = 60; assert [t.check("book", "ada") for _ in range(4)] == [None, None, None, 60], "refused ones do not count"
+assert all(t.check("all", "ada") is None for _ in range(50)) and t.check("slow", "ada") is None and t.check("slow", "ada") == 3600
+now = 70.2; assert t.check("book", "ada") == 50 and t.check("fast", "x") is None
+for bad in ("3", "x/min", "3/week", "0/min", "3/"):
+    try: Throttle({"a": bad}, lambda: 0)
+    except ValueError: pass
+    else: raise AssertionError(bad)
+try: t.check("nix", "ada")
+except KeyError: pass
+else: raise AssertionError("unknown scope")
+c = Throttle.client
+assert c(None, "10.0.0.1", 1) == "10.0.0.1" and c("1.1.1.1", "10.0.0.1", 0) == "10.0.0.1"
+assert c("6.6.6.6, 1.1.1.1", "10.0.0.1", 1) == "1.1.1.1" and c("6.6.6.6, 1.1.1.1, 10.0.0.2", "10.0.0.1", 2) == "1.1.1.1" and c("1.1.1.1", "10.0.0.1", 3) == "1.1.1.1"`, `import math
+
+class Throttle:
+    PERIODS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+    def __init__(self, rates, clock):
+        self.rates, self.clock, self.times = {}, clock, {}
+        for scope, text in rates.items():
+            if text is None:
+                self.rates[scope] = None
+                continue
+            number, _, period = text.partition("/")
+            if not number.isdecimal() or int(number) < 1 or period[:1] not in self.PERIODS:
+                raise ValueError(f"bad rate {text!r}")
+            self.rates[scope] = int(number), self.PERIODS[period[0]]
+
+    def check(self, scope, who):
+        rate = self.rates[scope]
+        if rate is None:
+            return None
+        number, period = rate
+        now = self.clock()
+        times = [t for t in self.times.get((scope, who), []) if now - t < period]
+        self.times[scope, who] = times
+        if len(times) >= number:
+            return max(1, math.ceil(times[0] + period - now))
+        times.append(now)
+        return None
+
+    @staticmethod
+    def client(forwarded, address, proxies):
+        if not proxies or not forwarded:
+            return address
+        entries = [e.strip() for e in forwarded.split(",")]
+        return entries[-min(proxies, len(entries))]`],
+],
+/* == end drf-views-routers == */
 };

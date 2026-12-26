@@ -814,4 +814,271 @@ def test_list_needs_two_queries(self):
   cheat: ["In: `S(data=…)`, `is_valid(raise_exception=True)`, `validated_data`, `save(customer=request.user)`. Out: `S(obj).data`, `S(qs, many=True).data`.","Rules: field → `validate_<field>` (return the value!) → `validate(data)`; error at a field: `ValidationError({\"seats\": \"…\"})`.","Write the list `fields`, never `\"__all__\"`; `read_only_fields` are ignored on the way in. `clean()` of the model does not run.","`required=False` missing, `allow_null` null, `allow_blank` \"\". With `partial=True`: `data.get(\"x\", self.instance.x)`.","Out: `source=\"show.play.title\"`, `SerializerMethodField`, nested `read_only=True`. Two classes for reading and writing.","Nested writing: `create()` with `pop`, `transaction.atomic()`, `bulk_create`; for updates check whose `id` it is. Or call the service.","Queries: `select_related`, `prefetch_related`, `annotate` in the queryset, `assertNumQueries` in the test.","Validators only read: constraint in the database, catch `IntegrityError`. Many rows: `ListSerializer` + `bulk_create`, limit the length."],
 }),
 /* == end drf-serializers == */
+/* == drf-views-routers == */
+'drf-views-routers': lesson({
+  min: 36,
+  learn: ["Follow a request through APIView: content type, login, right, limit, method","Choose between APIView, generic view and ViewSet","Let a router make the addresses, and add actions of your own","Filter, search and sort without opening the whole table","Choose a kind of pagination that stands up to large tables and changing data","Limit the number of requests and answer errors in one format"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["url","Router","graph","addresses from a class"],["view","ViewSet","gear","actions on one resource"],["qs","Queryset","filter","filter, order, page"],["out","Response","doc","status, data, headers"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Five addresses", h: "How much code does an API need?", 
+      p: ["The app of the Lantern Theatre wants to see the programme, open one evening, and the office wants to add, change and remove evenings. As plain Django views that means: read JSON, check, save, choose a status, write JSON, and all of it five times, for shows, for bookings, for plays. The difference between them is a model and a serializer. Everything else is the same each time.",
+          "Django REST framework takes over what is the same. At the end stands a class with three lines and a router with one, and you have five endpoints with checks, errors and status codes. But this brevity has a price: much happens that you do not see. That is why we go through it from below: first the simplest view, then the generic ones, then the ViewSet. Whoever knows which method calls which one can change exactly the right place."],
+      c: ["key","The same work for each resource: DRF does it. But know what runs behind three lines."], on: ["view"], o: {"mem":{"l":"Five addresses","c":["shows, bookings, plays × 5 operations","15 views by hand","3 classes, 3 registrations"],"hl":[2]}},
+      f: [["view","mem","good","15 views by hand"]], note: "router.register(\"shows\", ShowViewSet)", m: ["shows, bookings, plays × 5 operations","15 views by hand","3 classes, 3 registrations"] },
+    { tag: "THEORY", n: "APIView", h: "What happens before your method runs?", 
+      p: ["`class ShowList(APIView)` with `def get(self, request)` looks like a class-based view of Django, but `dispatch` does more. It wraps the request: `request.data` contains the parsed body, whether JSON or a form, also for `PUT` and `PATCH`; `request.query_params` is a clearer name for `GET`. Then it checks in a fixed order: which format does the client want, who is it, may they, how often have they already asked. Only after that does your method run.",
+          "You return a `Response(data, status=201)` with simple Python types. **Rendering** happens later: JSON for an app, and for a browser a page with forms, the browsable API. Exceptions of the kind `APIException`, but also `Http404` and `PermissionDenied`, become a response with the right status. Everything else stays an exception and gives a 500. For functions there is the same with `@api_view([\"GET\", \"POST\"])`."],
+      c: ["key","Format → login → right → limit → method. The answer is data, the renderer makes JSON of them."], on: ["view"], o: {"mem":{"l":"APIView","c":["POST with broken JSON","request.data raises ParseError","400 {\"detail\": \"JSON parse error …\"}"],"hl":[2]}},
+      f: [["view","mem","good","request.data raises ParseError"]], note: "return Response(serializer.data, status=status.HTTP_201_CREATED)", m: ["POST with broken JSON","request.data raises ParseError","400 {\"detail\": \"JSON parse error …\"}"] },
+    { tag: "CONCEPT", n: "Generic views", h: "What is the same in every list?", 
+      p: ["A `GenericAPIView` knows two things more: `queryset` and `serializer_class`. From these come the methods that everything else is built on: `get_queryset()`, `get_object()`, `get_serializer()`, `filter_queryset()`, `paginate_queryset()`. The mixins `ListModelMixin`, `CreateModelMixin` and so on contain the operations themselves, each ten lines long. Ready mixtures have speaking names: `ListCreateAPIView`, `RetrieveUpdateDestroyAPIView`, and each needs only the two attributes to work.",
+          "You override the small methods and not the large ones. Only own bookings: `get_queryset`. Another serializer for writing: `get_serializer_class`. Set the user when saving: `perform_create(self, serializer)` with `serializer.save(customer=self.request.user)`. If you rewrite `create()` instead, you lose checks, headers and status. One trap: `queryset` as a class attribute is evaluated anew for each request, because DRF calls `.all()` on it. But if you use `self.queryset` directly in a method, you get a result stored for ever."],
+      c: ["key","`queryset` + `serializer_class`, and small hooks: `get_queryset`, `get_serializer_class`, `perform_create`."], on: ["view"], o: {"mem":{"l":"Generic views","c":["POST /bookings/","create → check → perform_create → 201","only perform_create is yours"],"hl":[2]}},
+      f: [["view","mem","good","create → check → perform_create → 201"]], note: "def perform_create(self, serializer): serializer.save(customer=self.request.user)", m: ["POST /bookings/","create → check → perform_create → 201","only perform_create is yours"] },
+    { tag: "THEORY", n: "ViewSet and router", h: "Where do the addresses come from?", 
+      p: ["A `ViewSet` has no `get` and `post` but **actions**: `list`, `create`, `retrieve`, `update`, `partial_update`, `destroy`. So list and detail stand in one class, and `queryset` and rights are written once. Which method calls which action is only decided when it is connected: `ShowViewSet.as_view({\"get\": \"list\", \"post\": \"create\"})`. That is just what the router does for you.",
+          "`DefaultRouter().register(\"shows\", ShowViewSet, basename=\"show\")` makes `/shows/` and `/shows/{pk}/`, with the names `show-list` and `show-detail` for `reverse()`, and in addition a start page that lists all resources. `basename` is needed if the class has no attribute `queryset`. A `ModelViewSet` can do all six actions, and that is often too much: whoever forgets that `DELETE` is in it has opened it. Take `ReadOnlyModelViewSet`, or put together from mixins only what is needed."],
+      c: ["key","One class, six actions, two addresses. Offer only the actions you want."], on: ["url"], o: {"mem":{"l":"ViewSet and router","c":["DELETE /shows/2/ on a ModelViewSet","nobody had thought of it","204, the row is gone"],"hl":[2]}},
+      f: [["url","mem","good","nobody had thought of it"]], note: "class ShowViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet): …", m: ["DELETE /shows/2/ on a ModelViewSet","nobody had thought of it","204, the row is gone"] },
+    { tag: "CONCEPT", n: "Actions of your own", h: "How do you cancel a booking?", 
+      p: ["Not everything is create, change or delete. “Cancel the booking” is an operation with rules, refunds and mails. For this there is `@action(detail=True, methods=[\"post\"])` above a method `cancel(self, request, pk=None)`; the router makes `/bookings/7/cancel/` of it. `detail=False` gives an address for the whole collection, for instance `/shows/next/`. The decorator accepts rights, serializer and limits which hold only here: `permission_classes=[IsOwner]`.",
+          "Fetch the object with `self.get_object()` and never with `Booking.objects.get(pk=pk)`. For `get_object` goes through `get_queryset`, answers 404 for foreign rows, **and** asks for the rights on the object. Whoever goes past it has opened a hole. Then call the service and answer with the new state. `self.action` tells you in every method which action is running, and by it you choose serializer and rights: `if self.action == \"list\": …`."],
+      c: ["key","`@action(detail=True, methods=[\"post\"])` for operations. Always fetch with `self.get_object()`."], on: ["url"], o: {"mem":{"l":"Actions of your own","c":["POST /bookings/7/cancel/","self.get_object() → services.cancel(booking)","200 with the new state"],"hl":[2]}},
+      f: [["url","mem","good","self.get_object() → services.cancel(booking)"]], note: "@action(detail=True, methods=[\"post\"]) def cancel(self, request, pk=None): booking = self.get_object(); …", m: ["POST /bookings/7/cancel/","self.get_object() → services.cancel(booking)","200 with the new state"] },
+    { tag: "PROBLEM", n: "More addresses than thought", h: "What is open that you do not know of?", 
+      p: ["Three lines can open more than you wanted. The default for rights is `AllowAny`: whoever does not set `DEFAULT_PERMISSION_CLASSES` has a public API. The browsable API is active by default and shows visitors forms; in production leave only the `JSONRenderer`. `OPTIONS` describes the fields of each address, also to those who may not write. And `ModelViewSet` brings `PUT` and `DELETE` along.",
+          "The best remedy is to look. `python manage.py show_urls` from django-extensions, or five lines over `router.urls`, list each address with its actions. Write a test that compares this list with an expected one, then each new address appears in the pull request. And turn the default round: `IsAuthenticated` in the settings, and what is public says so itself with `permission_classes = [AllowAny]`. So a forgotten line means “locked” and not “open”."],
+      c: ["warn","By default an API is open for everybody. Turn that round in the settings."], bad: ["url"], o: {"mem":{"l":"More addresses than thought","c":["REST_FRAMEWORK = {}","DEFAULT_PERMISSION_CLASSES = AllowAny","strangers may write"],"hl":[2]}},
+      f: [["url","mem","bad","DEFAULT_PERMISSION_CLASSES = AllowAny"]], note: "REST_FRAMEWORK = {\"DEFAULT_PERMISSION_CLASSES\": [\"rest_framework.permissions.IsAuthenticated\"]}", m: ["REST_FRAMEWORK = {}","DEFAULT_PERMISSION_CLASSES = AllowAny","strangers may write"] },
+    { tag: "CONCEPT", n: "Filter, search, sort", h: "What may a client ask for?", 
+      p: ["`filter_backends` work on the queryset one after the other. `SearchFilter` with `search_fields = [\"title\"]` understands `?search=ham`, `OrderingFilter` with `ordering_fields = [\"evening\"]` understands `?ordering=-evening`. For exact filters take the package **django-filter**: `filterset_fields = [\"room\", \"state\"]`, or a `FilterSet` with ranges such as `starts_after`. Values from the address are checked there, and wrong ones give a 400 with a message.",
+          "Limit what is allowed. Without `ordering_fields` a client may sort by each readable field of the serializer, also by one without an index. `SearchFilter` uses `icontains`, a scan of the whole table; with `^` it searches at the beginning, with `=` exactly. And never pass parameters on without looking: `filter(**request.query_params.dict())` lets somebody ask for `customer__password__startswith=…` and so read hashes letter by letter. Unknown parameters are ignored silently, by the way, so a typing error gives the whole list."],
+      c: ["key","Name each field by which clients may filter and sort. Never `filter(**query_params)`."], on: ["qs"], o: {"mem":{"l":"Filter, search, sort","c":["?customer__password__startswith=pbkdf2","filter(**query_params)","the number of results tells the secret"],"hl":[2]}},
+      f: [["qs","mem","good","filter(**query_params)"]], note: "filterset_fields = [\"room\"]; search_fields = [\"^title\"]; ordering_fields = [\"starts\"]", m: ["?customer__password__startswith=pbkdf2","filter(**query_params)","the number of results tells the secret"], hub: [["rest","filter-sort-search"]] },
+    { tag: "THEORY", n: "Pages", h: "Which page is page 5000?", 
+      p: ["`PageNumberPagination` gives `?page=3` and an envelope with `count`, `next`, `previous` and `results`. `count` is a query of its own, `COUNT(*)`, and expensive for millions of rows. And page 5,000 means `OFFSET 100000`: the database reads 100,020 rows and throws 100,000 away. In addition the pages **shift**: if somebody adds an evening at the front while you are leafing through, you see a row twice, or you miss one if something is deleted.",
+          "`CursorPagination` remembers where the last page ended: `next` contains a marker, and the query is `WHERE (evening, id) > …`. That is equally fast on every page and nothing shifts, but there is no page 17 and no total, only onwards and back. It needs a fixed order without equal values, so add `id`. For an app with endless scrolling it is ideal, for a table with numbers of pages the first kind. Always set `max_page_size`, otherwise somebody asks for a million at once."],
+      c: ["key","Numbers for small tables with jumps, the cursor for large or changing ones. Always an upper limit."], on: ["qs"], o: {"mem":{"l":"Pages","c":["page 5000 of 20 rows each","OFFSET 99980: read and thrown away","cursor: WHERE id > … over the index"],"hl":[2]}},
+      f: [["qs","mem","good","OFFSET 99980: read and thrown away"]], note: "class Pages(CursorPagination): page_size = 20; ordering = (\"-starts\", \"id\")", m: ["page 5000 of 20 rows each","OFFSET 99980: read and thrown away","cursor: WHERE id > … over the index"], hub: [["rest","pagination"]] },
+    { tag: "CONCEPT", n: "Limits", h: "How often may somebody ask?", 
+      p: ["A **throttle** counts requests per client. `AnonRateThrottle` goes by the address, `UserRateThrottle` by the account, `ScopedRateThrottle` gives single views a name: `throttle_scope = \"booking\"` and in the settings `\"booking\": \"10/min\"`. If the limit is reached, 429 with the header `Retry-After` comes back. DRF keeps a list of times in the cache, so a window that moves along, and not a counter that jumps to zero at the full minute.",
+          "Know the limits of the limit. The default cache lives in the memory of **one** process: with four workers each counts for itself, and the real limit is four times as high. So use Redis. Behind a proxy all visitors have the same address, unless `NUM_PROXIES` is right, and otherwise a client writes any address into `X-Forwarded-For`. Reading and writing in the cache are two steps, so a few requests too many slip through under load. It is a brake for normal clients, not a protection against an attack; that belongs in front of Django."],
+      c: ["key","Throttles slow down clients, 429 with `Retry-After`. They need a shared cache and the right `NUM_PROXIES`."], on: ["view"], o: {"mem":{"l":"Limits","c":["\"booking\": \"3/min\", five requests","201, 201, 201, 429, 429","with 4 workers and LocMem: up to 12"],"hl":[2]}},
+      f: [["view","mem","good","201, 201, 201, 429, 429"]], note: "throttle_classes = [ScopedRateThrottle]; throttle_scope = \"booking\"", m: ["\"booking\": \"3/min\", five requests","201, 201, 201, 429, 429","with 4 workers and LocMem: up to 12"], hub: [["rest","rate-limit-algorithms"]] },
+    { tag: "CONCEPT", n: "One format for errors", h: "What does the app do with 400?", 
+      p: ["By default errors have two shapes: `{\"detail\": \"Not found.\"}` for most of them, and `{\"name\": [\"…\"]}` for the check. An app has to distinguish both. With an `EXCEPTION_HANDLER` of your own you give all of them one shape, for instance that of RFC 9457: `type`, `title`, `status`, `errors`. The function gets exception and context, calls the original, and rebuilds its response. If it returns `None`, the exception goes on, and Django makes a 500.",
+          "This is also the place where the exceptions of your services become answers: `SoldOut` → 409, `NotAllowed` → 403. Then no view needs a `try`. But do not catch everything in it: an unknown error must remain a 500, appear in the log and wake somebody, and must not turn into a friendly 400. And change the format only at the beginning or with a new version of the API, since clients depend on it."],
+      c: ["key","`EXCEPTION_HANDLER`: one shape for all errors, and services raise their own exceptions."], on: ["out"], o: {"mem":{"l":"One format for errors","c":["services.book() raises SoldOut","handler → 409 {\"title\": \"Sold out\"}","no try in the view"],"hl":[2]}},
+      f: [["out","mem","good","handler → 409 {\"title\": \"Sold out\"}"]], note: "def handler(exc, context): response = exception_handler(exc, context); …", m: ["services.book() raises SoldOut","handler → 409 {\"title\": \"Sold out\"}","no try in the view"], hub: [["rest","error-format"]] },
+    { tag: "TRADE-OFF", n: "How much magic?", h: "When do you go back to APIView?", 
+      p: ["A `ModelViewSet` is ideal when the resource behaves like a table: shows, rooms, plays in the back office. As soon as you override four or five methods, reading becomes difficult, for the course of a request jumps between five classes. Then a plain `APIView` is clearer: ten lines from top to bottom, check, service, answer. That holds above all for operations such as booking, paying, moving.",
+          "A good rule: ViewSets for resources, `APIView` for processes, and business logic in neither of them, but in the service. For documentation take **drf-spectacular**, which reads serializers and views and writes an OpenAPI schema; the generator built into DRF is no longer developed further. With an `APIView` you tell it by `@extend_schema` what goes in and out. And versions, `/v1/`, can be fixed by `DEFAULT_VERSIONING_CLASS`; `request.version` is then available everywhere."],
+      c: ["key","Resources: ViewSet. Processes: APIView + service. More than four overridden methods are a sign."], on: ["view"], o: {"mem":{"l":"How much magic?","c":["BookingViewSet overrides create, update, destroy, get_object, list","nobody finds the way","class BookView(APIView): def post(…)"],"hl":[2]}},
+      f: [["view","mem","good","nobody finds the way"]], note: "s = BookSerializer(data=request.data); s.is_valid(raise_exception=True); booking = services.book(**s.validated_data)", m: ["BookingViewSet overrides create, update, destroy, get_object, list","nobody finds the way","class BookView(APIView): def post(…)"] },
+    { tag: "CONCEPT", n: "Tests", h: "How do you test an endpoint?", 
+      p: ["`APIClient` sends JSON and logs somebody in without a password: `client.force_authenticate(user)`, then `client.post(url, {...}, format=\"json\")`. Do not forget `format=\"json\"`, because the default is a form, and in it there are no lists of objects and no `null`. Compare `response.status_code` and `response.data`. Take the address from `reverse(\"show-detail\", args=[1])`, so that the test survives a change of the path.",
+          "Test per resource the things you are responsible for: that a stranger gets 401 or 403, that a foreign row gives 404, that a wrong field gives 400 **under the right name**, and that the list always needs the same number of queries, whether with 3 rows or with 30. You need not test that a `ModelViewSet` can save. And one test compares the OpenAPI schema with the file in the repository; so every change of the interface is visible in the pull request."],
+      c: ["key","`force_authenticate`, `format=\"json\"`, and test what is yours: rights, rows, names of errors, number of queries."], on: ["out"], o: {"mem":{"l":"Tests","c":["client.post(url, {\"tickets\": [{\"seat\": \"A1\"}]}) without format","sent as a form","AssertionError or wrong data"],"hl":[2]}},
+      f: [["out","mem","good","sent as a form"]], note: "r = self.client.post(reverse(\"booking-list\"), data, format=\"json\"); self.assertEqual(r.status_code, 201)", m: ["client.post(url, {\"tickets\": [{\"seat\": \"A1\"}]}) without format","sent as a form","AssertionError or wrong data"] },
+    { tag: "RECAP", n: "From address to answer", h: "What do you take along?", 
+      p: ["The router makes addresses from a class, `as_view` connects methods and actions. Before each action DRF checks format, login, right and limit. `get_queryset` says which rows exist for this client, filters and pages make a small part of it, the serializer makes data, the renderer JSON. You override small hooks. Operations get an `@action` or an `APIView`, and the work is done by the service.",
+          "In an interview you are often asked for the difference between `APIView`, generic view and ViewSet. Answer with the question what is given: in the first only the frame, in the second the operations on a queryset, in the third addresses too. And then name the traps, since they show experience: `AllowAny` as the default, `DELETE` in the `ModelViewSet`, `OFFSET` on page 5,000, a throttle that counts per process. The next lesson deals with the first of them: who is asking, and what may they do?"],
+      c: ["key","Router → checks → queryset → filter, page → serializer → response. Override the small hooks."], on: ["view"], o: {"mem":{"l":"From address to answer","c":["GET /shows/?search=ham&ordering=-evening&page=2","get_queryset → filters → page → serializer","{\"count\": 4, \"results\": […]}"],"hl":[2]}},
+      f: [["view","mem","good","get_queryset → filters → page → serializer"]], note: "class ShowViewSet(ReadOnlyModelViewSet): queryset, serializer_class = Show.objects.all(), ShowSerializer", m: ["GET /shows/?search=ham&ordering=-evening&page=2","get_queryset → filters → page → serializer","{\"count\": 4, \"results\": […]}"],
+      table: [["You want","Take","Pay attention"],["full control","APIView","write everything yourself"],["a resource like a table","ModelViewSet + router","DELETE and PUT are in it"],["only own rows","get_queryset","also for @action: get_object()"],["set the user","perform_create","do not rewrite create()"],["an operation","@action(detail=True, methods=[\"post\"])","call the service"],["large or changing lists","CursorPagination","unique order, no total"],["slow clients down","ScopedRateThrottle","shared cache, NUM_PROXIES"]] },
+  ],
+  code: { title: 'PYTHON', name: "programme_api.py", lib: "Django REST framework 3.18", src: `# A ViewSet with router, filters, pages, an action, a limit and one format for errors
+import logging
+import django
+from django.apps import AppConfig
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box", "rest_framework"], ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], USE_TZ=True,
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    REST_FRAMEWORK={"DEFAULT_AUTHENTICATION_CLASSES": [], "UNAUTHENTICATED_USER": None, "DEFAULT_THROTTLE_RATES": {"booking": "3/min"},
+                    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"], "EXCEPTION_HANDLER": f"{__name__}.handler"})
+django.setup(); logging.disable()
+from django.db import connection, models
+from django.urls import path
+from rest_framework import filters, pagination, serializers, throttling, views, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.routers import SimpleRouter
+from rest_framework.test import APIClient
+
+class Show(models.Model):
+    title, evening = models.CharField(max_length=20), models.IntegerField()
+    open = models.BooleanField(default=True)
+with connection.schema_editor() as editor: editor.create_model(Show)
+class SoldOut(Exception): pass
+
+def handler(exc, context):                                            # one shape for all errors
+    if isinstance(exc, SoldOut): return Response({"status": 409, "title": "Sold out"}, status=409)
+    response = views.exception_handler(exc, context)
+    if response is not None:
+        detail = response.data.pop("detail", None)
+        response.data = {"status": response.status_code, "title": str(detail or "Invalid input"), **({"errors": response.data} if response.data else {})}
+    return response
+
+class ShowSerializer(serializers.ModelSerializer):
+    class Meta: model, fields = Show, ["id", "title", "evening"]
+class Row(ShowSerializer):
+    class Meta: model, fields = Show, ["id", "title"]
+class Pages(pagination.PageNumberPagination): page_size, page_size_query_param, max_page_size = 3, "size", 5
+class ShowViewSet(viewsets.ModelViewSet):
+    pagination_class, filter_backends = Pages, [filters.SearchFilter, filters.OrderingFilter]
+    search_fields, ordering_fields = ["title"], ["evening"]
+    http_method_names = ["get", "post", "patch"]                      # no DELETE, no PUT
+    def get_queryset(self): return Show.objects.filter(open=True).order_by("id")
+    def get_serializer_class(self): return Row if self.action == "list" else ShowSerializer
+    @action(detail=True, methods=["post"])
+    def close(self, request, pk=None):
+        show = self.get_object(); show.open = False; show.save()
+        return Response({"closed": show.title})
+class BookView(views.APIView):                                        # a process, not a table
+    throttle_classes, throttle_scope = [throttling.ScopedRateThrottle], "booking"
+    def post(self, request):
+        if request.data.get("seats", 0) > 2: raise SoldOut()
+        return Response({"booked": request.data["seats"]}, status=201)
+
+router = SimpleRouter(); router.register("shows", ShowViewSet, basename="show")
+urlpatterns = [*router.urls, path("book/", BookView.as_view())]
+for i in range(8): Show.objects.create(title=("Hamlet", "Faust")[i % 2], evening=10 - i)
+
+for url in router.urls: print(url.name, "|", url.pattern, "|", url.callback.actions)
+client = APIClient()
+def get(url):
+    r = client.get(url); d = r.data
+    print(f"GET {url}: {r.status_code}", {**d, "results": [s["id"] for s in d["results"]]} if "results" in d else d)
+get("/shows/?page=3"); get("/shows/?search=ham&ordering=evening"); get("/shows/?size=1000&page=1"); get("/shows/1/"); get("/shows/99/")
+r = client.post("/shows/1/close/"); print("close:", r.status_code, r.data, "| afterwards:", client.get("/shows/1/").status_code)
+r = client.post("/shows/", {"title": "Emma"}, format="json"); print("incomplete:", r.status_code, r.data["title"], list(r.data["errors"]))
+print("DELETE:", client.delete("/shows/2/").status_code, "| broken JSON:", client.post("/shows/", "{x", content_type="application/json").status_code)
+answers = [client.post("/book/", {"seats": n}, format="json") for n in (1, 9, 2, 1, 1)]
+print("book:", [r.status_code for r in answers], "| Retry-After given:", "Retry-After" in answers[-1])`, out: `show-list | ^shows/$ | {'get': 'list', 'post': 'create'}
+show-detail | ^shows/(?P<pk>[^/.]+)/$ | {'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'}
+show-close | ^shows/(?P<pk>[^/.]+)/close/$ | {'post': 'close'}
+GET /shows/?page=3: 200 {'count': 8, 'next': None, 'previous': 'http://testserver/shows/?page=2', 'results': [7, 8]}
+GET /shows/?search=ham&ordering=evening: 200 {'count': 4, 'next': 'http://testserver/shows/?ordering=evening&page=2&search=ham', 'previous': None, 'results': [7, 5, 3]}
+GET /shows/?size=1000&page=1: 200 {'count': 8, 'next': 'http://testserver/shows/?page=2&size=1000', 'previous': None, 'results': [1, 2, 3, 4, 5]}
+GET /shows/1/: 200 {'id': 1, 'title': 'Hamlet', 'evening': 10}
+GET /shows/99/: 404 {'status': 404, 'title': 'No Show matches the given query.'}
+close: 200 {'closed': 'Hamlet'} | afterwards: 404
+incomplete: 400 Invalid input ['evening']
+DELETE: 405 | broken JSON: 400
+book: [201, 409, 201, 429, 429] | Retry-After given: True
+` },
+  codes: [{ title: 'PYTHON', name: "mini_rest.py", src: `# Router, ViewSet, two kinds of pages and a moving window in small (standard library)
+import re
+
+class ViewSet:
+    rows, page_size = (), 3
+    def __init__(self, action): self.action = action
+    @classmethod
+    def as_view(cls, actions):
+        def view(method, **kwargs):
+            if method not in actions: return 405, sorted(actions)
+            name = actions[method]
+            return getattr(cls(name), name)(**kwargs)                 # a new object for each request
+        return view
+    def get_queryset(self): return list(self.rows)
+    def get_object(self, pk): return next((r for r in self.get_queryset() if r["id"] == int(pk)), None)
+def action(detail, method="post"):
+    def decorator(f): f.route = detail, method; return f
+    return decorator
+
+class Router:
+    ROUTES = [("", {"get": "list", "post": "create"}), (r"(?P<pk>\\d+)/", {"get": "retrieve", "delete": "destroy"})]
+    def __init__(self): self.urls = []
+    def register(self, prefix, cls):
+        for tail, actions in self.ROUTES:
+            present = {m: a for m, a in actions.items() if hasattr(cls, a)}          # only what the class can do
+            if present: self.urls.append((f"/{prefix}/{tail}", cls.as_view(present)))
+        for name, f in vars(cls).items():
+            if hasattr(f, "route"):
+                detail, method = f.route
+                self.urls.append((f"/{prefix}/" + (r"(?P<pk>\\d+)/" if detail else "") + f"{name}/", cls.as_view({method: name})))
+    def call(self, method, url, **more):
+        for pattern, view in self.urls:
+            if m := re.fullmatch(pattern, url): return view(method, **m.groupdict(), **more)
+        return 404, None
+
+class Shows(ViewSet):
+    rows = [{"id": i, "evening": 10 - i // 2} for i in range(1, 9)]
+    def list(self, page=1): start = (page - 1) * self.page_size; return 200, [r["id"] for r in self.get_queryset()[start:start + self.page_size]]
+    def retrieve(self, pk): row = self.get_object(pk); return (200, row) if row else (404, None)
+    @action(detail=True)
+    def close(self, pk): return 200, f"{pk} closed"
+router = Router(); router.register("shows", Shows)
+print([pattern for pattern, _ in router.urls])
+for request in (("get", "/shows/"), ("get", "/shows/2/"), ("get", "/shows/77/"), ("post", "/shows/2/close/"), ("delete", "/shows/2/"), ("get", "/plays/")): print(*request, "→", *router.call(*request))
+
+rows = [{"id": i} for i in (9, 8, 7, 6, 5, 4)]                         # newest first
+def by_number(page, size=2): return [r["id"] for r in rows[(page - 1) * size:page * size]]
+def by_cursor(after=None, size=2):
+    part = [r["id"] for r in rows if after is None or r["id"] < after][:size]
+    return part, part[-1] if part else None
+first, (cursor_first, mark) = by_number(1), by_cursor()
+rows.insert(0, {"id": 10})                                            # somebody adds a row meanwhile
+print("numbers:", first, by_number(2), "| cursor:", cursor_first, by_cursor(mark)[0])
+
+class Throttle:
+    def __init__(self, number, seconds): self.number, self.seconds, self.history = number, seconds, {}
+    def allow(self, who, now):
+        times = [t for t in self.history.get(who, []) if t > now - self.seconds]
+        if len(times) >= self.number: return False, times[0] + self.seconds - now       # wait that long
+        self.history[who] = times + [now]; return True, 0
+t = Throttle(3, 60)
+print("limit:", [t.allow("ada", now) for now in (0, 10, 50, 55, 61, 62)], "| ben:", t.allow("ben", 55)[0])`, out: `['/shows/', '/shows/(?P<pk>\\\\d+)/', '/shows/(?P<pk>\\\\d+)/close/']
+get /shows/ → 200 [1, 2, 3]
+get /shows/2/ → 200 {'id': 2, 'evening': 9}
+get /shows/77/ → 404 None
+post /shows/2/close/ → 200 2 closed
+delete /shows/2/ → 405 ['get']
+get /plays/ → 404 None
+numbers: [9, 8] [8, 7] | cursor: [9, 8] [7, 6]
+limit: [(True, 0), (True, 0), (True, 0), (False, 5), (True, 0), (False, 8)] | ben: True
+` }, { title: 'PYTHON', name: "views.py", norun: true, src: `# box_office/views.py
+class BookingViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, GenericViewSet):      # no PUT, no DELETE
+    permission_classes = [IsAuthenticated]
+    pagination_class = BookingPages                                    # cursor, ordering = ("-created", "id")
+    filterset_fields = ["show", "paid"]                                # django-filter
+
+    def get_queryset(self):
+        queryset = Booking.objects.filter(customer=self.request.user)  # foreign bookings do not exist here
+        return BookingReadSerializer.setup_eager_loading(queryset)
+
+    def get_serializer_class(self):
+        return BookingWriteSerializer if self.action == "create" else BookingReadSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(customer=self.request.user)
+
+    @action(detail=True, methods=["post"], throttle_classes=[ScopedRateThrottle], throttle_scope="cancel")
+    def cancel(self, request, pk=None):
+        booking = services.cancel(self.get_object(), by=request.user)
+        return Response(BookingReadSerializer(booking).data)
+
+# settings.py
+REST_FRAMEWORK = {
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_RATES": {"booking": "10/min", "cancel": "5/min"},
+    "NUM_PROXIES": 1,
+    "EXCEPTION_HANDLER": "config.errors.handler",
+}
+
+# tests.py
+class BookingApiTest(APITestCase):
+    def test_foreign_booking_is_404(self):
+        self.client.force_authenticate(self.ben)
+        self.assertEqual(self.client.get(reverse("booking-detail", args=[self.adas_booking.pk])).status_code, 404)` }],
+  quiz: [["In an @action you write Booking.objects.get(pk=pk) instead of self.get_object(). What is lost?",["The transaction","The restriction to get_queryset and the check of the rights on the object","The pagination"],1,"get_object goes through get_queryset and asks for object permissions."],["Which pagination stays fast on “page 5,000” and does not shift when rows are added?",["PageNumberPagination","LimitOffsetPagination","CursorPagination"],2,"It continues behind the last value over the index. In return there is no total and no jumping."],["A throttle of 10/min lets about 40 requests per minute through on the server. Why?",["The time zone is wrong","Each of the four workers counts in a memory of its own","Retry-After is missing"],1,"LocMemCache belongs to one process. Counting needs a shared cache such as Redis."]],
+  cheat: ["`APIView.dispatch`: format → login → right → limit → method. `request.data`, `request.query_params`, `Response(data, status=201)`.","Generic: `queryset`, `serializer_class`; hooks `get_queryset`, `get_serializer_class`, `perform_create`. Never `self.queryset` in a method.","`router.register(\"shows\", ShowViewSet, basename=\"show\")` → `show-list`, `show-detail`. `ModelViewSet` contains PUT and DELETE.","`@action(detail=True, methods=[\"post\"])`, object with `self.get_object()`, then the service.","Default `AllowAny`: set `IsAuthenticated` in `REST_FRAMEWORK`; only `JSONRenderer` in production.","`search_fields`, `ordering_fields`, django-filter. Never `filter(**query_params)`.","Pages: numbers (`COUNT`, `OFFSET`) or `CursorPagination` (unique order). `max_page_size` always.","Throttle: 429 + `Retry-After`, needs a shared cache, `NUM_PROXIES`. Errors in one shape by `EXCEPTION_HANDLER`."],
+}),
+/* == end drf-views-routers == */
 };
