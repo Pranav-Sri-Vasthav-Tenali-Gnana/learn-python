@@ -513,4 +513,272 @@ def expire_reservations() -> None:
   cheat: ["At import a tree of everything callable; per request resolved from the leaves, in turn, not side by side.","Cache per request, key: function object (+ OAuth scopes, lifetime). `use_cache=False` = a call of its own.","`yield`: last opened, first closed; second half after response and background tasks. Commit before!","Errors come in at `yield` (also HTTPException, 422): clear up, then `raise`.","Lifetimes: `scope=\"function\"` < `\"request\"` (normal) < `\"lifespan\"`. Longer must not need shorter.","`def` dependencies use threads; the halves may run in different ones. `max_concurrency=` limits.","Tests: `app.dependency_overrides[f] = g`, then `.clear()`. Exchange only the edges.","Services take ordinary arguments; `Depends` stays in the web layer. Container only with many services and entry points."],
 }),
 /* == end dependency-injection-deep == */
+/* == pydantic-core-deep == */
+'pydantic-core-deep': lesson({
+  min: 36,
+  learn: ["Explain how a class becomes a checker in Rust","Predict what lax and strict mode accept","Put before, after and wrap validators in the right order","Choose the right union and get readable errors","Control what goes out with serialisers","Find what really costs time and avoid it"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["schema","Core schema","file","the building plan"],["valid","Validator","shield","from raw to checked"],["ser","Serialiser","send","from object to JSON"],["speed","Speed","gauge","Rust, reuse, JSON"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A class, two machines", h: "What does Pydantic make of six lines?", 
+      p: ["`class Seat(BaseModel)` with `row: str` and `n: int`. You write a description, and afterwards `Seat(row=\"C\", n=\"4\")` turns the text into a number, and wrong data gives an exact error. Between the two lies a compiler. Pydantic reads the annotations when the class is made, writes a building plan from them, the **core schema**, and gives it to `pydantic-core`, a library in Rust. That builds two machines from it: a **validator** for the way in and a **serialiser** for the way out.",
+          "In the FastAPI course you have used models, fields and validators. Now it is about the questions that come later. Why does `\"5\"` become 5, but `5.5` an error? In which order do four validators run? Why does a field of a subclass vanish in the answer? And why does a trick that everybody recommends for speed make things slower? Whoever knows the plan can answer all of them."],
+      c: ["key","Annotations → core schema → a validator and a serialiser in Rust. All once, when the class is made."], on: ["schema"], o: {"mem":{"l":"A class, two machines","c":["class Seat: row: str, n: int","plan as a dict","two machines"],"hl":[2]}},
+      f: [["schema","mem","good","plan as a dict"]], note: "Seat.__pydantic_core_schema__[\"type\"]   # 'model'", m: ["class Seat: row: str, n: int","plan as a dict","two machines"], hub: [["fast","pydantic-models"]] },
+    { tag: "THEORY", n: "The plan", h: "What does a core schema look like?", 
+      p: ["It is an ordinary nested dict: `{\"type\": \"model\", \"schema\": {\"type\": \"model-fields\", \"fields\": {\"n\": {\"type\": \"int\", \"gt\": 0}, …}}}`. Every type has its node, `list[int]` is a `list` node around an `int` node, `Field(gt=0)` is an entry in the node. Your own functions appear as nodes too, wrapped round others. Rust turns the tree into a tree of small checkers and no longer needs Python for it, except where a function of yours stands.",
+          "From this follow three practical things. Making a class is expensive, checking is cheap. So never build models or a `TypeAdapter` within a function that runs often. Second: what Rust can say, you should say in Rust: `Field(gt=0)` is faster than a function with `if v <= 0`. Third: a model that refers to a class not yet defined has an incomplete plan. Pydantic completes it with the first use, or you call `model_rebuild()`."],
+      c: ["key","The plan is a tree of nodes. Rust carries it out, and only your own functions lead back to Python."], on: ["schema"], o: {"mem":{"l":"The plan","c":["Annotated[int, Field(gt=0)]","{\"type\": \"int\", \"gt\": 0}","no Python call while checking"],"hl":[2]}},
+      f: [["schema","mem","good","{\"type\": \"int\", \"gt\": 0}"]], note: "ADAPTER = TypeAdapter(list[Seat])   # once, at the top of the module", m: ["Annotated[int, Field(gt=0)]","{\"type\": \"int\", \"gt\": 0}","no Python call while checking"] },
+    { tag: "CONCEPT", n: "Lax and strict", h: "Why does \"5\" pass and 5.5 not?", 
+      p: ["In the normal, **lax** mode Pydantic converts when nothing is lost. `\"5\"`, `5.0` and even `True` become the integer 5 or 1. `5.5` is refused, since half a seat would vanish. The other way round it is severe: a number does not become a text, for `str` wants a `str`. That suits the web, where a query and a form consist only of texts. **Strict** mode accepts only the type itself.",
+          "Strict is right where the other side can send real types: JSON from another service, messages in a queue, sums of money. There `\"5\"` is a sign that somebody has made a mistake. You can switch it on for a call, a model or a single field. With JSON, strict mode knows that this format has few types: a date may be a text there, since JSON has no date, but the same text from Python is refused. `bool` as a number is the trap most often found by strict mode."],
+      c: ["key","Lax converts as long as nothing is lost. Strict accepts only the type itself."], on: ["valid"], o: {"mem":{"l":"Lax and strict","c":["\"5\" → 5, True → 1, 5.5 → error","strict: all three errors","lax for forms, strict for machines"],"hl":[2]}},
+      f: [["valid","mem","good","strict: all three errors"]], note: "n: Annotated[int, Field(strict=True)]", m: ["\"5\" → 5, True → 1, 5.5 → error","strict: all three errors","lax for forms, strict for machines"] },
+    { tag: "THEORY", n: "Validators", h: "In which order do they run?", 
+      p: ["A **before** validator gets the raw value, before the type is checked: cut off spaces, turn `\"\"` into `None`. An **after** validator gets the finished value: `v` is really an `int` and you can calculate. A **wrap** validator gets the value and a function `handler`, and decides itself when the normal check runs, or whether at all. A **plain** one replaces the check entirely. Prefer after: it is the safest, because the type is certain.",
+          "With `Annotated` the order looks strange, but follows from the building: each entry is put **around** the ones before. So before validators run from right to left, after validators from left to right. For the whole model there is `model_validator`: with `mode=\"after\"` you see all fields and can compare them, for instance `start < end`. Raise a `ValueError`, not a `ValidationError`; Pydantic packs it into the list with the place. An `assert` works as well, but vanishes with `python -O`."],
+      c: ["key","Before gets raw data, after gets the finished type. In `Annotated` they lie around each other like the layers of an onion."], on: ["valid"], o: {"mem":{"l":"Validators","c":["Annotated[int, B1, B2, A1, A2]","B2, B1, int, A1, A2","from outside in and out again"],"hl":[2]}},
+      f: [["valid","mem","good","B2, B1, int, A1, A2"]], note: "Row = Annotated[str, BeforeValidator(str.strip), AfterValidator(str.upper)]", m: ["Annotated[int, B1, B2, A1, A2]","B2, B1, int, A1, A2","from outside in and out again"], hub: [["fast","pydantic-advanced"]] },
+    { tag: "CONCEPT", n: "Rules as types", h: "Where do you write a rule only once?", 
+      p: ["A `field_validator` in a class holds for this class. The same rule in four models means four copies. Better is a type: `SeatCode = Annotated[str, AfterValidator(check_seat)]`. It can be used in models, in the signature of a route, in a `TypeAdapter`, and inside a `list`. With it goes the documentation: `Field(description=…, examples=[…])` in the same `Annotated` appears in the JSON Schema everywhere.",
+          "For a class of your own that is no model, such as `Money`, there is `__get_pydantic_core_schema__`. There you say with a few nodes how it is built from raw data and how it goes out. That sounds more than it is: usually three lines are enough. If the class belongs to somebody else, write the same as an annotation beside it. Do not use `arbitrary_types_allowed=True` as the first way out: then Pydantic only checks with `isinstance` and can neither read nor write JSON."],
+      c: ["key","Write a rule as a named type. Then it holds in models, routes and lists."], on: ["valid"], o: {"mem":{"l":"Rules as types","c":["four models with the same validator","one type SeatCode","one place to change"],"hl":[2]}},
+      f: [["valid","mem","good","one type SeatCode"]], note: "SeatCode = Annotated[str, AfterValidator(check_seat), Field(examples=[\"C4\"])]", m: ["four models with the same validator","one type SeatCode","one place to change"] },
+    { tag: "PROBLEM", n: "Unions", h: "Which type wins?", 
+      p: ["With `int | str` Pydantic tries all members and takes the **best** match, not the first: `\"5\"` stays a text, `5` stays a number. That is called smart mode. It is pleasant with simple types, and unpleasant with models. For `Cat | Dog | …` with twelve members each error is reported for **all** twelve: forty lines, of which one is meant. And every check costs twelve attempts.",
+          "Therefore tell Pydantic how to distinguish them. With `Field(discriminator=\"kind\")` it reads one field first, goes directly to the right model, and reports only its errors. In the OpenAPI schema the same information appears, and generated clients can use it. The field must be a `Literal` with a fixed value in each model. If there is no such field, `Discriminator(function)` with `Tag` helps. An unknown value gives one clear error that lists the permitted ones."],
+      c: ["warn","Without a discriminator an error is reported for every member of the union."], bad: ["valid"], o: {"mem":{"l":"Unions","c":["12 models, one wrong field","40 messages, 12 attempts","with a discriminator: 1 message, 1 attempt"],"hl":[2]}},
+      f: [["valid","mem","bad","40 messages, 12 attempts"]], note: "Event = Annotated[Booked | Cancelled, Field(discriminator=\"kind\")]", m: ["12 models, one wrong field","40 messages, 12 attempts","with a discriminator: 1 message, 1 attempt"] },
+    { tag: "CONCEPT", n: "Nothing sent, or null?", h: "How do you change only one field?", 
+      p: ["For a PATCH it makes a difference whether the client sent `note: null` or left out `note`. Both give `None` if the default is `None`. A model remembers it: `model_fields_set` contains the names that were really there, and `model_dump(exclude_unset=True)` gives only those. That is the usual way for partial changes: dump only what was set and write it to the row. Calculated fields come along in it, so a model for changes should have none.",
+          "Two notes on defaults. Pydantic **copies** changeable defaults such as `[]` for each object, so the old trap of functions does not exist here. And a default is **not checked**: `n: int = \"x\"` goes unnoticed until somebody uses it, except with `validate_default=True`. Assignments later, `seat.n = \"x\"`, are not checked either, unless `validate_assignment=True` is set. Whoever wants certainty makes objects unchangeable with `frozen=True`."],
+      c: ["key","`exclude_unset=True` gives only what was sent. Defaults and assignments are not checked by themselves."], on: ["valid"], o: {"mem":{"l":"Nothing sent, or null?","c":["{\"note\": null} · {}","{\"note\": None} · {}","delete or leave alone"],"hl":[2]}},
+      f: [["valid","mem","good","{\"note\": None} · {}"]], note: "changes = data.model_dump(exclude_unset=True)", m: ["{\"note\": null} · {}","{\"note\": None} · {}","delete or leave alone"] },
+    { tag: "THEORY", n: "The way out", h: "Who decides what the JSON looks like?", 
+      p: ["`model_dump()` gives a dict with Python objects, `model_dump(mode=\"json\")` one with only JSON types, `model_dump_json()` writes the text directly in Rust. A `Decimal` becomes a text, so that no cent is lost; a `datetime` becomes ISO text. With `field_serializer` you change one field, with `model_serializer` the whole, with `computed_field` you add something calculated. `when_used=\"json\"` leaves the Python dict as it is.",
+          "There is a surprise with subclasses. If a field is declared as `Person` and contains a `Staff` object, only the fields of `Person` go out. That is intended: the **declared** type decides, so that a field `salary` does not slip into an answer. If you want all, say so with `SerializeAsAny[Person]`. Names are a separate matter: `alias` counts on the way in and, with `by_alias=True`, on the way out. FastAPI sets that by itself."],
+      c: ["key","The declared type decides what goes out, not the actual object. That protects secrets."], on: ["ser"], o: {"mem":{"l":"The way out","c":["field: Person, object: Staff(salary=…)","only the fields of Person","SerializeAsAny for all"],"hl":[2]}},
+      f: [["ser","mem","good","only the fields of Person"]], note: "model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)", m: ["field: Person, object: Staff(salary=…)","only the fields of Person","SerializeAsAny for all"] },
+    { tag: "PROBLEM", n: "The fast trick", h: "Why is model_construct slower?", 
+      p: ["It stands in many tips: `model_construct()` leaves out the check, so it must be faster. Measure it: 1,000 seats from JSON take 0.7 milliseconds with `validate_json`, and 2.4 with `model_construct`. The check runs in Rust, but `model_construct` is a Python function that goes through the fields one after the other. So you get unchecked data and pay three times as much for it. It has its place in tests which need broken objects on purpose.",
+          "What really helps: `validate_json(text)` rather than `json.loads` and then checking; one `TypeAdapter(list[Seat])` for the whole list instead of a loop in Python; the adapter at the top of the module; `dump_json` instead of `json.dumps(model_dump())`, about three times as fast. And as few functions of your own as possible in fields that occur a hundred thousand times, because each one leads from Rust to Python and back."],
+      c: ["warn","`model_construct` is unchecked **and** slower. The check in Rust is not your problem."], bad: ["speed"], o: {"mem":{"l":"The fast trick","c":["validate_json 0.7 ms · construct 2.4 ms","1,000 small models","measure before you believe tips"],"hl":[2]}},
+      f: [["speed","mem","bad","1,000 small models"]], note: "SEATS = TypeAdapter(list[Seat]); SEATS.validate_json(raw)", m: ["validate_json 0.7 ms · construct 2.4 ms","1,000 small models","measure before you believe tips"], hub: [["fast","profiling-load"]] },
+    { tag: "CONCEPT", n: "Errors for people", h: "How does an error reach the form?", 
+      p: ["A `ValidationError` contains a list, and each entry has five parts: `type` for the program, `loc` for the place, `msg` for people, `input` for the search, `ctx` with the limits. Clients should decide by `type`, never by `msg`: the wording changes between versions, and it is English. If you translate, do it with `type` and `ctx`. For your own rules raise `PydanticCustomError(\"seat_taken\", \"Seat {seat} is taken\", {\"seat\": \"C4\"})`; then they have a type too.",
+          "Take care with `input`: it contains what was sent, thus perhaps a password. In logs and answers `e.errors(include_input=False)` keeps it out, and `hide_input_in_errors=True` in the configuration also for the text of the exception. And do not use Pydantic for rules that need a database. Whether a seat is free may have changed one moment later; that belongs in the service, within a transaction."],
+      c: ["key","Clients decide by `type`, people read `msg`. The input may be a secret."], on: ["valid"], o: {"mem":{"l":"Errors for people","c":["{\"type\": \"greater_than\", \"loc\": [\"n\"], \"ctx\": {\"gt\": 0}}","translate from type and ctx","not from msg"],"hl":[2]}},
+      f: [["valid","mem","good","translate from type and ctx"]], note: "e.errors(include_input=False, include_url=False)", m: ["{\"type\": \"greater_than\", \"loc\": [\"n\"], \"ctx\": {\"gt\": 0}}","translate from type and ctx","not from msg"] },
+    { tag: "CASE", n: "Models for borders", h: "Where do Pydantic models belong?", 
+      p: ["Pydantic checks what comes **from outside**: requests, files, answers of other services, settings, messages. Inside, where your own code makes the objects, a `dataclass` is lighter and has the same clarity, since nothing has to be checked twice. A model as input, a second one as output, and a row of the database in between: three classes, because they change for different reasons. One class for all leads to a `password_hash` in the answer.",
+          "What they have in common goes into a small base class, `ShowBase`, from which `ShowIn` and `ShowOut` inherit. `from_attributes=True` reads the values from an object of the ORM; mind that a relation is loaded there too, one query for each row, if it was not loaded before. The base class of the project is also the place for settings: `extra=\"forbid\"` for input, so that a typing mistake is noticed, and the names in camelCase."],
+      c: ["key","Check at the border, plain classes inside. Input, output and row are three things."], on: ["schema"], o: {"mem":{"l":"Models for borders","c":["ShowIn → services.create(...) → Show (row) → ShowOut","each changes for its own reason","no secret goes out"],"hl":[2]}},
+      f: [["schema","mem","good","each changes for its own reason"]], note: "class ShowOut(ShowBase): model_config = ConfigDict(from_attributes=True)", m: ["ShowIn → services.create(...) → Show (row) → ShowOut","each changes for its own reason","no secret goes out"], hub: [["fast","settings-environments"]] },
+    { tag: "TRADE-OFF", n: "Alternatives", h: "When is something else better?", 
+      p: ["**msgspec** is smaller and often several times faster for JSON, but has fewer converters, no `before` or `wrap`, and FastAPI does not use it for its models. It is right for a service that does little else than read messages. **attrs** with `cattrs` separates the class from the conversion: good for inner models, more to write for the web. **dataclasses** need no package and check nothing. `TypedDict` with a `TypeAdapter` gives checked dicts without making objects, and that saves much time for large lists.",
+          "For most applications the question does not arise: Pydantic brings documentation, FastAPI, settings and editors along. If a profile really shows it at the top, first look at the amount of data, then at validators of your own, then at `TypedDict` for this one route. Keep the version in mind: minor versions change messages and corners, V1 is at its end, and the version of `pydantic-core` belongs exactly to that of `pydantic`."],
+      c: ["key","Stay with Pydantic until a profile says otherwise. Then change the one place."], on: ["speed"], o: {"mem":{"l":"Alternatives","c":["100,000 rows per answer","TypedDict or less data","not another framework"],"hl":[2]}},
+      f: [["speed","mem","good","TypedDict or less data"]], note: "class SeatRow(TypedDict): row: str; n: int", m: ["100,000 rows per answer","TypedDict or less data","not another framework"] },
+    { tag: "RECAP", n: "Plan and machines", h: "What do you take along?", 
+      p: ["A class is translated once into a core schema, and Rust builds a validator and a serialiser from it. Lax converts without loss, strict accepts only the type itself. Before validators see raw data, after validators finished values, and around each other they lie like onion layers. Unions need a discriminator, partial changes need `exclude_unset`. On the way out the declared type decides.",
+          "For speed only a few sentences count: build once, hand over JSON as text, whole lists at once, rules as `Field` rather than as functions, and measure before you use a trick. And the architecture: models stand at the borders, inside there are ordinary classes. The next lesson leaves the data and goes to time: what happens if you write `def`, what if you write `async def`, and why a single wrong line can stop all requests."],
+      c: ["key","Build once, check at the border, let Rust do the work, and let the declared type decide."], on: ["schema"], o: {"mem":{"l":"Plan and machines","c":["raw → validator → object → serialiser → JSON","one plan for both ways","made when the class is made"],"hl":[2]}},
+      f: [["schema","mem","good","one plan for both ways"]], note: "annotations → core schema → SchemaValidator + SchemaSerializer", m: ["raw → validator → object → serialiser → JSON","one plan for both ways","made when the class is made"],
+      table: [["Task","Tool","Trap"],["convert or refuse","lax, strict","True becomes 1"],["a rule for a value","Annotated + AfterValidator","before gets raw data"],["several fields","model_validator(mode=\"after\")","order of the fields"],["several models","discriminator","errors of all members"],["partial change","exclude_unset=True","null is not “missing”"],["output","declared type, serialisers","fields of a subclass vanish"],["speed","validate_json, TypeAdapter once","model_construct is slower"]] },
+  ],
+  code: { title: 'PYTHON', name: "inside.py", lib: "Pydantic 2.14", src: `# The plan, both modes, the order of validators, unions and the way out
+import json, timeit
+from decimal import Decimal
+from typing import Annotated, Literal
+from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, SerializeAsAny, TypeAdapter,
+                      ValidationError, WrapValidator, computed_field, field_serializer, model_validator)
+from pydantic_core import PydanticCustomError, core_schema
+
+class Seat(BaseModel): row: Annotated[str, Field(max_length=2)]; n: Annotated[int, Field(gt=0)] = 1
+plan = Seat.__pydantic_core_schema__
+print("plan:", plan["type"], "→", {k: v["schema"] for k, v in plan["schema"]["fields"].items()})
+print("machines:", type(Seat.__pydantic_validator__).__name__, type(Seat.__pydantic_serializer__).__name__)
+
+def attempt(f, *a, **k):
+    try: return f(*a, **k)
+    except ValidationError as e: return [(x["type"], ".".join(map(str, x["loc"]))) for x in e.errors()]
+number = TypeAdapter(int)
+for v in ("5", 5.0, True, 5.5): print(f"   {v!r:5} lax {attempt(number.validate_python, v)}  strict {attempt(number.validate_python, v, strict=True)}")
+
+log = []
+def see(name):
+    def f(v): log.append(f"{name}={v!r}"); return v
+    return f
+def around(v, handler): log.append("wrap("); out = handler(v); log.append(")"); return out
+TypeAdapter(Annotated[int, BeforeValidator(see("B1")), BeforeValidator(see("B2")), AfterValidator(see("A1")), WrapValidator(around), AfterValidator(see("A2"))]).validate_python("5")
+print("order:", *log)
+
+class Booked(BaseModel): kind: Literal["booked"]; seat: str; price: int
+class Cancelled(BaseModel): kind: Literal["cancelled"]; reason: str
+wrong = {"kind": "cancelled"}
+print("plain union:  ", attempt(TypeAdapter(Booked | Cancelled).validate_python, wrong))
+print("discriminator:", attempt(TypeAdapter(Annotated[Booked | Cancelled, Field(discriminator="kind")]).validate_python, wrong))
+
+class Person(BaseModel): name: str
+class Staff(Person): salary: int
+class Show(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+    title: str; price: Decimal = Decimal("12.50"); note: str | None = None; tags: list[str] = []
+    lead: Person | None = None; anyone: SerializeAsAny[Person] | None = None
+    @computed_field
+    @property
+    def long(self) -> bool: return len(self.title) > 10
+    @field_serializer("title", when_used="json")
+    def loud(self, v): return v.upper()
+    @model_validator(mode="after")
+    def free_needs_a_note(self):
+        if self.price == 0 and not self.note: raise PydanticCustomError("free_without_note", "{title} is free, say why", {"title": self.title})
+        return self
+ada = Staff(name="Ada", salary=5); s = Show(title="Hamlet", lead=ada, anyone=ada)
+print("python:", s.model_dump(include={"title", "price", "lead"})); print("json:  ", s.model_dump_json(exclude={"tags", "note"}))
+print("PATCH:", Show(title="X", note=None).model_dump(exclude_unset=True), Show(title="X").model_dump(exclude_unset=True), "| own lists:", Show(title="a").tags is not Show(title="b").tags)
+print("errors:", attempt(Show, title="X", prise=3), attempt(setattr, s, "price", "x"), attempt(Show, title="X", price=0))
+
+class Money:
+    def __init__(self, cents): self.cents = cents
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source, handler):
+        return core_schema.no_info_after_validator_function(cls, core_schema.int_schema(ge=0), serialization=core_schema.plain_serializer_function_ser_schema(lambda m: m.cents))
+m = TypeAdapter(Money); print("own class:", m.validate_json("1250").cents, m.dump_json(Money(5)), attempt(m.validate_python, -1))
+
+data = [{"row": "C", "n": i + 1} for i in range(1000)]; raw = json.dumps(data); seats = TypeAdapter(list[Seat]); objects = seats.validate_json(raw)
+ms = lambda f: min(timeit.repeat(f, number=5, repeat=7)) / 5 * 1000
+print("model_construct slower than the check:", ms(lambda: [Seat.model_construct(**d) for d in data]) > 1.3 * ms(lambda: seats.validate_json(raw)))
+print("dump_json faster than json.dumps:", ms(lambda: json.dumps(seats.dump_python(objects))) > 1.3 * ms(lambda: seats.dump_json(objects)))`, out: `plan: model → {'row': {'type': 'str', 'max_length': 2}, 'n': {'type': 'default', 'schema': {'type': 'int', 'gt': 0}, 'default': 1}}
+machines: SchemaValidator SchemaSerializer
+   '5'   lax 5  strict [('int_type', '')]
+   5.0   lax 5  strict [('int_type', '')]
+   True  lax 1  strict [('int_type', '')]
+   5.5   lax [('int_from_float', '')]  strict [('int_type', '')]
+order: wrap( B2='5' B1='5' A1=5 ) A2=5
+plain union:   [('literal_error', 'Booked.kind'), ('missing', 'Booked.seat'), ('missing', 'Booked.price'), ('missing', 'Cancelled.reason')]
+discriminator: [('missing', 'cancelled.reason')]
+python: {'title': 'Hamlet', 'price': Decimal('12.50'), 'lead': {'name': 'Ada'}}
+json:   {"title":"HAMLET","price":"12.50","lead":{"name":"Ada"},"anyone":{"name":"Ada","salary":5},"long":false}
+PATCH: {'title': 'X', 'note': None, 'long': False} {'title': 'X', 'long': False} | own lists: True
+errors: [('extra_forbidden', 'prise')] [('decimal_parsing', 'price')] [('free_without_note', '')]
+own class: 1250 b'5' [('greater_than_equal', '')]
+model_construct slower than the check: True
+dump_json faster than json.dumps: True
+` },
+  codes: [{ title: 'PYTHON', name: "mini_core.py", src: `# Annotations → plan → checker, in 60 lines (standard library)
+import types
+from dataclasses import dataclass
+from typing import Annotated, Literal, Union, get_args, get_origin, get_type_hints
+class Invalid(ValueError):
+    def __init__(self, errors): self.errors = errors; super().__init__(errors)
+@dataclass(frozen=True)
+class Gt: limit: int
+@dataclass(frozen=True)
+class Before: f: object
+@dataclass(frozen=True)
+class After: f: object
+
+def plan(kind):                                                       # 1: description → dict
+    origin, args = get_origin(kind), get_args(kind)
+    if origin is Annotated:
+        node = plan(args[0])
+        for note in args[1:]:                                         # each one goes AROUND the previous
+            if isinstance(note, Gt): node = {**node, "gt": note.limit}
+            elif isinstance(note, Before): node = {"type": "before", "f": note.f, "inner": node}
+            elif isinstance(note, After): node = {"type": "after", "f": note.f, "inner": node}
+        return node
+    if origin is list: return {"type": "list", "items": plan(args[0])}
+    if origin is Literal: return {"type": "literal", "values": args}
+    if origin in (Union, types.UnionType): return {"type": "union", "members": [plan(a) for a in args]}
+    if kind in (int, str): return {"type": kind.__name__}
+    return {"type": "model", "cls": kind, "fields": {n: (plan(t), n in vars(kind)) for n, t in get_type_hints(kind, include_extras=True).items()}}
+
+def build(node):                                                      # 2: dict → function check(value, loc)
+    match node:
+        case {"type": "before", "f": f, "inner": inner}: run = build(inner); return lambda v, loc: run(f(v), loc)
+        case {"type": "after", "f": f, "inner": inner}:
+            run = build(inner)
+            def after(v, loc):
+                out = run(v, loc)
+                try: return f(out)
+                except ValueError as e: raise Invalid([(loc, str(e))]) from None
+            return after
+        case {"type": "int"}:
+            def integer(v, loc):
+                if isinstance(v, float) and v % 1: raise Invalid([(loc, "loses something")])
+                try: out = int(v)
+                except (TypeError, ValueError): raise Invalid([(loc, "not an int")]) from None
+                if out <= node.get("gt", float("-inf")): raise Invalid([(loc, f"not > {node['gt']}")])
+                return out
+            return integer
+        case {"type": "str"}: return lambda v, loc: v if isinstance(v, str) else fail(loc, "not a str")
+        case {"type": "literal", "values": values}: return lambda v, loc: v if v in values else fail(loc, f"not in {values}")
+        case {"type": "list", "items": items}: run = build(items); return lambda v, loc: collect(((i, run, x) for i, x in enumerate(v)), loc, lambda r: list(r.values()))
+        case {"type": "union", "members": members}:
+            runs = [build(m) for m in members]
+            def union(v, loc):
+                errors = []
+                for r in runs:
+                    try: return r(v, loc)
+                    except Invalid as e: errors += e.errors
+                raise Invalid(errors)
+            return union
+        case {"type": "model", "cls": cls, "fields": fields}:
+            runs = {n: (build(f), has) for n, (f, has) in fields.items()}
+            def make(r): o = object.__new__(cls); o.__dict__.update(r); return o
+            missing = lambda v, loc: fail(loc, "missing")
+            return lambda v, loc: collect([(n, r if n in v else missing, v.get(n)) for n, (r, has) in runs.items() if n in v or not has], loc, make)
+def fail(loc, text): raise Invalid([(loc, text)])
+def collect(parts, loc, make):                                        # all errors, not only the first
+    good, errors = {}, []
+    for name, run, value in parts:
+        try: good[name] = run(value, (*loc, name))
+        except Invalid as e: errors += e.errors
+    if errors: raise Invalid(errors)
+    return make(good)
+
+class Seat: row: Annotated[str, Before(str.strip), After(str.upper)]; n: Annotated[int, Gt(0)] = 1
+class Booking: kind: Literal["booked"]; seats: list[Seat]
+print(plan(Annotated[int, Gt(0), Before(abs)]) == {"type": "before", "f": abs, "inner": {"type": "int", "gt": 0}}, plan(Seat)["fields"]["n"])
+check = build(plan(Booking))
+b = check({"kind": "booked", "seats": [{"row": " c ", "n": "4"}, {"row": "d"}]}, ()); print([(s.row, s.n) for s in b.seats])
+for wrong in ({"kind": "x", "seats": [{"row": "a", "n": 0}, {"n": 2.5}]}, {}):
+    try: check(wrong, ())
+    except Invalid as e: print(e.errors)`, out: `True ({'type': 'int', 'gt': 0}, True)
+[('C', 4), ('D', 1)]
+[(('kind',), "not in ('booked',)"), (('seats', 0, 'n'), 'not > 0'), (('seats', 1, 'row'), 'missing'), (('seats', 1, 'n'), 'loses something')]
+[(('kind',), 'missing'), (('seats',), 'missing')]
+` }, { title: 'PYTHON', name: "models.py", norun: true, src: `# schemas/base.py: settings and types of the whole project
+class ApiModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True, from_attributes=True)
+class ApiInput(ApiModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)          # is merged with that of the parent
+
+SeatCode = Annotated[str, AfterValidator(check_seat), Field(examples=["C4"], description="Row and number")]
+Cents = Annotated[int, Field(ge=0, strict=True)]
+
+# schemas/shows.py: input, change and output are three things
+class ShowIn(ApiInput): title: Annotated[str, Field(min_length=1, max_length=120)]; price: Cents
+class ShowChange(ApiInput): title: str | None = None; note: str | None = None
+class ShowOut(ApiModel): id: int; title: str; price: Cents; sold_out: bool
+
+@router.patch("/shows/{show_id}")
+def change(show_id: int, data: ShowChange, db: Db) -> ShowOut:
+    show = get_or_404(db, Show, show_id)
+    for name, value in data.model_dump(exclude_unset=True).items():               # only what was sent
+        setattr(show, name, value)
+    db.commit()
+    return show
+
+# messages.py: read directly from bytes, with one clear error for each message
+Event = Annotated[Booked | Cancelled, Field(discriminator="kind")]
+EVENTS = TypeAdapter(list[Event])                                                  # once
+def read(raw: bytes) -> list[Event]: return EVENTS.validate_json(raw, strict=True)` }],
+  quiz: [["In which order do Annotated[int, Before1, Before2, After1] run?",["Before1, Before2, int, After1","Before2, Before1, int, After1","After1, int, Before2, Before1"],1,"Each entry is put around the ones before, so the last before validator is the outermost."],["A field is declared as Person and holds a Staff object with salary. What does model_dump() give?",["All fields of Staff","Only the fields of Person","An error"],1,"The declared type decides. SerializeAsAny asks for all."],["What is usually the fastest way from JSON text to 1,000 checked objects?",["json.loads and model_construct","validate_json of a TypeAdapter made once","A loop with Model(**d)"],1,"Reading and checking happen in Rust, without a detour through Python dicts."]],
+  cheat: ["Class → `__pydantic_core_schema__` (dict) → `SchemaValidator` + `SchemaSerializer` in Rust. Build once.","Lax converts without loss (`\"5\"`, `5.0`, `True`), strict only the type itself; JSON strict still allows dates as text.","`Annotated[T, B1, B2, A1, A2]`: B2, B1, T, A1, A2. Raise `ValueError` or `PydanticCustomError`.","Rule = named type: `SeatCode = Annotated[str, AfterValidator(f), Field(…)]`.","Union of models: `Field(discriminator=\"kind\")` with `Literal`. PATCH: `model_dump(exclude_unset=True)`.","Out: the declared type decides; `SerializeAsAny`, `field_serializer`, `computed_field`, `mode=\"json\"`.","Defaults and assignments are not checked by themselves. `extra=\"forbid\"` for input.","Speed: `validate_json`, `dump_json`, `TypeAdapter(list[M])` at the top, `Field` instead of functions; `model_construct` is slower."],
+}),
+/* == end pydantic-core-deep == */
 };

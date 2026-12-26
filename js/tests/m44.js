@@ -650,4 +650,286 @@ assert check({"p": (["q"], "app"), "q": (["r", "p"], "request"), "r": (["nix"], 
     return sorted(problems)`],
 ],
 /* == end dependency-injection-deep == */
+/* == pydantic-core-deep == */
+'pydantic-core-deep': [
+  ["m", "What does Pydantic make of the annotations of a class first?", ["Bytecode","A core schema, a nested building plan","An OpenAPI file","A database table"], 1, "From this plan Rust builds the validator and the serialiser."],
+  ["m", "When is the validator of a model built?", ["With each object","With the first error","When the class is made (or completed)","When the server stops"], 2, "So do not make models or adapters within functions that run often."],
+  ["m", "What does lax mode do with `5.5` for an `int`?", ["It refuses the value, for something would be lost","It rounds to 6","It cuts off to 5","It returns the text “5.5”"], 0, "`5.0`, on the other hand, becomes 5."],
+  ["m", "What becomes of `True` for an `int` field in lax mode?", ["An error","`True`","0","1"], 3, "In strict mode it is an error. Such mistakes are found in this way."],
+  ["m", "Where does strict mode suit best?", ["For values from a query string","For JSON between services that can send real types","For HTML forms","For command line arguments"], 1, "Where only texts can come, lax mode is right."],
+  ["m", "`Annotated[int, B1, B2, A1, A2]` with two before and two after validators. What is the order?", ["B1, B2, int, A1, A2","B1, B2, int, A2, A1","B2, B1, int, A1, A2","A1, A2, int, B1, B2"], 2, "Each entry is put around the ones before it."],
+  ["m", "What does an after validator receive?", ["The finished value of the right type","The raw value from the request","The JSON text","The whole error list"], 0, "That is why it is the safest kind."],
+  ["m", "Which exception does a validator raise for a wrong value?", ["`ValidationError`","`HTTPException`","`KeyError`","`ValueError` or `PydanticCustomError`"], 3, "Pydantic collects it with its place in the `ValidationError`."],
+  ["m", "How do you compare two fields, such as `start < end`?", ["With a before validator on `end`","With `model_validator(mode=\"after\")`","With `Field(gt=\"start\")`","With `frozen=True`"], 1, "There all fields are present and checked."],
+  ["m", "What is the advantage of `SeatCode = Annotated[str, AfterValidator(f)]` over a `field_validator`?", ["It runs in Rust","It is not inherited","The rule can be used in every model, route and list","It appears in no documentation"], 2, "A rule as a named type stands in one place."],
+  ["m", "How does `int | str` treat the text `\"5\"` in the normal (smart) mode?", ["It stays `\"5\"`, for `str` fits best","It becomes 5, for `int` stands first","It is an error","It becomes `b\"5\"`"], 0, "With `union_mode=\"left_to_right\"` it would become 5."],
+  ["m", "What does a discriminator bring for a union of twelve models?", ["The models get smaller","Unknown fields are ignored","The order no longer counts, but all are still tried","One attempt, and only the errors of the model that is meant"], 3, "Without it each error is reported for all members."],
+  ["m", "How do you find out for a PATCH which fields the client has really sent?", ["By comparing with `None`","By `model_dump(exclude_unset=True)`","By `model_dump(exclude_none=True)`","By `extra=\"allow\"`"], 1, "`null` sent and a missing field are two things."],
+  ["m", "What happens to `n: int = \"x\"` in a model?", ["An error when the class is made","An error when an object is made","Nothing at first, for defaults are not checked","It becomes 0"], 2, "`validate_default=True` switches the check on."],
+  ["m", "A field `lead: Person` contains a `Staff` object with `salary`. What does the JSON contain?", ["Only the fields of `Person`","All fields of `Staff`","An error","Only `salary`"], 0, "The declared type decides, and thus protects secrets."],
+  ["m", "What is typical of `model_construct()`?", ["It checks more strictly","It reads JSON directly","It is always the fastest way","It checks nothing and is often even slower than the check in Rust"], 3, "It is a Python function that goes through the fields."],
+  ["m", "You have JSON text with 1,000 objects. What do you use?", ["`json.loads`, then a loop with `Model(**d)`","`TypeAdapter(list[Model]).validate_json(text)`, with the adapter made once","`eval`","A new `TypeAdapter` for each object"], 1, "The whole work happens in Rust."],
+  ["m", "By what should a client distinguish errors?", ["By `msg`","By the order of the list","By `type`","By `input`"], 2, "Texts change between versions."],
+  ["m", "Why can `input` in an error entry be dangerous?", ["It may contain a password that was sent","It makes JSON invalid","It changes the object","It is always empty"], 0, "`errors(include_input=False)` leaves it out."],
+  ["m", "Why do you separate `ShowIn` and `ShowOut`?", ["Because Pydantic forbids a common class","Because it is faster","Because `id` may not be a number","Because input and output change for different reasons and secrets stay inside"], 3, "What they have in common can stand in a base class."],
+  ["o", `from typing import Annotated, get_args
+A = Annotated[int, "B1", "B2"]
+B = Annotated[A, "A1"]
+print(get_args(B), get_args(B)[0] is int)`, ["(Annotated[int, 'B1', 'B2'], 'A1') False","(<class 'int'>, 'B1', 'B2', 'A1') True","(<class 'int'>, 'A1', 'B1', 'B2') True","(<class 'int'>, 'A1') True"], 1, "Nested notes are put into one flat row, inner ones first."],
+  ["o", `def before(f, inner): return lambda v: inner(f(v))
+def after(f, inner): return lambda v: f(inner(v))
+log = []
+def see(n):
+    def f(v): log.append(n); return v
+    return f
+check = lambda v: (log.append("int"), int(v))[1]
+for wrap, n in ((before, "B1"), (after, "A1"), (before, "B2"), (after, "A2")): check = wrap(see(n), check)
+check("5"); print(*log)`, ["B2 B1 int A1 A2","B1 B2 int A1 A2","B1 A1 B2 A2 int","B2 B1 int A2 A1"], 0, "Every note goes around what is already there."],
+  ["o", `def lax_int(v):
+    if isinstance(v, bool): return int(v)
+    if isinstance(v, float): return int(v) if v == int(v) else "error"
+    try: return int(v)
+    except (TypeError, ValueError): return "error"
+print([lax_int(v) for v in ("5", 5.0, 5.5, True, "x", None)])`, ["[5, 5, 5, 1, 'error', 'error']","[5, 5, 6, True, 'error', 0]","['error', 5, 'error', 1, 'error', 'error']","[5, 5, 'error', 1, 'error', 'error']"], 3, "Convert as long as nothing is lost."],
+  ["o", `class Model:
+    fields = {"title": "?", "note": None}
+    def __init__(self, **kw): self.sent = set(kw); self.__dict__.update({**self.fields, **kw})
+    def dump(self, unset=True, none=True): return {k: getattr(self, k) for k in self.fields if (unset or k in self.sent) and (none or getattr(self, k) is not None)}
+a, b = Model(note=None), Model()
+print(a.dump(unset=False), b.dump(unset=False), a.dump(none=False))`, ["{} {} {'title': '?'}","{'note': None} {'note': None} {}","{'note': None} {} {'title': '?'}","{'title': '?', 'note': None} {} {}"], 2, "Only what was sent distinguishes “delete” from “leave alone”."],
+  ["o", `errors = []
+for name, ok in (("Booked", False), ("Cancelled", False), ("Moved", False)):
+    if not ok: errors.append(name)
+kinds = {"booked": "Booked", "cancelled": "Cancelled", "moved": "Moved"}
+data = {"kind": "moved"}
+print(len(errors), [kinds[data["kind"]]], kinds.get("x", "unknown: " + ", ".join(kinds)))`, ["3 ['Moved'] unknown: booked, cancelled, moved","1 ['Moved'] unknown: booked, cancelled, moved","3 ['Booked'] unknown: moved","3 ['Moved'] None"], 0, "With the discriminator you go directly to the right member, and an unknown value has one clear message."],
+  ["o", `class Person: fields = ("name",)
+class Staff(Person): fields = ("name", "salary")
+def dump(o, declared=None): return {f: getattr(o, f) for f in (declared or type(o)).fields}
+ada = Staff(); ada.name, ada.salary = "Ada", 5
+print(dump(ada, Person), dump(ada))`, ["{'name': 'Ada', 'salary': 5} {'name': 'Ada', 'salary': 5}","{'name': 'Ada'} {'name': 'Ada'}","{'name': 'Ada', 'salary': 5} {'name': 'Ada'}","{'name': 'Ada'} {'name': 'Ada', 'salary': 5}"], 3, "On the left the declared type decides, on the right the actual one, as with `SerializeAsAny`."],
+  ["o", `from datetime import date
+from pydantic import TypeAdapter, ValidationError
+d = TypeAdapter(date)
+def t(f, *a):
+    try: f(*a, strict=True); return "ok"
+    except ValidationError: return "error"
+print(t(d.validate_json, '"2026-12-01"'), t(d.validate_python, "2026-12-01"), t(TypeAdapter(int).validate_json, '"5"'), t(TypeAdapter(float).validate_python, 1))`, ["error error error error","ok error error ok","ok ok error error","ok error ok ok"], 1, "JSON has no date, so a text is permitted there even in strict mode. For `float` an `int` is always allowed.", {"lib":"Pydantic 2.14"}],
+  ["o", `from typing import Annotated
+from pydantic import Field, TypeAdapter
+U = TypeAdapter(int | str)
+L = TypeAdapter(Annotated[int | str, Field(union_mode="left_to_right")])
+print([U.validate_python(v) for v in ("5", 5, 5.0)], [L.validate_python(v) for v in ("5", 5, "x")])`, ["[5, 5, 5] [5, 5, 'x']","['5', 5, '5.0'] ['5', 5, 'x']","['5', 5, 5] [5, 5, 'x']","['5', 5, 5] ['5', 5, 'x']"], 2, "Smart takes the best match, left_to_right the first that works.", {"lib":"Pydantic 2.14"}],
+  ["o", `from pydantic import BaseModel, ConfigDict, ValidationError
+class A(BaseModel): n: int = "x"; tags: list = []
+class B(A): model_config = ConfigDict(validate_assignment=True, extra="forbid")
+a = A(extra=1); a.n = "y"
+try: b = B(); b.n = "y"; r = "ok"
+except ValidationError as e: r = e.errors()[0]["type"]
+print(a.n, B().n, r, A().tags is A().tags)`, ["y x int_parsing False","y x ok True","x x int_parsing False","y 0 int_parsing True"], 0, "Defaults and assignments are unchecked by default, and changeable defaults are copied.", {"lib":"Pydantic 2.14"}],
+  ["o", `from pydantic import BaseModel, model_validator, ValidationError
+class Show(BaseModel):
+    start: int; end: int
+    @model_validator(mode="after")
+    def order(self):
+        if self.end <= self.start: raise ValueError("end before start")
+        return self
+def t(**k):
+    try: Show(**k); return "ok"
+    except ValidationError as e: return [(x["type"], x["loc"]) for x in e.errors()]
+print(t(start=2, end="1"), t(start="x", end=1))`, ["[('value_error', ('end',))] [('int_parsing', ('start',)), ('value_error', ())]","[('value_error', ())] [('int_parsing', ('start',)), ('value_error', ())]","[('int_parsing', ('end',))] [('int_parsing', ('start',))]","[('value_error', ())] [('int_parsing', ('start',))]"], 3, "The after validator of the model has no place of its own, and it does not run if a field is already wrong.", {"lib":"Pydantic 2.14"}],
+  ["o", `from decimal import Decimal
+from pydantic import BaseModel, computed_field
+class P(BaseModel):
+    price: Decimal; n: int = 2
+    @computed_field
+    @property
+    def total(self) -> Decimal: return self.price * self.n
+p = P(price="1.50")
+print(p.model_dump_json(), p.model_dump(exclude_unset=True), type(p.model_dump(mode="json")["price"]).__name__)`, ["{\"price\":1.5,\"n\":2,\"total\":3.0} {'price': Decimal('1.50')} float","{\"price\":\"1.50\",\"n\":2,\"total\":\"3.00\"} {'price': Decimal('1.50'), 'total': Decimal('3.00')} str","{\"price\":\"1.50\",\"n\":2,\"total\":\"3.00\"} {'price': Decimal('1.50')} str","{\"price\":\"1.50\",\"n\":2} {'price': '1.50', 'total': '3.00'} str"], 1, "Decimal goes out as text without loss. Calculated fields come along even with `exclude_unset`.", {"lib":"Pydantic 2.14"}],
+  ["o", `from pydantic import BaseModel
+class Seat(BaseModel): n: int
+class W(BaseModel): seat: Seat
+bad = Seat.model_construct(n="many")
+w = W(seat=bad)
+print(w.seat is bad, w.seat.n, Seat.model_validate(bad).n, Seat.model_validate({"n": "4"}).n)`, ["False many many 4","True 0 0 4","True many many 4","True many 4 4"], 2, "An object that already is an instance is trusted by default (`revalidate_instances=\"never\"`).", {"lib":"Pydantic 2.14"}],
+  ["t", "Explain what happens between class Seat(BaseModel) and Seat(row=\"C\", n=\"4\").", "When the class is made, Pydantic reads the annotations and their notes and writes a core schema, a nested dict with one node per type. pydantic-core in Rust builds a SchemaValidator and a SchemaSerializer from it and hangs them on the class. The call goes directly into the validator: it looks for each field, converts \"4\" to 4 without loss, checks limits, calls my functions where there are any, collects all errors, and fills the object. Building is expensive and happens once, checking is cheap. That is why I do not make models or adapters in functions."],
+  ["t", "When do you use strict mode and when lax mode?", "Lax for everything that comes as text: query, path, forms, environment variables. There \"5\" must become 5. Strict where the sender can send real types, for instance JSON between services or messages, since there a text instead of a number is a mistake that I want to see early, and True as an amount of 1 is a real danger. It can be switched on for a field, a model or a call. With JSON strict mode still accepts dates as text, because the format has nothing else. For amounts of money I use strict integers in cents."],
+  ["t", "Explain the kinds of validators and their order.", "Before gets raw data: I use it for trimming or for turning an empty text into None. After gets the checked value of the right type, my normal case. Wrap surrounds the check and can catch errors or skip it. Plain replaces it. In Annotated each one is put around the previous ones, so before validators run from the last to the first, after validators from the first to the last. For several fields there is the model validator in after mode. I raise ValueError or PydanticCustomError, and limits I write as Field, because they stay in Rust."],
+  ["t", "Why do you need discriminated unions?", "With a plain union of models Pydantic tries all members, takes the best match, and if nothing fits reports the errors of all. With many members this is slow and unreadable. A discriminator is a field with a fixed literal value in each model. Pydantic reads it first, goes directly to the right model and reports only its errors; an unknown value gives one clear message with the permitted ones. The OpenAPI schema contains it too, so generated clients can distinguish the types. I use it for events, payments and all kinds of messages."],
+  ["t", "How do you implement a PATCH correctly with Pydantic?", "A model of its own in which each field is optional. Then I need to know what was sent, since null and missing both show up as None. model_dump(exclude_unset=True) gives only the fields that were present; I write these to the row and leave the others. Fields that must not become null need a check, because the optional type would let null through. Rules over several fields I check on the merged state, not on the change alone. The model for changes has no calculated fields, as they would come along, and extra is forbidden, so that typing mistakes are noticed."],
+  ["t", "What decides what model_dump writes out, and which surprises are there?", "The declared types, not the actual objects. If a field is declared as Person and holds a Staff object, salary stays inside; whoever wants all writes SerializeAsAny. mode=\"json\" turns dates and decimals into JSON types, model_dump_json writes the text directly in Rust. Aliases are used only with by_alias, which FastAPI sets. field_serializer changes a field, perhaps only for JSON, and computed_field adds one, which is there even with exclude_unset. For output I use a separate model, so that a new column in the table never appears in the API by itself."],
+  ["t", "An endpoint spends most of its time in Pydantic. What do you do?", "First I check it with a profile, and how much data there is; pages usually solve more than any trick. Then: is an adapter or a model built within the function? Do I parse with json.loads although validate_json exists? Is there a Python loop instead of one adapter for the list? Do functions of my own run for every element although Field could do it? Is the output checked a second time by the response model? For very large lists I use TypedDict or let the database write JSON. model_construct I do not take: it is unchecked and usually slower than the check in Rust."],
+  ["t", "Which rules belong in a Pydantic model and which do not?", "Rules that can be decided from the data alone: types, limits, formats, the relation of two fields. Not rules that need the database or the time, such as whether a seat is free or a show has been sold out. In a validator they would hide a query, would be hard to test, and the answer could be old a moment later. They belong in the service, within the transaction and with a constraint in the database. Rights do not belong in the model either. In short: the model says whether the data make sense, the service whether the action is allowed now."],
+  ["t", "How do you give useful validation errors to clients?", "Each entry has type, loc, msg, input and ctx. My interface promises type and loc; msg is only for people and may change. For my own rules I raise PydanticCustomError with a type of its own and values, so clients can translate them. The input I leave out of answers and logs, since it can contain passwords, by include_input=False or hide_input_in_errors. In an exception handler I bring the list into the error format of the whole API, for instance problem details with a list of fields. Tests check types and places, not the wording."],
+  ["t", "Compare Pydantic with dataclasses, attrs and msgspec.", "dataclasses describe data without checking anything; right for the inside of an application, where my own code makes the objects. attrs can do more, with validators and slots, and cattrs does the conversion separately, so that classes know nothing of JSON. msgspec is very fast with JSON and strict, but smaller in converters and hooks. Pydantic checks, converts, documents, and FastAPI and many tools rest on it. So Pydantic at the border, dataclasses inside, and msgspec if a service does hardly anything but read messages and a measurement shows that it is worth it."],
+  ["c", "A small lax and strict checker", "Write `check(kind, value, strict=False)`, which returns the converted value or raises `ValueError` with exactly this text. `int`: lax accepts `int`, `bool` (→ 0/1), `float` without a remainder (otherwise `\"fraction\"`; `nan` and infinite likewise), and texts such as `\" 5 \"`, `\"-5\"`, `\"5.0\"` (digits, one optional sign, optionally `.` and only zeros); strict accepts only `int` and not `bool`. `bool`: lax accepts `bool`, the numbers 0 and 1, and the texts `true/false/yes/no/on/off/1/0` in any case; strict only `bool`. `str`: always only `str`. `list[X]`: lax accepts `list` and `tuple`, strict only `list`; elements are checked with the same mode, the text begins with the position: `\"1: type\"`, nested `\"1.0: fraction\"`. `X | None`: `None` is permitted. Everything else that does not fit: `\"type\"`. A text that is not a number: `\"parse\"`.", `def check(kind, value, strict=False):
+    return kind(value)`, `from typing import Optional
+def e(*a, **k):
+    try: return check(*a, **k)
+    except ValueError as x: return "!" + str(x)
+def same(a, b): return a == b and type(a) is type(b)
+for v, lax, strict in ((5, 5, 5), (True, 1, "!type"), (5.0, 5, "!type"), (5.5, "!fraction", "!type"), (" 5 ", 5, "!type"), ("-5", -5, "!type"), ("5.0", 5, "!type"), ("+5.00", 5, "!type"), ("5.5", "!parse", "!type"), ("5.", "!parse", "!type"), ("", "!parse", "!type"), ("1_0", "!parse", "!type"), ("--5", "!parse", "!type"), (None, "!type", "!type"), (float("nan"), "!fraction", "!type"), (float("inf"), "!fraction", "!type"), ([], "!type", "!type")):
+    assert same(e(int, v), lax) and same(e(int, v, strict=True), strict), v
+for v, lax, strict in ((True, True, True), (1, True, "!type"), (0, False, "!type"), (2, "!type", "!type"), ("Yes", True, "!type"), ("OFF", False, "!type"), ("maybe", "!type", "!type"), (1.0, True, "!type"), (None, "!type", "!type"), ([], "!type", "!type")):
+    assert same(e(bool, v), lax) and same(e(bool, v, strict=True), strict), v
+assert e(str, "a") == "a" and e(str, 5) == "!type" and e(str, b"a") == "!type"
+assert e(list[int], ("1", 2.0)) == [1, 2] and e(list[int], (1,), strict=True) == "!type" and e(list[int], [1, None]) == "!1: type" and e(list[int], "12") == "!type"
+assert e(list[list[int]], [[1], [2.5]]) == "!1.0: fraction" and e(list[int | None], [None, "3"]) == [None, 3] and e(Optional[int], None) is None and e(int | None, "x") == "!parse"
+assert e(list[int], ["1"], strict=True) == "!0: type"`, `import math, re, types
+from typing import Union, get_args, get_origin
+
+WORDS = {"true": True, "yes": True, "on": True, "1": True, "false": False, "no": False, "off": False, "0": False}
+
+def check(kind, value, strict=False):
+    origin = get_origin(kind)
+    if origin in (Union, types.UnionType):
+        if value is None:
+            return None
+        inner = next(a for a in get_args(kind) if a is not types.NoneType)
+        return check(inner, value, strict)
+    if origin is list:
+        if not isinstance(value, list if strict else (list, tuple)):
+            raise ValueError("type")
+        result = []
+        for i, item in enumerate(value):
+            try:
+                result.append(check(get_args(kind)[0], item, strict))
+            except ValueError as e:
+                path, _, text = str(e).rpartition(": ")
+                raise ValueError(f"{i}{'.' + path if path else ''}: {text}") from None
+        return result
+    if type(value) is kind:
+        return value
+    if strict or kind is str:
+        raise ValueError("type")
+    if kind is bool:
+        if isinstance(value, (int, float)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str) and value.lower() in WORDS:
+            return WORDS[value.lower()]
+    if kind is int:
+        if isinstance(value, int):
+            return int(value)
+        if isinstance(value, float):
+            if not math.isfinite(value) or value % 1:
+                raise ValueError("fraction")
+            return int(value)
+        if isinstance(value, str):
+            found = re.fullmatch(r"([+-]?[0-9]+)(?:\\.0+)?", value.strip())
+            if not found:
+                raise ValueError("parse")
+            return int(found[1])
+    raise ValueError("type")`],
+  ["c", "Fields sent, fields changed", "Write `apply(row, data, allowed, not_null=())` for a PATCH. `row` is a dict, `data` the JSON object sent. Return `(new_row, changes, errors)`. `row` is never changed. For every key in `data`, in the order of sending: not in `allowed` → error `{\"type\": \"extra_forbidden\", \"loc\": [key]}`; `None` for a key in `not_null` → `{\"type\": \"null_not_allowed\", \"loc\": [key]}`; otherwise the value is taken. If the value in `row` **and** the value sent are dicts, the dict is merged in the same way, recursively and without `allowed`/`not_null`: keys sent are set, others stay; `None` **deletes** a key there (as in a JSON Merge Patch). `changes` lists in the order of sending `(path, old, new)` for every value that really changes, with `path` as a text such as `\"address.city\"`; for a deleted key `new` is `None`, for a new one `old` is `None`. Different types count as different (`1` is not `True`). If there are errors, `new_row` is the old row (equal, but another dict) and `changes` is empty.", `def apply(row, data, allowed, not_null=()):
+    return {**row, **data}, [], []`, `row = {"title": "Hamlet", "note": "x", "n": 1, "address": {"city": "Ulm", "zip": "1", "geo": {"x": 1}}, "tags": ["a"]}
+import copy; before = copy.deepcopy(row); A = {"title", "note", "n", "address", "tags"}
+assert apply(row, {}, A) == (row, [], []) and apply(row, {}, A)[0] is not row
+assert apply(row, {"note": None, "title": "Hamlet"}, A, {"title"}) == ({**row, "note": None}, [("note", "x", None)], [])
+assert apply(row, {"title": None, "nix": 1, "note": "y"}, A, {"title"}) == (row, [], [{"type": "null_not_allowed", "loc": ["title"]}, {"type": "extra_forbidden", "loc": ["nix"]}])
+new, changes, errors = apply(row, {"address": {"city": "Bonn", "zip": None, "street": "S"}}, A)
+assert new["address"] == {"city": "Bonn", "street": "S", "geo": {"x": 1}} and changes == [("address.city", "Ulm", "Bonn"), ("address.zip", "1", None), ("address.street", None, "S")] and errors == []
+assert row == before
+new, changes, _ = apply(row, {"address": {"geo": {"x": 2, "nothing": None}}}, A); assert changes == [("address.geo.x", 1, 2)] and new["address"]["geo"] == {"x": 2} and row == before
+assert apply(row, {"n": True}, A)[1] == [("n", 1, True)] and apply(row, {"address": None}, A)[0]["address"] is None and apply(row, {"address": None}, A, {"address"})[2]
+assert apply(row, {"tags": ["b"]}, A)[1] == [("tags", ["a"], ["b"])] and apply(row, {"note": {"a": None}}, A)[0]["note"] == {"a": None}`, `import copy
+
+def apply(row, data, allowed, not_null=()):
+    errors = []
+    for key, value in data.items():
+        if key not in allowed:
+            errors.append({"type": "extra_forbidden", "loc": [key]})
+        elif value is None and key in not_null:
+            errors.append({"type": "null_not_allowed", "loc": [key]})
+    if errors:
+        return copy.deepcopy(row), [], errors
+    changes = []
+
+    def differs(a, b):
+        return type(a) is not type(b) or a != b
+
+    def merge(old, sent, path, delete):
+        new = copy.deepcopy(old)
+        for key, value in sent.items():
+            where = f"{path}.{key}" if path else key
+            before = old.get(key)
+            if isinstance(before, dict) and isinstance(value, dict):
+                new[key] = merge(before, value, where, True)
+            elif delete and value is None:
+                if key in old:
+                    del new[key]
+                    changes.append((where, before, None))
+            else:
+                if key not in old or differs(before, value):
+                    changes.append((where, before, value))
+                new[key] = copy.deepcopy(value)
+        return new
+
+    return merge(row, data, "", False), changes, []`],
+  ["c", "A schema from annotations", "Write `json_schema(cls)`, which turns a plain class with annotations into a JSON Schema: `{\"type\": \"object\", \"title\": <name>, \"properties\": {…}, \"required\": […]}`; `required` is missing if empty and lists fields without a default in their order. Types: `int float str bool` → `integer number string boolean`; `list[X]` → `{\"type\": \"array\", \"items\": …}`; `Literal[...]` → `{\"enum\": [...]}`; `X | None` → `{\"anyOf\": [<X>, {\"type\": \"null\"}]}`, likewise for other unions in the order of the members; another class → `{\"$ref\": \"#/$defs/<name>\"}`, and its schema (without a `$defs` of its own) stands once under `$defs` at the very top, for the main class only if it is referred to itself. Dicts within `Annotated` are merged into the schema of the field in order. Defaults appear as `\"default\"` (after that). Fields of parent classes come first. Classes may refer to each other in a circle (as texts). `$defs` is missing if empty.", `def json_schema(cls):
+    return {"type": "object", "title": cls.__name__, "properties": {}}`, `from typing import Annotated, Literal, Optional
+class Empty: pass
+assert json_schema(Empty) == {"type": "object", "title": "Empty", "properties": {}}
+class Seat: row: Annotated[str, {"maxLength": 2}, "no dict", {"description": "Row"}]; n: int = 1
+S = {"type": "object", "title": "Seat", "properties": {"row": {"type": "string", "maxLength": 2, "description": "Row"}, "n": {"type": "integer", "default": 1}}, "required": ["row"]}
+assert json_schema(Seat) == S, json_schema(Seat)
+class Base: id: int
+class Booking(Base): kind: Literal["a", "b"]; seats: list[Seat]; best: Seat | None = None; x: int | str | None = 0; ok: Optional[bool] = True; p: list[list[float]] = ()
+r = json_schema(Booking); P = r["properties"]
+assert list(P) == ["id", "kind", "seats", "best", "x", "ok", "p"] and r["required"] == ["id", "kind", "seats"] and r["$defs"] == {"Seat": S}
+assert P["seats"] == {"type": "array", "items": {"$ref": "#/$defs/Seat"}} and P["best"] == {"anyOf": [{"$ref": "#/$defs/Seat"}, {"type": "null"}], "default": None}
+assert P["x"] == {"anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}], "default": 0} and P["kind"] == {"enum": ["a", "b"]} and P["p"]["items"] == {"type": "array", "items": {"type": "number"}}
+class Node: next: "Node | None" = None
+globals()["Node"] = Node
+r = json_schema(Node); assert r["$defs"]["Node"]["properties"]["next"]["anyOf"][0] == {"$ref": "#/$defs/Node"} and "$defs" not in r["$defs"]["Node"] and r["title"] == "Node"
+class Deep: b: Booking
+assert set(json_schema(Deep)["$defs"]) == {"Booking", "Seat"}`, `import types
+from typing import Annotated, Literal, Union, get_args, get_origin, get_type_hints
+
+NAMES = {int: "integer", float: "number", str: "string", bool: "boolean", types.NoneType: "null"}
+
+def json_schema(cls):
+    defs = {}
+
+    def of(kind):
+        origin, args = get_origin(kind), get_args(kind)
+        if origin is Annotated:
+            result = of(args[0])
+            for note in args[1:]:
+                if isinstance(note, dict):
+                    result = {**result, **note}
+            return result
+        if origin is list:
+            return {"type": "array", "items": of(args[0])}
+        if origin is Literal:
+            return {"enum": list(args)}
+        if origin in (Union, types.UnionType):
+            return {"anyOf": [of(a) for a in args]}
+        if kind in NAMES:
+            return {"type": NAMES[kind]}
+        if kind.__name__ not in defs:
+            defs[kind.__name__] = None
+            defs[kind.__name__] = model(kind)
+        return {"$ref": f"#/$defs/{kind.__name__}"}
+
+    def model(c):
+        hints = {}
+        for parent in reversed(c.__mro__[:-1]):
+            for name in vars(parent).get("__annotations__") or getattr(parent, "__annotations__", {}):
+                hints.setdefault(name, None)
+        hints.update(get_type_hints(c, include_extras=True))
+        properties, required = {}, []
+        for name, kind in hints.items():
+            properties[name] = of(kind)
+            if hasattr(c, name):
+                properties[name] = {**properties[name], "default": getattr(c, name)}
+            else:
+                required.append(name)
+        result = {"type": "object", "title": c.__name__, "properties": properties}
+        return {**result, "required": required} if required else result
+
+    result = model(cls)
+    return {**result, "$defs": defs} if defs else result`],
+],
+/* == end pydantic-core-deep == */
 };
