@@ -28,6 +28,7 @@ Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is
 - Never commit the hub repo’s gate.json.
 
 ## Gotchas
+- Box icons in a lesson must exist in `ICONS` of `js/scene.js`; an unknown name (`coins`, `terminal`, `question`) is reported by no check.
 - Scenes: the text of a `r.tag` is changed with `r.set(id, { t: 'new' })`. `{ v: 'new' }` only works for cells; on a tag it does nothing, no check reports it, and the old text stays (found in m39 and m63 by looking at the contact sheet). `r.set(box, { s: 'bad' })` fills the whole box red.
 - Programs shown with their output must not print exact `zlib` sizes (the browser compresses a few per cent differently), and times to compare need a margin of about 0.1 s: Windows timers have 15 ms steps, Pyodide is slower.
 - Browser only: Pyodide prints “never awaited” warnings into the output, and its `time.sleep` lets the event loop go on. Close unused coroutines, and block with a calculation in `=o` questions. (S09)
