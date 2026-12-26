@@ -950,4 +950,289 @@ def sell(db, id, now):
     return changed`],
 ],
 /* == end py-lld-movie-booking == */
+/* == py-lld-vending-machine == */
+'py-lld-vending-machine': [
+  ["m", "What is the best first step in “Design a vending machine”?", ["A table of states and events","A class for each coin","The user interface","The database"], 0, "Each cell is a question that must be answered."],
+  ["m", "When does a situation deserve a state of its own?", ["Whenever the amount changes","When an event is answered differently there","For each product","When a method is long"], 1, "“Price reached” follows from the amount and needs no state."],
+  ["m", "Three flags `has_paid`, `is_dispensing`, `is_broken`. What is the problem?", ["Booleans are slow","Flags cannot be tested","Eight combinations are possible, and only a few make sense","They need a lock"], 2, "One field with an enum makes impossible combinations impossible."],
+  ["m", "When do state classes pay off?", ["Always","With more than one product","When there is a sensor","When there are many states, each with behaviour and data of its own"], 3, "With four simple states a check at the beginning of each method is clearer."],
+  ["m", "Which event ends the state `DISPENSING`?", ["The report of the sensor: fallen or jammed","The next coin","A cancel","A timer in the display"], 0, "Something from outside is awaited, that is why it is a state."],
+  ["m", "Why does the slot have the price and not the product?", ["Products are frozen","The same product may cost different amounts in different slots or machines","To save memory","Because of the change"], 1, "The machine only needs a name from the product."],
+  ["m", "Which four checks come before a sale?", ["Coin, cable, display, light","Name, colour, weight, price","Code, stock, money, change","User, card, limit, code"], 2, "All before the first change."],
+  ["m", "Why does “always the largest coin” fail for 60 cents with one 50 and three 20?", ["60 is not a multiple of 50","The coins are not sorted","There are too few coins","After the 50 there is no 10, though 20 + 20 + 20 would work"], 3, "With a limited supply you have to be able to go back."],
+  ["m", "With an unlimited supply of euro coins, what does the simple method give?", ["The fewest coins","Sometimes nothing","Always 1-cent coins","The most coins"], 0, "It works for this set of coins, but not for every one: 6 with the coins 4, 3 and 1 gives 4 + 1 + 1 in place of 3 + 3."],
+  ["m", "When may the inserted money be booked into the box?", ["When it is inserted","When the product has fallen","When the button is pressed","At the end of the day"], 1, "Until then the sale can still fail."],
+  ["m", "The product is jammed. What is the right reaction?", ["Keep the money and call the service","Turn again until it works","Give all the coins back and lock the slot","Hand out another product"], 2, "The coins were kept separately until then, so this is easy."],
+  ["m", "Why does `make_change` also get the inserted coins?", ["For the statistics","Because they are sorted","So the box becomes empty","Otherwise change could fail although the buyer has just inserted suitable coins"], 3, "Price 50, paid 50 + 50: one 50 goes back, even with an empty box."],
+  ["m", "What should happen if no change is possible?", ["Refuse the sale, the money stays in and can be cancelled","Keep the difference silently","Hand out the product for free","Switch the machine off"], 0, "And show the lamp “exact amount only” beforehand."],
+  ["m", "What does a coin do while the machine is dispensing?", ["It is added to the box","It falls through and is returned","It ends the dispensing","It is an error in the program"], 1, "A cell of the table that is often forgotten."],
+  ["m", "`match state:` with `case IDLE:`, where IDLE is a simple variable. What happens?", ["It compares with IDLE","NameError","The value is bound to the name IDLE, the case always matches","It compares only the type"], 2, "Write `State.IDLE`. Only names with a dot are compared."],
+  ["m", "What does `case _:` at the end mean in the table?", ["An error in Python","The state after the next one","A break","Everything that is not listed is refused"], 3, "What is not expressly allowed is forbidden."],
+  ["m", "Cards are to be accepted as well. What is a good step?", ["A role `Payment` with two versions, coins and card","A second machine","A flag `is_card` in each method","Coins for each card amount"], 0, "Now there really are two versions, so a Protocol is worthwhile."],
+  ["m", "Which sentence must be true after every event?", ["The box is not empty","Money put in = box + inserted + paid out","The state is IDLE","The number of products falls"], 1, "It finds nearly every error in the money, even in cases nobody has thought of."],
+  ["m", "Why do the methods return values and print nothing?", ["print is too slow","print is not thread-safe","The caller decides about the display, and tests can check the values","Because of the enum"], 2, "A class for the machine should not know the display."],
+  ["m", "Events as small dataclasses: what do you gain?", ["Less memory","No states are needed","They are faster than methods","They can be stored and repeated, and a test is a list of events"], 3, "For this a bit more code is needed than for single methods."],
+  ["o", `from enum import Enum
+class State(Enum):
+    IDLE = "idle"
+    PAID = "paid"
+print(State("paid").name, State.IDLE == "idle", State.IDLE is State["IDLE"])`, ["PAID False True","paid True True","PAID True True","PAID False False"], 0, "A normal Enum is not equal to its value. By name it is the same object."],
+  ["o", `def greedy(amount, coins):
+    out = []
+    for c in sorted(coins, reverse=True):
+        while amount >= c and coins[c]:
+            coins[c] -= 1
+            amount -= c
+            out.append(c)
+    return out, amount
+print(greedy(60, {50: 1, 20: 3}))`, ["([20, 20, 20], 0)","([50], 10)","([50, 20], 0)","([], 60)"], 1, "10 remain, although three 20s would have worked."],
+  ["o", `from collections import Counter
+box, paid = Counter({50: 1}), Counter({50: 2})
+rest = box + paid - Counter({50: 1})
+print(rest, sum(c * n for c, n in rest.items()))`, ["Counter({50: 3}) 150","Counter({50: 1}) 50","Counter({50: 2}) 100","Counter({100: 1}) 100"], 2, "One coin was in the box, two were inserted, one goes back: two of 50 remain, 100 in all."],
+  ["o", `from collections import Counter
+c = Counter({20: 1}) - Counter({20: 3, 50: 1})
+print(c, c[20])`, ["Counter({20: -2, 50: -1}) -2","Counter({20: 0}) 0","ValueError","Counter() 0"], 3, "Minus on Counters drops everything that is not positive. So check before you take coins."],
+  ["o", `def f(x):
+    match x:
+        case 10 | 50 as v:
+            return v
+        case int():
+            return "other"
+        case _:
+            return "no coin"
+print(f(50), f(7), f("50"))`, ["50 other no coin","50 7 50","50 other 50","True other no coin"], 0, "The text \"50\" is not equal to the number 50 and is no int."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Coin:
+    value: int
+def f(state, event):
+    match state, event:
+        case "idle", Coin(v) if v > 10:
+            return f"take {v}"
+        case _, Coin(v):
+            return f"return {v}"
+        case _:
+            return "refused"
+print(f("idle", Coin(20)), f("idle", Coin(5)), f("busy", None), sep=", ")`, ["take 20, take 5, refused","take 20, return 5, refused","take 20, refused, refused","return 20, return 5, refused"], 1, "If the guard is false, the next case is tried."],
+  ["o", `calls = []
+def solve(rest, coins):
+    calls.append(rest)
+    if rest == 0: return []
+    for c in coins:
+        if c <= rest:
+            r = solve(rest - c, [x for x in coins if x <= c])
+            if r is not None: return [c] + r
+    return None
+print(solve(6, [4, 3]), calls)`, ["[4] [6, 2]","None [6, 2, 3, 0]","[3, 3] [6, 2, 3, 0]","[3, 3] [6, 3, 0]"], 2, "First 4, a dead end with 2 left. Then back, and 3 + 3."],
+  ["o", `class Refused(Exception): ...
+state = "idle"
+def choose():
+    if state != "paid":
+        raise Refused(f"not while {state}")
+    return "ok"
+try:
+    choose()
+except Refused as e:
+    state = "paid"
+    print(e, choose())`, ["not while paid ok","not while idle not while idle","ok ok","not while idle ok"], 3, "The message was made before the state changed."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Slot:
+    name: str
+    count: int
+a = Slot("nuts", 1)
+slots = {"14": a, "15": a}
+slots["14"].count -= 1
+print(slots["15"].count, slots["14"] == Slot("nuts", 0))`, ["0 True","1 True","0 False","1 False"], 0, "Both codes point to the same slot. Dataclasses are compared by their values."],
+  ["o", `def change_steps(amount, coin, have):
+    return list(range(min(amount // coin, have), -1, -1))
+print(change_steps(60, 50, 1), change_steps(60, 20, 2), change_steps(10, 50, 3))`, ["[1] [2, 1] []","[1, 0] [2, 1, 0] [0]","[1, 0] [3, 2, 1, 0] [0]","[0, 1] [0, 1, 2] [0]"], 1, "From as many as possible down to 0, limited by the supply."],
+  ["o", `from enum import Enum, auto
+class S(Enum):
+    IDLE = auto()
+    PAID = auto()
+table = {(S.IDLE, "coin"): S.PAID, (S.PAID, "cancel"): S.IDLE}
+s = S.IDLE
+for e in ("cancel", "coin", "coin", "cancel"):
+    s = table.get((s, e), s)
+    print(s.name, end=" ")`, ["IDLE PAID IDLE IDLE","KeyError","IDLE PAID PAID IDLE","PAID PAID PAID IDLE"], 2, "A pair that is not listed leaves the state as it is."],
+  ["o", `paid = {50: 2, 100: 1}
+back = dict(paid)
+paid.clear()
+print(back, sum(c * n for c, n in back.items()), bool(paid))`, ["{} 0 False","{50: 2, 100: 1} 150 False","{50: 2, 100: 1} 200 True","{50: 2, 100: 1} 200 False"], 3, "The copy was made before. Without `dict(...)` both names would be the same object."],
+  ["t", "How do you begin the task “Design a vending machine”?", "I collect the events from outside, coin, choice, cancel, and the reports of the sensor, and the states in which the machine waits for something. From this I make a table and answer each cell, for example what a coin does while a product is being handed out. Most cells say refuse. So all special cases are on the board before there is code, and the interviewer can correct my assumptions. Only then do I decide on the form in Python and write the way from paying in to handing out."],
+  ["t", "Compare three ways of writing the states in Python.", "First, each method checks at the beginning whether the state is allowed. That is short and suits few states. Second, one method with match on the pair of state and event, then the whole table can be read in one place, and everything not listed is refused. Third, the state pattern, a class per state with one method per event, to which the machine passes on. That is worth it when the states have much behaviour or data of their own or new ones are added often. For four simple states I would choose the first or the second."],
+  ["t", "Why is giving change difficult here, and how do you solve it?", "The supply of coins is limited. Always taking the largest coin can end in a dead end, for example 60 cents with one 50 and three 20: after the 50 a 10 is missing. I go through the kinds of coin from large to small and try for each the largest possible number first, then one fewer, and solve the rest recursively. If a way does not work out, I go back. With at most eight kinds of coin this is quick, and I can remember hopeless combinations. If there is no solution, the sale is refused beforehand."],
+  ["t", "In which order does a sale proceed, and why?", "First check everything: slot exists, not empty, money is enough, change is possible. Then change to the state dispensing and turn the spiral. Only when the sensor reports that the product has fallen do I lower the number, put the inserted coins into the box and give change. If it is jammed, all the inserted coins go back and the slot is locked. The coins are kept separately until then. So the buyer never pays for something that has not come, and the machine never hands out without money."],
+  ["t", "What advantages does an enum for the state have over several flags?", "With three flags there are eight combinations, but the machine knows only three or four sensible situations. Each method would have to set several flags correctly, and if one is forgotten, something impossible arises, for example paid and resting at the same time. With one field there is exactly one state at any time, and a change is one assignment. It can be displayed and written into a log. In addition match and the type checker can point out states that have not been handled."],
+  ["t", "What do you test in a vending machine?", "The edges: exact amount, one cent too little, the last piece, sold out, change that needs going back, change from the coins just inserted, cancel in each state, jammed. And two sentences that always hold: the money put in equals box plus inserted plus paid out, and the number of products in the slots plus the number handed out is constant. I check these after each of several thousand random events with a fixed seed. In this way all cells of the table are visited, even those I did not think of."],
+  ["t", "How do you add payment by card?", "I introduce a role for payment that the machine uses: how much is available, collect the price, give everything back. Coins and card are two versions. For the card the amount is authorised, and only when the product has fallen is it collected; if it jams, the authorisation is cancelled. The states remain the same, because the order of check, dispense, book also holds for cards. I introduce the Protocol only now, because now there really are two versions. Before that it would have been preparation for something uncertain."],
+  ["t", "How do you deal with a machine that cannot give change?", "Before the buyer pays, the machine should show that it only takes the exact amount. I calculate this from the box, the prices and the usual coins, as a query that changes nothing. If somebody pays too much nevertheless and no change is possible, I refuse the sale with a clear error, and the money stays in. The buyer can insert smaller coins, choose something else or cancel, and then gets exactly their own coins back. Keeping the difference silently is not an option."],
+  ["t", "What are the advantages and disadvantages of events as objects with `match`?", "The transitions stand in one place like the table on the board, and the case takes values out of the events. Everything that is not listed ends in the last case and is refused. Events can be logged, repeated and sent over a network, and a test is simply a list of them. On the other hand one method grows with each transition, so the branches should only call small helpers. And one must know the trap that a simple name in a case binds the value instead of comparing with it."],
+  ["t", "To which other tasks can this design be transferred?", "To all in which a thing has a status and only certain events are allowed: orders, payments, parcels, support tickets, doors with a badge, a phone call. There I also draw states and events, forbid everything that is not listed, and look for sentences that always hold. In web applications the state then stands in a database, and the change is an UPDATE with the old state in the condition, so two requests cannot carry out the same transition twice. The history of transitions is often stored as well."],
+  ["c", "Change from a limited supply", "Write `make_change(amount, coins)`: `coins` is a dict coin → number. Return a dict coin → number (only numbers > 0) with the exact sum that takes no more than is there, or None. Try many large coins first and go back if it does not work out. `coins` is not changed. It must also be quick for hopeless cases.", `def make_change(amount, coins):
+    out = {}
+    for c in sorted(coins, reverse=True):
+        n = min(amount // c, coins[c])
+        if n:
+            out[c] = n
+            amount -= n * c
+    return out if amount == 0 else None`, `box = {50: 1, 20: 3}
+assert make_change(60, box) == {20: 3} and box == {50: 1, 20: 3}
+assert make_change(70, {50: 1, 20: 3}) == {50: 1, 20: 1} and make_change(0, {}) == {}
+assert make_change(30, {50: 5, 20: 5}) is None and make_change(10, {}) is None
+assert make_change(6, {4: 1, 3: 2, 1: 0}) == {3: 2}
+assert make_change(130, {100: 1, 50: 2, 20: 4, 10: 0}) == {50: 1, 20: 4}
+import random, time
+rng = random.Random(6)
+for _ in range(200):
+    coins = {c: rng.randrange(4) for c in (2, 5, 10, 20)}
+    pick = {c: rng.randrange(n + 1) for c, n in coins.items()}
+    amount = sum(c * n for c, n in pick.items())
+    r = make_change(amount, coins)
+    assert r is not None and sum(c * n for c, n in r.items()) == amount
+    assert all(0 < n <= coins[c] for c, n in r.items())
+t = time.perf_counter()
+assert make_change(9999, {c: 40 for c in (2, 4, 6, 8, 10, 12, 14, 16)}) is None
+assert time.perf_counter() - t < 5, "remember hopeless combinations"`, `from functools import cache
+
+def make_change(amount, coins):
+    kinds = sorted((c for c, n in coins.items() if n > 0), reverse=True)
+
+    @cache
+    def solve(rest, i):
+        if rest == 0:
+            return ()
+        if i == len(kinds):
+            return None
+        coin = kinds[i]
+        for n in range(min(rest // coin, coins[coin]), -1, -1):
+            smaller = solve(rest - n * coin, i + 1)
+            if smaller is not None:
+                return ((coin, n), *smaller)
+        return None
+
+    found = solve(amount, 0)
+    return None if found is None else {c: n for c, n in found if n}`],
+  ["c", "A table of transitions", "Write `class Process(table, start)`: `table` is a dict `(state, event) → new state`. `send(event)` carries out the transition and returns the new state; not listed: `ValueError`, and the state stays. `state` is an attribute; `history` is a list of all states so far, beginning with `start`. `allowed()` returns the sorted list of events allowed now. A function `unreachable(table, start)` returns the set of states in the table that can never be reached from `start`.", `class Process:
+    def __init__(self, table, start):
+        self.table, self.state = table, start
+    def send(self, event):
+        self.state = self.table[self.state, event]
+
+def unreachable(table, start):
+    return set()`, `T = {("new", "pay"): "paid", ("paid", "send"): "sent", ("new", "cancel"): "cancelled",
+     ("paid", "cancel"): "cancelled", ("sent", "arrive"): "done", ("lost", "find"): "sent"}
+p = Process(T, "new")
+assert p.state == "new" and p.allowed() == ["cancel", "pay"]
+assert p.send("pay") == "paid" and p.allowed() == ["cancel", "send"]
+for wrong in ("pay", "arrive", "nonsense"):
+    try:
+        p.send(wrong)
+    except ValueError:
+        assert p.state == "paid"
+    else:
+        raise AssertionError(wrong)
+p.send("send"); p.send("arrive")
+assert p.history == ["new", "paid", "sent", "done"] and p.allowed() == []
+q = Process(T, "new")
+assert q.history == ["new"], "each process has its own history"
+assert unreachable(T, "new") == {"lost"} and unreachable(T, "lost") == {"new", "paid", "cancelled"}
+assert unreachable({("a", "x"): "b", ("b", "x"): "a", ("c", "x"): "d", ("d", "x"): "c"}, "a") == {"c", "d"}`, `class Process:
+    def __init__(self, table, start):
+        self._table, self.state, self.history = table, start, [start]
+
+    def send(self, event):
+        try:
+            self.state = self._table[self.state, event]
+        except KeyError:
+            raise ValueError(f"{event!r} is not allowed while {self.state!r}") from None
+        self.history.append(self.state)
+        return self.state
+
+    def allowed(self):
+        return sorted(event for state, event in self._table if state == self.state)
+
+def unreachable(table, start):
+    seen, todo = {start}, [start]
+    while todo:
+        state = todo.pop()
+        for (old, _), new in table.items():
+            if old == state and new not in seen:
+                seen.add(new)
+                todo.append(new)
+    return ({s for s, _ in table} | set(table.values())) - seen`],
+  ["c", "The machine", "Write `class Machine(price, count)` for one product. `insert(coin)`: takes 10, 20, 50, 100, returns the amount paid in so far; other coins: `ValueError`. `buy()`: starts dispensing; `ValueError` if it is sold out or the money is not exactly the price or more. `delivered(ok)`: when it has fallen, returns the money that is too much; when jammed, returns the whole amount, and the count stays. `cancel()` returns the amount. While dispensing, `insert`, `buy` and `cancel` are refused with `RuntimeError`; `delivered` is refused when nothing is being dispensed. `count` and `earned` are attributes. (Amounts are enough, no single coins.)", `class Machine:
+    def __init__(self, price, count):
+        self.price, self.count, self.earned, self.paid = price, count, 0, 0
+    def insert(self, coin):
+        self.paid += coin
+        return self.paid
+    def buy(self):
+        self.count -= 1
+        self.earned += self.price
+    def delivered(self, ok):
+        return self.paid - self.price
+    def cancel(self):
+        return self.paid`, `def refuses(kind, f, *a):
+    try:
+        f(*a)
+    except kind:
+        return True
+    return False
+m = Machine(70, 2)
+assert refuses(ValueError, m.buy) and refuses(ValueError, m.insert, 5) and refuses(RuntimeError, m.delivered, True)
+assert m.insert(50) == 50 and refuses(ValueError, m.buy) and m.insert(50) == 100
+m.buy()
+assert all(refuses(RuntimeError, f, *a) for f, a in ((m.insert, (10,)), (m.buy, ()), (m.cancel, ())))
+assert m.count == 2 and m.earned == 0, "nothing is booked before it has fallen"
+assert m.delivered(True) == 30 and m.count == 1 and m.earned == 70
+assert m.cancel() == 0 and m.insert(100) == 100
+m.buy()
+assert m.delivered(False) == 100 and m.count == 1 and m.earned == 70, "jammed: everything back"
+assert m.insert(20) == 20 and m.cancel() == 20 and m.cancel() == 0
+m.insert(50); m.insert(20); m.buy()
+assert m.delivered(True) == 0 and m.count == 0
+m.insert(100)
+assert refuses(ValueError, m.buy) and m.cancel() == 100, "sold out, the money is still there"`, `class Machine:
+    def __init__(self, price, count):
+        self.price, self.count, self.earned = price, count, 0
+        self._paid, self._dispensing = 0, False
+
+    def _resting(self):
+        if self._dispensing:
+            raise RuntimeError("not while dispensing")
+
+    def insert(self, coin):
+        self._resting()
+        if coin not in (10, 20, 50, 100):
+            raise ValueError("unknown coin")
+        self._paid += coin
+        return self._paid
+
+    def buy(self):
+        self._resting()
+        if self.count == 0:
+            raise ValueError("sold out")
+        if self._paid < self.price:
+            raise ValueError(f"{self.price - self._paid} missing")
+        self._dispensing = True
+
+    def delivered(self, ok):
+        if not self._dispensing:
+            raise RuntimeError("nothing is being dispensed")
+        back, self._paid, self._dispensing = self._paid, 0, False
+        if ok:
+            self.count -= 1
+            self.earned += self.price
+            back -= self.price
+        return back
+
+    def cancel(self):
+        self._resting()
+        back, self._paid = self._paid, 0
+        return back`],
+],
+/* == end py-lld-vending-machine == */
 };

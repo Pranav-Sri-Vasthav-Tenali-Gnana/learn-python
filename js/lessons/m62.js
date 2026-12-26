@@ -1001,4 +1001,292 @@ Dan pays: 2 seats .####.
   cheat: ["The unit is one show: its own lock, its own rows.","Facts, no status: `sold[seat]`, `held[seat]` with `until`; free is calculated.","Hold: check all, then take all, under the lock; otherwise `SeatsTaken`.","Expiry: `hold.until <= now` at each question, no timer.","Order: hold → authorise → confirm → capture; never pay under the lock.","`confirm` twice returns the same booking (idempotent).","SQL: `UPDATE … WHERE seat is free`; `rowcount` smaller than wanted → `ROLLBACK`.","Last word: unique index on (show, seat); Redis only as a quick doorman."],
 }),
 /* == end py-lld-movie-booking == */
+/* == py-lld-vending-machine == */
+'py-lld-vending-machine': lesson({
+  min: 34,
+  learn: ["Draw the states and events before writing code","Decide between a table, a match statement and state classes","Give change with the coins that are really there","Keep money and goods consistent when something jams","Refuse a sale before the money is gone","Answer the changes: cards, service, several products"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["user","Buyer","bolt","coin, choice, cancel"],["mach","Machine","gear","one state at a time"],["cash","Coin box","db","coins with numbers"],["stock","Slots","layers","product, price, count"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Hungry at the station", h: "What is there to design in a vending machine?", 
+      p: ["You put in two euros, press 14, the spiral turns, and the chocolate falls. You get 80 cents back. “Design a vending machine” sounds like the simplest task in this module, and that is why the interviewer looks at the edges. What if you press before paying? What if somebody presses cancel while the spiral is turning? What if the machine has no 20-cent coin for the change? Each of these moments has an answer, and it depends on where the machine is just now.",
+          "So the core is: the same event means something different in different states. “Cancel” in the resting state does nothing, after paying in it gives the coins back, while handing out it is refused. Whoever writes this as nested `if`s with five flags has a machine that works in the demonstration and gives away chocolate on Friday. In this lesson you draw the states first, choose the simplest form for them, and solve the only real algorithm of the task: change from the coins that are there."],
+      c: ["key","The same event has a different meaning in each state. First draw states and events, then code."], on: ["user"], o: {"mem":{"l":"Hungry at the station","c":["cancel","idle, has money, handing out","nothing, coins back, refused"],"hl":[2]}},
+      f: [["user","mem","good","idle, has money, handing out"]], note: "machine.insert(200); machine.choose(\"14\")      # -> Product, change", m: ["cancel","idle, has money, handing out","nothing, coins back, refused"] },
+    { tag: "CONCEPT", n: "States and events", h: "How do you find all cases?", 
+      p: ["Write two lists. Events, what can happen from outside: a coin, a choice, cancel, the sensor reports “fallen”, the sensor reports “jammed”. States, in which the machine waits for something: `IDLE`, nobody has paid in, `HAS_MONEY`, coins lie in it, `DISPENSING`, the spiral is turning, `OUT_OF_ORDER`. Then make a table from it, states down, events across, and fill in each cell. Four times five is twenty, and nobody can forget one of them, since an empty cell can be seen.",
+          "This table is the best thing you can put on the board in this round. The interviewer can discuss each cell with you: “A coin while dispensing? It falls through, straight into the return tray.” Most cells say “refuse”, and that is a good thing: what is not expressly allowed is forbidden. Leave out states that make no difference. “Price reached” is no state of its own, as the amount says it already. A state is needed only if an event is answered differently there."],
+      c: ["key","Table: states × events. An empty cell is an open question. Not listed means refused."], on: ["mach"], o: {"mem":{"l":"States and events","c":["4 states, 5 events","20 cells","about 8 allowed, the rest refused"],"hl":[2]}},
+      f: [["mach","mem","good","20 cells"]], note: "class State(Enum): IDLE = 1; HAS_MONEY = 2; DISPENSING = 3; OUT_OF_ORDER = 4", m: ["4 states, 5 events","20 cells","about 8 allowed, the rest refused"],
+      table: [["State","coin","choose","cancel"],["IDLE","take","“pay first”","nothing"],["HAS_MONEY","take","hand out","coins back"],["DISPENSING","falls through","refuse","refuse"],["OUT_OF_ORDER","falls through","refuse","nothing"]] },
+    { tag: "PROBLEM", n: "One flag too many", h: "Why not simply `has_paid = True`?", 
+      p: ["The first version of many programs has flags: `has_paid`, `is_dispensing`, `is_broken`. Each one is sensible on its own. Together they allow eight combinations, and only four of them exist in reality. “Broken and dispensing and not paid” should never happen, but nothing prevents it, and sooner or later some method forgets to reset one of the three. Then the machine hands out a chocolate on every press of the button, and in the code each single line looks right.",
+          "One field `state` with an enum makes this impossible. The machine is always in exactly one state, a change is one assignment, and the display or the log can simply write it out. The general rule is called: *make impossible states impossible*. You find the place where it helps by looking for flags that exclude each other. If `a` and `b` can never be true at the same time, they are not two pieces of information but one, with several values."],
+      c: ["warn","Flags that exclude each other are one enum. Three flags allow eight combinations, one field exactly four states."], bad: ["mach"], o: {"mem":{"l":"One flag too many","c":["has_paid, is_dispensing, is_broken","8 combinations, 4 make sense","one enum with 4 values"],"hl":[2]}},
+      f: [["mach","mem","bad","8 combinations, 4 make sense"]], note: "self.state = State.DISPENSING      # one assignment, no flag forgotten", m: ["has_paid, is_dispensing, is_broken","8 combinations, 4 make sense","one enum with 4 values"] },
+    { tag: "TRADE-OFF", n: "Table, match or classes?", h: "Which form do the states take in Python?", 
+      p: ["Three ways. One: each method asks for the state at the beginning, `if self.state is not State.HAS_MONEY: raise NotNow`. That is short and clear as long as there are few states. Two: `match (state, event)` in one method, all transitions stand below each other like the table on the board. Three: the state pattern, one class per state with a method per event, the machine passes everything on to the current state object. Each state then holds only what is allowed in it.",
+          "For four states and simple reactions the first or the second way is right. Classes pay off when each state has data and behaviour of its own, or when new states are added often. In the lift they were superfluous, here they are defensible, in a payment process with fifteen states perhaps necessary. Interviewers often want to hear the name “state pattern” here. Name it, sketch it in three lines, and say why you begin with the simple version. That is a better answer than either of them alone."],
+      c: ["key","Few states: ask at the beginning of each method. Many with data of their own: state classes."], on: ["mach"], o: {"mem":{"l":"Table, match or classes?","c":["4 states, 5 events","check at the start of each method","60 lines, no class tree"],"hl":[2]}},
+      f: [["mach","mem","good","check at the start of each method"]], note: "def _only_in(self, *states): if self.state not in states: raise NotNow(self.state.name)", m: ["4 states, 5 events","check at the start of each method","60 lines, no class tree"] },
+    { tag: "CONCEPT", n: "Slots and products", h: "What is a slot?", 
+      p: ["Slot “14” has a product, a price and a number. It is the slot that has the price, not the product: the same chocolate may lie in two slots, and the machine in the station takes more than the one at school. So `Slot(name, price, count)`, changeable, since the count falls, and the machine has a dict from code to slot. A class `Product` with nutritional values may exist somewhere in the office, the machine only needs a name.",
+          "What is asked before a sale? The code exists, the slot is not empty, the money is enough, *and the change can be given*. Four checks, all before the first change. Each has its own error, as the display has to say something different: “sold out” is not “80 cents missing”. The buyer may choose something else after such an error, the money remains in. So an error in choosing leaves the state `HAS_MONEY`, and does not throw the buyer back to the beginning."],
+      c: ["key","The slot has price and count. Four checks before the sale: code, stock, money, change."], on: ["stock"], o: {"mem":{"l":"Slots and products","c":["slot 14 is empty","SoldOut, the money stays","the buyer presses 15"],"hl":[2]}},
+      f: [["stock","mem","good","SoldOut, the money stays"]], note: "if paid < slot.price: raise NotEnough(slot.price - paid)", m: ["slot 14 is empty","SoldOut, the money stays","the buyer presses 15"] },
+    { tag: "SOLUTION", n: "Change from real coins", h: "Why does the simple method fail?", 
+      p: ["Change is usually given like this: again and again the largest coin that still fits. With euro coins and an endless supply this gives the fewest coins. But the box is not endless. 60 cents are to be given back, and there are one 50 and three 20 cent coins in it, no 10. The simple method takes the 50, needs 10 more and has none: “no change possible”. But three times 20 would have been right. The machine loses a sale, although it could have paid.",
+          "What you need is a search that knows the numbers. The way: go through the kinds of coin from large to small. For each one try as many as possible, then one fewer, and so on, and solve the rest with the smaller coins. The first solution that works out is taken. This is backtracking, the machine has at most eight kinds of coin, so it is quick, especially with a memory for hopeless combinations. In the interview begin with the simple one and show the example with 60 cents yourself."],
+      c: ["key","“Always the largest” fails with a limited supply. Try the numbers from large to small, and go back."], on: ["cash"], o: {"mem":{"l":"Change from real coins","c":["60 cents from one 50 and three 20","the largest first: 50 + ?","20 + 20 + 20"],"hl":[2]}},
+      f: [["cash","mem","good","the largest first: 50 + ?"]], note: "for n in range(min(amount // coin, have), -1, -1): ...      # as many as possible first", m: ["60 cents from one 50 and three 20","the largest first: 50 + ?","20 + 20 + 20"] },
+    { tag: "PROBLEM", n: "Money and goods", h: "What if the chocolate gets stuck?", 
+      p: ["In code the sale looks like one step: lower the count, take the coins, give change, hand out. In reality the spiral takes three seconds and may jam. If the money has already been taken and the change given, the buyer has paid for nothing. If you lower the count only at the end, and the power fails in between, one chocolate too many is in the books. The order decides who bears the loss, and that must be a decision, not an accident.",
+          "Good order: check everything, go to `DISPENSING`, turn the spiral, and only when the sensor reports “fallen”, count it off and give change. When “jammed” is reported, give back all the money and lock the slot. The inserted coins remain a separate amount until then, they are not yet in the box. That is the same pattern as in the cinema: hold, do, confirm. And that is why `DISPENSING` is a real state: something from outside is awaited, and in the meantime cancel must not have any effect."],
+      c: ["warn","Take the money only when the product has fallen. Until then the coins belong to the buyer."], bad: ["mach"], o: {"mem":{"l":"Money and goods","c":["jammed while dispensing","the coins are still separate","all back, slot locked"],"hl":[2]}},
+      f: [["mach","mem","bad","the coins are still separate"]], note: "# check → DISPENSING → fallen: book it · jammed: coins back", m: ["jammed while dispensing","the coins are still separate","all back, slot locked"] },
+    { tag: "CODE", n: "The machine", h: "How does it all come together?", 
+      p: ["The machine has four public methods for the events: `insert(coin)`, `choose(code)`, `cancel()` and `delivered(ok)`, the last one for the sensor. Inside stand the state, the slots, the box as a `Counter` from coin to number, and the inserted coins, also a `Counter`. `insert` accepts only known coins, a button or a foreign coin comes out again. Each method begins with the question of the state, does its checks, and changes something only at the end.",
+          "The amount is not stored, it is `sum(coin * n for coin, n in self._paid.items())`. Here, too: only one truth. For the change calculate with the box *plus* the inserted coins, for somebody who pays 80 cents with four 50-cent coins can get one of their own back. This is easy to overlook and makes the difference on a morning when the box is still empty. `cancel` gives back exactly the coins that were inserted, not just the same amount in others."],
+      c: ["key","Four events, four methods. The amount is calculated. Change also from the coins just inserted."], on: ["mach"], o: {"mem":{"l":"The machine","c":["box empty, 50 + 50 inserted, price 50","box plus inserted","one 50 back"],"hl":[2]}},
+      f: [["mach","mem","good","box plus inserted"]], note: "change = make_change(paid - slot.price, self._box + self._paid)", m: ["box empty, 50 + 50 inserted, price 50","box plus inserted","one 50 back"] },
+    { tag: "CONCEPT", n: "Refuse early", h: "When does the buyer learn that there is no change?", 
+      p: ["After choosing it is late: the buyer has thrown in a two-euro coin and hears that the machine cannot give change. Real machines therefore light up “please pay exact amount” while they are still resting. This can be calculated: is there a price and a usual coin for which the change is impossible? If so, the lamp goes on. It is a query without side effects, and the display asks it after each sale. Nobody has asked for this in the task, but it shows that you think of the person in front.",
+          "If it does happen, the sale is refused and the money stays in, so the buyer can throw in smaller coins or cancel. What one must never do is silently keep the difference. And the opposite case: does the box become full? Then coins fall through, the state is `OUT_OF_ORDER`, or only cards are taken. Such limits are found by asking for each number: “What if it is zero, and what if it is as large as possible?”"],
+      c: ["key","Lamp “exact amount only”: a query before the money is in. Never keep the difference silently."], on: ["cash"], o: {"mem":{"l":"Refuse early","c":["box has no coins, price 120, coin 200","80 cannot be given","the lamp is on"],"hl":[2]}},
+      f: [["cash","mem","good","80 cannot be given"]], note: "exact_only = any(make_change(c - p, box) is None for c in coins for p in prices if c > p)", m: ["box has no coins, price 120, coin 200","80 cannot be given","the lamp is on"] },
+    { tag: "CASE", n: "“Now add …”", h: "Which changes come next?", 
+      p: ["Cards: the machine does not take coins but authorises an amount, and collects it only after “fallen”. So “payment” becomes a role with three methods: `amount()`, `take(price)`, `give_back()`. Coins and card are two versions of it, and here a Protocol is worthwhile, since there really are two. Several products in one purchase: after a sale the rest of the money stays in `HAS_MONEY` in place of being paid out, and the change comes with `cancel`. That is one line of difference.",
+          "Service: filling up and emptying the box need a key, so a mode of their own, in which buyers cannot do anything. In the table this is one more row, and that is the moment when you are glad about it. Reports to the office: the machine calls a function after each sale, `on_sale(event)`. Several machines in one app: the machine does not change, somebody holds a dict of machines. As always, first say what stays: the table grows by a row, the old cells remain."],
+      c: ["key","Card and coins are two versions of one role. A new mode is a new row in the table."], on: ["user"], o: {"mem":{"l":"“Now add …”","c":["pay by card","authorise, dispense, capture","the states stay the same"],"hl":[2]}},
+      f: [["user","mem","good","authorise, dispense, capture"]], note: "class Payment(Protocol): def take(self, cents: int) -> None: ...", m: ["pay by card","authorise, dispense, capture","the states stay the same"] },
+    { tag: "INTERVIEW", n: "What is judged", h: "Which tests show that nothing gets lost?", 
+      p: ["One sentence covers nearly everything: the value of all coins in the box plus the ones inserted plus what was paid out is equal to what was put in. And the second: number of products handed out plus the rest in the slots is constant. Let random events rain on the machine, coins, choices, cancel, jammed, a few thousand of them, and check both sentences after each. In doing so all cells of the table are visited, including the ones you did not think of.",
+          "Single tests for the edges: exact amount, one cent too little, last piece, 60 cents from one 50 and three 20, change from the inserted coins, cancel while dispensing. Points are lost with `float` for money, with a flag for each situation (`has_paid`, `is_dispensing`, `is_selected`), which together allow eight combinations of which only three make sense, and with messages printed in the middle of the class. The display is the business of whoever calls the machine."],
+      c: ["key","Money in = box + paid out. Goods in = slots + handed out. Check both after random events."], on: ["cash"], o: {"mem":{"l":"What is judged","c":["3,000 random events","both sums after each one","no coin and no chocolate is lost"],"hl":[2]}},
+      f: [["cash","mem","good","both sums after each one"]], note: "assert box + inserted + returned == thrown_in", m: ["3,000 random events","both sums after each one","no coin and no chocolate is lost"] },
+    { tag: "VERSION", n: "match for the table", h: "What does the table look like in modern Python?", v: "Python 3.10+", 
+      p: ["Since Python 3.10 `match` can compare pairs, and then the table from the board stands in the code nearly unchanged: `match self.state, event:` and below it `case State.IDLE, Coin(value):`. The events are small frozen dataclasses, `Coin(200)`, `Choose(\"14\")`, `Cancel()`, and `case` takes the values out of them at the same time. The last line `case _:` is the rule “everything else is refused”. Whoever reads the method sees all allowed transitions on one page.",
+          "The advantage over single methods: events are objects. They can be stored, sent, repeated, and a test is a list: `[Coin(200), Choose(\"14\"), Delivered(True)]`. The disadvantage: one method grows, so each branch should only call a small helper. Note one trap: `case IDLE:` with a simple name does not compare but *binds* the value to a new name. Only names with a dot such as `State.IDLE` are compared. Python reports this as a SyntaxError only if further cases follow."],
+      c: ["key","`match (state, event)` is the table as code. Compare only with names with a dot, `State.IDLE`."], on: ["mach"], o: {"mem":{"l":"match for the table","c":["(HAS_MONEY, Cancel())","case State.HAS_MONEY, Cancel()","coins back, IDLE"],"hl":[2]}},
+      f: [["mach","mem","good","case State.HAS_MONEY, Cancel()"]], note: "case State.HAS_MONEY, Choose(code): return self._sell(code)", m: ["(HAS_MONEY, Cancel())","case State.HAS_MONEY, Cancel()","coins back, IDLE"] },
+    { tag: "RECAP", n: "It falls", h: "What do you keep?", 
+      p: ["First the table of states and events, in which each cell has an answer. Then the simplest form that carries it: a check at the start of each method, or `match`, and state classes only if the states have much of their own. Slots have price and count. Four checks before the sale, the change is one of them. Change from a limited supply needs a search, “always the largest” is not enough. And money is taken only when the product has fallen.",
+          "A device, a payment process, an order, a support ticket: everywhere something is in one of few states, and only certain events are allowed. If you hear “status” in a task, draw the table. The next lesson has no states and no goods, only a number and a clock: how many requests per second may somebody make? There are four well-known answers to this, and each one is wrong in another place."],
+      c: ["key","If you hear “status”, draw the table. Not listed means refused."], on: ["mach"], o: {"mem":{"l":"It falls","c":["order, payment, ticket","states × events","no impossible combinations"],"hl":[2]}},
+      f: [["mach","mem","good","states × events"]], note: "IDLE → HAS_MONEY → DISPENSING → IDLE", m: ["order, payment, ticket","states × events","no impossible combinations"],
+      table: [["Question","Answer"],["which form?","check per method, `match`, classes for many"],["when is it sold?","when the sensor reports “fallen”"],["how is change given?","search with the real numbers"],["what is always true?","money in = box + paid out"]] },
+  ],
+  code: { title: 'PYTHON', name: "vending.py", src: `from collections import Counter
+from dataclasses import dataclass
+from enum import Enum
+from functools import lru_cache
+
+def make_change(amount, coins):
+    """The coins for this amount from a limited supply, as few large ones as needed, or None."""
+    kinds = sorted(((c, n) for c, n in coins.items() if n > 0), reverse=True)
+
+    @lru_cache(maxsize=None)
+    def solve(rest, i):
+        if rest == 0:
+            return ()
+        if i == len(kinds):
+            return None
+        coin, have = kinds[i]
+        for n in range(min(rest // coin, have), -1, -1):          # as many as possible, then fewer
+            smaller = solve(rest - n * coin, i + 1)
+            if smaller is not None:
+                return ((coin, n), *smaller) if n else smaller
+        return None
+
+    found = solve(amount, 0)
+    return None if found is None else Counter(dict(found))
+
+class State(Enum):
+    IDLE = "idle"
+    HAS_MONEY = "has money"
+    DISPENSING = "dispensing"
+
+class Refused(Exception): ...
+
+@dataclass
+class Slot:
+    name: str
+    price: int
+    count: int
+    jammed: bool = False
+
+def value(coins):
+    return sum(coin * n for coin, n in coins.items())
+
+class Machine:
+    COINS = {10, 20, 50, 100, 200}
+
+    def __init__(self, slots, box):
+        self.slots, self._box, self._paid = slots, Counter(box), Counter()
+        self.state, self._chosen, self._change = State.IDLE, None, None
+
+    def _only_in(self, *states):
+        if self.state not in states:
+            raise Refused(f"not while {self.state.value}")
+
+    def insert(self, coin):
+        self._only_in(State.IDLE, State.HAS_MONEY)
+        if coin not in self.COINS:
+            raise Refused("unknown coin")
+        self._paid[coin] += 1
+        self.state = State.HAS_MONEY
+        return value(self._paid)
+
+    def choose(self, code):
+        self._only_in(State.HAS_MONEY)
+        slot, paid = self.slots.get(code), value(self._paid)
+        if slot is None or slot.jammed or slot.count == 0:
+            raise Refused("sold out")
+        if paid < slot.price:
+            raise Refused(f"{slot.price - paid} missing")
+        change = make_change(paid - slot.price, self._box + self._paid)   # own coins count too
+        if change is None:
+            raise Refused("no change possible")
+        self.state, self._chosen, self._change = State.DISPENSING, slot, change
+
+    def delivered(self, ok):
+        """The sensor: only now does the money belong to the machine."""
+        self._only_in(State.DISPENSING)
+        slot, back = self._chosen, self._paid
+        if ok:
+            slot.count -= 1
+            self._box = self._box + self._paid - self._change
+            back = self._change
+        else:
+            slot.jammed = True
+        self.state, self._paid, self._chosen, self._change = State.IDLE, Counter(), None, None
+        return (slot.name if ok else None), dict(back)
+
+    def cancel(self):
+        self._only_in(State.IDLE, State.HAS_MONEY)
+        back, self._paid, self.state = dict(self._paid), Counter(), State.IDLE
+        return back
+
+print("60 from one 50 and three 20:", dict(make_change(60, {50: 1, 20: 3})), make_change(60, {50: 1}))
+
+m = Machine({"14": Slot("chocolate", 140, 2), "15": Slot("nuts", 50, 1)}, {50: 1, 20: 3})
+def attempt(f, *args):
+    try:
+        return f(*args)
+    except Refused as e:
+        return f"refused: {e}"
+
+print(attempt(m.choose, "14"), "|", m.insert(100), "|", attempt(m.choose, "14"))
+print(m.insert(100), attempt(m.choose, "14"), m.state.value, "|", attempt(m.cancel))
+print(m.delivered(True))
+m.insert(50); m.insert(50)
+m.choose("15")
+print("change from the inserted coins:", m.delivered(True))
+m.insert(200)
+print(attempt(m.choose, "15"), "|", attempt(m.choose, "14"), "| cancel:", m.cancel())
+m.insert(100); m.insert(20); m.insert(20)
+m.choose("14")
+print("jammed:", m.delivered(False), m.state.value)`, out: `60 from one 50 and three 20: {20: 3} None
+refused: not while idle | 100 | refused: 40 missing
+200 None dispensing | refused: not while dispensing
+('chocolate', {20: 3})
+change from the inserted coins: ('nuts', {50: 1})
+refused: sold out | refused: no change possible | cancel: {200: 1}
+jammed: (None, {100: 1, 20: 2}) idle
+` },
+  codes: [{ title: 'PYTHON', name: "table.py", src: `import random
+from collections import Counter
+from dataclasses import dataclass
+from enum import Enum, auto
+
+class State(Enum):
+    IDLE = auto()
+    HAS_MONEY = auto()
+    DISPENSING = auto()
+
+@dataclass(frozen=True)
+class Coin:
+    value: int
+@dataclass(frozen=True)
+class Choose:
+    code: str
+@dataclass(frozen=True)
+class Delivered:
+    ok: bool
+@dataclass(frozen=True)
+class Cancel:
+    pass
+
+class Machine:
+    """One product for 50, takes 10 and 50: the table from the board as a match statement."""
+    PRICE = 50
+
+    def __init__(self, count, tens):
+        self.state, self.count = State.IDLE, count
+        self.box, self.paid = Counter({10: tens, 50: 0}), Counter()
+
+    def amount(self):
+        return sum(c * n for c, n in self.paid.items())
+
+    def _give_back(self):
+        back, self.paid, self.state = self.paid, Counter(), State.IDLE
+        return ("returned", sum(c * n for c, n in back.items()))
+
+    def handle(self, event):
+        match self.state, event:
+            case (State.IDLE | State.HAS_MONEY), Coin(10 | 50 as value):
+                self.paid[value] += 1
+                self.state = State.HAS_MONEY
+                return "ok", 0
+            case _, Coin(value):                                     # falls through
+                return "returned", value
+            case State.HAS_MONEY, Choose("14") if self.amount() == self.PRICE and self.count:
+                self.state = State.DISPENSING
+                return "ok", 0
+            case State.HAS_MONEY, Cancel():
+                return self._give_back()
+            case State.DISPENSING, Delivered(True):
+                self.count -= 1
+                self.box += self.paid
+                self.paid, self.state = Counter(), State.IDLE
+                return "product", 0
+            case State.DISPENSING, Delivered(False):
+                return self._give_back()
+            case _:                                                  # not listed: refused
+                return "refused", 0
+
+m = Machine(count=1, tens=0)
+for event in (Choose("14"), Coin(50), Coin(5), Choose("14"), Cancel(), Coin(10), Delivered(True), Coin(50), Choose("14"), Cancel()):
+    print(event, "->", *m.handle(event), "|", m.state.name)
+
+rng, m = random.Random(3), Machine(count=400, tens=5)
+thrown_in = returned = products = 0
+start, seen = m.box[10] * 10, Counter()
+for _ in range(5000):
+    event = rng.choice([Coin(10), Coin(10), Coin(50), Coin(7), Choose("14"), Cancel(), Delivered(True), Delivered(False)])
+    seen[m.state, type(event).__name__] += 1
+    what, money = m.handle(event)
+    thrown_in += event.value if isinstance(event, Coin) else 0
+    returned += money
+    products += what == "product"
+    box = sum(c * n for c, n in m.box.items())
+    assert start + thrown_in == box + m.amount() + returned           # no coin is lost
+    assert m.count + products == 400                                  # no product is lost
+print("5000 random events, sold:", products > 0, "| cells of the table visited:", len(seen), "of", 3 * 4)`, out: `Choose(code='14') -> refused 0 | IDLE
+Coin(value=50) -> ok 0 | HAS_MONEY
+Coin(value=5) -> returned 5 | HAS_MONEY
+Choose(code='14') -> ok 0 | DISPENSING
+Cancel() -> refused 0 | DISPENSING
+Coin(value=10) -> returned 10 | DISPENSING
+Delivered(ok=True) -> product 0 | IDLE
+Coin(value=50) -> ok 0 | HAS_MONEY
+Choose(code='14') -> refused 0 | HAS_MONEY
+Cancel() -> returned 50 | IDLE
+5000 random events, sold: True | cells of the table visited: 12 of 12
+` }],
+  quiz: [["What should you put on the board first?",["The class Machine with all attributes","A table of states and events","The coins"],1,"Each cell needs an answer. An empty one is an open question."],["60 cents change, in the box one 50 and three 20. What does “always the largest coin first” do?",["It gives 20 + 20 + 20","It gives 50 + 10","It fails, although it would be possible"],2,"After the 50 a 10 is missing. A search that goes back finds three 20s."],["When does the inserted money belong to the machine?",["When the product has fallen","When the coin is inserted","When the button is pressed"],0,"Until then it can still jam, and all the money must go back."]],
+  cheat: ["First the table: states × events; not listed = refused.","Few states: check at the start of each method; as a table: `match (state, event)`; many with data: state classes.","In `match` only names with a dot are compared: `State.IDLE`.","Slot: price and count; four checks: code, stock, money, change.","Change with a limited supply: backtracking, not “always the largest”.","Change from the box plus the inserted coins.","Check → DISPENSING → fallen: book it; jammed: all coins back.","Test: money in = box + inserted + paid out, after random events."],
+}),
+/* == end py-lld-vending-machine == */
 };
