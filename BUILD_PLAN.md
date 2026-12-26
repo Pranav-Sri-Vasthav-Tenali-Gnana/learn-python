@@ -258,3 +258,15 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - A `bend` on an edge between cells of the same row can leave the canvas, and checkplays does not notice: look at the contact sheet.
 - `=o` answers: numpy scalars in a list print as `np.int64(9)`; use `.tolist()` or `int()`.
 - pandas 3 (Copy-on-Write, `str` dtype, microseconds) is not installed: the texts say which behaviour is from the documentation and which from pandas 2.2 with `mode.copy_on_write`.
+
+## Gotchas from S18 (m30, m31)
+- `drafts/bin/ws.sh <module> <lesson> "<message>"`: copy from the worktree, build, all checks, and save.sh ONLY if every check says 0 problems. Never `… | grep problem && save.sh`: grep succeeds on "1 problems" too, and a flaky lesson was pushed that way.
+- `w18.sh` gives norun blocks named .c, .rs, .pyx, .toml, .sh the right title. In a Bash command always `</dev/null` and `timeout`, never `python -` (it waits for stdin).
+- A new `js/plays/<module>.js` also lacks `tour` and `flow` in its import line. `choose` needs an intro and an outro, `obj` needs rows `[[name, value]]`, `r.code` one string with `\n`.
+- No compiler here: real reference counts through `ctypes.pythonapi` (c_void_p), and mypyc writes its C code without one (`mypycify` in a temp folder). C, Cython and Rust sources are only shown (`norun`).
+- Pyodide: `time.process_time()` also counts waiting (mark `local`), and `asyncio.all_tasks()` contains the runner's own task (filter by task name). `sum(map(len, x))` is not faster than a loop there; `sum(numbers)` is.
+- Programs with a sampling thread or a time limit: phases of at least 0.5 s and wide limits, or they fail when checks run in parallel. again.sh with six process-heavy lessons at once gives timeouts: two lessons at a time.
+- A scratch file named like a standard module (`re.py`) breaks every Python started in that folder.
+- `functools.cache` treats 1 and 1.0 as different keys for a single argument. Fake clocks: 0.3 - 0.1 < 0.2, so choose the numbers with care.
+- 3.15: `lazy import` only at module level, `sys.set_lazy_imports` takes `normal` or `all`, `profile` warns (removed in 3.17), `python -m profiling.sampling` works on Windows. The incremental GC of 3.14.0 was taken back in 3.14.5 (see NEWS.txt).
+- Not installed: pyperf, py-spy, memray, objgraph, line_profiler, pyinstrument, scalene, Cython, pybind11.
