@@ -724,4 +724,219 @@ assert names(sampler.flush(400)) == ["d1", "e1"], "in the order in which the tra
         return out`],
 ],
 /* == end opentelemetry-python == */
+/* == error-tracking == */
+'error-tracking': [
+  ["m", "What does an error tracker add to a log?", ["It stores more lines","It groups equal exceptions into issues with number, users, state and history","It prevents exceptions","It replaces metrics"], 1, "The log is sorted by time, the tracker by cause."],
+  ["m", "By what are events grouped by default?", ["By the exception type and the functions of your own code in the traceback","By the exact message","By the server","By the hour"], 0, "Messages and line numbers change too often."],
+  ["m", "Why are line numbers left out of the fingerprint?", ["They are secret","They are not in the traceback","They are always the same","Otherwise each change above them would create a new issue"], 3, "An error keeps its issue across versions."],
+  ["m", "`capture_message(f\"Order {id} failed\")` creates thousands of issues. What helps?", ["A lower sample rate","A larger server","A constant text, with the id as a tag or field","Another DSN"], 2, "Without a traceback the message is the fingerprint."],
+  ["m", "All errors of three suppliers land in one issue, because one helper raises `ApiError`. What is best?", ["Exception classes of their own, or the supplier in the fingerprint","Ignore the issue","Remove the helper","Shorten the message"], 0, "Too few groups hide new errors behind old ones."],
+  ["m", "What does `scope.fingerprint = [\"{{ default }}\", supplier]` do?", ["It replaces the grouping by the supplier alone","It divides the usual group further, by supplier","It turns grouping off","It hides the supplier"], 1, "`{{ default }}` stands for the usual fingerprint."],
+  ["m", "What happens when `before_send` returns None?", ["The event is sent empty","The program stops","The event is repeated later","The event is not sent"], 3, "This is the place for filters."],
+  ["m", "What does the Sentry SDK do without a DSN?", ["It raises an error","It writes into a file","Nothing is sent","It asks for one"], 2, "Right for tests and laptops."],
+  ["m", "Which exception belongs into the tracker?", ["A `KeyError` in the calculation of the price","A customer enters an invalid date","The client closed the connection","The first of five attempts failed"], 0, "The others are expected and have been dealt with."],
+  ["m", "An issue was resolved “in 2026.12.4”. An event arrives from 2026.12.3. What happens?", ["It opens again","The event is an error of the SDK","A second issue appears","It stays resolved, since the event comes from an older version"], 3, "Only from the repaired version on it would be a regression."],
+  ["m", "What are breadcrumbs?", ["Small cookies","Things that happened shortly before the error, such as queries and calls","The frames of the traceback","Test data"], 1, "They show the way to the error."],
+  ["m", "Which secret does the filter of the SDK not find?", ["A variable named `password`","A header `Authorization`","A card number within the message of an exception","A variable named `token`"], 2, "It filters by names, not by the content of texts."],
+  ["m", "How do you count affected users without giving names away?", ["`set_user({\"id\": \"17\"})` with an internal number","With the e-mail address","Not possible","With `send_default_pii=True`"], 0, "The number is enough to count."],
+  ["m", "What is an SLI?", ["A contract with a penalty","The goal for the next quarter","An alarm rule","A measured share, for example good requests divided by all"], 3, "SLO is the goal for it, SLA the contract."],
+  ["m", "How long may a service be down completely in 30 days with an SLO of 99.9 %?", ["4 minutes","43 minutes","7 hours","1 minute"], 1, "30 × 24 × 60 × 0.001 = 43.2."],
+  ["m", "The burn rate is 1. What does that mean?", ["The budget is used up","No errors","The budget lasts for exactly the whole period","1 % of the requests fail"], 2, "At 2 it would be gone after half of the period."],
+  ["m", "Why does an alert use a long and a short window at once?", ["The long one avoids alarms for short spikes, the short one ends the alarm soon after the repair","To save memory","Because Prometheus demands it","For day and night"], 0, "Both have to exceed the limit."],
+  ["m", "Why is “error rate over 1 % in one minute” a bad alarm?", ["1 % is always harmless","Minutes cannot be measured","It needs too much memory","With little traffic a single error triggers it, and slow leaks below 1 % never do"], 3, "The burn rate over longer windows solves both."],
+  ["m", "Which alarm is about a symptom?", ["CPU over 90 %","The share of failed bookings is too high","Memory almost full","A pod was restarted"], 1, "Causes belong into the dashboard, symptoms wake."],
+  ["m", "What is a dead man’s switch in monitoring?", ["A button that stops the service","An alarm on the number of errors","A signal that always arrives; its absence triggers the alarm","A backup server"], 2, "It notices when the monitoring itself is dead."],
+  ["o", `import re
+def title(error): return f"{type(error).__name__}: {re.sub(r'[0-9]+', '<n>', str(error))}"
+events = [ValueError("order 4711 of 2026"), ValueError("order 9 of 2026"), KeyError("order 9")]
+print(len({title(e) for e in events}), title(events[0]))`, ["3 ValueError: order 4711 of 2026","1 ValueError: order <n> of <n>","2 ValueError: order <n>","2 ValueError: order <n> of <n>"], 3, "With placeholders the two ValueErrors become equal."],
+  ["o", `import traceback
+def helper(): raise RuntimeError("x")
+def a(): helper()
+def b(): helper()
+def key(f):
+    try: f()
+    except RuntimeError as e: return tuple(fr.name for fr in traceback.extract_tb(e.__traceback__))[1:]
+print(key(a), key(a) == key(b), key(a)[-1] == key(b)[-1])`, ["('a', 'helper') False True","('helper', 'a') False False","('a', 'helper') True True","('helper',) True True"], 0, "The whole path differs, the last function is the same. Whoever groups only by the last one throws a and b together."],
+  ["o", `slo = 0.999
+print(round(30 * 24 * 60 * (1 - slo), 1), round(10_000_000 * (1 - slo)), round(0.0144 / (1 - slo), 1))`, ["4.3 1000 1.4","43.2 10000 1.4","43.2 10000 14.4","432.0 100000 14.4"], 2, "43 minutes, 10,000 requests; 1.44 % errors are a burn rate of 14.4."],
+  ["o", `def days_left(burn, days=30): return days / burn
+def share_used(burn, hours, days=30): return burn * hours / (days * 24)
+print(round(days_left(14.4), 1), f"{share_used(14.4, 1):.0%} {share_used(6, 6):.0%} {share_used(1, 72):.0%}")`, ["14.4 1% 6% 72%","2.1 2% 5% 10%","2.1 14% 6% 1%","0.5 2% 5% 10%"], 1, "From this come the usual limits: 2 % in an hour, 5 % in six hours, 10 % in three days."],
+  ["o", `def before_send(event, hint):
+    error = hint.get("exc_info", (None, None, None))[1]
+    if isinstance(error, ConnectionError): return None
+    return event | {"seen": True}
+def info(e): return {"exc_info": (type(e), e, None)}
+print([before_send({}, h) for h in (info(ConnectionResetError()), info(OSError()), {})])`, ["[None, None, {'seen': True}]","[{'seen': True}, {'seen': True}, {'seen': True}]","[None, {'seen': True}, None]","[None, {'seen': True}, {'seen': True}]"], 3, "ConnectionResetError is a subclass of ConnectionError, OSError is its parent. Messages have no exc_info."],
+  ["o", `minutes = [(20, 0)] * 58 + [(20, 1)] + [(20, 0)]
+errors, requests = sum(e for _, e in minutes), sum(r for r, _ in minutes)
+print(max(e / r for r, e in minutes), round(errors / requests / 0.001, 2))`, ["0.05 0.83","0.05 50.0","0.001 0.83","0.83 0.05"], 0, "In the minute it is 5 %, over the hour the budget burns at 0.83. No reason to wake anybody."],
+  ["o", `DENY = {"password", "token"}
+def scrub(variables): return {k: "[Filtered]" if k.lower() in DENY else v for k, v in variables.items()}
+print(scrub({"Password": "a", "password2": "b", "text": "token=c"}))`, ["{'Password': '[Filtered]', 'password2': '[Filtered]', 'text': '[Filtered]'}","{'Password': 'a', 'password2': 'b', 'text': 'token=c'}","{'Password': '[Filtered]', 'password2': 'b', 'text': 'token=c'}","{'Password': '[Filtered]', 'password2': 'b', 'text': '[Filtered]'}"], 2, "A list of names finds neither `password2` nor secrets in texts."],
+  ["o", `web, mail, bank = 0.9995, 0.999, 0.999
+print(f"{web * mail * bank:.4f}", web * mail * bank >= 0.999)`, ["0.9990 True","0.9975 False","0.9995 True","0.9970 False"], 1, "What is needed for every request multiplies. The sum of the budgets is larger than each one."],
+  ["o", `issue = {"resolved_in": None, "news": []}
+def event(release):
+    if issue["resolved_in"] and release >= issue["resolved_in"]:
+        issue["resolved_in"] = None; issue["news"].append(release)
+issue["resolved_in"] = "2026.12.4"
+for release in ("2026.12.3", "2026.12.4", "2026.12.4", "2026.12.10"): event(release)
+print(issue["news"], "2026.12.10" >= "2026.12.4")`, ["['2026.12.4', '2026.12.10'] True","['2026.12.3'] True","[] False","['2026.12.4'] False"], 3, "Only the first one opens the issue. And careful: as texts, 12.10 is smaller than 12.4."],
+  ["o", `burn_long  = [20, 20, 16, 15, 14]
+burn_short = [60, 0, 0, 0, 0]
+print([a > 14.4 for a in burn_long].count(True), [a > 14.4 and b > 14.4 for a, b in zip(burn_long, burn_short)].count(True))`, ["4 1","4 4","5 1","1 4"], 0, "The long window goes on ringing for a while, although the failure is over. With the short one it stops at once."],
+  ["o", `from collections import Counter
+events = ["a"] * 700 + ["b"] * 150 + ["c"] * 90 + [f"x{i}" for i in range(60)]
+c = Counter(events)
+print(len(c), sum(n for _, n in c.most_common(3)) / len(events))`, ["3 0.94","63 0.7","63 0.94","1000 0.94"], 2, "Three of 63 issues make 94 % of the events. Repairing them saves more than sampling."],
+  ["o", `try:
+    try: {}["price"]
+    except KeyError as e: raise ValueError("no price") from e
+except ValueError as e:
+    chain = []
+    while e: chain.append(type(e).__name__); e = e.__cause__
+print(chain)`, ["['KeyError', 'ValueError']","['ValueError', 'KeyError']","['ValueError']","['KeyError']"], 1, "`from` stores the cause in `__cause__`; the tracker shows the whole chain."],
+  ["t", "What does an error tracker give you that logs do not?", "A log contains single events in the order of time; the same failure stands there hundreds of times between other lines. The tracker groups events by cause into an issue and shows the number of events and users, the first and last time, the affected versions and a state such as new, assigned or resolved. It reports when something is new or has returned after a repair. For each event it keeps the traceback with local variables, the request, tags and what happened before, so many errors can be understood without reproducing them. Logs remain necessary for everything that is not an exception."],
+  ["t", "How does grouping work, and what do you do when it is wrong?", "A fingerprint is calculated from each event, normally from the exception type and the functions of one's own code in the traceback; line numbers, library frames and changing parts of messages are left out. If there are too many groups, the reason is mostly an id in a message without a traceback, or one cause that strikes in many places; then I use constant texts or set a common fingerprint. If there are too few, a common helper raises everything; then I introduce exception classes or add the supplier to the default fingerprint. Too few is more dangerous, because a new error disappears in an old issue."],
+  ["t", "How do you keep an error tracker usable over the long term?", "By reporting only what somebody should look at. Expected failures such as invalid input, disconnected clients or a repeated attempt that succeeded are answers or log lines and no events; before_send and ignore_errors filter them. Each remaining issue gets a decision: repair, ignore up to a limit, or assign with a date. Messages to the chat come only for new and returned issues, not for each event. Rules assign issues to the team that owns the code. Once a week I look at the most frequent ones, because a few issues usually cause most of the events. The aim is an empty list."],
+  ["t", "Which data does an error tracker receive, and how do you protect it?", "It gets tracebacks with source lines and local variables, request data, tags, breadcrumbs and the user, so it may contain passwords and personal data. The SDK filters variables and headers with known names, but not free texts. So I leave send_default_pii off, extend the filter list by our own names, set users only by an internal id, and never write values into messages of exceptions. In sensitive services I switch local variables off. A test with a transport of my own checks that a known secret does not go out. Finally there are the region of the storage, a contract for data processing, and a short retention."],
+  ["t", "Explain SLI, SLO, SLA and error budget.", "An SLI is a measured share, such as requests answered without 5xx and within one second divided by all requests. The SLO is the internal goal for it over a period, for example 99.9 % in 30 days. The SLA is a contract with customers with consequences, and it is set lower than the SLO. The error budget is what the SLO leaves: 0.1 %, that is 10,000 of ten million requests, or 43 minutes of total outage. As long as budget is left one may take risks with deployments; when it is used up, stability goes before new features. So the discussion about quality becomes a calculation."],
+  ["t", "Why alert on burn rates instead of on a fixed error rate?", "A fixed limit in a short window reacts to chance: at night, with few requests, a single error is several per cent. At the same time a leak just below the limit is never reported although it eats up the monthly budget. The burn rate divides the current error share by the permitted one and says how many times too fast the budget is used. With 14.4 over an hour, 2 % of the monthly budget are gone, with 6 over six hours 5 %. A second, short window has to exceed the limit too, so that the alarm ends soon after the repair. A few such rules per service replace many single alarms."],
+  ["t", "What makes a good alert that is allowed to wake somebody?", "Customers notice the problem, it is urgent, and the person can do something about it. So it is based on symptoms like failed or slow bookings and not on causes such as CPU load. It names the service, the extent and a link to a runbook with first steps. It ends by itself when the problem is over. After each call at night the team asks whether it was necessary, and changes or deletes the rule if not. Everything that has time until the morning becomes a ticket. Otherwise people get used to alarms and overlook the important one, which is known as alert fatigue."],
+  ["t", "How do you notice that something is not happening at all?", "Alarms on errors are silent when nothing runs. So I also watch absence. For traffic: no booking for an hour in the daytime. For batch jobs: the time stamp of the last success is older than, for example, 26 hours, which also covers jobs that hang or were never started. For metrics themselves: up == 0 or absent(). For the monitoring system I use a dead man's switch: a rule that always fires sends a signal regularly to a service outside my own infrastructure, and this service raises the alarm when the signal fails to appear. A synthetic test that makes a booking every few minutes helps too."],
+  ["t", "Why does each event need the release, and what do you do with it?", "With the version the tracker can say whether an error is new since the last deployment, which is the first question in an incident. I set it when building, for example the commit hash, and pass it to logs, metrics and traces as well. With the commits of a release the tracker suggests the change that probably caused the error. An issue can be resolved in a certain version: events of older versions that are still running do not reopen it, events of the new one do, as a regression. For a canary deployment I compare the error rate of both versions and roll back if the new one is worse."],
+  ["t", "A supplier fails for half an hour, and you get 40,000 events. What should have been different?", "First the behaviour: with timeouts, a circuit breaker and repetition with pauses the failure would have been handled, and the work would wait in a queue. Then the reporting: a failed attempt is a log line and a counter, and only when all attempts are used up is there an event. All these events should have one fingerprint, for example the name of the supplier, so that there is one issue and not forty. Rate limits in the SDK or the server protect the quota. The alarm should be based on the effect for customers, measured by the error budget, and not on the number of exceptions."],
+  ["c", "An error tracker", "Write `Tracker()` with `capture(error, release, user=None, fingerprint=None)`. The key of the issue is `tuple(fingerprint)` if given, otherwise `(type name, *names of the functions in the traceback)`. It returns the key. `issues[key]` is a dict with `events` (number), `users` (set, without None), `first` and `last` (release), `state`: \"open\", \"resolved\" or \"ignored\". `resolve(key, release)` sets \"resolved\"; an event from this release or a newer one opens it again. Releases are texts such as \"2026.12.10\" and are compared as numbers. `news` collects `(\"new\", key)` and `(\"returned\", key)`. `ignore(key)` sets \"ignored\": events are counted, but there are no news.", `class Tracker:
+    def __init__(self):
+        self.issues, self.news = {}, []
+    def capture(self, error, release, user=None, fingerprint=None):
+        key = str(error)
+        self.issues[key] = {"events": 1}
+        return key
+    def resolve(self, key, release):
+        pass
+    def ignore(self, key):
+        pass`, `def parse(x): return int(x)
+def price(x): return parse(x)
+def date(x): return parse(x)
+def error(f, x):
+    try: f(x)
+    except Exception as e: return e
+t = Tracker()
+k = t.capture(error(price, "a"), "2026.12.3", "u1")
+assert k[0] == "ValueError" and k[-2:] == ("price", "parse")
+assert t.capture(error(price, "b"), "2026.12.3", "u2") == k and t.capture(error(price, "b"), "2026.12.5") == k
+assert t.issues[k] == {"events": 3, "users": {"u1", "u2"}, "first": "2026.12.3", "last": "2026.12.5", "state": "open"}
+assert t.capture(error(date, "a"), "2026.12.3") != k and len(t.news) == 2 and t.news[0] == ("new", k)
+t.resolve(k, "2026.12.9"); t.capture(error(price, "c"), "2026.12.4")
+assert t.issues[k]["state"] == "resolved" and len(t.news) == 2, "an older version"
+t.capture(error(price, "c"), "2026.12.10")
+assert t.issues[k]["state"] == "open" and t.news[-1] == ("returned", k), "10 is more than 9"
+t.capture(error(price, "c"), "2026.12.10"); assert len(t.news) == 3
+f = t.capture(error(price, "c"), "2026.12.3", fingerprint=["mail"]); assert f == ("mail",) and t.news[-1] == ("new", f)
+t.ignore(f); n = len(t.news); t.capture(error(date, "c"), "2027.1.1", fingerprint=["mail"])
+assert t.issues[f]["events"] == 2 and t.issues[f]["state"] == "ignored" and len(t.news) == n`, `import traceback
+
+def number(release):
+    return tuple(int(part) for part in release.split("."))
+
+class Tracker:
+    def __init__(self):
+        self.issues, self.news, self.fixed = {}, [], {}
+
+    def capture(self, error, release, user=None, fingerprint=None):
+        if fingerprint:
+            key = tuple(fingerprint)
+        else:
+            key = (type(error).__name__, *(f.name for f in traceback.extract_tb(error.__traceback__)))
+        issue = self.issues.get(key)
+        if issue is None:
+            issue = self.issues[key] = {"events": 0, "users": set(), "first": release, "last": release, "state": "open"}
+            self.news.append(("new", key))
+        elif issue["state"] == "resolved" and number(release) >= number(self.fixed[key]):
+            issue["state"] = "open"
+            self.news.append(("returned", key))
+        issue["events"] += 1
+        issue["last"] = release
+        if user is not None:
+            issue["users"].add(user)
+        return key
+
+    def resolve(self, key, release):
+        self.issues[key]["state"], self.fixed[key] = "resolved", release
+
+    def ignore(self, key):
+        self.issues[key]["state"] = "ignored"`],
+  ["c", "Burn rate alarms", "Write `burn(minutes, window, slo)` and `alarms(minutes, slo, rules)`. `minutes` is a list of `(requests, errors)`, the last one is now. `burn` returns the error share over the last `window` minutes (or fewer, if there are not so many) divided by `1 - slo`, and 0.0 without requests. `alarms` returns the names of the rules that fire now, in their order. A rule is `(name, long, short, limit)`: it fires if the burn rate is greater than `limit` in **both** windows.", `def burn(minutes, window, slo):
+    requests, errors = minutes[-1]
+    return errors / requests
+
+def alarms(minutes, slo, rules):
+    return [name for name, long, short, limit in rules]`, `RULES = [("fast", 60, 5, 14.4), ("slow", 360, 30, 6), ("creeping", 4320, 360, 1)]
+ok = [(1000, 0)] * 5000
+assert abs(burn(ok[:59] + [(1000, 60)], 60, 0.999) - 1.0) < 1e-9 and burn([], 60, 0.999) == 0.0 and burn([(0, 0)] * 9, 5, 0.999) == 0.0
+assert abs(burn([(1000, 10)], 60, 0.999) - 10) < 1e-6, "shorter than the window"
+assert abs(burn([(10, 0), (990, 10)], 2, 0.999) - 10) < 1e-6, "weighted by requests, not a mean of shares"
+assert alarms(ok, 0.999, RULES) == []
+assert alarms(ok + [(1000, 200)] * 2, 0.999, RULES) == [], "two bad minutes"
+assert alarms(ok + [(1000, 60)] * 20, 0.999, RULES) == ["fast"]
+assert alarms(ok + [(1000, 60)] * 33 + [(1000, 0)] * 6, 0.999, RULES) == [], "over: the short window has recovered"
+assert alarms(ok + [(1000, 8)] * 300, 0.999, RULES) == ["slow"]
+assert alarms([(1000, 3)] * 5000, 0.999, RULES) == ["creeping"] and alarms([(1000, 3)] * 5000, 0.99, RULES) == []`, `def burn(minutes, window, slo):
+    part = minutes[-window:]
+    requests = sum(r for r, _ in part)
+    if not requests:
+        return 0.0
+    return sum(e for _, e in part) / requests / (1 - slo)
+
+def alarms(minutes, slo, rules):
+    return [name for name, long, short, limit in rules
+            if burn(minutes, long, slo) > limit and burn(minutes, short, slo) > limit]`],
+  ["c", "Clean events before sending", "Write `make_before_send(ignore, secret, limit)`, which returns a function `before_send(event, error)`. It returns None if `error` is an instance of a class in the tuple `ignore`, **or if one of its causes** (`__cause__`) is; or if more than `limit` events with the same `(type name, event[\"function\"])` have already been let through. Otherwise it returns a new event (the old one stays unchanged): in `event[\"vars\"]`, also in nested dicts and lists, the values of keys that contain one of the words in `secret` (any case) become `\"[Filtered]\"`; in `event[\"message\"]` every number with 13 to 19 digits becomes `\"[card]\"`.", `def make_before_send(ignore, secret, limit):
+    def before_send(event, error):
+        return event
+    return before_send`, `def ev(message="x", function="f", **v): return {"message": message, "function": function, "vars": v}
+class Gone(Exception): pass
+class VeryGone(Gone): pass
+f = make_before_send((Gone,), ["password", "pin"], 3)
+assert f(ev(), Gone()) is None and f(ev(), VeryGone()) is None
+wrapped = ValueError("x"); wrapped.__cause__ = KeyError(); wrapped.__cause__.__cause__ = Gone()
+assert f(ev(), wrapped) is None, "a cause further down"
+e = ev("card 4111111111111111 of order 4711", user_password="a", PIN2="1", n=5, deep={"list": [{"Password": "b", "ok": 1}]})
+out = f(e, ValueError())
+assert out["message"] == "card [card] of order 4711"
+assert out["vars"] == {"user_password": "[Filtered]", "PIN2": "[Filtered]", "n": 5, "deep": {"list": [{"Password": "[Filtered]", "ok": 1}]}}
+assert e["vars"]["user_password"] == "a" and e["vars"]["deep"]["list"][0]["Password"] == "b" and "4111" in e["message"], "unchanged"
+assert [f(ev(), ValueError()) is None for _ in range(4)] == [False, False, True, True], "three in all"
+assert f(ev(function="g"), ValueError()) is not None and f(ev(), TypeError()) is not None, "counted separately"
+assert make_before_send((), [], 1)(ev("1" * 12 + " " + "2" * 20), ValueError())["message"] == "1" * 12 + " " + "2" * 20`, `import re
+from collections import Counter
+
+def make_before_send(ignore, secret, limit):
+    seen = Counter()
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {k: "[Filtered]" if any(w in k.lower() for w in secret) else clean(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [clean(v) for v in value]
+        return value
+
+    def before_send(event, error):
+        cause = error
+        while cause is not None:
+            if isinstance(cause, ignore):
+                return None
+            cause = cause.__cause__
+        key = (type(error).__name__, event["function"])
+        if seen[key] >= limit:
+            return None
+        seen[key] += 1
+        message = re.sub(r"(?<!\\d)\\d{13,19}(?!\\d)", "[card]", event["message"])
+        return {**event, "vars": clean(event["vars"]), "message": message}
+    return before_send`],
+],
+/* == end error-tracking == */
 };

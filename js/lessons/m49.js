@@ -776,4 +776,246 @@ def work_batch(messages):                                             # many mes
   cheat: ["Trace = one request, span = one step: name, start, end, trace id, span id, parent id, attributes, status.","Parent = the current span in a ContextVar: `with tracer.start_as_current_span(\"…\") as span:`","Between services: `traceparent: 00-<32 hex>-<16 hex>-01`. `inject` when calling, `extract` when receiving.","Start: `OTEL_SERVICE_NAME=x opentelemetry-instrument …`, own spans only for gaps.","Name with few variants, ids as attributes. Caught exceptions: `record_exception` + `set_status`.","Threads: `copy_context().run`. Queues: header in the message; batches: links.","Head: `ParentBased(TraceIdRatioBased(0.05))`. Tail in the collector: errors, slow ones, 1 % of the rest.","`BatchSpanProcessor` → OTLP (4317 gRPC, 4318 HTTP) → collector. `shutdown()` at the end, set up after fork."],
 }),
 /* == end opentelemetry-python == */
+/* == error-tracking == */
+'error-tracking': lesson({
+  min: 36,
+  learn: ["Say what an error tracker adds to logs","Explain how events are grouped and steer it by a fingerprint","Set up the Sentry SDK without sending secrets","Remove noise so that a new error is noticed","Calculate an error budget and how fast it burns","Write alerts that wake somebody only when it matters"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["err","The error","bug","one exception"],["group","The issue","layers","many events, one cause"],["slo","The promise","shield","99.9 % in 30 days"],["bell","The alarm","bell","wakes a person"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The customer calls first", h: "Why did nobody notice?", 
+      p: ["For 33 minutes the mail service was down. 391 customers got no ticket, the logs were full of errors, the metric rose steeply, the traces showed five seconds of waiting. All of it was recorded, and nobody looked. You learned of it from Mara, who called at 22:14. Recording is only half of the work. The other half is that the right person hears of it at the right time, and not of everything else.",
+          "There are two different tools for this. An **error tracker** such as Sentry collects exceptions, puts equal ones together, and says: this one is new, since the version of this afternoon, and it has hit 391 customers. An **alert** on a metric says: too many requests are failing, look at it now. The first is for the working day, the second also for the night. Both have the same enemy, *noise*: if a hundred messages arrive every day, the hundred and first is not read, and that is the one that mattered."],
+      c: ["key","Recorded is not noticed. The art lies in what you do not report."], on: ["bell"], o: {"mem":{"l":"The customer calls first","c":["391 failures, logs full","nobody looks into logs at 21:58","noticed after 16 minutes, by a customer"],"hl":[2]}},
+      f: [["bell","mem","good","nobody looks into logs at 21:58"]], note: "exception → issue → person   ·   metric → promise broken? → alarm", m: ["391 failures, logs full","nobody looks into logs at 21:58","noticed after 16 minutes, by a customer"] },
+    { tag: "CONCEPT", n: "The error tracker", h: "What does it do that a log does not?", 
+      p: ["In the log the mail failure stands 391 times, between a million other lines. In the error tracker it is **one issue**: `ConnectionError in send_ticket`, 391 events, 388 users, first seen 21:58, last seen 22:31, version 2026.12.3. It sorts by cause and not by time. That is the first difference. The second is the *state*: an issue is new, assigned to somebody, resolved, or ignored, and it returns by itself if the error appears again after the repair.",
+          "The third is the depth. For each event the tracker keeps the traceback with a few lines of code around each place, the values of the local variables, the request, the version, and what happened shortly before. So you often understand an error without reproducing it. Sentry is the best known; its SDK is open source, the server can be hosted by yourself or rented. GlitchTip understands the same protocol, and Rollbar, Bugsnag or the Error Tracking of Datadog work in a similar way."],
+      c: ["key","The log shows events in the order of time, the tracker shows causes with number, state and history."], on: ["group"], o: {"mem":{"l":"The error tracker","c":["391 equal lines in the log","grouped by cause","1 issue: 391 events, 388 users, new since 21:58"],"hl":[2]}},
+      f: [["group","mem","good","grouped by cause"]], note: "ConnectionError · send_ticket · 391 events · first seen 21:58 · release 2026.12.3", m: ["391 equal lines in the log","grouped by cause","1 issue: 391 events, 388 users, new since 21:58"] },
+    { tag: "THEORY", n: "The event", h: "What is sent when it crashes?", 
+      p: ["The SDK hooks into the places at which exceptions end: the error handler of the framework, `sys.excepthook`, threads, tasks of Celery. It walks along `error.__traceback__` and writes down file, function, line, some lines of code and the local variables of each **frame**. Causes that were chained with `raise … from` are attached. Then follow the tags, small key-value pairs by which one can search: `route`, `customer_class`, `server_name`, and always the `release` and the `environment`.",
+          "In addition there are **breadcrumbs**: the last hundred things that happened before, for example queries, HTTP calls and log lines. They are collected in the current *scope*, which lies in a context variable, so that requests that run at the same time do not mix. The event is then put into a queue and sent by a thread. If the tracker cannot be reached, events are discarded, and your program goes on. Exceptions that you catch and handle are not sent by anybody: say it yourself with `capture_exception(error)`, if it is worth it."],
+      c: ["key","Traceback with variables, tags, release, breadcrumbs. It is sent in the background and never disturbs the program."], on: ["err"], o: {"mem":{"l":"The event","c":["raise in send_ticket(order=4711)","frames with variables","order = 4711 can be read in the event"],"hl":[2]}},
+      f: [["err","mem","good","frames with variables"]], note: "sentry_sdk.capture_exception(error)", m: ["raise in send_ticket(order=4711)","frames with variables","order = 4711 can be read in the event"] },
+    { tag: "THEORY", n: "Grouping", h: "When are two errors the same?", 
+      p: ["From each event the tracker calculates a **fingerprint**, and equal fingerprints form one issue. By default it takes the type of the exception and the frames of *your own* code, that is module and function, *in-app* in the language of Sentry. Frames of libraries count little, and line numbers do not count, since otherwise each new version would produce new issues. The message is used only if there is no traceback, and numbers in it are replaced by placeholders.",
+          "So `ValueError` in `parse_date` and `ValueError` in `parse_price` are two issues, and the same error for 388 customers is one. Sentry adds a comparison by a language model, which puts similar tracebacks together. You can steer this yourself: with `scope.fingerprint = [\"mail-service-down\"]` everything with this value goes into one issue, wherever it was raised. `[\"{{ default }}\", supplier]` divides the usual group further, one issue for each supplier. Such changes apply only to new events, the old ones stay where they are."],
+      c: ["key","Type + own functions = one issue. Neither message nor line numbers, or else every event would be new."], on: ["group"], o: {"mem":{"l":"Grouping","c":["388 customers, the same traceback","equal fingerprint","one issue with 391 events"],"hl":[2]}},
+      f: [["group","mem","good","equal fingerprint"]], note: "scope.fingerprint = [\"{{ default }}\", supplier]", m: ["388 customers, the same traceback","equal fingerprint","one issue with 391 events"] },
+    { tag: "PROBLEM", n: "Wrong groups", h: "What if the grouping is wrong?", 
+      p: ["**Too many groups.** Every message contains an id, there is no traceback, and each event becomes an issue of its own: `Order 4711 failed`, `Order 4712 failed`. This happens with `capture_message(f\"…\")` and with `log.error(f\"…\")`, which the SDK reports as well. The remedy is the one from the first lesson: constant text, values as fields. Or a database failure strikes in forty places at once and gives forty issues, although there is one cause; then a common fingerprint helps.",
+          "**Too few groups.** All errors run through one function, `raise ApiError(status)` in your HTTP client, and so the time limit of the bank, the wrong password and the typing error in the address all land in one issue. You repair one of them, press *resolve*, and the issue is back an hour later because of another. Use separate exception classes, or put the supplier and the status into the fingerprint. Too few is worse than too many, because there a new error hides behind an old one."],
+      c: ["warn","Ids in the message give a thousand issues, a common helper function gives a single one. Both hide what is new."], bad: ["group"], o: {"mem":{"l":"Wrong groups","c":["ApiError for bank, mail and map service","all raised in client.request()","one issue for three problems"],"hl":[2]}},
+      f: [["group","mem","bad","all raised in client.request()"]], note: "class BankTimeout(ApiError): …   # classes are the best fingerprint", m: ["ApiError for bank, mail and map service","all raised in client.request()","one issue for three problems"] },
+    { tag: "CONCEPT", n: "The SDK", h: "How do you set it up?", 
+      p: ["A single call at the start: `sentry_sdk.init(dsn=…, release=…, environment=…)`. The **DSN** is the address with a public key; it only permits sending, but it still belongs into the settings, so that your laptop does not report into production. Integrations for FastAPI, Django, Flask, Celery and SQLAlchemy switch themselves on when the package is installed. Without a DSN the SDK does nothing, which is exactly right for tests.",
+          "The most useful option is `before_send(event, hint)`, a function through which each event passes. It may change it, or drop it by returning `None`; in `hint[\"exc_info\"]` you find the real exception. There you throw away what is expected, remove what is secret, and set fingerprints. For whole classes `ignore_errors=[ClientDisconnect]` is enough. In tests pass your own `transport`, which only collects the events; so you can check that the password does not go out. `sample_rate=0.1` sends only a tenth, but first repair the frequent error, that saves more."],
+      c: ["key","init with release and environment, before_send as a filter. No DSN: nothing is sent."], on: ["err"], o: {"mem":{"l":"The SDK","c":["ClientDisconnect, 2,000 times a day","before_send returns None","is not sent at all"],"hl":[2]}},
+      f: [["err","mem","good","before_send returns None"]], note: "sentry_sdk.init(dsn=DSN, release=\"ferry@2026.12.3\", before_send=before_send)", m: ["ClientDisconnect, 2,000 times a day","before_send returns None","is not sent at all"] },
+    { tag: "PROBLEM", n: "Noise", h: "What does not belong into it?", 
+      p: ["After a week there are 214 open issues, and nobody opens the page any more. Most are no errors of your program: the customer entered a wrong date, somebody closed the browser, a scanner looked for `/wp-admin`, a supplier did not answer once and the second attempt worked. Expected things are answers and not exceptions, or at least they are not reported. Report a failed attempt only when all repetitions are used up.",
+          "For the rest one rule is enough: every issue gets a decision. **Repair** it, or set it to *ignored* until it appears more than a hundred times an hour, or assign it to somebody with a date. The aim is an empty list, for only then is a new entry an event. Let the tracker write into the chat only if an issue is **new** or has **returned**, not for each event. And look at the numbers once a week: the three most frequent issues mostly cause more than half of all events."],
+      c: ["warn","An expected failure is no issue. Whoever reports everything reports nothing."], bad: ["group"], o: {"mem":{"l":"Noise","c":["214 open issues","repair, ignore or assign","0 open: the next one is noticed"],"hl":[2]}},
+      f: [["group","mem","bad","repair, ignore or assign"]], note: "notify when: issue is new · issue regressed · more than 100 users in an hour", m: ["214 open issues","repair, ignore or assign","0 open: the next one is noticed"] },
+    { tag: "CONCEPT", n: "Releases", h: "Since when, and by whom?", 
+      p: ["If each event carries the version, the tracker can answer the most important question of an incident: is it *new* since the last deployment? Take the same text as everywhere, `ferry@2026.12.3` or the hash of the commit, set when the image is built, never `latest`. When the version goes live, the pipeline reports the release with its commits. Then an issue shows the suspicious commit: who changed the function in the traceback last.",
+          "With it a repair becomes checkable. You mark the issue as *resolved in the next release*. Events from the old version, which is still running on two servers, change nothing. If the same fingerprint comes from a newer version, the issue opens again as a **regression** and goes to whoever repaired it. For a canary, a version that first gets 5 % of the traffic, you compare the errors per request of both versions; the lesson on release strategies builds on this. A file with rules, such as `payments/* → team-pay`, assigns the issues."],
+      c: ["key","No event without a release. Then “new since”, “returned” and “suspicious commit” come for free."], on: ["group"], o: {"mem":{"l":"Releases","c":["resolved in 2026.12.4, event from 2026.12.3","older than the repair","stays closed"],"hl":[2]}},
+      f: [["group","mem","good","older than the repair"]], note: "release=os.environ[\"GIT_SHA\"]", m: ["resolved in 2026.12.4, event from 2026.12.3","older than the repair","stays closed"] },
+    { tag: "CONCEPT", n: "Data protection", h: "What do you hand over?", 
+      p: ["Local variables are a gift when searching for errors, and a danger. `def login(email, password)` crashes, and both values stand in the event, on the server of a foreign company. The SDK filters known names such as `password`, `token`, `secret`, `authorization` and `session`, and shows `[Filtered]` instead. But it does not know that your variable `pin2` is secret, and in the text of a message it finds nothing at all: `raise ValueError(f\"bad card {number}\")`.",
+          "So decide deliberately. `send_default_pii` is `False` and should stay so: no IP addresses, no cookies, no names of users. Set a user only by an internal number, `sentry_sdk.set_user({\"id\": \"17\"})`, then the number of affected people is right without a name. Extend the filter list by your own words, `EventScrubber(denylist=…)`, or switch off variables with `include_local_variables=False` in services with sensitive data. Choose the region of the storage and a contract, since under the GDPR the supplier processes data on your behalf. Never write values into the text of an exception."],
+      c: ["key","Names are filtered, texts are not. Users only as a number, your own words on the list."], on: ["err"], o: {"mem":{"l":"Data protection","c":["def login(email, password) crashes","frame variables","password = [Filtered], email readable!"],"hl":[2]}},
+      f: [["err","mem","good","frame variables"]], note: "EventScrubber(denylist=DEFAULT_DENYLIST + [\"pin2\", \"email\"])", m: ["def login(email, password) crashes","frame variables","password = [Filtered], email readable!"] },
+    { tag: "THEORY", n: "Promise and budget", h: "When is it bad enough?", 
+      p: ["Nothing works at 100 %. So say what is good enough. The **SLI** is a measured share: good requests divided by all, where *good* means, for example, answered without 5xx and within one second. The **SLO** is the goal: 99.9 % in 30 days. What remains is the **error budget**: 0.1 %. With ten million requests a month, ten thousand may fail. Expressed as time, a total outage may last 43 minutes. In a contract with a penalty it is called an SLA, and that one is set lower.",
+          "The budget turns a feeling into a calculation. If much is left, you may take risks: more deployments, an experiment. If it is used up, stability has priority over new features, and this was agreed on beforehand with everybody. Choose the goal by what customers notice and not by what is possible: each further nine costs about ten times as much. A service with 99.99 % that calls a supplier with 99.9 % during each request cannot keep its promise, unless it can do without the supplier."],
+      c: ["key","SLI = share of good requests, SLO = goal, budget = what may go wrong. 99.9 % = 43 minutes a month."], on: ["slo"], o: {"mem":{"l":"Promise and budget","c":["10,000,000 requests, SLO 99.9 %","0.1 % may fail","budget: 10,000 requests"],"hl":[2]}},
+      f: [["slo","mem","good","0.1 % may fail"]], note: "30 * 24 * 60 * 0.001   # 43.2 minutes", m: ["10,000,000 requests, SLO 99.9 %","0.1 % may fail","budget: 10,000 requests"], hub: [["rest","slos-monitoring"],["java","slos-alerting"]] },
+    { tag: "SOLUTION", n: "Burn rate", h: "When does the phone ring?", 
+      p: ["The obvious rule, “error rate over 1 % in one minute”, is bad. At night, with twenty requests a minute, a single error is 5 % and wakes somebody. And a slow leak of 0.8 % never reports, although it uses up the budget eight times too fast. Better ask: *how fast does the budget burn?* The **burn rate** is the error share divided by the permitted share. At 1 the budget lasts for exactly 30 days; at 14.4 it is gone after two days, and 2 % of it are used within an hour.",
+          "From this follow two or three rules. **Quick**: burn rate above 14.4 over one hour → wake somebody. **Slow**: above 6 over six hours → wake somebody as well, 5 % are gone. **Creeping**: above 1 over three days → a ticket for the working day. To each belongs a short window, a twelfth of the long one, which has to exceed the limit as well. It makes the alarm end soon after the repair, instead of ringing for another hour. The three rules replace dozens of others."],
+      c: ["key","Alarm by how fast the budget burns, over a long and a short window at once."], on: ["bell"], o: {"mem":{"l":"Burn rate","c":["6 % errors, SLO 99.9 %","6 % / 0.1 %","burn rate 60: alarm after about a quarter of an hour"],"hl":[2]}},
+      f: [["bell","mem","good","6 % / 0.1 %"]], note: "burn(1h) > 14.4 and burn(5m) > 14.4 → page", m: ["6 % errors, SLO 99.9 %","6 % / 0.1 %","burn rate 60: alarm after about a quarter of an hour"] },
+    { tag: "TRADE-OFF", n: "Good alarms", h: "What deserves to wake somebody?", 
+      p: ["Three questions: does a customer notice it? Does it have to happen *now*? Can the person woken do something? If one answer is no, it is a ticket or a line in the dashboard. So put alarms on **symptoms**, failed and slow bookings, and not on causes such as “CPU at 90 %”, for a busy CPU may be perfectly fine. Causes belong into the dashboard that you open after the alarm. Each alarm has a link to a **runbook**: what does it mean, where do you look, how do you relieve the situation.",
+          "The other mistake is silence. An alarm on errors says nothing if no requests come in at all, or if the nightly job does not even start. So watch the absence as well: no booking for an hour in the daytime, no successful backup for 26 hours. And who watches the watcher? A **dead man’s switch** is an alarm that always fires, and a service outside sounds the bell if it *stops* arriving. After each night with a call, ask whether the alarm was necessary, and change it if it was not."],
+      c: ["key","Symptoms wake, causes explain. And an alarm for silence."], on: ["bell"], o: {"mem":{"l":"Good alarms","c":["CPU at 92 %, all requests quick and good","no customer notices","dashboard, no alarm"],"hl":[2]}},
+      f: [["bell","mem","good","no customer notices"]], note: "absent bookings for 1 h (08–20) → page   ·   heartbeat missing → page", m: ["CPU at 92 %, all requests quick and good","no customer notices","dashboard, no alarm"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Send exceptions with release, environment and useful tags to a tracker, and keep secrets out of it: filter names, keep values out of messages, users only as a number. Constant texts and separate exception classes give good groups. Expected failures are not reported, and every issue gets a decision, so that the list stays empty and something new stands out. Promise a share of good requests, calculate the budget, and let the phone ring when it burns too fast, not when a single value is high.",
+          "A month later the mail service fails again, at 03:10. No booking waits for it any more, since the queue holds the mails. The tracker shows one new issue, and the budget of the booking page does not burn, so nobody is woken. In the morning you see that the queue became long and then empty again. That was the aim of this module: logs, metrics, traces, errors, each for its own question. The next one packs the service into a container and lets it be stopped without losing a booking."],
+      c: ["key","Few, clear signals: new issue → working day, budget burns → now."], on: ["bell"], o: {"mem":{"l":"The rules","c":["mail service down at 03:10","mails wait in the queue, budget untouched","everybody sleeps, one issue in the morning"],"hl":[2]}},
+      f: [["bell","mem","good","mails wait in the queue, budget untouched"]], note: "logs: what · metrics: how much · traces: where · tracker: new? · SLO: how bad?", m: ["mail service down at 03:10","mails wait in the queue, budget untouched","everybody sleeps, one issue in the morning"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_tracker.py", src: `import hashlib, re, traceback
+
+class Tracker:
+    """Groups exceptions like Sentry: type + own functions, without line numbers and messages."""
+    def __init__(self, release, own=lambda frame: not frame.name.startswith("lib_")):
+        self.release, self.own, self.issues, self.news = release, own, {}, []
+
+    def fingerprint(self, error, extra=()):
+        frames = [f.name for f in traceback.extract_tb(error.__traceback__) if self.own(f)]
+        return hashlib.sha256("|".join([type(error).__name__, *frames, *map(str, extra)]).encode()).hexdigest()[:8]
+
+    def capture(self, error, user=None, fingerprint=None, extra=()):
+        key = fingerprint or self.fingerprint(error, extra)
+        issue = self.issues.get(key)
+        if issue is None:
+            title = f"{type(error).__name__}: {re.sub(r'[0-9]+', '<n>', str(error))}"
+            issue = self.issues[key] = {"title": title, "events": 0, "users": set(), "first": self.release, "resolved_in": None}
+            self.news.append(("NEW", title))
+        elif issue["resolved_in"] and self.release >= issue["resolved_in"]:
+            issue["resolved_in"] = None
+            self.news.append(("RETURNED", issue["title"]))
+        issue["events"] += 1; issue["users"].add(user)
+        return key
+
+def lib_post(url): raise ConnectionError(f"{url} does not answer")       # a frame of a library
+def send_ticket(order): lib_post(f"mail/{order}")
+def parse_price(text): return int(text)
+def parse_date(text): return int(text)
+
+tracker = Tracker("2026.12.3")
+def report(f, value, user, **more):
+    try: f(value)
+    except Exception as error: return tracker.capture(error, user, **more)
+
+keys = {report(send_ticket, n, f"u{n % 388}") for n in range(391)}
+report(parse_price, "38 €", "u1"); report(parse_date, "tomorrow", "u2")
+print("fingerprints of 391 failed mails:", len(keys))
+for issue in tracker.issues.values(): print(f"  {issue['events']:3} events {len(issue['users']):3} users  {issue['title']}")
+
+mail = keys.pop()
+tracker.issues[mail]["resolved_in"] = "2026.12.4"
+report(send_ticket, 1, "u1"); print("old version still running:", len(tracker.news), "messages")
+tracker.release = "2026.12.4"
+for n in range(50): report(send_ticket, n, "u1")
+print("messages to the team:"); [print("  ", *n) for n in tracker.news]`, out: `fingerprints of 391 failed mails: 1
+  391 events 388 users  ConnectionError: mail/<n> does not answer
+    1 events   1 users  ValueError: invalid literal for int() with base <n>: '<n> €'
+    1 events   1 users  ValueError: invalid literal for int() with base <n>: 'tomorrow'
+old version still running: 3 messages
+messages to the team:
+   NEW ConnectionError: mail/<n> does not answer
+   NEW ValueError: invalid literal for int() with base <n>: '<n> €'
+   NEW ValueError: invalid literal for int() with base <n>: 'tomorrow'
+   RETURNED ConnectionError: mail/<n> does not answer
+` },
+  codes: [{ title: 'PYTHON', name: "burn_rate.py", src: `SLO = 0.999                                                        # 99.9 % good requests in 30 days
+print(f"budget: {30 * 24 * 60 * (1 - SLO):.1f} minutes of total outage in 30 days")
+
+# one day, minute by minute: (requests, errors)
+def minute(t):
+    requests = 20 if t < 360 else 6000                             # the night is quiet
+    if t in (45, 130, 200, 290): return requests, 1                # single errors at night
+    if 480 <= t < 780: return requests, requests * 8 // 1000       # 08:00 to 13:00: a leak of 0.8 %
+    if 900 <= t < 902: return requests, requests // 5              # 15:00: two bad minutes
+    if 1318 <= t < 1351: return requests, requests * 6 // 100      # 21:58 to 22:31: the mail service
+    return requests, 0
+day = [minute(t) for t in range(1440)]
+
+def burn(t, window):
+    part = day[max(0, t - window + 1):t + 1]
+    return sum(e for _, e in part) / sum(r for r, _ in part) / (1 - SLO)
+
+def alarms(rule):
+    """The beginnings and lengths of the alarms."""
+    out, start = [], None
+    for t in range(1440):
+        on = rule(t)
+        if on and start is None: start = t
+        if start is not None and (not on or t == 1439): out.append((f"{start // 60:02}:{start % 60:02}", t - start)); start = None
+    return out
+
+print("over 1 % in one minute:", alarms(lambda t: day[t][1] / day[t][0] > 0.01))
+print("only the long window:  ", alarms(lambda t: burn(t, 60) > 14.4))
+print("quick, both windows:   ", alarms(lambda t: burn(t, 60) > 14.4 and burn(t, 5) > 14.4))
+print("slow, both windows:    ", alarms(lambda t: burn(t, 360) > 6 and burn(t, 30) > 6))
+print(f"used today: {burn(1439, 1440) / 30:.0%} of the monthly budget")`, out: `budget: 43.2 minutes of total outage in 30 days
+over 1 % in one minute: [('00:45', 1), ('02:10', 1), ('03:20', 1), ('04:50', 1), ('15:00', 2), ('21:58', 33)]
+only the long window:   [('22:12', 64)]
+quick, both windows:    [('22:12', 22)]
+slow, both windows:     [('12:30', 37), ('15:01', 18)]
+used today: 15% of the monthly budget
+` }, { title: 'PYTHON', name: "sentry_offline.py", lib: "sentry-sdk 2.18", src: `import sentry_sdk
+from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
+from sentry_sdk.transport import Transport
+
+sent = []
+class Collect(Transport):                                          # nothing leaves this computer
+    def capture_envelope(self, envelope):
+        if event := envelope.get_event(): sent.append(event)
+
+class ClientDisconnect(Exception): pass
+class MailDown(Exception): pass
+
+def before_send(event, hint):
+    error = hint["exc_info"][1] if "exc_info" in hint else None
+    if isinstance(error, ClientDisconnect): return None            # expected, so do not send
+    if isinstance(error, MailDown): event["fingerprint"] = ["mail-service-down"]
+    return event
+
+sentry_sdk.init(dsn="http://public@localhost/1", transport=Collect, before_send=before_send, default_integrations=False,
+                release="ferry@2026.12.3", environment="production",
+                event_scrubber=EventScrubber(denylist=DEFAULT_DENYLIST + ["pin2"]))
+
+def login(email, password, pin2): raise MailDown(f"no mail to {email}")
+def leave(): raise ClientDisconnect
+
+for call in (lambda: login("mara@example.org", "secret!", "1234"), leave):
+    with sentry_sdk.new_scope() as scope:                          # what the framework does for each request
+        scope.set_tag("route", "/login"); scope.set_user({"id": "17"})
+        sentry_sdk.add_breadcrumb(category="query", message="SELECT customer")
+        try: call()
+        except Exception as error: sentry_sdk.capture_exception(error)
+
+print("events:", len(sent))
+event = sent[0]; error = event["exception"]["values"][0]
+print(error["type"], event["fingerprint"], event["release"], event["tags"], event["user"])
+print("breadcrumbs:", [b["message"] for b in event["breadcrumbs"]["values"]])
+print("variables of login:", error["stacktrace"]["frames"][-1]["vars"])
+print("message:", error["value"], " <- the filter does not look into texts")
+sentry_sdk.init()                                                  # switched off again`, out: `events: 1
+MailDown ['mail-service-down'] ferry@2026.12.3 {'route': '/login'} {'id': '17'}
+breadcrumbs: ['SELECT customer']
+variables of login: {'email': "'mara@example.org'", 'password': '[Filtered]', 'pin2': '[Filtered]'}
+message: no mail to mara@example.org  <- the filter does not look into texts
+` }, { title: 'PYTHON', name: "rules.py", norun: true, src: `# ---- in the application ----
+sentry_sdk.init(dsn=settings.sentry_dsn, release=os.environ["GIT_SHA"], environment=settings.environment,
+                send_default_pii=False, before_send=before_send, ignore_errors=[ClientDisconnect],
+                traces_sample_rate=0.0)                             # traces go to OpenTelemetry
+
+@app.exception_handler(PaymentRefused)                             # expected: an answer, no event
+async def refused(request, error): return JSONResponse({"error": "payment_refused"}, 402)
+
+async def send_with_retries(mail):
+    for attempt in range(5):
+        try: return await post(mail)
+        except ConnectionError as error:
+            last = error; log.warning("mail_retry", attempt=attempt)
+            await asyncio.sleep(2 ** attempt)
+    sentry_sdk.capture_exception(last)                             # only when all attempts are used up
+
+# ---- Prometheus: alert rules (YAML) ----
+"""
+- record: booking:errors:ratio_rate1h                              # the same for 5m, 30m, 6h
+  expr: sum(rate(http_requests_total{route="/bookings",status="5xx"}[1h])) / sum(rate(http_requests_total{route="/bookings"}[1h]))
+- alert: BookingBudgetBurnsFast
+  expr: booking:errors:ratio_rate1h > 14.4 * 0.001 and booking:errors:ratio_rate5m > 14.4 * 0.001
+  labels: {severity: page}
+  annotations: {summary: "Bookings fail: 2 % of the budget in an hour", runbook: "https://wiki.example/booking-errors"}
+- alert: NoBookings
+  expr: sum(increase(bookings_total[1h])) == 0 and on() hour() > 7 < 20
+  labels: {severity: page}
+- alert: Heartbeat                                                 # always fires; a service outside rings if it stops
+  expr: vector(1)
+"""` }],
+  quiz: [["By what does an error tracker group events by default?",["By the time","By the message with all numbers","By the type of the exception and the functions of your own code"],2,"Messages and line numbers change, so they would tear equal errors apart."],["Your SLO is 99.9 %, and at the moment 1.44 % of the requests fail. How high is the burn rate?",["1.44","14.4","0.0144"],1,"1.44 % divided by the permitted 0.1 %. After two days the budget would be gone."],["Which alarm may wake somebody at night?",["The error budget of the booking page burns 20 times too fast","CPU at 92 %","A new issue with one event"],0,"A symptom customers feel, urgent, and something can be done about it."]],
+  cheat: ["Tracker: exceptions → issues with number, users, first/last seen, release, state.","Fingerprint: type + own functions. Steer it with exception classes or `scope.fingerprint = [\"{{ default }}\", x]`.","`sentry_sdk.init(dsn, release, environment, before_send, ignore_errors)`; no DSN: nothing is sent.","Expected failures are answers, not events. Every issue: repair, ignore with a limit, or assign.","Variables named `password`, `token` … are filtered, texts are not. `send_default_pii=False`, users as a number.","SLI = good / all. SLO 99.9 % in 30 days = 0.1 % budget = 43 minutes.","Burn rate = error share / permitted share. Page: > 14.4 over 1 h and 5 min, > 6 over 6 h and 30 min.","Alarms on symptoms, with a runbook. Also for silence: no bookings, no backup, no heartbeat."],
+}),
+/* == end error-tracking == */
 };
