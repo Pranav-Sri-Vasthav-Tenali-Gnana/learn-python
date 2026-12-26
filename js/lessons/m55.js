@@ -196,4 +196,187 @@ float64, shape (2, 3, 4): (96, 32, 8)
   cheat: ["Array = block of bytes + header (`dtype`, `shape`, `strides`, address).","Address of `a[i, j]` = start + `i * strides[0] + j * strides[1]`, in bytes.","View: slices, `T`, mostly `reshape` and `ravel`. Copy: masks, index lists, calculations, `astype`, `flatten`.","Certainty: `np.shares_memory(a, b)`. Independence: `.copy()`.","`reshape` reads row by row; `-1` is calculated; it is not the same as `T`.","Whole numbers wrap around silently: `astype` to a larger type, calculate, `np.clip`, back.","NumPy 2: Python numbers take the dtype of the array, NumPy scalars keep theirs.","C order: rows lie together, so loop along the rows. `object` dtype = slow."],
 }),
 /* == end ndarray-internals == */
+/* == numpy-indexing == */
+'numpy-indexing': lesson({
+  min: 36,
+  learn: ["Read rows, columns and blocks, and predict the shape of the result","Select by a condition and combine conditions correctly","Pick elements by lists of positions, as pairs or as a grid","Write to selected elements without writing into a copy","Count doubles in an index correctly","Find positions with where, argmax and argsort"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["plan","The seating plan","db","3 rows, 4 seats"],["basic","Slices","layers","numbers and colons"],["mask","Masks","filter","True where wanted"],["fancy","Positions","search","lists of indexes"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The seating plan", h: "Which seats shall become cheaper?", 
+      p: ["A small theatre has three rows with four seats, and the prices stand in an array: 90, 95, 95, 90 in front, then 60, 65, 65, 60, and 30, 35, 35, 30 at the back. The cashier asks questions such as: what does the middle row cost, which seats cost more than 60 euros, what do my two regular guests pay? In plain Python each question is a loop with an `if`. In NumPy each one is a single expression within square brackets.",
+          "There are three languages for this. **Slices** describe regular blocks: rows 0 to 1, every second seat. **Masks** describe a condition: everything above 60. **Lists of positions** name the elements one by one, in any order and as often as you like. They look alike, but they differ in two important points: which shape comes out, and whether the result is a view or a copy. Almost all the mistakes in this field come from these two questions."],
+      c: ["key","Slices, masks, positions: three ways to select, with different shapes and different ownership."], on: ["plan"], o: {"mem":{"l":"The seating plan","c":["prices above 60","prices[prices > 60]","[90 95 95 90 65 65]"],"hl":[2]}},
+      f: [["plan","mem","good","prices[prices > 60]"]], note: "prices = np.array([[90, 95, 95, 90], [60, 65, 65, 60], [30, 35, 35, 30]])", m: ["prices above 60","prices[prices > 60]","[90 95 95 90 65 65]"] },
+    { tag: "CONCEPT", n: "Rows and seats", h: "How do you read a block?", 
+      p: ["Write one index per dimension, separated by a comma: `prices[1, 2]` is row 1, seat 2. Each index may be a slice with the rules you know from lists: the end is not included, a negative number counts from the back, the step comes third. `prices[:2, 1:3]` gives the two middle seats of the two front rows, `prices[:, -1]` the last seat of each row, `prices[::-1]` the plan from the back. Missing dimensions at the end count as `:`, so `prices[1]` is the whole row 1.",
+          "You could also write `prices[1][2]`. This gives the same number, but in two steps: first a row is created as an array of its own, and then you pick from it. That is slower, and in assignments it is a trap that has its own step below. With many dimensions `...` helps: `film[..., 0]` means “index 0 in the last dimension, and everything in all the others”, no matter whether the array has three or five dimensions."],
+      c: ["key","One index per dimension with a comma: `a[row, column]`, not `a[row][column]`."], on: ["basic"], o: {"mem":{"l":"Rows and seats","c":["prices[:2, 1:3]","rows 0 and 1, seats 1 and 2","[[95 95] [65 65]]"],"hl":[2]}},
+      f: [["basic","mem","good","rows 0 and 1, seats 1 and 2"]], note: "film[..., 0]   # the first channel, for any number of dimensions", m: ["prices[:2, 1:3]","rows 0 and 1, seats 1 and 2","[[95 95] [65 65]]"] },
+    { tag: "THEORY", n: "Gone or kept", h: "Why is my column not a column?", 
+      p: ["A single number removes its dimension, a slice keeps it. `prices[:, 1]` has the shape `(3,)`: a plain row of three numbers, without any memory that it once stood upright. `prices[:, 1:2]` has the same numbers and the shape `(3, 1)`: still a table, with one column. The same goes for rows: `prices[1]` is `(4,)`, `prices[1:2]` is `(1, 4)`. When you print them you see the difference by the number of brackets.",
+          "Why does it matter? Because the next calculation looks at the shape. If you divide every seat by the first seat of its row, `prices / prices[:, 0]` fails with *operands could not be broadcast together with shapes (3,4) (3,)*, while `prices / prices[:, :1]` works. Libraries for machine learning demand tables of the shape `(samples, features)` even for a single feature. If a dimension is missing, add one with `None`: `prices[:, 1][:, None]` has the shape `(3, 1)` again. `np.newaxis` is only another name for `None`."],
+      c: ["key","A number removes the dimension, a slice keeps it, `None` adds one."], on: ["basic"], o: {"mem":{"l":"Gone or kept","c":["prices[:, 1] against prices[:, 1:2]","the same three numbers","shape (3,) against (3, 1)"],"hl":[2]}},
+      f: [["basic","mem","good","the same three numbers"]], note: "prices / prices[:, :1]   # each row divided by its first seat", m: ["prices[:, 1] against prices[:, 1:2]","the same three numbers","shape (3,) against (3, 1)"],
+      table: [["expression","shape","view?"],["prices[1]","(4,)","yes"],["prices[1:2]","(1, 4)","yes"],["prices[:, [1]]","(3, 1)","no, a copy"],["prices[None]","(1, 3, 4)","yes"]] },
+    { tag: "CONCEPT", n: "Masks", h: "How do you select by a condition?", 
+      p: ["`prices > 60` does not give one truth value but an array of the same shape, with `True` or `False` for each seat. This array is called a **mask**, and it is itself worth something: `mask.sum()` counts the hits, since `True` counts as 1, `mask.mean()` gives their share, `mask.any()` and `mask.all()` answer yes-or-no questions. To count expensive seats, you need not pick them out at all.",
+          "As an index the mask picks out all elements where it says `True`. The result is **always flat**: `prices[prices > 60]` is a row of six numbers, because the hits do not form a rectangle. It is a copy too. A mask may also be shorter and cover only the first dimension: `prices[prices[:, 0] > 50]` keeps whole rows whose first seat costs more than 50, and this result is a table. This is the usual way to filter rows. The length must fit exactly, otherwise there is an `IndexError`."],
+      c: ["key","A comparison gives a mask. Count with `sum`, pick with `[mask]`; a full mask gives a flat copy."], on: ["mask"], o: {"mem":{"l":"Masks","c":["prices > 60","a mask of shape (3, 4)","sum() = 6 seats, mean() = 0.5"],"hl":[2]}},
+      f: [["mask","mem","good","a mask of shape (3, 4)"]], note: "prices[prices[:, 0] > 50]   # whole rows, shape (2, 4)", m: ["prices > 60","a mask of shape (3, 4)","sum() = 6 seats, mean() = 0.5"] },
+    { tag: "PROBLEM", n: "And, or, not", h: "Why is the truth value ambiguous?", 
+      p: ["You want the middle price class and write `prices[prices >= 60 and prices < 90]`. The answer is a `ValueError`: *The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()*. The word `and` asks its left side for one single yes or no, and an array of twelve answers cannot give that. Python does not let a library change the meaning of `and`, so NumPy uses the operators for bits instead: `&` for and, `|` for or, `~` for not.",
+          "Now the second trap. These operators bind **more strongly** than comparisons. `prices > 60 & prices < 90` is read as `prices > (60 & prices) < 90`, a chained comparison, and the same error appears again. So each condition needs its own brackets: `(prices >= 60) & (prices < 90)`. And use `~` only on masks. On whole numbers it turns the bits: `~np.array([1, 0])` is `[-2, -1]`, and these are then taken as positions from the end, without any error."],
+      c: ["warn","`&`, `|` and `~` instead of `and`, `or` and `not`, and every condition in brackets."], bad: ["mask"], o: {"mem":{"l":"And, or, not","c":["prices >= 60 and prices < 90","“and” wants one single answer","ValueError: ambiguous"],"hl":[2]}},
+      f: [["mask","mem","bad","“and” wants one single answer"]], note: "prices[(prices >= 60) & (prices < 90)]   # [60 65 65 60]", m: ["prices >= 60 and prices < 90","“and” wants one single answer","ValueError: ambiguous"] },
+    { tag: "CONCEPT", n: "Writing", h: "How do you change only some elements?", 
+      p: ["Put the selection on the left side: `prices[prices < 40] = 25` sets the whole last row to 25, `prices[:, 0] -= 5` makes the aisle seats cheaper. No copy is a problem here, because Python does not first pick and then write; it calls one method, `__setitem__`, with the array, the selection and the value. NumPy then writes directly into the original. The value may be a single number, or an array whose shape fits the selection, for example one price per row.",
+          "Two details cost time. The array keeps its `dtype`: if you write 2.9 into an array of whole numbers, 2 is stored, without a word. When you raise prices by 10 %, `prices * 1.1` gives a new array of decimals, while `prices *= 1.1` raises an error, since the result does not fit in. And for “otherwise keep the old value” there is a form without writing: `np.where(prices < 40, 25, prices)` creates a new array and leaves the original alone."],
+      c: ["key","A selection on the left side of `=` writes into the original, with slices, masks and positions alike."], on: ["mask"], o: {"mem":{"l":"Writing","c":["prices[prices < 40] = 25","__setitem__ with the mask","four seats cost 25 now"],"hl":[2]}},
+      f: [["mask","mem","good","__setitem__ with the mask"]], note: "new = np.where(prices < 40, 25, prices)   # original unchanged", m: ["prices[prices < 40] = 25","__setitem__ with the mask","four seats cost 25 now"] },
+    { tag: "PROBLEM", n: "Written into nothing", h: "Why does nothing change?", 
+      p: ["`prices[prices > 60][:] = 0` runs without an error and changes nothing. The same goes for `prices[[0, 2]][0] = 0`. Read it from left to right: `prices[prices > 60]` is a **reading** access. It creates a copy. Then `[:] = 0` writes into this copy, which nobody holds, and it disappears. Only the last pair of brackets writes; everything before it reads. If the reading part is a slice, it works by luck, since a slice is a view: `prices[0][1] = 7` does change the plan.",
+          "So the rule is: exactly **one** pair of brackets on the left side. Rows by a mask and a certain column belong together, with a comma: `prices[prices[:, 0] > 50, 1] = 0`. In pandas the same mistake is so common that it got a warning of its own, and since pandas 3 such a chain never writes through. In NumPy nobody warns you. If a program “ignores” an assignment, look for `][` first."],
+      c: ["warn","Only one pair of brackets on the left of `=`. A chain `a[mask][…] = x` writes into a copy."], bad: ["fancy"], o: {"mem":{"l":"Written into nothing","c":["prices[prices > 60][:] = 0","writes into a temporary copy","the plan is unchanged"],"hl":[2]}},
+      f: [["fancy","mem","bad","writes into a temporary copy"]], note: "prices[prices[:, 0] > 50, 1] = 0   # one access with a comma", m: ["prices[prices > 60][:] = 0","writes into a temporary copy","the plan is unchanged"] },
+    { tag: "CONCEPT", n: "Positions", h: "How do you pick in any order?", 
+      p: ["A list of whole numbers picks elements in exactly this order: `row[[3, 0, 0]]` gives the last, the first and once more the first. For a table it picks whole rows: `prices[[2, 0]]` swaps back and front and leaves out the middle. The result has the shape of the **index**, not of the array, and it is always a copy. That is called *fancy indexing*. It does more than select. If `names = np.array([\"free\", \"sold\", \"reserved\"])` and the index is a plan of codes from 0 to 2, `names[codes]` is a plan of words: a lookup table without a loop.",
+          "Its best partner is `argsort`. `np.sort(a)` gives the sorted values, `np.argsort(a)` the positions in which they lie. With these positions you can bring **other** arrays into the same order: `guests[np.argsort(points)]`. So several columns stay together. For the largest three out of a million, sorting everything is too much: `np.argpartition(a, -3)[-3:]` only puts the three largest at the end, in no particular order, and is much quicker."],
+      c: ["key","The result has the shape of the index. With `argsort`, one array sorts another."], on: ["fancy"], o: {"mem":{"l":"Positions","c":["guests[np.argsort(points)]","positions of the sorted points","the guests in the same order"],"hl":[2]}},
+      f: [["fancy","mem","good","positions of the sorted points"]], note: "words = np.array([\"free\", \"sold\", \"reserved\"])[codes]", m: ["guests[np.argsort(points)]","positions of the sorted points","the guests in the same order"] },
+    { tag: "PROBLEM", n: "Pairs, not a grid", h: "Why do I get two numbers instead of four?", 
+      p: ["You want the seats 1 and 3 of the rows 0 and 2, that is four prices. `prices[[0, 2], [1, 3]]` gives only two: 95 and 30. Two lists are walked through **side by side**, like with `zip`: (0, 1) and (2, 3). With slices it is different: `prices[0:2, 1:3]` is a block. This is no mistake, for pairs are useful: `prices[np.arange(3), best]` takes one seat from each row, with the seat number standing in `best`.",
+          "If you mean the grid, say so: `prices[np.ix_([0, 2], [1, 3])]` crosses the two lists and gives a 2 × 2 table. `np.ix_` turns the first list into a column and the second into a row, so that the rules of broadcasting do the rest. Going twice, `prices[[0, 2]][:, [1, 3]]`, is fine for reading, but remember the last step: never for writing. If the lists have different lengths, you get *shape mismatch: indexing arrays could not be broadcast together*."],
+      c: ["warn","Two lists of positions form pairs. For the crossing use `np.ix_`."], bad: ["fancy"], o: {"mem":{"l":"Pairs, not a grid","c":["prices[[0, 2], [1, 3]]","the pairs (0, 1) and (2, 3)","[95 30], not four values"],"hl":[2]}},
+      f: [["fancy","mem","bad","the pairs (0, 1) and (2, 3)"]], note: "prices[np.ix_([0, 2], [1, 3])]   # [[95 90] [35 30]]", m: ["prices[[0, 2], [1, 3]]","the pairs (0, 1) and (2, 3)","[95 30], not four values"] },
+    { tag: "PROBLEM", n: "The same place twice", h: "Why is the count wrong?", 
+      p: ["Each ticket sold adds one to its row: rows 0, 0 and 2 were sold. `sold[[0, 0, 2]] += 1` should give 2, 0, 1 but gives **1, 0, 1**. Python turns the line into three steps: read `sold[[0, 0, 2]]`, which gives `[0, 0, 0]`; add one, `[1, 1, 1]`; write the three values back. Place 0 is written twice, both times with 1. The second sale was calculated from the old value and overwrites the first.",
+          "There are two right ways. `np.add.at(sold, [0, 0, 2], 1)` adds one after the other, without the reading in between, and works with any function such as `np.maximum.at`. For counting and adding up, `np.bincount([0, 0, 2], minlength=3)` is better and usually the quickest; with `weights=` it adds up amounts instead of counting. Do not forget `minlength`, or else the result is too short if nobody bought in the last row. In an interview this question separates those who know the operator from those who know what it does."],
+      c: ["warn","`a[index] += x` counts each place only once. Use `np.bincount` or `np.add.at`."], bad: ["fancy"], o: {"mem":{"l":"The same place twice","c":["sold[[0, 0, 2]] += 1","read, add, write back","[1 0 1] instead of [2 0 1]"],"hl":[2]}},
+      f: [["fancy","mem","bad","read, add, write back"]], note: "np.bincount([0, 0, 2], minlength=3)   # [2 0 1]", m: ["sold[[0, 0, 2]] += 1","read, add, write back","[1 0 1] instead of [2 0 1]"] },
+    { tag: "CONCEPT", n: "Finding places", h: "Where does the most expensive seat stand?", 
+      p: ["Sometimes you need the place instead of the value. `np.where(prices > 90)` with one argument returns a tuple of two arrays: the rows `[0 0]` and the seats `[1 2]`. That is exactly the form of an index, so `prices[np.where(…)]` works, but the mask alone does the same and is shorter. For people, `np.argwhere` is easier to read: a list of pairs. With one dimension take `np.flatnonzero(mask)`, which gives a plain array.",
+          "`prices.argmax()` returns 1 although the plan has two dimensions. Without an axis NumPy counts through the flat array. `np.unravel_index(1, prices.shape)` turns that into row 0, seat 1. With `argmax(axis=1)` you get the best seat of each row, here three times 1; if several are equal, the first one wins. A trap: on a mask, `argmax` gives the first `True`, but if there is no `True`, it gives 0, just as if the first element had been a hit. So ask `mask.any()` before."],
+      c: ["key","`where` and `argwhere` give places, `argmax` a place in the flat array; `unravel_index` translates it."], on: ["fancy"], o: {"mem":{"l":"Finding places","c":["prices.argmax()","1, counted through the flat array","unravel_index → row 0, seat 1"],"hl":[2]}},
+      f: [["fancy","mem","good","1, counted through the flat array"]], note: "row, seat = np.unravel_index(prices.argmax(), prices.shape)", m: ["prices.argmax()","1, counted through the flat array","unravel_index → row 0, seat 1"] },
+    { tag: "PROBLEM", n: "Holes and nothing", h: "What if values are missing or nothing fits?", 
+      p: ["A missing measurement stands in the array as `nan`, “not a number”. It is contagious: one single `nan` makes `mean()` and `max()` give `nan`. And you cannot find it by comparing, since `nan == nan` is `False`: `a == np.nan` is a mask full of `False`, and `a[a == np.nan]` is always empty. Use `np.isnan(a)`. To calculate without the holes, there are `np.nanmean`, `np.nanmax` and others, or you filter before with `a[~np.isnan(a)]`. Whole numbers have no `nan`, so an array with holes is always a decimal one.",
+          "The other border case is an **empty** result. `prices[prices > 1000]` is no error but an array of the shape `(0,)`. Its `sum()` is 0, which is right. Its `mean()` is `nan` with a warning, and `max()` raises a `ValueError`: *zero-size array to reduction operation maximum which has no identity*. Such errors appear months later, on the first day without sales. Check `mask.any()`, or give a start value: `selection.max(initial=0)`."],
+      c: ["warn","Find `nan` with `np.isnan`, never with `==`. And think of the day on which nothing fits."], bad: ["mask"], o: {"mem":{"l":"Holes and nothing","c":["a = [1, nan, 3]","a.mean() is nan","np.nanmean(a) is 2.0"],"hl":[2]}},
+      f: [["mask","mem","bad","a.mean() is nan"]], note: "prices[prices > 1000].max(initial=0)   # 0 instead of ValueError", m: ["a = [1, nan, 3]","a.mean() is nan","np.nanmean(a) is 2.0"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Slices give views, masks and lists of positions give copies. A single number removes a dimension, a slice keeps it, `None` adds one. Conditions are joined by `&`, `|` and `~`, each in brackets. Two lists of positions form pairs, and `np.ix_` makes a grid out of them. For writing, put everything into **one** pair of brackets on the left. If places appear twice, take `np.bincount`. And think of `nan` and of the empty selection.",
+          "The cashier of the theatre is done. Seats above 60 euros: a mask. The guests sorted by points: `argsort`. The sales per row: `bincount`, since two tickets for row 0 are two tickets. Before you run a selection, say its shape out loud: the shape of the slice, the number of hits, or the shape of the index. If you are wrong, you have found a mistake before it hides in a result. In the next lesson, shapes that are *not* equal meet each other, and that is called broadcasting."],
+      c: ["key","Say the shape before you run it. One pair of brackets for writing. Pairs or grid: decide."], on: ["plan"], o: {"mem":{"l":"The rules","c":["a selection","which shape, view or copy, twice, nan, empty?","five questions"],"hl":[2]}},
+      f: [["plan","mem","good","which shape, view or copy, twice, nan, empty?"]], note: "a[1:3] view · a[mask] flat copy · a[[…]] copy in the shape of the index", m: ["a selection","which shape, view or copy, twice, nan, empty?","five questions"] },
+  ],
+  code: { title: 'PYTHON', name: "seats.py", lib: "numpy 2.1", src: `import numpy as np
+
+prices = np.array([[90, 95, 95, 90], [60, 65, 65, 60], [30, 35, 35, 30]])
+
+print("block       ", prices[:2, 1:3].tolist())
+print("shapes      ", prices[1].shape, prices[1:2].shape, prices[:, 1].shape, prices[:, 1:2].shape, prices[:, 1][:, None].shape)
+
+mask = prices > 60
+print("above 60    ", prices[mask], "count", mask.sum(), "share", mask.mean())
+print("middle class", prices[(prices >= 60) & (prices < 90)])
+print("whole rows  ", prices[prices[:, 0] > 50].tolist())
+try:
+    prices[prices >= 60 and prices < 90]
+except ValueError as e:
+    print("with and     ValueError:", e)
+
+print("pairs       ", prices[[0, 2], [1, 3]])
+print("grid        ", prices[np.ix_([0, 2], [1, 3])].tolist())
+
+guests, points = np.array(["Ada", "Ben", "Cleo", "Dan"]), np.array([40, 10, 30, 20])
+print("by points   ", guests[np.argsort(points)[::-1]])
+row, seat = np.unravel_index(prices.argmax(), prices.shape)
+print("dearest seat", (int(row), int(seat)), "best per row", prices.argmax(axis=1))`, out: `block        [[95, 95], [65, 65]]
+shapes       (4,) (1, 4) (3,) (3, 1) (3, 1)
+above 60     [90 95 95 90 65 65] count 6 share 0.5
+middle class [60 65 65 60]
+whole rows   [[90, 95, 95, 90], [60, 65, 65, 60]]
+with and     ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+pairs        [95 30]
+grid         [[95, 90], [35, 30]]
+by points    ['Ada' 'Cleo' 'Dan' 'Ben']
+dearest seat (0, 1) best per row [1 1 1]
+` },
+  codes: [{ title: 'PYTHON', name: "writing.py", lib: "numpy 2.1", src: `import numpy as np
+
+def plan():
+    return np.array([[90, 95, 95, 90], [60, 65, 65, 60], [30, 35, 35, 30]])
+
+p = plan(); p[p > 60][:] = 0
+print("chain with a mask     changed:", (p != plan()).any())
+p = plan(); p[p > 60] = 0
+print("one pair of brackets  changed:", (p != plan()).any(), p.tolist())
+p = plan(); p[p[:, 0] > 50, 1] = 0
+print("rows by mask, seat 1 ", p.tolist())
+
+sold = np.zeros(3, dtype=int)
+tickets = [0, 0, 2]
+sold[tickets] += 1
+print("\\nsold[tickets] += 1   ", sold)
+print("bincount             ", np.bincount(tickets, minlength=3))
+print("income per row       ", np.bincount(tickets, weights=[90, 95, 30], minlength=3))
+
+a = np.array([1.0, np.nan, 3.0])
+print("\\n== nan", a == np.nan, " isnan", np.isnan(a), " mean", a.mean(), " nanmean", np.nanmean(a))
+nothing = plan()[plan() > 1000]
+print("empty", nothing.shape, "sum", nothing.sum(), "max with initial", nothing.max(initial=0))
+print("first True of a mask without one:", np.array([False, False]).argmax(), "(ask any() before)")`, out: `chain with a mask     changed: False
+one pair of brackets  changed: True [[0, 0, 0, 0], [60, 0, 0, 60], [30, 35, 35, 30]]
+rows by mask, seat 1  [[90, 0, 95, 90], [60, 0, 65, 60], [30, 35, 35, 30]]
+
+sold[tickets] += 1    [1 0 1]
+bincount              [2 0 1]
+income per row        [185.   0.  30.]
+
+== nan [False False False]  isnan [False  True False]  mean nan  nanmean 2.0
+empty (0,) sum 0 max with initial 0
+first True of a mask without one: 0 (ask any() before)
+` }, { title: 'PYTHON', name: "select.py", src: `"""The three kinds of selection in plain Python: what happens behind the brackets."""
+
+class Table:
+    def __init__(self, rows): self.rows = [list(r) for r in rows]
+
+    def __gt__(self, x): return [[v > x for v in r] for r in self.rows]          # a comparison gives a mask
+
+    def __getitem__(self, key):
+        if isinstance(key, list):                                                # a mask: always flat
+            return [v for r, m in zip(self.rows, key) for v, hit in zip(r, m) if hit]
+        rows, cols = key
+        if isinstance(rows, list) and isinstance(cols, list):                    # two lists: pairs
+            return [self.rows[i][j] for i, j in zip(rows, cols, strict=True)]
+        pick = self.rows[rows] if isinstance(rows, slice) else [self.rows[rows]] # a number: one row …
+        out = [r[cols] for r in pick]                                            # cols: a number or a slice
+        return out if isinstance(rows, slice) else out[0]                        # … and its dimension disappears
+
+    def __setitem__(self, mask, value):                                          # one access: writes into the original
+        for r, m in zip(self.rows, mask):
+            for j, hit in enumerate(m):
+                if hit: r[j] = value
+
+t = Table([[90, 95, 95, 90], [60, 65, 65, 60], [30, 35, 35, 30]])
+print("block ", t[slice(0, 2), slice(1, 3)])
+print("column", t[slice(None), 1])
+print("mask  ", t[t > 60])
+print("pairs ", t[[0, 2], [1, 3]])
+t[t > 60][:] = [0]                  # writes into the list that __getitem__ returned
+print("after the chain ", t.rows[0])
+t[t > 60] = 0                       # __setitem__
+print("after one access", t.rows[0])`, out: `block  [[95, 95], [65, 65]]
+column [95, 65, 35]
+mask   [90, 95, 95, 90, 65, 65]
+pairs  [95, 30]
+after the chain  [90, 95, 95, 90]
+after one access [0, 0, 0, 0]
+` }],
+  quiz: [["Which shape has `a[:, 2]` if `a` has the shape (5, 4)?",["(5, 1)","(5,)","(1, 5)"],1,"A single number removes its dimension. `a[:, 2:3]` would keep it."],["`a[a > 0][0] = 9`: what happens to `a`?",["Nothing, a copy is changed","The first positive element becomes 9","An IndexError"],0,"The mask creates a copy, and the 9 is written into it."],["`n = np.zeros(3); n[[1, 1, 1]] += 1`. What is `n[1]`?",["3","0","1"],2,"Read once, add, write back three times the same. np.bincount counts correctly."]],
+  cheat: ["`a[i, j]`, `a[1:3, ::2]`, `a[..., 0]`: slices give views.","A number removes the dimension, `a[:, 1:2]` keeps it, `a[:, None]` adds one.","Mask: `(a > 1) & (a < 5)`, `~mask`; `mask.sum()`, `mask.mean()`, `mask.any()`. Result flat, a copy.","`a[[2, 0]]`: any order, a copy. `a[[0, 2], [1, 3]]` = pairs, `a[np.ix_([0, 2], [1, 3])]` = grid.","Writing: `a[mask, col] = x` in ONE pair of brackets; `a[mask][…] = x` changes nothing.","Doubles: `np.bincount(i, weights=…, minlength=n)` or `np.add.at(a, i, x)`, not `a[i] += x`.","Places: `np.flatnonzero`, `np.argwhere`, `np.unravel_index(a.argmax(), a.shape)`; order: `b[np.argsort(a)]`.","`np.isnan(a)`, `np.nanmean`; empty selection: `.max(initial=0)` or `mask.any()`."],
+}),
+/* == end numpy-indexing == */
 };
