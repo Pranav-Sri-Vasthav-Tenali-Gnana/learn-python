@@ -1,6 +1,6 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 208 in `READY` (34 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
+Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 223 in `READY` (36 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
 Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is the first unticked line (add its modules to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
@@ -172,3 +172,10 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - A Bash command longer than about 30,000 characters is refused on Windows: write long files with the Write tool.
 - The message for an unhashable member of a set or key changed in 3.14: print the exception type, not the text.
 - Lesson programs share one Python worker in the browser: a program that writes and imports its own package must first delete that name from `sys.modules`; write files with `newline="\n"` when sizes or hashes are printed (Windows writes `\r\n`, Pyodide does not).
+
+## Gotchas from S08 (m35, m37)
+- `r.map(id, label, x, y, w)`: w is a plain number, and `.set(key, value)` takes one pair (chain it). `{ w: 150 }` or an object draws no box, and checkplays does NOT notice it: only walkplays in Chrome does (“text too wide”).
+- Helpers use ids of their own: `pairs` a0…/b0…, `choose` q0…/a0…, `rows` h0…/r0_0…, `r.arr('p')` pi0…. Do not use them again in the same scene; `node drafts/bin/dup-ids.mjs <module>` lists such cases. Only one `r.code` per scene.
+- Pyodide is a 32-bit build: sizes and capacities differ from a PC. Take the pointer size from `struct.calcsize("P")`.
+- Rate limiters and schedules: check the start times that were handed out, not the measured clock; `again.sh` found the difference.
+- `drafts/bin/ready.sh <module> "<message>"` does READY, hub card and both pushes.
