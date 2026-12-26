@@ -2005,4 +2005,277 @@ rename, then deploy            V1 + V4 | V1 writes: table member has no column n
   cheat: ["`alembic revision --autogenerate -m \"…\"`: a draft, read every line.","`alembic upgrade head`, `current`, `heads`, `history`, `stamp head`.","Rename: `op.alter_column(t, \"old\", new_column_name=\"new\")`.","Two heads: `alembic merge heads -m \"…\"`.","No models in migrations: `sa.table(…)` and `op.execute`.","Expand → write both → backfill → switch → contract.","PostgreSQL: `lock_timeout`, `CREATE INDEX CONCURRENTLY`, `NOT VALID`.","CI: empty to head, `alembic check`, exactly one head."],
 }),
 /* == end alembic-deep == */
+/* == repository-unit-of-work == */
+'repository-unit-of-work': lesson({
+  min: 34,
+  learn: ["Decide who opens the session and who commits","Write repositories that are worth it","Explain the unit of work","Undo every test, even after a commit","Build test data with factories","Say when a fake is enough"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["edge","Edge","route","request, job, command"],["rules","Rules","code","what is allowed"],["repo","Repository","layers","queries with names"],["db","Database","db","one transaction"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The town library", h: "Why does nobody dare to change anything?", 
+      p: ["A town library lends books with a program that has grown over years. The function `lend` opens a session, searches for the book, writes a loan and commits. `remind` does the same, with a commit of its own. Now a new function is to lend five books at once: it calls `lend` five times. At the fourth an error occurs. Three books have been lent, two have not, and the reader stands at the desk without a receipt.",
+          "The tests are no help either. They write into a shared database and depend on what the previous test has left there. Run on their own they pass, all together they fail. So hardly anybody runs them. Both problems have the same root: nobody has decided **who the transaction belongs to**. This lesson decides it. With that, functions can be combined, and each test can be undone in milliseconds, even if the code it tests commits."],
+      c: ["key","First question of every database program: who opens the session, and who commits?"], bad: ["rules"], o: {"mem":{"l":"The town library","c":["lend() commits by itself","five calls, error at the fourth","three books lent, no way back"],"hl":[2]}},
+      f: [["rules","mem","bad","five calls, error at the fourth"]], note: "def lend(book_id, reader): session = Session(engine); …; session.commit()", m: ["lend() commits by itself","five calls, error at the fourth","three books lent, no way back"] },
+    { tag: "CONCEPT", n: "Where the session belongs", h: "Who commits?", 
+      p: ["The transaction belongs to the **edge** of the program, where a job begins and ends: a request, a command, a message from a queue. There stands `with SessionLocal.begin() as session:`. Everything inside gets the session as an argument, works with it and never calls `commit`. If something fails, the exception goes out through the block, and everything is undone. One job, one transaction, and it can be seen in one place.",
+          "If a function further inside needs the new id, it calls `session.flush()`. That sends the `INSERT` but does not finish anything. So `lend` can be called once or five times, and either all five are lent or none. What must not be: `Session(engine)` within a rule, a global session, or a `commit` in a helper function. A quick search for `commit(` in the project tells you a lot. In a well-ordered one there are two or three places."],
+      c: ["warn","A `commit` in a helper function takes the decision away from all who call it."], on: ["edge"], o: {"mem":{"l":"Where the session belongs","c":["request","with SessionLocal.begin() as session","lend(session, …) five times, one commit"],"hl":[2]}},
+      f: [["edge","mem","good","with SessionLocal.begin() as session"]], note: "with SessionLocal.begin() as session: for id in ids: lend(session, id, reader)", m: ["request","with SessionLocal.begin() as session","lend(session, …) five times, one commit"] },
+    { tag: "CONCEPT", n: "Repository", h: "What is it good for?", 
+      p: ["The same query, “open loans of a reader”, stands in seven places, and in two of them the condition `open` is missing. A repository collects such queries: a class `Loans` with a session and methods with names from the subject, `open_for(reader)`, `lent(book)`, `overdue(today)`. The rules then read like sentences. If the condition changes, there is one place. And whoever reads the class sees what is asked of this table, and which index it needs.",
+          "But SQLAlchemy already is a good part of this. `session.get(Book, 5)` and `session.add(book)` need no wrapper. A general `Repository[T]` with `get`, `list`, `add`, `delete` and `filter(**kwargs)` for each table brings only one more layer, and soon it gets parameters for sorting, loading and paging, until it is a worse `select`. So write a method when a query has a **name in the subject**. For all others the session is good enough."],
+      c: ["key","A repository gives queries names. It is not a second ORM."], on: ["repo"], o: {"mem":{"l":"Repository","c":["select(Loan).where(…) in seven places","Loans(session).open_for(reader)","one place, one meaning"],"hl":[2]}},
+      f: [["repo","mem","good","Loans(session).open_for(reader)"]], note: "class Loans: def open_for(self, reader): return self.session.scalars(…).all()", m: ["select(Loan).where(…) in seven places","Loans(session).open_for(reader)","one place, one meaning"] },
+    { tag: "CONCEPT", n: "Unit of work", h: "Why does the session already do it?", 
+      p: ["“Unit of work” means: collect everything that belongs together, and write it at once or not at all. That is precisely what the `Session` is. In books you often find a class of your own with `__enter__`, `commit` and `rollback`, which holds the repositories: `with uow: uow.loans.add(...); uow.commit()`. It is worth it if the rules must not know about SQLAlchemy at all, for example since there is a second store, or because you want to test with a fake in memory.",
+          "In most applications the class only passes on what the session can do already. Then leave it out and give the rules the session directly. A middle way is a small data class that holds the session and the repositories, so that you need not pass three arguments. What always holds: **one** object per job that stands for the transaction, and it is passed on, not fetched from somewhere. Whoever sees a function's arguments then knows whether it touches the database."],
+      c: ["key","The session is a unit of work. A class of your own is worth it only for a second store."], on: ["repo"], o: {"mem":{"l":"Unit of work","c":["uow.loans.add, uow.books.get","uow.commit()","session.add, session.get, session.commit()"],"hl":[2]}},
+      f: [["repo","mem","good","uow.commit()"]], note: "with SessionLocal.begin() as session:   # this is the unit of work", m: ["uow.loans.add, uow.books.get","uow.commit()","session.add, session.get, session.commit()"] },
+    { tag: "SOLUTION", n: "Rules apart from the edge", h: "Who turns an error into 409?", 
+      p: ["`lend(session, book_id, reader)` checks whether a copy is free and whether the reader has room, and raises `NotPossible`. It knows no HTTP, no JSON, no command line. The edge catches the exception and translates: the web answers with 409, the command line with a red sentence, the night job with a line in the log. So the same rule serves three doors, and it can be tested without a web server.",
+          "Pay attention to where you catch. The `try` stands **outside** the `with SessionLocal.begin()`. If you catch inside, the block ends normally and commits what has been done so far. This is the most common error in this structure, and it does not show at first, since most rules fail before they write. And for two readers who want the last copy at the same moment, the check needs a lock, `with_for_update=True`, or a condition in the database. A check in Python alone is not enough."],
+      c: ["warn","Catch **outside** the transaction. Inside, half of the job would be committed."], on: ["rules"], o: {"mem":{"l":"Rules apart from the edge","c":["NotPossible","goes through the with block: rollback","409 outside"],"hl":[2]}},
+      f: [["rules","mem","good","goes through the with block: rollback"]], note: "try: with SessionLocal.begin() as s: lend(s, …)   except NotPossible: return 409", m: ["NotPossible","goes through the with block: rollback","409 outside"] },
+    { tag: "PROBLEM", n: "Tests that disturb each other", h: "How do you get a clean database for each test?", 
+      p: ["Creating all tables anew for each test is clean but slow: 300 tests times half a second. Emptying all tables afterwards is quicker, but if a test breaks off, dirt remains. The best way: open a transaction before the test and **undo** it afterwards. Nothing was ever there. That takes a millisecond, and with PostgreSQL several tests can even run side by side, because none sees the rows of the other.",
+          "There is one catch: the code under test commits. Then there would be nothing left to undo. The remedy is `join_transaction_mode=\"create_savepoint\"`. The test opens a connection and an outer transaction, and the session is bound to this **connection**, not to the engine. If the code commits, only a savepoint is finished. For the code everything looks real, also a `rollback`. At the end of the test the outer transaction is undone, and with it everything. The first program does precisely this."],
+      c: ["key","Outer transaction, session with savepoints, undone at the end. Even a commit leaves no trace."], bad: ["db"], o: {"mem":{"l":"Tests that disturb each other","c":["code calls commit()","only the savepoint ends","outer.rollback() removes everything"],"hl":[2]}},
+      f: [["db","mem","bad","only the savepoint ends"]], note: "sessionmaker(conn, join_transaction_mode=\"create_savepoint\")", m: ["code calls commit()","only the savepoint ends","outer.rollback() removes everything"] },
+    { tag: "CONCEPT", n: "As a fixture", h: "What does this look like in pytest?", 
+      p: ["Two fixtures. `engine` with `scope=\"session\"`: creates the test database once and applies the migrations. `session` with the scope of a function: `with engine.connect() as conn: outer = conn.begin(); with Session(conn, join_transaction_mode=\"create_savepoint\") as s: yield s; outer.rollback()`. A test that takes `session` as an argument is clean. For a web application you also replace the dependency that provides the session, `app.dependency_overrides[get_session]`, so that the request and the test see the same transaction.",
+          "What this does not cover: code that opens connections of its own past the fixture, threads, and everything that happens only after a real commit, for example triggers with `DEFERRED` or two transactions that wait for each other. For such tests take a real commit and empty the tables afterwards. A handful of these is enough. With `sqlite3` you also need two small events, so that savepoints work properly at all. They stand in the program and in the documentation of SQLAlchemy."],
+      c: ["warn","Two transactions against each other cannot be tested in one that is undone. Use real commits there."], on: ["db"], o: {"mem":{"l":"As a fixture","c":["pytest","engine once, transaction per test","300 tests in seconds"],"hl":[2]}},
+      f: [["db","mem","good","engine once, transaction per test"]], note: "@pytest.fixture def session(engine): … yield s … outer.rollback()", m: ["pytest","engine once, transaction per test","300 tests in seconds"] },
+    { tag: "CONCEPT", n: "Factories", h: "Where do the test data come from?", 
+      p: ["A test for the limit of two books needs three books. It does not matter what they are called. If in each test ten lines of preparation stand before the one line that counts, nobody sees any more what is being tested. A factory fills in sensible values: `make_book(session, copies=1)`. Only what matters for this test is named. If `Book` gets a new mandatory column tomorrow, you change the factory and not 200 tests.",
+          "Three pieces of advice. Values that must be unique come from a counter, not from `random`, so that a failure can be repeated. A factory calls `flush`, so that ids exist, but not `commit`. And avoid a large file with example data for all tests: at some point a test depends on “reader 17 has three loans”, and nobody dares to change the file any more. The package `factory_boy` does the same with classes, and also builds the objects belonging to it."],
+      c: ["key","A factory gives everything sensible values. The test names only what it is about."], on: ["rules"], o: {"mem":{"l":"Factories","c":["make_book(session, copies=1)","default values + counter","the test is three lines long"],"hl":[2]}},
+      f: [["rules","mem","good","default values + counter"]], note: "def make_book(session, **values): book = Book(**{\"title\": f\"Book {next(n)}\"} | values)", m: ["make_book(session, copies=1)","default values + counter","the test is three lines long"] },
+    { tag: "PROBLEM", n: "Mock, fake or real", h: "May a test do without a database?", 
+      p: ["Replacing the session by a `Mock` is a waste of time. `session.scalars.return_value.all.return_value = [...]` only repeats how the code is written. If you change `scalars` to `execute`, the test fails although all is well. If the query is wrong, it passes. A **fake** is better: a small real implementation with a dictionary that offers the same methods. With it, rules with many cases run in microseconds. This needs a repository as a boundary, and that is the second good reason for having one.",
+          "But a fake knows no unique constraint, no foreign key, no `NULL` rules. So it accepts what the database refuses. The remedy is a **contract test**: the same tests run against the fake and the real thing. The second program does this and catches a fake that is too kind. For the queries themselves only the real database counts, and it should be the same kind as in production, since SQLite sorts, compares and locks in another way than PostgreSQL."],
+      c: ["warn","A mocked session tests how the code is written, not whether the query is right."], bad: ["repo"], o: {"mem":{"l":"Mock, fake or real","c":["fake accepts two equal numbers","contract test against both","the difference is found"],"hl":[2]}},
+      f: [["repo","mem","bad","contract test against both"]], note: "@pytest.mark.parametrize(\"store\", [MemoryBooks, SqlBooks])", m: ["fake accepts two equal numbers","contract test against both","the difference is found"] },
+    { tag: "THEORY", n: "Which tests, how many?", h: "What is tested where?", 
+      p: ["Three groups. **Rules** without a database, if they can be written as pure functions: `may_lend(open_loans, copies, lent)`. Many cases, all quick. **Queries** against the real database: each method of a repository gets a test with rows that must appear and with rows that must **not** appear. The second half is the important one, because a forgotten condition is noticed only there. **Edges**: a few tests per endpoint, once good, once refused, once with wrong input.",
+          "In addition there are two small ones that are worth a lot. A test that counts the queries of an important page, so that no N+1 creeps in. And the test that the models and migrations fit together. What you do not test: that SQLAlchemy can save. `add`, `commit`, `get`, and then compare whether the name is the same, this checks the library, not your program. But a constraint that you rely on is worth a test: that the second loan of the same copy is refused."],
+      c: ["key","Rules quickly without a database, queries with one, edges a few. Also rows that must not appear."], on: ["edge"], o: {"mem":{"l":"Which tests, how many?","c":["overdue(today)","one overdue, one not, one returned","exactly one comes back"],"hl":[2]}},
+      f: [["edge","mem","good","one overdue, one not, one returned"]], note: "assert Loans(session).overdue(day) == [late]", m: ["overdue(today)","one overdue, one not, one returned","exactly one comes back"] },
+    { tag: "CASE", n: "After the commit", h: "When may the mail go out?", 
+      p: ["On lending, the reader gets an e-mail. If `lend` sends it itself, two things can go wrong. The mail is out, and then the transaction fails: the reader has a receipt for a book they do not have. Or the mail server takes ten seconds, and the transaction holds its lock for as long. The mail does not belong in the transaction. The simplest solution: `lend` returns what has to be done, and the edge does it **after** the block.",
+          "If the program crashes exactly between the two, the mail is missing. If that is not acceptable, there is the **outbox**: in the same transaction a row is written to a table `outbox`, “mail to Ann about loan 5”. A small worker reads the table, sends, and marks the row as done. Either both are there or neither. The mail may then come twice in rare cases, so the recipient has to be able to cope with that. This pattern comes back in the modules on queues."],
+      c: ["warn","Do not send mails within a transaction. It can still fail."], on: ["edge"], o: {"mem":{"l":"After the commit","c":["loan + outbox row","one transaction","a worker sends afterwards"],"hl":[2]}},
+      f: [["edge","mem","good","one transaction"]], note: "session.add(Outbox(kind=\"mail\", loan_id=loan.id))   # the same transaction", m: ["loan + outbox row","one transaction","a worker sends afterwards"] },
+    { tag: "CONCEPT", n: "In moderation", h: "When is this too much?", 
+      p: ["A program with four tables and three endpoints needs neither repositories nor services. An endpoint with a session, a `select` and a `return` is good to read, and good tests exist for this too. Structure pays off when a rule is needed in a second place, or when a query appears for the third time. Then pull it out, with a name. This is done in ten minutes, if the session has been passed as an argument from the beginning. That one habit is what keeps all ways open.",
+          "You recognise too much structure when a new column means changes in seven files: model, schema, entity, mapper, repository, service, endpoint. Or when a repository has one method that calls one method. And be careful with the argument “so that we can exchange the database”. That hardly ever happens, and if it does, the problem is the data and the special SQL, not the imports. The honest reason for a layer is that it makes something easier to read or to test today."],
+      c: ["key","Pass the session as an argument from the first day on. Everything else, when it hurts."], on: ["rules"], o: {"mem":{"l":"In moderation","c":["4 tables, 3 endpoints","session + select in the endpoint","enough"],"hl":[2]}},
+      f: [["rules","mem","good","session + select in the endpoint"]], note: "@app.get(\"/books/{id}\") def book(id: int, session: SessionDep): return session.get(Book, id)", m: ["4 tables, 3 endpoints","session + select in the endpoint","enough"] },
+    { tag: "RECAP", n: "The library today", h: "What do we keep?", 
+      p: ["At the edge stands one `with SessionLocal.begin()` per job. The rules take a session, raise their own exceptions and never commit. Five books at once is a loop around `lend`, all or none. The queries with names are in two small repositories. Mails go out after the commit. Each test runs in a transaction that is undone, with data from factories, and the 300 tests take eight seconds. Since then they are run before every change.",
+          "With this you have the whole way of this module: engine and pool, mapping, session, relationships, loading, queries, asyncio, bulk, migrations and now the place for all of it in a program. In interviews, architecture is often asked for with a small sentence: “Where do you commit?” Your answer: once, at the edge, and nowhere else. Then explain what follows from this, functions that can be combined, and tests without traces. This convinces more than any name of a pattern."],
+      c: ["key","One commit, at the edge. From this follow combinable functions and clean tests."], on: ["edge"], o: {"mem":{"l":"The library today","c":["edge: begin","rules → repository → session","commit or rollback, once"],"hl":[2]}},
+      f: [["edge","mem","good","rules → repository → session"]], note: "with SessionLocal.begin() as session: lend(session, book_id, reader)", m: ["edge: begin","rules → repository → session","commit or rollback, once"],
+      table: [["Question","Answer"],["who commits?","the edge, once per job"],["I need the id","`session.flush()`"],["a query for the third time","method of a repository"],["test although the code commits","`join_transaction_mode=\"create_savepoint\"`"],["test data","factory with default values"],["mail, message","after the commit, or outbox"]] },
+  ],
+  code: { title: 'PYTHON', name: "library.py", lib: "SQLAlchemy 2", src: `from contextlib import contextmanager
+from sqlalchemy import ForeignKey, create_engine, event, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+class Base(DeclarativeBase):
+    pass
+
+class Book(Base):
+    __tablename__ = "book"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    copies: Mapped[int] = mapped_column(default=1)
+    loans: Mapped[list["Loan"]] = relationship(back_populates="book")
+
+class Loan(Base):
+    __tablename__ = "loan"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("book.id"))
+    reader: Mapped[str]
+    open: Mapped[bool] = mapped_column(default=True)
+    book: Mapped["Book"] = relationship(back_populates="loans")
+
+class NotPossible(Exception):
+    pass
+
+# --- queries with a name; they never commit ---
+class Loans:
+    def __init__(self, session):
+        self.session = session
+    def open_for(self, reader):
+        return self.session.scalars(select(Loan).where(Loan.reader == reader, Loan.open).order_by(Loan.id)).all()
+    def lent(self, book):
+        return self.session.scalar(select(func.count(Loan.id)).where(Loan.book == book, Loan.open))
+
+# --- the rules; they do not commit either ---
+def lend(session, book_id, reader):
+    loans, book = Loans(session), session.get(Book, book_id, with_for_update=True)
+    if book is None or loans.lent(book) >= book.copies:
+        raise NotPossible("no copy free")
+    if len(loans.open_for(reader)) >= 2:
+        raise NotPossible("two books are enough")
+    loan = Loan(book=book, reader=reader)
+    session.add(loan)
+    session.flush()                                      # the id is needed, the commit comes from outside
+    return loan
+
+# --- the edge: one request, one transaction ---
+def request(SessionLocal, book_id, reader):
+    try:
+        with SessionLocal.begin() as session:
+            return 201, lend(session, book_id, reader).id
+    except NotPossible as e:
+        return 409, str(e)
+
+engine = create_engine("sqlite://", poolclass=StaticPool)
+
+@event.listens_for(engine, "connect")                    # so that SAVEPOINT works with sqlite3
+def manual(connection, record):
+    connection.isolation_level = None
+
+@event.listens_for(engine, "begin")
+def begin(conn):
+    conn.exec_driver_sql("BEGIN")
+
+Base.metadata.create_all(engine)
+
+# --- in tests: everything is undone, even what was committed ---
+@contextmanager
+def rolled_back():
+    with engine.connect() as conn:
+        outer = conn.begin()
+        yield sessionmaker(conn, join_transaction_mode="create_savepoint", expire_on_commit=False)
+        outer.rollback()
+
+numbers = iter(range(1, 1000))
+def make_book(session, **values):                        # a factory: sensible values, only the special one is named
+    book = Book(**{"title": f"Book {next(numbers)}"} | values)
+    session.add(book)
+    session.flush()
+    return book
+
+def test_lend(SessionLocal):
+    with SessionLocal.begin() as s:
+        book = make_book(s, copies=1).id
+    assert request(SessionLocal, book, "Ann")[0] == 201
+    assert request(SessionLocal, book, "Ben") == (409, "no copy free")
+
+def test_limit(SessionLocal):
+    with SessionLocal.begin() as s:
+        ids = [make_book(s).id for _ in range(3)]
+    assert [request(SessionLocal, i, "Ann")[0] for i in ids] == [201, 201, 409]
+
+def test_unknown(SessionLocal):
+    assert request(SessionLocal, 99, "Ann")[0] == 409
+
+for test in (test_lend, test_limit, test_unknown):
+    with rolled_back() as SessionLocal:
+        test(SessionLocal)
+        with SessionLocal() as s:
+            inside = s.scalar(select(func.count(Book.id)))
+    with Session(engine) as s:
+        print(f"{test.__name__:<13} passed, books in the test: {inside}, afterwards: {s.scalar(select(func.count(Book.id)))}")`, out: `test_lend     passed, books in the test: 1, afterwards: 0
+test_limit    passed, books in the test: 3, afterwards: 0
+test_unknown  passed, books in the test: 0, afterwards: 0
+` },
+  codes: [{ title: 'PYTHON', name: "contract.py", src: `import sqlite3
+from typing import Protocol
+
+class Refused(Exception):
+    pass
+
+class Books(Protocol):                                   # what the rules need, no more
+    def add(self, isbn: str, title: str) -> None: ...
+    def title(self, isbn: str) -> str | None: ...
+    def find(self, word: str) -> list[str]: ...
+
+class SqlBooks:
+    def __init__(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("CREATE TABLE book (isbn TEXT PRIMARY KEY, title TEXT NOT NULL)")
+    def add(self, isbn, title):
+        try:
+            self.db.execute("INSERT INTO book VALUES (?, ?)", (isbn, title))
+        except sqlite3.IntegrityError as e:
+            raise Refused(str(e)) from e
+    def title(self, isbn):
+        row = self.db.execute("SELECT title FROM book WHERE isbn = ?", (isbn,)).fetchone()
+        return row and row[0]
+    def find(self, word):
+        return [t for (t,) in self.db.execute("SELECT title FROM book WHERE title LIKE ? ORDER BY title", (f"%{word}%",))]
+
+class TooKind:                                           # a first fake, quickly written
+    def __init__(self):
+        self.books = {}
+    def add(self, isbn, title):
+        self.books[isbn] = title
+    def title(self, isbn):
+        return self.books[isbn]
+    def find(self, word):
+        return [t for t in self.books.values() if word in t]
+
+class MemoryBooks(TooKind):                              # corrected with the help of the contract
+    def add(self, isbn, title):
+        if isbn in self.books or title is None:
+            raise Refused(isbn)
+        self.books[isbn] = title
+    def title(self, isbn):
+        return self.books.get(isbn)
+    def find(self, word):
+        return sorted(t for t in self.books.values() if word.lower() in t.lower())
+
+# --- the contract: the same expectations for every implementation ---
+def refuses(books, *args):
+    try:
+        books.add(*args)
+    except Refused:
+        return True
+    return False
+
+def filled(make):
+    books = make()
+    books.add("2", "Wild Sea"); books.add("1", "The sea"); books.add("3", "Moor")
+    return books
+
+contract = {
+    "gives the title": lambda b: b.title("3") == "Moor",
+    "unknown is None": lambda b: b.title("9") is None,
+    "no number twice": lambda b: refuses(b, "3", "Other") and b.title("3") == "Moor",
+    "no empty title": lambda b: refuses(b, "4", None),
+    "finds, sorted, ignores case": lambda b: b.find("sea") == ["The sea", "Wild Sea"],
+    "finds nothing": lambda b: b.find("xyz") == [],
+}
+for make in (SqlBooks, TooKind, MemoryBooks):
+    failed = []
+    for name, check in contract.items():
+        try:
+            ok = check(filled(make))
+        except Exception as e:
+            ok, name = False, f"{name} ({type(e).__name__})"
+        if not ok:
+            failed.append(name)
+    print(f"{make.__name__:<12}", "keeps the contract" if not failed else failed)
+
+# --- the rule knows only the protocol, so the quick fake is enough for its tests ---
+def label(books: Books, isbn: str) -> str:
+    title = books.title(isbn)
+    return f"{isbn}: {title.upper()}" if title else f"{isbn}: not in the library"
+
+print(label(filled(MemoryBooks), "1"), "|", label(filled(SqlBooks), "7"))`, out: `SqlBooks     keeps the contract
+TooKind      ['unknown is None (KeyError)', 'no number twice', 'no empty title', 'finds, sorted, ignores case']
+MemoryBooks  keeps the contract
+1: THE SEA | 7: not in the library
+` }],
+  quiz: [["Which part of a program should call `commit`?",["Each function that writes","The edge, once per request or job","The repository"],1,"Then functions can be combined, and either everything is saved or nothing."],["A test is to be undone, but the code under test calls `commit()`. What helps?",["Mock the session","An outer transaction and `join_transaction_mode=\"create_savepoint\"`","Delete the commit in the code"],1,"The commit then only ends a savepoint. The outer rollback removes everything."],["Why does the `except NotPossible` stand outside `with SessionLocal.begin()`?",["Because of the indentation","So that the exception leaves the block and causes a rollback","So that the session stays open"],1,"If it were caught inside, the block would end normally and commit."]],
+  cheat: ["One `with SessionLocal.begin()` per job, at the edge.","Rules: session as an argument, `flush` allowed, `commit` never.","Repository: queries with names from the subject, not a second ORM.","Catch exceptions outside the transaction.","Test: outer transaction + `create_savepoint` + `rollback`.","Factory: default values, counter, `flush`; the test names what matters.","Contract test: the same expectations for the fake and the real store.","Mails after the commit, or through an outbox."],
+}),
+/* == end repository-unit-of-work == */
 };

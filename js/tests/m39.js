@@ -2874,4 +2874,366 @@ def dangers(engine, metadata):
     return sorted(result)`, {"lib":"Alembic"}],
 ],
 /* == end alembic-deep == */
+/* == repository-unit-of-work == */
+'repository-unit-of-work': [
+  ["m", "Who should commit in a web application?", ["Each repository method","The model","The edge, once per request","The test"], 2, "One job, one transaction, visible in one place."],
+  ["m", "A helper function needs the id of a new object. What does it call?", ["`session.flush()`","`session.commit()`","`session.close()`","`session.expire_all()`"], 0, "The INSERT is sent, but the transaction stays open."],
+  ["m", "`lend()` commits by itself and is called five times; the fourth call fails. What is the result?", ["Nothing has been lent","All five are lent","The first one is undone","Three loans are saved, and there is no way back to none"], 3, "That is why a commit does not belong in a function that others call."],
+  ["m", "What is a repository good for?", ["Hiding that there is a database","Giving queries that have a meaning in the subject one place and a name","Making queries quicker","Replacing the transaction"], 1, "`loans.overdue(today)` reads better than the seventh copy of a `select`."],
+  ["m", "Why is a general `Repository[T]` with get, list, add and filter often of little use?", ["It is not possible with type hints","It is too quick","It needs a second database","The session already offers this, and the layer becomes a worse `select`"], 3, "Write methods for queries with a name."],
+  ["m", "Which object of SQLAlchemy is a unit of work?", ["The engine","The mapper","The session","The result"], 2, "It collects changes and writes them together or not at all."],
+  ["m", "Where do you catch `NotPossible` so that everything is undone?", ["Outside the `with SessionLocal.begin()` block","Directly after `session.add`","In the repository","In the model"], 0, "The exception has to leave the block. If caught inside, the block commits."],
+  ["m", "What should a rule such as `lend()` raise if no copy is free?", ["An HTTP error 409","`SystemExit`","Nothing, it returns a sentence","An exception of its own, which the edge translates"], 3, "So the web, the command line and a night job can use the same rule."],
+  ["m", "How is a test undone although the code under test commits?", ["By deleting the database file","By an outer transaction and a session that works with savepoints","By `session.expunge_all()`","That is not possible"], 1, "`join_transaction_mode=\"create_savepoint\"`, and at the end `outer.rollback()`."],
+  ["m", "What must the session of such a test be bound to?", ["To the engine","To the metadata","To the connection that holds the outer transaction","To a new pool"], 2, "With the engine it would take a connection of its own and really commit."],
+  ["m", "What cannot be tested well in a transaction that is undone?", ["Two transactions that compete with each other","A simple query","A unique constraint","A factory"], 0, "The second would not see the rows of the first. Here use real commits."],
+  ["m", "What does a factory do for tests?", ["It creates the tables","It replaces the database","It chooses random tests","It builds objects with sensible values, and the test names only what matters"], 3, "If a mandatory column is added, only the factory changes."],
+  ["m", "Where should unique values in a factory come from?", ["From `random`","From a counter","From production","From the clock"], 1, "Then a failure can be repeated."],
+  ["m", "What does a test with a mocked session really check?", ["Whether the query is right","Whether the constraint holds","Whether the code calls the methods the test expects","Whether the index is used"], 2, "A wrong query passes, a harmless change fails."],
+  ["m", "What is the difference between a mock and a fake?", ["A fake is a small working implementation, a mock only plays back answers","There is none","A fake needs a network","A mock is always quicker"], 0, "A repository in memory with a dictionary is a fake."],
+  ["m", "What is a contract test for?", ["To check the licence","To measure the speed","To test two services in the browser","To check the fake and the real implementation with the same expectations"], 3, "So a fake that is too kind is found."],
+  ["m", "A test for `overdue(today)` contains only one overdue loan. What is missing?", ["A mock","Rows that must not appear, such as returned ones","A second database","A commit"], 1, "A forgotten condition is only noticed through them."],
+  ["m", "Why does a mail not belong inside the transaction?", ["Mails need no database","SQLAlchemy forbids it","The transaction can still fail, and a slow server holds the locks","Mails are asynchronous"], 2, "Send after the commit, or write a row to an outbox."],
+  ["m", "What does the outbox pattern guarantee?", ["The change and the note “send this” are saved together or not at all","That the mail comes exactly once","That mails are quicker","That no worker is needed"], 0, "A worker sends later. In rare cases a message comes twice."],
+  ["m", "A small program has four tables and three endpoints. What is appropriate?", ["Seven layers, to be on the safe side","A repository per table","A mock for each table","A session as an argument and `select` directly in the endpoint"], 3, "Pull a function out when a rule or query is needed again."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE loan (book)")
+def lend(b):
+    if b == 4: raise ValueError
+    db.execute("INSERT INTO loan VALUES (?)", (b,))
+def count(): return db.execute("SELECT count(*) FROM loan").fetchone()[0]
+db.execute("BEGIN")
+try:
+    for b in (1, 2, 3, 4, 5): lend(b)
+    db.execute("COMMIT")
+except ValueError:
+    db.execute("ROLLBACK")
+print(count())`, ["3","0","4","5"], 1, "One transaction around all calls: all or none."],
+  ["o", `class Tx:
+    def __enter__(self): return self
+    def __exit__(self, t, e, tb): print("rollback" if t else "commit", end=" ")
+try:
+    with Tx(): raise ValueError
+except ValueError: pass
+with Tx():
+    try: raise ValueError
+    except ValueError: pass`, ["rollback rollback","commit commit","rollback commit","commit rollback"], 2, "If the exception is caught inside, the block does not notice it and commits."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE b (x)")
+db.execute("BEGIN")
+db.execute("SAVEPOINT s")
+db.execute("INSERT INTO b VALUES (1)")
+db.execute("RELEASE s")
+inside = db.execute("SELECT count(*) FROM b").fetchone()[0]
+db.execute("ROLLBACK")
+print(inside, db.execute("SELECT count(*) FROM b").fetchone()[0])`, ["1 0","1 1","0 0","0 1"], 0, "The savepoint is finished, but the outer transaction undoes it all."],
+  ["o", `from itertools import count
+n = count(1)
+def make_book(**values):
+    return {"title": f"Book {next(n)}", "copies": 1} | values
+a, b = make_book(), make_book(copies=3, title="Moor")
+print(a["title"], b["title"], b["copies"], make_book()["title"])`, ["Book 1 Moor 3 Book 2","Book 1 Book 2 1 Book 3","Book 0 Moor 3 Book 1","Book 1 Moor 3 Book 3"], 3, "The default value is calculated also when it is replaced, so the counter goes on."],
+  ["o", `from unittest.mock import Mock
+session = Mock()
+session.scalars.return_value.all.return_value = ["late loan"]
+def overdue(session):
+    return session.scalars("SELECT nonsense FROM nowhere").all()
+print(overdue(session) == ["late loan"])`, ["True","False","An SQL error","None"], 0, "The test would pass although the query is nonsense."],
+  ["o", `class Memory:
+    def __init__(self): self.d = {}
+    def add(self, k, v): self.d[k] = v
+import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE t (k PRIMARY KEY, v)")
+m, seen = Memory(), []
+for add in (m.add, lambda k, v: db.execute("INSERT INTO t VALUES (?, ?)", (k, v))):
+    try:
+        add(1, "a"); add(1, "b"); seen.append("ok")
+    except sqlite3.IntegrityError:
+        seen.append("refused")
+print(seen)`, ["['ok', 'ok']","['refused', 'refused']","['ok', 'refused']","['refused', 'ok']"], 2, "The fake is too kind. A contract test finds this."],
+  ["o", `from typing import Protocol, runtime_checkable
+@runtime_checkable
+class Books(Protocol):
+    def title(self, isbn): ...
+class A:
+    def title(self, isbn): return "x"
+class B:
+    def name(self, isbn): return "x"
+print(isinstance(A(), Books), isinstance(B(), Books))`, ["True True","True False","False False","False True"], 1, "A protocol asks only for the methods, not for inheritance."],
+  ["o", `outbox, sent = [("mail", 1), ("mail", 2)], []
+done = set()
+def worker(crash_after=None):
+    for i, row in enumerate(outbox):
+        if row in done: continue
+        sent.append(row[1])
+        if i == crash_after: return
+        done.add(row)
+worker(crash_after=0); worker()
+print(sent)`, ["[1, 2]","[2]","[1, 2, 2]","[1, 1, 2]"], 3, "It broke off between sending and marking, so message 1 comes twice."],
+  ["o", `from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+class Base(DeclarativeBase): pass
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+S = sessionmaker(e)
+def job(n):
+    try:
+        with S.begin() as s:
+            for i in range(n):
+                s.add(B()); s.flush()
+                if i == 2: raise ValueError
+    except ValueError: pass
+    with S() as s: return s.scalar(select(func.count(B.id)))
+print(job(2), job(5))`, ["2 7","2 4","2 2","0 0"], 2, "The second job fails and leaves nothing behind.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    b = B(); s.add(b)
+    before = b.id
+    s.flush()
+    print(before, b.id, s.in_transaction())`, ["None 1 True","1 1 True","None 1 False","None None True"], 0, "The flush brings the id, and the transaction is still open.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, event, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class B(Base):
+    __tablename__ = "b"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+event.listen(e, "connect", lambda c, r: None)
+q = select(func.count(B.id))
+with e.connect() as conn:
+    outer = conn.begin()
+    with Session(conn) as s:
+        s.add(B()); s.commit()
+    inside = conn.scalar(q)
+    outer.rollback()
+    print(inside, conn.scalar(q))`, ["1 1","0 0","0 1","1 0"], 3, "The session joins the transaction of the connection. Its commit does not end the outer one.", {"lib":"SQLAlchemy 2"}],
+  ["o", `def may_lend(open_loans, copies, lent):
+    if lent >= copies: return "no copy"
+    if open_loans >= 2: return "too many"
+    return "ok"
+print([may_lend(*c) for c in [(0, 1, 0), (0, 1, 1), (2, 5, 0), (2, 1, 1)]])`, ["['ok', 'no copy', 'too many', 'too many']","['ok', 'no copy', 'too many', 'no copy']","['ok', 'ok', 'too many', 'no copy']","['no copy', 'no copy', 'too many', 'no copy']"], 1, "A pure rule can be tested in many cases without a database."],
+  ["t", "Where in a program do you open sessions and where do you commit, and why?", "At the edge: in a request through a dependency, in a command or in the handler of a message, with one begin block. All functions inside get the session as an argument, may flush, but never commit. Then one job is exactly one transaction, functions can be combined freely, and an exception undoes everything. If a helper commits, the caller can no longer decide. It also makes tests easy, because the test can hand in a session of its own and undo everything afterwards."],
+  ["t", "Do you use the repository pattern with SQLAlchemy? Give reasons.", "Partly. The session already is a unit of work and offers get and add, so I do not write a general repository for each table; it would only become a worse select. But I give queries that have a meaning in the subject a method with a name, such as overdue loans, so that the condition stands in one place and is tested once. A full abstraction with an interface is worth it if the rules have to work with several stores, or if many rule tests are to run against a fake in memory."],
+  ["t", "How do you isolate database tests from each other?", "Each test gets a connection with an outer transaction, and the session is bound to this connection with join_transaction_mode create_savepoint. If the code commits, only a savepoint is released, and at the end the outer transaction is rolled back. The tables are created once per run, best with the migrations. That costs about a millisecond per test. Tests for concurrency or for things that happen at a real commit cannot use this; they commit really, and the tables are emptied afterwards."],
+  ["t", "Mock, fake or real database: when do you take what?", "For queries I take the real database, of the same kind as in production, since a mock only repeats how the code is written and does not notice a wrong query. For rules with many cases I prefer pure functions, or a fake repository in memory that really stores something. So that the fake does not become too kind, the same contract tests run against it and against the real one. Mocks I use for the outside world, such as a payment service, where I want to check that exactly one call was made."],
+  ["t", "What makes good test data?", "Each test makes what it needs and shows only what matters, for example a book with one copy. Factories fill in the rest with sensible values, unique ones from a counter, so that failures can be repeated. They flush but do not commit. I avoid large common data sets, because tests then depend on details nobody knows, and a small change breaks many of them. For queries I always add rows that must not appear, because a missing condition shows only there."],
+  ["t", "How do you turn errors in the business rules into HTTP answers?", "The rule raises an exception of its own, such as NotPossible, and knows nothing about HTTP. The exception leaves the transaction block, so everything is rolled back, and the edge translates it, in FastAPI with an exception handler, to 409 or 404 with a message for the user. The command line translates the same exception in another way. It is important not to catch it inside the block, since the block would then end normally and commit what has been done so far."],
+  ["t", "After saving an order an e-mail has to be sent. How do you do it reliably?", "Not within the transaction, because it may still fail, and a slow mail server would hold the locks. The simple way is to send after the commit, but if the process dies between the two, the mail is lost. The reliable one is an outbox: in the same transaction I write a row with the message, and a worker reads such rows, sends and marks them. Then nothing is lost, but a message may be sent twice, so it carries an id by which the recipient can recognise repetitions."],
+  ["t", "How do you notice that a project has too many layers?", "If a new column means changes in many files that only pass on the value. If classes have one method which calls one method of the same name. If tests consist mainly of mocks that repeat the structure. And if nobody can say which problem a layer solves today. The argument that the database could be exchanged some day is seldom real. I start with a session as an argument and queries in the endpoint, and pull out a rule or a query as soon as it is needed a second or third time."],
+  ["t", "Why does a check in Python not protect against two readers taking the last copy?", "Both transactions read that one copy is free before either has written, both decide yes, and both insert. The check and the writing have to be protected together. Either I lock the row of the book with SELECT FOR UPDATE, so that the second waits and then sees the new state, or the database itself refuses, for example by a unique index over open loans per copy, and I translate the IntegrityError. A version number with a retry is a third way. A test for this needs two real transactions."],
+  ["t", "Which tests would you write for a small module that lends books?", "The rule itself with many cases, as a pure function or with a fake: free, no copy, too many loans. Each query against the real database, with rows that must appear and ones that must not. One or two tests per endpoint, success, refusal and wrong input. One test that an error in the middle of several loans leaves nothing behind. One for the constraint against double loans, with two transactions. And a count of the queries for the page with the list, so that no N+1 comes in unnoticed."],
+  ["c", "All or nothing", "Write the class `Job` as a context manager for a `sqlite3` connection opened with `isolation_level=None`. `with Job(conn) as job:` begins a transaction and ends it with `COMMIT` or, after an exception, `ROLLBACK`; the exception goes on. Jobs can be **nested**: an inner `Job` on the same connection makes a savepoint, and if it fails, only its own changes are undone. `job.after(function)` registers something that runs **after the successful commit of the outermost** job, in this order. If a job fails, the functions registered in it (and further inside) are dropped.", `class Job:
+    def __init__(self, conn):
+        self.conn = conn
+    def __enter__(self):
+        self.conn.execute("BEGIN")
+        return self
+    def __exit__(self, t, e, tb):
+        self.conn.execute("COMMIT")
+    def after(self, function):
+        function()`, `import sqlite3
+def fresh():
+    c = sqlite3.connect(":memory:", isolation_level=None)
+    c.execute("CREATE TABLE loan (b)")
+    return c
+def books(c): return [b for (b,) in c.execute("SELECT b FROM loan ORDER BY b")]
+def lend(c, b): c.execute("INSERT INTO loan VALUES (?)", (b,))
+c, log = fresh(), []
+with Job(c) as j:
+    lend(c, 1)
+    j.after(lambda: log.append(("mail 1", c.in_transaction)))
+    assert log == [], "only after the commit"
+assert books(c) == [1] and log == [("mail 1", False)]
+try:
+    with Job(c) as j:
+        lend(c, 2)
+        j.after(lambda: log.append("never"))
+        raise ValueError("x")
+except ValueError:
+    pass
+else:
+    raise AssertionError("the exception must go on")
+assert books(c) == [1] and len(log) == 1 and not c.in_transaction
+log.clear()
+with Job(c) as outer:
+    lend(c, 3)
+    outer.after(lambda: log.append("a"))
+    with Job(c) as inner:
+        lend(c, 4)
+        inner.after(lambda: log.append("b"))
+    try:
+        with Job(c) as inner:
+            lend(c, 5)
+            inner.after(lambda: log.append("no"))
+            with Job(c) as deep:
+                lend(c, 6)
+                deep.after(lambda: log.append("no"))
+            raise KeyError
+    except KeyError:
+        pass
+    outer.after(lambda: log.append("c"))
+    assert log == []
+assert books(c) == [1, 3, 4] and log == ["a", "b", "c"], (books(c), log)
+d = fresh()
+with Job(c), Job(d):
+    lend(c, 7); lend(d, 7)
+assert books(d) == [7] and 7 in books(c)`, `class Job:
+    open_jobs = {}
+
+    def __init__(self, conn):
+        self.conn, self.later = conn, []
+
+    def __enter__(self):
+        self.stack = Job.open_jobs.setdefault(id(self.conn), [])
+        self.name = f"job{len(self.stack)}"
+        self.conn.execute(f"SAVEPOINT {self.name}" if self.stack else "BEGIN")
+        self.stack.append(self)
+        return self
+
+    def __exit__(self, t, e, tb):
+        self.stack.pop()
+        if self.stack:
+            if t:
+                self.conn.execute(f"ROLLBACK TO {self.name}")
+            else:
+                self.stack[-1].later += self.later
+            self.conn.execute(f"RELEASE {self.name}")
+            return
+        del Job.open_jobs[id(self.conn)]
+        self.conn.execute("ROLLBACK" if t else "COMMIT")
+        if not t:
+            for function in self.later:
+                function()
+
+    def after(self, function):
+        self.later.append(function)`],
+  ["c", "A repository with a contract", "There is the class `Loan(id, reader, due, returned)`, `due` is an `int` (day), `returned` a `bool`. Write two classes with the same behaviour: `MemoryLoans()` and `SqlLoans(session)`. Methods: `add(loan)` stores a loan and gives it an `id` if it has none (it must be there right afterwards; never `commit`). `overdue(day)` gives the loans not returned with `due < day`, sorted by `due`, then `id`. `readers()` gives the sorted names, each once, of those with loans not returned.", `class MemoryLoans:
+    def __init__(self):
+        self.items = []
+    def add(self, loan):
+        self.items.append(loan)
+    def overdue(self, day):
+        return [l for l in self.items if l.due <= day]
+    def readers(self):
+        return [l.reader for l in self.items]
+class SqlLoans(MemoryLoans):
+    def __init__(self, session):
+        super().__init__()`, `from sqlalchemy import create_engine, event, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Loan(Base):
+    __tablename__ = "loan"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reader: Mapped[str]
+    due: Mapped[int]
+    returned: Mapped[bool] = mapped_column(default=False)
+globals().update(Loan=Loan, select=select)
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+def contract(loans):
+    assert loans.overdue(99) == [] and loans.readers() == []
+    data = [Loan(reader="Cem", due=5, returned=False), Loan(reader="Ann", due=3, returned=False), Loan(reader="Ann", due=5, returned=False),
+            Loan(reader="Bob", due=1, returned=True), Loan(reader="Dora", due=9, returned=False)]
+    for l in data:
+        loans.add(l)
+        assert l.id is not None, "the id must be there after add"
+    assert len({l.id for l in data}) == 5
+    a, b, c, d, e = data
+    assert loans.overdue(9) == [b, a, c], [(l.reader, l.due) for l in loans.overdue(9)]
+    assert loans.overdue(3) == []
+    assert loans.readers() == ["Ann", "Cem", "Dora"]
+    b.returned = True
+    assert loans.overdue(9) == [a, c]
+    late = Loan(reader="Eva", due=0)
+    late.returned = False
+    loans.add(late)
+    assert loans.overdue(1) == [late]
+contract(MemoryLoans())
+with Session(engine) as s:
+    commits = []
+    event.listen(s, "after_commit", lambda s: commits.append(1))
+    contract(SqlLoans(s))
+    assert not commits, "a repository never commits"
+    assert s.scalar(select(func.count(Loan.id))) == 6
+    s.rollback()
+    assert s.scalar(select(func.count(Loan.id))) == 0`, `from itertools import count
+from sqlalchemy import select
+
+class MemoryLoans:
+    def __init__(self):
+        self.items, self.numbers = [], count(1)
+
+    def add(self, loan):
+        if loan.id is None:
+            loan.id = next(self.numbers)
+        self.items.append(loan)
+
+    def overdue(self, day):
+        return sorted((l for l in self.items if not l.returned and l.due < day), key=lambda l: (l.due, l.id))
+
+    def readers(self):
+        return sorted({l.reader for l in self.items if not l.returned})
+
+class SqlLoans:
+    def __init__(self, session):
+        self.session = session
+
+    def add(self, loan):
+        self.session.add(loan)
+        self.session.flush()
+
+    def overdue(self, day):
+        stmt = select(Loan).where(~Loan.returned, Loan.due < day).order_by(Loan.due, Loan.id)
+        return list(self.session.scalars(stmt))
+
+    def readers(self):
+        return list(self.session.scalars(select(Loan.reader).where(~Loan.returned).distinct().order_by(Loan.reader)))`, {"lib":"SQLAlchemy 2"}],
+  ["c", "The outbox", "Write `work(conn, send, limit=10)` for a `sqlite3` connection opened with `isolation_level=None`, with the table `outbox(id, text, tries, done)`. In the order of the `id` it takes at most `limit` rows with `done = 0` and `tries < 3` and calls `send(id, text)` for each. **No transaction may be open** while it sends. On success the row gets `done = 1`; on an exception `tries` goes up by one, and the others go on. Each row is noted **before** the next one is sent. The return value is `(sent, failed)`.", `def work(conn, send, limit=10):
+    rows = conn.execute("SELECT id, text FROM outbox").fetchall()
+    conn.execute("BEGIN")
+    for id, text in rows:
+        send(id, text)
+        conn.execute("UPDATE outbox SET done = 1 WHERE id = ?", (id,))
+    conn.execute("COMMIT")
+    return len(rows), 0`, `import sqlite3
+c = sqlite3.connect(":memory:", isolation_level=None)
+c.execute("CREATE TABLE outbox (id INTEGER PRIMARY KEY, text TEXT, tries INTEGER DEFAULT 0, done INTEGER DEFAULT 0)")
+c.executemany("INSERT INTO outbox (text) VALUES (?)", [("a",), ("bad",), ("c",), ("d",)])
+got = []
+def send(id, text):
+    assert not c.in_transaction, "a transaction is open while sending"
+    open_before = c.execute("SELECT count(*) FROM outbox WHERE id < ? AND done = 0 AND tries = 0", (id,)).fetchone()[0]
+    assert open_before == 0, "note each row before sending the next one"
+    got.append(text)
+    if text == "bad": raise OSError("mail server")
+assert work(c, send, 3) == (2, 1) and got == ["a", "bad", "c"], got
+assert work(c, send) == (1, 1) and got[3:] == ["bad", "d"], got
+assert work(c, send) == (0, 1)
+assert work(c, send) == (0, 0), "after three attempts it is enough"
+assert c.execute("SELECT text, tries, done FROM outbox ORDER BY id").fetchall() == [("a", 0, 1), ("bad", 3, 0), ("c", 0, 1), ("d", 0, 1)]`, `def work(conn, send, limit=10):
+    rows = conn.execute("SELECT id, text FROM outbox WHERE done = 0 AND tries < 3 ORDER BY id LIMIT ?", (limit,)).fetchall()
+    sent = failed = 0
+    for id, text in rows:
+        try:
+            send(id, text)
+        except Exception:
+            conn.execute("UPDATE outbox SET tries = tries + 1 WHERE id = ?", (id,))
+            failed += 1
+        else:
+            conn.execute("UPDATE outbox SET done = 1 WHERE id = ?", (id,))
+            sent += 1
+    return sent, failed`],
+],
+/* == end repository-unit-of-work == */
 };
