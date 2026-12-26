@@ -1476,4 +1476,292 @@ def loans_with_names(db):
     return [{"id": i, "tool": name(tools, t), "member": name(members, m)} for i, t, m in loans]`],
 ],
 /* == end flask-sqlalchemy == */
+/* == flask-auth == */
+'flask-auth': [
+  ["m", "Where is the content of Flask’s default session stored?", ["In the memory of the worker","In a table of the database","In a signed cookie in the browser","In a file on the server"], 2, "On the server nothing is stored, only the key."],
+  ["m", "What does the signature of the cookie prevent?", ["That somebody changes the content","That somebody reads the content","That somebody copies the cookie","That the cookie ends"], 0, "The content is only encoded in base64, everybody can read it."],
+  ["m", "`session[\"basket\"].append(\"saw\")` has no effect. What helps?", ["`session.permanent = True`","`session.commit()`","A larger cookie","`session.modified = True`, or assigning the list anew"], 3, "Flask notices only assignments to the session itself."],
+  ["m", "After the logout somebody uses a copy of the old session cookie. What happens in standard Flask?", ["401, the server remembers the logout","It is still valid, because the signature is right","The cookie deletes itself","An error 500"], 1, "The server stores nothing. For a real logout something must lie on the server."],
+  ["m", "How large can the content of the cookie session be?", ["Unlimited","About 1 MB","About 4 KB","255 characters"], 2, "Browsers throw larger cookies away."],
+  ["m", "What belongs into the session at login?", ["Only the number of the member","The whole object of the member","The password hash","Name, role and all rights"], 0, "Everything else is loaded anew each time, so that a block takes effect at once."],
+  ["m", "Why calculate a hash even if the name is unknown?", ["To warm up the processor","Because scrypt demands it","To create the account","So that the time does not reveal which names exist"], 3, "The message has to be the same as well."],
+  ["m", "Why `session.clear()` directly before the login?", ["To save memory","So that nothing of the time before remains, such as a planted value","Otherwise the redirect fails","To delete the CSRF token for ever"], 1, "This also protects against session fixation."],
+  ["m", "Mia is logged in, but not staff, and opens `/admin`. Which status?", ["401","404 by necessity","403","302 to the login page"], 2, "401 means “who are you?”, 403 “I know you, but no”."],
+  ["m", "What is the advantage of “closed by default”?", ["A forgotten decorator locks people out instead of letting them in","Fewer queries","No session is needed","Views become shorter"], 0, "The mistake is noticed immediately and does no damage."],
+  ["m", "Which cookie setting is already switched on in Flask?", ["Secure","SameSite=Lax","SameSite=Strict","HttpOnly"], 3, "Secure and SameSite you have to set yourself."],
+  ["m", "`SESSION_COOKIE_SECURE = True`, and the page is opened over http. What do you notice?", ["Nothing","The browser does not send the cookie, the login seems not to work","The page is redirected to https","Flask raises an exception"], 1, "It belongs into the configuration for production."],
+  ["m", "What can somebody do who knows the `SECRET_KEY`?", ["Read the database","Only read cookies","Sign any session, for example that of the administrator","Nothing without a password"], 2, "So the key is random and never stands in the repository."],
+  ["m", "`app.secret_key = os.urandom(32)` in the code: what happens with four workers?", ["Maximum security","Nothing special","The start fails","Each worker has another key, and members are logged out seemingly at random"], 3, "And each restart makes all sessions invalid."],
+  ["m", "What is `SECRET_KEY_FALLBACKS` for?", ["Accepting old keys for a while after a change","A key for tests","Keys for different users","Encrypting the session"], 0, "New sessions are signed with the new key. Use at least Flask 3.1.1."],
+  ["m", "What does Flask-Login NOT do?", ["Offer `current_user`","Check passwords and limit attempts","Redirect to the login page","Provide “remember me”"], 1, "It only manages who is logged in."],
+  ["m", "Nobody is logged in. What is `current_user` in Flask-Login?", ["None","An empty string","An anonymous object with `is_authenticated == False`","An exception"], 2, "So `if current_user:` is the wrong question."],
+  ["m", "Which `next` address is dangerous although it begins with a slash?", ["`/loans?page=2`","`/`","`/loans#top`","`//evil.example/login`"], 3, "Two slashes begin a foreign host."],
+  ["m", "How do you store a random token of the phone app on the server?", ["As its SHA-256 value, with owner and end","In plain text","In the session","Not at all"], 0, "If the table is stolen, the tokens are worthless. A slow hash is not needed, since the token is random."],
+  ["m", "When does a JWT pay off compared with a random token in a table?", ["Always","When several services have to check it without asking a central place","When it must be possible to call it back at once","When the content is secret"], 1, "For one server with one database the table is simpler and can be called back."],
+  ["o", `from flask import Flask, session
+app = Flask("a"); app.secret_key = "x"
+@app.get("/a")
+def a(): session["b"] = ["drill"]; return ""
+@app.get("/b")
+def b(): session["b"].append("saw"); return str(session["b"])
+@app.get("/c")
+def c(): return str(session["b"])
+t = app.test_client()
+t.get("/a")
+print(t.get("/b").text, t.get("/c").text)`, ["['drill', 'saw'] ['drill', 'saw']","['drill'] ['drill']","['drill', 'saw'] ['drill']","['drill'] ['drill', 'saw']"], 2, "Within the request the list is changed, but no new cookie is sent.", {"lib":"Flask 3.1"}],
+  ["o", `import base64
+from flask import Flask, session
+app = Flask("a"); app.secret_key = "very secret"
+@app.get("/")
+def a(): session["limit"] = 200; return ""
+t = app.test_client(); t.get("/")
+print(base64.urlsafe_b64decode(t.get_cookie("session").value.split(".")[0] + "=="))`, ["b'{\"limit\":200}'","b'very secret'","b'\\x00\\x8f\\x1a'","b''"], 0, "Nobody needs the key for reading.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, session
+app = Flask("a"); app.secret_key = "k1"
+@app.get("/in")
+def i(): session["u"] = 5; return ""
+@app.get("/me")
+def me(): return str(session.get("u"))
+t = app.test_client(); t.get("/in")
+a = t.get("/me").text
+app.secret_key = "k2"; b = t.get("/me").text
+app.config["SECRET_KEY_FALLBACKS"] = ["k1"]; c = t.get("/me").text
+print(a, b, c)`, ["5 5 5","5 None 5","5 None None","5 BadSignature 5"], 1, "With a wrong signature there is an empty session and no exception.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, session
+app = Flask("a"); app.secret_key = "k"
+@app.get("/")
+def f():
+    old = dict(session)
+    session["d"] = {7: "drill"}; session["t"] = (1, 2)
+    return str(old)
+t = app.test_client(); t.get("/")
+print(t.get("/").text)`, ["{'d': {7: 'drill'}, 't': (1, 2)}","{'d': {'7': 'drill'}, 't': [1, 2]}","{'d': {7: 'drill'}, 't': [1, 2]}","{'d': {'7': 'drill'}, 't': (1, 2)}"], 3, "JSON turns keys into texts. Flask’s own tags save the tuple.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, session
+app = Flask("a")
+app.logger.disabled = True
+@app.get("/r")
+def r(): return str(session.get("x"))
+@app.get("/w")
+def w(): session["x"] = 1; return "ok"
+t = app.test_client()
+print(t.get("/r").text, t.get("/w").status_code)`, ["None 500","500 500","None 200","RuntimeError RuntimeError"], 0, "Without a secret key the session can be read as empty, but not written.", {"lib":"Flask 3.1"}],
+  ["o", `def safe(target):
+    ok = target.startswith("/") and not target.startswith(("//", "/\\\\"))
+    return target if ok else "/"
+print(safe("/loans"), safe("https://evil.example"), safe("//evil.example"), safe(""))`, ["/loans https://evil.example //evil.example /","/loans / //evil.example /","/loans / / /","/loans / / None"], 2, "Only a path on your own site gets through."],
+  ["o", `import hashlib, hmac
+def sign(text, key): return text + "." + hmac.new(key, text.encode(), hashlib.sha256).hexdigest()[:6]
+def check(cookie, key):
+    text, _, s = cookie.rpartition(".")
+    return text if hmac.compare_digest(sign(text, key), cookie) else None
+c = sign("user=5", b"k")
+print(check(c, b"k"), check(c.replace("5.", "1."), b"k"), check(sign("user=1", b"k"), b"k"))`, ["user=5 user=1 user=1","user=5 None None","None None user=1","user=5 None user=1"], 3, "Changing does not work, but whoever has the key can sign anything."],
+  ["o", `members = {5: {"active": True, "role": "member"}}
+cookie = {"user": 5, "role": "member"}
+members[5]["active"] = False; members[5]["role"] = "guest"
+def current(c):
+    m = members.get(c.get("user"))
+    return m["role"] if m and m["active"] else None
+print(cookie["role"], current(cookie), current({"user": 9}), current({}))`, ["member None None None","member guest None None","guest None None None","member None KeyError None"], 0, "The cookie knows only the past. The database decides, also for members who no longer exist."],
+  ["o", `from functools import wraps
+user = {"now": None}
+def role(*allowed):
+    def deco(f):
+        @wraps(f)
+        def inner(*a):
+            if user["now"] is None: return 401
+            return f(*a) if user["now"] in allowed else 403
+        return inner
+    return deco
+@role("staff", "admin")
+def numbers(): return 200
+out = []
+for u in (None, "member", "staff"): user["now"] = u; out.append(numbers())
+print(out, numbers.__name__)`, ["[403, 403, 200] inner","[401, 401, 200] numbers","[401, 403, 200] numbers","[401, 403, 200] inner"], 2, "First who, then what. wraps keeps the name."],
+  ["o", `import hashlib
+tokens = {hashlib.sha256(b"abc").hexdigest(): 5}
+def who(header):
+    kind, _, token = header.partition(" ")
+    return tokens.get(hashlib.sha256(token.encode()).hexdigest()) if kind == "Bearer" else None
+print(who("Bearer abc"), who("bearer abc"), who("Bearer"), who("Basic abc"), "abc" in tokens)`, ["5 5 None None True","5 None None None False","5 None 5 None False","5 None None 5 True"], 1, "The table contains only the hash, so stealing it gives no token."],
+  ["o", `from werkzeug.security import check_password_hash, generate_password_hash
+a, b = generate_password_hash("drill"), generate_password_hash("drill")
+print(a == b, check_password_hash(a, "drill"), check_password_hash(a, "Drill"), a.split(":")[0])`, ["True True False sha256","False True True scrypt","True True False scrypt","False True False scrypt"], 3, "A random salt makes both hashes different, and still both fit.", {"lib":"Flask 3.1"}],
+  ["o", `tries = {}
+def allowed(key, now, limit=3, window=60):
+    times = [t for t in tries.get(key, []) if now - t < window]
+    if len(times) >= limit: return False
+    tries[key] = times + [now]
+    return True
+print([allowed("mia", t) for t in (0, 10, 20, 30, 61)], allowed("ben", 30))`, ["[True, True, True, False, True] True","[True, True, True, False, False] True","[True, True, True, True, True] True","[True, True, True, False, True] False"], 0, "At 61 the first attempt has left the window. Each account counts for itself."],
+  ["t", "What is stored in the session cookie of Flask, and what follows from that?", "The content of the session as JSON in base64, a time and a signature made with the SECRET_KEY. The server stores nothing. It follows that everybody who has the cookie can read it, so nothing secret belongs in it. Nobody can change it without the key. It is limited to about 4 KB. It cannot be called back: a copy is still valid after the logout, until it ends or the key changes. And two requests at the same time can overwrite each other’s changes. So I store only the number of the user and small things, and load everything else from the database."],
+  ["t", "Describe a complete and secure login in Flask.", "The form is protected by a CSRF token and by limits per account and address. I look for the member, and check the password with a slow hash, also with a dummy if the name is unknown; the message is always the same. After success I clear the session, store the number of the member and redirect with 303, to `next` only if it is a path on my own site. At each request a hook loads the member anew and checks whether they are active. The cookie is Secure, HttpOnly and SameSite Lax, and the key comes from the environment. For important actions I ask for the password again."],
+  ["t", "How do you log out a user on all devices?", "With Flask’s signed cookie alone it does not work, because the server remembers nothing. So something must be compared on the server. The simplest way is a random stamp in the row of the user which also stands in the session. In each request both are compared, and if I change the stamp, all the old cookies are worthless. Flask-Login supports this by returning the stamp in `get_id`. If single devices are to be ended, I need a table of sessions with a number per login, device and last use. Flask-Session with Redis is the third possibility: the content lies on the server and can be deleted."],
+  ["t", "Session cookie or token: what do you choose for what?", "For a website in the browser the session cookie: the browser sends it by itself, HttpOnly protects it from scripts, and the logout is simple; in return I need CSRF protection. For a phone app or scripts a token in the Authorization header, which knows no CSRF. For one server I take a random token whose hash stands in a table, because it can be called back at any time. JWTs I use when several services must check without a common database; then short lives and a stored refresh token. I do not put tokens into localStorage, because any foreign script can read them there."],
+  ["t", "What do you have to know about the SECRET_KEY?", "It signs sessions, flash messages, CSRF tokens and often reset links, so whoever knows it can be anybody. It must be long and random, comes from the environment or a secret store, and must be the same in all workers. If it is generated at the start, sessions break with each restart and jump between workers. A default value such as “dev” in the code is dangerous, since lists of such keys are tried out offline; I let the app stop if it is missing. For a planned change there is SECRET_KEY_FALLBACKS since Flask 3.1. After a leak I change it without a fallback, and everybody logs in again."],
+  ["t", "What is the difference between 401, 403 and 404 for protected things?", "401 means that I do not know who is asking, so a login could help; for browsers I redirect to the login page instead, for an API I return JSON. 403 means that I know the user, but they do not have this right, so logging in again changes nothing. 404 I use when even the existence should not be revealed, for example for the loan of another member: the query contains the owner and finds nothing. It is important that the check takes place at the object and not only at the page. A decorator for roles cannot know to whom a loan belongs."],
+  ["t", "Why should protected be the default, and how do you build that in Flask?", "If every view has to be protected separately, one will be forgotten sooner or later, and nobody notices that a page is open. If everything is closed, a forgotten mark leads to a complaint on the first day. In Flask I write a `before_request` for the app that finds the view function for the endpoint, looks for a mark such as `public`, and otherwise demands a user. Static files and the login page get the mark. A test goes through `app.url_map` and calls each address without a login; only addresses in a short list may answer with 200. So the list is reviewed with every change."],
+  ["t", "What is an open redirect, and why is it dangerous at the login?", "After the login the site forwards to the address in the parameter `next`. If it is not checked, an attacker sends a link to the genuine login page with a foreign target. The user sees the right address, logs in, and lands on a copied page that says the password was wrong and asks again. So I accept only paths on my own site: one slash at the beginning, not two, no backslash and no host. Or I store the target in the session instead of in the address. The same holds for logout pages and for the return address in OAuth, where only registered addresses are allowed."],
+  ["t", "How do you protect a login against automated guessing?", "With limits on several levels: few attempts per minute and account, a higher limit per address, and growing pauses. The counters lie in Redis so that all workers share them. I do not lock accounts permanently, because that could be misused against others. Passwords that appear in known leaks are refused when they are set. A second factor or passkeys make stolen passwords useless. I log failed attempts without the password and raise an alarm if there are unusually many. The message is the same for unknown names and wrong passwords, as are the times, and the same care applies to the page for resetting."],
+  ["t", "When do you store sessions on the server, and what does it cost?", "When I have to end them from outside, show a list of devices, store more than a few kilobytes, or when the content must not be readable. The cookie then contains only a random number. Flask-Session does this with Redis or a database without changing the code of the views. It costs a look into the store per request, and a new dependency: if Redis fails, nobody is logged in, so it needs to be available and must not throw away entries when memory is short. The number is created anew at the login against session fixation. For many sites a signed cookie plus a stamp in the user table is enough."],
+  ["c", "A signed cookie", "Write `dumps(data, key, now)` and `loads(cookie, keys, now, max_age)`. The cookie is `content.time.signature`: content is compact JSON in URL-safe base64 without `=`, time the whole seconds as decimal digits, signature the HMAC-SHA256 over `content.time` in URL-safe base64 without `=`. `key` and `keys` are bytes; `loads` accepts a signature by any of the `keys`. It returns the data, or `{}` if anything is wrong: damaged, changed, signed with an unknown key, older than `max_age` seconds, or from the future. Compare with `hmac.compare_digest`, and check the signature before you decode the content.", `import base64, hashlib, hmac, json
+
+def dumps(data, key, now):
+    return json.dumps(data)
+
+def loads(cookie, keys, now, max_age):
+    return json.loads(cookie)`, `c = dumps({"user": 5}, b"k1", 1000)
+content, t, s = c.split(".")
+assert t == "1000" and "=" not in c and base64.urlsafe_b64decode(content + "==") == b'{"user":5}'
+assert loads(c, [b"k1"], 1000, 60) == {"user": 5} == loads(c, [b"k1"], 1060, 60)
+assert loads(c, [b"k1"], 1061, 60) == {} and loads(c, [b"k1"], 999, 60) == {}
+assert loads(c, [b"k2", b"k1"], 1000, 60) == {"user": 5} and loads(c, [b"k2"], 1000, 60) == {} and loads(c, [], 1000, 60) == {}
+evil = base64.urlsafe_b64encode(b'{"user":1}').decode().rstrip("=")
+assert loads(f"{evil}.{t}.{s}", [b"k1"], 1000, 60) == {}
+assert loads(f"{content}.2000.{s}", [b"k1"], 2000, 60) == {}, "the time is signed too"
+for bad in ("", "a", "a.b", "a.b.c", "..", c + "x", c + ".x", "é.1.é", f"{content}.x.{s}"): assert loads(bad, [b"k1"], 1000, 60) == {}, bad
+big = {"b": ["ä", 1, None], "x": {"y": True}}; assert loads(dumps(big, b"k", 5), [b"k"], 5, 0) == big
+seen = []; real = json.loads
+json.loads = lambda x: seen.append(1) or real(x)
+loads(f"{evil}.{t}.{s}", [b"k1"], 1000, 60); json.loads = real; assert not seen, "first the signature, then the parser"`, `import base64, hashlib, hmac, json
+
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+def signature(text, key):
+    return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
+
+def dumps(data, key, now):
+    text = f"{b64(json.dumps(data, separators=(',', ':')).encode())}.{int(now)}"
+    return f"{text}.{signature(text, key)}"
+
+def loads(cookie, keys, now, max_age):
+    text, _, sent = cookie.rpartition(".")
+    if not any(hmac.compare_digest(signature(text, k).encode(), sent.encode()) for k in keys):
+        return {}
+    try:
+        content, time = text.split(".")
+        if not 0 <= now - int(time) <= max_age:
+            return {}
+        return json.loads(base64.urlsafe_b64decode(content + "=" * (-len(content) % 4)))
+    except ValueError:
+        return {}`],
+  ["c", "Closed by default", "Write the class `Gate(load)`; `load(id)` returns a dict `{\"name\", \"role\", \"active\"}` or None. `view(path, public=False, role=None)` is a decorator that registers a function `f(user)` and returns it unchanged. `handle(path, session)` returns `(status, body)`: 404 (body None) for an unknown path, for everybody. A public view is called with the user or None. Otherwise without a valid user: for paths that begin with `/api/` `(401, None)`, for others `(302, \"/login?next=\" + path)`. A user is valid if `session.get(\"user\")` leads to a member with `active` true; loaded anew in every request, at most once, and not at all without a number in the session. A wrong role gives `(403, None)`; the role \"admin\" may do everything. Otherwise `(200, f(user))`.", `class Gate:
+    def __init__(self, load):
+        self.load, self.views = load, {}
+    def view(self, path, public=False, role=None):
+        def deco(f): self.views[path] = f; return f
+        return deco
+    def handle(self, path, session):
+        return 200, self.views[path](self.load(session.get("user")))`, `M, calls = {5: {"name": "mia", "role": "member", "active": True}, 1: {"name": "zoe", "role": "admin", "active": True}}, []
+def load(id): calls.append(id); return M.get(id)
+g = Gate(load)
+@g.view("/", public=True)
+def home(u): return "hello " + (u["name"] if u else "stranger")
+@g.view("/loans")
+def loans(u): return "loans of " + u["name"]
+@g.view("/api/loans")
+def api(u): return u["name"]
+@g.view("/admin", role="staff")
+def admin(u): return "numbers"
+assert home(None) == "hello stranger", "the function stays as it is"
+assert g.handle("/", {}) == (200, "hello stranger") and calls == [], "nobody to load"
+assert g.handle("/", {"user": 5}) == (200, "hello mia") and calls == [5]
+assert g.handle("/loans", {}) == (302, "/login?next=/loans") and g.handle("/api/loans", {}) == (401, None)
+assert g.handle("/loans", {"user": 5}) == (200, "loans of mia") and g.handle("/admin", {"user": 5}) == (403, None)
+assert g.handle("/admin", {"user": 1}) == (200, "numbers") and g.handle("/admin", {}) == (302, "/login?next=/admin")
+assert g.handle("/nothing", {"user": 5}) == (404, None) == g.handle("/nothing", {})
+assert g.handle("/loans", {"user": 99})[0] == 302, "a deleted member with an old cookie"
+M[5]["active"] = False
+assert g.handle("/api/loans", {"user": 5}) == (401, None) and g.handle("/", {"user": 5}) == (200, "hello stranger")
+calls.clear(); g.handle("/admin", {"user": 1}); assert calls == [1], "one query per request"`, `class Gate:
+    def __init__(self, load):
+        self.load, self.views = load, {}
+
+    def view(self, path, public=False, role=None):
+        def deco(f):
+            self.views[path] = (f, public, role)
+            return f
+        return deco
+
+    def _user(self, session):
+        id = session.get("user")
+        user = self.load(id) if id is not None else None
+        return user if user and user["active"] else None
+
+    def handle(self, path, session):
+        if path not in self.views:
+            return 404, None
+        f, public, role = self.views[path]
+        user = self._user(session)
+        if not public:
+            if user is None:
+                return (401, None) if path.startswith("/api/") else (302, "/login?next=" + path)
+            if role is not None and user["role"] not in (role, "admin"):
+                return 403, None
+        return 200, f(user)`],
+  ["c", "Tokens for the app", "Write the class `Tokens(clock)`; `clock()` returns seconds. `create(member, days, scopes)` returns a new random token of at least 32 characters; in `self.rows` (a dict) only its SHA-256 value as hex may occur, never the token itself. `check(header, scope)` takes the content of the header `Authorization` (or None) and returns the member; it raises `Denied(401)` if the header is missing, does not begin with `Bearer ` (upper and lower case do not matter), the token is unknown or has ended, and `Denied(403)` if the scope is missing. `revoke(token)` and `revoke_all(member)` take effect at once and return how many were deleted. A token ends exactly when its time is over (`now >= end`).", `import hashlib, secrets
+
+class Denied(Exception): pass
+
+class Tokens:
+    def __init__(self, clock):
+        self.clock, self.rows = clock, {}
+    def create(self, member, days, scopes):
+        self.rows["token"] = member
+        return "token"
+    def check(self, header, scope):
+        return self.rows[header.split()[1]]
+    def revoke(self, token): return 0
+    def revoke_all(self, member): return 0`, `now = [0]
+t = Tokens(lambda: now[0])
+a = t.create("mia", 1, ["read"]); b = t.create("mia", 30, ["read", "lend"]); c = t.create("ben", 30, ["read"])
+assert len({a, b, c}) == 3 and min(map(len, (a, b, c))) >= 32
+assert a not in str(t.rows) and hashlib.sha256(a.encode()).hexdigest() in t.rows
+def status(header, scope="read"):
+    try: return t.check(header, scope)
+    except Denied as e: return e.args[0]
+assert status(f"Bearer {a}") == "mia" and status(f"bearer {c}") == "ben" and status(f"Bearer {b}", "lend") == "mia"
+assert status(f"Bearer {a}", "lend") == 403
+assert [status(h) for h in (None, "", "Bearer", "Bearer ", f"Basic {a}", a, "Bearer x")] == [401] * 7
+now[0] = 86399; assert status(f"Bearer {a}") == "mia"
+now[0] = 86400; assert status(f"Bearer {a}") == 401 and status(f"Bearer {a}", "lend") == 401 and status(f"Bearer {b}") == "mia"
+assert t.revoke(c) == 1 and t.revoke(c) == 0 and status(f"Bearer {c}") == 401
+d = t.create("mia", 1, []); assert status(f"Bearer {d}") == 403
+assert t.revoke_all("mia") >= 2 and status(f"Bearer {b}") == 401 and t.revoke_all("mia") == 0`, `import hashlib, secrets
+
+class Denied(Exception): pass
+
+class Tokens:
+    def __init__(self, clock):
+        self.clock, self.rows = clock, {}
+
+    @staticmethod
+    def _hash(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def create(self, member, days, scopes):
+        token = secrets.token_urlsafe(32)
+        self.rows[self._hash(token)] = (member, self.clock() + days * 86400, frozenset(scopes))
+        return token
+
+    def check(self, header, scope):
+        kind, _, token = (header or "").partition(" ")
+        row = self.rows.get(self._hash(token)) if kind.lower() == "bearer" else None
+        if row is None or self.clock() >= row[1]:
+            raise Denied(401)
+        if scope not in row[2]:
+            raise Denied(403)
+        return row[0]
+
+    def revoke(self, token):
+        return 1 if self.rows.pop(self._hash(token), None) else 0
+
+    def revoke_all(self, member):
+        mine = [h for h, row in self.rows.items() if row[0] == member]
+        for h in mine:
+            del self.rows[h]
+        return len(mine)`],
+],
+/* == end flask-auth == */
 };
