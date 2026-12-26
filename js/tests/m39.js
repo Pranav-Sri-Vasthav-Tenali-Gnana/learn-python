@@ -2274,257 +2274,6 @@ class QueryStats:
         return sorted(sql for sql, (c, _) in self.data.items() if c >= calls)`],
 ],
 /* == end bulk-performance == */
-/* == alembic-deep == */
-'alembic-deep': [
-  ["m", "What does `Base.metadata.create_all()` do with an existing table that lacks a column?", ["Nothing","It adds the column","It deletes and creates the table","It raises an error"], 0, "It only creates tables that are missing. For changes you need migrations."],
-  ["m", "How does Alembic know which migrations still have to run?", ["It compares the tables with the models","It reads the dates of the files","It reads the revision in the table `alembic_version` and follows the chain","It asks Git"], 2, "It believes the number and does not look at the tables."],
-  ["m", "What links the migration files with each other?", ["The file names","`down_revision`, which names the predecessor","The order in the folder","The time of creation"], 1, "So the names of the files do not matter."],
-  ["m", "An existing database without a history already fits the models. What do you do?", ["Delete it and run all migrations","Run `alembic upgrade head`","Write the tables into `env.py`","`alembic stamp head` writes the revision without running anything"], 3, "From then on new migrations are applied as usual."],
-  ["m", "Autogenerate suggests `op.drop_table(\"invoice\")`, but the model exists. What is the likely reason?", ["The module with the model is not imported in `env.py`","The table is empty","The database is locked","The name is too long"], 0, "Then the table is missing from `target_metadata` and looks superfluous."],
-  ["m", "What does autogenerate make of a renamed column?", ["`alter_column` with the new name","Nothing","`add_column` and `drop_column`","An error"], 2, "The data would be lost. Replace it by hand with `alter_column`."],
-  ["m", "Which change does autogenerate not find by default?", ["A new column","A changed `server_default`","A new index","A removed table"], 1, "For this `compare_server_default` has to be switched on. CHECK constraints are not compared either."],
-  ["m", "What is a `naming_convention` good for?", ["Shorter SQL","Nicer names for columns","Quicker migrations","Constraints have the same known name everywhere, so migrations can remove them"], 3, "Otherwise each database makes up a name."],
-  ["m", "“Multiple head revisions are present.” What happened?", ["Two migrations have the same predecessor","A migration ran twice","Two databases are connected","The version table has been deleted"], 0, "`alembic merge heads` joins them, or you hang one behind the other."],
-  ["m", "What does the file made by `alembic merge heads` contain?", ["The operations of both branches again","A copy of the tables","Two predecessors and an empty `upgrade`","A new version table"], 2, "It only joins the ends of the history."],
-  ["m", "A migration breaks off at its second step in MySQL. What is the state?", ["Everything is undone","The first step remains, the version is still the old one","The version is the new one","The table is locked for good"], 1, "DDL commits at once there. In PostgreSQL all would be undone."],
-  ["m", "Why should a migration not import your models?", ["It would be too slow","Models cannot be imported","Alembic forbids it","Models go on changing, but the migration must also run later in the same way"], 3, "Describe the needed columns with `sa.table` in the file."],
-  ["m", "How do you fill a new column in a table with 50 million rows?", ["With a job in portions that can be stopped and continued","With one `UPDATE` in the migration","With `create_all`","With a loop over all objects in a single transaction"], 0, "One `UPDATE` would lock all rows and run for a long time."],
-  ["m", "Why can you not simply rename a column during operation?", ["The database does not allow it","It takes too long","During the deployment old and new code run at the same time, and one of them uses the wrong name","Indexes would be lost"], 2, "So the change is divided into several compatible steps."],
-  ["m", "What is the right order for “expand and contract”?", ["Remove, add, copy, switch","Add, write both, copy, switch reading, remove","Copy, add, remove, switch","Switch, add, copy, remove"], 1, "After each step the version before and the one after work."],
-  ["m", "Why can a very short `ALTER TABLE` stop a PostgreSQL service?", ["It rewrites the whole table","It deletes the cache","It closes all connections","It waits for a long query, and all new queries queue up behind it"], 3, "`SET lock_timeout` lets it give up after a short time."],
-  ["m", "What does `batch_alter_table` do on SQLite?", ["It makes a new table, copies the rows and swaps the names","It collects several migrations","It runs the changes in parallel","It locks the database"], 0, "SQLite cannot change a type or add a constraint directly."],
-  ["m", "What does a `downgrade` after `drop_column` bring back?", ["Column and data","Nothing","The column, but without data","Only the data"], 2, "In operation you usually repair forwards with a new migration."],
-  ["m", "Who should run the migrations in production?", ["Each server when it starts","One separate step of the deployment, before the new version starts","The first request","Each developer from their machine"], 1, "Otherwise eight servers start eight migrations at the same time."],
-  ["m", "What does `alembic check` test?", ["The syntax of the files","The speed of the migrations","Whether the server is reachable","Whether autogenerate would find a difference between models and database"], 3, "In CI it catches a forgotten migration."],
-  ["o", `chain = {"a1": None, "b1": "a1", "c1": "b1"}
-def upgrade(current):
-    path, rev = [], "c1"
-    while rev != current:
-        path.append(rev)
-        rev = chain[rev]
-    return path[::-1]
-print(upgrade(None), upgrade("a1"), upgrade("c1"))`, ["['a1', 'b1', 'c1'] ['b1', 'c1'] []","['c1', 'b1', 'a1'] ['c1', 'b1'] []","['a1', 'b1', 'c1'] ['a1', 'b1', 'c1'] ['c1']","['a1', 'b1', 'c1'] ['b1', 'c1'] ['c1']"], 0, "From the head back to the current revision, then forwards."],
-  ["o", `down = {"a": (), "b": ("a",), "c": ("a",), "d": ("b", "c"), "e": ("b",)}
-heads = set(down) - {p for ps in down.values() for p in ps}
-print(sorted(heads))`, ["['d']","['a']","['d', 'e']","['b', 'c']"], 2, "A head is a revision that is nobody's predecessor."],
-  ["o", `db = {"id", "name", "level"}
-model = {"id", "full_name", "level"}
-print([f"add {c}" for c in sorted(model - db)] + [f"drop {c}" for c in sorted(db - model)])`, ["['rename name']","['add full_name', 'drop name']","['add full_name']","[]"], 1, "Two sets know nothing about a renaming. Autogenerate sees the same."],
-  ["o", `import sqlite3
-c = sqlite3.connect(":memory:")
-c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY, name TEXT)")
-c.execute("INSERT INTO m (name) VALUES ('Ann')")
-c.execute("ALTER TABLE m RENAME COLUMN name TO full_name")
-print(c.execute("SELECT full_name FROM m").fetchone(), end=" ")
-c.execute("ALTER TABLE m DROP COLUMN full_name")
-c.execute("ALTER TABLE m ADD COLUMN full_name TEXT")
-print(c.execute("SELECT full_name FROM m").fetchone())`, ["('Ann',) ('Ann',)","(None,) (None,)","('Ann',) (None,)","(None,) ('Ann',)"], 2, "Renaming keeps the data; removing and adding does not."],
-  ["o", `import sqlite3
-c = sqlite3.connect(":memory:")
-c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY)")
-c.executemany("INSERT INTO m VALUES (?)", [(1,), (2,)])
-c.execute("ALTER TABLE m ADD COLUMN level INTEGER DEFAULT 3")
-c.execute("ALTER TABLE m ADD COLUMN note TEXT")
-print(c.execute("SELECT * FROM m").fetchall())`, ["[(1, None, None), (2, None, None)]","[(1,), (2,)]","[(1, 3, ''), (2, 3, '')]","[(1, 3, None), (2, 3, None)]"], 3, "Existing rows get the default, or NULL without one."],
-  ["o", `import sqlite3
-c = sqlite3.connect(":memory:")
-c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY, a, b)")
-c.executemany("INSERT INTO m (a) VALUES (?)", [(i,) for i in range(10)])
-n = 0
-while c.execute("UPDATE m SET b = a WHERE id IN (SELECT id FROM m WHERE b IS NULL LIMIT 4)").rowcount:
-    n += 1
-print(n)`, ["3","2","4","10"], 0, "4 + 4 + 2 rows; the next pass finds nothing and ends the loop."],
-  ["o", `import sqlite3
-c = sqlite3.connect(":memory:")
-c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY, old, new)")
-def v1(x): c.execute("INSERT INTO m (old) VALUES (?)", (x,))
-def v2(x): c.execute("INSERT INTO m (old, new) VALUES (?, ?)", (x, x))
-v1("a")
-c.execute("UPDATE m SET new = old")
-v2("b"); v1("c")
-print([n for (n,) in c.execute("SELECT new FROM m ORDER BY id")])`, ["['a', 'b', 'c']","[None, 'b', None]","['a', 'b', None]","['a', 'b', '']"], 2, "Version 1 still ran after the copying. First all servers must write both, then copy."],
-  ["o", `servers = ["v1", "v1", "v1"]
-seen = []
-for i in range(3):
-    servers[i] = "v2"
-    seen.append(len(set(servers)))
-print(seen)`, ["[1, 1, 1]","[2, 2, 1]","[2, 2, 2]","[1, 2, 1]"], 1, "During a rolling deployment two versions work at the same time."],
-  ["o", `from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from sqlalchemy import Column, Integer, create_engine, inspect
-e = create_engine("sqlite://")
-with e.begin() as conn:
-    op = Operations(MigrationContext.configure(conn))
-    op.create_table("m", Column("id", Integer, primary_key=True))
-    op.add_column("m", Column("level", Integer))
-    op.alter_column("m", "level", new_column_name="grade")
-    print([c["name"] for c in inspect(conn).get_columns("m")])`, ["['id', 'level']","['id', 'level', 'grade']","['id']","['id', 'grade']"], 3, "`new_column_name` renames the column.", {"lib":"Alembic"}],
-  ["o", `from alembic.autogenerate import compare_metadata
-from alembic.migration import MigrationContext
-from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine
-e = create_engine("sqlite://")
-a = MetaData(); Table("m", a, Column("id", Integer, primary_key=True), Column("name", String))
-b = MetaData(); Table("m", b, Column("id", Integer, primary_key=True), Column("full_name", String))
-with e.connect() as conn:
-    a.create_all(conn)
-    print([d[0] for d in compare_metadata(MigrationContext.configure(conn), b)])`, ["['modify_name']","['add_column', 'remove_column']","[]","['remove_table', 'add_table']"], 1, "A new name is not recognised as such.", {"lib":"Alembic"}],
-  ["o", `from alembic.autogenerate import compare_metadata
-from alembic.migration import MigrationContext
-from sqlalchemy import CheckConstraint, Column, Integer, MetaData, Table, create_engine
-e = create_engine("sqlite://")
-a = MetaData(); Table("m", a, Column("n", Integer))
-b = MetaData(); Table("m", b, Column("n", Integer), CheckConstraint("n > 0", name="positive"))
-with e.connect() as conn:
-    a.create_all(conn)
-    print(compare_metadata(MigrationContext.configure(conn), b))`, ["[]","['add_constraint']","['positive']","[('add_column', 'n')]"], 0, "CHECK constraints are not compared. You have to write this migration by hand.", {"lib":"Alembic"}],
-  ["o", `from sqlalchemy import Column, Integer, MetaData, Table, UniqueConstraint, create_engine
-from sqlalchemy.schema import CreateTable
-m = MetaData(naming_convention={"uq": "uq_%(table_name)s_%(column_0_name)s"})
-t = Table("gym", m, Column("code", Integer), UniqueConstraint("code"))
-print("uq_gym_code" in str(CreateTable(t)), "uq_gym_code" in str(CreateTable(Table("gym", MetaData(), Column("code", Integer), UniqueConstraint("code")))))`, ["True True","False False","True False","False True"], 2, "With the convention each constraint gets a fixed name.", {"lib":"SQLAlchemy 2"}],
-  ["t", "How do you rename a column without downtime?", "One step is not enough, because during the deployment old and new code run at the same time. So I first add the new column, nullable. Then I deploy code that writes both and reads the old one. When it runs everywhere, a job copies the old rows in portions. Then comes code that reads the new column but still writes both, so that I can go back. After that code that knows only the new one, and at the end a migration that removes the old column. For an internal tool I would rather announce a short pause."],
-  ["t", "What can autogenerate do, and what not?", "It compares the database with the metadata and writes added and removed tables and columns, nullable, indexes, unique constraints, foreign keys and types. It cannot recognise renames, it makes a drop and an add of them, which loses data. CHECK constraints, triggers, views, new enum values and server defaults without a switch are not found. If a model is not imported, it suggests removing its table. So the file is a draft: I read each line, and in CI alembic check makes sure that nothing is missing."],
-  ["t", "Two branches each contain a migration. What happens after the merge in Git?", "Git finds no conflict, because they are different files, but both have the same down_revision, so there are two heads, and upgrade head fails. I either make a merge revision with both as predecessors, or change the down_revision of the file that has not run anywhere yet, so that the history remains a line. More important is whether the contents fit together, for example if both change the same table. A CI test that there is exactly one head finds this before the deployment."],
-  ["t", "How do you handle large amounts of data in a migration?", "I separate schema and data. The migration adds the column, nullable, which is quick. The filling is done by a job in portions of some thousand rows by key, each with its own commit, with small pauses if needed, so that locks stay short and replicas keep up. It only touches rows that are not filled yet, so it can be stopped and started again. New rows are filled by the application itself. When nothing is empty any more, a later migration sets NOT NULL. A single UPDATE is only for small tables."],
-  ["t", "Which migrations are dangerous in PostgreSQL because of locks?", "ALTER TABLE needs an exclusive lock and waits for running queries, and all new ones wait behind it, so I set lock_timeout and repeat the attempt. CREATE INDEX blocks writing, so I use CONCURRENTLY outside a transaction, in an autocommit block. SET NOT NULL and new foreign keys check all rows; it is better to add the constraint with NOT VALID and validate it afterwards. Changing a type often rewrites the table. Adding a nullable column or one with a constant default is quick."],
-  ["t", "Why should a migration not use the ORM models of the application?", "The model shows the newest state, the migration works on a certain older one. If someone builds a new database in a year, the file runs at a point where later columns do not exist yet, and a select of the model asks for them and fails. Validators or events of the class may also have changed, so the result would be another one than before. So I describe the few columns I need with sa.table and sa.column within the file and use core statements. Then the file is finished once and for all."],
-  ["t", "How do you test migrations?", "In CI a fresh database of the same kind as in production goes from empty to head, and then alembic check compares it with the models. A further test makes sure that there is exactly one head. For migrations with data I upgrade to the revision before, insert rows with the odd cases, run the step and check the result. If downgrades are to be used, I test up, down and up again. For large tables I try it on a copy of production and measure time and locks. SQLite does not replace PostgreSQL here."],
-  ["t", "What do you think of `downgrade` in production?", "It is useful while developing and forces me to think about the way back. In production it is seldom the solution: removed data do not come back, and what was entered since then may get lost. So I keep changes compatible, with expand and contract, and the old code can be deployed again without touching the database. Errors in the schema I repair with a new migration. If a step cannot be undone, downgrade raises an error that says so, and before such a step there is a backup that has been tested."],
-  ["t", "When and where do you run migrations in a deployment?", "As a separate step, once, before the new version starts, for example as a job in the pipeline or in Kubernetes. If it fails, the deployment stops and the old version goes on running. Not at the start of the application, because several instances would begin at the same time and a slow migration would look like a failed start. Because the old code still runs after the migration, the change has to be compatible with it. Removing steps run only after the deployment, when no old instance is left."],
-  ["t", "A migration broke off in the middle. How do you proceed?", "First I find out what is really there: alembic current shows the stored revision, and I look at the tables themselves. In PostgreSQL the DDL belongs to the transaction, so usually everything has been undone, except for commands in an autocommit block, such as an invalid index that I have to drop. In MySQL the finished steps remain, so I either undo them by hand or complete the rest and stamp the revision. Then I correct the file, divide it into smaller ones, and test it on a copy."],
-  ["c", "Which files have to run?", "A dictionary contains the migrations: `{revision: down_revision}`, where the predecessor is `None`, a string, or a tuple of several (merge). Write `plan(migrations, current)`, where `current` is the **set** of revisions stored in the database (empty for a new one). The result is the list of revisions still to be run, predecessors always before successors; if several are possible, the alphabetically smallest first. If there is more than one head, raise `ValueError` with all heads in the text, in alphabetical order. If `current` contains an unknown revision, raise `LookupError`. What lies behind a stored revision has already run.", `def plan(migrations, current):
-    return sorted(r for r in migrations if r not in current)`, `line = {"z": None, "b": "z", "a": "b"}
-assert plan(line, set()) == ["z", "b", "a"]
-assert plan(line, {"b"}) == ["a"], "z lies behind b and has already run"
-assert plan(line, {"a"}) == []
-branch = {"r": None, "x": "r", "w": "r", "x2": "x", "m": ("w", "x2"), "n": "m"}
-assert plan(branch, set()) == ["r", "w", "x", "x2", "m", "n"]
-assert plan(branch, {"w"}) == ["x", "x2", "m", "n"]
-assert plan(branch, {"w", "x"}) == ["x2", "m", "n"]
-assert plan(branch, {"m"}) == ["n"]
-try:
-    plan({"r": None, "q": "r", "p": "r"}, set())
-except ValueError as e:
-    assert str(e).index("p") < str(e).rindex("q")
-else:
-    raise AssertionError("two heads: ValueError")
-try:
-    plan(line, {"old"})
-except LookupError:
-    pass
-else:
-    raise AssertionError("LookupError expected")
-assert plan({}, set()) == []`, `def plan(migrations, current):
-    parents = {r: () if d is None else (d,) if isinstance(d, str) else tuple(d) for r, d in migrations.items()}
-    unknown = set(current) - set(parents)
-    if unknown:
-        raise LookupError(f"unknown revision {sorted(unknown)}")
-    heads = sorted(set(parents) - {p for ps in parents.values() for p in ps})
-    if len(heads) > 1:
-        raise ValueError(f"several heads: {', '.join(heads)}")
-    done, todo = set(), list(current)
-    while todo:                                      # everything behind the stored ones
-        r = todo.pop()
-        if r not in done:
-            done.add(r)
-            todo += parents[r]
-    result = []
-    while len(done) < len(parents):
-        r = min(r for r in parents if r not in done and all(p in done for p in parents[r]))
-        done.add(r)
-        result.append(r)
-    return result`],
-  ["c", "A backfill that can be stopped", "The table `member(id, name, first, last)` in a `sqlite3` database got the new columns `first` and `last`, still `NULL`. Write `backfill(conn, size, stop=lambda: False)`: it works through the rows with `last IS NULL` in portions of at most `size` rows, in the order of the key, with a `commit` after each portion. Before each portion it asks `stop()` and ends if that is true. White space at the ends and double spaces are removed. The last word becomes `last`, the rest `first`; with a single word `first` is `\"\"`; an empty or missing name gives `\"\"` for both. Rows that have already been filled stay untouched. The number of rows changed is returned.", `def backfill(conn, size, stop=lambda: False):
-    rows = conn.execute("SELECT id, name FROM member").fetchall()
-    for id, name in rows:
-        first, last = name.split(" ")
-        conn.execute("UPDATE member SET first = ?, last = ? WHERE id = ?", (first, last, id))
-    conn.commit()
-    return len(rows)`, `import sqlite3
-class Conn(sqlite3.Connection):
-    commits = 0
-    def commit(self):
-        self.commits += 1
-        super().commit()
-def fresh():
-    c = sqlite3.connect(":memory:", factory=Conn)
-    c.execute("CREATE TABLE member (id INTEGER PRIMARY KEY, name TEXT, first TEXT, last TEXT)")
-    c.executemany("INSERT INTO member (name, first, last) VALUES (?, ?, ?)", [
-        ("Ann Bell", None, None), ("  Mary  Ann   Lee ", None, None), ("Cher", None, None), ("", None, None), (None, None, None),
-        ("Old Entry", "Already", "Done"), ("Uwe Öz", None, None)])
-    sqlite3.Connection.commit(c)
-    return c
-want = [("Ann", "Bell"), ("Mary Ann", "Lee"), ("", "Cher"), ("", ""), ("", ""), ("Already", "Done"), ("Uwe", "Öz")]
-c = fresh()
-assert backfill(c, 2) == 6
-assert c.execute("SELECT first, last FROM member ORDER BY id").fetchall() == want
-assert c.commits == 3, f"{c.commits} commits"
-assert backfill(c, 2) == 0, "a second run changes nothing"
-c = fresh()
-answers = iter([False, False, True])
-assert backfill(c, 2, lambda: next(answers)) == 4
-c.rollback()
-assert c.execute("SELECT count(*) FROM member WHERE last IS NULL").fetchone() == (2,), "the first four are committed"
-assert c.execute("SELECT last FROM member WHERE id = 7").fetchone() == (None,)
-assert backfill(c, 100) == 2
-assert c.execute("SELECT first, last FROM member ORDER BY id").fetchall() == want`, `def backfill(conn, size, stop=lambda: False):
-    changed = 0
-    while not stop():
-        rows = conn.execute("SELECT id, name FROM member WHERE last IS NULL ORDER BY id LIMIT ?", (size,)).fetchall()
-        if not rows:
-            break
-        values = []
-        for id, name in rows:
-            words = (name or "").split()
-            values.append((" ".join(words[:-1]), words[-1] if words else "", id))
-        conn.executemany("UPDATE member SET first = ?, last = ? WHERE id = ?", values)
-        conn.commit()
-        changed += len(rows)
-    return changed`],
-  ["c", "Check a draft", "Write `dangers(engine, metadata)`. It uses `compare_metadata` from Alembic and returns a sorted list of texts with the changes that would lose data: `\"drop table X\"` for a table that is missing from the models, `\"drop column X.Y\"` for a column, and, if in one table **exactly one** column is removed and **exactly one** of the same type class is added, `\"rename? X.old -> X.new\"` instead of `\"drop column …\"`. The table `alembic_version` is ignored. Harmless changes, such as new tables, do not appear.", `def dangers(engine, metadata):
-    with engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), metadata)
-    return sorted(d[0] for d in diff)`, `from alembic.autogenerate import compare_metadata
-from alembic.migration import MigrationContext
-from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine
-globals().update(compare_metadata=compare_metadata, MigrationContext=MigrationContext)
-def T(meta, name, /, **cols):
-    Table(name, meta, Column("id", Integer, primary_key=True), *(Column(c, t) for c, t in cols.items()))
-engine = create_engine("sqlite://")
-old, new = MetaData(), MetaData()
-T(old, "alembic_version", version_num=String(32))
-T(old, "member", name=String(50), level=Integer); T(new, "member", full_name=String(50), level=Integer)
-T(old, "course", title=String(50), a=Integer); T(new, "course", b=Integer)
-T(old, "room", size=Integer); T(new, "room", colour=String(9))
-T(old, "invoice", total=Integer)
-T(new, "coach", name=String(50))
-T(old, "same", x=Integer); T(new, "same", x=Integer, y=Integer)
-with engine.begin() as c:
-    old.create_all(c)
-got = dangers(engine, new)
-assert got == ["drop column course.a", "drop column course.title", "drop column room.size", "drop table invoice", "rename? member.name -> member.full_name"], got
-assert dangers(engine, old) == []`, `from collections import defaultdict
-from alembic.autogenerate import compare_metadata
-from alembic.migration import MigrationContext
-
-def dangers(engine, metadata):
-    with engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), metadata)
-    result, added, removed = [], defaultdict(list), defaultdict(list)
-    for d in diff:
-        if d[0] == "remove_table" and d[1].name != "alembic_version":
-            result.append(f"drop table {d[1].name}")
-        elif d[0] in ("add_column", "remove_column"):
-            (added if d[0] == "add_column" else removed)[d[2]].append(d[3])
-    for table, gone in removed.items():
-        new = added[table]
-        if len(gone) == len(new) == 1 and gone[0].type._type_affinity is new[0].type._type_affinity:
-            result.append(f"rename? {table}.{gone[0].name} -> {table}.{new[0].name}")
-        else:
-            result += [f"drop column {table}.{c.name}" for c in gone]
-    return sorted(result)`, {"lib":"Alembic"}],
-],
-/* == end alembic-deep == */
 /* == repository-unit-of-work == */
 'repository-unit-of-work': [
   ["m", "Who should commit in a web application?", ["Each repository method","The model","The edge, once per request","The test"], 2, "One job, one transaction, visible in one place."],
@@ -3238,4 +2987,255 @@ await main()`, `async def pay(new_session, service, order_id):
     return status`],
 ],
 /* == end sqlalchemy-async == */
+/* == alembic-deep == */
+'alembic-deep': [
+  ["m", "What does `Base.metadata.create_all()` do with an existing table that lacks a column?", ["Nothing","It adds the column","It deletes and creates the table","It raises an error"], 0, "It only creates tables that are missing. For changes you need migrations."],
+  ["m", "How does Alembic know which migrations still have to run?", ["It compares the tables with the models","It reads the dates of the files","It reads the revision in the table `alembic_version` and follows the chain","It asks Git"], 2, "It believes the number and does not look at the tables."],
+  ["m", "What links the migration files with each other?", ["The file names","`down_revision`, which names the predecessor","The order in the folder","The time of creation"], 1, "So the names of the files do not matter."],
+  ["m", "An existing database without a history already fits the models. What do you do?", ["Delete it and run all migrations","Run `alembic upgrade head`","Write the tables into `env.py`","`alembic stamp head` writes the revision without running anything"], 3, "From then on new migrations are applied as usual."],
+  ["m", "Autogenerate suggests `op.drop_table(\"invoice\")`, but the model exists. What is the likely reason?", ["The module with the model is not imported in `env.py`","The table is empty","The database is locked","The name is too long"], 0, "Then the table is missing from `target_metadata` and looks superfluous."],
+  ["m", "What does autogenerate make of a renamed column?", ["`alter_column` with the new name","Nothing","`add_column` and `drop_column`","An error"], 2, "The data would be lost. Replace it by hand with `alter_column`."],
+  ["m", "Which change does autogenerate not find by default?", ["A new column","A changed `server_default`","A new index","A removed table"], 1, "For this `compare_server_default` has to be switched on. CHECK constraints are not compared either."],
+  ["m", "What is a `naming_convention` good for?", ["Shorter SQL","Nicer names for columns","Quicker migrations","Constraints have the same known name everywhere, so migrations can remove them"], 3, "Otherwise each database makes up a name."],
+  ["m", "“Multiple head revisions are present.” What happened?", ["Two migrations have the same predecessor","A migration ran twice","Two databases are connected","The version table has been deleted"], 0, "`alembic merge heads` joins them, or you hang one behind the other."],
+  ["m", "What does the file made by `alembic merge heads` contain?", ["The operations of both branches again","A copy of the tables","Two predecessors and an empty `upgrade`","A new version table"], 2, "It only joins the ends of the history."],
+  ["m", "A migration breaks off at its second step in MySQL. What is the state?", ["Everything is undone","The first step remains, the version is still the old one","The version is the new one","The table is locked for good"], 1, "DDL commits at once there. In PostgreSQL all would be undone."],
+  ["m", "Why should a migration not import your models?", ["It would be too slow","Models cannot be imported","Alembic forbids it","Models go on changing, but the migration must also run later in the same way"], 3, "Describe the needed columns with `sa.table` in the file."],
+  ["m", "How do you fill a new column in a table with 50 million rows?", ["With a job in portions that can be stopped and continued","With one `UPDATE` in the migration","With `create_all`","With a loop over all objects in a single transaction"], 0, "One `UPDATE` would lock all rows and run for a long time."],
+  ["m", "Why can you not simply rename a column during operation?", ["The database does not allow it","It takes too long","During the deployment old and new code run at the same time, and one of them uses the wrong name","Indexes would be lost"], 2, "So the change is divided into several compatible steps."],
+  ["m", "What is the right order for “expand and contract”?", ["Remove, add, copy, switch","Add, write both, copy, switch reading, remove","Copy, add, remove, switch","Switch, add, copy, remove"], 1, "After each step the version before and the one after work."],
+  ["m", "Why can a very short `ALTER TABLE` stop a PostgreSQL service?", ["It rewrites the whole table","It deletes the cache","It closes all connections","It waits for a long query, and all new queries queue up behind it"], 3, "`SET lock_timeout` lets it give up after a short time."],
+  ["m", "What does `batch_alter_table` do on SQLite?", ["It makes a new table, copies the rows and swaps the names","It collects several migrations","It runs the changes in parallel","It locks the database"], 0, "SQLite cannot change a type or add a constraint directly."],
+  ["m", "What does a `downgrade` after `drop_column` bring back?", ["Column and data","Nothing","The column, but without data","Only the data"], 2, "In operation you usually repair forwards with a new migration."],
+  ["m", "Who should run the migrations in production?", ["Each server when it starts","One separate step of the deployment, before the new version starts","The first request","Each developer from their machine"], 1, "Otherwise eight servers start eight migrations at the same time."],
+  ["m", "What does `alembic check` test?", ["The syntax of the files","The speed of the migrations","Whether the server is reachable","Whether autogenerate would find a difference between models and database"], 3, "In CI it catches a forgotten migration."],
+  ["o", `chain = {"a1": None, "b1": "a1", "c1": "b1"}
+def upgrade(current):
+    path, rev = [], "c1"
+    while rev != current:
+        path.append(rev)
+        rev = chain[rev]
+    return path[::-1]
+print(upgrade(None), upgrade("a1"), upgrade("c1"))`, ["['a1', 'b1', 'c1'] ['b1', 'c1'] []","['c1', 'b1', 'a1'] ['c1', 'b1'] []","['a1', 'b1', 'c1'] ['a1', 'b1', 'c1'] ['c1']","['a1', 'b1', 'c1'] ['b1', 'c1'] ['c1']"], 0, "From the head back to the current revision, then forwards."],
+  ["o", `down = {"a": (), "b": ("a",), "c": ("a",), "d": ("b", "c"), "e": ("b",)}
+heads = set(down) - {p for ps in down.values() for p in ps}
+print(sorted(heads))`, ["['d']","['a']","['d', 'e']","['b', 'c']"], 2, "A head is a revision that is nobody's predecessor."],
+  ["o", `db = {"id", "name", "level"}
+model = {"id", "full_name", "level"}
+print([f"add {c}" for c in sorted(model - db)] + [f"drop {c}" for c in sorted(db - model)])`, ["['rename name']","['add full_name', 'drop name']","['add full_name']","[]"], 1, "Two sets know nothing about a renaming. Autogenerate sees the same."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY, name TEXT)")
+c.execute("INSERT INTO m (name) VALUES ('Ann')")
+c.execute("ALTER TABLE m RENAME COLUMN name TO full_name")
+print(c.execute("SELECT full_name FROM m").fetchone(), end=" ")
+c.execute("ALTER TABLE m DROP COLUMN full_name")
+c.execute("ALTER TABLE m ADD COLUMN full_name TEXT")
+print(c.execute("SELECT full_name FROM m").fetchone())`, ["('Ann',) ('Ann',)","(None,) (None,)","('Ann',) (None,)","(None,) ('Ann',)"], 2, "Renaming keeps the data; removing and adding does not."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY)")
+c.executemany("INSERT INTO m VALUES (?)", [(1,), (2,)])
+c.execute("ALTER TABLE m ADD COLUMN level INTEGER DEFAULT 3")
+c.execute("ALTER TABLE m ADD COLUMN note TEXT")
+print(c.execute("SELECT * FROM m").fetchall())`, ["[(1, None, None), (2, None, None)]","[(1,), (2,)]","[(1, 3, ''), (2, 3, '')]","[(1, 3, None), (2, 3, None)]"], 3, "Existing rows get the default, or NULL without one."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY, a, b)")
+c.executemany("INSERT INTO m (a) VALUES (?)", [(i,) for i in range(10)])
+n = 0
+while c.execute("UPDATE m SET b = a WHERE id IN (SELECT id FROM m WHERE b IS NULL LIMIT 4)").rowcount:
+    n += 1
+print(n)`, ["3","2","4","10"], 0, "4 + 4 + 2 rows; the next pass finds nothing and ends the loop."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE m (id INTEGER PRIMARY KEY, old, new)")
+def v1(x): c.execute("INSERT INTO m (old) VALUES (?)", (x,))
+def v2(x): c.execute("INSERT INTO m (old, new) VALUES (?, ?)", (x, x))
+v1("a")
+c.execute("UPDATE m SET new = old")
+v2("b"); v1("c")
+print([n for (n,) in c.execute("SELECT new FROM m ORDER BY id")])`, ["['a', 'b', 'c']","[None, 'b', None]","['a', 'b', None]","['a', 'b', '']"], 2, "Version 1 still ran after the copying. First all servers must write both, then copy."],
+  ["o", `servers = ["v1", "v1", "v1"]
+seen = []
+for i in range(3):
+    servers[i] = "v2"
+    seen.append(len(set(servers)))
+print(seen)`, ["[1, 1, 1]","[2, 2, 1]","[2, 2, 2]","[1, 2, 1]"], 1, "During a rolling deployment two versions work at the same time."],
+  ["o", `from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from sqlalchemy import Column, Integer, create_engine, inspect
+e = create_engine("sqlite://")
+with e.begin() as conn:
+    op = Operations(MigrationContext.configure(conn))
+    op.create_table("m", Column("id", Integer, primary_key=True))
+    op.add_column("m", Column("level", Integer))
+    op.alter_column("m", "level", new_column_name="grade")
+    print([c["name"] for c in inspect(conn).get_columns("m")])`, ["['id', 'level']","['id', 'level', 'grade']","['id']","['id', 'grade']"], 3, "`new_column_name` renames the column.", {"lib":"Alembic"}],
+  ["o", `from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine
+e = create_engine("sqlite://")
+a = MetaData(); Table("m", a, Column("id", Integer, primary_key=True), Column("name", String))
+b = MetaData(); Table("m", b, Column("id", Integer, primary_key=True), Column("full_name", String))
+with e.connect() as conn:
+    a.create_all(conn)
+    print([d[0] for d in compare_metadata(MigrationContext.configure(conn), b)])`, ["['modify_name']","['add_column', 'remove_column']","[]","['remove_table', 'add_table']"], 1, "A new name is not recognised as such.", {"lib":"Alembic"}],
+  ["o", `from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import CheckConstraint, Column, Integer, MetaData, Table, create_engine
+e = create_engine("sqlite://")
+a = MetaData(); Table("m", a, Column("n", Integer))
+b = MetaData(); Table("m", b, Column("n", Integer), CheckConstraint("n > 0", name="positive"))
+with e.connect() as conn:
+    a.create_all(conn)
+    print(compare_metadata(MigrationContext.configure(conn), b))`, ["[]","['add_constraint']","['positive']","[('add_column', 'n')]"], 0, "CHECK constraints are not compared. You have to write this migration by hand.", {"lib":"Alembic"}],
+  ["o", `from sqlalchemy import Column, Integer, MetaData, Table, UniqueConstraint, create_engine
+from sqlalchemy.schema import CreateTable
+m = MetaData(naming_convention={"uq": "uq_%(table_name)s_%(column_0_name)s"})
+t = Table("gym", m, Column("code", Integer), UniqueConstraint("code"))
+print("uq_gym_code" in str(CreateTable(t)), "uq_gym_code" in str(CreateTable(Table("gym", MetaData(), Column("code", Integer), UniqueConstraint("code")))))`, ["True True","False False","True False","False True"], 2, "With the convention each constraint gets a fixed name.", {"lib":"SQLAlchemy 2"}],
+  ["t", "How do you rename a column without downtime?", "One step is not enough, because during the deployment old and new code run at the same time. So I first add the new column, nullable. Then I deploy code that writes both and reads the old one. When it runs everywhere, a job copies the old rows in portions. Then comes code that reads the new column but still writes both, so that I can go back. After that code that knows only the new one, and at the end a migration that removes the old column. For an internal tool I would rather announce a short pause."],
+  ["t", "What can autogenerate do, and what not?", "It compares the database with the metadata and writes added and removed tables and columns, nullable, indexes, unique constraints, foreign keys and types. It cannot recognise renames, it makes a drop and an add of them, which loses data. CHECK constraints, triggers, views, new enum values and server defaults without a switch are not found. If a model is not imported, it suggests removing its table. So the file is a draft: I read each line, and in CI alembic check makes sure that nothing is missing."],
+  ["t", "Two branches each contain a migration. What happens after the merge in Git?", "Git finds no conflict, because they are different files, but both have the same down_revision, so there are two heads, and upgrade head fails. I either make a merge revision with both as predecessors, or change the down_revision of the file that has not run anywhere yet, so that the history remains a line. More important is whether the contents fit together, for example if both change the same table. A CI test that there is exactly one head finds this before the deployment."],
+  ["t", "How do you handle large amounts of data in a migration?", "I separate schema and data. The migration adds the column, nullable, which is quick. The filling is done by a job in portions of some thousand rows by key, each with its own commit, with small pauses if needed, so that locks stay short and replicas keep up. It only touches rows that are not filled yet, so it can be stopped and started again. New rows are filled by the application itself. When nothing is empty any more, a later migration sets NOT NULL. A single UPDATE is only for small tables."],
+  ["t", "Which migrations are dangerous in PostgreSQL because of locks?", "ALTER TABLE needs an exclusive lock and waits for running queries, and all new ones wait behind it, so I set lock_timeout and repeat the attempt. CREATE INDEX blocks writing, so I use CONCURRENTLY outside a transaction, in an autocommit block. SET NOT NULL and new foreign keys check all rows; it is better to add the constraint with NOT VALID and validate it afterwards. Changing a type often rewrites the table. Adding a nullable column or one with a constant default is quick."],
+  ["t", "Why should a migration not use the ORM models of the application?", "The model shows the newest state, the migration works on a certain older one. If someone builds a new database in a year, the file runs at a point where later columns do not exist yet, and a select of the model asks for them and fails. Validators or events of the class may also have changed, so the result would be another one than before. So I describe the few columns I need with sa.table and sa.column within the file and use core statements. Then the file is finished once and for all."],
+  ["t", "How do you test migrations?", "In CI a fresh database of the same kind as in production goes from empty to head, and then alembic check compares it with the models. A further test makes sure that there is exactly one head. For migrations with data I upgrade to the revision before, insert rows with the odd cases, run the step and check the result. If downgrades are to be used, I test up, down and up again. For large tables I try it on a copy of production and measure time and locks. SQLite does not replace PostgreSQL here."],
+  ["t", "What do you think of `downgrade` in production?", "It is useful while developing and forces me to think about the way back. In production it is seldom the solution: removed data do not come back, and what was entered since then may get lost. So I keep changes compatible, with expand and contract, and the old code can be deployed again without touching the database. Errors in the schema I repair with a new migration. If a step cannot be undone, downgrade raises an error that says so, and before such a step there is a backup that has been tested."],
+  ["t", "When and where do you run migrations in a deployment?", "As a separate step, once, before the new version starts, for example as a job in the pipeline or in Kubernetes. If it fails, the deployment stops and the old version goes on running. Not at the start of the application, because several instances would begin at the same time and a slow migration would look like a failed start. Because the old code still runs after the migration, the change has to be compatible with it. Removing steps run only after the deployment, when no old instance is left."],
+  ["t", "A migration broke off in the middle. How do you proceed?", "First I find out what is really there: alembic current shows the stored revision, and I look at the tables themselves. In PostgreSQL the DDL belongs to the transaction, so usually everything has been undone, except for commands in an autocommit block, such as an invalid index that I have to drop. In MySQL the finished steps remain, so I either undo them by hand or complete the rest and stamp the revision. Then I correct the file, divide it into smaller ones, and test it on a copy."],
+  ["c", "Which files have to run?", "A dictionary contains the migrations: `{revision: down_revision}`, where the predecessor is `None`, a string, or a tuple of several (merge). Write `plan(migrations, current)`, where `current` is the **set** of revisions stored in the database (empty for a new one). The result is the list of revisions still to be run, predecessors always before successors; if several are possible, the alphabetically smallest first. If there is more than one head, raise `ValueError` with all heads in the text, in alphabetical order. If `current` contains an unknown revision, raise `LookupError`. What lies behind a stored revision has already run.", `def plan(migrations, current):
+    return sorted(r for r in migrations if r not in current)`, `line = {"z": None, "b": "z", "a": "b"}
+assert plan(line, set()) == ["z", "b", "a"]
+assert plan(line, {"b"}) == ["a"], "z lies behind b and has already run"
+assert plan(line, {"a"}) == []
+branch = {"r": None, "x": "r", "w": "r", "x2": "x", "m": ("w", "x2"), "n": "m"}
+assert plan(branch, set()) == ["r", "w", "x", "x2", "m", "n"]
+assert plan(branch, {"w"}) == ["x", "x2", "m", "n"]
+assert plan(branch, {"w", "x"}) == ["x2", "m", "n"]
+assert plan(branch, {"m"}) == ["n"]
+try:
+    plan({"r": None, "q": "r", "p": "r"}, set())
+except ValueError as e:
+    assert str(e).index("p") < str(e).rindex("q")
+else:
+    raise AssertionError("two heads: ValueError")
+try:
+    plan(line, {"old"})
+except LookupError:
+    pass
+else:
+    raise AssertionError("LookupError expected")
+assert plan({}, set()) == []`, `def plan(migrations, current):
+    parents = {r: () if d is None else (d,) if isinstance(d, str) else tuple(d) for r, d in migrations.items()}
+    unknown = set(current) - set(parents)
+    if unknown:
+        raise LookupError(f"unknown revision {sorted(unknown)}")
+    heads = sorted(set(parents) - {p for ps in parents.values() for p in ps})
+    if len(heads) > 1:
+        raise ValueError(f"several heads: {', '.join(heads)}")
+    done, todo = set(), list(current)
+    while todo:                                      # everything behind the stored ones
+        r = todo.pop()
+        if r not in done:
+            done.add(r)
+            todo += parents[r]
+    result = []
+    while len(done) < len(parents):
+        r = min(r for r in parents if r not in done and all(p in done for p in parents[r]))
+        done.add(r)
+        result.append(r)
+    return result`],
+  ["c", "A backfill that can be stopped", "The table `member(id, name, first, last)` in a `sqlite3` database got the new columns `first` and `last`, still `NULL`. Write `backfill(conn, size, stop=lambda: False)`: it works through the rows with `last IS NULL` in portions of at most `size` rows, in the order of the key, with a `commit` after each portion. Before each portion it asks `stop()` and ends if that is true. White space at the ends and double spaces are removed. The last word becomes `last`, the rest `first`; with a single word `first` is `\"\"`; an empty or missing name gives `\"\"` for both. Rows that have already been filled stay untouched. The number of rows changed is returned.", `def backfill(conn, size, stop=lambda: False):
+    rows = conn.execute("SELECT id, name FROM member").fetchall()
+    for id, name in rows:
+        first, last = name.split(" ")
+        conn.execute("UPDATE member SET first = ?, last = ? WHERE id = ?", (first, last, id))
+    conn.commit()
+    return len(rows)`, `import sqlite3
+class Conn(sqlite3.Connection):
+    commits = 0
+    def commit(self):
+        self.commits += 1
+        super().commit()
+def fresh():
+    c = sqlite3.connect(":memory:", factory=Conn)
+    c.execute("CREATE TABLE member (id INTEGER PRIMARY KEY, name TEXT, first TEXT, last TEXT)")
+    c.executemany("INSERT INTO member (name, first, last) VALUES (?, ?, ?)", [
+        ("Ann Bell", None, None), ("  Mary  Ann   Lee ", None, None), ("Cher", None, None), ("", None, None), (None, None, None),
+        ("Old Entry", "Already", "Done"), ("Uwe Öz", None, None)])
+    sqlite3.Connection.commit(c)
+    return c
+want = [("Ann", "Bell"), ("Mary Ann", "Lee"), ("", "Cher"), ("", ""), ("", ""), ("Already", "Done"), ("Uwe", "Öz")]
+c = fresh()
+assert backfill(c, 2) == 6
+assert c.execute("SELECT first, last FROM member ORDER BY id").fetchall() == want
+assert c.commits == 3, f"{c.commits} commits"
+assert backfill(c, 2) == 0, "a second run changes nothing"
+c = fresh()
+answers = iter([False, False, True])
+assert backfill(c, 2, lambda: next(answers)) == 4
+c.rollback()
+assert c.execute("SELECT count(*) FROM member WHERE last IS NULL").fetchone() == (2,), "the first four are committed"
+assert c.execute("SELECT last FROM member WHERE id = 7").fetchone() == (None,)
+assert backfill(c, 100) == 2
+assert c.execute("SELECT first, last FROM member ORDER BY id").fetchall() == want`, `def backfill(conn, size, stop=lambda: False):
+    changed = 0
+    while not stop():
+        rows = conn.execute("SELECT id, name FROM member WHERE last IS NULL ORDER BY id LIMIT ?", (size,)).fetchall()
+        if not rows:
+            break
+        values = []
+        for id, name in rows:
+            words = (name or "").split()
+            values.append((" ".join(words[:-1]), words[-1] if words else "", id))
+        conn.executemany("UPDATE member SET first = ?, last = ? WHERE id = ?", values)
+        conn.commit()
+        changed += len(rows)
+    return changed`],
+  ["c", "Check a draft", "Write `dangers(engine, metadata)`. It uses `compare_metadata` from Alembic and returns a sorted list of texts with the changes that would lose data: `\"drop table X\"` for a table that is missing from the models, `\"drop column X.Y\"` for a column, and, if in one table **exactly one** column is removed and **exactly one** of the same type class is added, `\"rename? X.old -> X.new\"` instead of `\"drop column …\"`. The table `alembic_version` is ignored. Harmless changes, such as new tables, do not appear.", `def dangers(engine, metadata):
+    with engine.connect() as conn:
+        diff = compare_metadata(MigrationContext.configure(conn), metadata)
+    return sorted(d[0] for d in diff)`, `from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine
+globals().update(compare_metadata=compare_metadata, MigrationContext=MigrationContext)
+def T(meta, name, /, **cols):
+    Table(name, meta, Column("id", Integer, primary_key=True), *(Column(c, t) for c, t in cols.items()))
+engine = create_engine("sqlite://")
+old, new = MetaData(), MetaData()
+T(old, "alembic_version", version_num=String(32))
+T(old, "member", name=String(50), level=Integer); T(new, "member", full_name=String(50), level=Integer)
+T(old, "course", title=String(50), a=Integer); T(new, "course", b=Integer)
+T(old, "room", size=Integer); T(new, "room", colour=String(9))
+T(old, "invoice", total=Integer)
+T(new, "coach", name=String(50))
+T(old, "same", x=Integer); T(new, "same", x=Integer, y=Integer)
+with engine.begin() as c:
+    old.create_all(c)
+got = dangers(engine, new)
+assert got == ["drop column course.a", "drop column course.title", "drop column room.size", "drop table invoice", "rename? member.name -> member.full_name"], got
+assert dangers(engine, old) == []`, `from collections import defaultdict
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+
+def dangers(engine, metadata):
+    with engine.connect() as conn:
+        diff = compare_metadata(MigrationContext.configure(conn), metadata)
+    result, added, removed = [], defaultdict(list), defaultdict(list)
+    for d in diff:
+        if d[0] == "remove_table" and d[1].name != "alembic_version":
+            result.append(f"drop table {d[1].name}")
+        elif d[0] in ("add_column", "remove_column"):
+            (added if d[0] == "add_column" else removed)[d[2]].append(d[3])
+    for table, gone in removed.items():
+        new = added[table]
+        if len(gone) == len(new) == 1 and gone[0].type._type_affinity is new[0].type._type_affinity:
+            result.append(f"rename? {table}.{gone[0].name} -> {table}.{new[0].name}")
+        else:
+            result += [f"drop column {table}.{c.name}" for c in gone]
+    return sorted(result)`, {"lib":"Alembic"}],
+],
+/* == end alembic-deep == */
 };
