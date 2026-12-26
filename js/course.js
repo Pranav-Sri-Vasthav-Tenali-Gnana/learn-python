@@ -486,7 +486,7 @@ export const READY = new Set(['m64', 'm48', 'm24', 'm62', 'm25', 'm36', 'm46', '
 // DEEP: older modules already raised to the 13–15 step standard. New modules always follow it.
 export const DEEP = new Set([]);
 // PLAYS: modules with hand-made animated scenes in js/plays/<module>.js. Every other step gets autoPlay() from js/play.js.
-export const PLAYS = new Set(['m29', 'm38', 'm39', 'm41', 'm45', 'm21', 'm34', 'm47', 'm46', 'm36', 'm24', 'm23', 'm25', 'm62', 'm48', 'm63', 'm64', 'm32', 'm33', 'm35', 'm37', 'm61', 'm65', 'm27', 'm28', 'm26', 'm16', 'm22', 'm17', 'm18', 'm19', 'm20']);
+export const PLAYS = new Set(['m43a', 'm43b', 'm42', 'm40', 'm44', 'm55', 'm56', 'm29', 'm38', 'm39', 'm41', 'm45', 'm21', 'm34', 'm47', 'm46', 'm36', 'm24', 'm23', 'm25', 'm62', 'm48', 'm63', 'm64', 'm32', 'm33', 'm35', 'm37', 'm61', 'm65', 'm27', 'm28', 'm26', 'm16', 'm22', 'm17', 'm18', 'm19', 'm20']);
 export const LEGACY = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm15', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14']);
 export const LESSONS = [];
 MODULES.forEach((m, mi) => m.ls.forEach(([id, t, sub], li) => LESSONS.push({ id, t, sub, m, mi, li })));
