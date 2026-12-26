@@ -1058,237 +1058,6 @@ class Resources:
         raise LookupError(uri)`],
 ],
 /* == end mcp-python == */
-/* == agents-python == */
-'agents-python': [
-  ["m", "What distinguishes an agent from a workflow?", ["It runs in the background","It uses a language model","It has a database","The model decides on the next step"], 3, "In a workflow your code fixes the order."],
-  ["m", "When does the simplest agent loop end by itself?", ["When a tool raises an error","When the model answers with text instead of a tool","When the cache is full","After exactly ten steps"], 1, "All other endings you have to build yourself."],
-  ["m", "Why do the costs grow faster than the number of steps?", ["Each step uses a larger model","The provider raises the price","The whole conversation is sent again in each step","Tools cost tokens per second"], 2, "1 + 2 + 3 + … instead of 1 + 1 + 1."],
-  ["m", "Where does the limit for the number of steps belong?", ["In the loop, as code","In the description of the tools","In the user's question","In the system prompt only"], 0, "It must grip even if the model wants to go on."],
-  ["m", "Which signal shows an agent that goes in circles?", ["The same tool with the same arguments, again and again","A long text at the end","Little use of the cache","Many different tools"], 0, "Count the pair of name and arguments."],
-  ["m", "An agent has reached the step limit. What is a sensible continuation?", ["Double the limit automatically","Delete the run","Start again from the beginning","One last question without tools, or a person with the history"], 3, "Each ending needs a name and a sequel."],
-  ["m", "15 % of the runs end at the step limit. What do you suspect first?", ["The limit is too small","The customers ask wrongly","A tool or a description is missing or bad","The database is too slow"], 2, "Look at the runs before you raise the limit."],
-  ["m", "What must be stored so that a run survives a restart?", ["The source code","The state with the next step, after each step","The open connections","Only the last answer"], 1, "Then any machine can load it and go on."],
-  ["m", "A payment is done, then the process dies before saving. What helps?", ["A longer timeout","Saving before each payment is enough","A key per effect, so that repeating changes nothing","Two models"], 2, "Between doing and saving there is always a gap."],
-  ["m", "What is the `version` in the row of a run good for?", ["Only one of two workers can save","It names the model","It counts the tokens","It sorts the runs"], 0, "An optimistic lock: the second one changes zero rows."],
-  ["m", "How does an agent wait three hours for an approval?", ["With `input()`","It saves its state and ends; the click starts it again","With a loop that asks each second","With `time.sleep`"], 1, "No process has to stay alive for that."],
-  ["m", "What should somebody see who approves an action?", ["The whole prompt","The number of steps","Only the model's summary","The real arguments, the customer and the reason"], 3, "The summary could be wrong."],
-  ["m", "The five steps are the same for 95 % of all cases. What do you build for them?", ["A workflow in ordinary code with calls to the model where language is needed","Three agents that discuss","An agent with fifty tools","A fine-tuned model"], 0, "It is cheaper, testable and predictable."],
-  ["m", "What is a reducer in LangGraph?", ["A limit for tokens","A rule for how a change is merged into a field of the state","A smaller model","A node that deletes messages"], 1, "For example `operator.add` for appending to a list."],
-  ["m", "What does a node do when it is continued after an `interrupt`?", ["It starts the whole graph again","It is skipped","It continues exactly behind the interrupt, nothing is repeated","It starts again from its first line"], 3, "So effects before the interrupt happen twice, unless they have a key."],
-  ["m", "What does the checkpointer of LangGraph do?", ["It counts the costs","It translates messages","It saves the state after each step, under the thread_id","It checks the answers"], 2, "With it a run can be paused, continued and looked at."],
-  ["m", "What are `deps` in Pydantic AI for?", ["Python packages","Things that tools need and the model must not see","The history","The prompts"], 1, "For example the connection and the customer who is signed in."],
-  ["m", "What does `output_type` do in Pydantic AI?", ["It names the provider","It limits the length","It selects the file format","The result is a checked object, and errors go back to the model"], 3, "A repair loop is built in."],
-  ["m", "Which is a good reason for an agent framework?", ["You need saving, pausing and traces","The model then answers better","The loop has thirty lines","Everybody uses one"], 0, "The loop itself is no reason."],
-  ["m", "How do you keep a framework exchangeable?", ["You write no tests","You copy its source code","Tools and prompts are your own modules, and the framework is a thin layer","You use as many of its features as possible"], 2, "Then only the connecting part has to be rewritten."],
-  ["o", `print(sum(range(1, 11)), sum(1 for _ in range(10)))`, ["45 10","55 11","55 10","100 10"], 2, "Ten steps with a growing conversation: 55 units instead of 10."],
-  ["o", `def run(steps, limit):
-    for n in range(1, limit + 1):
-        if n > len(steps): return "in the air", n
-        if steps[n - 1] == "text": return "done", n
-    return "limit", limit
-print(run(["tool", "text"], 5), run(["tool"] * 9, 5), run(["text"], 1))`, ["('done', 2) ('in the air', 5) ('done', 1)","('done', 1) ('limit', 5) ('done', 0)","('done', 2) ('limit', 9) ('limit', 1)","('done', 2) ('limit', 5) ('done', 1)"], 3, "In the last one the first step is allowed and finishes."],
-  ["o", `from collections import Counter
-seen, out = Counter(), []
-for call in [("s", "a"), ("s", "b"), ("s", "a"), ("t", "a"), ("s", "a")]:
-    seen[call] += 1
-    if seen[call] > 2: out.append(call)
-print(out, len(seen))`, ["[('s', 'a')] 3","[('s', 'a'), ('s', 'a')] 3","[('s', 'a')] 5","[] 3"], 0, "Only with the third time of the same pair."],
-  ["o", `a = {"q": "x", "n": 1}
-b = {"n": 1, "q": "x"}
-key = lambda d: tuple(sorted(d.items()))
-print(key(a) == key(b), str(a) == str(b), a == b)`, ["False False True","True False True","True True True","True False False"], 1, "The order of the arguments must not matter for the comparison."],
-  ["o", `import operator
-state = {"log": ["a"], "text": "old"}
-reducers = {"log": operator.add}
-for k, v in {"log": ["b"], "text": "new"}.items():
-    state[k] = reducers[k](state[k], v) if k in reducers else v
-print(state)`, ["{'log': ['a', 'b'], 'text': 'new'}","{'log': ['a', 'b'], 'text': 'oldnew'}","{'log': ['b'], 'text': 'new'}","{'log': ['a', ['b']], 'text': 'new'}"], 0, "With a reducer it is merged, without one overwritten."],
-  ["o", `sent, done = [], set()
-def node(answer):
-    sent.append("mail")
-    if "sms" not in done: done.add("sms"); sent.append("sms")
-    if answer is None: return "paused"
-    return "paid"
-print(node(None), node(True), sent)`, ["paused paused ['mail', 'sms', 'mail']","paused paid ['mail', 'sms', 'mail', 'sms']","paused paid ['mail', 'sms', 'mail']","paused paid ['mail', 'sms']"], 2, "The node starts from the top: the mail twice, the sms with a key only once."],
-  ["o", `import sqlite3
-db = sqlite3.connect(":memory:")
-db.execute("CREATE TABLE runs (id, version)"); db.execute("INSERT INTO runs VALUES (1, 4)")
-def save(version): return db.execute("UPDATE runs SET version = version + 1 WHERE id = 1 AND version = ?", (version,)).rowcount
-print(save(4), save(4), save(5))`, ["1 1 1","0 0 1","1 0 0","1 0 1"], 3, "The second one still has the old version and changes nothing."],
-  ["o", `import json
-state = {"next": "pay", "ids": (1, 2), 7: "x"}
-back = json.loads(json.dumps(state))
-print(back == state, back)`, ["True {'next': 'pay', 'ids': (1, 2), 7: 'x'}","False {'next': 'pay', 'ids': [1, 2], '7': 'x'}","False {'next': 'pay', 'ids': (1, 2), '7': 'x'}","False {'next': 'pay', 'ids': [1, 2], 7: 'x'}"], 1, "Tuples become lists, and keys become text. Take that into account in the state."],
-  ["o", `def load(row, defaults={"tries": 0, "language": "en"}): return defaults | row
-print(load({"next": "pay"}), load({"next": "end", "tries": 3})["tries"])`, ["{'next': 'pay', 'tries': 0, 'language': 'en'} 0","{'tries': 0, 'language': 'en', 'next': 'pay'} 0","{'next': 'pay'} 3","{'tries': 0, 'language': 'en', 'next': 'pay'} 3"], 3, "Old runs do not know new fields. What is stored wins over the default."],
-  ["o", `import asyncio
-steps = []
-async def agent():
-    while True:
-        steps.append(1); await asyncio.sleep(0.01)
-async def main():
-    try: await asyncio.wait_for(agent(), 0.055)
-    except TimeoutError: print("timeout", 2 <= len(steps) <= 8)
-await main()`, ["CancelledError True","timeout True","(runs forever)","timeout False"], 1, "The time limit stands around the whole loop."],
-  ["o", `paid = {}
-def refund(key, cents): return paid.setdefault(key, cents)
-print(refund("r7:pay", 4900), refund("r7:pay", 5000), refund("r8:pay", 100), len(paid))`, ["4900 None 100 2","4900 5000 100 2","4900 4900 100 2","4900 5000 100 3"], 2, "With the same key the first result comes back."],
-  ["o", `def workflow(mail, llm):
-    kind = llm("kind", mail)
-    if kind != "damage": return "person"
-    cents = {"damage": 4900}[kind]
-    return llm("answer", cents)
-calls = []
-def fake(purpose, x): calls.append(purpose); return "damage" if purpose == "kind" else f"You get {x / 100:.2f}"
-print(workflow("broken", fake), calls)`, ["You get 49.00 ['kind', 'answer']","You get 4900 ['kind', 'answer']","You get 49.00 ['answer']","person ['kind']"], 0, "The order is fixed; the model does only the language."],
-  ["t", "Explain an agent loop and its most important safeguards.", "The program sends the task, history and tools to the model. If tools are requested, it runs them, appends answer and results and asks again; if text comes, it is finished. Because the model decides on the steps, limits are needed outside the model: a maximum of steps, a budget for tokens or money, a time limit for the whole, and the detection of repeated identical calls. Each ending has a name and a continuation, such as a final question without tools or handing over to a person. Tools have their own limits, and each run is recorded."],
-  ["t", "When do you build a workflow and when an agent?", "If the steps are known beforehand, I write them as ordinary code and call the model only for language: classify, extract, word an answer. That is cheaper, quicker, testable, and errors can be traced to a step. An agent I use if the way depends on what is found and cannot be written down, as in research or searching for errors. Often a mixture is best: a fixed frame with one free step that has few tools and a tight limit. I begin with one call and add freedom only if a measurement shows that it helps."],
-  ["t", "How do you make sure that an agent run survives a crash or a restart?", "After each step I store the state in the database: messages or facts, the next step and a version. It contains only data that fit into JSON. Another process can load the run and go on. Because a crash may lie between an action and saving, each action with an effect gets a key made of run and step, so that repeating has no further effect. A version number prevents two workers from working on the same run. A periodic job looks for runs that hang. New fields get default values, since old runs meet new code."],
-  ["t", "How do you build in the approval of a person?", "When the run reaches an action that needs approval, it stores the planned call with its arguments and the state “waiting”, and ends. An interface shows amount, customer, reason and evidence. The decision is written into the state, and the run is put into the queue again. The rule for when approval is needed stands in the tool or in the workflow, not in the prompt. If declined, the reason goes back to the model as a result. There is a deadline with a reminder, and everything goes into the audit log. In LangGraph interrupt and Command do this."],
-  ["t", "Which costs arise with agents, and how do you limit them?", "Since each step sends the whole history, costs grow about quadratically with the number of steps. I use the prompt cache by keeping rules and tools fixed at the front and only appending. Results of tools are short, and long ones are stored with a reference. I summarise old parts seldom, because that makes the cache useless. There is a budget per run and per customer. Simple steps get a smaller model. And I look at the runs with the highest costs, for they mostly show a missing tool or a circle rather than a hard task."],
-  ["t", "What does LangGraph offer over a loop of your own?", "It describes the run as a graph of nodes and edges over a typed state, with reducers for merging. The value lies in what surrounds it: a checkpointer stores each step, runs can be continued under a thread id, paused with interrupt, streamed and looked at step by step. That is worth it for long runs with branches and approvals. Things to know: a node starts from its first line again after an interrupt, so effects before it need a key; the default limit of steps is very high, so I set my own; and versions change, so I pin them."],
-  ["t", "How do you test an agent?", "The tools I test as ordinary functions. The loop I test with a fake model that plays back prepared steps: normal ending, unknown tool, errors, circles, step limit, budget, crash after an action, approval and refusal. This is deterministic and free. Behaviour with a real model I measure with a set of tasks: is the goal reached, which tools with which arguments, how many steps, what does it cost? I run each task several times, since the results vary. I check the end state, for example in a test database, rather than the exact way."],
-  ["t", "What do you think of systems with several agents?", "They can make sense if parts of a task are independent, need separate contexts or different rights, such as several searches at the same time whose results are gathered by one agent. But they cost several times as many tokens, are harder to understand, and information is lost between them. So I begin with one agent or a workflow and divide only when I can show a limit, for example a context that becomes too full. Then one coordinates, the tasks are clearly described, and results have a fixed form. Agents that discuss freely with each other I avoid."],
-  ["t", "By which criteria do you choose an agent framework?", "First I ask whether I need more than the loop: saving, pausing, streaming, traces. Then I check whether I can see the exact messages, whether a fake model can be used in tests, how stable the versions are, how well types are supported, and how it treats limits and errors. LangGraph suits long runs with states and pauses, Pydantic AI typed agents in services, and the tool runner of a provider simple cases. I try two with a real case. My tools, prompts and rules stay in modules of their own, so that a change remains possible."],
-  ["t", "An agent has done something strange in operation. How do you investigate?", "I need the record of the run: each step with the messages or their version, chosen tool, arguments, result, tokens, time and the reason for the ending. I look for the first step at which it went wrong, not the last. Often a tool returned an empty list instead of an error, a description was ambiguous, or an important fact was cut away. Then I load the state before this step and play it again several times, with the correction, to see whether it was chance. The case becomes a test. If harm was possible, I add a limit in the tool."],
-  ["c", "The loop with brakes", "Write `async def agent(llm, tools, question, max_steps=5, max_same=2)`. `await llm(messages)` returns `(\"text\", text)` or `(\"tool\", name, args)`. `messages` begins with `[(\"user\", question)]`; after a tool append `(\"assistant\", name, args)` and `(\"tool\", result)`. `tools[name]` is async. An unknown name gives the result `\"unknown tool\"`, an exception `\"error: \" + str(e)`; the loop goes on. Return `(ending, text, steps)`: `\"done\"`, or `\"circle\"` as soon as the same call (name + arguments, order does not matter) is requested more than `max_same` times (it is not run any more), or `\"limit\"` after `max_steps` questions to the model. For the last two `text` is `None`.", `async def agent(llm, tools, question, max_steps=5, max_same=2):
-    messages = [("user", question)]
-    while True:
-        kind, *rest = await llm(messages)
-        if kind == "text": return "done", rest[0], 0
-        messages.append(("tool", await tools[rest[0]](**rest[1])))`, `ran = []
-async def find(q, n=1): ran.append(q); return f"found {q}"
-async def bad(): raise ValueError("broken")
-T = {"find": find, "bad": bad}
-def script(*steps):
-    left, seen = list(steps), []
-    async def llm(messages): seen.append(list(messages)); return left.pop(0)
-    llm.seen = seen
-    return llm
-s = script(("tool", "find", {"q": "a"}), ("text", "fine"))
-assert await agent(s, T, "Q") == ("done", "fine", 2)
-assert s.seen == [[("user", "Q")], [("user", "Q"), ("assistant", "find", {"q": "a"}), ("tool", "found a")]]
-s = script(("tool", "nope", {}), ("tool", "bad", {}), ("text", "x"))
-assert (await agent(s, T, "Q"))[0] == "done" and s.seen[2][-1] == ("tool", "error: broken") and s.seen[1][-1] == ("tool", "unknown tool")
-ran.clear()
-s = script(("tool", "find", {"q": "a", "n": 1}), ("tool", "find", {"n": 1, "q": "a"}), ("tool", "find", {"q": "a", "n": 1}), ("text", "x"))
-assert await agent(s, T, "Q") == ("circle", None, 3) and ran == ["a", "a"]
-s = script(*[("tool", "find", {"q": str(i)}) for i in range(9)])
-assert await agent(s, T, "Q") == ("limit", None, 5) and len(s.seen) == 5
-assert await agent(script(("text", "now")), T, "Q", max_steps=1) == ("done", "now", 1)`, `async def agent(llm, tools, question, max_steps=5, max_same=2):
-    messages, seen = [("user", question)], {}
-    for step in range(1, max_steps + 1):
-        kind, *rest = await llm(messages)
-        if kind == "text":
-            return "done", rest[0], step
-        name, args = rest
-        key = name, repr(sorted(args.items()))
-        seen[key] = seen.get(key, 0) + 1
-        if seen[key] > max_same:
-            return "circle", None, step
-        if name not in tools:
-            result = "unknown tool"
-        else:
-            try:
-                result = await tools[name](**args)
-            except Exception as e:
-                result = f"error: {e}"
-        messages += [("assistant", name, args), ("tool", result)]
-    return "limit", None, max_steps`],
-  ["c", "Continue after a crash", "Write `run(store, run_id, steps)`. `steps` is a list of `(name, fn)`; `fn(state, key)` returns a dictionary with changes. `store` is a dictionary run_id → **JSON text** and survives crashes. For each step: load nothing twice, call `fn` with a **copy** of the data so far and the key `f\"{run_id}:{name}\"`, merge the changes, save. The stored text has the form `{\"done\": [names], \"state\": {...}}`. If the run is started again, steps already done are skipped. If `fn` raises, the exception comes out, and the steps before it stay saved. If a step returns `{\"wait\": True}`, do not merge it, do not count it as done, and return `\"waiting\"`. At the end return the state.", `import json
-
-def run(store, run_id, steps):
-    state = {}
-    for name, fn in steps:
-        state.update(fn(state, run_id))
-    store[run_id] = json.dumps(state)
-    return state`, `import json
-log = []
-def look(s, key): log.append(key); s["dirt"] = 1; return {"found": "damage"}
-def pay(s, key):
-    log.append(key)
-    if len(log) < 3: raise OSError("power")
-    return {"paid": 49}
-def ask(s, key): return {"asked": True} if approved else {"wait": True, "x": 1}
-approved = False
-store, steps = {}, [("look", look), ("pay", pay), ("ask", ask)]
-try: run(store, "r7", steps)
-except OSError: pass
-else: assert False
-assert json.loads(store["r7"]) == {"done": ["look"], "state": {"found": "damage"}}, store
-assert run(store, "r7", steps) == "waiting" and log == ["r7:look", "r7:pay", "r7:pay"]
-assert json.loads(store["r7"]) == {"done": ["look", "pay"], "state": {"found": "damage", "paid": 49}}
-approved = True
-assert run(store, "r7", steps) == {"found": "damage", "paid": 49, "asked": True} and len(log) == 3
-assert run(store, "r7", steps) == {"found": "damage", "paid": 49, "asked": True} and len(log) == 3
-run(store, "r8", [("look", look)]); assert set(store) == {"r7", "r8"} and log[-1] == "r8:look"`, `import copy, json
-
-def run(store, run_id, steps):
-    saved = json.loads(store.get(run_id, '{"done": [], "state": {}}'))
-    for name, fn in steps:
-        if name in saved["done"]:
-            continue
-        change = fn(copy.deepcopy(saved["state"]), f"{run_id}:{name}")
-        if change.get("wait"):
-            return "waiting"
-        saved["state"].update(change)
-        saved["done"].append(name)
-        store[run_id] = json.dumps(saved)
-    return saved["state"]`],
-  ["c", "A small graph", "Write `class Graph(reducers)` with `node(name, fn)`, `edge(a, b)`, `branch(a, fn)` and `run(state, start, limit=20)`. `fn(state)` of a node returns changes; fields in `reducers` are merged with `reducers[k](old, new)` (if the field does not exist yet, just the new value), others overwritten. The given `state` stays unchanged. After a node `branch` (function state → name) or `edge` says where it goes; `\"END\"` ends it. `run` returns the state. If more than `limit` nodes would be run raise `RecursionError`. If a node has no way on, or the target does not exist, raise `KeyError` with its name.", `class Graph:
-    def __init__(self, reducers): self.reducers, self.nodes, self.next = reducers, {}, {}
-    def node(self, name, fn): self.nodes[name] = fn
-    def edge(self, a, b): self.next[a] = b
-    def run(self, state, start, limit=20):
-        while start != "END":
-            state.update(self.nodes[start](state)); start = self.next[start]
-        return state`, `import operator
-g = Graph({"log": operator.add, "n": max})
-g.node("a", lambda s: {"log": ["a"], "n": 3, "t": "A"})
-g.node("b", lambda s: {"log": ["b"], "n": 1, "t": s["t"] + "B"})
-g.edge("a", "b"); g.branch("b", lambda s: "END" if len(s["log"]) >= 4 else "a")
-begin = {"n": 2}
-assert g.run(begin, "a") == {"n": 3, "log": ["a", "b", "a", "b"], "t": "AB"} and begin == {"n": 2}
-assert g.run(begin, "a", limit=4)["n"] == 3, "exactly four nodes are allowed"
-try: g.run(begin, "a", limit=3)
-except RecursionError: pass
-else: assert False
-h = Graph({}); h.node("x", lambda s: {})
-try: h.run({}, "x")
-except KeyError as e: assert e.args == ("x",)
-else: assert False
-h.edge("x", "nowhere")
-try: h.run({}, "x")
-except KeyError as e: assert e.args == ("nowhere",)
-else: assert False`, `class Graph:
-    def __init__(self, reducers):
-        self.reducers, self.nodes, self.next = reducers, {}, {}
-
-    def node(self, name, fn):
-        self.nodes[name] = fn
-
-    def edge(self, a, b):
-        self.next[a] = lambda state: b
-
-    def branch(self, a, fn):
-        self.next[a] = fn
-
-    def run(self, state, start, limit=20):
-        state, at, steps = dict(state), start, 0
-        while at != "END":
-            if at not in self.nodes:
-                raise KeyError(at)
-            if steps == limit:
-                raise RecursionError(f"more than {limit} steps")
-            steps += 1
-            for k, v in self.nodes[at](state).items():
-                state[k] = self.reducers[k](state[k], v) if k in self.reducers and k in state else v
-            if at not in self.next:
-                raise KeyError(at)
-            at = self.next[at](state)
-        return state`],
-],
-/* == end agents-python == */
 /* == llm-testing-evals == */
 'llm-testing-evals': [
   ["m", "Which part of an LLM feature can be tested exactly?", ["The code around the model, with a fake in place of the model","The wording of the answers","The knowledge of the model","Nothing"], 0, "Prompt building, retries, checks and limits behave the same each time."],
@@ -1507,4 +1276,235 @@ class Tracer:
         return span["attrs"].get(key, 0) + sum(self.total(c, key) for c in span["children"])`],
 ],
 /* == end llm-testing-evals == */
+/* == agents-python == */
+'agents-python': [
+  ["m", "What distinguishes an agent from a workflow?", ["It runs in the background","It uses a language model","It has a database","The model decides on the next step"], 3, "In a workflow your code fixes the order."],
+  ["m", "When does the simplest agent loop end by itself?", ["When a tool raises an error","When the model answers with text instead of a tool","When the cache is full","After exactly ten steps"], 1, "All other endings you have to build yourself."],
+  ["m", "Why do the costs grow faster than the number of steps?", ["Each step uses a larger model","The provider raises the price","The whole conversation is sent again in each step","Tools cost tokens per second"], 2, "1 + 2 + 3 + … instead of 1 + 1 + 1."],
+  ["m", "Where does the limit for the number of steps belong?", ["In the loop, as code","In the description of the tools","In the user's question","In the system prompt only"], 0, "It must grip even if the model wants to go on."],
+  ["m", "Which signal shows an agent that goes in circles?", ["The same tool with the same arguments, again and again","A long text at the end","Little use of the cache","Many different tools"], 0, "Count the pair of name and arguments."],
+  ["m", "An agent has reached the step limit. What is a sensible continuation?", ["Double the limit automatically","Delete the run","Start again from the beginning","One last question without tools, or a person with the history"], 3, "Each ending needs a name and a sequel."],
+  ["m", "15 % of the runs end at the step limit. What do you suspect first?", ["The limit is too small","The customers ask wrongly","A tool or a description is missing or bad","The database is too slow"], 2, "Look at the runs before you raise the limit."],
+  ["m", "What must be stored so that a run survives a restart?", ["The source code","The state with the next step, after each step","The open connections","Only the last answer"], 1, "Then any machine can load it and go on."],
+  ["m", "A payment is done, then the process dies before saving. What helps?", ["A longer timeout","Saving before each payment is enough","A key per effect, so that repeating changes nothing","Two models"], 2, "Between doing and saving there is always a gap."],
+  ["m", "What is the `version` in the row of a run good for?", ["Only one of two workers can save","It names the model","It counts the tokens","It sorts the runs"], 0, "An optimistic lock: the second one changes zero rows."],
+  ["m", "How does an agent wait three hours for an approval?", ["With `input()`","It saves its state and ends; the click starts it again","With a loop that asks each second","With `time.sleep`"], 1, "No process has to stay alive for that."],
+  ["m", "What should somebody see who approves an action?", ["The whole prompt","The number of steps","Only the model's summary","The real arguments, the customer and the reason"], 3, "The summary could be wrong."],
+  ["m", "The five steps are the same for 95 % of all cases. What do you build for them?", ["A workflow in ordinary code with calls to the model where language is needed","Three agents that discuss","An agent with fifty tools","A fine-tuned model"], 0, "It is cheaper, testable and predictable."],
+  ["m", "What is a reducer in LangGraph?", ["A limit for tokens","A rule for how a change is merged into a field of the state","A smaller model","A node that deletes messages"], 1, "For example `operator.add` for appending to a list."],
+  ["m", "What does a node do when it is continued after an `interrupt`?", ["It starts the whole graph again","It is skipped","It continues exactly behind the interrupt, nothing is repeated","It starts again from its first line"], 3, "So effects before the interrupt happen twice, unless they have a key."],
+  ["m", "What does the checkpointer of LangGraph do?", ["It counts the costs","It translates messages","It saves the state after each step, under the thread_id","It checks the answers"], 2, "With it a run can be paused, continued and looked at."],
+  ["m", "What are `deps` in Pydantic AI for?", ["Python packages","Things that tools need and the model must not see","The history","The prompts"], 1, "For example the connection and the customer who is signed in."],
+  ["m", "What does `output_type` do in Pydantic AI?", ["It names the provider","It limits the length","It selects the file format","The result is a checked object, and errors go back to the model"], 3, "A repair loop is built in."],
+  ["m", "Which is a good reason for an agent framework?", ["You need saving, pausing and traces","The model then answers better","The loop has thirty lines","Everybody uses one"], 0, "The loop itself is no reason."],
+  ["m", "How do you keep a framework exchangeable?", ["You write no tests","You copy its source code","Tools and prompts are your own modules, and the framework is a thin layer","You use as many of its features as possible"], 2, "Then only the connecting part has to be rewritten."],
+  ["o", `print(sum(range(1, 11)), sum(1 for _ in range(10)))`, ["45 10","55 11","55 10","100 10"], 2, "Ten steps with a growing conversation: 55 units instead of 10."],
+  ["o", `def run(steps, limit):
+    for n in range(1, limit + 1):
+        if n > len(steps): return "in the air", n
+        if steps[n - 1] == "text": return "done", n
+    return "limit", limit
+print(run(["tool", "text"], 5), run(["tool"] * 9, 5), run(["text"], 1))`, ["('done', 2) ('in the air', 5) ('done', 1)","('done', 1) ('limit', 5) ('done', 0)","('done', 2) ('limit', 9) ('limit', 1)","('done', 2) ('limit', 5) ('done', 1)"], 3, "In the last one the first step is allowed and finishes."],
+  ["o", `from collections import Counter
+seen, out = Counter(), []
+for call in [("s", "a"), ("s", "b"), ("s", "a"), ("t", "a"), ("s", "a")]:
+    seen[call] += 1
+    if seen[call] > 2: out.append(call)
+print(out, len(seen))`, ["[('s', 'a')] 3","[('s', 'a'), ('s', 'a')] 3","[('s', 'a')] 5","[] 3"], 0, "Only with the third time of the same pair."],
+  ["o", `a = {"q": "x", "n": 1}
+b = {"n": 1, "q": "x"}
+key = lambda d: tuple(sorted(d.items()))
+print(key(a) == key(b), str(a) == str(b), a == b)`, ["False False True","True False True","True True True","True False False"], 1, "The order of the arguments must not matter for the comparison."],
+  ["o", `import operator
+state = {"log": ["a"], "text": "old"}
+reducers = {"log": operator.add}
+for k, v in {"log": ["b"], "text": "new"}.items():
+    state[k] = reducers[k](state[k], v) if k in reducers else v
+print(state)`, ["{'log': ['a', 'b'], 'text': 'new'}","{'log': ['a', 'b'], 'text': 'oldnew'}","{'log': ['b'], 'text': 'new'}","{'log': ['a', ['b']], 'text': 'new'}"], 0, "With a reducer it is merged, without one overwritten."],
+  ["o", `sent, done = [], set()
+def node(answer):
+    sent.append("mail")
+    if "sms" not in done: done.add("sms"); sent.append("sms")
+    if answer is None: return "paused"
+    return "paid"
+print(node(None), node(True), sent)`, ["paused paused ['mail', 'sms', 'mail']","paused paid ['mail', 'sms', 'mail', 'sms']","paused paid ['mail', 'sms', 'mail']","paused paid ['mail', 'sms']"], 2, "The node starts from the top: the mail twice, the sms with a key only once."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE runs (id, version)"); db.execute("INSERT INTO runs VALUES (1, 4)")
+def save(version): return db.execute("UPDATE runs SET version = version + 1 WHERE id = 1 AND version = ?", (version,)).rowcount
+print(save(4), save(4), save(5))`, ["1 1 1","0 0 1","1 0 0","1 0 1"], 3, "The second one still has the old version and changes nothing."],
+  ["o", `import json
+state = {"next": "pay", "ids": (1, 2), 7: "x"}
+back = json.loads(json.dumps(state))
+print(back == state, back)`, ["True {'next': 'pay', 'ids': (1, 2), 7: 'x'}","False {'next': 'pay', 'ids': [1, 2], '7': 'x'}","False {'next': 'pay', 'ids': (1, 2), '7': 'x'}","False {'next': 'pay', 'ids': [1, 2], 7: 'x'}"], 1, "Tuples become lists, and keys become text. Take that into account in the state."],
+  ["o", `def load(row, defaults={"tries": 0, "language": "en"}): return defaults | row
+print(load({"next": "pay"}), load({"next": "end", "tries": 3})["tries"])`, ["{'next': 'pay', 'tries': 0, 'language': 'en'} 0","{'tries': 0, 'language': 'en', 'next': 'pay'} 0","{'next': 'pay'} 3","{'tries': 0, 'language': 'en', 'next': 'pay'} 3"], 3, "Old runs do not know new fields. What is stored wins over the default."],
+  ["o", `import asyncio
+steps = []
+async def agent():
+    while True:
+        steps.append(1); await asyncio.sleep(0.01)
+async def main():
+    try: await asyncio.wait_for(agent(), 0.055)
+    except TimeoutError: print("timeout", len(steps) > 0)
+await main()`, ["CancelledError True","timeout True","(runs forever)","timeout False"], 1, "The time limit stands around the whole loop."],
+  ["o", `paid = {}
+def refund(key, cents): return paid.setdefault(key, cents)
+print(refund("r7:pay", 4900), refund("r7:pay", 5000), refund("r8:pay", 100), len(paid))`, ["4900 None 100 2","4900 5000 100 2","4900 4900 100 2","4900 5000 100 3"], 2, "With the same key the first result comes back."],
+  ["o", `def workflow(mail, llm):
+    kind = llm("kind", mail)
+    if kind != "damage": return "person"
+    cents = {"damage": 4900}[kind]
+    return llm("answer", cents)
+calls = []
+def fake(purpose, x): calls.append(purpose); return "damage" if purpose == "kind" else f"You get {x / 100:.2f}"
+print(workflow("broken", fake), calls)`, ["You get 49.00 ['kind', 'answer']","You get 4900 ['kind', 'answer']","You get 49.00 ['answer']","person ['kind']"], 0, "The order is fixed; the model does only the language."],
+  ["t", "Explain an agent loop and its most important safeguards.", "The program sends the task, history and tools to the model. If tools are requested, it runs them, appends answer and results and asks again; if text comes, it is finished. Because the model decides on the steps, limits are needed outside the model: a maximum of steps, a budget for tokens or money, a time limit for the whole, and the detection of repeated identical calls. Each ending has a name and a continuation, such as a final question without tools or handing over to a person. Tools have their own limits, and each run is recorded."],
+  ["t", "When do you build a workflow and when an agent?", "If the steps are known beforehand, I write them as ordinary code and call the model only for language: classify, extract, word an answer. That is cheaper, quicker, testable, and errors can be traced to a step. An agent I use if the way depends on what is found and cannot be written down, as in research or searching for errors. Often a mixture is best: a fixed frame with one free step that has few tools and a tight limit. I begin with one call and add freedom only if a measurement shows that it helps."],
+  ["t", "How do you make sure that an agent run survives a crash or a restart?", "After each step I store the state in the database: messages or facts, the next step and a version. It contains only data that fit into JSON. Another process can load the run and go on. Because a crash may lie between an action and saving, each action with an effect gets a key made of run and step, so that repeating has no further effect. A version number prevents two workers from working on the same run. A periodic job looks for runs that hang. New fields get default values, since old runs meet new code."],
+  ["t", "How do you build in the approval of a person?", "When the run reaches an action that needs approval, it stores the planned call with its arguments and the state “waiting”, and ends. An interface shows amount, customer, reason and evidence. The decision is written into the state, and the run is put into the queue again. The rule for when approval is needed stands in the tool or in the workflow, not in the prompt. If declined, the reason goes back to the model as a result. There is a deadline with a reminder, and everything goes into the audit log. In LangGraph interrupt and Command do this."],
+  ["t", "Which costs arise with agents, and how do you limit them?", "Since each step sends the whole history, costs grow about quadratically with the number of steps. I use the prompt cache by keeping rules and tools fixed at the front and only appending. Results of tools are short, and long ones are stored with a reference. I summarise old parts seldom, because that makes the cache useless. There is a budget per run and per customer. Simple steps get a smaller model. And I look at the runs with the highest costs, for they mostly show a missing tool or a circle rather than a hard task."],
+  ["t", "What does LangGraph offer over a loop of your own?", "It describes the run as a graph of nodes and edges over a typed state, with reducers for merging. The value lies in what surrounds it: a checkpointer stores each step, runs can be continued under a thread id, paused with interrupt, streamed and looked at step by step. That is worth it for long runs with branches and approvals. Things to know: a node starts from its first line again after an interrupt, so effects before it need a key; the default limit of steps is very high, so I set my own; and versions change, so I pin them."],
+  ["t", "How do you test an agent?", "The tools I test as ordinary functions. The loop I test with a fake model that plays back prepared steps: normal ending, unknown tool, errors, circles, step limit, budget, crash after an action, approval and refusal. This is deterministic and free. Behaviour with a real model I measure with a set of tasks: is the goal reached, which tools with which arguments, how many steps, what does it cost? I run each task several times, since the results vary. I check the end state, for example in a test database, rather than the exact way."],
+  ["t", "What do you think of systems with several agents?", "They can make sense if parts of a task are independent, need separate contexts or different rights, such as several searches at the same time whose results are gathered by one agent. But they cost several times as many tokens, are harder to understand, and information is lost between them. So I begin with one agent or a workflow and divide only when I can show a limit, for example a context that becomes too full. Then one coordinates, the tasks are clearly described, and results have a fixed form. Agents that discuss freely with each other I avoid."],
+  ["t", "By which criteria do you choose an agent framework?", "First I ask whether I need more than the loop: saving, pausing, streaming, traces. Then I check whether I can see the exact messages, whether a fake model can be used in tests, how stable the versions are, how well types are supported, and how it treats limits and errors. LangGraph suits long runs with states and pauses, Pydantic AI typed agents in services, and the tool runner of a provider simple cases. I try two with a real case. My tools, prompts and rules stay in modules of their own, so that a change remains possible."],
+  ["t", "An agent has done something strange in operation. How do you investigate?", "I need the record of the run: each step with the messages or their version, chosen tool, arguments, result, tokens, time and the reason for the ending. I look for the first step at which it went wrong, not the last. Often a tool returned an empty list instead of an error, a description was ambiguous, or an important fact was cut away. Then I load the state before this step and play it again several times, with the correction, to see whether it was chance. The case becomes a test. If harm was possible, I add a limit in the tool."],
+  ["c", "The loop with brakes", "Write `async def agent(llm, tools, question, max_steps=5, max_same=2)`. `await llm(messages)` returns `(\"text\", text)` or `(\"tool\", name, args)`. `messages` begins with `[(\"user\", question)]`; after a tool append `(\"assistant\", name, args)` and `(\"tool\", result)`. `tools[name]` is async. An unknown name gives the result `\"unknown tool\"`, an exception `\"error: \" + str(e)`; the loop goes on. Return `(ending, text, steps)`: `\"done\"`, or `\"circle\"` as soon as the same call (name + arguments, order does not matter) is requested more than `max_same` times (it is not run any more), or `\"limit\"` after `max_steps` questions to the model. For the last two `text` is `None`.", `async def agent(llm, tools, question, max_steps=5, max_same=2):
+    messages = [("user", question)]
+    while True:
+        kind, *rest = await llm(messages)
+        if kind == "text": return "done", rest[0], 0
+        messages.append(("tool", await tools[rest[0]](**rest[1])))`, `ran = []
+async def find(q, n=1): ran.append(q); return f"found {q}"
+async def bad(): raise ValueError("broken")
+T = {"find": find, "bad": bad}
+def script(*steps):
+    left, seen = list(steps), []
+    async def llm(messages): seen.append(list(messages)); return left.pop(0)
+    llm.seen = seen
+    return llm
+s = script(("tool", "find", {"q": "a"}), ("text", "fine"))
+assert await agent(s, T, "Q") == ("done", "fine", 2)
+assert s.seen == [[("user", "Q")], [("user", "Q"), ("assistant", "find", {"q": "a"}), ("tool", "found a")]]
+s = script(("tool", "nope", {}), ("tool", "bad", {}), ("text", "x"))
+assert (await agent(s, T, "Q"))[0] == "done" and s.seen[2][-1] == ("tool", "error: broken") and s.seen[1][-1] == ("tool", "unknown tool")
+ran.clear()
+s = script(("tool", "find", {"q": "a", "n": 1}), ("tool", "find", {"n": 1, "q": "a"}), ("tool", "find", {"q": "a", "n": 1}), ("text", "x"))
+assert await agent(s, T, "Q") == ("circle", None, 3) and ran == ["a", "a"]
+s = script(*[("tool", "find", {"q": str(i)}) for i in range(9)])
+assert await agent(s, T, "Q") == ("limit", None, 5) and len(s.seen) == 5
+assert await agent(script(("text", "now")), T, "Q", max_steps=1) == ("done", "now", 1)`, `async def agent(llm, tools, question, max_steps=5, max_same=2):
+    messages, seen = [("user", question)], {}
+    for step in range(1, max_steps + 1):
+        kind, *rest = await llm(messages)
+        if kind == "text":
+            return "done", rest[0], step
+        name, args = rest
+        key = name, repr(sorted(args.items()))
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] > max_same:
+            return "circle", None, step
+        if name not in tools:
+            result = "unknown tool"
+        else:
+            try:
+                result = await tools[name](**args)
+            except Exception as e:
+                result = f"error: {e}"
+        messages += [("assistant", name, args), ("tool", result)]
+    return "limit", None, max_steps`],
+  ["c", "Continue after a crash", "Write `run(store, run_id, steps)`. `steps` is a list of `(name, fn)`; `fn(state, key)` returns a dictionary with changes. `store` is a dictionary run_id → **JSON text** and survives crashes. For each step: load nothing twice, call `fn` with a **copy** of the data so far and the key `f\"{run_id}:{name}\"`, merge the changes, save. The stored text has the form `{\"done\": [names], \"state\": {...}}`. If the run is started again, steps already done are skipped. If `fn` raises, the exception comes out, and the steps before it stay saved. If a step returns `{\"wait\": True}`, do not merge it, do not count it as done, and return `\"waiting\"`. At the end return the state.", `import json
+
+def run(store, run_id, steps):
+    state = {}
+    for name, fn in steps:
+        state.update(fn(state, run_id))
+    store[run_id] = json.dumps(state)
+    return state`, `import json
+log = []
+def look(s, key): log.append(key); s["dirt"] = 1; return {"found": "damage"}
+def pay(s, key):
+    log.append(key)
+    if len(log) < 3: raise OSError("power")
+    return {"paid": 49}
+def ask(s, key): return {"asked": True} if approved else {"wait": True, "x": 1}
+approved = False
+store, steps = {}, [("look", look), ("pay", pay), ("ask", ask)]
+try: run(store, "r7", steps)
+except OSError: pass
+else: assert False
+assert json.loads(store["r7"]) == {"done": ["look"], "state": {"found": "damage"}}, store
+assert run(store, "r7", steps) == "waiting" and log == ["r7:look", "r7:pay", "r7:pay"]
+assert json.loads(store["r7"]) == {"done": ["look", "pay"], "state": {"found": "damage", "paid": 49}}
+approved = True
+assert run(store, "r7", steps) == {"found": "damage", "paid": 49, "asked": True} and len(log) == 3
+assert run(store, "r7", steps) == {"found": "damage", "paid": 49, "asked": True} and len(log) == 3
+run(store, "r8", [("look", look)]); assert set(store) == {"r7", "r8"} and log[-1] == "r8:look"`, `import copy, json
+
+def run(store, run_id, steps):
+    saved = json.loads(store.get(run_id, '{"done": [], "state": {}}'))
+    for name, fn in steps:
+        if name in saved["done"]:
+            continue
+        change = fn(copy.deepcopy(saved["state"]), f"{run_id}:{name}")
+        if change.get("wait"):
+            return "waiting"
+        saved["state"].update(change)
+        saved["done"].append(name)
+        store[run_id] = json.dumps(saved)
+    return saved["state"]`],
+  ["c", "A small graph", "Write `class Graph(reducers)` with `node(name, fn)`, `edge(a, b)`, `branch(a, fn)` and `run(state, start, limit=20)`. `fn(state)` of a node returns changes; fields in `reducers` are merged with `reducers[k](old, new)` (if the field does not exist yet, just the new value), others overwritten. The given `state` stays unchanged. After a node `branch` (function state → name) or `edge` says where it goes; `\"END\"` ends it. `run` returns the state. If more than `limit` nodes would be run raise `RecursionError`. If a node has no way on, or the target does not exist, raise `KeyError` with its name.", `class Graph:
+    def __init__(self, reducers): self.reducers, self.nodes, self.next = reducers, {}, {}
+    def node(self, name, fn): self.nodes[name] = fn
+    def edge(self, a, b): self.next[a] = b
+    def run(self, state, start, limit=20):
+        while start != "END":
+            state.update(self.nodes[start](state)); start = self.next[start]
+        return state`, `import operator
+g = Graph({"log": operator.add, "n": max})
+g.node("a", lambda s: {"log": ["a"], "n": 3, "t": "A"})
+g.node("b", lambda s: {"log": ["b"], "n": 1, "t": s["t"] + "B"})
+g.edge("a", "b"); g.branch("b", lambda s: "END" if len(s["log"]) >= 4 else "a")
+begin = {"n": 2}
+assert g.run(begin, "a") == {"n": 3, "log": ["a", "b", "a", "b"], "t": "AB"} and begin == {"n": 2}
+assert g.run(begin, "a", limit=4)["n"] == 3, "exactly four nodes are allowed"
+try: g.run(begin, "a", limit=3)
+except RecursionError: pass
+else: assert False
+h = Graph({}); h.node("x", lambda s: {})
+try: h.run({}, "x")
+except KeyError as e: assert e.args == ("x",)
+else: assert False
+h.edge("x", "nowhere")
+try: h.run({}, "x")
+except KeyError as e: assert e.args == ("nowhere",)
+else: assert False`, `class Graph:
+    def __init__(self, reducers):
+        self.reducers, self.nodes, self.next = reducers, {}, {}
+
+    def node(self, name, fn):
+        self.nodes[name] = fn
+
+    def edge(self, a, b):
+        self.next[a] = lambda state: b
+
+    def branch(self, a, fn):
+        self.next[a] = fn
+
+    def run(self, state, start, limit=20):
+        state, at, steps = dict(state), start, 0
+        while at != "END":
+            if at not in self.nodes:
+                raise KeyError(at)
+            if steps == limit:
+                raise RecursionError(f"more than {limit} steps")
+            steps += 1
+            for k, v in self.nodes[at](state).items():
+                state[k] = self.reducers[k](state[k], v) if k in self.reducers and k in state else v
+            if at not in self.next:
+                raise KeyError(at)
+            at = self.next[at](state)
+        return state`],
+],
+/* == end agents-python == */
 };

@@ -1301,244 +1301,6 @@ async def test_status():
   cheat: ["`from mcp.server import MCPServer` (SDK v2; earlier `FastMCP`), `@mcp.tool()`, `@mcp.resource(\"rules://{topic}\")`, `mcp.run()`.","Messages: `server/discover`, `tools/list`, `tools/call`, `resources/read`; JSON-RPC 2.0.","Failed tool: `result` + `isError: true`. Wrong request: `error` with a code.","Spec 2026-07-28: no `initialize`, no session; version + capabilities in `_meta`.","stdio: logs only to stderr. HTTP: `transport=\"streamable-http\"`, address `/mcp`.","Token: signature, `exp`, `aud`, scope. 401 = new token, 403 = more rights. Never pass tokens on.","Test: `async with Client(mcp) as c: await c.call_tool(...)`; by hand: `uv run mcp dev server.py`.","Foreign servers: approved list, pinned version, container, confirm writing calls."],
 }),
 /* == end mcp-python == */
-/* == agents-python == */
-'agents-python': lesson({
-  min: 46,
-  learn: ["Write the agent loop yourself, in thirty lines","Stop it: steps, money, time, circles","Store the state so that a run survives a crash","Pause for a person and go on hours later","Read a LangGraph graph and a Pydantic AI agent","Decide between a workflow, an agent and a framework"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["goal","The task","flag","what is to be done"],["loop","The loop","clock","ask, act, look"],["tools","The tools","tool","do the work"],["state","The state","db","survives a crash"],["stop","The brake","shield","steps, money, people"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "More than one step", h: "What makes a program an agent?", 
-      p: ["“My vase from P-81 arrived broken. Please take care of it.” One call is not enough for that. Somebody has to look up the parcel, find the rule, check the photos, propose a refund and write to the customer. Which steps are needed, and in which order, depends on what turns up on the way. An **agent** is a program in which the **model** decides on the next step, in a loop, until the task is done or somebody stops it.",
-          "You know all the parts already: messages, tools, results. New is only that it goes round several times, and that nobody knows beforehand how often. This is where the strength lies, and all the trouble as well. A loop without a fixed end can go in circles, cost money, repeat a mistake five times, and break off in the middle. So this lesson is only for a small part about intelligence. Mostly it is about **brakes and memory**: how does it stop, and what happens after a crash?"],
-      c: ["key","The model chooses the next step, in a loop. You build the brakes and the memory."], on: ["goal"], o: {"mem":{"l":"More than one step","c":["“Please take care of it.”","status → rule → photos → refund → mail","five steps that nobody had written down"],"hl":[2]}},
-      f: [["goal","mem","good","status → rule → photos → refund → mail"]], note: "while not done: ask the model → run the tool → append the result", m: ["“Please take care of it.”","status → rule → photos → refund → mail","five steps that nobody had written down"], hub: [["ai","agent-loop"]] },
-    { tag: "SOLUTION", n: "By hand", h: "What does the loop look like?", 
-      p: ["It fits on one page. Ask the model with all messages so far. If it answers with text, it is finished. If it wants tools, run them, append its answer and the results, and ask again. Our program `ag_loop.py` does this with a fake model that plays back prepared answers, so you can watch each step without a cent. Write this loop yourself once before you take a framework. After that you know what the framework does, and above all what it hides.",
-          "Look at the number `messages sent: [1, 3, 5]`. With each step the conversation grows, and it is sent **as a whole** each time. Ten steps are therefore not ten times as expensive as one but, without the cache, rather fifty times. This is why the prompt cache matters even more for agents than for a chat. And it is why tools should answer briefly: a result of 4,000 tokens in step two is paid for again in every later step."],
-      c: ["key","Ask, run, append, again. The conversation grows, and all of it is sent each time."], on: ["loop"], o: {"mem":{"l":"By hand","c":["10 steps, 1,000 tokens more each","1 + 2 + … + 10 = 55 thousand tokens","not ten"],"hl":[2]}},
-      f: [["loop","mem","good","1 + 2 + … + 10 = 55 thousand tokens"]], note: "messages += [answer, results]; answer = await llm.ask(messages)", m: ["10 steps, 1,000 tokens more each","1 + 2 + … + 10 = 55 thousand tokens","not ten"] },
-    { tag: "PROBLEM", n: "In circles", h: "Why does it not stop by itself?", 
-      p: ["The search finds nothing. The model tries the same words again, for perhaps it was only a hiccup. Nothing. Again. Each call is reasonable by itself, but nobody sees the pattern. Or two tools contradict each other, and the agent asks one and then the other in turns. Or the task cannot be solved at all, and the model tries always new ways because “I cannot do it” is not among the ways it considers. By night this can go on for hours.",
-          "A person notices after the third time that it makes no sense. A loop does not. Relying on the prompt, “do not try more than three times”, helps mostly, and mostly is too little here. The brake must be **outside** the model, in the loop, and it must grip even if the model is convinced that it is just about to succeed. By the way, the default values of frameworks are no protection: in newer versions of LangGraph the limit is about ten thousand steps. So set your own."],
-      c: ["warn","Each step looks reasonable, and yet it goes in circles. The brake belongs in the loop, not in the prompt."], bad: ["stop"], o: {"mem":{"l":"In circles","c":["search(\"again\"), search(\"again\"), search(\"again\")","nothing found, three times","without a brake: until morning"],"hl":[2]}},
-      f: [["stop","mem","bad","nothing found, three times"]], note: "recursion_limit = 12   # not the default value", m: ["search(\"again\"), search(\"again\"), search(\"again\")","nothing found, three times","without a brake: until morning"] },
-    { tag: "CONCEPT", n: "Four brakes", h: "When does the loop stop?", 
-      p: ["**Steps**: at most twelve rounds, for example. Look at how many a good run needs, and double it. **Money**: add up the tokens and stop at the budget. This catches runs with few but huge steps. **Time**: `asyncio.timeout` around everything, as a customer will not wait longer. **Circles**: if the same tool is called a third time with the same arguments, something is wrong. Our program shows three of them, and each names its reason, so that afterwards you know why it stopped.",
-          "What happens **then** is just as important. An exception with a stack trace helps nobody. The run ends with a result such as `(\"in circles\", …)`, and that leads to something sensible: ask once more without tools, “Say what you have found out so far”, or hand the case with its history to a person. Count these endings, too. If 15 % of the runs end at the step limit, the limit is not too small. A tool is missing, or a description is bad, or the task is too large for one agent."],
-      c: ["key","Steps, money, time, circles. Each ending has a name, and each leads to something useful."], on: ["stop"], o: {"mem":{"l":"Four brakes","c":["12 steps reached","last question without tools: “What do you know so far?”","a half result and a person who goes on"],"hl":[2]}},
-      f: [["stop","mem","good","last question without tools: “What do you know so far?”"]], note: "if seen[call] > 2: return \"in circles\", None, step", m: ["12 steps reached","last question without tools: “What do you know so far?”","a half result and a person who goes on"] },
-    { tag: "PROBLEM", n: "The power fails", h: "What remains of a run after a crash?", 
-      p: ["Step four has paid the refund. Before step five the server is restarted, because a new version is being rolled out. The state was in a Python variable. Now there are two bad possibilities. Either the run is lost: the money is gone, but the customer never hears about it. Or it starts again from the beginning, finds the broken vase, and pays a **second time**. With short chats you would hardly notice. With runs that take minutes or hours this happens every week.",
-          "So two things are needed, and only both together help. The **state** must be in the database after each step, so that the run can go on where it stood. And each action with an effect needs a **key**, so that doing it twice does it only once. For between “paid” and “saved” there is always a moment in which the power can fail. You know this pair from the lessons on queues: store the progress, and make repeating harmless. An agent is, seen this way, just a very slow job."],
-      c: ["warn","State in a variable is gone after a restart. Starting again without a key pays twice."], bad: ["state"], o: {"mem":{"l":"The power fails","c":["paid, then power failure, not yet saved","start again: pay once more?","the key says: already done"],"hl":[2]}},
-      f: [["state","mem","bad","start again: pay once more?"]], note: "refund(key=f\"{run}:pay\", cents=4900)   # \"paid 4900 (already done)\"", m: ["paid, then power failure, not yet saved","start again: pay once more?","the key says: already done"] },
-    { tag: "SOLUTION", n: "Saved after each step", h: "How does a run survive?", 
-      p: ["In `ag_state.py` a run is a row in a table: its id, the state as JSON, a version. After each step it is saved, and the state says itself what comes **next**. Going on is then simple: load, look at `next`, carry on. It does not matter whether a second has passed or a day, nor on which machine. The version prevents two workers from doing the same run at the same time: whoever comes second changes no row and gives up. That is the optimistic lock from the lesson on databases.",
-          "Keep the state **small and readable**: the messages, the collected facts, the next step. No objects, no open connections, only what fits into JSON. Remember that old runs will meet new code. A run that has been waiting since Friday is continued on Monday by a new version, so new fields need default values. And the history is worth a lot by itself: with it you can look at a strange run afterwards, step by step, or play it again with another prompt from step three on."],
-      c: ["key","One row per run: state, next step, version. Loaded, continued, saved, on any machine."], on: ["state"], o: {"mem":{"l":"Saved after each step","c":["crash after “pay”","another process loads the row, next = pay","the key prevents a second payment"],"hl":[2]}},
-      f: [["state","mem","good","another process loads the row, next = pay"]], note: "UPDATE runs SET state = …, version = version + 1 WHERE id = … AND version = …", m: ["crash after “pay”","another process loads the row, next = pay","the key prevents a second payment"] },
-    { tag: "CONCEPT", n: "Waiting for a person", h: "How does an agent ask for permission?", 
-      p: ["49 euros are above the limit, so a person has to agree. They are at lunch. The loop must not wait for them with `input()` or a sleeping process; it could take until Monday. If the state is saved anyway, the solution is a gift: write `next = \"approve\"`, save, and **end**. The process is free. In the interface stands a card with amount, reason and two buttons. The click writes `approved = true` into the state and puts the run back into the queue.",
-          "Show the person what will really happen: the arguments, the customer, the photos, not only a sentence by the model. If they decline, they should be able to give a reason, and it goes to the agent as a result, “declined: photo shows another box”, so that it can do better. And think of time. What if nobody answers for three days? Then the run needs an ending too: a reminder, somebody else, or a friendly mail. A paused run without a deadline is a lost customer."],
-      c: ["key","Save, end, go on with a click. A person’s answer is only another change of the state."], on: ["stop"], o: {"mem":{"l":"Waiting for a person","c":["approve → saved, process ends","three hours later: a click","loaded, paid, mail sent"],"hl":[2]}},
-      f: [["stop","mem","good","three hours later: a click"]], note: "case \"approve\": if s.get(\"approved\") is None: save(run, s); return \"waiting for a person\"", m: ["approve → saved, process ends","three hours later: a click","loaded, paid, mail sent"] },
-    { tag: "TRADE-OFF", n: "Workflow or agent?", h: "Does the model have to decide at all?", 
-      p: ["Look at real complaints: look up the parcel, find the rule, propose a sum, ask a person, write a mail. It is nearly always the same order. Then write it down as **ordinary code**, and call the model only where language is needed: understand the mail, choose the rule, word the answer. That is a **workflow**. You can test it, it costs the same each time, and if something goes wrong, you know in which step. Most things that are called agents today would be better off as workflows.",
-          "An agent is right if you **cannot** write down the steps beforehand: research, searching for errors in code, unusual cases. There its freedom is worth the price. Between the two there is a lot of room, and it is mostly the best place: a fixed frame with one free step in the middle, which has few tools and a tight limit. Begin with one call. If this is not enough, a chain. Only then a loop. And several agents that talk to each other come last, for they cost several times as much and are hard to understand."],
-      c: ["key","If you know the steps, write them as code. Freedom only where you need it."], on: ["goal"], o: {"mem":{"l":"Workflow or agent?","c":["95 % of the complaints: five fixed steps","workflow · the other 5 %: agent with limits","cheap and still able to do it"],"hl":[2]}},
-      f: [["goal","mem","good","workflow · the other 5 %: agent with limits"]], note: "one call → chain → fixed frame with a free step → agent → several agents", m: ["95 % of the complaints: five fixed steps","workflow · the other 5 %: agent with limits","cheap and still able to do it"],
-      table: [["way","who decides","good for"],["workflow","your code","known steps"],["agent","the model","open tasks"],["mixture","both","most things in practice"]] },
-    { tag: "CONCEPT", n: "A graph", h: "What does LangGraph give you?", v: "LangGraph 1.x", 
-      p: ["LangGraph describes a run as a **graph**. Nodes are functions that take the state and return changes. Edges say what comes next, and conditional edges decide it with a function. The state is a `TypedDict`, and for each field a **reducer** can say how a change is merged: `Annotated[list, operator.add]` appends instead of overwriting. Our program `ag_graph.py` rebuilds this in twenty lines. The model is not in there at all; whether a node asks one is your business.",
-          "What you really get is the rest: a **checkpointer** saves after each step, into memory, SQLite or Postgres. `thread_id` is the id of the run. `interrupt(…)` stops for a person, `Command(resume=…)` goes on. All of this you have just built yourself, so you know what it is good for. One trap: when it goes on, the node starts **again from its first line**. Whatever stands before the `interrupt` is done twice. So put the effect behind it, or give it a key. And set `recursion_limit` yourself."],
-      c: ["key","Nodes return changes, edges decide, a checkpointer saves. After `interrupt` the node starts from the top."], on: ["state"], o: {"mem":{"l":"A graph","c":["pay(): send mail, then interrupt(…)","a click, resume=True","the mail goes out twice"],"hl":[2]}},
-      f: [["state","mem","good","a click, resume=True"]], note: "graph.invoke(Command(resume=True), {\"configurable\": {\"thread_id\": \"run-7\"}, \"recursion_limit\": 12})", m: ["pay(): send mail, then interrupt(…)","a click, resume=True","the mail goes out twice"] },
-    { tag: "CONCEPT", n: "Types everywhere", h: "What does Pydantic AI give you?", v: "Pydantic AI 2.x", 
-      p: ["Pydantic AI goes another way: the loop is ready-made, and you fill in the parts, with types. `Agent(model, deps_type=Deps, output_type=Reply, instructions=…)`. Tools are functions with `@agent.tool`. The first parameter, `RunContext[Deps]`, carries what the model must **not** see: the database, the customer who is signed in. That is exactly the separation from the lesson on tools. The result, `result.output`, is a checked Pydantic object, and if the check fails, the model is asked again by itself.",
-          "Limits are an object, too: `UsageLimits(request_limit=8, tool_calls_limit=12)`; if they are reached, it raises `UsageLimitExceeded`. For tests there is a `TestModel` that calls the tools without a real model. It feels like FastAPI, and it comes from the same circle of people as Pydantic. Compared roughly: LangGraph is strong at long runs with many states and pauses, Pydantic AI at typed agents within a service. And the providers’ own SDKs have a simple loop as well, the tool runner, which is often enough."],
-      c: ["key","The loop is ready, types connect everything: `deps` for your things, `output_type` for the result."], on: ["tools"], o: {"mem":{"l":"Types everywhere","c":["ctx.deps.customer","comes from the login, is not in the schema","the model cannot change it"],"hl":[2]}},
-      f: [["tools","mem","good","comes from the login, is not in the schema"]], note: "result = await agent.run(question, deps=deps, usage_limits=UsageLimits(request_limit=8))", m: ["ctx.deps.customer","comes from the login, is not in the schema","the model cannot change it"] },
-    { tag: "CASE", n: "With or without?", h: "When do you take a framework?", 
-      p: ["The loop itself is no reason; it has thirty lines. Reasons are the things around it: saving, pausing, streaming of intermediate steps, repeating, traces. If you need three of them, a framework saves you weeks. If you need none, it costs you: one more layer between you and the messages, new major versions each year, and error messages that come from the depths of foreign code. Examples from last year often no longer work. So pin the version, and read its changelog before each update.",
-          "Which one then depends on what your runs look like. If they are long, with branches and pauses for people, LangGraph fits well. If the agent sits inside a FastAPI service and should return a typed object, Pydantic AI feels at home. If you use one provider and a handful of tools, the tool runner in its SDK is enough. And if the steps are known, you need none of them, but a function and a job in a queue. Try the two best candidates with **one real case** each, for half a day. That tells you more than any table of comparison."],
-      c: ["key","Not for the loop, but for saving, pausing and traces. Try two of them with one real case."], on: ["loop"], o: {"mem":{"l":"With or without?","c":["long runs with people in between","saving and interrupt are built in","weeks of work saved"],"hl":[2]}},
-      f: [["loop","mem","good","saving and interrupt are built in"]], note: "needs: saving? pausing? streaming? traces?   3 × yes → framework · 0 × yes → thirty lines", m: ["long runs with people in between","saving and interrupt are built in","weeks of work saved"] },
-    { tag: "TRADE-OFF", n: "A thin layer", h: "How do you stay free?", 
-      p: ["Whatever you choose, it will change, and perhaps you will want to leave it in a year. So ask three questions before you commit yourself. Can I see **exactly** which messages go to the model? If not, you cannot find out why it does something strange. Can I put in a fake model, so that the tests run without a key and without cost? And how much of **my** code would I have to rewrite if I threw the framework out? If the answer is “nearly all”, something is built wrongly.",
-          "The remedy is the same as with every other library: put your own things below, and the foreign thing above as a thin layer. The tools are ordinary functions in `tools.py`, with their rights and limits, tested without any agent. The prompts lie as files beside them, under version control. The rules of the business live in the service layer, where they were already. What is left for `agent.py` is to connect all this, perhaps a hundred lines. Then changing the framework is a matter of days, and trying a new one is no risk."],
-      c: ["key","Tools, prompts and rules belong to you. The framework only connects them."], on: ["tools"], o: {"mem":{"l":"A thin layer","c":["tools.py, prompts/, service.py","a thin agent.py with the framework","exchangeable in days"],"hl":[2]}},
-      f: [["tools","mem","good","a thin agent.py with the framework"]], note: "visible messages? · fake model possible? · what stays if it goes?", m: ["tools.py, prompts/, service.py","a thin agent.py with the framework","exchangeable in days"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["An agent is a loop in which the model chooses the next step. You need four brakes: steps, money, time, circles, and each ending needs a sensible continuation. State is saved after each step, together with the next one and a version. Each effect has a key. Waiting for a person means: save and end. If you know the steps, a workflow is better. And a framework is worth it for what stands around the loop, not for the loop.",
-          "In an interview: “How do you make sure that an agent does no harm?” Say it in this order: small tools with limits in the code, a person before what cannot be undone, budgets, saved steps, and a record of each run. After that comes the question that everything else hangs on, and it is the last one of this module: **how do you know that it works**? The model gives a different answer each time. Ordinary tests compare with one right value. The last lesson shows what you do instead."],
-      c: ["key","Brakes, memory, keys, people, and as little freedom as the task permits."], on: ["stop"], o: {"mem":{"l":"The rules","c":["“How do you make sure it does no harm?”","limits in the tools, a person, budget, state, record","not: “with a good prompt”"],"hl":[2]}},
-      f: [["stop","mem","good","limits in the tools, a person, budget, state, record"]], note: "loop + 4 brakes + saved state + keys + approval", m: ["“How do you make sure it does no harm?”","limits in the tools, a person, budget, state, record","not: “with a good prompt”"] },
-  ],
-  code: { title: 'PYTHON', name: "ag_loop.py", src: `import asyncio
-
-class Script:
-    """A fake model: gives the prepared answers one after the other."""
-    def __init__(self, *steps): self.steps, self.seen = list(steps), []
-    async def ask(self, messages):
-        self.seen.append(len(messages))
-        return self.steps.pop(0) if self.steps else ("tool", "search", {"q": "again"})
-
-async def search(q): return {"refund": "Damaged goods: at most 500 euros."}.get(q, "nothing found")
-async def status(parcel_id): return f"{parcel_id}: delivered yesterday, box damaged"
-TOOLS = {"search": search, "status": status}
-
-async def agent(llm, question, *, max_steps=6, max_same=2, budget=20_000):
-    """-> (how it ended, text, number of steps)"""
-    messages, tokens, seen = [("user", question)], 0, {}
-    for step in range(1, max_steps + 1):
-        tokens += 1_000 * len(messages)                           # everything is sent again each time
-        if tokens > budget: return "budget", None, step - 1
-        kind, *rest = await llm.ask(messages)
-        if kind == "text": return "done", rest[0], step
-        name, args = rest
-        call = (name, tuple(sorted(args.items())))
-        seen[call] = seen.get(call, 0) + 1
-        if seen[call] > max_same: return "in circles", None, step
-        result = await TOOLS[name](**args)
-        messages += [("assistant", call), ("tool", result)]
-    return "too many steps", None, max_steps
-
-async def main():
-    good = Script(("tool", "status", {"parcel_id": "P-81"}), ("tool", "search", {"q": "refund"}), ("text", "You get at most 500 euros."))
-    print(*await agent(good, "My vase from P-81 is broken"), "| messages sent:", good.seen)
-    print(*await agent(Script(), "?"))
-    many = [("tool", "search", {"q": f"try {i}"}) for i in range(50)]
-    print(*await agent(Script(*many), "?", budget=10**9))
-    print(*await agent(Script(*many), "?", max_steps=50))
-await main()`, out: `done You get at most 500 euros. 3 | messages sent: [1, 3, 5]
-in circles None 3
-too many steps None 6
-budget None 4
-` },
-  codes: [{ title: 'PYTHON', name: "ag_state.py", src: `import json, sqlite3
-
-db = sqlite3.connect(":memory:")
-db.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, state TEXT, version INT)")
-db.execute("CREATE TABLE done (key TEXT PRIMARY KEY, result TEXT)")
-
-def save(run, state):
-    """Only if nobody else has been faster. Each step is one version."""
-    cur = db.execute("INSERT INTO runs VALUES (?, ?, 1) ON CONFLICT (id) DO UPDATE SET state = excluded.state, version = version + 1 WHERE version = ?",
-                     (run, json.dumps(state), state["version"]))
-    if cur.rowcount != 1: raise RuntimeError("somebody else is working on this run")
-    db.commit(); state["version"] += 1
-def load(run):
-    state, version = db.execute("SELECT state, version FROM runs WHERE id = ?", (run,)).fetchone()
-    return json.loads(state) | {"version": version}
-
-paid = []
-def refund(key, cents):
-    row = db.execute("SELECT result FROM done WHERE key = ?", (key,)).fetchone()
-    if row: return row[0] + " (already done)"
-    paid.append(cents); db.execute("INSERT INTO done VALUES (?, ?)", (key, f"paid {cents}")); db.commit()
-    return f"paid {cents}"
-
-def go_on(run, crash_after=None):
-    s = load(run)
-    while s["next"] != "end":
-        match s["next"]:
-            case "look": s["found"], s["next"] = "box damaged", "decide"
-            case "decide": s["cents"], s["next"] = 4_900, "approve"
-            case "approve":
-                if s.get("approved") is None: save(run, s); return "waiting for a person"
-                s["next"] = "pay" if s["approved"] else "end"
-            case "pay":
-                s["result"] = refund(f"{run}:pay", s["cents"]); s["next"] = "end"
-                if crash_after == "pay": raise SystemExit("power failure, before saving")
-        save(run, s)
-    return s.get("result", "declined")
-
-save("run-7", {"next": "look", "version": 0})
-print(go_on("run-7"), "| next:", load("run-7")["next"])
-s = load("run-7"); s["approved"] = True; save("run-7", s)         # hours later: a click
-try: go_on("run-7", crash_after="pay")
-except SystemExit as e: print(e)
-print(go_on("run-7"), "| payments:", paid)
-old = load("run-7") | {"version": 2}
-try: save("run-7", old)
-except RuntimeError as e: print(e)`, out: `waiting for a person | next: approve
-power failure, before saving
-paid 4900 (already done) | payments: [4900]
-somebody else is working on this run
-` }, { title: 'PYTHON', name: "ag_graph.py", src: `import operator
-from collections.abc import Callable
-END = "END"
-
-class Graph:
-    """The idea of LangGraph in small: nodes return changes, reducers say how they are merged."""
-    def __init__(self, reducers): self.nodes, self.next, self.reducers = {}, {}, reducers
-    def node(self, name, fn, then): self.nodes[name] = fn; self.next[name] = then
-    def run(self, state, start, limit=10):
-        at, path = start, []
-        while at != END:
-            if len(path) == limit: raise RuntimeError(f"limit of {limit} steps reached")
-            path.append(at)
-            for k, v in self.nodes[at](state).items():
-                state = state | {k: self.reducers[k](state[k], v) if k in self.reducers else v}
-            then = self.next[at]
-            at = then(state) if isinstance(then, Callable) else then
-        return state, path
-
-def draft(s): return {"text": f"draft {s['tries'] + 1}", "tries": 1, "log": ["wrote"]}
-def check(s): return {"ok": s["tries"] >= 2, "log": ["checked"]}
-
-g = Graph({"tries": operator.add, "log": operator.add})
-g.node("draft", draft, "check")
-g.node("check", check, lambda s: END if s["ok"] else "draft")
-state, path = g.run({"tries": 0, "log": []}, "draft")
-print(path); print(state)
-g.node("check", lambda s: {"ok": False}, lambda s: "draft")
-try: g.run({"tries": 0, "log": []}, "draft")
-except RuntimeError as e: print(e)`, out: `['draft', 'check', 'draft', 'check']
-{'tries': 2, 'log': ['wrote', 'checked', 'wrote', 'checked'], 'text': 'draft 2', 'ok': True}
-limit of 10 steps reached
-` }, { title: 'PYTHON', name: "ag_real.py", norun: true, src: `# LangGraph 1.x: the graph is yours, saving and pausing come with it
-from typing import Annotated, TypedDict
-import operator
-from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import InMemorySaver             # in operation: the one for Postgres
-from langgraph.types import Command, interrupt
-
-class State(TypedDict):
-    parcel_id: str
-    cents: int
-    log: Annotated[list[str], operator.add]                       # reducer: append instead of overwrite
-
-def decide(s: State): return {"cents": 4_900, "log": ["decided"]}
-def pay(s: State):
-    ok = interrupt({"question": "Pay this refund?", "cents": s["cents"]})     # stops here; the node starts AGAIN from its top
-    return {"log": [refund(s["parcel_id"], s["cents"]) if ok else "declined"]}
-
-b = StateGraph(State)
-b.add_node("decide", decide); b.add_node("pay", pay)
-b.add_edge(START, "decide"); b.add_edge("decide", "pay"); b.add_edge("pay", END)
-graph = b.compile(checkpointer=InMemorySaver())
-config = {"configurable": {"thread_id": "run-7"}, "recursion_limit": 12}
-graph.invoke({"parcel_id": "P-81", "log": []}, config)            # comes back at the interrupt
-graph.invoke(Command(resume=True), config)                        # hours later, the same thread_id
-
-# Pydantic AI 2.x: the loop comes with it, types everywhere
-from pydantic_ai import Agent, RunContext, UsageLimits
-agent = Agent("anthropic:claude-opus-5-6", deps_type=Deps, output_type=Reply, instructions=RULES)
-
-@agent.tool
-async def parcel_status(ctx: RunContext[Deps], parcel_id: str) -> str:
-    """Status of one of the customer's own parcels."""
-    return await ctx.deps.db.status(parcel_id, customer=ctx.deps.customer)
-
-result = await agent.run(question, deps=Deps(db, customer=7), usage_limits=UsageLimits(request_limit=8, tool_calls_limit=12))
-print(result.output, result.usage)` }],
-  quiz: [["The agent calls the same search a third time with the same arguments. Where does the brake belong?",["In the loop, in code","In the system prompt","In the search tool's description"],0,"A request to the model helps mostly. The brake must always grip."],["A run crashes after the payment, before it was saved. What prevents a second payment?",["A longer time limit","A larger model","A key that is stored with the payment"],2,"There is always a moment between doing and saving. So repeating must be harmless."],["The five steps are the same for nearly every case. What do you build?",["Several agents that talk to each other","A workflow in ordinary code","An agent without limits"],1,"If you know the steps, write them down. The model does only the language."]],
-  cheat: ["Loop: ask → run tools → append answer + results → again, until text comes.","Brakes: steps, tokens/money, `asyncio.timeout`, same call more than twice. Each ending has a name.","State after each step in the DB: `state`, `next`, `version`. Only JSON, new fields with defaults.","Effects with a key `run:step`. Doing it twice does it once.","Person: save, end; the click changes the state and starts the run again.","LangGraph: nodes, edges, reducers, checkpointer, `interrupt` / `Command(resume=…)`; the node starts from the top. Set `recursion_limit`.","Pydantic AI: `Agent(model, deps_type, output_type)`, `@agent.tool`, `UsageLimits`.","First one call, then a workflow, only then an agent."],
-}),
-/* == end agents-python == */
 /* == llm-testing-evals == */
 'llm-testing-evals': lesson({
   min: 44,
@@ -1780,4 +1542,242 @@ async def test_refund_rules(case, results):
   cheat: ["Fake: script of answers and exceptions, keeps `asked`, fails with an unexpected call.","Block real calls for all tests: `models.ALLOW_MODEL_REQUESTS = False`, no key in CI.","Recording: key = hash of the request; no keys, no customers in the file.","Cases: 30–60 real ones with `kind`, also “no answer”, refusals, attacks. JSONL in the repo.","Grader: code first; LLM judge with yes/no, compared with two people.","80 % of 60 cases = 68–88 %. Look at pairs: repaired / broken.","Gate per kind, not only the average. Critical cases must always pass.","Trace: tree of steps with duration, tokens, prompt version, error. Texts separately."],
 }),
 /* == end llm-testing-evals == */
+/* == agents-python == */
+'agents-python': lesson({
+  min: 46,
+  learn: ["Write the agent loop yourself, in thirty lines","Stop it: steps, money, time, circles","Store the state so that a run survives a crash","Pause for a person and go on hours later","Read a LangGraph graph and a Pydantic AI agent","Decide between a workflow, an agent and a framework"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["goal","The task","flag","what is to be done"],["loop","The loop","clock","ask, act, look"],["tools","The tools","tool","do the work"],["state","The state","db","survives a crash"],["stop","The brake","shield","steps, money, people"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "More than one step", h: "What makes a program an agent?", 
+      p: ["“My vase from P-81 arrived broken. Please take care of it.” One call is not enough for that. Somebody has to look up the parcel, find the rule, check the photos, propose a refund and write to the customer. Which steps are needed, and in which order, depends on what turns up on the way. An **agent** is a program in which the **model** decides on the next step, in a loop, until the task is done or somebody stops it.",
+          "You know all the parts already: messages, tools, results. New is only that it goes round several times, and that nobody knows beforehand how often. This is where the strength lies, and all the trouble as well. A loop without a fixed end can go in circles, cost money, repeat a mistake five times, and break off in the middle. So this lesson is only for a small part about intelligence. Mostly it is about **brakes and memory**: how does it stop, and what happens after a crash?"],
+      c: ["key","The model chooses the next step, in a loop. You build the brakes and the memory."], on: ["goal"], o: {"mem":{"l":"More than one step","c":["“Please take care of it.”","status → rule → photos → refund → mail","five steps that nobody had written down"],"hl":[2]}},
+      f: [["goal","mem","good","status → rule → photos → refund → mail"]], note: "while not done: ask the model → run the tool → append the result", m: ["“Please take care of it.”","status → rule → photos → refund → mail","five steps that nobody had written down"], hub: [["ai","agent-loop"]] },
+    { tag: "SOLUTION", n: "By hand", h: "What does the loop look like?", 
+      p: ["It fits on one page. Ask the model with all messages so far. If it answers with text, it is finished. If it wants tools, run them, append its answer and the results, and ask again. Our program `ag_loop.py` does this with a fake model that plays back prepared answers, so you can watch each step without a cent. Write this loop yourself once before you take a framework. After that you know what the framework does, and above all what it hides.",
+          "Look at the number `messages sent: [1, 3, 5]`. With each step the conversation grows, and it is sent **as a whole** each time. Ten steps are therefore not ten times as expensive as one but, without the cache, rather fifty times. This is why the prompt cache matters even more for agents than for a chat. And it is why tools should answer briefly: a result of 4,000 tokens in step two is paid for again in every later step."],
+      c: ["key","Ask, run, append, again. The conversation grows, and all of it is sent each time."], on: ["loop"], o: {"mem":{"l":"By hand","c":["10 steps, 1,000 tokens more each","1 + 2 + … + 10 = 55 thousand tokens","not ten"],"hl":[2]}},
+      f: [["loop","mem","good","1 + 2 + … + 10 = 55 thousand tokens"]], note: "messages += [answer, results]; answer = await llm.ask(messages)", m: ["10 steps, 1,000 tokens more each","1 + 2 + … + 10 = 55 thousand tokens","not ten"] },
+    { tag: "PROBLEM", n: "In circles", h: "Why does it not stop by itself?", 
+      p: ["The search finds nothing. The model tries the same words again, for perhaps it was only a hiccup. Nothing. Again. Each call is reasonable by itself, but nobody sees the pattern. Or two tools contradict each other, and the agent asks one and then the other in turns. Or the task cannot be solved at all, and the model tries always new ways because “I cannot do it” is not among the ways it considers. By night this can go on for hours.",
+          "A person notices after the third time that it makes no sense. A loop does not. Relying on the prompt, “do not try more than three times”, helps mostly, and mostly is too little here. The brake must be **outside** the model, in the loop, and it must grip even if the model is convinced that it is just about to succeed. By the way, the default values of frameworks are no protection: in newer versions of LangGraph the limit is about ten thousand steps. So set your own."],
+      c: ["warn","Each step looks reasonable, and yet it goes in circles. The brake belongs in the loop, not in the prompt."], bad: ["stop"], o: {"mem":{"l":"In circles","c":["search(\"again\"), search(\"again\"), search(\"again\")","nothing found, three times","without a brake: until morning"],"hl":[2]}},
+      f: [["stop","mem","bad","nothing found, three times"]], note: "recursion_limit = 12   # not the default value", m: ["search(\"again\"), search(\"again\"), search(\"again\")","nothing found, three times","without a brake: until morning"] },
+    { tag: "CONCEPT", n: "Four brakes", h: "When does the loop stop?", 
+      p: ["**Steps**: at most twelve rounds, for example. Look at how many a good run needs, and double it. **Money**: add up the tokens and stop at the budget. This catches runs with few but huge steps. **Time**: `asyncio.timeout` around everything, as a customer will not wait longer. **Circles**: if the same tool is called a third time with the same arguments, something is wrong. Our program shows three of them, and each names its reason, so that afterwards you know why it stopped.",
+          "What happens **then** is just as important. An exception with a stack trace helps nobody. The run ends with a result such as `(\"in circles\", …)`, and that leads to something sensible: ask once more without tools, “Say what you have found out so far”, or hand the case with its history to a person. Count these endings, too. If 15 % of the runs end at the step limit, the limit is not too small. A tool is missing, or a description is bad, or the task is too large for one agent."],
+      c: ["key","Steps, money, time, circles. Each ending has a name, and each leads to something useful."], on: ["stop"], o: {"mem":{"l":"Four brakes","c":["12 steps reached","last question without tools: “What do you know so far?”","a half result and a person who goes on"],"hl":[2]}},
+      f: [["stop","mem","good","last question without tools: “What do you know so far?”"]], note: "if seen[call] > 2: return \"in circles\", None, step", m: ["12 steps reached","last question without tools: “What do you know so far?”","a half result and a person who goes on"] },
+    { tag: "PROBLEM", n: "The power fails", h: "What remains of a run after a crash?", 
+      p: ["Step four has paid the refund. Before step five the server is restarted, because a new version is being rolled out. The state was in a Python variable. Now there are two bad possibilities. Either the run is lost: the money is gone, but the customer never hears about it. Or it starts again from the beginning, finds the broken vase, and pays a **second time**. With short chats you would hardly notice. With runs that take minutes or hours this happens every week.",
+          "So two things are needed, and only both together help. The **state** must be in the database after each step, so that the run can go on where it stood. And each action with an effect needs a **key**, so that doing it twice does it only once. For between “paid” and “saved” there is always a moment in which the power can fail. You know this pair from the lessons on queues: store the progress, and make repeating harmless. An agent is, seen this way, just a very slow job."],
+      c: ["warn","State in a variable is gone after a restart. Starting again without a key pays twice."], bad: ["state"], o: {"mem":{"l":"The power fails","c":["paid, then power failure, not yet saved","start again: pay once more?","the key says: already done"],"hl":[2]}},
+      f: [["state","mem","bad","start again: pay once more?"]], note: "refund(key=f\"{run}:pay\", cents=4900)   # \"paid 4900 (already done)\"", m: ["paid, then power failure, not yet saved","start again: pay once more?","the key says: already done"] },
+    { tag: "SOLUTION", n: "Saved after each step", h: "How does a run survive?", 
+      p: ["In `ag_state.py` a run is a row in a table: its id, the state as JSON, a version. After each step it is saved, and the state says itself what comes **next**. Going on is then simple: load, look at `next`, carry on. It does not matter whether a second has passed or a day, nor on which machine. The version prevents two workers from doing the same run at the same time: whoever comes second changes no row and gives up. That is the optimistic lock from the lesson on databases.",
+          "Keep the state **small and readable**: the messages, the collected facts, the next step. No objects, no open connections, only what fits into JSON. Remember that old runs will meet new code. A run that has been waiting since Friday is continued on Monday by a new version, so new fields need default values. And the history is worth a lot by itself: with it you can look at a strange run afterwards, step by step, or play it again with another prompt from step three on."],
+      c: ["key","One row per run: state, next step, version. Loaded, continued, saved, on any machine."], on: ["state"], o: {"mem":{"l":"Saved after each step","c":["crash after “pay”","another process loads the row, next = pay","the key prevents a second payment"],"hl":[2]}},
+      f: [["state","mem","good","another process loads the row, next = pay"]], note: "UPDATE runs SET state = …, version = version + 1 WHERE id = … AND version = …", m: ["crash after “pay”","another process loads the row, next = pay","the key prevents a second payment"] },
+    { tag: "CONCEPT", n: "Waiting for a person", h: "How does an agent ask for permission?", 
+      p: ["49 euros are above the limit, so a person has to agree. They are at lunch. The loop must not wait for them with `input()` or a sleeping process; it could take until Monday. If the state is saved anyway, the solution is a gift: write `next = \"approve\"`, save, and **end**. The process is free. In the interface stands a card with amount, reason and two buttons. The click writes `approved = true` into the state and puts the run back into the queue.",
+          "Show the person what will really happen: the arguments, the customer, the photos, not only a sentence by the model. If they decline, they should be able to give a reason, and it goes to the agent as a result, “declined: photo shows another box”, so that it can do better. And think of time. What if nobody answers for three days? Then the run needs an ending too: a reminder, somebody else, or a friendly mail. A paused run without a deadline is a lost customer."],
+      c: ["key","Save, end, go on with a click. A person’s answer is only another change of the state."], on: ["stop"], o: {"mem":{"l":"Waiting for a person","c":["approve → saved, process ends","three hours later: a click","loaded, paid, mail sent"],"hl":[2]}},
+      f: [["stop","mem","good","three hours later: a click"]], note: "case \"approve\": if s.get(\"approved\") is None: save(run, s); return \"waiting for a person\"", m: ["approve → saved, process ends","three hours later: a click","loaded, paid, mail sent"] },
+    { tag: "TRADE-OFF", n: "Workflow or agent?", h: "Does the model have to decide at all?", 
+      p: ["Look at real complaints: look up the parcel, find the rule, propose a sum, ask a person, write a mail. It is nearly always the same order. Then write it down as **ordinary code**, and call the model only where language is needed: understand the mail, choose the rule, word the answer. That is a **workflow**. You can test it, it costs the same each time, and if something goes wrong, you know in which step. Most things that are called agents today would be better off as workflows.",
+          "An agent is right if you **cannot** write down the steps beforehand: research, searching for errors in code, unusual cases. There its freedom is worth the price. Between the two there is a lot of room, and it is mostly the best place: a fixed frame with one free step in the middle, which has few tools and a tight limit. Begin with one call. If this is not enough, a chain. Only then a loop. And several agents that talk to each other come last, for they cost several times as much and are hard to understand."],
+      c: ["key","If you know the steps, write them as code. Freedom only where you need it."], on: ["goal"], o: {"mem":{"l":"Workflow or agent?","c":["95 % of the complaints: five fixed steps","workflow · the other 5 %: agent with limits","cheap and still able to do it"],"hl":[2]}},
+      f: [["goal","mem","good","workflow · the other 5 %: agent with limits"]], note: "one call → chain → fixed frame with a free step → agent → several agents", m: ["95 % of the complaints: five fixed steps","workflow · the other 5 %: agent with limits","cheap and still able to do it"],
+      table: [["way","who decides","good for"],["workflow","your code","known steps"],["agent","the model","open tasks"],["mixture","both","most things in practice"]] },
+    { tag: "CONCEPT", n: "A graph", h: "What does LangGraph give you?", v: "LangGraph 1.x", 
+      p: ["LangGraph describes a run as a **graph**. Nodes are functions that take the state and return changes. Edges say what comes next, and conditional edges decide it with a function. The state is a `TypedDict`, and for each field a **reducer** can say how a change is merged: `Annotated[list, operator.add]` appends instead of overwriting. Our program `ag_graph.py` rebuilds this in twenty lines. The model is not in there at all; whether a node asks one is your business.",
+          "What you really get is the rest: a **checkpointer** saves after each step, into memory, SQLite or Postgres. `thread_id` is the id of the run. `interrupt(…)` stops for a person, `Command(resume=…)` goes on. All of this you have just built yourself, so you know what it is good for. One trap: when it goes on, the node starts **again from its first line**. Whatever stands before the `interrupt` is done twice. So put the effect behind it, or give it a key. And set `recursion_limit` yourself."],
+      c: ["key","Nodes return changes, edges decide, a checkpointer saves. After `interrupt` the node starts from the top."], on: ["state"], o: {"mem":{"l":"A graph","c":["pay(): send mail, then interrupt(…)","a click, resume=True","the mail goes out twice"],"hl":[2]}},
+      f: [["state","mem","good","a click, resume=True"]], note: "graph.invoke(Command(resume=True), {\"configurable\": {\"thread_id\": \"run-7\"}, \"recursion_limit\": 12})", m: ["pay(): send mail, then interrupt(…)","a click, resume=True","the mail goes out twice"] },
+    { tag: "CONCEPT", n: "Types everywhere", h: "What does Pydantic AI give you?", v: "Pydantic AI 2.x", 
+      p: ["Pydantic AI goes another way: the loop is ready-made, and you fill in the parts, with types. `Agent(model, deps_type=Deps, output_type=Reply, instructions=…)`. Tools are functions with `@agent.tool`. The first parameter, `RunContext[Deps]`, carries what the model must **not** see: the database, the customer who is signed in. That is exactly the separation from the lesson on tools. The result, `result.output`, is a checked Pydantic object, and if the check fails, the model is asked again by itself.",
+          "Limits are an object, too: `UsageLimits(request_limit=8, tool_calls_limit=12)`; if they are reached, it raises `UsageLimitExceeded`. For tests there is a `TestModel` that calls the tools without a real model. It feels like FastAPI, and it comes from the same circle of people as Pydantic. Compared roughly: LangGraph is strong at long runs with many states and pauses, Pydantic AI at typed agents within a service. And the providers’ own SDKs have a simple loop as well, the tool runner, which is often enough."],
+      c: ["key","The loop is ready, types connect everything: `deps` for your things, `output_type` for the result."], on: ["tools"], o: {"mem":{"l":"Types everywhere","c":["ctx.deps.customer","comes from the login, is not in the schema","the model cannot change it"],"hl":[2]}},
+      f: [["tools","mem","good","comes from the login, is not in the schema"]], note: "result = await agent.run(question, deps=deps, usage_limits=UsageLimits(request_limit=8))", m: ["ctx.deps.customer","comes from the login, is not in the schema","the model cannot change it"] },
+    { tag: "CASE", n: "With or without?", h: "When do you take a framework?", 
+      p: ["The loop itself is no reason; it has thirty lines. Reasons are the things around it: saving, pausing, streaming of intermediate steps, repeating, traces. If you need three of them, a framework saves you weeks. If you need none, it costs you: one more layer between you and the messages, new major versions each year, and error messages that come from the depths of foreign code. Examples from last year often no longer work. So pin the version, and read its changelog before each update.",
+          "Which one then depends on what your runs look like. If they are long, with branches and pauses for people, LangGraph fits well. If the agent sits inside a FastAPI service and should return a typed object, Pydantic AI feels at home. If you use one provider and a handful of tools, the tool runner in its SDK is enough. And if the steps are known, you need none of them, but a function and a job in a queue. Try the two best candidates with **one real case** each, for half a day. That tells you more than any table of comparison."],
+      c: ["key","Not for the loop, but for saving, pausing and traces. Try two of them with one real case."], on: ["loop"], o: {"mem":{"l":"With or without?","c":["long runs with people in between","saving and interrupt are built in","weeks of work saved"],"hl":[2]}},
+      f: [["loop","mem","good","saving and interrupt are built in"]], note: "needs: saving? pausing? streaming? traces?   3 × yes → framework · 0 × yes → thirty lines", m: ["long runs with people in between","saving and interrupt are built in","weeks of work saved"] },
+    { tag: "TRADE-OFF", n: "A thin layer", h: "How do you stay free?", 
+      p: ["Whatever you choose, it will change, and perhaps you will want to leave it in a year. So ask three questions before you commit yourself. Can I see **exactly** which messages go to the model? If not, you cannot find out why it does something strange. Can I put in a fake model, so that the tests run without a key and without cost? And how much of **my** code would I have to rewrite if I threw the framework out? If the answer is “nearly all”, something is built wrongly.",
+          "The remedy is the same as with every other library: put your own things below, and the foreign thing above as a thin layer. The tools are ordinary functions in `tools.py`, with their rights and limits, tested without any agent. The prompts lie as files beside them, under version control. The rules of the business live in the service layer, where they were already. What is left for `agent.py` is to connect all this, perhaps a hundred lines. Then changing the framework is a matter of days, and trying a new one is no risk."],
+      c: ["key","Tools, prompts and rules belong to you. The framework only connects them."], on: ["tools"], o: {"mem":{"l":"A thin layer","c":["tools.py, prompts/, service.py","a thin agent.py with the framework","exchangeable in days"],"hl":[2]}},
+      f: [["tools","mem","good","a thin agent.py with the framework"]], note: "visible messages? · fake model possible? · what stays if it goes?", m: ["tools.py, prompts/, service.py","a thin agent.py with the framework","exchangeable in days"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["An agent is a loop in which the model chooses the next step. You need four brakes: steps, money, time, circles, and each ending needs a sensible continuation. State is saved after each step, together with the next one and a version. Each effect has a key. Waiting for a person means: save and end. If you know the steps, a workflow is better. And a framework is worth it for what stands around the loop, not for the loop.",
+          "In an interview: “How do you make sure that an agent does no harm?” Say it in this order: small tools with limits in the code, a person before what cannot be undone, budgets, saved steps, and a record of each run. After that comes the question that everything else hangs on, and it is the last one of this module: **how do you know that it works**? The model gives a different answer each time. Ordinary tests compare with one right value. The last lesson shows what you do instead."],
+      c: ["key","Brakes, memory, keys, people, and as little freedom as the task permits."], on: ["stop"], o: {"mem":{"l":"The rules","c":["“How do you make sure it does no harm?”","limits in the tools, a person, budget, state, record","not: “with a good prompt”"],"hl":[2]}},
+      f: [["stop","mem","good","limits in the tools, a person, budget, state, record"]], note: "loop + 4 brakes + saved state + keys + approval", m: ["“How do you make sure it does no harm?”","limits in the tools, a person, budget, state, record","not: “with a good prompt”"] },
+  ],
+  code: { title: 'PYTHON', name: "ag_loop.py", src: `import asyncio
+
+class Script:
+    """A fake model: gives the prepared answers one after the other."""
+    def __init__(self, *steps): self.steps, self.seen = list(steps), []
+    async def ask(self, messages):
+        self.seen.append(len(messages))
+        return self.steps.pop(0) if self.steps else ("tool", "search", {"q": "again"})
+
+async def search(q): return {"refund": "Damaged goods: at most 500 euros."}.get(q, "nothing found")
+async def status(parcel_id): return f"{parcel_id}: delivered yesterday, box damaged"
+TOOLS = {"search": search, "status": status}
+
+async def agent(llm, question, *, max_steps=6, max_same=2, budget=20_000):
+    """-> (how it ended, text, number of steps)"""
+    messages, tokens, seen = [("user", question)], 0, {}
+    for step in range(1, max_steps + 1):
+        tokens += 1_000 * len(messages)                           # everything is sent again each time
+        if tokens > budget: return "budget", None, step - 1
+        kind, *rest = await llm.ask(messages)
+        if kind == "text": return "done", rest[0], step
+        name, args = rest
+        call = (name, tuple(sorted(args.items())))
+        seen[call] = seen.get(call, 0) + 1
+        if seen[call] > max_same: return "in circles", None, step
+        result = await TOOLS[name](**args)
+        messages += [("assistant", call), ("tool", result)]
+    return "too many steps", None, max_steps
+
+async def main():
+    good = Script(("tool", "status", {"parcel_id": "P-81"}), ("tool", "search", {"q": "refund"}), ("text", "You get at most 500 euros."))
+    print(*await agent(good, "My vase from P-81 is broken"), "| messages sent:", good.seen)
+    print(*await agent(Script(), "?"))
+    many = [("tool", "search", {"q": f"try {i}"}) for i in range(50)]
+    print(*await agent(Script(*many), "?", budget=10**9))
+    print(*await agent(Script(*many), "?", max_steps=50))
+await main()`, out: `done You get at most 500 euros. 3 | messages sent: [1, 3, 5]
+in circles None 3
+too many steps None 6
+budget None 4
+` },
+  codes: [{ title: 'PYTHON', name: "ag_state.py", src: `import json, sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, state TEXT, version INT)")
+db.execute("CREATE TABLE done (key TEXT PRIMARY KEY, result TEXT)")
+
+def save(run, state):
+    """Only if nobody else has been faster. Each step is one version."""
+    cur = db.execute("INSERT INTO runs VALUES (?, ?, 1) ON CONFLICT (id) DO UPDATE SET state = excluded.state, version = version + 1 WHERE version = ?",
+                     (run, json.dumps(state), state["version"]))
+    if cur.rowcount != 1: raise RuntimeError("somebody else is working on this run")
+    db.commit(); state["version"] += 1
+def load(run):
+    state, version = db.execute("SELECT state, version FROM runs WHERE id = ?", (run,)).fetchone()
+    return json.loads(state) | {"version": version}
+
+paid = []
+def refund(key, cents):
+    row = db.execute("SELECT result FROM done WHERE key = ?", (key,)).fetchone()
+    if row: return row[0] + " (already done)"
+    paid.append(cents); db.execute("INSERT INTO done VALUES (?, ?)", (key, f"paid {cents}")); db.commit()
+    return f"paid {cents}"
+
+def go_on(run, crash_after=None):
+    s = load(run)
+    while s["next"] != "end":
+        match s["next"]:
+            case "look": s["found"], s["next"] = "box damaged", "decide"
+            case "decide": s["cents"], s["next"] = 4_900, "approve"
+            case "approve":
+                if s.get("approved") is None: save(run, s); return "waiting for a person"
+                s["next"] = "pay" if s["approved"] else "end"
+            case "pay":
+                s["result"] = refund(f"{run}:pay", s["cents"]); s["next"] = "end"
+                if crash_after == "pay": raise SystemExit("power failure, before saving")
+        save(run, s)
+    return s.get("result", "declined")
+
+save("run-7", {"next": "look", "version": 0})
+print(go_on("run-7"), "| next:", load("run-7")["next"])
+s = load("run-7"); s["approved"] = True; save("run-7", s)         # hours later: a click
+try: go_on("run-7", crash_after="pay")
+except SystemExit as e: print(e)
+print(go_on("run-7"), "| payments:", paid)
+old = load("run-7") | {"version": 2}
+try: save("run-7", old)
+except RuntimeError as e: print(e)`, out: `waiting for a person | next: approve
+power failure, before saving
+paid 4900 (already done) | payments: [4900]
+somebody else is working on this run
+` }, { title: 'PYTHON', name: "ag_graph.py", src: `import operator
+from collections.abc import Callable
+END = "END"
+
+class Graph:
+    """The idea of LangGraph in small: nodes return changes, reducers say how they are merged."""
+    def __init__(self, reducers): self.nodes, self.next, self.reducers = {}, {}, reducers
+    def node(self, name, fn, then): self.nodes[name] = fn; self.next[name] = then
+    def run(self, state, start, limit=10):
+        at, path = start, []
+        while at != END:
+            if len(path) == limit: raise RuntimeError(f"limit of {limit} steps reached")
+            path.append(at)
+            for k, v in self.nodes[at](state).items():
+                state = state | {k: self.reducers[k](state[k], v) if k in self.reducers else v}
+            then = self.next[at]
+            at = then(state) if isinstance(then, Callable) else then
+        return state, path
+
+def draft(s): return {"text": f"draft {s['tries'] + 1}", "tries": 1, "log": ["wrote"]}
+def check(s): return {"ok": s["tries"] >= 2, "log": ["checked"]}
+
+g = Graph({"tries": operator.add, "log": operator.add})
+g.node("draft", draft, "check")
+g.node("check", check, lambda s: END if s["ok"] else "draft")
+state, path = g.run({"tries": 0, "log": []}, "draft")
+print(path); print(state)
+g.node("check", lambda s: {"ok": False}, lambda s: "draft")
+try: g.run({"tries": 0, "log": []}, "draft")
+except RuntimeError as e: print(e)`, out: `['draft', 'check', 'draft', 'check']
+{'tries': 2, 'log': ['wrote', 'checked', 'wrote', 'checked'], 'text': 'draft 2', 'ok': True}
+limit of 10 steps reached
+` }, { title: 'PYTHON', name: "ag_real.py", norun: true, src: `# LangGraph 1.x: the graph is yours, saving and pausing come with it
+from typing import Annotated, TypedDict
+import operator
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver             # in operation: the one for Postgres
+from langgraph.types import Command, interrupt
+
+class State(TypedDict):
+    parcel_id: str
+    cents: int
+    log: Annotated[list[str], operator.add]                       # reducer: append instead of overwrite
+
+def decide(s: State): return {"cents": 4_900, "log": ["decided"]}
+def pay(s: State):
+    ok = interrupt({"question": "Pay this refund?", "cents": s["cents"]})     # stops here; the node starts AGAIN from its top
+    return {"log": [refund(s["parcel_id"], s["cents"]) if ok else "declined"]}
+
+b = StateGraph(State)
+b.add_node("decide", decide); b.add_node("pay", pay)
+b.add_edge(START, "decide"); b.add_edge("decide", "pay"); b.add_edge("pay", END)
+graph = b.compile(checkpointer=InMemorySaver())
+config = {"configurable": {"thread_id": "run-7"}, "recursion_limit": 12}
+graph.invoke({"parcel_id": "P-81", "log": []}, config)            # comes back at the interrupt
+graph.invoke(Command(resume=True), config)                        # hours later, the same thread_id
+
+# Pydantic AI 2.x: the loop comes with it, types everywhere
+from pydantic_ai import Agent, RunContext, UsageLimits
+agent = Agent("anthropic:claude-opus-5-6", deps_type=Deps, output_type=Reply, instructions=RULES)
+
+@agent.tool
+async def parcel_status(ctx: RunContext[Deps], parcel_id: str) -> str:
+    """Status of one of the customer's own parcels."""
+    return await ctx.deps.db.status(parcel_id, customer=ctx.deps.customer)
+
+result = await agent.run(question, deps=Deps(db, customer=7), usage_limits=UsageLimits(request_limit=8, tool_calls_limit=12))
+print(result.output, result.usage)` }],
+  quiz: [["The agent calls the same search a third time with the same arguments. Where does the brake belong?",["In the loop, in code","In the system prompt","In the search tool's description"],0,"A request to the model helps mostly. The brake must always grip."],["A run crashes after the payment, before it was saved. What prevents a second payment?",["A longer time limit","A larger model","A key that is stored with the payment"],2,"There is always a moment between doing and saving. So repeating must be harmless."],["The five steps are the same for nearly every case. What do you build?",["Several agents that talk to each other","A workflow in ordinary code","An agent without limits"],1,"If you know the steps, write them down. The model does only the language."]],
+  cheat: ["Loop: ask → run tools → append answer + results → again, until text comes.","Brakes: steps, tokens/money, `asyncio.timeout`, same call more than twice. Each ending has a name.","State after each step in the DB: `state`, `next`, `version`. Only JSON, new fields with defaults.","Effects with a key `run:step`. Doing it twice does it once.","Person: save, end; the click changes the state and starts the run again.","LangGraph: nodes, edges, reducers, checkpointer, `interrupt` / `Command(resume=…)`; the node starts from the top. Set `recursion_limit`.","Pydantic AI: `Agent(model, deps_type, output_type)`, `@agent.tool`, `UsageLimits`.","First one call, then a workflow, only then an agent."],
+}),
+/* == end agents-python == */
 };
