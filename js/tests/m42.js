@@ -322,4 +322,367 @@ class Stock:
         return list(self._state()[1])`],
 ],
 /* == end flask-app-context == */
+/* == flask-routing-blueprints == */
+'flask-routing-blueprints': [
+  ["m", "What is an endpoint in Flask?", ["The last part of the address","The name under which a rule finds its view function","The IP address of the server","The end of a request"], 1, "If you say nothing, it is the name of the function, with the name of the blueprint in front."],
+  ["m", "The rule is `/tools/<int:id>` and somebody asks for `/tools/abc`. What happens?", ["404, and the view is not called","500, because `int(\"abc\")` fails","The view gets `id=None`","400 Bad Request"], 0, "The converter decides whether the rule fits at all."],
+  ["m", "Which rule answers `/tools/new`?", ["The one registered first","`/tools/<slug>`","`/tools/new`, whatever the order","`/tools/<path:p>`"], 2, "Werkzeug puts fixed text before placeholders."],
+  ["m", "Which converter also accepts slashes?", ["string","any","uuid","path"], 3, "It is meant for files in folders and is therefore asked last."],
+  ["m", "The rule is `/members/`. What does `GET /members` give?", ["A redirect 308 to `/members/`","404","The page at once","405"], 0, "A rule with a slash at the end is like a folder."],
+  ["m", "The rule is `/hours`. What does `GET /hours/` give?", ["A redirect to `/hours`","404","The page at once","500"], 1, "A redirect exists only in the other direction."],
+  ["m", "Only GET is registered, and a DELETE comes. What is the answer?", ["404","501","405 with the header `Allow`","200 without a body"], 2, "The address exists, but not with this method."],
+  ["m", "Why `url_for(\"tool\", id=7)` and not `\"/tools/7\"`?", ["It is faster","Browsers cannot read typed addresses","It encrypts the number","If the rule changes, all the links change too, and a wrong name fails loudly"], 3, "Besides, values are escaped and a prefix of the app is considered."],
+  ["m", "What does `url_for(\"tools\", q=\"drill\")` do with `q`, if the rule has no placeholder `q`?", ["It puts it behind the question mark","It raises BuildError","It ignores it","It adds a rule"], 0, "The result is `/tools?q=drill`. Only placeholders of the rule are filled into the path."],
+  ["m", "`@login_required` stands above `@app.get(\"/admin\")`. What is the result?", ["A SyntaxError","The page is not protected","The check runs twice","405"], 1, "The route registers what lies below it, and that is the function without the check."],
+  ["m", "All views have a decorator without `functools.wraps`. What does Flask say?", ["Nothing","404 for all pages","“View function mapping is overwriting an existing endpoint function”","ImportError"], 2, "All of them are then called `wrapper`, so the endpoints collide."],
+  ["m", "What happens at `@bp.get(\"/x\")` before the blueprint is registered?", ["The route is active at once","A request is sent","An error, because there is no app","It is only remembered"], 3, "`register_blueprint` unpacks the parcel. That is why the module needs no app."],
+  ["m", "Blueprint `loans`, function `show`. What is the endpoint?", ["`loans.show`","`show`","`/loans/show`","`show.loans`"], 0, "So `tools.show` and `loans.show` can live side by side."],
+  ["m", "What does `url_for(\".show\", id=4)` mean?", ["The start page","`show` in the blueprint of the current request","A hidden file","`show` of the app"], 1, "The dot stands for the current blueprint."],
+  ["m", "How do you protect all pages of an admin blueprint reliably?", ["A comment in the file","`url_prefix=\"/secret\"`","A login check in `@bp.before_request`","`robots.txt`"], 2, "One place for the whole area, so no page can be forgotten."],
+  ["m", "Which 404 is not caught by `@bp.errorhandler(404)`?", ["`abort(404)` in a view of the blueprint","`abort(404)` in a function called by the view","`get_or_404` in the view","An address below the prefix for which there is no rule"], 3, "Without a rule the blueprint is unknown, so the handler of the app answers."],
+  ["m", "What belongs into `to_python` of a converter?", ["Turning text into a value, for example T-0042 into 42","The query for the object in the database","The check of the login","The HTML of the page"], 0, "Queries there would run before the login check, during the search for the rule."],
+  ["m", "Which import closes a circle?", ["The factory imports a blueprint","A blueprint imports the factory or a global `app`","A blueprint imports `db` from `extensions`","A test imports the factory"], 1, "The arrows go only: factory → packages → extensions."],
+  ["m", "Two blueprints each have a template `show.html` in their own template folder. What happens?", ["Flask chooses the one of the current blueprint","An error at start-up","The first one found wins, for both","They are joined"], 2, "Templates share one namespace. Put them into subfolders: `loans/show.html`."],
+  ["m", "Where do you see all the rules of an app?", ["`pip list`","`flask --app tools shell` only","In the log of the browser","`flask --app tools routes`"], 3, "It shows endpoint, methods and rule. A forgotten blueprint is missing there."],
+  ["o", `from flask import Flask
+app = Flask("a")
+@app.get("/t/<x>")
+def a(x): return f"a{x!r}"
+@app.get("/t/<int:x>")
+def b(x): return f"b{x!r}"
+c = app.test_client()
+print(c.get("/t/7").text, c.get("/t/-7").text, c.get("/t/007").text)`, ["b7 a'-7' b7","a'7' a'-7' a'007'","b7 b-7 b7","b7 a'-7' a'007'"], 0, "int is asked before string. It takes only digits, and 007 becomes 7.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask
+app = Flask("a")
+@app.get("/a/")
+def a(): return "a"
+@app.get("/b")
+def b(): return "b"
+c = app.test_client()
+print([c.get(p).status_code for p in ("/a/", "/a", "/b", "/b/")])`, ["[200, 200, 200, 200]","[200, 404, 200, 404]","[200, 308, 200, 404]","[200, 308, 200, 308]"], 2, "With a slash in the rule: redirect. Without: 404.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, url_for
+app = Flask("a")
+@app.get("/tools/<int:id>")
+def tool(id): return ""
+with app.test_request_context():
+    print(url_for("tool", id=7, tab="big photos"))`, ["/tools/7/big photos","/tools/7?tab=big+photos","/tools/7","/tools/<int:id>?id=7&tab=big+photos"], 1, "What is no placeholder goes behind the question mark, escaped.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, Blueprint, url_for
+bp = Blueprint("loans", __name__, url_prefix="/loans")
+@bp.get("/<int:id>")
+def show(id): return ""
+app = Flask("a")
+app.register_blueprint(bp)
+app.register_blueprint(bp, url_prefix="/old", name="old")
+with app.test_request_context():
+    print(url_for("loans.show", id=1), url_for("old.show", id=1))`, ["/loans/1 /loans/1","/old/1 /old/1","/loans/1 /old/loans/1","/loans/1 /old/1"], 3, "Registered twice, with another prefix and another name.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask
+app = Flask("a")
+def deco(f):
+    def wrapper(): return f()
+    return wrapper
+try:
+    @app.get("/a")
+    @deco
+    def a(): return "a"
+    @app.get("/b")
+    @deco
+    def b(): return "b"
+    print("fine")
+except AssertionError as e: print(str(e)[-8:])`, ["wrapper","fine","a","function"], 0, "Both endpoints are called `wrapper`. `functools.wraps` keeps the real name.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask
+app = Flask("a")
+def closed(f): return lambda: "closed"
+@closed
+@app.get("/a")
+def a(): return "open"
+@app.get("/b")
+@closed
+def b(): return "open"
+c = app.test_client()
+print(c.get("/a").text, c.get("/b").text)`, ["closed closed","open open","open closed","closed open"], 2, "`@app.get` registers what lies below it. At /a that is the unprotected function.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, Blueprint, abort
+bp = Blueprint("x", __name__, url_prefix="/x")
+@bp.get("/<int:id>")
+def show(id): abort(404)
+@bp.errorhandler(404)
+def e1(e): return "bp", 404
+app = Flask("a")
+app.register_blueprint(bp)
+@app.errorhandler(404)
+def e2(e): return "app", 404
+c = app.test_client()
+print(c.get("/x/1").text, c.get("/x/y").text)`, ["bp bp","bp app","app app","app bp"], 1, "/x/y fits no rule, so no blueprint is known.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask
+app = Flask("a")
+@app.get("/t")
+def show(): return "list"
+@app.post("/t")
+def create(): return "new", 201
+c = app.test_client()
+print(c.get("/t").text, c.post("/t").status_code, c.put("/t").status_code, sorted(c.put("/t").allow))`, ["list 201 404 []","list 201 405 ['GET', 'POST']","list 200 405 ['GET', 'HEAD', 'OPTIONS', 'POST']","list 201 405 ['GET', 'HEAD', 'OPTIONS', 'POST']"], 3, "Two functions share one address. HEAD and OPTIONS come by themselves.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, Blueprint, request
+inner = Blueprint("loans", __name__, url_prefix="/loans")
+@inner.get("/")
+def show(): return request.endpoint
+outer = Blueprint("admin", __name__, url_prefix="/admin")
+outer.register_blueprint(inner)
+app = Flask("a")
+app.register_blueprint(outer)
+print(app.test_client().get("/admin/loans/").text)`, ["admin.loans.show","loans.show","admin.show","show"], 0, "Nested blueprints join both the prefixes and the names.", {"lib":"Flask 3.1"}],
+  ["o", `import re
+rule = re.compile(r"/tools/(?P<id>\\d+)")
+print([bool(rule.fullmatch(p)) for p in ("/tools/7", "/tools/7/", "/tools/x", "/tools/")])`, ["[True, True, False, False]","[True, False, False, False]","[True, False, True, False]","[True, True, False, True]"], 1, "The whole address has to fit, and the slash at the end is a character like any other."],
+  ["o", `rules = [("/tools/<path>", 200), ("/tools/<slug>", 100), ("/tools/<int>", 50), ("/tools/new", 0)]
+def match(path):
+    tail = path.removeprefix("/tools/")
+    fits = {"/tools/new": tail == "new", "/tools/<int>": tail.isdigit(), "/tools/<slug>": "/" not in tail, "/tools/<path>": True}
+    return next(r for r, w in sorted(rules, key=lambda r: r[1]) if fits[r])
+print(match("/tools/new"), match("/tools/a/b"), match("/tools/12"))`, ["/tools/<path> /tools/<path> /tools/<path>","/tools/new /tools/<slug> /tools/<int>","/tools/new /tools/<path> /tools/<int>","/tools/<slug> /tools/<path> /tools/<slug>"], 2, "Sorted by weight: narrow first. Only path takes the slash."],
+  ["o", `class Blueprint:
+    def __init__(self, name, prefix): self.name, self.prefix, self.later = name, prefix, []
+    def get(self, rule):
+        def deco(f): self.later.append((rule, f)); return f
+        return deco
+    def register(self, app):
+        for rule, f in self.later: app[self.prefix + rule] = f"{self.name}.{f.__name__}"
+app, bp = {}, Blueprint("loans", "/loans")
+@bp.get("/new")
+def form(): ...
+before = len(app)
+bp.register(app)
+print(before, app)`, ["1 {'/loans/new': 'loans.form'}","0 {'/new': 'form'}","0 {'/loans/new': 'form'}","0 {'/loans/new': 'loans.form'}"], 3, "The decorator only remembers. The registration adds prefix and name."],
+  ["t", "What happens between `@app.route(\"/tools/<int:id>\")` and the call of the function?", "At import the decorator calls `add_url_rule`: the pattern with its methods and the endpoint goes into the URL map, the function into `view_functions` under the same name. When a request comes, Werkzeug compares path and method with the rules. Fixed parts win over placeholders, and narrow converters over wide ones. The converter turns the text into a value. The result is an endpoint and a dict of arguments. If nothing fits, there is a 404; if only the method is wrong, a 405 with the allowed methods. Then the hooks run, and Flask calls `view_functions[endpoint](**arguments)`."],
+  ["t", "How does Flask decide when several rules fit an address, and how do Django and Starlette do it?", "Werkzeug gives the parts of a rule a weight. Fixed text comes before placeholders, `int` before `string`, and `path` last. So `/tools/new` always wins over `/tools/<slug>`, no matter in which file it stands or in which order the blueprints are registered. Django and Starlette walk through a list from top to bottom and take the first rule that fits, so there the special one has to stand above the general one. Two identical patterns are not reported by Flask; the one registered first wins, so I look at `flask routes` when I am in doubt."],
+  ["t", "Explain the trap with the slash at the end of an address.", "In Flask the slash belongs to the rule. If the rule ends with one, the address is like a folder, and a request without a slash is redirected with 308. If the rule ends without one, a request with a slash gives 404. Problems come with clients that follow no redirects or change the method: a POST then seems to vanish. I decide on one form per project, for APIs mostly without a slash, and test it. `strict_slashes=False` accepts both, but then a page has two addresses, which is bad for caches and search engines. In templates `url_for` always writes the right form."],
+  ["t", "What is a blueprint, and which problems does it solve?", "It is an object that collects routes, hooks, error handlers, templates and static files without an app being there. Only `app.register_blueprint(bp)` in the factory carries out what was collected, with a prefix for the addresses and the name in front of the endpoints. This solves three problems: a large site can be divided into areas that are read and tested on their own; circular imports disappear, since the modules no longer need the app; and names do not collide, as `loans.show` and `tools.show` are different. Hooks such as a login check hold for the whole area. One blueprint can also be registered several times."],
+  ["t", "How do you lay out a Flask project with 40 routes?", "By topic: a package per area, such as loans, members, admin and api, each with its blueprint, its service functions and its templates in a subfolder with the same name. The views are thin; they read the request, call a service function and choose the answer. The services do not import Flask and can be tested without it. `extensions.py` contains the extensions without an app, and the factory in `__init__.py` binds the extensions and registers the blueprints. Imports go only from the factory to the packages and from there to the extensions. The tests follow the same structure, and `flask routes` serves as an overview."],
+  ["t", "When do you write a converter of your own, and what do you leave out of it?", "When the same form of value occurs in many addresses and each view would check and convert it, for example a label such as T-0042, a date or a list of numbers. The class has `regex` for the form, `to_python` for the way in and `to_url` for `url_for`. If a value has the right form but is invalid, I raise `ValidationError`, so the rule does not fit. I do not query the database in it, because the converter runs during routing, before the login check and the hooks, and because `url_for` would need whole objects. Loading belongs in the view or a small helper such as `get_or_404`."],
+  ["t", "Why is the order of decorators important in Flask?", "Decorators are applied from the bottom to the top. `@app.get(...)` registers exactly the object that it receives, and returns it. If `@login_required` stands below it, the wrapped function is registered, and the check runs. If it stands above, the route already knows the bare function, and the check is never called, although the code looks right. That is a security hole that only a test without a login finds. Besides, own decorators need `functools.wraps`, or else all views are called `wrapper` and the endpoints collide. For whole areas I prefer a hook of the blueprint."],
+  ["t", "How do you give an API JSON errors while the pages keep HTML errors?", "Errors raised in views of the API blueprint can be handled by `@api.errorhandler`. But this does not catch addresses that fit no rule, since the blueprint is unknown then, nor a 405. So I register the handler on the app, for `HTTPException`, and decide by the path, for example `request.path.startswith(\"/api/\")`: then I return problem details as JSON, otherwise the HTML page. The Accept header is less reliable, because many clients send `*/*`. Unexpected exceptions get a general 500 without details, and the traceback goes to the log. A test for an unknown address, a wrong method and an exception secures this."],
+  ["t", "What are the advantages of `url_for`, and when does it fail?", "It writes the address from the endpoint and the values, so a change of the rule changes all links, values are escaped, and a prefix such as `/lib` in front of the app is included. A misspelt endpoint or a missing value raises BuildError, which a test finds. With `_external=True` it creates the whole address for mails. Outside of a request it fails, unless `SERVER_NAME` is set, because nobody knows the host. Behind a proxy it writes http or the internal name if `ProxyFix` is missing. In JavaScript I pass the finished addresses in data attributes instead of joining strings there."],
+  ["t", "`MethodView` or functions: what do you choose?", "Mostly functions, because each view can be read on its own, and `@bp.get` and `@bp.post` say at once what happens. `MethodView` groups the methods of one address in a class with `get`, `put` and `delete`, and pays off when there are many similar resources: a base class contains list, create and delete, and the subclasses name only the model. The decorators for all methods stand in the attribute `decorators`. By default Flask creates an instance per request, so attributes are safe; with `init_every_request = False` it is one for all, which is a bit faster, but then nothing about a request may be stored on self."],
+  ["c", "A router", "Write the class `Router`. `add(method, pattern, endpoint)` accepts patterns with `<name>`, `<int:name>` and `<path:name>`. `match(method, path)` returns `(endpoint, values)`. The rules for the winner, part by part from the left: fixed text before `int` before a plain placeholder before `path`, independent of the order of adding. `int` fits only digits and gives an int; a plain placeholder fits one or more characters without a slash; `path` one or more characters of any kind. If only the method is wrong, raise `NotAllowed` with the sorted list of allowed methods as its argument; if nothing fits, `NotFound`. All patterns begin with a slash, and a placeholder always fills a whole part between slashes; `path` stands only at the end.", `import re
+
+class NotFound(Exception): pass
+class NotAllowed(Exception): pass
+
+class Router:
+    def __init__(self):
+        self.rules = []
+    def add(self, method, pattern, endpoint):
+        self.rules.append((method, pattern, endpoint))
+    def match(self, method, path):
+        for m, pattern, endpoint in self.rules:
+            if m == method and pattern == path:
+                return endpoint, {}
+        raise NotFound(path)`, `r = Router()
+r.add("GET", "/files/<path:p>", "file")
+r.add("GET", "/tools/<path:rest>", "rest")
+r.add("GET", "/tools/<slug>", "name")
+r.add("GET", "/tools/<int:id>", "id")
+r.add("GET", "/tools/new", "new")
+r.add("PUT", "/tools/<int:id>", "put")
+r.add("GET", "/<area>/new/help", "help")
+r.add("GET", "/", "home")
+assert r.match("GET", "/") == ("home", {})
+assert r.match("GET", "/tools/new") == ("new", {}), "fixed text wins"
+assert r.match("GET", "/tools/7") == ("id", {"id": 7}) and r.match("GET", "/tools/-7") == ("name", {"slug": "-7"})
+assert r.match("GET", "/tools/a/b") == ("rest", {"rest": "a/b"})
+assert r.match("GET", "/files/2026/x.jpg") == ("file", {"p": "2026/x.jpg"})
+assert r.match("PUT", "/tools/7") == ("put", {"id": 7})
+assert r.match("GET", "/loans/new/help") == ("help", {"area": "loans"})
+assert r.match("GET", "/tools/new/help") == ("rest", {"rest": "new/help"}), "fixed “tools” wins at the first part"
+def error(m, p):
+    try: r.match(m, p)
+    except (NotFound, NotAllowed) as e: return type(e).__name__, e.args[0]
+assert error("DELETE", "/tools/7") == ("NotAllowed", ["GET", "PUT"])
+assert error("GET", "/nothing")[0] == "NotFound" and error("GET", "/tools/")[0] == "NotFound"
+r.add("GET", "/a.b", "dot"); assert error("GET", "/aXb")[0] == "NotFound", "a dot is a dot"`, `import re
+
+class NotFound(Exception): pass
+class NotAllowed(Exception): pass
+
+KINDS = {"int": (1, r"\\d+", int), "": (2, r"[^/]+", str), "path": (3, r".+", str)}
+
+class Router:
+    def __init__(self):
+        self.rules = []
+
+    def add(self, method, pattern, endpoint):
+        weight, regex, convert = [], [], {}
+        for part in pattern.split("/"):
+            if part.startswith("<"):
+                kind, _, name = part[1:-1].rpartition(":")
+                w, expression, to = KINDS[kind]
+                weight.append(w)
+                regex.append(f"(?P<{name}>{expression})")
+                convert[name] = to
+            else:
+                weight.append(0)
+                regex.append(re.escape(part))
+        self.rules.append((weight, re.compile("/".join(regex)), method, endpoint, convert))
+        self.rules.sort(key=lambda rule: rule[0])
+
+    def match(self, method, path):
+        allowed = set()
+        for _, regex, m, endpoint, convert in self.rules:
+            found = regex.fullmatch(path)
+            if not found:
+                continue
+            if m == method:
+                return endpoint, {k: convert[k](v) for k, v in found.groupdict().items()}
+            allowed.add(m)
+        if allowed:
+            raise NotAllowed(sorted(allowed))
+        raise NotFound(path)`],
+  ["c", "Write addresses", "Write `url_for(rules, endpoint, **values)`. `rules` is a dict from endpoint to pattern, such as `{\"loans.show\": \"/loans/<int:id>\"}` with `<name>`, `<int:name>` or `<path:name>`. Placeholders are filled with the escaped value (a slash is escaped as `%2F`, except for `path`); what is left over goes behind `?` in the given order, encoded with `urlencode`, and values that are None are left out. `_anchor=\"x\"` is added at the very end as `#x`. An unknown endpoint or a missing value raises `BuildError`; so does a value for `int` that is not an int. An endpoint with a dot in front belongs to the blueprint given as `_blueprint`.", `import re
+from urllib.parse import quote, urlencode
+
+class BuildError(Exception): pass
+
+def url_for(rules, endpoint, **values):
+    return rules[endpoint]`, `rules = {"tools.show": "/tools/<int:id>", "tools.list": "/tools", "loans.show": "/loans/<int:id>",
+         "by_name": "/tools/<slug>", "photo": "/photos/<path:p>", "two": "/<int:a>/x/<b>"}
+assert url_for(rules, "tools.show", id=7) == "/tools/7"
+assert url_for(rules, "tools.show", id=7, tab="big photos", page=2) == "/tools/7?tab=big+photos&page=2"
+assert url_for(rules, "tools.list", q=None) == "/tools" and url_for(rules, "tools.list", q="") == "/tools?q="
+assert url_for(rules, "by_name", slug="a/b c") == "/tools/a%2Fb%20c"
+assert url_for(rules, "photo", p="2026/ä.jpg") == "/photos/2026/%C3%A4.jpg"
+assert url_for(rules, "two", a=1, b=2) == "/1/x/2"
+assert url_for(rules, "tools.show", id=7, _anchor="photos", tab=1) == "/tools/7?tab=1#photos"
+assert url_for(rules, ".show", id=1, _blueprint="loans") == "/loans/1"
+def bad(*a, **k):
+    try: url_for(rules, *a, **k)
+    except BuildError: return True
+assert bad("nope") and bad("tools.show") and bad("tools.show", id="abc") and bad("tools.show", idd=3)
+assert bad(".show", id=1) and bad(".nope", id=1, _blueprint="loans")`, `import re
+from urllib.parse import quote, urlencode
+
+class BuildError(Exception): pass
+
+def url_for(rules, endpoint, _anchor=None, _blueprint=None, **values):
+    if endpoint.startswith("."):
+        endpoint = f"{_blueprint}{endpoint}"
+    if endpoint not in rules:
+        raise BuildError(f"no endpoint {endpoint!r}")
+
+    def fill(match):
+        kind, name = match[1], match[2]
+        if values.get(name) is None:
+            raise BuildError(f"value for {name!r} is missing")
+        value = values.pop(name)
+        if kind == "int" and not isinstance(value, int):
+            raise BuildError(f"{name!r} must be an int")
+        return quote(str(value), safe="/" if kind == "path" else "")
+
+    url = re.sub(r"<(?:(\\w+):)?(\\w+)>", fill, rules[endpoint])
+    rest = {k: v for k, v in values.items() if v is not None}
+    if rest:
+        url += "?" + urlencode(rest)
+    if _anchor is not None:
+        url += "#" + quote(str(_anchor))
+    return url`],
+  ["c", "Blueprints", "Write `Blueprint(name, prefix=\"\")` and `App`. `bp.route(rule)` and `app.route(rule)` are decorators that return the function unchanged. `bp.before(f)` remembers a check for this blueprint, and `bp.register(other, prefix=None)` nests another blueprint. `app.register(bp, prefix=None)` carries everything out; a given prefix replaces that of the blueprint. `app.rules` is a dict from address to endpoint (`\"admin.loans.show\"`). `app.handle(path)` runs the checks from the outside to the inside, then the view; the first result that is not None is the answer. An unknown address gives `\"404\"`. A name that is registered twice at the same place raises `ValueError`. What is added to a blueprint after its registration has no effect.", `class Blueprint:
+    def __init__(self, name, prefix=""):
+        self.name, self.prefix, self.routes, self.checks, self.children = name, prefix, [], [], []
+    def route(self, rule):
+        def deco(f): self.routes.append((rule, f)); return f
+        return deco
+    def before(self, f): self.checks.append(f); return f
+    def register(self, other, prefix=None): self.children.append((other, prefix))
+
+class App:
+    def __init__(self):
+        self.rules, self.views = {}, {}
+    def route(self, rule):
+        def deco(f): self.rules[rule] = f.__name__; self.views[rule] = ([], f); return f
+        return deco
+    def register(self, bp, prefix=None):
+        pass
+    def handle(self, path):
+        return self.views[path][1]() if path in self.views else "404"`, `log, staff = [], {"ok": False}
+loans, admin, app = Blueprint("loans", "/loans"), Blueprint("admin", "/admin"), App()
+@loans.route("/show")
+def show(): return "loan"
+@loans.before
+def c1(): log.append("loans")
+@admin.route("/show")
+def show2(): return "numbers"
+@admin.before
+def c2():
+    log.append("admin")
+    if not staff["ok"]: return "403"
+@app.route("/")
+def home(): return "home"
+assert show() == "loan" and app.rules == {"/": "home"}
+admin.register(loans)
+app.register(loans); app.register(admin)
+assert app.rules == {"/": "home", "/loans/show": "loans.show", "/admin/show": "admin.show2", "/admin/loans/show": "admin.loans.show"}, app.rules
+assert app.handle("/loans/show") == "loan" and log == ["loans"]
+log.clear(); assert app.handle("/admin/loans/show") == "403" and log == ["admin"], "the outer check stops it"
+staff["ok"] = True; log.clear()
+assert app.handle("/admin/loans/show") == "loan" and log == ["admin", "loans"]
+assert app.handle("/") == "home" and app.handle("/loans/x") == "404" and len(log) == 2
+try: app.register(loans, "/v2"); raise SystemExit("same name twice")
+except ValueError: pass
+v2 = App(); v2.register(loans, "/v2/loans"); assert v2.rules == {"/v2/loans/show": "loans.show"}
+@loans.route("/late")
+def late(): return "late"
+assert v2.handle("/v2/loans/late") == "404", "registered is registered"`, `class Blueprint:
+    def __init__(self, name, prefix=""):
+        self.name, self.prefix, self.routes, self.checks, self.children = name, prefix, [], [], []
+
+    def route(self, rule):
+        def deco(f):
+            self.routes.append((rule, f))
+            return f
+        return deco
+
+    def before(self, f):
+        self.checks.append(f)
+        return f
+
+    def register(self, other, prefix=None):
+        self.children.append((other, prefix))
+
+class App:
+    def __init__(self):
+        self.rules, self.views, self.names = {}, {}, set()
+
+    def route(self, rule):
+        def deco(f):
+            self._add(rule, f.__name__, [], f)
+            return f
+        return deco
+
+    def _add(self, rule, endpoint, checks, f):
+        self.rules[rule] = endpoint
+        self.views[rule] = (checks, f)
+
+    def register(self, bp, prefix=None):
+        self._unpack(bp, prefix, "", "", [])
+
+    def _unpack(self, bp, prefix, base, outer, checks):
+        name = f"{outer}{bp.name}"
+        if name in self.names:
+            raise ValueError(f"the name {name!r} is already registered")
+        self.names.add(name)
+        base += bp.prefix if prefix is None else prefix
+        checks = checks + bp.checks
+        for rule, f in bp.routes:
+            self._add(base + rule, f"{name}.{f.__name__}", checks, f)
+        for child, child_prefix in bp.children:
+            self._unpack(child, child_prefix, base, name + ".", checks)
+
+    def handle(self, path):
+        if path not in self.views:
+            return "404"
+        checks, view = self.views[path]
+        for check in checks:
+            answer = check()
+            if answer is not None:
+                return answer
+        return view()`],
+],
+/* == end flask-routing-blueprints == */
 };

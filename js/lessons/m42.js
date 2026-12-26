@@ -275,4 +275,264 @@ def _mail(app, email, tool):
   cheat: ["`current_app`, `g`: application context. `request`, `session`: request context. All four are proxies.","Order: push → `before_request` (in order) → view → `after_request` (reverse) → teardown (always) → pop.","Script or worker: `with app.app_context():`. `flask <command>` does it by itself.","“Outside of request context”: pass the value as an argument, do not invent a request.","`if \"db\" not in g: g.db = connect()`, close in `@app.teardown_appcontext` with `g.pop(\"db\", None)`.","Factory `create_app(config=None)`; extensions: `db = SQLAlchemy()`, later `db.init_app(app)`.","Threads: pass values and `current_app._get_current_object()`, never a proxy.","Tests: `with client:` keeps the context; `app.test_request_context(\"/x?q=1\")` for a helper."],
 }),
 /* == end flask-app-context == */
+/* == flask-routing-blueprints == */
+'flask-routing-blueprints': lesson({
+  min: 34,
+  learn: ["Explain what `@app.route` stores, and what an endpoint is","Use converters and write one of your own","Say which rule wins when several fit","Avoid the redirect trap of the final slash","Divide a site into blueprints, with hooks and error pages of their own","Lay out a larger project so that no import goes in circles"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["map","URL map","search","rules, methods, endpoints"],["conv","Converter","filter","text to value and back"],["bp","Blueprint","layers","a parcel of routes"],["app","The app","server","unpacks the parcels"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Forty routes", h: "Which function belongs to this address?", 
+      p: ["The tool library has grown. In one file stand 40 functions with `@app.route` above them: tools, loans, members, an admin area, an API for the phone app. Somebody looks for the page that extends a loan and scrolls. Two people work on different things and still have a conflict in the same file. A friend’s site, written with another framework, suddenly showed “Tool not found” for `/tools/new`, because a rule with a placeholder stood above it. In Flask that does not happen. Why not?",
+          "So there are two questions. How does Flask find the one function for an address such as `/tools/7`, and what can you rely on when several rules fit? And how do you divide 40 routes so that each area can be read, tested and moved on its own? The answer to the first is the **URL map**, to the second the **blueprint**. In between lies `url_for`, the function that goes the other way and writes addresses, so that nobody has to type them."],
+      c: ["key","Route: address → function. `url_for`: function → address. Blueprint: many routes in one parcel."], on: ["map"], o: {"mem":{"l":"Forty routes","c":["GET /tools/7","the URL map compares rules and methods","tool(id=7)"],"hl":[2]}},
+      f: [["map","mem","good","the URL map compares rules and methods"]], note: "flask --app tools routes   # lists all of them", m: ["GET /tools/7","the URL map compares rules and methods","tool(id=7)"] },
+    { tag: "CONCEPT", n: "The map", h: "What does `@app.route` really do?", 
+      p: ["Very little. The decorator calls `app.add_url_rule(\"/tools/<int:id>\", endpoint=\"tool\", view_func=tool)` and gives your function back unchanged. Two tables are filled. The **URL map** knows rules: pattern, allowed methods, and a name, the **endpoint**. The dict `app.view_functions` knows which function belongs to that name. If you say nothing, the endpoint is the name of the function. So a request goes in two steps: address and method lead to an endpoint, and the endpoint leads to the function.",
+          "Because the name is in between, two functions cannot have the same one. If you write your own decorator and forget `functools.wraps`, all your views are called `wrapper`, and at the second one Flask stops: *View function mapping is overwriting an existing endpoint function*. The same happens with a second function `show`. The order of the decorators matters too: `@app.route` belongs at the very top, because it registers what lies **below** it. If `@login_required` stands above it, the unprotected function is registered."],
+      c: ["key","Rule → endpoint → function. `@app.route` stands on top, and your decorators use `functools.wraps`."], on: ["map"], o: {"mem":{"l":"The map","c":["@login_required above @app.get(\"/admin\")","the route knows the function without the check","/admin is open to everybody"],"hl":[2]}},
+      f: [["map","mem","good","the route knows the function without the check"]], note: "app.add_url_rule(\"/tools/<int:id>\", endpoint=\"tool\", view_func=tool)", m: ["@login_required above @app.get(\"/admin\")","the route knows the function without the check","/admin is open to everybody"] },
+    { tag: "CONCEPT", n: "Converters", h: "What does `<int:id>` do?", 
+      p: ["A placeholder in angle brackets takes a piece of the address and passes it to the view as an argument of the same name. In front of the colon stands the **converter**. It has two jobs: it says what fits, and it turns the text into a value. `<int:id>` fits only digits and gives an `int`. If the text is `abc`, the rule does not fit at all, so the answer is 404, and your function is never called. You need no `try: int(id)`.",
+          "Without a converter it is `string`: any text up to the next slash. `path` takes slashes as well, for example for files. `float` demands a dot, so `/f/1` does not fit. `uuid` gives a `UUID` object. `any(saw,drill)` allows only these words. Some details: `int` accepts no minus sign, unless you write `<int(signed=True):id>`, and `007` becomes 7, so one tool has several addresses. Limits are possible: `<int(min=1):id>`, `<string(length=2):lang>`."],
+      c: ["key","The converter decides whether the rule fits, and turns text into a value. What does not fit is a 404."], on: ["conv"], o: {"mem":{"l":"Converters","c":["/tools/abc with the rule /tools/<int:id>","the rule does not fit","404, the view is not called"],"hl":[2]}},
+      f: [["conv","mem","good","the rule does not fit"]], note: "@app.get(\"/tools/<int:id>\")", m: ["/tools/abc with the rule /tools/<int:id>","the rule does not fit","404, the view is not called"],
+      table: [["converter","fits","value"],["string (default)","text without a slash","str"],["int","digits only, no minus","int"],["float","digits, dot, digits","float"],["path","text with slashes","str"],["uuid","a UUID","uuid.UUID"],["any(a,b)","one of these words","str"]] },
+    { tag: "THEORY", n: "Which one wins?", h: "What if several rules fit?", 
+      p: ["`/tools/new` fits `/tools/new` and also `/tools/<slug>`. In Django and Starlette the first one in the list wins, so the order in your file decides. Werkzeug, which does the routing for Flask, sorts by itself. Fixed text beats a placeholder. Among placeholders the narrow one beats the wide one: `int` before `string`, and `path` comes last because it swallows everything. So you may write the functions in any order, also spread over several files, and that is worth a lot with blueprints.",
+          "Inside, the rules form a kind of tree that is walked along part by part: `tools`, then either `new` or a placeholder. If a branch leads nowhere, the search goes back and tries the next one. The method belongs to the search: if a rule fits by its text but not by its method, the search goes on, and only at the end comes **405** with a list of what would be allowed. Two rules with exactly the same pattern are a mistake that Flask does not report: the one registered first wins."],
+      c: ["key","Fixed before variable, narrow before wide, `path` last. The order in the file does not matter."], on: ["map"], o: {"mem":{"l":"Which one wins?","c":["/tools/new with three rules","fixed text beats int and string","the form, not a tool called “new”"],"hl":[2]}},
+      f: [["map","mem","good","fixed text beats int and string"]], note: "/tools/new  >  /tools/<int:id>  >  /tools/<slug>  >  /tools/<path:p>", m: ["/tools/new with three rules","fixed text beats int and string","the form, not a tool called “new”"] },
+    { tag: "CONCEPT", n: "Methods", h: "Who answers a POST?", 
+      p: ["Without anything else a route answers only GET. `@app.get`, `@app.post`, `@app.put`, `@app.patch` and `@app.delete` say it in the name; `@app.route(…, methods=[\"GET\", \"POST\"])` allows several. HEAD is added to every GET by itself, and OPTIONS is answered by Flask with the list of allowed methods. A wrong method gives 405 with the header `Allow`, not 404. So a client can tell “no such address” from “not like this”.",
+          "One function for GET and POST that begins with `if request.method == \"POST\":` is common in old examples. Two functions are easier to read: one shows the form, one receives it. They need different names, but the same address. For objects with many methods there is `MethodView`, a class with the methods `get`, `put` and `delete`, registered by `add_url_rule(…, view_func=ToolView.as_view(\"tool\"))`. A new instance is created for each request, unless you set `init_every_request = False`. It is useful when you build ten similar ones, otherwise plain functions are clearer."],
+      c: ["key","`@app.get`, `@app.post` … Wrong method: 405 with `Allow`. HEAD and OPTIONS come by themselves."], on: ["map"], o: {"mem":{"l":"Methods","c":["DELETE /tools/7, only GET is registered","the text fits, the method does not","405, Allow: GET, HEAD, OPTIONS"],"hl":[2]}},
+      f: [["map","mem","good","the text fits, the method does not"]], note: "@app.post(\"/tools/<int:id>/loan\")", m: ["DELETE /tools/7, only GET is registered","the text fits, the method does not","405, Allow: GET, HEAD, OPTIONS"] },
+    { tag: "PROBLEM", n: "The final slash", h: "Why is my form empty?", 
+      p: ["`/tools` and `/tools/` are two different addresses, and Flask treats them in an unequal way. If the rule ends with a slash, `/tools/`, then it is like a folder: whoever asks for `/tools` is sent to `/tools/` with a redirect, status 308. If the rule ends **without** one, `/tools`, it is like a file: `/tools/` gives 404. No redirect takes place in this direction. So the same small mistake sometimes works and sometimes does not, and the browser even remembers the redirect.",
+          "With forms this becomes unpleasant. Status 308 keeps the method and the body, so browsers send the POST again. But some simple clients, scripts and proxies do not follow a redirect at all, or turn it into a GET, and then the message is: “the API returns nothing”. The rule for a project: decide once. For an API without a slash everywhere. If you want no difference, set `app.url_map.strict_slashes = False` before the first route; then both are answered, and search engines see two addresses for one page."],
+      c: ["warn","Rule with a slash: redirect 308. Rule without: 404. Decide on one form for the whole project."], bad: ["map"], o: {"mem":{"l":"The final slash","c":["rule /tools/ and a client that POSTs to /tools","308 to /tools/","a client that follows no redirects does nothing"],"hl":[2]}},
+      f: [["map","mem","bad","308 to /tools/"]], note: "app.url_map.strict_slashes = False", m: ["rule /tools/ and a client that POSTs to /tools","308 to /tools/","a client that follows no redirects does nothing"] },
+    { tag: "CONCEPT", n: "url_for", h: "How do you write an address without typing it?", 
+      p: ["In a template stands `<a href=\"/tools/7\">`. Then the address becomes `/catalogue/7`, and somebody searches 30 files. `url_for(\"tool\", id=7)` asks the URL map instead: which rule belongs to this endpoint, and how does it look with `id=7`? Whatever is no placeholder goes behind the question mark: `url_for(\"tools\", q=\"drill bit\")` gives `/tools?q=drill+bit`, correctly escaped. A wrong name fails loudly with a `BuildError`, and in a test you notice it, whereas a typed address only fails for the visitor.",
+          "For files there is `url_for(\"static\", filename=\"logo.svg\")`. For a mail you need the whole address: `_external=True` adds scheme and host. In a request these come from the visitor, so behind a proxy `ProxyFix` must be set. In a nightly job there is no visitor, and `url_for` fails with a RuntimeError until you set `SERVER_NAME`. Since that setting also influences the routing, it should contain exactly the public host. If the app lies below a prefix such as `/lib`, `url_for` takes that into account too."],
+      c: ["key","Never type addresses. `url_for(endpoint, **values)`: placeholders are filled, the rest goes behind the question mark."], on: ["map"], o: {"mem":{"l":"url_for","c":["url_for(\"tool\", id=7, tab=\"photos\")","the rule /tools/<int:id>, tab is left over","/tools/7?tab=photos"],"hl":[2]}},
+      f: [["map","mem","good","the rule /tools/<int:id>, tab is left over"]], note: "url_for(\"loans.show\", id=4, _external=True)", m: ["url_for(\"tool\", id=7, tab=\"photos\")","the rule /tools/<int:id>, tab is left over","/tools/7?tab=photos"] },
+    { tag: "SOLUTION", n: "Your own converter", h: "How does `/tools/<code:c>` work?", 
+      p: ["Each tool has a code on its label: `T-0042`. In 20 views you would check the form and cut off the front. A converter does it once: a class that inherits from `BaseConverter`. The attribute `regex` says what fits. `to_python` turns the text into a value, here the number 42, and `to_url` goes the other way when `url_for` writes an address. A smaller `weight` than 100 puts it before plain text; otherwise `<slug>` may win. Then comes one line, `app.url_map.converters[\"code\"] = CodeConverter`, before the first route that uses it.",
+          "If something fits the pattern and is wrong nevertheless, for example a check digit, raise `ValidationError` in `to_python`: then the rule counts as not fitting, and the search goes on. What does **not** belong here is the database. It is tempting to let the converter return the finished `Tool` object. But then a query runs while the address is still being searched, even before the check of the login, and `url_for` needs an object where a number would do. A function `get_or_404(id)` in the view is better."],
+      c: ["key","`regex`, `to_python`, `to_url`. Form and conversion belong into the converter, the database does not."], on: ["conv"], o: {"mem":{"l":"Your own converter","c":["/tools/T-0042","regex T-[0-9]{4}, to_python","tool(c=42)"],"hl":[2]}},
+      f: [["conv","mem","good","regex T-[0-9]{4}, to_python"]], note: "app.url_map.converters[\"code\"] = CodeConverter", m: ["/tools/T-0042","regex T-[0-9]{4}, to_python","tool(c=42)"] },
+    { tag: "CONCEPT", n: "Blueprints", h: "What is in the parcel?", 
+      p: ["A **blueprint** is a list of things to be done later. `bp = Blueprint(\"loans\", __name__, url_prefix=\"/loans\")` creates it, and `@bp.get(\"/<int:id>\")` remembers: “when I am registered, add this route”. There is no app yet, so the module does not have to import one. Only `app.register_blueprint(bp)` in the factory unpacks the parcel: the prefix is put in front of every address, and the name in front of every endpoint. The rule becomes `/loans/<int:id>`, the endpoint `loans.show`.",
+          "The name in front removes the conflicts: `loans.show` and `tools.show` live side by side. In `url_for` you use the full name, or with a dot in front the one of the same blueprint: `url_for(\".show\", id=4)`. A blueprint can bring templates and static files along, and it can be registered twice, under another prefix and with `name=\"loans_v2\"`. Blueprints can also be nested: `admin.register_blueprint(bp)` gives `/admin/loans/4` and the endpoint `admin.loans.show`."],
+      c: ["key","A blueprint remembers routes. `register_blueprint` adds the prefix to the address and the name to the endpoint."], on: ["bp"], o: {"mem":{"l":"Blueprints","c":["@bp.get(\"/<int:id>\") def show, url_prefix=\"/loans\"","register_blueprint(bp)","/loans/<int:id> → loans.show"],"hl":[2]}},
+      f: [["bp","mem","good","register_blueprint(bp)"]], note: "app.register_blueprint(loans.bp)", m: ["@bp.get(\"/<int:id>\") def show, url_prefix=\"/loans\"","register_blueprint(bp)","/loans/<int:id> → loans.show"] },
+    { tag: "CONCEPT", n: "An area with rules", h: "How do you protect all admin pages at once?", 
+      p: ["Hooks can belong to a blueprint. `@bp.before_request` runs only before requests that end in this blueprint. So one function with the login check protects the whole admin area, and nobody can forget the decorator on the 14th page. `@bp.after_request` and `@bp.context_processor` work in the same way. If something is to hold for the whole app but is defined in a blueprint, the names begin with `app`: `@bp.before_app_request`, `@bp.app_errorhandler(404)`. The order is always: app first, then blueprint, then view.",
+          "With error pages there is a surprise. `@bp.errorhandler(404)` catches a 404 that a view of the blueprint **raises**, by `abort(404)`. It does not catch an address that does not exist: `/loans/nonsense` fits no rule, so nobody knows to which blueprint it would belong, and the handler of the app answers. If the API is to answer all errors as JSON, look at the address in the handler of the app: `if request.path.startswith(\"/api/\")`. Hooks do not run for an unknown address of the blueprint either."],
+      c: ["key","`@bp.before_request` protects the whole area. An unknown address belongs to no blueprint, only to the app."], on: ["bp"], o: {"mem":{"l":"An area with rules","c":["/loans/999 with abort(404), /loans/nonsense without a rule","bp handler, app handler","two different 404 pages"],"hl":[2]}},
+      f: [["bp","mem","good","bp handler, app handler"]], note: "@bp.before_request  def only_staff(): …", m: ["/loans/999 with abort(404), /loans/nonsense without a rule","bp handler, app handler","two different 404 pages"] },
+    { tag: "CASE", n: "The project", h: "How do you lay out 40 routes?", 
+      p: ["Two ways are usual. **By kind**: a folder `views`, a folder `models`, a folder `templates`. This is easy to begin with, but for one change you open four folders. **By topic**: a package `loans` with its own `routes.py`, `service.py` and `templates/loans/`. Whoever works on loans stays in one folder. From about ten routes on, this is the better way. Inside each package the views stay thin: read the request, call a function, choose the answer. The rules about lending stand in `service.py`, without Flask.",
+          "The factory in `__init__.py` is the only place that knows all of them. `extensions.py` holds `db` and `login_manager`, created without an app. So the arrows go in one direction only: factory → packages → extensions. A blueprint that imports the factory would close the circle. Two more traps. Templates of all blueprints share one namespace, so `loans/show.html` in a subfolder and not just `show.html`, or else the first one found wins. And a blueprint that nobody imports does not exist; `flask routes` shows it at once."],
+      c: ["key","Package by topic, thin views, rules without Flask. Imports: factory → packages → extensions, never back."], on: ["app"], o: {"mem":{"l":"The project","c":["“extend a loan” is changed","by kind: 4 folders, by topic: loans/","one package, one test file"],"hl":[2]}},
+      f: [["app","mem","good","by kind: 4 folders, by topic: loans/"]], note: "tools/__init__.py · extensions.py · loans/{routes,service}.py · loans/templates/loans/show.html", m: ["“extend a loan” is changed","by kind: 4 folders, by topic: loans/","one package, one test file"] },
+    { tag: "INTERVIEW", n: "The whole way", h: "What happens to GET /loans/4?", 
+      p: ["This question comes in almost every Flask interview, and a good answer goes station by station. The server calls the app. The contexts are pushed, and the URL map compares path and method: the winner is `/loans/<int:id>`, the converter makes the number 4 of the text, and the endpoint is `loans.show`. Then `before_request` of the app runs, then that of the blueprint. Then Flask calls `view_functions[\"loans.show\"](id=4)`. The return value becomes a response, and the `after_request` functions get it.",
+          "Then come the questions on the side. *What if no rule fits?* A 404, and only the hooks of the app run, because no blueprint is known. *When is the 404 raised?* Not while searching, but when the view would be called, so `before_request` of the app sees it too, with `request.endpoint` being None. *Why is a blueprint no app?* It has no configuration and no URL map of its own, it only writes into those of the app. Two really separate apps are joined by `DispatcherMiddleware` from Werkzeug, and then not even the session is common."],
+      c: ["key","Map → converter → endpoint → hooks of the app → hooks of the blueprint → view."], on: ["map"], o: {"mem":{"l":"The whole way","c":["GET /nonsense","request.endpoint is None","before_request of the app runs, then 404"],"hl":[2]}},
+      f: [["map","mem","good","request.endpoint is None"]], note: "request.endpoint, request.view_args, request.blueprint   # loans.show, {\"id\": 4}, loans", m: ["GET /nonsense","request.endpoint is None","before_request of the app runs, then 404"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A route leads from address and method to an endpoint, and from there to a function. Converters check and convert; what does not fit is a 404, and the wrong method a 405. Fixed text wins over placeholders, whatever the order. The slash at the end is part of the address: decide once. Addresses are written by `url_for`, with the endpoint and the values. Blueprints collect routes, hooks and error handlers for one area, and the factory unpacks them.",
+          "The library has five packages now: `tools`, `loans`, `members`, `admin` and `api`. The admin area has a single check in `before_request`. The old addresses `/tool?id=7` are redirected with `redirect(url_for(\"tools.show\", id=7), 301)`, and no template contains a typed address any more. The pages themselves still look like the first week: strings of HTML in Python code. And the form for a new tool accepts everything, even `<script>` as a name. This is the subject of the next lesson."],
+      c: ["key","Map, converter, endpoint, `url_for`, blueprint. One slash rule, one check per area."], on: ["bp"], o: {"mem":{"l":"The rules","c":["GET /loans/4","URL map → loans.show → before_request → view","the page of loan 4"],"hl":[2]}},
+      f: [["bp","mem","good","URL map → loans.show → before_request → view"]], note: "address → rule → endpoint → function", m: ["GET /loans/4","URL map → loans.show → before_request → view","the page of loan 4"] },
+  ],
+  code: { title: 'PYTHON', name: "routing.py", lib: "Flask 3.1", src: `from flask import Flask, abort, request, url_for
+from werkzeug.routing import BaseConverter, BuildError
+
+class CodeConverter(BaseConverter):
+    """T-0042 in the address is the number 42 in the view."""
+    regex = r"T-[0-9]{4}"
+    weight = 50                                 # narrower than plain text (100), so asked before it
+    def to_python(self, text): return int(text[2:])
+    def to_url(self, number): return f"T-{number:04}"
+
+app = Flask("tools")
+app.url_map.converters["code"] = CodeConverter
+
+@app.get("/tools/<slug>")                       # registered first, and still the last to be asked
+def by_name(slug): return f"tool named {slug!r}"
+@app.get("/tools/<int:id>")
+def by_id(id): return f"tool number {id!r}"
+@app.get("/tools/<code:c>")
+def by_code(c): return f"tool with code {c!r}"
+@app.get("/tools/new")
+def new(): return "form for a new tool"
+@app.get("/photos/<path:file>")
+def photo(file): return f"photo {file!r}"
+@app.get("/members/")
+def members(): return "all members"
+@app.get("/hours")
+def hours(): return "Mon-Sat"
+
+client = app.test_client()
+for path in ("/tools/new", "/tools/7", "/tools/T-0042", "/tools/drill", "/tools/-7", "/tools/a/b",
+             "/photos/2026/drill.jpg", "/members", "/hours/"):
+    answer = client.get(path)
+    print(f"{path:24} {answer.status_code}", answer.text if answer.status_code == 200 else answer.headers.get("Location", ""))
+
+answer = client.delete("/tools/7")
+print("DELETE /tools/7         ", answer.status_code, "Allow:", ", ".join(sorted(answer.allow)))
+
+with app.test_request_context():
+    print(url_for("by_code", c=7), url_for("by_id", id=7, tab="big photos"), url_for("static", filename="logo.svg"))
+    try: url_for("by_nmae", slug="drill")
+    except BuildError as why: print("BuildError:", why)`, out: `/tools/new               200 form for a new tool
+/tools/7                 200 tool number 7
+/tools/T-0042            200 tool with code 42
+/tools/drill             200 tool named 'drill'
+/tools/-7                200 tool named '-7'
+/tools/a/b               404 
+/photos/2026/drill.jpg   200 photo '2026/drill.jpg'
+/members                 308 http://localhost/members/
+/hours/                  404 
+DELETE /tools/7          405 Allow: GET, HEAD, OPTIONS
+/tools/T-0007 /tools/7?tab=big+photos /static/logo.svg
+BuildError: Could not build url for endpoint 'by_nmae' with values ['slug']. Did you mean 'by_name' instead?
+` },
+  codes: [{ title: 'PYTHON', name: "blueprints.py", lib: "Flask 3.1", src: `from flask import Blueprint, Flask, abort, request, url_for
+
+loans = Blueprint("loans", __name__, url_prefix="/loans")
+admin = Blueprint("admin", __name__, url_prefix="/admin")
+
+@loans.get("/<int:id>")
+def show(id):
+    if id > 100: abort(404)
+    return f"loan {id} ({request.endpoint}), next: {url_for('.show', id=id + 1)}"
+@loans.errorhandler(404)
+def no_loan(error): return "There is no such loan.", 404
+
+@admin.before_request                            # one check for the whole area
+def only_staff():
+    if request.headers.get("X-Role") != "staff": return "staff only", 403
+@admin.get("/show")                              # same function name as above: admin.show, no conflict
+def show(): return "numbers for " + request.blueprint
+
+def create_app():
+    app = Flask("tools")
+    app.register_blueprint(loans)
+    app.register_blueprint(loans, url_prefix="/v2/loans", name="loans_v2")       # the same parcel once more
+    app.register_blueprint(admin)
+    @app.errorhandler(404)
+    def nothing(error): return "Nothing here: " + request.path, 404
+    return app
+
+app = create_app()
+for rule in sorted(app.url_map.iter_rules(), key=str):
+    if rule.endpoint != "static": print(f"{str(rule):20} → {rule.endpoint}")
+client = app.test_client()
+print()
+for path, headers in (("/loans/4", {}), ("/v2/loans/4", {}), ("/loans/999", {}), ("/loans/nonsense", {}),
+                      ("/admin/show", {}), ("/admin/show", {"X-Role": "staff"}), ("/admin/typo", {})):
+    answer = client.get(path, headers=headers)
+    print(f"{path:16} {answer.status_code} {answer.text}")`, out: `/admin/show          → admin.show
+/loans/<int:id>      → loans.show
+/v2/loans/<int:id>   → loans_v2.show
+
+/loans/4         200 loan 4 (loans.show), next: /loans/5
+/v2/loans/4      200 loan 4 (loans_v2.show), next: /v2/loans/5
+/loans/999       404 There is no such loan.
+/loans/nonsense  404 Nothing here: /loans/nonsense
+/admin/show      403 staff only
+/admin/show      200 numbers for admin
+/admin/typo      404 Nothing here: /admin/typo
+` }, { title: 'PYTHON', name: "own_router.py", src: `"""How rules are sorted: fixed text first, then narrow, then wide converters."""
+import re
+
+CONVERTERS = {                       # name: (pattern, to value, weight)
+    "int": (r"\\d+", int, 50), "string": (r"[^/]+", str, 100), "path": (r".+", str, 200)}
+
+class Rule:
+    def __init__(self, pattern, methods, endpoint):
+        self.pattern, self.methods, self.endpoint, self.to, regex, weight = pattern, methods, endpoint, {}, "", []
+        for part in re.split(r"(<[^>]+>)", pattern):
+            if part.startswith("<"):
+                kind, _, name = part[1:-1].rpartition(":")
+                expression, convert, w = CONVERTERS[kind or "string"]
+                regex += f"(?P<{name}>{expression})"; self.to[name] = convert; weight.append(w)
+            elif part: regex += re.escape(part); weight.append(-len(part))      # fixed text: the longer the better
+        self.regex, self.weight = re.compile(regex), weight
+
+    def build(self, **values):
+        return re.sub(r"<(?:\\w+:)?(\\w+)>", lambda m: str(values[m[1]]), self.pattern)
+
+class Router:
+    def __init__(self): self.rules = []
+    def add(self, *args): self.rules.append(Rule(*args)); self.rules.sort(key=lambda r: r.weight)
+    def match(self, method, path):
+        allowed = set()
+        for rule in self.rules:
+            if m := rule.regex.fullmatch(path):
+                if method in rule.methods: return rule.endpoint, {k: rule.to[k](v) for k, v in m.groupdict().items()}
+                allowed |= set(rule.methods)              # the text fits: remember it for the 405
+        return (405, sorted(allowed)) if allowed else (404, None)
+    def url_for(self, endpoint, **values):
+        return next(r for r in self.rules if r.endpoint == endpoint).build(**values)
+
+router = Router()
+router.add("/tools/<path:rest>", ["GET"], "anything")
+router.add("/tools/<slug>", ["GET"], "by_name")
+router.add("/tools/<int:id>", ["GET", "PUT"], "by_id")
+router.add("/tools/new", ["GET"], "form")
+print([r.pattern for r in router.rules])
+for request in (("GET", "/tools/new"), ("GET", "/tools/7"), ("GET", "/tools/saw"), ("GET", "/tools/a/b"),
+                ("PUT", "/tools/saw"), ("GET", "/tool")):
+    print(*request, "→", *router.match(*request))
+print(router.url_for("by_id", id=7))`, out: `['/tools/new', '/tools/<int:id>', '/tools/<slug>', '/tools/<path:rest>']
+GET /tools/new → form {}
+GET /tools/7 → by_id {'id': 7}
+GET /tools/saw → by_name {'slug': 'saw'}
+GET /tools/a/b → anything {'rest': 'a/b'}
+PUT /tools/saw → 405 ['GET']
+GET /tool → 404 None
+/tools/7
+` }, { title: 'PYTHON', name: "project.txt", norun: true, src: `tools/
+    __init__.py            create_app(): config → extensions → blueprints → error handlers
+    extensions.py          db = SQLAlchemy(); login_manager = LoginManager()      (no app)
+    loans/
+        __init__.py        from .routes import bp
+        routes.py          thin: read the request, call the service, choose the answer
+        service.py         the rules of lending, no import of flask
+        templates/loans/show.html          a folder “loans” inside, names are shared
+    members/  admin/  api/ the same again
+tests/
+    conftest.py            app and client, built by create_app(TESTING=True, …)
+    loans/test_service.py  test_routes.py
+
+# tools/loans/routes.py
+from flask import Blueprint, redirect, render_template, url_for
+from flask_login import current_user, login_required
+from . import service
+from ..extensions import db
+
+bp = Blueprint("loans", __name__, url_prefix="/loans", template_folder="templates")
+
+@bp.get("/<int:id>")
+@login_required                                        # below the route, or else it protects nothing
+def show(id):
+    return render_template("loans/show.html", loan=service.get_or_404(db.session, id))
+
+@bp.post("/<int:id>/extend")
+@login_required
+def extend(id):
+    service.extend(db.session, id, member=current_user.id)
+    db.session.commit()
+    return redirect(url_for(".show", id=id), 303)     # 303: the next request is a GET` }],
+  quiz: [["Which rule answers /tools/new?",["The first one in the file","/tools/new, because fixed text beats placeholders","/tools/<slug>, because it is more general"],1,"Werkzeug sorts the rules by itself."],["The rule is /hours, and somebody asks for /hours/. What happens?",["404","Redirect to /hours","The page is shown"],0,"A redirect exists only the other way: rule with a slash, request without."],["What does bp.errorhandler(404) not catch?",["abort(404) in a view of the blueprint","An address below the prefix that no rule fits","Both are caught"],1,"Without a rule nobody knows the blueprint, so the handler of the app answers."]],
+  cheat: ["`@app.get(\"/tools/<int:id>\")`: rule → endpoint (name of the function) → function.","Converters: `string` (default), `int`, `float`, `path`, `uuid`, `any(a,b)`. Does not fit: 404. Wrong method: 405.","Winner: fixed text > `int` > `string` > `path`, whatever the order in the file.","Rule `/x/`: `/x` gives 308. Rule `/x`: `/x/` gives 404. Decide once.","`url_for(\"loans.show\", id=4, tab=\"photos\")`; same blueprint: `url_for(\".show\", …)`; mail: `_external=True`.","Own converter: `regex`, `to_python`, `to_url`, `weight`; `app.url_map.converters[\"code\"] = …`. No database in it.","`bp = Blueprint(\"loans\", __name__, url_prefix=\"/loans\")` … `app.register_blueprint(bp)`.","`@bp.before_request` protects an area. Route decorator on top, `@login_required` below it."],
+}),
+/* == end flask-routing-blueprints == */
 };
