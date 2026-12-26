@@ -186,256 +186,6 @@ class Gate:
         return {k: (self.running[k], len(self.refused[k])) for k in self.limits}`],
 ],
 /* == end hld-python-stack == */
-/* == hld-data-platform == */
-'hld-data-platform': [
-  ["m", "Why should analysts not work on the live database?", ["They would see too few rows","Their long queries slow down or block the operation","SQL is not allowed there","The numbers would be too precise"], 1, "A separate copy built for questions solves both."],
-  ["m", "Which question suits a column store?", ["Unlock bike 17","Change the address of a customer","The average duration of all rides of a year","Delete one ride"], 2, "One field of very many rows: only this column is read."],
-  ["m", "Why can columns be compressed so well?", ["Similar values lie next to each other","They contain only numbers","They are encrypted","Their names are short"], 0, "“Berlin” 400,000 times is stored nearly for nothing."],
-  ["m", "Which question decides most about the effort of a data platform?", ["Which colour the dashboard has","How many analysts there are","Whether Python 3.14 is used","How fresh the numbers have to be"], 3, "The step from hours to seconds costs about ten times as much."],
-  ["m", "Why do the events go into a log such as Kafka first?", ["Because it calculates averages","It is a buffer: if everything behind it stands still, nothing is lost","Because it needs no disk","Because it corrects wrong events"], 1, "And several readers can read it independently."],
-  ["m", "What does change data capture do?", ["It takes pictures of the screens","It tests the schema","It reads the log of the database and delivers each change as an event","It creates a backup every night"], 2, "Without loading the database with queries."],
-  ["m", "A producer wants to rename a field. What is the safe way?", ["Add the new field, fill both, remove the old one later","Rename it on a Friday","Tell the analysts afterwards","Leave the old field empty"], 0, "Like expand and contract in a migration."],
-  ["m", "Where does an event go that does not match the schema?", ["It is deleted","It is accepted anyway","The whole packet is refused","Into a quarantine, with a counter and an alarm"], 3, "So nothing is lost, and somebody notices."],
-  ["m", "What is true of the raw layer?", ["It is corrected every night","It is only appended and never changed","It contains only sums","It is deleted after the first calculation"], 1, "From it everything can be calculated anew."],
-  ["m", "Why is the clean layer partitioned by day?", ["So that every bike gets a file","Because Parquet requires it","A query for one day then opens only one folder","So that days can be compared"], 2, "And the job can replace exactly one day."],
-  ["m", "What is wrong with a partition per bike?", ["Bikes have no numbers","Millions of tiny files are slower than few large ones","It would be forbidden by law","Files need a date in the name"], 1, "100 MB to 1 GB per file is good."],
-  ["m", "By which time are rides counted?", ["By the time they arrived","By the time of the nightly job","By the time zone of the office","By the time they happened"], 3, "Otherwise late events land on the wrong day."],
-  ["m", "How do you tell a repeated event from a second ride?", ["By an `event_id` that the producer created","By the duration","By the order of arrival","Not at all"], 0, "All repetitions carry the same id."],
-  ["m", "Why does the nightly job calculate the last three days again?", ["To use the machine","Because the first run is always wrong","Because events of these days may still have arrived late","To save storage"], 2, "And because each partition is replaced, this does no harm."],
-  ["m", "Which job is repeatable?", ["`INSERT` of yesterday's sums","Calculate the day given as a parameter and replace its partition","Add yesterday's number to a counter","Send the numbers by e-mail"], 1, "`date.today()` inside a job would prevent catching up."],
-  ["m", "What does a rollup store so that an average can be calculated for a month?", ["The average per day","The largest value per day","Nothing, it is impossible","Sum and count per day"], 3, "The average of averages is wrong if the days differ in size."],
-  ["m", "What may never be added up over the days?", ["The number of different customers","The number of rides","The total duration","The income"], 0, "Whoever rides on both days would count twice. A sketch can be merged."],
-  ["m", "What is a semantic layer?", ["A layer with translated texts","A faster disk","One place where each measure is defined, used by all","The user interface of the dashboard"], 2, "It ends the quarrel about three different numbers."],
-  ["m", "A job has not run at all since yesterday. What reports it?", ["The log of the job","A check of freshness","The unit tests","The schema"], 1, "A job that never runs has no error."],
-  ["m", "How can data in files that never change be deleted for one customer?", ["By deleting the whole lake","By renaming the customer","Not at all","Encrypt with a key per customer and delete the key"], 3, "All copies, even in the backup, then become unreadable."],
-  ["o", `events = [("a", 1), ("b", 1), ("b", 1), ("c", 2)]
-seen = {}
-for id, day in events:
-    seen.setdefault(id, day)
-print(len(events), len(seen), sum(d == 1 for d in seen.values()))`, ["4 3 2","4 3 3","3 3 2","4 4 3"], 0, "The repeated `b` counts once."],
-  ["o", `days = [(600, 2), (100, 1), (300, 3)]
-print(sum(s for s, n in days) / sum(n for s, n in days), round(sum(s / n for s, n in days) / 3, 1))`, ["166.7 166.7","166.66666666666666 166.7","333.3 166.7","1000.0 500.0"], 1, "Here the two only look alike by chance: 1000/6 and 500/3 are the same value."],
-  ["o", `mon, tue = {"ann", "ben", "cat"}, {"ann", "cat", "dan"}
-print(len(mon) + len(tue), len(mon | tue))`, ["6 6","4 6","6 4","6 2"], 2, "Different customers cannot be added up."],
-  ["o", `table = {}
-def replace(day, n): table[day] = n
-def append(day, n): log.append((day, n))
-log = []
-for _ in range(2):
-    replace("24", 100)
-    append("24", 100)
-print(sum(table.values()), sum(n for _, n in log))`, ["200 200","100 100","200 100","100 200"], 3, "Replacing may be repeated as often as you like."],
-  ["o", `from datetime import date, timedelta
-def to_build(today, back=3):
-    return [(today - timedelta(days=i)).day for i in range(back, 0, -1)]
-print(to_build(date(2026, 3, 2)))`, ["[27, 28, 1]","[28, 1, 2]","[30, 31, 1]","[1, 28, 27]"], 0, "The three days before, also over the end of the month."],
-  ["o", `import zlib
-same = bytes([1]) * 10_000
-mixed = bytes((i * 7919) % 251 for i in range(100))
-print(len(zlib.compress(same)) < 100, len(zlib.compress(mixed)) < 50)`, ["True True","False False","True False","False True"], 2, "Equal values next to each other shrink to nearly nothing, varied ones do not."],
-  ["o", `blocks = [(1, 40), (35, 80), (81, 90), (95, 200)]
-def read(lo, hi):
-    return [i for i, (a, b) in enumerate(blocks) if a <= hi and b >= lo]
-print(read(38, 50), read(91, 94), read(85, 100))`, ["[0] [] [2]","[0, 1] [] [2, 3]","[1] [2] [2, 3]","[0, 1, 2, 3] [] [3]"], 1, "With the smallest and largest value per block most blocks can be skipped."],
-  ["o", `rows = [{"d": 500}, {"d_s": 400}, {"d": 700}, {"d_s": 300}]
-values = [r.get("d", 0) for r in rows]
-print(sum(values) / len(values), sum("d" not in r for r in rows))`, ["600.0 2","475.0 0","475.0 2","300.0 2"], 3, "`get` with 0 hides the renamed field. The average is wrong, and no error appears."],
-  ["o", `from datetime import datetime, timezone, timedelta
-t = datetime(2026, 12, 24, 23, 30, tzinfo=timezone.utc)
-berlin = t.astimezone(timezone(timedelta(hours=1)))
-print(t.date(), berlin.date())`, ["2026-12-24 2026-12-25","2026-12-24 2026-12-24","2026-12-25 2026-12-25","2026-12-25 2026-12-24"], 0, "On which day a ride counts depends on the time zone. So it belongs in the definition."],
-  ["o", `def ok(new, old, low=0.7, high=1.3):
-    return low < new / old < high
-print([ok(n, 1000) for n in (950, 650, 1400, 1290)])`, ["[True, True, False, True]","[True, False, True, False]","[True, False, False, True]","[False, False, False, False]"], 2, "Too few and too many are both suspicious."],
-  ["o", `partitions = {f"day={d}": 100 for d in range(1, 31)}
-wanted = [k for k in partitions if 10 <= int(k.split("=")[1]) < 13]
-print(len(wanted), sum(partitions[k] for k in wanted), len(partitions))`, ["30 3000 30","3 300 30","4 400 30","3 300 3"], 1, "Three of thirty folders are opened."],
-  ["o", `from collections import Counter
-rides = ["Mitte", "Mitte", "Kreuzberg", "Mitte", "Pankow"]
-print({k: n if n >= 3 else "< 3" for k, n in Counter(rides).items()})`, ["{'Mitte': 3, 'Kreuzberg': 1, 'Pankow': 1}","{'Mitte': '< 3', 'Kreuzberg': '< 3', 'Pankow': '< 3'}","{'Mitte': 3}","{'Mitte': 3, 'Kreuzberg': '< 3', 'Pankow': '< 3'}"], 3, "Small groups could show single persons."],
-  ["t", "Design an analytics platform for a company with 60 million events a day.", "Bikes and app send packets to a small endpoint that checks them roughly and puts them into a log. Changes of the live database come in by change data capture. One consumer writes everything raw into object storage. Every night a job calculates the last three days: remove doubles by event id, bring times in order, join, and write Parquet partitions by day. From them small ready tables are made, tested and only then swapped in. An API with permitted measures and a cache serves dashboards. For this amount one machine with DuckDB or Polars is enough."],
-  ["t", "What is the difference between OLTP and OLAP, and why two systems?", "OLTP serves the operation: many small accesses to single rows, with transactions and high demands on speed. Rows are stored together, so everything about one object is read at once. OLAP answers questions about very many rows but few columns, such as averages or sums. There columns are stored together, which reduces what has to be read and compresses well, but makes single changes expensive. In one system the long queries hinder the short ones. So the data are copied regularly or as a stream into a column store."],
-  ["t", "How do you treat events that arrive late or twice?", "Each event carries an id created by the producer and the time at which it happened; the time of arrival is added. Repetitions are removed by the id. Rides count by the time they happened, so the past changes when something comes late. For this reason the nightly job calculates the last days anew and replaces their partitions, and a rarer job covers a longer period. Numbers of open days are marked as provisional. I measure how late events come and choose the period by this."],
-  ["t", "What makes a data job repeatable, and why does it matter?", "The job gets its period as a parameter, reads only from the layer before it, and replaces the whole partition in one step instead of appending. It does not use the current date inside. Then the result is the same whether it runs once or five times. That matters because jobs break off, are started twice, late events arrive, and calculations are corrected later. In these cases one simply starts it again for the days in question, even for a whole year, without cleaning up first."],
-  ["t", "Why do you keep raw data, although there are clean tables?", "Because every calculation may contain an error or a definition may change. If the events are kept unchanged, everything after them can be calculated anew, also for the past. In addition questions come up later that nobody thought of at the beginning. Storage as compressed files costs little compared with that. The conditions are that the layer is really only appended, that access is restricted because it contains personal data, and that there are rules on when exact positions are deleted or made unreadable."],
-  ["t", "How do you make sure that the numbers are right?", "There is one definition per measure in one place, used by all reports. The producers check their schema in their own tests, and at the entrance what does not match goes into a quarantine. After each run the data themselves are tested: amount compared with the same weekday, required fields, references, sums against accounting. If a test fails, the new partition is not published. In addition there are alarms for freshness, an owner for each table, and a record of which tables a number comes from."],
-  ["t", "Why can averages and different customers not be added up, and what do you do instead?", "An average of daily averages gives a quiet day the same weight as a busy one. So I store sum and count, from which the average of any period can be calculated. Different customers overlap between days: whoever rides on both would count twice. Either I count anew for each period from the detailed data, or I store a HyperLogLog sketch per day, which can be merged and has an error of about one per cent. For percentiles there are similar structures, such as t-digest."],
-  ["t", "Nightly job or stream: how do you decide?", "I ask what somebody does with a fresher number. For reports, planning and accounting, once a night or every hour is enough, and this is easy to understand, to test and to repeat. A stream is worth it if somebody or something reacts within seconds, such as the map of free bikes or fraud detection. It needs decisions about late events, state in the process, and operation around the clock. Often a small job every 15 minutes is a good middle way. Both can read from the same log."],
-  ["t", "How do you design the API that delivers the numbers?", "It offers named measures and dimensions instead of free SQL, with a period and filters. Behind it are small, prepared tables in a database that answers quickly. The definition of the measures comes from the common layer. Each answer says how old the data are and whether they are final. Results are cached until the next run. There are limits on the period, rows and duration, and rights per measure or region. Large exports run in the background and end as a file with a link that expires."],
-  ["t", "How do you treat personal data in a data lake?", "I separate them early: in the clean layer there is only a key, and the assignment to names is accessible to few. Places are rounded, exact positions are deleted after a short period, and small groups are not shown in reports. For deletion on request there must be a way from the start, either a table format that can rewrite rows, or encryption with a key per person which is then deleted, so that raw data and backups are covered too. Access is recorded, and each table has an owner who answers for its purpose."],
-  ["c", "Clean a day", "Write `clean(raw, day)`. `raw` is a list of dicts with `id`, `at` (ISO text **with** a time zone), `arrived` (ISO text in UTC) and `seconds`. Return `(rows, quarantine)`. Only events with a proper `at` with a time zone and an `int` greater than or equal to 0 as `seconds` (no `bool`) are valid; the others go into `quarantine`, in the order of `raw`, whatever their day. `rows` contains the valid events that happened on `day` (text such as `\"2026-12-24\"`, **UTC**), one per `id`: of several, the one with the **latest** `arrived` counts (a correction), even if it belongs to another day. Sorted by the time they happened, then by `id`.", `def clean(raw, day):
-    rows = [e for e in raw if e["at"].startswith(day)]
-    return rows, []`, `def e(id, at, arrived="2026-12-25T00:00:00+00:00", seconds=100, **more):
-    return {"id": id, "at": at, "arrived": arrived, "seconds": seconds, **more}
-raw = [
-    e("b", "2026-12-24T10:00:00+00:00"),
-    e("a", "2026-12-24T10:00:00+00:00"),
-    e("night", "2026-12-25T00:30:00+01:00"),
-    e("early", "2026-12-24T00:30:00+01:00"),
-    e("naive", "2026-12-24T12:00:00"),
-    e("broken", "yesterday"),
-    e("text", "2026-12-24T12:00:00+00:00", seconds="100"),
-    e("bool", "2026-12-24T12:00:00+00:00", seconds=True),
-    e("minus", "2026-12-24T12:00:00+00:00", seconds=-1),
-    {"id": "none", "at": None, "arrived": "2026-12-24T12:00:00+00:00", "seconds": 5},
-    {"id": "missing", "at": "2026-12-24T12:00:00+00:00", "arrived": "2026-12-24T12:00:00+00:00"},
-    e("twice", "2026-12-24T09:00:00+00:00", "2026-12-24T09:05:00+00:00", 10),
-    e("twice", "2026-12-24T09:00:00+00:00", "2026-12-24T11:05:00+00:00", 20),
-    e("twice", "2026-12-24T09:00:00+00:00", "2026-12-24T10:05:00+00:00", 30),
-    e("moved", "2026-12-24T09:00:00+00:00", "2026-12-24T09:05:00+00:00"),
-    e("moved", "2026-12-23T09:00:00+00:00", "2026-12-24T10:05:00+00:00"),
-]
-copy = [dict(x) for x in raw]
-rows, bad = clean(raw, "2026-12-24")
-assert [r["id"] for r in rows] == ["twice", "a", "b", "night"], [r["id"] for r in rows]
-assert rows[0]["seconds"] == 20, "the latest arrival counts"
-assert [r["id"] for r in bad] == ["naive", "broken", "text", "bool", "minus", "none", "missing"], [r["id"] for r in bad]
-assert raw == copy, "raw is never changed"
-assert [r["id"] for r in clean(raw, "2026-12-23")[0]] == ["moved", "early"][::-1] or [r["id"] for r in clean(raw, "2026-12-23")[0]] == ["moved", "early"]
-assert [r["id"] for r in clean(raw, "2026-12-23")[0]] == ["moved", "early"], "09:00 comes before 23:30"
-assert clean([], "2026-12-24") == ([], [])`, `from datetime import datetime, timezone
-
-def moment(event):
-    try:
-        at = datetime.fromisoformat(event["at"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    seconds = event.get("seconds")
-    if at.tzinfo is None or type(seconds) is not int or seconds < 0:
-        return None
-    return at.astimezone(timezone.utc)
-
-def clean(raw, day):
-    newest, quarantine = {}, []
-    for event in raw:
-        at = moment(event)
-        if at is None:
-            quarantine.append(event)
-            continue
-        arrived = datetime.fromisoformat(event["arrived"])
-        if event["id"] not in newest or arrived > newest[event["id"]][0]:
-            newest[event["id"]] = arrived, at, event
-    rows = [(at, event["id"], event) for _, at, event in newest.values() if at.date().isoformat() == day]
-    return [event for *_, event in sorted(rows, key=lambda r: r[:2])], quarantine`],
-  ["c", "A sketch for different customers", "Write the class `Sketch(k=256)`, a “K minimum values” sketch. `add(text)` calculates `h(text)` = the first 8 bytes of `sha256(text.encode())` as a big-endian whole number divided by `2 ** 64`, so a number from 0 to 1. Only the `k` **smallest different** values are kept. `count()` returns the exact number (`int`) as long as fewer than `k` values are stored, otherwise `round((k - 1) / largest stored value)`. `a | b` returns a **new** sketch for both together with the smaller `k` of the two; `a` and `b` remain unchanged. `len(sketch)` is the number of stored values.", `from hashlib import sha256
-class Sketch:
-    def __init__(self, k=256):
-        self.k, self.values = k, []
-    def add(self, text):
-        self.values.append(text)
-    def count(self):
-        return len(self.values)
-    def __or__(self, other):
-        self.values += other.values
-        return self
-    def __len__(self):
-        return len(self.values)`, `from hashlib import sha256
-s = Sketch()
-for _ in range(3):
-    for i in range(200): s.add(f"c{i}")
-assert s.count() == 200 and len(s) == 200, "below k it is exact"
-mon, tue, both = Sketch(), Sketch(), Sketch()
-for i in range(6000):
-    mon.add(f"c{i}"); both.add(f"c{i}")
-for i in range(3000, 9000):
-    tue.add(f"c{i}"); both.add(f"c{i}")
-assert len(mon) == 256
-assert abs(mon.count() - 6000) < 900 and abs(tue.count() - 6000) < 900, (mon.count(), tue.count())
-m, t = mon.count(), tue.count()
-u = mon | tue
-assert (mon.count(), tue.count()) == (m, t) and u is not mon, "a and b remain unchanged"
-assert u.count() == both.count(), "merging gives the same as counting together"
-assert abs(u.count() - 9000) < 1400, u.count()
-want = sorted({int.from_bytes(sha256(f"c{i}".encode()).digest()[:8], "big") / 2 ** 64 for i in range(6000)})[255]
-assert m == round(255 / want)
-small = Sketch(16)
-for i in range(1000): small.add(f"c{i}")
-assert len(small | mon) == 16 and len(mon | small) == 16
-assert Sketch().count() == 0`, `from hashlib import sha256
-import heapq
-
-class Sketch:
-    def __init__(self, k=256):
-        self.k, self.values, self.heap = k, set(), []     # heap with negative values: the largest is on top
-
-    def _put(self, v):
-        if v in self.values:
-            return
-        if len(self.values) < self.k:
-            self.values.add(v)
-            heapq.heappush(self.heap, -v)
-        elif v < -self.heap[0]:
-            self.values.discard(-heapq.heapreplace(self.heap, -v))
-            self.values.add(v)
-
-    def add(self, text):
-        self._put(int.from_bytes(sha256(text.encode()).digest()[:8], "big") / 2 ** 64)
-
-    def count(self):
-        if len(self.values) < self.k:
-            return len(self.values)
-        return round((self.k - 1) / -self.heap[0])
-
-    def __or__(self, other):
-        new = Sketch(min(self.k, other.k))
-        for v in self.values | other.values:
-            new._put(v)
-        return new
-
-    def __len__(self):
-        return len(self.values)`],
-  ["c", "Rollup with permitted measures", "Write `query(rollup, measure, by, start, end)`. `rollup` is a list of dicts with `day` (`\"2026-12-24\"`), `city`, `kind`, `rides`, `seconds`. Permitted measures: `\"rides\"`, `\"seconds\"` (sums) and `\"avg_seconds\"` (total seconds divided by total rides, rounded to 1 decimal place, `None` without rides). `by` is a tuple of the permitted dimensions `\"day\"`, `\"month\"` (`\"2026-12\"`), `\"city\"`, `\"kind\"`, maybe empty. The days from `start` to `end` inclusive count. Return a dict from a tuple of the values of `by` to the number, sorted by the key. Everything that is not permitted, and `start > end`, raises `ValueError`; nothing from the caller may be used as an expression or field name without a check.", `def query(rollup, measure, by, start, end):
-    out = {}
-    for row in rollup:
-        key = tuple(row[b] for b in by)
-        out[key] = out.get(key, 0) + row[measure]
-    return out`, `R = [
-    {"day": "2026-11-30", "city": "Berlin", "kind": "e", "rides": 1, "seconds": 1000},
-    {"day": "2026-12-01", "city": "Berlin", "kind": "e", "rides": 10, "seconds": 1000},
-    {"day": "2026-12-01", "city": "Munich", "kind": "e", "rides": 0, "seconds": 0},
-    {"day": "2026-12-02", "city": "Berlin", "kind": "bike", "rides": 1, "seconds": 700},
-    {"day": "2026-12-03", "city": "Aachen", "kind": "bike", "rides": 3, "seconds": 1000},
-]
-q = lambda m, by, a="2026-11-01", b="2026-12-31": query(R, m, by, a, b)
-assert q("rides", ()) == {(): 15}
-assert q("avg_seconds", ("month",)) == {("2026-11",): 1000.0, ("2026-12",): 192.9}
-got = q("avg_seconds", ("city",))
-assert got == {("Aachen",): 333.3, ("Berlin",): 225.0, ("Munich",): None} and list(got) == [("Aachen",), ("Berlin",), ("Munich",)]
-assert q("seconds", ("kind", "month"), "2026-12-01", "2026-12-02") == {("bike", "2026-12"): 700, ("e", "2026-12"): 1000}
-assert q("rides", ("day",), "2026-12-05", "2026-12-06") == {}
-for bad in (("riders", ()), ("day", ()), ("rides", ("name",)), ("rides", ("seconds",)), ("rides", "city")):
-    try:
-        q(*bad)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError(f"{bad} must be refused")
-try:
-    q("rides", (), "2026-12-02", "2026-12-01")
-except ValueError:
-    pass
-else:
-    raise AssertionError("start > end")`, `DIMENSIONS = {"day": lambda r: r["day"], "month": lambda r: r["day"][:7], "city": lambda r: r["city"], "kind": lambda r: r["kind"]}
-MEASURES = {
-    "rides": lambda rides, seconds: rides,
-    "seconds": lambda rides, seconds: seconds,
-    "avg_seconds": lambda rides, seconds: round(seconds / rides, 1) if rides else None,
-}
-
-def query(rollup, measure, by, start, end):
-    if measure not in MEASURES or not isinstance(by, tuple) or any(b not in DIMENSIONS for b in by):
-        raise ValueError("measure or dimension is not permitted")
-    if start > end:
-        raise ValueError("start is after end")
-    totals = {}
-    for row in rollup:
-        if start <= row["day"] <= end:
-            t = totals.setdefault(tuple(DIMENSIONS[b](row) for b in by), [0, 0])
-            t[0] += row["rides"]
-            t[1] += row["seconds"]
-    return {key: MEASURES[measure](*totals[key]) for key in sorted(totals)}`],
-],
-/* == end hld-data-platform == */
 /* == hld-ai-platform == */
 'hld-ai-platform': [
   ["m", "Why should all teams call the models through one gateway?", ["So that keys, limits, fallback and logging are in one place","Because models only accept one customer","So that prompts become shorter","Because it makes the answers right"], 0, "And no way around it, otherwise the limits do not count."],
@@ -1514,4 +1264,254 @@ assert p.online(199) == ["ann", "cat"] and p.size() == 62, p.size()`, `class Pre
         return len(self.lines)`],
 ],
 /* == end hld-realtime-python == */
+/* == hld-data-platform == */
+'hld-data-platform': [
+  ["m", "Why should analysts not work on the live database?", ["They would see too few rows","Their long queries slow down or block the operation","SQL is not allowed there","The numbers would be too precise"], 1, "A separate copy built for questions solves both."],
+  ["m", "Which question suits a column store?", ["Unlock bike 17","Change the address of a customer","The average duration of all rides of a year","Delete one ride"], 2, "One field of very many rows: only this column is read."],
+  ["m", "Why can columns be compressed so well?", ["Similar values lie next to each other","They contain only numbers","They are encrypted","Their names are short"], 0, "“Berlin” 400,000 times is stored nearly for nothing."],
+  ["m", "Which question decides most about the effort of a data platform?", ["Which colour the dashboard has","How many analysts there are","Whether Python 3.14 is used","How fresh the numbers have to be"], 3, "The step from hours to seconds costs about ten times as much."],
+  ["m", "Why do the events go into a log such as Kafka first?", ["Because it calculates averages","It is a buffer: if everything behind it stands still, nothing is lost","Because it needs no disk","Because it corrects wrong events"], 1, "And several readers can read it independently."],
+  ["m", "What does change data capture do?", ["It takes pictures of the screens","It tests the schema","It reads the log of the database and delivers each change as an event","It creates a backup every night"], 2, "Without loading the database with queries."],
+  ["m", "A producer wants to rename a field. What is the safe way?", ["Add the new field, fill both, remove the old one later","Rename it on a Friday","Tell the analysts afterwards","Leave the old field empty"], 0, "Like expand and contract in a migration."],
+  ["m", "Where does an event go that does not match the schema?", ["It is deleted","It is accepted anyway","The whole packet is refused","Into a quarantine, with a counter and an alarm"], 3, "So nothing is lost, and somebody notices."],
+  ["m", "What is true of the raw layer?", ["It is corrected every night","It is only appended and never changed","It contains only sums","It is deleted after the first calculation"], 1, "From it everything can be calculated anew."],
+  ["m", "Why is the clean layer partitioned by day?", ["So that every bike gets a file","Because Parquet requires it","A query for one day then opens only one folder","So that days can be compared"], 2, "And the job can replace exactly one day."],
+  ["m", "What is wrong with a partition per bike?", ["Bikes have no numbers","Millions of tiny files are slower than few large ones","It would be forbidden by law","Files need a date in the name"], 1, "100 MB to 1 GB per file is good."],
+  ["m", "By which time are rides counted?", ["By the time they arrived","By the time of the nightly job","By the time zone of the office","By the time they happened"], 3, "Otherwise late events land on the wrong day."],
+  ["m", "How do you tell a repeated event from a second ride?", ["By an `event_id` that the producer created","By the duration","By the order of arrival","Not at all"], 0, "All repetitions carry the same id."],
+  ["m", "Why does the nightly job calculate the last three days again?", ["To use the machine","Because the first run is always wrong","Because events of these days may still have arrived late","To save storage"], 2, "And because each partition is replaced, this does no harm."],
+  ["m", "Which job is repeatable?", ["`INSERT` of yesterday's sums","Calculate the day given as a parameter and replace its partition","Add yesterday's number to a counter","Send the numbers by e-mail"], 1, "`date.today()` inside a job would prevent catching up."],
+  ["m", "What does a rollup store so that an average can be calculated for a month?", ["The average per day","The largest value per day","Nothing, it is impossible","Sum and count per day"], 3, "The average of averages is wrong if the days differ in size."],
+  ["m", "What may never be added up over the days?", ["The number of different customers","The number of rides","The total duration","The income"], 0, "Whoever rides on both days would count twice. A sketch can be merged."],
+  ["m", "What is a semantic layer?", ["A layer with translated texts","A faster disk","One place where each measure is defined, used by all","The user interface of the dashboard"], 2, "It ends the quarrel about three different numbers."],
+  ["m", "A job has not run at all since yesterday. What reports it?", ["The log of the job","A check of freshness","The unit tests","The schema"], 1, "A job that never runs has no error."],
+  ["m", "How can data in files that never change be deleted for one customer?", ["By deleting the whole lake","By renaming the customer","Not at all","Encrypt with a key per customer and delete the key"], 3, "All copies, even in the backup, then become unreadable."],
+  ["o", `events = [("a", 1), ("b", 1), ("b", 1), ("c", 2)]
+seen = {}
+for id, day in events:
+    seen.setdefault(id, day)
+print(len(events), len(seen), sum(d == 1 for d in seen.values()))`, ["4 3 2","4 3 3","3 3 2","4 4 3"], 0, "The repeated `b` counts once."],
+  ["o", `days = [(600, 2), (100, 1), (300, 3)]
+print(sum(s for s, n in days) / sum(n for s, n in days), round(sum(s / n for s, n in days) / 3, 1))`, ["166.7 166.7","166.66666666666666 166.7","333.3 166.7","1000.0 500.0"], 1, "Here the two only look alike by chance: 1000/6 and 500/3 are the same value."],
+  ["o", `mon, tue = {"ann", "ben", "cat"}, {"ann", "cat", "dan"}
+print(len(mon) + len(tue), len(mon | tue))`, ["6 6","4 6","6 4","6 2"], 2, "Different customers cannot be added up."],
+  ["o", `table = {}
+def replace(day, n): table[day] = n
+def append(day, n): log.append((day, n))
+log = []
+for _ in range(2):
+    replace("24", 100)
+    append("24", 100)
+print(sum(table.values()), sum(n for _, n in log))`, ["200 200","100 100","200 100","100 200"], 3, "Replacing may be repeated as often as you like."],
+  ["o", `from datetime import date, timedelta
+def to_build(today, back=3):
+    return [(today - timedelta(days=i)).day for i in range(back, 0, -1)]
+print(to_build(date(2026, 3, 2)))`, ["[27, 28, 1]","[28, 1, 2]","[30, 31, 1]","[1, 28, 27]"], 0, "The three days before, also over the end of the month."],
+  ["o", `import zlib
+same = bytes([1]) * 10_000
+mixed = bytes((i * 7919) % 251 for i in range(100))
+print(len(zlib.compress(same)) < 100, len(zlib.compress(mixed)) < 50)`, ["True True","False False","True False","False True"], 2, "Equal values next to each other shrink to nearly nothing, varied ones do not."],
+  ["o", `blocks = [(1, 40), (35, 80), (81, 90), (95, 200)]
+def read(lo, hi):
+    return [i for i, (a, b) in enumerate(blocks) if a <= hi and b >= lo]
+print(read(38, 50), read(91, 94), read(85, 100))`, ["[0] [] [2]","[0, 1] [] [2, 3]","[1] [2] [2, 3]","[0, 1, 2, 3] [] [3]"], 1, "With the smallest and largest value per block most blocks can be skipped."],
+  ["o", `rows = [{"d": 500}, {"d_s": 400}, {"d": 700}, {"d_s": 300}]
+values = [r.get("d", 0) for r in rows]
+print(sum(values) / len(values), sum("d" not in r for r in rows))`, ["600.0 2","475.0 0","475.0 2","300.0 2"], 3, "`get` with 0 hides the renamed field. The average is wrong, and no error appears."],
+  ["o", `from datetime import datetime, timezone, timedelta
+t = datetime(2026, 12, 24, 23, 30, tzinfo=timezone.utc)
+berlin = t.astimezone(timezone(timedelta(hours=1)))
+print(t.date(), berlin.date())`, ["2026-12-24 2026-12-25","2026-12-24 2026-12-24","2026-12-25 2026-12-25","2026-12-25 2026-12-24"], 0, "On which day a ride counts depends on the time zone. So it belongs in the definition."],
+  ["o", `def ok(new, old, low=0.7, high=1.3):
+    return low < new / old < high
+print([ok(n, 1000) for n in (950, 650, 1400, 1290)])`, ["[True, True, False, True]","[True, False, True, False]","[True, False, False, True]","[False, False, False, False]"], 2, "Too few and too many are both suspicious."],
+  ["o", `partitions = {f"day={d}": 100 for d in range(1, 31)}
+wanted = [k for k in partitions if 10 <= int(k.split("=")[1]) < 13]
+print(len(wanted), sum(partitions[k] for k in wanted), len(partitions))`, ["30 3000 30","3 300 30","4 400 30","3 300 3"], 1, "Three of thirty folders are opened."],
+  ["o", `from collections import Counter
+rides = ["Mitte", "Mitte", "Kreuzberg", "Mitte", "Pankow"]
+print({k: n if n >= 3 else "< 3" for k, n in Counter(rides).items()})`, ["{'Mitte': 3, 'Kreuzberg': 1, 'Pankow': 1}","{'Mitte': '< 3', 'Kreuzberg': '< 3', 'Pankow': '< 3'}","{'Mitte': 3}","{'Mitte': 3, 'Kreuzberg': '< 3', 'Pankow': '< 3'}"], 3, "Small groups could show single persons."],
+  ["t", "Design an analytics platform for a company with 60 million events a day.", "Bikes and app send packets to a small endpoint that checks them roughly and puts them into a log. Changes of the live database come in by change data capture. One consumer writes everything raw into object storage. Every night a job calculates the last three days: remove doubles by event id, bring times in order, join, and write Parquet partitions by day. From them small ready tables are made, tested and only then swapped in. An API with permitted measures and a cache serves dashboards. For this amount one machine with DuckDB or Polars is enough."],
+  ["t", "What is the difference between OLTP and OLAP, and why two systems?", "OLTP serves the operation: many small accesses to single rows, with transactions and high demands on speed. Rows are stored together, so everything about one object is read at once. OLAP answers questions about very many rows but few columns, such as averages or sums. There columns are stored together, which reduces what has to be read and compresses well, but makes single changes expensive. In one system the long queries hinder the short ones. So the data are copied regularly or as a stream into a column store."],
+  ["t", "How do you treat events that arrive late or twice?", "Each event carries an id created by the producer and the time at which it happened; the time of arrival is added. Repetitions are removed by the id. Rides count by the time they happened, so the past changes when something comes late. For this reason the nightly job calculates the last days anew and replaces their partitions, and a rarer job covers a longer period. Numbers of open days are marked as provisional. I measure how late events come and choose the period by this."],
+  ["t", "What makes a data job repeatable, and why does it matter?", "The job gets its period as a parameter, reads only from the layer before it, and replaces the whole partition in one step instead of appending. It does not use the current date inside. Then the result is the same whether it runs once or five times. That matters because jobs break off, are started twice, late events arrive, and calculations are corrected later. In these cases one simply starts it again for the days in question, even for a whole year, without cleaning up first."],
+  ["t", "Why do you keep raw data, although there are clean tables?", "Because every calculation may contain an error or a definition may change. If the events are kept unchanged, everything after them can be calculated anew, also for the past. In addition questions come up later that nobody thought of at the beginning. Storage as compressed files costs little compared with that. The conditions are that the layer is really only appended, that access is restricted because it contains personal data, and that there are rules on when exact positions are deleted or made unreadable."],
+  ["t", "How do you make sure that the numbers are right?", "There is one definition per measure in one place, used by all reports. The producers check their schema in their own tests, and at the entrance what does not match goes into a quarantine. After each run the data themselves are tested: amount compared with the same weekday, required fields, references, sums against accounting. If a test fails, the new partition is not published. In addition there are alarms for freshness, an owner for each table, and a record of which tables a number comes from."],
+  ["t", "Why can averages and different customers not be added up, and what do you do instead?", "An average of daily averages gives a quiet day the same weight as a busy one. So I store sum and count, from which the average of any period can be calculated. Different customers overlap between days: whoever rides on both would count twice. Either I count anew for each period from the detailed data, or I store a HyperLogLog sketch per day, which can be merged and has an error of about one per cent. For percentiles there are similar structures, such as t-digest."],
+  ["t", "Nightly job or stream: how do you decide?", "I ask what somebody does with a fresher number. For reports, planning and accounting, once a night or every hour is enough, and this is easy to understand, to test and to repeat. A stream is worth it if somebody or something reacts within seconds, such as the map of free bikes or fraud detection. It needs decisions about late events, state in the process, and operation around the clock. Often a small job every 15 minutes is a good middle way. Both can read from the same log."],
+  ["t", "How do you design the API that delivers the numbers?", "It offers named measures and dimensions instead of free SQL, with a period and filters. Behind it are small, prepared tables in a database that answers quickly. The definition of the measures comes from the common layer. Each answer says how old the data are and whether they are final. Results are cached until the next run. There are limits on the period, rows and duration, and rights per measure or region. Large exports run in the background and end as a file with a link that expires."],
+  ["t", "How do you treat personal data in a data lake?", "I separate them early: in the clean layer there is only a key, and the assignment to names is accessible to few. Places are rounded, exact positions are deleted after a short period, and small groups are not shown in reports. For deletion on request there must be a way from the start, either a table format that can rewrite rows, or encryption with a key per person which is then deleted, so that raw data and backups are covered too. Access is recorded, and each table has an owner who answers for its purpose."],
+  ["c", "Clean a day", "Write `clean(raw, day)`. `raw` is a list of dicts with `id`, `at` (ISO text **with** a time zone), `arrived` (ISO text in UTC) and `seconds`. Return `(rows, quarantine)`. Only events with a proper `at` with a time zone and an `int` greater than or equal to 0 as `seconds` (no `bool`) are valid; the others go into `quarantine`, in the order of `raw`, whatever their day. `rows` contains the valid events that happened on `day` (text such as `\"2026-12-24\"`, **UTC**), one per `id`: of several, the one with the **latest** `arrived` counts (a correction), even if it belongs to another day. Sorted by the time they happened, then by `id`.", `def clean(raw, day):
+    rows = [e for e in raw if e["at"].startswith(day)]
+    return rows, []`, `def e(id, at, arrived="2026-12-25T00:00:00+00:00", seconds=100, **more):
+    return {"id": id, "at": at, "arrived": arrived, "seconds": seconds, **more}
+raw = [
+    e("b", "2026-12-24T10:00:00+00:00"),
+    e("a", "2026-12-24T10:00:00+00:00"),
+    e("night", "2026-12-25T00:30:00+01:00"),
+    e("early", "2026-12-24T00:30:00+01:00"),
+    e("naive", "2026-12-24T12:00:00"),
+    e("broken", "yesterday"),
+    e("text", "2026-12-24T12:00:00+00:00", seconds="100"),
+    e("bool", "2026-12-24T12:00:00+00:00", seconds=True),
+    e("minus", "2026-12-24T12:00:00+00:00", seconds=-1),
+    {"id": "none", "at": None, "arrived": "2026-12-24T12:00:00+00:00", "seconds": 5},
+    {"id": "missing", "at": "2026-12-24T12:00:00+00:00", "arrived": "2026-12-24T12:00:00+00:00"},
+    e("twice", "2026-12-24T09:00:00+00:00", "2026-12-24T09:05:00+00:00", 10),
+    e("twice", "2026-12-24T09:00:00+00:00", "2026-12-24T11:05:00+00:00", 20),
+    e("twice", "2026-12-24T09:00:00+00:00", "2026-12-24T10:05:00+00:00", 30),
+    e("moved", "2026-12-24T09:00:00+00:00", "2026-12-24T09:05:00+00:00"),
+    e("moved", "2026-12-23T09:00:00+00:00", "2026-12-24T10:05:00+00:00"),
+]
+copy = [dict(x) for x in raw]
+rows, bad = clean(raw, "2026-12-24")
+assert [r["id"] for r in rows] == ["twice", "a", "b", "night"], [r["id"] for r in rows]
+assert rows[0]["seconds"] == 20, "the latest arrival counts"
+assert [r["id"] for r in bad] == ["naive", "broken", "text", "bool", "minus", "none", "missing"], [r["id"] for r in bad]
+assert raw == copy, "raw is never changed"
+assert [r["id"] for r in clean(raw, "2026-12-23")[0]] == ["moved", "early"][::-1] or [r["id"] for r in clean(raw, "2026-12-23")[0]] == ["moved", "early"]
+assert [r["id"] for r in clean(raw, "2026-12-23")[0]] == ["moved", "early"], "09:00 comes before 23:30"
+assert clean([], "2026-12-24") == ([], [])`, `from datetime import datetime, timezone
+
+def moment(event):
+    try:
+        at = datetime.fromisoformat(event["at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    seconds = event.get("seconds")
+    if at.tzinfo is None or type(seconds) is not int or seconds < 0:
+        return None
+    return at.astimezone(timezone.utc)
+
+def clean(raw, day):
+    newest, quarantine = {}, []
+    for event in raw:
+        at = moment(event)
+        if at is None:
+            quarantine.append(event)
+            continue
+        arrived = datetime.fromisoformat(event["arrived"])
+        if event["id"] not in newest or arrived > newest[event["id"]][0]:
+            newest[event["id"]] = arrived, at, event
+    rows = [(at, event["id"], event) for _, at, event in newest.values() if at.date().isoformat() == day]
+    return [event for *_, event in sorted(rows, key=lambda r: r[:2])], quarantine`],
+  ["c", "A sketch for different customers", "Write the class `Sketch(k=256)`, a “K minimum values” sketch. `add(text)` calculates `h(text)` = the first 8 bytes of `sha256(text.encode())` as a big-endian whole number divided by `2 ** 64`, so a number from 0 to 1. Only the `k` **smallest different** values are kept. `count()` returns the exact number (`int`) as long as fewer than `k` values are stored, otherwise `round((k - 1) / largest stored value)`. `a | b` returns a **new** sketch for both together with the smaller `k` of the two; `a` and `b` remain unchanged. `len(sketch)` is the number of stored values.", `from hashlib import sha256
+class Sketch:
+    def __init__(self, k=256):
+        self.k, self.values = k, []
+    def add(self, text):
+        self.values.append(text)
+    def count(self):
+        return len(self.values)
+    def __or__(self, other):
+        self.values += other.values
+        return self
+    def __len__(self):
+        return len(self.values)`, `from hashlib import sha256
+s = Sketch()
+for _ in range(3):
+    for i in range(200): s.add(f"c{i}")
+assert s.count() == 200 and len(s) == 200, "below k it is exact"
+mon, tue, both = Sketch(), Sketch(), Sketch()
+for i in range(6000):
+    mon.add(f"c{i}"); both.add(f"c{i}")
+for i in range(3000, 9000):
+    tue.add(f"c{i}"); both.add(f"c{i}")
+assert len(mon) == 256
+assert abs(mon.count() - 6000) < 900 and abs(tue.count() - 6000) < 900, (mon.count(), tue.count())
+m, t = mon.count(), tue.count()
+u = mon | tue
+assert (mon.count(), tue.count()) == (m, t) and u is not mon, "a and b remain unchanged"
+assert u.count() == both.count(), "merging gives the same as counting together"
+assert abs(u.count() - 9000) < 1400, u.count()
+want = sorted({int.from_bytes(sha256(f"c{i}".encode()).digest()[:8], "big") / 2 ** 64 for i in range(6000)})[255]
+assert m == round(255 / want)
+small = Sketch(16)
+for i in range(1000): small.add(f"c{i}")
+assert len(small | mon) == 16 and len(mon | small) == 16
+assert Sketch().count() == 0`, `from hashlib import sha256
+import heapq
+
+class Sketch:
+    def __init__(self, k=256):
+        self.k, self.values, self.heap = k, set(), []     # heap with negative values: the largest is on top
+
+    def _put(self, v):
+        if v in self.values:
+            return
+        if len(self.values) < self.k:
+            self.values.add(v)
+            heapq.heappush(self.heap, -v)
+        elif v < -self.heap[0]:
+            self.values.discard(-heapq.heapreplace(self.heap, -v))
+            self.values.add(v)
+
+    def add(self, text):
+        self._put(int.from_bytes(sha256(text.encode()).digest()[:8], "big") / 2 ** 64)
+
+    def count(self):
+        if len(self.values) < self.k:
+            return len(self.values)
+        return round((self.k - 1) / -self.heap[0])
+
+    def __or__(self, other):
+        new = Sketch(min(self.k, other.k))
+        for v in self.values | other.values:
+            new._put(v)
+        return new
+
+    def __len__(self):
+        return len(self.values)`],
+  ["c", "Rollup with permitted measures", "Write `query(rollup, measure, by, start, end)`. `rollup` is a list of dicts with `day` (`\"2026-12-24\"`), `city`, `kind`, `rides`, `seconds`. Permitted measures: `\"rides\"`, `\"seconds\"` (sums) and `\"avg_seconds\"` (total seconds divided by total rides, rounded to 1 decimal place, `None` without rides). `by` is a tuple of the permitted dimensions `\"day\"`, `\"month\"` (`\"2026-12\"`), `\"city\"`, `\"kind\"`, maybe empty. The days from `start` to `end` inclusive count. Return a dict from a tuple of the values of `by` to the number, sorted by the key. Everything that is not permitted, and `start > end`, raises `ValueError`; nothing from the caller may be used as an expression or field name without a check.", `def query(rollup, measure, by, start, end):
+    out = {}
+    for row in rollup:
+        key = tuple(row[b] for b in by)
+        out[key] = out.get(key, 0) + row[measure]
+    return out`, `R = [
+    {"day": "2026-11-30", "city": "Berlin", "kind": "e", "rides": 1, "seconds": 1000},
+    {"day": "2026-12-01", "city": "Berlin", "kind": "e", "rides": 10, "seconds": 1000},
+    {"day": "2026-12-01", "city": "Munich", "kind": "e", "rides": 0, "seconds": 0},
+    {"day": "2026-12-02", "city": "Berlin", "kind": "bike", "rides": 1, "seconds": 700},
+    {"day": "2026-12-03", "city": "Aachen", "kind": "bike", "rides": 3, "seconds": 1000},
+]
+q = lambda m, by, a="2026-11-01", b="2026-12-31": query(R, m, by, a, b)
+assert q("rides", ()) == {(): 15}
+assert q("avg_seconds", ("month",)) == {("2026-11",): 1000.0, ("2026-12",): 192.9}
+got = q("avg_seconds", ("city",))
+assert got == {("Aachen",): 333.3, ("Berlin",): 225.0, ("Munich",): None} and list(got) == [("Aachen",), ("Berlin",), ("Munich",)]
+assert q("seconds", ("kind", "month"), "2026-12-01", "2026-12-02") == {("bike", "2026-12"): 700, ("e", "2026-12"): 1000}
+assert q("rides", ("day",), "2026-12-05", "2026-12-06") == {}
+for bad in (("riders", ()), ("day", ()), ("rides", ("name",)), ("rides", ("seconds",)), ("rides", "city")):
+    try:
+        q(*bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"{bad} must be refused")
+try:
+    q("rides", (), "2026-12-02", "2026-12-01")
+except ValueError:
+    pass
+else:
+    raise AssertionError("start > end")`, `DIMENSIONS = {"day": lambda r: r["day"], "month": lambda r: r["day"][:7], "city": lambda r: r["city"], "kind": lambda r: r["kind"]}
+MEASURES = {
+    "rides": lambda rides, seconds: rides,
+    "seconds": lambda rides, seconds: seconds,
+    "avg_seconds": lambda rides, seconds: round(seconds / rides, 1) if rides else None,
+}
+
+def query(rollup, measure, by, start, end):
+    if measure not in MEASURES or not isinstance(by, tuple) or any(b not in DIMENSIONS for b in by):
+        raise ValueError("measure or dimension is not permitted")
+    if start > end:
+        raise ValueError("start is after end")
+    totals = {}
+    for row in rollup:
+        if start <= row["day"] <= end:
+            t = totals.setdefault(tuple(DIMENSIONS[b](row) for b in by), [0, 0])
+            t[0] += row["rides"]
+            t[1] += row["seconds"]
+    return {key: MEASURES[measure](*totals[key]) for key in sorted(totals)}`],
+],
+/* == end hld-data-platform == */
 };
