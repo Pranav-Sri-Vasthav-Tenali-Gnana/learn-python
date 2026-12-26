@@ -186,284 +186,6 @@ class Gate:
         return {k: (self.running[k], len(self.refused[k])) for k in self.limits}`],
 ],
 /* == end hld-python-stack == */
-/* == hld-realtime-python == */
-'hld-realtime-python': [
-  ["m", "40,000 browsers ask every second whether there is something new. What is the main problem?", ["Nearly all answers say “no”, and yet they cost the full load","Browsers may not send requests so often","HTTP cannot transport news","The answers arrive in the wrong order"], 0, "With an open connection the server speaks only when it has something to say."],
-  ["m", "Many watch and hardly anybody sends. Which technique is the simplest that is live?", ["Websocket","A cron job","Server-sent events, plus a normal `POST` for sending","E-mail"], 2, "SSE goes in one direction and reconnects by itself."],
-  ["m", "What does a browser do by itself with server-sent events after a break?", ["It loads the page again","It connects again and sends `Last-Event-ID`","It changes to a websocket","Nothing"], 1, "With a websocket you have to build exactly this yourself."],
-  ["m", "When is a websocket the right choice?", ["For a page that changes once a day","For file uploads","Whenever something should look modern","When both sides send often, such as in a game or a common document"], 3, "For one direction SSE is enough."],
-  ["m", "What decides how many gateway processes are needed for an auction?", ["Messages per second × receivers","The number of auctions in the database","The number of ports, at most 65,535","The size of the pictures"], 0, "Holding a line is cheap, sending to 40,000 is not."],
-  ["m", "What is wasteful in `for c in room: await c.send(json.dumps(event))`?", ["The loop itself","The variable name","The same text is built again for each receiver","That JSON is used"], 2, "Build it once before the loop. The `await` in the loop is the second problem."],
-  ["m", "How does a bid from web server 2 reach the readers on eight gateways?", ["Web server 2 opens 40,000 connections","Through a broker to which each gateway has subscribed","The gateways read the log","Through the browser of the bidder"], 1, "Fan-out in two stages."],
-  ["m", "What happens to a Redis Pub/Sub message when a subscriber is offline at that moment?", ["It is delivered later","It is stored for a day","The sender gets an error","It is lost for that subscriber"], 3, "So a way to catch up by number is needed."],
-  ["m", "In which order does a client start without a gap?", ["Subscribe, load the state, discard events with old numbers","Load the state, then subscribe","Subscribe and never load the state","Load the state twice"], 0, "Otherwise an event between loading and subscribing is lost."],
-  ["m", "A browser has 117 and receives 119. What does it do?", ["It ignores 119","It waits for 118 without a limit","It asks the server for everything after 117","It closes the page"], 2, "The gap in the numbers shows that something is missing."],
-  ["m", "Why should the loop over all connections never wait for a single one?", ["Because `await` is slow","One slow phone would hold up all the others","Because the order would change","Because Python has a GIL"], 1, "Put into small queues, and send with a task per connection."],
-  ["m", "What is conflation?", ["Compressing the messages","Joining two rooms","Encrypting the connection","Of several waiting states, only the newest is sent"], 3, "Right for prices, positions, progress. Not for a chat."],
-  ["m", "The queue of a connection in a chat is full, and nothing may be missing. What do you do?", ["Close the connection; the client comes back and catches up","Make the queue unlimited","Drop the oldest messages silently","Stop the whole room"], 0, "An unlimited queue costs the memory of the whole process."],
-  ["m", "When is a bid published to the broker?", ["Before it is checked","At the same time as the `INSERT`","After the commit","Once an hour"], 2, "Otherwise all could see a bid that does not exist."],
-  ["m", "Who decides which of two equal bids at the same moment counts?", ["The broker","The database, with a condition in the `UPDATE`","The faster browser","The gateway with more lines"], 1, "One changes a row, the other changes none."],
-  ["m", "Why does a counter with +1 and −1 show people who are not there?", ["Integers overflow","Redis rounds","Tabs are counted twice, nothing else","After a crash of a gateway nobody counts down"], 3, "Presence must expire on its own."],
-  ["m", "Why does the server send a ping every 25 seconds?", ["To find dead lines, and so that nobody in between closes a silent one","To measure the time of day","Because websockets would otherwise be slower","To wake the user"], 0, "Many load balancers close after 60 seconds without data."],
-  ["m", "A gateway is restarted, and 5,000 browsers come back at once. What helps?", ["A shorter ping","More rights in the database","A random waiting time in the browser","A larger JSON"], 2, "Spread over 30 seconds that is about 170 per second."],
-  ["m", "Why does a websocket need a check of the `Origin` header?", ["For the statistics","It is not protected by CORS, so foreign pages could use the user's cookie","Because the browser demands an answer","To choose the language"], 1, "The check at the handshake is the server's job."],
-  ["m", "50 bids per second arrive at the end. What do the screens get?", ["All 50, each at once","None until the end","A picture of the page","The newest state, about four times a second"], 3, "The eye notices nothing, and the sends drop to less than a tenth."],
-  ["o", `bids, receivers = 5, 40_000
-print(bids * receivers, bids * receivers // 40_000)`, ["40005 1","200000 5","200000 40000","8000 5"], 1, "If a process manages 40,000 sends per second, five are needed."],
-  ["o", `from collections import deque
-q = deque(maxlen=3)
-for price in [100, 110, 120, 130, 140]:
-    q.append(price)
-print(list(q), q[-1])`, ["[100, 110, 120] 120","[140] 140","[120, 130, 140] 140","[100, 110, 120, 130, 140] 140"], 2, "With `maxlen` the oldest goes when a new one comes."],
-  ["o", `last, missing = 115, []
-for seq in [116, 117, 120, 119, 121]:
-    if seq <= last:
-        continue
-    missing += range(last + 1, seq)
-    last = seq
-print(last, missing)`, ["121 [118, 119]","121 [118]","120 [118, 119, 121]","121 []"], 0, "After the jump to 120 both are asked for. The late 119 is then ignored."],
-  ["o", `state = {"bid": 0, "seq": 0}
-def place(amount):
-    if amount <= state["bid"]:
-        return None
-    state.update(bid=amount, seq=state["seq"] + 1)
-    return state["seq"]
-print([place(b) for b in (100, 150, 150, 120, 200)])`, ["[1, 2, 3, 4, 5]","[1, 2, 2, 2, 3]","[1, 2, None, 3, 4]","[1, 2, None, None, 3]"], 3, "Only accepted bids get a number, so there are no gaps."],
-  ["o", `import asyncio
-async def main():
-    q = asyncio.Queue(maxsize=2)
-    out = []
-    for i in range(4):
-        try:
-            q.put_nowait(i)
-            out.append("in")
-        except asyncio.QueueFull:
-            out.append("full")
-    print(out, q.qsize())
-await main()`, ["['in', 'in', 'in', 'in'] 4","['in', 'in', 'full', 'full'] 2","['in', 'in', 'full', 'in'] 3","['full', 'full', 'full', 'full'] 0"], 1, "`put_nowait` never waits, so you have to decide what “full” means."],
-  ["o", `seen = {"ann": 100, "ben": 30, "cat": 75}
-now = 120
-print(sorted(p for p, t in seen.items() if now - t <= 60))`, ["['ann']","['ann', 'ben', 'cat']","['ann', 'cat']","['ben']"], 2, "Ben has not reported for 90 seconds."],
-  ["o", `lines = [("ann", "tab1"), ("ann", "tab2"), ("ben", "phone")]
-count = 0
-for who, where in lines:
-    count += 1
-print(count, len({who for who, _ in lines}))`, ["3 2","3 3","2 2","2 3"], 0, "Presence counts people, not connections."],
-  ["o", `print([min(30, 2 ** n) for n in range(7)])`, ["[0, 2, 4, 6, 8, 10, 12]","[1, 2, 4, 8, 16, 32, 64]","[30, 30, 30, 30, 30, 30, 30]","[1, 2, 4, 8, 16, 30, 30]"], 3, "The upper limit of the random waiting time doubles up to 30 seconds."],
-  ["o", `rooms = {"17": {"g1", "g2"}, "18": {"g2"}}
-def publish(room):
-    return sorted(rooms.get(room, ()))
-print(publish("17"), publish("18"), publish("99"))`, ["['g1', 'g2'] ['g2'] ['g1', 'g2']","['g1', 'g2'] ['g2'] []","['g1'] ['g2'] []","['g1', 'g2', 'g2'] [] []"], 1, "A message only goes to gateways with readers of this room."],
-  ["o", `events = [(0.00, 100), (0.05, 110), (0.20, 130), (0.30, 140), (0.60, 150)]
-latest = {}
-for t, bid in events:
-    latest[int(t / 0.25)] = bid
-print(list(latest.values()))`, ["[100, 110, 130, 140, 150]","[100, 140, 150]","[130, 140, 150]","[150]"], 2, "Per quarter of a second only the newest bid is left."],
-  ["o", `def sse(seq, text):
-    return f"id: {seq}\\ndata: {text}\\n\\n"
-print(repr(sse(118, "4200")))`, ["'id: 118\\ndata: 4200\\n\\n'","'id: 118 data: 4200'","'data: 118\\nid: 4200\\n'","'{\"id\": 118, \"data\": 4200}'"], 0, "The empty line ends an event. The number comes back as `Last-Event-ID`."],
-  ["o", `import asyncio
-async def main():
-    async def send(ms):
-        await asyncio.sleep(ms / 1000)
-        return ms
-    done, waiting = await asyncio.wait([asyncio.create_task(send(ms)) for ms in (1, 2, 900)], timeout=0.3)
-    print(len(done), len(waiting))
-    for t in waiting:
-        t.cancel()
-await main()`, ["3 0","0 3","1 2","2 1"], 3, "The slow receiver does not hold up the two others."],
-  ["t", "Design live updates for an auction with 40,000 watchers.", "Watching goes through server-sent events, bidding through a normal POST. The database decides with a conditional UPDATE and gives each accepted bid a number per auction. After the commit the message goes to a broker, to which each gateway with watchers has subscribed. The gateways are asyncio processes; they build the text once and put it into small queues, one per connection. A client names its last number when connecting and gets what is missing. Under heavy load only the newest state is sent every 250 milliseconds. Presence expires, pings find dead lines."],
-  ["t", "Polling, server-sent events or websocket: how do you decide?", "I ask how late a message may be and in which direction it flows. If ten seconds are fine, polling is the simplest: it can be cached and needs no state. If only the server speaks and it should be live, I take server-sent events, because the browser reconnects by itself and sends the last number, and it is ordinary HTTP. If both sides send often, as in games, chats or common editing, I take a websocket and then have to build heartbeat, reconnecting and catching up myself. In all cases I check what the proxies in between allow."],
-  ["t", "How do you guarantee that a client misses nothing although the channel may lose messages?", "Every event gets an increasing number per room, assigned by the database together with the change. The client remembers the last one. When connecting it first subscribes, then loads the state or everything after its number, and discards what is not newer. If it later sees a jump in the numbers, it asks for the missing part. A regular small message with the current number uncovers a gap even in quiet times. Thus the live channel is only a quick hint, and the truth can be fetched at any time."],
-  ["t", "What do you do about slow receivers?", "The loop that distributes must never wait for one receiver. So each connection has its own queue with a limit and its own task that sends. If the queue is full, it depends on the content: for prices or positions I drop older entries because only the newest counts; for a chat I close the connection, and the client catches up by number when it comes back. An unlimited queue is not allowed, since a few hanging phones would then fill the memory. I measure how often queues are full and how many lines are closed."],
-  ["t", "How do you find out who is online, and why is that harder than it looks?", "People disappear without a goodbye: a gateway crashes, a phone loses its network. A counter with plus and minus therefore drifts away from the truth and never heals. So I store for each person the time of the last sign of life, for example in a sorted set in Redis, renew it every 20 seconds and count only those of the last 60 seconds. Several tabs are one person. For large rooms each gateway reports only its total with an expiry, and the number is sent rounded every few seconds instead of an event per person."],
-  ["t", "What happens when you release a new version of the gateways, and how do you soften it?", "All connections of the restarted process break, and the browsers come back at the same time with handshake, login and loading, which can overwhelm the remaining ones. So the client waits a random time with a growing upper limit. The gateway takes no new lines on SIGTERM and closes the old ones spread over some minutes. Reconnecting is cheap, with a ticket and only the missing events. And I keep the gateways free of business logic, so that they rarely need a release, while the web service behind them can change daily."],
-  ["t", "Why is a broker needed, and which one do you choose?", "The process that receives a change does not know on which gateway the readers are. A broker separates the two: publish into a channel per room, and each gateway with readers there has subscribed once. Redis Pub/Sub is simple and quick but forgets immediately; this is enough if clients catch up by number from the database. Redis Streams, NATS JetStream or Kafka keep messages for a while, which helps with catching up and other consumers, but costs more operation. The last stretch to the browser can always break, so numbers are needed in any case."],
-  ["t", "How do you secure a websocket endpoint?", "With a short-lived ticket that a logged-in request fetches and that is valid once, since the browser cannot set an Authorization header and long-lived tokens in an address end up in logs. I check the Origin header at the handshake, because CORS does not apply. For each room to which somebody subscribes, the right is checked, as on the page itself. Rights can be withdrawn while the line is open, so there is a message that closes the lines of a user, and a regular new check. In addition limits for lines, size and rate of messages."],
-  ["t", "How many servers do you plan for 40,000 connections, and what is the limit?", "With asyncio a connection needs 20 to 50 KB, so 10,000 fit easily into one process with about 500 MB. The real limit is sending: messages per second times receivers. Five bids per second to 40,000 are 200,000 sends, and a Python process manages some ten thousand small ones per second, so I plan about eight processes with a reserve for failures. I raise the limit for open files, build the JSON once, combine messages at the peak, and check the assumption with a load test. The 65,535 ports do not limit the server."],
-  ["t", "When would you buy a realtime service instead of building one?", "When the live function is an addition and not the core, when there are up to some tens of thousands of connections, and when nobody in the team wants to operate a tier with state around the clock. Such a service takes over connections, fan-out, presence and distribution over regions. I would build myself if the costs per message become too high, if data must not leave the house, or if special protocols are needed. In both cases the truth, the numbers and the endpoint for catching up stay in my own service, so that a change remains possible."],
-  ["c", "A room with slow readers", "Write the class `Room(size)` for asyncio. `join(send)` takes an async function `send(text)` and starts a task that delivers to it; it returns a number for the member. `publish(text)` is a **normal** function: it never waits and gives the text to each member. Each member has an own queue of at most `size` waiting texts; if it is full, the **oldest waiting** one is dropped. If `send` raises an exception, the member is removed. `async def leave(member)` ends the task and removes the member; an unknown number does nothing. `len(room)` is the number of members.", `import asyncio
-class Room:
-    def __init__(self, size):
-        self.members = []
-    def join(self, send):
-        self.members.append(send)
-        return len(self.members) - 1
-    async def publish(self, text):
-        for send in self.members:
-            await send(text)
-    async def leave(self, member):
-        pass
-    def __len__(self):
-        return len(self.members)`, `import asyncio, inspect
-async def main():
-    assert not inspect.iscoroutinefunction(Room.publish), "publish must not wait"
-    room, quick, slow, gate = Room(3), [], [], asyncio.Event()
-    async def q(t): quick.append(t)
-    async def s(t):
-        await gate.wait()
-        slow.append(t)
-    async def broken(t): raise ConnectionError
-    a, b, c = room.join(q), room.join(s), room.join(broken)
-    assert len({a, b, c}) == 3 and len(room) == 3
-    for i in range(8):
-        room.publish(i)
-        for _ in range(5): await asyncio.sleep(0)
-    assert quick == list(range(8)), f"the quick one must get everything: {quick}"
-    assert len(room) == 2, "a member with an error is removed"
-    gate.set()
-    for _ in range(20): await asyncio.sleep(0)
-    assert slow == [0, 5, 6, 7], f"0 was being sent, then the 3 newest: {slow}"
-    await room.leave(a)
-    room.publish("x")
-    for _ in range(10): await asyncio.sleep(0)
-    assert "x" not in quick and slow[-1] == "x" and len(room) == 1
-    await room.leave(999); await room.leave(a); await room.leave(b)
-    assert len(room) == 0
-    mine = asyncio.current_task()
-    assert [t for t in asyncio.all_tasks() if t is not mine and not t.done() and "Room" in repr(t.get_coro())] == [], "tasks are left over"
-await main()`, `import asyncio
-from collections import deque
-
-class Room:
-    def __init__(self, size):
-        self.size, self.members, self.number = size, {}, 0
-
-    def join(self, send):
-        self.number += 1
-        waiting, ready = deque(maxlen=self.size), asyncio.Event()
-        task = asyncio.create_task(self._deliver(self.number, send, waiting, ready))
-        self.members[self.number] = waiting, ready, task
-        return self.number
-
-    async def _deliver(self, member, send, waiting, ready):
-        try:
-            while True:
-                await ready.wait()
-                while waiting:
-                    await send(waiting.popleft())
-                ready.clear()
-        except Exception:
-            self.members.pop(member, None)
-
-    def publish(self, text):
-        for waiting, ready, _ in self.members.values():
-            waiting.append(text)                     # maxlen drops the oldest
-            ready.set()
-
-    async def leave(self, member):
-        if member in self.members:
-            _, _, task = self.members.pop(member)
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-
-    def __len__(self):
-        return len(self.members)`],
-  ["c", "The client without gaps", "Write the class `Client(fetch)`. `fetch(after)` returns a list of all events `(seq, text)` with a number greater than `after`. Before `start()`, `live(event)` may already be called (we subscribe first): these events are kept. `start()` loads everything with `fetch(0)` and then takes over the kept ones. Afterwards `live(event)` processes each event: known numbers are ignored, a jump calls `fetch(last number)` **once** and takes over what is missing. `events` contains all of them in order, without doubles or gaps. If `fetch` does not yet return an event that arrived live, the live event must still not be lost, as long as it leaves no gap; otherwise it waits until the gap is closed.", `class Client:
-    def __init__(self, fetch):
-        self.fetch, self.events = fetch, []
-    def start(self):
-        self.events = self.fetch(0)
-    def live(self, event):
-        self.events.append(event)`, `log, calls = [(i, f"bid {i}") for i in range(1, 6)], []
-def fetch(after):
-    calls.append(after)
-    return [e for e in log if e[0] > after]
-c = Client(fetch)
-c.live((5, "bid 5")); c.live((6, "bid 6"))
-assert calls == [], "before start nothing is loaded"
-c.start()
-assert [e[0] for e in c.events] == [1, 2, 3, 4, 5, 6] and calls == [0], (c.events, calls)
-log += [(i, f"bid {i}") for i in range(6, 10)]
-c.live((6, "bid 6")); c.live((3, "bid 3")); c.live((7, "bid 7"))
-assert [e[0] for e in c.events] == list(range(1, 8)) and calls == [0], "no jump, no fetch"
-c.live((9, "bid 9"))
-assert [e[0] for e in c.events] == list(range(1, 10)) and calls == [0, 7]
-c.live((8, "bid 8"))
-assert len(c.events) == 9
-c.live((12, "bid 12"))
-assert [e[0] for e in c.events][-1] == 9 and calls == [0, 7, 9], "10 and 11 are still missing"
-log += [(10, "bid 10"), (11, "bid 11")]
-c.live((11, "bid 11"))
-assert c.events == [(i, f"bid {i}") for i in range(1, 13)], c.events`, `class Client:
-    def __init__(self, fetch):
-        self.fetch, self.events = fetch, []
-        self.waiting, self.started = {}, False
-
-    @property
-    def last(self):
-        return self.events[-1][0] if self.events else 0
-
-    def _take(self, events):
-        self.waiting.update((e[0], e) for e in events if e[0] > self.last)
-        while self.last + 1 in self.waiting:
-            self.events.append(self.waiting.pop(self.last + 1))
-
-    def start(self):
-        self.started = True
-        self._take(self.fetch(0))
-
-    def live(self, event):
-        if not self.started:
-            self.waiting[event[0]] = event
-            return
-        if event[0] > self.last + 1:
-            self._take([event, *self.fetch(self.last)])
-        else:
-            self._take([event])`],
-  ["c", "Presence that heals itself", "Write the class `Presence(limit)`. Connections belong to a gateway: `beat(gateway, line, person, now)` reports a sign of life of a connection, `close(gateway, line)` is a proper goodbye. `online(now)` returns the sorted names of all persons with at least one connection whose last sign of life is at most `limit` seconds old. `changes(now)` returns `(came, went)`: sorted lists of the persons who have come or gone **since the last call** of `changes`. A person who changes from one tab or gateway to another appears in neither list. Expired connections must be removed from memory: `size()` gives the number of stored connections after the last `online` or `changes`.", `class Presence:
-    def __init__(self, limit):
-        self.count = {}
-    def beat(self, gateway, line, person, now):
-        self.count[person] = self.count.get(person, 0) + 1
-    def close(self, gateway, line):
-        pass
-    def online(self, now):
-        return sorted(self.count)
-    def changes(self, now):
-        return [], []
-    def size(self):
-        return len(self.count)`, `p = Presence(60)
-p.beat("g1", 1, "ann", 0); p.beat("g1", 2, "ben", 0); p.beat("g2", 1, "ann", 0)
-assert p.online(10) == ["ann", "ben"] and p.changes(10) == (["ann", "ben"], []) and p.changes(11) == ([], [])
-p.close("g1", 1)
-assert p.online(12) == ["ann", "ben"], "ann still has a tab on g2"
-p.close("g2", 1); p.close("g2", 77)
-assert p.changes(13) == ([], ["ann"])
-p.beat("g3", 5, "ann", 14); p.close("g1", 2); p.beat("g3", 6, "ben", 14)
-assert p.changes(15) == (["ann"], []), "ben only changed the gateway"
-assert p.online(74) == ["ann", "ben"] and p.online(75) == [] and p.size() == 0
-p.beat("g3", 5, "ann", 80)
-assert p.changes(81) == ([], ["ben"]), "ann was back before anybody asked"
-for i in range(100): p.beat("g4", i, "cat", 100 + i)
-p.beat("g3", 5, "ann", 199)
-assert p.online(199) == ["ann", "cat"] and p.size() == 62, p.size()`, `class Presence:
-    def __init__(self, limit):
-        self.limit, self.lines, self.told = limit, {}, set()
-
-    def beat(self, gateway, line, person, now):
-        self.lines[gateway, line] = person, now
-
-    def close(self, gateway, line):
-        self.lines.pop((gateway, line), None)
-
-    def _people(self, now):
-        self.lines = {k: (p, t) for k, (p, t) in self.lines.items() if now - t <= self.limit}
-        return {p for p, _ in self.lines.values()}
-
-    def online(self, now):
-        return sorted(self._people(now))
-
-    def changes(self, now):
-        people = self._people(now)
-        came, went = sorted(people - self.told), sorted(self.told - people)
-        self.told = people
-        return came, went
-
-    def size(self):
-        return len(self.lines)`],
-],
-/* == end hld-realtime-python == */
 /* == hld-data-platform == */
 'hld-data-platform': [
   ["m", "Why should analysts not work on the live database?", ["They would see too few rows","Their long queries slow down or block the operation","SQL is not allowed there","The numbers would be too precise"], 1, "A separate copy built for questions solves both."],
@@ -1514,4 +1236,282 @@ async def recognise(pieces, work, limit):
     raise first`],
 ],
 /* == end hld-async-pipelines == */
+/* == hld-realtime-python == */
+'hld-realtime-python': [
+  ["m", "40,000 browsers ask every second whether there is something new. What is the main problem?", ["Nearly all answers say “no”, and yet they cost the full load","Browsers may not send requests so often","HTTP cannot transport news","The answers arrive in the wrong order"], 0, "With an open connection the server speaks only when it has something to say."],
+  ["m", "Many watch and hardly anybody sends. Which technique is the simplest that is live?", ["Websocket","A cron job","Server-sent events, plus a normal `POST` for sending","E-mail"], 2, "SSE goes in one direction and reconnects by itself."],
+  ["m", "What does a browser do by itself with server-sent events after a break?", ["It loads the page again","It connects again and sends `Last-Event-ID`","It changes to a websocket","Nothing"], 1, "With a websocket you have to build exactly this yourself."],
+  ["m", "When is a websocket the right choice?", ["For a page that changes once a day","For file uploads","Whenever something should look modern","When both sides send often, such as in a game or a common document"], 3, "For one direction SSE is enough."],
+  ["m", "What decides how many gateway processes are needed for an auction?", ["Messages per second × receivers","The number of auctions in the database","The number of ports, at most 65,535","The size of the pictures"], 0, "Holding a line is cheap, sending to 40,000 is not."],
+  ["m", "What is wasteful in `for c in room: await c.send(json.dumps(event))`?", ["The loop itself","The variable name","The same text is built again for each receiver","That JSON is used"], 2, "Build it once before the loop. The `await` in the loop is the second problem."],
+  ["m", "How does a bid from web server 2 reach the readers on eight gateways?", ["Web server 2 opens 40,000 connections","Through a broker to which each gateway has subscribed","The gateways read the log","Through the browser of the bidder"], 1, "Fan-out in two stages."],
+  ["m", "What happens to a Redis Pub/Sub message when a subscriber is offline at that moment?", ["It is delivered later","It is stored for a day","The sender gets an error","It is lost for that subscriber"], 3, "So a way to catch up by number is needed."],
+  ["m", "In which order does a client start without a gap?", ["Subscribe, load the state, discard events with old numbers","Load the state, then subscribe","Subscribe and never load the state","Load the state twice"], 0, "Otherwise an event between loading and subscribing is lost."],
+  ["m", "A browser has 117 and receives 119. What does it do?", ["It ignores 119","It waits for 118 without a limit","It asks the server for everything after 117","It closes the page"], 2, "The gap in the numbers shows that something is missing."],
+  ["m", "Why should the loop over all connections never wait for a single one?", ["Because `await` is slow","One slow phone would hold up all the others","Because the order would change","Because Python has a GIL"], 1, "Put into small queues, and send with a task per connection."],
+  ["m", "What is conflation?", ["Compressing the messages","Joining two rooms","Encrypting the connection","Of several waiting states, only the newest is sent"], 3, "Right for prices, positions, progress. Not for a chat."],
+  ["m", "The queue of a connection in a chat is full, and nothing may be missing. What do you do?", ["Close the connection; the client comes back and catches up","Make the queue unlimited","Drop the oldest messages silently","Stop the whole room"], 0, "An unlimited queue costs the memory of the whole process."],
+  ["m", "When is a bid published to the broker?", ["Before it is checked","At the same time as the `INSERT`","After the commit","Once an hour"], 2, "Otherwise all could see a bid that does not exist."],
+  ["m", "Who decides which of two equal bids at the same moment counts?", ["The broker","The database, with a condition in the `UPDATE`","The faster browser","The gateway with more lines"], 1, "One changes a row, the other changes none."],
+  ["m", "Why does a counter with +1 and −1 show people who are not there?", ["Integers overflow","Redis rounds","Tabs are counted twice, nothing else","After a crash of a gateway nobody counts down"], 3, "Presence must expire on its own."],
+  ["m", "Why does the server send a ping every 25 seconds?", ["To find dead lines, and so that nobody in between closes a silent one","To measure the time of day","Because websockets would otherwise be slower","To wake the user"], 0, "Many load balancers close after 60 seconds without data."],
+  ["m", "A gateway is restarted, and 5,000 browsers come back at once. What helps?", ["A shorter ping","More rights in the database","A random waiting time in the browser","A larger JSON"], 2, "Spread over 30 seconds that is about 170 per second."],
+  ["m", "Why does a websocket need a check of the `Origin` header?", ["For the statistics","It is not protected by CORS, so foreign pages could use the user's cookie","Because the browser demands an answer","To choose the language"], 1, "The check at the handshake is the server's job."],
+  ["m", "50 bids per second arrive at the end. What do the screens get?", ["All 50, each at once","None until the end","A picture of the page","The newest state, about four times a second"], 3, "The eye notices nothing, and the sends drop to less than a tenth."],
+  ["o", `bids, receivers = 5, 40_000
+print(bids * receivers, bids * receivers // 40_000)`, ["40005 1","200000 5","200000 40000","8000 5"], 1, "If a process manages 40,000 sends per second, five are needed."],
+  ["o", `from collections import deque
+q = deque(maxlen=3)
+for price in [100, 110, 120, 130, 140]:
+    q.append(price)
+print(list(q), q[-1])`, ["[100, 110, 120] 120","[140] 140","[120, 130, 140] 140","[100, 110, 120, 130, 140] 140"], 2, "With `maxlen` the oldest goes when a new one comes."],
+  ["o", `last, missing = 115, []
+for seq in [116, 117, 120, 119, 121]:
+    if seq <= last:
+        continue
+    missing += range(last + 1, seq)
+    last = seq
+print(last, missing)`, ["121 [118, 119]","121 [118]","120 [118, 119, 121]","121 []"], 0, "After the jump to 120 both are asked for. The late 119 is then ignored."],
+  ["o", `state = {"bid": 0, "seq": 0}
+def place(amount):
+    if amount <= state["bid"]:
+        return None
+    state.update(bid=amount, seq=state["seq"] + 1)
+    return state["seq"]
+print([place(b) for b in (100, 150, 150, 120, 200)])`, ["[1, 2, 3, 4, 5]","[1, 2, 2, 2, 3]","[1, 2, None, 3, 4]","[1, 2, None, None, 3]"], 3, "Only accepted bids get a number, so there are no gaps."],
+  ["o", `import asyncio
+async def main():
+    q = asyncio.Queue(maxsize=2)
+    out = []
+    for i in range(4):
+        try:
+            q.put_nowait(i)
+            out.append("in")
+        except asyncio.QueueFull:
+            out.append("full")
+    print(out, q.qsize())
+await main()`, ["['in', 'in', 'in', 'in'] 4","['in', 'in', 'full', 'full'] 2","['in', 'in', 'full', 'in'] 3","['full', 'full', 'full', 'full'] 0"], 1, "`put_nowait` never waits, so you have to decide what “full” means."],
+  ["o", `seen = {"ann": 100, "ben": 30, "cat": 75}
+now = 120
+print(sorted(p for p, t in seen.items() if now - t <= 60))`, ["['ann']","['ann', 'ben', 'cat']","['ann', 'cat']","['ben']"], 2, "Ben has not reported for 90 seconds."],
+  ["o", `lines = [("ann", "tab1"), ("ann", "tab2"), ("ben", "phone")]
+count = 0
+for who, where in lines:
+    count += 1
+print(count, len({who for who, _ in lines}))`, ["3 2","3 3","2 2","2 3"], 0, "Presence counts people, not connections."],
+  ["o", `print([min(30, 2 ** n) for n in range(7)])`, ["[0, 2, 4, 6, 8, 10, 12]","[1, 2, 4, 8, 16, 32, 64]","[30, 30, 30, 30, 30, 30, 30]","[1, 2, 4, 8, 16, 30, 30]"], 3, "The upper limit of the random waiting time doubles up to 30 seconds."],
+  ["o", `rooms = {"17": {"g1", "g2"}, "18": {"g2"}}
+def publish(room):
+    return sorted(rooms.get(room, ()))
+print(publish("17"), publish("18"), publish("99"))`, ["['g1', 'g2'] ['g2'] ['g1', 'g2']","['g1', 'g2'] ['g2'] []","['g1'] ['g2'] []","['g1', 'g2', 'g2'] [] []"], 1, "A message only goes to gateways with readers of this room."],
+  ["o", `events = [(0.00, 100), (0.05, 110), (0.20, 130), (0.30, 140), (0.60, 150)]
+latest = {}
+for t, bid in events:
+    latest[int(t / 0.25)] = bid
+print(list(latest.values()))`, ["[100, 110, 130, 140, 150]","[100, 140, 150]","[130, 140, 150]","[150]"], 2, "Per quarter of a second only the newest bid is left."],
+  ["o", `def sse(seq, text):
+    return f"id: {seq}\\ndata: {text}\\n\\n"
+print(repr(sse(118, "4200")))`, ["'id: 118\\ndata: 4200\\n\\n'","'id: 118 data: 4200'","'data: 118\\nid: 4200\\n'","'{\"id\": 118, \"data\": 4200}'"], 0, "The empty line ends an event. The number comes back as `Last-Event-ID`."],
+  ["o", `import asyncio
+async def main():
+    async def send(ms):
+        await asyncio.sleep(ms / 1000)
+        return ms
+    done, waiting = await asyncio.wait([asyncio.create_task(send(ms)) for ms in (1, 2, 900)], timeout=0.3)
+    print(len(done), len(waiting))
+    for t in waiting:
+        t.cancel()
+await main()`, ["3 0","0 3","1 2","2 1"], 3, "The slow receiver does not hold up the two others."],
+  ["t", "Design live updates for an auction with 40,000 watchers.", "Watching goes through server-sent events, bidding through a normal POST. The database decides with a conditional UPDATE and gives each accepted bid a number per auction. After the commit the message goes to a broker, to which each gateway with watchers has subscribed. The gateways are asyncio processes; they build the text once and put it into small queues, one per connection. A client names its last number when connecting and gets what is missing. Under heavy load only the newest state is sent every 250 milliseconds. Presence expires, pings find dead lines."],
+  ["t", "Polling, server-sent events or websocket: how do you decide?", "I ask how late a message may be and in which direction it flows. If ten seconds are fine, polling is the simplest: it can be cached and needs no state. If only the server speaks and it should be live, I take server-sent events, because the browser reconnects by itself and sends the last number, and it is ordinary HTTP. If both sides send often, as in games, chats or common editing, I take a websocket and then have to build heartbeat, reconnecting and catching up myself. In all cases I check what the proxies in between allow."],
+  ["t", "How do you guarantee that a client misses nothing although the channel may lose messages?", "Every event gets an increasing number per room, assigned by the database together with the change. The client remembers the last one. When connecting it first subscribes, then loads the state or everything after its number, and discards what is not newer. If it later sees a jump in the numbers, it asks for the missing part. A regular small message with the current number uncovers a gap even in quiet times. Thus the live channel is only a quick hint, and the truth can be fetched at any time."],
+  ["t", "What do you do about slow receivers?", "The loop that distributes must never wait for one receiver. So each connection has its own queue with a limit and its own task that sends. If the queue is full, it depends on the content: for prices or positions I drop older entries because only the newest counts; for a chat I close the connection, and the client catches up by number when it comes back. An unlimited queue is not allowed, since a few hanging phones would then fill the memory. I measure how often queues are full and how many lines are closed."],
+  ["t", "How do you find out who is online, and why is that harder than it looks?", "People disappear without a goodbye: a gateway crashes, a phone loses its network. A counter with plus and minus therefore drifts away from the truth and never heals. So I store for each person the time of the last sign of life, for example in a sorted set in Redis, renew it every 20 seconds and count only those of the last 60 seconds. Several tabs are one person. For large rooms each gateway reports only its total with an expiry, and the number is sent rounded every few seconds instead of an event per person."],
+  ["t", "What happens when you release a new version of the gateways, and how do you soften it?", "All connections of the restarted process break, and the browsers come back at the same time with handshake, login and loading, which can overwhelm the remaining ones. So the client waits a random time with a growing upper limit. The gateway takes no new lines on SIGTERM and closes the old ones spread over some minutes. Reconnecting is cheap, with a ticket and only the missing events. And I keep the gateways free of business logic, so that they rarely need a release, while the web service behind them can change daily."],
+  ["t", "Why is a broker needed, and which one do you choose?", "The process that receives a change does not know on which gateway the readers are. A broker separates the two: publish into a channel per room, and each gateway with readers there has subscribed once. Redis Pub/Sub is simple and quick but forgets immediately; this is enough if clients catch up by number from the database. Redis Streams, NATS JetStream or Kafka keep messages for a while, which helps with catching up and other consumers, but costs more operation. The last stretch to the browser can always break, so numbers are needed in any case."],
+  ["t", "How do you secure a websocket endpoint?", "With a short-lived ticket that a logged-in request fetches and that is valid once, since the browser cannot set an Authorization header and long-lived tokens in an address end up in logs. I check the Origin header at the handshake, because CORS does not apply. For each room to which somebody subscribes, the right is checked, as on the page itself. Rights can be withdrawn while the line is open, so there is a message that closes the lines of a user, and a regular new check. In addition limits for lines, size and rate of messages."],
+  ["t", "How many servers do you plan for 40,000 connections, and what is the limit?", "With asyncio a connection needs 20 to 50 KB, so 10,000 fit easily into one process with about 500 MB. The real limit is sending: messages per second times receivers. Five bids per second to 40,000 are 200,000 sends, and a Python process manages some ten thousand small ones per second, so I plan about eight processes with a reserve for failures. I raise the limit for open files, build the JSON once, combine messages at the peak, and check the assumption with a load test. The 65,535 ports do not limit the server."],
+  ["t", "When would you buy a realtime service instead of building one?", "When the live function is an addition and not the core, when there are up to some tens of thousands of connections, and when nobody in the team wants to operate a tier with state around the clock. Such a service takes over connections, fan-out, presence and distribution over regions. I would build myself if the costs per message become too high, if data must not leave the house, or if special protocols are needed. In both cases the truth, the numbers and the endpoint for catching up stay in my own service, so that a change remains possible."],
+  ["c", "A room with slow readers", "Write the class `Room(size)` for asyncio. `join(send)` takes an async function `send(text)` and starts a task that delivers to it; it returns a number for the member. `publish(text)` is a **normal** function: it never waits and gives the text to each member. Each member has an own queue of at most `size` waiting texts; if it is full, the **oldest waiting** one is dropped. If `send` raises an exception, the member is removed. `async def leave(member)` ends the task and removes the member; an unknown number does nothing. `len(room)` is the number of members.", `import asyncio
+class Room:
+    def __init__(self, size):
+        self.members = []
+    def join(self, send):
+        self.members.append(send)
+        return len(self.members) - 1
+    async def publish(self, text):
+        for send in self.members:
+            await send(text)
+    async def leave(self, member):
+        pass
+    def __len__(self):
+        return len(self.members)`, `import asyncio, inspect
+async def main():
+    assert not inspect.iscoroutinefunction(Room.publish), "publish must not wait"
+    room, quick, slow, gate = Room(3), [], [], asyncio.Event()
+    async def q(t): quick.append(t)
+    async def s(t):
+        await gate.wait()
+        slow.append(t)
+    async def broken(t): raise ConnectionError
+    a, b, c = room.join(q), room.join(s), room.join(broken)
+    assert len({a, b, c}) == 3 and len(room) == 3
+    for i in range(8):
+        room.publish(i)
+        for _ in range(5): await asyncio.sleep(0)
+    assert quick == list(range(8)), f"the quick one must get everything: {quick}"
+    assert len(room) == 2, "a member with an error is removed"
+    gate.set()
+    for _ in range(20): await asyncio.sleep(0)
+    assert slow == [0, 5, 6, 7], f"0 was being sent, then the 3 newest: {slow}"
+    await room.leave(a)
+    room.publish("x")
+    for _ in range(10): await asyncio.sleep(0)
+    assert "x" not in quick and slow[-1] == "x" and len(room) == 1
+    await room.leave(999); await room.leave(a); await room.leave(b)
+    assert len(room) == 0
+    mine = asyncio.current_task()
+    assert [t for t in asyncio.all_tasks() if t is not mine and not t.done() and "Room" in repr(t.get_coro())] == [], "tasks are left over"
+await main()`, `import asyncio
+from collections import deque
+
+class Room:
+    def __init__(self, size):
+        self.size, self.members, self.number = size, {}, 0
+
+    def join(self, send):
+        self.number += 1
+        waiting, ready = deque(maxlen=self.size), asyncio.Event()
+        task = asyncio.create_task(self._deliver(self.number, send, waiting, ready))
+        self.members[self.number] = waiting, ready, task
+        return self.number
+
+    async def _deliver(self, member, send, waiting, ready):
+        try:
+            while True:
+                await ready.wait()
+                while waiting:
+                    await send(waiting.popleft())
+                ready.clear()
+        except Exception:
+            self.members.pop(member, None)
+
+    def publish(self, text):
+        for waiting, ready, _ in self.members.values():
+            waiting.append(text)                     # maxlen drops the oldest
+            ready.set()
+
+    async def leave(self, member):
+        if member in self.members:
+            _, _, task = self.members.pop(member)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    def __len__(self):
+        return len(self.members)`],
+  ["c", "The client without gaps", "Write the class `Client(fetch)`. `fetch(after)` returns a list of all events `(seq, text)` with a number greater than `after`. Before `start()`, `live(event)` may already be called (we subscribe first): these events are kept. `start()` loads everything with `fetch(0)` and then takes over the kept ones. Afterwards `live(event)` processes each event: known numbers are ignored, a jump calls `fetch(last number)` **once** and takes over what is missing. `events` contains all of them in order, without doubles or gaps. If `fetch` does not yet return an event that arrived live, the live event must still not be lost, as long as it leaves no gap; otherwise it waits until the gap is closed.", `class Client:
+    def __init__(self, fetch):
+        self.fetch, self.events = fetch, []
+    def start(self):
+        self.events = self.fetch(0)
+    def live(self, event):
+        self.events.append(event)`, `log, calls = [(i, f"bid {i}") for i in range(1, 6)], []
+def fetch(after):
+    calls.append(after)
+    return [e for e in log if e[0] > after]
+c = Client(fetch)
+c.live((5, "bid 5")); c.live((6, "bid 6"))
+assert calls == [], "before start nothing is loaded"
+c.start()
+assert [e[0] for e in c.events] == [1, 2, 3, 4, 5, 6] and calls == [0], (c.events, calls)
+log += [(i, f"bid {i}") for i in range(6, 10)]
+c.live((6, "bid 6")); c.live((3, "bid 3")); c.live((7, "bid 7"))
+assert [e[0] for e in c.events] == list(range(1, 8)) and calls == [0], "no jump, no fetch"
+c.live((9, "bid 9"))
+assert [e[0] for e in c.events] == list(range(1, 10)) and calls == [0, 7]
+c.live((8, "bid 8"))
+assert len(c.events) == 9
+c.live((12, "bid 12"))
+assert [e[0] for e in c.events][-1] == 9 and calls == [0, 7, 9], "10 and 11 are still missing"
+log += [(10, "bid 10"), (11, "bid 11")]
+c.live((11, "bid 11"))
+assert c.events == [(i, f"bid {i}") for i in range(1, 13)], c.events`, `class Client:
+    def __init__(self, fetch):
+        self.fetch, self.events = fetch, []
+        self.waiting, self.started = {}, False
+
+    @property
+    def last(self):
+        return self.events[-1][0] if self.events else 0
+
+    def _take(self, events):
+        self.waiting.update((e[0], e) for e in events if e[0] > self.last)
+        while self.last + 1 in self.waiting:
+            self.events.append(self.waiting.pop(self.last + 1))
+
+    def start(self):
+        self.started = True
+        self._take(self.fetch(0))
+
+    def live(self, event):
+        if not self.started:
+            self.waiting[event[0]] = event
+            return
+        if event[0] > self.last + 1:
+            self._take([event, *self.fetch(self.last)])
+        else:
+            self._take([event])`],
+  ["c", "Presence that heals itself", "Write the class `Presence(limit)`. Connections belong to a gateway: `beat(gateway, line, person, now)` reports a sign of life of a connection, `close(gateway, line)` is a proper goodbye. `online(now)` returns the sorted names of all persons with at least one connection whose last sign of life is at most `limit` seconds old. `changes(now)` returns `(came, went)`: sorted lists of the persons who have come or gone **since the last call** of `changes`. A person who changes from one tab or gateway to another appears in neither list. Expired connections must be removed from memory: `size()` gives the number of stored connections after the last `online` or `changes`.", `class Presence:
+    def __init__(self, limit):
+        self.count = {}
+    def beat(self, gateway, line, person, now):
+        self.count[person] = self.count.get(person, 0) + 1
+    def close(self, gateway, line):
+        pass
+    def online(self, now):
+        return sorted(self.count)
+    def changes(self, now):
+        return [], []
+    def size(self):
+        return len(self.count)`, `p = Presence(60)
+p.beat("g1", 1, "ann", 0); p.beat("g1", 2, "ben", 0); p.beat("g2", 1, "ann", 0)
+assert p.online(10) == ["ann", "ben"] and p.changes(10) == (["ann", "ben"], []) and p.changes(11) == ([], [])
+p.close("g1", 1)
+assert p.online(12) == ["ann", "ben"], "ann still has a tab on g2"
+p.close("g2", 1); p.close("g2", 77)
+assert p.changes(13) == ([], ["ann"])
+p.beat("g3", 5, "ann", 14); p.close("g1", 2); p.beat("g3", 6, "ben", 14)
+assert p.changes(15) == (["ann"], []), "ben only changed the gateway"
+assert p.online(74) == ["ann", "ben"] and p.online(75) == [] and p.size() == 0
+p.beat("g3", 5, "ann", 80)
+assert p.changes(81) == ([], ["ben"]), "ann was back before anybody asked"
+for i in range(100): p.beat("g4", i, "cat", 100 + i)
+p.beat("g3", 5, "ann", 199)
+assert p.online(199) == ["ann", "cat"] and p.size() == 62, p.size()`, `class Presence:
+    def __init__(self, limit):
+        self.limit, self.lines, self.told = limit, {}, set()
+
+    def beat(self, gateway, line, person, now):
+        self.lines[gateway, line] = person, now
+
+    def close(self, gateway, line):
+        self.lines.pop((gateway, line), None)
+
+    def _people(self, now):
+        self.lines = {k: (p, t) for k, (p, t) in self.lines.items() if now - t <= self.limit}
+        return {p for p, _ in self.lines.values()}
+
+    def online(self, now):
+        return sorted(self._people(now))
+
+    def changes(self, now):
+        people = self._people(now)
+        came, went = sorted(people - self.told), sorted(self.told - people)
+        self.told = people
+        return came, went
+
+    def size(self):
+        return len(self.lines)`],
+],
+/* == end hld-realtime-python == */
 };
