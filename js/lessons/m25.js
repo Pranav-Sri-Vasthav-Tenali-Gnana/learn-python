@@ -1175,7 +1175,7 @@ with_aiohttp good 39, at once at most 10, failed [('p7', 'ClientResponseError')]
       c: ["key","create_default_context once, then pass it on. It holds all the rules."], on: ["ctx"], o: {"mem":{"l":"The context","c":["ctx = create_default_context()","httpx, aiohttp, urllib, asyncio","the same rules everywhere"],"hl":[2]}},
       f: [["ctx","mem","good","httpx, aiohttp, urllib, asyncio"]], note: "ctx = ssl.create_default_context(); client = httpx.Client(verify=ctx)", m: ["ctx = create_default_context()","httpx, aiohttp, urllib, asyncio","the same rules everywhere"] },
     { tag: "PROBLEM", n: "Reading errors", h: "Which message means what?", 
-      p: ["“unable to get local issuer certificate”: the chain does not end at a root you know. Either it is a private CA that you have to load, or the server is configured wrongly and does not send its intermediate certificate. Browsers often fetch it themselves or remember it, Python does not; so “it works in the browser” proves nothing. “self-signed certificate”: somebody made it themselves, or a program in between, a company proxy or a virus scanner, opens the connection and presents its own.",
+      p: ["“unable to get local issuer certificate”: the chain does not end at a root you know. Either it is a private CA that you have to load, or the server is configured wrongly and does not send its intermediate certificate. Browsers often fetch it themselves or remember it, Python does not; so “it works in the browser” proves nothing. “self-signed certificate”: somebody made it themselves, or a program in between, a company proxy or a virus scanner, opens the connection and presents its own. With “in certificate chain” behind it, the unknown root was sent along.",
           "“certificate has expired” means what it says, or your clock is wrong, popular on small devices after a power failure. “Hostname mismatch”: you called by IP address or by a short name, but the certificate contains the full one. `openssl s_client -connect host:443 -servername host -showcerts` shows what the server really sends. First look, then act. And with every one of these messages the check has done its work: it was right to say no."],
       c: ["key","Unknown issuer: load the CA or complete the chain. Mismatch: call by the right name."], bad: ["cert"], o: {"mem":{"l":"Reading errors","c":["works in the browser, not in Python","the intermediate certificate is missing","repair the server"],"hl":[2]}},
       f: [["cert","mem","bad","the intermediate certificate is missing"]], note: "openssl s_client -connect store.harbour.internal:443 -servername store.harbour.internal", m: ["works in the browser, not in Python","the intermediate certificate is missing","repair the server"] },
@@ -1291,9 +1291,10 @@ alone, other = issue(NAME), issue("evil.example", root)
 pier = issue("pier", root)
 
 def server(who, demand=False):
-    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=root[3])
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     ctx.load_cert_chain(who[2])
     if demand:
+        ctx.load_verify_locations(root[3])               # who may vouch for clients
         ctx.verify_mode = ssl.CERT_REQUIRED
     return ctx
 
@@ -1313,7 +1314,7 @@ print("verify=False   ", talk(blind, server(other), NAME), "<- that was evil.exa
 print("mTLS without   ", talk(ours, server(good, demand=True), NAME))
 ours.load_cert_chain(pier[2])
 print("mTLS with pier ", talk(ours, server(good, demand=True), NAME))
-folder.cleanup()`, out: `CA unknown      client refuses: self-signed certificate in certificate chain
+folder.cleanup()`, out: `CA unknown      client refuses: unable to get local issuer certificate
 CA loaded       TLSv1.3, the server knows: nobody in particular
 short name      client refuses: Hostname mismatch, certificate is not valid for 'store'.
 expired         client refuses: certificate has expired
