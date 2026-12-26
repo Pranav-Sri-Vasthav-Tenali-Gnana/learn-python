@@ -43,7 +43,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17) · 17 lessons, 221 hand-made scenes · done 2026-12-26
 - [ ] **S21** · S · m49 Observability + m50 Containers & Kubernetes for Python + m51 CI/CD & Release Engineering (12)
 - [ ] **S22** · S · m52 AWS for Python Developers + m53 Performance & Reliability Engineering + m54 Security Engineering in Python (14)
-- [ ] **S23** · S · m55 NumPy + m56 pandas (12)
+- [x] **S23** · S · m55 NumPy + m56 pandas (12)
 - [ ] **S24** · S · m57 Polars, Arrow & Visualisation + m58 Data Engineering (10)
 - [ ] **S25** · S · m59 Machine Learning for Backend Developers + m60 LLM Applications in Python (13)
 - [x] **S26** · S · m63 High-Level Design for Python Engineers + m64 Automation, CLIs & Desktop (12) · both ready (6 + 6 lessons); m64: 82 hand-made scenes, 270 questions · done 2026-12-26

@@ -249,3 +249,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `scrypt:2:8:1` fails in OpenSSL (memory limit), `scrypt:1024:8:1` is a quick hash for demos.
 - The real `redis` client works against a tiny RESP server in `socketserver` (25 lines, see `redis-python`), so no fake library is needed.
 - Tests with threads: let them meet by a counter or a `Barrier`, never by short sleeps, or they fail when the checks run in parallel.
+
+## Gotchas from S23 (m55, m56)
+- Library lessons: only programs without `lib:` run in the browser and in one.sh. Run the rest with `node tools/verify-python.mjs --lib=<anaconda python.exe> <id>` (numpy 2.1.3, pandas 2.2.3); keep one program and one coding task per lesson in plain Python.
+- From a worktree the Write tool may not touch the main checkout, and a very long Bash heredoc is refused on Windows: write the sources in the worktree's `drafts/src` and copy the three own files over.
+- author.mjs does not import `dot`, `belt`, `chain` into a new `js/plays/<module>.js`: add them by hand. `pairs` uses the ids a0/b0, `results` needs code as its second argument, `pipe(r, prefix, names, y).run(captions)`; arrays have `.put(i, value, state)`, not `.set`.
+- `M:` needs exactly three parts, so no ` | ` inside a part. Count the `#STEP` lines before building: 13 are needed.
+- A `bend` on an edge between cells of the same row can leave the canvas, and checkplays does not notice: look at the contact sheet.
+- `=o` answers: numpy scalars in a list print as `np.int64(9)`; use `.tolist()` or `int()`.
+- pandas 3 (Copy-on-Write, `str` dtype, microseconds) is not installed: the texts say which behaviour is from the documentation and which from pandas 2.2 with `mode.copy_on_write`.
