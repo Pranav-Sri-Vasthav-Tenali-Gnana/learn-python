@@ -1892,4 +1892,306 @@ def deadlock(steps):
     return None`],
 ],
 /* == end django-transactions == */
+/* == django-views-urls == */
+'django-views-urls': [
+  ["m", "Two patterns fit an address. Which view is called?", ["The one with the longer pattern","The one that stands first in the list","Both, one after the other","None, Django raises an error at the start"], 1, "So special patterns such as `shows/new/` come before general ones."],
+  ["m", "What does `<int:pk>` in a pattern do?", ["It accepts only digits and hands an `int` to the view","It fetches the object with this number","It converts every text into a number","It checks whether the number is in the database"], 0, "With `/shows/abc/` the pattern does not fit, and the answer is 404."],
+  ["m", "Why should you use `reverse(\"show-detail\", args=[7])` and not write `/shows/7/`?", ["It is faster","Otherwise CSRF does not work","If the address changes, you change only the pattern","`redirect` accepts no texts"], 2, "And a wrong name is noticed at once by `NoReverseMatch`."],
+  ["m", "Where do you need `reverse_lazy`?", ["In every template","In async views","For addresses with parameters","In attributes of a class, which are read while the URLs are still being loaded"], 3, "For example `success_url` of a CreateView."],
+  ["m", "What does a view return?", ["An `HttpResponse`, or an object of a class derived from it","A dictionary","The name of a template","Nothing, it writes to the socket"], 0, "`render`, `redirect` and `JsonResponse` create such objects."],
+  ["m", "Why do you redirect after a successful POST?", ["Since a POST may contain no HTML","So that F5 repeats only a GET and not the booking","Because of the CSRF token","It saves a query"], 1, "POST, redirect, GET."],
+  ["m", "What does `@require_POST` answer to a GET?", ["400","403","404","405, with the header `Allow: POST`"], 3, "The address exists, only the method is not allowed."],
+  ["m", "What does `get_object_or_404(Show, pk=99)` do if there is no such show?", ["It returns `None`","It returns a 404 response","It raises `Http404`, and Django makes a 404 page out of it","It creates the show"], 2, "So the lines behind it may rely on the object."],
+  ["m", "`request.GET[\"page\"]` contains which type?", ["Always `str`","`int`, if it consists of digits","`list`","`bytes`"], 0, "`int(\"abc\")` would be a 500. Check input, best with a form."],
+  ["m", "What does `ShowView.as_view()` return?", ["An object of the class","A response","A function that creates a new object for each request","The class itself"], 2, "The URL pattern expects a function."],
+  ["m", "A view class contains `seen = []` as a class attribute, and `get` appends to it. What is the consequence?", ["The list is empty at each request","All visitors share the list","An error at `as_view()`","Each visitor has a list of their own"], 1, "The objects are new per request, but the class is there only once per process."],
+  ["m", "Which method of a class-based view chooses between `get` and `post`?", ["`setup`","`as_view`","`render_to_response`","`dispatch`"], 3, "If the method is missing, `dispatch` answers 405."],
+  ["m", "A `ListView` should show only the bookings of the visitor. What do you override?", ["`get_queryset`","`get`","`get_context_data`","`template_name`"], 0, "There you filter by `self.request.user`."],
+  ["m", "Where does the additional data for the template go in a generic view?", ["Into `form_valid`","Into `get_queryset`","Into `get_context_data`, with `super()`","Into `as_view`"], 2, "Without `super()` `object_list` and `page_obj` would be missing."],
+  ["m", "In which order do you write mixins?", ["The order does not matter","The view first, then the mixins","Alphabetically","The mixins on the left, the view on the right"], 3, "Python asks from left to right, and the login must be checked first."],
+  ["m", "What does `LoginRequiredMiddleware` (since Django 5.1) change?", ["All views demand a login, unless they are marked `@login_not_required`","It logs visitors in automatically","It replaces the password by a token","It checks permissions per object"], 0, "So a forgotten mixin no longer opens a page."],
+  ["m", "When does an `async def` view pay off?", ["Whenever the page shows data from the database","When it waits for several other services, or streams an answer","For long calculations","Always, it is faster"], 1, "While waiting the process serves others."],
+  ["m", "What happens with `Show.objects.get(pk=1)` in an async view?", ["It works, but slowly","It returns a coroutine","It is moved to a thread automatically","`SynchronousOnlyOperation` is raised"], 3, "Write `await Show.objects.aget(pk=1)`."],
+  ["m", "What does `time.sleep(1)` do in an async view?", ["It stops the whole loop, all other visitors wait along","Only this one visitor waits","It raises `SynchronousOnlyOperation`","Nothing, it is ignored"], 0, "Use `await asyncio.sleep(1)`."],
+  ["m", "You have overridden five methods of a `CreateView`. What is advisable?", ["Add another mixin","Write a metaclass","Write the view as a function or a plain `View`","Override `as_view` too"], 2, "Generic views are good for the ordinary cases only."],
+  ["o", `import re
+patterns = [("search", r"shows/(?P<name>[-\\w]+)/"), ("new", r"shows/new/"), ("detail", r"shows/(?P<pk>\\d+)/")]
+def find(url): return next((n for n, p in patterns if re.fullmatch(p, url)), None)
+print(find("shows/new/"), find("shows/7/"), find("shows/"))`, ["new detail None","search search None","new detail search","search detail None"], 1, "The general pattern stands first and swallows everything."],
+  ["o", `class View:
+    seen = []
+    def __init__(self): self.own = []
+    def get(self, who): self.seen.append(who); self.own.append(who); return len(self.seen), len(self.own)
+
+def view(who): return View().get(who)
+print(view("Ada"), view("Ben"))`, ["(1, 1) (1, 1)","(1, 1) (2, 2)","(1, 1) (2, 1)","(2, 1) (2, 1)"], 2, "The class attribute is shared, the attribute of the object is new for every request."],
+  ["o", `class View:
+    def dispatch(self): return "page"
+class Login:
+    def dispatch(self): return "login"
+class A(Login, View): pass
+class B(View, Login): pass
+print(A().dispatch(), B().dispatch())`, ["login page","login login","page login","page page"], 0, "The class on the left is asked first. In B the login is never asked."],
+  ["o", `class View:
+    def dispatch(self, user): return f"page for {user}"
+class Login:
+    def dispatch(self, user): return super().dispatch(user) if user else "302"
+class Staff:
+    def dispatch(self, user): return super().dispatch(user) if user == "Ada" else "403"
+class Report(Login, Staff, View): pass
+print([Report().dispatch(u) for u in (None, "Ben", "Ada")])`, ["['403', '403', 'page for Ada']","['302', 'page for Ben', 'page for Ada']","['302', '403', 'page for Ada']","['302', '302', 'page for Ada']"], 2, "One after the other: login, then rights, then the view."],
+  ["o", `class View:
+    def dispatch(self, method):
+        handler = getattr(self, method.lower(), None)
+        return handler() if handler else 405
+class Show(View):
+    def get(self): return 200
+
+print(Show().dispatch("GET"), Show().dispatch("POST"))`, ["200 404","200 405","200 None","200 200"], 1, "A missing method gives “method not allowed”, not “not found”."],
+  ["o", `import asyncio
+order = []
+async def ask(name, seconds):
+    await asyncio.sleep(seconds); order.append(name); return name
+
+async def view(): return await asyncio.gather(ask("weather", .02), ask("trains", .01))
+print(asyncio.run(view()), order)`, ["['trains', 'weather'] ['trains', 'weather']","['weather', 'trains'] ['weather', 'trains']","['weather', 'trains'] ['trains', 'weather']","['trains', 'weather'] ['weather', 'trains']"], 2, "gather keeps the order of its arguments, whoever is ready first."],
+  ["o", `from urllib.parse import parse_qs
+q = parse_qs("tag=drama&page=2&tag=new")
+print(q["tag"], q["page"][0] + "1")`, ["['drama', 'new'] 21","['drama', 'new'] 3","new 21","['new'] 3"], 0, "Everything behind the question mark is text, and a name may occur several times."],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, ROOT_URLCONF=__name__)
+django.setup()
+from django.db import connection, models
+from django.urls import path, reverse
+def v(request): pass
+urlpatterns = [path("shows/<int:pk>/", v, name="detail"), path("shows/", v, name="list")]
+print(reverse("detail", args=[7]), reverse("list", query={"q": "a b"}))`, ["shows/7/ shows/?q=a b","/shows/7/ /shows/?q=a+b","/shows/<int:pk>/ /shows/","/shows/7/ /shows/?q=a b"], 1, "`reverse` starts with a slash, and `query` encodes the values.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, ROOT_URLCONF=__name__)
+django.setup()
+from django.db import connection, models
+from django.urls import Resolver404, path, resolve
+def v(request, **kw): pass
+urlpatterns = [path("<slug:name>/", v, name="search"), path("<int:pk>/", v, name="detail")]
+def find(url):
+    try: m = resolve(url); return m.url_name, m.kwargs
+    except Resolver404: return "404"
+print(find("/7/"), find("/a b/"))`, ["('detail', {'pk': 7}) 404","('search', {'name': 7}) 404","('search', {'name': '7'}) 404","('search', {'name': '7'}) ('search', {'name': 'a b'})"], 2, "A slug may consist of digits too, and it stands first. A blank fits neither.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.http import HttpResponse
+from django.test import RequestFactory
+from django.views import View
+class Show(View):
+    greeting = "Hello"
+    def get(self, request, pk): return HttpResponse(f"{self.greeting} {pk}")
+view = Show.as_view(greeting="Good evening")
+r = RequestFactory()
+print(view(r.get("/"), pk=7).content.decode(), view(r.options("/")).headers["Allow"])`, ["Hello 7 GET","Good evening 7 GET, POST","Good evening 7 GET, HEAD, OPTIONS","Hello 7 GET, HEAD, OPTIONS"], 2, "If there is a get, HEAD works too, and OPTIONS names what is allowed.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+class Show(models.Model): title = models.CharField(max_length=9); public = models.BooleanField(default=True)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+Show.objects.create(title="Hamlet", public=False)
+for source in (Show, Show.objects.filter(public=True)):
+    try: print(get_object_or_404(source, pk=1).title, end=" ")
+    except Http404 as e: print(e)`, ["Hamlet Hamlet","No Show matches the given query. No Show matches the given query.","Hamlet None","Hamlet No Show matches the given query."], 3, "A queryset may be handed over too, and then only its rows count.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+import json
+from django.http import JsonResponse
+print(json.loads(JsonResponse({"a": 1}).content), end=" ")
+try: JsonResponse([1, 2])
+except TypeError as e: print("TypeError", end=" ")
+print(JsonResponse([1, 2], safe=False).content.decode())`, ["{'a': 1} [1, 2]","{'a': 1} TypeError [1, 2]","{\"a\": 1} TypeError [1, 2]","{'a': 1} TypeError TypeError"], 1, "For anything other than a dictionary `safe=False` is needed.", {"lib":"Django 6.1"}],
+  ["t", "Describe the way of a request in Django from the address to the answer.", "The server hands the request to the handler, it goes through the middleware from top to bottom, for example sessions, CSRF and authentication. Then Django compares the path with urlpatterns from top to bottom; the first match gives the view and the converted values. The view checks method and rights, fetches data or calls a service and returns a response, often from a template. The response goes back through the middleware in the opposite order. If nothing matches, or Http404 is raised, a 404 comes out; an unexpected exception gives a 500."],
+  ["t", "Function-based or class-based views: what do you prefer and why?", "Functions are my default, because the whole flow can be read from top to bottom and decorators are visible. For standard cases, lists with pages, detail pages and simple forms, generic class-based views save real work, and their hooks are known to everybody. If I had to override more than two or three methods, I return to a function, since the flow is then spread over many parent classes. What matters more: the view stays thin, the rules stand in services, and the team uses one style."],
+  ["t", "What exactly happens at `View.as_view()`, and why is that important?", "as_view returns a function that the URL pattern can call. For each request this function creates a new object, sets request, args and kwargs, and calls dispatch, which chooses get, post and so on, or answers 405. The new object means that attributes on self belong to one request and are safe. Attributes of the class are shared by all requests in the process, so mutable ones such as lists are a mistake there. Arguments of as_view override only existing class attributes."],
+  ["t", "Why does the order of mixins matter?", "Python looks for a method along the MRO, from left to right. LoginRequiredMixin has its own dispatch, checks the user and then calls super. If it stands on the left of the view, it is asked first. If it stands on the right, the dispatch of the view answers and never calls super, so the check never happens and the page is public without any error message. That is why I test each protected page without a login, and use LoginRequiredMiddleware in internal projects."],
+  ["t", "How do you prevent a user from opening the data of others by changing the number in the address?", "I never fetch an object by its number alone. The queryset is limited to what the user may see, in get_queryset of a class-based view or by get_object_or_404 with a filtered queryset, for instance Booking.objects.filter(customer=request.user). A foreign number then gives 404, which does not even reveal that it exists. Hiding links or long random numbers is no protection. A test with a second user belongs to each such page. This hole is called IDOR, or broken object level authorisation."],
+  ["t", "When do you write an async view in Django, and what do you have to watch out for?", "When the view mostly waits for things outside the database: several HTTP calls at once by gather, streaming from a language model, server-sent events. It needs an ASGI server and async middleware, otherwise Django switches to threads. In the view nothing may block: no requests, no time.sleep, no synchronous ORM calls, not even lazy relations, those raise SynchronousOnlyOperation. Transactions go as a whole into sync_to_async. For ordinary pages with database queries a synchronous view is simpler and just as fast."],
+  ["t", "Which generic view methods do you override for which purpose?", "get_queryset decides which rows exist for this request; there I filter by user and add select_related. get_object is for unusual ways to find one object. get_context_data adds things for the template, always with super. In forms get_form_kwargs hands additional values such as the user to the form, form_valid does the work, where I call a service, and get_success_url says where to go. I rarely touch get, post or dispatch, since then most of the generic behaviour is lost."],
+  ["t", "What is POST, redirect, GET, and which problem does it solve?", "After a successful POST the view answers with a redirect, status 302, to a page that is fetched by GET. If the user then reloads or goes back, the browser repeats only the harmless GET. If the view answered directly with a page, a reload would send the form again and create a second booking. If the form has errors, the page is shown directly with the messages, since nothing was changed. It does not protect against double clicks; for that a unique constraint or an idempotency key is needed."],
+  ["t", "How do you test views?", "With the test client of Django, because it goes through URLs, middleware, view and template without a server. I use reverse for the address, check the status, assertContains for important content, assertRedirects after a POST and that the database has changed. For protected pages I test at least anonymous, wrong user and right user. assertNumQueries holds the number of queries for lists. The business rules themselves are tested at the service, directly and faster. For async views there is AsyncClient."],
+  ["t", "What belongs into a view and what does not?", "Into the view belongs the translation between HTTP and the application: method, rights, reading the input through a form, choosing the status, template or redirect, messages. Business rules, calculations, transactions and sending of mails belong into services or model methods, queries with a name into querysets. Then a command, a task or an API can use the same rules, and I can test them without a request. A view that is longer than a screen is a sign that something has slipped in."],
+  ["c", "A small router", "Write the class `Router` with `add(route, view, name=None)`, `resolve(path)` and `reverse(name, /, **kwargs)` (a parameter of a route may be called `name` too). Routes such as `\"shows/<int:pk>/\"` stand without a slash at the front, paths with one. Converters: `int` (only the digits 0–9, gives `int`), `str` (anything without a slash, at least one character, also the default for `<name>`), `slug` (letters a–z and A–Z, digits, `-`, `_`) and `path` (anything, at least one character). All other characters of a route are meant literally. `resolve` returns `(view, kwargs)` of the first fitting route, otherwise `None`. `reverse` builds the path; among several routes with this name the **last** one counts whose names are exactly those handed over and whose values fit the converters. Otherwise it raises `LookupError`.", `import re
+
+class Router:
+    def __init__(self): self.routes = []
+    def add(self, route, view, name=None):
+        self.routes.append((re.sub(r"<int:(\\w+)>", r"(?P<\\1>\\\\d+)", route), view, name, route))
+    def resolve(self, path):
+        for regex, view, *_ in self.routes:
+            if m := re.match(regex, path[1:]): return view, m.groupdict()
+    def reverse(self, name, /, **kwargs):
+        for *_, n, route in self.routes:
+            if n == name: return "/" + route`, `r = Router()
+r.add("shows/new/", "new"); r.add("shows/<int:pk>/", "detail", "detail"); r.add("shows/<slug:name>/", "search", "search")
+r.add("files/<path:rest>", "file", "file"); r.add("a.b/<x>/", "dot", "dot"); r.add("shows/<int:pk>/<slug:part>/", "part", "detail")
+assert r.resolve("/shows/new/") == ("new", {}) and r.resolve("/shows/7/") == ("detail", {"pk": 7})
+assert r.resolve("/shows/007/") == ("detail", {"pk": 7}) and r.resolve("/shows/hamlet-2/") == ("search", {"name": "hamlet-2"})
+assert r.resolve("/shows/7") is None and r.resolve("/shows/7/x/y/") is None and r.resolve("/shows/7/\\n") is None
+assert r.resolve("/shows/٣/") is None, "only the digits 0 to 9"
+assert r.resolve("/files/a/b.txt") == ("file", {"rest": "a/b.txt"}) and r.resolve("/files/") is None
+assert r.resolve("/a.b/c d/") == ("dot", {"x": "c d"}) and r.resolve("/axb/c/") is None
+assert r.reverse("detail", pk=7) == "/shows/7/" and r.reverse("detail", pk=7, part="seats") == "/shows/7/seats/"
+assert r.reverse("file", rest="a/b") == "/files/a/b"
+for name, kw in (("nix", {}), ("detail", {}), ("detail", {"pk": "x"}), ("detail", {"pk": 1, "q": 2}), ("search", {"name": "a b"}), ("dot", {"x": "a/b"})):
+    try: r.reverse(name, **kw)
+    except LookupError: pass
+    else: raise AssertionError((name, kw))
+r.add("evenings/<int:pk>/", "detail", "detail"); assert r.reverse("detail", pk=7) == "/evenings/7/", "the last one counts"`, `import re
+
+KINDS = {"int": ("[0-9]+", int), "str": ("[^/]+", str), "slug": ("[-a-zA-Z0-9_]+", str), "path": ("(?s:.+)", str)}
+
+class Router:
+    def __init__(self): self.routes = []
+
+    def add(self, route, view, name=None):
+        parts, regex = [], ""
+        for i, piece in enumerate(re.split(r"<([^>]+)>", route)):
+            if i % 2:
+                kind, _, key = piece.rpartition(":")
+                kind = kind or "str"
+                parts.append((key, kind)); regex += f"(?P<{key}>{KINDS[kind][0]})"
+            else:
+                parts.append(piece); regex += re.escape(piece)
+        self.routes.append((re.compile(regex), parts, view, name))
+
+    def resolve(self, path):
+        for regex, parts, view, _ in self.routes:
+            if path.startswith("/") and (m := regex.fullmatch(path[1:])):
+                kinds = dict(p for p in parts if isinstance(p, tuple))
+                return view, {k: KINDS[kinds[k]][1](v) for k, v in m.groupdict().items()}
+        return None
+
+    def reverse(self, name, /, **kwargs):
+        for _, parts, _, own in reversed(self.routes):
+            kinds = dict(p for p in parts if isinstance(p, tuple))
+            if own == name and kinds.keys() == kwargs.keys() and all(re.fullmatch(KINDS[k][0], str(kwargs[n])) for n, k in kinds.items()):
+                return "/" + "".join(p if isinstance(p, str) else str(kwargs[p[0]]) for p in parts)
+        raise LookupError(name)`],
+  ["c", "Class-based views", "Write the class `View`. A subclass defines methods `get`, `post`, `put` or `delete` with `(self, request, **kwargs)`; `request` is a dict with `\"method\"`. `as_view(**options)` returns a function `view(request, **kwargs)` that creates a new object for each request, sets the options, `self.request` and `self.kwargs` on it and calls `self.dispatch(request, **kwargs)`. Options must already exist as attributes of the class and may not be names of HTTP methods, otherwise `TypeError`, already at `as_view`. `dispatch` calls the method that fits. `HEAD` uses `get`, if there is no `head`, but gives back an empty body. `OPTIONS` gives `(204, allowed)`. If a method is missing, or not one of the six known ones, the result is `(405, allowed)`. `allowed` is the sorted list of the possible methods in capitals, with `HEAD` if there is a `get`, and always with `OPTIONS`. Handlers return `(status, body)`. The function has the attribute `view_class`.", `class View:
+    @classmethod
+    def as_view(cls, **options):
+        self = cls()
+        self.__dict__.update(options)
+        def view(request, **kwargs):
+            return getattr(self, request["method"].lower())(request, **kwargs)
+        return view`, `class Show(View):
+    title, count = "Hamlet", 0
+    def get(self, request, pk=0):
+        self.count += 1
+        return 200, f"{self.title} {pk} {self.count} {self.kwargs} {self.request is request}"
+    def post(self, request, **kw): return 302, "/"
+    def secret(self, request): return 200, "secret"
+R = lambda m: {"method": m}
+v = Show.as_view(title="Faust")
+assert v(R("GET"), pk=7) == (200, "Faust 7 1 {'pk': 7} True") and v(R("GET"), pk=8)[1].startswith("Faust 8 1"), "a new object each time"
+assert Show.as_view()(R("GET"))[1].startswith("Hamlet 0 1") and Show.title == "Hamlet"
+assert v(R("POST")) == (302, "/") and v(R("HEAD"), pk=1) == (200, "")
+allowed = ["GET", "HEAD", "OPTIONS", "POST"]
+assert v(R("DELETE")) == (405, allowed) and v(R("OPTIONS")) == (204, allowed) and v(R("SECRET")) == (405, allowed), v(R("SECRET"))
+assert v.view_class is Show
+for bad in ({"titel": 1}, {"get": 1}, {"put": 1}):
+    try: Show.as_view(**bad)
+    except TypeError: pass
+    else: raise AssertionError(bad)
+class Login:
+    def dispatch(self, request, **kw): return super().dispatch(request, **kw) if request.get("user") else (302, "/login/")
+class Mine(Login, View):
+    def get(self, request): return 200, request["user"]
+assert Mine.as_view()(R("GET")) == (302, "/login/") and Mine.as_view()({"method": "GET", "user": "Ada"}) == (200, "Ada")
+class Only(View):
+    def delete(self, request): return 204, None
+assert Only.as_view()(R("HEAD")) == (405, ["DELETE", "OPTIONS"])`, `class View:
+    METHODS = ("get", "post", "put", "delete", "head", "options")
+
+    @classmethod
+    def as_view(cls, **options):
+        for key in options:
+            if key in cls.METHODS or not hasattr(cls, key):
+                raise TypeError(f"{cls.__name__}: invalid option {key!r}")
+        def view(request, **kwargs):
+            self = cls()
+            for key, value in options.items():
+                setattr(self, key, value)
+            self.request, self.kwargs = request, kwargs
+            return self.dispatch(request, **kwargs)
+        view.view_class = cls
+        return view
+
+    def allowed(self):
+        names = {m.upper() for m in self.METHODS if hasattr(self, m)} | {"OPTIONS"}
+        return sorted(names | ({"HEAD"} if hasattr(self, "get") else set()))
+
+    def dispatch(self, request, **kwargs):
+        name = request["method"].lower()
+        handler = getattr(self, name, None) if name in self.METHODS else None
+        if handler:
+            return handler(request, **kwargs)
+        if name == "head" and hasattr(self, "get"):
+            return self.get(request, **kwargs)[0], ""
+        return (204 if name == "options" else 405), self.allowed()`],
+  ["c", "Pages", "Write `page(items, number, size, orphans=0)`. `number` comes from the address: a text, `None` or an `int`. Return a dict with `items`, `number`, `pages`, `previous`, `next`, `first` and `last` (position of the first and last item, counted from 1; both 0 if there are no items). A number that is missing, no whole number or below 1 gives page 1, a number that is too large gives the last page; `\"last\"` means the last one. If at most `orphans` items would stand on the last page, they are added to the page before. An empty list has one empty page. `previous` and `next` are numbers or `None`. `size` below 1 raises `ValueError`. Texts such as `\" 2 \"` count as 2, but `\"2.0\"` and `\"²\"` do not.", `def page(items, number, size, orphans=0):
+    number = int(number)
+    pages = len(items) // size + 1
+    part = items[(number - 1) * size:number * size]
+    return {"items": part, "number": number, "pages": pages, "previous": number - 1, "next": number + 1, "first": 1, "last": len(part)}`, `i = list(range(1, 11))
+def nums(*a, **k): p = page(*a, **k); return p["items"], p["number"], p["pages"], p["previous"], p["next"], p["first"], p["last"]
+assert nums(i, "1", 4) == ([1, 2, 3, 4], 1, 3, None, 2, 1, 4) and nums(i, "3", 4) == ([9, 10], 3, 3, 2, None, 9, 10)
+assert nums(i, "2", 5) == ([6, 7, 8, 9, 10], 2, 2, 1, None, 6, 10), "no empty page at the end"
+for n in (None, "", "abc", "0", "-3", "2.0", "²", 0): assert page(i, n, 4)["number"] == 1, n
+assert page(i, "99", 4)["number"] == 3 and page(i, "last", 4)["number"] == 3 and page(i, " 2 ", 4)["number"] == 2 and page(i, 2, 4)["number"] == 2
+assert nums(i, "2", 4, orphans=2) == ([5, 6, 7, 8, 9, 10], 2, 2, 1, None, 5, 10) and page(i, "3", 4, orphans=1)["items"] == [9, 10]
+assert nums([], "5", 4) == ([], 1, 1, None, None, 0, 0) and nums([1], None, 4, orphans=3) == ([1], 1, 1, None, None, 1, 1)
+try: page(i, 1, 0)
+except ValueError: pass
+else: raise AssertionError("size")`, `def page(items, number, size, orphans=0):
+    if size < 1:
+        raise ValueError("size must be at least 1")
+    total = len(items)
+    pages = max(1, -(-max(0, total - orphans) // size))
+    if number == "last":
+        n = pages
+    else:
+        try: n = int(number)
+        except (TypeError, ValueError): n = 1
+        n = min(max(n, 1), pages)
+    start = (n - 1) * size
+    part = items[start:] if n == pages else items[start:start + size]
+    return {"items": part, "number": n, "pages": pages, "previous": n - 1 if n > 1 else None, "next": n + 1 if n < pages else None,
+            "first": start + 1 if part else 0, "last": start + len(part)}`],
+],
+/* == end django-views-urls == */
 };

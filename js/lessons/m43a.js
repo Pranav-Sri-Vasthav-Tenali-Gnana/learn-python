@@ -1830,4 +1830,332 @@ class BookTest(TestCase):
   cheat: ["`with transaction.atomic():` normal end = COMMIT, exception = ROLLBACK. `try` outside. Python objects keep their values.","Nested `atomic` = savepoint. `durable=True` = must be the outermost block.","`transaction.on_commit(partial(task.delay, obj.pk))` for mails, tasks and webhooks.","Lost update: `filter(pk=…, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)`, 0 rows = sold out.","Check in Python: `select_for_update()` within `atomic`; `nowait`, `skip_locked`, `of=(\"self\",)`. Not on SQLite.","Short blocks, no HTTP inside, several locks in the order of the pk. Deadlock: repeat the whole block.","Async: no `atomic`; whole block in `sync_to_async`. Tests: `captureOnCommitCallbacks(execute=True)`.","Signals run within `save()`, and not with `update`, `bulk_create`, `bulk_update`. Better a service."],
 }),
 /* == end django-transactions == */
+/* == django-views-urls == */
+'django-views-urls': lesson({
+  min: 36,
+  learn: ["Map addresses to views with path, converters and names","Write function views that check, call a service and answer","Read the flow of a class-based view: as_view, dispatch, get and post","Use the generic views, and override the right method","Combine mixins in the right order","Decide when an async view is worth it, and what it must not do"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["url","urls.py","layers","address to view"],["view","The view","code","request in, response out"],["mixin","The mixins","gear","login, rights, extras"],["resp","The response","send","page, redirect, error"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The way in", h: "How does a click reach your service?", 
+      p: ["The Lantern Theatre can store plays, evenings and bookings, and `services.book()` never sells a seat twice. But a visitor does not call Python functions. The browser sends `POST /shows/7/book/`, a line of text over the network. Something has to recognise the address, take the 7 out of it, check who is asking, call the service and turn the result into an answer. In Django this is done by two parts: the **URL patterns** and the **view**.",
+          "A view has the simplest contract in the whole framework: it gets a request and returns a response. That is all. It may be a function or a class, synchronous or asynchronous. A good view is short: it understands the request, calls one service, chooses the answer. If it is longer than a screen, it contains rules that belong somewhere else, and that you cannot test without HTTP or reuse in a command."],
+      c: ["key","URL pattern → view → response. The view translates between HTTP and your services, no more."], on: ["url"], o: {"mem":{"l":"The way in","c":["POST /shows/7/book/","pattern \"shows/<int:pk>/book/\", view book_show","services.book(7, …)"],"hl":[2]}},
+      f: [["url","mem","good","pattern \"shows/<int:pk>/book/\", view book_show"]], note: "def book_show(request, pk): … return redirect(\"show-detail\", pk)", m: ["POST /shows/7/book/","pattern \"shows/<int:pk>/book/\", view book_show","services.book(7, …)"], hub: [["fast","middleware"]] },
+    { tag: "THEORY", n: "URL patterns", h: "How does Django find the view?", 
+      p: ["`urlpatterns` is a list, and Django goes through it **from top to bottom**. The first pattern that fits wins, the rest is not even looked at. So the special ones come before the general ones: `shows/new/` before `shows/<slug:name>/`. In angle brackets stand converters: `<int:pk>` accepts only digits and hands over a real `int`, there are also `str`, `slug`, `uuid` and `path`. If no pattern fits, the answer is 404, without any view having run.",
+          "Each app has its own `urls.py`, and the project includes it: `path(\"shows/\", include(\"box_office.urls\"))`. The part before it is cut off, and the app sees only the rest. By `app_name = \"box_office\"` its names get a namespace. All paths end with a slash in Django. If it is missing, `CommonMiddleware` redirects a GET to the address with the slash; a POST would lose its data in this way, so with `DEBUG` on Django raises an error and tells you."],
+      c: ["key","The first pattern that fits wins. Converters check and convert: `<int:pk>`."], on: ["url"], o: {"mem":{"l":"URL patterns","c":["/shows/new/ with \"shows/<slug:name>/\" first","the slug fits “new”","the wrong view, 404 from the database"],"hl":[2]}},
+      f: [["url","mem","good","the slug fits “new”"]], note: "path(\"shows/<int:pk>/\", views.show_detail, name=\"show-detail\")", m: ["/shows/new/ with \"shows/<slug:name>/\" first","the slug fits “new”","the wrong view, 404 from the database"], hub: [["rest","routing-handlers"]] },
+    { tag: "CONCEPT", n: "Names", h: "Why do you never write an address by hand?", 
+      p: ["Give each pattern a `name`. Then you ask Django for the address: `reverse(\"box_office:show-detail\", args=[7])` gives `/shows/7/`, in templates `{% url 'box_office:show-detail' show.pk %}`, and `redirect(\"box_office:show-detail\", pk=7)` does the same. If the address becomes `/evenings/7/` some day, you change one line. A wrong name raises `NoReverseMatch` at once, and that is good: better an error in the test than a dead link on the page.",
+          "Since Django 5.2 `reverse` also takes `query={\"page\": 2}` and `fragment=\"seats\"`, so that nobody has to glue question marks together. For a model a method `get_absolute_url()` that returns `reverse(…)` is worth it: the admin shows a link to the page, and the generic views know where to go after saving. In code that runs while the URLs are still being loaded, such as an attribute of a class, take `reverse_lazy`, which waits until the address is needed."],
+      c: ["key","`name` on each pattern, then `reverse`, `redirect`, `{% url %}`. Class attributes need `reverse_lazy`."], on: ["url"], o: {"mem":{"l":"Names","c":["the path changes to /evenings/7/","one line in urls.py","all links are right"],"hl":[2]}},
+      f: [["url","mem","good","one line in urls.py"]], note: "reverse(\"box_office:show-detail\", args=[7], query={\"page\": 2})   # /shows/7/?page=2", m: ["the path changes to /evenings/7/","one line in urls.py","all links are right"] },
+    { tag: "THEORY", n: "A function view", h: "What does a good view look like?", 
+      p: ["Four steps. First limit the methods: `@require_POST` or `@require_http_methods([\"GET\", \"POST\"])` answers everything else with 405. Then fetch: `get_object_or_404(Show, pk=pk)` turns `DoesNotExist` into a clean 404. Then call the service and catch **its** exceptions, those that you know: `SoldOut` becomes a message or status 409. At last the answer: `render(request, \"…html\", context)`, `redirect(…)`, `JsonResponse({…})`. Everything else may fly on; Django makes a 500 of it, and your log gets the traceback.",
+          "After a successful POST always send a redirect, not a page. Otherwise the browser repeats the booking when somebody presses F5. This is called **POST, redirect, GET**. And reading goes by GET: whoever deletes something behind a simple link will find that a search engine or a preview in a chat has followed it. Everything that changes data needs POST, and in the form `{% csrf_token %}`, otherwise the answer is 403."],
+      c: ["key","Limit the method, fetch or 404, call the service, answer. After a POST a redirect."], on: ["view"], o: {"mem":{"l":"A function view","c":["POST, answer 200 with a page, then F5","the browser sends the POST again","a second booking; with a redirect only a GET"],"hl":[2]}},
+      f: [["view","mem","good","the browser sends the POST again"]], note: "@require_POST … return redirect(\"box_office:show-detail\", pk=pk)", m: ["POST, answer 200 with a page, then F5","the browser sends the POST again","a second booking; with a redirect only a GET"], hub: [["rest","http-methods"]] },
+    { tag: "CONCEPT", n: "Request and response", h: "What is in the two objects?", 
+      p: ["From the request you need five things. `request.method`. `request.GET`, the parameters behind the question mark, which are always text, and `getlist(\"tag\")` if a name occurs several times. `request.POST`, the fields of a form, and `request.FILES`. `request.body` for JSON, which Django does not unpack by itself. And `request.user`, which a middleware has put there: a real user or an `AnonymousUser`, so ask for `is_authenticated`. Never trust any of these values; `int(request.GET[\"page\"])` with the text “abc” is a 500.",
+          "Responses are objects with a status, headers and content. `HttpResponse` is the general one, `JsonResponse` for data, `FileResponse` for downloads, since it sends a file in pieces and closes it. `HttpResponseNotFound` is something you return, `Http404` something you **raise**, and only the second one works from deep within a function. In the same way `PermissionDenied` becomes 403. Large files are better handed over to the web server or to object storage than sent through Python."],
+      c: ["key","`request.GET` and `POST` are text from outside. `raise Http404` and `raise PermissionDenied` work anywhere."], on: ["view"], o: {"mem":{"l":"Request and response","c":["?page=abc and int(request.GET[\"page\"])","ValueError","500 instead of 400: check input with a form"],"hl":[2]}},
+      f: [["view","mem","good","ValueError"]], note: "raise Http404(\"no such show\")", m: ["?page=abc and int(request.GET[\"page\"])","ValueError","500 instead of 400: check input with a form"] },
+    { tag: "THEORY", n: "Class-based views", h: "What does as_view() do?", 
+      p: ["A class with one method for each HTTP method: `def get(self, request, pk)` and `def post(self, request, pk)`. In the URL pattern stands `ShowView.as_view()`. This call returns an ordinary function. For **each** request it creates a new object of the class, puts `self.request`, `self.args` and `self.kwargs` on it, and calls `dispatch()`. And `dispatch` looks for the method that fits, `get` or `post`. If there is none, it answers 405 by itself.",
+          "So `self` belongs to one request, and you may keep something on it: `self.show = …` is not seen by anybody else. What stands as an attribute in the **class**, however, is shared by all requests: a list `seen = []` there fills up for all visitors. You can hand over settings in the pattern: `ShowView.as_view(template_name=\"vip.html\")`, but only for attributes that the class already has. What a decorator does for a function is done at a class by a mixin, or by `method_decorator`."],
+      c: ["key","`as_view()` makes a function. One new object per request, `dispatch` chooses `get` or `post`."], on: ["view"], o: {"mem":{"l":"Class-based views","c":["seen = [] as a class attribute","one list for all requests","visitors see each other's data"],"hl":[2]}},
+      f: [["view","mem","good","one list for all requests"]], note: "path(\"shows/<int:pk>/\", ShowView.as_view(), name=\"show-detail\")", m: ["seen = [] as a class attribute","one list for all requests","visitors see each other's data"] },
+    { tag: "CONCEPT", n: "Generic views", h: "How is a list a class with three lines?", 
+      p: ["Lists, single pages and forms are always built alike. `ListView` needs a `model` or a `queryset`, fetches the rows, divides them by `paginate_by` and renders `box_office/show_list.html` with `object_list` and `page_obj`. `DetailView` takes `pk` or `slug` from the address and answers 404 if nothing is there. `CreateView`, `UpdateView` and `DeleteView` do the whole game of a form: show it, check it, save it, redirect.",
+          "You change them by overriding one method, and the question is always which. **Which rows?** `get_queryset()`. **Which object?** `get_object()`. **What else is for the template?** `get_context_data(**kwargs)`, and call `super()` in it. **What happens when the form is valid?** `form_valid(form)`. **Where to afterwards?** `get_success_url()`. The most important safety rule is there too: `get_queryset` returns only what this user may see. Then a foreign number gives 404 and not the booking of somebody else."],
+      c: ["key","Override `get_queryset`, `get_context_data` or `form_valid`, not `get` and `post`."], on: ["view"], o: {"mem":{"l":"Generic views","c":["/bookings/18/ belongs to Ben, Ada asks","get_queryset filters by customer=request.user","404 instead of the booking of somebody else"],"hl":[2]}},
+      f: [["view","mem","good","get_queryset filters by customer=request.user"]], note: "def get_queryset(self): return Booking.objects.filter(customer=self.request.user)", m: ["/bookings/18/ belongs to Ben, Ada asks","get_queryset filters by customer=request.user","404 instead of the booking of somebody else"] },
+    { tag: "THEORY", n: "Mixins", h: "How does a class get a login?", 
+      p: ["A mixin is a small class that adds one thing. `LoginRequiredMixin` has its own `dispatch`: is somebody logged in? If so, on to `super().dispatch()`, otherwise a redirect to the login page. That only works if it is asked **first**, and Python asks from left to right. So mixins stand on the left and the view on the right: `class MyBookings(LoginRequiredMixin, ListView)`. If you swap them, the `dispatch` of the view runs, never asks the mixin, and the page is open to everybody. No error tells you so.",
+          "`PermissionRequiredMixin` checks `permission_required`, `UserPassesTestMixin` calls your `test_func()`. Those who are logged in and still may not get a 403. Several mixins of this kind work one after the other from left to right. Because forgetting is so easy, there is the other way round since Django 5.1: `LoginRequiredMiddleware` demands a login for **all** views, and public ones get `@login_not_required`. For an internal tool that is the safer default."],
+      c: ["key","Mixins on the left, the view on the right. Swapped, the protection is silently missing."], on: ["mixin"], o: {"mem":{"l":"Mixins","c":["class MyBookings(ListView, LoginRequiredMixin)","dispatch of ListView runs, the mixin never","everybody sees the page"],"hl":[2]}},
+      f: [["mixin","mem","good","dispatch of ListView runs, the mixin never"]], note: "class MyBookings(LoginRequiredMixin, ListView): …", m: ["class MyBookings(ListView, LoginRequiredMixin)","dispatch of ListView runs, the mixin never","everybody sees the page"] },
+    { tag: "PROBLEM", n: "Too many layers", h: "Why does nobody understand this class?", 
+      p: ["A `CreateView` inherits from nine classes. If you want to know why your view goes to the wrong page, you look for `get_success_url` in a stack of classes, and each of them calls `super()`. With three mixins of your own it gets worse: what happens first, what overwrites what? The number of lines is small, but only because the rest stands elsewhere. A look at `ShowCreate.__mro__` or at the site Classy Class-Based Views helps, and yet it is a sign.",
+          "A rule of thumb: if you override more than two or three methods, write the view as a function, or as a simple `View` with `get` and `post`. A function with fifteen lines that you read from top to bottom is not worse than a class with six that you must know by heart. Generic views are good for the ordinary cases, for lists, detail pages, simple forms. As soon as two forms stand on one page or a wizard has steps, they cost more than they save."],
+      c: ["warn","More than two or three methods overridden? Then a function that can be read from top to bottom is better."], bad: ["mixin"], o: {"mem":{"l":"Too many layers","c":["two forms on one page with CreateView","get_form, get_context_data and post overridden","a function of 20 lines is clearer"],"hl":[2]}},
+      f: [["mixin","mem","bad","get_form, get_context_data and post overridden"]], note: "print([c.__name__ for c in ShowCreate.__mro__])", m: ["two forms on one page with CreateView","get_form, get_context_data and post overridden","a function of 20 lines is clearer"] },
+    { tag: "VERSION", n: "Async views", h: "When is async def worth it?", v: "Django 6.1", 
+      p: ["`async def` before a view is all that is needed. Django recognises it and awaits it. It is worth it if the view **waits** for something outside: three HTTP requests to other services at the same time by `asyncio.gather`, a stream of tokens from a language model, server-sent events. Three calls of 200 ms then take 200 ms and not 600, and meanwhile the same process serves other visitors. For that the server must speak ASGI, Uvicorn or Daphne. Under WSGI it works too, but each request gets a loop of its own, and the gain is small.",
+          "If the view only asks its own database, it gains nothing. The ORM has methods with an `a` in front, `aget`, `acreate`, `async for`, but below them the queries still run in a thread. And one synchronous middleware in the chain forces Django to switch to threads for every request. So the usual advice holds: write ordinary views, and the few that wait long for others write as `async def`. Both kinds may live in the same project."],
+      c: ["key","Async pays when the view waits for other services or streams, with ASGI. Not for database pages."], on: ["view"], o: {"mem":{"l":"Async views","c":["3 services with 200 ms each","asyncio.gather","about 200 ms instead of 600"],"hl":[2]}},
+      f: [["view","mem","good","asyncio.gather"]], note: "async def overview(request): a, b = await asyncio.gather(weather(), trains())", m: ["3 services with 200 ms each","asyncio.gather","about 200 ms instead of 600"] },
+    { tag: "PROBLEM", n: "Blocked loop", h: "What must an async view never do?", 
+      p: ["Two mistakes. The first one is loud: `Show.objects.get(pk=7)` in an `async def` raises `SynchronousOnlyOperation: You cannot call this from an async context - use a thread or sync_to_async.` Write `await Show.objects.aget(pk=7)`. It also happens in secret: `show.play` fetches lazily, so a relation that is not loaded fails too. Load it by `select_related`. And a template rendered by `render` must not ask the database any more, so make a list first: `[s async for s in qs]`.",
+          "The second one is silent: `requests.get(…)`, `time.sleep(1)` or a long calculation stops the **whole** loop. All other visitors on this process wait along, and nothing is reported. Use `httpx.AsyncClient`, `asyncio.sleep`, and for everything synchronous `await sync_to_async(func)(…)`, which runs in a thread. The same holds for your services with `atomic`. If a view consists only of `sync_to_async`, it is a synchronous view with detours: write it that way."],
+      c: ["warn","No synchronous query and no blocking call in `async def`. One `time.sleep` stops everybody."], bad: ["view"], o: {"mem":{"l":"Blocked loop","c":["time.sleep(1) in an async view, 10 visitors","the loop stands still","the last one waits 10 seconds"],"hl":[2]}},
+      f: [["view","mem","bad","the loop stands still"]], note: "show = await Show.objects.select_related(\"play\").aget(pk=pk)", m: ["time.sleep(1) in an async view, 10 visitors","the loop stands still","the last one waits 10 seconds"] },
+    { tag: "TRADE-OFF", n: "Function or class?", h: "Which one do you take?", 
+      p: ["Take a **function** as the default. It shows everything it does, decorators stand visibly above it, and every newcomer can read it. Take a **generic view** for the ordinary: a list with pages, a detail page, a form that creates one object. There you save real work, and everybody knows the names. Take a plain **`View`** if GET and POST share something but follow no pattern. Agree on it in the team; a project where each app does it differently is the worst solution.",
+          "Whichever you choose, the view stays thin. Test it with the test client: `self.client.get(reverse(\"…\"))`, then `assertContains`, `assertRedirects`, `assertTemplateUsed`. That goes through URLs, middleware and template together, and needs no server. Test at least three things for each protected page: without login, with a foreign user, with the right one. The rules themselves you test at the service, without HTTP, which is faster and more exact."],
+      c: ["key","Function as the default, generic views for lists and simple forms. Test without login, with a foreign user, with the right one."], on: ["resp"], o: {"mem":{"l":"Function or class?","c":["a page for my own bookings","3 tests: anonymous 302, Ben 404, Ada 200","the most frequent hole is closed"],"hl":[2]}},
+      f: [["resp","mem","good","3 tests: anonymous 302, Ben 404, Ada 200"]], note: "self.assertRedirects(self.client.get(url), f\"{settings.LOGIN_URL}?next={url}\")", m: ["a page for my own bookings","3 tests: anonymous 302, Ben 404, Ada 200","the most frequent hole is closed"] },
+    { tag: "RECAP", n: "From click to page", h: "What do you take along?", 
+      p: ["The patterns are read from top to bottom, converters check the address, names replace addresses written by hand. A view limits the method, fetches or answers 404, calls a service, and redirects after a POST. A class-based view is a function made by `as_view()`: one object per request, `dispatch` chooses. In generic views you override `get_queryset`, `get_context_data` or `form_valid`. Mixins stand on the left. Async is for waiting, not for the database.",
+          "Now the theatre can be reached: `/shows/` lists the evenings in pages, `/shows/7/` shows one, a POST to `/shows/7/book/` books and leads back. My bookings are behind a login, and a foreign number leads nowhere. What the visitor types, however, has so far been taken from `request.POST` without any check, and the HTML has fallen from the sky. Both are the topic of the next lesson: forms and templates."],
+      c: ["key","Thin views, named URLs, mixins on the left, own rows only."], on: ["resp"], o: {"mem":{"l":"From click to page","c":["POST /shows/7/book/","login? → show 7 or 404 → services.book","302 to /shows/7/"],"hl":[2]}},
+      f: [["resp","mem","good","login? → show 7 or 404 → services.book"]], note: "@login_required → @require_POST → get_object_or_404 → service → redirect", m: ["POST /shows/7/book/","login? → show 7 or 404 → services.book","302 to /shows/7/"],
+      table: [["You need","Take","Pay attention"],["a list with pages","ListView, paginate_by","a fixed order_by"],["one object","DetailView","get_queryset limits to own rows"],["a simple form","CreateView, UpdateView","form_valid calls the service"],["something special","a function","require_http_methods"],["a login","LoginRequiredMixin, on the left","or the middleware for all"],["other services at once","async def, gather","ASGI, no blocking call"]] },
+  ],
+  code: { title: 'PYTHON', name: "front_desk.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], SECRET_KEY="x")
+django.setup()
+from django.db import connection, models
+import logging
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.test import Client
+from django.urls import NoReverseMatch, path, resolve, reverse
+from django.views import View
+from django.views.decorators.http import require_POST
+from django.views.generic import ListView
+logging.disable()
+
+class Show(models.Model):
+    title = models.CharField(max_length=20)
+    free = models.IntegerField(default=1)
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+@require_POST
+def book(request, pk):
+    show = get_object_or_404(Show, pk=pk)
+    if show.free == 0: return JsonResponse({"error": "sold out"}, status=409)
+    show.free -= 1; show.save()                                       # in real life: services.book()
+    return redirect("detail", pk=pk)
+
+class Detail(View):
+    greeting = "Welcome"
+    created = 0
+    def __init__(self, **kw): super().__init__(**kw); Detail.created += 1
+    def get(self, request, pk):
+        show = get_object_or_404(Show, pk=pk)
+        return HttpResponse(f"{self.greeting}: {show.title}, {show.free} free")
+
+class Programme(ListView):
+    queryset = Show.objects.order_by("title")
+    paginate_by = 2
+    def render_to_response(self, context, **kw):                      # no template needed here
+        page = context["page_obj"]
+        return HttpResponse(f"page {page.number} of {page.paginator.num_pages}: {[s.title for s in page]}")
+
+urlpatterns = [
+    path("shows/", Programme.as_view(), name="programme"),
+    path("shows/new/", lambda request: HttpResponse("a form for a new show"), name="new"),
+    path("shows/<int:pk>/", Detail.as_view(greeting="Good evening"), name="detail"),
+    path("shows/<int:pk>/book/", book, name="book"),
+]
+
+Show.objects.bulk_create([Show(title=t) for t in ("Hamlet", "Faust", "Medea")])
+client = Client()
+def go(method, url):
+    r = getattr(client, method)(url)
+    print(f"{method.upper():5}{url:19} {r.status_code}  {r.headers.get('Location') or r.headers.get('Allow') or r.content.decode()[:60]}")
+
+go("get", "/shows/"); go("get", "/shows/?page=2"); go("get", "/shows/new/"); go("get", "/shows/1/")
+go("get", "/shows/1/book/"); go("post", "/shows/1/book/"); go("post", "/shows/1/book/"); go("post", "/shows/1/")
+for url in ("/shows/99/", "/shows/abc/"): print(f"GET  {url:19} {client.get(url).status_code}")
+print("a new object for each request:", Detail.created)
+print(reverse("detail", args=[7]), reverse("programme", query={"page": 2}, fragment="list"), resolve("/shows/7/").kwargs)
+try: reverse("detial", args=[7])
+except NoReverseMatch as e: print("NoReverseMatch:", str(e)[:36])`, out: `GET  /shows/             200  page 1 of 2: ['Faust', 'Hamlet']
+GET  /shows/?page=2      200  page 2 of 2: ['Medea']
+GET  /shows/new/         200  a form for a new show
+GET  /shows/1/           200  Good evening: Hamlet, 1 free
+GET  /shows/1/book/      405  POST
+POST /shows/1/book/      302  /shows/1/
+POST /shows/1/book/      409  {"error": "sold out"}
+POST /shows/1/           405  GET, HEAD, OPTIONS
+GET  /shows/99/          404
+GET  /shows/abc/         404
+a new object for each request: 3
+/shows/7/ /shows/?page=2#list {'pk': 7}
+NoReverseMatch: Reverse for 'detial' not found. 'det
+` },
+  codes: [{ title: 'PYTHON', name: "order_and_async.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], SECRET_KEY="x", LOGIN_URL="/login/")
+django.setup()
+from django.db import connection, models
+import asyncio, logging, time
+from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import SynchronousOnlyOperation
+from django.http import HttpResponse, JsonResponse
+from django.test import AsyncClient, RequestFactory
+from django.urls import path
+from django.views import View
+logging.disable()
+
+class Show(models.Model): title = models.CharField(max_length=20)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+Show.objects.create(title="Hamlet")
+
+class Bookings(View):
+    def get(self, request): return HttpResponse("your bookings")
+class Safe(LoginRequiredMixin, Bookings): pass
+class Open(Bookings, LoginRequiredMixin): pass                        # the wrong way round
+
+async def service(name, seconds=.1): await asyncio.sleep(seconds); return name
+async def polite(request):
+    return JsonResponse({"all": await asyncio.gather(service("weather"), service("trains"), service("reviews"))})
+async def rude(request): time.sleep(.1); return HttpResponse("done")   # stops the whole loop
+async def wrong(request):
+    try: return HttpResponse(Show.objects.get(pk=1).title)
+    except SynchronousOnlyOperation as e: return HttpResponse(str(e))
+urlpatterns = [path(f"{v.__name__}/", v) for v in (polite, rude, wrong)]
+
+request = RequestFactory().get("/bookings/")
+request.user = AnonymousUser()
+for view in (Safe, Open):
+    r = view.as_view()(request)
+    print(f"{view.__name__:5} without login: {r.status_code} {r.headers.get('Location') or r.content.decode()}")
+
+async def main():
+    client = AsyncClient()
+    async def timed(url, n):
+        start = time.perf_counter()
+        answers = await asyncio.gather(*(client.get(url) for _ in range(n)))
+        return round((time.perf_counter() - start) * 10), answers[0].content.decode()
+    tenths, answer = await timed("/polite/", 1)
+    print("one page, three services of 0.1 s, together faster than 0.3 s:", tenths < 3, answer)
+    print("8 visitors, polite view faster than 0.5 s:", (await timed("/polite/", 8))[0] < 5)
+    print("8 visitors, rude view slower than 0.7 s:  ", (await timed("/rude/", 8))[0] > 7)
+    print((await timed("/wrong/", 1))[1])
+asyncio.run(main())`, out: `Safe  without login: 302 /login/?next=/bookings/
+Open  without login: 200 your bookings
+one page, three services of 0.1 s, together faster than 0.3 s: True {"all": ["weather", "trains", "reviews"]}
+8 visitors, polite view faster than 0.5 s: True
+8 visitors, rude view slower than 0.7 s:   True
+You cannot call this from an async context - use a thread or sync_to_async.
+` }, { title: 'PYTHON', name: "mini_views.py", src: `# URL patterns, as_view and dispatch by hand (standard library, runs in the browser)
+import re
+CONVERTERS = {"int": (r"[0-9]+", int), "str": (r"[^/]+", str), "slug": (r"[-a-zA-Z0-9_]+", str), "path": (r".+", str)}
+
+def path(route, view, name=None):
+    convert = {}
+    def part(m):
+        kind, key = m[1] or "str", m[2]
+        convert[key] = CONVERTERS[kind][1]
+        return f"(?P<{key}>{CONVERTERS[kind][0]})"
+    regex = re.compile(re.sub(r"<(?:(\\w+):)?(\\w+)>", part, route) + r"\\Z")
+    return {"route": route, "regex": regex, "convert": convert, "view": view, "name": name}
+
+class View:
+    def __init__(self, **options): self.__dict__.update(options)
+    @classmethod
+    def as_view(cls, **options):
+        for key in options:
+            if not hasattr(cls, key): raise TypeError(f"{cls.__name__}() received an invalid keyword {key!r}")
+        def view(request, **kwargs):
+            self = cls(**options)                                        # a new object for each request
+            self.request, self.kwargs = request, kwargs
+            return self.dispatch(request, **kwargs)
+        return view
+    def dispatch(self, request, **kwargs):
+        handler = getattr(self, request["method"].lower(), None)
+        return handler(request, **kwargs) if handler else (405, "method not allowed")
+
+class LoginRequired:
+    def dispatch(self, request, **kwargs):
+        if not request.get("user"): return 302, "/login/?next=" + request["path"]
+        return super().dispatch(request, **kwargs)
+
+class Detail(View):
+    greeting = "Welcome"
+    def get(self, request, pk): return 200, f"{self.greeting} to show {pk!r}"
+class Mine(LoginRequired, View):
+    def get(self, request): return 200, f"bookings of {request['user']}"
+
+urls = [path("shows/new/", lambda request: (200, "a form"), "new"), path("shows/<int:pk>/", Detail.as_view(greeting="Good evening"), "detail"),
+        path("shows/<slug:name>/", lambda request, name: (200, f"search {name}"), "search"), path("mine/", Mine.as_view(), "mine")]
+
+def handle(method, url, user=None):
+    for p in urls:                                                       # the first that fits wins
+        if m := p["regex"].match(url.lstrip("/")):
+            return p["view"]({"method": method, "path": url, "user": user}, **{k: p["convert"][k](v) for k, v in m.groupdict().items()})
+    return 404, "no pattern fits"
+def reverse(name, **kwargs):
+    route = next(p["route"] for p in urls if p["name"] == name)
+    return "/" + re.sub(r"<(?:\\w+:)?(\\w+)>", lambda m: str(kwargs[m[1]]), route)
+
+for call in (("GET", "/shows/new/"), ("GET", "/shows/7/"), ("GET", "/shows/hamlet/"), ("POST", "/shows/7/"), ("GET", "/mine/"), ("GET", "/mine/", "Ada"), ("GET", "/plays/")):
+    print(*call[:2], call[2:] or "", "→", *handle(*call))
+print(reverse("detail", pk=7))
+try: Detail.as_view(greting="Hi")
+except TypeError as e: print("TypeError:", e)`, out: `GET /shows/new/  → 200 a form
+GET /shows/7/  → 200 Good evening to show 7
+GET /shows/hamlet/  → 200 search hamlet
+POST /shows/7/  → 405 method not allowed
+GET /mine/  → 302 /login/?next=/mine/
+GET /mine/ ('Ada',) → 200 bookings of Ada
+GET /plays/  → 404 no pattern fits
+/shows/7/
+TypeError: Detail() received an invalid keyword 'greting'
+` }, { title: 'PYTHON', name: "views.py", norun: true, src: `# box_office/urls.py
+app_name = "box_office"
+urlpatterns = [
+    path("shows/", views.programme, name="programme"),
+    path("shows/<int:pk>/", views.ShowDetail.as_view(), name="show-detail"),
+    path("shows/<int:pk>/book/", views.book_show, name="book"),
+    path("bookings/", views.MyBookings.as_view(), name="my-bookings"),
+    path("bookings/<int:pk>/", views.BookingDetail.as_view(), name="booking-detail"),
+]
+
+# box_office/views.py
+@login_required
+@require_POST
+def book_show(request, pk):
+    show = get_object_or_404(Show.objects.upcoming(), pk=pk)
+    try:
+        booking = services.book(show.pk, customer=request.user)
+    except SoldOut:
+        messages.error(request, "This evening is sold out.")
+        return redirect("box_office:show-detail", pk=pk)
+    messages.success(request, f"Your ticket: {booking.code}")
+    return redirect(booking)                                              # get_absolute_url()
+
+class OwnBookings(LoginRequiredMixin):
+    """In one place: each visitor sees only what is theirs."""
+    def get_queryset(self):
+        return Booking.objects.filter(customer=self.request.user).select_related("show__play").order_by("-pk")
+
+class MyBookings(OwnBookings, ListView): paginate_by = 20
+class BookingDetail(OwnBookings, DetailView): pass
+
+async def overview(request):                                              # waits for others: async is worth it
+    async with httpx.AsyncClient(timeout=3) as http:
+        weather, trains = await asyncio.gather(http.get(WEATHER_URL), http.get(TRAINS_URL))
+    shows = [s async for s in Show.objects.upcoming().select_related("play")[:5]]
+    return render(request, "box_office/overview.html", {"shows": shows, "weather": weather.json(), "trains": trains.json()})
+
+# box_office/tests.py
+class BookingDetailTest(TestCase):
+    def test_only_the_owner_sees_it(self):
+        url = self.booking.get_absolute_url()
+        self.assertRedirects(self.client.get(url), f"/login/?next={url}", fetch_redirect_response=False)
+        self.client.force_login(self.ben); self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.ada); self.assertContains(self.client.get(url), "Hamlet")` }],
+  quiz: [["class MyBookings(ListView, LoginRequiredMixin). What happens without a login?",["A redirect to the login","The page is shown to everybody","An error at the start"],1,"The dispatch of the view runs first and never asks the mixin. Mixins belong on the left."],["Ada opens /bookings/18/, which belongs to Ben. What is the best protection?",["The link is not shown to Ada","get_queryset returns only the rows of request.user","A long random number"],1,"Then the foreign booking does not exist for her: 404."],["What must an async view not contain?",["await asyncio.gather(…)","time.sleep(1)","await Show.objects.aget(pk=1)"],1,"It blocks the loop and with it all the other visitors."]],
+  cheat: ["`path(\"shows/<int:pk>/\", view, name=\"show-detail\")`: first match wins, special patterns before general ones.","`reverse(\"app:name\", args=[…], query={…})`, `redirect(\"app:name\", pk=…)`, `{% url %}`; class attributes `reverse_lazy`.","View: `@require_POST`, `get_object_or_404`, service, `redirect`. After a POST always a redirect.","`raise Http404`, `raise PermissionDenied` work from anywhere. Input is text: check it.","`as_view()` = function; one object per request; `dispatch` → `get` / `post`; otherwise 405.","Generic: `get_queryset` (own rows only!), `get_context_data`, `form_valid`, `get_success_url`.","`class X(LoginRequiredMixin, ListView)`: mixins on the left. For everything: `LoginRequiredMiddleware`.","`async def` for waiting on others, with ASGI; `aget`, `async for`, `sync_to_async`; never `time.sleep` or `requests`."],
+}),
+/* == end django-views-urls == */
 };
