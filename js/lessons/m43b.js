@@ -523,4 +523,295 @@ def payment_webhook(request):
   cheat: ["Order: Security, CSP, Session, Common, Csrf, Authentication, Messages, XFrame. Request down, response up.","Own middleware: `def m(get_response): def middleware(request): …; return get_response(request)`. No queries; `@sync_and_async_middleware`.","CSRF: `{% csrf_token %}`, in JavaScript the header `X-CSRFToken`. `CSRF_TRUSTED_ORIGINS` with the scheme. GET never changes anything.","`@csrf_exempt` only where no cookie logs anybody in: webhooks with a signature, APIs with tokens.","CSP (6.0): middleware, `SECURE_CSP = {\"script-src\": [CSP.SELF, CSP.NONCE]}`, context processor `csp`; first `SECURE_CSP_REPORT_ONLY`.","`ALLOWED_HOSTS` never `[\"*\"]`: the host stands in the links of your mails.","HTTPS: `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS in stages, `SECURE_PROXY_SSL_HEADER` only if the proxy overwrites it.","`SECRET_KEY` from the environment, change with `SECRET_KEY_FALLBACKS`. `manage.py check --deploy --fail-level WARNING` in the pipeline."],
 }),
 /* == end django-middleware-security == */
+/* == drf-serializers == */
+'drf-serializers': lesson({
+  min: 36,
+  learn: ["Explain the two directions of a serializer and the three states of its data","Place each rule: field, validate_<field>, validate, validator, constraint","Write nested data in one transaction, and update child rows","Choose fields on purpose, and keep read and write apart","Find and remove the queries that a serializer causes","Say when a serializer is the wrong tool"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["json","JSON","doc","from the app, to the app"],["ser","Serializer","filter","fields and rules"],["rule","Validation","shield","errors by field"],["db","Models","db","rows and relations"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "An app for the theatre", h: "How does a booking become JSON, and back?", 
+      p: ["The Lantern Theatre gets an app for the phone. It wants no HTML pages but data: the programme as JSON, and it sends a booking as JSON. `json.dumps(booking)` fails with a `TypeError`, for a model object is not a dict, and dates and prices are not JSON either. And in the other direction it is worse: whatever comes from outside may be incomplete, wrong or malicious.",
+          "**Django REST framework**, DRF for short, is the package that nearly every Django project uses for this. Its heart is the **serializer**. On the way out it makes simple types from objects, which a renderer then writes as JSON. On the way in it checks the data, converts them into Python types, and stores them. If you know forms, you know half of it already: a `ModelSerializer` is to JSON what a `ModelForm` is to HTML."],
+      c: ["key","A serializer translates in both directions and checks everything that comes in."], on: ["json"], o: {"mem":{"l":"An app for the theatre","c":["Booking object ⇄ {\"id\": 1, \"name\": \"Ada\"}","out: data, in: validated_data","JSON is made by the renderer"],"hl":[2]}},
+      f: [["json","mem","good","out: data, in: validated_data"]], note: "pip install djangorestframework   # INSTALLED_APPS += [\"rest_framework\"]", m: ["Booking object ⇄ {\"id\": 1, \"name\": \"Ada\"}","out: data, in: validated_data","JSON is made by the renderer"] },
+    { tag: "THEORY", n: "Two directions", h: "What happens between data and save()?", 
+      p: ["**Out**: `BookingSerializer(booking).data` goes through the fields and asks each for its value. **In**: `s = BookingSerializer(data=request.data)`, then `s.is_valid()`. Now there are three states. `s.initial_data` is what was sent. `s.validated_data` is checked and converted: `\"5\"` has become `5`, a text with a date a `datetime`. `s.errors` is a dict from field to messages. `s.save()` calls `create()` or, if you passed an object, `update()`.",
+          "With `is_valid(raise_exception=True)` you save the `if`: DRF turns the exception into a response 400 with the errors as JSON. Take only `validated_data` from then on, never `request.data` any more, or you go past your own check. And values that do not come from the client you hand over when saving: `s.save(customer=request.user)`. They land in `validated_data`, without being a field that somebody could send."],
+      c: ["key","`initial_data` is raw, `validated_data` checked, `errors` by field. After `is_valid` only `validated_data` counts."], on: ["ser"], o: {"mem":{"l":"Two directions","c":["{\"n\": \"5\", \"d\": \"1.5\"}","is_valid()","{\"n\": 5, \"d\": Decimal(\"1.50\")}"],"hl":[2]}},
+      f: [["ser","mem","good","is_valid()"]], note: "s = BookingSerializer(data=request.data); s.is_valid(raise_exception=True); s.save(customer=request.user)", m: ["{\"n\": \"5\", \"d\": \"1.5\"}","is_valid()","{\"n\": 5, \"d\": Decimal(\"1.50\")}"] },
+    { tag: "CONCEPT", n: "ModelSerializer", h: "What does it take from the model?", 
+      p: ["A `ModelSerializer` reads the model and builds the fields from it: `max_length`, `null`, `choices`, the smallest and largest number, uniqueness, including constraints over two columns. A foreign key becomes a `PrimaryKeyRelatedField` which checks whether the row exists. If you want to see the result, print it: `print(repr(BookingSerializer()))` shows every field with its options, and this is the best way to understand a serializer.",
+          "But one thing it does not do: call `full_clean()` or `clean()` of the model. Rules which you have written there do not run in the API. And `fields = \"__all__\"` is comfortable until somebody adds a column `internal_note` to the model: from then on it is public, and nobody has decided that. So always write the list of fields. With `read_only_fields = [\"paid\"]` a field is shown but ignored on the way in, without an error."],
+      c: ["key","Fields come from the model, but its `clean()` does not run. Write the list, never `\"__all__\"`."], on: ["ser"], o: {"mem":{"l":"ModelSerializer","c":["POST {\"name\": \"Ada\", \"paid\": true}","paid is in read_only_fields","saved with paid = False, no error"],"hl":[2]}},
+      f: [["ser","mem","good","paid is in read_only_fields"]], note: "class Meta: model = Booking; fields = [\"id\", \"show\", \"name\", \"paid\"]; read_only_fields = [\"paid\"]", m: ["POST {\"name\": \"Ada\", \"paid\": true}","paid is in read_only_fields","saved with paid = False, no error"] },
+    { tag: "THEORY", n: "Where a rule goes", h: "Four places, which one?", 
+      p: ["The check runs from the inside to the outside. First each **field**: is it there, does the type fit, how long is it; then its `validators`; then your method `validate_name(self, value)`, which must return the value. Only if **all** fields are fine does `validate(self, data)` run, and here you can compare several: does the end lie after the beginning, are there enough seats? So a client with a wrong field does not see the errors of `validate` yet.",
+          "If `validate` raises `ValidationError(\"…\")`, the message lands under `non_field_errors`; with a dict, `ValidationError({\"tickets\": \"…\"})`, it stands at the field, which the app can show better. And the rule from the lesson on transactions holds here too: a check in `validate` reads, and between reading and writing somebody else may be quicker. The last seat is therefore decided by a constraint or a lock in the service, and the serializer only gives the friendly message earlier."],
+      c: ["key","Field → `validate_<field>` → `validate`. And what must hold under pressure stands in the database."], on: ["rule"], o: {"mem":{"l":"Where a rule goes","c":["name wrong and too many tickets","validate_name fails","validate does not run at all"],"hl":[2]}},
+      f: [["rule","mem","good","validate_name fails"]], note: "def validate(self, data): if len(data[\"tickets\"]) > data[\"show\"].free: raise serializers.ValidationError({\"tickets\": \"Not enough seats.\"}); return data", m: ["name wrong and too many tickets","validate_name fails","validate does not run at all"] },
+    { tag: "PROBLEM", n: "null, blank, missing", h: "What does an empty value mean?", 
+      p: ["There are three kinds of “nothing” in JSON, and each has its own option. The key is **missing**: allowed with `required=False` or a `default`. The value is `null`: allowed with `allow_null=True`. The text is empty, `\"\"`: allowed with `allow_blank=True`. If you mix these up, the app sends `null` for “no remark”, and the user reads “This field may not be null”. In `validated_data` a missing field without a default does not occur at all, so take `data.get(\"remark\")`.",
+          "With `PATCH` it becomes important: `BookingSerializer(booking, data=…, partial=True)` makes all fields optional. In `validate` then only what was sent is there, and `data[\"show\"]` raises a `KeyError`, thus a 500. Take the old value as a reserve: `data.get(\"show\", getattr(self.instance, \"show\", None))`. Every `validate` which compares two fields needs this line. And unknown keys are ignored silently: a typing error `\"seat\"` instead of `\"seats\"` gives no error at all."],
+      c: ["warn","Missing, `null` and `\"\"` are three things. With `partial=True` half of the data is missing in `validate`."], bad: ["rule"], o: {"mem":{"l":"null, blank, missing","c":["PATCH {\"name\": \"Ben\"}","validate reads data[\"show\"]","KeyError → 500"],"hl":[2]}},
+      f: [["rule","mem","bad","validate reads data[\"show\"]"]], note: "show = data.get(\"show\", getattr(self.instance, \"show\", None))", m: ["PATCH {\"name\": \"Ben\"}","validate reads data[\"show\"]","KeyError → 500"] },
+    { tag: "CONCEPT", n: "Shape the output", h: "How does the title of the play get into the booking?", 
+      p: ["Values from related rows: `title = CharField(source=\"show.play.title\", read_only=True)`. Something calculated: `free = SerializerMethodField()` and a method `get_free(self, show)`. Whole objects: another serializer as a field, `show = ShowSerializer(read_only=True)`. Links instead of numbers: `HyperlinkedRelatedField`. If you want to change the whole output, override `to_representation(self, instance)`, but keep that for special cases, since tools that generate documentation do not see it.",
+          "Reading and writing often want different things: when booking the app sends the number of the show, when reading it wants title, date and room. One serializer with tricks for both becomes hard to read. Better take **two**: `BookingWriteSerializer` with a few fields, `BookingReadSerializer` with much. Or two fields for one relation: `show = ShowSerializer(read_only=True)` and `show_id = PrimaryKeyRelatedField(source=\"show\", queryset=…, write_only=True)`. In the next lesson the view chooses the right one."],
+      c: ["key","`source`, `SerializerMethodField`, nested serializers. For writing and reading take two classes."], on: ["ser"], o: {"mem":{"l":"Shape the output","c":["Booking → show → play","source=\"show.play.title\"","{\"id\": 1, \"title\": \"Hamlet\"}"],"hl":[2]}},
+      f: [["ser","mem","good","source=\"show.play.title\""]], note: "title = serializers.CharField(source=\"show.play.title\", read_only=True)", m: ["Booking → show → play","source=\"show.play.title\"","{\"id\": 1, \"title\": \"Hamlet\"}"] },
+    { tag: "THEORY", n: "Writing nested data", h: "Why does save() refuse?", 
+      p: ["The app sends a booking with its tickets in one go: `{\"show\": 1, \"name\": \"Ada\", \"tickets\": [{\"seat\": \"A1\"}, {\"seat\": \"A2\"}]}`. For this `tickets = TicketSerializer(many=True)` stands in the serializer. The check works at once, and errors come back in the same shape, with the position of the wrong row. But `save()` stops with an `AssertionError`: “does not support writable nested fields by default”. DRF does not guess in which order something is to be written.",
+          "So write `create()` yourself: take the list out of `validated_data` with `pop`, create the parent, then the children with `bulk_create`, and all of it in `transaction.atomic()`. Without the transaction a mistake in the second ticket leaves a booking with half of its tickets behind. If the booking also counts, checks and sends mails, `create()` should contain only one line: `return services.book(**validated_data)`. The serializer checks the form, the service does the work."],
+      c: ["key","Nested: write `create()` yourself, with `pop`, in one transaction. Or call the service."], on: ["ser"], o: {"mem":{"l":"Writing nested data","c":["{\"name\": \"Ada\", \"tickets\": [2 seats]}","pop, Booking.create, bulk_create in atomic","1 booking, 2 tickets, or nothing at all"],"hl":[2]}},
+      f: [["ser","mem","good","pop, Booking.create, bulk_create in atomic"]], note: "def create(self, data): return services.book(**data)", m: ["{\"name\": \"Ada\", \"tickets\": [2 seats]}","pop, Booking.create, bulk_create in atomic","1 booking, 2 tickets, or nothing at all"], hub: [["rest","bulk-operations"]] },
+    { tag: "PROBLEM", n: "Changing children", h: "What does PUT with one ticket less mean?", 
+      p: ["Ada has tickets A1 and A2. The app sends `PUT` with `\"tickets\": [{\"id\": 7, \"seat\": \"A3\"}]`. Is A1 now changed and A2 deleted? Or is only the first one changed and the second one untouched? The format does not say; you have to decide it and write it down. Usual for `PUT`: the list is complete. Rows with a known `id` are changed, without `id` created, and what is missing is deleted.",
+          "Two traps. `id` is read-only in a `ModelSerializer`, so it does not arrive in `validated_data`; you have to declare it, `id = IntegerField(required=False)`. And then you **must** check that the row belongs to this booking, or somebody changes the tickets of others by sending a foreign number. Because of all this many APIs avoid nested updates: `POST /bookings/1/tickets/` and `DELETE /tickets/7/` are simple, clear, and need no comparison of lists."],
+      c: ["warn","Nested updates need a rule for what is missing, and a check that each `id` belongs to the parent."], bad: ["ser"], o: {"mem":{"l":"Changing children","c":["PUT tickets = [{\"id\": 7, \"seat\": \"A3\"}, {\"seat\": \"B1\"}]","7 changed, B1 new, 8 missing","8 is deleted"],"hl":[2]}},
+      f: [["ser","mem","bad","7 changed, B1 new, 8 missing"]], note: "own = {t.id: t for t in booking.tickets.all()}; if row[\"id\"] not in own: raise ValidationError(…)", m: ["PUT tickets = [{\"id\": 7, \"seat\": \"A3\"}, {\"seat\": \"B1\"}]","7 changed, B1 new, 8 missing","8 is deleted"] },
+    { tag: "PROBLEM", n: "34 queries", h: "Why does the list take so long?", 
+      p: ["The serializer asks each object for its values, one after the other. For 11 bookings with title and tickets this means: one query for the list, and per booking one for the show, one for the play, one for the tickets. That is 34, and nothing in the serializer tells you so. The same trap waits in a `SerializerMethodField` that calls `show.bookings.count()`, and in each nested serializer with `many=True`.",
+          "The serializer cannot solve this, because it gets finished objects. The **queryset** must bring everything along: `select_related(\"show__play\").prefetch_related(\"tickets\")`, and the 34 queries become 2. Counted values go into an `annotate`, and the field is then a simple `IntegerField(read_only=True)`. Many projects write a class method `setup_eager_loading(queryset)` next to the fields, so that both are changed together. And a test with `assertNumQueries` holds it. On the way in there is the same: `PrimaryKeyRelatedField(many=True)` sends one query per number."],
+      c: ["warn","Each `source` over a relation, each nested serializer and each method field may cost one query per row."], bad: ["db"], o: {"mem":{"l":"34 queries","c":["11 bookings with title and tickets","1 + 11 × 3 = 34 queries","select_related + prefetch_related: 2"],"hl":[2]}},
+      f: [["db","mem","bad","1 + 11 × 3 = 34 queries"]], note: "Booking.objects.select_related(\"show__play\").prefetch_related(\"tickets\")", m: ["11 bookings with title and tickets","1 + 11 × 3 = 34 queries","select_related + prefetch_related: 2"], hub: [["rest","n-plus-one"]] },
+    { tag: "CONCEPT", n: "Uniqueness", h: "What do the ready-made validators do?", 
+      p: ["If a field is `unique`, the serializer gets a `UniqueValidator`; for a constraint over two columns a `UniqueTogetherValidator`. Each sends a query before saving and gives a clear message: “The fields play, evening must make a unique set.” Note that the second one makes both fields **required**, even if the model has a default. If one of them comes from the server, for instance the user, use `HiddenField(default=CurrentUserDefault())`, or the validator has nothing to compare.",
+          "Again the check comes before writing, and two requests at the same moment both pass it. The second then fails at the constraint with an `IntegrityError`, and DRF does not catch that: 500. So catch it in the service and turn it into a `ValidationError` or a 409. With `many=True` it is more obvious still: two equal rows in the same list both pass, because neither is in the database yet."],
+      c: ["key","The validators give the friendly message, the constraint gives the certainty. Catch `IntegrityError`."], on: ["rule"], o: {"mem":{"l":"Uniqueness","c":["two equal shows in one list, many=True","both pass the validator","IntegrityError on the second"],"hl":[2]}},
+      f: [["rule","mem","good","both pass the validator"]], note: "customer = serializers.HiddenField(default=serializers.CurrentUserDefault())", m: ["two equal shows in one list, many=True","both pass the validator","IntegrityError on the second"] },
+    { tag: "CONCEPT", n: "Many rows", h: "How do you save 500 shows?", 
+      p: ["`ShowSerializer(data=rows, many=True)` checks a list. Since DRF 3.18 `errors` is a dict from position to messages, `{1: {\"seat\": […]}}`; before, it was a list with an empty dict for each good row. Whoever has an app that reads this list must change it, or set `LIST_SERIALIZER_ERRORS_AS_DICT = False` until 3.20. `save()` calls `create()` for each row: 500 rows, 500 `INSERT`s. If you need it faster, write a `ListSerializer` with `create()` and `bulk_create` and enter it as `list_serializer_class` in the `Meta`. Remember that `bulk_create` calls neither `save()` nor signals.",
+          "Limit the length: `max_length` for lists, otherwise somebody sends a million rows. For large outputs the serializer itself becomes the brake, since for each object and each field a Python method runs. First pagination, then fewer fields, then `queryset.values(...)` directly into a `Response`, which leaves out model objects and serializer. That is several times faster, but you lose the documentation and the shape in one place. So only where you have measured."],
+      c: ["key","`many=True`: errors by position (a dict since 3.18), one `INSERT` each. Quicker with `ListSerializer` and `bulk_create`."], on: ["db"], o: {"mem":{"l":"Many rows","c":["500 rows, many=True, save()","500 INSERTs","ListSerializer.create with bulk_create: 1 or a few"],"hl":[2]}},
+      f: [["db","mem","good","500 INSERTs"]], note: "class Meta: list_serializer_class = ShowListSerializer", m: ["500 rows, many=True, save()","500 INSERTs","ListSerializer.create with bulk_create: 1 or a few"] },
+    { tag: "TRADE-OFF", n: "Is it the right tool?", h: "Serializer, Pydantic or neither?", 
+      p: ["Take a `ModelSerializer` when the JSON is close to the table: lists, details, simple forms. Take a plain `Serializer` when the request is an **order** and not a row: `{\"show\": 1, \"seats\": 2, \"voucher\": \"AB12\"}`. It then has fields without a model, and the view passes `validated_data` to a service. That is often clearer than a `ModelSerializer` that has been bent until it no longer resembles the model.",
+          "A serializer checks at runtime, but your editor does not know which keys are in `validated_data`. Whoever wants types can turn it into a dataclass right behind the check. **Django Ninja** takes another way: Pydantic models with annotations, as in FastAPI, on top of Django. It is quicker and has types, but fewer ready-made parts than DRF: no browsable pages, fewer packages. In an existing project with DRF, staying is almost always right. In a new one with only an API it is a real choice."],
+      c: ["key","Row-like data: `ModelSerializer`. An order: plain `Serializer` + service. Types: a dataclass behind it, or Ninja."], on: ["ser"], o: {"mem":{"l":"Is it the right tool?","c":["“book 2 seats with a voucher”","no table looks like this","class BookSerializer(serializers.Serializer)"],"hl":[2]}},
+      f: [["ser","mem","good","no table looks like this"]], note: "order = BookOrder(**serializer.validated_data); services.book(order)", m: ["“book 2 seats with a voucher”","no table looks like this","class BookSerializer(serializers.Serializer)"], hub: [["fast","pydantic-advanced"]] },
+    { tag: "RECAP", n: "In, out, and few queries", h: "What do you take along?", 
+      p: ["A serializer works in two directions. In: field, `validate_<field>`, `validate`, then `validated_data`, then `create` or `update`. Out: each field asks the object for its value. Write the list of fields, keep reading and writing apart, hand over the user when saving. Nested data you write yourself, in one transaction. The queryset brings everything along that the fields will ask for, and a test counts the queries.",
+          "In an interview the question about nested writing comes often, and the good answer has two parts: how, that is `pop`, transaction, checking the owner; and whether, that is a call to a service or a separate address for the children. The second favourite is the slow list. Then name the reason, one query per row and relation, before you name the remedy. The next lesson builds the views around it: routers, filters, pages and limits."],
+      c: ["key","Check in the serializer, decide in the service, load in the queryset, guarantee in the database."], on: ["ser"], o: {"mem":{"l":"In, out, and few queries","c":["JSON → fields → validate → service → row","each step has one task","errors come back by field"],"hl":[2]}},
+      f: [["ser","mem","good","each step has one task"]], note: "s.is_valid(raise_exception=True); booking = services.book(**s.validated_data, customer=request.user)", m: ["JSON → fields → validate → service → row","each step has one task","errors come back by field"],
+      table: [["You want","Take","Pay attention"],["check one value","validate_name(self, value)","return the value"],["compare two values","validate(self, data)","with PATCH half is missing"],["show a value of a relation","source=\"show.play.title\"","select_related"],["calculate a value","annotate, or SerializerMethodField","one query per row"],["set the user","save(customer=request.user)","not a field of the client"],["write children","create() with pop and atomic","whose id is it?"],["hold under pressure","constraint, catch IntegrityError","validators only read"]] },
+  ],
+  code: { title: 'PYTHON', name: "booking_api.py", lib: "Django REST framework 3.18", src: `# Check, write nested data, read again, and count the queries
+import json
+import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box", "rest_framework"], USE_TZ=True, DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models, transaction
+from django.test.utils import CaptureQueriesContext
+from rest_framework import serializers
+
+class Play(models.Model): title = models.CharField(max_length=20)
+class Show(models.Model):
+    play, evening = models.ForeignKey(Play, on_delete=models.CASCADE), models.IntegerField()
+    seats = models.PositiveSmallIntegerField(default=5)
+    class Meta: constraints = [models.UniqueConstraint(fields=["play", "evening"], name="one_show")]
+class Booking(models.Model):
+    show = models.ForeignKey(Show, on_delete=models.CASCADE)
+    name, paid = models.CharField(max_length=20), models.BooleanField(default=False)
+class Ticket(models.Model):
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="tickets")
+    seat = models.CharField(max_length=3)
+with connection.schema_editor() as editor:                            # creates the tables, without migrations
+    for model in apps.get_models(): editor.create_model(model)
+
+class TicketSerializer(serializers.ModelSerializer):
+    class Meta: model, fields = Ticket, ["seat"]
+class BookingSerializer(serializers.ModelSerializer):
+    tickets = TicketSerializer(many=True)
+    title = serializers.CharField(source="show.play.title", read_only=True)
+    class Meta: model, fields, read_only_fields = Booking, ["id", "show", "title", "name", "paid", "tickets"], ["paid"]
+    def validate_name(self, value):
+        if not value.istitle(): raise serializers.ValidationError("Write names with a capital letter.")
+        return value
+    def validate(self, data):                                         # runs only if all fields are fine
+        if len(data["tickets"]) > data["show"].seats: raise serializers.ValidationError({"tickets": "Not enough seats."})
+        return data
+    def create(self, data):
+        rows = data.pop("tickets")
+        with transaction.atomic():
+            booking = Booking.objects.create(**data)
+            Ticket.objects.bulk_create([Ticket(booking=booking, **row) for row in rows])
+        return booking
+class ShowSerializer(serializers.ModelSerializer):
+    class Meta: model, fields = Show, ["id", "play", "evening", "seats"]
+
+hamlet = Play.objects.create(title="Hamlet")
+Show.objects.create(play=hamlet, evening=1, seats=2)
+def post(title, **data):
+    s = BookingSerializer(data=data)
+    if s.is_valid(): s.save()
+    print(f"{title}:", json.dumps(s.data if s.is_valid() else s.errors))
+post("good", show=1, name="Ada", paid=True, tickets=[{"seat": "A1"}, {"seat": "A2"}])
+post("bad fields", show=9, name="ada", tickets=[{"seat": "A1"}, {"seat": "A2222"}])
+post("too many", show=1, name="Ben", tickets=[{"seat": s} for s in ("A1", "A2", "A3")])
+post("missing", name="Ben", tickets=5)
+
+s = ShowSerializer(data={"play": 1, "evening": 1}); s.is_valid()
+print("same evening:", s.errors["non_field_errors"][0])
+s = ShowSerializer(Show.objects.get(pk=1), data={"seats": 7}, partial=True)
+print("PATCH:", s.is_valid(), s.validated_data)
+
+for i in range(2, 12):
+    booking = Booking.objects.create(show=Show.objects.create(play=hamlet, evening=i), name=f"Guest {i}")
+    Ticket.objects.create(booking=booking, seat="B1")
+def count(queryset):
+    with CaptureQueriesContext(connection) as sent: BookingSerializer(queryset, many=True).data
+    return len(sent)
+print("11 bookings:", count(Booking.objects.all()), "queries, prepared:", count(Booking.objects.select_related("show__play").prefetch_related("tickets")))`, out: `good: {"id": 1, "show": 1, "title": "Hamlet", "name": "Ada", "paid": false, "tickets": [{"seat": "A1"}, {"seat": "A2"}]}
+bad fields: {"show": ["Invalid pk \\"9\\" - object does not exist."], "name": ["Write names with a capital letter."], "tickets": {"1": {"seat": ["Ensure this field has no more than 3 characters."]}}}
+too many: {"tickets": ["Not enough seats."]}
+missing: {"show": ["This field is required."], "tickets": {"non_field_errors": ["Expected a list of items but got type \\"int\\"."]}}
+same evening: The fields play, evening must make a unique set.
+PATCH: True {'seats': 7}
+11 bookings: 34 queries, prepared: 2
+` },
+  codes: [{ title: 'PYTHON', name: "mini_serializer.py", src: `# A serializer in small: fields, three states, errors by field, nested lists, partial (standard library)
+class Invalid(Exception):
+    def __init__(self, detail): self.detail = detail if isinstance(detail, (dict, list)) else [detail]
+MISSING = object()
+
+class Field:
+    number = 0
+    def __init__(self, required=True, read_only=False, allow_null=False, source=None):
+        self.required, self.read_only, self.allow_null, self.source = required, read_only, allow_null, source
+    def run(self, value):
+        if value is None:
+            if self.allow_null: return None
+            raise Invalid("may not be null")
+        return self.to_python(value)
+    def to_python(self, value): return value
+    def out(self, value): return value
+class Int(Field):
+    def to_python(self, value):
+        try: return int(value)
+        except (TypeError, ValueError): raise Invalid("a number is required")
+class Text(Field):
+    def __init__(self, max_length=99, **more): super().__init__(**more); self.max_length = max_length
+    def to_python(self, value):
+        value = str(value).strip()
+        if not value: raise Invalid("may not be blank")
+        if len(value) > self.max_length: raise Invalid(f"at most {self.max_length} characters")
+        return value
+class Many(Field):
+    def __init__(self, child, **more): super().__init__(**more); self.child = child
+    def to_python(self, rows):
+        done, errors = [], []
+        for row in rows:
+            s = self.child(data=row); good = s.is_valid()
+            errors.append(s.errors); done.append(s.validated_data if good else None)
+        if any(errors): raise Invalid(errors)
+        return done
+    def out(self, rows): return [self.child(row).data for row in rows]
+
+class Serializer:
+    def __init_subclass__(cls): cls.fields = {k: v for k, v in vars(cls).items() if isinstance(v, Field)}
+    def __init__(self, instance=None, data=None, partial=False): self.instance, self.initial_data, self.partial = instance, data, partial
+    def validate(self, data): return data
+    def is_valid(self):
+        self.validated_data, self.errors = {}, {}
+        for name, field in self.fields.items():
+            if field.read_only: continue                              # sent or not: ignored
+            value = self.initial_data.get(name, MISSING)
+            try:
+                if value is MISSING:
+                    if field.required and not self.partial: raise Invalid("is required")
+                    continue
+                value = field.run(value)
+                self.validated_data[name] = getattr(self, f"validate_{name}", lambda v: v)(value)
+            except Invalid as e: self.errors[name] = e.detail
+        if not self.errors:                                           # only now compare fields
+            try: self.validated_data = self.validate(self.validated_data)
+            except Invalid as e: self.errors = e.detail if isinstance(e.detail, dict) else {"non_field_errors": e.detail}
+        return not self.errors
+    @property
+    def data(self):
+        result = {}
+        for name, field in self.fields.items():
+            value = self.instance
+            for step in (field.source or name).split("."): value = value[step]
+            result[name] = field.out(value)
+        return result
+
+class Ticket(Serializer): seat = Text(max_length=3)
+class Booking(Serializer):
+    id = Int(read_only=True); title = Text(source="show.title", read_only=True)
+    seats, name, tickets = Int(), Text(max_length=10), Many(Ticket)
+    def validate_name(self, value):
+        if not value.istitle(): raise Invalid("capital letter, please")
+        return value
+    def validate(self, data):
+        if "tickets" in data and len(data["tickets"]) > data.get("seats", 99): raise Invalid({"tickets": ["not enough seats"]})
+        return data
+def check(data, **more): s = Booking(data=data, **more); return s.validated_data if s.is_valid() else s.errors
+print("in:", check({"id": 99, "seats": "2", "name": " Ada ", "tickets": [{"seat": "A1"}]}))
+print("errors:", check({"seats": "x", "name": "ada", "tickets": [{"seat": "A1"}, {"seat": "A1111"}]}))
+print("compare:", check({"seats": 1, "name": "Ada", "tickets": [{"seat": "A1"}, {"seat": "A2"}]}))
+print("missing, null, blank:", check({"name": None}), check({"name": ""}, partial=True))
+print("partial:", check({"name": "Ben"}, partial=True))
+row = {"id": 1, "seats": 2, "name": "Ada", "show": {"title": "Hamlet"}, "tickets": [{"seat": "A1"}]}
+print("out:", Booking(row).data)`, out: `in: {'seats': 2, 'name': 'Ada', 'tickets': [{'seat': 'A1'}]}
+errors: {'seats': ['a number is required'], 'name': ['capital letter, please'], 'tickets': [{}, {'seat': ['at most 3 characters']}]}
+compare: {'tickets': ['not enough seats']}
+missing, null, blank: {'seats': ['is required'], 'name': ['may not be null'], 'tickets': ['is required']} {'name': ['may not be blank']}
+partial: {'name': 'Ben'}
+out: {'id': 1, 'title': 'Hamlet', 'seats': 2, 'name': 'Ada', 'tickets': [{'seat': 'A1'}]}
+` }, { title: 'PYTHON', name: "serializers.py", norun: true, src: `# box_office/serializers.py: read and write apart, the service does the work
+class BookingReadSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(source="show.play.title", read_only=True)
+    starts = serializers.DateTimeField(source="show.starts", read_only=True)
+    tickets = TicketSerializer(many=True, read_only=True)
+    class Meta:
+        model = Booking
+        fields = ["id", "title", "starts", "name", "paid", "tickets"]
+
+    @staticmethod
+    def setup_eager_loading(queryset):                                # stands next to the fields that need it
+        return queryset.select_related("show__play").prefetch_related("tickets")
+
+class BookingWriteSerializer(serializers.Serializer):                 # an order, not a row
+    show = serializers.PrimaryKeyRelatedField(queryset=Show.objects.filter(open=True))
+    seats = serializers.ListField(child=serializers.CharField(max_length=3), min_length=1, max_length=10)
+    voucher = serializers.CharField(required=False, allow_blank=True)
+
+    def validate_seats(self, seats):
+        if len(set(seats)) != len(seats):
+            raise serializers.ValidationError("A seat occurs twice.")
+        return seats
+
+    def create(self, data):
+        try:
+            return services.book(**data)                              # gets customer= from save()
+        except services.SoldOut as e:
+            raise serializers.ValidationError({"seats": str(e)})
+
+class ShowListSerializer(serializers.ListSerializer):                 # one INSERT for many rows
+    def create(self, rows):
+        return Show.objects.bulk_create([Show(**row) for row in rows])
+
+class ShowImportSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Show
+        fields = ["play", "starts", "room", "price"]
+        list_serializer_class = ShowListSerializer
+
+# tests.py
+def test_list_needs_two_queries(self):
+    queryset = BookingReadSerializer.setup_eager_loading(Booking.objects.all())
+    with self.assertNumQueries(2):
+        BookingReadSerializer(queryset, many=True).data` }],
+  quiz: [["save() on a serializer with writable nested tickets raises an AssertionError. What is missing?",["many=True in the parent","A create() of your own that writes parent and children","partial=True"],1,"DRF does not guess how nested data are to be written."],["A PATCH with only a name gives a 500 with KeyError: 'show'. Where is the mistake?",["In validate(), which reads data['show'] although only a part was sent","In the model","In the renderer"],0,"With partial=True only the fields sent are in the data. Take the value of self.instance as a reserve."],["The list of bookings sends 34 queries. Where do you repair that?",["In the serializer, with a cache","In the queryset, with select_related and prefetch_related","In the model, with an index"],1,"The serializer gets finished objects. The queryset must bring along what the fields ask for."]],
+  cheat: ["In: `S(data=…)`, `is_valid(raise_exception=True)`, `validated_data`, `save(customer=request.user)`. Out: `S(obj).data`, `S(qs, many=True).data`.","Rules: field → `validate_<field>` (return the value!) → `validate(data)`; error at a field: `ValidationError({\"seats\": \"…\"})`.","Write the list `fields`, never `\"__all__\"`; `read_only_fields` are ignored on the way in. `clean()` of the model does not run.","`required=False` missing, `allow_null` null, `allow_blank` \"\". With `partial=True`: `data.get(\"x\", self.instance.x)`.","Out: `source=\"show.play.title\"`, `SerializerMethodField`, nested `read_only=True`. Two classes for reading and writing.","Nested writing: `create()` with `pop`, `transaction.atomic()`, `bulk_create`; for updates check whose `id` it is. Or call the service.","Queries: `select_related`, `prefetch_related`, `annotate` in the queryset, `assertNumQueries` in the test.","Validators only read: constraint in the database, catch `IntegrityError`. Many rows: `ListSerializer` + `bulk_create`, limit the length."],
+}),
+/* == end drf-serializers == */
 };

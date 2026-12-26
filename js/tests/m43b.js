@@ -592,4 +592,255 @@ def allows(header, kind, source, own="https://lantern.example", nonce=None):
     return False`],
 ],
 /* == end django-middleware-security == */
+/* == drf-serializers == */
+'drf-serializers': [
+  ["m", "What is a `ModelSerializer` most similar to?", ["A template","A `ModelForm`","A migration","A middleware"], 1, "Fields from the model, checks, errors by field, `save()`. Only for JSON instead of HTML."],
+  ["m", "What should you work with after `is_valid()`?", ["`serializer.validated_data`","`request.data`","`serializer.initial_data`","`request.body`"], 0, "Only this is checked and converted. The others are raw input."],
+  ["m", "How do you store who made the booking?", ["By a hidden field in the app","By a field `customer` in `fields`","`serializer.save(customer=request.user)`","In `request.data[\"customer\"]`"], 2, "What does not come from the client is handed over when saving."],
+  ["m", "Why is `fields = \"__all__\"` risky?", ["It is slow","It forbids nested serializers","It is deprecated","A new column of the model becomes public without anybody deciding it"], 3, "Write the list. Then it is visible in the review."],
+  ["m", "A client sends `\"paid\": true`, and `paid` stands in `read_only_fields`. What happens?", ["Error 400","The value is ignored without an error","The value is saved","Error 403"], 1, "Read-only fields are skipped on the way in."],
+  ["m", "When does `validate(self, data)` run?", ["Only if all single fields are fine","Before the fields","Always, also with errors in the fields","Only when changing, not when creating"], 0, "So comparisons can rely on each value being there and correct."],
+  ["m", "What must `validate_name(self, value)` do?", ["Return `True` or `False`","Write into `self.errors`","Return the value, or raise `ValidationError`","Save the value"], 2, "If you forget the `return`, `None` lands in `validated_data`."],
+  ["m", "Which option allows JSON `null`?", ["`required=False`","`allow_blank=True`","`default=\"\"`","`allow_null=True`"], 3, "`required` concerns the missing key, `allow_blank` the empty text."],
+  ["m", "What is different with `partial=True`?", ["Errors are ignored","Fields may be missing, and are then missing in `validated_data` too","Only one field may be sent","The missing fields are set to `None`"], 1, "`validate` must therefore look at `self.instance` for the rest."],
+  ["m", "Does a `ModelSerializer` call `clean()` of the model?", ["No","Yes, always","Only with `fields = \"__all__\"`","Only when changing"], 0, "Rules from there do not run in the API. Put them into validators, services or constraints."],
+  ["m", "Why does `save()` raise an `AssertionError` with writable nested tickets?", ["The tickets have no `id`","`many=True` is forbidden there","DRF does not know how parent and children are to be written; `create()` is missing","The transaction is missing"], 2, "It asks you for a `create()` of your own."],
+  ["m", "Why do parent and children belong in one `transaction.atomic()`?", ["Because it is faster","Because `bulk_create` demands it","So that the ids are in order","So that no half booking remains if a child fails"], 3, "All or nothing: an error in the second child takes the parent back too."],
+  ["m", "In a nested update a row `{\"id\": 7}` arrives. What must you check?", ["That 7 is a number","That ticket 7 belongs to this booking","That 7 is the smallest id","Nothing, DRF does so"], 1, "Otherwise foreign tickets can be changed."],
+  ["m", "A list with `source=\"show.play.title\"` is slow. Where is the remedy?", ["`select_related(\"show__play\")` in the queryset","`read_only=True` at the field","A longer timeout","`many=False`"], 0, "The serializer gets finished objects. Loading is the task of the queryset."],
+  ["m", "What is the disadvantage of a `SerializerMethodField` with `obj.bookings.count()`?", ["It is not possible","It returns a text","One query per row","It changes the object"], 2, "Better `annotate` and a simple read-only field."],
+  ["m", "What does a `UniqueTogetherValidator` do under pressure?", ["It locks the table","It repeats the request","It is as safe as the constraint","It only asks beforehand; two requests at once both pass it"], 3, "The constraint decides, and `IntegrityError` must be caught."],
+  ["m", "What does `save()` do with `many=True` and 500 rows by default?", ["One `INSERT` with 500 rows","500 single `INSERT`s","It refuses","It writes in the background"], 1, "`create()` is called for each. A `ListSerializer` with `bulk_create` changes that."],
+  ["m", "What form do the errors of a list have since DRF 3.18?", ["A dict from the position to the errors, only for bad rows","A list with one entry per row","One text for all","Only the first error"], 0, "Before 3.18 it was a list with empty dicts for the good rows."],
+  ["m", "When is a plain `Serializer` better than a `ModelSerializer`?", ["When the table is large","When the data only go out","When the request is an order that looks like no table","When there are foreign keys"], 2, "Fields without a model, then a call to a service."],
+  ["m", "Which statement about unknown keys in the input is right?", ["They give a 400","They land in `validated_data`","They are written into the model","They are ignored silently"], 3, "A typing error in an optional field is not noticed by anybody."],
+  ["o", `fields = {"name": str, "seats": int}
+def check(data):
+    good, errors = {}, {}
+    for k, f in fields.items():
+        if k not in data: errors[k] = "required"; continue
+        try: good[k] = f(data[k])
+        except ValueError: errors[k] = "invalid"
+    return good if not errors else errors
+print(check({"name": "Ada", "seats": "2", "x": 1}), check({"seats": "two"}))`, ["{'name': 'Ada', 'seats': '2', 'x': 1} {'name': 'required', 'seats': 'invalid'}","{'name': 'Ada', 'seats': 2} {'seats': 'invalid'}","{'name': 'Ada', 'seats': 2} {'name': 'required', 'seats': 'invalid'}","{'name': 'Ada', 'seats': 2, 'x': 1} {'name': 'required'}"], 2, "Values are converted, unknown keys drop out, and all errors are collected."],
+  ["o", `class S:
+    def validate_name(self, v): v.strip()
+    def validate_town(self, v): return v.strip()
+s = S()
+data = {"name": " Ada ", "town": " Ulm "}
+print({k: getattr(s, "validate_" + k)(v) for k, v in data.items()})`, ["{'name': 'Ada', 'town': 'Ulm'}","{'name': None, 'town': 'Ulm'}","{'name': ' Ada ', 'town': 'Ulm'}","{'town': 'Ulm'}"], 1, "The `return` is missing in the first one, so the value is lost. A classic."],
+  ["o", `old = {"start": 5, "end": 9}
+def validate(data, instance=None):
+    start = data.get("start", (instance or {}).get("start"))
+    end = data.get("end", (instance or {}).get("end"))
+    return start < end
+print(validate({"end": 3}, old), validate({"end": 7}, old), validate({"start": 1, "end": 2}))`, ["False True True","True True True","False False True","KeyError: 'start'"], 0, "With PATCH the missing half comes from the existing object."],
+  ["o", `def dig(obj, source):
+    for step in source.split("."):
+        if obj is None: return None
+        obj = obj[step]
+    return obj
+b = {"show": {"play": {"title": "Hamlet"}}}
+print(dig(b, "show.play.title"), dig({"show": None}, "show.play.title"), dig(b, "show.play"))`, ["Hamlet None Hamlet","Hamlet KeyError {'title': 'Hamlet'}","title None {'title': 'Hamlet'}","Hamlet None {'title': 'Hamlet'}"], 3, "`source` with dots follows the relations one after the other."],
+  ["o", `queries = 0
+def fetch(x):
+    global queries; queries += 1; return x
+def serialize(rows, prepared):
+    for r in rows:
+        if not prepared: fetch(r); fetch(r); fetch(r)
+fetch("list"); serialize(range(11), False); a = queries
+queries = 0; fetch("list, joined"); fetch("tickets"); serialize(range(11), True)
+print(a, queries)`, ["33 2","34 2","12 1","34 0"], 1, "One for the list and three for each row. Prepared it is two, however long the list."],
+  ["o", `data = {"name": "Ada", "tickets": [{"seat": "A1"}, {"seat": "A2"}]}
+def create(data):
+    rows = data.pop("tickets")
+    parent = dict(data, id=1)
+    return parent, [dict(r, booking=parent["id"]) for r in rows]
+parent, children = create(data)
+print(parent, children[1], "tickets" in data)`, ["{'name': 'Ada', 'tickets': [], 'id': 1} {'seat': 'A2', 'booking': 1} True","{'name': 'Ada', 'id': 1} {'seat': 'A1', 'booking': 1} False","{'name': 'Ada', 'id': 1} {'seat': 'A2', 'booking': 1} False","{'name': 'Ada', 'id': 1} {'seat': 'A2'} False"], 2, "`pop` takes the list out, so that the parent gets only its own columns."],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import serializers
+class S(serializers.Serializer):
+    n = serializers.IntegerField()
+    t = serializers.CharField(required=False)
+    p = serializers.DecimalField(max_digits=5, decimal_places=2)
+s = S(data={"n": "5", "p": "1.5", "x": 1})
+print(s.is_valid(), dict(s.validated_data), s.data["p"])`, ["True {'n': 5, 't': None, 'p': Decimal('1.50')} 1.5","True {'n': '5', 'p': '1.5', 'x': 1} 1.5","False {} None","True {'n': 5, 'p': Decimal('1.50')} 1.50"], 3, "Converted, without the missing field and without the unknown key. Decimals go out as text.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import serializers
+class T(serializers.Serializer): seat = serializers.CharField(max_length=2)
+s = T(data=[{"seat": "A1"}, {"seat": "A111"}, {}], many=True)
+print(s.is_valid(), {k: [e.code for e in v["seat"]] for k, v in s.errors.items()})`, ["False {1: ['max_length'], 2: ['required']}","False {0: [], 1: ['max_length'], 2: ['required']}","True {}","False {1: ['max_length']}"], 0, "Since 3.18 the errors of a list are a dict from the position to the messages.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import serializers
+class S(serializers.Serializer):
+    a = serializers.CharField(required=False)
+    b = serializers.CharField(allow_blank=True)
+    c = serializers.CharField(allow_null=True)
+def codes(**d): s = S(data=d); s.is_valid(); return {k: v[0].code for k, v in s.errors.items()}
+print(codes(b="", c=None), codes(a=None, b=None, c=""))`, ["{} {'b': 'null', 'c': 'blank'}","{} {'a': 'null', 'b': 'null', 'c': 'blank'}","{'a': 'required'} {'a': 'null', 'b': 'null', 'c': 'blank'}","{} {}"], 1, "Missing, null and blank are three things with three options.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import serializers
+class S(serializers.Serializer):
+    name = serializers.CharField()
+    seats = serializers.IntegerField()
+    def validate(self, data):
+        if data["seats"] > 3: raise serializers.ValidationError("too many")
+        return data
+def errors(**d): s = S(data=d); s.is_valid(); return list(s.errors)
+print(errors(name="Ada", seats=9), errors(seats=9), errors(name="Ada", seats=2))`, ["['seats'] ['name'] []","['non_field_errors'] ['name', 'non_field_errors'] []","['non_field_errors'] ['name'] []","['too many'] ['name'] []"], 2, "`validate` runs only after all fields are fine, and its text lands under `non_field_errors`.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import serializers
+class Out(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    code = serializers.CharField(write_only=True)
+    name = serializers.CharField()
+s = Out(data={"id": 5, "code": "x", "name": "Ada"}); s.is_valid()
+print(dict(s.validated_data), Out({"id": 1, "code": "x", "name": "Ben"}).data)`, ["{'id': 5, 'code': 'x', 'name': 'Ada'} {'id': 1, 'name': 'Ben'}","{'code': 'x', 'name': 'Ada'} {'id': 1, 'name': 'Ben'}","{'code': 'x', 'name': 'Ada'} {'id': 1, 'code': 'x', 'name': 'Ben'}","{'name': 'Ada'} {'id': 1, 'name': 'Ben'}"], 1, "`read_only` counts only on the way out, `write_only` only on the way in.", {"lib":"Django REST framework 3.18"}],
+  ["o", `own = {7: "A1", 8: "A2"}
+def update(rows):
+    keep, log = set(), []
+    for r in rows:
+        if "id" not in r: log.append(("new", r["seat"])); continue
+        if r["id"] not in own: return "403"
+        keep.add(r["id"]); log.append(("change", r["id"]))
+    return log + [("delete", i) for i in own if i not in keep]
+print(update([{"id": 7, "seat": "A3"}, {"seat": "B1"}]), update([{"id": 9, "seat": "X"}]))`, ["[('change', 7), ('new', 'B1')] 403","[('change', 7), ('new', 'B1'), ('delete', 7)] 403","[('change', 7), ('new', 'B1'), ('delete', 8)] [('change', 9)]","[('change', 7), ('new', 'B1'), ('delete', 8)] 403"], 3, "Known ones are changed, those without an id are new, missing ones go, foreign ones are refused."],
+  ["t", "What happens step by step when a serializer gets data?", "The raw data are in initial_data. is_valid goes through the writable fields: each checks whether the value is there, null or blank, converts it, runs its validators and then my method validate_field. Errors are collected by field. Only if there are none does validate run with the whole dict and may compare values. The result is validated_data, or errors. save then calls create, or update if an instance was passed, together with the extra keywords. After that data shows the stored object."],
+  ["t", "How do you write nested objects with DRF, and when do you avoid it?", "A nested serializer checks the children at once, but save needs my own create: I pop the list out of validated_data, create the parent and then the children with bulk_create, all in one transaction, or I call a service that does this. For updates I must decide what a missing row means and check that each id belongs to the parent. If children live their own life, are many or are changed individually, I offer an address of their own, such as POST bookings/1/tickets. That is clearer and causes fewer conflicts."],
+  ["t", "An endpoint with 100 bookings needs three seconds. How do you proceed?", "First I count the queries, with the Debug Toolbar or CaptureQueriesContext. If the number grows with the rows, each source over a relation, nested serializer or method field is asking the database. I add select_related for foreign keys, prefetch_related for lists and annotate for counts to the queryset, and hold the number with assertNumQueries. If the queries are few, I look at the number of rows and fields: pagination, fewer fields, or values directly into the Response for a pure list."],
+  ["t", "Where do you put validation: serializer, model, service or database?", "The form of the input goes into the serializer: types, lengths, single values, simple comparisons, with friendly messages by field. Business rules that must hold for every entrance, also for the admin and for commands, go into the service. What must never be violated, uniqueness or no negative stock, is a constraint in the database, since only it is safe with simultaneous requests. The clean method of the model does not run in the API, so I do not rely on it. Messages from the service are turned into ValidationError or 409."],
+  ["t", "How do you handle PATCH correctly in a serializer?", "I pass the instance and partial=True, so all fields become optional and validated_data contains only what was sent. In validate I must not read keys directly; I take the value from the data and otherwise from self.instance. Otherwise there is a KeyError and a 500, or, worse, a comparison is left out. I test PATCH with each field alone. In the update method I set only the fields that arrived and save with update_fields, so that a parallel change to another column is not overwritten."],
+  ["t", "Why do many teams use separate serializers for reading and writing?", "Both sides want different things. When writing, a client sends ids and few fields, often with a code or voucher that must never be shown. When reading it wants titles, nested objects and calculated values. One class with read_only, write_only and special cases in to_representation becomes hard to understand, and the generated documentation is imprecise. Two classes are short, each can be tested alone, and the viewset chooses in get_serializer_class. After creating I answer with the reading serializer."],
+  ["t", "What is dangerous about fields = \"__all__\" and depth?", "With __all__ every column of the model is public at once, including those that somebody adds later: internal notes, flags, hashes. In the other direction clients can set columns that were not meant for them, for example paid. With depth relations are expanded completely, again with all their columns, for instance the user with the hash of the password, and it causes many queries. I always write the list of fields and a serializer of its own for each relation, so that the review shows what goes out."],
+  ["t", "How do uniqueness checks in DRF work, and why are they not enough?", "From unique fields and constraints the ModelSerializer builds validators that ask the database before saving and give a message for the field or for the pair. Between this question and the INSERT another request can write the same value. Then the constraint in the database raises an IntegrityError, which DRF does not catch, so the client sees a 500. I keep the constraint, catch the error in the service and answer with 400 or 409. Within one list the validators find duplicates just as little."],
+  ["t", "How do you import thousands of rows through an API?", "I limit the length of a request and prefer an upload of a file that is processed in the background, with an address to ask for the state. For medium amounts I use many=True with a ListSerializer whose create calls bulk_create, because by default each row is one INSERT. Errors come back by position. I decide whether one bad row stops everything, which is simple with a transaction, or whether good ones are saved and the bad ones reported. Repeating the request must not create duplicates."],
+  ["t", "Compare DRF serializers with Pydantic models.", "Both check and convert input and produce JSON. Serializers know the Django model: fields, relations, uniqueness, saving; they fit into viewsets, permissions and the browsable API. But validated_data is a dict without types, and they are slow for large amounts. Pydantic uses annotations, so editor and type checker know the fields, and its core in Rust is much faster; it knows nothing of the database. With Django Ninja one can use it in Django. In existing DRF projects I put a dataclass behind the serializer if I want types."],
+  ["c", "A small serializer", "Write `check(fields, data, partial=False)`. `fields` is a dict name → dict with `type` (function that converts and raises `ValueError` or `TypeError`), and optionally `required` (default `True`), `null` (default `False`), `blank` (default `False`), `default`, `read_only`, `validate` (function: returns the value or raises `ValueError(text)`). Return `(values, errors)`; with errors `values` is `None`, otherwise `errors` is `{}`. `errors` is a dict name → text. Rules: `data` is no dict → `{\"\": \"expected an object\"}`. Read-only fields are skipped. Missing: with `partial` skipped; with a `default` that one is taken (not converted); required → `\"required\"`; otherwise left out. `None`: allowed → `None` without conversion, otherwise `\"null\"`. Texts are stripped before anything else; an empty one is allowed as `\"\"` only with `blank`, otherwise `\"blank\"`. Conversion fails → `\"invalid\"`. Then `validate`. For `type` int, `True` and `2.5` are invalid. All errors are collected.", `def check(fields, data, partial=False):
+    values, errors = {}, {}
+    for name, f in fields.items():
+        if name not in data: errors[name] = "required"
+        else: values[name] = f["type"](data[name])
+    return values, errors`, `def cap(v):
+    if not v.istitle(): raise ValueError("capital")
+    return v + "!"
+F = {"id": {"type": int, "read_only": True}, "name": {"type": str, "validate": cap}, "seats": {"type": int, "default": 1},
+     "note": {"type": str, "required": False, "null": True, "blank": True}}
+assert check(F, {"name": " Ada ", "id": 5, "x": 1}) == ({"name": "Ada!", "seats": 1}, {})
+assert check(F, {"name": "Ada", "seats": "2", "note": None}) == ({"name": "Ada!", "seats": 2, "note": None}, {})
+assert check(F, {"name": "Ada", "note": "  "})[0]["note"] == ""
+assert check(F, {"name": "ada", "seats": "x"}) == (None, {"name": "capital", "seats": "invalid"})
+assert check(F, {"seats": None}) == (None, {"name": "required", "seats": "null"})
+assert check(F, {"name": "  ", "seats": True}) == (None, {"name": "blank", "seats": "invalid"})
+assert check(F, {"name": "Ada", "seats": 2.5})[1] == {"seats": "invalid"} and check(F, {"name": "Ada", "seats": []})[1] == {"seats": "invalid"}
+assert check(F, {}, partial=True) == ({}, {}) and check(F, {"name": "x"}, partial=True) == (None, {"name": "capital"})
+assert check(F, [1]) == (None, {"": "expected an object"}) and check(F, {"name": "Ada", "seats": ""})[1] == {"seats": "blank"}`, `def check(fields, data, partial=False):
+    if not isinstance(data, dict):
+        return None, {"": "expected an object"}
+    values, errors = {}, {}
+    for name, f in fields.items():
+        if f.get("read_only"):
+            continue
+        if name not in data:
+            if partial: continue
+            if "default" in f: values[name] = f["default"]
+            elif f.get("required", True): errors[name] = "required"
+            continue
+        value = data[name]
+        if value is None:
+            if f.get("null"): values[name] = None
+            else: errors[name] = "null"
+            continue
+        if isinstance(value, str):
+            value = value.strip()
+            if value == "":
+                if f.get("blank"): values[name] = ""
+                else: errors[name] = "blank"
+                continue
+        try:
+            if f["type"] is int and (isinstance(value, bool) or isinstance(value, float) and value % 1):
+                raise ValueError
+            value = f["type"](value)
+        except (ValueError, TypeError):
+            errors[name] = "invalid"
+            continue
+        try:
+            values[name] = f["validate"](value) if "validate" in f else value
+        except ValueError as e:
+            errors[name] = str(e)
+    return (None, errors) if errors else (values, {})`],
+  ["c", "Update a list of children", "Write `plan(existing, rows, key=\"id\")`. `existing` is a list of dicts (the children of this parent), `rows` the list from the client. Return `(create, update, delete)`: `create` are the rows without `key` (or with `None` there), without this key; `update` is a list of `(id, changes)`, where `changes` contains only the values that really differ, in the order of `rows`, and rows without changes are left out; `delete` is the sorted list of ids that no longer occur. An unknown id raises `ValueError(f\"row {i}: unknown id {id}\")`, an id that occurs twice `ValueError(f\"row {i}: id {id} twice\")`, with `i` as the position in `rows`. Nothing that was passed in may be changed.", `def plan(existing, rows, key="id"):
+    create = [r for r in rows if key not in r]
+    update = [(r.pop(key), r) for r in rows if key in r]
+    delete = [e[key] for e in existing if e[key] not in [u[0] for u in update]]
+    return create, update, delete`, `import copy
+E = [{"id": 8, "seat": "A2", "price": 10}, {"id": 7, "seat": "A1", "price": 10}, {"id": 9, "seat": "A3", "price": 5}]
+R = [{"id": 7, "seat": "A9", "price": 10}, {"seat": "B1"}, {"id": 9, "seat": "A3"}, {"id": None, "seat": "B2"}]
+e, r = copy.deepcopy(E), copy.deepcopy(R)
+assert plan(E, R) == ([{"seat": "B1"}, {"seat": "B2"}], [(7, {"seat": "A9"})], [8]), plan(E, R)
+assert E == e and R == r, "nothing passed in may be changed"
+assert plan(E, []) == ([], [], [7, 8, 9]) and plan([], [{"seat": "X"}]) == ([{"seat": "X"}], [], [])
+for bad, text in (([{"seat": "x"}, {"id": 3}], "row 1: unknown id 3"), ([{"id": 7}, {"id": 7}], "row 1: id 7 twice")):
+    try: plan(E, bad)
+    except ValueError as x: assert str(x) == text, x
+    else: raise AssertionError(text)
+assert plan([{"nr": 1, "a": 1}], [{"nr": 1, "a": 2, "b": None}], key="nr") == ([], [(1, {"a": 2, "b": None})], [])`, `def plan(existing, rows, key="id"):
+    own = {e[key]: e for e in existing}
+    create, update, seen = [], [], set()
+    for i, row in enumerate(rows):
+        values = {k: v for k, v in row.items() if k != key}
+        id = row.get(key)
+        if id is None:
+            create.append(values)
+            continue
+        if id not in own:
+            raise ValueError(f"row {i}: unknown id {id}")
+        if id in seen:
+            raise ValueError(f"row {i}: id {id} twice")
+        seen.add(id)
+        old = own[id]
+        changes = {k: v for k, v in values.items() if k not in old or old[k] != v}
+        if changes:
+            update.append((id, changes))
+    return create, update, sorted(set(own) - seen)`],
+  ["c", "Load along what the fields need", "Write `needs(fields, relations)`. `fields` is a list of sources such as `\"show.play.title\"`, `\"name\"` or `\"tickets.seat\"`. `relations` is a dict (model, name) → `(kind, target model)` with the kinds `\"one\"` (foreign key) and `\"many\"`; start at the model `\"Booking\"`. Return `(select, prefetch)`, two sorted lists with paths in the spelling of Django (`show__play`). A path that consists only of `\"one\"` goes into `select`. As soon as a `\"many\"` occurs, the path up to and including it goes into `prefetch`, and so does each longer relation behind it. What is contained in a longer path of the same list is left out (`show` if `show__play` is there). A last step that is itself a relation counts as well. Steps that are no relation end the path.", `def needs(fields, relations):
+    paths = {f.rsplit(".", 1)[0].replace(".", "__") for f in fields if "." in f}
+    return sorted(paths), []`, `R = {("Booking", "show"): ("one", "Show"), ("Show", "play"): ("one", "Play"), ("Booking", "tickets"): ("many", "Ticket"), ("Ticket", "seat"): ("one", "Seat"),
+     ("Seat", "row"): ("one", "Row"), ("Show", "actors"): ("many", "Actor"), ("Booking", "customer"): ("one", "User")}
+assert needs(["name", "id"], R) == ([], [])
+assert needs(["show.play.title", "show.evening", "customer.email"], R) == (["customer", "show__play"], [])
+assert needs(["tickets.code"], R) == ([], ["tickets"])
+assert needs(["tickets.seat.number", "tickets.code"], R) == ([], ["tickets__seat"])
+assert needs(["tickets.seat.row.name"], R) == ([], ["tickets__seat__row"])
+assert needs(["show.actors.name", "show.evening"], R) == (["show"], ["show__actors"])
+assert needs(["show.actors.name"], R) == (["show"], ["show__actors"]), "the way to the list is a JOIN"
+assert needs(["show", "tickets"], R) == (["show"], ["tickets"])
+assert needs(["show.title.upper"], R) == (["show"], []) and needs([], R) == ([], [])
+R2 = {("Booking", "show"): ("one", "S"), ("Booking", "show_type"): ("one", "T")}
+assert needs(["show.x", "show_type.x"], R2) == (["show", "show_type"], [])`, `def needs(fields, relations):
+    select, prefetch = set(), set()
+    for field in fields:
+        model, path, many = "Booking", [], False
+        for step in field.split("."):
+            if (model, step) not in relations:
+                break
+            kind, model = relations[model, step]
+            path.append(step)
+            many = many or kind == "many"
+            (prefetch if many else select).add("__".join(path))
+    def longest(paths):
+        return sorted(p for p in paths if not any(q.startswith(p + "__") for q in paths))
+    return longest(select), longest(prefetch)`],
+],
+/* == end drf-serializers == */
 };
