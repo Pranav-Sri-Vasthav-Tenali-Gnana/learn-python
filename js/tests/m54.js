@@ -400,4 +400,191 @@ else: assert False, "no value at the start"`, `class Cached:
             return action(self.value)`],
 ],
 /* == end secrets-python == */
+/* == safe-input == */
+'safe-input': [
+  ["m", "In which order does a gate for foreign data work?", ["Convert, check, read, limit","Limit, read, check, convert","Read, convert, limit, check","Check, limit, convert, read"], 1, "The limit comes before reading, or else the reading itself is the attack."],
+  ["m", "What does “parse, don’t validate” mean?", ["Never check anything","Check in every function anew","Use only regular expressions","The gate returns a type of its own that cannot be wrong"], 3, "A function that receives this type need not ask again."],
+  ["m", "Why do you read `limit + 1` bytes and not trust `Content-Length`?", ["The length is only a claim by the sender","`Content-Length` is always 0","One byte is needed for the end","Because of Base64"], 0, "One byte more than allowed shows that it is too much."],
+  ["m", "A body of 100 KB consists only of opening brackets. What is attacked?", ["The disk","The database","The depth: recursive programs run out of stack","The clock"], 2, "So the depth needs a limit of its own, besides the number of bytes."],
+  ["m", "What does `json.loads('{\"qty\": 1, \"qty\": -5}')` return?", ["An error","`{'qty': -5}`","`{'qty': 1}`","`{'qty': [1, -5]}`"], 1, "The last one wins, silently. Another program may take the first."],
+  ["m", "How do you notice double keys in JSON?", ["With `json.loads(raw, strict=True)`","With `sorted(data)`","That is not possible","With `object_pairs_hook`, which gets all the pairs"], 3, "The hook compares the number of pairs with the number of different keys."],
+  ["m", "Why does `eval(text, {\"__builtins__\": {}})` not protect?", ["From any object, attributes lead to its class and on to all loaded classes","Because builtins are faster","Because `eval` ignores the second argument","It does protect"], 0, "Taking away names is not enough, since the way leads over attributes."],
+  ["m", "Why is an allowlist better than a blocklist?", ["It is shorter to type","It works without code","It has to know only what you need, not everything that is bad","It is encrypted"], 2, "New tricks and new language features are refused automatically."],
+  ["m", "What does `ast.parse(\"base * 2\", mode=\"eval\")` do?", ["It calculates the value","It builds a tree and executes nothing","It writes a file","It looks for `base` in the globals"], 1, "Your own function then walks through the tree."],
+  ["m", "What do you do first with an uploaded picture?", ["Load all pixels","Trust the ending","Save it under its original name","Look at the first bytes and compare the dimensions in the head with a limit"], 3, "A file of 40 KB can claim to have billions of pixels."],
+  ["m", "Why is a picture written anew from its pixels?", ["GPS data and appended files do not survive this","It gets sharper","It then needs no name","Because PNG is forbidden"], 0, "Everything that is not a pixel stays behind."],
+  ["m", "Why is an SVG from a customer dangerous?", ["It is always too large","It has no colours","It is XML and can contain scripts","It cannot be stored"], 2, "Refuse it or convert it into an ordinary picture."],
+  ["m", "Why are uploads delivered from a domain of their own?", ["Because of the speed","A page smuggled in cannot get at the cookies of the shop there","Browsers demand it","It saves disk space"], 1, "In addition `nosniff` and `Content-Disposition: attachment`."],
+  ["m", "What is DNS rebinding?", ["A name without an address","A provider that is switched off","Two names for one address","A name answers with a public address for the check and with an internal one afterwards"], 3, "So resolve once and connect to exactly the checked address."],
+  ["m", "A name has two addresses, one public and one internal. What does the gate do?", ["It refuses, since all of them must be public","It takes the first","It takes the public one and says nothing","It asks the user"], 0, "The library could choose the internal one."],
+  ["m", "What must happen with a redirect while fetching a foreign address?", ["Follow it always","Nothing, the first check is enough","The new address goes through the same gate, and only a few times","It is stored"], 2, "A public server can redirect to an internal address."],
+  ["m", "Which check of an article number is right?", ["`re.match(r\"[A-Z]{2}\\d{6}$\", text)`","`re.fullmatch(r\"[A-Z]{2}\\d{6}\", text)`","`re.search(r\"\\d{6}\", text)`","`len(text) == 8`"], 1, "`$` also tolerates a line break at the end, and `search` finds it anywhere."],
+  ["m", "Where do you make a text harmless for HTML?", ["When it is entered","In the database","In the browser of the user","At the output, for exactly this target"], 3, "Which characters are dangerous depends on the place where the text goes."],
+  ["m", "Why does an export put `'` in front of cells beginning with `=`?", ["Otherwise the spreadsheet program executes them as a formula","CSV requires it","So that they are sorted correctly","Because of the encoding"], 0, "The same holds for `+`, `-`, `@`, tab and carriage return in texts."],
+  ["m", "A language model sorts letters. In one of them stands a command to the model. What protects best?", ["A longer instruction","A list of forbidden words","The model has no rights that matter, and its answer is checked like any input","A capital letter at the beginning"], 2, "Instruction and letter are the same text for the model. No filter finds every wording."],
+  ["o", `import json
+data = json.loads('{"price": NaN, "a": 1, "a": 2}')
+print(data["price"] > 0, data["price"] <= 0, data["a"])`, ["True False 1","False False 2","False True 2","False False 1"], 1, "NaN makes both comparisons false. For double keys the last one counts."],
+  ["o", `import io
+LIMIT = 5
+def read(stream):
+    data = stream.read(LIMIT + 1)
+    return "too large" if len(data) > LIMIT else data
+
+print(read(io.BytesIO(b"12345")), read(io.BytesIO(b"1" * 1000)))`, ["b'12345' too large","too large too large","b'12345' b'11111'","b'12345' b'111111'"], 0, "Exactly five are allowed. Of the thousand only six are read."],
+  ["o", `import ast
+tree = ast.parse("base * 2 + f(1)", mode="eval")
+print(sorted({type(n).__name__ for n in ast.walk(tree) if isinstance(n, (ast.Call, ast.BinOp, ast.Attribute))}))`, ["['Attribute', 'BinOp', 'Call']","['BinOp']","['BinOp', 'Call']","[]"], 2, "Nothing was executed, `f` does not even exist. The tree shows the call, and you can refuse it."],
+  ["o", `import ast
+for text in ("[1, 2]", "1 + 1", "len('a')"):
+    try: print(ast.literal_eval(text), end=" ")
+    except ValueError: print("no", end=" ")`, ["[1, 2] 2 1 ","[1, 2] 2 no ","no no no ","[1, 2] no no "], 3, "Only values, neither calculations nor calls."],
+  ["o", `import unicodedata
+a, b = "\\u00e9", "e\\u0301"
+print(a == b, len(a), len(b), unicodedata.normalize("NFC", b) == a)`, ["False 1 2 True","True 1 1 True","False 1 1 False","True 1 2 True"], 0, "The same letter for the eye, two spellings for the computer."],
+  ["o", `import re
+t = "AB12\\n"
+print(bool(re.match(r"[A-Z]+\\d+$", t)), bool(re.fullmatch(r"[A-Z]+\\d+", t)))`, ["True True","True False","False False","False True"], 1, "`$` also fits before a line break at the end, `fullmatch` does not permit anything left over."],
+  ["o", `import ipaddress
+for a in ("10.0.0.5", "169.254.169.254", "8.8.8.8", "127.0.0.1"):
+    print(ipaddress.ip_address(a).is_global, end=" ")`, ["True False True False ","False True True False ","False False True False ","False False False False "], 2, "Private, link-local and loopback addresses are not public."],
+  ["o", `import ipaddress
+def read(x):
+    try: return str(ipaddress.ip_address(x))
+    except ValueError: return "refused"
+print(read("2130706433"), read(2130706433))`, ["127.0.0.1 127.0.0.1","refused refused","127.0.0.1 refused","refused 127.0.0.1"], 3, "Some libraries take this spelling for 127.0.0.1. So check the resolved address, not the text."],
+  ["o", `from urllib.parse import urlsplit
+p = urlsplit("https://photos.example@10.0.0.5/a.jpg")
+print(p.hostname, p.username)`, ["10.0.0.5 photos.example","photos.example 10.0.0.5","photos.example None","10.0.0.5 None"], 0, "What stands before the @ is a user name. The request goes to 10.0.0.5."],
+  ["o", `def cell(v):
+    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v
+
+print(cell("=1+1"), cell(-5), cell("-5"), cell("Anna"))`, ["=1+1 -5 -5 Anna","'=1+1 -5 '-5 Anna","'=1+1 '-5 '-5 Anna","'=1+1 -5 -5 'Anna"], 1, "Real numbers stay. Only texts that look like a formula are protected."],
+  ["o", `import zlib
+packed = zlib.compress(bytes(1_000_000))
+d = zlib.decompressobj()
+out = d.decompress(packed, 100)
+print(len(packed) < 2000, len(out), bool(d.unconsumed_tail))`, ["True 1000000 False","False 100 True","True 100 True","True 100 False"], 2, "With `max_length` you get at most 100 bytes, and the rest shows that there is more."],
+  ["o", `allowed = {"complaint", "order", "praise"}
+answers = ["order", "voucher 100 EUR", "Praise"]
+print([a if a in allowed else "unclear" for a in answers])`, ["['order', 'voucher 100 EUR', 'Praise']","['order', 'unclear', 'praise']","['order', 'voucher', 'unclear']","['order', 'unclear', 'unclear']"], 3, "Only exactly the permitted words get through. “Praise” has a capital letter."],
+  ["t", "Describe the gate for foreign input in your application.", "All data from outside pass one place, no matter whether they come as JSON, CSV, a file or a message. First I limit bytes, number, depth and time. Then I read with a parser that executes nothing. Then I check against what I expect, not against a list of forbidden things. Finally I convert into a type of my own and throw the original away. Inside the program only these types occur, so no function has to ask whether something has been checked. New ways of input use the same gate."],
+  ["t", "Why can `eval` not be made safe, and what do you use instead?", "Taking away the builtins does not help, since every object leads over its class to all the loaded classes. Lists of forbidden words have to know every spelling and have been circumvented again and again. Even a permitted calculation such as a tower of powers can block the process. For values I use JSON or ast.literal_eval. For formulas I parse the text into a tree and walk through it, allowing only numbers, known names and the four operations, with limits for length and result. For more I take a language made for this purpose, such as CEL."],
+  ["t", "How do you accept profile pictures safely?", "I limit the upload in bytes, look at the first bytes instead of the ending, and allow only a few formats. The dimensions are read from the head and compared with a limit before pixels are loaded. Then I write the picture anew, by which metadata such as the GPS position and appended content vanish. The name comes from me, a UUID. SVG is refused. Reading happens in a worker without secrets and network, since decoders have holes as well. The files are delivered from a domain of their own, with nosniff."],
+  ["t", "Customers can enter an address from which you fetch a picture. What do you watch out for?", "I allow only https on port 443 and no user names in the address. I resolve the name once, demand that all resulting addresses are public, and connect to exactly this address, so that a second DNS answer changes nothing. Each redirect goes through the same check, at most three times. The answer is limited in size, time and type and passes the gate for pictures. In addition the service runs in a network from which internal addresses cannot be reached. The user sees only a general error message."],
+  ["t", "Input validation or output escaping: which one protects against injection?", "Both have their task, but escaping at the output is the actual protection. At the entrance I do not know yet where a text will go, and correct names such as O’Brien contain characters that are dangerous in one place and harmless in another. So at the exit I use parameters for SQL, autoescape for HTML, argument lists for processes and the proper writers for JSON and CSV. Checking at the entrance reduces nonsense, limits lengths and enforces formats where they exist, for example article numbers."],
+  ["t", "Which limits do you set for an endpoint that accepts JSON, and why?", "The size of the body, checked while reading, because the stated length is a claim. The depth of nesting, since recursive processing would fail. The number of elements in lists, since each may cost a database query. The length of texts and the area of numbers. A total time for the request, not only per read, so nobody can keep a connection open byte by byte. And limits per customer and minute. I look especially at places where the work grows faster than the input and choose tight values there."],
+  ["t", "What is hidden in texts that looks harmless?", "Characters can have several spellings, so I normalise to NFC before comparing or storing. Letters from other alphabets look identical, which allows imitation of user names. Characters for the writing direction can make a file ending appear different. Line breaks and control characters separate fields in logs, headers and CSV files. So user names and codes are checked with fullmatch against an allowlist, while real names keep nearly everything except control characters. Every text has a maximum length, and escaping happens at the output."],
+  ["t", "What is prompt injection, and how do you deal with it?", "If a language model processes foreign text, commands in it have the same rank as my own instruction, since both are one text for the model. There is no reliable separation as with SQL parameters, and filters do not find every wording. So I assume that the model can be steered. Its answer passes a gate that permits only expected values. It gets no rights beyond those of the person who wrote the text, and no access to secrets. Money, sending and deleting are decided by fixed rules or a person."],
+  ["t", "Your library for reading files has a security hole. Which layers help you?", "Quick updates come first, so I need to know which versions run where. I reduce the attack surface by allowing only the formats I need. The reading happens in a separate process or container without network, secrets and write access except for one folder, with limits for memory and time. So a break-in finds nothing worth having. Logs and alarms show crashes of this worker. The result it returns is checked again as foreign input. No single layer has to be perfect, which matters because each one has failed before."],
+  ["t", "A colleague suggests removing `<`, `'` and `;` from all input. What do you say?", "That destroys correct data: O’Brien, prices with a comparison sign, code examples. And it does not protect, since other characters are dangerous elsewhere: the equals sign in a spreadsheet, a line break in a header, a backslash or percent sign in other places. It also suggests that everything inside is safe, so escaping gets forgotten. Better is to store the text as it was entered, after normalising and limiting it, and to escape at each output with the tool made for that target. For codes and numbers an allowlist at the entrance is right."],
+  ["c", "A calculator that can do no more", "Write `evaluate(text, names)`: calculates formulas with numbers, names from `names`, `+ - * /`, brackets and a minus sign in front. Everything else raises `ValueError`, also: more than 100 characters, unknown names, division by zero, invalid formulas, True/False, texts, powers. Nothing of the text may be executed.", `def evaluate(text, names):
+    return eval(text, {"__builtins__": {}}, names)`, `assert evaluate("base * 0.9 + 2", {"base": 10}) == 11
+assert evaluate("-(a - 3) / 2", {"a": 7}) == -2
+assert evaluate(" 1 + 2 * 3 ", {}) == 7
+bad = ["a.__class__", "f(1)", "[1]", "2 ** 9", "x + 1", "1 / 0", "1 +", "", "True + 1", "'a' * 3", "a if a else 1", "a < 2",
+       "a[0]", "lambda: 1", "7 // 2", "~a", "(a := 5)", "1+" * 60 + "1", "1j", "__import__('os')"]
+for t in bad:
+    try: r = evaluate(t, {"a": 1})
+    except ValueError: pass
+    except Exception as e: assert False, f"{t}: {type(e).__name__} instead of ValueError"
+    else: assert False, f"{t} returned {r}"`, `import ast
+
+OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b,
+       ast.Mult: lambda a, b: a * b, ast.Div: lambda a, b: a / b}
+
+def evaluate(text, names):
+    if len(text) > 100:
+        raise ValueError("too long")
+    try:
+        tree = ast.parse(text.strip(), mode="eval")
+    except SyntaxError:
+        raise ValueError("not a formula") from None
+
+    def go(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return node.value
+        if isinstance(node, ast.Name) and node.id in names:
+            return names[node.id]
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -go(node.operand)
+        if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+            return OPS[type(node.op)](go(node.left), go(node.right))
+        raise ValueError(f"not allowed: {type(node).__name__}")
+
+    try:
+        return go(tree.body)
+    except (ZeroDivisionError, OverflowError):
+        raise ValueError("cannot be calculated") from None`],
+  ["c", "A gate for addresses", "Write `check(url, resolve)`. It returns `(ip, host, path)` or raises `ValueError`. Allowed: only `https`, no user name, port missing or 443, a host. `resolve(host)` gives a list of address texts; if the host is itself an address (also in square brackets), `resolve` is not called. All addresses must be public (`is_global`), an empty list is an error. The result is the first address. An empty path becomes `/`. `resolve` may be called at most once.", `from urllib.parse import urlsplit
+def check(url, resolve):
+    p = urlsplit(url)
+    return resolve(p.hostname)[0], p.hostname, p.path`, `calls = []
+dns = {"a.example": ["93.184.215.14", "1.1.1.1"], "mix.example": ["8.8.8.8", "10.0.0.5"], "none.example": []}
+def resolve(h): calls.append(h); return dns.get(h, [])
+assert check("https://a.example/x.jpg", resolve) == ("93.184.215.14", "a.example", "/x.jpg")
+assert calls == ["a.example"], "ask exactly once"
+assert check("https://A.example:443", resolve) == ("93.184.215.14", "a.example", "/")
+calls.clear()
+assert check("https://8.8.8.8/a", resolve) == ("8.8.8.8", "8.8.8.8", "/a") and calls == []
+assert check("https://[2606:4700::1111]/a", resolve)[0] == "2606:4700::1111"
+for bad in ("http://a.example/", "https://mix.example/", "https://none.example/", "https://10.0.0.5/", "https://127.0.0.1/", "https://[::1]/",
+            "https://u:p@a.example/", "https://a.example:8443/", "https://a.example:abc/", "https:///x", "ftp://a.example/", "https://169.254.169.254/", "a.example"):
+    try: r = check(bad, resolve)
+    except ValueError: pass
+    else: assert False, f"{bad} gave {r}"`, `from ipaddress import ip_address
+from urllib.parse import urlsplit
+
+def check(url, resolve):
+    p = urlsplit(url)
+    if p.scheme != "https" or p.username is not None or p.port not in (None, 443) or not p.hostname:
+        raise ValueError("only https, without user and port")
+    try:
+        addresses = [ip_address(p.hostname)]
+    except ValueError:
+        addresses = [ip_address(a) for a in resolve(p.hostname)]
+    if not addresses or not all(a.is_global for a in addresses):
+        raise ValueError("not a public address")
+    return str(addresses[0]), p.hostname, p.path or "/"`],
+  ["c", "Read strictly", "Write `strict_loads(raw, limit=1000)` for bytes: `ValueError` if there are more than `limit` bytes, if `NaN`, `Infinity` or `-Infinity` occurs, if an object has the same key twice (at any depth), or if it is not valid JSON. And write `take(data, fields)`: `fields` is a dict `{name: type}`; `data` must be a dict with exactly these keys, each value of exactly this type (True is no int!). It returns the dict, otherwise `ValueError`.", `import json
+def strict_loads(raw, limit=1000):
+    return json.loads(raw)
+def take(data, fields):
+    return {k: data[k] for k in fields}`, `assert strict_loads(b'{"a": [1, {"b": null}]}') == {"a": [1, {"b": None}]}
+for bad in (b'{"a": NaN}', b'[Infinity]', b'[-Infinity]', b'{"a": 1, "a": 2}', b'[{"x": {"a": 1, "a": 1}}]', b'{"a": ', b'\\xff', b'[' + b'1,' * 600 + b'1]'):
+    try: r = strict_loads(bad)
+    except ValueError: pass
+    else: assert False, bad[:30]
+assert strict_loads(b'"NaN"') == "NaN", "as a text it is fine"
+assert strict_loads(b'{"a": {"x": 1}, "b": {"x": 1}}')["b"] == {"x": 1}
+F = {"sku": str, "qty": int}
+assert take({"sku": "X", "qty": 2}, F) == {"sku": "X", "qty": 2}
+for bad in ({"sku": "X"}, {"sku": "X", "qty": 2, "admin": True}, {"sku": "X", "qty": True}, {"sku": 5, "qty": 2}, {"sku": "X", "qty": 2.0}, [1], None):
+    try: r = take(bad, F)
+    except ValueError: pass
+    else: assert False, bad`, `import json
+
+def _no_constant(name):
+    raise ValueError(f"{name} is not allowed")
+
+def _no_doubles(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("a key twice")
+    return data
+
+def strict_loads(raw, limit=1000):
+    if len(raw) > limit:
+        raise ValueError("too large")
+    return json.loads(raw, parse_constant=_no_constant, object_pairs_hook=_no_doubles)
+
+def take(data, fields):
+    if not isinstance(data, dict) or data.keys() != fields.keys():
+        raise ValueError("wrong fields")
+    for name, kind in fields.items():
+        if type(data[name]) is not kind:
+            raise ValueError(f"{name} has the wrong type")
+    return dict(data)`],
+],
+/* == end safe-input == */
 };
