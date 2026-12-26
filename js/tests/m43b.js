@@ -1419,4 +1419,325 @@ class Not(Rule):
         return self.message if self.rule.check_object(user, obj) is None else None`],
 ],
 /* == end drf-auth-permissions == */
+/* == django-caching == */
+'django-caching': [
+  ["m", "What should you do first when a page is slow?", ["Put `@cache_page` above the view","Look at the queries and repair them","Switch on Redis","Add more workers"], 1, "A cache hides an N+1 until the moment it is empty."],
+  ["m", "What does `cache.get(\"k\")` return if the entry has expired?", ["It raises `KeyError`","The old value","`None`","`False`"], 2, "And nothing is guaranteed: an entry may also be pushed out early."],
+  ["m", "What is wrong with `cache.get_or_set(\"k\", load(), 60)`?", ["`load()` runs each time, before the cache is asked","The timeout is too short","The key needs a prefix","`get_or_set` takes no function"], 0, "Pass the function itself: `get_or_set(\"k\", load, 60)`."],
+  ["m", "What is special about `cache.add`?", ["It adds two numbers","It extends the lifetime","It stores under a new version","It stores only if the key is free, and says so"], 3, "That makes it a simple lock."],
+  ["m", "Which requests does `cache_page` store?", ["All methods with status below 400","GET and HEAD, with status 200","Only those of logged-in users","Only those without a query string"], 1, "Streams and responses with `private`, `no-cache` or `no-store` are left out too."],
+  ["m", "What does the key of `cache_page` consist of?", ["Only the name of the view","Address and user","Address with query string, and the headers named in `Vary`","Time and address"], 2, "So `?utm=mail` gets an entry of its own."],
+  ["m", "Why can a price remain old although you emptied the Django cache?", ["The browser and the CDN keep the page, because of `max-age`","Django keeps a copy in the database","`cache.clear()` runs only at night","The session keeps it"], 0, "`cache_page` also sets the headers `Cache-Control` and `Expires`."],
+  ["m", "Why does `cache_page` hand Ada’s greeting to Ben?", ["Because sessions share a cookie","Because Redis is not encrypted","Because `Vary: Cookie` is not supported","Because `Vary: Cookie` is added only after the decorator has stored the page"], 3, "The session middleware sits further outside."],
+  ["m", "Where does `vary_on_cookie` have to stand?", ["Above `cache_page`","Below `cache_page`, nearer to the function","In `MIDDLEWARE`","In the template"], 1, "Only then does the decorator see the header when it stores."],
+  ["m", "In which order do the two cache middlewares stand?", ["Fetch at the top, Update at the bottom","Next to each other in the middle","Update at the top, Fetch at the bottom","The order does not matter"], 2, "Responses run upwards, so the upper one stores last, after all `Vary` headers are there."],
+  ["m", "What must follow the name in `{% cache 600 programme … %}`?", ["Every value on which the piece depends","The name of the view","The id of the session, always","The backend"], 0, "If the language is missing, all read the language of the first visitor."],
+  ["m", "When does a fragment also save the query?", ["Always","Never","Only with Redis","When the queryset is lazy and used only within the fragment"], 3, "With `list(...)` in the view it runs each time."],
+  ["m", "What is `VERSION` in the settings good for?", ["It chooses the version of Redis","Raising it makes all old entries unreachable, for example after a changed format","It counts the hits","It shows the browser a new page"], 1, "The version is part of every key."],
+  ["m", "Why should nobody else be able to write into your cache?", ["They could read the source code","It would become too full","Values are read with `pickle`, which can execute code","Django would stop"], 2, "Keep Redis in the inner network, with a password."],
+  ["m", "Why delete an entry instead of overwriting it with the new value?", ["With two simultaneous changes the slower one could write the older value last","`set` is slower","Overwriting is forbidden","The timeout would be lost"], 0, "After a delete the next reader fetches the truth from the database."],
+  ["m", "Why does the delete belong in `transaction.on_commit`?", ["It is faster there","Otherwise the transaction fails","The cache is locked until then","Before the commit another request can read the old row and store it again"], 3, "Then the old value stays for the full lifetime."],
+  ["m", "Which change does **not** trigger a `post_save` signal?", ["`play.save()`","`Play.objects.filter(…).update(price=20)`","`Play.objects.create(…)`","Saving in the admin"], 1, "That is why deleting in the service function is more reliable."],
+  ["m", "What is a stampede?", ["Too many keys in the cache","An attack on Redis","Many requests compute the same value at once, because it has just expired","Two caches with different values"], 2, "It hits the most popular pages, at the worst time."],
+  ["m", "What happens with `LocMemCache` and four workers when one deletes a key?", ["The other three keep their old value","All four delete it","The workers restart","An exception is raised"], 0, "Each process has its own memory."],
+  ["m", "What does `@condition(etag_func=…)` save if nothing has changed?", ["The request","The connection","The call of `etag_func`","The view and the body of the response"], 3, "The small function still runs; its answer is never too old."],
+  ["o", `data = {}
+def get_or_set(key, value):
+    if key not in data: data[key] = value() if callable(value) else value
+    return data[key]
+calls = []
+def load(): calls.append(1); return "plays"
+get_or_set("a", load()); get_or_set("a", load()); n = len(calls)
+get_or_set("b", load); get_or_set("b", load)
+print(n, len(calls))`, ["1 2","2 3","2 4","1 3"], 1, "With `load()` the work is done before the question."],
+  ["o", `class Cache:
+    def __init__(self): self.d, self.now = {}, 0
+    def set(self, k, v, t): self.d[k] = v, self.now + t
+    def get(self, k):
+        v, end = self.d.get(k, (None, 0))
+        return v if self.now < end else None
+c = Cache(); c.set("p", 18, 60); a = c.get("p")
+c.now = 59; b = c.get("p"); c.now = 60
+print(a, b, c.get("p"))`, ["18 18 18","18 None None","18 18 None","None 18 None"], 2, "At second 60 the entry is gone."],
+  ["o", `store = {}
+def page(path, cookie, vary):
+    key = path, cookie if vary else None
+    return store.setdefault(key, f"Hello {cookie}")
+print(page("/a", "Ada", False), page("/a", "Ben", False), page("/b", "Ada", True), page("/b", "Ben", True), sep=", ")`, ["Hello Ada, Hello Ada, Hello Ada, Hello Ben","Hello Ada, Hello Ben, Hello Ada, Hello Ben","Hello Ada, Hello Ada, Hello Ada, Hello Ada","Hello Ben, Hello Ben, Hello Ada, Hello Ben"], 0, "Without the cookie in the key both get the same entry."],
+  ["o", `cache, v = {}, 1
+def programme(lang):
+    key = f"programme:{v}:{lang}"
+    hit = key in cache
+    cache[key] = 1
+    return hit
+r = [programme("en"), programme("en"), programme("fr")]
+v += 1
+print(r, programme("en"), len(cache))`, ["[False, True, True] False 3","[False, True, False] True 2","[False, True, False] False 1","[False, True, False] False 3"], 3, "The new version makes both old entries unreachable, but they still lie there until they expire."],
+  ["o", `db, cache = {"p": 18}, {}
+def read(): return cache.setdefault("p", db["p"])
+read()
+cache.pop("p"); read(); db["p"] = 20
+early = read()
+db["p"] = 22; cache.pop("p")
+print(early, read())`, ["20 22","18 22","18 18","20 20"], 1, "In the first case somebody read between the delete and the change."],
+  ["o", `def stampede(rate, seconds): return round(rate * seconds)
+def lock(taken, key): return key not in taken and not taken.add(key)
+taken = set()
+print(stampede(200, 0.18), [lock(taken, "k") for _ in range(3)])`, ["36 [True, False, False]","36 [True, True, True]","1111 [True, False, False]","36 [False, True, True]"], 0, "Number of requests that arrive during one computation; with a lock only one computes."],
+  ["o", `hits, questions = {"play": 950, "search": 20}, {"play": 1000, "search": 1000}
+total = sum(hits.values()) / sum(questions.values())
+print(f"{total:.1%}", {k: f"{hits[k] / questions[k]:.0%}" for k in hits})`, ["97.0% {'play': '95%', 'search': '2%'}","48.5% {'play': '95%', 'search': '20%'}","48.5% {'play': '95%', 'search': '2%'}","48.5% {'play': '49%', 'search': '49%'}"], 2, "The average hides that the entries for the search are useless."],
+  ["o", `from django.conf import settings
+settings.configure()
+from django.core.cache import cache
+print(cache.add("k", None), cache.get("k", "default"), "k" in cache, cache.get("x", "default"))`, ["True default False default","False None True default","True default True default","True None True default"], 3, "A stored `None` is a value. Only the default shows whether something was there.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "KEY_PREFIX": "lantern", "VERSION": 3}})
+from django.core.cache import cache
+cache.set("p", 18)
+print(cache.make_key("p"), cache.get("p"), cache.get("p", version=4), cache.incr_version("p"), cache.get("p"))`, ["lantern:3:p 18 None 4 None","lantern:p:3 18 18 4 18","lantern:3:p 18 None 4 18","3:lantern:p 18 None 3 None"], 0, "With the new version the entry has moved; under version 3 there is nothing any more.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure()
+from django.core.cache import cache
+cache.set("n", 5)
+a = cache.incr("n"), cache.decr("n", 3)
+try: cache.incr("missing")
+except ValueError: b = "ValueError"
+print(a, b, cache.get_or_set("n", lambda: 99))`, ["(6, 2) ValueError 99","(6, 3) ValueError 3","(5, 3) ValueError 3","(6, 3) ValueError 99"], 1, "`incr` does not create a missing key. `get_or_set` finds the 3 and does not call the function.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(ALLOWED_HOSTS=["*"]); django.setup()
+from django.http import HttpResponse
+from django.test import RequestFactory
+from django.views.decorators.cache import cache_page
+n = 0
+@cache_page(60)
+def view(request):
+    global n; n += 1
+    return HttpResponse(str(n))
+f = RequestFactory()
+print([view(r).content.decode() for r in (f.get("/a"), f.get("/a"), f.get("/a?x=1"), f.post("/a"), f.get("/a"))])`, ["['1', '1', '1', '2', '1']","['1', '1', '2', '3', '3']","['1', '1', '2', '3', '1']","['1', '2', '3', '4', '5']"], 2, "The query string gives a new entry, a POST goes past the cache.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(ALLOWED_HOSTS=["*"]); django.setup()
+from django.http import HttpResponse
+from django.test import RequestFactory
+from django.views.decorators.cache import cache_page, never_cache
+from django.views.decorators.http import condition
+ran = []
+@condition(etag_func=lambda request: '"v7"')
+def view(request): ran.append(1); return HttpResponse("Hamlet")
+f = RequestFactory()
+r = [view(f.get("/", headers=h)).status_code for h in ({}, {"if-none-match": '"v7"'}, {"if-none-match": '"v6"'})]
+print(r, len(ran), "no-store" in never_cache(view)(f.get("/"))["Cache-Control"])`, ["[200, 200, 200] 3 True","[200, 304, 200] 3 True","[304, 304, 200] 1 False","[200, 304, 200] 2 True"], 3, "For the 304 the view does not run at all.", {"lib":"Django 6.1"}],
+  ["t", "How would you introduce caching into a slow Django site?", "First I measure and repair the queries, for a cache hides an N+1 only until it is empty. Then I look for what is read often and changes rarely. Public pages get cache_page with a short time, the shared part of personal pages a fragment, expensive values get_or_set. The backend is Redis, since several workers must see the same. For each entry I write down key, who makes it old, highest age and what happens if it is missing. Afterwards I watch the hit rate for each kind of key and test read, change, read."],
+  ["t", "Why can cache_page show one user the page of another, and what do you do?", "cache_page stores the response with a key made from the address and the headers named in Vary. The session middleware adds Vary: Cookie only on the way out, further outside than the decorator, so the page has already been stored without it. The first visitor’s page goes to everybody. I put vary_on_cookie inside, or better keep session and user out of cached views: shared part as a fragment, personal part separately, and never_cache or private for account pages. A test asks as two different users."],
+  ["t", "How do you keep a cached value correct when the data change?", "The code that changes the data deletes the entry after the commit, by transaction.on_commit, because before that another request could read the old row and store it again. I delete rather than overwrite, so that two changes cannot leave the older value. It happens in the service function, since update and bulk_create send no signals. If a row stands in many entries, I use a version or the time of change in the key, or a counter for the group. And every entry has a timeout as a net for what was forgotten."],
+  ["t", "What is a cache stampede, and how do you prevent it?", "When a popular entry expires, all requests that arrive during the computation find nothing and compute as well. At 200 requests per second and 180 milliseconds that is about 36 at once, and the load makes each of them slower. Against it: a lock by cache.add, so that one computes and the others get the old value, which I keep longer than it is fresh; scattered timeouts, so that many entries do not expire in the same second; or a periodic task which renews the entry before it expires."],
+  ["t", "Which backend do you choose, and what happens if it fails?", "In production Redis, or Memcached, because all workers and servers must share the entries. Local memory is separate per process: a delete reaches only one, and throttles count wrongly. It is fine for tests. The database cache fits rare, expensive values without a new service. If Redis fails, cache.get raises an exception, so I set short connection timeouts, decide whether to catch the error and compute, and find out in a load test whether the database survives with an empty cache."],
+  ["t", "What belongs in a cache key?", "Everything on which the value depends: id, language, currency, role, page, filters, and the version of the stored format. If something is missing, somebody gets a wrong answer, and tests that ask only once do not notice it. I build keys in small functions in one module. KEY_PREFIX separates sites and environments on one Redis, VERSION throws everything away when the format changes. Long or foreign input is hashed. And what does not influence the result, such as a tracking parameter, should not be in the key."],
+  ["t", "What is the difference between caching in Django and HTTP caching by headers?", "The Django cache lies on my server; I can delete it at any time, and the request reaches my application. HTTP caching happens in the browser and the CDN, controlled by Cache-Control; the request does not even arrive, which saves more, but I cannot take a stored page back from a browser. cache_page does both, as it also sets max-age. Conditional requests lie in between: the browser asks with If-None-Match, the server compares the ETag and answers 304 without a body, so the answer is always current."],
+  ["t", "When is a fragment better than caching the whole view?", "When the page is personal, but most of it is the same for all, for instance a greeting above a long programme. The fragment keeps the shared piece, everything outside is computed freshly. After the name I list all dependencies, such as month and language. The view still runs, so it only saves the query if the queryset is lazy and used just within the fragment. If the whole page is the same for everybody, cache_page is simpler and saves more, since the view does not run at all."],
+  ["t", "How do you test caching?", "For each cached thing two tests. The first reads, changes the data through the service, and reads again; the new value must be there, and since on_commit is involved, I run the callbacks in the test with captureOnCommitCallbacks or use a TransactionTestCase. The second asks as Ada and then as Ben, and in two languages, to find missing parts of the key. Before each test the cache is cleared, or tests influence each other. With assertNumQueries I show that the second read saves its queries."],
+  ["t", "When would you not cache at all?", "When the value changes as often as it is read, when it must always be exact, such as free seats at the moment of booking or an account balance, or when the hit rate would be low because every user asks something different. Also when a missing index or an N+1 is the real cause: then the repair is simpler and has no risk. Each cache is a second copy of the truth, with rules for expiry, for keys and for failure. If I cannot say who makes the entry old, I rather leave it, or take just a few seconds."],
+  ["c", "A cache with time and limits", "Write the class `Cache(clock, max_entries=3, timeout=300)`. `set(key, value, timeout=...)` stores; without the argument the default applies, `None` means for ever, `0` or less deletes the entry. `get(key, default=None)` returns the value or the default; an entry is gone exactly at `clock() >= end`. A stored `None` is a value. `add(key, value, timeout=...)` stores only if there is no valid entry, and returns `True` or `False`. `incr(key, delta=1)` keeps the expiry and raises `ValueError` if there is no valid entry. `get_or_set(key, default, timeout=...)` calls `default` if it can be called, and only if necessary. If more than `max_entries` are stored after a `set`, expired ones go first, then the ones not used for the longest time (`get` with a hit, `incr` and `set` count as use). `len(cache)` counts the valid ones.", `class Cache:
+    def __init__(self, clock, max_entries=3, timeout=300): self.clock, self.max, self.timeout, self.data = clock, max_entries, timeout, {}
+    def set(self, key, value, timeout=300): self.data[key] = value
+    def get(self, key, default=None): return self.data.get(key) or default
+    def add(self, key, value, timeout=300): self.set(key, value); return True
+    def get_or_set(self, key, default, timeout=300): return self.get(key) or default()
+    def __len__(self): return len(self.data)`, `now = 0
+c = Cache(lambda: now, 3, 100)
+c.set("a", 1); c.set("n", None, None); assert c.get("a") == 1 and c.get("n", "x") is None and c.get("z", "x") == "x" and len(c) == 2
+now = 99; assert c.get("a") == 1
+now = 100; assert c.get("a") is None and len(c) == 1 and c.get("n", "x") is None
+assert c.add("a", 5, 10) is True and c.add("a", 6, 10) is False and c.get("a") == 5 and c.add("n", 1) is False
+assert c.incr("a", 2) == 7; now = 110; assert c.get("a") is None, "incr does not extend the life"
+try: c.incr("a")
+except ValueError: pass
+else: raise AssertionError("missing key")
+calls = []
+def load(): calls.append(1); return 0
+assert c.get_or_set("f", load, 50) == 0 == c.get_or_set("f", load, 50) and len(calls) == 1 and c.get_or_set("g", 7) == 7
+c.set("g", 1, 0); assert c.get("g") is None
+c = Cache(lambda: now, 3, 100)
+for k in "abc": c.set(k, k)
+c.get("a"); c.get("nix"); c.set("d", "d"); assert [c.get(k) for k in "abcd"] == ["a", None, "c", "d"], "b was not used for the longest time"
+c = Cache(lambda: now, 2, 100); c.set("x", 1, None); c.set("y", 2, 5); now += 5; c.get("y"); c.set("z", 3); assert c.get("x") == 1 and c.get("z") == 3 and len(c) == 2`, `class Cache:
+    DEFAULT = object()
+    MISSING = object()
+
+    def __init__(self, clock, max_entries=3, timeout=300):
+        self.clock, self.max, self.timeout, self.data = clock, max_entries, timeout, {}
+
+    def _valid(self, key):
+        return key in self.data and (self.data[key][1] is None or self.clock() < self.data[key][1])
+
+    def _touch(self, key):
+        self.data[key] = self.data.pop(key)
+
+    def set(self, key, value, timeout=DEFAULT):
+        if timeout is self.DEFAULT:
+            timeout = self.timeout
+        self.data.pop(key, None)
+        if timeout is not None and timeout <= 0:
+            return
+        self.data[key] = value, None if timeout is None else self.clock() + timeout
+        if len(self.data) > self.max:
+            self.data = {k: v for k, v in self.data.items() if self._valid(k)}
+        while len(self.data) > self.max:
+            del self.data[next(iter(self.data))]
+
+    def get(self, key, default=None):
+        if not self._valid(key):
+            return default
+        self._touch(key)
+        return self.data[key][0]
+
+    def add(self, key, value, timeout=DEFAULT):
+        if self._valid(key):
+            return False
+        self.set(key, value, timeout)
+        return True
+
+    def incr(self, key, delta=1):
+        if not self._valid(key):
+            raise ValueError(key)
+        value, end = self.data[key]
+        self.data[key] = value + delta, end
+        self._touch(key)
+        return value + delta
+
+    def get_or_set(self, key, default, timeout=DEFAULT):
+        value = self.get(key, self.MISSING)
+        if value is self.MISSING:
+            value = default() if callable(default) else default
+            self.set(key, value, timeout)
+        return value
+
+    def __len__(self):
+        return sum(self._valid(k) for k in self.data)`],
+  ["c", "The page cache with Vary", "Write `cached(view, clock, seconds)`, which returns a function `(request) -> response`. A request is a dict with `method`, `path`, `query` (dict) and `headers` (lower-case names); a response is a dict with `status`, `body` and `headers` (with names such as `Vary` and `Cache-Control`). Only GET is stored and answered from the store, and only status 200 is kept. Do not store if `Cache-Control` contains `private`, `no-store` or `no-cache`, if `Vary` is `*`, or if the response sets a `Set-Cookie` while `Vary` contains `Cookie`. The key consists of path, the query independent of its order and the values of the headers in `Vary`, where a missing header is different from an empty one. Several variants of one address live side by side. A hit returns a **copy** with the additional header `Age` (whole seconds since storing) and does not call the view; an entry is gone exactly after `seconds`.", `def cached(view, clock, seconds):
+    store = {}
+    def answer(request):
+        if request["path"] not in store:
+            store[request["path"]] = view(request)
+        return store[request["path"]]
+    return answer`, `now, ran, extra = 0, [], {}
+def view(r):
+    ran.append(r["path"])
+    return {"status": 404 if r["path"] == "/no" else 200, "body": f"{len(ran)}", "headers": dict(extra)}
+def R(path="/", method="GET", query=None, **h): return {"method": method, "path": path, "query": query or {}, "headers": h}
+app = cached(view, lambda: now, 60)
+a = app(R()); assert a["body"] == "1" and "Age" not in a["headers"]
+now = 7.9; b = app(R()); assert b["body"] == "1" and b["headers"]["Age"] == 7 and len(ran) == 1
+b["body"] = "broken"; b["headers"]["X"] = 1; assert app(R())["body"] == "1" and "X" not in app(R())["headers"]
+assert app(R(query={"a": 1, "b": 2}))["body"] == "2" == app(R(query={"b": 2, "a": 1}))["body"] and app(R(query={"a": 1}))["body"] == "3"
+assert app(R(method="POST"))["body"] == "4" and app(R())["body"] == "1"
+now = 60; assert app(R())["body"] == "5"
+app(R("/no")); app(R("/no")); assert ran.count("/no") == 2, "only status 200"
+extra = {"Vary": "Cookie, Accept-Language"}; ran.clear()
+x = [app(R("/v", cookie=c))["body"] for c in "abab"]; assert x == ["1", "2", "1", "2"]
+assert app(R("/v"))["body"] == "3" and app(R("/v", cookie=""))["body"] == "4" and app(R("/v"))["body"] == "3", "missing is not empty"
+for i, bad in enumerate([{"Cache-Control": "max-age=5, Private"}, {"Cache-Control": "no-store"}, {"Vary": "*"}, {"Vary": "Cookie", "Set-Cookie": "s=1"}]):
+    extra = bad; ran.clear(); app(R(f"/{i}x")); app(R(f"/{i}x")); assert len(ran) == 2, bad
+extra = {"Set-Cookie": "s=1"}; ran.clear(); app(R("/s")); app(R("/s")); assert len(ran) == 1`, `from copy import deepcopy
+
+def cached(view, clock, seconds):
+    vary, store = {}, {}
+
+    def names(text):
+        return [part.strip().lower() for part in text.split(",") if part.strip()]
+
+    def key(request, headers):
+        return tuple((h, h in request["headers"], request["headers"].get(h)) for h in headers)
+
+    def answer(request):
+        if request["method"] != "GET":
+            return view(request)
+        address = request["path"], tuple(sorted(request["query"].items()))
+        full = address, key(request, vary.get(address, ()))
+        if full in store and clock() < store[full][1] + seconds:
+            response, since = store[full]
+            response = deepcopy(response)
+            response["headers"]["Age"] = int(clock() - since)
+            return response
+        response = view(request)
+        headers = response["headers"]
+        varies = names(headers.get("Vary", ""))
+        forbidden = {"private", "no-store", "no-cache"} & set(names(headers.get("Cache-Control", "")))
+        personal = "Set-Cookie" in headers and "cookie" in varies
+        if response["status"] == 200 and not forbidden and "*" not in varies and not personal:
+            vary[address] = tuple(sorted(varies))
+            store[address, key(request, vary[address])] = deepcopy(response), clock()
+        return response
+
+    return answer`],
+  ["c", "Old value and lock", "Write the class `Smooth(clock, fresh, keep)`. `get(key, compute)` returns the value. An entry is fresh for `fresh` seconds and is kept `keep` seconds (`keep > fresh`), both from the moment of storing. Fresh: return it. No longer fresh but still kept: if nobody is computing this key, compute it, store and return it; if somebody is computing it, return the **old** value. Nothing there: compute it; if somebody else is already computing it, raise `Busy`. “Somebody is computing” means that a call of `get` with the same key has not yet returned (in the test `compute` itself calls `get`). If `compute` raises an exception, the lock must be free again; if an old value is still kept, it is returned instead of the exception, and for 5 seconds from then on it counts as fresh, but never longer than it is kept. `stats` counts in a dict `hit`, `stale` (old value given out) and `computed` (successful).", `class Busy(Exception): pass
+
+class Smooth:
+    def __init__(self, clock, fresh, keep): self.clock, self.fresh, self.keep, self.data, self.stats = clock, fresh, keep, {}, {"hit": 0, "stale": 0, "computed": 0}
+    def get(self, key, compute):
+        if key not in self.data: self.data[key] = compute()
+        return self.data[key]`, `now = 0
+s = Smooth(lambda: now, 60, 120)
+def boom(): raise RuntimeError("db")
+assert s.get("k", lambda: 1) == 1 and s.get("k", lambda: 2) == 1 and s.stats == {"hit": 1, "stale": 0, "computed": 1}
+now = 60; seen = []
+def slow(): seen.append(s.get("k", lambda: 99)); return 2
+assert s.get("k", slow) == 2 and seen == [1] and s.stats == {"hit": 1, "stale": 1, "computed": 2}
+now = 119; assert s.get("k", boom) == 2 and s.stats["hit"] == 2
+now = 120; assert s.get("k", boom) == 2 and s.stats["stale"] == 2, "the old value instead of the error"
+now = 124; assert s.get("k", lambda: 3) == 2 and s.stats["hit"] == 3
+now = 125; assert s.get("k", lambda: 3) == 3
+now = 125 + 118; assert s.get("k", boom) == 3
+now = 125 + 120; seen.clear()
+try: s.get("k", boom)
+except RuntimeError: pass
+else: raise AssertionError("nothing kept any more")
+def nested():
+    try: s.get("k", lambda: 0)
+    except Busy: seen.append("busy")
+    return s.get("other", lambda: 7) + 1
+assert s.get("k", nested) == 8 and seen == ["busy"] and s.get("other", boom) == 7
+t = Smooth(lambda: now, 1, 2); assert t.get("n", lambda: None) is None and t.get("n", boom) is None, "None is a value"`, `class Busy(Exception): pass
+
+class Smooth:
+    def __init__(self, clock, fresh, keep):
+        self.clock, self.fresh, self.keep = clock, fresh, keep
+        self.data, self.running = {}, set()
+        self.stats = {"hit": 0, "stale": 0, "computed": 0}
+
+    def get(self, key, compute):
+        now = self.clock()
+        entry = self.data.get(key)
+        if entry and now >= entry["end"]:
+            entry = None
+        if entry and now < entry["fresh"]:
+            self.stats["hit"] += 1
+            return entry["value"]
+        if key in self.running:
+            if entry is None:
+                raise Busy(key)
+            return self._old(entry)
+        self.running.add(key)
+        try:
+            value = compute()
+        except Exception:
+            if entry is None:
+                raise
+            entry["fresh"] = min(self.clock() + 5, entry["end"])
+            return self._old(entry)
+        finally:
+            self.running.discard(key)
+        now = self.clock()
+        self.data[key] = {"value": value, "fresh": now + self.fresh, "end": now + self.keep}
+        self.stats["computed"] += 1
+        return value
+
+    def _old(self, entry):
+        self.stats["stale"] += 1
+        return entry["value"]`],
+],
+/* == end django-caching == */
 };

@@ -1359,4 +1359,229 @@ SIMPLE_JWT = {
   cheat: ["Authenticator: returns `(user, auth)`, `None` (not my kind) or raises `AuthenticationFailed`. `authenticate_header()` makes 401 possible.","Website: `SessionAuthentication` + `X-CSRFToken`. App, partner: opaque token, only `sha256` in the table, name, scopes, expiry.","JWT only if others check without your database: 5 minutes, refresh with rotation, asymmetric key. No withdrawal.","`has_permission` for each request, `has_object_permission` only by `get_object()` or `check_object_permissions()`.","Lists: `get_queryset()` limits the rows. Foreign ones then give 404.","Combine: `IsAuthenticated & (IsOwner | IsOffice)`; `message` is lost, and `IsOwner` alone lets lists through.","401: who are you? 403: known, not permitted. 404: does not exist for you.","Login view: throttle by address and account. A new password deletes all tokens. Table of callers × actions as a test."],
 }),
 /* == end drf-auth-permissions == */
+/* == django-caching == */
+'django-caching': lesson({
+  min: 36,
+  learn: ["Choose between caching a page, a piece of a page and a single value","Say which requests share an entry, and find the page that shows Ada’s name to Ben","Build keys that contain everything the value depends on","Keep the cache right when data change: delete, new key, or let it expire","Prevent a hundred workers from computing the same value at once","Choose the backend, and say what happens when it is empty or gone"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["page","Page cache","layers","whole responses"],["value","Values","box","get, set, get_or_set"],["key","Key","lock","what it depends on"],["fresh","Freshness","clock","expire, delete, version"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The programme page", h: "Why compute the same thing 10,000 times?", 
+      p: ["In December everybody looks at the programme of the Lantern Theatre. The page needs 14 queries and 180 milliseconds, and it is called 200 times a second. Yet it changes perhaps five times a day. So the server computes the same text again and again, and the database works for nothing. A **cache** keeps the result once computed, and gives it out until it is too old.",
+          "Django has one interface for this and four places to use it: the whole site, one view, a fragment of a template, a single value. The closer to the edge, the more you save, and the less you can distinguish. Before that comes a question that a cache does not answer: why is the page slow? Fourteen queries are often an N+1 that two lines repair. A cache in front of it hides the mistake until the moment it is empty."],
+      c: ["key","First repair the queries, then cache. The cache saves repetition, it does not heal slowness."], on: ["value"], o: {"mem":{"l":"The programme page","c":["200 calls per second × 14 queries","cached for 60 seconds","14 queries per minute"],"hl":[2]}},
+      f: [["value","mem","good","cached for 60 seconds"]], note: "from django.core.cache import cache", m: ["200 calls per second × 14 queries","cached for 60 seconds","14 queries per minute"] },
+    { tag: "THEORY", n: "The small interface", h: "What does the cache give back?", 
+      p: ["`cache.set(key, value, timeout)` stores, `cache.get(key)` fetches, and gives `None` if there is nothing. Nothing is guaranteed: the entry may have expired, been pushed out or never been there. Code must therefore work with an empty cache as well. Without a timeout an entry lives for 300 seconds, `timeout=None` means for ever, `timeout=0` means not at all.",
+          "Three helpers do in one step what would otherwise be two. `cache.add` stores only if the key is still free, and says whether it worked. `cache.incr` counts up without reading and writing separately. `cache.get_or_set(key, function, timeout)` fetches, or computes and stores. Pass the **function**, not its result: `get_or_set(\"k\", compute())` computes each time, before the cache is even asked. If `None` is a valid value, ask with a sentinel of your own: `cache.get(key, MISSING)`."],
+      c: ["key","`get` may always give nothing. Pass the function to `get_or_set`, not the result."], on: ["value"], o: {"mem":{"l":"The small interface","c":["get_or_set(\"plays\", load_plays(), 60)","load_plays() runs before the question","nothing saved"],"hl":[2]}},
+      f: [["value","mem","good","load_plays() runs before the question"]], note: "plays = cache.get_or_set(\"plays\", load_plays, timeout=60)", m: ["get_or_set(\"plays\", load_plays(), 60)","load_plays() runs before the question","nothing saved"] },
+    { tag: "THEORY", n: "A whole view", h: "What does cache_page keep?", 
+      p: ["`@cache_page(60)` above a view keeps the finished response for one minute: text, headers, everything. The next `GET` does not even enter the view. Only `GET` and `HEAD` are cached, only status 200, no streams. The key is a hash of the full address **with** the query string and of the headers that stand in `Vary`. `?page=2` has its own entry, and `?utm=mail` too, although the page is the same.",
+          "In addition the decorator writes `Cache-Control: max-age=60` and `Expires`. So the browser and a CDN on the way keep the page as well, and you cannot delete it there. Remember this when you say “I have emptied the cache, but the customer still sees the old price”. If you want only your server to keep it, set the headers separately, or cache the data and not the response."],
+      c: ["key","The key is address, query string and the `Vary` headers. Browsers keep the page too."], on: ["page"], o: {"mem":{"l":"A whole view","c":["/programme/?page=1 and /programme/?page=2","two addresses, two keys","two entries"],"hl":[2]}},
+      f: [["page","mem","good","two addresses, two keys"]], note: "@cache_page(60 * 5) def programme(request): …", m: ["/programme/?page=1 and /programme/?page=2","two addresses, two keys","two entries"], hub: [["rest","http-caching"]] },
+    { tag: "PROBLEM", n: "Hello Ada, says Ben’s page", h: "Who else gets this page?", 
+      p: ["The programme gets a line “Hello Ada” at the top. The view already carries `@cache_page(60)`. Ada calls it first, and for one minute **everybody** reads “Hello Ada”, with her number of bookings. But does Django not set `Vary: Cookie` as soon as the session is read? Yes, but the session middleware does so on the way out, and the decorator sits further inside. It has already stored the page, under a key without the cookie.",
+          "With `@vary_on_cookie` **below** `cache_page` the header is there in time, and each session gets its own entry. That is right, but saves almost nothing, since every visitor has a different cookie. Better separate: cache the shared part, and add the personal one afterwards, by a fragment or a small request of its own. Pages with personal data get `@never_cache` or `Cache-Control: private`. Then neither Django nor a CDN stores them."],
+      c: ["warn","`cache_page` above a view that reads the session gives one person’s page to all others."], bad: ["page"], o: {"mem":{"l":"Hello Ada, says Ben’s page","c":["Ada calls first","stored under a key without the cookie","Ben reads “Hello Ada”"],"hl":[2]}},
+      f: [["page","mem","bad","stored under a key without the cookie"]], note: "@cache_page(60) @vary_on_cookie def programme(request): …   # vary_on_cookie stands inside", m: ["Ada calls first","stored under a key without the cookie","Ben reads “Hello Ada”"] },
+    { tag: "CONCEPT", n: "The whole site", h: "When does the middleware pay off?", 
+      p: ["Two entries in `MIDDLEWARE` cache every page: `UpdateCacheMiddleware` right at the top and `FetchFromCacheMiddleware` right at the bottom. That looks the wrong way round, but it is correct: responses run from bottom to top, so the upper one sees the response last, after session and language have added their `Vary`. So the problem of the last step does not exist here. `CACHE_MIDDLEWARE_SECONDS` sets the time.",
+          "This fits sites on which everybody sees the same: a magazine, a manual. As soon as people log in, nearly every response carries `Vary: Cookie`, and the hit rate falls towards zero. A shop or a theatre with accounts does better with single views and fragments. And if the pages really are the same for all, a CDN in front of the server is even better: then the request does not reach Django at all. You control it by the same headers."],
+      c: ["key","Update at the top, Fetch at the bottom. Good only for sites where everybody sees the same."], on: ["page"], o: {"mem":{"l":"The whole site","c":["MIDDLEWARE = [Update…, Session…, …, Fetch…]","response passes Session first, then Update","Vary is already there"],"hl":[2]}},
+      f: [["page","mem","good","response passes Session first, then Update"]], note: "CACHE_MIDDLEWARE_SECONDS = 600; CACHE_MIDDLEWARE_KEY_PREFIX = \"lantern\"", m: ["MIDDLEWARE = [Update…, Session…, …, Fetch…]","response passes Session first, then Update","Vary is already there"], hub: [["rest","cdn-gateway-cache"]] },
+    { tag: "CONCEPT", n: "Fragments", h: "How do you cache half a page?", 
+      p: ["In the template `{% load cache %}` and then `{% cache 600 programme month %} … {% endcache %}`: the part in between is rendered once and kept for ten minutes. After the name come all the values on which the piece depends. The greeting stays outside and is always fresh. If the piece looks different for the box office, the role belongs in the list too. If it shows translated text, the language does.",
+          "But note what is saved. The view still runs, and if it has already fetched the list, only the rendering is gone. Querysets help here: they are lazy, so a queryset that is used **only** within the fragment is never evaluated on a hit. With `list(...)` in the view the query runs each time. From Python you reach the entry by `make_template_fragment_key(\"programme\", [month])`, and with it you can delete it."],
+      c: ["key","Name plus everything the piece depends on. Lazy querysets inside save the query too."], on: ["page"], o: {"mem":{"l":"Fragments","c":["{% cache 600 programme month %} with “Hello Ada” inside","month is the same for all","greeting for everybody"],"hl":[2]}},
+      f: [["page","mem","good","month is the same for all"]], note: "cache.delete(make_template_fragment_key(\"programme\", [\"2026-12\"]))", m: ["{% cache 600 programme month %} with “Hello Ada” inside","month is the same for all","greeting for everybody"] },
+    { tag: "THEORY", n: "The key", h: "What must be in it?", 
+      p: ["A key must contain **everything** the value depends on: id, language, currency, role, page, and the shape of the value itself. Whatever is missing gives somebody the wrong answer, and no test notices it, as long as it only asks once. Write keys in one place, as small functions, not as text spread over five files: `def play_key(pk, lang): return f\"play:{pk}:{lang}\"`.",
+          "Django puts something in front: `KEY_PREFIX:VERSION:key`. The prefix separates two sites, or staging and production, on the same Redis. The version lets you throw away everything at once after a new release: when the class of the stored object has changed, an old entry would otherwise break while being read. Values are stored with `pickle`, so whoever can write into your cache can run code in your process. Keep it in the inner network. And no user input goes unchecked into a key: hash it."],
+      c: ["key","Everything the value depends on belongs in the key. Prefix per site, version per format."], on: ["key"], o: {"mem":{"l":"The key","c":["key \"programme\" on a site in two languages","first visitor reads French","all read French for ten minutes"],"hl":[2]}},
+      f: [["key","mem","good","first visitor reads French"]], note: "CACHES = {\"default\": {…, \"KEY_PREFIX\": \"lantern\", \"VERSION\": 3}}", m: ["key \"programme\" on a site in two languages","first visitor reads French","all read French for ten minutes"] },
+    { tag: "CONCEPT", n: "Delete on change", h: "When may the entry go?", 
+      p: ["The simplest way to freshness is waiting: 60 seconds old is good enough for a programme. For the price it is not. Then the code that changes the data deletes the entry: `cache.delete(play_key(pk))`, and the next reader computes it again. Delete, do not overwrite: of two simultaneous changes the slower one could otherwise write the older value last.",
+          "The moment matters. If you delete **inside** the transaction, another request can read the old row before the commit and store it again, and then the old price stays for the full time. So use `transaction.on_commit(lambda: cache.delete(key))`. A signal `post_save` is a common place for it, but `queryset.update()` and `bulk_create` do not send one. If all changes go through one service function, delete there. And keep a timeout in any case: it repairs what you have forgotten."],
+      c: ["key","Delete after the commit, in the service function, and always with a timeout as a net."], on: ["fresh"], o: {"mem":{"l":"Delete on change","c":["delete before the commit","another request reads the old row and stores it","old price for an hour"],"hl":[2]}},
+      f: [["fresh","mem","good","another request reads the old row and stores it"]], note: "transaction.on_commit(lambda: cache.delete(play_key(play.pk)))", m: ["delete before the commit","another request reads the old row and stores it","old price for an hour"], hub: [["sql","isolation-levels"]] },
+    { tag: "THEORY", n: "A new key instead", h: "Can you do without deleting?", 
+      p: ["Often one row stands in many entries: Hamlet is in the programme for December, on the page of its author, in the search, in three languages. To delete them all, you would have to know them all. The other way is to put a **version into the key**: `f\"play:{pk}:{play.changed.timestamp()}\"` or the time of the last change. If the row changes, the key changes, and nobody ever asks for the old entry again. It expires unnoticed.",
+          "For groups a counter does it: `v = cache.get_or_set(\"programme:v\", 1, None)` and then keys such as `programme:{v}:{month}:{lang}`. One `cache.incr(\"programme:v\")` makes all entries of the group unreachable. That costs one more question per read, but no list of keys. If the counter itself is pushed out, it must not begin at 1 again, or old entries come back to life. So start it with the current time."],
+      c: ["key","A changed value gets a new key. A counter makes a whole group old in one step."], on: ["fresh"], o: {"mem":{"l":"A new key instead","c":["programme:7:2026-12:en, …:fr, …:de","incr(\"programme:v\") → 8","all three are never asked again"],"hl":[2]}},
+      f: [["fresh","mem","good","incr(\"programme:v\") → 8"]], note: "v = cache.get_or_set(\"programme:v\", lambda: time.time_ns(), None)", m: ["programme:7:2026-12:en, …:fr, …:de","incr(\"programme:v\") → 8","all three are never asked again"] },
+    { tag: "PROBLEM", n: "All at once", h: "What happens the moment it expires?", 
+      p: ["The entry expires at 20:00:00, and 200 requests a second arrive. All find nothing, all compute, 180 milliseconds long, 36 at the same time. The database, already under load, becomes slower, so even more pile up. This is a **stampede**, and it hits exactly the most popular pages. `get_or_set` does not protect against it: between asking and storing there is the whole computation.",
+          "Three remedies. A **lock** with `cache.add(key + \":lock\", 1, 10)`: only one gets `True` and computes, the others take the old value or wait briefly. For that the old value has to be kept longer than it is fresh, so store the time in it. Second, **scatter**: `timeout=300 + random.randint(0, 60)`, so that 500 entries from the same minute do not all expire together. Third, compute **in advance**: a task renews the entry every minute, and no visitor ever waits."],
+      c: ["warn","On expiry everybody computes at once. One may compute, the others take the old value."], bad: ["fresh"], o: {"mem":{"l":"All at once","c":["200 requests per second, 180 ms each","nobody finds an entry","36 computations at the same time"],"hl":[2]}},
+      f: [["fresh","mem","bad","nobody finds an entry"]], note: "if cache.add(f\"{key}:lock\", 1, timeout=10): …   # only one gets True", m: ["200 requests per second, 180 ms each","nobody finds an entry","36 computations at the same time"] },
+    { tag: "TRADE-OFF", n: "The backend", h: "Where do the entries lie?", 
+      p: ["The default is **local memory** (`LocMemCache`): very fast, but each worker process has its own. With four workers there are four truths, a `delete` hits only one of them, and a throttle counts to four times the limit. Fine for development and tests. **Redis** and **Memcached** are shared by all processes and servers, at a price of a trip through the network, about half a millisecond. Redis is the usual choice, built into Django since 4.0.",
+          "The **database cache** needs no new service, but a query per question, so it is useful only for expensive values. `DummyCache` stores nothing, which is practical in development. And the failure: if Redis is gone, `cache.get` raises an exception, and the site is down because of a mere accelerator. Set short timeouts for the connection, decide whether to catch the error, and test beforehand whether the database survives without the cache."],
+      c: ["key","Local memory per process, Redis for all. Decide what happens when it fails."], on: ["value"], o: {"mem":{"l":"The backend","c":["4 workers with LocMemCache, delete in one","three still have the old value","the price jumps back and forth"],"hl":[2]}},
+      f: [["value","mem","good","three still have the old value"]], note: "\"BACKEND\": \"django.core.cache.backends.redis.RedisCache\", \"LOCATION\": \"redis://10.0.0.5:6379/1\"", m: ["4 workers with LocMemCache, delete in one","three still have the old value","the price jumps back and forth"] },
+    { tag: "CASE", n: "Not modified", h: "Can you save without storing?", 
+      p: ["There is a way without a cache on the server: the **conditional request**. The response carries `ETag` or `Last-Modified`, the browser asks next time “still the same?”, and you answer 304 without a body. `@condition(etag_func=…, last_modified_func=…)` asks your small function **before** the view. One query for the time of the last change instead of fourteen, and the answer is never too old. The price is that a request still comes in.",
+          "Finally measure, or you believe in a cache that nobody uses. The **hit rate** is hits divided by questions. Below about half, an entry is rarely worth its risk. Ask the rate per kind of key, since an average hides the bad ones. And write a test for each cached thing that does these three steps: read, change, read again. A second one asks as Ada and then as Ben. These two find nearly all mistakes in this lesson."],
+      c: ["key","`@condition` saves work without old data. Measure the hit rate, test read–change–read."], on: ["fresh"], o: {"mem":{"l":"Not modified","c":["If-None-Match: \"v7\"","etag_func gives \"v7\", the view does not run","304, no body"],"hl":[2]}},
+      f: [["fresh","mem","good","etag_func gives \"v7\", the view does not run"]], note: "@condition(etag_func=lambda request, pk: f'\"{play_version(pk)}\"')", m: ["If-None-Match: \"v7\"","etag_func gives \"v7\", the view does not run","304, no body"], hub: [["rest","conditional-requests"]] },
+    { tag: "RECAP", n: "Kept, but right", h: "What do you take along?", 
+      p: ["A cache saves repetition. You can keep the whole page, a fragment or a value, and the interface stays the same: `get`, `set`, `add`, `get_or_set`. The question is never how to store, but **for whom** the entry holds and **until when**. The key answers the first: everything on which the value depends. Expiry, deleting after the commit or a new key answer the second.",
+          "Say for each entry four things before you write it: what is in the key, who makes it old, how old it may be at most, and what happens if it is missing. If you cannot answer the second, take a short time. Sixty seconds on a page with 200 calls per second already save nearly everything, and nobody has to delete anything. The next lesson moves the work itself: away from the request, into a task in the background."],
+      c: ["key","Key, freshness, highest age, behaviour when empty: four answers for each entry."], on: ["fresh"], o: {"mem":{"l":"Kept, but right","c":["programme, 60 seconds","12,000 calls, computed once","at most a minute old"],"hl":[2]}},
+      f: [["fresh","mem","good","12,000 calls, computed once"]], note: "cache_page(60) for all the same · fragment for the shared part · get_or_set for a value", m: ["programme, 60 seconds","12,000 calls, computed once","at most a minute old"],
+      table: [["Level","Fits","Danger"],["site middleware","everybody sees the same","logged-in users: no hits"],["cache_page","public view","reads the session: page of another person"],["{% cache %}","shared part of a personal page","a dependency missing in the list"],["get_or_set","one expensive value","stampede on expiry"],["@condition","always fresh, saves the body","a request each time"],["LocMemCache","development, tests","one per process"],["Redis","several workers and servers","what if it is gone?"]] },
+  ],
+  code: { title: 'PYTHON', name: "leak_and_keys.py", lib: "Django 6.1", src: `# Real caches of Django: address, Vary, the leaked greeting, a fragment, versions and a conditional request
+import django
+from django.conf import settings
+settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], SECRET_KEY="k" * 50, SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies",
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "KEY_PREFIX": "lantern", "VERSION": 3}},
+    MIDDLEWARE=["django.contrib.sessions.middleware.SessionMiddleware"], TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.core.cache import cache
+from django.core.cache.utils import make_template_fragment_key
+from django.http import HttpResponse
+from django.template import engines
+from django.test import Client
+from django.urls import path
+from django.views.decorators.cache import cache_page
+from django.views.decorators.http import condition
+from django.views.decorators.vary import vary_on_cookie
+
+runs, version = [], {"play": 7}
+def login(request): request.session["name"] = request.GET["name"]; return HttpResponse("in")
+def programme(request): runs.append("programme"); return HttpResponse("December: Hamlet, Medea")
+def hello(request): return HttpResponse(f"Hello {request.session.get('name', 'stranger')}")
+@condition(etag_func=lambda request: f'"v{version["play"]}"')
+def play(request): runs.append("play"); return HttpResponse("Hamlet, 18 €")
+urlpatterns = [path("login/", login), path("programme/", cache_page(60)(programme)), path("leak/", cache_page(60)(hello)),
+               path("right/", cache_page(60)(vary_on_cookie(hello))), path("play/", play)]
+
+ada, ben = Client(), Client(); ada.get("/login/?name=Ada"); ben.get("/login/?name=Ben")
+r = ada.get("/programme/"); ben.get("/programme/"); print("two visitors, view ran:", len(runs), "|", r["Cache-Control"])
+ben.get("/programme/?utm=mail"); print("with ?utm=mail:", len(runs)); runs.clear()
+for page in ("leak", "right"): print(f"{page}:", *[c.get(f"/{page}/").content.decode() for c in (ada, ben)], sep=" · ")
+
+print("key:", cache.make_key("play:1:en"), "| get_or_set:", cache.get_or_set("play:1:en", lambda: "Hamlet"), cache.get("play:1:en", version=2))
+print("add:", cache.add("lock", 1, 10), cache.add("lock", 1, 10), "| get:", cache.get("nix"), "| timeout 0:", cache.set("now", 1, 0), cache.get("now"))
+template = engines["django"].from_string("{% load cache %}Hello {{ name }}: {% cache 600 programme month %}{{ plays|join:', ' }}{% endcache %}")
+def lazy(): runs.append("query"); return ["Hamlet", "Medea"]
+for name in ("Ada", "Ben"): print("fragment:", template.render({"name": name, "month": "2026-12", "plays": lazy}))
+cache.delete(make_template_fragment_key("programme", ["2026-12"])); template.render({"name": "Cem", "month": "2026-12", "plays": lazy})
+print("queries for 3 pages and 1 delete:", len(runs)); runs.clear()
+
+first = ada.get("/play/"); again = ada.get("/play/", headers={"if-none-match": first["ETag"]}); version["play"] = 8
+later = ada.get("/play/", headers={"if-none-match": first["ETag"]})
+print("condition:", first.status_code, first["ETag"], again.status_code, again.content, later.status_code, later["ETag"], "| view ran:", len(runs))`, out: `two visitors, view ran: 1 | max-age=60
+with ?utm=mail: 2
+leak: · Hello Ada · Hello Ada
+right: · Hello Ada · Hello Ben
+key: lantern:3:play:1:en | get_or_set: Hamlet None
+add: True False | get: None | timeout 0: None None
+fragment: Hello Ada: Hamlet, Medea
+fragment: Hello Ben: Hamlet, Medea
+queries for 3 pages and 1 delete: 2
+condition: 200 "v7" 304 b'' 200 "v8" | view ran: 2
+` },
+  codes: [{ title: 'PYTHON', name: "stampede.py", src: `# Expiry, a stampede and three remedies, with a clock of our own (standard library)
+import random
+class Cache:
+    def __init__(self): self.now, self.data = 0.0, {}
+    def get(self, key, default=None):
+        value, end = self.data.get(key, (default, float("inf")))
+        return value if self.now < end else default
+    def set(self, key, value, timeout): self.data[key] = value, self.now + timeout
+    def add(self, key, value, timeout): free = self.get(key) is None; free and self.set(key, value, timeout); return free
+    def incr(self, key): value, end = self.data[key]; self.data[key] = value + 1, end; return value + 1
+
+def simulate(ask, seconds=130, step=0.005, work=0.18):
+    """200 requests per second; whoever finds nothing computes for 0.18 s and only then stores."""
+    cache, running, computed, most, stale = Cache(), [], 0, 0, 0
+    for i in range(int(seconds / step)):
+        cache.now = i * step
+        for end, store in [r for r in running if r[0] <= cache.now]: store(cache); running.remove((end, store))
+        kind, store = ask(cache)
+        if kind == "compute": running.append((cache.now + work, store)); computed += 1; most = max(most, len(running))
+        stale += kind == "stale"
+    return f"computed {computed:3}, at once {most:2}, old answers {stale}"
+
+def plain(cache): return ("hit", None) if cache.get("k") else ("compute", lambda c: c.set("k", "page", 60))
+def locked(cache):                                                    # fresh for 60 s, kept for 120 s
+    entry = cache.get("k")
+    if entry and cache.now < entry[1]: return "hit", None
+    if cache.add("k:lock", 1, 10): return "compute", lambda c: c.set("k", ("page", c.now + 60), 120)
+    return ("stale" if entry else "wait"), None
+print("get_or_set:", simulate(plain)); print("lock + old:", simulate(locked))
+
+random.seed(4)
+def peak(timeouts): ends = [int(t) for t in timeouts]; return max(ends.count(s) for s in set(ends))
+print("500 entries, most expiries in one second: same timeout", peak([300] * 500), "| scattered", peak([300 + random.random() * 60 for _ in range(500)]))
+
+cache, queries = Cache(), []
+def programme(month, lang):
+    key = f"programme:{cache.get('v')}:{month}:{lang}"
+    if (value := cache.get(key)) is None: queries.append(key); cache.set(key, value := f"{month} {lang}", 600)
+    return value
+cache.set("v", 7, float("inf"))
+for _ in range(2): [programme("12", lang) for lang in ("en", "fr", "de")]
+print("six reads:", len(queries), "queries"); cache.incr("v")
+programme("12", "fr"); print("after incr:", queries[-1], "| entries kept:", len(cache.data))
+
+db, price = {"price": 18}, Cache()                                    # delete before or after the commit
+def read():
+    if price.get("p") is None: price.set("p", db["price"], 3600)
+    return price.get("p")
+def change(new, before):
+    if before: price.data.pop("p", None); read(); db["price"] = new   # another request reads between delete and commit
+    else: db["price"] = new; price.data.pop("p", None)
+read(); change(20, before=True); print("deleted before the commit:", read(), end=" | ")
+change(22, before=False); print("after the commit:", read())`, out: `get_or_set: computed 109, at once 37, old answers 0
+lock + old: computed   3, at once  1, old answers 70
+500 entries, most expiries in one second: same timeout 500 | scattered 17
+six reads: 3 queries
+after incr: programme:8:12:fr | entries kept: 5
+deleted before the commit: 18 | after the commit: 22
+` }, { title: 'PYTHON', name: "caches.py", norun: true, src: `# config/settings/base.py
+CACHES = {"default": {
+    "BACKEND": "django.core.cache.backends.redis.RedisCache",
+    "LOCATION": os.environ["REDIS_URL"],
+    "KEY_PREFIX": "lantern", "VERSION": 3, "TIMEOUT": 300,             # VERSION: raise it when a stored format changes
+    "OPTIONS": {"socket_connect_timeout": 0.2, "socket_timeout": 0.2}}}
+
+# box_office/caching.py: all keys in one place
+def play_key(pk, lang): return f"play:{pk}:{lang}"
+def programme_version(): return cache.get_or_set("programme:v", time.time_ns, None)
+def programme_key(month, lang): return f"programme:{programme_version()}:{month}:{lang}"
+
+# box_office/services.py: who changes the data makes the entries old
+@transaction.atomic
+def change_price(*, play, price):
+    play.price = price
+    play.save(update_fields=["price"])
+    transaction.on_commit(partial(forget_play, play.pk))              # not before the commit
+
+def forget_play(pk):
+    cache.delete_many([play_key(pk, lang) for lang, _ in settings.LANGUAGES])
+    try:
+        cache.incr("programme:v")
+    except ValueError:                                                # the counter has been pushed out
+        pass                                                          # the next reader starts a new one
+
+# box_office/views.py
+@cache_page(60)
+def programme(request, month): ...                                    # no session, no user in here
+
+@never_cache
+@login_required
+def my_bookings(request): ...
+
+# {% load cache %}Hello {{ user.first_name }}
+# {% cache 600 programme month LANGUAGE_CODE %}{% for show in shows %}…{% endfor %}{% endcache %}` }],
+  quiz: [["A view with @cache_page(60) greets the user by name. What happens?",["Each user gets their own page, since the session sets Vary: Cookie","Everybody reads the name of whoever came first","Django refuses to cache it"],1,"The session middleware adds the header only after the decorator has stored the page."],["Where do you delete the entry after changing a price?",["Before save(), so that nobody reads it","In transaction.on_commit()","Nowhere, save() does it"],1,"Before the commit another request can still read the old row and store it again."],["Four workers use LocMemCache, and one calls cache.delete(). What do the visitors see?",["The new value everywhere","Sometimes the new and sometimes the old value","An exception"],1,"Each process has its own memory. Several workers need a shared cache such as Redis."]],
+  cheat: ["`cache.get(key, default)`, `set(key, value, timeout)`, `add` (only if free), `incr`, `get_or_set(key, function, timeout)`. Default 300 s, `None` for ever, `0` not at all.","`@cache_page(60)`: GET/HEAD, status 200; key = address + query string + `Vary` headers. The browser keeps it too.","Never `cache_page` above a view that reads session or user. `@vary_on_cookie` inside, or `@never_cache`.","`{% cache 600 name dependency … %}`; delete with `make_template_fragment_key(\"name\", [dependency])`.","Key: everything the value depends on. `KEY_PREFIX` per site, `VERSION` per format.","Change: `transaction.on_commit(lambda: cache.delete(key))`, or a new key by version, time or counter. Always a timeout too.","Stampede: lock with `cache.add`, hand out the old value, scatter the timeouts, or compute in advance.","LocMem is per process, Redis for all. `@condition(etag_func=…)` → 304. Test: read, change, read; Ada, then Ben."],
+}),
+/* == end django-caching == */
 };
