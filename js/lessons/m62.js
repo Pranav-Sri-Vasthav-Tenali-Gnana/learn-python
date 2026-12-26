@@ -1600,4 +1600,300 @@ return { allowed and 1 or 0, tostring(allowed and 0 or (cost - tokens) / rate) }
   cheat: ["`check(key) -> Decision(allowed, retry_after)`; HTTP: 429 with `Retry-After`.","Fixed window: one counter; twice the limit at the border.","Sliding log: deque of times; exact, memory per request.","Sliding counter: `previous * (1 - elapsed/window) + current`.","Token bucket: `min(capacity, tokens + elapsed * rate)`; rate = average, capacity = burst.","Clock from outside (`time.monotonic`), a lock around read-calculate-write, throw away full buckets.","asyncio: `await asyncio.sleep`; reserve a place, so each one sleeps once.","Several servers: `INCR` + `EXPIRE` or a Lua script; decide between fail open and fail closed."],
 }),
 /* == end py-lld-rate-limiter == */
+/* == py-lld-task-scheduler == */
+'py-lld-task-scheduler': lesson({
+  min: 38,
+  learn: ["Keep the next due job on top with a heap","Sleep exactly as long as needed, and wake up early","Repeat jobs without drifting and without piling up","Calculate the next time of a cron line","Retry with growing pauses, and give up properly","Separate the clock thread from the workers"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["api","Your program","bolt","at, every, cancel"],["heap","Heap","layers","the next one on top"],["loop","Clock thread","clock","sleeps until it is due"],["pool","Workers","gear","run the jobs"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Every morning at seven", h: "What does a scheduler promise?", 
+      p: ["A shop wants a report every morning at 07:00, a reminder one hour after an order, and every 30 seconds a look at the supplier’s stock. All of this is “do this later”, and `time.sleep` in a loop does not get you far with it: while it sleeps for one job it cannot see the others. A scheduler takes jobs with a time, sleeps until the next one is due, starts it, and sleeps again. It is what stands behind cron, Celery beat and APScheduler.",
+          "The interviewer looks for three things here. Do you find the next job quickly, even with a hundred thousand of them? Does the scheduler wake up in time if, while it sleeps until 07:00, somebody adds a job for 06:15? And does one slow or broken job hold up all the others? Each of the three has a clear answer: a heap, a condition variable, a pool of workers. Ask beforehand whether jobs must survive a restart, since that changes a great deal."],
+      c: ["key","Three questions: what is next, who wakes me earlier, and what does a slow job hold up?"], on: ["api"], o: {"mem":{"l":"Every morning at seven","c":["sleeping until 07:00, new job for 06:15","wake up, look again","sleep until 06:15"],"hl":[2]}},
+      f: [["api","mem","good","wake up, look again"]], note: "scheduler.at(when, job); scheduler.every(30, job); scheduler.cancel(id)", m: ["sleeping until 07:00, new job for 06:15","wake up, look again","sleep until 06:15"] },
+    { tag: "CONCEPT", n: "The next one on top", h: "Why a heap and not a sorted list?", 
+      p: ["The scheduler has just one question, again and again: which job is due first? A heap answers it with `heap[0]` at once, and adding and removing cost about log n steps, 17 for a hundred thousand jobs. Sorting the list anew after each new job would be far more work, and searching through it for the smallest each time as well. `heapq` works on a normal list, so nothing needs to be installed.",
+          "An entry is a tuple `(when, number, job)`. The number counts upwards and has two purposes. If two jobs are due at the same time, Python would go on comparing with the job, and functions cannot be compared: `TypeError`. And with the number, jobs of the same time run in the order in which they were added, which is what everybody expects. The times are seconds on a clock that never jumps, `time.monotonic()`, and only cron jobs need the clock on the wall."],
+      c: ["key","Tuples `(when, number, job)` in `heapq`. The number prevents comparing jobs and keeps the order."], on: ["heap"], o: {"mem":{"l":"The next one on top","c":["two jobs at 07:00 without a number","Python compares the functions","TypeError"],"hl":[2]}},
+      f: [["heap","mem","good","Python compares the functions"]], note: "heapq.heappush(heap, (when, next(numbers), job))", m: ["two jobs at 07:00 without a number","Python compares the functions","TypeError"] },
+    { tag: "SOLUTION", n: "Cancelling", h: "How do you remove from the middle of a heap?", 
+      p: ["The customer cancels the order, so the reminder has to go. It is somewhere in the middle of the heap. Searching for it costs n steps, and after removing it the heap has to be repaired. The usual way is not to remove it at all: mark the job as cancelled, and when it comes to the top, throw it away. This is called *lazy deletion*. Cancelling costs one step then, and the scheduler has one more `if`.",
+          "The disadvantage: cancelled jobs remain in memory until their time comes. With reminders for next year, of which 90 % are cancelled, that adds up. Then count them, and if more than half of the heap is dead, build it anew: a list of the living ones and `heapify`, which takes n steps. The dict from id to job is needed in any case for `cancel(id)`. Take the job out of the dict when it is done, or that dict grows without end in place of the heap."],
+      c: ["key","Cancel means mark. Throw it away when it reaches the top. Rebuild if half are dead."], on: ["heap"], o: {"mem":{"l":"Cancelling","c":["100,000 jobs, cancel one","set a mark","one step, the heap stays as it is"],"hl":[2]}},
+      f: [["heap","mem","good","set a mark"]], note: "while heap and heap[0][2].cancelled: heapq.heappop(heap)", m: ["100,000 jobs, cancel one","set a mark","one step, the heap stays as it is"] },
+    { tag: "SOLUTION", n: "Sleep and be woken", h: "How long does the clock thread sleep?", 
+      p: ["Until the first job is due: `heap[0][0] - now`. If there is none, without an end. But not with `time.sleep`, because nobody can interrupt that. `Condition.wait(timeout)` does both, it sleeps at most so long, and wakes up at once when somebody calls `notify`. So `at()` puts the job into the heap under the lock and calls `notify`, and the clock thread wakes up, looks at the heap again and calculates a new time to sleep. The same call wakes it up for `stop()`.",
+          "After waking up it may not assume anything. Perhaps the time is up, perhaps there is a new first job, perhaps it woke up for no reason, which is allowed. So a loop that begins each time from the top: throw away cancelled ones, look at the first one, due or not. This is the pattern from the concurrency module, wait in a loop with a condition. Whoever writes a loop with `sleep(0.1)` here has a scheduler that wakes up ten times a second for nothing, and is late nevertheless."],
+      c: ["key","`condition.wait(timeout=until the next one)`, and `notify` with each new job. Then look anew."], on: ["loop"], o: {"mem":{"l":"Sleep and be woken","c":["wait(until 07:00)","at(06:15) calls notify","wait(until 06:15)"],"hl":[2]}},
+      f: [["loop","mem","good","at(06:15) calls notify"]], note: "self._wake.wait(timeout=heap[0][0] - now if heap else None)", m: ["wait(until 07:00)","at(06:15) calls notify","wait(until 06:15)"] },
+    { tag: "CONCEPT", n: "Every 30 seconds", h: "From when are 30 seconds counted?", 
+      p: ["There are two meanings, and you must ask. *Fixed rate*: at 0, 30, 60, 90, whatever the job takes. The next time is the *planned* time plus 30. *Fixed delay*: 30 seconds of rest after the end of each run. The next time is the *end* plus 30. If you calculate the first one with “now plus 30”, a little is added each time, 20 milliseconds perhaps, and after a day the job runs a minute late. That is called drift, and it comes from the wrong starting point.",
+          "The fixed rate has a trap of its own. If the job takes 45 seconds but should run every 30, runs pile up. And if the computer was asleep for an hour, 120 runs are due at once. Nobody wants that. The usual rule: at most one run of the same job at a time, and missed ones are combined into one. So skip ahead to the next planned time in the future: 0, 30, 60 are missed, now it is 70, so one run now and then at 90."],
+      c: ["key","Rate: planned time + 30. Delay: end + 30. Combine missed runs, never two at the same time."], on: ["loop"], o: {"mem":{"l":"Every 30 seconds","c":["planned 0, 30, 60, the computer slept until 70","one run in place of three","next at 90"],"hl":[2]}},
+      f: [["loop","mem","good","one run in place of three"]], note: "when += interval * max(1, math.ceil((now - when) / interval))", m: ["planned 0, 30, 60, the computer slept until 70","one run in place of three","next at 90"] },
+    { tag: "CODE", n: "Cron lines", h: "When is “0 7 * * 1-5” next?", 
+      p: ["Five fields: minute, hour, day, month, weekday. `*` means each, `1-5` a range, `*/15` every fifteenth, `8,12` a list. Turn each field into a set of numbers, `0 7 * * 1-5` becomes `{0}`, `{7}`, all, all, `{1,2,3,4,5}`. Then a time matches if each of its parts is in the set. And the next time? The simplest way: go forward minute by minute until it matches. A year has 525,600 minutes, that is less than a second, and most lines match within a day.",
+          "Quicker is jumping: if the month does not match, go to the first of the next month, if the day does not match, to the next midnight, if the hour does not match, to the next full hour. Two traps for the discussion. In cron Sunday is 0 *and* 7, and in Python Monday is 0. And if both day and weekday are given, one of them is enough, not both. Also: what is 02:30 on the night when the clocks go forward? This time does not exist. Calculate in UTC or say what you do."],
+      c: ["key","Each field becomes a set. Move forward until all match: next month, next day, next hour, next minute."], on: ["loop"], o: {"mem":{"l":"Cron lines","c":["Friday 07:01, line 0 7 * * 1-5","Saturday and Sunday do not match","Monday 07:00"],"hl":[2]}},
+      f: [["loop","mem","good","Saturday and Sunday do not match"]], note: "ok = t.minute in minutes and t.hour in hours and day_ok(t)", m: ["Friday 07:01, line 0 7 * * 1-5","Saturday and Sunday do not match","Monday 07:00"] },
+    { tag: "PROBLEM", n: "The slow job", h: "What does one job hold up?", 
+      p: ["If the clock thread runs the jobs itself, a report of ten minutes blocks everything: the reminders of these ten minutes come too late, all of them. So the clock thread should only do one thing, watch the time and hand out. The jobs are run by workers, a `ThreadPoolExecutor` with, say, eight threads. The clock thread calls `submit` and is ready for the next one at once. In asyncio it is a task per job, and for heavy calculation it is processes.",
+          "Now there is a new question: what if all eight are busy? The queue in front of them grows, and the jobs start late, but the clock is still right. Measure this: the time between “due” and “started” is the most important number of a scheduler. If it grows, there are too few workers or one kind of job takes them all. Then give slow jobs a pool of their own, so that a hundred reports do not keep a single reminder waiting."],
+      c: ["warn","The clock thread must never run a job itself. It only watches the time and hands out."], bad: ["pool"], o: {"mem":{"l":"The slow job","c":["a report of 10 minutes in the clock thread","everything else waits","10 minutes late"],"hl":[2]}},
+      f: [["pool","mem","bad","everything else waits"]], note: "pool.submit(self._run, job)      # back at once, the clock goes on", m: ["a report of 10 minutes in the clock thread","everything else waits","10 minutes late"] },
+    { tag: "CODE", n: "Try again", h: "What happens if a job fails?", 
+      p: ["A job raises an exception. In a thread nobody sees it, the pool puts it into the future, and if nobody asks for the result, it is gone. So `_run` catches it, records it and decides. Try again after a pause, and the pause grows: 1, 2, 4, 8 seconds, with an upper limit. A server that is just restarting is not helped if you knock every second. A bit of chance on top, *jitter*, prevents a thousand jobs that failed together from coming back together.",
+          "The retry is nothing special: put the same job into the heap once more, with a later time and a higher number of attempts. The heap already does everything else. After, say, five attempts it is over. Then the job must not simply disappear: put it into a list of failed ones, that is called *dead letter*, and report it. And say one sentence about it: whoever repeats jobs may run one twice, so a job must be written so that twice does no harm. You know the word for this from the cinema: idempotent."],
+      c: ["key","A retry is the same job again with a later time: base × 2ⁿ, a limit, some chance. After that the list of failed ones."], on: ["pool"], o: {"mem":{"l":"Try again","c":["attempt 3 fails","now + 4 s ± chance","back into the heap, attempts = 3"],"hl":[2]}},
+      f: [["pool","mem","good","now + 4 s ± chance"]], note: "delay = min(cap, base * 2 ** (attempt - 1)) * random.uniform(0.5, 1.5)", m: ["attempt 3 fails","now + 4 s ± chance","back into the heap, attempts = 3"] },
+    { tag: "PROBLEM", n: "Closing time", h: "What happens to jobs when you stop?", 
+      p: ["A new version is to be installed, and the scheduler must stop. Three kinds of job are in it now: those that are running, those that are due and waiting for a worker, and those that are due later. For the running ones one waits, up to a limit, since half a report is worse than none. The waiting ones may still be done or given back. The later ones stay where they are, in the table, or are lost if there is only the heap. Decide this for each kind, and write it into the documentation of `stop()`.",
+          "The order matters: first take nothing new, then wake up and end the clock thread, then let the workers finish. In the other order the clock thread hands jobs to a pool that is already closed, and that gives a `RuntimeError`. Daemon threads look like a quick way out, because the program simply ends. But they are cut off in the middle of a line, with a file half written. For a scheduler that is hardly ever right."],
+      c: ["warn","Stop in this order: accept nothing new, wake and join the clock thread, let the workers finish."], bad: ["loop"], o: {"mem":{"l":"Closing time","c":["running · waiting · later","finish · finish or give back · keep in the table","no half-finished work"],"hl":[2]}},
+      f: [["loop","mem","bad","finish · finish or give back · keep in the table"]], note: "self._thread.join(); self._pool.shutdown(wait=True)", m: ["running · waiting · later","finish · finish or give back · keep in the table","no half-finished work"] },
+    { tag: "CASE", n: "After the restart", h: "Which jobs survive?", 
+      p: ["The heap is in memory. If the program ends, all reminders are gone. For regular jobs from the configuration that does not matter, they are calculated anew at the start. For “one hour after the order” it matters. Then the jobs go into a table: id, when, name of the function, arguments as JSON, attempts, state. A function cannot be stored, only its name, so there is a dict from name to function. The heap becomes `SELECT … WHERE run_at <= now ORDER BY run_at LIMIT 10` with an index on `run_at`.",
+          "And with that the next question is answered too: several schedulers side by side. Two of them see the same due job. As with the cinema seat, one `UPDATE` with a condition decides who gets it, or `SELECT … FOR UPDATE SKIP LOCKED` in PostgreSQL. The worker enters “mine until 07:05”, and if it dies, the job is free again after this time. So a job runs *at least* once. “Exactly once” does not exist here, and saying so is worth more than any promise."],
+      c: ["key","To survive a restart: a table with an index on `run_at`. Several schedulers: claim with a lease. At least once."], on: ["heap"], o: {"mem":{"l":"After the restart","c":["worker dies in the middle","the lease runs out at 07:05","another one takes the job"],"hl":[2]}},
+      f: [["heap","mem","good","the lease runs out at 07:05"]], note: "UPDATE job SET owner = ?, lease = ? WHERE id = ? AND (owner IS NULL OR lease < ?)", m: ["worker dies in the middle","the lease runs out at 07:05","another one takes the job"] },
+    { tag: "TRADE-OFF", n: "Own or ready-made", h: "What does Python already have?", 
+      p: ["In the standard library there is `sched`, a small scheduler with a heap: `enter(delay, priority, action)` and `run()`. It has no workers, and one job at a time runs in the calling thread. `threading.Timer` is one thread per job, good for a handful. In asyncio the event loop itself is a scheduler: `loop.call_later(30, f)`, and inside there is a heap of times, just like yours. For a program that already uses asyncio, a small task with a loop and `asyncio.sleep` is often enough.",
+          "For more there are finished programs: APScheduler inside your process, with cron lines and storage in a database, Celery beat, which puts jobs into a queue for many workers, and cron or the timers of the platform, which start a whole program. In the interview you build it yourself, but one sentence at the end is good: “In a real project I would first check whether cron or a queue is enough.” Your own scheduler is one more thing that somebody has to look after at three in the morning."],
+      c: ["key","Standard library: `sched`, `Timer`, `loop.call_later`. Real projects: cron, APScheduler, Celery beat."], on: ["api"], o: {"mem":{"l":"Own or ready-made","c":["one report per night","does it need a library?","cron and a script are enough"],"hl":[2]}},
+      f: [["api","mem","good","does it need a library?"]], note: "loop.call_later(30, check_stock)      # the event loop has a heap inside", m: ["one report per night","does it need a library?","cron and a script are enough"] },
+    { tag: "INTERVIEW", n: "What is judged", h: "How do you test a scheduler?", 
+      p: ["Again without waiting. Separate the thinking from the sleeping: `run_due(now)` runs everything that is due and returns when the next one is due. This part has no thread and no clock, and nearly all tests go there: order, same time, cancelling, repeating without drift, missed runs, retry pauses. The thread around it has only five lines, and one test is enough for it: a job far away, then a near one, and the near one must run soon.",
+          "Points are lost with one thread per job (`threading.Timer` for a hundred thousand jobs), with a loop that sleeps for a second each time, with jobs that run under the lock, so that `cancel` has to wait, and with exceptions that end the clock thread. The last one is the nastiest: one broken job, and from then on nothing runs any more, without a message. Say what happens at the end, too: `stop()` wakes the thread up, lets running jobs finish and joins."],
+      c: ["key","`run_due(now)` without a thread can be tested. The thread around it only sleeps and calls it."], on: ["loop"], o: {"mem":{"l":"What is judged","c":["run_due(100)","runs all that are due up to 100","returns 130, the next time"],"hl":[2]}},
+      f: [["loop","mem","good","runs all that are due up to 100"]], note: "assert s.run_due(100) == 130; assert log == [\"a\", \"b\"]", m: ["run_due(100)","runs all that are due up to 100","returns 130, the next time"] },
+    { tag: "RECAP", n: "07:00:00", h: "What do you keep?", 
+      p: ["A heap with `(when, number, job)` knows what is next. A condition variable sleeps until then and wakes up earlier when something new comes. Cancelling only marks. Repeating is calculated from the planned time, and missed runs are combined. Workers run the jobs, the clock thread never does. A failed job goes back into the heap with a growing pause, and in the end into the list of failed ones. For a restart there is a table, and then the promise is: at least once.",
+          "Not everything that should happen later has a time, though. “When an order is paid, send the email, book the stock and inform the warehouse” has an event in place of a clock. Then nobody asks when, but who is interested. That is the next lesson: an event bus, where the one who reports something does not know who is listening. And there too you will meet the question what happens if one of the listeners fails."],
+      c: ["key","Heap, condition, workers. Planned time as the base, growing pauses, at least once."], on: ["loop"], o: {"mem":{"l":"07:00:00","c":["when is something due?","heap[0]","sleep until then, or be woken"],"hl":[2]}},
+      f: [["loop","mem","good","heap[0]"]], note: "pop → submit → (error?) push again later", m: ["when is something due?","heap[0]","sleep until then, or be woken"],
+      table: [["Question","Answer"],["what is next?","`heap[0]`"],["something earlier comes in?","`notify` wakes the clock thread"],["cancel?","mark, throw away at the top"],["slow job?","workers, never in the clock thread"],["job fails?","same job, later time, a limit"],["restart?","table and lease, at least once"]] },
+  ],
+  code: { title: 'PYTHON', name: "scheduler.py", src: `import heapq
+import math
+from dataclasses import dataclass, field
+from itertools import count
+from typing import Callable
+
+@dataclass
+class Job:
+    name: str
+    run: Callable
+    interval: float | None = None
+    attempt: int = 1
+    planned: float = 0.0
+    cancelled: bool = field(default=False, repr=False)
+
+class Scheduler:
+    """Only the thinking: no thread, no clock. run_due(now) returns the time of the next job."""
+    def __init__(self, base=1, cap=60, attempts=3):
+        self._heap, self._numbers = [], count()
+        self.base, self.cap, self.attempts = base, cap, attempts
+        self.failed, self.log = [], []
+
+    def _push(self, when, job):
+        heapq.heappush(self._heap, (when, next(self._numbers), job))     # the number: no comparing of jobs
+        return job
+
+    def at(self, when, name, run):
+        return self._push(when, Job(name, run, planned=when))
+
+    def every(self, interval, name, run, start=0):
+        return self._push(start, Job(name, run, interval, planned=start))
+
+    def cancel(self, job):
+        job.cancelled = True                                             # thrown away when it is on top
+
+    def run_due(self, now):
+        while self._heap:
+            when, _, job = self._heap[0]
+            if job.cancelled:
+                heapq.heappop(self._heap)
+            elif when > now:
+                return when
+            else:
+                heapq.heappop(self._heap)
+                self._run(job, now)
+        return None
+
+    def _run(self, job, now):
+        try:
+            job.run()
+            self.log.append(f"{now}:{job.name}")
+        except Exception as error:                                       # one broken job must not stop the others
+            self.log.append(f"{now}:{job.name}!")
+            if job.attempt < self.attempts:
+                pause = min(self.cap, self.base * 2 ** (job.attempt - 1))
+                job.attempt += 1
+                self._push(now + pause, job)
+                return
+            self.failed.append((job.name, repr(error)))
+        if job.interval is not None:
+            missed = max(1, math.floor((now - job.planned) / job.interval) + 1)
+            job.planned += missed * job.interval                         # from the planned time: no drift
+            job.attempt = 1
+            self._push(job.planned, job)
+
+nothing = lambda: None
+s = Scheduler()
+s.at(70, "report", nothing)
+s.at(10, "a", nothing)
+s.at(10, "b", nothing)
+reminder = s.at(40, "reminder", nothing)
+s.cancel(reminder)
+print("next at", s.run_due(0), "| then", s.run_due(10), "| log", s.log)
+print("the end:", s.run_due(100), s.log)
+
+s = Scheduler()
+s.every(30, "stock", nothing)
+for now in (0, 30.2, 60.1, 90.4):
+    print("next", s.run_due(now), end=", ")
+print("asleep until 310:", s.run_due(310), "|", len(s.log), "runs")
+
+calls = []
+def shaky():
+    calls.append(1)
+    if len(calls) < 3:
+        raise ConnectionError("no answer")
+def broken():
+    raise ValueError("wrong address")
+s = Scheduler()
+s.at(0, "shaky", shaky)
+s.at(0, "broken", broken)
+now = 0
+while now is not None:
+    now = s.run_due(now)
+print(s.log)
+print("failed for good:", s.failed)`, out: `next at 10 | then 70 | log ['10:a', '10:b']
+the end: None ['10:a', '10:b', '100:report']
+next 30, next 60, next 90, next 120, asleep until 310: 330 | 5 runs
+['0:shaky!', '0:broken!', '1:shaky!', '1:broken!', '3:shaky', '3:broken!']
+failed for good: [('broken', "ValueError('wrong address')")]
+` },
+  codes: [{ title: 'PYTHON', name: "cron.py", src: `from datetime import datetime, timedelta
+
+LIMITS = (0, 59), (0, 23), (1, 31), (1, 12), (0, 7)
+
+def parse(line):
+    fields = line.split()
+    if len(fields) != 5:
+        raise ValueError(f"5 fields expected: {line!r}")
+    sets = []
+    for text, (low, high) in zip(fields, LIMITS):
+        numbers = set()
+        for part in text.split(","):
+            span, _, step = part.partition("/")
+            if span == "*":
+                a, b = low, high
+            else:
+                a, _, b = span.partition("-")
+                a, b = int(a), int(b or (high if step else a))
+            if not low <= a <= b <= high:
+                raise ValueError(f"{part!r} is not within {low}-{high}")
+            numbers.update(range(a, b + 1, int(step or 1)))
+        sets.append(numbers)
+    if 7 in sets[4]:
+        sets[4].add(0)                                   # Sunday is 0 and 7
+    return sets, fields[2] != "*" and fields[4] != "*"   # both given: one of them is enough
+
+def next_time(line, after):
+    (minutes, hours, days, months, weekdays), either = parse(line)
+    t = after.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    for _ in range(10_000):
+        day, weekday = t.day in days, t.isoweekday() % 7 in weekdays
+        midnight = t.replace(hour=0, minute=0)
+        if t.month not in months:
+            t = (midnight.replace(day=1) + timedelta(days=32)).replace(day=1)
+        elif not ((day or weekday) if either else (day and weekday)):
+            t = midnight + timedelta(days=1)
+        elif t.hour not in hours:
+            t = t.replace(minute=0) + timedelta(hours=1)
+        elif t.minute not in minutes:
+            t += timedelta(minutes=1)
+        else:
+            return t
+    raise ValueError(f"never: {line!r}")
+
+friday = datetime(2026, 12, 25, 7, 1)
+for line in ("0 7 * * 1-5", "*/15 * * * *", "30 8,18 * * *", "0 0 1 */3 *", "0 12 13 * 5", "0 0 29 2 *"):
+    t = next_time(line, friday)
+    print(f"{line:15} {t:%a %Y-%m-%d %H:%M}")
+for wrong in ("0 0 31 2 *", "61 * * * *", "* * *"):
+    try:
+        next_time(wrong, friday)
+    except ValueError as e:
+        print("error:", e)`, out: `0 7 * * 1-5     Mon 2026-12-28 07:00
+*/15 * * * *    Fri 2026-12-25 07:15
+30 8,18 * * *   Fri 2026-12-25 08:30
+0 0 1 */3 *     Fri 2027-01-01 00:00
+0 12 13 * 5     Fri 2026-12-25 12:00
+0 0 29 2 *      Tue 2028-02-29 00:00
+error: never: '0 0 31 2 *'
+error: '61' is not within 0-59
+error: 5 fields expected: '* * *'
+` }, { title: 'PYTHON', name: "clock_and_workers.py", local: "starts threads", src: `import heapq
+import time
+from concurrent.futures import ThreadPoolExecutor
+from itertools import count
+from threading import Condition, Event, Thread
+
+class Clock:
+    """The thread sleeps until the next job is due. Workers run it."""
+    def __init__(self, workers=4):
+        self._heap, self._numbers, self._wake = [], count(), Condition()
+        self._pool, self._stopped = ThreadPoolExecutor(workers), False
+        self.errors = []
+        self._thread = Thread(target=self._loop)
+        self._thread.start()
+
+    def after(self, seconds, job, *args):
+        with self._wake:
+            heapq.heappush(self._heap, (time.monotonic() + seconds, next(self._numbers), job, args))
+            self._wake.notify()                                  # perhaps this one is earlier
+
+    def _loop(self):
+        with self._wake:
+            while not self._stopped:
+                now = time.monotonic()
+                if self._heap and self._heap[0][0] <= now:
+                    _, _, job, args = heapq.heappop(self._heap)
+                    self._pool.submit(self._run, job, args)      # hand out, never run it here
+                else:
+                    self._wake.wait(self._heap[0][0] - now if self._heap else None)
+
+    def _run(self, job, args):
+        try:
+            job(*args)
+        except Exception as e:
+            self.errors.append(repr(e))
+
+    def stop(self):
+        with self._wake:
+            self._stopped = True
+            self._wake.notify()
+        self._thread.join()
+        self._pool.shutdown()                                    # running jobs may finish
+
+clock, log, done = Clock(), [], Event()
+start = time.monotonic()
+clock.after(3600, log.append, "in an hour")                      # the thread now sleeps for an hour
+clock.after(0.02, lambda: 1 / 0)                                 # a broken job
+clock.after(0.03, lambda: (time.sleep(0.4), log.append("slow report")))
+clock.after(0.06, log.append, "reminder")
+clock.after(0.09, done.set)
+print("woken early:", done.wait(5) and time.monotonic() - start < 5)
+clock.stop()
+print(log, clock.errors)`, out: `woken early: True
+['reminder', 'slow report'] ["ZeroDivisionError('division by zero')"]
+` }],
+  quiz: [["Why does an entry in the heap contain a counting number between time and job?",["For statistics","With equal times Python would otherwise compare the jobs, and the order would be lost","heapq needs three values"],1,"Functions cannot be compared: TypeError. And the first one added should run first."],["The clock thread sleeps until 07:00. A job for 06:15 comes in. What wakes it up?",["notify on the condition it is waiting for","Nothing, it comes too late","A second thread that checks each second"],0,"That is why it uses Condition.wait(timeout) and not time.sleep."],["A job should run every 30 seconds without drifting. What is the next time?",["now + 30","end of the run + 30","planned time + 30"],2,"With “now” a small delay is added each time."]],
+  cheat: ["Heap of `(when, number, job)`; the next one is `heap[0]`, push and pop take log n steps.","Cancel: mark it, throw it away at the top; rebuild with `heapify` when half are dead.","Clock thread: `condition.wait(timeout)`; `notify` with each new job and on stop.","Fixed rate: planned + interval; fixed delay: end + interval; combine missed runs.","cron: each field is a set; Sunday 0 and 7; day and weekday given: one is enough.","Workers run jobs, the clock thread never does; catch every exception.","Retry: `min(cap, base * 2**(n-1))` plus chance, back into the heap; in the end dead letter.","Restart: table with an index on `run_at`, claim with a lease; at least once → idempotent jobs."],
+}),
+/* == end py-lld-task-scheduler == */
 };
