@@ -1209,4 +1209,381 @@ assert plan({**L, "containers": 1, "workers": 1}, {"x": (55, 1000, "sync")})["th
     return {"pool": pool, "needed": needed, "threads": max(40, total), "problems": problems}`],
 ],
 /* == end sync-async-threadpool == */
+/* == fastapi-large-apps == */
+'fastapi-large-apps': [
+  ["m", "What structure does FastAPI prescribe for large applications?", ["Apps as in Django","One file per route","None, you have to draw the lines yourself","Folders `routers`, `models`, `services`"], 2, "That is freedom and a task at the same time."],
+  ["m", "What is the advantage of packages by topic over folders by kind?", ["A change to one topic stays in one folder","Fewer files","Faster imports","FastAPI finds the routes by itself"], 0, "What changes together lies together."],
+  ["m", "What is the “door” of a package?", ["Its first route","The few functions and types that others may use","The file `main.py`","The database connection"], 1, "Behind it you can rebuild everything without asking anybody."],
+  ["m", "In which direction may imports go within a topic?", ["data → service → route","In all directions","service → route → data","route → service → data"], 3, "The service knows no HTTP, the data layer no rules."],
+  ["m", "Why should a service not raise an `HTTPException`?", ["Because it also runs without HTTP, for instance in a worker","Because it is slower","Because FastAPI forbids it","Because it cannot be imported there"], 0, "It raises errors of the domain, and the edge translates them."],
+  ["m", "`bookings` and `payments` import each other. Which of these only hides the problem?", ["The common part goes into a third package","One side announces an event","The import is moved into a function","What is needed is passed as an argument"], 2, "The knot remains: neither can be understood alone."],
+  ["m", "What is the main advantage of `create_app(settings)`?", ["The app answers faster","Nothing happens at import, and each test gets a fresh app with its own settings","Routers are not needed any more","The documentation gets shorter"], 1, "`lifespan` opens the connections when it really starts."],
+  ["m", "What happens to an exception handler that is registered after the first request?", ["It holds at once","It replaces all others","The server starts again","It has no effect, for the chain has already been built"], 3, "So register everything within the factory."],
+  ["m", "In which order do dependencies run that are given at the app, at `include_router`, at the router and at the route?", ["From outside in: app, include, router, route","From inside out","In alphabetical order","All at the same time"], 0, "So a whole area can be protected in one place."],
+  ["m", "How does `app.mount(\"/admin\", other)` differ from `include_router`?", ["There is no difference","It is faster","The mounted app is on its own: own middleware, handlers and documentation","It works only with files"], 2, "Dependencies of the outer app do not hold inside."],
+  ["m", "When should a missing setting be noticed?", ["When it is used for the first time","At the start, together with all other errors","In the nightly report","Never, there is a default"], 1, "Then the new version does not start, and the old one goes on running."],
+  ["m", "Which default is dangerous?", ["`debug: bool = False`","`pool_size: int = 15`","`send_mails: bool = False`","`database_url: str = \"postgresql://localhost/dev\"`"], 3, "If the variable is missing in production, it silently writes to the wrong place."],
+  ["m", "What is better than `if settings.env == \"production\": send()`?", ["`if settings.send_mails: send()`","`if not debug: send()`","`if os.environ[\"ENV\"] == \"production\": send()`","A second branch in Git"], 0, "Ask for the property. A new environment then only needs values."],
+  ["m", "Where is `SeatTaken` turned into a 409?", ["In the service","In each route by `try`","In one exception handler at the edge","In the database"], 2, "One table from the error to the status is enough."],
+  ["m", "Who may commit?", ["Every function that writes","One place that spans the whole action of the user","The data layer","Only middleware"], 1, "Otherwise there are half bookings after an error."],
+  ["m", "What does an outbox solve?", ["It makes mails faster","It replaces the database","It prevents double delivery","An event is written in the same transaction as the change and so cannot get lost"], 3, "A worker delivers it, perhaps twice; listeners must cope with that."],
+  ["m", "What do events between topics achieve?", ["The topic that announces something need not know its listeners","They run faster than function calls","They replace transactions","They make tests unnecessary"], 0, "The direction of the dependency is turned round."],
+  ["m", "What is doubled for a second version of the interface?", ["The database","The services","Routes and models at the edge","Everything"], 2, "Both call the same service."],
+  ["m", "What do you need before you can switch v1 off?", ["A new domain","A counter that shows who still uses it","A major version of FastAPI","A second database"], 1, "Together with `deprecated=True` and a `Sunset` header."],
+  ["m", "What is a good reason to take a service out of a monolith?", ["It is modern","The application has more than fifty routes","Imports form a circle","One part needs a completely different size or a team that delivers independently"], 3, "Without clear lines you would only get a distributed knot."],
+  ["o", `import ast
+source = "import os\\nfrom app.shows import x\\ndef f():\\n    from app.payments.tables import Row\\n"
+found = []
+for n in ast.walk(ast.parse(source)):
+    if isinstance(n, ast.Import): found += [a.name for a in n.names]
+    elif isinstance(n, ast.ImportFrom): found.append(n.module)
+print(sorted(found))`, ["['app.shows', 'os']","['app.shows.x', 'app.payments.tables.Row', 'os']","['app.payments.tables', 'app.shows', 'os']","['app.payments', 'app.shows', 'os']"], 2, "`ast.walk` goes into functions too, so hidden imports are found as well."],
+  ["o", `class DomainError(Exception): status = 400
+class Conflict(DomainError): status = 409
+class SeatTaken(Conflict): pass
+handlers = {DomainError: "domain", Conflict: "conflict", Exception: "500"}
+def handler(e): return next(handlers[c] for c in type(e).__mro__ if c in handlers)
+print(handler(SeatTaken()), SeatTaken.status, handler(KeyError()), handler(DomainError()))`, ["conflict 409 500 domain","domain 409 500 domain","500 409 500 500","conflict 400 500 domain"], 0, "Starlette also looks along the `__mro__` for the nearest handler."],
+  ["o", `listeners = {}
+def on(kind, f): listeners.setdefault(kind, []).append(f)
+def publish(kind, x):
+    for f in listeners.get(kind, []): f(x)
+log = []
+on("booked", lambda x: log.append(f"mail{x}"))
+on("booked", lambda x: x > 1 and publish("many", x))
+on("many", lambda x: log.append(f"discount{x}"))
+publish("booked", 1); publish("booked", 2); publish("lost", 3)
+print(log)`, ["['mail1', 'mail2']","['mail1', 'discount1', 'mail2', 'discount2']","['mail1', 'mail2', 'discount2', 'lost3']","['mail1', 'mail2', 'discount2']"], 3, "Listeners may announce something themselves. An event without a listener vanishes silently."],
+  ["o", `class Secret(str):
+    def __repr__(self): return "***"
+    __str__ = __repr__
+s = Secret("abc")
+print(s, f"{s}", [s], len(s), s + "", s == "abc")`, ["abc abc [abc] 3 abc True","*** *** [***] 3 *** True","*** *** [***] 3 abc True","*** abc [***] 3 abc False"], 2, "The sum is an ordinary text again. That is why `SecretStr` is no `str` and needs `.get_secret_value()`."],
+  ["o", `env = {"DEBUG": "False", "PORT": "8000"}
+debug = bool(env.get("DEBUG", ""))
+port = env.get("PORT") or 80
+truth = env.get("DEBUG", "").lower() in ("1", "true", "yes")
+print(debug, type(port).__name__, truth)`, ["False int False","True str False","False str False","True int True"], 1, "Every text that is not empty is true. This is the reason for typed settings."],
+  ["o", `db, pending = [], []
+def take_seat(): pending.append("seat")
+def invoice(fail): 
+    if fail: raise ValueError
+    pending.append("invoice")
+def action(fail):
+    try: take_seat(); invoice(fail)
+    except ValueError: pending.clear(); return "rolled back"
+    db.extend(pending); pending.clear(); return "committed"
+print(action(True), db, action(False), db)`, ["rolled back ['seat', 'invoice'] committed ['seat', 'invoice']","rolled back [] committed ['seat', 'invoice']","rolled back ['seat'] committed ['seat', 'seat', 'invoice']","committed ['seat'] committed ['seat', 'invoice']"], 0, "`print` shows the same list twice, after both calls. The first action itself has left nothing behind."],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.testclient import TestClient
+log = []
+def d(n): return Depends(lambda: log.append(n))
+r = APIRouter(dependencies=[d("router")])
+@r.get("/x", dependencies=[d("route")])
+def x(): log.append("fn")
+app = FastAPI(dependencies=[d("app")])
+app.include_router(r, prefix="/v1", dependencies=[d("include")])
+TestClient(app).get("/v1/x"); print(*log)`, ["route router include app fn","app router include route fn","app include router route fn","router route app include fn"], 2, "From outside in, and at last the function.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.testclient import TestClient
+def stop(): raise HTTPException(401)
+app, inner = FastAPI(dependencies=[Depends(stop)]), FastAPI()
+@app.get("/a")
+def a(): return 1
+@inner.get("/b")
+def b(): return 1
+app.mount("/inner", inner)
+c = TestClient(app)
+print(c.get("/a").status_code, c.get("/inner/b").status_code, "/inner/b" in app.openapi()["paths"])`, ["401 401 True","401 401 False","200 200 False","401 200 False"], 3, "The login of the outer app does not protect the mounted one. A dangerous surprise.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from fastapi import APIRouter, FastAPI
+r = APIRouter(prefix="/bookings", tags=["bookings"])
+@r.get("/{id}")
+def show(id: int): ...
+app = FastAPI(generate_unique_id_function=lambda x: f"{x.tags[0]}_{x.name}")
+app.include_router(r, prefix="/v1", deprecated=True)
+for p, m in app.openapi()["paths"].items(): print(p, m["get"]["operationId"], m["get"]["deprecated"])`, ["/v1/bookings/{id} bookings_show True","/v1/bookings/{id} show_v1_bookings__id__get True","/bookings/{id} bookings_show True","/bookings/v1/{id} bookings_show False"], 0, "Prefixes are put together from outside in, and the name in generated clients stays short.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+class DomainError(Exception): code = "error"
+class SeatTaken(DomainError): code = "seat_taken"
+def make(early):
+    app = FastAPI()
+    @app.get("/")
+    def f(): raise SeatTaken
+    add = lambda: app.add_exception_handler(DomainError, lambda r, e: JSONResponse({"code": e.code}, 409))
+    c = TestClient(app, raise_server_exceptions=False)
+    if early: add()
+    c.get("/"); add(); return c.get("/").status_code
+print(make(True), make(False))`, ["409 409","409 500","500 409","500 500"], 1, "After the first request the chain is built. A later handler has no effect and gives no message.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+log = []
+def create_app(name):
+    @asynccontextmanager
+    async def lifespan(app): log.append(name + "+"); yield; log.append(name + "-")
+    return FastAPI(lifespan=lifespan)
+a, b = create_app("a"), create_app("b"); log.append("made")
+TestClient(a).get("/")
+with TestClient(b) as c: c.get("/")
+print(*log)`, ["a+ b+ made b- a-","made a+ a- b+ b-","made b+ b-","b+ made b-"], 2, "The factory opens nothing. And without `with` the TestClient does not run the `lifespan`.", {"lib":"FastAPI 0.168"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+from fastapi import Depends, FastAPI
+from fastapi.routing import APIRoute
+def login(): ...
+PUBLIC = {"/health"}
+app = FastAPI()
+@app.get("/health")
+def health(): ...
+@app.get("/me", dependencies=[Depends(login)])
+def me(): ...
+@app.get("/report")
+def report(): ...
+def all_calls(d): return [d.call] + [c for x in d.dependencies for c in all_calls(x)]
+print([r.path for r in app.routes if isinstance(r, APIRoute) and login not in all_calls(r.dependant) and r.path not in PUBLIC])`, ["['/health', '/report']","['/me']","[]","['/report']"], 3, "A test in five lines that finds each forgotten login.", {"lib":"FastAPI 0.168"}],
+  ["t", "How do you structure a FastAPI application with two hundred routes?", "By topic: bookings, shows, payments, each a package with routes, service, tables and schemas, and with a small door that others may use. Within a package imports go only downwards, and the service knows no HTTP. What is common, such as session, settings, errors and events, lies in a small core that knows no topic. create_app(settings) puts routers, middleware and handlers together, lifespan opens connections. Tests check the direction of imports. I would not begin like that with ten routes, but draw each line when its pain appears."],
+  ["t", "Why do you use an application factory?", "With a global app everything happens at import: engine, clients, log files. Tests then open connections although they need one function, and different settings are not possible. create_app(settings) makes an app on demand; each test gets a fresh one with its own settings and without traces of the last. Opening connections happens only in the lifespan. Besides, the composition of the application can be read in one place, and everything is registered before the first request, which matters because later handlers have no effect. Uvicorn supports it with --factory."],
+  ["t", "How do you solve circular imports between two packages?", "First I ask who may know whom, since the circle is a problem of design and an import within a function only hides it. Then there are three ways. The common part moves to a third package that both may know. Or what is needed is handed over as an argument, for example a function. Or one direction becomes an event: payments knows bookings, bookings announces Booked, and payments listens; the factory connects them. After that I add a test which finds circles, so that it does not come back unnoticed."],
+  ["t", "How do you handle errors in the whole application uniformly?", "Services raise exceptions of the domain with a code and values, all below one base class, and know no status. One handler at the edge maps them to a status and to the common format, for instance problem details, with the request number. RequestValidationError gets the same format. Unexpected exceptions remain a 500: logged completely, while the client sees only the number. Routes thus need no try, and a new error is one class plus one line. Clients decide by the code. Tests check the table and that no code is used twice."],
+  ["t", "What belongs into settings, and how do you treat secrets?", "Everything that differs between environments, read once at the start by a typed class, with all errors reported together, so that a wrong container does not start. No defaults for things like the database, because a forgotten variable would be hidden. The code asks for properties such as send_mails and never for the name of the environment. Secrets come from the environment or from files of a secret store, are SecretStr, and do not appear in logs, errors or Git. Nobody but this class reads os.environ, and tests build the object themselves."],
+  ["t", "Where does the transaction begin and end in your architecture?", "Around one action of the user, in the service function that stands for this action. Lower functions write and flush, but never commit, so that several steps are all there or not at all. Within the transaction there are no calls to foreign services, for they would hold locks while waiting; I write a note into an outbox, commit, and a worker makes the call. Reading routes need no commit. If one service uses another, both work in the same session, and only the outermost commits. An exception rolls back by itself through the context manager."],
+  ["t", "When do you use events within an application, and what are the risks?", "When a topic should not know who reacts: after a booking mail, points and statistics follow, and new listeners come along. The heart then does not change. The risks: the flow is harder to read; errors of a listener may hit the action or get lost; the order is hidden. So I decide for each: within the transaction if it must happen together, afterwards if it is unimportant, and through an outbox table with a worker if it must not get lost. Then listeners have to be idempotent. For a simple call in the permitted direction I take a function call."],
+  ["t", "How do you introduce version 2 of an API?", "First I check whether it is needed, for new fields and optional parameters are not a break. If something disappears or changes its meaning, I add a second set of routes and models at the edge, and both call the same service of today. v1 becomes a translation. It is marked as deprecated, sends Deprecation and Sunset headers, and a counter by client shows who still uses it, so that I can write to them. A saved openapi.json protects v1 from accidental changes. At the date announced it is switched off, first for a short trial."],
+  ["t", "Modular monolith or microservices?", "I begin with a modular monolith: one deployment, one database, but packages with doors and tested imports. Calls are fast, transactions simple, refactoring is done by the editor. I take out a service if there is a reason I can name: different scaling, another language, an independent team, stricter protection. The price is a network between them: timeouts, retries, idempotency, events instead of transactions, versions of interfaces, tracing. Without clear lines beforehand one only gets a distributed knot. With good doors the cut later is a matter of weeks."],
+  ["t", "You take over a main.py with 4,000 lines. How do you proceed?", "Not by rewriting everything. First tests from outside for the most important routes and a saved openapi.json, so that I notice changes. Then a factory and settings, as this makes tests possible. Then one topic after the other: router into its own package, SQL out of the route into a service, and errors of the domain instead of HTTPException. I begin with the topic that changes most often, since that is where it pays. A test for imports with a list of today's exceptions keeps the lines, and the list may only shrink. Each step is small and is delivered."],
+  ["c", "Who may import whom?", "Write `check(files, allowed)`. `files` is a dict from module name (`\"app.bookings.service\"`) to source text, `allowed` a dict from topic (`\"bookings\"`) to the set of topics it may import. Return a sorted list of texts. Only imports of `app.…` count; the topic is the second part. Rules: an import of another topic that is not in `allowed[topic]` (missing means: none) → `\"bookings.service -> payments\"` (importing module without `app.`, imported **topic**); an allowed import that goes past the door, thus deeper than `app.<topic>` → `\"bookings.service -> payments.tables (private)\"`. Names count too: `from app.payments import tables` goes past the door if `app.payments.tables` is a module in `files`; `from app import payments` imports the topic. Relative imports must be resolved (`from . import x`, `from ..payments import y`); a module is a package if another module in `files` begins with its name and a dot. Imports in functions count, those below `if TYPE_CHECKING:` (or `typing.TYPE_CHECKING`) do not, but its `else` does. Each text appears once.", `import ast
+
+def check(files, allowed):
+    return []`, `F = {"app.payments": "", "app.payments.tables": "", "app.payments.service": "from . import tables\\nfrom .tables import Row", "app.core": "", "app.core.db": ""}
+def c(source, name="app.bookings.service", allowed={"bookings": {"payments"}}): return check({**F, name: source}, allowed)
+assert c("import os\\nfrom app.payments import charge\\nimport app.payments") == [] and check(F, {}) == []
+assert c("from app.core import x\\nimport app.core.db") == ["bookings.service -> core"]
+assert c("from app.payments.tables import Row") == ["bookings.service -> payments.tables (private)"] == c("from app.payments import tables, charge") == c("import app.payments.tables as t")
+assert c("def f():\\n  from app import payments, core") == ["bookings.service -> core"]
+assert c("from ..payments import charge\\nfrom ..core.db import x") == ["bookings.service -> core"] and c("from ..payments.tables import Row") == ["bookings.service -> payments.tables (private)"]
+assert c("from . import tables\\nfrom .x import y\\nimport app.bookings.z") == []
+assert c("from typing import TYPE_CHECKING\\nif TYPE_CHECKING:\\n    from app.core import x\\nelse:\\n    import app.shows") == ["bookings.service -> shows"] and c("import typing\\nif typing.TYPE_CHECKING:\\n    from app.core import x") == []
+assert check({**F, "app.bookings": "from .service import book\\nfrom ..core import db", "app.bookings.service": ""}, {}) == ["bookings -> core"]
+assert check({**F, "app.bookings": "from .service import book\\nfrom ..core import db", "app.bookings.service": ""}, {"bookings": {"core"}}) == ["bookings -> core.db (private)"]
+assert c("import application\\nimport app\\nfrom application.x import y") == []`, `import ast
+
+def check(files, allowed):
+    result = set()
+
+    def nodes(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.If) and ast.unparse(child.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING"):
+                for other in child.orelse:
+                    yield other
+                    yield from nodes(other)
+                continue
+            yield child
+            yield from nodes(child)
+
+    for module, source in files.items():
+        parts = module.split(".")
+        is_package = any(name.startswith(module + ".") for name in files)
+        targets = []
+        for node in nodes(ast.parse(source)):
+            if isinstance(node, ast.Import):
+                targets += [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:
+                    up = node.level - (1 if is_package else 0)
+                    start = parts[:len(parts) - up]
+                    base = ".".join(start + ([node.module] if node.module else []))
+                for a in node.names:
+                    full = f"{base}.{a.name}"
+                    targets.append(full if base == "app" or full in files else base)
+        for target in targets:
+            path = target.split(".")
+            if path[0] != "app" or len(path) < 2 or path[1] == parts[1]:
+                continue
+            who = ".".join(parts[1:])
+            if path[1] not in allowed.get(parts[1], ()):
+                result.add(f"{who} -> {path[1]}")
+            elif len(path) > 2:
+                result.add(f"{who} -> {'.'.join(path[1:])} (private)")
+    return sorted(result)`],
+  ["c", "Events with an outbox", "Write the class `Outbox` with `on(kind, f)`, `begin()` (a context manager for a transaction), `publish(event)` and `deliver(max_tries=3)`. `publish` outside a transaction raises `RuntimeError`. Events published within `begin()` are kept only if the block ends without an exception; otherwise all of them vanish and the exception goes out. Transactions can be nested: the inner one discards only its own events, and what it keeps is finally kept only if the outer one succeeds. `deliver` hands out all events kept, in order, to the functions registered for exactly `type(event)`, in their order of registration, and returns the number of successful calls. If a function raises an exception, the others still run; the event is tried again for **this function only** at the next `deliver`, and after `max_tries` failed attempts in all it goes into the list `outbox.dead` as `(event, f, text of the exception)`. Which functions get an event is decided when it is delivered for the first time. Events that are published during a `deliver` (within a `begin()`) wait for the next one.", `from contextlib import contextmanager
+
+class Outbox:
+    def __init__(self): self.listeners, self.dead = {}, []
+    def on(self, kind, f): self.listeners.setdefault(kind, []).append(f)
+    @contextmanager
+    def begin(self): yield
+    def publish(self, event):
+        for f in self.listeners.get(type(event), []): f(event)
+    def deliver(self, max_tries=3): return 0`, `log = []
+class Booked(str): pass
+class Special(Booked): pass
+o = Outbox(); o.on(Booked, lambda e: log.append("mail " + e)); o.on(Booked, lambda e: log.append("points " + e))
+try: o.publish(Booked("x")); raise AssertionError
+except RuntimeError: pass
+with o.begin(): o.publish(Booked("1")); assert log == []; o.publish(Booked("2")); o.publish(Special("s"))
+assert log == [] and o.deliver() == 4 and log == ["mail 1", "points 1", "mail 2", "points 2"] and o.deliver() == 0
+try:
+    with o.begin(): o.publish(Booked("3")); raise KeyError
+except KeyError: assert o.deliver() == 0
+with o.begin():
+    o.publish(Booked("a"))
+    try:
+        with o.begin(): o.publish(Booked("b")); raise KeyError
+    except KeyError: pass
+    with o.begin(): o.publish(Booked("c"))
+    assert o.deliver() == 0
+log.clear(); assert o.deliver() == 4 and log[::2] == ["mail a", "mail c"]
+try:
+    with o.begin():
+        with o.begin(): o.publish(Booked("d"))
+        raise KeyError
+except KeyError: assert o.deliver() == 0
+p, tries = Outbox(), []
+def bad(e): tries.append(e); raise ValueError("down " + str(len(tries)))
+good = []; p.on(str, bad); p.on(str, good.append)
+with p.begin(): p.publish("e")
+assert p.deliver() == 1 and good == ["e"] and p.dead == []; p.on(str, lambda e: good.append("late"))
+assert p.deliver() == 0 and p.dead == [] and p.deliver() == 0 and p.dead == [("e", bad, "down 3")] and p.deliver() == 0 and len(tries) == 3 and good == ["e"]
+q = Outbox(); seen = []
+def again(e):
+    seen.append(e)
+    if e < 3:
+        with q.begin(): q.publish(e + 1)
+q.on(int, again)
+with q.begin(): q.publish(1)
+assert q.deliver() == 1 and seen == [1] and q.deliver() == 1 and q.deliver() == 1 and q.deliver() == 0 and seen == [1, 2, 3]`, `from contextlib import contextmanager
+
+class Outbox:
+    def __init__(self):
+        self.listeners, self.dead = {}, []
+        self.levels, self.waiting = [], []
+
+    def on(self, kind, f):
+        self.listeners.setdefault(kind, []).append(f)
+
+    @contextmanager
+    def begin(self):
+        self.levels.append([])
+        try:
+            yield
+        except BaseException:
+            self.levels.pop()
+            raise
+        kept = self.levels.pop()
+        if self.levels:
+            self.levels[-1].extend(kept)
+        else:
+            self.waiting += [(event, None) for event in kept]
+
+    def publish(self, event):
+        if not self.levels:
+            raise RuntimeError("publish only within a transaction")
+        self.levels[-1].append(event)
+
+    def deliver(self, max_tries=3):
+        now, self.waiting, again, done = self.waiting, [], [], 0
+        for event, open_calls in now:
+            if open_calls is None:
+                open_calls = [(f, 0) for f in self.listeners.get(type(event), [])]
+            failed = []
+            for f, tries in open_calls:
+                try:
+                    f(event)
+                    done += 1
+                except Exception as e:
+                    if tries + 1 >= max_tries:
+                        self.dead.append((event, f, str(e)))
+                    else:
+                        failed.append((f, tries + 1))
+            if failed:
+                again.append((event, failed))
+        self.waiting = again + self.waiting
+        return done`],
+  ["c", "Settings that check themselves", "Write `load(cls, *sources)`. `cls` is a class with annotations and perhaps defaults; `sources` are dicts, the **first** one that contains the name in capitals wins (such as environment before file). Types: `str`, `int`, `bool` (`1/true/yes/on`, `0/false/no/off` in any case), `list[str]` (split at commas, spaces cut off, empty parts dropped), `Secret`, `X | None` (an empty text gives `None`); a nested class with annotations reads its fields with the prefix `NAME__` (such as `DB__HOST`) and has no value of its own. Return an object of `cls` with all values as attributes; changeable defaults must be copied. If anything is wrong, raise `SettingsError` whose attribute `problems` is a sorted list: `\"DB__HOST: missing\"`, `\"PORT: not int\"`, `\"DEBUG: not bool\"`; the value itself must not appear. An empty text for `int` or `bool` is wrong. `Secret(value)` shows `Secret(***)` for `repr` and `str`; `.reveal()` gives the text.", `class SettingsError(Exception):
+    def __init__(self, problems): self.problems = problems; super().__init__("; ".join(problems))
+class Secret:
+    def __init__(self, value): self.value = value
+
+def load(cls, *sources):
+    s = cls()
+    for name in cls.__annotations__: setattr(s, name, sources[0][name.upper()])
+    return s`, `class Db: host: str; port: int = 5432; tags: list[str] = ["a"]
+class S: name: str; db: Db; debug: bool = False; hosts: list[str] = []; key: Secret | None = None; limit: int | None = 7
+s = load(S, {"NAME": "x", "DB__HOST": "h"})
+assert (s.name, s.db.host, s.db.port, s.debug, s.hosts, s.key, s.limit) == ("x", "h", 5432, False, [], None, 7) and isinstance(s, S) and isinstance(s.db, Db)
+s.hosts.append(1); s.db.tags.append(1); t = load(S, {"NAME": "x", "DB__HOST": "h"}); assert t.hosts == [] and t.db.tags == ["a"]
+s = load(S, {"NAME": "env", "DEBUG": "ON", "LIMIT": ""}, {"NAME": "file", "DB__HOST": "f", "DB__PORT": " 1 ", "HOSTS": "a, b,,c ", "KEY": "k"})
+assert (s.name, s.db.host, s.db.port, s.debug, s.hosts, s.limit) == ("env", "f", 1, True, ["a", "b", "c"], None)
+assert repr(s.key) == str(s.key) == "Secret(***)" and s.key.reveal() == "k"
+assert repr([s.key]) == "[Secret(***)]" and load(S, {"NAME": "", "DB__HOST": "h", "KEY": ""}).key is None and load(S, {"NAME": "", "DB__HOST": "h"}).name == ""
+def p(*a):
+    try: load(S, *a)
+    except SettingsError as e: return e.problems, str(e)
+    raise AssertionError
+problems, text = p({"DB__PORT": "secret1", "DEBUG": "maybe", "LIMIT": "x"})
+assert problems == ["DB__HOST: missing", "DB__PORT: not int", "DEBUG: not bool", "LIMIT: not int", "NAME: missing"] and "secret1" not in text
+assert p({"NAME": "x", "DB__HOST": "h", "DB__PORT": "", "DEBUG": ""})[0] == ["DB__PORT: not int", "DEBUG: not bool"]`, `import copy, types
+from typing import Union, get_args, get_origin, get_type_hints
+
+class SettingsError(Exception):
+    def __init__(self, problems): self.problems = problems; super().__init__("; ".join(problems))
+
+class Secret:
+    def __init__(self, value): self._value = value
+    def __repr__(self): return "Secret(***)"
+    __str__ = __repr__
+    def reveal(self): return self._value
+
+WORDS = {**dict.fromkeys(("1", "true", "yes", "on"), True), **dict.fromkeys(("0", "false", "no", "off"), False)}
+
+def convert(kind, raw):
+    if kind is bool:
+        if raw.strip().lower() not in WORDS:
+            raise ValueError
+        return WORDS[raw.strip().lower()]
+    if get_origin(kind) is list:
+        return [part.strip() for part in raw.split(",") if part.strip()]
+    return kind(raw)
+
+def load(cls, *sources):
+    problems = []
+
+    def build(c, prefix):
+        result = c()
+        for name, kind in get_type_hints(c).items():
+            key, optional = prefix + name.upper(), False
+            if get_origin(kind) in (Union, types.UnionType):
+                kind = next(a for a in get_args(kind) if a is not types.NoneType)
+                optional = True
+            if isinstance(kind, type) and kind not in (str, int, bool, Secret) and get_origin(kind) is None:
+                setattr(result, name, build(kind, key + "__"))
+                continue
+            raw = next((s[key] for s in sources if key in s), None)
+            if raw is None:
+                if hasattr(c, name):
+                    setattr(result, name, copy.deepcopy(getattr(c, name)))
+                else:
+                    problems.append(f"{key}: missing")
+            elif optional and raw == "":
+                setattr(result, name, None)
+            else:
+                try:
+                    setattr(result, name, convert(kind, raw))
+                except ValueError:
+                    problems.append(f"{key}: not {kind.__name__}")
+        return result
+
+    settings = build(cls, "")
+    if problems:
+        raise SettingsError(sorted(problems))
+    return settings`],
+],
+/* == end fastapi-large-apps == */
 };

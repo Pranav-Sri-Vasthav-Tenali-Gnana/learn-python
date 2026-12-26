@@ -1013,4 +1013,277 @@ async def ticket(code: str) -> Response:
   cheat: ["`async def` → event loop (one thread). `def` → thread pool (AnyIO, 40 per process). Same for dependencies.","Between two `await`s everybody waits. `await` only helps if something behind it really waits.","Waits with async lib: `async def`. Without: `def`. Calculates: process/worker. Mixed: `await run_in_threadpool(f, x)`.","Throughput of the pool = places / duration. The smallest pool (threads, connections) decides.","Hidden blockers: lazy loading, DNS, logging, large JSON, hashes, regular expressions.","Timeout into the call itself; a thread cannot be stopped. `requests` has no timeout by default.","Bulkhead: `CapacityLimiter(10)`, `max_concurrency=`, `Semaphore`. Better a quick 503.","Measure: delay of the loop, `limiter.statistics()`, waiting for a connection; `PYTHONASYNCIODEBUG=1`, `py-spy dump`."],
 }),
 /* == end sync-async-threadpool == */
+/* == fastapi-large-apps == */
+'fastapi-large-apps': lesson({
+  min: 36,
+  learn: ["Divide an application by topic instead of by kind of file","Keep the direction of imports and resolve circles","Build the app in a factory without side effects at import","Check settings at the start and keep secrets out of logs","Translate errors of the domain in one single place","Bring in a second version of the interface without a second application"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["pack","Packages","layers","by topic, with a door"],["layer","Layers","split","route, service, data"],["start","Start","server","factory, settings"],["change","Change","refresh","events, versions"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "main.py, line 4,000", h: "When does a small application become a problem?", 
+      p: ["It began with one file and ten routes, and that was right. Three years later `main.py` has 4,000 lines, two hundred routes, SQL in between, and an `if` for a customer who has long left. Whoever changes a price has to read bookings too. Two teams change the same file every day. The tests need a database, a mail server and four minutes. Nobody has done anything wrong; there was only never a day on which somebody drew a line.",
+          "FastAPI does not help here, for it prescribes nothing: no apps as in Django, no folders, no settings. That is freedom and a task. This lesson gives an order that has proved itself: packages by topic, layers within them, a function that builds the app, settings that are checked at the start, one place for errors, events between topics, versions at the edge. You need not have everything from the first day. But you should know which line comes next."],
+      c: ["key","FastAPI prescribes no structure. You have to draw the lines yourself, and before it hurts."], on: ["pack"], o: {"mem":{"l":"main.py, line 4,000","c":["200 routes in one file","every change touches everything","two teams, one file"],"hl":[2]}},
+      f: [["pack","mem","good","every change touches everything"]], note: "app/{shows,bookings,payments}/ + app/main.py", m: ["200 routes in one file","every change touches everything","two teams, one file"], hub: [["rest","project-structure"]] },
+    { tag: "THEORY", n: "By topic", h: "Folders by kind or by topic?", 
+      p: ["Many begin **by kind**: a folder `routers`, a folder `models`, a folder `services`, and `schemas`. With five topics it looks tidy. With thirty, every change goes through four folders, and nobody can see what belongs together. Better **by topic**: `bookings/` contains its routes, its rules, its tables, its models for input and output. Whoever changes bookings stays in one folder, and whoever deletes the topic deletes a folder.",
+          "Each package gets a **door**: what others may use stands in `bookings/__init__.py` or in `bookings/api.py`; everything else is private to it. Payments call `bookings.mark_paid(id)`, but never read the table of bookings themselves. This way you can rebuild the inside without asking anybody. What really belongs to all, such as the session, settings and base classes, goes into a small `core/`. Watch over it: a `utils.py` grows by itself and in the end knows everything."],
+      c: ["key","What changes together lies together. Each topic has a door, and behind it everything is private."], on: ["pack"], o: {"mem":{"l":"By topic","c":["change to bookings","by kind: 4 folders · by topic: 1","payments use only the door"],"hl":[2]}},
+      f: [["pack","mem","good","by kind: 4 folders · by topic: 1"]], note: "from app.bookings import mark_paid   # not: from app.bookings.tables import BookingRow", m: ["change to bookings","by kind: 4 folders · by topic: 1","payments use only the door"] },
+    { tag: "PROBLEM", n: "Which way?", h: "How do circles come about, and how do you get rid of them?", 
+      p: ["Within a package there are three layers. The **route** knows HTTP: it takes values, calls, answers. The **service** knows the rules: who may book, what does it cost. The **data layer** knows SQL. Imports go only downwards: route → service → data. So the service may contain neither `HTTPException` nor `Request`, and the data layer no rules. A small package may well do without the third layer if the queries are short.",
+          "Between packages there must be no circles. If `bookings` imports `payments` and `payments` imports `bookings`, Python answers with “partially initialized module”. An import within a function hides that, but the knot remains: neither of the two can be understood or tested alone. There are three real ways out. Move the common part into a third package. Hand over what is needed as an argument. Or let one side announce an event to which the other listens."],
+      c: ["warn","A circle is not an import problem but a question: who may know whom?"], bad: ["layer"], o: {"mem":{"l":"Which way?","c":["bookings ⇄ payments","payments → bookings, back only by event","each side testable alone"],"hl":[2]}},
+      f: [["layer","mem","bad","payments → bookings, back only by event"]], note: "route → service → data, never upwards", m: ["bookings ⇄ payments","payments → bookings, back only by event","each side testable alone"] },
+    { tag: "CONCEPT", n: "A factory", h: "Who builds the app?", 
+      p: ["`app = FastAPI()` at the top of a module, and below it `engine = create_engine(…)`, a connection to Redis, a log file: everything happens at **import**. A test that needs one function opens a database connection. Two tests with different settings are not possible. So make a function of it: `create_app(settings)` builds the app, hangs on routers, middleware and handlers, and returns it. Opening connections is done by `lifespan`, thus only when it really starts.",
+          "In the tests you call `create_app(Settings(database_url=\"sqlite://\"))` and get a fresh app for each test, without traces of the last one. Uvicorn can use the function directly: `uvicorn app.main:create_app --factory`. And in this function you see in thirty lines what the application consists of. Register everything **before** the first request: FastAPI builds its chain once, and a handler added later is silently ignored, a middleware raises an error."],
+      c: ["key","`create_app(settings)` puts everything together, `lifespan` opens and closes. Nothing happens at import."], on: ["start"], o: {"mem":{"l":"A factory","c":["import app.main","no connection, no file","the test decides"],"hl":[2]}},
+      f: [["start","mem","good","no connection, no file"]], note: "uvicorn app.main:create_app --factory", m: ["import app.main","no connection, no file","the test decides"], hub: [["fast","lifespan-events"]] },
+    { tag: "THEORY", n: "Routers", h: "How do two hundred routes come together?", 
+      p: ["Each topic has an `APIRouter` with `prefix`, `tags` and what holds for all its routes, such as `dependencies=[Depends(current_user)]`. `create_app` hangs them on with `include_router`. Three levels of dependencies add up, from outside in: those of the app, of `include_router`, of the router, then those of the route. So you can say in one place “everything below `/admin` needs staff”, and a new route there is protected without anyone thinking of it.",
+          "`app.mount(\"/admin\", admin_app)` is something else: a complete application of its own, with its own middleware, its own handlers and its own documentation. That fits an interface for partners or an old application in WSGI. But errors and dependencies of the outer app do not hold inside. Take routers in the normal case. And look after `operationId`: with `generate_unique_id_function` the generated clients get names such as `bookings_create` instead of `create_v1_bookings__post`."],
+      c: ["key","Routers for topics, dependencies add up from outside in. `mount` is for a foreign application."], on: ["pack"], o: {"mem":{"l":"Routers","c":["app → include → router → route","four levels, in this order","protected by default"],"hl":[2]}},
+      f: [["pack","mem","good","four levels, in this order"]], note: "app.include_router(admin.router, prefix=\"/admin\", dependencies=[Depends(require_staff)])", m: ["app → include → router → route","four levels, in this order","protected by default"], hub: [["fast","global-dependencies"]] },
+    { tag: "CONCEPT", n: "Settings", h: "When do you notice a missing variable?", 
+      p: ["`os.environ[\"SMTP_HOST\"]` in the middle of a function fails when the first mail goes out, at night, with a `KeyError`. A settings class with `pydantic-settings` reads everything **at the start**, converts it and reports all mistakes at once: the container does not start, and the old version goes on running. That is the best moment for an error. The code then takes `settings.smtp_host` with a type, and nobody else reads the environment.",
+          "Three rules belong to it. Secrets are `SecretStr`: they appear as `**********` in logs and errors, and only `.get_secret_value()` shows them. Defaults only for what is harmless: `debug: bool = False`, but no default for the database, or one day the production writes to `localhost`. And no `if settings.env == \"production\"` in the code: ask for the property, `settings.send_mails`, not for the name of the environment. Otherwise a new environment finds twenty places that do not know it."],
+      c: ["key","Read and check everything at the start. Ask for properties, never for the name of the environment."], on: ["start"], o: {"mem":{"l":"Settings","c":["PORT=abc, DB missing","two errors at the start","the old version goes on running"],"hl":[2]}},
+      f: [["start","mem","good","two errors at the start"]], note: "class Settings(BaseSettings): database_url: PostgresDsn; api_key: SecretStr; send_mails: bool = False", m: ["PORT=abc, DB missing","two errors at the start","the old version goes on running"], hub: [["fast","settings-environments"]] },
+    { tag: "CONCEPT", n: "Errors", h: "Where does SeatTaken become a 409?", 
+      p: ["The service raises errors in the language of the theatre: `SeatTaken`, `ShowIsOver`, `NotYours`. It knows nothing of 409, since it also runs in a worker. All inherit from one class, `DomainError`, with a `code` and values. **One** exception handler at the edge turns them into a response: it looks up the status, writes the common format, and gives it the request number. A new error needs one line in the table and no `try` in the routes.",
+          "Without this each route has its own `try`/`except`, and the same situation gives a 400 here, a 409 there and somewhere a 500. Clients cannot rely on anything. Also add a handler for `RequestValidationError`, so that 422 has the same format. For everything unexpected let the 500 stand, log it with the request number, and tell the client only this number. `except Exception` in a service is nearly always wrong: it hides mistakes that you should see."],
+      c: ["key","Services raise errors of the domain. One handler at the edge knows the status and the format."], on: ["layer"], o: {"mem":{"l":"Errors","c":["raise SeatTaken(seat=\"C4\")","handler: 409, code seat_taken","route without try"],"hl":[2]}},
+      f: [["layer","mem","good","handler: 409, code seat_taken"]], note: "@app.exception_handler(DomainError)", m: ["raise SeatTaken(seat=\"C4\")","handler: 409, code seat_taken","route without try"], hub: [["rest","error-format"]] },
+    { tag: "CONCEPT", n: "One transaction", h: "Who may commit?", 
+      p: ["If every function of the data layer commits for itself, “take the seat, write the invoice, mark the voucher” falls into three transactions. If the second fails, the seat is gone and nobody pays. So the lower layers never commit. One place spans the transaction round the **whole** action: the service function that stands for one action of the user, or the route. `with session.begin():` says exactly that, and an exception rolls everything back.",
+          "This place is sometimes called a **unit of work**. Calls to foreign services do not belong inside: whoever waits three seconds for the payment service with an open transaction holds locks that long. Write first, commit, then call, or note the call in a table that a worker empties. And reading routes need no commit at all. If a service calls another one, both work in the same session; which one commits must be clear from the name or the layer."],
+      c: ["key","One action, one transaction, one place that commits. Nothing foreign inside."], on: ["layer"], o: {"mem":{"l":"One transaction","c":["seat + invoice + voucher","all or nothing","lower layers only flush()"],"hl":[2]}},
+      f: [["layer","mem","good","all or nothing"]], note: "with session.begin(): book(session, …); charge_voucher(session, …)", m: ["seat + invoice + voucher","all or nothing","lower layers only flush()"], hub: [["sql","acid"]] },
+    { tag: "THEORY", n: "Events", h: "How do topics talk without knowing each other?", 
+      p: ["After a booking a mail goes out, statistics count, points are credited. If `bookings` calls all three, it knows half of the application, and each new wish changes the heart of it. Turned round: `bookings` announces `Booked(id=7)`, and who is interested has registered. A small dict from type to functions is enough for that. `create_app` connects the two sides, so the dependency is visible in one place.",
+          "The decisive question is **when**. If the listeners run within the transaction, an error in the statistics makes the booking fail. If they run after it, they may get lost when the process dies in between. For unimportant things that is all right. For important ones, such as an invoice, write the event into a table within the same transaction, the **outbox**, and let a worker deliver it. It may then come twice, so listeners must cope with that. And do not overdo it: a call is easier to read than an event."],
+      c: ["key","Events turn the direction round. Important ones go through an outbox table, not only through memory."], on: ["change"], o: {"mem":{"l":"Events","c":["bookings → Booked → mail, points, statistics","bookings knows none of them","a new listener: one line"],"hl":[2]}},
+      f: [["change","mem","good","bookings knows none of them"]], note: "events.on(Booked, send_ticket)", m: ["bookings → Booked → mail, points, statistics","bookings knows none of them","a new listener: one line"], hub: [["rest","webhooks"]] },
+    { tag: "CASE", n: "Versions", h: "How does v2 come without a second application?", 
+      p: ["Add fields, add routes, add optional parameters: that is allowed at any time and needs no version. A new version is needed if something disappears or gets another meaning. Then only the **outermost** layer is doubled: `bookings/v1.py` and `bookings/v2.py` with their own models, and both call the same service. If the services were doubled too, you would have to repair every mistake twice.",
+          "The old version is a translation: v1 takes the old form, calls the service of today, and turns the result back into the old form. Announce the end early: `deprecated=True` in the documentation, the headers `Deprecation` and `Sunset` in each answer, and a counter of who still uses it. Without the counter you will never dare to switch it off. A test keeps a saved `openapi.json` for v1, which must not change any more. More than two versions at the same time are a sign that nobody switches off."],
+      c: ["key","Double only the edge: routes and models. The services exist once, in the state of today."], on: ["change"], o: {"mem":{"l":"Versions","c":["v1.py and v2.py","same service, two translations","counter + Sunset, then away"],"hl":[2]}},
+      f: [["change","mem","good","same service, two translations"]], note: "app.include_router(v1.router, prefix=\"/v1\", deprecated=True)", m: ["v1.py and v2.py","same service, two translations","counter + Sunset, then away"], hub: [["fast","versioning-docs"]] },
+    { tag: "CASE", n: "Guarded lines", h: "Who sees to it that the order lasts?", 
+      p: ["An order that stands only in the wiki lasts three months. So write tests for it. A small one reads all files with `ast` and checks the imports: no `fastapi` in services, nobody imports the inside of another package, no circles. The second program shows it in forty lines; `import-linter` does the same with a configuration file. When it turns red, the message explains the rule, and nobody has to say it in the review.",
+          "Three other tests pay off as well. `create_app` with test settings must work without network. Every route either has a login or stands on a short list of public ones, checked over `app.routes`. And `openapi.json` in Git equals the current one. All run in milliseconds. For an old application begin with a list of the exceptions of today which may only get shorter: so you do not have to repair everything before the first rule holds."],
+      c: ["key","A rule that no test checks does not exist. For old code: a list of exceptions that only shrinks."], on: ["pack"], o: {"mem":{"l":"Guarded lines","c":["import fastapi in bookings/service.py","test red, with a reason","not a discussion in the review"],"hl":[2]}},
+      f: [["pack","mem","good","test red, with a reason"]], note: "assert violations(source) <= KNOWN_EXCEPTIONS", m: ["import fastapi in bookings/service.py","test red, with a reason","not a discussion in the review"] },
+    { tag: "TRADE-OFF", n: "One or many?", h: "When do you split into several services?", 
+      p: ["An application with clear packages, one database and one deployment is called a **modular monolith**. A call between topics is a function call: fast, within a transaction, found by the editor. If each topic becomes a service of its own, the call becomes a request that can fail, take long or arrive twice; the transaction is gone, and for each feature two deployments must fit together. Whoever does this without clear lines has a **distributed** knot instead of a local one.",
+          "There are good reasons nevertheless: a part needs a completely different size, such as video; another language; a team of its own that wants to deliver without asking; a stricter protection, for instance for card data. Then packages with a door are the best preparation, for the cut already exists. With three people and two hundred routes a monolith is nearly always right. Say it in the interview as well: first the lines, then, perhaps, the network."],
+      c: ["key","First clear packages in one application. Split only for a reason that you can name."], on: ["change"], o: {"mem":{"l":"One or many?","c":["function call","request: slow, may fail, no common transaction","reason: size, team, protection"],"hl":[2]}},
+      f: [["change","mem","good","request: slow, may fail, no common transaction"]], note: "modular monolith → one service taken out → …", m: ["function call","request: slow, may fail, no common transaction","reason: size, team, protection"] },
+    { tag: "RECAP", n: "Lines", h: "What do you take along?", 
+      p: ["Packages by topic with a door. In them route, service, data, imports only downwards. `create_app(settings)` builds everything, and at import nothing happens. Settings are checked at the start. Services raise errors of the domain, one handler translates them. One action, one transaction. Topics talk by calls in one direction and by events in the other. Versions double only the edge. Tests guard the lines.",
+          "Begin small: one file up to ten routes, then packages, then the factory as soon as tests hurt. Do not begin with all of it, for empty layers are a burden too. If you are asked in an interview how you would build a large FastAPI application, tell this order together with the pain that each line takes away. The last lesson of this module looks beyond the fence: which other frameworks there are, and by which criteria one chooses."],
+      c: ["key","Each line answers a pain. Draw it when the pain begins, not years later."], on: ["pack"], o: {"mem":{"l":"Lines","c":["topic, layer, factory, settings, errors, events, versions","seven lines","tests guard them"],"hl":[2]}},
+      f: [["pack","mem","good","seven lines"]], note: "small: main.py → packages → factory → rules as tests", m: ["topic, layer, factory, settings, errors, events, versions","seven lines","tests guard them"],
+      table: [["Pain","Line","Place"],["change touches everything","package by topic","bookings/"],["cannot be tested","factory, services without HTTP","create_app(settings)"],["KeyError at night","settings at the start","core/settings.py"],["400 here, 409 there","domain errors + one handler","core/errors.py"],["half bookings","one transaction","service or route"],["heart knows everybody","events, outbox","core/events.py"],["old clients","double the edge","v1.py, v2.py"]] },
+  ],
+  code: { title: 'PYTHON', name: "theatre.py", lib: "FastAPI 0.168", src: `# A whole application in small: factory, topics, errors, events, versions
+import warnings; warnings.simplefilter("ignore")
+from collections import defaultdict
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from typing import Annotated
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+# ── core ──
+class DomainError(Exception):
+    code, status_hint = "error", "conflict"
+    def __init__(self, **values): self.values = values
+class Events:
+    def __init__(self): self.listeners = defaultdict(list)
+    def on(self, kind, f): self.listeners[kind].append(f)
+    def publish(self, event):
+        for f in self.listeners[type(event)]: f(event)
+@dataclass(frozen=True)
+class Settings: send_mails: bool = False; seats: int = 3
+
+# ── bookings/service.py: no FastAPI in here ──
+class SeatTaken(DomainError): code = "seat_taken"
+class NoSuchSeat(DomainError): code, status_hint = "no_such_seat", "missing"
+@dataclass(frozen=True)
+class Booked: seat: int; by: str
+@dataclass
+class Bookings:
+    settings: Settings; events: Events; seats: dict = field(default_factory=dict)
+    def book(self, seat, by):
+        if not 1 <= seat <= self.settings.seats: raise NoSuchSeat(seat=seat)
+        if seat in self.seats: raise SeatTaken(seat=seat)
+        self.seats[seat] = by; self.events.publish(Booked(seat, by)); return Booked(seat, by)
+
+# ── bookings/routes: v1 and v2 translate, the service exists once ──
+def bookings(request: Request) -> Bookings: return request.app.state.bookings
+Service = Annotated[Bookings, Depends(bookings)]
+def user(x_user: Annotated[str | None, Header()] = None):
+    if not x_user: raise HTTPException(401)
+    return x_user
+User = Annotated[str, Depends(user)]
+class InV1(BaseModel): seat_no: int
+class InV2(BaseModel): seat: int
+v1, v2 = (APIRouter(prefix="/bookings", tags=["bookings"], dependencies=[Depends(user)]) for _ in range(2))
+@v1.post("")
+def create_v1(data: InV1, service: Service, who: User): return {"seat_no": service.book(data.seat_no, who).seat, "status": "OK"}
+@v2.post("", status_code=201)
+def create(data: InV2, service: Service, who: User): return service.book(data.seat, who)
+
+# ── main.py ──
+STATUS = {"conflict": 409, "missing": 404}
+def create_app(settings: Settings) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app): app.state.log.append("open"); yield; app.state.log.append("close")
+    app = FastAPI(lifespan=lifespan, generate_unique_id_function=lambda r: f"{r.tags[0] if r.tags else 'app'}_{r.name}")
+    app.state.log, events = [], Events(); app.state.bookings = Bookings(settings, events)
+    events.on(Booked, lambda e: app.state.log.append(f"points for {e.by}"))
+    if settings.send_mails: events.on(Booked, lambda e: app.state.log.append(f"mail to {e.by}"))
+    @app.exception_handler(DomainError)
+    def domain(request, e): return JSONResponse({"code": e.code, "values": e.values}, STATUS[e.status_hint])
+    @app.exception_handler(RequestValidationError)
+    def invalid(request, e): return JSONResponse({"code": "invalid", "values": {".".join(map(str, x["loc"])): x["type"] for x in e.errors()}}, 422)
+    app.include_router(v1, prefix="/v1", deprecated=True); app.include_router(v2, prefix="/v2")
+    return app
+
+app = create_app(Settings(send_mails=True)); print("after import and factory:", app.state.log)
+with TestClient(app, headers={"x-user": "Ada"}) as c:
+    for path, data in (("/v2/bookings", {"seat": 1}), ("/v1/bookings", {"seat_no": 1}), ("/v1/bookings", {"seat_no": 2}), ("/v2/bookings", {"seat": 9}), ("/v2/bookings", {"sea": 1})):
+        r = c.post(path, json=data); print(path, data, "→", r.status_code, r.json())
+    print("without login:", c.post("/v2/bookings", json={"seat": 3}, headers={"x-user": ""}).status_code)
+print("log:", app.state.log)
+other = create_app(Settings(seats=1)); print("a fresh app for the next test:", other.state.bookings.seats, other.state.log)
+for path, methods in app.openapi()["paths"].items(): print("  ", path, [(m["operationId"], m.get("deprecated", False)) for m in methods.values()])`, out: `after import and factory: []
+/v2/bookings {'seat': 1} → 201 {'seat': 1, 'by': 'Ada'}
+/v1/bookings {'seat_no': 1} → 409 {'code': 'seat_taken', 'values': {'seat': 1}}
+/v1/bookings {'seat_no': 2} → 200 {'seat_no': 2, 'status': 'OK'}
+/v2/bookings {'seat': 9} → 404 {'code': 'no_such_seat', 'values': {'seat': 9}}
+/v2/bookings {'sea': 1} → 422 {'code': 'invalid', 'values': {'body.seat': 'missing'}}
+without login: 401
+log: ['open', 'points for Ada', 'mail to Ada', 'points for Ada', 'mail to Ada', 'close']
+a fresh app for the next test: {} []
+   /v1/bookings [('bookings_create_v1', True)]
+   /v2/bookings [('bookings_create', False)]
+` },
+  codes: [{ title: 'PYTHON', name: "guard.py", src: `# Two guards: imports between packages, and settings at the start (standard library)
+import ast, re, types
+from typing import Union, get_args, get_origin, get_type_hints
+
+FILES = {                                                             # in reality: Path("app").rglob("*.py")
+    "app.bookings":          "from app.bookings.service import book",
+    "app.bookings.routes":   "from fastapi import APIRouter\\nfrom app.bookings.service import book",
+    "app.bookings.service":  "from fastapi import HTTPException\\nfrom app.bookings.tables import Row\\nfrom app.core.events import publish\\nfrom app.payments import charge",
+    "app.bookings.tables":   "import sqlalchemy",
+    "app.payments":          "from app.payments.service import charge",
+    "app.payments.service":  "def charge():\\n    from app.bookings.tables import Row",
+    "app.core.events":       "import app.shows",
+    "app.shows":             ""}
+LAYER = {"routes": 3, "service": 2, "tables": 1}
+
+def imports(source):
+    for node in ast.walk(ast.parse(source)):                          # finds those hidden in functions as well
+        if isinstance(node, ast.Import): yield from (a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module: yield node.module
+def topic(module): return ".".join(module.split(".")[:2])
+def layer(module): return LAYER.get(module.split(".")[-1])
+
+def violations(files):
+    knows = {}
+    for module, source in files.items():
+        for target in imports(source):
+            if layer(module) in (1, 2) and target.split(".")[0] == "fastapi": yield f"{module}: a service knows no HTTP ({target})"
+            if not target.startswith("app."): continue
+            if topic(target) == topic(module):
+                if layer(module) and layer(target) and layer(target) > layer(module): yield f"{module}: upwards to {target}"
+                continue
+            knows.setdefault(topic(module), set()).add(topic(target))
+            if topic(module) == "app.core": yield f"{module}: core must not know a topic ({target})"
+            elif topic(target) != "app.core" and target != topic(target): yield f"{module}: past the door ({target})"
+    def circles(at, path):
+        for to in sorted(knows.get(at, ())):
+            if to == path[0]: yield "circle: " + " → ".join((*path, to))
+            elif to not in path and to > path[0]: yield from circles(to, (*path, to))
+    for start in sorted(knows): yield from circles(start, (start,))
+for v in violations(FILES): print(v)
+
+class Secret(str):
+    def __repr__(self): return "'***'"
+    __str__ = __repr__
+class SettingsError(Exception): pass
+def load(cls, env):                                                   # what pydantic-settings does, in small
+    values, errors = {}, []
+    for name, kind in get_type_hints(cls).items():
+        if get_origin(kind) in (Union, types.UnionType): kind = get_args(kind)[0]
+        raw = env.get(name.upper())
+        if raw is None:
+            if hasattr(cls, name): values[name] = getattr(cls, name)
+            else: errors.append(f"{name.upper()} is missing")
+        elif kind is bool:
+            if raw.lower() in ("1", "true", "yes", "0", "false", "no"): values[name] = raw.lower() in ("1", "true", "yes")
+            else: errors.append(f"{name.upper()} is not a bool")
+        else:
+            try: values[name] = kind(raw)
+            except ValueError: errors.append(f"{name.upper()} is not {kind.__name__}")
+    if errors: raise SettingsError("; ".join(errors))                 # all at once, without the values
+    s = cls(); s.__dict__.update(values); return s
+class Settings: database_url: str; api_key: Secret; pool: int = 15; send_mails: bool = False; sentry: str | None = None
+s = load(Settings, {"DATABASE_URL": "postgresql://db", "API_KEY": "s3cret", "SEND_MAILS": "yes"}); print(vars(s))
+try: load(Settings, {"POOL": "many", "API_KEY": "x", "SEND_MAILS": "maybe"})
+except SettingsError as e: print("does not start:", e)`, out: `app.bookings.service: a service knows no HTTP (fastapi)
+app.payments.service: past the door (app.bookings.tables)
+app.core.events: core must not know a topic (app.shows)
+circle: app.bookings → app.payments → app.bookings
+{'database_url': 'postgresql://db', 'api_key': '***', 'pool': 15, 'send_mails': True, 'sentry': None}
+does not start: DATABASE_URL is missing; POOL is not int; SEND_MAILS is not a bool
+` }, { title: 'PYTHON', name: "layout.py", norun: true, src: `# app/
+#   main.py                 create_app(settings)
+#   core/                   settings.py  db.py  errors.py  events.py
+#   shows/                  __init__.py (the door)  routes.py  service.py  tables.py  schemas.py
+#   bookings/               __init__.py  v1.py  v2.py  service.py  tables.py  events.py
+#   payments/               __init__.py  routes.py  service.py  client.py
+# tests/
+#   test_structure.py       test_openapi.py  bookings/test_service.py  bookings/test_routes.py
+
+# app/core/settings.py
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="THEATRE_", env_file=".env", secrets_dir="/run/secrets")
+    database_url: PostgresDsn                                         # no default: without it nothing starts
+    payment_key: SecretStr
+    pool_size: Annotated[int, Field(gt=0, le=50)] = 15
+    send_mails: bool = False                                          # a property, not the name of the environment
+
+# app/main.py
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+    app = FastAPI(title="Lantern Theatre", lifespan=make_lifespan(settings), generate_unique_id_function=operation_name)
+    app.add_middleware(RequestIdMiddleware)
+    install_error_handlers(app)
+    app.include_router(shows.router)
+    app.include_router(bookings_v1.router, prefix="/v1", deprecated=True, dependencies=[Depends(count_old_clients)])
+    app.include_router(bookings_v2.router, prefix="/v2")
+    app.include_router(admin.router, prefix="/admin", dependencies=[Depends(require_staff)])
+    events.on(Booked, mails.send_ticket); events.on(Booked, points.credit)
+    return app
+# uvicorn app.main:create_app --factory --workers 4
+
+# app/bookings/service.py
+def book(session: Session, *, show_id: int, seat: str, by: User) -> Booking:
+    with session.begin():                                             # one action, one transaction
+        booking = tables.take_seat(session, show_id, seat, by.id)     # raises SeatTaken
+        outbox.add(session, Booked(booking.id))                       # in the same transaction
+    return booking` }],
+  quiz: [["A service must report that a seat is taken. What does it raise?",["HTTPException(409)","SeatTaken, an error of the domain","A RequestValidationError"],1,"The service also runs without HTTP. One handler at the edge turns the error into 409."],["bookings imports payments and payments imports bookings. What really helps?",["Move one import into a function","Turn one direction round, by an event or an argument","Put both into one file"],1,"An import within a function only hides the knot."],["What is doubled for version 2 of the interface?",["The whole application","Services and tables","Only routes and models at the edge"],2,"Both versions call the same service of today."]],
+  cheat: ["Packages by topic (`bookings/`), not by kind (`routers/`, `models/`). Door: `__init__.py`; the rest is private.","Imports only downwards: route → service → data. No HTTP in the service. No circles: third package, argument or event.","`create_app(settings)` + `lifespan`; `uvicorn app.main:create_app --factory`. Register everything before the first request.","Dependencies: app → include_router → router → route. `mount` = foreign application.","Settings checked at the start, all errors at once, `SecretStr`, properties instead of the name of the environment.","`DomainError` with a code → one exception handler. One action, one transaction, one place that commits.","Events turn the direction round; important ones through an outbox table. Versions double only the edge.","Guard lines by tests: imports, login on each route, saved `openapi.json`. First a modular monolith."],
+}),
+/* == end fastapi-large-apps == */
 };
