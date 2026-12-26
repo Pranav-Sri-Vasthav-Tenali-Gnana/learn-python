@@ -258,4 +258,259 @@ after 8 threads and many rounds free: [0, 1, 2] taken: {}
   cheat: ["Ask: sizes, gates, tariff, who chooses the spot, full, payment.","`Size(IntEnum)`: `spot.size >= size` is the whole question whether it fits.","`Spot`, `Ticket`: frozen dataclasses. Only `ParkingLot` changes.","Free spots: one heap per size, nearest first; no extra flag `is_free`.","Price: `Callable[[Size, timedelta], int]`, whole cents, `-(-stay // hour)` rounds up.","`leave`: look up, calculate, only then change.","One lock around `park`, `leave`, `free`; the clock comes from outside.","In reality: a table and a unique index on the open ticket per spot."],
 }),
 /* == end py-lld-parking-lot == */
+/* == py-lld-elevator == */
+'py-lld-elevator': lesson({
+  min: 36,
+  learn: ["Tell apart the two kinds of button","Model the car as a small state machine","Order the stops as real lifts do","Move time forward in steps, so that everything can be tested","Choose between several cars with one function","Answer the changes: weight, fire alarm, peak hours"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["btn","Buttons","bolt","outside and inside"],["car","Car","layers","floor, direction, doors"],["plan","Plan","chart","which stop is next"],["ctrl","Building","gear","which car comes"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Waiting on the fifth floor", h: "What is difficult about a lift?", 
+      p: ["“Design a lift system.” You press the button on floor 5 and wait. The car is on floor 2, going up, with a person inside who wants to go to 8. Does it stop for you? That depends on where *you* want to go. In the parking lot something was handed out, and the question was who gets it. Here nothing is handed out. The difficulty is the next decision: up, down, open the doors or stay, and it must be right at every moment.",
+          "That is why two things decide this task. The first is a clear state: floor, direction, doors, open requests, and nothing else. The second is a rule that turns the state into the next step. Whoever draws `ElevatorButton`, `FloorButton`, `Display` and `Door` as classes first has spent the time on what is easy. In this lesson you build a car that works in forty lines, and a building with several of them in ten more."],
+      c: ["key","The core is one decision: from the state to the next step. Buttons and doors are decoration."], on: ["btn"], o: {"mem":{"l":"Waiting on the fifth floor","c":["floor 2, going up, 8 is wanted","call from floor 5","stop there only if that person goes up"],"hl":[2]}},
+      f: [["btn","mem","good","call from floor 5"]], note: "car.step()      # one decision, one step", m: ["floor 2, going up, 8 is wanted","call from floor 5","stop there only if that person goes up"] },
+    { tag: "CONCEPT", n: "Ask first", h: "Which questions belong at the beginning?", 
+      p: ["How many floors and how many cars? Are there two buttons on each floor, up and down, or only one? Does a person choose the floor outside, as in new office towers, or inside? Is there a limit for the weight? What matters more, short waiting or few journeys? Which special cases belong to it: fire alarm, maintenance, a locked floor? And should it be a simulation, or control real motors? The last one is important, because it decides how time gets into the program.",
+          "Our assumptions: any number of floors, first one car, later several. Two buttons outside, one per floor inside. No weight at first. A simulation with steps: in one step the car moves by one floor, opens the doors or closes them. So a test can count steps and no thread and no `sleep` is needed. If somebody asks for real motors: the same class, only somebody else calls `step`, namely the signal from the floor sensor."],
+      c: ["key","Buttons, number of cars, goal, special cases. And: time runs in steps that somebody calls from outside."], on: ["btn"], o: {"mem":{"l":"Ask first","c":["“simulation or motors?”","step() is called from outside","test, clock or sensor"],"hl":[2]}},
+      f: [["btn","mem","good","step() is called from outside"]], note: "# 1 step = one floor, or open, or close", m: ["“simulation or motors?”","step() is called from outside","test, clock or sensor"] },
+    { tag: "CONCEPT", n: "Two kinds of request", h: "Why is one list of floors not enough?", 
+      p: ["Inside the car somebody presses 8: “stop at 8”, no matter in which direction the car passes. Outside on floor 5 somebody presses “up”: “stop at 5, but only when you are going up.” If you put both as a 5 into the same list, the car stops for a person who wants to go down while it is going up. They get in, travel to the top and back again, or stay outside and press again. Both have been experienced by everybody in a bad lift.",
+          "So the car has two sets: `inside`, a set of floors, and `calls`, a set of pairs of floor and direction. Sets, because pressing three times is the same as pressing once. This small distinction is what the interviewer is waiting for, and many overlook it. As the direction an `IntEnum` with +1 and −1 fits: `floor += direction` is then the whole movement, and `-direction` turns round."],
+      c: ["key","Inside: a floor. Outside: a floor *and* a direction. Two sets, pressing again changes nothing."], on: ["btn"], o: {"mem":{"l":"Two kinds of request","c":["car going up passes 5","(5, DOWN) is in calls","do not stop, come back later"],"hl":[2]}},
+      f: [["btn","mem","good","(5, DOWN) is in calls"]], note: "class Direction(IntEnum): UP = 1; DOWN = -1", m: ["car going up passes 5","(5, DOWN) is in calls","do not stop, come back later"] },
+    { tag: "THEORY", n: "The state", h: "Which values describe a car completely?", 
+      p: ["Floor, direction or None, doors open or not, and the two sets. From these five everything can be calculated: “standing” is direction None, “moving” is a direction with closed doors. No separate field `state` that could contradict the others. The most important sentence about this state is: with open doors the car does not move. In the code this holds because `step` looks at the doors first and does nothing in that step except closing them.",
+          "The textbook suggests the state pattern: classes `Idle`, `MovingUp`, `DoorsOpen`, each with its own methods. For a car with three simple transitions this is four times as much code, and the decisive rule lies spread over several files. One method with clear `if`s in the right order is better here. Classes for states pay off when the states react differently to many events, as in the vending machine that comes later in this module."],
+      c: ["key","Five values, no additional field “state”. First rule: with open doors the car does not move."], on: ["car"], o: {"mem":{"l":"The state","c":["floor 5, UP, doors open","step()","doors closed, still floor 5"],"hl":[2]}},
+      f: [["car","mem","good","step()"]], note: "if self.doors_open: self.doors_open = False; return \"close\"", m: ["floor 5, UP, doors open","step()","doors closed, still floor 5"] },
+    { tag: "SOLUTION", n: "Go on, then turn", h: "In which order does the car serve its stops?", 
+      p: ["First come, first served sounds fair but makes the car run up and down: 2, 9, 3, 8 costs 7 + 6 + 5 floors. Always the nearest one is short, but somebody at the very top may wait for ever, since something nearer keeps coming. Real lifts do it like this: go on in the same direction as long as there is a wish ahead, and take along everything that fits on the way. Only then turn. This rule is called LOOK, hard disks used it for their arm as well.",
+          "It is fair, because the car passes every floor at the latest after one round. And it needs no sorted list and no heap, only one question: “Is there a wish ahead of me?” That is one line with `any`. A heap for each direction, the usual textbook answer, works too, but a call that comes in while the car is moving must then be sorted into the right heap, and this is where the errors arise. Look anew at each step, with fifty floors that costs nothing."],
+      c: ["key","LOOK: go on as long as something lies ahead, then turn. Nobody waits longer than one round."], on: ["plan"], o: {"mem":{"l":"Go on, then turn","c":["floor 5, going up, wishes 3 7 9 6","6, 7, 9, then turn","3"],"hl":[2]}},
+      f: [["plan","mem","good","6, 7, 9, then turn"]], note: "any((f - self.floor) * d > 0 for f in wishes)", m: ["floor 5, going up, wishes 3 7 9 6","6, 7, 9, then turn","3"] },
+    { tag: "CODE", n: "One step", h: "How does the decision look as code?", 
+      p: ["Four questions in a fixed order. Are the doors open? Close them. Does somebody want to get in or out *here*? Remove the wish and open the doors. Is there no wish at all? Stand still, direction None. Otherwise: if nothing lies ahead any more, turn, and then move by one floor. Each call of `step` does exactly one of these things and says which one it was. That makes the test readable: `[\"up\", \"up\", \"open\", \"close\"]`.",
+          "The second question is the finest. Here means: the floor is in `inside`, or the call fits the direction. There is one more case: the car is at the top, nothing lies ahead, and somebody here wants to go *down*. The direction does not fit, but it is about to turn anyway. So the car turns now and takes them in. Whoever forgets this case has a car that stands on floor 9, does not open, and goes away. Say it aloud before it is found."],
+      c: ["key","Doors, stop here, nothing to do, move. In this order, one thing per step."], on: ["car"], o: {"mem":{"l":"One step","c":["at the top, nothing ahead, call (9, DOWN)","turn now, then open","the person can get in"],"hl":[2]}},
+      f: [["car","mem","good","turn now, then open"]], note: "here = (floor, d) in calls or not self._beyond(d) and (floor, -d) in calls", m: ["at the top, nothing ahead, call (9, DOWN)","turn now, then open","the person can get in"] },
+    { tag: "PROBLEM", n: "The forgotten calls", h: "Which errors do a list and a thread bring?", 
+      p: ["The most frequent error: when stopping, all wishes for this floor are deleted. The car goes up and stops at 5 because somebody gets off there. On 5 somebody is waiting who wants to go down. If the program deletes `(5, DOWN)` too, the light goes out, the person does not get in, and nobody will ever come. So delete only what has really been served. A test for this is one line: press both buttons on 5 and count how often the doors open there. It must be twice.",
+          "The second is a thread per car with `time.sleep(1)` in a loop. This looks lifelike, but every test takes seconds, the buttons change the sets from another thread, and suddenly you need locks. None of it helps the task. Say: “The car knows no clock. Somebody outside calls `step`.” If you really want to let it run, a single loop calls `step` for all cars, and there is still only one thread that changes anything."],
+      c: ["warn","Delete only the wish that has been served: `(5, UP)` is not `(5, DOWN)`. And no `sleep` in the car."], bad: ["plan"], o: {"mem":{"l":"The forgotten calls","c":["floor 5, both buttons pressed","first UP, later DOWN","doors open twice"],"hl":[2]}},
+      f: [["plan","mem","bad","first UP, later DOWN"]], note: "self.calls.discard((self.floor, self.direction))", m: ["floor 5, both buttons pressed","first UP, later DOWN","doors open twice"] },
+    { tag: "SOLUTION", n: "Several cars", h: "Which one should come?", 
+      p: ["The building gets the call and passes it to one car, for good. Which one? The simplest rule is the nearest. But the nearest may be driving away: it is on floor 6, going up to 20, and you stand on 5. So the measure is not the distance but the time until it stops for you. You could calculate this with a formula of three cases, and it would be wrong in the fourth. There is a more reliable way, and in Python it is three lines.",
+          "Make a copy of the car, give the copy the call, and let it run until it serves it. The number of steps is the estimate, exactly by the same rules as the real one. That is possible only because the car knows no clock and no motor: whoever can be moved forward step by step can also be asked about the future. For 8 cars and 50 floors these are a few thousand small steps. The choice itself is `min(cars, key=lambda car: eta(car, call))`."],
+      c: ["key","Not the nearest car, but the one that stops first. Ask a copy: simulate until it has served the call."], on: ["ctrl"], o: {"mem":{"l":"Several cars","c":["call (5, DOWN), car A on 6 going up, car B standing on 0","A 32 steps, B 6","B comes"],"hl":[2]}},
+      f: [["ctrl","mem","good","A 32 steps, B 6"]], note: "best = min(self.cars, key=lambda car: eta(car, floor, direction))", m: ["call (5, DOWN), car A on 6 going up, car B standing on 0","A 32 steps, B 6","B comes"] },
+    { tag: "CONCEPT", n: "People in the test", h: "Who presses 8 after getting in?", 
+      p: ["Up to now somebody presses buttons, but in a simulation people are needed who wait, get in and get off. Do not put them into the car. The car knows wishes, no persons, just like a real one. The people belong to the simulation around it: a dict from call to those who are waiting there, with the time since when. If after a `step` a call is gone from `car.calls`, then the doors have opened for it. These people get in and press their floors: `car.inside.update(ends)`.",
+          "This is worth a closer look, as it is a pattern: the simulation compares the state before and after a step and needs no message from the car. It is just as possible to give the car a function `on_open(floor, direction)` which it calls. That is better if a display and a statistic want to know about it as well. For the round the comparison is enough. In both cases the car remains free of people, tickets and statistics, and can be used for motors without a change."],
+      c: ["key","The car knows wishes, not people. The simulation sees by the vanished call who gets in."], on: ["btn"], o: {"mem":{"l":"People in the test","c":["before {(5, UP)}, after {}","the people waiting on 5 get in","they press 8 and 9"],"hl":[2]}},
+      f: [["btn","mem","good","the people waiting on 5 get in"]], note: "for call in before - car.calls: car.inside.update(waiting.pop(call))", m: ["before {(5, UP)}, after {}","the people waiting on 5 get in","they press 8 and 9"] },
+    { tag: "CASE", n: "“Now add …”", h: "Which changes are asked for?", 
+      p: ["Weight: a full car does not take calls, `if self.full: ignore calls`, only wishes from inside. The call must go back to the building and be given to another car. Fire alarm: delete all wishes, go to floor 0, open the doors, stay there. That is one field `mode` that is asked before everything else. In the morning everybody goes up from the entrance: standing cars return to floor 0. That is a rule in the building, `where_to_wait`, and the car does not know about it.",
+          "New towers have the choice of the floor outside: you type in 17 and get told “car C”. Then the call contains the destination, and the building can send people with the same destination together. For the car this even becomes simpler: after getting in, the wish is already known. Begin again with what stays: “`step` stays as it is. The dispatching changes.” The clean separation of the car, *how* do I travel, and the building, *who* travels, pays off exactly here."],
+      c: ["key","Special modes are asked first in `step`. Who travels is decided by the building, how by the car."], on: ["ctrl"], o: {"mem":{"l":"“Now add …”","c":["fire alarm","wishes gone, floor 0, doors open","no other question is asked"],"hl":[2]}},
+      f: [["ctrl","mem","good","wishes gone, floor 0, doors open"]], note: "if self.mode is Mode.FIRE: return self._go_down_and_stay()", m: ["fire alarm","wishes gone, floor 0, doors open","no other question is asked"] },
+    { tag: "TRADE-OFF", n: "Which rule is the best?", h: "How do I decide between two rules for choosing?", 
+      p: ["“Is the estimate better than simply the nearest?” Nobody can answer this by thinking. But you have a simulation. Create 300 random calls with a fixed seed, let both rules run, and compare the average waiting time and the longest one. In the second program below the estimate wins on average, 5.2 steps against 7.6, but its unluckiest person waits 40 steps and not 37. Without the second number nobody would have noticed. So an opinion becomes a measurement, in twenty lines.",
+          "Then talk about the goals, for they contradict each other. Short waiting wants many moving cars, little energy wants few. Nobody waiting longer than a minute wants something else again than a low average. The building should therefore get its rule from outside, as a function that evaluates a car. And give a call away once and for all or choose anew each second? Choosing anew is better on average, but in many countries the display shows at once which car is coming, and then it must keep its word."],
+      c: ["key","Measure two rules with the same calls: average *and* longest waiting. The rule is a function from outside."], on: ["plan"], o: {"mem":{"l":"Which rule is the best?","c":["300 calls, the same seed","nearest car or soonest car","compare average and maximum"],"hl":[2]}},
+      f: [["plan","mem","good","nearest car or soonest car"]], note: "random.Random(7)      # the same calls for both rules", m: ["300 calls, the same seed","nearest car or soonest car","compare average and maximum"] },
+    { tag: "INTERVIEW", n: "In 45 minutes", h: "What do you write, and in which order?", 
+      p: ["Ten minutes for questions and the state on the board: the five values, the two sets, the sentence about the doors. Then the car with `step`, about fifteen minutes. Show it with one journey: standing on 0, call from 5 downwards, inside 1. Read out the list of steps. Then a second car and the choice, ten minutes. What remains is for the changes. If time gets short, take the nearest car and say aloud why that is not quite right.",
+          "You gain points by naming cases before they are asked: both buttons on the same floor. A call on the floor where the car is standing. A call from the top floor when nothing lies ahead. A wish that comes while the doors are just closing. And you gain them with a sentence that must always hold: “After enough steps no wish is left.” This can be tested with random calls, and exactly that is what you offer at the end."],
+      c: ["key","State, `step`, one journey, second car, changes. Name the four special cases yourself."], on: ["car"], o: {"mem":{"l":"In 45 minutes","c":["random calls","step until idle","no wish is left, each floor was served"],"hl":[2]}},
+      f: [["car","mem","good","step until idle"]], note: "while car.step() != \"idle\": ...", m: ["random calls","step until idle","no wish is left, each floor was served"] },
+    { tag: "RECAP", n: "Fifth floor, please", h: "What do you keep?", 
+      p: ["A car is five values: floor, direction, doors, wishes from inside, calls from outside with a direction. One method `step` decides in a fixed order: doors, stop, idle, move. The order of the stops is LOOK: go on as long as something lies ahead, then turn. Only the served wish is deleted. The building chooses the car that stops first, and finds out by letting a copy run. Time comes from outside, so everything can be tested without waiting.",
+          "You can use this pattern wherever something moves in time by rules: a traffic light, a washing machine, a robot in a warehouse, a game. State, a function for the next step, and a loop outside. The state pattern with classes was not necessary here. The next lesson has neither time nor movement, but people who owe each other money. There the art lies in a number that must always be zero."],
+      c: ["key","State + `step` + loop outside. Then a test, a copy and a real clock can all drive the same car."], on: ["plan"], o: {"mem":{"l":"Fifth floor, please","c":["traffic light, robot, game","state → step → state","testable without a clock"],"hl":[2]}},
+      f: [["plan","mem","good","state → step → state"]], note: "floor · direction · doors_open · inside · calls", m: ["traffic light, robot, game","state → step → state","testable without a clock"],
+      table: [["Question","Answer"],["which state?","five values, no field “state”"],["which order?","LOOK"],["what is deleted?","only what was served"],["which car?","the one that stops first"],["which time?","steps, called from outside"]] },
+  ],
+  code: { title: 'PYTHON', name: "elevator.py", src: `from enum import IntEnum
+
+class Direction(IntEnum):
+    UP = 1
+    DOWN = -1
+
+UP, DOWN = Direction
+
+class Car:
+    def __init__(self, floor=0):
+        self.floor, self.direction, self.doors_open = floor, None, False
+        self.inside: set[int] = set()                       # "stop at 8"
+        self.calls: set[tuple[int, Direction]] = set()      # "stop at 5, if you go up"
+
+    def _beyond(self, direction):
+        wishes = self.inside | {f for f, _ in self.calls}
+        return any((f - self.floor) * direction > 0 for f in wishes)
+
+    def _call_here(self):
+        """The direction of the call that can be served now, or None."""
+        d = self.direction
+        here = [way for f, way in sorted(self.calls) if f == self.floor]
+        if d in here:
+            return d
+        return here[0] if here and (d is None or not self._beyond(d)) else None
+
+    def step(self):
+        if self.doors_open:                                 # 1. never move with open doors
+            self.doors_open = False
+            return "close"
+        way = self._call_here()
+        if way is not None or self.floor in self.inside:    # 2. somebody gets in or out here
+            if way is not None:
+                self.direction = way
+                self.calls.discard((self.floor, way))       # only what is really served
+            self.inside.discard(self.floor)
+            self.doors_open = True
+            return "open"
+        if not (self.inside or self.calls):                 # 3. nothing to do
+            self.direction = None
+            return "idle"
+        if self.direction is None or not self._beyond(self.direction):
+            self.direction = UP if self._beyond(UP) else DOWN
+        self.floor += self.direction                        # 4. one floor on
+        return self.direction.name.lower()
+
+car = Car()
+car.calls.add((5, DOWN))                                    # somebody on 5 wants to go down
+steps = [car.step() for _ in range(6)]
+print(steps, car.floor)
+car.inside.add(1)
+print([car.step() for _ in range(7)], car.floor)
+
+def stops(car):
+    """Where the doors open until nothing is left to do."""
+    result = []
+    while (what := car.step()) != "idle":
+        if what == "open":
+            result.append(car.floor)
+    return result
+
+car = Car(5)
+car.direction, car.inside = UP, {3, 7, 9, 6}
+print("LOOK:", stops(car))
+
+car = Car(2)
+car.inside, car.calls = {5}, {(5, DOWN), (5, UP), (9, DOWN)}
+print("both buttons on 5, down on 9:", stops(car))
+
+car = Car(4)
+car.calls = {(4, UP)}
+print("call on the same floor:", car.step(), car.floor)`, out: `['up', 'up', 'up', 'up', 'up', 'open'] 5
+['close', 'down', 'down', 'down', 'down', 'open', 'close'] 1
+LOOK: [6, 7, 9, 3]
+both buttons on 5, down on 9: [5, 9, 5]
+call on the same floor: open 4
+` },
+  codes: [{ title: 'PYTHON', name: "building.py", src: `import random
+from copy import deepcopy
+from enum import IntEnum
+
+class Direction(IntEnum):
+    UP = 1
+    DOWN = -1
+
+UP, DOWN = Direction
+
+class Car:                                                  # the same car as before, shorter
+    def __init__(self, floor=0):
+        self.floor, self.direction, self.doors_open = floor, None, False
+        self.inside, self.calls = set(), set()
+
+    def _beyond(self, d):
+        return any((f - self.floor) * d > 0 for f in self.inside | {f for f, _ in self.calls})
+
+    def step(self):
+        if self.doors_open:
+            self.doors_open = False
+            return "close"
+        d, here = self.direction, [w for f, w in sorted(self.calls) if f == self.floor]
+        way = d if d in here else here[0] if here and (d is None or not self._beyond(d)) else None
+        if way is not None or self.floor in self.inside:
+            if way is not None:
+                self.direction = way
+                self.calls.discard((self.floor, way))
+            self.inside.discard(self.floor)
+            self.doors_open = True
+            return "open"
+        if not (self.inside or self.calls):
+            self.direction = None
+            return "idle"
+        if d is None or not self._beyond(d):
+            self.direction = UP if self._beyond(UP) else DOWN
+        self.floor += self.direction
+        return "move"
+
+def eta(car, call):
+    """Steps until this car serves the call: a copy tries it out."""
+    probe, steps = deepcopy(car), 0
+    probe.calls.add(call)
+    while call in probe.calls:
+        probe.step()
+        steps += 1
+    return steps
+
+def soonest(car, call):
+    return eta(car, call)
+
+def nearest(car, call):
+    return abs(car.floor - call[0])
+
+class Building:
+    def __init__(self, cars, cost=soonest):
+        self.cars, self._cost = cars, cost                  # the rule comes from outside
+
+    def call(self, floor, direction):
+        best = min(self.cars, key=lambda car: self._cost(car, (floor, direction)))
+        best.calls.add((floor, direction))
+        return self.cars.index(best)
+
+a, b = Car(6), Car(0)
+a.direction, a.inside = UP, {20}
+print("steps until car A, car B:", eta(a, (5, DOWN)), eta(b, (5, DOWN)))
+print("nearest takes car", Building([a, b], nearest).call(5, DOWN), end=", ")
+a.calls.clear()
+print("soonest takes car", Building([a, b]).call(5, DOWN))
+
+def measure(cost, calls=300, floors=20):
+    rng = random.Random(7)                                  # the same people for both rules
+    building, waiting, times, clock = Building([Car(), Car(10), Car(19)], cost), {}, [], 0
+    while calls or waiting:
+        if calls and rng.random() < 0.12:
+            calls -= 1
+            start, end = rng.sample(range(floors), 2)
+            call = (start, UP if end > start else DOWN)
+            if call not in waiting:
+                building.call(*call)
+                waiting[call] = (clock, [])
+            waiting[call][1].append(end)
+        for car in building.cars:
+            before = set(car.calls)
+            car.step()
+            for call in before - car.calls:                 # the doors are open for this call
+                since, ends = waiting.pop(call)
+                times.append(clock - since)
+                car.inside.update(ends)
+        clock += 1
+    return round(sum(times) / len(times), 1), max(times)
+
+n, s = measure(nearest), measure(soonest)
+print("average and longest waiting, nearest:", n, "soonest:", s)
+print("soonest is better on average:", s[0] < n[0])`, out: `steps until car A, car B: 32 6
+nearest takes car 0, soonest takes car 1
+average and longest waiting, nearest: (7.6, 37) soonest: (5.2, 40)
+soonest is better on average: True
+` }],
+  quiz: [["Why does a call from outside need a direction?",["For the display","The car should stop only if it is going the way the person wants","To count the floors"],1,"Otherwise people get in and travel the wrong way first."],["The car goes up and stops on 5 for somebody getting off. (5, DOWN) is also open. What is deleted?",["Only the wish from inside","Everything for floor 5","Nothing"],0,"The person going down is not served yet. Their call must stay."],["How does the building find the car that will stop first?",["It takes the nearest one","It asks each car in turn","It lets a copy of each car run and counts the steps"],2,"This works because the car knows no clock and no motor."]],
+  cheat: ["State: floor, direction or None, doors open, `inside` (floors), `calls` (floor, direction).","`Direction(IntEnum)`: UP = 1, DOWN = −1; `floor += direction`.","`step`: doors open → close; stop here → open; nothing → idle; otherwise turn if necessary and move.","LOOK: go on as long as something lies ahead, then turn.","Delete only the served call: `(5, UP)` is not `(5, DOWN)`.","No thread, no `sleep`: somebody outside calls `step`.","Choice: `min(cars, key=eta)`; `eta` lets a copy run.","Compare rules with the same random calls: average and maximum."],
+}),
+/* == end py-lld-elevator == */
 };
