@@ -859,4 +859,203 @@ assert search(many, [1, 0], [], {"p"}, 50) == list(range(1, 11))`, `def search(d
     return sorted(score, key=lambda i: (-score[i], i))[:k]`],
 ],
 /* == end rag-python == */
+/* == mcp-python == */
+'mcp-python': [
+  ["m", "Which problem does MCP solve?", ["It replaces the database","Tools are written once and can be used by many assistants","Models become cheaper","Prompts are translated"], 1, "Ten programs and ten services need twenty adapters instead of a hundred."],
+  ["m", "Who decides that a tool is called?", ["The server","The operating system","The model","The user, from a menu"], 2, "Resources are chosen by the program, prompts by the user."],
+  ["m", "What is a resource in MCP?", ["Data with an address that the program reads","A licence for a model","A connection to the database","A function with side effects"], 0, "For example `rules://refunds`."],
+  ["m", "Which message format does MCP use?", ["GraphQL","XML","Protocol Buffers","JSON-RPC 2.0"], 3, "id, method, params, and result or error."],
+  ["m", "A tool runs but fails. How is this reported?", ["As a JSON-RPC error","As a result with `isError: true` and a text","With an empty result","By closing the connection"], 1, "The model reads the text and can correct itself."],
+  ["m", "A client calls a tool that does not exist. What comes back?", ["A result with isError false","HTTP 200 without content","A JSON-RPC error with a code","The list of all resources"], 2, "The request itself was wrong."],
+  ["m", "What has changed with the version 2026-07-28?", ["No initialize and no session: each request carries version and capabilities","JSON was replaced by a binary format","Only stdio is permitted","Tools were removed"], 0, "So any machine behind a load balancer can answer."],
+  ["m", "How does a client ask what a server can do, since 2026-07-28?", ["With `initialize`","With `ping`","With `tools/call`","With `server/discover`"], 3, "Each server must have this method. Calling it is optional."],
+  ["m", "Where does state that spans several requests belong?", ["In the client's memory only","In the session of the protocol","In the description of the tool","Behind an id that a tool returns and takes"], 3, "The protocol itself remembers nothing any more."],
+  ["m", "What is the class for a server called in version 2 of the Python SDK?", ["`Server2`","`ToolServer`","`MCPServer`","`FastMCP`"], 2, "FastMCP was the name in version 1."],
+  ["m", "What does the SDK make the input schema from?", ["From the types in the signature","From the name of the file","From the tests","From a YAML file"], 0, "And the description comes from the docstring."],
+  ["m", "Why may a stdio server not use an ordinary `print`?", ["print is not thread-safe","stdout carries the protocol","It is too slow","The model would read it"], 1, "The client expects only JSON there. Logs go to stderr."],
+  ["m", "The data are in the company's database, forty people need them. Which transport?", ["stdio on each laptop","The old SSE transport","Streamable HTTP","Mail"], 2, "One server with a login, and no database password on laptops."],
+  ["m", "What is your MCP server in the sense of OAuth?", ["A resource server that checks tokens","A client","A browser","An authorisation server that issues tokens"], 0, "The login is done by another service."],
+  ["m", "What does the `aud` of a token say?", ["Which algorithm signed it","For which server it was issued","Who the user is","When it expires"], 1, "If it is not yours, answer 401."],
+  ["m", "A valid token lacks the scope `refunds:write`. What do you answer?", ["401","200 with an empty list","404","403 with insufficient_scope and the scope that is needed"], 3, "401 is for a token that is missing or invalid."],
+  ["m", "What is token passthrough?", ["A token without expiry","The server hands the user's token on to another API","The client renews the token","A token in a cookie"], 1, "Forbidden. The server gets a token of its own for the next API."],
+  ["m", "How do you test a server quickly and without a network?", ["With a port on 0.0.0.0","Only with a real assistant","With `Client(mcp)` in the same process","Not at all"], 2, "After that come the Inspector and real questions."],
+  ["m", "What is a danger of foreign MCP servers?", ["Foreign code runs, and their descriptions stand in the prompt","JSON may be invalid","They can only read public data","They make the model forget"], 0, "Pin the version, restrict the environment, confirm writing calls."],
+  ["m", "When do you not need MCP?", ["If other teams want to use the tools","If several assistants are to be connected","If the user's editor should use them","If assistant and functions are in the same program"], 3, "A dictionary of functions is enough there."],
+  ["o", `import json
+line = json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/list"})
+m = json.loads(line)
+print("\\n" in line, m["id"], "id" in {"jsonrpc": "2.0", "method": "x"})`, ["False 7 False","True 7 False","False 7 True","False '7' False"], 0, "One message per line; without an id it is a notification."],
+  ["o", `def handle(m):
+    if "id" not in m: return None
+    if m["method"] != "tools/list": return {"id": m["id"], "error": {"code": -32601}}
+    return {"id": m["id"], "result": []}
+print(handle({"id": 1, "method": "tools/list"}), handle({"id": 2, "method": "x"}), handle({"method": "x"}))`, ["{'id': 1, 'result': []} {'id': 2, 'error': {'code': -32601}} {'id': None, 'error': {'code': -32601}}","{'id': 1, 'result': []} {'id': 2, 'error': {'code': -32601}} None","{'id': 1, 'result': []} None None","{'id': 1, 'error': {'code': -32601}} {'id': 2, 'result': []} None"], 1, "A notification never gets an answer, not even an error."],
+  ["o", `import subprocess, sys
+p = subprocess.run([sys.executable, "-c", "import sys; print('data'); print('log', file=sys.stderr)"], capture_output=True, text=True)
+print(repr(p.stdout), repr(p.stderr))`, ["'data' 'log'","'data\\nlog\\n' ''","'data\\n' 'log\\n'","'log\\n' 'data\\n'"], 2, "Two separate lines: only the first is the protocol."],
+  ["o", `import json
+def read(line):
+    try: return json.loads(line)["id"]
+    except json.JSONDecodeError: return "broken"
+print([read(x) for x in ['{"id": 1}', "starting...", '{"id": 2}\\n']])`, ["[1, 'broken', 'broken']","[1, 2]","['broken', 'broken', 'broken']","[1, 'broken', 2]"], 3, "The line break at the end does no harm, foreign text does."],
+  ["o", `tools = {"b": 1, "c": 2, "a": 3}
+print([n for n in tools], [n for n in sorted(tools)])`, ["['a', 'b', 'c'] ['b', 'c', 'a']","['b', 'c', 'a'] ['a', 'b', 'c']","['b', 'c', 'a'] ['b', 'c', 'a']","['a', 'b', 'c'] ['a', 'b', 'c']"], 1, "A fixed order of the tools keeps the prompt cache alive."],
+  ["o", `def check(tok, now, me="parcels"):
+    if tok is None or tok["exp"] <= now or tok["aud"] != me: return 401
+    return 200 if "write" in tok["scope"].split() else 403
+t = {"aud": "parcels", "exp": 10, "scope": "read"}
+print(check(None, 5), check(t, 5), check(t, 10), check(t | {"scope": "read write"}, 5), check(t | {"aud": "calendar", "scope": "write"}, 5))`, ["401 403 403 200 200","401 401 401 200 403","401 403 401 200 401","403 403 401 200 401"], 2, "First whether the token is valid for me at all, then whether it is enough."],
+  ["o", `scope = "parcels:read parcels:readall"
+print("parcels:read" in scope, "parcels:re" in scope, "parcels:re" in scope.split())`, ["True True False","False False False","True False False","True True True"], 0, "Always compare whole scopes, never parts of the text."],
+  ["o", `RULES = {"refunds": "500 euros"}
+def rules(topic): return RULES.get(topic, "unknown topic")
+print(rules("refunds"), "|", rules("../../.env"), "|", rules(""))`, ["500 euros | 500 euros | unknown topic","unknown topic | unknown topic | unknown topic","500 euros | (content of .env) | unknown topic","500 euros | unknown topic | unknown topic"], 3, "A dictionary knows no paths."],
+  ["o", `from urllib.parse import urlsplit
+u = urlsplit("rules://refunds/glass?lang=de")
+print(u.scheme, u.netloc, u.path, u.query)`, ["rules refunds glass lang=de","rules  /refunds/glass lang=de","https refunds /glass lang=de","rules refunds /glass lang=de"], 3, "What stands after the two slashes is the netloc, also with a scheme of one's own."],
+  ["o", `SUPPORTED = ["2026-07-28", "2025-11-25"]
+def choose(client):
+    both = [v for v in client if v in SUPPORTED]
+    return max(both, default=None)
+print(choose(["2025-11-25", "2026-07-28"]), choose(["2025-11-25", "2024-11-05"]), choose(["2030-01-01"]))`, ["2026-07-28 2025-11-25 None","2025-11-25 2025-11-25 None","2026-07-28 2024-11-05 2030-01-01","2026-07-28 2025-11-25 2026-07-28"], 0, "Dates in this form can be compared as text."],
+  ["o", `import hmac
+good = "abc123"
+print(hmac.compare_digest(good, "abc123"), hmac.compare_digest(good, "abc124"), hmac.compare_digest(good, "abc"))`, ["0 1 1","True True False","True False False","True False True"], 2, "It takes equally long for each wrong value of the same length."],
+  ["o", `def result(text, error=False): return {"content": [{"type": "text", "text": text}], "isError": error}
+def call(fn, **args):
+    try: return result(fn(**args))
+    except ValueError as e: return result(str(e), True)
+def status(n):
+    if n != 81: raise ValueError(f"no parcel {n}")
+    return "Kiel"
+a, b = call(status, n=81), call(status, n=8)
+print(a["content"][0]["text"], a["isError"], b["content"][0]["text"], b["isError"])`, ["Kiel True no parcel 8 True","Kiel False no parcel 8 True","Kiel False no parcel 8 False","Kiel False ValueError True"], 1, "Both are results. Only the flag differs."],
+  ["t", "What is MCP, and which problem does it solve?", "The Model Context Protocol is an open standard by which AI applications connect to tools and data. Without it each application needs its own connection to each service. With it a service offers one server, and each application has one client. The messages are JSON-RPC. A server offers tools, which the model calls, resources, which the application reads, and prompts, which the user picks. It does not solve rights, good descriptions or limits; these remain the job of whoever writes the server. For functions inside one's own program it is not needed."],
+  ["t", "What is the difference between a protocol error and an error of a tool in MCP?", "A protocol error means that the request itself is wrong: unknown method or tool, missing fields, unsupported version. The server answers with a JSON-RPC error and a code, and this is meant for the client program. An error of a tool means that the call was in order but the action failed, for example because the parcel does not exist. This is a normal result with isError true and a text that the model reads, so that it can correct the number or ask the user. If one sends it as a protocol error, the model mostly cannot react to it sensibly."],
+  ["t", "What does it mean that MCP has been stateless since the version of July 2026?", "There is no opening handshake and no session id any more. Each request carries the protocol version and the client's capabilities in _meta and can be answered by any instance. So servers can stand behind an ordinary load balancer, be restarted and scaled, without sticky sessions. Whoever wants to know the abilities asks server/discover. State that spans several calls, such as a basket or a long job, the server stores in its database under an id that a tool returns and takes. For older clients one has to check which versions the SDK still supports."],
+  ["t", "When do you choose stdio and when Streamable HTTP?", "With stdio the assistant starts the server as a local process. That suits tools that work with the user's files or programs; it needs no port and no login, but the server has the rights of the user and must be installed on each computer. Streamable HTTP suits shared services with central data: one installation, updates in one place, many users, but with OAuth, operation and monitoring. The functions stay the same. I decide by where the data are, and never give laptops direct access to the database only to be able to use stdio."],
+  ["t", "How do you secure an MCP server that can be reached over the network?", "It is an OAuth 2.1 resource server. With each request it checks signature, issuer, expiry, audience and scopes. Without a valid token it answers 401 and names in WWW-Authenticate the address of its metadata; if a right is missing, 403 with the scope that is needed. It accepts only tokens issued for itself and never passes them on. Reading and writing have different scopes. In the functions I check whether the user may see this object, set limits, and write an audit log. Add TLS, rate limits, checking of the Origin header, and small rights for the database user."],
+  ["t", "Why must an MCP server check the audience of a token and not pass tokens on?", "An authorisation server issues tokens for many services. Without a check of the audience a token that the user gave to a calendar service would also open my server, and the operator of the calendar could use it there. Therefore I accept only tokens for my address. If I passed a token on to the next API, this service could no longer distinguish who is calling, its limits and logs would be worthless, and my server could be abused as an intermediary, the so-called confused deputy. For the next API my server gets a token of its own."],
+  ["t", "What risks do you see when a team installs MCP servers from the internet?", "With stdio foreign code runs with the rights of the user and can read files and keys. The descriptions and results of the tools stand in the prompt and can contain instructions. After an update both can be different. Several servers together can combine private data, foreign text and a way out. So I would keep a list of approved servers, check origin and source, pin versions, let them run in a container with few variables and tokens with small rights, have writing calls confirmed and log the calls. For companies a gateway in the middle is useful."],
+  ["t", "How do you test an MCP server?", "First I test the functions as ordinary Python, above all rights, limits and errors. Then the protocol in the same process with the client of the SDK: list of tools, a good call, a bad call with isError, a resource that is missing. A snapshot of the list shows unintended changes to names, schemas or descriptions. For HTTP I add tests with missing, expired and foreign tokens and with a scope that is too small. By hand I use the Inspector. At last I check with a set of questions whether real models choose the right tools."],
+  ["t", "How does an MCP server relate to an existing REST API?", "Both are thin outer layers over the same service layer, which contains the rules, rights and transactions. REST serves programs whose developers read documentation, MCP serves models that see only names and descriptions. Therefore I do not convert endpoints one to one, but build a few tools by the questions of the users, with small, readable results. An MCP server may also call the REST API with its own token if it belongs to another team. Neither replaces the other, and a new rule is implemented once, in the layer beneath."],
+  ["t", "A stdio server does not start in the assistant. How do you proceed?", "First I start exactly the configured command by hand, in another folder, and send one line of JSON. Often another Python is used in which the packages are missing; the full path or uv run helps. Then I look for output on stdout: a print, a warning or a progress bar destroys the protocol, so everything goes to stderr. After that I check relative paths and missing environment variables, since the assistant does not know those of my terminal. The log of the assistant contains stderr of the server. With the Inspector I then see the raw messages."],
+  ["c", "A small JSON-RPC server", "Write `handle(line, methods)`. `line` is text, `methods` a dictionary name → function that gets `params` as keywords. Return the answer as a dictionary, or `None` for a notification (no `id`; it is still carried out, errors are swallowed). Codes: invalid JSON −32700 with `id` None; no dictionary or no text `method` −32600 (id as sent, otherwise None); unknown method −32601; `TypeError` −32602; other exceptions −32603 with exactly the message `\"internal error\"`. Success: `{\"jsonrpc\": \"2.0\", \"id\": …, \"result\": …}`, error: `{\"jsonrpc\": \"2.0\", \"id\": …, \"error\": {\"code\": …, \"message\": …}}`.", `import json
+
+def handle(line, methods):
+    m = json.loads(line)
+    return {"id": m["id"], "result": methods[m["method"]](**m["params"])}`, `import json
+seen = []
+def note(x): seen.append(x)
+def crash(): raise RuntimeError("password=1")
+M = {"add": lambda a, b: a + b, "note": note, "crash": crash, "none": lambda: None}
+def go(**m): return handle(json.dumps({"jsonrpc": "2.0"} | m), M)
+assert go(id=1, method="add", params={"a": 1, "b": 2}) == {"jsonrpc": "2.0", "id": 1, "result": 3}
+assert go(id="x", method="none") == {"jsonrpc": "2.0", "id": "x", "result": None}, "params may be missing, None is a result"
+assert go(id=0, method="none")["id"] == 0, "0 is a valid id"
+assert go(method="note", params={"x": 5}) is None and seen == [5]
+assert go(method="crash") is None and go(method="nothing") is None
+r = handle("{oops", M); assert r["id"] is None and r["error"]["code"] == -32700
+r = handle("[1]", M); assert r["id"] is None and r["error"]["code"] == -32600
+r = go(id=3, method=7); assert r["id"] == 3 and r["error"]["code"] == -32600
+assert go(id=4, method="nothing")["error"]["code"] == -32601
+assert go(id=5, method="add", params={"a": 1})["error"]["code"] == -32602
+assert go(id=6, method="crash")["error"] == {"code": -32603, "message": "internal error"}`, `import json
+
+def handle(line, methods):
+    def error(id, code, message):
+        return {"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}
+    try:
+        m = json.loads(line)
+    except json.JSONDecodeError:
+        return error(None, -32700, "parse error")
+    if not isinstance(m, dict):
+        return error(None, -32600, "invalid request")
+    id = m.get("id")
+    if not isinstance(m.get("method"), str):
+        return error(id, -32600, "invalid request")
+    if m["method"] not in methods:
+        answer = error(id, -32601, f"unknown method {m['method']}")
+    else:
+        try:
+            answer = {"jsonrpc": "2.0", "id": id, "result": methods[m["method"]](**m.get("params", {}))}
+        except TypeError:
+            answer = error(id, -32602, "invalid params")
+        except Exception:
+            answer = error(id, -32603, "internal error")
+    return answer if "id" in m else None`],
+  ["c", "Token check", "Write `check(claims, tool, needs, me, now)`. `claims` is the already verified content of a token or `None`. Return `(status, reason)`. In this order: `None` → `(401, \"missing\")`; `exp` missing or `<= now` → `(401, \"expired\")`; `aud` (a text or a list of texts) does not contain `me` exactly → `(401, \"audience\")`; `tool` not in `needs` → `(404, \"unknown tool\")`; the scope `needs[tool]` is not among the space-separated `scope` → `(403, needs[tool])`; otherwise `(200, claims[\"sub\"])`.", `def check(claims, tool, needs, me, now):
+    if me in claims["aud"] and needs[tool] in claims["scope"]:
+        return 200, claims["sub"]
+    return 401, "no"`, `ME = "https://p.example/mcp"
+N = {"status": "p:read", "refund": "p:write"}
+ok = {"sub": "c7", "aud": ME, "exp": 100, "scope": "p:read p:list"}
+assert check(ok, "status", N, ME, 50) == (200, "c7")
+assert check(None, "status", N, ME, 50) == (401, "missing")
+assert check(ok, "status", N, ME, 100) == (401, "expired")
+assert check({"sub": "x", "aud": ME, "scope": "p:read"}, "status", N, ME, 0) == (401, "expired")
+assert check(ok | {"aud": ["https://a.example", ME]}, "status", N, ME, 50) == (200, "c7")
+assert check(ok | {"aud": ME + "/other"}, "status", N, ME, 50) == (401, "audience"), "not a part of the text"
+assert check(ok | {"aud": ["x"]}, "nothing", N, ME, 50) == (401, "audience"), "foreigners do not learn which tools exist"
+assert check(ok, "nothing", N, ME, 50) == (404, "unknown tool")
+assert check(ok, "refund", N, ME, 50) == (403, "p:write")
+assert check(ok | {"scope": "p:readall"}, "status", N, ME, 50) == (403, "p:read")
+no_scope = dict(ok); del no_scope["scope"]
+assert check(no_scope, "status", N, ME, 50) == (403, "p:read")`, `def check(claims, tool, needs, me, now):
+    if claims is None:
+        return 401, "missing"
+    if claims.get("exp", 0) <= now:
+        return 401, "expired"
+    audience = claims.get("aud", [])
+    if isinstance(audience, str):
+        audience = [audience]
+    if me not in audience:
+        return 401, "audience"
+    if tool not in needs:
+        return 404, "unknown tool"
+    if needs[tool] not in claims.get("scope", "").split():
+        return 403, needs[tool]
+    return 200, claims["sub"]`],
+  ["c", "Resource addresses", "Write `class Resources` with `add(template, fn)` and `read(uri)`. A template such as `\"rules://{topic}/{lang}\"` contains placeholders in braces; each matches one or more characters except `/`. The other characters count exactly (a dot is a dot). `read` calls the function of the first matching template, in the order of `add`, with the values as keywords. Percent signs are decoded (`urllib.parse.unquote`); if a decoded value contains `/` or `\\` or is `..`, raise `ValueError`. If nothing matches raise `LookupError`.", `class Resources:
+    def __init__(self): self.items = {}
+    def add(self, template, fn): self.items[template] = fn
+    def read(self, uri): return self.items[uri]()`, `r = Resources()
+r.add("rules://refunds", lambda: "fixed")
+r.add("rules://{topic}", lambda topic: f"topic {topic}")
+r.add("rules://{topic}/{lang}", lambda topic, lang: f"{topic} in {lang}")
+r.add("file://a.b/{n}", lambda n: n)
+assert r.read("rules://refunds") == "fixed" and r.read("rules://islands") == "topic islands"
+assert r.read("rules://islands/de") == "islands in de"
+assert r.read("rules://lost%20parcels") == "topic lost parcels"
+assert r.read("file://a.b/x") == "x"
+for bad in ["file://aXb/x", "rules://", "rules://a/b/c", "xrules://a", "rules://a\\n/b/c"]:
+    try: r.read(bad)
+    except LookupError: pass
+    else: assert False, bad
+for evil in ["rules://..", "rules://..%2F.env", "rules://a%5Cb", "rules://%2e%2e/de"]:
+    try: r.read(evil)
+    except ValueError: pass
+    else: assert False, evil`, `import re
+from urllib.parse import unquote
+
+class Resources:
+    def __init__(self):
+        self.items = []
+
+    def add(self, template, fn):
+        parts = re.split(r"\\{(\\w+)\\}", template)
+        pattern = "".join(re.escape(p) if i % 2 == 0 else f"(?P<{p}>[^/]+)" for i, p in enumerate(parts))
+        self.items.append((re.compile(pattern), fn))
+
+    def read(self, uri):
+        for pattern, fn in self.items:
+            if m := pattern.fullmatch(uri):
+                values = {k: unquote(v) for k, v in m.groupdict().items()}
+                for v in values.values():
+                    if "/" in v or "\\\\" in v or v == "..":
+                        raise ValueError("not allowed")
+                return fn(**values)
+        raise LookupError(uri)`],
+],
+/* == end mcp-python == */
 };
