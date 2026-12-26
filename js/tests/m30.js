@@ -626,4 +626,264 @@ else: raise AssertionError("outside the view, although the list goes on")`, `cla
         self.data[self._place(i)] = value`],
 ],
 /* == end cython == */
+/* == rust-pyo3 == */
+'rust-pyo3': [
+  ["m", "What is PyO3?", ["A Rust library that connects Rust and Python in both directions","A Python interpreter written in Rust","A build tool for wheels","A translator from Python to Rust"], 0, "The build tool is maturin."],
+  ["m", "Which mistakes does the Rust compiler refuse?", ["All logical errors","Use of freed memory and data races","Endless loops","Wrong formulas"], 1, "Safe Rust excludes exactly the mistakes that crash C programs."],
+  ["m", "What does `let b = a;` do for a `Vec`?", ["It copies all the elements","Both names own the vector","It moves the ownership: a may no longer be used","It borrows a"], 2, "For a copy you write a.clone()."],
+  ["m", "Which references may exist at the same time?", ["One reader and one writer","Several writers","Only one of any kind","Any number of readers, or exactly one writer"], 3, "Then nobody can change what somebody else is reading."],
+  ["m", "What does the macro `#[pyfunction]` do?", ["It writes the wrapper that unpacks and checks arguments and packs the result","It makes the function faster","It releases the GIL","It tests the function"], 0, "This is the code that you write by hand in a C extension."],
+  ["m", "What happens when Python passes the text \"x\" to a parameter `f64`?", ["It becomes 0.0","TypeError","The process ends","A panic"], 1, "The Rust types become checks at the border."],
+  ["m", "What does a parameter `Vec<f64>` cost for a list with a million floats?", ["Nothing, the memory is shared","One pointer","A copy: each element is unpacked","A new process"], 2, "For large data take a NumPy slice."],
+  ["m", "Which parameter type borrows without copying?", ["`String`","`Vec<u8>`","`HashMap<String, f64>`","`&str`"], 3, "It looks at the content of the Python str directly."],
+  ["m", "How do you raise a ValueError in a `#[pyfunction]`?", ["`return Err(PyValueError::new_err(\"…\"))`","`raise ValueError(\"…\")`","`panic!(\"ValueError\")`","`return None`"], 0, "The function returns PyResult<T>."],
+  ["m", "What does the `?` in `let x = parse(text)?;` mean?", ["x may be None","On an Err the function returns at once with this error","The value is printed","The line is optional"], 1, "It is the short form for checking and passing on."],
+  ["m", "What arrives in Python when the Rust code panics?", ["Nothing, the process ends","A ValueError","A `PanicException`, which inherits from BaseException","None"], 2, "`except Exception` does not catch it, since it is a bug."],
+  ["m", "When does `RuntimeError: Already mutably borrowed` appear?", ["When a list is too long","When the compiler finds two owners","When the GIL is missing","When an object is used while a `&mut self` method of it is still running"], 3, "For example in a callback or by a second thread."],
+  ["m", "What is recommended for classes that several threads use?", ["`#[pyclass(frozen)]` with a Mutex or atomic values inside","`&mut self` everywhere","A global variable","`unsafe`"], 0, "Then the second thread waits instead of getting an error."],
+  ["m", "What is the `py: Python<'py>` parameter for?", ["It names the Python version","It is the proof that the thread is attached, without which no Python object can be touched","It holds the arguments","It starts an interpreter"], 1, "So the compiler checks what was only discipline in C."],
+  ["m", "What does `py.detach(|| …)` do?", ["It ends the thread","It copies the closure into a process","It releases the GIL while the closure runs","It deletes the token for ever"], 2, "Before PyO3 0.26 it was called allow_threads."],
+  ["m", "Since version 0.28, what does PyO3 assume about your module in free-threaded Python?", ["That it needs the GIL","That it cannot be loaded","That it has no classes","That it works without the GIL, unless you write `gil_used = true`"], 3, "Safe Rust has no data races, so this is a reasonable default."],
+  ["m", "You measure after `maturin develop` and are disappointed. What is the likely reason?", ["It was a debug build; use `--release`","Python calls Rust through a socket","The wheel is missing","abi3 is slow"], 0, "The difference is a factor of 10 to 100."],
+  ["m", "What does the feature `abi3-py312` achieve?", ["The module runs only on 3.12","One wheel per platform runs on Python 3.12 and all later versions","The module contains three ABIs","It switches off type checks"], 1, "The stable ABI, as with Py_LIMITED_API in C."],
+  ["m", "Why does `cryptography` use Rust?", ["Because Python forbids C","Because Rust needs no compiler","Because it reads data from strangers, and memory mistakes there are security holes","Because of the shorter code"], 2, "Speed was not the main reason."],
+  ["m", "For which task is Rust NOT the natural choice?", ["A parser for foreign files","A search engine with threads","A core with a lot of state","A web application that waits for its database"], 3, "Waiting does not get shorter. And a single numeric loop is cheaper with Numba."],
+  ["o", `class Cell:
+    readers, writer = 0, False
+    def borrow(self):
+        if self.writer: raise RuntimeError("Already mutably borrowed")
+        self.readers += 1
+    def borrow_mut(self):
+        if self.writer or self.readers: raise RuntimeError("Already borrowed")
+        self.writer = True
+
+c = Cell()
+c.borrow(); c.borrow()
+try: c.borrow_mut()
+except RuntimeError as e: print(c.readers, e)`, ["2 Already borrowed","2 Already mutably borrowed","1 Already borrowed","0 Already borrowed"], 0, "Two readers are allowed, a writer beside them is not."],
+  ["o", `levels = [99.0, 98.0, 4.0]
+for x in levels:
+    if x > 12: levels.remove(x)
+print(levels)`, ["[4.0]","[98.0, 4.0]","[99.0, 98.0, 4.0]","RuntimeError"], 1, "After the removal everything moves up, and the loop skips the 98. In Rust such a loop does not compile."],
+  ["o", `def checked_add(a, b, bits=32):
+    r = a + b
+    return r if -2**(bits-1) <= r < 2**(bits-1) else None
+
+def saturating_add(a, b, bits=32):
+    return max(-2**(bits-1), min(a + b, 2**(bits-1) - 1))
+
+print(checked_add(100, 27, 8), checked_add(100, 28, 8), saturating_add(100, 28, 8), saturating_add(-100, -100, 8))`, ["127 128 127 -128","127 None 128 -200","127 None 127 -128","None None 127 -127"], 2, "An i8 goes from -128 to 127. You choose what happens at the end."],
+  ["o", `class PanicException(BaseException): pass
+def f():
+    raise PanicException("index out of bounds")
+try:
+    try: f()
+    except Exception: print("inner")
+except BaseException as e:
+    print("outer", isinstance(e, Exception))`, ["inner","inner outer False","outer True","outer False"], 3, "A panic is a bug, and an ordinary `except Exception` does not hide it."],
+  ["o", `def split(message):
+    head, sep, tail = message.partition(":")
+    return (head, tail) if sep else None
+
+print([split(m) for m in ("7:4.25", "7", ":")])`, ["[('7', '4.25'), None, ('', '')]","[('7', '4.25'), ('7', ''), ('', '')]","[('7', '4.25'), None, None]","[('7', ':', '4.25'), None, None]"], 0, "In Rust: split_once(':'), which returns an Option<(&str, &str)>."],
+  ["o", `text = "Höhe 4.25"
+data = text.encode()
+view = memoryview(data)
+part = view[6:]
+print(len(text), len(data), bytes(part).decode(), part.obj is data)`, ["9 9 4.25 True","9 10 4.25 True","9 10 4.25 False","10 10 .25 True"], 1, "A slice borrows, like &[u8] in Rust. &str counts bytes as well: the ö has two."],
+  ["o", `from math import inf, nan, isfinite
+def add(levels, x):
+    if not isfinite(x): return ("Err", "not finite")
+    levels.append(x)
+    return ("Ok", len(levels))
+v = []
+print([add(v, x)[0] for x in (4.0, nan, 5.0, inf)], len(v))`, ["['Ok', 'Err', 'Ok', 'Err'] 4","['Ok', 'Ok', 'Ok', 'Err'] 3","['Ok', 'Err', 'Ok', 'Err'] 2","['Ok', 'Err', 'Err', 'Err'] 1"], 2, "As with a Result: an Err changes nothing."],
+  ["o", `def usize(n):
+    if n < 0: raise OverflowError("can't convert negative int to unsigned")
+    return n
+out = []
+for w in (2, 0, -1):
+    try:
+        if usize(w) < 1: raise ValueError("width")
+        out.append("ok")
+    except (OverflowError, ValueError) as e: out.append(type(e).__name__)
+print(out)`, ["['ok', 'ValueError', 'ValueError']","['ok', 'OverflowError', 'OverflowError']","['ok', 'ok', 'OverflowError']","['ok', 'ValueError', 'OverflowError']"], 3, "The conversion fails before your function starts, the 0 is your own check."],
+  ["o", `import threading
+lock = threading.Lock()
+def outer(callback):
+    with lock:
+        return callback()
+print(outer(lambda: lock.acquire(blocking=False)), lock.locked())`, ["False False","True False","False True","True True"], 0, "The callback cannot get the lock that its caller holds. A waiting acquire would be a deadlock."],
+  ["o", `class Gauge:
+    __slots__ = ("station",)
+    def __init__(self, station): self.station = station
+g = Gauge(7)
+try:
+    g.name = "pier"
+except AttributeError:
+    print(hasattr(g, "__dict__"), g.station)`, ["True 7","False 7","False pier","True pier"], 1, "A #[pyclass] behaves like this by default: fixed fields, no __dict__."],
+  ["o", `def drop_order():
+    log = []
+    class Owner:
+        def __init__(self, name): self.name = name
+        def __enter__(self): return self
+        def __exit__(self, *a): log.append(self.name)
+    with Owner("file"), Owner("lock"):
+        log.append("work")
+    return log
+print(drop_order())`, ["['file', 'lock', 'work']","['work', 'file', 'lock']","['work', 'lock', 'file']","['lock', 'file', 'work']"], 2, "Backwards, as in Rust, where values are dropped at the end of the scope without any `with`."],
+  ["o", `from concurrent.futures import Future
+def attempt(f, *a):
+    r = Future()
+    try: r.set_result(f(*a))
+    except Exception as e: r.set_exception(e)
+    return r
+ok, bad = attempt(int, "7"), attempt(int, "x")
+print(ok.exception(), type(bad.exception()).__name__, ok.result() + 1)`, ["7 ValueError 8","None None 8","None ValueError 7","None ValueError 8"], 3, "A Result carries either a value or an error, and nobody is surprised by it."],
+  ["t", "Why do so many Python tools move their core to Rust?", "They get the speed of compiled code without the typical dangers of C: the compiler excludes use after free, reading beyond the end and data races. So they can use all cores without fear, and also process data from strangers. Dependencies are easy to include with cargo, and PyO3 with maturin makes wheels almost as simple as for pure Python. Examples are ruff, uv, pydantic-core, Polars and cryptography."],
+  ["t", "Explain ownership and borrowing to a Python programmer.", "In Python any number of names can refer to an object, and the garbage collector frees it at some time. In Rust each value has exactly one owner; when its scope ends, the value is freed at once. An assignment moves the ownership. Others can borrow it: either many read references or a single write reference at a time. The compiler checks this, so there is no cost at run time, and nobody can change data that somebody else is reading."],
+  ["t", "How are errors handled between Rust and Python?", "A Rust function returns Result, with PyO3 PyResult. An Ok becomes the return value, an Err is raised as a Python exception, for example PyValueError. The question mark passes errors on, and by implementing From for PyErr I convert the error types of my own crate in one place. In the other direction calls into Python return PyResult as well. A panic is meant for bugs; PyO3 turns it into PanicException, which does not inherit from Exception."],
+  ["t", "What is the borrow check at run time in PyO3, and how do you avoid its errors?", "Python can hold many references to the same object, so the compiler cannot check borrowing there. PyO3 therefore counts readers and writers per object at run time and raises RuntimeError with “Already borrowed” in case of a conflict. This happens when a &mut self method calls back into Python or when two threads use the object. I avoid it with frozen classes that have only &self methods and keep changeable state in a Mutex, and I never call Python while holding the lock."],
+  ["t", "What must you know about copying at the border between Python and Rust?", "Types such as Vec, String or HashMap are owned by Rust, so PyO3 converts every element, there and back. For large lists this can cost more than the work. &str and &[u8] borrow the content of str and bytes, and the numpy crate gives a slice on the memory of an array. With Bound objects I can walk through a Python object without converting all of it. In general: few calls that do a lot, and results that stay in Rust as long as possible."],
+  ["t", "How do you release the GIL in PyO3, and why is it safer than in C?", "I call py.detach with a closure that contains the long calculation. While it runs, other Python threads can work. In C nobody prevents me from touching a Python object in between. In PyO3 every access needs a token of the type Python with a lifetime, and this token cannot be taken into the closure, so the mistake does not compile. For parallel work inside I use rayon. In free-threaded Python detach is still important, because the garbage collector waits for attached threads."],
+  ["t", "Describe the workflow with maturin from the first line to the published package.", "maturin new creates Cargo.toml, pyproject.toml and src/lib.rs. While developing I call maturin develop, which compiles and installs into the active environment, and run pytest; for measurements I add --release. I keep pure Rust functions testable with cargo test. For publishing, maturin generate-ci writes a workflow that builds wheels for all platforms; with an abi3 feature one wheel per platform is enough. I add a .pyi file so that type checkers know the functions."],
+  ["t", "When would you advise against Rust in a Python project?", "If the program mostly waits for network or database, no compiled language helps. If a single loop over numbers is slow, NumPy, Numba or Cython solve it with much less effort. If an existing C++ library is to be used, pybind11 fits better. And if nobody in the team knows Rust or wants to learn it, the core becomes a black box that nobody maintains. Rust pays for larger new cores with state, threads or untrusted input that will live for years."],
+  ["t", "Compare PyO3 with a hand-written C extension.", "Both end up as an extension module that uses the C API. In C I write method tables, argument parsing, reference counts and error paths myself, and mistakes appear as leaks or crashes. In PyO3 macros generate this, reference counts follow the lifetime of variables, and the token type prevents access without the GIL. Errors are Results that cannot be overlooked. In return I need the Rust toolchain, compile times are longer, and very special functions of the C API are reachable only with unsafe."],
+  ["t", "How do you design a class in PyO3 that is used from several threads?", "I declare it frozen, so all methods take &self and there is no run-time borrow error. Immutable configuration stands in normal fields. Changeable state goes into a Mutex or RwLock, simple counters into atomics. I hold a lock only briefly and never while calling Python code, because this could call back or wait for the GIL, which gives deadlocks. Long calculations work on a copy or an Arc of the data within py.detach. Then the class works in the free-threaded build too."],
+  ["c", "Many readers or one writer", "Write the class `PyCell(value)` that checks borrowing like PyO3. `borrow()` and `borrow_mut()` are context managers that give the value. Any number of readers may be active at once, but a writer only alone. A conflict raises `RuntimeError`: `\"Already mutably borrowed\"` if a writer is active, `\"Already borrowed\"` if `borrow_mut` meets readers. After the block, also after an exception, the borrow ends. `state` is `\"free\"`, `\"writing\"` or `\"reading n\"`.", `from contextlib import contextmanager
+
+class PyCell:
+    def __init__(self, value):
+        self._value = value
+        self.state = "free"
+
+    @contextmanager
+    def borrow(self):
+        yield self._value
+
+    @contextmanager
+    def borrow_mut(self):
+        yield self._value`, `def message(f):
+    try:
+        with f(): pass
+    except RuntimeError as e: return str(e)
+    return None
+c = PyCell([1])
+assert c.state == "free"
+with c.borrow() as a, c.borrow() as b:
+    assert a is b and c.state == "reading 2"
+    assert message(c.borrow_mut) == "Already borrowed"
+    assert c.state == "reading 2", "the refused one is not counted"
+assert c.state == "free"
+with c.borrow_mut() as v:
+    v.append(2)
+    assert c.state == "writing"
+    assert message(c.borrow) == message(c.borrow_mut) == "Already mutably borrowed"
+    assert c.state == "writing"
+assert c.state == "free"
+for m in (c.borrow, c.borrow_mut):
+    try:
+        with m(): raise KeyError("x")
+    except KeyError: pass
+    assert c.state == "free", "also after an exception"
+with c.borrow() as v: assert v == [1, 2]`, `from contextlib import contextmanager
+
+class PyCell:
+    def __init__(self, value):
+        self._value, self._readers, self._writer = value, 0, False
+
+    @property
+    def state(self):
+        if self._writer:
+            return "writing"
+        return f"reading {self._readers}" if self._readers else "free"
+
+    @contextmanager
+    def borrow(self):
+        if self._writer:
+            raise RuntimeError("Already mutably borrowed")
+        self._readers += 1
+        try:
+            yield self._value
+        finally:
+            self._readers -= 1
+
+    @contextmanager
+    def borrow_mut(self):
+        if self._writer:
+            raise RuntimeError("Already mutably borrowed")
+        if self._readers:
+            raise RuntimeError("Already borrowed")
+        self._writer = True
+        try:
+            yield self._value
+        finally:
+            self._writer = False`],
+  ["c", "A Result type", "Write the classes `Ok(value)` and `Err(error)`. Both have `is_ok()`, `map(f)` (an Ok gives a new `Ok(f(value))`, an Err stays the same object), `and_then(f)` (`f` itself returns a Result; an Err stays), `unwrap_or(default)`, and `unwrap()`: it returns the value, or raises the stored exception. Two results are equal if class and content are equal.", `class Ok:
+    def __init__(self, value): self.value = value
+
+class Err:
+    def __init__(self, error): self.error = error`, `def parse(text):
+    try: return Ok(float(text))
+    except ValueError: return Err("no number")
+def positive(x): return Ok(x) if x > 0 else Err("not positive")
+assert parse("4.5").is_ok() is True and parse("x").is_ok() is False
+assert parse("4.5").map(lambda x: x * 2) == Ok(9.0)
+e = parse("x")
+assert e.map(lambda x: 1 / 0) is e and e.and_then(positive) is e
+assert parse("4").and_then(positive).map(int) == Ok(4)
+assert parse("-4").and_then(positive) == Err("not positive")
+assert parse("x").unwrap_or(0.0) == 0.0 and parse("2").unwrap_or(0.0) == 2.0
+assert Ok(1) != Err(1) and Ok(1) != Ok(2) and Ok(None).is_ok()
+assert Ok(None).unwrap() is None and Ok(None).unwrap_or(5) is None
+try: Err(KeyError("k")).unwrap()
+except KeyError: pass
+else: raise AssertionError("unwrap raises the stored exception")`, `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Ok:
+    value: object
+    def is_ok(self): return True
+    def map(self, f): return Ok(f(self.value))
+    def and_then(self, f): return f(self.value)
+    def unwrap_or(self, default): return self.value
+    def unwrap(self): return self.value
+
+@dataclass(frozen=True)
+class Err:
+    error: object
+    def is_ok(self): return False
+    def map(self, f): return self
+    def and_then(self, f): return self
+    def unwrap_or(self, default): return default
+    def unwrap(self): raise self.error`],
+  ["c", "A parser without copies", "Raw messages of the gauge arrive as `bytes`: `b\"7:4.25;8:-0.5;\"`. Write the generator `messages(data)`: it yields `(station, level)` with `station` as `memoryview` slices of the original (no copy) and `level` as a float. Each message ends with `;`, and a rest without `;` at the end is ignored, because it is incomplete. A message without `:`, or with a level that is no number, raises `ValueError` with the text `\"bad message at N\"`, where N is the position of its first byte. Empty input yields nothing.", `def messages(data):
+    for part in data.split(b";"):
+        station, level = part.split(b":")
+        yield memoryview(station), float(level)`, `data = b"7:4.25;8:-0.5;12:1"
+out = list(messages(data))
+assert [(bytes(s), l) for s, l in out] == [(b"7", 4.25), (b"8", -0.5)], "the rest is incomplete"
+assert all(isinstance(s, memoryview) and s.obj is data for s, _ in out), "slices of the original"
+assert list(messages(b"")) == [] and list(messages(b"7:4")) == []
+def error(d):
+    try: list(messages(d))
+    except ValueError as e: return str(e)
+assert error(b"7:4.25;8;9:1;") == "bad message at 7"
+assert error(b"7:high;") == "bad message at 0"
+assert error(b"7:1;;") == "bad message at 4"
+g = messages(b"7:1;x;")
+assert bytes(next(g)[0]) == b"7", "lazy: the first one comes before the error"`, `def messages(data):
+    view, start = memoryview(data), 0
+    while (end := data.find(b";", start)) >= 0:
+        colon = data.find(b":", start, end)
+        try:
+            if colon < 0:
+                raise ValueError
+            level = float(bytes(view[colon + 1:end]))
+        except ValueError:
+            raise ValueError(f"bad message at {start}") from None
+        yield view[start:colon], level
+        start = end + 1`],
+],
+/* == end rust-pyo3 == */
 };

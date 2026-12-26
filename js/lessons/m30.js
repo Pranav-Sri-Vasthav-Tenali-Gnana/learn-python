@@ -845,4 +845,277 @@ setup(ext_modules=cythonize(
   cheat: ["Try it: `cythonize -i -a tide.pyx`, or `%%cython -a` in a notebook.","Types: `cdef Py_ssize_t i`, `cdef double total = 0`; a loop with a typed index becomes C.","`def` for Python, `cdef inline … noexcept nogil` for helpers in the loop, `cpdef` for both.","Arrays: `const double[::1] v` (contiguous), `double[:]` (any stride), `v.shape[0]`.","C ints overflow silently: `long long`, `double`, or `overflowcheck=True` in tests.","`boundscheck(False)`, `wraparound(False)`, `cdivision(True)`: only after tests, only where it matters.","`with nogil:` is checked while translating; `prange(n, nogil=True)` uses all cores.","Pure mode: `import cython`, `i: cython.Py_ssize_t`, `@cython.cfunc` in a normal `.py` file."],
 }),
 /* == end cython == */
+/* == rust-pyo3 == */
+'rust-pyo3': lesson({
+  min: 34,
+  learn: ["Say which mistakes of C the Rust compiler refuses","Write a function, a class and an exception with PyO3","Know what is copied when values cross the border","Release the GIL with detach and use all cores","Build and publish with maturin","Judge when Rust is worth it, and when it is not"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["py","Python","code","import tide"],["pyo3","PyO3","layers","macros write the wrapper"],["rust","Rust","shield","checked by the compiler"],["mod","The wheel","folder","built by maturin"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "No more crashes", h: "What is wrong with C, if it is so fast?", 
+      p: ["The smoothing function runs in Cython, and it is fast. Then somebody passes a width of 0, the bounds check is off, and once a week the server of the harbour dies without a traceback. In C and Cython the programmer is responsible for memory, and one mistake in a thousand lines is enough. Microsoft and Google have counted: about 70 per cent of their serious security holes came from such memory mistakes.",
+          "**Rust** is as fast as C, but its compiler refuses programs that could use freed memory, read beyond the end or change data in two threads at once. **PyO3** is the library that connects Rust with Python, and **maturin** builds the wheel. You use the result daily: `ruff`, `uv`, Pydantic, Polars and `cryptography` are written like this. Rust is not installed here, so the Rust code is shown only, and the programs beside it demonstrate the rules in Python."],
+      c: ["key","Rust has the speed of C, and the compiler finds the memory mistakes. PyO3 is the bridge to Python."], on: ["rust"], o: {"mem":{"l":"No more crashes","c":["use of freed memory","the Rust compiler refuses it","no crash at night, but an error on your screen"],"hl":[2]}},
+      f: [["rust","mem","good","the Rust compiler refuses it"]], note: "maturin new --bindings pyo3 tide", m: ["use of freed memory","the Rust compiler refuses it","no crash at night, but an error on your screen"] },
+    { tag: "THEORY", n: "Owner and borrower", h: "How can a compiler know who frees what?", 
+      p: ["In the lesson about C you were told to give each piece of memory exactly one owner. In Rust this is not advice but grammar. Every value has **one owner**, and when the owner goes out of scope, the value is freed. If you write `let b = a;` for a vector, b becomes the owner, and any later use of a is an error while compiling. There is no garbage collector and no reference counting, unless you ask for it.",
+          "Whoever only wants to look **borrows**: `&v` for reading, `&mut v` for changing. The rule: at the same time either any number of readers or exactly one writer. So nobody can empty a list while somebody else runs through it, neither in one thread nor in two. That is the *borrow checker* about which beginners complain. It is strict, it needs some weeks of practice, and it is the reason why the crash of the last lessons cannot happen."],
+      c: ["key","One owner per value. Many readers or one writer, never both. Checked while compiling, free at run time."], on: ["rust"], o: {"mem":{"l":"Owner and borrower","c":["let b = a; println!(\"{a:?}\")","a was moved to b","error[E0382]: borrow of moved value"],"hl":[2]}},
+      f: [["rust","mem","good","a was moved to b"]], note: "fn mean(v: &[f64]) -> f64   // borrows, does not own", m: ["let b = a; println!(\"{a:?}\")","a was moved to b","error[E0382]: borrow of moved value"] },
+    { tag: "CONCEPT", n: "The first function", h: "How does Python see a Rust function?", 
+      p: ["You write a normal Rust function and put `#[pyfunction]` in front of it. This is a **macro**: at compile time it writes the wrapper that you wrote by hand in C, with unpacking, checks and reference counts. A module is a Rust `mod` with `#[pymodule]`, and all functions with the mark inside it belong to the Python module. Its name must be the name of the library.",
+          "The signature is translated: `fn smooth(levels: Vec<f64>, width: usize) -> Vec<f64>` takes a sequence of numbers and a whole number that is not negative, and returns a list. If a text comes instead, there is a `TypeError` that names the argument; for a negative width there is an `OverflowError`. Default values and keyword arguments stand in `#[pyo3(signature = (levels, width = 60))]`. The `///` comment above the function becomes its docstring."],
+      c: ["key","`#[pyfunction]` and `#[pymodule]`: macros write the wrapper, and the Rust types become checks."], on: ["pyo3"], o: {"mem":{"l":"The first function","c":["smooth([4.0, \"x\"], 2)","Vec<f64> demands numbers","TypeError: argument 'levels': …"],"hl":[2]}},
+      f: [["pyo3","mem","good","Vec<f64> demands numbers"]], note: "#[pyfunction] fn double(x: i64) -> i64 { 2 * x }", m: ["smooth([4.0, \"x\"], 2)","Vec<f64> demands numbers","TypeError: argument 'levels': …"] },
+    { tag: "CONCEPT", n: "The border", h: "What is copied?", 
+      p: ["`Vec<f64>` as a parameter is comfortable, but it is a **copy**: PyO3 walks through the Python list, unpacks each float and builds a vector of its own. The result makes the same way back, with one new float object per element. For a million values this takes some tens of milliseconds, often longer than the calculation. So the rule of the earlier lessons holds here too: few calls that do much, and large data as a buffer.",
+          "Three ways avoid the copy. `&str` and `&[u8]` borrow the content of a Python `str` or `bytes` directly. With the crate **numpy** the type `PyReadonlyArray1<f64>` gives a slice `&[f64]` on the memory of the array. And `Bound<'py, PyList>` is the Python list itself, whose elements you fetch when you need them. For structured data there is `#[derive(FromPyObject)]`, which fills a Rust struct from an object or a dict."],
+      c: ["key","`Vec<T>` copies at the border. `&str`, `&[u8]` and NumPy slices do not."], on: ["pyo3"], o: {"mem":{"l":"The border","c":["a list with a million floats","Vec<f64>, then PyReadonlyArray1<f64>","a million conversions, then an address and a length"],"hl":[2]}},
+      f: [["pyo3","mem","good","Vec<f64>, then PyReadonlyArray1<f64>"]], note: "fn mean(v: PyReadonlyArray1<'_, f64>) -> PyResult<f64> { let v = v.as_slice()?; … }", m: ["a list with a million floats","Vec<f64>, then PyReadonlyArray1<f64>","a million conversions, then an address and a length"],
+      table: [["Rust type","takes from Python","Copy?"],["i64, f64, bool","int, float, bool","yes, but tiny"],["Vec<f64>","every sequence of numbers","yes, each element"],["&str, &[u8]","str, bytes","no"],["Option<f64>","float or None","tiny"],["HashMap<String, f64>","dict","yes"],["Bound<'py, PyAny>","anything","no, the object itself"]] },
+    { tag: "CONCEPT", n: "Errors", h: "How does a Rust error become an exception?", 
+      p: ["Rust has no exceptions. A function that can fail returns `Result<T, E>`: either `Ok(value)` or `Err(error)`, and the compiler warns you if you ignore it. In PyO3 the type is `PyResult<T>`, and an `Err` becomes a Python exception at the border: `Err(PyValueError::new_err(\"width must be at least 1\"))`. The question mark is the short form for “if this failed, return the error”: `let v = levels.as_slice()?;`. It does what `goto done` did in C.",
+          "Own exceptions are created by `create_exception!(tide, GaugeError, PyException)`. For the errors of another crate you write `impl From<TideError> for PyErr` once, and then `?` works for them everywhere. Then there is the **panic**, for bugs: an index beyond the end, `unwrap()` on nothing. PyO3 catches it and raises a `PanicException`. It inherits from `BaseException`, so `except Exception` does not swallow it. The process lives on."],
+      c: ["key","`PyResult` and `?` for expected errors. A panic is a bug and arrives as PanicException."], on: ["rust"], o: {"mem":{"l":"Errors","c":["smooth(levels, 0)","Err(PyValueError::new_err(…))","ValueError: width must be at least 1"],"hl":[2]}},
+      f: [["rust","mem","good","Err(PyValueError::new_err(…))"]], note: "let text = std::fs::read_to_string(path)?;   // io::Error → OSError", m: ["smooth(levels, 0)","Err(PyValueError::new_err(…))","ValueError: width must be at least 1"] },
+    { tag: "CONCEPT", n: "A class", h: "How does a struct become a Python class?", 
+      p: ["`#[pyclass]` in front of a `struct` makes a Python class of it, and `#[pymethods]` in front of the `impl` block makes the functions into methods. `#[new]` marks the constructor, `#[getter]` a property, and `__len__`, `__repr__` or `__iter__` are simply called that. A field with `#[pyo3(get)]` can be read from Python, all others are invisible. The data lie in the struct, not in a `__dict__`, so a million of them need little memory.",
+          "In `&self` and `&mut self` stands who changes something. A method with `&self` only reads, one with `&mut self` writes. By default nobody can inherit from the class and nobody can add attributes; `subclass` and `dict` as options of `#[pyclass]` allow it. If the class holds Python objects, for example callbacks, implement `__traverse__` and `__clear__`, or the garbage collector does not see cycles through it."],
+      c: ["key","`#[pyclass]` for the struct, `#[pymethods]` for the methods. `&self` reads, `&mut self` writes."], on: ["pyo3"], o: {"mem":{"l":"A class","c":["struct Gauge { station: u16, levels: Vec<f64> }","#[pyclass], #[pymethods]","g = tide.Gauge(7); g.add(4.25); len(g)"],"hl":[2]}},
+      f: [["pyo3","mem","good","#[pyclass], #[pymethods]"]], note: "#[new] fn new(station: u16) -> Self { Gauge { station, levels: vec![] } }", m: ["struct Gauge { station: u16, levels: Vec<f64> }","#[pyclass], #[pymethods]","g = tide.Gauge(7); g.add(4.25); len(g)"] },
+    { tag: "PROBLEM", n: "Already borrowed", h: "Why a RuntimeError in the middle of a method?", 
+      p: ["The compiler checks borrowing only inside Rust. Python may hold the same object in ten variables and call it from two threads. So PyO3 counts at **run time**: each `&self` is a reader, each `&mut self` a writer. If both come together, you get `RuntimeError: Already borrowed` or `Already mutably borrowed`. In one thread this happens when a `&mut self` method calls a Python callback, and the callback uses the same object again.",
+          "In free-threaded Python, or when a method releases the GIL, two threads can meet by pure chance, and the error comes once a day. The remedy: `#[pyclass(frozen)]`, a class with only `&self` methods, and what changes stands in a `Mutex` or an atomic number inside. Then the second thread waits instead of failing. Hold no lock while you call Python, for this would be a deadlock. A frozen class is also quicker, since nothing has to be counted."],
+      c: ["warn","`&mut self` plus a callback or a second thread gives “Already borrowed”. Better: frozen with a Mutex inside."], bad: ["pyo3"], o: {"mem":{"l":"Already borrowed","c":["add() calls a callback that asks len(gauge)","a writer is active, now comes a reader","RuntimeError: Already mutably borrowed"],"hl":[2]}},
+      f: [["pyo3","mem","bad","a writer is active, now comes a reader"]], note: "#[pyclass(frozen)] struct Gauge { levels: Mutex<Vec<f64>> }", m: ["add() calls a callback that asks len(gauge)","a writer is active, now comes a reader","RuntimeError: Already mutably borrowed"] },
+    { tag: "THEORY", n: "The token", h: "What does Python<'py> mean?", 
+      p: ["In C you could call `Py_DECREF` without the GIL, and nobody noticed until it crashed. In PyO3 this does not compile. Whoever wants to touch Python objects needs a proof: a value of the type `Python<'py>`, usually called `py`. You get it as a parameter of your function or by `Python::attach(|py| …)`. The **lifetime** `'py` says how long the proof is valid, and every object that you obtain with it, `Bound<'py, T>`, carries it along.",
+          "So `Bound<'py, PyList>` is an object that you may use **now**. If you want to keep one for longer, in a struct or for another thread, turn it into `Py<T>` with `.unbind()`; to use it again you need a token again: `.bind(py)`. Reference counts are correct by themselves: `clone_ref(py)` raises, the end of the variable lowers. Older texts say `with_gil` and `allow_threads`; since PyO3 0.26 these are called `attach` and `detach`."],
+      c: ["key","Without a `Python<'py>` token no Python object can be touched. The compiler checks what was discipline in C."], on: ["pyo3"], o: {"mem":{"l":"The token","c":["use a Bound object without the GIL","the lifetime 'py does not fit","an error while compiling"],"hl":[2]}},
+      f: [["pyo3","mem","good","the lifetime 'py does not fit"]], note: "fn f(py: Python<'_>, list: &Bound<'_, PyList>) -> PyResult<usize>", m: ["use a Bound object without the GIL","the lifetime 'py does not fit","an error while compiling"] },
+    { tag: "CONCEPT", n: "All the cores", h: "How do you calculate without the GIL?", 
+      p: ["`py.detach(|| smooth_rs(&levels, width))` gives the GIL away for as long as the block runs. The compiler makes sure that nothing in it touches Python, because the token stays outside. Other Python threads run on, and several calls of `smooth` use several cores. For one large calculation take the crate **rayon**: from `v.iter()` you make `v.par_iter()`, and the work is spread over all cores. If two threads could change the same value, it does not compile.",
+          "For free-threaded Python, PyO3 has assumed since version 0.28 that your module gets by without the GIL, for a Rust program without `unsafe` has no data races. If yours relies on the GIL nevertheless, write `#[pymodule(gil_used = true)]`. In this build `detach` is still needed for long work: the garbage collector stops all attached threads, and has to wait for yours if you do not detach it."],
+      c: ["key","`py.detach` around long work, rayon for several cores. Data races are compile errors."], on: ["rust"], o: {"mem":{"l":"All the cores","c":["four Python threads call smooth","each detaches while calculating","four cores at work"],"hl":[2]}},
+      f: [["rust","mem","good","each detaches while calculating"]], note: "Ok(py.detach(|| smooth_rs(&levels, width)))", m: ["four Python threads call smooth","each detaches while calculating","four cores at work"] },
+    { tag: "SOLUTION", n: "maturin", h: "How does it become a wheel?", 
+      p: ["`maturin new --bindings pyo3 tide` creates the project: `Cargo.toml` with the Rust packages, `pyproject.toml` with maturin as the build backend, and `src/lib.rs`. `maturin develop` compiles and installs the module into your virtual environment, and you try it at once. Careful when measuring: this is a **debug build**, 10 to 100 times slower. Only `maturin develop --release` shows the real speed. This is the most frequent reason for “Rust is not faster at all”.",
+          "`maturin build --release` makes a wheel, and `maturin generate-ci github` writes a workflow that builds wheels for all platforms. With the feature `abi3-py312` one wheel serves all versions from 3.12 on. Mixed projects are usual: a Python package with a thin, readable layer and a Rust module `tide._core` below it. Type stubs in a file `tide.pyi` tell editors and type checkers what the module contains, since they cannot read Rust."],
+      c: ["key","`maturin develop --release` for measuring, `maturin build` for wheels, `abi3-py312` for one wheel per platform."], on: ["mod"], o: {"mem":{"l":"maturin","c":["maturin develop","a debug build","slower than NumPy; with --release it is quick"],"hl":[2]}},
+      f: [["mod","mem","good","a debug build"]], note: "maturin develop --release && pytest", m: ["maturin develop","a debug build","slower than NumPy; with --release it is quick"] },
+    { tag: "CASE", n: "Why so many", h: "Why do so many tools choose Rust?", 
+      p: ["Look at what you use. **ruff** checks code and **uv** installs packages, both 10 to 100 times faster than their predecessors. **Pydantic** moved its core to Rust and became many times faster. **Polars** competes with pandas, `cryptography` replaced its C code step by step because of security, and `tiktoken` cuts texts into tokens for language models. The pattern is the same each time: a pleasant interface in Python, below it a core in Rust.",
+          "The reasons are not only speed. The compiler makes threads safe, so tools use all cores without fear. Dependencies come with `cargo add`, whereas in C each library is a project of its own. The program is one file without a run-time environment. And people without ten years of C experience can contribute without tearing open a security hole. For Python 3.15 there was also a discussion about Rust inside CPython itself, as an optional part."],
+      c: ["key","Python outside, Rust inside: speed, safe threads, and packages that are easy to include."], on: ["mod"], o: {"mem":{"l":"Why so many","c":["a linter in Python, minutes for a large project","the same rules in Rust on all cores","under a second"],"hl":[2]}},
+      f: [["mod","mem","good","the same rules in Rust on all cores"]], note: "pydantic → pydantic_core (Rust) → a wheel, no compiler needed", m: ["a linter in Python, minutes for a large project","the same rules in Rust on all cores","under a second"] },
+    { tag: "TRADE-OFF", n: "When not", h: "What does Rust cost you?", 
+      p: ["Time to learn, above all. Whoever knows Python writes useful Cython after a day; for Rust you should plan weeks until the borrow checker is no enemy. Compiling takes seconds to minutes instead of nothing. The team needs at least two people who can read it, or else the core becomes a black box. And at the border the old costs remain: a function that is called for each element and calculates little becomes hardly faster.",
+          "So choose by the task. Numbers in arrays: first NumPy, then Numba. A loop with Python objects or an existing C library: Cython. An existing C++ library: pybind11 or nanobind. Rust is right for new, larger cores that parse, search, compress or keep a lot of state, that use threads, or that work with data from strangers. For a web application that waits for its database, none of all these is right."],
+      c: ["key","Rust for new cores with state, threads or foreign data. For a single numeric loop, Numba or Cython is cheaper."], on: ["rust"], o: {"mem":{"l":"When not","c":["one loop over an array","@njit: one line; Rust: a project","Numba"],"hl":[2]}},
+      f: [["rust","mem","good","@njit: one line; Rust: a project"]], note: "measure → NumPy → Numba or Cython → Rust", m: ["one loop over an array","@njit: one line; Rust: a project","Numba"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Rust gives every value one owner, and allows many readers or one writer. So use after free, reading beyond the end and data races do not get into the program. PyO3 writes the wrapper: `#[pyfunction]`, `#[pyclass]`, `PyResult` with `?`. Watch what is copied at the border. Use `py.detach` for long work, and frozen classes with a Mutex when several threads are involved. Measure only builds with `--release`.",
+          "The harbour office moved its smoothing and the parser of the raw messages to Rust. The width of 0 is now a ValueError, broken messages of a faulty gauge raise a GaugeError, and the server has not died since. The rest, 95 per cent of the program, remained Python. For the small statistics functions that change every week a project in Rust would be too much. For them there is a tool that compiles while the program runs: Numba, in the next lesson."],
+      c: ["key","Owner, borrower, Result, detach, release. And only the core, not the whole program."], on: ["rust"], o: {"mem":{"l":"The rules","c":["95 % Python, 5 % Rust","a wheel by maturin","fast, and no crash any more"],"hl":[2]}},
+      f: [["rust","mem","good","a wheel by maturin"]], note: "#[pyfunction] · #[pyclass(frozen)] · PyResult · py.detach · maturin", m: ["95 % Python, 5 % Rust","a wheel by maturin","fast, and no crash any more"] },
+  ],
+  code: { title: 'PYTHON', name: "borrowed.py", src: `from contextlib import contextmanager
+
+class PyCell:
+    """What PyO3 does for each #[pyclass] object at run time: many readers or one writer."""
+    def __init__(self, value): self._value, self._readers, self._writer = value, 0, False
+
+    @contextmanager
+    def borrow(self):                                              # a method with &self
+        if self._writer: raise RuntimeError("Already mutably borrowed")
+        self._readers += 1
+        try: yield self._value
+        finally: self._readers -= 1
+
+    @contextmanager
+    def borrow_mut(self):                                          # a method with &mut self
+        if self._writer or self._readers: raise RuntimeError("Already borrowed")
+        self._writer = True
+        try: yield self._value
+        finally: self._writer = False
+
+class Gauge:
+    def __init__(self, on_add=None): self._cell, self._on_add = PyCell([]), on_add
+    def __len__(self):
+        with self._cell.borrow() as levels: return len(levels)
+    def add(self, level):                                          # calls Python while it is writing
+        with self._cell.borrow_mut() as levels:
+            levels.append(level)
+            if self._on_add: self._on_add(self)
+    def add_better(self, level):                                   # first finish writing, then call
+        with self._cell.borrow_mut() as levels: levels.append(level)
+        if self._on_add: self._on_add(self)
+    def each(self, function):
+        with self._cell.borrow() as levels:
+            for level in levels: function(level)
+
+g = Gauge(on_add=lambda g: print("callback sees", len(g), "levels"))
+try: g.add(4.25)
+except RuntimeError as e: print("add:       ", e)
+g.add_better(4.5)
+g.each(lambda level: print("level", level, "of", len(g)))          # two readers: allowed
+try: g.each(g.add_better)                                          # a writer during reading: refused
+except RuntimeError as e: print("each + add:", e)
+print("still usable:", len(g))`, out: `add:        Already mutably borrowed
+callback sees 2 levels
+level 4.25 of 2
+level 4.5 of 2
+each + add: Already borrowed
+still usable: 2
+` },
+  codes: [{ title: 'PYTHON', name: "results.py", src: `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Ok: value: object
+@dataclass(frozen=True)
+class Err: error: Exception
+
+class GaugeError(Exception): pass
+class PanicException(BaseException): pass                          # as in PyO3: not an Exception
+
+def parse(message):                                                # fn parse(message: &str) -> Result<(u16, f64), GaugeError>
+    station, sep, level = message.partition(":")
+    if not sep: return Err(GaugeError(f"no colon in {message!r}"))
+    if not (station.isdecimal() and int(station) < 2**16): return Err(GaugeError(f"bad station {station!r}"))
+    try: return Ok((int(station), float(level)))
+    except ValueError: return Err(GaugeError(f"bad level {level!r}"))
+
+def pyfunction(f):
+    """The border: Ok(value) → value, Err(error) → raise."""
+    def wrapper(*args):
+        try: result = f(*args)
+        except IndexError as bug: raise PanicException(str(bug)) from None      # a bug in Rust: panic
+        if isinstance(result, Err): raise result.error
+        return result.value
+    return wrapper
+
+read = pyfunction(parse)
+for message in ("7:4.25", "7 4.25", "70000:4.25", "7:high"):
+    try: print(f"{message:11} → {read(message)}")
+    except GaugeError as e: print(f"{message:11} → GaugeError: {e}")
+
+last = pyfunction(lambda levels: Ok(levels[len(levels)]))          # one too far
+try:
+    try: last([4.0])
+    except Exception: print("swallowed")
+except BaseException as e: print("not caught by \`except Exception\`:", type(e).__name__)
+
+# whole numbers in Rust have a size, and you say what happens at the end
+top = 2**31 - 1
+print("checked_add:   ", None if top + 1 > top else top + 1)       # Option<i32>: None
+print("wrapping_add:  ", (top + 1 + 2**31) % 2**32 - 2**31)
+print("saturating_add:", min(top + 1, top))`, out: `7:4.25      → (7, 4.25)
+7 4.25      → GaugeError: no colon in '7 4.25'
+70000:4.25  → GaugeError: bad station '70000'
+7:high      → GaugeError: bad level 'high'
+not caught by \`except Exception\`: PanicException
+checked_add:    None
+wrapping_add:   -2147483648
+saturating_add: 2147483647
+` }, { title: 'PYTHON', name: "a_real_one.py", lib: "Pydantic 2 (its core is written in Rust)", src: `import importlib.machinery, pathlib, sys
+import pydantic_core
+from pydantic_core import SchemaValidator, ValidationError, core_schema as cs
+
+core = sys.modules["pydantic_core._pydantic_core"]
+print("a compiled module:", any(core.__file__.endswith(s) for s in importlib.machinery.EXTENSION_SUFFIXES))
+print("class from Rust:  ", SchemaValidator, " has a __dict__:", hasattr(SchemaValidator(cs.int_schema()), "__dict__"))
+
+reading = SchemaValidator(cs.typed_dict_schema({
+    "station": cs.typed_dict_field(cs.int_schema(ge=1, lt=2**16)),
+    "level": cs.typed_dict_field(cs.float_schema(allow_inf_nan=False)),
+}))
+print(reading.validate_json('{"station": 7, "level": 4.25}'))      # bytes in, Python objects out: one call
+try: reading.validate_json('{"station": 70000, "level": "high"}')
+except ValidationError as e:
+    print(type(e).__mro__[1].__name__, [(x["loc"], x["type"]) for x in e.errors()])
+try: SchemaValidator.new_attribute = 1
+except TypeError as e: print("TypeError: the class cannot be changed")`, out: `a compiled module: True
+class from Rust:   <class 'pydantic_core._pydantic_core.SchemaValidator'>  has a __dict__: False
+{'station': 7, 'level': 4.25}
+ValueError [(('station',), 'less_than'), (('level',), 'float_parsing')]
+` }, { title: 'RUST', name: "lib.rs", src: `use pyo3::create_exception;
+use pyo3::exceptions::{PyException, PyValueError};
+use pyo3::prelude::*;
+use std::sync::Mutex;
+
+create_exception!(tide, GaugeError, PyException);
+
+/// Pure Rust: knows nothing of Python, is tested with \`cargo test\`
+fn smooth_rs(v: &[f64], width: usize) -> Vec<f64> {
+    let usable = |x: f64| x > -2.0 && x < 12.0;
+    let (mut total, mut count) = (0.0, 0u32);
+    let mut out = Vec::with_capacity(v.len());
+    for (i, &level) in v.iter().enumerate() {
+        if usable(level) { total += level; count += 1; }
+        if i >= width && usable(v[i - width]) { total -= v[i - width]; count -= 1; }
+        out.push(if count > 0 { total / f64::from(count) } else { 0.0 });
+    }
+    out                                         // no \`return\`: the last expression is the result
+}
+
+#[pymodule]
+mod tide {
+    use super::*;
+    #[pymodule_export]
+    use super::GaugeError;
+
+    /// Moving average of the last \`width\` levels. Faulty ones are skipped.
+    #[pyfunction]
+    #[pyo3(signature = (levels, width = 60))]
+    fn smooth(py: Python<'_>, levels: Vec<f64>, width: usize) -> PyResult<Vec<f64>> {
+        if width < 1 { return Err(PyValueError::new_err("width must be at least 1")); }
+        Ok(py.detach(|| smooth_rs(&levels, width)))         // other threads run meanwhile
+    }
+
+    #[pyclass(frozen)]                                      // only &self, so never “Already borrowed”
+    struct Gauge {
+        #[pyo3(get)]
+        station: u16,
+        levels: Mutex<Vec<f64>>,
+    }
+
+    #[pymethods]
+    impl Gauge {
+        #[new]
+        fn new(station: u16) -> Self { Gauge { station, levels: Mutex::new(Vec::new()) } }
+
+        fn add(&self, message: &str) -> PyResult<()> {
+            let level: f64 = message.trim().parse()
+                .map_err(|_| GaugeError::new_err(format!("station {}: {message:?}", self.station)))?;
+            self.levels.lock().unwrap().push(level);
+            Ok(())
+        }
+
+        #[getter]
+        fn last(&self) -> Option<f64> { self.levels.lock().unwrap().last().copied() }     // None if empty
+
+        fn __len__(&self) -> usize { self.levels.lock().unwrap().len() }
+        fn __repr__(&self) -> String { format!("Gauge({}, {} levels)", self.station, self.__len__()) }
+    }
+}` }, { title: 'TOML', name: "Cargo.toml", src: `[package]
+name = "tide"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+name = "tide"                       # the name of the Python module
+crate-type = ["cdylib"]             # a shared library
+
+[dependencies]
+pyo3 = { version = "0.29", features = ["abi3-py312"] }
+
+# ---- pyproject.toml ----
+# [build-system]
+# requires = ["maturin>=1.9,<2"]
+# build-backend = "maturin"` }],
+  quiz: [["Your Rust module is slower than expected after `maturin develop`. What do you check first?",["Whether the GIL is released","Whether you forgot `--release`","The version of Python"],1,"Without it you measure a debug build, 10 to 100 times slower."],["What does `Vec<f64>` as a parameter do?",["It copies each number out of the Python sequence","It borrows the memory of the list","It accepts only NumPy arrays"],0,"For large arrays take a NumPy slice."],["Which rule does the borrow checker enforce?",["One reader at a time","No loops with an index","Many readers or one writer, never both"],2,"So nobody can change what somebody else is reading."]],
+  cheat: ["Function: `#[pyfunction] fn f(x: f64) -> PyResult<f64>`, module: `#[pymodule] mod tide { … }`.","Error: `Err(PyValueError::new_err(\"…\"))`, pass it on with `?`, own type by `create_exception!`.","Class: `#[pyclass(frozen)]`, `#[pymethods]`, `#[new]`, `#[getter]`, state in a `Mutex`.","Copy at the border: `Vec<T>` yes; `&str`, `&[u8]`, `PyReadonlyArray1<f64>` no.","Python objects need the token `py: Python<'py>`; keep them as `Py<T>`, use them as `Bound<'py, T>`.","Long work: `py.detach(|| …)` (before 0.26: `allow_threads`); all cores: `rayon`, `par_iter()`.","Build: `maturin develop --release`, `maturin build --release`, feature `abi3-py312`.","Numbers: `checked_add`, `wrapping_add`, `saturating_add`; overflow panics in debug builds only."],
+}),
+/* == end rust-pyo3 == */
 };
