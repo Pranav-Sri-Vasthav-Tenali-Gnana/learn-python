@@ -445,10 +445,76 @@ const ptEnd = play(r => {
   seq(r, ['data', 'model', 'loss', 'weights'], [[0, 1, 'batch (32, 10)', 'A batch of rows.'], [1, 2, 'logits (32,)', 'Forwards. The graph is recorded.'], [2, 2, 'one number', 'How wrong is it?'], [2, 1, 'backward()', 'The derivative walks back through the graph.'], [1, 3, '.grad', 'Each weight gets its share.', 'hot'], [3, 3, 'w −= lr · grad', 'A small step. Then delete the gradients and begin again.']], 'One round of the loop.', 'Fifty times per epoch, until the validation loss no longer falls.');
 });
 
+/* ---------- model-serving ---------- */
+const svSetup = play(r => {
+  cell(r, 'f', 'model_final_2.joblib', 200, 80, 210, 'hot'); r.beat('A file arrives by chat. On Monday it should be running.'); ['which data?', 'which versions?', 'how fast?', 'how do we go back?'].forEach((q, i) => cell(r, 'q' + i, q, 160 + i * 225, 170, 190, 'bad')); r.beat('For code all this is settled. For the model nothing is.', null, BAD);
+  const L = lanes(r, 'l', ['code', 'model'], { x: 170, y: 270, dy: 70, T: 12, w: 780 }); L.put(0, 0, 12, 'the same all year', 'good'); r.beat('Code that worked in January works in December.'); L.put(1, 0, 5, 'good', 'good'); L.put(1, 5, 8.5, 'a bit worse', 'hot'); L.put(1, 8.5, 12, 'wrong', 'bad'); r.beat('A model gets worse by itself, because the world changes.', null, BAD); r.tag('t', 'status 200 the whole time', 560, 400, 'bad'); r.beat('And no exception tells you.', null, BAD);
+});
+const svWhen = play(r => {
+  const L = lanes(r, 'l', ['batch', 'online', 'stream'], { x: 170, y: 80, dy: 100, T: 24, w: 780 }); L.put(0, 0, 4, 'job: all rows', 'hot'); L.put(0, 4.3, 24, 'the service reads from a table', 'good'); r.beat('Batch: calculate everything at night, read during the day.');
+  [6, 10, 11.6, 17].forEach(t => { L.put(1, t, t + .8, '', 'acc2'); L.put(1, t + .8, t + 1.5, '', 'good'); }); r.beat('Online: each request calculates now. For fraud there is no other way.'); [3, 9, 15].forEach(t => { L.put(2, t, t + 2.4, 'event', 'acc2'); L.put(2, t + 2.4, t + 4.8, 'store', 'good'); }); r.beat('Stream: an event triggers it, before anybody asks.');
+  r.tag('t', 'job fails: yesterday’s values are still there', 340, 365, 'good'); r.tag('u', 'endpoint fails: no answer', 780, 365, 'bad'); r.beat('Batch survives a failure. So take it whenever it is enough.');
+});
+const svEndpoint = play(r => {
+  const p = pipe(r, 'p', ['load', 'warm up', 'ready'], 60, { x: 200, step: 230, w: 130 }); p.run(['Once, at the start of the process.', 'The first call is slow, so do it yourself.', 'Only now requests may come.']);
+  const L = lanes(r, 'l', ['async def', 'def'], { x: 180, y: 190, dy: 110, T: 10, w: 760 }); L.put(0, 0, 4, 'predict: loop blocked', 'bad'); L.put(0, 4, 7, 'request 2 waits', 'bad'); r.beat('In async def the calculation blocks everybody else.', null, BAD); L.put(1, 0, 4, 'predict in a thread', 'good'); r.tag('o', 'loop: free for others', 700, 300, 'good'); r.beat('As an ordinary def it runs in a thread.');
+  cell(r, 'a', '{"risk": 0.31, "model": "late-v7"}', 330, 400, 320, 'good'); cell(r, 'b', 'model missing? km > 500', 740, 400, 230, 'hot'); r.beat('The answer names its version. And there is a rule as a substitute.');
+});
+const svPickle = play(r => {
+  obj(r, 'f', 'model.joblib', [['1', 'import sklearn…'], ['2', 'create Pipeline'], ['3', 'fill in numbers']], 190, 120, 250); r.beat('A pickle is a list of instructions for rebuilding objects.'); cell(r, 's', 'your service', 520, 120, 140, 'acc2'); r.go('f', 's', 'load'); r.beat('Loading means carrying them out.');
+  r.set('f', { rows: [['1', 'import sklearn…', ''], ['2', 'start a program', 'bad'], ['3', 'fill in numbers', '']] }); cell(r, 'x', 'foreign code runs', 810, 120, 190, 'bad'); r.go('f', 's', '', 'bad'); r.go('s', 'x', '', 'bad'); r.beat('Somebody has replaced the file. Your server does what it says.', null, BAD);
+  r.del('x'); cell(r, 'h', 'sha256 = card?', 350, 260, 160, 'good'); r.go('f', 'h', ''); cell(r, 'n', 'refused', 620, 260, 110, 'good'); r.go('h', 'n', 'different'); r.beat('So compare the hash first, and only then load.'); r.tag('t', '1.6 saved, 1.7 loaded: no promise that the answers are equal', 500, 350, 'hot'); r.beat('And pin the version of the library.');
+});
+const svOnnx = play(r => {
+  const p = pipe(r, 'p', ['x', 'Sub', 'Div', 'MatMul', 'Add', 'Sigmoid', 'p'], 80, { x: 90, step: 136, w: 100 }); r.beat('Scaler and logistic regression are only five operations.'); [1, 2, 3, 4, 5, 6].forEach(i => { p.go(i, ''); p.mark(i, 'good'); }); r.beat('ONNX stores just this graph and the numbers. No classes, no code.');
+  cell(r, 'a', 'scikit-learn, PyTorch', 240, 200, 210, 'hot'); cell(r, 'f', 'late.onnx: under 1 kB', 520, 200, 210, 'good'); r.go('a', 'f', 'export'); cell(r, 'o', 'ONNX Runtime', 800, 200, 160, 'good'); r.go('f', 'o', ''); r.beat('A small runtime executes it: in Python, Java, the browser.');
+  cell(r, 'c', '569 rows: same probabilities', 370, 300, 270, 'good'); cell(r, 'e', 'float64: refused', 720, 300, 180, 'bad'); r.beat('Compare both on many rows. And mind float32.');
+});
+const svRegistry = play(r => {
+  ['v5', 'v6', 'v7'].forEach((v, i) => obj(r, v, v, [['recall', ['0.70', '0.72', '0.74'][i]], ['sha256', ['9f…', '3c…', 'a1…'][i]], ['sklearn', '1.6.1']], 200 + i * 290, 110, 200)); r.beat('Each training is a version that never changes again.'); cell(r, 'a', 'production', 780, 290, 130, 'hot'); r.edge('a', 'v7', 'ok>'); r.beat('A name points to one of them.');
+  r.set('v7', { s: 'bad' }); r.beat('Complaints come in about version 7.', null, BAD); r.cut('a', 'v7'); r.set('a', { x: 490 }); r.edge('a', 'v6', 'ok>'); r.beat('Move the pointer. Version 6 answers again, within seconds.');
+  r.tag('t', 'on loading: hash → library version → example rows', 490, 370, 'good'); r.beat('Three checks before the service reports ready.');
+});
+const svBatch = play(r => {
+  const L = lanes(r, 'l', ['one by one', 'together'], { x: 170, y: 80, dy: 90, T: 52, w: 780 }); for (let i = 0; i < 10; i++) L.put(0, i * 5.1, i * 5.1 + 5.1, '', i % 2 ? 'hot' : ''); r.tag('a', 'ten calls: 51 ms, half of the twenty requests', 560, 118, 'dim'); r.beat('Every call has fixed costs of 5 ms, even for a single row.');
+  [['8', 5.8], ['8', 5.8], ['4', 5.4]].reduce((t, [v, d]) => { L.put(1, t, t + d, v, 'good'); return t + d; }, 0); r.tag('b', 'all twenty in three calls: 17 ms', 640, 170, 'good'); r.beat('Collected into batches of 8, 8 and 4 it takes 17 ms.');
+  const q = r.queue('q', 'waiting', 200, 300, 60); ['a', 'b', 'c'].forEach(v => q.offer(v)); r.beat('The batcher waits for eight rows or 10 ms.'); cell(r, 'm', 'model', 520, 300, 100, 'hot'); r.go('q0', 'm', ''); r.go('q1', 'm', ''); r.go('q2', 'm', ''); r.beat('Then all of them go in together.'); ['a: 0.31', 'b: 0.05', 'c: 0.77'].forEach((v, i) => { cell(r, 'o' + i, v, 780, 240 + i * 60, 110, 'good'); r.go('m', 'o' + i, ''); }); r.beat('Each caller gets its own answer through its future.');
+});
+const svThreads = play(r => {
+  const C = r.arr('c', ['1', '2', '3', '4', '5', '6', '7', '8'], 230, 70, { w: 70, idx: false }); r.tag('l', 'cores', 130, 70, 'dim'); r.beat('A computer with eight cores.'); cell(r, 'w', '8 workers × 8 threads = 64', 480, 170, 270, 'bad'); C.mark([0, 1, 2, 3, 4, 5, 6, 7], 'bad'); r.beat('Each worker starts eight threads. 64 of them fight for 8 cores.', null, BAD);
+  r.set('w', { v: 'OMP_NUM_THREADS=1: 8 × 1 = 8', s: 'good', w: 310 }); C.mark([0, 1, 2, 3, 4, 5, 6, 7], 'good'); r.beat('With one thread per worker each core has one job.'); cell(r, 'm', '8 workers × 500 MB = 4 GB', 280, 280, 250, 'hot'); cell(r, 'n', '1 process, 8 threads: 500 MB', 700, 280, 270, 'good'); r.beat('Each worker loads the model again. One process with threads does not.');
+  const L = lanes(r, 'k', ['request'], { x: 230, y: 380, T: 10, w: 680 }); L.put(0, 0, 8.6, 'fetch features from three databases', 'hot'); L.put(0, 8.6, 10, 'model', 'good'); r.beat('And measure first: often the model is not the slow part.');
+});
+const svRollout = play(r => {
+  cell(r, 'q', 'requests', 110, 170, 110, 'acc2'); cell(r, 'a', 'v7', 420, 100, 100, 'good'); cell(r, 'b', 'v8', 420, 260, 100, 'hot'); cell(r, 'u', 'customer', 760, 100, 120, 'acc2'); r.go('q', 'a', ''); r.go('a', 'u', ''); r.beat('Version 7 answers. Version 8 is new.'); cell(r, 'l', 'only stored', 760, 260, 130, 'dim'); r.go('q', 'b', 'copy'); r.go('b', 'l', ''); r.beat('Shadow: it gets a copy, and nobody sees its answers.');
+  r.set('l', { v: '5 % of customers', s: 'hot', w: 170 }); r.go('q', 'b', '5 %'); r.go('q', 'a', '95 %'); r.beat('Canary: a few customers really get version 8.'); r.tag('t', 'hash(customer) % 100 < 5: always the same ones', 450, 360, 'hot'); r.beat('Chosen by the customer number, so nobody sees changing answers.');
+  r.set('l', { v: 'everybody', s: 'good' }); r.set('b', { s: 'good' }); r.set('a', { s: 'dim' }); r.go('q', 'b', '100 %'); r.beat('Then everybody. Version 7 stays loaded for the way back.');
+});
+const svDrift = play(r => {
+  const T = [20, 45, 80, 100, 80, 45, 20], P = (p, v, x, s) => v.forEach((h, i) => r.put(p + i, { k: 'bar', x: x + i * 38, y: 250 - h * .8, w: 34, h: h * 1.6, v: '', s })); P('t', T, 100, 'good'); r.tag('lt', 'training: km', 214, 275, 'dim'); r.beat('This is what the distances looked like in training.');
+  P('l', [2, 6, 15, 35, 70, 100, 90], 420, 'bad'); r.tag('ll', 'this week', 534, 275, 'dim'); cell(r, 'p', 'PSI > 0.25: alarm', 830, 130, 180, 'bad'); r.beat('A new warehouse: the tours are longer. The inputs have shifted.', null, BAD); T.forEach((h, i) => r.set('l' + i, { h: h * 1.6, y: 250 - h * .8, s: 'good' })); r.set('p', { v: 'PSI 0.0: calm', s: 'good' }); r.beat('In August the inputs look exactly like in training.');
+  cell(r, 'c', 'a bridge is closed', 300, 360, 190, 'hot'); cell(r, 'd', 'accuracy 1.0 → 0.7', 640, 360, 200, 'bad'); r.go('c', 'd', '', 'bad'); r.beat('And still it is wrong: now 280 km are enough to be late.', null, BAD); r.tag('u', 'only the true answers show this', 480, 430, 'hot'); r.beat('So join the predictions with what really happened.');
+});
+const svTrain = play(r => {
+  const p = pipe(r, 'p', ['fetch', 'check', 'train', 'evaluate', 'register'], 80, { x: 120, step: 190, w: 120 }); p.run(['Training is a program, not a notebook.', 'Are the data complete? Right units?', 'With fixed seeds and a commit.', 'On the latest weeks, against the present version.', 'Only what passes becomes a version.']);
+  cell(r, 'g', 'better than v7? no group worse?', 500, 190, 290, 'hot'); r.go('p3', 'g', ''); cell(r, 'n', 'no: v7 stays', 830, 190, 140, 'good'); r.go('g', 'n', ''); r.beat('The gate. A new model is not better just because it is new.');
+  cell(r, 'a', 'training: SQL', 200, 310, 150, 'bad'); cell(r, 'b', 'service: Python', 200, 390, 150, 'bad'); r.tag('d', '30 days ≠ 30 days', 400, 350, 'bad'); r.beat('The most frequent trouble: features are calculated in two ways.', null, BAD); cell(r, 'c', 'log the features, train on the log', 720, 350, 300, 'good'); r.beat('A simple remedy: train on what the service has really seen.');
+});
+const svYear = play(r => {
+  const L = lanes(r, 'l', ['model'], { x: 170, y: 70, T: 12, w: 780 }); L.put(0, 0, 2, 'v1: nightly', ''); r.beat('January: a nightly job and a table.'); L.put(0, 2, 7, 'v3: endpoint, ONNX', 'good'); r.beat('March: the shop needs it while booking.');
+  cell(r, 'a', 'May: km in metres → PSI alarm, rule steps in', 420, 160, 400, 'hot'); r.beat('May: a partner sends metres. The limits at the door catch it.'); cell(r, 'b', 'August: recall 0.72 → 0.51', 420, 230, 260, 'bad'); r.beat('August: a bridge is closed. The weekly truth shows it.', null, BAD);
+  L.put(0, 7, 8.2, 'v6', 'hot'); cell(r, 'c', '3 days shadow, 2 days 5 %, all', 760, 230, 290, 'good'); r.go('b', 'c', ''); r.beat('Six fresh weeks of data, and version 6 goes out step by step.'); L.put(0, 8.2, 12, 'v6 for everybody', 'good'); cell(r, 'd', 'October: v7 worse for islands: stopped', 420, 300, 360, 'good'); r.beat('October: the gate stops version 7.');
+  cell(r, 'e', 'December: why this customer in June?', 420, 370, 350, 'acc2'); cell(r, 'f', 'log + version + card', 800, 370, 200, 'good'); r.go('e', 'f', ''); r.beat('December: the audit has its answer after five minutes.');
+});
+const svEnd = play(r => {
+  choose(r, [['batch or online?', 'known at 20:00: batch', 'The simplest thing that is enough.'], ['how is it stored?', 'versions, hash, alias', 'Going back means moving a pointer.'], ['how does it answer?', 'load once, batch, name the version', 'And a rule stands in when it fails.'], ['how does it go out?', 'shadow, 5 %, everybody', 'Nobody is a guinea pig without need.'], ['how do we notice?', 'inputs, outputs, truth', 'Drift today, the truth each week.']], '“How would you bring this model into production?”', 'An answer about architecture, not about algorithms.', { w: 280, aw: 320 });
+});
+
 export default {
   'ml-workflow': { "Late again": mwSetup, "The question": mwQuestion, "The table": mwTable, "By heart": mwHeart, "Three parts": mwParts, "The random split": mwSplit, "Leakage": mwLeak, "The baseline": mwBase, "The metric": mwMetric, "The loop": mwLoop, "Is ML right here?": mwRight, "The first week": mwCase, "The rules": mwEnd },
   'sklearn-pipelines': { "Two programs": spSetup, "Three verbs": spVerbs, "fit_transform": spFit, "The pipeline": spPipe, "Different columns": spColumns, "Missing values": spMissing, "An unknown city": spUnknown, "Which model wants what?": spScale, "Searching settings": spSearch, "A step of your own": spOwn, "clone": spClone, "In the service": spService, "The rules": spEnd },
   'model-evaluation': { "97 %": evSetup, "Four counts": evCounts, "Two questions": evTwo, "The limit": evLimit, "All limits at once": evRoc, "When it is rare": evRare, "Honest percentages": evCalib, "class_weight": evWeight, "Cross-validation": evFolds, "Is B better than A?": evBetter, "Numbers instead of classes": evReg, "The report": evReport, "The rules": evEnd },
   'trees-boosting': { "Together": tbSetup, "One question": tbQuestion, "No limit": tbProps, "By heart again": tbHeart, "The forest": tbForest, "Learning from errors": tbBoost, "Too many trees": tbStop, "The libraries": tbLibs, "Tuning": tbTune, "Which column counts?": tbWhy, "Explained is not caused": tbCause, "Which model for parcels?": tbCase, "The rules": tbEnd },
   'pytorch-basics': { "A photo": ptSetup, "Three questions": ptTensor, "Broadcasting": ptBroad, "One neuron": ptNeuron, "Downhill": ptDown, "Autograd": ptGrad, "The loop": ptLoop, "Silent mistakes": ptSilent, "The GPU": ptGpu, "Saving": ptSave, "Do not start at zero": ptTransfer, "Worth it?": ptWorth, "The rules": ptEnd },
+  'model-serving': { "One file": svSetup, "When to calculate": svWhen, "The endpoint": svEndpoint, "The pickle": svPickle, "ONNX": svOnnx, "The registry": svRegistry, "Together": svBatch, "Slower with more": svThreads, "Shadow and canary": svRollout, "Drift": svDrift, "New training": svTrain, "One year": svYear, "The rules": svEnd },
 };

@@ -1017,4 +1017,298 @@ again.eval()` }],
   cheat: ["Tensor: `x.shape`, `x.dtype` (float32), `x.device`. `(32, 10) @ (10, 4)` → `(32, 4)`.","Broadcasting: `(n, 1) - (n,)` is `(n, n)`. `squeeze(1)` or an assert before the loss.","Loop: `zero_grad()` → `loss = loss_fn(model(x), y)` → `loss.backward()` → `step()`.","Logits into `BCEWithLogitsLoss` / `CrossEntropyLoss`, no sigmoid or softmax before.","Predicting: `model.eval()` and `torch.inference_mode()`. Back with `model.train()`.","First test: 32 rows, the loss must go to almost 0.","Save `state_dict()`, load with `weights_only=True`, `map_location=\"cpu\"`; exchange: safetensors.","Little data: a finished network, its embedding, train only the end."],
 }),
 /* == end pytorch-basics == */
+/* == model-serving == */
+'model-serving': lesson({
+  min: 42,
+  learn: ["Choose between batch prediction, an endpoint and a prediction in the stream","Store a model so that version, data and preparation can be traced","Load models safely and know what ONNX gives you","Use the processor well: one load, threads, batching","Bring a new version out in shadow and canary mode, and take it back in seconds","Watch inputs, outputs and truth, and decide when to train again"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["reg","The registry","folder","v1, v2, v3"],["svc","The service","server","loads once, answers often"],["batch","The batcher","layers","8 rows at once"],["mon","The watch","eye","drift and truth"],["train","New training","brain","when it is needed"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One file", h: "The model is finished. What is missing?", 
+      p: ["On Friday the data colleague sends a file, `model_final_2.joblib`, by chat. On Monday it is to run in the service. Questions come up: Which data was it trained on? Which version of scikit-learn does it need? How many requests a second does it stand? What do we do if it is worse than the old one? And how will we notice at all? For ordinary code you have answers to these questions: Git, lock files, tests, deployments, logs. For the model all of them are open again.",
+          "There is one big difference to code. Code that worked yesterday works today. A model gets worse **without anybody changing anything**, because the world changes: a bridge is closed, a new warehouse opens, a partner sends metres instead of kilometres. And it gets worse silently, with status 200 and quick answers. So serving a model means two things: an ordinary service that is built well, and a watch over whether its answers are still true. Both are the work of backend developers."],
+      c: ["key","Code stays as good as it was. A model gets worse by itself, and no exception tells you."], on: ["svc"], o: {"mem":{"l":"One file","c":["the same model, the same code","a bridge is closed","status 200, wrong answers"],"hl":[2]}},
+      f: [["svc","mem","good","a bridge is closed"]], note: "model_final_2.joblib   # from which data? which version? who can go back?", m: ["the same model, the same code","a bridge is closed","status 200, wrong answers"] },
+    { tag: "CONCEPT", n: "When to calculate", h: "Do you need an endpoint at all?", 
+      p: ["There are three ways. **Batch**: each night a job calculates all predictions and writes them into a table; the service reads one row. That is the simplest and most robust way. If the job fails, yesterday’s values are still there. It is enough whenever the inputs do not change during the day and all cases are known. **Online**: a request comes, the model calculates and answers in milliseconds. You need it if the input only arises at that moment, for example a payment that has to be checked for fraud.",
+          "**In the stream** lies between them: an event from Kafka, “parcel weighed”, triggers a calculation, and the result is stored before anybody asks. For our parcels batch is enough: at 20:00 all parcels of the day are calculated at once, 100,000 rows in a few seconds, since a model is much quicker with many rows than with single ones. Do not build an endpoint because it looks more modern. It must be available all the time, it needs reserves for peaks, and each feature has to be fetched in milliseconds."],
+      c: ["key","Batch if you can, online if the input arises only now. Batch survives a failure, an endpoint does not."], on: ["svc"], o: {"mem":{"l":"When to calculate","c":["100,000 parcels at 20:00","one job writes a table","the service only reads a row"],"hl":[2]}},
+      f: [["svc","mem","good","one job writes a table"]], note: "SELECT risk FROM late_risk WHERE parcel_id = 81", m: ["100,000 parcels at 20:00","one job writes a table","the service only reads a row"],
+      table: [["way","good for","price"],["batch","known cases, daily","up to a day old"],["online","fraud, search, prices","latency, availability"],["stream","reacting to events","more moving parts"]] },
+    { tag: "CONCEPT", n: "The endpoint", h: "How do you build it properly?", 
+      p: ["Load the model **once**, when the process starts, not per request. In FastAPI that belongs into the `lifespan` function. After loading, calculate one example row, because the first call is slow, and only then report ready. The input is a Pydantic model with sensible limits: `km` between 0 and 5,000, a known unit, extra fields forbidden. The output contains more than the number: the **version of the model** as well. Without it nobody can say in three weeks which model gave this answer.",
+          "A prediction is calculation, not waiting. In an `async def` it blocks the event loop and thereby every other request. So write the endpoint as an ordinary `def`; FastAPI then runs it in a thread, and NumPy and the usual libraries release the GIL while they calculate. And think of the **way out**: what does the caller do if the model is missing or needs too long? The simple rule from the first lesson, more than 500 kilometres, is an excellent substitute. A parcel service must not stand still because of a prediction."],
+      c: ["key","Load once, warm up, then ready. `def` instead of `async def`, the version in each answer, a rule as a substitute."], on: ["svc"], o: {"mem":{"l":"The endpoint","c":["predict_proba in async def, 40 ms","the event loop stands still","all other requests wait: use def"],"hl":[2]}},
+      f: [["svc","mem","good","the event loop stands still"]], note: "{\"risk\": 0.31, \"model\": \"late-v7\"}", m: ["predict_proba in async def, 40 ms","the event loop stands still","all other requests wait: use def"] },
+    { tag: "PROBLEM", n: "The pickle", h: "What is in a .joblib file?", 
+      p: ["`joblib.dump` writes a pickle: instructions for rebuilding the objects. That has three consequences. It needs the **same versions**: scikit-learn promises nothing if you save with 1.6 and load with 1.7; it warns with `InconsistentVersionWarning`, and the answers may differ. It needs your **own classes** at the same import path. And it may contain any instruction, for example starting a program. Loading a pickle is running code. Whoever can replace the file in the storage bucket owns your server.",
+          "So never load what you did not write yourself. Compare the SHA-256 of the file with the value in the registry, **before** you load it. Give the service only reading rights for the storage. `skops.io` is an alternative for scikit-learn: it stores without pickle and refuses types that you have not allowed. For exchange with others, and in general for calculating without the training library, there is a better way, a format that contains only a calculation. It comes in the next step."],
+      c: ["warn","Loading a pickle runs code. Check the hash first, and pin the versions."], bad: ["reg"], o: {"mem":{"l":"The pickle","c":["model.joblib replaced in the bucket","joblib.load(file)","foreign code runs inside your service"],"hl":[2]}},
+      f: [["reg","mem","bad","joblib.load(file)"]], note: "if sha256(data) != card[\"sha256\"]: raise RuntimeError(\"file was changed\")", m: ["model.joblib replaced in the bucket","joblib.load(file)","foreign code runs inside your service"] },
+    { tag: "SOLUTION", n: "ONNX", h: "How do you get rid of the training library?", 
+      p: ["**ONNX** describes a model as a graph of simple operations: subtract, divide, multiply matrices, sigmoid. No classes, no Python, only a list of operations and numbers. **ONNX Runtime** executes this graph, in Python, C++, Java, in the browser or on the telephone, and often faster than the original for single rows. The container needs neither scikit-learn nor PyTorch any more. The files are made by `skl2onnx`, by the converters for XGBoost and LightGBM, and by `torch.onnx.export`.",
+          "Our program `onnx_by_hand.py` shows that there is no magic: it writes the bytes of such a file itself, five operations for scaler and logistic regression, less than a kilobyte. ONNX Runtime loads it, and all 569 probabilities agree with scikit-learn. Normally you leave the writing to the converter. Two traps: the inputs are `float32`, and a `float64` is refused; for trees the rounding can send a value to the other side of a limit. So always compare original and copy on a thousand rows, and write down the tolerance."],
+      c: ["key","ONNX is a graph of operations without code. A small runtime executes it, without the training library."], on: ["svc"], o: {"mem":{"l":"ONNX","c":["scaler + logistic regression","Sub, Div, MatMul, Add, Sigmoid","under 1 kB, the same probabilities"],"hl":[2]}},
+      f: [["svc","mem","good","Sub, Div, MatMul, Add, Sigmoid"]], note: "session.run([\"p\"], {\"x\": rows.astype(np.float32)})", m: ["scaler + logistic regression","Sub, Div, MatMul, Add, Sigmoid","under 1 kB, the same probabilities"] },
+    { tag: "CONCEPT", n: "The registry", h: "Which model is running?", 
+      p: ["A **registry** is for models what a package index is for code. Each training gives a new **version** that is never changed again. Beside the file lies a card: the hash, the versions of the libraries, the commit of the code, the period of the training data, the metrics, and some example rows with the expected answers. A name points to one of the versions: “production”. Bringing out a new one means moving the pointer. Going back means moving it back, and that takes seconds, not a new training.",
+          "Our program does this with folders, a JSON file and a file called `production`. When loading it checks the hash, then the version of the library, then whether the example rows give the expected answers. That last check finds almost every mistake in the installation. The well-known tool is **MLflow**: `models:/late@champion` loads the version with the alias `champion`. The earlier *stages* called Staging and Production have been deprecated since version 2.9. For a start a bucket with versioned folders is enough."],
+      c: ["key","Versions never change, an alias points to the active one. Going back is moving a pointer."], on: ["reg"], o: {"mem":{"l":"The registry","c":["production → v7, complaints come in","move the alias to v6","the old model answers again within seconds"],"hl":[2]}},
+      f: [["reg","mem","good","move the alias to v6"]], note: "mlflow.pyfunc.load_model(\"models:/late@champion\")", m: ["production → v7, complaints come in","move the alias to v6","the old model answers again within seconds"] },
+    { tag: "CONCEPT", n: "Together", h: "Why do eight rows cost almost as much as one?", 
+      p: ["Each call of a model has fixed costs: checking the input, starting threads, copying to the graphics card. The row itself is often the cheapest part. In our example a call costs 5 milliseconds and each row another 0.1. Twenty single requests need 102 milliseconds of calculation, in three groups only 17. On a graphics card the difference is even larger. **Dynamic batching** makes use of it: the server collects requests for a moment, calculates them together and gives each caller its own answer.",
+          "Two numbers control it: the largest batch, and how long the first one waits for others. Eight rows or 10 milliseconds, whichever comes first. If there is a lot to do, the batches fill up by themselves and nobody waits; if there is little, a single request pays the 10 milliseconds. The program `batching.py` does this with a queue and a *future* per request in thirty lines. For large models you take a finished server that can do it: BentoML, Ray Serve, NVIDIA Triton, and vLLM for language models."],
+      c: ["key","Collect for a few milliseconds, calculate together, give each caller its own answer."], on: ["batch"], o: {"mem":{"l":"Together","c":["20 requests at once, 5 ms per call + 0.1 ms per row","batches of 8, 8 and 4","17 ms of calculation instead of 102"],"hl":[2]}},
+      f: [["batch","mem","good","batches of 8, 8 and 4"]], note: "batcher = Batcher(predict, max_size=8, max_wait=0.01)", m: ["20 requests at once, 5 ms per call + 0.1 ms per row","batches of 8, 8 and 4","17 ms of calculation instead of 102"] },
+    { tag: "PROBLEM", n: "Slower with more", h: "Why does it get slower with eight workers?", 
+      p: ["NumPy, scikit-learn, PyTorch and ONNX Runtime start as many threads as the computer has cores, **each process** for itself. Eight Uvicorn workers on eight cores then have 64 threads, which push each other off the processor. The response time multiplies, and the processor shows 100 % without doing more. In a container it is worse: a library may see the 64 cores of the host, although your limit is two. So set the number yourself: `OMP_NUM_THREADS=1` with many workers, or one worker with many threads.",
+          "The memory is the second cost: each worker loads its own copy. A forest of 500 megabytes times eight is four gigabytes. One process with threads is better there, since the model is only read, and the libraries release the GIL. Measure with real requests, and look at the slow ones, the 99th percentile, not at the average. Often the model is not the slow part at all: fetching the features from three databases takes ten times as long as calculating."],
+      c: ["warn","workers × threads must not be larger than the cores. And every worker loads the model again."], bad: ["svc"], o: {"mem":{"l":"Slower with more","c":["8 workers × 8 threads on 8 cores","64 threads fight for 8 cores","slower than with one thread each"],"hl":[2]}},
+      f: [["svc","mem","bad","64 threads fight for 8 cores"]], note: "OMP_NUM_THREADS=1   ·   session_options.intra_op_num_threads = 1", m: ["8 workers × 8 threads on 8 cores","64 threads fight for 8 cores","slower than with one thread each"] },
+    { tag: "CONCEPT", n: "Shadow and canary", h: "How do you bring out a new version?", 
+      p: ["Good on old data does not mean good in operation. First the **shadow**: the new version gets the same requests as the old one, its answers are stored but nobody uses them. You see whether it crashes, how long it takes and how often the two disagree, without any risk. Then the **canary**: 5 % of the customers get the new version. Choose them by a hash of the customer number and not by chance per request, or else the same customer sees different answers each time. Then 25 %, then all.",
+          "Only an **A/B test** shows whether it really does more good: do customers with the new version call less often? For this you need enough cases and a number you agreed on beforehand. During the whole time the old version stays loaded, so that you can go back at once. A trap in the comparison: if the new model has another calibration, the old limit no longer fits. Model and limit belong together, so store them in the same version."],
+      c: ["key","Shadow without effect, then a few customers, then all. The way back stays open the whole time."], on: ["reg"], o: {"mem":{"l":"Shadow and canary","c":["customer 4711","hash(customer) % 100 < 5","always the same version for this customer"],"hl":[2]}},
+      f: [["reg","mem","good","hash(customer) % 100 < 5"]], note: "version = \"v8\" if bucket(customer_id) < 5 else \"v7\"", m: ["customer 4711","hash(customer) % 100 < 5","always the same version for this customer"] },
+    { tag: "PROBLEM", n: "Drift", h: "How do you notice that it is getting worse?", 
+      p: ["The truth comes late: whether a parcel was late is known after days, with loans after years. So you watch what is there at once. **The inputs**: share of missing values, unknown categories, and whether the distribution has shifted. For the comparison with the training data there is the *population stability index*: divide the training values into ten equally full boxes, see how live values fall into them, and add up the differences. By custom below 0.1 is calm and above 0.25 an alarm. In our program a new warehouse and metres instead of kilometres are found.",
+          "**The outputs**: if the model warns for 20 % of the parcels instead of 7 % since yesterday, something has happened. But neither finds everything. In the last example the inputs are exactly the same, PSI 0.0, but a bridge is closed, and lateness begins at 280 kilometres instead of 350: accuracy falls from 1.0 to 0.7. This is **concept drift**, and only the true answers show it. So collect them, join them to the stored predictions and calculate the metrics each week."],
+      c: ["warn","Shifted inputs you see at once, a changed world only by the true answers. Collect them."], bad: ["mon"], o: {"mem":{"l":"Drift","c":["the same inputs, PSI 0.0","a bridge is closed","accuracy from 1.0 to 0.7"],"hl":[2]}},
+      f: [["mon","mem","bad","a bridge is closed"]], note: "psi = Σ (live − train) · ln(live / train)", m: ["the same inputs, PSI 0.0","a bridge is closed","accuracy from 1.0 to 0.7"], hub: [["sys","design-feature-store"]] },
+    { tag: "CONCEPT", n: "New training", h: "When do you train again, and how?", 
+      p: ["There are two starting signals: the calendar, for example every month, or an alarm because the metrics have fallen below a limit. The calendar is simpler and mostly enough. What matters is that the training is a **program** and not a notebook: a pipeline that fetches the data, checks them, trains, evaluates, and registers a version. At the end stands a gate: the new one must be better than the present one on the same latest data, and no important group may get worse. Otherwise the old one stays.",
+          "More often than the model, the **features** are the cause of trouble. In training “parcels in the last 30 days” is calculated by SQL over the history, and in the service by Python from a cache. The two differ a little, and nobody notices. Use the same code for both, or a *feature store* such as Feast: it gives historical values as they were at a point in time and the present ones quickly. A simple beginning: log the features with each prediction, and train on these logs."],
+      c: ["key","Training is a program with a gate at the end. And training and service must calculate features in the same way."], on: ["train"], o: {"mem":{"l":"New training","c":["new version v8","gate: better than v7 on the latest weeks, no group worse","register and promote, or keep v7"],"hl":[2]}},
+      f: [["train","mem","good","gate: better than v7 on the latest weeks, no group worse"]], note: "fetch → check → train → evaluate → gate → register", m: ["new version v8","gate: better than v7 on the latest weeks, no group worse","register and promote, or keep v7"] },
+    { tag: "CASE", n: "One year", h: "What happened to the parcel model?", 
+      p: ["January: version 1 runs as a nightly job, and the service reads from a table. March: the shop wants the risk while booking, so an endpoint is added. The model is converted to ONNX, and the container shrinks from about a gigabyte to a fraction. May: a partner sends the distance in metres. The PSI of `km` jumps on the same evening, the limits of the Pydantic model refuse most of the rows, and the rule steps in. Nobody outside notices, and in the morning the mistake is fixed.",
+          "August: the motorway bridge is closed. The inputs look as always, but the weekly comparison with the truth shows recall falling from 0.72 to 0.51. New training on the last six weeks gives version 6; three days as a shadow, two days with 5 %, then for everybody. October: version 7 has better metrics but is worse for the islands. The gate stops it. December: an audit asks why a certain customer got a warning in June. Log, version and card give the answer in five minutes."],
+      c: ["key","Limits at the door, drift by evening, truth by week, a gate before each new version. It is boring, and it works."], on: ["mon"], o: {"mem":{"l":"One year","c":["recall 0.72 → 0.51 in the weekly comparison","new training, shadow, 5 %, everybody","version 6 after a week"],"hl":[2]}},
+      f: [["mon","mem","good","new training, shadow, 5 %, everybody"]], note: "log: request_id, model=late-v6, features, risk, limit, decision", m: ["recall 0.72 → 0.51 in the weekly comparison","new training, shadow, 5 %, everybody","version 6 after a week"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Calculate in advance if you can, and online only if you must. Load the model once, warm it up, answer from a normal `def` and name the version in each answer. Never load a pickle whose hash you do not know; with ONNX you need no training library at all. Versions never change, and an alias says which one is active. Batch requests, and keep workers times threads below the number of cores. New versions go through shadow and canary, and inputs, outputs and truth are watched all the time.",
+          "In an interview “How would you bring this model into production?” is a question about architecture, not about algorithms. Go through it in this order: batch or online, features, format and registry, endpoint with a substitute, rollout, monitoring, new training. That is the end of the module: you can now set up a question, train a model, judge it honestly and operate it. Part of what used to be done with models of one’s own is done today with language models. The next module shows how to build solid Python around them."],
+      c: ["key","A model in production is a service with a watch: version, rollout, drift, truth, new training."], on: ["reg"], o: {"mem":{"l":"The rules","c":["“bring this model into production”","seven topics, from batch to new training","an answer about architecture"],"hl":[2]}},
+      f: [["reg","mem","good","seven topics, from batch to new training"]], note: "batch or online → features → registry → endpoint → rollout → watch → training", m: ["“bring this model into production”","seven topics, from batch to new training","an answer about architecture"] },
+  ],
+  code: { title: 'PYTHON', name: "batching.py", src: `import asyncio
+
+class Batcher:
+    """Collects requests for a moment and hands them to the model together."""
+    def __init__(self, predict, max_size=8, max_wait=0.01):
+        self.predict, self.max_size, self.max_wait = predict, max_size, max_wait
+        self.queue, self.sizes = asyncio.Queue(), []
+    async def __call__(self, row):
+        answer = asyncio.get_running_loop().create_future()
+        await self.queue.put((row, answer))
+        return await answer
+    async def run(self):
+        while True:
+            batch = [await self.queue.get()]                       # sleeps until somebody comes
+            try:
+                async with asyncio.timeout(self.max_wait):
+                    while len(batch) < self.max_size: batch.append(await self.queue.get())
+            except TimeoutError: pass                              # nobody else came: go
+            self.sizes.append(len(batch))
+            try: results = self.predict([row for row, _ in batch])
+            except Exception as e:
+                for _, answer in batch: answer.set_exception(e)
+            else:
+                for (_, answer), result in zip(batch, results): answer.set_result(result)
+
+COST_PER_CALL, COST_PER_ROW, spent = 5.0, 0.1, 0.0                 # milliseconds, as a model might need
+def model(rows):
+    global spent
+    spent += COST_PER_CALL + COST_PER_ROW * len(rows)
+    return [km > 500 for km in rows]
+
+async def main():
+    batcher = Batcher(model)
+    worker = asyncio.create_task(batcher.run())
+    answers = await asyncio.gather(*(batcher(km) for km in range(0, 1000, 50)))      # 20 requests at once
+    print("answers in the right order:", answers == [km > 500 for km in range(0, 1000, 50)])
+    print("batches:", batcher.sizes, f" model time {spent:.0f} ms, one by one it would be {20 * (COST_PER_CALL + COST_PER_ROW):.0f} ms")
+    print("a single request still gets through:", await batcher(700), batcher.sizes[-1])
+    worker.cancel()
+
+await main()`, out: `answers in the right order: True
+batches: [8, 8, 4]  model time 17 ms, one by one it would be 102 ms
+a single request still gets through: True 1
+` },
+  codes: [{ title: 'PYTHON', name: "drift.py", src: `import math, random
+
+def edges(values, bins=10):
+    ordered = sorted(values)
+    return [ordered[len(ordered) * i // bins] for i in range(1, bins)]        # ten equally full boxes
+
+def shares(values, limits):
+    counts = [0] * (len(limits) + 1)
+    for v in values: counts[sum(v >= l for l in limits)] += 1
+    return [max(c / len(values), 1e-4) for c in counts]
+
+def psi(reference, live, bins=10):
+    """Population stability index: 0 = the same distribution."""
+    limits = edges(reference, bins)
+    return sum((q - p) * math.log(q / p) for p, q in zip(shares(reference, limits), shares(live, limits)))
+
+rng = random.Random(0)
+def week(mean, spread, n=5000): return [rng.gauss(mean, spread) for _ in range(n)]
+training = week(300, 80)
+weeks = {"an ordinary week": week(300, 80), "a little longer": week(332, 80), "new warehouse": week(420, 80),
+         "km sent as metres": [v * 1000 for v in week(300, 80)]}
+for name, live in weeks.items():
+    value = psi(training, live)
+    print(f"{name:18} {'fine' if value < 0.1 else 'look at it' if value < 0.25 else 'ALARM'}")
+
+# The input may look the same while the world has changed: only the true answers show it
+def late(km, rule): return km > rule
+model = lambda km: km > 350
+before = [late(km, 350) == model(km) for km in training]
+after = [late(km, 280) == model(km) for km in training]            # a bridge is closed: late from 280 km on
+print("same input, PSI", round(psi(training, training), 2), " accuracy before", sum(before) / 5000, " after", f"{sum(after) / 5000:.1f}")`, out: `an ordinary week   fine
+a little longer    look at it
+new warehouse      ALARM
+km sent as metres  ALARM
+same input, PSI 0.0  accuracy before 1.0  after 0.7
+` }, { title: 'PYTHON', name: "onnx_by_hand.py", lib: "onnxruntime 1.20", src: `import numpy as np, onnxruntime as ort
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+# An ONNX file is a protobuf message: numbered fields, nothing more. (Normally skl2onnx or torch.onnx writes it.)
+def varint(n):
+    out = b""
+    while n > 127: out += bytes([n & 127 | 128]); n >>= 7
+    return out + bytes([n])
+def field(number, value):
+    if isinstance(value, int): return varint(number << 3) + varint(value)
+    value = value.encode() if isinstance(value, str) else value
+    return varint(number << 3 | 2) + varint(len(value)) + value
+def tensor(name, a):
+    a = np.asarray(a, dtype=np.float32)
+    return b"".join(field(1, d) for d in a.shape) + field(2, 1) + field(8, name) + field(9, a.tobytes())
+def node(op, inputs, output): return b"".join(field(1, i) for i in inputs) + field(2, output) + field(4, op)
+def info(name, columns):                                          # float32, any number of rows
+    shape = field(1, field(2, "rows")) + field(1, field(1, columns))
+    return field(1, name) + field(2, field(1, field(1, 1) + field(2, shape)))
+
+X, y = load_breast_cancer(return_X_y=True)
+pipe = make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y)
+scaler, clf = pipe[0], pipe[1]
+
+steps = [("Sub", ["x", "mean"], "a"), ("Div", ["a", "scale"], "b"), ("MatMul", ["b", "coef"], "c"),
+         ("Add", ["c", "bias"], "d"), ("Sigmoid", ["d"], "p")]
+constants = {"mean": scaler.mean_, "scale": scaler.scale_, "coef": clf.coef_.T, "bias": clf.intercept_}
+graph = (b"".join(field(1, node(*s)) for s in steps) + field(2, "late") + b"".join(field(5, tensor(k, v)) for k, v in constants.items())
+         + field(11, info("x", X.shape[1])) + field(12, info("p", 1)))
+model = field(1, 8) + field(7, graph) + field(8, field(2, 17))    # IR version 8, graph, opset 17
+
+session = ort.InferenceSession(model, providers=["CPUExecutionProvider"])
+print("input:", session.get_inputs()[0].name, session.get_inputs()[0].shape, session.get_inputs()[0].type)
+[p] = session.run(["p"], {"x": X.astype(np.float32)})
+print("same probabilities as scikit-learn:", bool(np.abs(p[:, 0] - pipe.predict_proba(X)[:, 1]).max() < 1e-4))
+print("size below 1 kB:", len(model) < 1000, " Python classes needed to load it: 0")
+try: session.run(["p"], {"x": X})
+except Exception as e: print(type(e).__name__ + ":", "float64 is refused" if "double" in str(e) else e)`, out: `input: x ['rows', 30] tensor(float)
+same probabilities as scikit-learn: True
+size below 1 kB: True  Python classes needed to load it: 0
+InvalidArgument: float64 is refused
+` }, { title: 'PYTHON', name: "registry.py", lib: "scikit-learn 1.6", src: `import hashlib, json, tempfile
+from pathlib import Path
+import joblib, numpy as np, sklearn
+from sklearn.linear_model import LogisticRegression
+
+class Registry:
+    """A folder per version, never changed again. An alias says which one is in production."""
+    def __init__(self, root): self.root = Path(root)
+    def register(self, model, metrics, sample):
+        version = len(list(self.root.glob("v*"))) + 1
+        folder = self.root / f"v{version}"; folder.mkdir()
+        joblib.dump(model, folder / "model.joblib")
+        card = {"sha256": hashlib.sha256((folder / "model.joblib").read_bytes()).hexdigest(), "sklearn": sklearn.__version__,
+                "metrics": metrics, "sample": sample.tolist(), "expected": model.predict_proba(sample)[:, 1].tolist()}
+        (folder / "card.json").write_text(json.dumps(card))
+        return version
+    def promote(self, version): (self.root / "production").write_text(str(version))
+    def load(self):
+        folder = self.root / f"v{(self.root / 'production').read_text()}"
+        card = json.loads((folder / "card.json").read_text())
+        data = (folder / "model.joblib").read_bytes()
+        if hashlib.sha256(data).hexdigest() != card["sha256"]: raise RuntimeError("file was changed")     # BEFORE unpickling
+        if card["sklearn"] != sklearn.__version__: raise RuntimeError("trained with scikit-learn " + card["sklearn"])
+        model = joblib.load(folder / "model.joblib")
+        if not np.allclose(model.predict_proba(card["sample"])[:, 1], card["expected"]): raise RuntimeError("other answers")
+        return folder.name, model
+
+rng = np.random.default_rng(0)
+X = rng.normal(size=(500, 3)); y = X[:, 0] + rng.normal(size=500) > 0
+with tempfile.TemporaryDirectory() as root:
+    registry = Registry(root)
+    for C in (0.01, 1.0):
+        model = LogisticRegression(C=C).fit(X[:400], y[:400])
+        v = registry.register(model, {"accuracy": model.score(X[400:], y[400:])}, X[:5])
+        print("registered version", v)
+    registry.promote(2); print("in production:", registry.load()[0])
+    registry.promote(1); print("rolled back:  ", registry.load()[0])
+    file = Path(root, "v1", "model.joblib"); file.write_bytes(file.read_bytes() + b"!")
+    try: registry.load()
+    except RuntimeError as e: print("RuntimeError:", e)`, out: `registered version 1
+registered version 2
+in production: v2
+rolled back:   v1
+RuntimeError: file was changed
+` }, { title: 'PYTHON', name: "service.py", norun: true, src: `from contextlib import asynccontextmanager
+from typing import Annotated, Literal
+import numpy as np, onnxruntime as ort
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+class Parcel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    km: Annotated[float, Field(gt=0, lt=5000)]                     # metres instead of kilometres: 422
+    kg: Annotated[float, Field(gt=0, lt=1000)]
+    rain: bool
+
+class Risk(BaseModel):
+    risk: float | None
+    warn: bool
+    source: Literal["model", "rule"]
+    model: str
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    folder, card = registry.fetch("late@production")               # checks the hash
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1                               # several workers share the cores
+    session = ort.InferenceSession(folder / "model.onnx", options, providers=["CPUExecutionProvider"])
+    [p] = session.run(["p"], {"x": np.array(card["sample"], dtype=np.float32)})      # warm up and check
+    if not np.allclose(p[:, 0], card["expected"], atol=1e-4): raise RuntimeError("other answers than in training")
+    app.state.model = session, card
+    yield
+
+app = FastAPI(lifespan=lifespan)
+
+@app.get("/ready")
+def ready(request: Request) -> dict:
+    if not hasattr(request.app.state, "model"): raise HTTPException(503)
+    return {"model": request.app.state.model[1]["name"]}
+
+@app.post("/v1/risk")
+def risk(parcel: Parcel, request: Request) -> Risk:                # def: calculation runs in a thread
+    session, card = request.app.state.model
+    x = np.array([[parcel.km, parcel.kg, parcel.rain]], dtype=np.float32)
+    try:
+        p = float(session.run(["p"], {"x": x})[0][0, 0])
+        answer = Risk(risk=p, warn=p >= card["limit"], source="model", model=card["name"])     # limit from the card
+    except Exception:
+        log.exception("model failed")
+        answer = Risk(risk=None, warn=parcel.km > 500, source="rule", model=card["name"])
+    log.info("risk", extra={"features": parcel.model_dump(), **answer.model_dump()})            # for drift and training
+    return answer` }],
+  quiz: [["All parcels are known at 20:00, and the risk is shown the next morning. What do you build?",["An endpoint with a GPU","A nightly job that writes a table","A model in the browser"],1,"Batch is simpler, quicker per row, and after a failure yesterday’s values are still there."],["The PSI of all inputs is 0.0, and still more and more predictions are wrong. What is it?",["Impossible","A bug in the PSI","Concept drift: the relation between input and answer has changed"],2,"Only the comparison with the true answers shows it."],["What do you check before `joblib.load`?",["The hash of the file against the registry","The accuracy","The size of the file"],0,"Loading a pickle runs code. After loading it would be too late."]],
+  cheat: ["Batch (table, nightly) before online (endpoint) before stream.","Endpoint: load once in `lifespan`, warm up, `def` not `async def`, version in the answer, rule as substitute.","Pickle/joblib: same versions, own classes, runs code. Check SHA-256 first.","ONNX: `ort.InferenceSession(file).run(None, {\"x\": x.astype(np.float32)})`; compare with the original.","Registry: unchangeable versions + card + alias. Rollback = move the alias.","Batching: up to n rows or t milliseconds. workers × threads ≤ cores (`OMP_NUM_THREADS`).","Rollout: shadow → canary by hash of the customer → everybody.","Watch: missing values, PSI (> 0.25 alarm), share of warnings, and the truth each week."],
+}),
+/* == end model-serving == */
 };

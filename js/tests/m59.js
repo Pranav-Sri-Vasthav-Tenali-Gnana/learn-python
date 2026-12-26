@@ -864,4 +864,229 @@ assert len(h) == 400 and all(a >= c for a, c in zip(h, h[1:])) and h[-1] < 1e-6`
     return w, b, history`],
 ],
 /* == end pytorch-basics == */
+/* == model-serving == */
+'model-serving': [
+  ["m", "Why can a model get worse although nobody changes anything?", ["Python gets slower","The cache overflows","The numbers in the file wear out","The world from which its inputs come changes"], 3, "Code stays right, a learned relation may become wrong."],
+  ["m", "When is batch prediction enough?", ["When the answer must depend on the present payment","When the cases are known beforehand and the inputs do not change until use","Never in production","Only with GPUs"], 1, "A nightly job writes a table, and the service reads one row."],
+  ["m", "What is the advantage of batch prediction when something fails?", ["The values of the last run are still in the table","The model is trained anew","The endpoint takes over","It cannot fail"], 0, "An online endpoint has no answer at that moment."],
+  ["m", "Where do you load the model in a FastAPI service?", ["In a background task after the first request","In the Pydantic model","Once at the start, in the lifespan function","In each request"], 2, "Then warm it up with an example and only then report ready."],
+  ["m", "Why is an endpoint with `predict_proba` better written as `def` than as `async def`?", ["The calculation would block the event loop; a def runs in a thread","Pydantic demands it","async def cannot return numbers","def is always faster"], 0, "Calculating is not waiting, so await does not help."],
+  ["m", "What should each answer of a prediction service contain besides the number?", ["The number of trees","The SHA-256 of the request","The training data","The version of the model"], 3, "Otherwise nobody can find out later which model decided."],
+  ["m", "Why is `joblib.load` of a foreign file dangerous?", ["The file could be too large","Loading a pickle can run any code","It overwrites the training data","It changes the Python version"], 1, "So check the hash first, and load only your own files."],
+  ["m", "A model was saved with scikit-learn 1.6 and is loaded with 1.7. What holds?", ["It is always converted correctly","Only the names of the columns change","There is no guarantee; a warning appears and answers may differ","Loading always fails"], 2, "Pin the version, or use a format such as ONNX."],
+  ["m", "What does an ONNX file contain?", ["A pickle with a hash","Python source code","The training data","A graph of operations and the numbers belonging to it"], 3, "That is why a small runtime without the training library can execute it."],
+  ["m", "ONNX Runtime refuses your NumPy array. What is a likely reason?", ["It has too many rows","It comes from pandas","It is float64 instead of float32","It is not sorted"], 2, "Convert with astype(np.float32)."],
+  ["m", "What is an alias such as `production` in a model registry?", ["A name that points to one version and can be moved","A copy of the file","The newest version, always","A password"], 0, "Rolling back means moving the alias."],
+  ["m", "Why are example rows with expected answers stored beside a model?", ["To calculate the drift","The service can check on loading that it gives the same answers as in training","To train further","For the documentation only"], 1, "This finds wrong versions, wrong files and wrong preparation at once."],
+  ["m", "What does dynamic batching do?", ["It trains with changing batch sizes","It collects requests for a short time and calculates them together","It sorts requests by size","It distributes one request to several models"], 1, "The fixed costs of a call are then shared by many rows."],
+  ["m", "Which two settings control a batcher?", ["Largest batch and longest waiting time","Precision and recall","Learning rate and epochs","Hash and version"], 0, "Whichever is reached first starts the calculation."],
+  ["m", "8 workers, each with 8 calculating threads, on 8 cores. What happens?", ["Only one worker calculates","Python refuses to start","The threads push each other away, and it gets slower","It is eight times faster"], 2, "Set OMP_NUM_THREADS so that workers times threads fits the cores."],
+  ["m", "What is a shadow deployment?", ["5 % of the customers get the new version","The model runs without logs","The old version is switched off at night","The new version gets copies of the requests, but its answers are only stored"], 3, "You see errors, times and differences without any risk."],
+  ["m", "Why choose canary customers by a hash of the customer number instead of by chance per request?", ["So that exactly 5 % are reached","So that each customer always gets the same version","To hide the customer number","Because chance is too slow"], 1, "Otherwise the same person sees changing answers."],
+  ["m", "What is concept drift?", ["The relation between the inputs and the right answer has changed","The inputs have another distribution","The model was rounded","The registry has two aliases"], 0, "The inputs may look the same. Only the true answers show it."],
+  ["m", "A PSI of 0.4 for the column `km`. What does it tell you?", ["40 % of the values are missing","The model has 40 % errors","The distribution differs strongly from that of the training","Everything is calm"], 2, "By custom above 0.25 is an alarm. It does not say whether the predictions are wrong."],
+  ["m", "What belongs at the end of an automatic training?", ["Immediate replacement of the old version","A new random seed until it is better","Deleting all old versions","A gate: better than the present version on the latest data, and no important group worse"], 3, "New does not mean better."],
+  ["o", `import hashlib
+def check(data, expected): return hashlib.sha256(data).hexdigest() == expected
+good = hashlib.sha256(b"model").hexdigest()
+print(check(b"model", good), check(b"model!", good), len(good))`, ["False False 64","True True 64","True False 64","True False 32"], 2, "One more byte gives a completely different hash."],
+  ["o", `import zlib
+def version(customer, share): return "v8" if zlib.crc32(str(customer).encode()) % 100 < share else "v7"
+print({version(4711, 5) for _ in range(100)} == {version(4711, 5)}, version(4711, 0), version(4711, 100))`, ["True v7 v8","False v7 v8","True v7 v7","True v8 v7"], 0, "The same customer always falls into the same bucket. 0 % is nobody, 100 % is everybody."],
+  ["o", `import zlib
+def bucket(c): return zlib.crc32(str(c).encode()) % 100
+five = {c for c in range(10_000) if bucket(c) < 5}
+twenty = {c for c in range(10_000) if bucket(c) < 20}
+print(five <= twenty, 300 < len(five) < 700)`, ["False False","False True","True False","True True"], 3, "Whoever had the new version at 5 % keeps it at 20 %."],
+  ["o", `def cost(sizes, call=5, row=1): return sum(call + row * n for n in sizes)
+print(cost([1] * 10), cost([8, 2]), cost([10]))`, ["60 20 60","60 20 15","15 20 15","50 10 5"], 1, "The fixed 5 occur once per call."],
+  ["o", `import math
+def psi(train, live): return sum((q - p) * math.log(q / p) for p, q in zip(train, live))
+print(psi([.5, .5], [.5, .5]), psi([.5, .5], [.9, .1]) > .25, psi([.5, .5], [.55, .45]) < .1)`, ["1.0 True True","0.0 True False","0.0 True True","0.0 False True"], 2, "Equal shares give 0. A small shift stays below 0.1."],
+  ["o", `versions, alias = {"v1": 0.70, "v2": 0.74}, "v1"
+def gate(new): return versions[new] > versions[alias] + 0.01
+if gate("v2"): alias = "v2"
+versions["v3"] = 0.745
+if gate("v3"): alias = "v3"
+print(alias, list(versions))`, ["v2 ['v2']","v2 ['v1', 'v2', 'v3']","v1 ['v1', 'v2', 'v3']","v3 ['v1', 'v2', 'v3']"], 1, "v3 is better by only 0.005, less than the gate demands. It remains registered."],
+  ["o", `import asyncio
+async def main():
+    loop = asyncio.get_running_loop()
+    waiting = [loop.create_future() for _ in range(3)]
+    for f, r in zip(waiting, [n * 10 for n in range(3)]): f.set_result(r)
+    return await asyncio.gather(*reversed(waiting))
+print(await main())`, ["[20, 10, 0]","[20, 20, 20]","[None, None, None]","[0, 10, 20]"], 0, "Each caller waits for its own future, whatever the order."],
+  ["o", `km_limits = (0, 5000)
+rows = [620, 620_000, -3, 4999]
+ok = [km_limits[0] < km < km_limits[1] for km in rows]
+print(ok, sum(ok) / len(ok) < .9)`, ["[True, False, True, True] True","[True, True, False, True] True","[True, False, False, True] False","[True, False, False, True] True"], 3, "Metres instead of kilometres are stopped at the door, and the share of refused rows is an alarm."],
+  ["o", `import struct
+x = 0.1
+y = struct.unpack("f", struct.pack("f", x))[0]
+print(x == y, abs(x - y) < 1e-8, y <= 0.1)`, ["False True False","True True True","False True True","False False False"], 0, "As float32 the 0.1 is a little larger. In a tree with the limit 0.1 it goes to the other side."],
+  ["o", `log = [("a", .9), ("b", .2), ("c", .8)]
+truth = {"a": 1, "c": 0}
+known = [(p >= .5, truth[i]) for i, p in log if i in truth]
+print(len(known), sum(w == bool(t) for w, t in known) / len(known))`, ["3 0.67","3 0.33","2 0.5","2 1.0"], 2, "For b the truth is not known yet, so it must not be counted."],
+  ["o", `cores, workers = 8, 4
+threads = max(1, cores // workers)
+print(threads, workers * threads <= cores, max(1, 2 // 4))`, ["2 False 0","2 True 1","4 True 1","8 True 0"], 1, "At least one thread, even if there are more workers than cores."],
+  ["o", `def answer(model, km):
+    try: return ("model", model(km))
+    except Exception: return ("rule", km > 500)
+
+def broken(km): raise RuntimeError("no memory")
+print(answer(lambda km: False, 700), answer(broken, 700), answer(broken, 100))`, ["('rule', True) ('rule', True) ('rule', False)","('model', True) ('rule', True) ('rule', False)","('model', False) ('rule', True) ('rule', True)","('model', False) ('rule', True) ('rule', False)"], 3, "If the model fails, the simple rule answers, and the answer says so."],
+  ["t", "How do you bring a trained model into production?", "First I clarify whether batch is enough; if so, a job writes a table. Otherwise I build a service that loads the model once at the start, checks it with example rows, validates inputs with limits and names the version in each answer. The model comes from a registry with unchangeable versions, a hash and a card. A rule or the old value stands in when it fails. The rollout goes by shadow and canary. Inputs, predictions and versions are logged, drift is watched daily, and the metrics are calculated as soon as the truth is known. New training runs as a program with a gate."],
+  ["t", "Batch or online prediction: how do you decide?", "I ask when the input is known and how old the answer may be. If all cases are known in the evening and the answer is needed the next day, batch is simpler: high throughput, no latency problem, and in case of a failure the old values are still there. Online is necessary if the input arises with the request, as with fraud or search, or if there are too many possible cases to calculate in advance. Then I need fast features, reserves for peaks and a fallback. Between them lies the stream: an event triggers the calculation, and the result is stored for reading."],
+  ["t", "Which risks does pickle have for models, and what are the alternatives?", "A pickle is a program for rebuilding objects and may run any code while loading. Whoever can replace the file controls the service. Besides, it depends on the versions of the libraries and on the import paths of own classes. I load only files I made myself, compare the hash before loading, give the service only read access, and pin versions. Alternatives are skops for scikit-learn, safetensors for weights and ONNX, which contains only a graph of operations and is executed by a small runtime. With ONNX I compare the results with the original on many rows."],
+  ["t", "What is ONNX, and when is it worth it?", "ONNX is an open format that describes a model as a graph of standard operations with their numbers. Converters exist for scikit-learn, the boosting libraries and PyTorch. ONNX Runtime executes it in many languages and on many devices. It is worth it when the serving container should be small, when the service is not written in Python, when single rows have to be fast, or when I do not want to load pickles. Traps are float32 instead of float64, operations or own transformers that cannot be converted, and versions of the operator set. So a comparison with the original belongs into the pipeline."],
+  ["t", "How does dynamic batching work, and what does it cost?", "Requests go into a queue, each with a future for its answer. A worker takes the first one and waits for more until a maximum number or a maximum time is reached. Then it calls the model once with all rows and distributes the results to the futures. Since a call has high fixed costs, the throughput rises strongly, above all on GPUs. The price is a small waiting time for single requests with little traffic, and an error in one row can hit the whole batch, so inputs are validated before. The two limits are set by measuring at realistic load."],
+  ["t", "How do you monitor a model in production?", "On three levels. First as a service: errors, latency at the 99th percentile, load. Second the data: missing values, unknown categories, violated limits, and the distribution of each important feature against the training, for example by PSI, as well as the distribution of the predictions. That is available immediately. Third the truth: as soon as it is known, I join it to the logged predictions by an id and calculate precision, recall, calibration and costs, also per group. Alarms go to the team with a short instruction: check the source of the data first, then roll back, then train."],
+  ["t", "What is the difference between data drift and concept drift?", "With data drift the distribution of the inputs changes, for example longer distances after the opening of a warehouse. The learned relation may still hold, but the model works in a region it knows badly. I notice it at once by comparing distributions. With concept drift the relation itself changes: with the same inputs the right answer is now a different one, for instance because a bridge is closed. The inputs look normal, so only the comparison with true answers shows it. The remedy is training on recent data, sometimes with a shorter window, and until then perhaps a rule."],
+  ["t", "How do you roll out a new version of a model safely?", "After the offline comparison and the gate it first runs as a shadow: the same requests, stored answers, no effect. I compare errors, times and how often the two disagree, and look at the largest differences. Then a canary for a few per cent of the customers, chosen by a hash so that each one always gets the same version, with technical and business numbers against the old one. Then step by step more. Limit and calibration belong to the version of the model. The old version stays loaded, and rolling back is moving an alias, which I try out beforehand."],
+  ["t", "What is training/serving skew in features, and how do you avoid it?", "In training features are calculated from the history, often by SQL, in the service from the present state, often by other code. Small differences, such as time zones, rounding or whether today counts, make the model see other inputs than it learned from. I avoid it by using the same code for both, or a feature store that gives values as of a point in time for training and the latest ones for serving. Very useful is logging the features with each prediction and training on these logs. A test compares both ways for some known cases."],
+  ["t", "Your prediction service is slow under load. How do you proceed?", "First I measure where the time goes: network, fetching features, preparation, model. Often it is the features, and then a common query or a cache helps. If it is the model, I look at threads: workers times threads must not exceed the cores, and in containers libraries may see the cores of the host. I check that the model is loaded once and that no async endpoint blocks the loop. Then batching, ONNX Runtime, a smaller model or fewer trees. For known cases I calculate in advance. I judge by the 99th percentile at realistic load, not by the average."],
+  ["c", "A registry with an alias", "Write the class `Registry()`. `register(data: bytes, metric: float)` stores a new version and returns its name `\"v1\"`, `\"v2\"`, … `promote(version)` makes it active; an unknown version raises `KeyError`. `load()` returns `(version, data)` of the active one; if none is active raise `LookupError`, and if the stored bytes no longer fit the SHA-256 from registering raise `ValueError`. `rollback()` makes the one active that was active before (again and again possible) and returns its name; without an earlier one `LookupError`. The bytes are in `self.files` (dict version → bytes).", `class Registry:
+    def __init__(self): self.files, self.active = {}, None
+    def register(self, data, metric):
+        self.files["v1"] = data
+        self.active = "v1"
+        return "v1"
+    def promote(self, version): self.active = version
+    def load(self): return self.active, self.files[self.active]
+    def rollback(self): self.active = None`, `r = Registry()
+try: r.load()
+except LookupError: pass
+else: assert False
+assert [r.register(b"a", .7), r.register(b"b", .8), r.register(b"c", .6)] == ["v1", "v2", "v3"]
+try: r.load()
+except LookupError: pass
+else: assert False, "registering does not activate"
+r.promote("v1"); r.promote("v2"); r.promote("v3")
+assert r.load() == ("v3", b"c")
+assert r.rollback() == "v2" and r.rollback() == "v1" and r.load() == ("v1", b"a")
+try: r.rollback()
+except LookupError: pass
+else: assert False
+assert r.load()[0] == "v1", "a failed rollback changes nothing"
+try: r.promote("v9")
+except KeyError: pass
+else: assert False
+assert r.load()[0] == "v1"
+r.files["v1"] = b"evil"
+try: r.load()
+except ValueError: pass
+else: assert False, "the bytes were changed"`, `import hashlib
+
+class Registry:
+    def __init__(self):
+        self.files, self.cards, self.history = {}, {}, []
+
+    def register(self, data, metric):
+        version = f"v{len(self.cards) + 1}"
+        self.files[version] = data
+        self.cards[version] = {"sha256": hashlib.sha256(data).hexdigest(), "metric": metric}
+        return version
+
+    def promote(self, version):
+        if version not in self.cards:
+            raise KeyError(version)
+        self.history.append(version)
+
+    def load(self):
+        if not self.history:
+            raise LookupError("no active version")
+        version = self.history[-1]
+        data = self.files[version]
+        if hashlib.sha256(data).hexdigest() != self.cards[version]["sha256"]:
+            raise ValueError("file was changed")
+        return version, data
+
+    def rollback(self):
+        if len(self.history) < 2:
+            raise LookupError("no earlier version")
+        self.history.pop()
+        return self.history[-1]`],
+  ["c", "A batcher", "Write the class `Batcher(predict, max_size)` for asyncio. `await batcher(row)` returns the answer for this row. `predict(rows)` is an ordinary function that takes a list and returns a list. Requests that arrive in the same round of the event loop are to be calculated together, at most `max_size` per call: start one task that waits for `asyncio.sleep(0)` and then empties the list of waiting requests. If `predict` raises an exception, every caller of this batch gets it, and later requests work again.", `class Batcher:
+    def __init__(self, predict, max_size):
+        self.predict, self.max_size = predict, max_size
+    async def __call__(self, row):
+        return self.predict([row])[0]`, `import asyncio
+calls = []
+def predict(rows):
+    calls.append(list(rows))
+    if 13 in rows: raise ValueError("unlucky")
+    return [r * 2 for r in rows]
+b = Batcher(predict, 4)
+got = await asyncio.gather(*(b(i) for i in range(10)))
+assert got == [i * 2 for i in range(10)]
+assert [len(c) for c in calls] == [4, 4, 2], "not calculated together"
+calls.clear()
+assert await b(50) == 100 and calls == [[50]], "a single request must not wait for ever"
+bad = await asyncio.gather(b(13), b(1), return_exceptions=True)
+assert all(isinstance(x, ValueError) for x in bad)
+assert await b(3) == 6, "works again after an error"`, `import asyncio
+
+class Batcher:
+    def __init__(self, predict, max_size):
+        self.predict, self.max_size = predict, max_size
+        self.waiting, self.task = [], None
+
+    async def __call__(self, row):
+        answer = asyncio.get_running_loop().create_future()
+        self.waiting.append((row, answer))
+        if self.task is None:
+            self.task = asyncio.create_task(self._run())
+        return await answer
+
+    async def _run(self):
+        await asyncio.sleep(0)
+        while self.waiting:
+            batch, self.waiting = self.waiting[:self.max_size], self.waiting[self.max_size:]
+            try:
+                results = self.predict([row for row, _ in batch])
+            except Exception as e:
+                for _, answer in batch:
+                    answer.set_exception(e)
+            else:
+                for (_, answer), result in zip(batch, results):
+                    answer.set_result(result)
+        self.task = None`],
+  ["c", "Population stability index", "Write `psi(train, live, bins=10)`. The limits come from the training values: sort them and take the values at the positions `len * i // bins` for i = 1 … bins − 1 (use equal limits only once). A value belongs to the box with the number of limits that are `<=` value. The share of an empty box counts as 0.0001. Return the sum of `(q - p) * ln(q / p)` with p = share in training, q = share live. `None` values are ignored in both lists; if one list has no values left raise `ValueError`.", `def psi(train, live, bins=10):
+    low, high = min(train), max(train)
+    p = sum(v > (low + high) / 2 for v in train) / len(train)
+    q = sum(v > (low + high) / 2 for v in live) / len(live)
+    return abs(p - q)`, `import math
+a = list(range(100))
+assert psi(a, a) == 0 and psi(a, a[::-1]) == 0
+assert abs(psi([1, 2, 3, 4], [1, 1, 1, 4], bins=2) - (.25 * math.log(1.5) - .25 * math.log(.5))) < 1e-9
+assert psi(a, [v + 3 for v in a]) < .3 < psi(a, [v + 50 for v in a])
+assert psi(a, [v * 1000 for v in a]) > 1
+assert abs(psi(a + [None] * 50, a) - 0) < 1e-12, "missing values are ignored"
+assert psi([5] * 20, [5] * 7) == 0, "equal limits only once"
+import random
+rng = random.Random(2)
+assert psi([rng.gauss(0, 1) for _ in range(5000)], [rng.gauss(0, 1) for _ in range(5000)]) < .02
+try: psi([None], a)
+except ValueError: pass
+else: assert False`, `import math
+from bisect import bisect_right
+
+def psi(train, live, bins=10):
+    train = sorted(v for v in train if v is not None)
+    live = [v for v in live if v is not None]
+    if not train or not live:
+        raise ValueError("no values")
+    limits = sorted({train[len(train) * i // bins] for i in range(1, bins)})
+
+    def shares(values):
+        counts = [0] * (len(limits) + 1)
+        for v in values:
+            counts[bisect_right(limits, v)] += 1
+        return [max(c / len(values), 1e-4) for c in counts]
+
+    return sum((q - p) * math.log(q / p) for p, q in zip(shares(train), shares(live)))`],
+],
+/* == end model-serving == */
 };
