@@ -770,4 +770,146 @@ def gaps(s, step):
     return [(a, b, int((b - a) / step) - 1) for a, b in zip(times[:-1], times[1:]) if b - a > step]`, {"lib":"pandas 2.2"}],
 ],
 /* == end pandas-time-series == */
+/* == pandas-performance == */
+'pandas-performance': [
+  ["m", "What do you do first if an evaluation is too slow?", ["Install Polars","Measure which step takes the time","Convert all columns to float32","Order a larger machine"], 1, "Only the largest item is worth the effort."],
+  ["m", "Why does `memory_usage()` without `deep=True` give too small values for text?", ["It counts only the pointers, not the text objects","It leaves out text columns","It counts each text only once","It rounds to megabytes"], 0, "The difference can be a factor of seven."],
+  ["m", "Which column suits `category` best?", ["A unique order number per row","The fare as a decimal","The zone with six different values in a million rows","Free comments"], 2, "Each value is stored once, plus one byte per row."],
+  ["m", "Two `int8` columns with 100 are added. What is the result?", ["200","an OverflowError","NaN","−56"], 3, "int8 ends at 127 and wraps round silently."],
+  ["m", "What is `df.apply(f, axis=1)`?", ["A vectorised calculation","A Python loop that builds a Series per row","A calculation on all cores","The same as `df.transform(f)`"], 1, "It looks modern and is hardly better than iterrows."],
+  ["m", "No column expression fits, and you need two columns per row. What do you take?", ["`df.iterrows()`","`df.apply(f, axis=1)`","`df.loc[i]` in a loop","`zip(df[\"a\"], df[\"b\"])`"], 3, "It avoids a Series per row and was about 40 times as fast as apply in our test."],
+  ["m", "Why is appending with `pd.concat` in a loop so slow?", ["The whole table is copied each time","concat sorts the rows","The types are lost","The file is read again each time"], 0, "Collect the parts in a list and put them together once."],
+  ["m", "What is the advantage of Parquet over CSV when reading two of forty columns?", ["Parquet is text and therefore easy to read","Parquet reads all columns, but faster","The other columns are not read at all","Parquet has no columns"], 2, "Column by column on disk. A CSV has to be gone through completely."],
+  ["m", "What does `pd.read_csv(f, chunksize=100_000)` return?", ["The first 100,000 rows","A list of all tables","A table with 100,000 columns","An iterator that delivers a table with up to 100,000 rows each time"], 3, "The memory stays the same, no matter how large the file is."],
+  ["m", "Which figure cannot simply be combined from chunks?", ["Sum","Median","Maximum","Count"], 1, "The median needs all the values. A mean works by sum and count."],
+  ["m", "What does `total.add(part, fill_value=0)` prevent when adding up parts?", ["NaN for keys that are missing in one part","Overflow","Double counting","Rounding errors"], 0, "Alignment gives NaN without a partner."],
+  ["m", "What does “lazy” mean for Polars or DuckDB?", ["They calculate only at night","They load data more slowly","They collect the steps, optimise the plan and only then calculate","They store intermediate results on disk"], 2, "So the filter can move into the reading of the file."],
+  ["m", "When is staying with pandas the best choice?", ["With 500 GB of data","If the data fit into memory and the evaluation takes seconds","If several programs write at the same time","Never, newer tools are always better"], 1, "A change costs working time and brings nothing here."],
+  ["m", "What is the simplest mixture for large Parquet files if you know SQL?", ["Load everything with pandas, then write SQL","Convert the files to CSV","Build a Spark cluster","DuckDB adds up directly on the files, the small result becomes a DataFrame"], 3, "`duckdb.sql(\"…\").df()`."],
+  ["m", "Why is pandas slower than plain Python for tables with three rows?", ["Each operation has fixed costs for checks and labels","pandas reads from the disk","Small tables are not stored in memory","Python has special instructions for three rows"], 0, "They are worth it only with many rows."],
+  ["m", "For which data is `float32` unsuitable?", ["Temperatures","Kilometres","Amounts of money and ids","Brightness values"], 2, "About seven digits. 16,777,217 can no longer be represented."],
+  ["m", "You need the ten highest fares out of ten million. What is the best way?", ["`df.sort_values(\"euro\").tail(10)`","`df.nlargest(10, \"euro\")`","`df.iterrows()` with a list","`df[\"euro\"].max()` ten times"], 1, "It does not have to sort everything."],
+  ["m", "`df[\"a\"] + df[\"b\"]` is unexpectedly slow. What do you check?", ["The number of columns","The time zone","Whether the Index has a name","Whether the columns have the dtype object"], 3, "Then Python's addition is called for each cell."],
+  ["m", "Where do you best specify small types?", ["When reading, with `dtype=`","After grouping","When printing","Only when saving"], 0, "Then the large table never comes into being."],
+  ["m", "A script took an hour, now it takes a minute and runs once a night. What now?", ["Go on until it takes a second","Rewrite it in C","Check that the result is the same, and stop","Add a cache"], 2, "More speed is of no use to anybody here."],
+  ["o", `import pandas as pd
+a = pd.Series([100, 50], dtype="int8")
+print((a + a).tolist(), a.sum(), (a.astype("int16") + a).tolist())`, ["[200, 100] 150 [200, 100]","[-56, 100] 150 [200, 100]","[127, 100] 127 [200, 100]","[-56, 100] -106 [-56, 100]"], 1, "Adding columns stays in int8. The sum of one column is calculated in 64 bits.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series([1, 200, 3])
+print(pd.to_numeric(s, downcast="integer").dtype, pd.to_numeric(s, downcast="unsigned").dtype, pd.to_numeric(s * 1000, downcast="integer").dtype)`, ["int16 uint8 int32","int8 uint8 int16","int64 uint64 int64","int16 uint16 int32"], 0, "200 is too large for int8, but fits into uint8. 200,000 needs int32.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(["x", "y"] * 5000)
+c = s.astype("category")
+print(c.cat.codes.dtype, c.memory_usage(index=False, deep=True) < 11_000, s.memory_usage(index=False))`, ["int64 False 80000","int8 False 10000","object True 80000","int8 True 80000"], 3, "One byte per row and a small table. Without deep: 10,000 pointers of 8 bytes.", {"lib":"pandas 2.2"}],
+  ["o", `import io
+import pandas as pd
+text = "z,e\\n" + "\\n".join(["N,1", "S,2", "N,3", "N,4", "S,5"])
+parts = [p.groupby("z")["e"].sum().to_dict() for p in pd.read_csv(io.StringIO(text), chunksize=2)]
+print(parts)`, ["[{'N': 1, 'S': 2}, {'N': 3, 'S': 0}, {'S': 5}]","[{'N': 8, 'S': 7}]","[{'N': 1, 'S': 2}, {'N': 7}, {'S': 5}]","[{'N': 1}, {'S': 2}, {'N': 3}, {'N': 4}, {'S': 5}]"], 2, "Three parts with 2, 2 and 1 rows. Missing keys simply do not appear.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.Series({"N": 1, "S": 2})
+b = pd.Series({"N": 7})
+print((a + b).to_dict(), a.add(b, fill_value=0).to_dict())`, ["{'N': 8, 'S': 2} {'N': 8, 'S': 2}","{'N': 8.0, 'S': nan} {'N': 8.0, 'S': 2.0}","{'N': 8.0} {'N': 8.0, 'S': 2.0}","{'N': 8, 'S': nan} {'N': 8, 'S': 0}"], 1, "Without fill_value the zone S would be lost.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+parts = [pd.Series([10, 20, 30]), pd.Series([100])]
+print(sum(p.mean() for p in parts) / len(parts), sum(p.sum() for p in parts) / sum(p.count() for p in parts))`, ["60.0 40.0","40.0 40.0","60.0 60.0","40.0 60.0"], 0, "The mean of the means gives the part with one row too much weight.", {"lib":"pandas 2.2"}],
+  ["o", `import numpy as np
+import pandas as pd
+s = pd.Series([16_777_216, 16_777_217])
+print(s.nunique(), s.astype("float32").nunique(), s.astype("float64").nunique())`, ["2 2 2","1 1 2","2 1 1","2 1 2"], 3, "In float32 both ids become equal. This is how joins go wrong.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
+calls = []
+df.apply(lambda s: calls.append(type(s).__name__), axis=1)
+n = len(calls)
+df.apply(lambda s: calls.append(s.name))
+print(n, calls[n:], [type(t).__name__ for t in df.itertuples()][0])`, ["2 ['a', 'b'] tuple","4 ['a', 'b'] Pandas","2 ['a', 'b'] Pandas","1 [0, 1] Pandas"], 2, "With axis=1 once per row, by default once per column. itertuples gives named tuples.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+a = pd.Series([1, 2], dtype=object)
+print(a.dtype, (a + a).dtype, pd.to_numeric(a).dtype, a.sum())`, ["int64 int64 int64 3","object object int64 3","object int64 int64 3","object object float64 3.0"], 1, "object stays object, and each addition calls Python. to_numeric repairs it.", {"lib":"pandas 2.2"}],
+  ["o", `import io
+import pandas as pd
+text = "a,b,c\\n1,x,2.5\\n3,y,4.5\\n"
+df = pd.read_csv(io.StringIO(text), usecols=["c", "a"], dtype={"a": "int8", "c": "float32"})
+print(df.columns.tolist(), df.dtypes.astype(str).tolist())`, ["['a', 'c'] ['int8', 'float32']","['c', 'a'] ['float32', 'int8']","['a', 'b', 'c'] ['int8', 'object', 'float32']","['a', 'c'] ['int64', 'float64']"], 0, "The order of the file counts, not that of usecols.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+c = pd.Series(["a", "b"], dtype="category")
+d = pd.Series(["b", "c"], dtype="category")
+print(pd.concat([c, d]).dtype, pd.concat([c, c]).dtype)`, ["category category","category object","object object","object category"], 3, "Different categories do not fit together, and the saving is gone. Unify them first with set_categories or union_categoricals.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"z": ["a", "b", "c", "d"], "e": [5, 9, 7, 9]})
+print(df.nlargest(2, "e")["z"].tolist(), df.nsmallest(1, "e").index.tolist())`, ["['d', 'b'] [0]","['b', 'd'] [0]","['b', 'c'] [0]","['b', 'd'] [1]"], 1, "With equal values the order of the table counts (keep=\"first\").", {"lib":"pandas 2.2"}],
+  ["t", "How do you reduce the memory of a DataFrame, step by step?", "First I measure with memory_usage(deep=True) which columns are large. Then I drop columns nobody needs, best already when reading with usecols. Text columns with few different values become category, others Arrow text. Whole numbers get the smallest type that surely holds all present and future values, and measured values become float32 if seven digits are enough; money and ids do not. The types go into the function that reads the file, so that the large version never exists. Afterwards I check sums and extreme values against the original, because small whole numbers overflow without an error."],
+  ["t", "Why is iterrows slow, and which alternatives are there?", "A DataFrame is stored by columns with a type of their own. iterrows has to fetch one value per column for each row, turn them into Python objects and build a new Series with an Index, which takes tens of microseconds; the types are lost as well. The first alternative is an expression on whole columns, including np.where, np.select, map, str and dt methods. If that does not work, zip over the needed columns or itertuples avoid the Series. If the steps depend on each other, I compile a loop with Numba over arrays. apply with axis=1 is not a real alternative, as it also builds a Series per row."],
+  ["t", "How do you evaluate a CSV file of 100 GB on a laptop?", "I do not load it. Either I read it in chunks with usecols and dtype, reduce each part to sums and counts per group, and add these up with fill_value=0; means are calculated at the end. Or, more comfortably, I let DuckDB evaluate the file with a GROUP BY and take only the small result into pandas. If I need the file more than once, I first convert it chunk by chunk into Parquet, divided by month, for example. For figures that cannot be combined, such as the median, I use DuckDB or an approximation. I try everything on a small part beforehand."],
+  ["t", "What does Parquet do better than CSV?", "Parquet stores the types, so nothing has to be guessed and dates and categories survive. It stores the values by column, which compresses well and lets a reader load only the columns it needs. The data are divided into row groups with the smallest and largest value per column, so groups that cannot match a filter are skipped. Files can also be divided into folders by a key. CSV has the advantage that people and every program can read it, and that lines can be appended easily. So I use CSV for exchange and Parquet for everything that my own programs read again."],
+  ["t", "What is the difference between eager and lazy evaluation of tables?", "With eager evaluation each instruction is carried out at once and gives a finished result, as in pandas. This is easy to follow and good for exploring, but the library does not know what comes next and does unnecessary work. With lazy evaluation the instructions first form a plan. An optimiser moves filters and the choice of columns to the source, combines steps, and spreads the work over several cores; only at the end is it calculated. Polars offers both, DuckDB and databases always work this way. The price is that errors appear later and intermediate results have to be requested explicitly."],
+  ["t", "When would you replace pandas by another tool, and by which one?", "Not as long as the data fit comfortably into memory and the evaluation takes seconds. First I improve types, expressions and the reading. If the files are large and the heavy part is filtering, joining and grouping, I move just this part to DuckDB, since that is a small change and the rest stays. For a new pipeline with much computing on DataFrames I consider Polars. If several programs write or a common truth is needed, the data belong in a database. Spark I choose only if one machine is really not enough. I measure with our own data before I decide."],
+  ["t", "How do you make sure that an optimisation has not changed the result?", "I keep the old version as a reference and compare both on a real part of the data, using assert_frame_equal with a tolerance for decimals, since the order of additions or float32 changes the last digits. I also compare the number of rows, sums per column, the number of missing values and the types, and test edge cases such as an empty table, missing keys and a single group. For small types I check minimum and maximum against the limits. In operation I let both versions run in parallel for a few days if the numbers are important."],
+  ["t", "Your colleague wants to calculate a column with `apply` and a function with several `if`. What do you suggest?", "I look at what the conditions depend on. With one or two cases np.where is enough, with several np.select takes a list of masks and values, where the first one that fits wins. For ranges of a number there is pd.cut, for a table of values map or a merge. The masks can have names, so that it is as readable as the function. If the function is really complicated, I calculate it only for the different combinations of input values and join the result. I measure both ways on a sample and compare the results, before anybody rewrites something."],
+  ["t", "Which mistakes make the running time grow with the square of the rows?", "Everything that goes through the whole table once per row or per key. Appending with concat or loc in a loop copies all previous rows each time. A mask such as df[df.id == i] in a loop over all ids searches the whole table for each. Two nested loops over rows, for instance to find pairs, belong here too, and a join on a key with many repetitions. With test data nobody notices, and with ten times the data it takes a hundred times as long. The remedy is a single pass: collect in a list, groupby, merge, or an Index with a hash table."],
+  ["t", "What must be considered when working with categories over several files?", "When each file is read separately, each gets its own list of categories. If the tables are then put together, pandas gives an object column, and the saving of memory is gone. I therefore define the categories once with CategoricalDtype and pass this type when reading, or unify them with union_categoricals. New values that are not in the list become missing without a message when converting, so I count the holes afterwards. For groupby and pivot_table I set observed=True, so that unused categories do not appear. And in a merge both key columns should have the same categorical type."],
+  ["c", "Combine the parts", "Plain Python: write `mean_by_key(parts)`. `parts` is an iterable of lists with `(key, value)`; only one part at a time may be in memory (it may be a generator). The result: a dictionary from key to mean, sorted by key. Values that are `None` do not count, and a key with only `None` gets `None`.", `def mean_by_key(parts):
+    rows = [row for part in parts for row in part]
+    return {k: sum(v for q, v in rows if q == k) / len(rows) for k, _ in rows}`, `import tracemalloc
+assert mean_by_key([[("N", 10), ("S", 7), ("N", 20)], [], [("N", 60), ("A", None)]]) == {"A": None, "N": 30.0, "S": 7.0}
+assert list(mean_by_key([[("b", 1)], [("a", 0)]]).items()) == [("a", 0.0), ("b", 1.0)]
+assert mean_by_key([]) == {}
+tracemalloc.start()
+r = mean_by_key([(i % 3, float(i)) for i in range(3000)] for _ in range(60))
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+assert r == {0: 1498.5, 1: 1499.5, 2: 1500.5}
+assert peak < 3_000_000, "do not collect all the parts"`, `def mean_by_key(parts):
+    acc = {}
+    for part in parts:
+        for key, value in part:
+            entry = acc.setdefault(key, [0, 0])
+            if value is not None:
+                entry[0] += value
+                entry[1] += 1
+    return {k: s / n if n else None for k, (s, n) in sorted(acc.items())}`],
+  ["c", "Shrink a table", "Write `shrink(df)`. It returns a new table with the same content: whole numbers get the smallest signed type that fits, text columns (`object`) with at most half as many different values as rows become `category`. Decimals and all other columns stay as they are.", `def shrink(df):
+    return df.astype("category")`, `import pandas as pd
+df = pd.DataFrame({"zone": ["N", "S", "N", "N"], "id": ["a", "b", "c", "d"], "p": [1, 2, 3, 4], "big": [1, 2, 3, 70_000], "euro": [1.5, 2.5, 3.5, 4.5]})
+r = shrink(df)
+assert r.dtypes.astype(str).to_dict() == {"zone": "category", "id": "object", "p": "int8", "big": "int32", "euro": "float64"}, r.dtypes
+assert r["zone"].tolist() == df["zone"].tolist() and r["big"].tolist() == df["big"].tolist()
+assert str(df["p"].dtype) == "int64" and str(df["zone"].dtype) == "object", "leave the original alone"`, `import pandas as pd
+
+def shrink(df):
+    new = {}
+    for name, s in df.items():
+        if pd.api.types.is_integer_dtype(s):
+            s = pd.to_numeric(s, downcast="integer")
+        elif s.dtype == object and s.nunique() <= len(s) / 2:
+            s = s.astype("category")
+        new[name] = s
+    return pd.DataFrame(new, index=df.index)`, {"lib":"pandas 2.2"}],
+  ["c", "Without a loop", "`fare_loop` calculates a fare per ride: 3 euros basic fare, the first 5 km at 2 euros, each further km at 1.5; at night (`hour` from 22 or before 6) 20 % more; rounded to 2 places. Write `fare(df)` with the same result as a Series, but without a loop, `apply` or `iterrows`. It must manage 200,000 rides in less than half a second.", `def fare(df):
+    out = []
+    for _, r in df.iterrows():
+        f = 3 + 2 * min(r["km"], 5) + 1.5 * max(r["km"] - 5, 0)
+        out.append(round(f * (1.2 if r["hour"] >= 22 or r["hour"] < 6 else 1), 2))
+    return out`, `import time
+import numpy as np
+import pandas as pd
+df = pd.DataFrame({"km": [2.0, 5.0, 10.0, 2.0, 2.0, 2.0], "hour": [12, 6, 21, 22, 5, 0]}, index=list("abcdef"))
+r = fare(df)
+assert r.round(2).tolist() == [7.0, 13.0, 20.5, 8.4, 8.4, 8.4], r.tolist()
+assert r.index.tolist() == list("abcdef")
+big = pd.DataFrame({"km": np.linspace(0, 30, 200_000), "hour": np.arange(200_000) % 24})
+a = time.perf_counter()
+fare(big)
+assert time.perf_counter() - a < 0.5, "work with whole columns"
+assert df.columns.tolist() == ["km", "hour"]`, `import numpy as np
+
+def fare(df):
+    km, hour = df["km"], df["hour"]
+    day = 3 + 2 * km.clip(upper=5) + 1.5 * (km - 5).clip(lower=0)
+    night = (hour >= 22) | (hour < 6)
+    return (day * np.where(night, 1.2, 1.0)).round(2)`, {"lib":"pandas 2.2"}],
+],
+/* == end pandas-performance == */
 };
