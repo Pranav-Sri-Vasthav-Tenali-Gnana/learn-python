@@ -175,182 +175,6 @@ three partners asyncio     CPU:  4.6  waiting:  0.1  →  4.6 processes, limited
   cheat: ["Ask: what, how much, how fast, how fresh, what must never happen.","Per second = per day ÷ 86,400 × peak factor.","Little: at once = rate × time. Cores = rate × CPU time.","Plan 60–70 % load and the loss of one machine.","Django: many screens. FastAPI: API and waiting. What the team knows.","One PostgreSQL first; each further store needs a question.","Monolith with modules, started as web, worker and clock.","For each choice: decision, reason, price, limit."],
 }),
 /* == end hld-python-stack == */
-/* == scaling-python-services == */
-'scaling-python-services': lesson({
-  min: 33,
-  learn: ["Find the real bottleneck before adding machines","Choose processes, threads and pods sensibly","Scale automatically and know its limits","Protect the database from many pods","Move hot paths out of Python","Use caches without a stampede"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["load","Load","chart","rate, peak, jump"],["pod","Pods","layers","processes, threads"],["share","Shared parts","db","database, cache"],["hot","Hot path","code","out of Python"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "The quiz app", h: "What happens at 20:15?", 
-      p: ["A quiz show on television has an app. All day long 50 people play. At 20:15 the presenter says “Join in now!”, and within 20 seconds there are 200,000. The app answers for ten seconds, then only spinning wheels are seen. The team had added pods beforehand, 40 instead of 4. It did not help. On the contrary: the forty pods opened 1,600 connections to the database, and that gave up.",
-          "Scaling does not mean “more of everything”. It means finding the part that is full, relieving exactly this one, and knowing which will be full next. In Python there is a second question: whether more processes are needed or less Python. In this lesson we go from the inside to the outside: process, pod, group of pods, then the shared parts behind them, and at the end the hot path that is given to another language. After each step stands the question: what is the limit now?"],
-      c: ["key","More pods relieve only what is in the pods. What everybody shares gets fuller."], on: ["load"], o: {"mem":{"l":"The quiz app","c":["4 → 40 pods","40 connections each","1,600 connections: the database gives up"],"hl":[2]}},
-      f: [["load","mem","good","40 connections each"]], note: "# the bottleneck moves; ask after each step where it is now", m: ["4 → 40 pods","40 connections each","1,600 connections: the database gives up"] },
-    { tag: "CONCEPT", n: "Up or out", h: "Larger machine or more machines?", 
-      p: ["**Up**: a larger machine. No change in the code, no new kind of failure, but a limit and a single point that can fail. For databases this is the first and often the best way, for a server with 64 cores can do a great deal. **Out**: more machines of the same kind. For this the service must be **stateless**: no request may depend on ending up at the same process as the one before. What is remembered lies in the database, in Redis or in a signed cookie.",
-          "In Python the trap already lies within one machine. A dictionary at module level as a cache, a counter in a variable, a file under `/tmp`: with one process everything works. With four worker processes each has its own, and the player sees 10 points, then 0, then 10. So a Python service is distributed from the second process on. Whoever takes this seriously from the beginning can go from 4 to 400 later without changing the code."],
-      c: ["warn","From the second worker process on, a global variable is no longer shared state."], on: ["pod"], o: {"mem":{"l":"Up or out","c":["scores = {} in the module","4 workers","4 different scores"],"hl":[2]}},
-      f: [["pod","mem","good","4 workers"]], note: "redis.zincrby(\"scores\", 10, player)   # not: scores[player] += 10", m: ["scores = {} in the module","4 workers","4 different scores"] },
-    { tag: "CONCEPT", n: "Inside a pod", h: "How many processes and threads?", 
-      p: ["A pod with 1 CPU gets one worker process for code that calculates. A second one would only make both take turns. With 4 CPUs, four. If requests mainly wait, threads are added, for example 1 process with 20 threads, or asyncio. The old formula `2 × cores + 1` comes from times when the machine belonged to the application alone. In a container `os.cpu_count()` also returns the cores of the **machine**, not the limit of the pod. With 64 cores and a limit of 1 you then start 129 processes. Since 3.13 `os.process_cpu_count()` is a little better, but it does not see the limit of the container either.",
-          "So set the number explicitly. Many small pods or few large ones? Memory decides. Each process loads all modules, 150 to 400 MB with pandas or models. With `preload_app` in Gunicorn, processes share what was loaded before the `fork`. For large models few pods with several processes are better, for light services one process per pod, since Kubernetes then restarts and distributes more finely."],
-      c: ["warn","`cpu_count()` in a container reports the cores of the machine. Set the number of workers yourself."], on: ["pod"], o: {"mem":{"l":"Inside a pod","c":["64 cores, limit 1 CPU","2 × 64 + 1 workers","129 processes take turns on one core"],"hl":[2]}},
-      f: [["pod","mem","good","2 × 64 + 1 workers"]], note: "gunicorn app:app --workers 1 --threads 20   # pod with 1 CPU, mostly waiting", m: ["64 cores, limit 1 CPU","2 × 64 + 1 workers","129 processes take turns on one core"] },
-    { tag: "THEORY", n: "Automatic scaling", h: "Does the autoscaler save us at 20:15?", 
-      p: ["The autoscaler looks every 15 seconds at the average load and orders pods until it fits. Then a pod needs a machine, the image, the start of Python, the import of all modules, a warm-up: 40 to 90 seconds, minutes if a machine has to be started. It is good for the slow rise over the morning. A jump by a factor of 4,000 within 20 seconds is over before the first new pod answers. The program calculates it: during these 90 seconds most requests are lost.",
-          "What helps: **scale by the clock**, because the show is in the calendar. At 20:00 there are 60 pods. **Shorten the start**: a small image, late imports, no migration at startup. **Take the load off the peak**: spread the requests by letting the app wait a random time between 0 and 10 seconds. And **queue up honestly**: a waiting page from the CDN is better than an error. For scaling, take a measure that rises early, requests in progress or the length of the queue, not the CPU, which stays low in a service that waits."],
-      c: ["warn","An autoscaler needs a minute or more. A jump is over by then."], bad: ["load"], o: {"mem":{"l":"Automatic scaling","c":["50 → 200,000 players in 20 s","new pods after 90 s","scale before, by the clock"],"hl":[2]}},
-      f: [["load","mem","bad","new pods after 90 s"]], note: "# cron: 20:00 → 60 pods; 23:00 → 4 pods", m: ["50 → 200,000 players in 20 s","new pods after 90 s","scale before, by the clock"] },
-    { tag: "PROBLEM", n: "The shared database", h: "Why did 40 pods make it worse?", 
-      p: ["Each pod has a connection pool: `pool_size=20, max_overflow=20`. With 40 pods that is up to 1,600 connections. PostgreSQL allows 100 by default, and each one is a process with several MB. Even if it allowed more: with 16 cores, about 40 active queries are the best. Beyond this they only get in each other's way. So the pools of **all** pods together must fit the database, not each pool its pod: 40 connections divided by 40 pods is one per pod.",
-          "That is too few for one pod and too inflexible. So a **PgBouncer** is put between them: the pods open 1,600 cheap connections to it, and it leads them to 40 real ones, one per transaction. It cannot do magic, though. If the queries take too long, they now queue in front of the bouncer. After that the next steps are: fewer queries through a cache, shorter transactions, read replicas for reads. And only at the very end splitting the data over several servers."],
-      c: ["warn","Pods × pool size must fit the database. Otherwise scaling is an attack on it."], bad: ["share"], o: {"mem":{"l":"The shared database","c":["40 pods × 40 connections","PgBouncer","40 real connections"],"hl":[2]}},
-      f: [["share","mem","bad","PgBouncer"]], note: "pods * (pool_size + max_overflow) <= max_connections - reserve", m: ["40 pods × 40 connections","PgBouncer","40 real connections"] },
-    { tag: "CONCEPT", n: "Cache", h: "How do 200,000 people read the same question?", 
-      p: ["All of them ask for the same thing: question 7. That is the best case there is. **On the way**: a CDN answers `GET /question/7` with `Cache-Control: max-age=5`, and Python sees one request per region instead of 200,000. **In Redis**: results that are expensive but the same for many. **In the process**: `lru_cache` or a dictionary with a time limit for a few seconds, the quickest of all, but one per process. From outside to inside: what is answered earlier costs nothing further back.",
-          "Each cache needs an answer to three questions. How old may it be? Who deletes it if something changes? What happens if it is empty? The third is often forgotten. And what is personal, for example the player's score, does not belong in a common cache, or somebody sees the points of another person. So separate the two: the question from the CDN, the score with a request of its own, small and quick."],
-      c: ["key","Answer as far out as possible: CDN, then Redis, then the process. Personal data separately."], on: ["share"], o: {"mem":{"l":"Cache","c":["200,000 × question 7","CDN, 5 seconds","a handful of requests reach Python"],"hl":[2]}},
-      f: [["share","mem","good","CDN, 5 seconds"]], note: "response.headers[\"Cache-Control\"] = \"public, max-age=5, stale-while-revalidate=10\"", m: ["200,000 × question 7","CDN, 5 seconds","a handful of requests reach Python"] },
-    { tag: "PROBLEM", n: "The stampede", h: "What happens when the cache expires?", 
-      p: ["The ranking takes 2 seconds to calculate and stands in the cache for 60. Then it expires. At this moment 3,000 requests per second arrive, all find nothing, and **all** begin to calculate. After two seconds 6,000 calculations are running, the database collapses, none finishes, so the cache stays empty. This is a stampede. The cache has not solved the problem but postponed it to the worst moment, always exactly at the full minute.",
-          "**Single flight**: the first one calculates, all the others wait for its result. Within a process this is a dictionary of running tasks, across processes a short lock in Redis with `SET key NX EX 10`. **Renew earlier**: before the expiry one request renews it, the others still get the old value. **Scatter**: not 60 seconds for all, but 60 plus a random part, so that not everything expires at once. The second program shows the difference: 100 calculations or one."],
-      c: ["warn","When a popular entry expires, all of them calculate at once. Let only one do it."], bad: ["share"], o: {"mem":{"l":"The stampede","c":["cache empty, 100 requests","single flight","1 calculation, 99 wait for it"],"hl":[2]}},
-      f: [["share","mem","bad","single flight"]], note: "if redis.set(f\"lock:{key}\", 1, nx=True, ex=10): recalculate()", m: ["cache empty, 100 requests","single flight","1 calculation, 99 wait for it"] },
-    { tag: "CONCEPT", n: "Writing much", h: "Where do 200,000 answers go?", 
-      p: ["Reading can be cached, writing cannot. Within ten seconds 200,000 answers arrive, and each one is an `INSERT` with a commit, 20,000 per second. The database can do perhaps 5,000. Two things help. **Collect**: 1,000 answers in one statement cost hardly more than ten single ones, as shown in the lesson on bulk operations. **Even out**: the web tier only puts the answer into a queue and replies “received”. Workers take portions from it at the speed the database can bear. The peak of ten seconds becomes a calm minute.",
-          "The queue must be safe itself, otherwise answers get lost: Redis Streams, Kafka or SQS, not a list in the process. And it needs a limit and an alarm: how old is the oldest entry? If the ranking may be a minute behind, all is well. Only later do you think about **replicas** for reading, which lag behind a little, so that a player may not see their own answer at once. And quite at the end about **sharding**, for example by player id. It costs joins and transactions across the parts."],
-      c: ["key","Collect and even out: a queue turns a peak into a calm flow, portions make each write cheap."], on: ["share"], o: {"mem":{"l":"Writing much","c":["20,000 answers per second","queue, portions of 1,000","20 statements per second"],"hl":[2]}},
-      f: [["share","mem","good","queue, portions of 1,000"]], note: "# alarm on the age of the oldest message, not only on the length", m: ["20,000 answers per second","queue, portions of 1,000","20 statements per second"] },
-    { tag: "CONCEPT", n: "Hot paths", h: "When is Python itself the limit?", 
-      p: ["Only if the profiler shows CPU time in your own functions. **Amdahl's law** then tells what is possible at most: if 30 % of the time lies in one function, and it becomes infinitely fast, the whole is only 1.4 times as fast. With 90 % it is ten times. So first measure (`py-spy` works on the running process), then look at the largest part. Often it is not calculation at all but JSON, building ORM objects, or the logging of large texts.",
-          "Then in this order: **a better algorithm**, a set instead of a list; no language makes up for `n²`. **Work done by C**: NumPy, Polars, `orjson`, or the database itself. **Compile it yourself**: Numba for loops with numbers, Cython, or Rust with PyO3 for a small, clearly defined function. **A separate service** in another language only if it also has another load or another team. Each stage costs more in upkeep than the one before. Most services never get past the second."],
-      c: ["key","Profile, better algorithm, library in C, own extension, own service. In this order."], on: ["hot"], o: {"mem":{"l":"Hot paths","c":["30 % of the time in one function","infinitely fast","the whole only 1.4 × faster"],"hl":[2]}},
-      f: [["hot","mem","good","infinitely fast"]], note: "py-spy top --pid 1234;  speedup = 1 / ((1 - p) + p / s)", m: ["30 % of the time in one function","infinitely fast","the whole only 1.4 × faster"] },
-    { tag: "CONCEPT", n: "Processes for calculating", h: "How do you use all cores?", 
-      p: ["The GIL lets only one thread at a time execute Python code. For calculation you need several processes: more workers, a `ProcessPoolExecutor`, or, much better in a web service, a **queue** with worker pods of its own. For a request that calculates for two seconds blocks a web worker for as long. If four such come, the whole pod stands still, also the health check, and Kubernetes restarts it. Then it gets worse. Separate the slow from the quick, so that one does not take the other along.",
-          "Since 3.13 there is the **free-threaded** build without a GIL, since 3.14 officially supported. Threads then really calculate at the same time and share memory, which is attractive for large models. The price: single-threaded code is a little slower, and all C extensions have to be ready for it. Sub-interpreters, `InterpreterPoolExecutor` in 3.14, are a middle way. For most web services nothing changes: several processes are simple, proven and also protect against memory leaks."],
-      c: ["warn","Long calculations do not belong in web workers. Four of them stop a pod, including its health check."], on: ["hot"], o: {"mem":{"l":"Processes for calculating","c":["2 s calculation in the request","queue + worker pods","web answers in 10 ms"],"hl":[2]}},
-      f: [["hot","mem","good","queue + worker pods"]], note: "with ProcessPoolExecutor() as pool: result = await loop.run_in_executor(pool, score, data)", m: ["2 s calculation in the request","queue + worker pods","web answers in 10 ms"] },
-    { tag: "CONCEPT", n: "Measuring", h: "Which numbers do you watch?", 
-      p: ["For each part ask three: **utilisation** (how busy?), **saturation** (how much is waiting?), **errors**. Saturation warns first: requests waiting for a worker, for a connection from the pool, tasks in the queue, delay of the event loop. For users count the rate, the errors and the duration, as **percentiles**, not as an average. If 99 requests take 10 ms and one takes 5 seconds, the average is 60 ms and says nothing. The 99th percentile shows it.",
-          "And test before the show. A load test with `locust` or `k6` against a copy that is as large as production, with increasing load, until something gives way. It **will** be something else than you thought. Pay attention to the traps: the load generator itself is at its limit, all virtual players take the same path, the caches are warm. The result is a sentence: “With 60 pods we can take 25,000 requests per second, then the pool of the database is full.” With it you can plan."],
-      c: ["key","Watch what is waiting, not only what is busy. And look at percentiles, not at averages."], on: ["load"], o: {"mem":{"l":"Measuring","c":["load test with rising load","first limit found","“25,000/s, then the pool is full”"],"hl":[2]}},
-      f: [["load","mem","good","first limit found"]], note: "locust --users 20000 --spawn-rate 1000 --host https://staging…", m: ["load test with rising load","first limit found","“25,000/s, then the pool is full”"] },
-    { tag: "CONCEPT", n: "Overload", h: "What if it is not enough after all?", 
-      p: ["A service without a limit takes everything in, gets slower, clients run into their timeout and send **again**. The load doubles just when it is too much. So set limits. For the queue in front of the workers: rather an immediate 503 than an answer after 30 seconds that nobody is waiting for any more. For each call to others: a timeout. For repetitions: increasing pauses with random parts, and at most three. For a failing partner: a circuit breaker that does not even ask for a while.",
-          "And plan which functions can be left out. The ranking may be a minute old. Avatars can be missing. What must work is: receive the answer to question 7. This **graceful degradation** is a list that is written with the editors, not at 20:16. With a feature flag you then switch off, one after the other, what is dispensable. Users forgive a missing picture. They do not forgive a wheel that spins for ten minutes."],
-      c: ["warn","Repetitions without a pause make a small overload into a large one."], on: ["share"], o: {"mem":{"l":"Overload","c":["overload","refuse early, switch off extras","the core goes on working"],"hl":[2]}},
-      f: [["share","mem","good","refuse early, switch off extras"]], note: "sleep = min(30, 0.5 * 2 ** attempt) * random.random()", m: ["overload","refuse early, switch off extras","the core goes on working"] },
-    { tag: "RECAP", n: "The second show", h: "What was different?", 
-      p: ["At 20:00 the clock brings 60 pods with one process and 20 threads each. The question comes from the CDN. The app spreads its requests over ten seconds. Answers go into a queue and are written in portions, 1,000 per `INSERT`. PgBouncer holds 40 connections. The ranking is calculated by one worker every 30 seconds, and nobody else. At the peak there are 25,000 requests per second, the 99th percentile is 180 milliseconds, and the database is at 40 %. The pods would not even have been the problem.",
-          "In an interview begin with the question “what is full?”. Then go from outside to inside: CDN, cache, web, queue, database, and for each name the next limit. For Python add: stateless from the second process, workers by CPU limit, connections across all pods, long calculations out of the web. And if somebody says “then we rewrite it in Go”: ask for the profile. In this case Python used 8 % of the time."],
-      c: ["key","Relieve what is full, from outside to inside. Then ask for the next limit."], on: ["load"], o: {"mem":{"l":"The second show","c":["CDN → cache → web × 60 → queue → 40 connections","25,000/s","p99 180 ms"],"hl":[2]}},
-      f: [["load","mem","good","25,000/s"]], note: "what is full? → relieve it → what is full now?", m: ["CDN → cache → web × 60 → queue → 40 connections","25,000/s","p99 180 ms"],
-      table: [["Full","Relief"],["reading the same thing","CDN, cache, single flight"],["CPU of the pods","more pods, less Python"],["connections","PgBouncer, smaller pools"],["writing","queue, portions"],["a jump","scale by the clock, spread requests"],["one function","algorithm, C library, extension"]] },
-  ],
-  code: { title: 'PYTHON', name: "showtime.py", src: `from math import ceil
-
-PER_POD = 500                                            # requests per second that one pod can do
-START = 90                                               # seconds until a new pod answers
-
-def demand(t):                                           # the show begins at second 60
-    return 200 if t < 60 else min(25_000, 200 + (t - 60) * 1240) if t < 180 else 12_000
-
-def run(pods, autoscale=True, share=1.0, limit=100):
-    ready, starting, waiting, lost, served = pods, [], 0.0, 0, 0
-    worst = 0
-    for t in range(400):
-        ready += sum(n for at, n in starting if at == t)
-        starting = [(at, n) for at, n in starting if at > t]
-        rate = demand(t) * share
-        waiting += rate
-        done = min(waiting, ready * PER_POD)
-        waiting -= done
-        served += done
-        gone = max(0, waiting - ready * PER_POD * 2)     # nobody waits longer than 2 seconds
-        waiting -= gone
-        lost += gone
-        worst = max(worst, gone / rate if rate else 0)
-        if autoscale and t % 15 == 0:                    # the autoscaler looks every 15 seconds
-            want = min(limit, ceil(rate / (PER_POD * 0.65)))
-            missing = want - ready - sum(n for _, n in starting)
-            if missing > 0:
-                starting.append((t + START, missing))
-    return served, lost, worst, ready
-
-print(f"{'plan':<34}{'served':>11}{'lost':>11}{'worst second':>14}")
-for title, kw in [("4 pods, no autoscaler", dict(pods=4, autoscale=False)), ("4 pods, autoscaler", dict(pods=4)),
-                  ("60 pods from 20:00 on", dict(pods=60)), ("4 pods, CDN takes 90 %", dict(pods=4, share=0.1)),
-                  ("10 pods, CDN takes 90 %", dict(pods=10, share=0.1))]:
-    served, lost, worst, ready = run(**kw)
-    print(f"{title:<34}{served:>11,.0f}{lost:>11,.0f}{worst:>13.0%}")
-
-print("connections:", *(f"{pods} pods × {size} = {pods * size}" for pods, size in ((4, 40), (40, 40), (60, 1))), sep="\\n   ")
-print("Amdahl:", {f"{p:.0%} of the time": round(1 / (1 - p), 1) for p in (0.08, 0.3, 0.9)}, "at most")`, out: `plan                                   served       lost  worst second
-4 pods, no autoscaler                 689,640  4,697,960          92%
-4 pods, autoscaler                  3,238,640  2,152,960          92%
-60 pods from 20:00 on               5,391,600          0           0%
-4 pods, CDN takes 90 %                499,900     39,260          20%
-10 pods, CDN takes 90 %               539,160          0           0%
-connections:
-   4 pods × 40 = 160
-   40 pods × 40 = 1600
-   60 pods × 1 = 60
-Amdahl: {'8% of the time': 1.1, '30% of the time': 1.4, '90% of the time': 10.0} at most
-` },
-  codes: [{ title: 'PYTHON', name: "stampede.py", src: `import asyncio
-
-class Cache:
-    def __init__(self, seconds, single_flight, early=0.0):
-        self.seconds, self.single, self.early = seconds, single_flight, early
-        self.data, self.running, self.calculations = {}, {}, 0
-
-    async def calculate(self, key):
-        self.calculations += 1
-        await asyncio.sleep(0.2)                         # an expensive query
-        value = f"ranking no. {self.calculations}"
-        self.data[key] = value, now() + self.seconds
-        self.running.pop(key, None)
-        return value
-
-    async def get(self, key):
-        value, until = self.data.get(key, (None, 0))
-        if until - self.early > now():
-            return value
-        if not self.single:
-            return await self.calculate(key)
-        if key not in self.running:                      # the first one calculates
-            self.running[key] = asyncio.create_task(self.calculate(key))
-        if until > now():                                # still valid: do not wait for the new one
-            return value
-        return await self.running[key]                   # the others wait for the first one
-
-now = lambda: asyncio.get_running_loop().time()
-
-async def crowd(cache, n=100):
-    start = now()
-    answers = await asyncio.gather(*(cache.get("top") for _ in range(n)))
-    return len(set(answers)), now() - start > 0.1
-
-async def main():
-    for title, cache in (("without protection", Cache(0.5, False)), ("single flight", Cache(0.5, True)), ("and renewed early", Cache(2, True, early=1.5))):
-        await crowd(cache)                               # the cache is empty: the first rush
-        first = cache.calculations
-        await asyncio.sleep(0.6)                         # expired, or, with “early”, about to expire
-        different, had_to_wait = await crowd(cache)
-        await asyncio.sleep(0.3)
-        print(f"{title:<20} first rush: {first:>3} calculations, second: {cache.calculations - first:>3}, waited: {had_to_wait}")
-
-await main()`, out: `without protection   first rush: 100 calculations, second: 100, waited: True
-single flight        first rush:   1 calculations, second:   1, waited: True
-and renewed early    first rush:   1 calculations, second:   1, waited: False
-` }],
-  quiz: [["40 pods with a pool of 40 connections each. What is the danger?",["The pods get too little CPU","1,600 connections overwhelm the database","The cache gets too large"],1,"The pools of all pods together must fit the database. PgBouncer helps."],["The load jumps from 50 to 200,000 players within 20 seconds. What helps?",["An autoscaler by CPU","Pods in advance by the clock, and a CDN","A larger thread pool"],1,"New pods need a minute or more. The jump is over by then."],["A popular cache entry expires, and 3,000 requests calculate it anew. What is the remedy?",["Single flight: one calculates, the others wait","A shorter time limit","More pods"],0,"And renew before the expiry, with a random part in the time."]],
-  cheat: ["First ask: what is full? Then relieve this and ask again.","From the second process on: no state in global variables.","Workers by the CPU limit of the pod, not by `cpu_count()`.","Pods × pool size ≤ connections of the database. PgBouncer.","Autoscaler for slow rises, the clock for known peaks.","Cache as far out as possible; single flight against the stampede.","Hot path: profile → algorithm → C library → extension → service.","Overload: refuse early, timeouts, pauses with random parts."],
-}),
-/* == end scaling-python-services == */
 /* == hld-async-pipelines == */
 'hld-async-pipelines': lesson({
   min: 33,
@@ -779,187 +603,6 @@ sends per second: 2,000,000 for each bid, 160,000 with the newest state every 25
   cheat: ["Polling if late is fine, SSE for one direction, websocket for both.","What counts is messages × receivers, not connections.","Broker → gateways → browsers. Build the JSON once.","Number per room. Subscribe, load the state, discard old numbers.","One small queue per connection: drop the oldest, or cut.","Database first, publish after the commit.","Presence expires; ping every 25 seconds.","Reconnect with a random pause; close lines slowly at a release."],
 }),
 /* == end hld-realtime-python == */
-/* == hld-data-platform == */
-'hld-data-platform': lesson({
-  min: 34,
-  learn: ["Separate analytics from the live database","Collect events without losing or doubling them","Lay out a data lake in columns and partitions","Handle late data and rerun a day safely","Serve quick numbers through an API","Keep trust in the numbers"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["in","Events","chart","collect, schema"],["lake","Lake","layers","raw, clean, ready"],["agg","Aggregation","gear","by day, late data"],["api","Numbers","route","API, dashboard"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Bikes in ten cities", h: "“How many rides were there yesterday?”", 
-      p: ["A bike-sharing company rents out bikes in ten cities. The management wants to know: how many rides yesterday, in which district are bikes missing in the morning, how many customers come back after a month? An analyst writes a query on the live database. It reads 400 million rows, takes eleven minutes, and during this time no bike in Berlin can be unlocked. After that analytics is forbidden, and everybody makes their own export into Excel.",
-          "A week later there are three numbers for “rides yesterday”: 81,204, 83,960 and 79,511. One counts aborted rides, one the time zone of London, one has lost an export. This is the real problem of such platforms: not the amount of data, but **trust**. We build it in four parts: events come in, the lake keeps them, the aggregation turns them into numbers, an API gives them out. And for each part we ask: what makes the number wrong here?"],
-      c: ["key","Analytics off the live database. And the goal is not much data but one number that is right."], on: ["in"], o: {"mem":{"l":"Bikes in ten cities","c":["query over 400 million rows","live database stands still","three exports, three numbers"],"hl":[2]}},
-      f: [["in","mem","good","live database stands still"]], note: "SELECT count(*) FROM rides WHERE …   -- 11 minutes, on the wrong database", m: ["query over 400 million rows","live database stands still","three exports, three numbers"] },
-    { tag: "CONCEPT", n: "Two kinds of database", h: "Why is the live database so slow at this?", 
-      p: ["The live database (**OLTP**) stores by **rows**: everything about ride 17 lies side by side. That is ideal for “unlock bike 17”: one place, all fields. Analytics (**OLAP**) asks the other way round: one or two fields, but of all rides. For the average duration a row store must read everything, also names, positions and notes, 200 bytes per ride, although only 8 of them are needed.",
-          "A **column** store puts all durations one behind the other. Then you read only what you need, and similar values next to each other can be compressed by a factor of five to ten: “Berlin, Berlin, Berlin …” becomes “Berlin, 400,000 times”. The second program measures it: a hundredth of the bytes. Parquet is the file format for this, and DuckDB, BigQuery, Snowflake, ClickHouse and Redshift work like this inside. In return a single change is expensive for them. So both exist: one for operation, one for questions."],
-      c: ["key","Rows for “everything about one”, columns for “one field of all”. That is why there are two systems."], on: ["lake"], o: {"mem":{"l":"Two kinds of database","c":["400 million rows × 200 bytes","only the column duration","8 bytes, and compressed"],"hl":[2]}},
-      f: [["lake","mem","good","only the column duration"]], note: "SELECT avg(duration) → reads 1 column of 25", m: ["400 million rows × 200 bytes","only the column duration","8 bytes, and compressed"] },
-    { tag: "CONCEPT", n: "Numbers", h: "How much is it, and how quickly?", 
-      p: ["83,000 rides a day are nothing. But there are also events: each bike reports its position every 30 seconds when moving, the app reports every tap. In total 60 million events a day, 700 per second on average, 3,000 at eight in the morning. At 300 bytes of JSON that is 18 GB a day, 6.5 TB a year. As compressed Parquet it is about 2.5 GB a day, 900 GB a year, 20 dollars a month in object storage. So **keep everything raw**. Storage is cheaper than regret.",
-          "Then ask how fresh it must be. “Yesterday's numbers at eight in the morning” is a nightly job. “How many bikes are at the station now” is a different system with a stream. “As live as possible” usually means: every 15 minutes is enough. The step from an hour to a second costs a factor of ten in operation and understanding. Most companies need one or two streams and a hundred nightly jobs. It is a frequent mistake to build it the other way round."],
-      c: ["warn","Ask how fresh it must be. The step from hours to seconds costs about ten times as much."], on: ["in"], o: {"mem":{"l":"Numbers","c":["60 million events/day","JSON 18 GB, Parquet 2.5 GB","about 20 dollars a month per year of data"],"hl":[2]}},
-      f: [["in","mem","good","JSON 18 GB, Parquet 2.5 GB"]], note: "60e6 / 86400 ≈ 700 per second, peak × 4", m: ["60 million events/day","JSON 18 GB, Parquet 2.5 GB","about 20 dollars a month per year of data"] },
-    { tag: "CONCEPT", n: "Collecting", h: "How do the events come in?", 
-      p: ["A small endpoint, `POST /events`, takes packets of up to 500 events, checks roughly, puts them into a log such as **Kafka**, and answers 202. It does **not** write to a database. The log is the buffer: if everything behind it stands still for six hours, nothing gets lost. Several readers can read it independently, one for the lake, one for the live map. Python with asyncio is quite enough here, because 3,000 events per second in packets of 100 are 30 requests per second.",
-          "From the live database you also need the tables: customers, stations, prices. A nightly copy is simple but misses what changed twice in between. **Change data capture** (Debezium) reads the log of the database and delivers every change as an event, without loading it with queries. What you should not do is write to both the database and Kafka from the application: these are two systems without a common transaction, and sooner or later they differ. That is the outbox problem again."],
-      c: ["key","Take in packets, put them into a log, answer. The log is the buffer and has several readers."], on: ["in"], o: {"mem":{"l":"Collecting","c":["app, bikes → POST in packets → Kafka","database → change data capture → Kafka","several readers"],"hl":[2]}},
-      f: [["in","mem","good","database → change data capture → Kafka"]], note: "POST /events → 202;  producer.send(\"rides\", key=bike_id, value=event)", m: ["app, bikes → POST in packets → Kafka","database → change data capture → Kafka","several readers"] },
-    { tag: "PROBLEM", n: "Schema", h: "What happens if somebody renames a field?", 
-      p: ["The app team renames `duration` to `duration_s` in a release. Nobody is told, since “nobody uses it”. The nightly job runs without an error, the field is simply empty, and the average duration drops to zero for 40 % of the rides. It is noticed three weeks later in a meeting. With code you would have got an error at once. Data fails **quietly**, and that is why the contract about its form must be written down and checked by a machine.",
-          "A **schema** for each kind of event: names, types, required fields, a version. It lies in the repository of the producer, and its tests check it: adding an optional field is allowed, removing or renaming one is not. For a rename you add the new one, fill both, and remove the old one later, exactly as with expand and contract in a migration. At the entrance, what does not match goes into a **quarantine**, not into the bin, with a counter and an alarm. And not everything is refused because of one bad event."],
-      c: ["warn","Code fails loudly, data fails quietly. Check the schema at the producer and at the entrance."], bad: ["in"], o: {"mem":{"l":"Schema","c":["duration → duration_s","job runs through, value is empty","noticed after three weeks"],"hl":[2]}},
-      f: [["in","mem","bad","job runs through, value is empty"]], note: "class RideEnded(BaseModel): event_id: UUID; at: AwareDatetime; duration_s: int", m: ["duration → duration_s","job runs through, value is empty","noticed after three weeks"] },
-    { tag: "CONCEPT", n: "Three layers", h: "How do you arrange the lake?", 
-      p: ["**Raw** (bronze): exactly as it came, never changed, only appended. It is the insurance: if a calculation was wrong for a year, everything can be calculated anew from here. **Clean** (silver): one row per event, doubles removed, types right, times in UTC, joined with the station. **Ready** (gold): tables for questions, such as “rides per day and city”, small, with names that people outside understand. Each layer is calculated only from the one before it.",
-          "In the storage the layers are folders with Parquet files, **partitioned** by day: `clean/rides/day=2026-12-24/part-0.parquet`. A query for one day then opens one folder instead of 365. Do not partition too finely, say by bike: millions of tiny files are slower than one large one; 100 MB to 1 GB per file is good. A **table format** such as Iceberg or Delta adds what a folder lacks: changes that become visible all at once, and a look at yesterday's state."],
-      c: ["key","Raw is never changed. Clean and ready can be calculated anew from it at any time."], on: ["lake"], o: {"mem":{"l":"Three layers","c":["raw → clean → ready","one folder per day","a query opens 1 of 365"],"hl":[2]}},
-      f: [["lake","mem","good","one folder per day"]], note: "lake/clean/rides/day=2026-12-24/part-0.parquet", m: ["raw → clean → ready","one folder per day","a query opens 1 of 365"] },
-    { tag: "PROBLEM", n: "Doubled and late", h: "Why is yesterday never quite finished?", 
-      p: ["A bike in an underground garage has no network. It stores its events and sends them the next morning, or after three days. So every event has **two times**: when it happened, and when it arrived. Rides are counted by the time they **happened**, otherwise the garage's rides would be on the wrong day. But then “yesterday” still changes today. And because every sender repeats if it gets no answer, events come twice. Without an `event_id` created by the bike, nobody can tell a repetition from a second ride.",
-          "So the nightly job calculates not only yesterday, but the last **three** days anew. Everything later goes through a weekly job. In the overview a number is marked as provisional until the day is closed. In a stream the same thing is called a **watermark**: “I now assume that nothing before 8:00 will come any more.” It is always a decision between waiting and being wrong. How late events really come can be measured: 99.2 % within an hour, 99.97 % within three days."],
-      c: ["warn","Count by the time it happened, not by arrival. And remove doubles by an id from the producer."], bad: ["agg"], o: {"mem":{"l":"Doubled and late","c":["ride on Monday, arrives on Wednesday","belongs to Monday","calculate the last 3 days anew"],"hl":[2]}},
-      f: [["agg","mem","bad","belongs to Monday"]], note: "SELECT … QUALIFY row_number() OVER (PARTITION BY event_id ORDER BY arrived) = 1", m: ["ride on Monday, arrives on Wednesday","belongs to Monday","calculate the last 3 days anew"] },
-    { tag: "CONCEPT", n: "Repeatable jobs", h: "What happens if the nightly job runs twice?", 
-      p: ["The wrong job says: “Append yesterday's numbers.” If it breaks off half-way and is started again, half of them are there twice. The right job says: “**Replace** the partition of 24 December.” It reads all of the day, calculates, writes to a temporary place and swaps in one step. It can run once, twice or ten times: the result is the same. For this the job must get its day as a **parameter** and never ask `date.today()`. Then a year can be calculated again by starting it 365 times.",
-          "Many jobs depend on each other: first clean, then ready, then the report. An **orchestrator** such as Airflow or Dagster knows this order, repeats, shows what is missing and lets you catch up a period. The calculation itself is mostly SQL, organised with `dbt` in small files with tests. Python is needed at the edges: fetching from foreign interfaces, calculating with models. For 60 million rows a day one machine with DuckDB or Polars is enough. Spark only comes into play when a day no longer fits on one machine."],
-      c: ["key","Replace the partition, do not append. The day is a parameter, never “today”."], on: ["agg"], o: {"mem":{"l":"Repeatable jobs","c":["append, run twice: 166,000 rides","replace, run twice: 83,000","the same however often"],"hl":[2]}},
-      f: [["agg","mem","good","replace, run twice: 83,000"]], note: "def build(day: date): write(tmp, compute(read(day))); swap(tmp, f\"day={day}\")", m: ["append, run twice: 166,000 rides","replace, run twice: 83,000","the same however often"] },
-    { tag: "CONCEPT", n: "Prepared numbers", h: "How does a chart load in 100 milliseconds?", 
-      p: ["The dashboard shows rides per day and city for a year. Calculated from the events that is 20 billion rows. Prepared it is 365 × 10 rows. So calculate at night what is asked for all the time: a **rollup** by day, city and kind of bike. Sums and counts can be added up further, from days to months. For the average you store sum and count, never the average itself: the average of averages is wrong as soon as the days are of different size.",
-          "**Different customers** cannot be added up. 3,000 on Monday and 3,000 on Tuesday are not 6,000, for many ride every day. Either you count for each period from the clean layer, or you store a **sketch** (HyperLogLog): a few KB per day that can be merged and count to about 1 % precisely. The same goes for medians and percentiles. This question comes up in almost every interview about analytics, because it shows whether somebody has once added up wrong numbers."],
-      c: ["warn","Sums can be added up. Averages, medians and different customers cannot."], on: ["agg"], o: {"mem":{"l":"Prepared numbers","c":["Mon 3,000 + Tue 3,000 customers","not 6,000","3,900, for many come again"],"hl":[2]}},
-      f: [["agg","mem","good","not 6,000"]], note: "store sum(duration), count(*);  hll_merge(users_sketch)", m: ["Mon 3,000 + Tue 3,000 customers","not 6,000","3,900, for many come again"] },
-    { tag: "CONCEPT", n: "The API", h: "How do the numbers get out?", 
-      p: ["A FastAPI service in front of the ready layer: `GET /metrics/rides?from=…&to=…&by=city`. Do not accept free SQL from outside, but a list of permitted **measures** and **dimensions**. The definition of “ride” (not aborted, longer than 60 seconds, by local time of the city) stands in exactly one place, and dashboard, monthly report and the API all use it. This is called a **semantic layer**, and it ends the quarrel with the three numbers.",
-          "The ready tables are small, so they can lie in PostgreSQL or ClickHouse, not in the lake, whose first byte takes a second. The answers can be cached until the next nightly run, because until then they do not change. In addition an answer says **how old** it is: `\"as_of\": \"2026-12-25T06:10Z\"`, `\"final\": false`. And there must be limits: at most 366 days, at most 10,000 rows, a timeout. For larger amounts there is an export as a file, made in the background, with a link."],
-      c: ["key","Permitted measures instead of free SQL. One definition per measure, and with each answer its age."], on: ["api"], o: {"mem":{"l":"The API","c":["rides = not aborted, over 60 s, local time","in one place","dashboard, report, API: the same number"],"hl":[2]}},
-      f: [["api","mem","good","in one place"]], note: "{\"rides\": 83960, \"as_of\": \"2026-12-25T06:10Z\", \"final\": false}", m: ["rides = not aborted, over 60 s, local time","in one place","dashboard, report, API: the same number"] },
-    { tag: "PROBLEM", n: "Trust", h: "How do you notice wrong numbers before the boss does?", 
-      p: ["Tests for code are not enough, for the code was right when the app renamed the field. So the **data** are tested after each run: is the number of rides within ±30 % of the same weekday last week? Is `station_id` never empty? Does each ride have a customer who exists? Do the sums agree with accounting? If something does not fit, the new partition is **not** published. The old number with the note “from yesterday” is better than a wrong new one.",
-          "Three more things belong to it. **Freshness**: an alarm if the table is older than 26 hours, since a job that never ran reports no error. **Origin** (lineage): from which tables does this number come, and who uses it? Without this nobody dares to delete anything. And an **owner** per table, with a name. Many data platforms do not fail because of technology. They fail because after a year 900 tables lie around, and nobody knows which of the seven called `rides_final` is the right one."],
-      c: ["warn","A job that has never run reports no error. Check freshness, amount and sums after every run."], bad: ["api"], o: {"mem":{"l":"Trust","c":["new partition","tests: amount, empty fields, sums","published, or yesterday's stays"],"hl":[2]}},
-      f: [["api","mem","bad","tests: amount, empty fields, sums"]], note: "assert 0.7 < rides / same_day_last_week < 1.3", m: ["new partition","tests: amount, empty fields, sums","published, or yesterday's stays"] },
-    { tag: "CONCEPT", n: "Privacy", h: "What about the movements of people?", 
-      p: ["Ride data are movement profiles: where somebody lives, works, and whom they visit on Fridays. So separate early. In the clean layer there is no name and no e-mail, but a key, and the table that connects both is accessible only to a few. The start and end are rounded to the station or to 200 metres. Analysts nearly never need more. Exact positions are deleted after 30 days, while the numbers per district may stay for years.",
-          "“Delete my data” is hard with files that are never changed. Two ways: Iceberg and Delta can rewrite rows. Or you encrypt what is personal with **a key per customer** and delete only the key: then all copies are unreadable, even in the raw layer and in the backup. It is called crypto-shredding. Think of it at the beginning; adding it later means rewriting years of data. And be careful with small numbers: “1 ride at 3 o'clock from this street” is a person, not a statistic."],
-      c: ["warn","Movement data identify people. Separate names, round places, and plan deletion from the start."], on: ["lake"], o: {"mem":{"l":"Privacy","c":["ann@… → key 7f3a","key deleted","all copies unreadable, even in the backup"],"hl":[2]}},
-      f: [["lake","mem","good","key deleted"]], note: "# show groups under 10 as “< 10”", m: ["ann@… → key 7f3a","key deleted","all copies unreadable, even in the backup"] },
-    { tag: "RECAP", n: "The same number everywhere", h: "What do we keep?", 
-      p: ["Bikes and the app send packets, the log takes them in, a small job writes them raw into the lake. Every night three days are calculated anew: doubles away, time in order, joined, tested, swapped. From the clean layer come small ready tables, and an API gives them out with their age. The live database notices nothing of all this. And “rides yesterday” is 83,960, in the dashboard, in the report and in the mail to the board.",
-          "In an interview ask first for freshness and the most important questions, not for the amount. Then draw the path: events, log, raw, clean, ready, API. Name columns and partitions as the reason for the speed. And show with three words that you have done it before: **late, twice, again**. That is, count by the time it happened, remove doubles by an id, and replace whole partitions. Only then talk about tools. For this size, one machine and SQL are enough."],
-      c: ["key","Late, twice, again: event time, event id, replace partitions. The rest is tools."], on: ["api"], o: {"mem":{"l":"The same number everywhere","c":["events → log → raw → clean → ready → API","tested before publishing","one number"],"hl":[2]}},
-      f: [["api","mem","good","tested before publishing"]], note: "late · twice · again", m: ["events → log → raw → clean → ready → API","tested before publishing","one number"],
-      table: [["What makes the number wrong","What helps"],["event comes twice","`event_id` from the producer"],["event comes late","event time, calculate 3 days anew"],["job runs twice","replace the partition"],["field renamed","schema, quarantine"],["averages added up","store sum and count"],["three definitions","one semantic layer"]] },
-  ],
-  code: { title: 'PYTHON', name: "lake.py", src: `from collections import defaultdict
-
-raw = []                                                 # only appended, never changed
-
-def arrive(on, *events):                                 # event: id, day it happened, city, seconds, rider
-    for e in events:
-        raw.append({"arrived": on, "id": e[0], "day": e[1], "city": e[2], "seconds": e[3], "rider": e[4]})
-
-def clean(day):                                          # one row per event, by the day it HAPPENED
-    seen = {}
-    for e in raw:
-        if e["day"] == day and isinstance(e["seconds"], int):
-            seen.setdefault(e["id"], e)                  # the first one wins, repetitions are dropped
-    return list(seen.values())
-
-def rollup(rows):
-    out = defaultdict(lambda: {"rides": 0, "seconds": 0})
-    for e in rows:
-        if e["seconds"] > 60:                            # the ONE definition of a ride
-            out[e["city"]]["rides"] += 1
-            out[e["city"]]["seconds"] += e["seconds"]
-    return dict(out)
-
-ready = {}
-
-def publish(day, new, before=None):                      # test first, then swap the whole partition
-    rides = sum(c["rides"] for c in new.values())
-    if before and not 0.5 < rides / before < 2:
-        return f"day {day}: NOT published, {rides} rides instead of about {before}"
-    ready[day] = new
-    return f"day {day}: {rides} rides"
-
-def nightly(today, days=3):
-    return [publish(d, rollup(clean(d))) for d in range(max(1, today - days), today)]
-
-arrive(1, ("a", 1, "Berlin", 600, "ann"), ("b", 1, "Berlin", 1200, "ben"), ("c", 1, "Munich", 30, "cat"))
-arrive(1, ("b", 1, "Berlin", 1200, "ben"))               # repeated, since the answer got lost
-arrive(2, ("d", 2, "Berlin", 300, "ann"), ("e", 2, "Munich", 900, "cat"))
-print("after day 1:", nightly(2))
-arrive(3, ("f", 1, "Munich", 700, "dan"))                # was in an underground garage
-arrive(3, ("g", 3, "Berlin", 400, "ann"))
-print("after day 3:", nightly(4))
-print("run again:  ", nightly(4))
-arrive(4, *((f"h{i}", 4, "Berlin", None if i % 4 else 500, "ann") for i in range(12)))   # field renamed by the app
-print("quarantine: ", sum(not isinstance(e["seconds"], int) for e in raw), "events")
-print(publish(4, rollup(clean(4)), before=12))
-
-berlin = [ready[d].get("Berlin", {"rides": 0, "seconds": 0}) for d in (1, 2, 3)]
-right = sum(d["seconds"] for d in berlin) / sum(d["rides"] for d in berlin)
-wrong = sum(d["seconds"] / d["rides"] for d in berlin) / 3
-print(f"average in Berlin: {right:.0f} s from sums, {wrong:.0f} s as average of averages")
-per_day = [len({e['rider'] for e in clean(d)}) for d in (1, 2, 3)]
-print("riders per day:", per_day, "sum", sum(per_day), "| really:", len({e["rider"] for d in (1, 2, 3) for e in clean(d)}))`, out: `after day 1: ['day 1: 2 rides']
-after day 3: ['day 1: 3 rides', 'day 2: 2 rides', 'day 3: 1 rides']
-run again:   ['day 1: 3 rides', 'day 2: 2 rides', 'day 3: 1 rides']
-quarantine:  9 events
-day 4: NOT published, 3 rides instead of about 12
-average in Berlin: 625 s from sums, 533 s as average of averages
-riders per day: [4, 2, 1] sum 7 | really: 4
-` },
-  codes: [{ title: 'PYTHON', name: "columns.py", src: `import json
-import random
-import zlib
-from array import array
-
-rng = random.Random(3)
-CITIES = ["Berlin", "Munich", "Hamburg", "Cologne"]
-rides = [{"id": f"{rng.getrandbits(64):016x}", "city": CITIES[i // 5000], "station": rng.randrange(300), "seconds": rng.randrange(60, 3600),
-          "lat": round(52 + rng.random(), 5), "lon": round(13 + rng.random(), 5), "note": "unlocked by app"} for i in range(20_000)]
-
-rows = "\\n".join(json.dumps(r) for r in rides).encode()          # row by row, as text
-columns = {                                                      # one block per column
-    "seconds": array("H", (r["seconds"] for r in rides)).tobytes(),
-    "station": array("H", (r["station"] for r in rides)).tobytes(),
-    "city": bytes(CITIES.index(r["city"]) for r in rides),       # dictionary: 1 byte instead of a name
-}
-packed = {name: zlib.compress(data) for name, data in columns.items()}
-print(f"rows as JSON: {len(rows):,} bytes, compressed to {len(zlib.compress(rows)) / len(rows):.1f} of it")
-for name in columns:
-    print(f"column {name:<8}{len(columns[name]):>8,} bytes, compressed to {len(packed[name]) / len(columns[name]):.1f} of it")
-
-def average_rows():
-    found = [json.loads(line)["seconds"] for line in rows.split(b"\\n")]
-    return round(sum(found) / len(found)), len(rows)
-
-def average_column():
-    data = array("H", zlib.decompress(packed["seconds"]))
-    return round(sum(data) / len(data)), round(len(packed["seconds"]), -3)
-
-print("average, bytes read:", average_rows(), "or", average_column())
-
-SIZE = 1000                                                      # min and max per block: skip what cannot fit
-city = columns["city"]
-blocks = [(min(city[i:i + SIZE]), max(city[i:i + SIZE])) for i in range(0, len(city), SIZE)]
-want = CITIES.index("Hamburg")
-print("blocks to read for Hamburg:", sum(lo <= want <= hi for lo, hi in blocks), "of", len(blocks))`, out: `rows as JSON: 2,772,511 bytes, compressed to 0.2 of it
-column seconds   40,000 bytes, compressed to 0.9 of it
-column station   40,000 bytes, compressed to 0.7 of it
-column city      20,000 bytes, compressed to 0.0 of it
-average, bytes read: (1825, 2772511) or (1825, 34000)
-blocks to read for Hamburg: 5 of 20
-` }],
-  quiz: [["A bike sends Monday's ride only on Wednesday. On which day does it count?",["Wednesday, when it arrived","Monday, when it happened","It is dropped"],1,"Therefore the last days are calculated anew every night."],["The nightly job is started twice by mistake. What makes this harmless?",["It appends only new rows","It replaces the whole partition of the day","It runs quicker the second time"],1,"Replace, do not append, and take the day as a parameter."],["3,000 different customers on Monday and 3,000 on Tuesday. How many in both days?",["6,000","3,000","It cannot be said from these numbers"],2,"Different customers cannot be added up. Count anew or use a sketch."]],
-  cheat: ["Analytics never on the live database. Rows for operation, columns for questions.","First question: how fresh? Hours are enough nearly always.","Events in packets → log → raw. Raw is never changed.","Schema with version, tested at the producer; quarantine at the entrance.","Event time, not arrival. `event_id` against doubles.","Jobs: day as a parameter, replace the partition.","Store sums and counts, not averages. Different customers: sketch.","Test the data, then publish. One definition per number."],
-}),
-/* == end hld-data-platform == */
 /* == hld-ai-platform == */
 'hld-ai-platform': lesson({
   min: 35,
@@ -1173,4 +816,361 @@ retrieval: 5 of 6
   cheat: ["One gateway: key per team, purposes instead of model names, no way around it.","Limit tokens and money. Reserve before, settle after.","Two timeouts: first token, gap between tokens. Cancel if the user leaves.","RAG: search by meaning + by words, rerank, 5 passages.","Rights filter inside the search. The same for caches and tools.","Prompt injection: narrow tools, a person confirms.","Cost: smaller model, less input, fixed part first, cache, batch.","200 real questions in the CI. Check sources by program."],
 }),
 /* == end hld-ai-platform == */
+/* == hld-data-platform == */
+'hld-data-platform': lesson({
+  min: 34,
+  learn: ["Separate analytics from the live database","Collect events without losing or doubling them","Lay out a data lake in columns and partitions","Handle late data and rerun a day safely","Serve quick numbers through an API","Keep trust in the numbers"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["in","Events","chart","collect, schema"],["lake","Lake","layers","raw, clean, ready"],["agg","Aggregation","gear","by day, late data"],["api","Numbers","route","API, dashboard"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Bikes in ten cities", h: "“How many rides were there yesterday?”", 
+      p: ["A bike-sharing company rents out bikes in ten cities. The management wants to know: how many rides yesterday, in which district are bikes missing in the morning, how many customers come back after a month? An analyst writes a query on the live database. It reads 400 million rows, takes eleven minutes, and during this time no bike in Berlin can be unlocked. After that analytics is forbidden, and everybody makes their own export into Excel.",
+          "A week later there are three numbers for “rides yesterday”: 81,204, 83,960 and 79,511. One counts aborted rides, one the time zone of London, one has lost an export. This is the real problem of such platforms: not the amount of data, but **trust**. We build it in four parts: events come in, the lake keeps them, the aggregation turns them into numbers, an API gives them out. And for each part we ask: what makes the number wrong here?"],
+      c: ["key","Analytics off the live database. And the goal is not much data but one number that is right."], on: ["in"], o: {"mem":{"l":"Bikes in ten cities","c":["query over 400 million rows","live database stands still","three exports, three numbers"],"hl":[2]}},
+      f: [["in","mem","good","live database stands still"]], note: "SELECT count(*) FROM rides WHERE …   -- 11 minutes, on the wrong database", m: ["query over 400 million rows","live database stands still","three exports, three numbers"] },
+    { tag: "CONCEPT", n: "Two kinds of database", h: "Why is the live database so slow at this?", 
+      p: ["The live database (**OLTP**) stores by **rows**: everything about ride 17 lies side by side. That is ideal for “unlock bike 17”: one place, all fields. Analytics (**OLAP**) asks the other way round: one or two fields, but of all rides. For the average duration a row store must read everything, also names, positions and notes, 200 bytes per ride, although only 8 of them are needed.",
+          "A **column** store puts all durations one behind the other. Then you read only what you need, and similar values next to each other can be compressed by a factor of five to ten: “Berlin, Berlin, Berlin …” becomes “Berlin, 400,000 times”. The second program measures it: a hundredth of the bytes. Parquet is the file format for this, and DuckDB, BigQuery, Snowflake, ClickHouse and Redshift work like this inside. In return a single change is expensive for them. So both exist: one for operation, one for questions."],
+      c: ["key","Rows for “everything about one”, columns for “one field of all”. That is why there are two systems."], on: ["lake"], o: {"mem":{"l":"Two kinds of database","c":["400 million rows × 200 bytes","only the column duration","8 bytes, and compressed"],"hl":[2]}},
+      f: [["lake","mem","good","only the column duration"]], note: "SELECT avg(duration) → reads 1 column of 25", m: ["400 million rows × 200 bytes","only the column duration","8 bytes, and compressed"] },
+    { tag: "CONCEPT", n: "Numbers", h: "How much is it, and how quickly?", 
+      p: ["83,000 rides a day are nothing. But there are also events: each bike reports its position every 30 seconds when moving, the app reports every tap. In total 60 million events a day, 700 per second on average, 3,000 at eight in the morning. At 300 bytes of JSON that is 18 GB a day, 6.5 TB a year. As compressed Parquet it is about 2.5 GB a day, 900 GB a year, 20 dollars a month in object storage. So **keep everything raw**. Storage is cheaper than regret.",
+          "Then ask how fresh it must be. “Yesterday's numbers at eight in the morning” is a nightly job. “How many bikes are at the station now” is a different system with a stream. “As live as possible” usually means: every 15 minutes is enough. The step from an hour to a second costs a factor of ten in operation and understanding. Most companies need one or two streams and a hundred nightly jobs. It is a frequent mistake to build it the other way round."],
+      c: ["warn","Ask how fresh it must be. The step from hours to seconds costs about ten times as much."], on: ["in"], o: {"mem":{"l":"Numbers","c":["60 million events/day","JSON 18 GB, Parquet 2.5 GB","about 20 dollars a month per year of data"],"hl":[2]}},
+      f: [["in","mem","good","JSON 18 GB, Parquet 2.5 GB"]], note: "60e6 / 86400 ≈ 700 per second, peak × 4", m: ["60 million events/day","JSON 18 GB, Parquet 2.5 GB","about 20 dollars a month per year of data"] },
+    { tag: "CONCEPT", n: "Collecting", h: "How do the events come in?", 
+      p: ["A small endpoint, `POST /events`, takes packets of up to 500 events, checks roughly, puts them into a log such as **Kafka**, and answers 202. It does **not** write to a database. The log is the buffer: if everything behind it stands still for six hours, nothing gets lost. Several readers can read it independently, one for the lake, one for the live map. Python with asyncio is quite enough here, because 3,000 events per second in packets of 100 are 30 requests per second.",
+          "From the live database you also need the tables: customers, stations, prices. A nightly copy is simple but misses what changed twice in between. **Change data capture** (Debezium) reads the log of the database and delivers every change as an event, without loading it with queries. What you should not do is write to both the database and Kafka from the application: these are two systems without a common transaction, and sooner or later they differ. That is the outbox problem again."],
+      c: ["key","Take in packets, put them into a log, answer. The log is the buffer and has several readers."], on: ["in"], o: {"mem":{"l":"Collecting","c":["app, bikes → POST in packets → Kafka","database → change data capture → Kafka","several readers"],"hl":[2]}},
+      f: [["in","mem","good","database → change data capture → Kafka"]], note: "POST /events → 202;  producer.send(\"rides\", key=bike_id, value=event)", m: ["app, bikes → POST in packets → Kafka","database → change data capture → Kafka","several readers"] },
+    { tag: "PROBLEM", n: "Schema", h: "What happens if somebody renames a field?", 
+      p: ["The app team renames `duration` to `duration_s` in a release. Nobody is told, since “nobody uses it”. The nightly job runs without an error, the field is simply empty, and the average duration drops to zero for 40 % of the rides. It is noticed three weeks later in a meeting. With code you would have got an error at once. Data fails **quietly**, and that is why the contract about its form must be written down and checked by a machine.",
+          "A **schema** for each kind of event: names, types, required fields, a version. It lies in the repository of the producer, and its tests check it: adding an optional field is allowed, removing or renaming one is not. For a rename you add the new one, fill both, and remove the old one later, exactly as with expand and contract in a migration. At the entrance, what does not match goes into a **quarantine**, not into the bin, with a counter and an alarm. And not everything is refused because of one bad event."],
+      c: ["warn","Code fails loudly, data fails quietly. Check the schema at the producer and at the entrance."], bad: ["in"], o: {"mem":{"l":"Schema","c":["duration → duration_s","job runs through, value is empty","noticed after three weeks"],"hl":[2]}},
+      f: [["in","mem","bad","job runs through, value is empty"]], note: "class RideEnded(BaseModel): event_id: UUID; at: AwareDatetime; duration_s: int", m: ["duration → duration_s","job runs through, value is empty","noticed after three weeks"] },
+    { tag: "CONCEPT", n: "Three layers", h: "How do you arrange the lake?", 
+      p: ["**Raw** (bronze): exactly as it came, never changed, only appended. It is the insurance: if a calculation was wrong for a year, everything can be calculated anew from here. **Clean** (silver): one row per event, doubles removed, types right, times in UTC, joined with the station. **Ready** (gold): tables for questions, such as “rides per day and city”, small, with names that people outside understand. Each layer is calculated only from the one before it.",
+          "In the storage the layers are folders with Parquet files, **partitioned** by day: `clean/rides/day=2026-12-24/part-0.parquet`. A query for one day then opens one folder instead of 365. Do not partition too finely, say by bike: millions of tiny files are slower than one large one; 100 MB to 1 GB per file is good. A **table format** such as Iceberg or Delta adds what a folder lacks: changes that become visible all at once, and a look at yesterday's state."],
+      c: ["key","Raw is never changed. Clean and ready can be calculated anew from it at any time."], on: ["lake"], o: {"mem":{"l":"Three layers","c":["raw → clean → ready","one folder per day","a query opens 1 of 365"],"hl":[2]}},
+      f: [["lake","mem","good","one folder per day"]], note: "lake/clean/rides/day=2026-12-24/part-0.parquet", m: ["raw → clean → ready","one folder per day","a query opens 1 of 365"] },
+    { tag: "PROBLEM", n: "Doubled and late", h: "Why is yesterday never quite finished?", 
+      p: ["A bike in an underground garage has no network. It stores its events and sends them the next morning, or after three days. So every event has **two times**: when it happened, and when it arrived. Rides are counted by the time they **happened**, otherwise the garage's rides would be on the wrong day. But then “yesterday” still changes today. And because every sender repeats if it gets no answer, events come twice. Without an `event_id` created by the bike, nobody can tell a repetition from a second ride.",
+          "So the nightly job calculates not only yesterday, but the last **three** days anew. Everything later goes through a weekly job. In the overview a number is marked as provisional until the day is closed. In a stream the same thing is called a **watermark**: “I now assume that nothing before 8:00 will come any more.” It is always a decision between waiting and being wrong. How late events really come can be measured: 99.2 % within an hour, 99.97 % within three days."],
+      c: ["warn","Count by the time it happened, not by arrival. And remove doubles by an id from the producer."], bad: ["agg"], o: {"mem":{"l":"Doubled and late","c":["ride on Monday, arrives on Wednesday","belongs to Monday","calculate the last 3 days anew"],"hl":[2]}},
+      f: [["agg","mem","bad","belongs to Monday"]], note: "SELECT … QUALIFY row_number() OVER (PARTITION BY event_id ORDER BY arrived) = 1", m: ["ride on Monday, arrives on Wednesday","belongs to Monday","calculate the last 3 days anew"] },
+    { tag: "CONCEPT", n: "Repeatable jobs", h: "What happens if the nightly job runs twice?", 
+      p: ["The wrong job says: “Append yesterday's numbers.” If it breaks off half-way and is started again, half of them are there twice. The right job says: “**Replace** the partition of 24 December.” It reads all of the day, calculates, writes to a temporary place and swaps in one step. It can run once, twice or ten times: the result is the same. For this the job must get its day as a **parameter** and never ask `date.today()`. Then a year can be calculated again by starting it 365 times.",
+          "Many jobs depend on each other: first clean, then ready, then the report. An **orchestrator** such as Airflow or Dagster knows this order, repeats, shows what is missing and lets you catch up a period. The calculation itself is mostly SQL, organised with `dbt` in small files with tests. Python is needed at the edges: fetching from foreign interfaces, calculating with models. For 60 million rows a day one machine with DuckDB or Polars is enough. Spark only comes into play when a day no longer fits on one machine."],
+      c: ["key","Replace the partition, do not append. The day is a parameter, never “today”."], on: ["agg"], o: {"mem":{"l":"Repeatable jobs","c":["append, run twice: 166,000 rides","replace, run twice: 83,000","the same however often"],"hl":[2]}},
+      f: [["agg","mem","good","replace, run twice: 83,000"]], note: "def build(day: date): write(tmp, compute(read(day))); swap(tmp, f\"day={day}\")", m: ["append, run twice: 166,000 rides","replace, run twice: 83,000","the same however often"] },
+    { tag: "CONCEPT", n: "Prepared numbers", h: "How does a chart load in 100 milliseconds?", 
+      p: ["The dashboard shows rides per day and city for a year. Calculated from the events that is 20 billion rows. Prepared it is 365 × 10 rows. So calculate at night what is asked for all the time: a **rollup** by day, city and kind of bike. Sums and counts can be added up further, from days to months. For the average you store sum and count, never the average itself: the average of averages is wrong as soon as the days are of different size.",
+          "**Different customers** cannot be added up. 3,000 on Monday and 3,000 on Tuesday are not 6,000, for many ride every day. Either you count for each period from the clean layer, or you store a **sketch** (HyperLogLog): a few KB per day that can be merged and count to about 1 % precisely. The same goes for medians and percentiles. This question comes up in almost every interview about analytics, because it shows whether somebody has once added up wrong numbers."],
+      c: ["warn","Sums can be added up. Averages, medians and different customers cannot."], on: ["agg"], o: {"mem":{"l":"Prepared numbers","c":["Mon 3,000 + Tue 3,000 customers","not 6,000","3,900, for many come again"],"hl":[2]}},
+      f: [["agg","mem","good","not 6,000"]], note: "store sum(duration), count(*);  hll_merge(users_sketch)", m: ["Mon 3,000 + Tue 3,000 customers","not 6,000","3,900, for many come again"] },
+    { tag: "CONCEPT", n: "The API", h: "How do the numbers get out?", 
+      p: ["A FastAPI service in front of the ready layer: `GET /metrics/rides?from=…&to=…&by=city`. Do not accept free SQL from outside, but a list of permitted **measures** and **dimensions**. The definition of “ride” (not aborted, longer than 60 seconds, by local time of the city) stands in exactly one place, and dashboard, monthly report and the API all use it. This is called a **semantic layer**, and it ends the quarrel with the three numbers.",
+          "The ready tables are small, so they can lie in PostgreSQL or ClickHouse, not in the lake, whose first byte takes a second. The answers can be cached until the next nightly run, because until then they do not change. In addition an answer says **how old** it is: `\"as_of\": \"2026-12-25T06:10Z\"`, `\"final\": false`. And there must be limits: at most 366 days, at most 10,000 rows, a timeout. For larger amounts there is an export as a file, made in the background, with a link."],
+      c: ["key","Permitted measures instead of free SQL. One definition per measure, and with each answer its age."], on: ["api"], o: {"mem":{"l":"The API","c":["rides = not aborted, over 60 s, local time","in one place","dashboard, report, API: the same number"],"hl":[2]}},
+      f: [["api","mem","good","in one place"]], note: "{\"rides\": 83960, \"as_of\": \"2026-12-25T06:10Z\", \"final\": false}", m: ["rides = not aborted, over 60 s, local time","in one place","dashboard, report, API: the same number"] },
+    { tag: "PROBLEM", n: "Trust", h: "How do you notice wrong numbers before the boss does?", 
+      p: ["Tests for code are not enough, for the code was right when the app renamed the field. So the **data** are tested after each run: is the number of rides within ±30 % of the same weekday last week? Is `station_id` never empty? Does each ride have a customer who exists? Do the sums agree with accounting? If something does not fit, the new partition is **not** published. The old number with the note “from yesterday” is better than a wrong new one.",
+          "Three more things belong to it. **Freshness**: an alarm if the table is older than 26 hours, since a job that never ran reports no error. **Origin** (lineage): from which tables does this number come, and who uses it? Without this nobody dares to delete anything. And an **owner** per table, with a name. Many data platforms do not fail because of technology. They fail because after a year 900 tables lie around, and nobody knows which of the seven called `rides_final` is the right one."],
+      c: ["warn","A job that has never run reports no error. Check freshness, amount and sums after every run."], bad: ["api"], o: {"mem":{"l":"Trust","c":["new partition","tests: amount, empty fields, sums","published, or yesterday's stays"],"hl":[2]}},
+      f: [["api","mem","bad","tests: amount, empty fields, sums"]], note: "assert 0.7 < rides / same_day_last_week < 1.3", m: ["new partition","tests: amount, empty fields, sums","published, or yesterday's stays"] },
+    { tag: "CONCEPT", n: "Privacy", h: "What about the movements of people?", 
+      p: ["Ride data are movement profiles: where somebody lives, works, and whom they visit on Fridays. So separate early. In the clean layer there is no name and no e-mail, but a key, and the table that connects both is accessible only to a few. The start and end are rounded to the station or to 200 metres. Analysts nearly never need more. Exact positions are deleted after 30 days, while the numbers per district may stay for years.",
+          "“Delete my data” is hard with files that are never changed. Two ways: Iceberg and Delta can rewrite rows. Or you encrypt what is personal with **a key per customer** and delete only the key: then all copies are unreadable, even in the raw layer and in the backup. It is called crypto-shredding. Think of it at the beginning; adding it later means rewriting years of data. And be careful with small numbers: “1 ride at 3 o'clock from this street” is a person, not a statistic."],
+      c: ["warn","Movement data identify people. Separate names, round places, and plan deletion from the start."], on: ["lake"], o: {"mem":{"l":"Privacy","c":["ann@… → key 7f3a","key deleted","all copies unreadable, even in the backup"],"hl":[2]}},
+      f: [["lake","mem","good","key deleted"]], note: "# show groups under 10 as “< 10”", m: ["ann@… → key 7f3a","key deleted","all copies unreadable, even in the backup"] },
+    { tag: "RECAP", n: "The same number everywhere", h: "What do we keep?", 
+      p: ["Bikes and the app send packets, the log takes them in, a small job writes them raw into the lake. Every night three days are calculated anew: doubles away, time in order, joined, tested, swapped. From the clean layer come small ready tables, and an API gives them out with their age. The live database notices nothing of all this. And “rides yesterday” is 83,960, in the dashboard, in the report and in the mail to the board.",
+          "In an interview ask first for freshness and the most important questions, not for the amount. Then draw the path: events, log, raw, clean, ready, API. Name columns and partitions as the reason for the speed. And show with three words that you have done it before: **late, twice, again**. That is, count by the time it happened, remove doubles by an id, and replace whole partitions. Only then talk about tools. For this size, one machine and SQL are enough."],
+      c: ["key","Late, twice, again: event time, event id, replace partitions. The rest is tools."], on: ["api"], o: {"mem":{"l":"The same number everywhere","c":["events → log → raw → clean → ready → API","tested before publishing","one number"],"hl":[2]}},
+      f: [["api","mem","good","tested before publishing"]], note: "late · twice · again", m: ["events → log → raw → clean → ready → API","tested before publishing","one number"],
+      table: [["What makes the number wrong","What helps"],["event comes twice","`event_id` from the producer"],["event comes late","event time, calculate 3 days anew"],["job runs twice","replace the partition"],["field renamed","schema, quarantine"],["averages added up","store sum and count"],["three definitions","one semantic layer"]] },
+  ],
+  code: { title: 'PYTHON', name: "lake.py", src: `from collections import defaultdict
+
+raw = []                                                 # only appended, never changed
+
+def arrive(on, *events):                                 # event: id, day it happened, city, seconds, rider
+    for e in events:
+        raw.append({"arrived": on, "id": e[0], "day": e[1], "city": e[2], "seconds": e[3], "rider": e[4]})
+
+def clean(day):                                          # one row per event, by the day it HAPPENED
+    seen = {}
+    for e in raw:
+        if e["day"] == day and isinstance(e["seconds"], int):
+            seen.setdefault(e["id"], e)                  # the first one wins, repetitions are dropped
+    return list(seen.values())
+
+def rollup(rows):
+    out = defaultdict(lambda: {"rides": 0, "seconds": 0})
+    for e in rows:
+        if e["seconds"] > 60:                            # the ONE definition of a ride
+            out[e["city"]]["rides"] += 1
+            out[e["city"]]["seconds"] += e["seconds"]
+    return dict(out)
+
+ready = {}
+
+def publish(day, new, before=None):                      # test first, then swap the whole partition
+    rides = sum(c["rides"] for c in new.values())
+    if before and not 0.5 < rides / before < 2:
+        return f"day {day}: NOT published, {rides} rides instead of about {before}"
+    ready[day] = new
+    return f"day {day}: {rides} rides"
+
+def nightly(today, days=3):
+    return [publish(d, rollup(clean(d))) for d in range(max(1, today - days), today)]
+
+arrive(1, ("a", 1, "Berlin", 600, "ann"), ("b", 1, "Berlin", 1200, "ben"), ("c", 1, "Munich", 30, "cat"))
+arrive(1, ("b", 1, "Berlin", 1200, "ben"))               # repeated, since the answer got lost
+arrive(2, ("d", 2, "Berlin", 300, "ann"), ("e", 2, "Munich", 900, "cat"))
+print("after day 1:", nightly(2))
+arrive(3, ("f", 1, "Munich", 700, "dan"))                # was in an underground garage
+arrive(3, ("g", 3, "Berlin", 400, "ann"))
+print("after day 3:", nightly(4))
+print("run again:  ", nightly(4))
+arrive(4, *((f"h{i}", 4, "Berlin", None if i % 4 else 500, "ann") for i in range(12)))   # field renamed by the app
+print("quarantine: ", sum(not isinstance(e["seconds"], int) for e in raw), "events")
+print(publish(4, rollup(clean(4)), before=12))
+
+berlin = [ready[d].get("Berlin", {"rides": 0, "seconds": 0}) for d in (1, 2, 3)]
+right = sum(d["seconds"] for d in berlin) / sum(d["rides"] for d in berlin)
+wrong = sum(d["seconds"] / d["rides"] for d in berlin) / 3
+print(f"average in Berlin: {right:.0f} s from sums, {wrong:.0f} s as average of averages")
+per_day = [len({e['rider'] for e in clean(d)}) for d in (1, 2, 3)]
+print("riders per day:", per_day, "sum", sum(per_day), "| really:", len({e["rider"] for d in (1, 2, 3) for e in clean(d)}))`, out: `after day 1: ['day 1: 2 rides']
+after day 3: ['day 1: 3 rides', 'day 2: 2 rides', 'day 3: 1 rides']
+run again:   ['day 1: 3 rides', 'day 2: 2 rides', 'day 3: 1 rides']
+quarantine:  9 events
+day 4: NOT published, 3 rides instead of about 12
+average in Berlin: 625 s from sums, 533 s as average of averages
+riders per day: [4, 2, 1] sum 7 | really: 4
+` },
+  codes: [{ title: 'PYTHON', name: "columns.py", src: `import json
+import random
+import zlib
+from array import array
+
+rng = random.Random(3)
+CITIES = ["Berlin", "Munich", "Hamburg", "Cologne"]
+rides = [{"id": f"{rng.getrandbits(64):016x}", "city": CITIES[i // 5000], "station": rng.randrange(300), "seconds": rng.randrange(60, 3600),
+          "lat": round(52 + rng.random(), 5), "lon": round(13 + rng.random(), 5), "note": "unlocked by app"} for i in range(20_000)]
+
+rows = "\\n".join(json.dumps(r) for r in rides).encode()          # row by row, as text
+columns = {                                                      # one block per column
+    "seconds": array("H", (r["seconds"] for r in rides)).tobytes(),
+    "station": array("H", (r["station"] for r in rides)).tobytes(),
+    "city": bytes(CITIES.index(r["city"]) for r in rides),       # dictionary: 1 byte instead of a name
+}
+packed = {name: zlib.compress(data) for name, data in columns.items()}
+print(f"rows as JSON: {len(rows):,} bytes, compressed to {len(zlib.compress(rows)) / len(rows):.1f} of it")
+for name in columns:
+    print(f"column {name:<8}{len(columns[name]):>8,} bytes, compressed to {len(packed[name]) / len(columns[name]):.1f} of it")
+
+def average_rows():
+    found = [json.loads(line)["seconds"] for line in rows.split(b"\\n")]
+    return round(sum(found) / len(found)), len(rows)
+
+def average_column():
+    data = array("H", zlib.decompress(packed["seconds"]))
+    return round(sum(data) / len(data)), round(len(packed["seconds"]), -3)
+
+print("average, bytes read:", average_rows(), "or", average_column())
+
+SIZE = 1000                                                      # min and max per block: skip what cannot fit
+city = columns["city"]
+blocks = [(min(city[i:i + SIZE]), max(city[i:i + SIZE])) for i in range(0, len(city), SIZE)]
+want = CITIES.index("Hamburg")
+print("blocks to read for Hamburg:", sum(lo <= want <= hi for lo, hi in blocks), "of", len(blocks))`, out: `rows as JSON: 2,772,511 bytes, compressed to 0.2 of it
+column seconds   40,000 bytes, compressed to 0.9 of it
+column station   40,000 bytes, compressed to 0.7 of it
+column city      20,000 bytes, compressed to 0.0 of it
+average, bytes read: (1825, 2772511) or (1825, 34000)
+blocks to read for Hamburg: 5 of 20
+` }],
+  quiz: [["A bike sends Monday's ride only on Wednesday. On which day does it count?",["Wednesday, when it arrived","Monday, when it happened","It is dropped"],1,"Therefore the last days are calculated anew every night."],["The nightly job is started twice by mistake. What makes this harmless?",["It appends only new rows","It replaces the whole partition of the day","It runs quicker the second time"],1,"Replace, do not append, and take the day as a parameter."],["3,000 different customers on Monday and 3,000 on Tuesday. How many in both days?",["6,000","3,000","It cannot be said from these numbers"],2,"Different customers cannot be added up. Count anew or use a sketch."]],
+  cheat: ["Analytics never on the live database. Rows for operation, columns for questions.","First question: how fresh? Hours are enough nearly always.","Events in packets → log → raw. Raw is never changed.","Schema with version, tested at the producer; quarantine at the entrance.","Event time, not arrival. `event_id` against doubles.","Jobs: day as a parameter, replace the partition.","Store sums and counts, not averages. Different customers: sketch.","Test the data, then publish. One definition per number."],
+}),
+/* == end hld-data-platform == */
+/* == scaling-python-services == */
+'scaling-python-services': lesson({
+  min: 33,
+  learn: ["Find the real bottleneck before adding machines","Choose processes, threads and pods sensibly","Scale automatically and know its limits","Protect the database from many pods","Move hot paths out of Python","Use caches without a stampede"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["load","Load","chart","rate, peak, jump"],["pod","Pods","layers","processes, threads"],["share","Shared parts","db","database, cache"],["hot","Hot path","code","out of Python"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The quiz app", h: "What happens at 20:15?", 
+      p: ["A quiz show on television has an app. All day long 50 people play. At 20:15 the presenter says “Join in now!”, and within 20 seconds there are 200,000. The app answers for ten seconds, then only spinning wheels are seen. The team had added pods beforehand, 40 instead of 4. It did not help. On the contrary: the forty pods opened 1,600 connections to the database, and that gave up.",
+          "Scaling does not mean “more of everything”. It means finding the part that is full, relieving exactly this one, and knowing which will be full next. In Python there is a second question: whether more processes are needed or less Python. In this lesson we go from the inside to the outside: process, pod, group of pods, then the shared parts behind them, and at the end the hot path that is given to another language. After each step stands the question: what is the limit now?"],
+      c: ["key","More pods relieve only what is in the pods. What everybody shares gets fuller."], on: ["load"], o: {"mem":{"l":"The quiz app","c":["4 → 40 pods","40 connections each","1,600 connections: the database gives up"],"hl":[2]}},
+      f: [["load","mem","good","40 connections each"]], note: "# the bottleneck moves; ask after each step where it is now", m: ["4 → 40 pods","40 connections each","1,600 connections: the database gives up"] },
+    { tag: "CONCEPT", n: "Up or out", h: "Larger machine or more machines?", 
+      p: ["**Up**: a larger machine. No change in the code, no new kind of failure, but a limit and a single point that can fail. For databases this is the first and often the best way, for a server with 64 cores can do a great deal. **Out**: more machines of the same kind. For this the service must be **stateless**: no request may depend on ending up at the same process as the one before. What is remembered lies in the database, in Redis or in a signed cookie.",
+          "In Python the trap already lies within one machine. A dictionary at module level as a cache, a counter in a variable, a file under `/tmp`: with one process everything works. With four worker processes each has its own, and the player sees 10 points, then 0, then 10. So a Python service is distributed from the second process on. Whoever takes this seriously from the beginning can go from 4 to 400 later without changing the code."],
+      c: ["warn","From the second worker process on, a global variable is no longer shared state."], on: ["pod"], o: {"mem":{"l":"Up or out","c":["scores = {} in the module","4 workers","4 different scores"],"hl":[2]}},
+      f: [["pod","mem","good","4 workers"]], note: "redis.zincrby(\"scores\", 10, player)   # not: scores[player] += 10", m: ["scores = {} in the module","4 workers","4 different scores"] },
+    { tag: "CONCEPT", n: "Inside a pod", h: "How many processes and threads?", 
+      p: ["A pod with 1 CPU gets one worker process for code that calculates. A second one would only make both take turns. With 4 CPUs, four. If requests mainly wait, threads are added, for example 1 process with 20 threads, or asyncio. The old formula `2 × cores + 1` comes from times when the machine belonged to the application alone. In a container `os.cpu_count()` also returns the cores of the **machine**, not the limit of the pod. With 64 cores and a limit of 1 you then start 129 processes. Since 3.13 `os.process_cpu_count()` is a little better, but it does not see the limit of the container either.",
+          "So set the number explicitly. Many small pods or few large ones? Memory decides. Each process loads all modules, 150 to 400 MB with pandas or models. With `preload_app` in Gunicorn, processes share what was loaded before the `fork`. For large models few pods with several processes are better, for light services one process per pod, since Kubernetes then restarts and distributes more finely."],
+      c: ["warn","`cpu_count()` in a container reports the cores of the machine. Set the number of workers yourself."], on: ["pod"], o: {"mem":{"l":"Inside a pod","c":["64 cores, limit 1 CPU","2 × 64 + 1 workers","129 processes take turns on one core"],"hl":[2]}},
+      f: [["pod","mem","good","2 × 64 + 1 workers"]], note: "gunicorn app:app --workers 1 --threads 20   # pod with 1 CPU, mostly waiting", m: ["64 cores, limit 1 CPU","2 × 64 + 1 workers","129 processes take turns on one core"] },
+    { tag: "THEORY", n: "Automatic scaling", h: "Does the autoscaler save us at 20:15?", 
+      p: ["The autoscaler looks every 15 seconds at the average load and orders pods until it fits. Then a pod needs a machine, the image, the start of Python, the import of all modules, a warm-up: 40 to 90 seconds, minutes if a machine has to be started. It is good for the slow rise over the morning. A jump by a factor of 4,000 within 20 seconds is over before the first new pod answers. The program calculates it: during these 90 seconds most requests are lost.",
+          "What helps: **scale by the clock**, because the show is in the calendar. At 20:00 there are 60 pods. **Shorten the start**: a small image, late imports, no migration at startup. **Take the load off the peak**: spread the requests by letting the app wait a random time between 0 and 10 seconds. And **queue up honestly**: a waiting page from the CDN is better than an error. For scaling, take a measure that rises early, requests in progress or the length of the queue, not the CPU, which stays low in a service that waits."],
+      c: ["warn","An autoscaler needs a minute or more. A jump is over by then."], bad: ["load"], o: {"mem":{"l":"Automatic scaling","c":["50 → 200,000 players in 20 s","new pods after 90 s","scale before, by the clock"],"hl":[2]}},
+      f: [["load","mem","bad","new pods after 90 s"]], note: "# cron: 20:00 → 60 pods; 23:00 → 4 pods", m: ["50 → 200,000 players in 20 s","new pods after 90 s","scale before, by the clock"] },
+    { tag: "PROBLEM", n: "The shared database", h: "Why did 40 pods make it worse?", 
+      p: ["Each pod has a connection pool: `pool_size=20, max_overflow=20`. With 40 pods that is up to 1,600 connections. PostgreSQL allows 100 by default, and each one is a process with several MB. Even if it allowed more: with 16 cores, about 40 active queries are the best. Beyond this they only get in each other's way. So the pools of **all** pods together must fit the database, not each pool its pod: 40 connections divided by 40 pods is one per pod.",
+          "That is too few for one pod and too inflexible. So a **PgBouncer** is put between them: the pods open 1,600 cheap connections to it, and it leads them to 40 real ones, one per transaction. It cannot do magic, though. If the queries take too long, they now queue in front of the bouncer. After that the next steps are: fewer queries through a cache, shorter transactions, read replicas for reads. And only at the very end splitting the data over several servers."],
+      c: ["warn","Pods × pool size must fit the database. Otherwise scaling is an attack on it."], bad: ["share"], o: {"mem":{"l":"The shared database","c":["40 pods × 40 connections","PgBouncer","40 real connections"],"hl":[2]}},
+      f: [["share","mem","bad","PgBouncer"]], note: "pods * (pool_size + max_overflow) <= max_connections - reserve", m: ["40 pods × 40 connections","PgBouncer","40 real connections"] },
+    { tag: "CONCEPT", n: "Cache", h: "How do 200,000 people read the same question?", 
+      p: ["All of them ask for the same thing: question 7. That is the best case there is. **On the way**: a CDN answers `GET /question/7` with `Cache-Control: max-age=5`, and Python sees one request per region instead of 200,000. **In Redis**: results that are expensive but the same for many. **In the process**: `lru_cache` or a dictionary with a time limit for a few seconds, the quickest of all, but one per process. From outside to inside: what is answered earlier costs nothing further back.",
+          "Each cache needs an answer to three questions. How old may it be? Who deletes it if something changes? What happens if it is empty? The third is often forgotten. And what is personal, for example the player's score, does not belong in a common cache, or somebody sees the points of another person. So separate the two: the question from the CDN, the score with a request of its own, small and quick."],
+      c: ["key","Answer as far out as possible: CDN, then Redis, then the process. Personal data separately."], on: ["share"], o: {"mem":{"l":"Cache","c":["200,000 × question 7","CDN, 5 seconds","a handful of requests reach Python"],"hl":[2]}},
+      f: [["share","mem","good","CDN, 5 seconds"]], note: "response.headers[\"Cache-Control\"] = \"public, max-age=5, stale-while-revalidate=10\"", m: ["200,000 × question 7","CDN, 5 seconds","a handful of requests reach Python"] },
+    { tag: "PROBLEM", n: "The stampede", h: "What happens when the cache expires?", 
+      p: ["The ranking takes 2 seconds to calculate and stands in the cache for 60. Then it expires. At this moment 3,000 requests per second arrive, all find nothing, and **all** begin to calculate. After two seconds 6,000 calculations are running, the database collapses, none finishes, so the cache stays empty. This is a stampede. The cache has not solved the problem but postponed it to the worst moment, always exactly at the full minute.",
+          "**Single flight**: the first one calculates, all the others wait for its result. Within a process this is a dictionary of running tasks, across processes a short lock in Redis with `SET key NX EX 10`. **Renew earlier**: before the expiry one request renews it, the others still get the old value. **Scatter**: not 60 seconds for all, but 60 plus a random part, so that not everything expires at once. The second program shows the difference: 100 calculations or one."],
+      c: ["warn","When a popular entry expires, all of them calculate at once. Let only one do it."], bad: ["share"], o: {"mem":{"l":"The stampede","c":["cache empty, 100 requests","single flight","1 calculation, 99 wait for it"],"hl":[2]}},
+      f: [["share","mem","bad","single flight"]], note: "if redis.set(f\"lock:{key}\", 1, nx=True, ex=10): recalculate()", m: ["cache empty, 100 requests","single flight","1 calculation, 99 wait for it"] },
+    { tag: "CONCEPT", n: "Writing much", h: "Where do 200,000 answers go?", 
+      p: ["Reading can be cached, writing cannot. Within ten seconds 200,000 answers arrive, and each one is an `INSERT` with a commit, 20,000 per second. The database can do perhaps 5,000. Two things help. **Collect**: 1,000 answers in one statement cost hardly more than ten single ones, as shown in the lesson on bulk operations. **Even out**: the web tier only puts the answer into a queue and replies “received”. Workers take portions from it at the speed the database can bear. The peak of ten seconds becomes a calm minute.",
+          "The queue must be safe itself, otherwise answers get lost: Redis Streams, Kafka or SQS, not a list in the process. And it needs a limit and an alarm: how old is the oldest entry? If the ranking may be a minute behind, all is well. Only later do you think about **replicas** for reading, which lag behind a little, so that a player may not see their own answer at once. And quite at the end about **sharding**, for example by player id. It costs joins and transactions across the parts."],
+      c: ["key","Collect and even out: a queue turns a peak into a calm flow, portions make each write cheap."], on: ["share"], o: {"mem":{"l":"Writing much","c":["20,000 answers per second","queue, portions of 1,000","20 statements per second"],"hl":[2]}},
+      f: [["share","mem","good","queue, portions of 1,000"]], note: "# alarm on the age of the oldest message, not only on the length", m: ["20,000 answers per second","queue, portions of 1,000","20 statements per second"] },
+    { tag: "CONCEPT", n: "Hot paths", h: "When is Python itself the limit?", 
+      p: ["Only if the profiler shows CPU time in your own functions. **Amdahl's law** then tells what is possible at most: if 30 % of the time lies in one function, and it becomes infinitely fast, the whole is only 1.4 times as fast. With 90 % it is ten times. So first measure (`py-spy` works on the running process), then look at the largest part. Often it is not calculation at all but JSON, building ORM objects, or the logging of large texts.",
+          "Then in this order: **a better algorithm**, a set instead of a list; no language makes up for `n²`. **Work done by C**: NumPy, Polars, `orjson`, or the database itself. **Compile it yourself**: Numba for loops with numbers, Cython, or Rust with PyO3 for a small, clearly defined function. **A separate service** in another language only if it also has another load or another team. Each stage costs more in upkeep than the one before. Most services never get past the second."],
+      c: ["key","Profile, better algorithm, library in C, own extension, own service. In this order."], on: ["hot"], o: {"mem":{"l":"Hot paths","c":["30 % of the time in one function","infinitely fast","the whole only 1.4 × faster"],"hl":[2]}},
+      f: [["hot","mem","good","infinitely fast"]], note: "py-spy top --pid 1234;  speedup = 1 / ((1 - p) + p / s)", m: ["30 % of the time in one function","infinitely fast","the whole only 1.4 × faster"] },
+    { tag: "CONCEPT", n: "Processes for calculating", h: "How do you use all cores?", 
+      p: ["The GIL lets only one thread at a time execute Python code. For calculation you need several processes: more workers, a `ProcessPoolExecutor`, or, much better in a web service, a **queue** with worker pods of its own. For a request that calculates for two seconds blocks a web worker for as long. If four such come, the whole pod stands still, also the health check, and Kubernetes restarts it. Then it gets worse. Separate the slow from the quick, so that one does not take the other along.",
+          "Since 3.13 there is the **free-threaded** build without a GIL, since 3.14 officially supported. Threads then really calculate at the same time and share memory, which is attractive for large models. The price: single-threaded code is a little slower, and all C extensions have to be ready for it. Sub-interpreters, `InterpreterPoolExecutor` in 3.14, are a middle way. For most web services nothing changes: several processes are simple, proven and also protect against memory leaks."],
+      c: ["warn","Long calculations do not belong in web workers. Four of them stop a pod, including its health check."], on: ["hot"], o: {"mem":{"l":"Processes for calculating","c":["2 s calculation in the request","queue + worker pods","web answers in 10 ms"],"hl":[2]}},
+      f: [["hot","mem","good","queue + worker pods"]], note: "with ProcessPoolExecutor() as pool: result = await loop.run_in_executor(pool, score, data)", m: ["2 s calculation in the request","queue + worker pods","web answers in 10 ms"] },
+    { tag: "CONCEPT", n: "Measuring", h: "Which numbers do you watch?", 
+      p: ["For each part ask three: **utilisation** (how busy?), **saturation** (how much is waiting?), **errors**. Saturation warns first: requests waiting for a worker, for a connection from the pool, tasks in the queue, delay of the event loop. For users count the rate, the errors and the duration, as **percentiles**, not as an average. If 99 requests take 10 ms and one takes 5 seconds, the average is 60 ms and says nothing. The 99th percentile shows it.",
+          "And test before the show. A load test with `locust` or `k6` against a copy that is as large as production, with increasing load, until something gives way. It **will** be something else than you thought. Pay attention to the traps: the load generator itself is at its limit, all virtual players take the same path, the caches are warm. The result is a sentence: “With 60 pods we can take 25,000 requests per second, then the pool of the database is full.” With it you can plan."],
+      c: ["key","Watch what is waiting, not only what is busy. And look at percentiles, not at averages."], on: ["load"], o: {"mem":{"l":"Measuring","c":["load test with rising load","first limit found","“25,000/s, then the pool is full”"],"hl":[2]}},
+      f: [["load","mem","good","first limit found"]], note: "locust --users 20000 --spawn-rate 1000 --host https://staging…", m: ["load test with rising load","first limit found","“25,000/s, then the pool is full”"] },
+    { tag: "CONCEPT", n: "Overload", h: "What if it is not enough after all?", 
+      p: ["A service without a limit takes everything in, gets slower, clients run into their timeout and send **again**. The load doubles just when it is too much. So set limits. For the queue in front of the workers: rather an immediate 503 than an answer after 30 seconds that nobody is waiting for any more. For each call to others: a timeout. For repetitions: increasing pauses with random parts, and at most three. For a failing partner: a circuit breaker that does not even ask for a while.",
+          "And plan which functions can be left out. The ranking may be a minute old. Avatars can be missing. What must work is: receive the answer to question 7. This **graceful degradation** is a list that is written with the editors, not at 20:16. With a feature flag you then switch off, one after the other, what is dispensable. Users forgive a missing picture. They do not forgive a wheel that spins for ten minutes."],
+      c: ["warn","Repetitions without a pause make a small overload into a large one."], on: ["share"], o: {"mem":{"l":"Overload","c":["overload","refuse early, switch off extras","the core goes on working"],"hl":[2]}},
+      f: [["share","mem","good","refuse early, switch off extras"]], note: "sleep = min(30, 0.5 * 2 ** attempt) * random.random()", m: ["overload","refuse early, switch off extras","the core goes on working"] },
+    { tag: "RECAP", n: "The second show", h: "What was different?", 
+      p: ["At 20:00 the clock brings 60 pods with one process and 20 threads each. The question comes from the CDN. The app spreads its requests over ten seconds. Answers go into a queue and are written in portions, 1,000 per `INSERT`. PgBouncer holds 40 connections. The ranking is calculated by one worker every 30 seconds, and nobody else. At the peak there are 25,000 requests per second, the 99th percentile is 180 milliseconds, and the database is at 40 %. The pods would not even have been the problem.",
+          "In an interview begin with the question “what is full?”. Then go from outside to inside: CDN, cache, web, queue, database, and for each name the next limit. For Python add: stateless from the second process, workers by CPU limit, connections across all pods, long calculations out of the web. And if somebody says “then we rewrite it in Go”: ask for the profile. In this case Python used 8 % of the time."],
+      c: ["key","Relieve what is full, from outside to inside. Then ask for the next limit."], on: ["load"], o: {"mem":{"l":"The second show","c":["CDN → cache → web × 60 → queue → 40 connections","25,000/s","p99 180 ms"],"hl":[2]}},
+      f: [["load","mem","good","25,000/s"]], note: "what is full? → relieve it → what is full now?", m: ["CDN → cache → web × 60 → queue → 40 connections","25,000/s","p99 180 ms"],
+      table: [["Full","Relief"],["reading the same thing","CDN, cache, single flight"],["CPU of the pods","more pods, less Python"],["connections","PgBouncer, smaller pools"],["writing","queue, portions"],["a jump","scale by the clock, spread requests"],["one function","algorithm, C library, extension"]] },
+  ],
+  code: { title: 'PYTHON', name: "showtime.py", src: `from math import ceil
+
+PER_POD = 500                                            # requests per second that one pod can do
+START = 90                                               # seconds until a new pod answers
+
+def demand(t):                                           # the show begins at second 60
+    return 200 if t < 60 else min(25_000, 200 + (t - 60) * 1240) if t < 180 else 12_000
+
+def run(pods, autoscale=True, share=1.0, limit=100):
+    ready, starting, waiting, lost, served = pods, [], 0.0, 0, 0
+    worst = 0
+    for t in range(400):
+        ready += sum(n for at, n in starting if at == t)
+        starting = [(at, n) for at, n in starting if at > t]
+        rate = demand(t) * share
+        waiting += rate
+        done = min(waiting, ready * PER_POD)
+        waiting -= done
+        served += done
+        gone = max(0, waiting - ready * PER_POD * 2)     # nobody waits longer than 2 seconds
+        waiting -= gone
+        lost += gone
+        worst = max(worst, gone / rate if rate else 0)
+        if autoscale and t % 15 == 0:                    # the autoscaler looks every 15 seconds
+            want = min(limit, ceil(rate / (PER_POD * 0.65)))
+            missing = want - ready - sum(n for _, n in starting)
+            if missing > 0:
+                starting.append((t + START, missing))
+    return served, lost, worst, ready
+
+print(f"{'plan':<34}{'served':>11}{'lost':>11}{'worst second':>14}")
+for title, kw in [("4 pods, no autoscaler", dict(pods=4, autoscale=False)), ("4 pods, autoscaler", dict(pods=4)),
+                  ("60 pods from 20:00 on", dict(pods=60)), ("4 pods, CDN takes 90 %", dict(pods=4, share=0.1)),
+                  ("10 pods, CDN takes 90 %", dict(pods=10, share=0.1))]:
+    served, lost, worst, ready = run(**kw)
+    print(f"{title:<34}{served:>11,.0f}{lost:>11,.0f}{worst:>13.0%}")
+
+print("connections:", *(f"{pods} pods × {size} = {pods * size}" for pods, size in ((4, 40), (40, 40), (60, 1))), sep="\\n   ")
+print("Amdahl:", {f"{p:.0%} of the time": round(1 / (1 - p), 1) for p in (0.08, 0.3, 0.9)}, "at most")`, out: `plan                                   served       lost  worst second
+4 pods, no autoscaler                 689,640  4,697,960          92%
+4 pods, autoscaler                  3,238,640  2,152,960          92%
+60 pods from 20:00 on               5,391,600          0           0%
+4 pods, CDN takes 90 %                499,900     39,260          20%
+10 pods, CDN takes 90 %               539,160          0           0%
+connections:
+   4 pods × 40 = 160
+   40 pods × 40 = 1600
+   60 pods × 1 = 60
+Amdahl: {'8% of the time': 1.1, '30% of the time': 1.4, '90% of the time': 10.0} at most
+` },
+  codes: [{ title: 'PYTHON', name: "stampede.py", src: `import asyncio
+
+class Cache:
+    def __init__(self, seconds, single_flight, early=0.0):
+        self.seconds, self.single, self.early = seconds, single_flight, early
+        self.data, self.running, self.calculations = {}, {}, 0
+
+    async def calculate(self, key):
+        self.calculations += 1
+        await asyncio.sleep(0.2)                         # an expensive query
+        value = f"ranking no. {self.calculations}"
+        self.data[key] = value, now() + self.seconds
+        self.running.pop(key, None)
+        return value
+
+    async def get(self, key):
+        value, until = self.data.get(key, (None, 0))
+        if until - self.early > now():
+            return value
+        if not self.single:
+            return await self.calculate(key)
+        if key not in self.running:                      # the first one calculates
+            self.running[key] = asyncio.create_task(self.calculate(key))
+        if until > now():                                # still valid: do not wait for the new one
+            return value
+        return await self.running[key]                   # the others wait for the first one
+
+now = lambda: asyncio.get_running_loop().time()
+
+async def crowd(cache, n=100):
+    start = now()
+    answers = await asyncio.gather(*(cache.get("top") for _ in range(n)))
+    return len(set(answers)), now() - start > 0.1
+
+async def main():
+    for title, cache in (("without protection", Cache(0.5, False)), ("single flight", Cache(0.5, True)), ("and renewed early", Cache(2, True, early=1.5))):
+        await crowd(cache)                               # the cache is empty: the first rush
+        first = cache.calculations
+        await asyncio.sleep(0.6)                         # expired, or, with “early”, about to expire
+        different, had_to_wait = await crowd(cache)
+        await asyncio.sleep(0.3)
+        print(f"{title:<20} first rush: {first:>3} calculations, second: {cache.calculations - first:>3}, waited: {had_to_wait}")
+
+await main()`, out: `without protection   first rush: 100 calculations, second: 100, waited: True
+single flight        first rush:   1 calculations, second:   1, waited: True
+and renewed early    first rush:   1 calculations, second:   1, waited: False
+` }],
+  quiz: [["40 pods with a pool of 40 connections each. What is the danger?",["The pods get too little CPU","1,600 connections overwhelm the database","The cache gets too large"],1,"The pools of all pods together must fit the database. PgBouncer helps."],["The load jumps from 50 to 200,000 players within 20 seconds. What helps?",["An autoscaler by CPU","Pods in advance by the clock, and a CDN","A larger thread pool"],1,"New pods need a minute or more. The jump is over by then."],["A popular cache entry expires, and 3,000 requests calculate it anew. What is the remedy?",["Single flight: one calculates, the others wait","A shorter time limit","More pods"],0,"And renew before the expiry, with a random part in the time."]],
+  cheat: ["First ask: what is full? Then relieve this and ask again.","From the second process on: no state in global variables.","Workers by the CPU limit of the pod, not by `cpu_count()`.","Pods × pool size ≤ connections of the database. PgBouncer.","Autoscaler for slow rises, the clock for known peaks.","Cache as far out as possible; single flight against the stampede.","Hot path: profile → algorithm → C library → extension → service.","Overload: refuse early, timeouts, pauses with random parts."],
+}),
+/* == end scaling-python-services == */
 };
