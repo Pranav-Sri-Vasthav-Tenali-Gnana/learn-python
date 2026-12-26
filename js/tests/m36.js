@@ -1481,4 +1481,212 @@ assert len(chosen) == 4999 and total == sum(p for p, _, _ in chosen)`, `def netw
     return sum(e[0] for e in chosen), chosen`],
 ],
 /* == end topological-union-find == */
+/* == dp-foundations == */
+'dp-foundations': [
+  ["m", "What is the core of dynamic programming?", ["To choose the best at each step","To solve each smaller task only once and to remember its answer","To use several threads","To divide the input into halves"], 1, "Memo and table are just two ways of doing this."],
+  ["m", "Which two properties does such a task have?", ["Sorted input and unique values","Recursion and randomness","The solution consists of solutions of smaller tasks, and these overlap","Few data and much memory"], 2, "Without overlap remembering brings nothing."],
+  ["m", "What does a solution with a memo cost?", ["Number of states × work per state","Always O(n log n)","O(2ⁿ)","The number of all calls without the memo"], 0, "Each state is calculated once, and afterwards only looked up."],
+  ["m", "What should you say first?", ["How large the table is","Which loop is outside","Which library you use","What the state means, in one sentence"], 3, "If f(i) is unclear, the formula cannot become right."],
+  ["m", "How do you find the formula?", ["By trying out formulas on examples","By looking at the last decision and going through its possibilities","By sorting the input","By drawing the table"], 1, "What is left after the last decision is a smaller task of the same kind."],
+  ["m", "You count ways. What is `ways[0]`?", ["0","infinity","1","-1"], 2, "There is exactly one way to do nothing. With 0 everything would stay 0."],
+  ["m", "What is the disadvantage of the memo compared with the table?", ["The recursion reaches Python’s limit with large inputs","It calculates more states","It gives other results","It needs sorted data"], 0, "At about 1,000 levels. The table has no recursion."],
+  ["m", "What is the advantage of the memo?", ["It needs no memory","It is always faster","It works with lists as arguments","It follows directly from the formula and calculates only the states needed"], 3, "That is why it is a good first version."],
+  ["m", "Why must arguments of a function with `@cache` be hashable?", ["So that they can be sorted","They are the key of a dictionary","So that they can be copied","Because of the recursion"], 1, "So hand over an index or a tuple instead of a list."],
+  ["m", "When may a table be reduced to a few variables?", ["Always","Only with counting","If the formula reaches back only a fixed number of steps","If n is small"], 2, "And if you do not need the way back to the solution."],
+  ["m", "House robber: which formula is right for the first i houses, x = money in the last one?", ["`max(f(i-1), f(i-2) + x)`","`f(i-1) + x`","`max(f(i-1), x)`","`f(i-2) + f(i-1)`"], 0, "Leave it, or take it and go back two."],
+  ["m", "How do you treat houses in a circle?", ["Double the list","Sort them","Only take even ones","Calculate once without the first and once without the last, take the larger one"], 3, "The first and the last are neighbours, so at most one of them can be in the solution."],
+  ["m", "For which coins does “always the largest one” not give the fewest coins?", ["1, 2, 5, 10","1, 3, 4","1, 5, 25","1, 10, 100"], 1, "6 = 4 + 1 + 1, but also 3 + 3."],
+  ["m", "How do you mark amounts that cannot be paid when you look for the fewest coins?", ["With 0","With -1 in the table","With infinity, and only at the end you translate it","They are left out"], 2, "`min` then ignores them by itself. -1 would win as the smallest number."],
+  ["m", "You want the number of combinations for an amount. Which loop is outside?", ["The one over the coins","The one over the amounts","It does not matter","Neither, it needs recursion"], 0, "Then the coins are used in a fixed order, and each selection counts once."],
+  ["m", "How do you get the coins themselves and not only their number?", ["It is impossible with a table","By sorting the coins","By a second run with greedy","Note the best last coin at each amount and go back from the goal"], 3, "The same technique as the predecessor in a shortest way."],
+  ["m", "What does f(i) mean in the O(n²) solution for the longest increasing subsequence?", ["The longest one within the first i","The longest one that ends exactly at element i","The number of all increasing ones","The largest element up to i"], 1, "Otherwise you would not know what may follow."],
+  ["m", "Your formula does not work out, since you do not know whether a step is allowed. What helps?", ["A larger table","A different language","Add the missing information to the state","Sorting"], 2, "For example the last element, or whether something has been used already."],
+  ["m", "What does “pseudo-polynomial” mean for the coin problem?", ["The time grows with the value of the amount and not with its number of digits","The time is always small","It is only approximately right","It needs random numbers"], 0, "With an amount of 10¹² no table is possible, although the input is short."],
+  ["m", "What does Kadane’s algorithm calculate?", ["The longest word","The number of subsets","The median","The largest sum of a connected part of a list"], 3, "`cur = max(x, cur + x)`: begin anew, or go on."],
+  ["o", `from functools import cache
+n = 0
+@cache
+def f(i):
+    global n
+    n += 1
+    return 1 if i < 2 else f(i - 1) + f(i - 2)
+print(f(10), n)`, ["89 177","89 11","55 11","89 10"], 1, "The states 0 to 10, each once. Without the cache there would be 177 calls."],
+  ["o", `a, b = 0, 0
+for x in (5, 1, 1, 5):
+    a, b = b, max(b, a + x)
+print(b)`, ["6","12","10","7"], 2, "The first and the last. Two houses in a row are left out."],
+  ["o", `f = [0] + [99] * 6
+for a in range(1, 7):
+    for c in (1, 3, 4):
+        if c <= a: f[a] = min(f[a], f[a - c] + 1)
+print(f)`, ["[0, 1, 2, 1, 1, 2, 2]","[0, 1, 2, 1, 1, 2, 3]","[0, 1, 2, 3, 1, 2, 3]","[0, 1, 1, 1, 1, 2, 2]"], 0, "5 = 4 + 1, and 6 = 3 + 3 with two coins."],
+  ["o", `def ways(outer_coins):
+    w = [1, 0, 0, 0, 0]
+    pairs = [(c, a) for c in (1, 3) for a in range(c, 5)] if outer_coins else [(c, a) for a in range(1, 5) for c in (1, 3) if c <= a]
+    for c, a in pairs: w[a] += w[a - c]
+    return w[4]
+print(ways(True), ways(False))`, ["3 2","2 2","3 3","2 3"], 3, "Coins outside: 1111 and 13. Amounts outside: also 31."],
+  ["o", `from functools import cache
+@cache
+def total(xs):
+    return sum(xs)
+try:
+    print(total((1, 2)), end=" ")
+    print(total([1, 2]))
+except TypeError as e:
+    print("unhashable" in str(e))`, ["3 3","3 True","3 False","True"], 1, "The tuple can be a key, the list cannot."],
+  ["o", `best = cur = -99
+for x in (4, -5, 3, 2, -1, 3):
+    cur = max(x, cur + x)
+    best = max(best, cur)
+print(best, cur)`, ["6 6","8 7","7 7","9 3"], 2, "At 3 it begins anew: 3 + 2 − 1 + 3 = 7."],
+  ["o", `a = [3, 1, 2, 5, 4]
+f = [1] * 5
+for i in range(5):
+    for j in range(i):
+        if a[j] < a[i]: f[i] = max(f[i], f[j] + 1)
+print(f)`, ["[1, 1, 2, 3, 3]","[1, 1, 2, 3, 4]","[1, 2, 2, 3, 3]","[1, 1, 2, 3, 2]"], 0, "1, 2, 5 and 1, 2, 4. Both have length 3."],
+  ["o", `from bisect import bisect_left
+ends = []
+for x in (3, 1, 2, 5, 4):
+    i = bisect_left(ends, x)
+    ends[i:i + 1] = [x]
+print(ends)`, ["[3, 5]","[1, 2, 5]","[1, 2, 5, 4]","[1, 2, 4]"], 3, "For each length the smallest last element. The length of the list is the answer: 3."],
+  ["o", `try:
+    print(min([], default=7), end=" ")
+    print(1 + min(x for x in [] if x))
+except ValueError:
+    print("ValueError")`, ["7 1","7 ValueError","ValueError","None ValueError"], 1, "Without `default` the minimum of nothing is an error. For coins you take `default=inf`."],
+  ["o", `last = {6: 3, 5: 1, 4: 4, 3: 3, 2: 1, 1: 1}
+def back(a):
+    out = []
+    while a:
+        out.append(last[a]); a -= last[a]
+    return out
+print(back(6), back(5))`, ["[3, 3] [1, 1, 1, 1, 1]","[3] [1]","[3, 3] [1, 4]","[3, 1] [1, 4]"], 2, "From 5 with coin 1 to 4, and there 4 in one go."],
+  ["o", `def f(n, memo={}):
+    if n not in memo:
+        memo[n] = n if n < 2 else f(n - 1) + f(n - 2)
+    return memo[n]
+print(f(6), len(f.__defaults__[0]))`, ["8 7","8 1","8 0","13 7"], 0, "The default dictionary lives as long as the function: the states 0 to 6. It works, but an inner function with `@cache` is cleaner."],
+  ["o", `s = "2263"
+a, b = 1, 1
+for i in range(1, len(s)):
+    a, b = b, (b if s[i] != "0" else 0) + (a if 10 <= int(s[i-1:i+1]) <= 26 else 0)
+print(b)`, ["4","2","5","3"], 3, "Letters as numbers 1 to 26: 2·2·6·3, 22·6·3, 2·26·3. 63 is too large."],
+  ["t", "Explain dynamic programming to a colleague who has never heard of it.", "Some tasks can be reduced to smaller ones of the same kind, and in doing so the same small questions appear again and again. Instead of answering them anew each time, you write each answer down once. An example: ways up a staircase with steps of one or two. The number for step 40 is that for 39 plus that for 38. Calculated directly this takes hundreds of millions of calls, with notes 41. The notes can be a dictionary that fills by itself, or a table filled from small to large."],
+  ["t", "Which steps lead you to a solution? Name them with the coin problem.", "First the state in a sentence: f(a) is the smallest number of coins for exactly the amount a. Then the last decision: it was some coin c, after which a − c is left, so f(a) = 1 + the minimum of f(a − c). Then the beginning: f(0) = 0, impossible amounts are infinite. I check that by hand for small amounts. Then I write it as a recursion with a memo, and if the depth or the speed disturbs, as a table from 1 to the amount. The cost is amount times number of coins. For the coins themselves I note the best last one."],
+  ["t", "Memo or table: when do you use which?", "I begin with the memo, because it comes directly from the formula and I need not think about an order. It also calculates only states that are really reached, which saves a lot if there are many impossible ones. Its limits are the recursion depth in Python and the overhead of the calls. The table has neither, is mostly faster, and lets me reduce the memory if the formula reaches back only a little. For it I need an order in which everything is already there. With large n or in production I take the table."],
+  ["t", "Why is greedy wrong for coins, and when is it right?", "Greedy takes the largest coin that fits each time. With 1, 3, 4 and the amount 6 this gives 4 + 1 + 1, three coins, while 3 + 3 needs two. The first choice blocks the better solution. With 3 and 4 it even finds nothing for 6. For some systems, such as the euro coins, it is right, but this has to be shown for each system. In general greedy needs a proof that the best local choice belongs to some best overall solution, often by exchange. Without it I take the table."],
+  ["t", "Explain why the order of the loops decides between combinations and sequences.", "If the amounts are outside, I ask for each amount: which coin was the last? Each answer is added, so 1 then 3 and 3 then 1 are both counted: sequences. If the coins are outside, I first allow only the first coin, for all amounts, then additionally the second one, and so on. Within a payment the coins then always appear in this order, so each selection is counted exactly once: combinations. For stairs I want sequences, for money combinations. A tiny example such as 4 with 1 and 3 shows the difference: 3 against 2."],
+  ["t", "How do you find out what belongs in the state? Give an example.", "In the state belongs everything that decides what is possible afterwards or what it costs, and nothing more. I try to write the formula, and if I need a fact that I do not have, it is missing. With the longest increasing subsequence “the best within the first i” is not enough, because I do not know the last element; so f(i) means the one that ends at i. With shares and a waiting day it needs “do I hold one?”. If too much is in it, there are too many states, and it gets slow. If too little is in it, the memo mixes different situations."],
+  ["t", "How do you test a solution with dynamic programming?", "I write the slow version that is obviously right, for example the recursion without memory or trying out all subsets, and compare both on hundreds of small random inputs. That finds wrong beginnings, errors by one and missing parts of the state. In addition the special cases: empty input, amount 0, a single element, impossible, all equal, negative numbers if they are allowed. Then one large input for the time and the recursion depth. If the solution itself is returned, I check that it is valid and has the promised value."],
+  ["t", "What do you know about `functools.cache` and its traps?", "It is a decorator that keeps the results in a dictionary, with the arguments as the key; `cache` is without a limit, `lru_cache(maxsize=…)` with one. The arguments must be hashable. The function should depend only on its arguments: if it uses an outer list that changes, old results are wrong. Globally it keeps everything as long as the program runs; on methods it also keeps `self` alive. So I define it inside the solving function. `cache_info()` shows hits, `cache_clear()` empties it. It does not prevent deep recursion."],
+  ["t", "How do you save memory with a table, and what do you lose?", "I look how far back the formula reaches. If it needs only the last two values, two variables are enough; if it needs the row above, one row, sometimes a single one that is overwritten in the right direction. So O(n · m) becomes O(m). What I lose is the way back: without the table or noted decisions I cannot say which choices led to the result. If both are needed, I store only the decisions, which are often tiny, or I calculate the solution with a divide-and-conquer trick. First I make it right, then small."],
+  ["t", "How does dynamic programming relate to graphs?", "Each state is a node, each decision an edge to a smaller state. As the states always get smaller, there are no circles. The table goes through the nodes in a topological order, the memo is a depth-first search that remembers. The fewest coins are the shortest way from the amount to 0, and one could also find it with BFS. Counting ways means counting paths. This view helps if the order of filling is unclear, and it warns: if the states can go round in a circle, a table does not work, and Dijkstra or BFS is needed."],
+  ["c", "Cut the rod", "A rod of length `n` can be cut into whole pieces; `prices[k]` is the price of a piece of length k+1 (longer pieces cannot be sold; missing means not possible). Write `cut(n, prices)` → `(revenue, pieces)`: the largest revenue and the pieces, descending. With equal revenue the solution with fewer pieces, then the one whose list is larger. All of the rod must be used; if this is impossible, `None`. n up to 3,000.", `def cut(n, prices):
+    pieces = []
+    while n:
+        k = max(range(1, min(n, len(prices)) + 1), key=lambda k: prices[k - 1] / k)
+        pieces.append(k)
+        n -= k
+    return sum(prices[k - 1] for k in pieces), pieces`, `assert cut(4, [1, 5, 8, 9]) == (10, [2, 2])
+assert cut(0, [1, 2]) == (0, [])
+assert cut(3, [1, 5, 8, 9]) == (8, [3])
+assert cut(4, [2, 4, 6, 8]) == (8, [4]), "equal revenue: fewer pieces"
+assert cut(5, [0, 3, 3]) == (6, [3, 2])
+assert cut(4, [1, 5, 8]) == (10, [2, 2]), "the best price per length is not always right"
+assert cut(5, [1, 1]) == (5, [1, 1, 1, 1, 1])
+assert cut(3, []) is None
+assert cut(6, [0, 0, 5, 5]) == (10, [3, 3])
+r, p = cut(3000, [1, 5, 8, 9, 10, 17, 17, 20, 24, 30])
+assert sum(p) == 3000 and r == 9000 and p == sorted(p, reverse=True)`, `def cut(n, prices):
+    best, last = [(0, 0)] + [None] * n, [0] * (n + 1)
+    for length in range(1, n + 1):
+        for k in range(min(length, len(prices)), 0, -1):
+            before = best[length - k]
+            if before is None:
+                continue
+            new = (before[0] + prices[k - 1], before[1] - 1)
+            if best[length] is None or new > best[length]:
+                best[length], last[length] = new, k
+    if best[n] is None:
+        return None
+    pieces, rest = [], n
+    while rest:
+        pieces.append(last[rest])
+        rest -= last[rest]
+    return best[n][0], sorted(pieces, reverse=True)`],
+  ["c", "Words without spaces", "Write `split(text, words)`: all ways to divide `text` completely into words from the collection `words`, as sorted strings with single spaces. And `can_split(text, words)` → bool, which must also be quick for texts of 5,000 characters with very many ways. The empty text can be divided (one way: `\"\"`).", `def can_split(text, words):
+    return len(split(text, words)) > 0
+
+def split(text, words):
+    if not text:
+        return [""]
+    out = []
+    for w in words:
+        if text.startswith(w):
+            out += [(w + " " + rest).strip() for rest in split(text[len(w):], words)]
+    return sorted(out)`, `assert split("catsanddog", ["cat", "cats", "and", "sand", "dog"]) == ["cat sand dog", "cats and dog"]
+assert split("", ["a"]) == [""] and can_split("", []) is True
+assert split("abc", ["a", "b"]) == [] and can_split("abc", ["a", "b"]) is False
+assert split("aaa", ["a", "aa"]) == ["a a a", "a aa", "aa a"]
+assert split("aa", ["a", "a", ""]) == ["a a"], "the same word twice, and an empty one"
+assert can_split("a" * 5000, ["a", "aa", "aaa"]) is True
+assert can_split("a" * 5000 + "b", ["a", "aa", "aaa"]) is False
+assert can_split("applepenapple", {"apple", "pen"}) is True
+assert can_split("catsandog", ["cats", "dog", "sand", "and", "cat"]) is False
+assert split("a" * 60 + "b", ["a", "aa"]) == [], "do not try all ways if there is none"`, `def _reach(text, words):
+    ok = [True] + [False] * len(text)
+    for i in range(1, len(text) + 1):
+        ok[i] = any(len(w) <= i and ok[i - len(w)] and text.startswith(w, i - len(w)) for w in words)
+    return ok
+
+def can_split(text, words):
+    return _reach(text, {w for w in words if w})[-1]
+
+def split(text, words):
+    words = {w for w in words if w}
+    ok = _reach(text, words)
+    if not ok[-1]:
+        return []
+    ways = {0: [[]]}
+    def go(i):
+        if i not in ways:
+            ways[i] = [way + [w] for w in words
+                       if len(w) <= i and ok[i - len(w)] and text.startswith(w, i - len(w))
+                       for way in go(i - len(w))]
+        return ways[i]
+    return sorted(" ".join(way) for way in go(len(text)))`],
+  ["c", "Shares with a waiting day", "`prices[i]` is the price of a share on day i. You may hold at most one share, buy and sell as often as you like, but after selling you must wait one day before buying again. Write `profit(prices)`: the largest possible profit (0 if nothing is worth it). O(n) time, O(1) memory; the input may be an iterator.", `def profit(prices):
+    prices = list(prices)
+    return sum(max(b - a, 0) for a, b in zip(prices, prices[1:]))`, `assert profit([]) == 0 and profit([5]) == 0
+assert profit([1, 2, 3, 0, 2]) == 3
+assert profit([5, 4, 3]) == 0
+assert profit([1, 5]) == 4
+assert profit([1, 4, 2, 9]) == 8, "waiting: 1 → 9 is better than 3 + …"
+assert profit([6, 1, 3, 2, 4, 7]) == 6
+assert profit(iter([1, 2, 4])) == 3, "an iterator"
+import random
+def slow(p):
+    from functools import cache
+    @cache
+    def go(i, hold):
+        if i >= len(p):
+            return 0
+        if hold:
+            return max(go(i + 1, True), p[i] + go(i + 2, False))
+        return max(go(i + 1, False), go(i + 1, True) - p[i])
+    return go(0, False)
+rng = random.Random(6)
+for _ in range(200):
+    p = [rng.randrange(12) for _ in range(rng.randrange(12))]
+    assert profit(p) == slow(tuple(p)), p
+assert profit(i % 10 for i in range(100_000)) == 80_001`, `def profit(prices):
+    hold, sold, free = float("-inf"), float("-inf"), 0
+    for p in prices:
+        hold, sold, free = max(hold, free - p), hold + p, max(free, sold)
+    return max(sold, free, 0)`],
+],
+/* == end dp-foundations == */
 };
