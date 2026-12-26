@@ -2194,4 +2194,336 @@ else: raise AssertionError("size")`, `def page(items, number, size, orphans=0):
             "first": start + 1 if part else 0, "last": start + len(part)}`],
 ],
 /* == end django-views-urls == */
+/* == django-forms-templates == */
+'django-forms-templates': [
+  ["m", "What are the three tasks of a form?", ["Store, sort, show","Check the input, convert it, and report errors","Lock, write, send","Style, translate, print"], 1, "What comes out is `cleaned_data` with real Python values."],
+  ["m", "When is a form “bound”?", ["When it belongs to a model","When it was rendered","When it was given data, for example `F(request.POST)`","After `save()`"], 2, "Only a bound form can be valid. An empty one always gives `False`."],
+  ["m", "`is_valid()` returned `False`. What does the view do?", ["Raise `Http404`","Redirect to the same page","Create an empty form","Render the same form again"], 3, "It holds the messages and the input. After a redirect both would be gone."],
+  ["m", "From where do the values for your service come?", ["`form.cleaned_data`","`request.POST`","`form.data`","`form.fields`"], 0, "Only there are they checked and converted."],
+  ["m", "A checkbox “newsletter” is not ticked, and the form reports an error. Why?", ["Checkboxes need a widget","A `BooleanField` is compulsory without `required=False`, and the browser does not send an empty box","`False` is not a valid value","The CSRF token is missing"], 1, "Compulsory means here: must be ticked. That fits only for “I accept the terms”."],
+  ["m", "Why is `fields = \"__all__\"` dangerous in a ModelForm?", ["The form gets slow","Django does not allow it","The order of the fields is lost","A visitor may then set any column, also those that are added later"], 3, "An additional `is_staff=on` in the request is enough. List the fields by name."],
+  ["m", "A request contains `paid=on`, but `paid` is not in `Meta.fields`. What happens?", ["`is_valid()` returns `False`","`paid` is set to `True`","It is ignored","A `KeyError`"], 2, "The form only looks at its own fields."],
+  ["m", "What is `save(commit=False)` good for?", ["You get the object and can set values that do not come from the visitor before saving","It checks without saving","It saves without a transaction","It suppresses signals"], 0, "For example `booking.customer = request.user`. Then `save()` and, if needed, `form.save_m2m()`."],
+  ["m", "What must `clean_title()` return?", ["`True` or `False`","The (perhaps changed) value","Nothing","A list of errors"], 1, "If you forget it, the title becomes `None`."],
+  ["m", "A rule compares beginning and end. Where does it belong in the form?", ["Into `clean_starts`","Into the widget","Into `clean()`","Into `__init__`"], 2, "There all fields are available. Read them by `.get()`, since one may have failed."],
+  ["m", "Why does “is a seat still free?” not belong only into the form?", ["Forms may not ask the database","Since the visitor does not see it","`cleaned_data` contains no numbers","Between check and booking somebody else can be quicker"], 3, "The service decides, with a lock or a conditional UPDATE."],
+  ["m", "What does Django do with `{{ name }}` if the name contains `<script>`?", ["It writes `&lt;script&gt;`, and the browser shows the text","It removes the tag","It raises an error","It runs the script in a sandbox"], 0, "Auto-escaping. Only `safe` and `mark_safe` turn it off."],
+  ["m", "Where may `|safe` be used?", ["On comments of visitors","On everything that comes from the database","Only on HTML that you have produced yourself or cleaned","On values in `<script>`"], 2, "Data for scripts go through `json_script`."],
+  ["m", "What happens with `{{ show.tilte }}`, a typing error?", ["`VariableDoesNotExist`","The page gets status 500","“None” is shown","An empty text is shown"], 3, "That is why tests should look for the content."],
+  ["m", "What does `{% extends \"base.html\" %}` do?", ["The page takes the frame of `base.html` and fills its blocks","It copies `base.html` to this place","It loads the filters of `base.html`","It hands the context to `base.html` and ends"], 0, "It must be the first tag of the template."],
+  ["m", "What does `render(request, \"show.html#seats\", ctx)` do in Django 6?", ["It jumps to the anchor `seats` in the browser","It renders only the partial `seats` of this template","It renders the page without `seats`","It looks for the file `show.html#seats`"], 1, "Page and piece use the same lines, ideal for htmx."],
+  ["m", "What does `inline` in `{% partialdef seats inline %}` mean?", ["The CSS is written into the tag","The piece may be used only once","The piece is also shown at the place where it is defined","It is cached"], 2, "Without `inline` it only gets a name there."],
+  ["m", "A POST gives 403 “CSRF verification failed”. What is probably missing?", ["A login","`enctype`","`request.FILES`","`{% csrf_token %}` in the form"], 3, "It proves that the form came from your own page."],
+  ["m", "You arrange the fields by hand. An error from `clean()` is not shown. What have you forgotten?", ["`{{ form.non_field_errors }}`","`{{ form.media }}`","`{% csrf_token %}`","`as_field_group`"], 0, "Errors that belong to no field stand there."],
+  ["m", "What is a good place for the rule “may this user change the booking?”", ["An `{% if %}` in each template","A filter with `safe`","A method in Python with a name, whose result the template asks for","JavaScript"], 2, "Then it is tested once and is the same everywhere."],
+  ["o", `from html import escape
+name = '<b>"Ada" & Ben</b>'
+print(escape(name, quote=False))`, ["<b>\"Ada\" & Ben</b>","&lt;b&gt;\"Ada\" &amp; Ben&lt;/b&gt;","&lt;b&gt;\"Ada\" & Ben&lt;/b&gt;","\"Ada\" & Ben"], 1, "Nothing is removed, the special characters are only written differently."],
+  ["o", `def clean(data):
+    cleaned, errors = {}, {}
+    for key, kind in {"name": str, "seats": int}.items():
+        try: cleaned[key] = kind(data[key].strip())
+        except ValueError: errors[key] = "wrong"
+    return cleaned, errors
+
+print(clean({"name": " Ada ", "seats": "2.5", "paid": "on"}))`, ["({'name': ' Ada '}, {'seats': 'wrong'})","({'name': 'Ada', 'seats': 2}, {})","({'name': 'Ada'}, {'seats': 'wrong', 'paid': 'wrong'})","({'name': 'Ada'}, {'seats': 'wrong'})"], 3, "What is not expected (`paid`) is ignored, and one wrong field does not stop the others."],
+  ["o", `class Show:
+    title = "Hamlet"
+    def free(self): return 3
+
+def look(obj, path):
+    for part in path.split("."):
+        obj = obj.get(part, "") if isinstance(obj, dict) else getattr(obj, part, "")
+        if callable(obj): obj = obj()
+    return obj
+
+print([look({"s": Show()}, p) for p in ("s.title", "s.free", "s.tilte", "x.y.z")])`, ["['Hamlet', 3, '', '']","['Hamlet', 3, None, None]","['Hamlet', '', '', '']","AttributeError"], 0, "Methods are called, and missing names are silently empty: that is how the template language behaves."],
+  ["o", `import re
+base = "<h1>{% block t %}Lantern{% endblock %}</h1>{% block c %}{% endblock %}"
+page = {"c": "Hamlet"}
+print(re.sub(r"{% block (\\w+) %}(.*?){% endblock %}", lambda m: page.get(m[1], m[2]), base))`, ["<h1></h1>Hamlet","<h1>Hamlet</h1>Hamlet","<h1>Lantern</h1>Hamlet","<h1>Lantern</h1>"], 2, "A block that the page does not fill keeps the content of the frame."],
+  ["o", `from urllib.parse import parse_qs
+body = "name=Ada+B&seats=&newsletter_off="
+print(parse_qs(body), "newsletter" in parse_qs(body))`, ["{'name': ['Ada+B'], 'seats': ['']} False","{'name': ['Ada B']} False","{'name': ['Ada B'], 'seats': [''], 'newsletter_off': ['']} False","{'name': 'Ada B'} True"], 1, "Without `keep_blank_values` empty fields are left out, and a box that is not ticked is not sent at all."],
+  ["o", `class Row:
+    def __init__(self): self.title, self.secret = "", False
+def save(data, fields):
+    row = Row()
+    for f in fields: setattr(row, f, data.get(f, getattr(row, f)))
+    return row
+
+data = {"title": "Hamlet", "secret": True}
+print(save(data, ["title"]).secret, save(data, vars(Row())).secret)`, ["True True","False False","False True","True False"], 2, "With all columns the visitor also sets those that were not meant for them."],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django import forms
+class F(forms.Form):
+    seats = forms.IntegerField(min_value=1)
+    news = forms.BooleanField(required=False)
+for form in (F(), F({}), F({"seats": "3"})): print(form.is_valid(), dict(form.errors) and "error", end="; ")`, ["False error; False error; True {};","True {}; False error; True {};","False {}; False error; True {};","False {}; False {}; True {};"], 2, "An unbound form is not valid, but has no errors either. With an empty dict it is bound and checked.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django import forms
+class F(forms.Form):
+    title = forms.CharField(max_length=6)
+    def clean_title(self): self.cleaned_data["title"].upper()
+f = F({"title": " Faust "})
+print(f.is_valid(), f.cleaned_data)`, ["True {'title': 'FAUST'}","True {'title': None}","False {}","True {'title': 'Faust'}"], 1, "`clean_title` returns nothing, so the value is None. The blanks do not count for max_length, they are cut off first.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django import forms
+class Show(models.Model): title = models.CharField(max_length=9); paid = models.BooleanField(default=False)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class F(forms.ModelForm):
+    class Meta: model, fields = Show, ["title"]
+f = F({"title": "Hamlet", "paid": "on"})
+show = f.save(commit=False)
+print(show.title, show.paid, show.pk, Show.objects.count())`, ["Hamlet True 1 1","Hamlet False 1 1","Hamlet True None 0","Hamlet False None 0"], 3, "`paid` is not in the list. And with commit=False nothing has been written yet.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django.template import Context, Template
+t = Template("{% for s in shows %}{{ forloop.counter }}{{ s.title|lower }} {% empty %}none{% endfor %}")
+print(t.render(Context({"shows": [{"title": "Hamlet"}, {"tilte": "Faust"}]})) + t.render(Context({})))`, ["1hamlet 2 none","1hamlet none","0hamlet 1 none","1hamlet 2None none"], 0, "The second title is empty because of the typing error, and a missing list is an empty one.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django.template import Context, Template
+from django.utils.html import format_html
+def r(text, **v): return Template(text).render(Context(v))
+print(r("{{ a }}{{ a|safe }}", a="<i>"), r("{{ a }}", a=format_html("<b>{}</b>", "<i>")))`, ["<i><i> <b><i></b>","&lt;i&gt;<i> &lt;b&gt;&lt;i&gt;&lt;/b&gt;","&lt;i&gt;<i> <b>&lt;i&gt;</b>","&lt;i&gt;&lt;i&gt; <b>&lt;i&gt;</b>"], 2, "`format_html` marks its result as safe, but has escaped the value in it.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django.template import Context, Template
+t = Template("{% partialdef row %}[{{ s }}]{% endpartialdef %}{% for s in all %}{% partial row %}{% endfor %}")
+print(t.render(Context({"all": "ab", "s": "x"})))`, ["[x][a][b]","[a][b]","[x][x]","[][a][b]"], 1, "Without `inline` nothing is shown at the definition. The partial uses the values at the place of use.", {"lib":"Django 6.1"}],
+  ["t", "Explain the way of a form in a Django view, from GET to redirect.", "With GET the view creates an empty form and renders it. With POST it creates the form with request.POST and, if needed, request.FILES. is_valid runs the checks of each field, then clean_field and clean, for ModelForms also the validation of the model and its constraints. If it is valid, I hand cleaned_data to a service and redirect, so that a reload does not send it again. If not, I render the same bound form with status 200, and it shows the messages and the previous input."],
+  ["t", "Where do you put validation rules in a Django project?", "Rules about one value belong into the field or clean_field, rules about several fields into clean. What must always hold, no matter who writes, goes into the model as a constraint, since bulk_create, update and scripts do not see a form. Rules that depend on the current state, such as free seats, are decided in the service within a transaction, and the view puts the exception into the form by add_error. The browser attributes are only comfort and can be bypassed by anybody."],
+  ["t", "What is mass assignment, and how do you avoid it in Django?", "Mass assignment means that a client sets fields it should not set, because the program takes over all values of the request. With a ModelForm it arises from fields set to __all__ or from exclude, which does not know columns that are added later. I list the allowed fields explicitly, use different forms for visitors and staff, and set values such as owner or price in the view or service after save with commit False. A test sends an additional field and checks that it was ignored."],
+  ["t", "How does Django protect against XSS, and where does the protection end?", "Templates escape each value by default, so a script typed by a visitor is shown as text. The protection ends with the filter safe, mark_safe, autoescape off, with attributes without quotation marks, with values written straight into script blocks and with javascript links in href. For HTML built in Python I use format_html, for data in scripts json_script. If visitors may write HTML, I clean it with a library that has a list of allowed tags. A Content Security Policy is the second wall, built in since Django 6.0."],
+  ["t", "Why does the template language allow so little, and what are the consequences?", "It is to keep logic out of the page: no calls with arguments, no assignments, no arbitrary Python. Designers can work with it, and rules stay in tested code. The consequences: I prepare data in the view or the queryset, give rules a name as methods, and write filters or tags for formatting. A disadvantage is that missing names are silently empty, so I test for content. If that is too narrow, Django can also use Jinja2, but the admin and many packages need the built-in language."],
+  ["t", "What are template partials, and what do you use them for?", "Since Django 6.0 partialdef gives a piece of a template a name, partial shows it, and page.html#name in render renders only this piece. I use them for pages in which parts are exchanged without a reload, for example with htmx: the full page and the fragment come from the same lines, so they cannot drift apart, and I need no additional files. Within a page they replace small includes that are used only there. For pieces that several pages share include remains the better choice."],
+  ["t", "How do you handle a service exception such as SoldOut in a form view?", "The form has checked the types and ranges, then the view calls the service in a try block. If the service raises SoldOut, I call form.add_error with None or with the field, and render the same form again. So the visitor sees the message in the same place as every other error, and the input is kept. The check itself stays in the service, because only there it happens in the same transaction as the booking. I catch only the exceptions I know, all others lead to a 500 and to the log."],
+  ["t", "When do you choose server-side templates and when a JavaScript front end?", "Server-side templates fit pages that mostly show data and have some forms: one project, fast first view, simple login, little JavaScript. With htmx and partials many interactions work without a reload. A front end in React or Vue pays off if the page is an application with a lot of state in the browser, such as an editor or a seating plan, or if other clients need the API anyway. The price is a second build, duplicated validation and an API to maintain. Both can be mixed page by page."],
+  ["t", "How do you test forms and templates?", "A form can be tested without a request: I create it with a dictionary and check is_valid, errors and cleaned_data, including empty values, limits and additional fields that must be ignored. Pages I test with the client: assertContains for the important text, assertFormError for messages, and an empty list as well as a full one, since missing names in templates do not raise errors. I add one test with HTML in a name to make sure that it is escaped. Filters are ordinary functions and get their own small tests."],
+  ["t", "What does a ModelForm do in `is_valid()` and `save()`, and what not?", "is_valid checks the form fields, then puts the values onto the instance and calls the validation of the model: clean_fields, clean, uniqueness and constraints, but only for the fields that are part of the form. save writes the instance and then the many-to-many relations; with commit False both are left to me. It does not open a transaction around my further steps, does not lock anything and does not know who the user is. So for actions with rules I use the form only for checking and let a service write."],
+  ["c", "A form class", "Write the class `Form`. Subclasses list `fields = {name: func}`; `func(text)` converts a text or raises `ValueError(message)`. `Form(data)` with `data=None` is unbound. `is_valid()` is `False` for an unbound form, without errors. Otherwise for each field in order: the text (missing = `\"\"`) is stripped; if it is empty and the name is not in `optional` (a set, empty by default), the error is `\"required\"`; if it is empty and optional, the value is `None` without calling `func`. Then `clean_<name>(value)` runs, if there is one, also for `None`, and its result counts. At the end, always, `clean(cleaned)` runs, which does nothing by default and may call `self.add_error(name_or_None, message)`. `errors` is a dict name → list of messages; `add_error` removes the value from `cleaned_data`. `ValueError` from `clean` counts as an error with the key `None`. Several calls of `is_valid` check only once.", `class Form:
+    fields, optional = {}, set()
+    def __init__(self, data=None):
+        self.data, self.errors, self.cleaned_data = data, {}, {}
+    def is_valid(self):
+        for name, func in self.fields.items():
+            self.cleaned_data[name] = func(self.data[name])
+        return True`, `def whole(t):
+    try: return int(t)
+    except ValueError: raise ValueError("no number") from None
+class Swap(Form):
+    fields = {"name": str, "low": whole, "high": whole, "note": str}
+    optional = {"note"}
+    runs = 0
+    def clean_name(self, v):
+        if v == "Macbeth": raise ValueError("bad luck")
+        return v.title()
+    def clean_note(self, v): return v or "–"
+    def clean(self, c):
+        self.runs += 1
+        if c.get("low", 0) > c.get("high", 99): self.add_error("high", "too small")
+        if c.get("name") == "X": raise ValueError("no X")
+f = Swap(); assert f.is_valid() is False and f.errors == {} and f.runs == 0
+f = Swap({"name": " ada ", "low": "1", "high": " 5", "more": "x"})
+assert f.is_valid() is True and f.is_valid() and f.runs == 1
+assert f.cleaned_data == {"name": "Ada", "low": 1, "high": 5, "note": "–"}, f.cleaned_data
+f = Swap({"name": "  ", "low": "x"}); assert not f.is_valid()
+assert f.errors == {"name": ["required"], "low": ["no number"], "high": ["required"]} and f.cleaned_data == {"note": "–"}, f.errors
+f = Swap({"name": "Macbeth", "low": "7", "high": "3"}); assert not f.is_valid() and not f.is_valid()
+assert f.errors == {"name": ["bad luck"], "high": ["too small"]} and f.cleaned_data == {"low": 7, "note": "–"}, f.errors
+f = Swap({"name": "x", "low": "1", "high": "3"}); assert not f.is_valid() and f.errors == {None: ["no X"]}
+f.add_error(None, "second"); assert f.errors[None] == ["no X", "second"] and not f.is_valid()
+g = Swap({"name": "a", "low": "1", "high": "3"}); assert g.is_valid(); g.add_error(None, "sold out"); assert not g.is_valid()
+assert not Swap({}).is_valid() and Swap({}).errors == {}`, `class Form:
+    fields, optional = {}, set()
+
+    def __init__(self, data=None):
+        self.data, self.errors, self.cleaned_data, self._checked = data, {}, {}, False
+
+    def add_error(self, name, message):
+        self.errors.setdefault(name, []).append(message)
+        self.cleaned_data.pop(name, None)
+
+    def is_valid(self):
+        if self.data is None:
+            return False
+        if not self._checked:
+            self._checked = True
+            for name, func in self.fields.items():
+                self._clean_field(name, func)
+            try:
+                self.clean(self.cleaned_data)
+            except ValueError as e:
+                self.add_error(None, str(e))
+        return not self.errors
+
+    def _clean_field(self, name, func):
+        text = (self.data.get(name) or "").strip()
+        try:
+            if not text and name not in self.optional:
+                raise ValueError("required")
+            value = func(text) if text else None
+            check = getattr(self, f"clean_{name}", None)
+            self.cleaned_data[name] = check(value) if check else value
+        except ValueError as e:
+            self.add_error(name, str(e))
+
+    def clean(self, cleaned):
+        pass`],
+  ["c", "A small template engine", "Write `render(text, values)`. It knows `{{ path }}`, `{{ path|filter }}` with the filters `upper`, `length` and `safe` (several one after the other), `{% if path %}…{% else %}…{% endif %}` (`else` may be missing) and `{% for x in path %}…{% empty %}…{% endfor %}` (`empty` may be missing). Blocks may be nested. A path such as `show.title` tries at each point: key of a dictionary, attribute, position in a list (`rows.0`); a callable is called without arguments. If something is missing, the value is `\"\"`. Output is escaped by `html.escape`, unless `safe` was among the filters. In a loop `x` hides an outer name, and only there. In tags there is exactly one blank on each side. An unknown filter, unknown tag or a missing end raises `SyntaxError`.", `import re
+from html import escape
+
+def render(text, values):
+    return re.sub(r"{{ (\\w+) }}", lambda m: escape(str(values[m[1]])), text)`, `class Show:
+    title = "Hamlet & Co"
+    def free(self): return 2
+v = {"show": Show(), "names": ["Ada", "<Ben>"], "d": {"a": {"b": 1}}, "none": [], "x": "outer", "yes": True}
+assert render("{{ show.title }}|{{ show.free }}|{{ names.1 }}|{{ d.a.b }}|{{ nix.a }}|{{ show.tilte }}|{{ names.7 }}|", v) == "Hamlet &amp; Co|2|&lt;Ben&gt;|1||||"
+assert render("{{ names.1|safe }}{{ names.1|upper }}{{ names.1|safe|upper }}{{ names|length }}", v) == "<Ben>&lt;BEN&gt;<BEN>2"
+assert render("{% for x in names %}[{{ x }}]{% endfor %}{{ x }}", v) == "[Ada][&lt;Ben&gt;]outer"
+assert render("{% for x in none %}a{% empty %}no {{ x }}{% endfor %}{% for x in nix %}a{% endfor %}", v) == "no outer"
+assert render("{% if yes %}{% if nix %}1{% else %}2{% endif %}{% else %}3{% endif %}{% if none %}4{% endif %}", v) == "2"
+assert render("{% for r in rows %}{% for c in r %}{{ c }}{% empty %}-{% endfor %};{% endfor %}", {"rows": [[1, 2], [], [3]]}) == "12;-;3;"
+assert render("{% for r in rows %}{% if r %}{{ r }}{% else %}0{% endif %}{% empty %}e{% endfor %}", {"rows": [1, 0]}) == "10"
+assert render("a { b } {{x}} %}", v) == "a { b } {{x}} %}" and render("", {}) == ""
+for bad in ("{{ x|nix }}", "{% if yes %}a", "{% endfor %}", "{% nix %}", "{% if yes %}a{% endfor %}", "{% else %}"):
+    try: render(bad, v)
+    except SyntaxError: pass
+    else: raise AssertionError(bad)`, `import re
+from html import escape
+
+TOKEN = re.compile(r"({{ .+? }}|{% .+? %})", re.S)
+FILTERS = {"upper": lambda v: str(v).upper(), "length": len, "safe": lambda v: v}
+
+def look_up(path, values):
+    for i, part in enumerate(path.split(".")):
+        if isinstance(values, dict) and part in values: values = values[part]
+        elif i and hasattr(values, part): values = getattr(values, part)
+        else:
+            try: values = values[int(part)]
+            except (ValueError, TypeError, LookupError): return ""
+        if callable(values): values = values()
+    return values
+
+def output(expression, values):
+    path, *names = expression.split("|")
+    value = look_up(path, values)
+    for name in names:
+        if name not in FILTERS: raise SyntaxError(f"unknown filter {name}")
+        value = FILTERS[name](value)
+    return str(value) if "safe" in names else escape(str(value))
+
+def parse(tokens, ends=()):
+    nodes = []
+    while tokens:
+        token = tokens.pop(0)
+        if token.startswith("{{ ") and token.endswith(" }}"): nodes.append(("out", token[3:-3]))
+        elif token.startswith("{% ") and token.endswith(" %}"):
+            tag = token[3:-3]
+            if tag in ends: return nodes, tag
+            if m := re.fullmatch(r"if (\\S+)", tag): middle, end, head = "else", "endif", ("if", m[1])
+            elif m := re.fullmatch(r"for (\\w+) in (\\S+)", tag): middle, end, head = "empty", "endfor", ("for", m[2], m[1])
+            else: raise SyntaxError(f"unexpected tag {tag}")
+            body, stop = parse(tokens, (middle, end))
+            other = parse(tokens, (end,))[0] if stop == middle else []
+            nodes.append((*head, body, other))
+        else: nodes.append(("text", token))
+    if ends: raise SyntaxError(f"{ends[-1]} is missing")
+    return nodes, None
+
+def run(nodes, values):
+    out = []
+    for kind, what, *rest in nodes:
+        if kind == "text": out.append(what)
+        elif kind == "out": out.append(output(what, values))
+        elif kind == "if": out.append(run(rest[0] if look_up(what, values) else rest[1], values))
+        else:
+            name, body, other = rest
+            items = list(look_up(what, values))
+            out.extend(run(body, {**values, name: item}) for item in items)
+            if not items: out.append(run(other, values))
+    return "".join(out)
+
+def render(text, values):
+    return run(parse(TOKEN.split(text))[0], values)`],
+  ["c", "Only the allowed fields", "Write `apply(row, data, fields)`. `row` is a dict with the current values of a row, `data` the texts of a request (dict), `fields` a dict of the fields that this visitor may set, name → type (`str`, `int` or `bool`). Return `(changes, ignored, errors)` and leave `row` and `data` unchanged. `changes`: only values that differ from the row. `ignored`: sorted names in `data` that are not allowed. `errors`: name → `\"no number\"`. Rules: a `bool` field is `True` if the name occurs in `data` with a text other than `\"false\"` and `\"0\"`, and `False` if it is missing, for a box without a tick is not sent. A missing `str` or `int` field stays as it is. Texts are stripped. An empty text gives `None` for `int` and `\"\"` for `str`. A field that is allowed but does not exist in `row` raises `KeyError`, whatever the data contain.", `def apply(row, data, fields):
+    row.update(data)
+    return data, [], {}`, `row = {"title": "Hamlet", "seats": 100, "public": True, "paid": False, "note": ""}
+old = dict(row)
+F = {"title": str, "seats": int, "public": bool}
+data = {"title": " Faust ", "seats": "100", "public": "on", "paid": "on", "x": "1"}
+assert apply(row, data, F) == ({"title": "Faust"}, ["paid", "x"], {}) and row == old and data["title"] == " Faust "
+assert apply(row, {"title": "Hamlet"}, F) == ({"public": False}, [], {}), "no tick means False"
+assert apply(row, {"public": "false", "seats": "two"}, F) == ({"public": False}, [], {"seats": "no number"})
+assert apply(row, {"public": "", "seats": "", "title": ""}, F) == ({"seats": None, "title": ""}, [], {})
+assert apply(row, {"seats": " 7 "}, {"seats": int}) == ({"seats": 7}, [], {}) and apply(row, {}, {}) == ({}, [], {})
+assert apply(row, {"public": "0"}, {}) == ({}, ["public"], {})
+got = apply({"n": 1, "b": 1}, {"n": "1", "b": "on"}, {"n": int, "b": bool})
+assert got[0].get("n") is None and got == ({}, [], {}), "1 == True is not a change"
+try: apply(row, {}, {"nix": str})
+except KeyError: pass
+else: raise AssertionError("a field that does not exist is an error of the program")`, `def apply(row, data, fields):
+    if missing := fields.keys() - row.keys():
+        raise KeyError(*sorted(missing))
+    changes, errors = {}, {}
+    for name, kind in fields.items():
+        if kind is bool:
+            value = name in data and data[name].strip() not in ("false", "0")
+        elif name not in data:
+            continue
+        else:
+            value = data[name].strip()
+            if kind is int:
+                try:
+                    value = int(value) if value else None
+                except ValueError:
+                    errors[name] = "no number"
+                    continue
+        if value != row[name]:
+            changes[name] = value
+    return changes, sorted(data.keys() - fields.keys()), errors`],
+],
+/* == end django-forms-templates == */
 };

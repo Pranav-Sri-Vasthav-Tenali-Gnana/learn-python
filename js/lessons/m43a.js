@@ -2158,4 +2158,294 @@ class BookingDetailTest(TestCase):
   cheat: ["`path(\"shows/<int:pk>/\", view, name=\"show-detail\")`: first match wins, special patterns before general ones.","`reverse(\"app:name\", args=[…], query={…})`, `redirect(\"app:name\", pk=…)`, `{% url %}`; class attributes `reverse_lazy`.","View: `@require_POST`, `get_object_or_404`, service, `redirect`. After a POST always a redirect.","`raise Http404`, `raise PermissionDenied` work from anywhere. Input is text: check it.","`as_view()` = function; one object per request; `dispatch` → `get` / `post`; otherwise 405.","Generic: `get_queryset` (own rows only!), `get_context_data`, `form_valid`, `get_success_url`.","`class X(LoginRequiredMixin, ListView)`: mixins on the left. For everything: `LoginRequiredMiddleware`.","`async def` for waiting on others, with ASGI; `aget`, `async for`, `sync_to_async`; never `time.sleep` or `requests`."],
 }),
 /* == end django-views-urls == */
+/* == django-forms-templates == */
+'django-forms-templates': lesson({
+  min: 35,
+  learn: ["Let a form check, convert and report what a visitor types","Derive a form from a model, and name its fields explicitly","Put each rule in the right place: field, clean, model, constraint","Write templates with inheritance, filters and auto-escaping","Use partials for the pieces that are replaced on the page","Avoid the traps: safe, silent errors, logic in the template"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["input","The input","doc","text from outside"],["form","The form","gear","checks and converts"],["model","The model","db","rows and constraints"],["tpl","The template","layers","HTML with gaps"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Never trust the input", h: "What does a visitor really type?", 
+      p: ["The theatre's booking form has a name and a number of seats. In the view stands `seats = int(request.POST[\"seats\"])`. That works until somebody writes “two”, leaves the field empty, orders −3 tickets, or sends a request without a browser and adds a field `paid=on` that was never on the page. Each of these cases is an error 500 or something worse. And if you check everything by hand, each view gets twenty lines of `if`.",
+          "A **form** in Django is a class that describes the allowed input. It does three things: it **checks**, it **converts** text into real Python values, and it **reports** the errors in such a way that the visitor can correct them, with everything still filled in. What comes out of it is `cleaned_data`, and nothing else gets into your service. For the way back there are **templates**: HTML with gaps, in which Django makes foreign text harmless. Both together are this lesson."],
+      c: ["key","Everything from outside is text and may be wrong. A form checks, converts and reports."], on: ["input"], o: {"mem":{"l":"Never trust the input","c":["seats = \"two\", int(request.POST[\"seats\"])","ValueError","500 instead of “Enter a whole number.”"],"hl":[2]}},
+      f: [["input","mem","good","ValueError"]], note: "form = BookingForm(request.POST); if form.is_valid(): services.book(**form.cleaned_data)", m: ["seats = \"two\", int(request.POST[\"seats\"])","ValueError","500 instead of “Enter a whole number.”"], hub: [["rest","validation"]] },
+    { tag: "THEORY", n: "The life of a form", h: "What happens between GET and POST?", 
+      p: ["With a GET you create an empty form, `BookingForm()`, and render it. With a POST you hand over the data, `BookingForm(request.POST)`; the form is now **bound**. `form.is_valid()` starts the check. If it is fine, the values stand in `form.cleaned_data`, converted: `seats` is an `int`, a date is a `date`. If not, `form.errors` contains the messages for each field, and you render the same template with the same form. It shows the messages and keeps what was typed.",
+          "The whole view is nine lines and always looks alike: bound or empty, `is_valid`, call the service, redirect, otherwise render. The two frequent mistakes: somebody creates a fresh form in the error case, so that the messages are gone; or files are missing, since `request.FILES` was not handed over and `enctype=\"multipart/form-data\"` does not stand in the form tag. And the values come from `cleaned_data`, never from `request.POST` again."],
+      c: ["key","Empty at GET, bound at POST. Valid: `cleaned_data` to the service and redirect. Otherwise render the same form."], on: ["form"], o: {"mem":{"l":"The life of a form","c":["seats = \"two\"","is_valid() is False, form.errors[\"seats\"]","the page again, with message and input"],"hl":[2]}},
+      f: [["form","mem","good","is_valid() is False, form.errors[\"seats\"]"]], note: "form = BookingForm(request.POST or None)", m: ["seats = \"two\"","is_valid() is False, form.errors[\"seats\"]","the page again, with message and input"] },
+    { tag: "CONCEPT", n: "Fields", h: "What does a field check?", 
+      p: ["A field is a type with rules: `IntegerField(min_value=1, max_value=10)`, `CharField(max_length=40)`, `EmailField`, `DateField`, `DecimalField`, `ChoiceField(choices=…)`. `ModelChoiceField(queryset=…)` accepts only rows from this queryset, so it is a protection too: limit it to what this visitor may choose. Each field is compulsory unless you write `required=False`. `CharField` cuts off blanks at both ends by itself. The **widget** is only the appearance: a `CharField` with `Textarea`, a date with `DateInput(attrs={\"type\": \"date\"})`.",
+          "The browser helps with `required`, `min` and `max`, which Django writes into the HTML. That is comfort, not security: whoever sends the request with a script does not see these attributes. The check on the server is the one that counts. And one trap of HTML: a checkbox that is not ticked is **not sent at all**. `BooleanField` without `required=False` therefore means “must be ticked”, which is right for the terms and wrong for a newsletter."],
+      c: ["key","Field = check and conversion, widget = appearance. What the browser checks is only comfort."], on: ["form"], o: {"mem":{"l":"Fields","c":["BooleanField for “newsletter”, not ticked","the field is compulsory","“This field is required.” → required=False"],"hl":[2]}},
+      f: [["form","mem","good","the field is compulsory"]], note: "seats = forms.IntegerField(min_value=1, max_value=10)", m: ["BooleanField for “newsletter”, not ticked","the field is compulsory","“This field is required.” → required=False"] },
+    { tag: "THEORY", n: "ModelForm", h: "Do you write every field twice?", 
+      p: ["The model already knows that the title has at most 80 characters and that the seats are a number. A **ModelForm** takes this over: `class Meta: model = Show; fields = [\"title\", \"seats\"]`. Lengths, types, choices and `unique` are checked, and `form.save()` creates the row, or changes the one you handed over by `instance=show`. With `save(commit=False)` you get the object without a query, add what does not come from the visitor, and save it yourself; then `form.save_m2m()` for many-to-many.",
+          "The list `fields` is a safety matter. `fields = \"__all__\"` opens every column, and also each one that will be added next year: `is_staff`, `price`, `paid`. An attacker only has to add the field to the request. That is called **mass assignment**. So name the fields that this visitor may set. `exclude` has the same weakness, since it forgets new columns. What is not in the form is not touched by `save()`, even if it stands in the request."],
+      c: ["key","`fields = [explicit names]`. Whatever is not listed cannot be set from outside."], on: ["model"], o: {"mem":{"l":"ModelForm","c":["POST with title, seats and secret=on; fields = [\"title\", \"seats\"]","secret is ignored","the row keeps secret = False"],"hl":[2]}},
+      f: [["model","mem","good","secret is ignored"]], note: "class Meta: model = Show; fields = [\"title\", \"seats\", \"starts\"]", m: ["POST with title, seats and secret=on; fields = [\"title\", \"seats\"]","secret is ignored","the row keeps secret = False"] },
+    { tag: "CONCEPT", n: "Where does a rule belong?", h: "Field, clean, model or constraint?", 
+      p: ["From small to large. A rule about **one value**: `max_length`, a validator, or `clean_title()`, which must return the value. A rule about **several fields**: `clean()`, there you call `super().clean()` and report by `self.add_error(\"ends\", \"…\")`. In it use `cleaned_data.get(\"starts\")`, since a field that has failed is missing. A rule that holds **always**, whoever writes: into the model, as a constraint. A ModelForm checks constraints before saving and shows their `violation_error_message`.",
+          "A rule about the **world**, “is a seat free?”, belongs into the service with its lock, and not into the form. Between check and booking somebody else may be quicker. Of course the form may show early that an evening is sold out, but the decision falls in `services.book()`. If it raises `SoldOut`, the view writes the message into the form: `form.add_error(None, \"Sold out.\")`, and renders it once more. For the visitor it looks like any other error."],
+      c: ["key","One value: `clean_<field>`. Several: `clean`. Always: a constraint. The world: the service."], on: ["form"], o: {"mem":{"l":"Where does a rule belong?","c":["the form says “2 free”, meanwhile Ben books","services.book raises SoldOut","form.add_error(None, \"Sold out.\")"],"hl":[2]}},
+      f: [["form","mem","good","services.book raises SoldOut"]], note: "def clean(self): data = super().clean(); … self.add_error(\"ends\", \"Ends before it starts.\")", m: ["the form says “2 free”, meanwhile Ben books","services.book raises SoldOut","form.add_error(None, \"Sold out.\")"], hub: [["sql","constraints-keys"]] },
+    { tag: "THEORY", n: "The template language", h: "What may a template do?", 
+      p: ["`{{ show.title }}` puts a value in. The point tries four things in turn: key of a dictionary, attribute, position in a list, and if the result can be called, it is called without arguments. `{% if %}`, `{% for %}` with `{% empty %}`, `{% url %}`, `{% include %}` are tags. Filters change a value: `{{ show.starts|date:\"D, j M, H:i\" }}`, `{{ seats|pluralize }}`, `{{ text|truncatewords:20 }}`, `{{ note|default:\"–\" }}`. That is about all, and it is meant to be little.",
+          "Pages share a frame by **inheritance**. `base.html` contains the head, the navigation and gaps: `{% block content %}{% endblock %}`. Each page begins with `{% extends \"base.html\" %}` and fills the blocks. Small pieces that occur in many pages come in by `{% include \"box_office/_seat.html\" with seat=s only %}`. The folder is `templates/box_office/` within the app, with the name of the app twice, because all apps share one space of names. If two apps have a `list.html`, the first one wins."],
+      c: ["key","Values, tags, filters. `extends` for the frame, `include` for pieces. The folder contains the name of the app."], on: ["tpl"], o: {"mem":{"l":"The template language","c":["{% for s in shows %} … {% empty %} no evenings {% endfor %}","shows is empty","“no evenings”"],"hl":[2]}},
+      f: [["tpl","mem","good","shows is empty"]], note: "{% extends \"base.html\" %}{% block content %} … {% endblock %}", m: ["{% for s in shows %} … {% empty %} no evenings {% endfor %}","shows is empty","“no evenings”"] },
+    { tag: "CONCEPT", n: "Escaping", h: "Why is foreign text harmless?", 
+      p: ["Ben writes into the field “name”: `<script>steal()</script>`. If this text stood in the page as it is, the browser of every visitor would execute it. That is **cross-site scripting**. Django escapes every value: `<` becomes `&lt;`, and the page shows the text instead of running it. You need to do nothing for this. It ends where you switch it off: `{{ text|safe }}`, `mark_safe(…)` or `{% autoescape off %}`. A text that a human being has typed must never go through there.",
+          "If you build HTML in Python, use `format_html(\"<b>{}</b>\", name)`: it escapes the values and leaves the frame. Data for JavaScript go into the page by `{{ data|json_script:\"show-data\" }}`, not by writing `{{ }}` between script tags, since other rules hold there. Attributes always in quotation marks. As a second wall Django 6.0 brings a **Content Security Policy**: `SECURE_CSP` in the settings and a middleware, and the browser runs only scripts that you have allowed."],
+      c: ["key","Django escapes everything. `safe` only for text that you have written yourself."], on: ["tpl"], o: {"mem":{"l":"Escaping","c":["name = <script>…, {{ name }}","&lt;script&gt;","the text is shown, not run"],"hl":[2]}},
+      f: [["tpl","mem","good","&lt;script&gt;"]], note: "format_html(\"<b>{}</b>\", booking.name)", m: ["name = <script>…, {{ name }}","&lt;script&gt;","the text is shown, not run"], hub: [["rest","injection"]] },
+    { tag: "CONCEPT", n: "Rendering a form", h: "How does the form get onto the page?", 
+      p: ["`{{ form }}` writes all fields, with label, help text and messages. For the first version that is enough. Later you want to arrange them, and since Django 5.0 a field has a method for it: `{{ form.name.as_field_group }}` writes label, messages, help text and widget of one field together. How that looks is decided by one template, `django/forms/field.html`, which you can replace for the whole project. So the arrangement stands in the page and the appearance in one place. Never write `<input>` by hand: name, value, `maxlength` and the connection to the error message would be missing.",
+          "Around it you write yourself: `<form method=\"post\">`, `{% csrf_token %}`, the button. Without the token the answer to a POST is 403, for a foreign page could send the form in the name of your visitor. Errors that belong to no field, from `clean()` or a constraint, are in `form.non_field_errors`; if you arrange the fields yourself, do not forget them, otherwise the page comes back without any explanation. Several equal forms at once, such as five guests, are a **formset**."],
+      c: ["key","`as_field_group` per field, one template for the look. `{% csrf_token %}` and `non_field_errors` by hand."], on: ["tpl"], o: {"mem":{"l":"Rendering a form","c":["fields arranged by hand, clean() reports an error","non_field_errors is missing in the template","the page comes back without a word"],"hl":[2]}},
+      f: [["tpl","mem","good","non_field_errors is missing in the template"]], note: "<form method=\"post\">{% csrf_token %}{{ form.non_field_errors }}{{ form.name.as_field_group }}…", m: ["fields arranged by hand, clean() reports an error","non_field_errors is missing in the template","the page comes back without a word"] },
+    { tag: "VERSION", n: "Partials", h: "How do you replace only one row?", v: "Django 6.0", 
+      p: ["Somebody presses “book”, and only the row with the free seats should change, not the whole page. Libraries such as htmx fetch a piece of HTML for this and put it in. Until now this piece needed a file of its own, away from the page it belongs to. Since Django 6.0 there are **partials**: `{% partialdef seats inline %} … {% endpartialdef %}` gives a piece of a template a name. With `inline` it is also shown right there. `{% partial seats %}` shows it once more elsewhere.",
+          "The point is the third way: `render(request, \"box_office/show.html#seats\", context)` renders **only** this piece. So the view for the whole page and the view for the row use the same lines, and they cannot drift apart. No separate files, no JSON, no second description of the HTML in JavaScript. For many pages with a little movement that is enough, and a large front end is not needed. Before 6.0 the package django-template-partials did the same."],
+      c: ["key","`{% partialdef name %}` names a piece, `\"page.html#name\"` renders it alone."], on: ["tpl"], o: {"mem":{"l":"Partials","c":["hx-post to /shows/7/book/","render(request, \"show.html#seats\", …)","one row of HTML is exchanged"],"hl":[2]}},
+      f: [["tpl","mem","good","render(request, \"show.html#seats\", …)"]], note: "{% partialdef seats inline %}<b>{{ show.free }} free</b>{% endpartialdef %}", m: ["hx-post to /shows/7/book/","render(request, \"show.html#seats\", …)","one row of HTML is exchanged"] },
+    { tag: "PROBLEM", n: "Silent errors", h: "Why is the place empty?", 
+      p: ["You have written `{{ show.tilte }}`, and the page shows nothing. No error, no line in the log. In templates a missing name is an **empty text**. The same with `{% if show.sold_out %}` when the attribute is called `is_sold_out`: the condition is simply false, and the warning never appears. That is meant to keep a page alive, but it hides typing errors for months. `{% include %}` of a missing template, however, does raise an error, and so does an unknown filter.",
+          "What helps: tests that look for the important text with `assertContains`, not only for status 200. During development `string_if_invalid` in the options of the templates, for instance `\"!! %s !!\"`, shows the places; not in production, as the admin relies on the silence. Look at the page with an empty list, with one row and with a very long title. And give a value a default only if its absence is normal, otherwise you hide the next error."],
+      c: ["warn","A missing name in a template is an empty text, a wrong condition is false. Test for the content."], bad: ["tpl"], o: {"mem":{"l":"Silent errors","c":["{{ show.tilte }}","\"\"","the page has status 200 and no title"],"hl":[2]}},
+      f: [["tpl","mem","bad","\"\""]], note: "self.assertContains(response, \"Hamlet\")", m: ["{{ show.tilte }}","\"\"","the page has status 200 and no title"] },
+    { tag: "PROBLEM", n: "Logic in the template", h: "How much may stand in there?", 
+      p: ["A template can call methods without arguments, loop and compare. So over time things creep in: `{% if user.is_staff or show.customer == user and not show.is_over %}`, in three pages, each a little different. Rules in the template cannot be tested alone, they are easily forgotten, and each `{{ show.bookings.count }}` in a loop is a query. If a rule has a name, it belongs into Python: `show.can_be_changed_by(user)`, calculated in the view and handed over.",
+          "For your own small conversions there are **filters** and **tags** in `templatetags/box_office.py`: `@register.filter def euro(value)`, or `@register.simple_tag` with several arguments. Load them by `{% load box_office %}`. They are ordinary functions and easily tested. Methods that change something get `alters_data = True`, then a template cannot call them by accident; `delete` and `save` of the models have it already. And if you prefer more freedom, Django can also use Jinja2, but the admin remains with its own language."],
+      c: ["warn","Rules belong into Python, with a name. The template asks only for the result."], bad: ["tpl"], o: {"mem":{"l":"Logic in the template","c":["the same condition in three templates","one is forgotten at the change","show.can_be_changed_by(user) in one place"],"hl":[2]}},
+      f: [["tpl","mem","bad","one is forgotten at the change"]], note: "@register.filter def euro(value): return f\"{value:.2f} €\"", m: ["the same condition in three templates","one is forgotten at the change","show.can_be_changed_by(user) in one place"] },
+    { tag: "TRADE-OFF", n: "Which tool?", h: "Templates, a form, or a JavaScript front end?", 
+      p: ["Take Django **forms** wherever text comes from outside, even without HTML: an import from CSV, the parameters of a search, `SearchForm(request.GET)`. They check and convert just as well there. For JSON with nested data the serializers of the REST framework or Pydantic are better suited, and they come in the second Django module. Take **templates** if the page mostly shows and has a few forms: it is quick, search engines read it, and there is only one application to operate.",
+          "With partials and htmx you also get by for lists that filter themselves, for buttons without a reload, for dialogs. A front end in React or Vue is worth it if the page is rather a program: a seating plan that several people draw on, an editor, much state in the browser. The price is a second project with its own checks, its own build and an API between them. Many teams begin there and would have been finished with templates. You can also mix, one page at a time."],
+      c: ["key","Forms for every input from outside. Templates by default, a JavaScript front end when the page is a program."], on: ["tpl"], o: {"mem":{"l":"Which tool?","c":["a search with 4 filters","SearchForm(request.GET) + \"list.html#rows\"","no JavaScript project needed"],"hl":[2]}},
+      f: [["tpl","mem","good","SearchForm(request.GET) + \"list.html#rows\""]], note: "form = SearchForm(request.GET); if form.is_valid(): shows = shows.filter(…)", m: ["a search with 4 filters","SearchForm(request.GET) + \"list.html#rows\"","no JavaScript project needed"] },
+    { tag: "RECAP", n: "From text to row and back", h: "What do you take along?", 
+      p: ["A form is bound to the data, `is_valid()` checks, `cleaned_data` contains real values, and in the error case the same form is rendered again. A ModelForm takes types and constraints from the model, with an explicit list of fields. Rules about the world remain in the service. Templates inherit from a frame, escape everything, and swallow typing errors, so tests look for content. Partials render a piece of a page alone.",
+          "The visitors of the Lantern Theatre can now book: the form checks name and seats, the service decides, the page answers, and foreign text stays text. What is missing is the other side. Somebody in the office wants to enter new plays, correct a booking and search for a name on the phone. For this you will not write a single form of your own. The admin does it, and the last lesson shows how far it goes and where it ends."],
+      c: ["key","Text → form → cleaned_data → service → template. Escaped by default."], on: ["form"], o: {"mem":{"l":"From text to row and back","c":["“ hamlet ”, “10”","strip, int, clean, constraints","Show(title=\"Hamlet\", seats=10)"],"hl":[2]}},
+      f: [["form","mem","good","strip, int, clean, constraints"]], note: "form.is_valid() and services.book(show.pk, **form.cleaned_data)", m: ["“ hamlet ”, “10”","strip, int, clean, constraints","Show(title=\"Hamlet\", seats=10)"],
+      table: [["A rule about","Belongs into","Example"],["one value","field, clean_<name>","1 to 10 seats"],["several fields","clean()","ends after starts"],["always, whoever writes","constraint of the model","sold ≤ seats"],["the world right now","service","is a seat free?"],["the appearance","widget, field template","date picker"]] },
+  ],
+  code: { title: 'PYTHON', name: "booking_form.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django import forms
+from django.core.exceptions import ImproperlyConfigured
+from django.db.models import F, Q
+
+class Show(models.Model):
+    title = models.CharField(max_length=12)
+    seats = models.PositiveIntegerField()
+    sold = models.PositiveIntegerField(default=0)
+    secret = models.BooleanField(default=False)
+    class Meta: constraints = [models.CheckConstraint(condition=Q(sold__lte=F("seats")), name="not_oversold",
+                                                      violation_error_message="More sold than there are seats.")]
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class ShowForm(forms.ModelForm):
+    class Meta: model, fields = Show, ["title", "seats", "sold"]      # secret is not in the list
+    def clean_title(self):                                            # one value: must return it
+        title = self.cleaned_data["title"].title()
+        if title == "Macbeth": raise forms.ValidationError("Nobody says this name in a theatre.")
+        return title
+    def clean(self):                                                  # several fields
+        data = super().clean()
+        if data.get("title") == "Hamlet" and data.get("seats", 50) < 50: self.add_error("seats", "Hamlet needs at least 50.")
+        return data
+
+def send(**data):
+    form = ShowForm(data)
+    if form.is_valid(): print("valid  ", form.cleaned_data, "→ secret:", form.save().secret)
+    else: print("invalid", {k: v[0] for k, v in form.errors.items()})
+
+send(title="  hamlet ", seats="100", sold="0", secret="on")
+send(title="", seats="two", sold="0")
+send(title="macbeth", seats="-5", sold="0")
+send(title="The Tempest in full length", seats="10", sold="0")
+send(title="hamlet", seats="10", sold="0")
+send(title="faust", seats="10", sold="11")
+
+show = Show.objects.get()
+form = ShowForm({"title": "Hamlet", "seats": "120", "sold": "0"}, instance=show)
+print("changed:", form.changed_data, "| rows:", (form.save(), Show.objects.count())[1], "| seats:", Show.objects.get().seats)
+
+class GuestForm(forms.Form):                                          # without a model
+    name = forms.CharField(max_length=20)
+    seats = forms.IntegerField(min_value=1, max_value=10, initial=2)
+    day = forms.DateField()
+    newsletter = forms.BooleanField(required=False)
+form = GuestForm({"name": " Ada ", "seats": "3", "day": "2027-01-15"})
+print(form.is_valid(), form.cleaned_data)
+print(GuestForm()["seats"])
+try:
+    class Careless(forms.ModelForm):
+        class Meta: model = Show
+except ImproperlyConfigured as e: print("ImproperlyConfigured:", str(e)[:52], "…")`, out: `valid   {'title': 'Hamlet', 'seats': 100, 'sold': 0} → secret: False
+invalid {'title': 'This field is required.', 'seats': 'Enter a whole number.'}
+invalid {'title': 'Nobody says this name in a theatre.', 'seats': 'Ensure this value is greater than or equal to 0.'}
+invalid {'title': 'Ensure this value has at most 12 characters (it has 26).'}
+invalid {'seats': 'Hamlet needs at least 50.'}
+invalid {'__all__': 'More sold than there are seats.'}
+changed: ['seats'] | rows: 1 | seats: 120
+True {'name': 'Ada', 'seats': 3, 'day': datetime.date(2027, 1, 15), 'newsletter': False}
+<input type="number" name="seats" value="2" min="1" max="10" required id="id_seats">
+ImproperlyConfigured: Creating a ModelForm without either the 'fields' att …
+` },
+  codes: [{ title: 'PYTHON', name: "templates.py", lib: "Django 6.1", src: `import django
+from types import SimpleNamespace as Obj
+from django.conf import settings
+from django.template import Library, TemplateDoesNotExist, engines
+from django.template.loader import render_to_string
+from django.utils.html import format_html
+
+PAGES = {
+    "base.html": "<h1>{% block title %}Lantern{% endblock %}</h1>{% block content %}{% endblock %}",
+    "show.html": """{% extends "base.html" %}{% load theatre %}{% block title %}{{ block.super }}: {{ show.title }}{% endblock %}
+{% block content %}{% partialdef seats inline %}<b id="seats">{{ show.free }} seat{{ show.free|pluralize }} free</b>{% endpartialdef %}
+{{ show.price|euro }}, {{ show.note|default:"no note" }}
+{% for b in bookings %}{{ forloop.counter }}. {{ b.name }}
+{% empty %}no bookings
+{% endfor %}{% endblock %}""",
+}
+register = Library()
+@register.filter
+def euro(value): return f"{value:.2f} €"
+
+settings.configure(TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates", "OPTIONS": {
+    "loaders": [("django.template.loaders.locmem.Loader", PAGES)], "libraries": {"theatre": __name__}}}])
+django.setup()
+
+show = Obj(title="Hamlet & Co", free=1, price=20)
+print(render_to_string("show.html", {"show": show, "bookings": [{"name": "Ada"}, {"name": "<script>steal()</script>"}]}))
+print("only the piece: ", render_to_string("show.html#seats", {"show": Obj(free=0)}))
+
+def quick(text, **values): return engines["django"].from_string(text).render(values)
+print("typing error:   ", repr(quick("{{ show.tilte }}{% if show.sold_uot %}sold out{% endif %}", show=show)))
+print("dict, list, call:", quick("{{ d.a }} {{ l.1 }} {{ name.upper }}", d={"a": 1}, l=[5, 6], name="ada"))
+print("safe is not safe:", quick("{{ name|safe }}", name="<b>Ben</b>"), "| format_html:", format_html("<b>{}</b>", "<Ben>"))
+print(quick("{{ d|json_script:'show' }}", d={"title": "</script>"}))
+try: render_to_string("shwo.html")
+except TemplateDoesNotExist as e: print("TemplateDoesNotExist:", e)`, out: `<h1>Lantern: Hamlet &amp; Co</h1><b id="seats">1 seat free</b>
+20.00 €, no note
+1. Ada
+2. &lt;script&gt;steal()&lt;/script&gt;
+
+only the piece:  <b id="seats">0 seats free</b>
+typing error:    ''
+dict, list, call: 1 6 ADA
+safe is not safe: <b>Ben</b> | format_html: <b>&lt;Ben&gt;</b>
+<script id="show" type="application/json">{"title": "\\u003C/script\\u003E"}</script>
+TemplateDoesNotExist: shwo.html
+` }, { title: 'PYTHON', name: "mini_forms.py", src: `# A form and a template engine by hand (standard library, runs in the browser)
+import re
+from html import escape
+
+class Error(Exception): pass
+class Field:
+    def __init__(self, required=True): self.required = required
+    def convert(self, text): return text
+    def clean(self, text):
+        text = (text or "").strip()
+        if not text:
+            if self.required: raise Error("This field is required.")
+            return None
+        return self.convert(text)
+class Text(Field):
+    def __init__(self, longest, **kw): super().__init__(**kw); self.longest = longest
+    def convert(self, text):
+        if len(text) > self.longest: raise Error(f"At most {self.longest} characters.")
+        return text
+class Whole(Field):
+    def __init__(self, low, high, **kw): super().__init__(**kw); self.low, self.high = low, high
+    def convert(self, text):
+        try: n = int(text)
+        except ValueError: raise Error("Enter a whole number.") from None
+        if not self.low <= n <= self.high: raise Error(f"Between {self.low} and {self.high}.")
+        return n
+
+class Form:
+    def __init_subclass__(cls): cls.fields = {k: v for k, v in vars(cls).items() if isinstance(v, Field)}
+    def __init__(self, data): self.data, self.errors, self.cleaned = data, {}, {}
+    def is_valid(self):
+        for name, field in self.fields.items():
+            try:
+                self.cleaned[name] = field.clean(self.data.get(name))
+                if check := getattr(self, f"clean_{name}", None): self.cleaned[name] = check(self.cleaned[name])
+            except Error as e: self.errors[name] = str(e); self.cleaned.pop(name, None)
+        return not self.errors
+
+def look_up(path, values):
+    for part in path.split("."):                                         # a missing name is an empty text
+        values = values.get(part, "") if isinstance(values, dict) else getattr(values, part, "")
+    return values
+def render(template, **values):
+    def loop(m): return "".join(render(m[3], **values, **{m[1]: v}) for v in look_up(m[2], values))
+    template = re.sub(r"{% for (\\w+) in ([\\w.]+) %}(.*?){% endfor %}", loop, template, flags=re.S)
+    return re.sub(r"{{ ([\\w.]+)(\\|safe)? }}", lambda m: (str if m[2] else escape)(str(look_up(m[1], values))), template)
+
+class Booking(Form):
+    name, seats, note = Text(12), Whole(1, 10), Text(40, required=False)
+    def clean_name(self, name): return name.title()
+
+for data in ({"name": " ada ", "seats": "2", "paid": "on"}, {"name": "", "seats": "two"}, {"name": "Ben the Magnificent", "seats": "99"}):
+    form = Booking(data)
+    print("valid" if form.is_valid() else "invalid", form.cleaned, form.errors)
+print(render("<ul>{% for b in bookings %}<li>{{ b.name }}: {{ b.seats }}{{ b.tilte }}</li>{% endfor %}</ul>", bookings=[{"name": "<Ada>", "seats": 2}, {"name": "Ben", "seats": 1}]))`, out: `valid {'name': 'Ada', 'seats': 2, 'note': None} {}
+invalid {'note': None} {'name': 'This field is required.', 'seats': 'Enter a whole number.'}
+invalid {'note': None} {'name': 'At most 12 characters.', 'seats': 'Between 1 and 10.'}
+<ul><li>&lt;Ada&gt;: 2</li><li>Ben: 1</li></ul>
+` }, { title: 'PYTHON', name: "book_show.py", norun: true, src: `# box_office/forms.py
+class BookingForm(forms.Form):
+    seats = forms.IntegerField(min_value=1, max_value=10, initial=2)
+    note = forms.CharField(max_length=200, required=False, widget=forms.Textarea(attrs={"rows": 2}))
+
+# box_office/views.py: one view for the page and for the piece (htmx sends the header HX-Request)
+@login_required
+def show_detail(request, pk):
+    show = get_object_or_404(Show.objects.for_programme(), pk=pk)
+    form = BookingForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            booking = services.book(show.pk, customer=request.user, **form.cleaned_data)
+        except SoldOut:
+            form.add_error(None, "Not enough seats are left.")            # looks like any other error
+        else:
+            return redirect(booking)
+    piece = "#booking" if request.headers.get("HX-Request") else ""
+    return render(request, f"box_office/show_detail.html{piece}", {"show": show, "form": form})
+
+# templates/box_office/show_detail.html
+"""
+{% extends "base.html" %}
+{% block content %}
+  <h1>{{ show.play.title }}</h1>
+  <p>{{ show.starts|date:"l, j F, H:i" }}, {{ show.room.name }}</p>
+  {% partialdef booking inline %}
+    <form method="post" hx-post="{% url 'box_office:show-detail' show.pk %}" hx-swap="outerHTML">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {{ form.seats.as_field_group }}
+      {{ form.note.as_field_group }}
+      <button>Book</button>
+    </form>
+  {% endpartialdef %}
+{% endblock %}
+"""` }],
+  quiz: [["is_valid() returned False. What do you render?",["A new, empty form","The same bound form","request.POST"],1,"It contains the messages and what the visitor typed."],["Why not fields = '__all__' in a ModelForm?",["It is slower","Each column, also a future one, can then be set from outside","It does not work with constraints"],1,"Mass assignment: name exactly the fields that this visitor may set."],["{{ show.tilte }} with a typing error. What happens?",["TemplateSyntaxError","An empty text","The name is shown"],1,"Missing names are silent. So test the content of the page."]],
+  cheat: ["`form = F(request.POST or None)`; `if form.is_valid():` service with `cleaned_data`, `redirect`; otherwise render the same form.","ModelForm: `Meta.model`, `Meta.fields = [names]`, never `\"__all__\"`; `instance=obj` to change; `save(commit=False)`.","One value: `clean_<field>` (return it!). Several: `clean` + `add_error`. Always: constraint. The world: service.","Checkbox: `BooleanField(required=False)`. Upload: `request.FILES` and `enctype=\"multipart/form-data\"`.","Page: `<form method=\"post\">{% csrf_token %}{{ form.non_field_errors }}{{ form.name.as_field_group }}`.","Templates: `extends`/`block`, `include`, filters; missing names are empty; everything is escaped. `safe` never for foreign text.","Partials (6.0): `{% partialdef x inline %}…{% endpartialdef %}`, `render(request, \"page.html#x\", …)`.","JavaScript data: `{{ data|json_script:\"id\" }}`. HTML in Python: `format_html(\"<b>{}</b>\", name)`."],
+}),
+/* == end django-forms-templates == */
 };
