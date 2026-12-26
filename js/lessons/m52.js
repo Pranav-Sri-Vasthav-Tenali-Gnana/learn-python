@@ -848,4 +848,324 @@ def new_order(user, day, number, total: Decimal):
   cheat: ["Look: `generate_presigned_url(\"get_object\", Params={...}, ExpiresIn=300)`: calculated, short-lived, whoever has it may use it.","Upload: `generate_presigned_post` with `[\"content-length-range\", 1, 20_000_000]`. Check the file afterwards.","Large files: `upload_file` splits by itself. Lifecycle rule `AbortIncompleteMultipartUpload` in every bucket.","S3 conditions: `IfNoneMatch=\"*\"` (new), `IfMatch=etag` (unchanged). 412: read again, repeat.","DynamoDB: questions first. `get_item` and `query` on one PK are cheap, `scan` reads everything, filters save nothing.","`Decimal(\"12.90\")`, `#name`, `:value`. New only: `attribute_not_exists(PK)`.","`SET stock = stock - :n` with `ConditionExpression=\"stock >= :n\"`: check and change in one step.","Other questions: GSI, sparse if possible. After batches look at `UnprocessedItems`. PK with many values."],
 }),
 /* == end s3-dynamodb-python == */
+/* == sqs-eventbridge-python == */
+'sqs-eventbridge-python': lesson({
+  min: 38,
+  learn: ["Explain what happens to a message between receiving and deleting","Choose the visibility timeout and extend it for long work","Report single failures of a batch instead of repeating all of it","Make a consumer idempotent with a key and a table","Distribute an event with SNS or EventBridge","Decide between standard and FIFO, SQS, SNS and EventBridge"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["shop","The shop","server","order 81 is paid"],["bus","The distributor","globe","SNS or EventBridge"],["q","The queue","inbox","SQS, one per receiver"],["work","The worker","gear","printing, billing, shipping"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One order, three jobs", h: "What if the workshop is just being restarted?", 
+      p: ["Anna has paid for order 81. Now the workshop has to print, the office has to write a bill, and the shipping has to reserve a parcel. The shop could call all three one after another. But then Anna waits for three answers, and if the workshop is just being restarted, her whole order fails, although she has paid. If the shop catches the error and goes on, nobody ever prints. And next month a fourth receiver wants to know about orders too, and the shop must be changed again.",
+          "Between them belongs something that **keeps** the message until the receiver has time. AWS has three services for it. **SQS** is a queue: a message waits until one worker has done it. **SNS** is a loudspeaker: one message goes to many receivers at once. **EventBridge** is a switchboard: rules look into the event and decide where it goes. They are used together, and all of them share one property that your Python code has to deal with: a message can come twice."],
+      c: ["key","SQS keeps, SNS spreads, EventBridge sorts by content. And each of them can deliver twice."], on: ["shop"], o: {"mem":{"l":"One order, three jobs","c":["order 81, the workshop is down for five minutes","direct call: error, queue: the message waits","printed five minutes later"],"hl":[2]}},
+      f: [["shop","mem","good","direct call: error, queue: the message waits"]], note: "shop → EventBridge / SNS → one queue per receiver → worker", m: ["order 81, the workshop is down for five minutes","direct call: error, queue: the message waits","printed five minutes later"], hub: [["java","aws-messaging"]] },
+    { tag: "THEORY", n: "Receive and delete", h: "Why is a message not gone after reading?", 
+      p: ["A worker calls `receive_message`. SQS does not remove the message, it only makes it **invisible** for the others, 30 seconds by default. Along with it comes a `ReceiptHandle`, a kind of ticket. When the work is done, the worker calls `delete_message` with this ticket, and only then the message is gone. If the worker crashes in the middle, nobody deletes. The time runs out, the message becomes visible again, and another worker takes it. So nothing gets lost, without anybody noticing the crash.",
+          "This explains the order in which you write it: receive, work, **then** delete. Whoever deletes first loses the message in a crash. Whoever forgets to delete does the work again every 30 seconds. The ticket belongs to this one delivery: if the message has been handed out again in the meantime, the old one is worth nothing. By the way, a queue is not called by anybody. Your worker asks, or Lambda asks for you and calls your function with a batch."],
+      c: ["key","Receive makes it invisible, delete makes it gone. In between a crash is harmless."], on: ["q"], o: {"mem":{"l":"Receive and delete","c":["the worker crashes after 10 s, visibility 30 s","nobody deletes","after 30 s another worker receives it"],"hl":[2]}},
+      f: [["q","mem","good","nobody deletes"]], note: "receive_message → do the work → delete_message(ReceiptHandle=…)", m: ["the worker crashes after 10 s, visibility 30 s","nobody deletes","after 30 s another worker receives it"] },
+    { tag: "CONCEPT", n: "Asking politely", h: "How often should a worker ask?", 
+      p: ["An empty queue answers at once with nothing. A loop without a pause therefore makes many requests per second, day and night, and you pay for each. With **long polling** the question waits at the queue: `WaitTimeSeconds=20` holds the connection open for up to 20 seconds and answers as soon as something arrives. So it is cheaper *and* quicker than asking every second. There is no reason for the default 0, so set the 20 at the queue itself as well.",
+          "Take several at once: `MaxNumberOfMessages=10` is the maximum, and `delete_message_batch` and `send_message_batch` take ten too. A batch counts as one request (each 64 KB of it). But a batch call can succeed in part: the answer contains `Successful` and `Failed`, and the status is 200 in both cases. So look at `Failed`. In the answer to receiving, the key `Messages` is missing if there is none, as you know it from S3, so write `.get(\"Messages\", [])`. And the read timeout of your client must be longer than 20 seconds."],
+      c: ["key","`WaitTimeSeconds=20` and batches of ten. After each batch call look at `Failed`."], on: ["work"], o: {"mem":{"l":"Asking politely","c":["empty queue, asked without a pause","86,400 requests per day at one per second, long polling: 4,320","the same speed for a twentieth of the price"],"hl":[2]}},
+      f: [["work","mem","good","86,400 requests per day at one per second, long polling: 4,320"]], note: "sqs.receive_message(QueueUrl=URL, MaxNumberOfMessages=10, WaitTimeSeconds=20)", m: ["empty queue, asked without a pause","86,400 requests per day at one per second, long polling: 4,320","the same speed for a twentieth of the price"] },
+    { tag: "PROBLEM", n: "Twice", h: "Why does Anna get two bills?", 
+      p: ["The office worker writes the bill, sends it, and crashes before `delete_message`. After 30 seconds the message comes back, and Anna gets a second bill. Or the work took 40 seconds for once: after 30 a second worker received the same message, and both write. Or nothing at all went wrong, and SQS delivered twice, since it stores each message on several machines and one of them missed the deletion. Standard queues promise **at least once**, and nothing more.",
+          "You cannot prevent this from outside. Even a perfect queue could not know whether the worker had sent the bill before it crashed. So the *work* must be such that a second time does no harm. That is called **idempotent**. Some things are so by nature: “set the state to paid” or “write the preview to this key”. Others are not: “send a mail”, “add 10”, “create a parcel”. Those need a memory of what has been done, and the next step shows how it is built."],
+      c: ["warn","At least once means: sometimes twice. The queue cannot prevent it, only your code can."], bad: ["work"], o: {"mem":{"l":"Twice","c":["bill sent, crash before the deletion","the message becomes visible again","the second bill"],"hl":[2]}},
+      f: [["work","mem","bad","the message becomes visible again"]], note: "idempotent(f): f(x) twice has the same effect as once", m: ["bill sent, crash before the deletion","the message becomes visible again","the second bill"] },
+    { tag: "SOLUTION", n: "The memory", h: "How does the worker know that it is done?", 
+      p: ["Each order has a key that is the same in both deliveries. Take one from the **content**, such as `bill#81`, and not the `MessageId`, because if the shop itself sends the order twice, there are two message ids. Before working, the worker writes this key into a table with the condition “only if it does not exist”. If that succeeds, it is the first and works. If not, it looks at the entry: *done* means skip and delete, *in progress* means another one is just at it, so leave the message alone for now.",
+          "Here is the delicate point: the worker can crash after writing the key. Then “in progress” would stand there for ever, and nobody would write the bill. So this entry gets an expiry time a little longer than the work takes. With the result “done” it is kept for some days. If the work itself is a change in the same database, it is easier: put the key and the change into **one transaction**. `@idempotent_function` of Powertools does exactly this with a DynamoDB table."],
+      c: ["key","A key from the content, written under a condition; in progress with a short expiry, done with a long one."], on: ["work"], o: {"mem":{"l":"The memory","c":["order 81 comes twice","put bill#81 if it does not exist","the second delivery is skipped"],"hl":[2]}},
+      f: [["work","mem","good","put bill#81 if it does not exist"]], note: "table.put_item(Item={\"PK\": \"bill#81\", \"state\": \"busy\", …}, ConditionExpression=\"attribute_not_exists(PK) OR expires < :now\")", m: ["order 81 comes twice","put bill#81 if it does not exist","the second delivery is skipped"] },
+    { tag: "CONCEPT", n: "How long invisible?", h: "What if the work takes longer?", 
+      p: ["The **visibility timeout** is a bet on how long the work takes. Too short: a second worker begins while the first is still busy. Too long: after a crash everybody waits for a long time until the message comes back. Choose it a good deal longer than the slowest normal run, for example two minutes for a print job of 20 seconds. If Lambda reads the queue, AWS recommends at least six times the time limit of the function. The upper limit is 12 hours.",
+          "If the duration varies strongly, extend while working: `change_message_visibility(…, VisibilityTimeout=60)` every 30 seconds, like a heartbeat from a second thread. As long as the worker lives, the message stays hidden; if it dies, it comes back within a minute. The same call with `0` returns a message at once, and with a growing number you build pauses between attempts, because SQS itself knows no backoff. With batches of ten remember that the clock runs for **all** from receiving on, also for the tenth, which has to wait for nine others."],
+      c: ["key","Longer than the slowest normal run. For uncertain durations a heartbeat with `change_message_visibility`."], on: ["q"], o: {"mem":{"l":"How long invisible?","c":["10 messages of 20 s each, visibility 60 s","the fourth begins at 60 s","from here on others receive them as well"],"hl":[2]}},
+      f: [["q","mem","good","the fourth begins at 60 s"]], note: "sqs.change_message_visibility(QueueUrl=URL, ReceiptHandle=handle, VisibilityTimeout=60)", m: ["10 messages of 20 s each, visibility 60 s","the fourth begins at 60 s","from here on others receive them as well"] },
+    { tag: "PROBLEM", n: "Poison", h: "What does one broken message do?", 
+      p: ["Order 82 has no address, because of a bug in the shop. The worker raises a `KeyError`, the message comes back, the worker raises again, every 30 seconds, for four days, since that is how long SQS keeps messages by default. Such a message is called *poison*. A few hundred of them, and your workers do nothing else. So every queue gets a second one, the **dead-letter queue** (DLQ), and a rule: after `maxReceiveCount` deliveries, for example five, SQS moves the message there.",
+          "In the DLQ it waits for a human. That works only if somebody notices, so set an alarm on “more than 0 messages”. Look at the message, repair the bug, and send all back with *redrive*, by the console or `start_message_move_task`. Note that the retention goes on counting from the first sending in standard queues: give the DLQ the maximum of 14 days, or the messages vanish shortly after they arrive. And distinguish in your code: a database that is down is worth repeating, a missing address never gets better."],
+      c: ["warn","No queue without a DLQ, no DLQ without an alarm. Retention of the DLQ: 14 days."], bad: ["q"], o: {"mem":{"l":"Poison","c":["order 82 without an address","5 deliveries, 5 × KeyError","into the dead-letter queue, the others go on"],"hl":[2]}},
+      f: [["q","mem","bad","5 deliveries, 5 × KeyError"]], note: "RedrivePolicy={\"deadLetterTargetArn\": DLQ_ARN, \"maxReceiveCount\": \"5\"}", m: ["order 82 without an address","5 deliveries, 5 × KeyError","into the dead-letter queue, the others go on"] },
+    { tag: "PROBLEM", n: "Batches in Lambda", h: "Why are nine good orders repeated?", 
+      p: ["If Lambda reads the queue, your function receives `event[\"Records\"]` with up to ten messages (up to 10,000 with a waiting window). If the function returns normally, Lambda deletes all of them. If it raises, Lambda deletes **none**. So one broken order lets nine good ones come back, and they are processed again and again, until all ten end in the DLQ together. Catching the exception and going on is worse, for then the broken order is deleted and lost.",
+          "The solution is called **partial batch response**. Switch on `ReportBatchItemFailures` for the connection, catch the errors one by one, and return the ids of the failed ones: `{\"batchItemFailures\": [{\"itemIdentifier\": message_id}]}`. Lambda deletes the rest. An empty list means that all went well. Careful with typing errors: if the answer contains an id that does not exist or a wrong key, the whole batch counts as failed. And if the setting is not switched on, your nice list is ignored, and everything is deleted. `BatchProcessor` of Powertools writes this for you."],
+      c: ["warn","Without ReportBatchItemFailures there is only all or nothing. With it you return the failed ids, and only they come back."], bad: ["work"], o: {"mem":{"l":"Batches in Lambda","c":["10 orders, number 4 is broken","{\"batchItemFailures\": [{\"itemIdentifier\": \"m4\"}]}","nine deleted, one comes back"],"hl":[2]}},
+      f: [["work","mem","bad","{\"batchItemFailures\": [{\"itemIdentifier\": \"m4\"}]}"]], note: "return {\"batchItemFailures\": [{\"itemIdentifier\": id} for id in failed]}", m: ["10 orders, number 4 is broken","{\"batchItemFailures\": [{\"itemIdentifier\": \"m4\"}]}","nine deleted, one comes back"] },
+    { tag: "CONCEPT", n: "SNS", h: "How do three receivers get one order?", 
+      p: ["A queue is for **one** kind of receiver: what the workshop deletes, the office never sees. So the shop publishes the order once to an SNS **topic**, and each receiver has a queue of its own that is subscribed to the topic. SNS puts a copy into each. This is called *fan-out*. The workshop can be down for an hour while the bills go on, and a fourth receiver subscribes without the shop learning about it. Always put a queue in between, since SNS itself does not keep anything for long.",
+          "Two details that cost everybody an hour. Without `RawMessageDelivery` the body in the queue is an **envelope**: JSON whose field `Message` contains your JSON as a text, so you have to call `json.loads` twice. And the queue has to allow the topic to write into it, by a policy; if it is missing, nothing arrives, and there is no error in your program. With a *filter policy* a receiver gets only what it wants, for example only orders with `{\"country\": [\"DE\", \"AT\"]}`."],
+      c: ["key","Publish once, one queue per receiver. Switch on raw delivery, and allow the topic to write to the queue."], on: ["bus"], o: {"mem":{"l":"SNS","c":["sns.publish(order 81)","three subscribed queues","three copies, each with its own fate"],"hl":[2]}},
+      f: [["bus","mem","good","three subscribed queues"]], note: "order = json.loads(json.loads(record[\"body\"])[\"Message\"])   # without raw delivery", m: ["sns.publish(order 81)","three subscribed queues","three copies, each with its own fate"] },
+    { tag: "CONCEPT", n: "EventBridge", h: "Who decides where an event goes?", 
+      p: ["**EventBridge** receives events with a fixed frame: `Source` (“lab.shop”), `DetailType` (“OrderPaid”) and `Detail`, your data as JSON. **Rules** describe by a pattern which events they want, and name up to five targets: a queue, a function, a step function, an address outside. A pattern looks like the event itself, only that each value is a list of allowed ones: `{\"source\": [\"lab.shop\"], \"detail\": {\"total\": [{\"numeric\": [\">\", 100]}]}}`. Several fields must all fit, and within a list one is enough.",
+          "In addition AWS itself reports there: a file has arrived in S3, a machine was stopped, a build failed. And the *Scheduler* calls something at fixed times, a cron without a server, with time zones. Compared with SNS it is slower, half a second is normal, and has limits per region, but it can filter by content much better and store events in an *archive*, from which you can replay them. If a target is not reachable, it tries for 24 hours with growing pauses, up to 185 times; after that the event is lost, unless the rule has a DLQ."],
+      c: ["key","Rules look into the event. Pattern: all fields must fit, one value per list is enough. Give each rule a DLQ."], on: ["bus"], o: {"mem":{"l":"EventBridge","c":["{\"detail\": {\"total\": [{\"numeric\": [\">\", 100]}]}}","order with total 250","the rule fits, its targets are called"],"hl":[2]}},
+      f: [["bus","mem","good","order with total 250"]], note: "events.put_events(Entries=[{\"Source\": \"lab.shop\", \"DetailType\": \"OrderPaid\", \"Detail\": json.dumps(order)}])", m: ["{\"detail\": {\"total\": [{\"numeric\": [\">\", 100]}]}}","order with total 250","the rule fits, its targets are called"] },
+    { tag: "PROBLEM", n: "Success with failures", h: "Which events were never sent?", 
+      p: ["`put_events` takes up to ten entries and answers with status 200, even if the bus has refused three of them. The number stands in `FailedEntryCount`, and in `Entries` there is an `ErrorCode` at the same position as in your request. `send_message_batch` has its `Failed`, `publish_batch` too. You already know this from `UnprocessedItems` in DynamoDB. A batch call in AWS never raises for single entries, so the check belongs in a small function that everybody uses.",
+          "The second gap lies before the call. The shop stores the order and then sends the event. Between the two it can crash: paid, but nobody prints. The remedy is the **outbox**: the event is stored in the same transaction as the order, and a separate process sends it. With DynamoDB you get this for free: *DynamoDB Streams* reports every change of the table, and EventBridge Pipes or a function passes it on. The lesson “Webhooks” builds an outbox step by step, and here it is exactly the same."],
+      c: ["warn","Look at `FailedEntryCount` after every `put_events`. And store the event together with the change, not after it."], bad: ["shop"], o: {"mem":{"l":"Success with failures","c":["put_events with 10 entries, status 200","FailedEntryCount: 3","three orders that nobody prints"],"hl":[2]}},
+      f: [["shop","mem","bad","FailedEntryCount: 3"]], note: "failed = [e for e, r in zip(entries, answer[\"Entries\"]) if \"ErrorCode\" in r]", m: ["put_events with 10 entries, status 200","FailedEntryCount: 3","three orders that nobody prints"] },
+    { tag: "CONCEPT", n: "FIFO", h: "When does the order matter?", 
+      p: ["A standard queue delivers *roughly* in order. “Paid” can overtake “ordered”, and “cancelled” can overtake “paid”. Often a version number in the event is enough, as with webhooks. If the order has to be right, there is the **FIFO queue**, whose name ends in `.fifo`. Each message carries a `MessageGroupId`, for example the order number. Within one group the order is strict: while a message is being worked on, nothing else of this group is handed out. Different groups run next to each other.",
+          "So the group decides about the speed. One group for everything means one worker, no matter how many you start. And a poison message blocks its group until it lands in the DLQ. A FIFO queue also removes doubles: messages with the same `MessageDeduplicationId` within five minutes are accepted only once. But this concerns only the **sending**. If your worker crashes before deleting, the message comes again here too, and so your work must be idempotent all the same. In a standard queue the `MessageGroupId` has another meaning: since 2025 it makes the queue *fair*, so that one large customer does not hold up the others."],
+      c: ["key","FIFO: strict order per MessageGroupId, no double sending for five minutes. The consumer still has to be idempotent."], on: ["q"], o: {"mem":{"l":"FIFO","c":["1,000 orders, group = \"all\"","one message at a time","group = order number: many side by side"],"hl":[2]}},
+      f: [["q","mem","good","one message at a time"]], note: "sqs.send_message(QueueUrl=URL, MessageBody=b, MessageGroupId=\"order-81\", MessageDeduplicationId=\"81-paid\")", m: ["1,000 orders, group = \"all\"","one message at a time","group = order number: many side by side"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "What do you take when?", 
+      p: ["One receiver that does work: **SQS** alone. Several receivers of the same message with a high rate: **SNS** with one queue each. Several sources and rules by content, or events of AWS itself: **EventBridge** with one queue each. If you need to read events again from last week, or in order for hours with a very high rate, then it is a log, that is Kinesis or Kafka, see the module “Messaging & Distributed Patterns”. And if one step depends on the result of the one before, it is no event at all but a process: Step Functions.",
+          "Keep messages small. Since 2025 up to 1 MB is allowed in SQS and EventBridge, but it is billed by pieces of 64 KB, and a photo does not belong in a queue. Put it into S3 and send the key; this is called *claim check*. Observe two numbers: `ApproximateAgeOfOldestMessage`, how far the workers lag behind, and the number of messages in the DLQ. The length of the queue alone says little, for 10,000 messages can be two seconds of work or two days."],
+      c: ["key","One worker: SQS. Many receivers: SNS + SQS. Rules by content: EventBridge + SQS. Watch the age of the oldest message."], on: ["bus"], o: {"mem":{"l":"Which one?","c":["10,000 messages in the queue","5,000 per second or 3 per minute?","2 seconds or 2 days: look at the age"],"hl":[2]}},
+      f: [["bus","mem","good","5,000 per second or 3 per minute?"]], note: "alarm: ApproximateAgeOfOldestMessage > 300 or DLQ > 0", m: ["10,000 messages in the queue","5,000 per second or 3 per minute?","2 seconds or 2 days: look at the age"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Receive, work, delete, in this order. Ask with long polling and in batches. Make the visibility timeout longer than the work, and extend it when you do not know. Expect every message twice, and remember what is done under a key from the content. In Lambda return the failed ids instead of raising. Every queue has a DLQ, and every DLQ an alarm. Publish once, give each receiver a queue of its own, and look into the answer of each batch call, for 200 does not mean that all went well.",
+          "Order 81 is paid at 18:04. The workshop is being restarted, and its message waits. The office writes the bill at once, crashes before deleting, gets the message again, finds `bill#81` in its table and does nothing. Order 82 without an address lies in the DLQ, and somebody has got a mail about it. At 18:09 the workshop is back and prints. Nobody has noticed anything, least of all Anna. One question is left: how do you test all this without an AWS account and without a bill? That is the last lesson of this module."],
+      c: ["key","Wait, repeat, remember, sort out. Then a restart is no event any more."], on: ["work"], o: {"mem":{"l":"The rules","c":["restart, crash, poison message","visibility, key, DLQ","each order printed and billed once"],"hl":[2]}},
+      f: [["work","mem","good","visibility, key, DLQ"]], note: "receive → known? → work → remember → delete", m: ["restart, crash, poison message","visibility, key, DLQ","each order printed and billed once"],
+      table: [["Service","Task","Keeps for"],["SQS standard","one kind of worker, at least once","4 days, up to 14"],["SQS FIFO","strict order per group","4 days, up to 14"],["SNS","copies to all subscribers","hardly at all: queue behind it"],["EventBridge","rules by content, events of AWS","tries for 24 hours, archive"]] },
+  ],
+  code: { title: 'PYTHON', name: "queue_model.py", src: `"""SQS in forty lines, with a clock that we turn ourselves."""
+from collections import deque
+from itertools import count
+
+class Queue:
+    def __init__(self, visibility=30, max_receives=None, dlq=None):
+        self.visibility, self.max_receives, self.dlq = visibility, max_receives, dlq
+        self.messages, self.now, self.ids, self.tickets = [], 0, count(1), count(1)
+
+    def send(self, body): self.messages.append({"body": body, "id": f"m{next(self.ids)}", "visible": 0, "received": 0, "ticket": None})
+
+    def receive(self, n=10):
+        batch = []
+        for m in list(self.messages):
+            if len(batch) == n: break
+            if m["visible"] > self.now: continue
+            if self.max_receives and m["received"] >= self.max_receives:
+                self.messages.remove(m); self.dlq.send(m["body"]); continue      # poison: out of the way
+            m["received"] += 1
+            m["visible"], m["ticket"] = self.now + self.visibility, f"t{next(self.tickets)}"
+            batch.append(dict(m))
+        return batch
+
+    def delete(self, ticket):
+        """Only the newest ticket counts."""
+        found = [m for m in self.messages if m["ticket"] == ticket]
+        for m in found: self.messages.remove(m)
+        return bool(found)
+
+    def extend(self, ticket, seconds):
+        for m in self.messages:
+            if m["ticket"] == ticket: m["visible"] = self.now + seconds
+
+print("-- a crash")
+q = Queue(); q.send("order 81")
+first, = q.receive()
+print("others see:", q.receive())
+q.now = 30                                                     # the worker has crashed, nobody deleted
+again, = q.receive()
+print("after 30 s:", again["body"], "for the", again["received"], "nd time")
+print("old ticket deletes:", q.delete(first["ticket"]), "· new ticket:", q.delete(again["ticket"]), "· left:", len(q.messages))
+
+print("-- work of 80 s, visibility 30 s")
+for heartbeat in (False, True):
+    q = Queue(); q.send("print the album")
+    m, = q.receive()
+    others = 0
+    for q.now in range(1, 81):
+        if heartbeat and q.now % 20 == 0: q.extend(m["ticket"], 30)
+        others += len(q.receive())
+    print("heartbeat" if heartbeat else "without  ", "→ received by others:", others, "times")
+
+print("-- poison")
+dead = Queue(); q = Queue(max_receives=3, dlq=dead)
+q.send("order 82 without an address"); q.send("order 83")
+done, errors = deque(), 0
+for q.now in range(0, 200, 30):
+    for m in q.receive():
+        if "without" in m["body"]: errors += 1; continue       # KeyError: we do not delete
+        done.append(m["body"]); q.delete(m["ticket"])
+print("done:", list(done), "· errors:", errors, "· in the dead-letter queue:", [m["body"] for m in dead.messages])`, out: `-- a crash
+others see: []
+after 30 s: order 81 for the 2 nd time
+old ticket deletes: False · new ticket: True · left: 0
+-- work of 80 s, visibility 30 s
+without   → received by others: 2 times
+heartbeat → received by others: 0 times
+-- poison
+done: ['order 83'] · errors: 3 · in the dead-letter queue: ['order 82 without an address']
+` },
+  codes: [{ title: 'PYTHON', name: "batch.py", src: `"""A batch with a broken order and with doubles: three handlers in comparison."""
+import json
+
+class Busy(Exception): pass
+
+class Memory:
+    """The idempotency table: a key, a state and an expiry time."""
+    def __init__(self): self.rows, self.now = {}, 0
+    def start(self, key, seconds):
+        row = self.rows.get(key)
+        if row and row["expires"] > self.now:
+            if row["state"] == "done": return False
+            raise Busy(key)                                    # another worker is at it
+        self.rows[key] = {"state": "busy", "expires": self.now + seconds}
+        return True
+    def finish(self, key, days=7): self.rows[key] = {"state": "done", "expires": self.now + days * 86400}
+    def forget(self, key): self.rows.pop(key, None)            # failed: the next attempt may begin
+
+def run(handler, bodies, rounds=3):
+    """What Lambda does with the answer: delete everything, nothing, or all but the reported ones."""
+    queue, bills = {f"m{i}": b for i, b in enumerate(bodies, 1)}, []
+    for _ in range(rounds):
+        if not queue: break
+        event = {"Records": [{"messageId": i, "body": json.dumps(b)} for i, b in queue.items()]}
+        try: answer = handler(event, bills) or {}
+        except Exception: continue                             # nothing is deleted
+        keep = {f["itemIdentifier"] for f in answer.get("batchItemFailures", [])}
+        queue = {i: b for i, b in queue.items() if i in keep}
+    return bills, list(queue)
+
+def bill(order, bills): bills.append(f"{order['id']} → {order['address']}")   # KeyError without an address
+
+def naive(event, bills):
+    for record in event["Records"]: bill(json.loads(record["body"]), bills)
+
+def partial(event, bills):
+    failed = []
+    for record in event["Records"]:
+        try: bill(json.loads(record["body"]), bills)
+        except Exception: failed.append({"itemIdentifier": record["messageId"]})
+    return {"batchItemFailures": failed}
+
+memory = Memory()
+def careful(event, bills):
+    failed = []
+    for record in event["Records"]:
+        order = json.loads(record["body"])
+        key = f"bill#{order['id']}"                            # from the content, not the message id
+        try:
+            if memory.start(key, seconds=60):
+                try: bill(order, bills)
+                except Exception: memory.forget(key); raise
+                memory.finish(key)
+        except Exception: failed.append({"itemIdentifier": record["messageId"]})
+    return {"batchItemFailures": failed}
+
+orders = [{"id": 80, "address": "Bonn"}, {"id": 81, "address": "Rome"}, {"id": 82}, {"id": 83, "address": "Oslo"}, {"id": 81, "address": "Rome"}]
+for handler in (naive, partial, careful):
+    bills, left = run(handler, orders)
+    print(f"{handler.__name__:8} {len(bills)} bills for 3 orders with an address, still in the queue: {left}")
+print("  ", bills)
+memory.rows["bill#90"] = {"state": "busy", "expires": 60}
+print("in progress elsewhere:", careful({"Records": [{"messageId": "m9", "body": '{"id": 90, "address": "Kiel"}'}]}, []))
+memory.now = 61                                                # that worker has crashed: its entry has expired
+print("after the expiry:     ", careful({"Records": [{"messageId": "m9", "body": '{"id": 90, "address": "Kiel"}'}]}, []))`, out: `naive    6 bills for 3 orders with an address, still in the queue: ['m1', 'm2', 'm3', 'm4', 'm5']
+partial  4 bills for 3 orders with an address, still in the queue: ['m3']
+careful  3 bills for 3 orders with an address, still in the queue: ['m3']
+   ['80 → Bonn', '81 → Rome', '83 → Oslo']
+in progress elsewhere: {'batchItemFailures': [{'itemIdentifier': 'm9'}]}
+after the expiry:      {'batchItemFailures': []}
+` }, { title: 'PYTHON', name: "rules.py", src: `"""Event patterns as in EventBridge: all fields must fit, one value per list is enough."""
+import operator
+
+COMPARE = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le, "=": operator.eq}
+MISSING = object()
+
+def fits_value(value, wanted):
+    if not isinstance(wanted, dict): return value is not MISSING and value == wanted
+    (kind, argument), = wanted.items()
+    if kind == "exists": return (value is not MISSING) == argument
+    if value is MISSING: return False
+    if kind == "prefix": return isinstance(value, str) and value.startswith(argument)
+    if kind == "anything-but": return value not in (argument if isinstance(argument, list) else [argument])
+    if kind == "numeric":
+        pairs = zip(argument[::2], argument[1::2])
+        return isinstance(value, (int, float)) and all(COMPARE[op](value, limit) for op, limit in pairs)
+    raise ValueError(f"unknown: {kind}")
+
+def fits(event, pattern):
+    for name, wanted in pattern.items():
+        value = event.get(name, MISSING) if isinstance(event, dict) else MISSING
+        if isinstance(wanted, dict):
+            if not fits(value if value is not MISSING else {}, wanted): return False
+        else:
+            values = value if isinstance(value, list) else [value]
+            if not any(fits_value(v, w) for v in values for w in wanted): return False
+    return True
+
+RULES = {
+    "workshop": {"source": ["lab.shop"], "detail-type": ["OrderPaid"]},
+    "insurance": {"detail-type": ["OrderPaid"], "detail": {"total": [{"numeric": [">", 100, "<=", 5000]}]}},
+    "customs": {"detail": {"country": [{"anything-but": ["DE", "AT"]}]}},
+    "previews": {"source": ["aws.s3"], "detail": {"object": {"key": [{"prefix": "uploads/"}]}}},
+    "no-mail": {"detail-type": ["OrderPaid"], "detail": {"email": [{"exists": False}]}},
+}
+events = [
+    {"source": "lab.shop", "detail-type": "OrderPaid", "detail": {"id": 81, "total": 250, "country": "DE", "email": "anna@example.org"}},
+    {"source": "lab.shop", "detail-type": "OrderPaid", "detail": {"id": 83, "total": 12, "country": "CH"}},
+    {"source": "lab.shop", "detail-type": "OrderCancelled", "detail": {"id": 81}},
+    {"source": "aws.s3", "detail-type": "Object Created", "detail": {"object": {"key": "uploads/anna/1.jpg"}}},
+]
+for event in events:
+    print(f"{event['detail-type']:15}", [name for name, pattern in RULES.items() if fits(event, pattern)])`, out: `OrderPaid       ['workshop', 'insurance']
+OrderPaid       ['workshop', 'customs', 'no-mail']
+OrderCancelled  []
+Object Created  ['previews']
+` }, { title: 'PYTHON', name: "worker.py", norun: true, src: `import json, os, signal
+from datetime import timedelta
+import boto3
+from botocore.config import Config
+
+sqs = boto3.client("sqs", config=Config(read_timeout=30))      # longer than the 20 s of long polling
+events = boto3.client("events")
+URL = os.environ["QUEUE_URL"]
+running = True
+signal.signal(signal.SIGTERM, lambda *_: globals().update(running=False))
+
+def work():
+    """A worker of our own, for example in a container."""
+    while running:                                              # after SIGTERM finish the batch, then stop
+        answer = sqs.receive_message(QueueUrl=URL, MaxNumberOfMessages=10, WaitTimeSeconds=20,
+                                     MessageSystemAttributeNames=["ApproximateReceiveCount"])
+        for message in answer.get("Messages", []):
+            try:
+                handle(json.loads(message["Body"]))
+            except Retry:                                       # growing pauses: SQS has none of its own
+                n = int(message["Attributes"]["ApproximateReceiveCount"])
+                sqs.change_message_visibility(QueueUrl=URL, ReceiptHandle=message["ReceiptHandle"],
+                                              VisibilityTimeout=min(900, 30 * 2 ** n))
+            else:
+                sqs.delete_message(QueueUrl=URL, ReceiptHandle=message["ReceiptHandle"])
+
+def publish(orders):
+    entries = [{"Source": "lab.shop", "DetailType": "OrderPaid", "Detail": json.dumps(o), "EventBusName": "lab"} for o in orders]
+    answer = events.put_events(Entries=entries)                 # at most ten
+    if answer["FailedEntryCount"]:
+        raise RuntimeError([(o["id"], r["ErrorCode"]) for o, r in zip(orders, answer["Entries"]) if "ErrorCode" in r])
+
+# ---- the same as a Lambda function with Powertools ----
+from aws_lambda_powertools.utilities.batch import BatchProcessor, EventType, process_partial_response
+from aws_lambda_powertools.utilities.idempotency import DynamoDBPersistenceLayer, IdempotencyConfig, idempotent_function
+
+processor = BatchProcessor(event_type=EventType.SQS)
+store = DynamoDBPersistenceLayer(table_name="idempotency")
+config = IdempotencyConfig(event_key_jmespath="id", expires_after_seconds=int(timedelta(days=7).total_seconds()))
+
+@idempotent_function(data_keyword_argument="order", persistence_store=store, config=config)
+def write_bill(order: dict) -> dict:
+    return {"bill": create_bill(order)}
+
+def record_handler(record):
+    write_bill(order=json.loads(record.body))
+
+def handler(event, context):
+    config.register_lambda_context(context)                     # knows how much time is left
+    return process_partial_response(event=event, record_handler=record_handler, processor=processor, context=context)` }],
+  quiz: [["When does a worker delete a message?",["Right after receiving","After the work is done","Never, SQS does it"],1,"If it crashes in between, the message becomes visible again and nothing is lost."],["A batch of ten in Lambda: one order fails. What do you do?",["Raise the exception","Catch it and return nothing","Return its id in batchItemFailures"],2,"With ReportBatchItemFailures only this message comes back. Raising repeats all ten, swallowing loses one."],["Does a FIFO queue make an idempotent consumer superfluous?",["No, after a crash before the deletion the message comes again","Yes, it delivers exactly once","Only with batches of one"],0,"The deduplication concerns the sending. What the worker did before it crashed no queue can know."]],
+  cheat: ["`receive_message(MaxNumberOfMessages=10, WaitTimeSeconds=20)` → work → `delete_message(ReceiptHandle=...)`","Visibility timeout: longer than the slowest normal run; with Lambda six times its time limit. Heartbeat: `change_message_visibility`.","At least once: idempotent by a key from the content, written under a condition, with an expiry.","Lambda: `ReportBatchItemFailures` and `{\"batchItemFailures\": [{\"itemIdentifier\": id}]}`.","Every queue: DLQ with `maxReceiveCount` about 5, retention 14 days, alarm on > 0.","Fan-out: SNS or EventBridge → one queue per receiver. `RawMessageDelivery`, queue policy.","Pattern: all fields must fit, one value of each list. `put_events`: look at `FailedEntryCount`.","FIFO: order per `MessageGroupId`. Watch `ApproximateAgeOfOldestMessage`."],
+}),
+/* == end sqs-eventbridge-python == */
 };

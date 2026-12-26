@@ -732,4 +732,255 @@ def write_all(write, items, size=25, attempts=5, sleep=time.sleep):
             raise RuntimeError(f"{len(left)} items cannot be written")`],
 ],
 /* == end s3-dynamodb-python == */
+/* == sqs-eventbridge-python == */
+'sqs-eventbridge-python': [
+  ["m", "What does `receive_message` do with the message in SQS?", ["It removes it","It makes it invisible for others for a while","It copies it into the dead-letter queue","It locks the queue"], 1, "Only delete_message removes it for good."],
+  ["m", "A worker crashes after receiving and before deleting. What happens?", ["The message is lost","SQS starts the worker again","After the visibility timeout another worker can receive it","The message is moved to the front of a FIFO queue"], 2, "So a crash loses nothing, but the work may be done twice."],
+  ["m", "What is long polling?", ["Messages that are stored for longer","A worker that never ends","A larger batch","A request that waits up to 20 seconds until a message arrives"], 3, "Fewer empty answers, lower cost, and quicker at the same time."],
+  ["m", "How many messages does one `receive_message` return at most?", ["10","1","100","1,000"], 0, "MaxNumberOfMessages goes from 1 to 10."],
+  ["m", "What does a standard queue promise?", ["Exactly once, in order","At least once, roughly in order","At most once","At least once, strictly in order"], 1, "So a consumer has to cope with doubles and with a changed order."],
+  ["m", "Which key do you use to recognise that a bill was already written?", ["The MessageId","The ReceiptHandle","One from the content, such as `bill#81`","The time of receiving"], 2, "If the sender itself sends twice, the message ids differ."],
+  ["m", "Why does the entry “in progress” in the idempotency table need an expiry time?", ["To save storage","DynamoDB demands it","For the statistics","Otherwise nobody would ever do the work if the worker crashed after writing it"], 3, "A little longer than the work takes is right."],
+  ["m", "What happens if the visibility timeout is too short?", ["A second worker receives the message while the first is still at it","The message is deleted too early","SQS returns an error to the first one","The queue becomes slower"], 0, "Two workers then do the same thing. Extend it or choose it longer."],
+  ["m", "What is a dead-letter queue?", ["A queue for deleted messages","A queue for messages that have failed too often","A queue that nobody may read","A backup in another region"], 1, "maxReceiveCount determines after how many deliveries a message moves there."],
+  ["m", "Which alarm belongs to every dead-letter queue?", ["Older than one day","More than 1,000 messages","More than 0 messages","Fewer than 1 message"], 2, "Each message in it is work that was not done."],
+  ["m", "Lambda reads a batch of ten, one record fails, and the function raises. What comes back (without partial responses)?", ["Only the failed one","Nothing","The failed one and all after it","All ten"], 3, "Without ReportBatchItemFailures there is only all or nothing."],
+  ["m", "What must a function return so that only message m4 is repeated?", ["`{\"batchItemFailures\": [{\"itemIdentifier\": \"m4\"}]}`","`{\"failed\": [\"m4\"]}`","`[\"m4\"]`","`{\"statusCode\": 500, \"id\": \"m4\"}`"], 0, "And the setting ReportBatchItemFailures must be on."],
+  ["m", "Why does each receiver get a queue of its own behind SNS?", ["SNS can only write to one queue","A message that one receiver deletes would be missing for the others, and each may be down on its own","Because of the price","So that the order is right"], 1, "Fan-out: one topic, several queues."],
+  ["m", "The body from the queue behind SNS looks like `{\"Type\": \"Notification\", \"Message\": \"{…}\"}`. Why?", ["The message is damaged","It was sent twice","Raw message delivery is off, so SNS has packed it into an envelope","It comes from a FIFO topic"], 2, "Either switch it on, or call json.loads twice."],
+  ["m", "How does EventBridge decide where an event goes?", ["By the order of the targets","By the sender’s address","At random, for even load","By rules whose patterns are compared with the event"], 3, "All fields of a pattern must fit, and within a list one value is enough."],
+  ["m", "`put_events` returns status 200. What do you check?", ["`FailedEntryCount`","`Retry-After`","`ETag`","Nothing, 200 means all were accepted"], 0, "Single entries can be refused although the call succeeded."],
+  ["m", "What does the MessageGroupId do in a FIFO queue?", ["It encrypts the message","Within a group the order is strict, different groups run side by side","It sets the size of the batch","It names the receiver"], 1, "With a single group for all, everything goes one by one."],
+  ["m", "What does the deduplication of a FIFO queue protect against?", ["Against a second processing after a crash","Against wrong contents","Against the same message being sent twice within five minutes","Against too many receivers"], 2, "The consumer must still be idempotent."],
+  ["m", "A photo of 8 MB is to be processed through a queue. How?", ["Split it into eight messages","Compress it to 1 MB","Send it as base64","Store it in S3 and send only the key"], 3, "Claim check: the message says where the thing lies."],
+  ["m", "Which number shows best whether the workers keep up?", ["The age of the oldest message","The number of queues","The size of the messages","The number of messages sent"], 0, "10,000 messages can be two seconds or two days of work."],
+  ["o", `messages = {"m1": 0}                      # id -> visible from
+def receive(now):
+    got = [m for m, t in messages.items() if t <= now]
+    for m in got: messages[m] = now + 30
+    return got
+
+print(receive(0), receive(10), receive(30), receive(59))`, ["['m1'] ['m1'] ['m1'] ['m1']","['m1'] [] [] []","['m1'] [] ['m1'] []","['m1'] [] ['m1'] ['m1']"], 2, "Invisible until 30, then received again and invisible until 60."],
+  ["o", `def lambda_deletes(ids, answer):
+    keep = {f["itemIdentifier"] for f in (answer or {}).get("batchItemFailures", [])}
+    return [i for i in ids if i not in keep]
+
+ids = ["a", "b", "c"]
+print(lambda_deletes(ids, None), lambda_deletes(ids, {"batchItemFailures": [{"itemIdentifier": "b"}]}))`, ["[] ['a', 'c']","['a', 'b', 'c'] ['a', 'c']","['a', 'b', 'c'] ['b']","[] ['b']"], 1, "If the function returns nothing, all were successful. Swallowed errors are lost this way."],
+  ["o", `import json
+order = {"id": 81}
+body = json.dumps({"Type": "Notification", "Message": json.dumps(order)})
+once = json.loads(body)["Message"]
+print(type(once).__name__, json.loads(once)["id"])`, ["str 81","dict 81","str {\"id\": 81}","bytes 81"], 0, "The inner JSON is a text and has to be parsed a second time."],
+  ["o", `done, bills = set(), []
+def worker(order):
+    key = f"bill#{order['id']}"
+    if key in done: return "skip"
+    bills.append(order["id"])
+    done.add(key)
+    return "bill"
+
+print([worker({"id": n}) for n in (81, 82, 81)], len(bills))`, ["['bill', 'bill', 'bill'] 3","['bill', 'skip', 'skip'] 1","['skip', 'skip', 'skip'] 0","['bill', 'bill', 'skip'] 2"], 3, "The second delivery of 81 finds the key."],
+  ["o", `def pauses(receives, base=30, cap=900):
+    return [min(cap, base * 2 ** n) for n in range(1, receives + 1)]
+print(pauses(6))`, ["[30, 60, 120, 240, 480, 900]","[60, 120, 180, 240, 300, 360]","[60, 120, 240, 480, 900, 900]","[60, 120, 240, 480, 960, 1920]"], 2, "The pause doubles with each delivery up to a cap of 15 minutes."],
+  ["o", `def fits(event, pattern):
+    return all(event.get(k) in allowed for k, allowed in pattern.items())
+
+p = {"type": ["paid", "refunded"], "country": ["DE"]}
+print(fits({"type": "paid", "country": "DE"}, p), fits({"type": "paid", "country": "CH"}, p), fits({"type": "refunded"}, p), fits({"type": "x"}, {}))`, ["True False False True","True True False False","True False True True","True False False False"], 0, "AND between the fields, OR within a list. An empty pattern in this little model fits everything."],
+  ["o", `sent = []
+def fifo_send(body, dedup, now, seen={}):
+    if dedup in seen and now - seen[dedup] < 300: return
+    seen[dedup] = now
+    sent.append(body)
+
+for now in (0, 100, 299, 300, 700): fifo_send("order 81", "81-paid", now)
+print(len(sent))`, ["1","3","5","2"], 1, "Accepted at 0, at 300 and at 700. The window is only five minutes long."],
+  ["o", `from collections import defaultdict
+queue = [("A", 1), ("A", 2), ("B", 1), ("A", 3), ("C", 1)]
+busy, batch = set(), []
+for group, n in queue:                    # one message per group, three workers
+    if group not in busy and len(batch) < 3:
+        busy.add(group); batch.append((group, n))
+print(batch)`, ["[('A', 1), ('A', 2), ('B', 1)]","[('A', 1), ('A', 2), ('A', 3)]","[('A', 1), ('B', 1)]","[('A', 1), ('B', 1), ('C', 1)]"], 3, "While A1 is in work, the other messages of A wait. Other groups go on."],
+  ["o", `entries = ["o1", "o2", "o3"]
+answer = {"FailedEntryCount": 1, "Entries": [{"EventId": "x"}, {"ErrorCode": "ThrottlingException"}, {"EventId": "y"}]}
+print([e for e, r in zip(entries, answer["Entries"]) if "ErrorCode" in r])`, ["['o1', 'o3']","[]","['o2']","['ThrottlingException']"], 2, "The results stand at the same position as the entries of the request."],
+  ["o", `work, visibility = 20, 60
+late = [n for n in range(1, 11) if n * work > visibility]     # ten messages one after another
+print(late[0], len(late))`, ["4 7","3 8","4 6","10 1"], 0, "The clock runs for all ten from receiving on. From the fourth on the work ends too late."],
+  ["o", `day = 24 * 3600
+print(day // 1, day // 20, round(day / 20 / day * 100))`, ["86400 4320 20","1440 72 5","86400 4320 5","86400 1728000 5"], 2, "One question per second against one every 20 seconds: five per cent of the requests."],
+  ["o", `deliveries, dlq = 0, []
+def deliver(message, max_receives=3):
+    global deliveries
+    received = 0
+    while True:
+        if received >= max_receives:
+            dlq.append(message); return
+        received += 1; deliveries += 1
+        if message != "poison": return
+
+for m in ("a", "poison", "b"): deliver(m)
+print(deliveries, dlq)`, ["3 ['poison']","5 ['poison']","6 ['poison']","5 []"], 1, "One attempt each for a and b, three for the poison, then it is moved out of the way."],
+  ["t", "Describe the life of a message in SQS.", "The sender stores it with send_message. A worker receives it, preferably with long polling and in batches; from now on it is invisible for the visibility timeout, and the worker holds a receipt handle. When the work is done, it deletes the message with this handle. If it crashes or takes too long, the message becomes visible again and is received by another worker, so its receive count grows. After the configured number of receives SQS moves it to the dead-letter queue. If nobody deletes it, it disappears after the retention period, four days by default and 14 at most. Hence the work can happen more than once."],
+  ["t", "How do you make a consumer idempotent?", "First I check whether the operation can be formulated so that repeating does no harm, for example setting a state or writing to a fixed key. If not, I derive a key from the content of the message, such as the order number and the kind of work. Before working I store it with a condition that it does not exist yet; whoever succeeds does the work, then marks it as done, possibly with the result. An entry in progress expires after a short time, so a crash does not block for ever. If the work is a change in a database, I write the key in the same transaction, which closes the remaining gap. For external calls I pass the key on as an idempotency key."],
+  ["t", "How do you choose the visibility timeout?", "It has to be longer than the slowest normal processing, including the time that messages of a batch wait for their turn, because the clock starts for all at receiving. If it is too short, several workers do the same work; if it is too long, a message waits unnecessarily after a crash. For Lambda AWS recommends six times the function time limit. When the duration varies strongly, I choose a short one and extend it regularly while working by change_message_visibility. With the same call I implement growing pauses between attempts. In addition the consumer is idempotent, so a wrong estimate has no bad consequences."],
+  ["t", "Explain partial batch responses for Lambda with SQS.", "Lambda reads messages in batches and calls the function once for each. By default success means that all are deleted, and an exception means that none is, so one bad message causes the good ones to be repeated and in the end to land in the dead-letter queue. If I switch on ReportBatchItemFailures, I catch errors per record and return a list batchItemFailures with the ids of the failed messages. Lambda deletes the others. An empty list means complete success. With FIFO queues I must stop at the first error and report this and all following messages, so that the order stays right. Powertools offers a BatchProcessor for it."],
+  ["t", "Compare SQS, SNS and EventBridge.", "SQS is a queue: it stores messages until one consumer has processed and deleted them; it decouples and buffers. SNS distributes a message immediately to all subscribers, with very high throughput and simple filters, but it does not keep messages for later. EventBridge distributes as well, but by rules that look into the content; it also receives events of AWS services and partners, has an archive with replay and a scheduler, and is somewhat slower. I usually combine them: a distributor in front, and behind it a queue with a dead-letter queue for each receiver, so that every receiver can fail and catch up on its own."],
+  ["t", "When do you use a FIFO queue, and what does it cost you?", "When the order of messages about the same object matters and cannot be repaired by version numbers, for example bookings of an account. The message group id determines what has to stay in order; I choose the smallest sensible unit, such as the account, since only different groups are processed in parallel. The price is lower throughput than with a standard queue, and that a failing message holds up its whole group until it reaches the dead-letter queue. The deduplication prevents double sending within five minutes, but not double processing after a crash. So idempotent work is needed here too. Often a standard queue with versions is enough."],
+  ["t", "Your dead-letter queue contains 500 messages in the morning. What do you do?", "First I look at a few messages and at the logs with their ids to see whether it is one cause or several. I distinguish data errors, such as a missing field, from passing faults, such as a database that was down. In the second case I can send all back by redrive as soon as the cause is gone. For data errors I repair the consumer or the producer first, add a test with one of these messages, deploy, and then send them back, slowly, so that they do not overload anything. Since the consumer is idempotent, messages that were half processed do no harm. I check that the retention is long enough, and why the alarm did not come earlier."],
+  ["t", "How do you make sure that an event is sent if and only if the order was stored?", "A database transaction and a call to a messaging service cannot be combined, so one of the two can happen alone if the process crashes in between. I use the outbox pattern: the event is written into a table in the same transaction as the order, and a separate process reads this table, sends the event and marks it as sent. If it crashes after sending, the event goes out twice, therefore consumers are idempotent. With DynamoDB the stream of the table takes over the role of the outbox and passes changes on to Lambda or EventBridge Pipes. After sending batches I check the failed entries, since the call itself reports success."],
+  ["t", "Which metrics and alarms do you set up for a queue-based system?", "The most important one is the age of the oldest message, because it shows directly how far processing lags behind; the alarm lies at the delay that the business can accept. For the dead-letter queue the alarm is more than zero. In addition I watch the number of visible messages and of messages in progress, the rate of errors and the duration of the workers, and throttling. The length of the queue alone I use only for scaling, divided by the number of workers. For tracing I send a correlation id in each message and write it into every log line, so that the way of an order can be followed through all services."],
+  ["t", "How do you shut down a worker that reads from SQS without damage?", "On SIGTERM I only set a flag. The loop finishes the messages it has already received, deletes them and does not ask for new ones. For this the platform must grant enough time, longer than a batch takes, for example 60 to 120 seconds on ECS. If the time is not sufficient, I return the messages not yet begun with change_message_visibility to zero, so that others can take them at once. Even if the process is killed hard, nothing is lost, since undeleted messages reappear after the visibility timeout. Long polling should not delay the end: a wait of at most 20 seconds has to be included in the calculation."],
+  ["c", "A queue with a clock", "Write the class `Queue(visibility=30, max_receives=3)`. `send(body)` stores a message. `receive(now)` returns `(body, ticket)` of the oldest visible message, or None; it becomes invisible until `now + visibility` (at exactly this time it is visible again). A message that has already been received `max_receives` times and would be handed out again goes into the list `dead` instead, and the next one is looked at. `delete(ticket)` removes the message and returns True, but only with the ticket of its last delivery, otherwise False. `extend(ticket, until)` sets the end of the invisibility and returns True or False in the same way. `len(queue)` counts all messages that are neither deleted nor dead.", `class Queue:
+    def __init__(self, visibility=30, max_receives=3):
+        self.items, self.dead = [], []
+    def send(self, body): self.items.append(body)
+    def receive(self, now): return (self.items.pop(0), 1) if self.items else None
+    def delete(self, ticket): return True
+    def extend(self, ticket, until): return True
+    def __len__(self): return len(self.items)`, `q = Queue(visibility=30, max_receives=2)
+assert q.receive(0) is None and len(q) == 0
+q.send("a"); q.send("b")
+a, ta = q.receive(0)
+assert a == "a" and len(q) == 2, "received is not deleted"
+b, tb = q.receive(1); assert b == "b" and q.receive(2) is None
+assert q.delete(tb) is True and q.delete(tb) is False and len(q) == 1
+assert q.receive(29) is None
+a2, ta2 = q.receive(30); assert a2 == "a" and ta2 != ta
+assert q.delete(ta) is False, "the old ticket is worth nothing"
+assert q.extend(ta2, 100) is True and q.extend(ta, 500) is False
+assert q.receive(99) is None
+q.send("c")
+c, tc = q.receive(100)
+assert c == "c" and q.dead == ["a"] and len(q) == 1, "a was received twice already"
+assert q.delete(ta2) is False and q.delete(tc) is True and len(q) == 0`, `from itertools import count
+
+class Queue:
+    def __init__(self, visibility=30, max_receives=3):
+        self.visibility, self.max_receives = visibility, max_receives
+        self.items, self.dead, self.tickets = [], [], count(1)
+
+    def send(self, body):
+        self.items.append({"body": body, "visible": float("-inf"), "received": 0, "ticket": None})
+
+    def receive(self, now):
+        for m in list(self.items):
+            if m["visible"] > now:
+                continue
+            if m["received"] >= self.max_receives:
+                self.items.remove(m)
+                self.dead.append(m["body"])
+                continue
+            m["received"] += 1
+            m["visible"], m["ticket"] = now + self.visibility, next(self.tickets)
+            return m["body"], m["ticket"]
+        return None
+
+    def _find(self, ticket):
+        return next((m for m in self.items if ticket is not None and m["ticket"] == ticket), None)
+
+    def delete(self, ticket):
+        m = self._find(ticket)
+        if m is None:
+            return False
+        self.items.remove(m)
+        return True
+
+    def extend(self, ticket, until):
+        m = self._find(ticket)
+        if m is None:
+            return False
+        m["visible"] = until
+        return True
+
+    def __len__(self):
+        return len(self.items)`],
+  ["c", "Partial failures, also in order", "Write `handle_batch(event, process, fifo=False)`. Each record in `event[\"Records\"]` has `messageId` and `body` (JSON text). Call `process(data)` for each and return `{\"batchItemFailures\": [{\"itemIdentifier\": id}, …]}` with those that raised an `Exception`; a body that is not JSON counts as failed as well. With `fifo=True` each record also has `record[\"attributes\"][\"MessageGroupId\"]`: after a failure in a group the following records of the same group are not processed but reported too, while other groups go on. The order of the list is that of the batch.", `def handle_batch(event, process, fifo=False):
+    for record in event["Records"]:
+        process(record["body"])
+    return {"batchItemFailures": []}`, `import json
+def rec(id, data, group=None):
+    r = {"messageId": id, "body": data if isinstance(data, str) else json.dumps(data)}
+    if group: r["attributes"] = {"MessageGroupId": group}
+    return r
+seen = []
+def process(data):
+    seen.append(data["n"])
+    if data["n"] < 0: raise ValueError("negative")
+ids = lambda answer: [f["itemIdentifier"] for f in answer["batchItemFailures"]]
+assert handle_batch({"Records": []}, process) == {"batchItemFailures": []}
+ev = {"Records": [rec("m1", {"n": 1}), rec("m2", {"n": -2}), rec("m3", "no json"), rec("m4", {"n": 4}), rec("m5", {})]}
+assert ids(handle_batch(ev, process)) == ["m2", "m3", "m5"] and seen == [1, -2, 4]
+seen.clear()
+ev = {"Records": [rec("a1", {"n": 1}, "A"), rec("b1", {"n": -1}, "B"), rec("a2", {"n": 2}, "A"), rec("b2", {"n": 3}, "B"), rec("c1", {"n": 4}, "C"), rec("b3", {"n": 5}, "B")]}
+assert ids(handle_batch(ev, process, fifo=True)) == ["b1", "b2", "b3"] and seen == [1, -1, 2, 4], seen
+def stop(data): raise KeyboardInterrupt
+try: handle_batch({"Records": [rec("x", {})]}, stop)
+except KeyboardInterrupt: pass
+else: raise AssertionError("only Exception is caught")`, `import json
+
+def handle_batch(event, process, fifo=False):
+    failed, blocked = [], set()
+    for record in event["Records"]:
+        group = record["attributes"]["MessageGroupId"] if fifo else None
+        if group is None or group not in blocked:
+            try:
+                process(json.loads(record["body"]))
+                continue
+            except Exception:
+                if fifo:
+                    blocked.add(group)
+        failed.append({"itemIdentifier": record["messageId"]})
+    return {"batchItemFailures": failed}`],
+  ["c", "Only once", "Write the class `Once(seconds, keep)` with a dict `rows` as its table. `run(key, now, work)` calls `work()` at most once per key and returns its result. State “busy” until `now + seconds`: a second `run` in this time raises `Busy`; after it the work may be done again (the first worker has crashed). When `work()` succeeds, the result is stored until `now + keep`, and further calls return the stored result (also when it is None). If `work()` raises, the entry is removed and the exception goes on. An entry is valid as long as `now` is smaller than its end.", `class Busy(Exception): pass
+
+class Once:
+    def __init__(self, seconds, keep):
+        self.rows = {}
+    def run(self, key, now, work):
+        return work()`, `o = Once(seconds=60, keep=1000)
+calls = []
+def bill(): calls.append(1); return f"bill {len(calls)}"
+assert o.run("81", 0, bill) == "bill 1" and o.run("81", 5, bill) == "bill 1" and len(calls) == 1
+assert o.run("82", 5, bill) == "bill 2"
+assert o.run("81", 1000, bill) == "bill 3", "forgotten after keep seconds"
+def nested():
+    try: o.run("90", 59, bill)
+    except Busy: return "was busy"
+assert o.run("90", 0, nested) == "was busy" and len(calls) == 3
+def fails(): raise ValueError("no paper")
+for _ in range(2):
+    try: o.run("91", 0, fails)
+    except ValueError: pass
+    else: raise AssertionError("the error must go on")
+assert o.run("91", 1, bill) == "bill 4", "after an error at once again"
+none = []
+assert o.run("92", 0, lambda: none.append(1)) is None and o.run("92", 1, lambda: none.append(1)) is None and len(none) == 1
+def crash(): raise SystemExit
+def late(): return o.run("93", 60, bill)
+assert o.run("93", 0, late) == "bill 5", "60 seconds later the entry has expired"`, `class Busy(Exception): pass
+
+class Once:
+    def __init__(self, seconds, keep):
+        self.seconds, self.keep, self.rows = seconds, keep, {}
+
+    def run(self, key, now, work):
+        row = self.rows.get(key)
+        if row and now < row["end"]:
+            if row["state"] == "busy":
+                raise Busy(key)
+            return row["result"]
+        self.rows[key] = {"state": "busy", "end": now + self.seconds}
+        try:
+            result = work()
+        except BaseException:
+            self.rows.pop(key, None)
+            raise
+        self.rows[key] = {"state": "done", "end": now + self.keep, "result": result}
+        return result`],
+],
+/* == end sqs-eventbridge-python == */
 };
