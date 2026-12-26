@@ -46,7 +46,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [ ] **S23** · S · m55 NumPy + m56 pandas (12)
 - [ ] **S24** · S · m57 Polars, Arrow & Visualisation + m58 Data Engineering (10)
 - [ ] **S25** · S · m59 Machine Learning for Backend Developers + m60 LLM Applications in Python (13)
-- [ ] **S26** · S · m63 High-Level Design for Python Engineers + m64 Automation, CLIs & Desktop (12)
+- [ ] **S26** · S · m63 High-Level Design for Python Engineers + m64 Automation, CLIs & Desktop (12) · ▶ running
 
 ## Deepen the 72 existing lessons
 Each goes from 10–12 to 13–15 steps, gets a verified `out` on every code block, a second code tab where it helps, version tags and
