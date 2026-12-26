@@ -898,4 +898,271 @@ short = iter([(200, 6, iter([b"abc"])), (206, 6, iter([b"def"]))]); assert downl
     raise ConnectionError(f"gave up after {attempts} attempts")`],
 ],
 /* == end requests-httpx == */
+/* == aiohttp-clients == */
+'aiohttp-clients': [
+  ["m", "300 calls take 200 ms each, 10 run at the same time. How long does it take about?", ["6 seconds","60 seconds","0.2 seconds","30 seconds"], 0, "300 / 10 = 30 rounds of 200 ms each."],
+  ["m", "What does `asyncio.Semaphore(10)` limit?", ["The calls per second","How many tasks are inside the block at the same time","The number of tasks that exist","The duration of a call"], 1, "The rate then depends on how fast the answers come."],
+  ["m", "Why a limiter in addition to a semaphore?", ["The semaphore does not work with httpx","To save memory","If the service answers faster, the same number at once means more calls per second","For the order of results"], 2, "Number and rate are two different limits."],
+  ["m", "Where does the time limit of a call belong when there is a semaphore?", ["Around the semaphore","In a separate task","It makes no difference","Inside, so that waiting for a place does not count"], 3, "Otherwise tasks at the back of the queue fail although nothing is broken."],
+  ["m", "What does `httpx.PoolTimeout` tell you?", ["No connection of the pool became free in time","The server is down","DNS is too slow","The answer was too long"], 0, "Often too many tasks with a small pool, or answers that were not closed."],
+  ["m", "One of the tasks in `asyncio.gather(*tasks)` raises. What happens to the others?", ["They are cancelled","They go on running, but the exception reaches the caller at once","They are started again","They raise the same exception"], 1, "With a TaskGroup they would be cancelled."],
+  ["m", "How do you prevent one 404 from destroying the results of 299 others?", ["With a longer timeout","With `time.sleep`","Catch expected failures in the task and return them as a result","By starting each call in its own process"], 2, "Then only programming errors break everything off."],
+  ["m", "Why is `return_exceptions=True` risky?", ["It is slow","It cancels everything","It changes the order","Programming errors such as a TypeError end up among the results without being noticed"], 3, "If you use it, look at the types of the exceptions."],
+  ["m", "100,000 addresses. Why not simply `gather`?", ["All tasks and all results are in memory at the same time","`gather` takes at most 1000","The order gets lost","It works only with aiohttp"], 0, "A queue with an upper limit and workers keeps the memory flat."],
+  ["m", "What does `await queue.put(x)` do with a full queue?", ["It raises `QueueFull`","It waits until there is room","It discards the oldest element","It makes the queue bigger"], 1, "That is how the slow part brakes the producer: backpressure."],
+  ["m", "How do workers learn, from Python 3.13 on, that there is no more work?", ["By a time limit","`queue.get()` returns an empty string","`queue.shutdown()`; `get` raises `QueueShutDown` once the queue is empty","The event loop ends them"], 2, "Before that one puts in a `None` for each worker."],
+  ["m", "A worker gets a 429 with `Retry-After: 5`. What is best?", ["Only this worker waits","Repeat at once","Start more workers","All workers wait until the time is up"], 3, "The limit applies to all of you together, not to one worker."],
+  ["m", "What is the difference in the time limit between `aiohttp` and `httpx`?", ["`aiohttp` has a `total` for the whole call, `httpx` only limits for single waits","None","`httpx` has 300 seconds in total","`aiohttp` has no limits"], 0, "In httpx you add `asyncio.timeout` for the whole."],
+  ["m", "Why must the body be read inside `async with session.get(url) as r`?", ["For reasons of style","At the end of the block the connection is given back","`r` is deleted by the garbage collector","Because `await` is forbidden outside"], 1, "On entering, only the head has been read."],
+  ["m", "What happens with `requests.get(url)` inside a coroutine?", ["It becomes asynchronous automatically","A SyntaxError","It blocks the event loop, and all the other tasks stand still","Only this task waits"], 2, "Use an asynchronous client or `asyncio.to_thread`."],
+  ["m", "You want to show each result as soon as it is there. What fits?", ["`asyncio.gather`","`asyncio.run`","`asyncio.sleep(0)`","`asyncio.as_completed`"], 3, "gather gives everything back only at the end."],
+  ["m", "How many workers do you need for 20 calls per second with a duration of 0.3 s?", ["About 6, plus a reserve","20","60","1"], 0, "Rate × duration, Little’s law."],
+  ["m", "A synchronous script has to fetch 200 addresses. What is the smallest change?", ["Rewrite everything to `async`","`ThreadPoolExecutor(10)` with a common client","200 processes","A message broker"], 1, "The number of threads is the limit at the same time."],
+  ["m", "Why should one client serve all tasks?", ["Because coroutines cannot see each other otherwise","Because of the GIL","Because of the common pool: connections are used again","Because only one `AsyncClient` is allowed"], 2, "One client per task means a handshake per task."],
+  ["m", "Several computers fetch pages from many hosts. How do you keep the limits per host?", ["Each takes random addresses","Each keeps the full limit","With longer timeouts","Divide the addresses by host, one computer is responsible for each host"], 3, "Otherwise the rates of all computers add up at the same host."],
+  ["o", `import asyncio
+async def f(n): await asyncio.sleep(n / 100); return n
+async def main():
+    print(await asyncio.gather(f(3), f(1), f(2)), [await t for t in asyncio.as_completed([f(3), f(1), f(2)])])
+asyncio.run(main())`, ["[3, 1, 2] [1, 2, 3]","[1, 2, 3] [1, 2, 3]","[3, 1, 2] [3, 1, 2]","[1, 2, 3] [3, 1, 2]"], 0, "gather keeps the order of the input, as_completed the order of becoming ready."],
+  ["o", `import asyncio
+now = most = 0
+async def job(sem):
+    global now, most
+    async with sem:
+        now += 1; most = max(most, now)
+        await asyncio.sleep(0)
+        now -= 1
+async def main():
+    sem = asyncio.Semaphore(3)
+    await asyncio.gather(*(job(sem) for _ in range(20)))
+asyncio.run(main())
+print(most)`, ["20","3","1","0"], 1, "Never more than three inside at the same time."],
+  ["o", `import asyncio
+async def ok(): await asyncio.sleep(0.01); return 1
+async def bad(): raise KeyError("x")
+async def main():
+    r = await asyncio.gather(ok(), bad(), ok(), return_exceptions=True)
+    print([type(x).__name__ for x in r])
+asyncio.run(main())`, ["KeyError","['int', 'int']","['int', 'KeyError', 'int']","['KeyError']"], 2, "The exception takes the place of the result."],
+  ["o", `import asyncio
+log = []
+async def slow():
+    try: await asyncio.sleep(5); log.append("done")
+    except asyncio.CancelledError: log.append("cancelled"); raise
+async def bad(): raise KeyError
+async def main():
+    try:
+        async with asyncio.TaskGroup() as tg: tg.create_task(slow()); tg.create_task(bad())
+    except* KeyError: log.append("caught")
+asyncio.run(main()); print(log)`, ["['done', 'caught']","['caught']","['caught', 'cancelled']","['cancelled', 'caught']"], 3, "The group cancels the rest, waits for it, and only then raises."],
+  ["o", `gap, nxt, starts = 0.25, 0.0, []
+for now in [0.0, 0.0, 0.0, 2.0, 2.1]:
+    start = max(now, nxt)
+    nxt = start + gap
+    starts.append(start)
+print(starts)`, ["[0.0, 0.25, 0.5, 2.0, 2.25]","[0.0, 0.0, 0.0, 2.0, 2.1]","[0.0, 0.25, 0.5, 0.75, 1.0]","[0.25, 0.5, 0.75, 2.25, 2.5]"], 0, "At least 0.25 s apart, and after a pause at once again."],
+  ["o", `import asyncio
+async def main():
+    q = asyncio.Queue(maxsize=2); log = []
+    async def produce():
+        for i in range(4): await q.put(i); log.append(f"p{i}")
+        await q.put(None)
+    async def work():
+        while (x := await q.get()) is not None: log.append(f"w{x}")
+    await asyncio.gather(produce(), work())
+    print(log.index("w0") < log.index("p3"), sorted(log)[:2], len(log))
+asyncio.run(main())`, ["False ['p0', 'p1'] 8","True ['p0', 'p1'] 8","True ['p0', 'w0'] 8","True ['p0', 'p1'] 9"], 1, "With room for two, p3 cannot come before w0."],
+  ["o", `import asyncio
+async def main():
+    async def f(): return 1
+    c = f()
+    print(type(c).__name__, end=" ")
+    print(await c)
+asyncio.run(main())`, ["int 1","Task 1","coroutine 1","function 1"], 2, "Without await nothing runs, you only hold a coroutine."],
+  ["o", `import asyncio
+async def f(n): await asyncio.sleep(n); return n
+async def main():
+    ts = [asyncio.create_task(f(n)) for n in (0, 0.01, 5)]
+    done, pending = await asyncio.wait(ts, timeout=0.5)
+    for t in pending: t.cancel()
+    print(sorted(t.result() for t in done), len(pending))
+asyncio.run(main())`, ["[0, 0.01, 5] 0","TimeoutError","[0] 2","[0, 0.01] 1"], 3, "wait raises nothing when the time is up, it gives back two sets."],
+  ["o", `import asyncio
+async def main():
+    try:
+        async with asyncio.timeout(0.01):
+            await asyncio.sleep(1)
+    except TimeoutError as e:
+        print("limit", isinstance(e, OSError))
+asyncio.run(main())`, ["limit True","limit False","CancelledError","1"], 0, "From outside it is a TimeoutError, and this is an OSError."],
+  ["o", `from concurrent.futures import ThreadPoolExecutor
+def f(x):
+    if x == 2: raise ValueError(x)
+    return x * 10
+with ThreadPoolExecutor(3) as ex: fs = {x: ex.submit(f, x) for x in range(4)}
+print([type(f.exception()).__name__ if f.exception() else f.result() for f in fs.values()])`, ["ValueError","[0, 10, 'ValueError', 30]","[0, 10, 30]","[0, 10, None, 30]"], 1, "Each future keeps its own result or its own exception.", {"local":"threads"}],
+  ["o", `rate, duration = 20, 0.3
+import math
+print(math.ceil(rate * duration), 20_000 / rate / 60 > 16)`, ["7 True","60 True","6 True","6 False"], 2, "Six at once are enough. And 20,000 calls take almost 17 minutes with any number of workers."],
+  ["o", `import asyncio
+gate = 0
+async def main():
+    global gate
+    loop = asyncio.get_running_loop(); t0 = loop.time(); out = []
+    async def w(i):
+        global gate
+        if i == 0: gate = max(gate, loop.time() + 0.05)
+        await asyncio.sleep(max(0, gate - loop.time()))
+        out.append(round((loop.time() - t0) * 20))
+    await asyncio.gather(*(w(i) for i in range(3)))
+    print(len(out), min(out) >= 1)
+asyncio.run(main())`, ["3 False","1 True","0 False","3 True"], 3, "All three wait until the gate opens, although only the first one closed it."],
+  ["t", "You have to fetch 100,000 URLs. Describe your design.", "I first clarify which hosts are involved, what they allow, and what is to happen after failures. A producer reads the addresses lazily and puts them into a queue with an upper limit. A fixed number of workers takes them out and shares one client. Per host I limit the number at the same time and the rate. Each call has a time limit and a few repetitions with growing pauses; a 429 brakes all workers. Results are written immediately together with the address, so the memory stays constant and a restart skips what is done. At the end there is a statistic and a list of failures."],
+  ["t", "Explain the difference between limiting concurrency and limiting the rate.", "Concurrency is the number of calls that are under way at the same moment, limited by a semaphore or the number of workers. It protects my own resources and prevents calls from piling up when the service becomes slow. The rate is the number of calls started per second, limited by a limiter with a clock, such as a token bucket. It keeps to the agreement with the service. They are connected by the duration: concurrency equals rate times duration. If the duration changes, a fixed concurrency means a different rate, so I use both limits."],
+  ["t", "How do `gather`, `TaskGroup`, `as_completed` and `wait` differ?", "`gather` returns all results in the order of the input when all are finished; if one raises, the exception arrives immediately while the others go on running. A `TaskGroup` waits at the end of the block, cancels the rest on the first failure, and collects exceptions in an `ExceptionGroup`; no task is left behind. `as_completed` provides the results in the order in which they become ready. `wait` returns two sets, finished and pending, after a time limit or the first result, and raises nothing itself. For new code with “all or nothing” I take the `TaskGroup`."],
+  ["t", "How do you deal with single failures among many parallel requests?", "Expected failures such as a 404, a timeout or an invalid answer I catch inside the task and return as a value together with the address. The remaining tasks go on, and at the end I can count, report and repeat the failures. Unexpected exceptions, programming errors, I let through, so that a `TaskGroup` breaks everything off and I see the error. I never swallow `CancelledError`, since otherwise the program cannot be stopped. `return_exceptions=True` I use only if I then look at the types, because it otherwise hides programming errors."],
+  ["t", "Why can too small a connection pool lead to errors although the service is fine?", "If 300 tasks start and the pool allows 10 connections, 290 wait in the client for a free one. In `httpx` this waiting has its own limit, five seconds by default, after which a `PoolTimeout` follows. The service never even saw the request. The same happens if answers from streams are not closed and occupy connections. I therefore limit the number of calls with a semaphore in front of the client, where no clock is running, and choose the pool at least as large as this number. And I make sure that each streamed answer is closed by `async with`."],
+  ["t", "What does backpressure mean with a queue between producer and workers?", "The producer is usually faster than the workers, for example when it only reads addresses from a file. With an unlimited queue everything piles up in memory. With `maxsize`, `await queue.put()` waits until there is room, so the slowest part determines the speed of the whole chain. The memory depends only on the size of the queue and the number of workers. The same principle can be continued through several stages. It is important that the producer also learns when the workers have failed, otherwise it waits for ever; a `TaskGroup` around everything solves this."],
+  ["t", "When do you choose threads instead of `asyncio` for HTTP calls?", "If the program is synchronous and a moderate number of calls, some dozens at once, is to be made. A `ThreadPoolExecutor` with a common client takes a few lines, works with every library, and the number of threads is the limit. While waiting for the network the GIL is released. `asyncio` pays off with hundreds or thousands at once, with connections that stay open for long, when cancelling and time limits have to work reliably, or if the program is asynchronous anyway. I do not mix the two at random, but separate them at a clear border."],
+  ["t", "How do you behave politely as an automatic client?", "I read the documentation and the terms of the service and keep to the limits given; if there are none, I begin slowly. I identify myself in the `User-Agent` with a way of contacting me. I limit the number at once and the rate, observe `Retry-After`, and slow down when answers become slower or errors increase. I do not fetch anything twice: caching, conditional requests with `ETag`, and calls for many at once. I run large jobs at quiet times. And I make sure that a failure on my side, such as a restart loop, does not begin everything anew."],
+  ["t", "What do you have to watch out for when a blocking library is used in an asynchronous program?", "A blocking call stops the event loop, and with it all other tasks, time limits included. I first look for an asynchronous alternative. If there is none, I call the function with `asyncio.to_thread`, so that it runs in a pool of threads and the loop stays free. The size of this pool is limited, so many long calls queue up there; for them I create an executor of my own. Such a thread cannot be cancelled from outside, therefore the call itself needs a time limit. The object used must be suitable for several threads."],
+  ["t", "Explain how you would find a suitable number of simultaneous requests for an unknown service.", "I look for documented limits and headers that name them, and ask the operators if possible. Without information I begin with one or two and observe duration and errors. As long as the duration stays the same, I increase step by step; if it rises while the throughput does not, the limit has been reached, and more only makes the queue longer. At 429, 503 or timeouts I halve the number and wait. This additive increase and multiplicative decrease is how TCP works too. The number found is an upper limit; I stay below it, since other clients also use the service."],
+  ["c", "Fetch politely", "Write `async fetch_all(items, fetch, at_once)`. `fetch(item)` is a coroutine function. Process `items` (any iterable, possibly infinite in length for the memory: take from it only as needed) with at most `at_once` calls at the same time and never more than `at_once` elements taken ahead that are not finished. Yield as an **asynchronous generator** pairs `(item, result)` in the order in which they become ready; an exception derived from `Exception` becomes the result. If the consumer closes the generator early (`aclose`), cancel all calls under way and wait for them.", `import asyncio
+async def fetch_all(items, fetch, at_once):
+    for item in items:
+        yield item, await fetch(item)`, `import asyncio
+state = {"now": 0, "most": 0, "taken": 0, "cancelled": 0}
+def source(n):
+    for i in range(n): state["taken"] += 1; yield i
+async def fetch(i):
+    state["now"] += 1; state["most"] = max(state["most"], state["now"])
+    try:
+        await asyncio.sleep(0.03 if i == 0 else 0.001)
+        if i == 3: raise KeyError(i)
+        return i * 10
+    except asyncio.CancelledError: state["cancelled"] += 1; raise
+    finally: state["now"] -= 1
+async def main():
+    got = [x async for x in fetch_all(source(12), fetch, 3)]
+    assert sorted(i for i, _ in got) == list(range(12)) and state["most"] == 3, state
+    assert isinstance(dict(got)[3], KeyError) and dict(got)[5] == 50 and got[0][0] != 0, "as they become ready"
+    state.update(taken=0, now=0); g = fetch_all(source(10**9), fetch, 3)
+    for _ in range(4): await anext(g)
+    assert state["taken"] <= 7, state["taken"]
+    await g.aclose(); assert state["now"] == 0, "wait for the cancelled ones"
+    assert [x async for x in fetch_all([], fetch, 3)] == []
+asyncio.run(main())`, `import asyncio
+async def fetch_all(items, fetch, at_once):
+    items, running = iter(items), {}
+    async def one(item):
+        try:
+            return await fetch(item)
+        except Exception as e:
+            return e
+    def fill():
+        while len(running) < at_once:
+            try:
+                item = next(items)
+            except StopIteration:
+                return
+            running[asyncio.ensure_future(one(item))] = item
+    try:
+        fill()
+        while running:
+            done, _ = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                item = running.pop(task)
+                yield item, task.result()
+            fill()
+    finally:
+        for task in running:
+            task.cancel()
+        await asyncio.gather(*running, return_exceptions=True)`],
+  ["c", "A token bucket", "Write the class `Bucket(rate, size, clock, sleep)`. The bucket begins full with `size` tokens and gains `rate` per second, at most up to `size`. `async take()` takes one token; if there is none, reserve the next one and wait exactly as long as necessary with `await sleep(seconds)` (call it once, and only if the wait is > 0). Several waiting tasks get their tokens one after the other in the order of calling. `pause(seconds)`: for all calls of `take` from now on, no token is given before `clock() + seconds`; at that moment the bucket then contains exactly one token. A shorter pause must not shorten a longer one.", `class Bucket:
+    def __init__(self, rate, size, clock, sleep): self.rate, self.sleep = rate, sleep
+    async def take(self): await self.sleep(1 / self.rate)
+    def pause(self, seconds): pass`, `import asyncio
+t, slept = [0.0], []
+async def sleep(s): assert s > 0; slept.append(round(s, 6))
+async def main():
+    b = Bucket(2, 3, lambda: t[0], sleep)
+    for _ in range(3): await b.take()
+    assert slept == [], "full at the beginning"
+    await b.take(); await b.take(); assert slept == [0.5, 1.0], slept
+    t[0] = 1.0; slept.clear(); await b.take(); assert slept == [0.5], slept
+    t[0] = 100; slept.clear()
+    for _ in range(4): await b.take()
+    assert slept == [0.5], "not more than size"
+    t[0] = 200; slept.clear(); b.pause(10); b.pause(1)
+    for _ in range(3): await b.take()
+    assert slept == [10, 10.5, 11], slept
+    t[0] = 300; slept.clear(); b.pause(1); t[0] = 301.5; await b.take(); await b.take(); assert slept == [], slept
+asyncio.run(main())`, `class Bucket:
+    def __init__(self, rate, size, clock, sleep):
+        self.rate, self.size, self.clock, self.sleep = rate, size, clock, sleep
+        self.tokens, self.last = float(size), clock()
+    async def take(self):
+        now = self.clock()
+        if now > self.last:
+            self.tokens = min(self.size, self.tokens + (now - self.last) * self.rate)
+            self.last = now
+        self.tokens -= 1
+        wait = self.last - now + max(0, -self.tokens / self.rate)
+        if wait > 0:
+            await self.sleep(wait)
+    def pause(self, seconds):
+        until = self.clock() + seconds
+        if until > self.last:
+            self.tokens, self.last = 1.0, until`],
+  ["c", "The first good answer", "Write `async first_good(calls, delay)`. `calls` is a list of coroutine functions without arguments (mirrors of the same service). Start the first one; if it has not finished after `delay` seconds, start the next in addition, and so on. If one fails (Exception), start the next one immediately. Return the first successful result, cancel all the others and wait for them. If all fail, raise `ExceptionGroup(\"all failed\", [...])` with the exceptions in the order of `calls`. If the call itself is cancelled, cancel all running ones too.", `import asyncio
+async def first_good(calls, delay):
+    for c in calls:
+        try: return await asyncio.wait_for(c(), delay)
+        except Exception: pass`, `import asyncio
+log = []
+def c(name, seconds, error=None):
+    async def f():
+        log.append(name)
+        try: await asyncio.sleep(seconds)
+        except asyncio.CancelledError: log.append("-" + name); raise
+        if error: raise error
+        return name
+    return f
+async def main():
+    assert await first_good([c("a", 0.001), c("b", 0.001)], 0.2) == "a" and log == ["a"], log
+    log.clear(); assert await first_good([c("a", 5), c("b", 0.001), c("c", 0)], 0.03) == "b" and log == ["a", "b", "-a"], log
+    log.clear(); assert await first_good([c("a", 0.06), c("b", 5)], 0.02) == "a" and log == ["a", "b", "-b"], "the first may still win"
+    log.clear(); assert await asyncio.wait_for(first_good([c("a", 0, KeyError("a")), c("b", 0.001)], 30), 2) == "b", "failed: at once"
+    try: await first_good([c("a", 0.03, KeyError("a")), c("b", 0, OSError("b"))], 0.005)
+    except ExceptionGroup as g: assert [type(e) for e in g.exceptions] == [KeyError, OSError]
+    else: raise AssertionError("group")
+    log.clear(); t = asyncio.create_task(first_good([c("a", 5), c("b", 5)], 0.01)); await asyncio.sleep(0.06); t.cancel()
+    try: await t
+    except asyncio.CancelledError: assert sorted(log) == ["-a", "-b", "a", "b"], log
+asyncio.run(main())`, `import asyncio
+async def first_good(calls, delay):
+    waiting, tasks, running = list(calls), [], set()
+    try:
+        while waiting or running:
+            if waiting:
+                task = asyncio.ensure_future(waiting.pop(0)())
+                tasks.append(task)
+                running.add(task)
+            start_next = False
+            while running and not start_next:
+                done, running = await asyncio.wait(running, timeout=delay if waiting else None,
+                                                   return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    if not task.exception():
+                        return task.result()
+                start_next = bool(waiting)
+        raise ExceptionGroup("all failed", [t.exception() for t in tasks])
+    finally:
+        left = [t for t in tasks if not t.done()]
+        for t in left:
+            t.cancel()
+        await asyncio.gather(*left, return_exceptions=True)`],
+],
+/* == end aiohttp-clients == */
 };

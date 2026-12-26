@@ -921,4 +921,228 @@ three layers, three attempts each: 27 calls at the bottom
   cheat: ["One `httpx.Client(base_url=…, headers=…, timeout=httpx.Timeout(10, connect=3))` per program; `requests`: `Session()`, always `timeout=(3, 10)`.","Values: `params=`, `json=` (JSON), `data=` (form); token in the header, never in the address.","Answer: `raise_for_status()` → `json()` → check the content.","Limits: connect, read (next piece), write, pool; for everything `asyncio.timeout(…)` or your own clock.","Repeat: 429, 502, 503, 504, `TransportError`; GET, PUT, DELETE; `random.uniform(0, min(cap, base * 2**n))`; `Retry-After`.","Large: `with client.stream(\"GET\", url) as r: for c in r.iter_bytes()` → temporary file → rename.","For every call: `event_hooks`, `auth`, transport. Tests: `httpx.MockTransport(handler)`.","httpx does not follow redirects by itself; `httpx2` is the maintained fork with the same interface."],
 }),
 /* == end requests-httpx == */
+/* == aiohttp-clients == */
+'aiohttp-clients': lesson({
+  min: 32,
+  learn: ["Send many requests at the same time with one client","Limit how many run at once and how many start per second","Handle single failures without losing the rest","Process 100,000 addresses with constant memory","Choose between httpx and aiohttp","Slow down when the other side asks for it"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["tasks","Tasks","split","hundreds under way"],["limit","Limits","filter","at once, per second"],["client","Client","layers","one session, one pool"],["api","The service","cloud","belongs to others"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "300 places", h: "Why does it take a minute?", 
+      p: ["`gull` wants the forecast for all 300 places along the coast. One call takes 200 milliseconds, one after the other that makes a minute, and nearly all of it is waiting. The colleague knows a remedy: “Make it `async`, start all of them at once.” `asyncio.gather` with 300 calls, done in one second. The next day with 20,000 addresses: first timeouts, then “too many open files”, then the answer 429, and in the afternoon an unfriendly mail from the operators of the service.",
+          "Both versions are wrong. One waits for no reason, the other treats a foreign server like its own. What we want lies in between: many at the same time, but a fixed number; no more per second than allowed; a failure affects one place and not all 300; and memory that does not depend on whether there are 300 or 300,000 addresses. For that you need four building blocks, each a few lines long, and all of them are in this lesson."],
+      c: ["key","One after the other wastes your time, all at once wastes the server. The art is the limit."], bad: ["tasks"], o: {"mem":{"l":"300 places","c":["300 × 200 ms = 60 s","all at once: 1 s, then 429","10 at a time: 6 s, and everybody is happy"],"hl":[2]}},
+      f: [["tasks","mem","bad","all at once: 1 s, then 429"]], note: "await asyncio.gather(*(fetch(p) for p in places))   # 20,000 at once?", m: ["300 × 200 ms = 60 s","all at once: 1 s, then 429","10 at a time: 6 s, and everybody is happy"] },
+    { tag: "CONCEPT", n: "The asynchronous client", h: "What changes compared with httpx.get?", 
+      p: ["`async with httpx.AsyncClient(timeout=10) as client:` and `r = await client.get(url)`. The rest is as in the last lesson: `params`, `json`, `raise_for_status`, `Timeout`, `MockTransport`. At every `await` the event loop may serve another task while this one waits. One client for all tasks, since the pool is what makes it fast. If you create a client in each task, you get 300 pools and 300 handshakes again.",
+          "The most expensive mistake is a blocking call in between: `requests.get`, `time.sleep`, reading a large file, going through 50 MB of HTML. During that time all 300 stand still, exactly as the event loop in the second lesson did. Blocking things belong in `asyncio.to_thread`, much calculation in a process. A second typical mistake is a forgotten `await`: `client.get(url)` alone does nothing except return a coroutine, and Python reports “coroutine was never awaited”."],
+      c: ["key","One AsyncClient for all tasks, await before each call, nothing blocking in between."], on: ["client"], o: {"mem":{"l":"The asynchronous client","c":["await client.get(url)","the loop serves others","the answer comes, it goes on here"],"hl":[2]}},
+      f: [["client","mem","good","the loop serves others"]], note: "async with httpx.AsyncClient(timeout=10) as client: r = await client.get(url)", m: ["await client.get(url)","the loop serves others","the answer comes, it goes on here"] },
+    { tag: "CONCEPT", n: "aiohttp", h: "What does it do differently?", 
+      p: ["`aiohttp` is older than `httpx`, only asynchronous, and brings a server with it. The answer is a context manager: `async with session.get(url) as r:`. When you get in, only the head is there; the body comes with `await r.json()` or `await r.read()`. At the end of the block the connection goes back to the pool. So reading has to take place inside the block. The status is called `r.status`, not `status_code`, and `raise_for_status()` exists here too.",
+          "Other defaults: a total limit of 300 seconds per call, 30 for connecting; you set your own with `aiohttp.ClientTimeout(total=20)`. Here there really is a limit for the whole call, unlike in `httpx`. At most 100 connections, and by default no limit per host; `TCPConnector(limit=100, limit_per_host=10)` changes that. With very many small requests `aiohttp` is usually noticeably faster, `httpx` is more comfortable and can do both, synchronous and asynchronous. For a few hundred requests the difference does not matter."],
+      c: ["key","aiohttp: async with around each answer, a limit for the whole, faster with many small calls."], on: ["client"], o: {"mem":{"l":"aiohttp","c":["async with session.get(url) as r","head is there, body not yet","data = await r.json()"],"hl":[2]}},
+      f: [["client","mem","good","head is there, body not yet"]], note: "async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as session: …", m: ["async with session.get(url) as r","head is there, body not yet","data = await r.json()"],
+      table: [["Topic","`httpx`","`aiohttp`"],["client","`AsyncClient`","`ClientSession`"],["status","`r.status_code`","`r.status`"],["body","`r.json()`","`await r.json()`"],["limit for the whole call","none","`total`, 300 s"],["limit per host","none","`limit_per_host`"],["synchronous too","yes","no"]] },
+    { tag: "SOLUTION", n: "At the same time", h: "How do I limit the number?", 
+      p: ["`asyncio.Semaphore(10)` is a bowl with ten tokens. `async with sem:` takes one or waits until one is free, and gives it back at the end, also in case of an error. If each task does its call inside, there are never more than ten under way. How many are right? The rate results from Little’s law: ten at the same time with 200 ms each are 50 per second. So first ask how much the other side allows, and calculate the number from that.",
+          "Limiting the pool alone, `limits=httpx.Limits(max_connections=10)`, looks like the same thing but has a trap: the other tasks wait for a free connection, and this waiting counts towards the `pool` limit. With 300 tasks and 5 seconds you get a `PoolTimeout`, although nothing is broken. With the semaphore the waiting takes place before the call, where no clock is running. The same is true for a total limit: `asyncio.timeout` belongs inside the semaphore, not around it."],
+      c: ["key","Semaphore before the call, time limits inside. Then nobody pays for waiting in the queue."], on: ["limit"], o: {"mem":{"l":"At the same time","c":["300 tasks","bowl with 10 tokens","10 calls under way, 290 wait free of charge"],"hl":[2]}},
+      f: [["limit","mem","good","bowl with 10 tokens"]], note: "async with sem: async with asyncio.timeout(20): r = await client.get(url)", m: ["300 tasks","bowl with 10 tokens","10 calls under way, 290 wait free of charge"] },
+    { tag: "SOLUTION", n: "Per second", h: "Is a semaphore enough for “5 per second”?", 
+      p: ["No. A semaphore limits how many are under way, not how many begin. If the service becomes faster and answers in 20 ms, ten at the same time are suddenly 500 per second. For “at most 5 per second” you need a limiter with a clock. The simplest one gives each call a starting time: `start = max(now, last + 0.2)`, and the task sleeps until then. That results in an even flow, without any peaks.",
+          "A token bucket allows a little more: up to ten at once after a pause, and on average five per second. In both cases the calculation takes place without an `await` between reading and writing, so no lock is necessary; only then does the task sleep. If several processes or computers share a quota, each one needs its share, or a common counter, for example in Redis. The limit and the semaphore belong together: one protects the other side, the other protects you when it becomes slow."],
+      c: ["key","Semaphore: how many at once. Limiter: how many per second. You need both."], on: ["limit"], o: {"mem":{"l":"Per second","c":["answers faster, 20 ms","10 at once = 500 per second","limiter: 5 per second, always"],"hl":[2]}},
+      f: [["limit","mem","good","10 at once = 500 per second"]], note: "self.next = max(now, self.next) + 0.2; await asyncio.sleep(self.next - 0.2 - now)", m: ["answers faster, 20 ms","10 at once = 500 per second","limiter: 5 per second, always"] },
+    { tag: "PROBLEM", n: "One fails", h: "What happens to the other 299?", 
+      p: ["With `asyncio.gather(*tasks)` the first exception goes to the caller at once, while the others go on running in the background, unobserved. With a `TaskGroup` they are cancelled, and you get an `ExceptionGroup`. Both are right when only everything together has a value. For 300 forecasts it is wrong: place 17 does not exist, and the 200 results that are already there are lost. Here a failure is not an exception but a result.",
+          "So catch it in the task itself: `fetch` returns either a value or an error, as a pair or a small class, and never raises for expected things. Then a `TaskGroup` is safe, since only real programming errors break it off. `gather(..., return_exceptions=True)` seems shorter, but it also hides a `TypeError` in your own code among the results. And do not catch `CancelledError`: whoever swallows it cannot be stopped any more. At the end count and report: 297 good, 3 bad, and which ones."],
+      c: ["key","Expected failures are results. Only programming errors may break everything off."], bad: ["tasks"], o: {"mem":{"l":"One fails","c":["place 17: 404","fetch returns (17, error)","the other 299 arrive"],"hl":[2]}},
+      f: [["tasks","mem","bad","fetch returns (17, error)"]], note: "except (httpx.HTTPError, TimeoutError) as e: return place, e", m: ["place 17: 404","fetch returns (17, error)","the other 299 arrive"] },
+    { tag: "PROBLEM", n: "100,000 addresses", h: "Why does the memory grow?", 
+      p: ["A semaphore limits calls, not tasks. With 100,000 addresses you create 100,000 tasks at once, each with a few kilobytes, and `gather` keeps all the answers until the last one has come. If the program crashes after an hour, everything is gone. For large quantities turn it round: a queue with an upper limit and a fixed number of workers. A producer puts addresses in and waits when it is full, ten workers take them out, fetch, and write the result away at once.",
+          "The memory then depends on the number of workers and no longer on the length of the list, which may even be a generator. How do the workers learn that there is nothing left? Since Python 3.13 with `queue.shutdown()`: `get` then raises `QueueShutDown` as soon as the queue is empty. Before that you put in a `None` per worker. Results go into a file or database immediately, together with the address; after a restart you skip what is already there. An hour of work is then never lost."],
+      c: ["key","Fixed number of workers, queue with an upper limit, write results immediately."], bad: ["tasks"], o: {"mem":{"l":"100,000 addresses","c":["100,000 addresses as a generator","queue(maxsize=100), 10 workers","results into the file, memory stays flat"],"hl":[2]}},
+      f: [["tasks","mem","bad","queue(maxsize=100), 10 workers"]], note: "async with asyncio.TaskGroup() as tg: tg.create_task(produce()); [tg.create_task(work()) for _ in range(10)]", m: ["100,000 addresses as a generator","queue(maxsize=100), 10 workers","results into the file, memory stays flat"] },
+    { tag: "SOLUTION", n: "Slowing down", h: "What do I do at 429?", 
+      p: ["429 means: you are too fast. If only the affected task waits and nine others go on, the next 429 comes at once, and some services lock you out for that. So the pause has to apply to all: a common point in time before which nobody begins. Whoever gets a 429 or 503 moves it: `gate = max(gate, now + retry_after)`. Each task looks at it before its call. This is a brake for all, in three lines.",
+          "Even better is adapting: begin with few at the same time, add one after each round without errors, halve at the first sign of overload. This is how TCP finds its speed, and it finds the limit of a service that nobody has written down. Many services tell you in the headers how much you have left, usually something like `X-RateLimit-Remaining`; the names differ, so read the documentation. And ask whether there is a call for many at once. A single request for 300 places beats every trick in this lesson."],
+      c: ["key","A 429 for one is a pause for all. And first ask whether one call can fetch many."], on: ["api"], o: {"mem":{"l":"Slowing down","c":["429, Retry-After: 5","common gate: now + 5 s","all wait, then go on more slowly"],"hl":[2]}},
+      f: [["api","mem","good","common gate: now + 5 s"]], note: "self.gate = max(self.gate, loop.time() + retry_after)", m: ["429, Retry-After: 5","common gate: now + 5 s","all wait, then go on more slowly"] },
+    { tag: "CONCEPT", n: "Results early", h: "Must I wait for the slowest?", 
+      p: ["`gather` returns results in the order of the input, but only when the last one is there. If the slowest needs 10 seconds, nobody sees anything until then. `asyncio.as_completed(tasks)` gives them back in the order in which they become ready: show the first forecast after 200 ms, the last one whenever it comes. Since Python 3.13 you can go through it with `async for` and get your own task objects back, so you know which one it was.",
+          "Sometimes the first good answer is enough: ask two mirrors, take the faster one, cancel the other. This is called hedging, and you should start the second request only if the first has not answered after a while, otherwise you double the load for nothing. And if all together have a limit, “show what you have after two seconds”, then `asyncio.wait(tasks, timeout=2)` returns two sets, finished and pending. You cancel the pending ones and wait for them briefly, so that they can close their connections."],
+      c: ["key","gather: in order, at the end. as_completed: as they come. wait: what is ready after n seconds."], on: ["tasks"], o: {"mem":{"l":"Results early","c":["300 tasks, the slowest 10 s","as_completed","the first after 200 ms"],"hl":[2]}},
+      f: [["tasks","mem","good","as_completed"]], note: "async for task in asyncio.as_completed(tasks): show(task.result())", m: ["300 tasks, the slowest 10 s","as_completed","the first after 200 ms"] },
+    { tag: "TRADE-OFF", n: "async or threads", h: "Do I have to rewrite everything?", 
+      p: ["No. If the rest of your program is synchronous and 300 calls are to be made, `ThreadPoolExecutor(max_workers=10)` with a common `httpx.Client` is a good solution in four lines: ten threads, ten calls at the same time, no `async` in sight. The number of threads is the limit at the same time. It pays off to change to `asyncio` when there are hundreds or thousands at once, when connections stay open for long, or when the program is asynchronous anyway, as a web server with FastAPI.",
+          "What does not work: a bit of both. `asyncio.run` in the middle of a function that is itself called by an event loop ends in an error, and a synchronous call in a coroutine holds up everybody. So draw the border on purpose: either a small synchronous program with threads, or an asynchronous one from `main` on. And for the calculation afterwards, taking apart 300 HTML pages, neither helps, since the processor is busy then, not waiting."],
+      c: ["key","Ten at once in a synchronous program: threads. Hundreds, or async anyway: asyncio."], on: ["tasks"], o: {"mem":{"l":"async or threads","c":["synchronous program, 300 calls","ThreadPoolExecutor(10)","6 seconds, without a rewrite"],"hl":[2]}},
+      f: [["tasks","mem","good","ThreadPoolExecutor(10)"]], note: "with ThreadPoolExecutor(10) as ex: results = list(ex.map(fetch, places))", m: ["synchronous program, 300 calls","ThreadPoolExecutor(10)","6 seconds, without a rewrite"] },
+    { tag: "CASE", n: "The polite collector", h: "What does the finished program do?", 
+      p: ["Every morning `gull` fetches 20,000 forecasts. The program is about 60 lines long and consists of the building blocks: a producer that skips what has been fetched already today, a queue with 100 places, eight workers, a limiter with 20 per second as agreed with the operators, a common gate for 429, three attempts per address, and a line of JSON per result, written immediately. In the header `User-Agent` stands who we are and how to reach us.",
+          "It takes 17 minutes, and 20,000 divided by 20 shows that it cannot be faster. That is on purpose, since nobody waits for it at five in the morning. At the end there is one line: “19,961 good, 31 not found, 8 failed, 2 pauses, 17 min”. The eight come first in the next run. In the first version it took 90 seconds, and the service was down for an hour afterwards. Fast was never the task. The task was: complete, without disturbing anybody."],
+      c: ["key","The speed results from the agreement, not from what your computer could do."], on: ["api"], o: {"mem":{"l":"The polite collector","c":["20,000 addresses, 20 per second","8 workers, a gate for all","17 minutes, nobody notices"],"hl":[2]}},
+      f: [["api","mem","good","8 workers, a gate for all"]], note: "User-Agent: gull/2.1 (+https://gull.example/bot; ops@gull.example)", m: ["20,000 addresses, 20 per second","8 workers, a gate for all","17 minutes, nobody notices"] },
+    { tag: "INTERVIEW", n: "Many requests", h: "“Fetch 100,000 URLs. How?”", 
+      p: ["Do not begin with code, begin with questions: whose server is it, and how many per second may it be? How many hosts? What happens to failures? Must it survive a restart? Then the picture: producer, limited queue, fixed number of workers, one client. Limit per host in number and in rate. Time limit per call, repetition with pauses, a common brake at 429. Results out immediately, so memory stays constant and a restart goes on where it stopped.",
+          "Follow-ups: “Why not simply `gather`?” 100,000 tasks, and all results stay in memory. “Semaphore or limiter?” One limits the number, the other the rate. “How many workers?” Rate times duration: 20 per second at 0.3 seconds need 6, plus a reserve. “And if one computer is not enough?” Divide the addresses by host, so that one computer alone is responsible for each host and the limits stay right. “Threads?” Quite possible with ten at once."],
+      c: ["key","First ask about the limits, then draw: producer, queue, workers, one client."], on: ["limit"], o: {"mem":{"l":"Many requests","c":["100,000 URLs","queue, workers, limiter, gate","constant memory, can go on after a restart"],"hl":[2]}},
+      f: [["limit","mem","good","queue, workers, limiter, gate"]], note: "workers = rate × duration = 20/s × 0.3 s = 6", m: ["100,000 URLs","queue, workers, limiter, gate","constant memory, can go on after a restart"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Waiting can be shared: one client, many tasks, and an `await` at every place where something is waited for. The number under way is limited by a semaphore or by a fixed number of workers, the number per second by a limiter with a clock. Expected failures are results and do not break off the others. With large quantities a queue with an upper limit replaces the long list of tasks.",
+          "A 429 is a pause for all. The time limit begins only when the call begins. And the speed is decided by the one who owns the server, not by your event loop. So far we have simply written `https://` and trusted it. What is behind the `s`, who checks whom, and what does “certificate verify failed” mean, which everybody meets some day? That is what the next lesson is about."],
+      c: ["key","One client, a number at once, a number per second, failures as results, brake for all."], on: ["limit"], o: {"mem":{"l":"The rules","c":["300 calls in a row: 60 s","10 at once, 50 per second","6 s, without a 429"],"hl":[2]}},
+      f: [["limit","mem","good","10 at once, 50 per second"]], note: "async with sem: await limiter.wait(); r = await client.get(url)", m: ["300 calls in a row: 60 s","10 at once, 50 per second","6 s, without a 429"],
+      table: [["Need","Tool"],["at most n at once","`asyncio.Semaphore(n)` or n workers"],["at most n per second","limiter with a clock"],["everything or nothing","`asyncio.TaskGroup`"],["as they become ready","`asyncio.as_completed`"],["very many addresses","`Queue(maxsize=…)` and workers"],["synchronous program","`ThreadPoolExecutor(10)`"]] },
+  ],
+  code: { title: 'PYTHON', name: "polite.py", src: `# Many calls at once, but politely: number, rate, a gate for all, failures as results
+import asyncio
+
+class Service:                                          # plays the foreign service: 20 per second allowed
+    def __init__(self):
+        self.now, self.most, self.starts, self.refused = 0, 0, [], 0
+
+    async def get(self, n):
+        t = asyncio.get_running_loop().time()
+        if len([s for s in self.starts if s > t - 0.5]) >= 10:
+            self.refused += 1
+            return 429, 0.5
+        self.starts.append(t)
+        self.now += 1
+        self.most = max(self.most, self.now)
+        try:
+            await asyncio.sleep(0.25)
+        finally:
+            self.now -= 1
+        return (404, None) if n % 17 == 0 else (200, f"forecast {n}")
+
+class Limiter:
+    def __init__(self, per_second):
+        self.gap, self.next = 1 / per_second, 0.0
+
+    async def wait(self):
+        now = asyncio.get_running_loop().time()
+        start = max(now, self.next)                     # no await between reading and writing: no lock
+        self.next = start + self.gap
+        await asyncio.sleep(start - now)
+
+    def pause(self, seconds):                           # a 429 for one is a pause for all
+        self.next = max(self.next, asyncio.get_running_loop().time() + seconds)
+
+async def fetch(service, n, limiter=None):
+    for _ in range(5):
+        if limiter:
+            await limiter.wait()
+        status, value = await service.get(n)
+        if status != 429:
+            return n, value if status == 200 else LookupError(status)
+        if limiter:
+            limiter.pause(value)
+    return n, TimeoutError("still 429")
+
+async def all_at_once(service, numbers):
+    return await asyncio.gather(*(fetch(service, n) for n in numbers))
+
+async def politely(service, numbers, workers=3, per_second=14):
+    queue, results, limiter = asyncio.Queue(maxsize=5), [], Limiter(per_second)
+
+    async def produce():
+        for n in numbers:                               # may be a generator with 100,000 entries
+            await queue.put(n)                          # waits when the queue is full
+        for _ in range(workers):
+            await queue.put(None)                       # from Python 3.13 on: queue.shutdown()
+
+    async def work():
+        while (n := await queue.get()) is not None:
+            results.append(await fetch(service, n, limiter))
+
+    async with asyncio.TaskGroup() as tg:
+        tg.create_task(produce())
+        for _ in range(workers):
+            tg.create_task(work())
+    return results
+
+async def main():
+    for way in (all_at_once, politely):
+        service = Service()
+        results = await way(service, range(1, 31))
+        good = [n for n, v in results if isinstance(v, str)]
+        bad = {n: type(v).__name__ for n, v in results if not isinstance(v, str)}
+        print(f"{way.__name__:12} good {len(good):2}, refused by the service {service.refused:3}, "
+              f"at once at most {service.most:2}, not found: {[n for n, e in bad.items() if e == 'LookupError']}")
+
+asyncio.run(main())`, out: `all_at_once  good 10, refused by the service 100, at once at most 10, not found: []
+politely     good 29, refused by the service   0, at once at most  3, not found: [17]
+` },
+  codes: [{ title: 'PYTHON', name: "both.py", lib: "aiohttp", src: `# httpx and aiohttp against a small real server on this computer
+import asyncio
+
+import aiohttp
+import httpx
+from aiohttp import web
+
+now = most = 0
+
+async def forecast(request):
+    global now, most
+    now += 1
+    most = max(most, now)
+    await asyncio.sleep(0.05)
+    now -= 1
+    if request.query["at"] == "p7":
+        raise web.HTTPNotFound
+    return web.json_response({"at": request.query["at"], "temp": 12.5})
+
+async def with_httpx(base, places):
+    sem = asyncio.Semaphore(10)
+    async with httpx.AsyncClient(base_url=base, timeout=10) as client:      # one for all
+        async def one(p):
+            async with sem:                                                  # wait here, where no clock runs
+                try:
+                    r = await client.get("/forecast", params={"at": p})
+                    r.raise_for_status()
+                    return p, r.json()["temp"]
+                except httpx.HTTPError as e:
+                    return p, e
+        return await asyncio.gather(*map(one, places))
+
+async def with_aiohttp(base, places):
+    connector = aiohttp.TCPConnector(limit_per_host=10)
+    timeout = aiohttp.ClientTimeout(total=10)
+    async with aiohttp.ClientSession(base, connector=connector, timeout=timeout) as session:
+        async def one(p):
+            try:
+                async with session.get("/forecast", params={"at": p}) as r:  # head is there
+                    r.raise_for_status()
+                    return p, (await r.json())["temp"]                       # body, still inside
+            except (aiohttp.ClientError, TimeoutError) as e:
+                return p, e
+        return await asyncio.gather(*map(one, places))
+
+async def main():
+    global most
+    app = web.Application()
+    app.add_routes([web.get("/forecast", forecast)])
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    places = [f"p{i}" for i in range(40)]
+    for way in (with_httpx, with_aiohttp):
+        most = 0
+        results = await way(f"http://127.0.0.1:{port}", places)
+        failed = [(p, type(v).__name__) for p, v in results if isinstance(v, Exception)]
+        print(f"{way.__name__:12} good {len(results) - len(failed)}, at once at most {most}, failed {failed}")
+    await runner.cleanup()
+
+asyncio.run(main())`, out: `with_httpx   good 39, at once at most 10, failed [('p7', 'HTTPStatusError')]
+with_aiohttp good 39, at once at most 10, failed [('p7', 'ClientResponseError')]
+` }],
+  quiz: [["What does a semaphore with 10 limit?",["10 calls per second","10 calls at the same time","10 calls in total"],1,"If the answers get faster, the rate rises. For a rate you need a limiter with a clock."],["One of 300 tasks in a `TaskGroup` raises an exception. What happens?",["The other 299 go on","Nothing, the exception is ignored","The others are cancelled and an ExceptionGroup is raised"],2,"So return expected failures as results."],["Why workers with a queue for 100,000 addresses instead of `gather`?",["Memory stays constant and results can be saved immediately","gather can take only 1000 tasks","Queues are faster than tasks"],0,"gather creates all tasks and keeps all results until the end."]],
+  cheat: ["`async with httpx.AsyncClient(timeout=10) as c: r = await c.get(url)`; one client for all tasks.","aiohttp: `async with session.get(url) as r: await r.json()`; `ClientTimeout(total=20)`, `TCPConnector(limit_per_host=10)`.","At once: `asyncio.Semaphore(n)` around the call, time limits inside.","Per second: `start = max(now, next); next = start + 1/rate; await asyncio.sleep(start - now)`.","Failures: catch expected ones in the task and return them; never swallow `CancelledError`.","Very many: `Queue(maxsize=100)`, n workers, write results immediately; `queue.shutdown()` from 3.13 on.","429 → pause for all, observe `Retry-After`; workers = rate × duration.","Synchronous program: `ThreadPoolExecutor(10).map(fetch, urls)` with a shared `httpx.Client`."],
+}),
+/* == end aiohttp-clients == */
 };
