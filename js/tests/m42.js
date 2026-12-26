@@ -685,4 +685,259 @@ class App:
         return view()`],
 ],
 /* == end flask-routing-blueprints == */
+/* == flask-templates-forms == */
+'flask-templates-forms': [
+  ["m", "When does Flask escape `{{ name }}` by itself?", ["In templates whose file name ends with .html, .htm, .xml, .xhtml or .svg","In every template, whatever its name","Only with the filter `|e`","Only if DEBUG is on"], 0, "And for `render_template_string`. A file `mail.html.j2` is not escaped."],
+  ["m", "What does `|safe` do?", ["It cleans dangerous HTML","It switches escaping off for this value","It checks the value for scripts","It encrypts the value"], 1, "You vouch for the text. For foreign HTML use a cleaner such as nh3."],
+  ["m", "What is XSS?", ["A second session of the same user","Too many requests","Foreign script code that runs in the browser of your visitors","A wrong password"], 2, "It happens when input gets into a page as markup."],
+  ["m", "What is wrong with `render_template_string(\"Hello \" + name)`?", ["It is too slow","It needs a file","Nothing, everything is escaped","The input becomes part of the template, so `{{ config }}` is carried out"], 3, "That is template injection. Pass the name as a value."],
+  ["m", "How do you put data into a script in a template?", ["`const t = {{ tool|tojson }};`","`const t = \"{{ tool }}\";`","`const t = {{ tool|safe }};`","`const t = {{ tool|e }};`"], 0, "tojson writes valid JSON and replaces `<`, so that the tag cannot be closed."],
+  ["m", "Why does an attribute need quotes, `title=\"{{ x }}\"`?", ["Jinja demands it","Without them a blank in the value begins a new attribute, such as onclick","Because of umlauts","For the screen reader"], 1, "A blank is not escaped."],
+  ["m", "What happens to text outside of a block in a template with `{% extends %}`?", ["It is put at the top","An error is raised","It is not shown","It is put at the end"], 2, "The parent only takes the blocks."],
+  ["m", "What does `{{ super() }}` do in a block?", ["It calls the view","It loads the template again","It ends the block","It inserts the content of the block in the parent template"], 3, "So you add something without replacing the rest."],
+  ["m", "What is the difference between a macro and an include?", ["A macro gets arguments, an include sees the variables of its place","A macro is only for CSS","An include can take arguments, a macro cannot","There is none"], 0, "That is why macros can be reused without surprises."],
+  ["m", "A checkbox is not ticked. What does the browser send?", ["`insured=false`","Nothing at all for this field","`insured=`","`insured=off`"], 1, "So test `\"insured\" in request.form`."],
+  ["m", "What does `request.form.get(\"days\", type=int)` give for `days=five`?", ["ValueError","0","None","\"five\""], 2, "If the conversion fails, you get the default value."],
+  ["m", "Why check on the server if the HTML says `required`?", ["Old browsers cannot read HTML","For the statistics","It is not necessary","Anybody can send requests without your page"], 3, "Checks in the browser are comfort, not protection."],
+  ["m", "What does a view answer to a form with mistakes?", ["The same form with the typed values and messages, status 422 or 400","A redirect to the start page","500","An empty form with status 200"], 0, "The visitor should only have to correct what was wrong."],
+  ["m", "Why a redirect after a successful POST?", ["It is faster","So that a reload repeats only a GET and not the POST","Because POST may not return HTML","For the CSRF token"], 1, "Post, Redirect, Get. Status 303 says it most clearly."],
+  ["m", "What does `flash(\"Added\")` do?", ["It shows a pop-up window","It writes into the log","It puts a message into the session, to be shown once on the next page","It sends a mail"], 2, "Needed because after the redirect there is a new request."],
+  ["m", "WTForms: why `InputRequired` for a deposit that may be 0?", ["It converts to int","`DataRequired` does not exist","It is shorter","`DataRequired` treats 0 as empty"], 3, "It tests the converted value for truth."],
+  ["m", "What makes CSRF possible?", ["The browser attaches cookies to requests that a foreign page starts","A weak password","Missing HTTPS","An old version of Python"], 0, "The server then sees a logged-in user."],
+  ["m", "Why does the token stop the attack?", ["It is encrypted","The foreign page cannot read your page, so it does not know the value","It expires after a second","It replaces the cookie"], 1, "It may send, but not read: that is the rule of browsers for foreign origins."],
+  ["m", "Which interface needs no CSRF token?", ["A form for changing the password","A DELETE by JavaScript with the session cookie","An API with a token in the header `Authorization`, without cookies","The logout button"], 2, "No browser attaches this header by itself."],
+  ["m", "What is the default of `SESSION_COOKIE_SAMESITE` in Flask 3.1?", ["Lax","Strict","Secure","None: the attribute is not set"], 3, "So set it to \"Lax\" yourself."],
+  ["o", `from flask import Flask, render_template_string as t
+app = Flask("a")
+with app.app_context():
+    print(t("{{ x }} {{ x|safe }} {{ x|upper }}", x="<b>"))`, ["<b> <b> <B>","&lt;b&gt; <b> &lt;B&gt;","&lt;b&gt; &lt;b&gt; &lt;B&gt;","&lt;b&gt; <b> <B>"], 1, "A filter such as upper gives plain text again, and that is escaped.", {"lib":"Flask 3.1"}],
+  ["o", `from markupsafe import Markup
+a = Markup("<b>%s</b>") % "<i>"
+b = Markup("<b>") + "<i>"
+c = f"{Markup('<b>')}<i>"
+print(a, b, c)`, ["<b><i></b> <b><i> <b><i>","<b>&lt;i&gt;</b> <b>&lt;i&gt; <b>&lt;i&gt;","<b>&lt;i&gt;</b> <b>&lt;i&gt; <b><i>","&lt;b&gt;&lt;i&gt; <b><i> <b><i>"], 2, "An f-string knows nothing about Markup: it joins plain text.", {"lib":"Flask 3.1"}],
+  ["o", `from jinja2 import Environment
+x = "<b>"
+print(Environment().from_string("{{ x }}").render(x=x), Environment(autoescape=True).from_string("{{ x }}").render(x=x))`, ["<b> &lt;b&gt;","&lt;b&gt; &lt;b&gt;","<b> <b>","&lt;b&gt; <b>"], 0, "Pure Jinja escapes only if you ask for it.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, render_template_string as t
+app = Flask("a")
+with app.app_context():
+    print(t("{% for x in xs if x > 1 %}{{ loop.index }}:{{ x }}{{ ', ' if not loop.last }}{% else %}none{% endfor %}", xs=[1, 2, 3]))`, ["2:2, 3:3","1:1, 2:2, 3:3","none","1:2, 2:3"], 3, "The condition belongs to the loop, so loop.index counts only what gets through.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, render_template_string as t
+app = Flask("a")
+with app.app_context():
+    print(t("{% set n = 0 %}{% for x in [1, 2, 3] %}{% set n = n + x %}{% endfor %}{{ n }}"))`, ["6","0","3","UndefinedError"], 1, "A loop has its own scope: `set` inside does not change the name outside. Use `|sum`.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, request
+app = Flask("a")
+@app.post("/")
+def f(): return [request.form["d"], request.form.getlist("d"), request.form.get("n", 0, type=int), "c" in request.form]
+print(app.test_client().post("/", data={"d": ["mo", "tu"], "n": "x"}).json)`, ["['tu', ['mo', 'tu'], 0, False]","[['mo', 'tu'], ['mo', 'tu'], 0, False]","['mo', ['mo', 'tu'], 0, False]","['mo', ['mo'], None, False]"], 2, "The first value counts, getlist gives all, and what does not fit gives the default.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, flash, get_flashed_messages
+app = Flask("a"); app.secret_key = "x"
+@app.get("/put")
+def put(): flash("saved"); return ""
+@app.get("/show")
+def show(): return str(get_flashed_messages())
+c = app.test_client()
+c.get("/put")
+print(c.get("/show").text, c.get("/show").text)`, ["['saved'] []","['saved'] ['saved']","[] ['saved']","[] []"], 0, "The message is taken out of the session when it is read.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, request
+app = Flask("a")
+@app.post("/")
+def f(): return request.form["name"]
+c = app.test_client()
+print(c.post("/", data={"name": ""}).status_code, c.post("/", data={}).status_code)`, ["400 400","200 500","200 200","200 400"], 3, "An empty field is there. A missing one gives 400, not a KeyError with 500.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, render_template
+from jinja2 import DictLoader
+app = Flask("a")
+app.jinja_loader = DictLoader({"a.html": "{{ x }}", "a.txt": "{{ x }}", "a.html.j2": "{{ x }}"})
+with app.app_context():
+    print([render_template(n, x="<") for n in ("a.html", "a.txt", "a.html.j2")])`, ["['&lt;', '&lt;', '&lt;']","['&lt;', '<', '<']","['&lt;', '<', '&lt;']","['<', '<', '<']"], 1, "Only the end of the name counts.", {"lib":"Flask 3.1"}],
+  ["o", `from html import escape
+name = 'x" onclick="evil()'
+print(f'<a title="{escape(name)}">', escape("a onclick=b") == "a onclick=b")`, ["<a title=\"x\" onclick=\"evil()\"> True","<a title=\"x&quot; onclick=&quot;evil()\"> False","<a title=\"x&quot; onclick=&quot;evil()\"> True","<a title=\"x\\\" onclick=\\\"evil()\"> True"], 2, "With quotes the value stays inside. Without them nothing helps, since a blank is not escaped."],
+  ["o", `import json
+text = json.dumps({"name": "</script>"}).replace("<", "\\\\u003c")
+print(text, json.loads(text)["name"])`, ["{\"name\": \"\\u003c/script>\"} </script>","{\"name\": \"</script>\"} </script>","{\"name\": \"&lt;/script>\"} &lt;/script>","{\"name\": \"\\u003c/script>\"} \\u003c/script>"], 0, "For JSON it is the same value, but the browser no longer sees the end of the script."],
+  ["o", `import hmac
+def allowed(method, session, form):
+    if method == "GET": return True
+    return hmac.compare_digest(form.get("t", ""), session.get("t", "-"))
+s = {"t": "k3"}
+print(allowed("GET", s, {}), allowed("POST", s, {}), allowed("POST", s, {"t": "k3"}), allowed("POST", {}, {}))`, ["True True True True","False False True False","True False True True","True False True False"], 3, "Without a token in the session nothing may fit, not even an empty field."],
+  ["t", "How does autoescaping in Jinja work, and where does it not help?", "Every value that is printed with `{{ }}` has `<`, `>`, `&` and both quotes replaced, unless it is of the type Markup. So text from a visitor stays text. Flask switches this on by the end of the file name, for .html, .xml and .svg among others; in .txt or .j2 files it is off. It does not help in attributes without quotes, since a blank begins a new attribute, nor in links with `javascript:`, nor in script tags, where I use `tojson`. And `|safe` switches it off. If input is made part of the template itself, that is template injection, which no escaping prevents."],
+  ["t", "What is the difference between XSS, CSRF and SSTI?", "With XSS foreign script code gets into my page and runs in the browser of my visitors, because text was printed as markup; escaping and a content security policy help. With CSRF a foreign page makes the browser send a request to my site, and the cookie is attached; a token, SameSite cookies and GET without side effects help. With SSTI input becomes part of a template and is carried out on the server, where it can read the configuration or run commands; the only remedy is to pass input as a value. A hole for XSS also breaks the CSRF protection, since the script can read the token."],
+  ["t", "Explain Post, Redirect, Get.", "After a successful POST the server does not return a page but a redirect, best with 303, to an address that shows the result. The browser fetches it with GET. If the user reloads or goes back, only the GET is repeated and not the POST, so nothing is stored twice, and the page has an address that can be shared. The message about the success is kept in the session by `flash` and shown once. If the form had mistakes, there is no redirect: the form is shown again at once with the input and messages. Against double clicks a unique key in the database is needed in addition."],
+  ["t", "How do you build a form view in Flask, from GET to storing?", "One address with two methods. GET shows the empty form. POST reads the fields, checks them on the server, and collects one message per field. If there are mistakes, I render the same template with the typed values and the messages, status 422. If all is right, I call a service function that stores in a transaction, put a flash message into the session and redirect with 303. The CSRF token is checked before that for the whole app. For more than two or three fields I use Flask-WTF, where `validate_on_submit` does the checks and the template prints the fields with a macro."],
+  ["t", "Is `SameSite=Lax` enough against CSRF?", "It stops the classic case, since the browser does not send the cookie with a POST from a foreign site. But there are gaps. Requests with GET by a link still carry it, so a GET that changes something is open to attack. Subdomains count as the same site, so a hole in the blog endangers the shop. Not every browser uses Lax if nothing is said, and Flask does not set the attribute by default. And sometimes one needs `None`, for example for embedded pages. So I set Lax and additionally use the token of Flask-WTF for everything that changes something; two layers cost little."],
+  ["t", "When do you use extends, include and macro?", "`extends` is for the frame: base.html contains head, menu and foot with blocks, and each page fills the blocks. `include` inserts a piece that needs the variables of its surroundings, such as a card for a tool in a list; the same file can be returned alone for HTMX. A macro is a function with parameters, for example for a form field with label and message; it does not see the variables around it, so it can be used everywhere, and it is imported from a file. I avoid deep inheritance over more than two levels, because then nobody knows where a block is filled."],
+  ["t", "What do you have to know about the data in `request.form`?", "Everything is text, even numbers and dates. A key can be missing, and `form[\"x\"]` then gives a 400. A key can occur several times, `getlist` returns all values. A checkbox that is not ticked is not sent. `get` with `type=int` converts and returns the default if it fails, which can hide a mistake, so I distinguish missing and wrong in the message. Files are in `request.files`, and their names must not be trusted. Limits such as MAX_CONTENT_LENGTH protect the memory. And hidden fields can be changed by the visitor, so a price or a user id never belongs in there."],
+  ["t", "What does Flask-WTF do for you, and what does it not do?", "It joins WTForms with Flask: the form reads `request.form` and files by itself, `validate_on_submit` checks method, fields and CSRF token, messages are in `form.errors`, and fields are printed again with the input. `CSRFProtect` protects all views, also those without a form class. It does not decide who may do something, does not store anything, and does not prevent duplicates; a check such as “name already exists” can be overtaken by a second request, so the database needs a unique constraint. For JSON interfaces it does not fit well; there I take Pydantic or marshmallow."],
+  ["t", "How do you allow visitors to write formatted comments without XSS?", "I do not take HTML with `|safe`. Either the visitors write Markdown, which I turn into HTML on the server, and then clean, or they write in an editor that sends HTML, which I clean as well. Cleaning means a list of allowed tags and attributes with a maintained library such as nh3; Bleach is no longer developed. Own regular expressions always have gaps. Only the cleaned result is marked as Markup. I store the original as well, so that I can clean again when the rules change. In addition a content security policy without inline scripts limits the damage if something slips through."],
+  ["t", "Server-side templates or a JavaScript frontend: how do you decide?", "I ask how the page behaves. Forms, lists, content and admin areas are quicker to build with templates: one project, no API to keep stable, complete pages that work without JavaScript and are found by search engines. Single parts can be renewed with HTMX, which fetches small pieces of HTML from the same templates. A frontend of its own is right when the page works like a program, with much state in the browser, or if a phone app needs the API anyway. The price is two projects, state on both sides and a versioned interface. Mixed forms are fine."],
+  ["c", "Escaping and Markup", "Write `escape(value)` and the class `Markup(str)`. `escape` returns a `Markup`: for a `Markup` the same text, otherwise `str(value)` with `&`, `<`, `>`, `\"`, `'` replaced by `&amp;`, `&lt;`, `&gt;`, `&#34;`, `&#39;`. With `Markup` these things escape the other part: `m + text`, `text + m`, `m % value` (one value or a tuple), `m.format(...)`, `m.join([...])`; the result is always a `Markup`. Numbers in `%d` have to work. `render(template, **values)` replaces `{{ name }}` by the escaped value.", `import re
+
+class Markup(str): pass
+
+def escape(value):
+    return str(value)
+
+def render(template, **values):
+    return re.sub(r"\\{\\{ (\\w+) \\}\\}", lambda m: str(values[m[1]]), template)`, `E = "&lt;i&gt;"
+assert escape("<i>") == E and isinstance(escape("x"), Markup)
+assert escape("a&lt;") == "a&amp;lt;" and escape(escape("<i>")) == E, "never twice"
+assert escape('"' + "'") == "&#34;&#39;" and escape(7) == "7"
+b = Markup("<b>")
+assert b + "<i>" == "<b>" + E and isinstance(b + "x", Markup)
+assert "<i>" + b == E + "<b>" and isinstance("x" + b, Markup)
+assert b + b == "<b><b>"
+assert Markup("<b>%s</b>") % "<i>" == f"<b>{E}</b>" and Markup("%s,%s") % ("<i>", b) == f"{E},<b>"
+assert Markup("%d%s") % (3, "<") == "3&lt;"
+assert Markup("<b>{}{x}</b>").format("<i>", x=b) == f"<b>{E}<b></b>"
+assert Markup("<br>").join(["<i>", b]) == f"{E}<br><b>" and isinstance(Markup("").join(["a"]), Markup)
+assert render("<p>{{ a }} {{ b }}</p>", a="<i>", b=b) == f"<p>{E} <b></p>"
+assert render("{{ a }}", a="{{ b }}", b="secret") == "{{ b }}", "input is never a template"`, `import re
+
+class Markup(str):
+    def __add__(self, other):
+        return Markup(str.__add__(self, escape(other)))
+
+    def __radd__(self, other):
+        return Markup(str.__add__(escape(other), self))
+
+    def __mod__(self, args):
+        if isinstance(args, tuple):
+            args = tuple(self._part(a) for a in args)
+        else:
+            args = self._part(args)
+        return Markup(str.__mod__(self, args))
+
+    @staticmethod
+    def _part(a):
+        return a if isinstance(a, (int, float)) else escape(a)
+
+    def format(self, *args, **kwargs):
+        return Markup(str.format(self, *[escape(a) for a in args], **{k: escape(v) for k, v in kwargs.items()}))
+
+    def join(self, parts):
+        return Markup(str.join(self, [escape(p) for p in parts]))
+
+TABLE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&#34;", "'": "&#39;"})
+
+def escape(value):
+    if isinstance(value, Markup):
+        return value
+    return Markup(str(value).translate(TABLE))
+
+def render(template, **values):
+    return Markup(re.sub(r"\\{\\{ (\\w+) \\}\\}", lambda m: str(escape(values[m[1]])), template))`],
+  ["c", "A small WTForms", "Write `Field(convert=str, required=True, checks=())` and the base class `Form`. A form class lists its fields as class attributes. `form = ToolForm(data)` takes a dict of texts. `form.validate()` returns True or False and fills `form.values` (converted values) and `form.errors` (name → first message). Spaces at both ends are removed. An empty or missing field gives `\"required\"`, or the value None if `required=False` (then nothing more is checked). If `convert` raises ValueError the message is `\"invalid\"`. `checks` is a list of functions that raise `ValueError(message)`. A method `check_<name>(self, value)` on the form is called last, in the same way. Fields are inherited by subclasses.", `class Field:
+    def __init__(self, convert=str, required=True, checks=()):
+        self.convert, self.required, self.checks = convert, required, checks
+
+class Form:
+    def __init__(self, data):
+        self.data, self.values, self.errors = data, {}, {}
+    def validate(self):
+        self.values = dict(self.data)
+        return True`, `def between(a, b):
+    def check(v):
+        if not a <= v <= b: raise ValueError(f"between {a} and {b}")
+    return check
+class Tool(Form):
+    name = Field()
+    deposit = Field(int, checks=[between(0, 200)])
+    note = Field(required=False)
+    def check_name(self, value):
+        if value == "Saw": raise ValueError("exists")
+class Big(Tool):
+    weight = Field(float, checks=[between(1, 9), between(2, 9)])
+def run(cls, **d):
+    f = cls(d); ok = f.validate(); return ok, f.values if ok else f.errors
+assert run(Tool, name=" Drill ", deposit="0") == (True, {"name": "Drill", "deposit": 0, "note": None}), "0 is a value"
+assert run(Tool, name="  ", deposit="five") == (False, {"name": "required", "deposit": "invalid"})
+assert run(Tool, name="Saw", deposit="201") == (False, {"name": "exists", "deposit": "between 0 and 200"})
+assert run(Tool, deposit="1") == (False, {"name": "required"})
+assert run(Tool, name="x", deposit="1", note=" old ")[1]["note"] == "old"
+assert run(Big, name="x", deposit="1", weight="0.5") == (False, {"weight": "between 1 and 9"}), "only the first message"
+assert run(Big, name="x", deposit="1", weight="3")[1]["weight"] == 3.0
+f = Tool({"name": "", "deposit": "1"}); f.validate(); f.data["name"] = "ok"; assert f.validate() and f.errors == {}
+assert run(Tool, name="x", deposit="1", admin="yes") == (True, {"name": "x", "deposit": 1, "note": None}), "unknown fields never get through"`, `class Field:
+    def __init__(self, convert=str, required=True, checks=()):
+        self.convert, self.required, self.checks = convert, required, checks
+
+class Form:
+    def __init__(self, data):
+        self.data, self.values, self.errors = data, {}, {}
+
+    @classmethod
+    def fields(cls):
+        found = {}
+        for c in reversed(cls.__mro__):
+            found.update({k: v for k, v in vars(c).items() if isinstance(v, Field)})
+        return found
+
+    def _one(self, name, field):
+        text = self.data.get(name, "").strip()
+        if not text:
+            if field.required:
+                raise ValueError("required")
+            return None
+        try:
+            value = field.convert(text)
+        except ValueError:
+            raise ValueError("invalid") from None
+        for check in field.checks:
+            check(value)
+        own = getattr(self, f"check_{name}", None)
+        if own:
+            own(value)
+        return value
+
+    def validate(self):
+        self.values, self.errors = {}, {}
+        for name, field in self.fields().items():
+            try:
+                self.values[name] = self._one(name, field)
+            except ValueError as why:
+                self.errors[name] = str(why)
+        return not self.errors`],
+  ["c", "CSRF protection", "Write the class `Csrf`. `token(session)` creates a random token in the dict `session[\"csrf\"]` if there is none, and returns it. `check(method, session, form, headers)` returns None if everything is right, or the text `\"400\"`. GET, HEAD and OPTIONS are never checked. For the other methods the token must stand in `form[\"csrf_token\"]` or in the header `X-CSRFToken` (names of headers in any case), and be equal to that of the session; a session without a token always refuses. Requests with a header `Authorization` that begins with `Bearer ` need no token, unless the session contains `\"user\"`. Compare with `hmac.compare_digest`; values that are not ASCII must not lead to an exception.", `import hmac, secrets
+
+class Csrf:
+    def token(self, session):
+        return "token"
+    def check(self, method, session, form, headers):
+        return None`, `c, s, other = Csrf(), {}, {}
+t = c.token(s)
+assert len(t) >= 16 and c.token(s) == t and s["csrf"] == t and c.token(other) != t
+assert all(c.check(m, {}, {}, {}) is None for m in ("GET", "HEAD", "OPTIONS"))
+assert c.check("POST", s, {"csrf_token": t}, {}) is None
+assert c.check("DELETE", s, {}, {"x-csrftoken": t}) is None and c.check("PUT", s, {}, {"X-CSRFToken": t}) is None
+assert c.check("POST", s, {}, {}) == "400" and c.check("POST", s, {"csrf_token": other["csrf"]}, {}) == "400"
+assert c.check("POST", {}, {"csrf_token": ""}, {}) == "400" and c.check("POST", {}, {}, {}) == "400"
+assert c.check("PATCH", s, {"csrf_token": "é"}, {}) == "400"
+b = {"authorization": "Bearer abc"}
+assert c.check("POST", {}, {}, b) is None and c.check("POST", {"user": 1}, {}, b) == "400"
+assert c.check("POST", {}, {}, {"Authorization": "Basic abc"}) == "400"`, `import hmac, secrets
+
+class Csrf:
+    SAFE = {"GET", "HEAD", "OPTIONS"}
+
+    def token(self, session):
+        return session.setdefault("csrf", secrets.token_urlsafe(24))
+
+    def check(self, method, session, form, headers):
+        if method in self.SAFE:
+            return None
+        headers = {k.lower(): v for k, v in headers.items()}
+        if headers.get("authorization", "").startswith("Bearer ") and "user" not in session:
+            return None
+        expected = session.get("csrf")
+        sent = form.get("csrf_token") or headers.get("x-csrftoken") or ""
+        if not expected or not hmac.compare_digest(expected.encode(), sent.encode()):
+            return "400"
+        return None`],
+],
+/* == end flask-templates-forms == */
 };
