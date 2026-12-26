@@ -403,4 +403,137 @@ def nearest(customers, stalls):
     return d.argmin(axis=1), d.min(axis=1)`, {"lib":"numpy 2.1"}],
 ],
 /* == end broadcasting == */
+/* == vectorisation == */
+'vectorisation': [
+  ["m", "What does “vectorising” mean?", ["Turning lists into tuples","Writing a calculation for whole arrays, so that the loop runs in compiled code","Spreading a loop over several processes","Removing all functions"], 1, "The loop still exists, but without type checks and Python objects."],
+  ["m", "What is a ufunc?", ["A function without a name","A function that sorts arrays","A function written by the user","A function that works element by element, with a C loop per type"], 3, "`a + b` calls `np.add`."],
+  ["m", "`a` has the shape (2, 5, 3). Which shape has `a.max(axis=1)`?", ["(2, 3)","(5,)","(5, 3)","(2, 5)"], 0, "The axis you name disappears."],
+  ["m", "`sales` is (year, shop, month). How do you get one total per shop?", ["`sales.sum(axis=1)`","`sales.sum(axis=0)`","`sales.sum(axis=(0, 2))`","`sales.sum()`"], 2, "Year and month shall disappear."],
+  ["m", "What is the difference between `np.maximum` and `np.max`?", ["None","`maximum` compares two arrays element by element, `max` reduces one array","`max` is faster than `maximum`","`maximum` works only with decimals"], 1, "A trap: the second argument of `np.max(a, 0)` is the axis."],
+  ["m", "How do you write “the minutes above 30, never negative”?", ["`np.maximum(minutes - 30, 0)`","`np.max(minutes - 30, 0)`","`minutes - 30 or 0`","`max(minutes - 30, 0)`"], 0, "The built-in `max` and `or` want a single truth value."],
+  ["m", "Why does `np.where(b != 0, a / b, 0)` warn?", ["where checks the condition only at the end","0 has the wrong type","b must not be an array","`a / b` is calculated for all elements before where is called"], 3, "Arguments are evaluated first. `np.divide(…, where=…, out=…)` skips the places."],
+  ["m", "What stands in the places left out if you use `where=` without `out=`?", ["0","nan","Whatever was in memory by chance","The first input"], 2, "The result array is not initialised."],
+  ["m", "What does `np.vectorize(f)` do?", ["It compiles `f`","It calls `f` once per element from a loop","It calls `f` once with the whole array","It starts a thread per element"], 1, "Convenient, not fast. The documentation says so."],
+  ["m", "`np.vectorize(f)` returns whole numbers although `f` returns decimals. Why?", ["The type comes from the first result, and that was an int","vectorize always rounds","The input contained whole numbers","numpy knows no decimals here"], 0, "`otypes=[float]` names the type."],
+  ["m", "Which function sorts values into levels with limits on one scale?", ["`np.select`","`np.cumsum`","`np.unique`","`np.searchsorted`"], 3, "It halves the range, so many limits cost little. The result indexes a table."],
+  ["m", "What does `np.diff([3, 7, 4])` return?", ["[3, 4, -3]","[4, 3]","[4, -3]","[3, 10, 14]"], 2, "Differences of neighbours, one element fewer."],
+  ["m", "How do you get sums over 7 neighbouring values from the running totals `c` (with a leading 0)?", ["`c[7:] + c[:-7]`","`c[7:] - c[:-7]`","`c[::7]`","`np.diff(c)`"], 1, "Total up to the end minus total before the beginning, for any window."],
+  ["m", "What does `np.einsum(\"ij->i\", a)` calculate?", ["The sum of each row","The sum of each column","The diagonal","The transpose"], 0, "j is missing on the right, so it is added up."],
+  ["m", "Which einsum is the matrix product?", ["`\"ij,ij->ij\"`","`\"ij,kl->il\"`","`\"ij,ij->i\"`","`\"ij,jk->ik\"`"], 3, "The common j is multiplied and added up. In practice write `a @ b`."],
+  ["m", "Why can `a * 2 + 1` be slow for very large arrays?", ["The addition is done in Python","Whole numbers have to be converted","An intermediate array has to be created in memory and thrown away","NumPy sorts first"], 2, "`out=` or `+=` reuses the memory."],
+  ["m", "Which loop can NOT be replaced by a simple array expression?", ["Adding up a column","`b = max(b + x, 0)`, where each step needs the step before","Counting values above a limit","Subtracting the mean"], 1, "State with a condition. Numba is a good tool for it."],
+  ["m", "100,000 times an array of 3 elements is added up. What do you expect?", ["NumPy is slower than `sum` on small lists","NumPy is a hundred times faster","Both are equal","NumPy runs out of memory"], 0, "Each call costs about a microsecond before the first number."],
+  ["m", "What does `np.maximum.accumulate(x)` give?", ["The maximum of x","The sorted x","The positions of the maxima","The highest value up to each place"], 3, "accumulate keeps every intermediate result."],
+  ["m", "How do you check a vectorised version?", ["By comparing the times","By looking at the first value","By comparing it with the plain loop by `np.allclose`, also at the borders","By running it twice"], 2, "The loop is the readable description of what is meant."],
+  ["o", `import numpy as np
+a = np.array([[1, 2, 3], [4, 5, 6]])
+print(a.sum(axis=0).tolist(), a.sum(axis=1).tolist(), a.cumsum(axis=1).tolist())`, ["[5, 7, 9] [6, 15] [[1, 3, 6], [4, 9, 15]]","[6, 15] [5, 7, 9] [[1, 3, 6], [4, 9, 15]]","[5, 7, 9] [6, 15] [[1, 2, 3], [5, 7, 9]]","[5, 7, 9] [6, 15] [6, 15]"], 0, "axis=0 lets the rows disappear. For cumsum nothing disappears, it walks along the row.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+x = np.array([-2, 3, -1, 4])
+print(np.where(x < 0, 0, x).tolist(), np.maximum(x, 0).tolist(), np.clip(x, -1, 3).tolist())`, ["[0, 3, 0, 4] [4, 4, 4, 4] [-1, 3, -1, 3]","[-2, 0, -1, 0] [0, 3, 0, 4] [-1, 3, -1, 3]","[0, 3, 0, 4] [0, 3, 0, 4] [-1, 3, -1, 3]","[0, 3, 0, 4] [0, 3, 0, 4] [0, 3, 0, 3]"], 2, "where and maximum say the same here. clip limits on both sides.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+limits = [10, 20]
+x = [5, 10, 11, 20, 99]
+print(np.searchsorted(limits, x).tolist(), np.searchsorted(limits, x, side="right").tolist())`, ["[0, 1, 1, 2, 2] [0, 0, 1, 1, 2]","[0, 0, 1, 1, 2] [0, 1, 1, 2, 2]","[0, 0, 1, 1, 2] [0, 0, 1, 1, 2]","[1, 1, 2, 2, 3] [1, 2, 2, 3, 3]"], 1, "By default a value equal to the limit stays below it, with side=\"right\" it goes above.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+f = np.vectorize(lambda m: 0 if m < 10 else m * 0.5)
+print(f(np.array([5, 11, 15])).tolist(), f(np.array([11, 5, 15])).tolist())`, ["[0.0, 5.5, 7.5] [5.5, 0.0, 7.5]","[0, 5, 7] [5, 0, 7]","[0, 6, 8] [5.5, 0.0, 7.5]","[0, 5, 7] [5.5, 0.0, 7.5]"], 3, "The first result decides about the type. 0 is an int, so the decimals are cut off.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+x = np.array([2, 4, 1, 5])
+c = np.cumsum(np.r_[0, x])
+print(c.tolist(), (c[2:] - c[:-2]).tolist())`, ["[0, 2, 6, 7, 12] [6, 5, 6]","[2, 6, 7, 12] [5, 6]","[0, 2, 6, 7, 12] [6, 7, 12]","[0, 2, 4, 1, 5] [1, -3, 4]"], 0, "Sums of two neighbours: 2+4, 4+1, 1+5.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+a = np.array([[1, 2], [3, 4]])
+b = np.array([10, 1])
+print(np.einsum("ij,j->i", a, b).tolist(), np.einsum("ij,i->j", a, b).tolist(), np.einsum("ii", a))`, ["[13, 24] [12, 34] 5","[12, 34] [12, 34] 5","[12, 34] [13, 24] 5","[12, 34] [13, 24] 10"], 2, "First each row with b, then each column with b, then the diagonal 1 + 4.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+a, b = np.array([6.0, 1.0, 8.0]), np.array([2.0, 0.0, 4.0])
+print(np.divide(a, b, out=np.full(3, -1.0), where=b != 0).tolist())`, ["[3.0, inf, 2.0]","[3.0, -1.0, 2.0]","[3.0, 0.0, 2.0]","[3.0, nan, 2.0]"], 1, "Where the condition is false, the value from out stays, here -1.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+s = np.array([1, 1, 0, 0, 0, 1])
+print((np.flatnonzero(s[1:] != s[:-1]) + 1).tolist(), np.diff(s).tolist())`, ["[1, 4] [0, -1, 0, 0, 1]","[2, 5] [0, 1, 0, 0, 1]","[2, 5] [1, 0, 0, 0, 1]","[2, 5] [0, -1, 0, 0, 1]"], 3, "The state changes at the places 2 and 5. diff shows the direction as well.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+x = np.array([3, 1, 4, 1, 5])
+print(np.add.reduce(x), np.maximum.accumulate(x).tolist(), np.multiply.reduce(x[:3]))`, ["14 [3, 3, 4, 4, 5] 12","14 [3, 1, 4, 1, 5] 12","14 [5, 5, 5, 5, 5] 8","[3, 4, 8, 9, 14] [3, 3, 4, 4, 5] 12"], 0, "reduce gives one value, accumulate all the steps.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+m = np.array([5, 31, 800])
+print((1.5 + 5 * (m > 720)).tolist(), np.select([m <= 15, m <= 60], [0, 1], default=9).tolist())`, ["[6.5, 6.5, 6.5] [0, 1, 9]","[1.5, 1.5, 6.5] [0, 0, 9]","[1.5, 1.5, 6.5] [0, 1, 9]","[1.5, 1.5, 6.5] [1, 1, 9]"], 2, "True counts as 1. In select the first true condition decides.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+moves = np.array([4, -6, 5])
+b, loop = 0, []
+for x in moves.tolist():
+    b = max(b + x, 0)
+    loop.append(b)
+print(loop, np.maximum(np.cumsum(moves), 0).tolist())`, ["[4, 0, 5] [4, 0, 5]","[4, 0, 5] [4, 0, 3]","[4, -2, 3] [4, 0, 3]","[4, 0, 3] [4, 0, 5]"], 1, "The loop starts again at 0 after the limit. The running total has forgotten the limit.", {"lib":"numpy 2.1"}],
+  ["o", `import numpy as np
+a = np.array([1.0, 2.0])
+b = a
+b = b * 2
+a += 1
+c = a
+c *= 10
+print(a.tolist(), b.tolist())`, ["[2.0, 3.0] [2.0, 4.0]","[20.0, 30.0] [4.0, 6.0]","[2.0, 3.0] [20.0, 40.0]","[20.0, 30.0] [2.0, 4.0]"], 3, "`b * 2` creates a new array, `*=` writes into the common one.", {"lib":"numpy 2.1"}],
+  ["t", "Why is an array expression faster than a Python loop, although both do the same calculations?", "In the loop the interpreter takes one element after the other, creates a Python object for it, looks up its type, finds the method for the operator and creates an object for the result. The calculation itself is the smallest part. In an array expression NumPy looks at the types once and then starts a compiled loop on plain values that lie side by side. There are no objects and no checks, the cache is used well, and SIMD instructions handle several values at once. In my example a million elements took 335 against 18 ms. For tiny arrays the start costs more than it saves."],
+  ["t", "How do you decide which axis to use?", "I write down the shape with names, for example (station, day), and ask which dimension shall disappear. This number is the axis. For a sum per day the stations disappear, so axis=0, and the result has the shape (day,). This works for three and more dimensions and for several axes at once, such as axis=(0, 2). If the result has to meet the original again, I add keepdims=True. For functions like cumsum or sort nothing disappears; there the axis is the direction of walking. A quick check of the shape of the result finds mistakes."],
+  ["t", "A colleague used `np.vectorize` and wonders why it is still slow. What do you explain?", "np.vectorize does not translate anything. It calls the Python function for each element and collects the results, so all costs of the loop remain and the function calls come on top. It is useful for broadcasting a function written for single numbers. It has a trap: the type of the result comes from the first value, unless otypes is given. For speed the body has to be expressed by array operations, with where, maximum, searchsorted or indexing. If that is not possible because of state, Numba can compile the loop."],
+  ["t", "How do you replace a chain of if, elif and else over an array?", "For two cases I use np.where. If the condition is really a limit, np.maximum, np.minimum or np.clip is shorter. For several limits on one scale, such as price classes, np.searchsorted gives the number of the level and an array of prices is indexed with it, which is quick and keeps the limits in data instead of code. For any other conditions np.select takes a list of conditions and a list of values, and the first true one counts. In all these forms every branch is calculated for all the elements, so branches must not fail for values that belong elsewhere."],
+  ["t", "How do you calculate a moving average without a loop?", "With running totals: c = np.cumsum(np.r_[0, x]), then (c[n:] - c[:-n]) / n. Each window is the difference of two totals, so the work does not depend on the length of the window. The result has n−1 elements fewer than x, and I must decide what happens at the edges. With long rows of decimals rounding errors add up in the totals; then np.convolve or sliding_window_view with mean is more accurate but slower. If the data have gaps or irregular times, I use rolling in pandas instead."],
+  ["t", "When is a loop the right choice in code with NumPy?", "When a step depends on the result of the step before in a way for which no accumulate function exists, for example a balance that must not fall below zero. When the arrays are tiny, because every NumPy call costs about a microsecond. When the search can stop early. And when the loop runs over few, large pieces: 50 stations with a million rides each cost 50 iterations, which is nothing. If a loop with state is too slow, I compile it with Numba or move it to Cython or Rust. I keep it readable and write down why it is a loop."],
+  ["t", "Explain einsum to somebody who does not know it.", "Each dimension of each input gets a letter, and after the arrow stand the letters of the result. If the same letter appears in several inputs, the elements with the same index are multiplied. If a letter does not appear on the right, it is added up. So \"sd,d->s\" with a table station by day and a price per day gives the income per station. \"ij->ji\" transposes, \"ij,jk->ik\" is the matrix product. The advantage is that the meaning of the dimensions is visible. For plain large matrix products I use @, which calls an optimised library."],
+  ["t", "How can you reduce the memory that a long array expression needs?", "Every operation creates a new array, so an expression with five operators on 1 GB of data moves several gigabytes. I can write into existing memory with += or the parameter out=, but only if nobody else needs the old values. I can choose a smaller type such as float32. Best for very large data is to work in blocks: calculate 100,000 rows at a time and store or add up the result; this also fits into the cache of the processor. numexpr does this automatically for whole expressions. Before all that I measure whether memory is the problem at all."],
+  ["t", "What is the problem with `np.where(x > 0, np.log(x), 0)`, and how do you do it better?", "np.where is an ordinary function, so np.log(x) is calculated for all elements before where is called. For zero and negative values that gives -inf or nan with warnings, although these places are replaced afterwards. The result is right, but the warnings hide real ones, and unnecessary work is done. Better: np.log(x, out=np.zeros_like(x), where=x > 0), which calculates only the wanted places. out must be given, or random values stand in the others. Alternatively I use a mask and assign only to the selected elements."],
+  ["t", "You are to vectorise a function with two nested loops over a and b that counts pairs with |a − b| < 1. How do you go about it?", "The straightforward way is broadcasting: (np.abs(a[:, None] - b) < 1).sum(). The table has len(a) times len(b) elements, so I first estimate the memory; for 10,000 by 10,000 that is 800 MB. Then I would work in blocks of a. Better is another algorithm: sort b, and with np.searchsorted find for each a where a − 1 (side right) and a + 1 (side left) would stand; the difference of the positions is the number of partners. That needs n log n instead of n squared and hardly any memory. I compare all versions on small random data."],
+  ["c", "The bill", "Write `bill(minutes)` for an array of whole minutes. 0 minutes cost nothing. Otherwise a ride costs 1.50, from the 31st minute on 0.10 more for each minute, but never more than 20 in total. Return an array of decimals of the same shape, without a Python loop.", `import numpy as np
+
+def bill(minutes):
+    return np.where(minutes <= 30, 1.5, 0.1 * minutes)`, `import numpy as np
+m = np.array([0, 1, 30, 31, 65, 215, 216, 5000])
+r = bill(m)
+assert r.shape == m.shape and r.dtype == float
+assert np.allclose(r, [0, 1.5, 1.5, 1.6, 5.0, 20, 20, 20]), r
+assert bill(np.array([[10], [40]])).shape == (2, 1)
+assert bill(np.array([], dtype=int)).shape == (0,)`, `import numpy as np
+
+def bill(minutes):
+    cost = np.minimum(1.5 + 0.1 * np.maximum(minutes - 30, 0), 20)
+    return np.where(minutes == 0, 0.0, cost)`, {"lib":"numpy 2.1"}],
+  ["c", "The longest run", "Write `longest_run(flags)`. `flags` is a one-dimensional boolean array. Return as an `int` the length of the longest run of neighbouring `True`, 0 if there is none. No Python loop. Hint: put a False at both ends and look for the changes.", `import numpy as np
+
+def longest_run(flags):
+    return int(flags.sum())`, `import numpy as np
+f = lambda s: np.array([c == "1" for c in s], dtype=bool)
+assert longest_run(f("0110111010")) == 3
+assert longest_run(f("111")) == 3, "a run may touch both ends"
+assert longest_run(f("0000")) == 0
+assert longest_run(f("")) == 0
+assert longest_run(f("1011")) == 2 and longest_run(f("1101")) == 2
+assert type(longest_run(f("10"))) is int`, `import numpy as np
+
+def longest_run(flags):
+    x = np.r_[0, flags.astype(int), 0]
+    change = np.diff(x)
+    starts, ends = np.flatnonzero(change == 1), np.flatnonzero(change == -1)
+    return int((ends - starts).max(initial=0))`, {"lib":"numpy 2.1"}],
+  ["c", "Moving sums", "Plain Python, without NumPy: write `moving_sums(x, n)`, which returns the list of all sums over n neighbouring elements. It must work through running totals (`itertools.accumulate`), so that the time does not depend on n. If n is larger than the length, return an empty list; for n < 1 raise a `ValueError`.", `def moving_sums(x, n):
+    return [sum(x[i:i + n]) for i in range(len(x))]`, `assert moving_sums([3, 1, 4, 2, 6], 3) == [8, 7, 12]
+assert moving_sums([3, 1, 4], 1) == [3, 1, 4]
+assert moving_sums([3, 1, 4], 3) == [8] and moving_sums([3, 1, 4], 4) == [] and moving_sums([], 2) == []
+try:
+    moving_sums([1], 0)
+except ValueError:
+    pass
+else:
+    raise AssertionError("n = 0 should raise ValueError")
+import time
+start = time.perf_counter()
+assert moving_sums([1] * 100_000, 50_000)[-1] == 50_000
+assert time.perf_counter() - start < 2, "use running totals"`, `from itertools import accumulate
+
+def moving_sums(x, n):
+    if n < 1:
+        raise ValueError("n must be at least 1")
+    c = [0, *accumulate(x)]
+    return [b - a for a, b in zip(c, c[n:])]`],
+],
+/* == end vectorisation == */
 };

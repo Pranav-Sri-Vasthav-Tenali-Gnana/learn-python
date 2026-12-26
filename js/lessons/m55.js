@@ -579,4 +579,195 @@ does not fit: (3, 4) and (3,)
   cheat: ["Rule: align the shapes at the right, fill up with 1 on the left; equal or 1 fits.","`(n,)` belongs to the last dimension: one value per column.","One value per row: `v[:, None]`, or `a.sum(axis=1, keepdims=True)`.","Each with each: `a[:, None] * b` → `(len(a), len(b))`.","Distances: `np.sqrt(((a[:, None] - b) ** 2).sum(-1))`.","Silent traps: square tables without `keepdims`; `(n,)` with `(n, 1)` → `(n, n)`.","Stretching is free (stride 0), the result is not: number of elements × 8 bytes.","In place only the right side is stretched. Check: `np.broadcast_shapes(…)`, `assert a.shape == b.shape`."],
 }),
 /* == end broadcasting == */
+/* == vectorisation == */
+'vectorisation': lesson({
+  min: 35,
+  learn: ["Say what a ufunc is and why it is fast","Choose the right axis without trying","Replace if and else by where, maximum and searchsorted","Build running totals and moving averages without a loop","Read and write an einsum expression","Recognise the cases in which a loop is better"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["loop","The loop","clock","one ride at a time"],["ufunc","The ufunc","bolt","all rides in compiled code"],["axis","The axis","layers","which dimension disappears"],["tmp","In between","db","arrays nobody sees"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A million rides", h: "How do you write the bill without a loop?", 
+      p: ["A city rents out bicycles. A ride costs 1.50 euros, and from the 31st minute on 10 cents more for each minute. The rides of one year stand in an array: 4, 12, 31, 65, 8 minutes and so on, a million of them. In Python you write a loop with an `if`: if the ride is at most 30 minutes, 1.50, otherwise 1.50 plus the rest. On the test computer this took 335 ms.",
+          "**Vectorising** means saying the same for all the rides at once: `1.5 + 0.1 * np.maximum(minutes - 30, 0)`. That took 18 ms. No `for` and no `if` is left. The loop has not vanished; it has moved into compiled code. The difficulty is seldom the speed but the way of thinking: no longer “what do I do with this ride?” but “what do I do with the column?”. This lesson collects the building blocks for it, and at the end the cases in which a loop is the better choice."],
+      c: ["key","Vectorising: describe the calculation for the whole array, and let compiled code do the loop."], on: ["loop"], o: {"mem":{"l":"A million rides","c":["1,000,000 rides","loop 335 ms, array expression 18 ms","the same sum"],"hl":[2]}},
+      f: [["loop","mem","good","loop 335 ms, array expression 18 ms"]], note: "cost = 1.5 + 0.1 * np.maximum(minutes - 30, 0)", m: ["1,000,000 rides","loop 335 ms, array expression 18 ms","the same sum"] },
+    { tag: "THEORY", n: "The ufunc", h: "What happens behind the plus sign?", 
+      p: ["`a + b` calls `np.add`. This is a **universal function**, a ufunc: a function that works element by element and has a finished loop in C for each combination of types. NumPy looks at the types once, chooses the loop, sets up broadcasting and starts. Within the loop there are no type checks and no Python objects, and modern processors add several numbers with one instruction (SIMD). `np.sqrt`, `np.maximum`, `np.isnan` and all comparisons are ufuncs as well.",
+          "Every ufunc with two inputs has methods. `np.add.reduce(a)` puts the plus between all elements, which is the sum. `np.maximum.accumulate(a)` keeps the intermediate results: `[3, 1, 4, 2]` becomes `[3, 3, 4, 4]`, the highest value so far. `np.multiply.outer(a, b)` combines each with each, and `np.add.at` you know from counting. So the functions of `math` do not help here: `math.sqrt` accepts one number, not an array."],
+      c: ["key","A ufunc has a C loop per type. `reduce`, `accumulate` and `outer` come for free."], on: ["ufunc"], o: {"mem":{"l":"The ufunc","c":["np.maximum.accumulate([3, 1, 4, 2])","keeps each intermediate result","[3 3 4 4], the record so far"],"hl":[2]}},
+      f: [["ufunc","mem","good","keeps each intermediate result"]], note: "np.add.reduce(a) == a.sum()", m: ["np.maximum.accumulate([3, 1, 4, 2])","keeps each intermediate result","[3 3 4 4], the record so far"] },
+    { tag: "CONCEPT", n: "The axis", h: "Which number do I write for axis?", 
+      p: ["A table has the shape `(3, 4)`: three stations, four weekdays. `rides.sum(axis=0)` gives four numbers, `rides.sum(axis=1)` three. Many people try until it fits. There is a sentence that always works: **the axis you name disappears**. From `(3, 4)` with `axis=0` the 3 disappears, and `(4,)` is left: one sum per day, over all stations. With `axis=1` the 4 disappears, and there is one sum per station.",
+          "So do not think of “row by row” or “downwards”, for that becomes confusing with three dimensions. Think of the shape. With `(year, station, day)` and the question “total per station” the years and the days shall disappear: `sum(axis=(0, 2))`. Negative numbers count from the back, and `axis=-1` means the last dimension for any number of dimensions. The rule holds for `mean`, `max`, `any`, `argmax`. For `cumsum` and `sort` nothing disappears: there the axis is the direction in which one walks."],
+      c: ["key","The axis you name disappears from the shape."], on: ["axis"], o: {"mem":{"l":"The axis","c":["rides (3, 4).sum(axis=0)","the 3 disappears","(4,): one sum per day"],"hl":[2]}},
+      f: [["axis","mem","good","the 3 disappears"]], note: "rides.sum(axis=(0, 2))   # (year, station, day) → (station,)", m: ["rides (3, 4).sum(axis=0)","the 3 disappears","(4,): one sum per day"],
+      table: [["expression on (3, 4)","shape","meaning"],["sum()","()","everything"],["sum(axis=0)","(4,)","per column"],["sum(axis=1)","(3,)","per row"],["sum(axis=1, keepdims=True)","(3, 1)","per row, fits the table again"],["cumsum(axis=1)","(3, 4)","running total along the row"]] },
+    { tag: "CONCEPT", n: "if and else", h: "Where does the condition go?", 
+      p: ["An `if` chooses for one element. For all of them there is `np.where(condition, a, b)`: where the condition is true, the value comes from `a`, otherwise from `b`. The bill becomes `np.where(minutes <= 30, 1.5, 1.5 + 0.1 * (minutes - 30))`. It reads almost like the sentence in the price list. `a` and `b` may be arrays or single numbers, and all three are stretched by broadcasting.",
+          "Often it is even simpler. Many conditions are hidden minima and maxima: “the minutes above 30, but never less than 0” is `np.maximum(minutes - 30, 0)`. “At most 20 euros” is `np.minimum(cost, 20)`, and both limits together are `np.clip(x, low, high)`. A condition can also be multiplied, since `True` counts as 1: `cost + 5 * (minutes > 720)` adds a fee of 5 euros only for rides of more than twelve hours. Mind the names: `np.maximum` compares two arrays, `np.max` looks for the largest value of one."],
+      c: ["key","`if … else` becomes `np.where`; limits become `maximum`, `minimum` or `clip`."], on: ["ufunc"], o: {"mem":{"l":"if and else","c":["minutes = [4, 31, 65]","maximum(minutes − 30, 0) = [0, 1, 35]","cost [1.5, 1.6, 5.0]"],"hl":[2]}},
+      f: [["ufunc","mem","good","maximum(minutes − 30, 0) = [0, 1, 35]"]], note: "np.where(minutes <= 30, 1.5, 1.5 + 0.1 * (minutes - 30))", m: ["minutes = [4, 31, 65]","maximum(minutes − 30, 0) = [0, 1, 35]","cost [1.5, 1.6, 5.0]"] },
+    { tag: "PROBLEM", n: "Both sides run", h: "Why does where warn about division by zero?", 
+      p: ["You calculate the speed, kilometres by hours, and some rides lasted 0 minutes. You think of it: `np.where(hours > 0, km / hours, 0)`. The result is right, and still there is a warning: *invalid value encountered in divide* for 0 / 0, or *divide by zero* if the kilometres were not 0. `np.where` is an ordinary function. Python calculates **all arguments first**, so the division has been done for all rides, also for those that are thrown away later. An `if` protects what stands behind it, `np.where` does not.",
+          "Mostly this is only noise, but not always: a costly calculation is done for everybody, and a function that raises an error raises it. The clean way for a division is to calculate only where it is allowed: `np.divide(km, hours, out=np.zeros_like(km), where=hours > 0)`. Here `where=` is a parameter of the ufunc, and the places left out keep the value from `out`. **Never leave out** `out=`: then the array is not initialised, and chance numbers from memory stand there."],
+      c: ["warn","`np.where` calculates both sides completely. To skip elements use `where=` together with `out=`."], bad: ["ufunc"], o: {"mem":{"l":"Both sides run","c":["np.where(h > 0, km / h, 0)","km / h is calculated before","right values, but a warning"],"hl":[2]}},
+      f: [["ufunc","mem","bad","km / h is calculated before"]], note: "np.divide(km, hours, out=np.zeros_like(km), where=hours > 0)", m: ["np.where(h > 0, km / h, 0)","km / h is calculated before","right values, but a warning"] },
+    { tag: "CONCEPT", n: "Several levels", h: "What if there are five price classes?", 
+      p: ["Up to 15 minutes “short”, up to 30 “normal”, up to 60 “long”, above that “tour”. Nested `np.where` calls soon become unreadable. `np.select([minutes <= 15, minutes <= 30, minutes <= 60], [0, 1, 2], default=3)` goes through the conditions like an `elif` chain: the first one that is true counts. It is right for any kind of conditions, but again everything is calculated.",
+          "If the levels are limits on **one** scale, there is something better: `np.searchsorted([15, 30, 60], minutes)`. It finds the place of each value in a sorted list by halving the range, so even a thousand levels cost only ten steps per ride. The result is a number from 0 to 3, and with it you pick from a table: `prices[level]`. A lookup replaces the calculation. Check the edges: by default a ride of exactly 15 minutes belongs to level 0; with `side=\"right\"` it would already be level 1."],
+      c: ["key","Any conditions: `np.select`. Limits on one scale: `np.searchsorted` and a table."], on: ["ufunc"], o: {"mem":{"l":"Several levels","c":["minutes = [4, 15, 16, 65]","searchsorted([15, 30, 60], …)","levels [0 0 1 3]"],"hl":[2]}},
+      f: [["ufunc","mem","good","searchsorted([15, 30, 60], …)"]], note: "price = np.array([1.0, 1.5, 3.0, 8.0])[np.searchsorted([15, 30, 60], minutes)]", m: ["minutes = [4, 15, 16, 65]","searchsorted([15, 30, 60], …)","levels [0 0 1 3]"] },
+    { tag: "CONCEPT", n: "Neighbours", h: "How do you use the value before?", 
+      p: ["Many loops remember something: the running total, the previous value, the last seven days. For these there are fixed patterns. `np.cumsum(x)` gives all running totals. `np.diff(x)` gives the differences between neighbours, one element fewer than before. Behind it stands a trick with two slices: `x[1:] - x[:-1]`, the array against itself, moved by one. With it you find changes: `np.flatnonzero(state[1:] != state[:-1]) + 1` gives all places where the state changes.",
+          "From running totals you get moving sums without adding up again for each window. The sum of the elements 5 to 11 is the running total up to 11 minus the one up to 4. So `c = np.cumsum(np.r_[0, x])`, and `c[7:] - c[:-7]` are all the sums over seven days, no matter how long the window is. For the average divide by 7. With decimals small rounding errors add up in very long rows; `np.lib.stride_tricks.sliding_window_view(x, 7).mean(axis=1)` avoids them and is slower."],
+      c: ["key","Neighbours: `x[1:] - x[:-1]`. Windows: differences of running totals."], on: ["axis"], o: {"mem":{"l":"Neighbours","c":["x = [3, 1, 4, 2], window 2","c = [0, 3, 4, 8, 10], c[2:] − c[:-2]","[4 5 6]"],"hl":[2]}},
+      f: [["axis","mem","good","c = [0, 3, 4, 8, 10], c[2:] − c[:-2]"]], note: "c = np.cumsum(np.r_[0, x]); c[7:] - c[:-7]", m: ["x = [3, 1, 4, 2], window 2","c = [0, 3, 4, 8, 10], c[2:] − c[:-2]","[4 5 6]"] },
+    { tag: "PROBLEM", n: "np.vectorize", h: "Why is it not faster?", 
+      p: ["The name promises everything: write a function for one ride, put `np.vectorize` around it, done. `np.vectorize(price)(minutes)` really does accept arrays. But it took 378 ms on the test computer, more than the loop with 335. It calls your Python function for each element, with all the costs of a call. The documentation says so openly: it is there for convenience, not for speed. The same holds for `np.apply_along_axis`, for `np.fromiter` with a generator, and for `apply` in pandas.",
+          "There is one more trap in it. The type of the result comes from the **first** element. If the function returns the whole number 0 for the first ride, the result is an array of whole numbers, and all the later prices are cut off to full euros, without a message. If you must use it, give `otypes=[float]`. The test for real vectorising is simple: does a Python function of yours run once, or a million times?"],
+      c: ["warn","`np.vectorize` is a loop in Python with a nice name, and the first result decides about the type."], bad: ["loop"], o: {"mem":{"l":"np.vectorize","c":["np.vectorize(f)([0, 65]) with f(0) = 0 and f(65) = 5.5","type from the first result: int","[0 5], the 0.5 is gone"],"hl":[2]}},
+      f: [["loop","mem","bad","type from the first result: int"]], note: "np.vectorize(f, otypes=[float])", m: ["np.vectorize(f)([0, 65]) with f(0) = 0 and f(65) = 5.5","type from the first result: int","[0 5], the 0.5 is gone"] },
+    { tag: "CONCEPT", n: "einsum", h: "How do you say which index meets which?", 
+      p: ["Sometimes you need sums of products along certain dimensions, and thinking about `T`, `[:, None]` and `axis` becomes tedious. `np.einsum` lets you name the dimensions by letters. `np.einsum(\"sd,d->s\", rides, price)` reads like this: `rides` has the dimensions station and day, `price` has day, and I want one number per station. A letter that appears in both is multiplied together. A letter that is **missing on the right** is added up.",
+          "With this one rule you can write almost everything: `\"ij->ji\"` turns a table, `\"ij->j\"` adds up the columns, `\"ij,jk->ik\"` is the matrix product, `\"ij,ij->i\"` multiplies row by row and adds up, `\"ii\"` is the sum of the diagonal. It is readable even with four dimensions, for the letters say what is meant. For large plain matrix products `@` is better, as it uses highly tuned libraries: 0.3 against 4.2 ms for 200 × 300 times 300 × 250. With three or more arrays give `optimize=True`."],
+      c: ["key","Same letter: multiply. Letter missing on the right: add up."], on: ["axis"], o: {"mem":{"l":"einsum","c":["einsum(\"sd,d->s\", rides, price)","d is missing on the right","income per station"],"hl":[2]}},
+      f: [["axis","mem","good","d is missing on the right"]], note: "np.einsum(\"ij,ij->i\", a, b)   # dot product of each pair of rows", m: ["einsum(\"sd,d->s\", rides, price)","d is missing on the right","income per station"] },
+    { tag: "THEORY", n: "In between", h: "Which arrays does nobody see?", 
+      p: ["`a * 2 + 1` creates two arrays: first `a * 2`, then the result. With ten million decimals each has 80 MB. The memory has to be fetched from the operating system, filled, and given back. The processor waits for the memory, not for the calculation. Such intermediate arrays are the reason why a long expression over large data is slower than one expects, and why the memory suddenly reaches three times the size of the data.",
+          "If a line is worth it, write into existing memory: `np.multiply(a, 2, out=buffer)`, then `np.add(buffer, 1, out=buffer)`. This took 18 instead of 47 ms. `buffer += 1` does the same. An alternative without ugly code are **blocks**: work through 100,000 elements at a time, so that everything fits into the fast cache of the processor. The package `numexpr` does this for whole expressions, and pandas uses it if it is installed. But measure first: with small arrays none of this pays off."],
+      c: ["key","Every operation creates an array. For very large data reuse memory with `out=` or work in blocks."], on: ["tmp"], o: {"mem":{"l":"In between","c":["a * 2 + 1 with 10 million numbers","47 ms, two new arrays","18 ms with out=buffer"],"hl":[2]}},
+      f: [["tmp","mem","good","47 ms, two new arrays"]], note: "np.multiply(a, 2, out=buf); np.add(buf, 1, out=buf)", m: ["a * 2 + 1 with 10 million numbers","47 ms, two new arrays","18 ms with out=buffer"] },
+    { tag: "TRADE-OFF", n: "When a loop wins", h: "What does not fit into this form?", 
+      p: ["Three cases. First, **state**: each step depends on the result of the step before, and with a condition in it. An account that may never fall below zero: `balance = max(balance + x, 0)`. There is no ready ufunc for it, and tricks become unreadable. Second, **small** arrays. Each NumPy call costs about a microsecond before the first number is calculated. Creating and adding up 100,000 arrays of three numbers took 338 ms, `sum` over lists 21. Third, **stopping early**: `any(x > limit for x in data)` stops at the first hit, a mask always looks at everything.",
+          "For the first case there is Numba: `@numba.njit` over the loop translates it into machine code, and it then runs as quickly as NumPy, state and all. Cython, or Rust by PyO3, are the larger tools. Often a mixture is best too: a Python loop over 50 stations, and within it arrays with a million rides. The loop itself then costs nothing. Vectorise the **inner**, long direction, not each and every loop."],
+      c: ["key","State, tiny arrays and stopping early are cases for a loop, or for Numba."], on: ["loop"], o: {"mem":{"l":"When a loop wins","c":["balance = max(balance + x, 0)","each step needs the one before","a loop, compiled by Numba if it is slow"],"hl":[2]}},
+      f: [["loop","mem","good","each step needs the one before"]], note: "for station in stations: total[station] = cost[where == station].sum()", m: ["balance = max(balance + x, 0)","each step needs the one before","a loop, compiled by Numba if it is slow"] },
+    { tag: "INTERVIEW", n: "Step by step", h: "How do you get from the loop to the expression?", 
+      p: ["In an interview you are given a loop and shall vectorise it. Say the shapes first: “minutes is a flat array with n rides, the result has n prices.” Then go through the body of the loop line by line and ask what each one is. A formula for one element: write it for the array. An `if`: `where`, `maximum` or a mask. A sum: a reduction with an axis. An entry in a table: fancy indexing. The value before: `diff`, `cumsum` or two slices. A second loop inside: `[:, None]` or `einsum`.",
+          "Then check with a **small** example that the loop and the new version agree, with `np.allclose`, and include the borders: exactly 30 minutes, 0 minutes, an empty array. Keep the loop in the tests, for it is the readable description of what is meant. And say what you would do if it got too large: blocks. An answer that names the shapes, compares and knows the limit is worth more than a clever one-liner."],
+      c: ["key","Shapes first, then one pattern per line of the loop, then compare with the loop."], on: ["ufunc"], o: {"mem":{"l":"Step by step","c":["if, sum, table, previous value, inner loop","where, axis, a[i], cumsum, [:, None]","one expression"],"hl":[2]}},
+      f: [["ufunc","mem","good","where, axis, a[i], cumsum, [:, None]"]], note: "assert np.allclose(fast(minutes), [slow(m) for m in minutes])", m: ["if, sum, table, previous value, inner loop","where, axis, a[i], cumsum, [:, None]","one expression"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Describe the calculation for the whole column. Operators are ufuncs with a compiled loop for each type. The axis you name disappears. An `if` becomes `where`, a limit becomes `maximum` or `clip`, levels become `searchsorted`, and a memory of the past becomes `cumsum` or `diff`. `np.where` calculates both sides, and `np.vectorize` is only a loop. If state, tiny arrays or an early stop are in the game, a loop is right.",
+          "The city now calculates the bill of a year in 18 ms, the income per station with one `einsum`, and the seven-day sums with two running totals. Only one loop has stayed: the customer accounts that must not fall below zero. It stands there openly, with a comment. That is no defeat. Good NumPy code is not code without loops but code in which the long loops run in compiled form. The last lesson of this module brings chance and equations into play."],
+      c: ["key","Whole columns, named axes, compiled inner loops, and an honest loop where one is needed."], on: ["ufunc"], o: {"mem":{"l":"The rules","c":["a loop over a million elements","which pattern is each line?","one expression, checked against the loop"],"hl":[2]}},
+      f: [["ufunc","mem","good","which pattern is each line?"]], note: "if → where · limit → maximum · levels → searchsorted · before → cumsum", m: ["a loop over a million elements","which pattern is each line?","one expression, checked against the loop"] },
+  ],
+  code: { title: 'PYTHON', name: "bill.py", lib: "numpy 2.1", src: `import numpy as np
+
+minutes = np.array([4, 12, 30, 31, 65, 8])
+
+def one(m):                                                       # the readable version, kept for the comparison
+    return 1.5 if m <= 30 else 1.5 + 0.1 * (m - 30)
+
+cost = 1.5 + 0.1 * np.maximum(minutes - 30, 0)
+print("cost    ", cost.round(2))
+print("where   ", np.where(minutes <= 30, 1.5, 1.5 + 0.1 * (minutes - 30)).round(2))
+print("agrees with the loop:", np.allclose(cost, [one(m) for m in minutes]))
+
+level = np.searchsorted([15, 30, 60], minutes)
+print("level   ", level, "→", np.array(["short", "normal", "long", "tour"])[level])
+
+rides = np.array([[3, 5, 2, 4], [4, 0, 6, 1], [1, 1, 1, 9]])          # (station, day)
+price = np.array([1, 2, 3, 1])                                       # one per day
+print("\\nper day  axis=0", rides.sum(axis=0), "  per station axis=1", rides.sum(axis=1))
+print("einsum sd,d->s ", np.einsum("sd,d->s", rides, price), " same as @:", rides @ price)
+print("record so far  ", np.maximum.accumulate(rides.sum(axis=0)))
+
+x = np.array([3, 1, 4, 2, 6])
+c = np.cumsum(np.r_[0, x])
+print("\\nrunning totals ", c, " sums of 3 days", c[3:] - c[:-3], " differences", np.diff(x))
+state = np.array([0, 0, 1, 1, 1, 0])
+print("state changes at", np.flatnonzero(state[1:] != state[:-1]) + 1)`, out: `cost     [1.5 1.5 1.5 1.6 5.  1.5]
+where    [1.5 1.5 1.5 1.6 5.  1.5]
+agrees with the loop: True
+level    [0 0 1 2 3 0] → ['short' 'short' 'normal' 'long' 'tour' 'short']
+
+per day  axis=0 [ 8  6  9 14]   per station axis=1 [14 11 12]
+einsum sd,d->s  [23 23 15]  same as @: [23 23 15]
+record so far   [ 8  8  9 14]
+
+running totals  [ 0  3  4  8 10 16]  sums of 3 days [ 8  7 12]  differences [-2  3 -2  4]
+state changes at [2 5]
+` },
+  codes: [{ title: 'PYTHON', name: "traps.py", lib: "numpy 2.1", src: `import warnings
+import numpy as np
+
+km, hours = np.array([5.0, 0.0, 12.0]), np.array([0.5, 0.0, 1.0])
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    speed = np.where(hours > 0, km / hours, 0)                     # km / hours runs for ALL the rides
+print("where:", speed, " warning:", seen[0].message)
+print("divide with where= and out=:", np.divide(km, hours, out=np.zeros_like(km), where=hours > 0))
+
+calls = 0
+def price(m):
+    global calls
+    calls += 1
+    return 0 if m == 0 else 1.5 + 0.1 * max(m - 30, 0)             # 0 is an int, the others are floats
+
+r = np.vectorize(price, otypes=[float])(np.array([0, 10, 65]))
+print("\\nvectorize called Python", calls, "times:", r)
+print("type from the first result:", np.vectorize(price)(np.array([0, 10, 65])), " with otypes:", r)
+
+def account(moves):                                               # state: every step needs the one before
+    balance, out = 0, []
+    for x in moves:
+        balance = max(balance + x, 0)
+        out.append(balance)
+    return out
+moves = [5, -8, 3, -1]
+print("\\nnever below zero:", account(moves), " cumsum with maximum afterwards:", np.maximum(np.cumsum(moves), 0))`, out: `where: [10.  0. 12.]  warning: invalid value encountered in divide
+divide with where= and out=: [10.  0. 12.]
+
+vectorize called Python 3 times: [0.  1.5 5. ]
+type from the first result: [0 1 5]  with otypes: [0.  1.5 5. ]
+
+never below zero: [5, 0, 3, 2]  cumsum with maximum afterwards: [5 0 0 0]
+` }, { title: 'PYTHON', name: "mini_einsum.py", src: `"""einsum in plain Python: the letters say which loops there are, and what is missing on the right is added up."""
+from itertools import product
+from math import prod
+
+def einsum(spec, *arrays):
+    left, right = spec.split("->")
+    terms, size = left.split(","), {}
+    for term, a in zip(terms, arrays, strict=True):                       # the length of each letter
+        for letter in term:
+            if size.setdefault(letter, len(a)) != len(a): raise ValueError(f"{letter}: {size[letter]} and {len(a)}")
+            a = a[0]
+    letters = "".join(size)
+    total = {}
+    for index in product(*(range(size[k]) for k in letters)):             # one loop per letter
+        at = dict(zip(letters, index))
+        def value(term, a):
+            for k in term: a = a[at[k]]
+            return a
+        key = tuple(at[k] for k in right)
+        total[key] = total.get(key, 0) + prod(value(t, a) for t, a in zip(terms, arrays))
+    def build(prefix, rest):                                               # back to nested lists
+        return [build(prefix + (i,), rest[1:]) for i in range(size[rest[0]])] if rest else total[prefix]
+    return build((), right)
+
+rides, price = [[3, 5, 2, 4], [4, 0, 6, 1]], [1, 2, 3, 1]
+print("income per station sd,d->s ", einsum("sd,d->s", rides, price))
+print("sum per day        sd->d   ", einsum("sd->d", rides))
+print("turned             sd->ds  ", einsum("sd->ds", rides))
+a, b = [[1, 2], [3, 4]], [[5, 6], [7, 8]]
+print("matrix product     ij,jk->ik", einsum("ij,jk->ik", a, b))
+print("row with row       ij,ij->i ", einsum("ij,ij->i", a, b))
+print("diagonal           ii->     ", einsum("ii->", a))
+try: einsum("sd,d->s", rides, [1, 2])
+except ValueError as e: print("wrong length:", e)`, out: `income per station sd,d->s  [23, 23]
+sum per day        sd->d    [7, 5, 8, 5]
+turned             sd->ds   [[3, 4], [5, 0], [2, 6], [4, 1]]
+matrix product     ij,jk->ik [[19, 22], [43, 50]]
+row with row       ij,ij->i  [17, 53]
+diagonal           ii->      5
+wrong length: d: 4 and 2
+` }],
+  quiz: [["`a` has the shape (5, 7, 2). Which shape has `a.sum(axis=1)`?",["(5, 2)","(7, 2)","(5, 7)"],0,"The axis you name disappears."],["What is true for `np.vectorize(f)`?",["It translates f into machine code","It calls f once for each element","It calls f once with the whole array"],1,"It is a loop in Python with broadcasting around it."],["`np.where(x > 0, np.log(x), 0)` warns for x = 0. Why?",["where checks the condition too late","0 is not allowed as a value","np.log(x) is calculated for all elements before where is called"],2,"Arguments are evaluated first. Use where= and out= of the ufunc."]],
+  cheat: ["`if/else` → `np.where(c, a, b)`; limits → `np.maximum(x, 0)`, `np.minimum`, `np.clip`.","Levels: `table[np.searchsorted(limits, x)]`; any conditions: `np.select([...], [...], default=…)`.","The axis you name disappears: `(3, 4).sum(axis=0)` → `(4,)`. With `keepdims=True` it stays as 1.","Neighbours: `np.diff`, `x[1:] - x[:-1]`; windows: `c = np.cumsum(np.r_[0, x]); c[n:] - c[:-n]`.","`np.einsum(\"sd,d->s\", a, b)`: same letter = multiply, missing on the right = add up. Matrix product: `@`.","Division: `np.divide(a, b, out=np.zeros_like(a), where=b != 0)`. `np.where` calculates both sides.","`np.vectorize`, `apply_along_axis` = Python loops. Memory: `out=`, `+=`, blocks.","A loop is right for state, tiny arrays, early stop. Slow then? `numba.njit`."],
+}),
+/* == end vectorisation == */
 };
