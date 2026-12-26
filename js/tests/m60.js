@@ -455,4 +455,241 @@ def schema(cls):
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}`],
 ],
 /* == end structured-output-python == */
+/* == tool-calling-python == */
+'tool-calling-python': [
+  ["m", "What does a model do when it “calls a tool”?", ["It writes a block with a name and arguments and stops","It opens a connection to your database","It sends a webhook","It runs your function on the server of the provider"], 0, "Your code decides whether and how the call is carried out."],
+  ["m", "What does the model know about your function?", ["The source code","The comments in the code","Name, description and input schema","The results of earlier users"], 2, "Anything important has to stand in the definition."],
+  ["m", "The model often confuses two tools. What do you improve first?", ["The names of the variables in the function","The number of retries","The time limit","The descriptions: when to use each, and when not"], 3, "The choice rests on names and descriptions."],
+  ["m", "Why should the schema be made from the signature?", ["It makes the calls faster","Then there is only one source, and the two cannot drift apart","Because JSON cannot be written by hand","The provider demands Pydantic"], 1, "A renamed parameter otherwise stays unnoticed."],
+  ["m", "Which function reads the parameters of a function with types and defaults?", ["`ast.literal_eval`","`inspect.signature`","`dir`","`help`"], 1, "It gives Parameter objects with annotation and default."],
+  ["m", "A model asks for two tools in one answer. How do you send the results?", ["In two separate requests","Only the first one","As a system prompt","Both in one user message, each with its tool_use_id"], 3, "Sent one by one, the model gets out of the habit of parallel calls."],
+  ["m", "What happens if you leave out the result of a failed call?", ["The model calls it again by itself","Nothing","The next request is refused with 400","The SDK invents a result"], 2, "Each tool_use needs its tool_result, also if it failed."],
+  ["m", "What belongs in the messages before the results?", ["The model's whole answer, unchanged","Only the names of the tools","Only its text","A summary"], 0, "The tool_use blocks and others must stay, so that the ids fit."],
+  ["m", "How does a dispatcher find the function?", ["In a dictionary of permitted tools","With `eval(name)`","With `globals()[name]`","With `getattr(module, name)`"], 0, "Otherwise the model could name any function at all."],
+  ["m", "`stop_reason` is `max_tokens`, and the last block is a tool_use. What do you do?", ["Fill in the missing arguments","Run it twice","Not run it, since the arguments may be cut off","Run it"], 2, "Ask again with more room."],
+  ["m", "Which error text helps a model most?", ["“Error 404”","“There is no parcel 81. Numbers look like P-81. Ask the customer.”","“Something went wrong, sorry!”","“KeyError”"], 1, "What is wrong, how is it right, what now."],
+  ["m", "A tool fails with an exception that you did not expect. What does the model get?", ["The text of the exception","The traceback","An empty list","A short sentence that the tool has failed"], 3, "Details may contain secrets and belong in the log."],
+  ["m", "Why is an empty list bad in place of an error?", ["The id is lost","The model tells the customer that there is nothing","It costs more tokens","Lists are not allowed"], 1, "A failure becomes a false statement."],
+  ["m", "Which calls may run at the same time without a second thought?", ["Two refunds","All of them","Deleting and creating","Independent reading calls"], 3, "Writing ones could overtake each other or both find a limit free."],
+  ["m", "Where does `customer_id` come from in a tool for a customer chat?", ["From the login, past the model","From the model as an argument","From the system prompt through the model","From the last message"], 0, "Otherwise a sentence is enough to be somebody else."],
+  ["m", "What is indirect prompt injection?", ["A wrong JSON schema","A prompt that is too long","Foreign text that a tool returns contains instructions for the model","SQL in the system prompt"], 2, "Mails, web pages and notes are foreign text."],
+  ["m", "Which three things are dangerous together?", ["Streaming, cache and retries","Private data, foreign text and a way out","Python, JSON and HTTP","Two models and one tool"], 1, "Take one away, and data can hardly leak."],
+  ["m", "What prevents a refund from being paid twice after a crash?", ["A longer time limit","A second model","A key, such as the id of the call, that is stored with the result","The order of the messages"], 2, "The second time the stored result is returned."],
+  ["m", "What should a person see who approves a call?", ["The real arguments of the call","The JSON schema","The number of tokens","Only the model's summary"], 0, "The summary may be wrong, or influenced."],
+  ["m", "You have 60 endpoints. How do you begin with tools?", ["With 60 tools","With one tool per table","With one tool run_sql","With the few questions that customers really have"], 3, "Few, clearly separated tools are cheaper and are confused less."],
+  ["o", `import inspect
+def f(city: str, limit: int = 5, *, deep=False): ...
+for name, p in inspect.signature(f).parameters.items():
+    print(name, p.default is p.empty, p.annotation is p.empty, end="; ")`, ["city True False; limit False False; deep False True;","city True True; limit False True; deep False False;","city False False; limit True False; deep True True;","city True False; limit False False;"], 0, "deep has a default but no annotation."],
+  ["o", `import inspect
+def f():
+    """Find parcels.
+
+        Only own ones."""
+print(repr(inspect.getdoc(f)))`, ["'Find parcels.'","'Find parcels.\\n\\nOnly own ones.'","'Find parcels.\\n\\n        Only own ones.'","'Find parcels. Only own ones.'"], 1, "getdoc removes the common indentation of the further lines."],
+  ["o", `from pydantic import create_model
+M = create_model("find", city=(str, ...), limit=(int, 5))
+s = M.model_json_schema()
+print(s["required"], s["properties"]["limit"]["default"], M(city="Kiel"))`, ["['city', 'limit'] 5 city='Kiel' limit=5","['city'] None city='Kiel' limit=None","['city'] 5 city='Kiel' limit=5","[] 5 city='Kiel' limit=5"], 2, "The three dots mean: required.", {"lib":"pydantic"}],
+  ["o", `TOOLS = {"status": lambda parcel_id: f"{parcel_id} ok"}
+def run(name, args):
+    if name not in TOOLS: return "unknown tool"
+    try: return TOOLS[name](**args)
+    except TypeError: return "wrong arguments"
+print(run("status", {"parcel_id": "P-1"}), run("exec", {}), run("status", {"id": 1}), sep=" | ")`, ["P-1 ok | wrong arguments | unknown tool","P-1 ok | None | wrong arguments","P-1 ok | unknown tool | 1 ok","P-1 ok | unknown tool | wrong arguments"], 3, "exec stands in no dictionary, so it cannot be called."],
+  ["o", `import asyncio
+log = []
+async def t(n, d): await asyncio.sleep(d); log.append(n); return n
+async def main():
+    r = await asyncio.gather(t("a", .03), t("b", .001), t("c", .015))
+    print(r, log)
+await main()`, ["['a', 'b', 'c'] ['b', 'c', 'a']","['a', 'b', 'c'] ['a', 'b', 'c']","['b', 'c', 'a'] ['b', 'c', 'a']","['b', 'c', 'a'] ['a', 'b', 'c']"], 0, "The results stand in the order of the calls, not in that of finishing."],
+  ["o", `import asyncio
+async def ok(): return 1
+async def bad(): raise ValueError("x")
+async def main():
+    r = await asyncio.gather(ok(), bad(), ok(), return_exceptions=True)
+    print([type(x).__name__ for x in r])
+await main()`, ["['int', 'int']","['int', 'NoneType', 'int']","['int', 'ValueError', 'int']","['ValueError']"], 2, "Without return_exceptions the first exception would come out of gather."],
+  ["o", `from contextvars import ContextVar
+customer = ContextVar("customer")
+def status(parcel_id): return f"{parcel_id} for {customer.get()}"
+token = customer.set(7)
+args = {"parcel_id": "P-81"}
+print(status(**args), end=" / ")
+customer.reset(token)
+print(customer.get("nobody"))`, ["P-81 for nobody / nobody","P-81 for 7 / nobody","P-81 for 7 / 7","P-81 for None / nobody"], 1, "The identity does not appear among the arguments."],
+  ["o", `def shorten(text, n):
+    return text if len(text) <= n else text[:n] + f"… [{len(text) - n} more]"
+print(shorten("abcdef", 6), shorten("abcdefgh", 3))`, ["abcde… [1 more] abc… [5 more]","abcdef abc… [8 more]","abcdef… [0 more] abc… [5 more]","abcdef abc… [5 more]"], 3, "The hint tells the model that something is missing."],
+  ["o", `done = {}
+def refund(key, cents):
+    if key in done: return "again", done[key]
+    done[key] = cents
+    return "paid", cents
+print(refund("a", 5), refund("a", 5), refund("b", 5), sum(done.values()))`, ["('paid', 5) ('again', 0) ('paid', 5) 10","('paid', 5) ('again', 5) ('paid', 5) 10","('paid', 5) ('paid', 5) ('paid', 5) 15","('paid', 5) ('again', 5) ('again', 5) 5"], 1, "Another key is another refund, even with the same amount."],
+  ["o", `calls = [{"type": "text", "text": "One moment"}, {"type": "tool_use", "id": "a", "name": "x"}, {"type": "tool_use", "id": "b", "name": "y"}]
+results = [{"tool_use_id": "a"}]
+missing = {c["id"] for c in calls if c["type"] == "tool_use"} - {r["tool_use_id"] for r in results}
+print(missing, len(calls))`, ["{'b'} 3","set() 3","{'b'} 2","{'a'} 3"], 0, "With this gap the next request would be refused."],
+  ["o", `import functools
+TOOLS = {}
+def tool(fn):
+    @functools.wraps(fn)
+    def inner(*a, **k): return "[" + fn(*a, **k) + "]"
+    TOOLS[fn.__name__] = inner
+    return inner
+@tool
+def hello(name): "Greets."; return name
+print(hello("Kim"), TOOLS["hello"].__name__, hello.__doc__, len(TOOLS))`, ["Kim hello Greets. 1","[Kim] hello None 1","[Kim] inner None 1","[Kim] hello Greets. 1"], 3, "wraps carries over name and docstring, which a definition needs."],
+  ["o", `LIMIT = 2000
+def allowed(cents, spent, approved=False):
+    if not isinstance(cents, int) or cents <= 0: return "invalid"
+    if spent + cents > LIMIT and not approved: return "person"
+    return "ok"
+print(allowed(1500, 0), allowed(1500, 1000), allowed(1500, 1000, True), allowed(-5000, 0))`, ["ok person person invalid","ok ok ok invalid","ok person ok invalid","ok person ok ok"], 2, "The sum counts, and a negative amount is a trick."],
+  ["t", "Explain what happens in a tool call, from the question to the answer.", "I send the messages and the definitions of the tools. The model answers with stop_reason tool_use and one or more blocks with id, name and input; it runs nothing itself. I append this answer unchanged. My dispatcher looks up the name in a dictionary, checks arguments and rights, calls the function with a time limit and builds a tool_result for each id, also for errors. All results go into one user message. Then I ask again. That repeats until the model stops for another reason or my limit of rounds is reached."],
+  ["t", "What makes a good tool definition?", "A clear name with a verb or a thing, a description that says what the tool does, when to use it, when not, and what comes back, and a narrow schema with enums, limits and explained fields. It answers a question of the user instead of copying an endpoint. It returns little and in a readable form. There are few tools, and they do not overlap. I create the definition from the signature and the docstring so that it cannot become outdated, and I test the choice of tools with a set of questions, since a change to one description can influence the others."],
+  ["t", "How do you deal with errors in tools?", "There is always a result, because a call without one makes the next request invalid. Expected errors have a class of their own, and their text is written for the model: what is wrong, which form is right, what to do next, and whether repeating is any use. Unexpected errors go into the log with all details, and the model hears only that the tool has failed, so that no secrets reach the conversation. I never give an empty result in place of an error. A time limit applies to each tool, and I count failures per tool."],
+  ["t", "What is prompt injection, and how do you protect a system with tools?", "Somebody puts instructions into text that the model reads, directly in the chat or indirectly in mails, web pages or notes in the database. Models cannot separate data and instructions reliably, so hints in the prompt reduce the risk but do not remove it. Therefore I limit the effect: few tools, smallest rights, identity from the login, limits in the code, approval by a person for money, deletion and messages, and no combination of private data, foreign text and a way out. I test with attacks and log the calls."],
+  ["t", "Why must the identity of the user not be an argument of a tool?", "Because the model fills in the arguments from the text, and the user controls this text. With one sentence somebody could give another customer number, or an instruction in a document could do so. So authorisation would depend on a language model. The identity comes from the session or the token and is passed to the function by my code, for example by a ContextVar, a closure or a dependency. In the schema it does not appear. In addition each function checks whether this customer may access this object, just as with an endpoint."],
+  ["t", "When do you run tool calls in parallel, and what must be considered?", "If the model asks for several independent reading calls in one answer, I run them with gather, because then the slowest decides and not the sum. I limit the number by a semaphore, so that pools and foreign services are not overloaded. The dispatcher never raises, therefore one error does not end the others. Results are matched by id and go into one message. Writing calls I run one after the other in the given order, because they could check the same limit or depend on each other, and with a key against doing them twice."],
+  ["t", "How do you build in a human approval for critical tools?", "The function itself, not the prompt, decides that an approval is needed, for example above an amount. The call is stored with its arguments and the state “waiting”, and the run is paused; it may take hours, so the state belongs in the database. The person sees the real arguments, the customer and the reason, not only a summary. After the decision the call is carried out exactly once with a key, or the model gets a tool_result that says it was declined. All this stands in the audit log. I ask seldom, so that people really read."],
+  ["t", "How large should the result of a tool be?", "As small as possible, since it stays in the conversation, costs tokens in every further round and distracts the model. I return only the fields that matter for the question, limit lists and offer paging or a filter. If something is cut off, the result says so and how to ask more precisely. Readable names are better than internal ids and codes. For large data the tool stores them and returns a reference and a summary. I measure the tokens per tool, because often one single talkative tool causes most of the cost."],
+  ["t", "What do you think of a tool `run_sql(query)`?", "For a customer chat I would not build it. It gives the model all rights of the database user, and through prompt injection to everybody who can write text. A string check for SELECT is not enough. For internal analysts it can make sense, with a user that only reads, views that contain only permitted columns, row-level security, a time limit, a limit of rows and a log. Mostly some narrow tools for the frequent questions are better: they are faster, can be tested, and the limits are in the code."],
+  ["t", "How do you test tools for a language model?", "First as ordinary functions with unit tests: rights, limits, errors, being called twice. Then the dispatcher with invented calls: unknown name, wrong arguments, timeout, exception, long result; there must always be a result with the right id. Then the loop with a fake model that asks for tools by script. Whether a real model chooses the right tool I test with a set of questions and the expected calls, repeated after each change of descriptions or model. And I test attacks: texts with instructions, foreign numbers, amounts above the limit."],
+  ["c", "A dispatcher", "Write `async def run(tools, call, timeout=0.05, max_chars=100)`. `tools` is a dictionary name → async function, `call` has `id`, `name`, `input`. Always return `{\"type\": \"tool_result\", \"tool_use_id\": …, \"content\": str, \"is_error\": bool}` and never raise. Unknown name: the text contains all permitted names. `ToolError(text)`: this text. Timeout: the text contains `\"in time\"`. All other exceptions: exactly `\"The tool failed.\"`. Results that are not strings become JSON (`json.dumps`). Longer texts are cut to `max_chars` characters plus `\"…\"`.", `import asyncio, json
+class ToolError(Exception): pass
+
+async def run(tools, call, timeout=0.05, max_chars=100):
+    value = await tools[call["name"]](**call["input"])
+    return {"type": "tool_result", "tool_use_id": call["id"], "content": value, "is_error": False}`, `async def status(parcel_id):
+    if parcel_id != "P-81": raise ToolError("Numbers look like P-81.")
+    return {"city": "Kiel"}
+async def slow(): await asyncio.sleep(5)
+async def crash(): raise RuntimeError("password=123")
+async def long(): return "x" * 500
+T = {"status": status, "slow": slow, "crash": crash, "long": long}
+async def go(name, **args): return await run(T, {"id": "c1", "name": name, "input": args})
+r = await go("status", parcel_id="P-81")
+assert r == {"type": "tool_result", "tool_use_id": "c1", "content": '{"city": "Kiel"}', "is_error": False}
+r = await go("status", parcel_id="7"); assert r["is_error"] and r["content"] == "Numbers look like P-81."
+r = await go("drop"); assert r["is_error"] and all(n in r["content"] for n in T), r
+r = await go("slow"); assert r["is_error"] and "in time" in r["content"]
+r = await go("crash"); assert r["is_error"] and r["content"] == "The tool failed."
+r = await go("status", wrong=1); assert r["is_error"] and r["tool_use_id"] == "c1"
+r = await go("long"); assert r["content"] == "x" * 100 + "…" and not r["is_error"]`, `import asyncio, json
+class ToolError(Exception): pass
+
+async def run(tools, call, timeout=0.05, max_chars=100):
+    def result(text, error):
+        return {"type": "tool_result", "tool_use_id": call["id"], "content": text, "is_error": error}
+    fn = tools.get(call["name"])
+    if fn is None:
+        return result(f"Unknown tool. Allowed: {', '.join(tools)}", True)
+    try:
+        async with asyncio.timeout(timeout):
+            value = await fn(**call["input"])
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    except ToolError as e:
+        return result(str(e), True)
+    except TimeoutError:
+        return result("The tool did not answer in time.", True)
+    except Exception:
+        return result("The tool failed.", True)
+    return result(text if len(text) <= max_chars else text[:max_chars] + "…", False)`],
+  ["c", "Definition from a function", "Write `definition(fn)`. Result: `{\"name\": …, \"description\": docstring by inspect.getdoc, \"input_schema\": {\"type\": \"object\", \"properties\": …, \"required\": [names without default], \"additionalProperties\": False}}`. Types: `str`, `int`, `float`, `bool` → `string`, `integer`, `number`, `boolean`; `Literal[\"a\", \"b\"]` → `{\"type\": \"string\", \"enum\": [\"a\", \"b\"]}`. If there is a default, the property gets `\"default\"`. A parameter whose name begins with `_` comes from your code and must not appear at all. Without a docstring, without a type or with an unknown type raise `TypeError`.", `import inspect
+from typing import get_args, get_origin, Literal
+
+def definition(fn):
+    names = {str: "string", int: "integer"}
+    params = inspect.signature(fn).parameters
+    return {"name": fn.__name__, "description": fn.__doc__, "input_schema": {"properties": {n: {"type": names[p.annotation]} for n, p in params.items()}}}`, `def find(city: str, status: Literal["moving", "lost"], limit: int = 5, exact: bool = False, _customer: int = 0):
+    """Find own parcels.
+
+    Not for one known number."""
+d = definition(find)
+assert d["name"] == "find" and d["description"] == "Find own parcels.\\n\\nNot for one known number."
+s = d["input_schema"]
+assert s["type"] == "object" and s["additionalProperties"] is False and s["required"] == ["city", "status"]
+assert s["properties"] == {"city": {"type": "string"}, "status": {"type": "string", "enum": ["moving", "lost"]},
+                           "limit": {"type": "integer", "default": 5}, "exact": {"type": "boolean", "default": False}}
+def no_doc(a: str): pass
+def no_type(a): "Doc."
+def odd(a: set): "Doc."
+def hidden(_x): "Only hidden parameters need no type."
+for bad in (no_doc, no_type, odd):
+    try: definition(bad)
+    except TypeError: pass
+    else: assert False, bad.__name__
+assert definition(hidden)["input_schema"]["properties"] == {}`, `import inspect
+from typing import get_args, get_origin, Literal
+
+NAMES = {str: "string", int: "integer", float: "number", bool: "boolean"}
+
+def definition(fn):
+    text = inspect.getdoc(fn)
+    if not text:
+        raise TypeError(f"{fn.__name__} has no docstring")
+    properties, required = {}, []
+    for name, p in inspect.signature(fn, eval_str=True).parameters.items():
+        if name.startswith("_"):
+            continue
+        if p.annotation in NAMES:
+            schema = {"type": NAMES[p.annotation]}
+        elif get_origin(p.annotation) is Literal:
+            schema = {"type": "string", "enum": list(get_args(p.annotation))}
+        else:
+            raise TypeError(f"{fn.__name__}: no schema for {name}")
+        if p.default is p.empty:
+            required.append(name)
+        else:
+            schema["default"] = p.default
+        properties[name] = schema
+    return {"name": fn.__name__, "description": text,
+            "input_schema": {"type": "object", "properties": properties, "required": required, "additionalProperties": False}}`],
+  ["c", "Reading together, writing in order", "Write `async def run_all(calls, read, write)`. `calls` is a list of `(id, name, args)`. `read` and `write` are dictionaries name → async function. First run all reading calls at the same time, then the writing ones one after the other in the given order. An exception in one call must not disturb the others: its result is `\"ERROR: \" + str(e)`. If a writing call fails, the later writing ones are not run any more and get `\"SKIPPED\"`. Return a list `(id, result)` in the order of `calls`.", `import asyncio
+
+async def run_all(calls, read, write):
+    return [(i, await (read | write)[name](**args)) for i, name, args in calls]`, `log = []
+async def look(n, d=0.001):
+    log.append(f"+{n}"); await asyncio.sleep(d); log.append(f"-{n}")
+    if n == "bad": raise ValueError("no such parcel")
+    return f"saw {n}"
+async def pay(n):
+    log.append(f"pay {n}"); await asyncio.sleep(0)
+    if n < 0: raise ValueError("negative")
+    log.append(f"paid {n}"); return n
+R, W = {"look": look}, {"pay": pay}
+out = await run_all([("a", "look", {"n": "x", "d": .02}), ("b", "pay", {"n": 1}), ("c", "look", {"n": "y"}), ("d", "pay", {"n": 2})], R, W)
+assert out == [("a", "saw x"), ("b", 1), ("c", "saw y"), ("d", 2)], out
+assert log[:2] == ["+x", "+y"] and log[2:4] == ["-y", "-x"], "reading ones run together"
+assert log[4:] == ["pay 1", "paid 1", "pay 2", "paid 2"], "writing ones in order, after the reading ones"
+out = await run_all([("a", "look", {"n": "bad"}), ("b", "look", {"n": "z"})], R, W)
+assert out == [("a", "ERROR: no such parcel"), ("b", "saw z")]
+log.clear()
+out = await run_all([("a", "pay", {"n": 1}), ("b", "pay", {"n": -1}), ("c", "pay", {"n": 3}), ("d", "look", {"n": "q"})], R, W)
+assert out == [("a", 1), ("b", "ERROR: negative"), ("c", "SKIPPED"), ("d", "saw q")] and "pay 3" not in log
+assert await run_all([], R, W) == []`, `import asyncio
+
+async def run_all(calls, read, write):
+    results = {}
+    reads = [c for c in calls if c[1] in read]
+    values = await asyncio.gather(*(read[name](**args) for _, name, args in reads), return_exceptions=True)
+    for (i, _, _), value in zip(reads, values):
+        results[i] = f"ERROR: {value}" if isinstance(value, Exception) else value
+    failed = False
+    for i, name, args in calls:
+        if name in read:
+            continue
+        if failed:
+            results[i] = "SKIPPED"
+            continue
+        try:
+            results[i] = await write[name](**args)
+        except Exception as e:
+            results[i], failed = f"ERROR: {e}", True
+    return [(i, results[i]) for i, _, _ in calls]`],
+],
+/* == end tool-calling-python == */
 };
