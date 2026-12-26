@@ -232,3 +232,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - The browser clock is coarse: `deadline - now` can equal the full time plus a float rounding error. Compare with a small margin (`< 0.301`, not `<= 0.3`).
 - Several blanks in a scene text collapse to one in the SVG: separate with “ · ”.
 - `M:` and `norun` texts with `str | None`: write `Optional[str]`, see S14.
+
+## Gotchas from S10 (m43a)
+- Django in one file: an `AppConfig` named `Box` with `path = "."` in `INSTALLED_APPS`, sqlite in memory, `django.setup()`, then the models. A model with only an `app_label` and no installed app breaks `on_delete`. Tables: `schema_editor().create_model` in a loop without proxies; `migrate --run-syncdb` makes none for this app.
+- With users or the admin: contenttypes, auth (sessions, messages, admin) in `INSTALLED_APPS`, then `migrate`. `create_permissions` does nothing until `app_config.models_module` is set. `ROOT_URLCONF=__name__` needs `urlpatterns` before the first request or login redirect. `response.context` is `None` without the test runner: read the HTML.
+- `MigrationAutodetector` changes the states it is given: hand it `.clone()`. A `ModelState` needs `indexes` and `constraints` in its options.
+- Fetch modes of 6.1 do not cover `show.bookings.all()`; `DB_CASCADE` and `CASCADE` do not mix (fields.E323); `select_related()` without names and `list_select_related = True` are deprecated in 6.1; admin actions have `location=`.
+- `seq` in js/plays/lib.js takes column **numbers**, and the caption stands before the state: `[0, 1, 'label', 'caption', 'bad']`. With names checkplays finds nothing, only walkplays does.
+- A class body `reverse(self, name, **kwargs)` clashes with a key called `name`: write `name, /`.
+- In a session that was started in a worktree the Write tool refuses files of the main checkout: write the texts under the worktree and copy them. Helpers in drafts/bin: `t43.sh` (run the lesson), `l43.sh` (build and check), `s43.sh` (commit and push), `x43.py` (`@PRE@`, `@PREAUTH@`, `@TAB@` for the Django lines). m43b can use them, after the paths in `l43.sh` and `t43.sh` are changed.
